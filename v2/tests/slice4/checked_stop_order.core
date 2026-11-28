@@ -1,0 +1,27 @@
+extern resource lease on fault release
+extern control open_lease(id : u32) ■ { ok {l : lease} } uses io
+extern control close_lease(l : lease) ■ { ok {} } uses io
+extern control mark(id : u32) ■ { ok {} } uses io
+extern async control fetch() ■ { ok {} } faults uses io
+
+async control keep(id : u32, l : lease) ■ { held {result : lease} } uses io
+    ⊤ ▷ d : Δ mark(id) ▸ ok {}
+    d.ok ▷ ■ held {▾l}
+
+async control owner() ■ { ok {} } faults uses io
+    ⊤ ▷ ~pool : tasks⟨keep⟩ := tasks⟨keep⟩()
+    ⊤ ▷ a : Δ open_lease(1) ▸ ok {first}
+    a.ok ▷ spawn keep(1, ▾first) into pool
+    ⊤ ▷ b : Δ open_lease(2) ▸ ok {second}
+    b.ok ▷ spawn keep(2, ▾second) into pool
+    ⊤ ▷ f : Δ await fetch() ▸ ok {}
+    f.ok ▷ lp : ↻ drain() {
+            ⊤ ▷ n : Δ await next(pool) ▸ held {l} │ empty {}
+            n.empty ▷ □ drained {}
+            n.held ▷ c : Δ close_lease(▾l) ▸ ok {}
+            c.ok ▷ ↑ drain()
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+//! run owner() with [open_lease -> ok {lease#1}; open_lease -> ok {lease#2}; mark -> ok; mark -> ok; fetch -> fault "lost"] turns [1] => faulted "lost" trace [open_lease(1) -> ok {lease#1}; open_lease(2) -> ok {lease#2}; mark(2) -> ok; mark(1) -> ok; fetch() -> fault "lost"; lease.release(lease#1) -> released; lease.release(lease#2) -> released]
+//! run owner() with [open_lease -> ok {lease#1}; open_lease -> ok {lease#2}; mark -> ok; mark -> ok; fetch -> ok; close_lease -> ok; close_lease -> ok] turns [1] => done ok trace [open_lease(1) -> ok {lease#1}; open_lease(2) -> ok {lease#2}; mark(2) -> ok; mark(1) -> ok; fetch() -> ok; close_lease(lease#2) -> ok; close_lease(lease#1) -> ok]

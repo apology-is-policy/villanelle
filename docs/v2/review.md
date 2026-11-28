@@ -1483,14 +1483,22 @@ runs with both interpreters, including 48 counted native comparisons and
 eight executions with a linked C host. Section 18.30 of the oracle document
 gives the commands. RB9 remains open for children still waiting on the host,
 undelivered results carrying obligations, faults from members, capacity and
-generated task comparisons. The order in which [E-Stop] releases resources
-of different siblings is an open specification question. Both interpreters
+generated task comparisons. This checkpoint raised the order in which [E-Stop] releases resources
+of different siblings. Both interpreters
 release completed siblings in spawn order even when they finished in reverse.
 
 At the fifth checkpoint the full gate passed 251 Rust tests. The earlier
 slices produced 72,624 native runs and 31,115 mutants. All eleven reference
 files matched byte for byte. Across the two integer widths, the task fixture
 sweep compiled 76 modules and diagnosed the other twelve.
+
+On 28 November the author chose spawn order for sibling stops in [E-Stop].
+`checked_stop_order.core` makes the younger task finish first. On normal
+delivery the owner closes its lease first. On an escaping host fault the
+older lease is released first. Both interpreters check the two traces.
+`stopping_siblings_follows_spawn_order_after_reverse_completion` also
+requires the opposite fault trace to fail. Native support for this case
+is qualified in the following checkpoints.
 
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome

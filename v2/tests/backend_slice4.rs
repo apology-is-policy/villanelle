@@ -2407,3 +2407,19 @@ fn a_linked_host_observes_the_ready_owner_before_unwind() {
         true,
     );
 }
+
+#[test]
+fn stopping_siblings_follows_spawn_order_after_reverse_completion() {
+    let source = include_str!("slice4/checked_stop_order.core");
+    let program = load(source).unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let report = script::check(source);
+    assert_eq!((report.runs, report.compared), (2, 2));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+
+    let reversed = source.replace(
+        "lease.release(lease#1) -> released; lease.release(lease#2)",
+        "lease.release(lease#2) -> released; lease.release(lease#1)",
+    );
+    assert_eq!(script::check(&reversed).failures.len(), 1);
+}

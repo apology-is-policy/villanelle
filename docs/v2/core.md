@@ -888,9 +888,10 @@ do: the activation that started a run waits at its `run` decision.
   boundary of that activation are released in the same way. No contingency
   runs and no fault permission is asked: a stopped activation did not fault.
   Stopping a task stops its activations, last first. Whenever a scope that
-  holds a task set ends by [E-Unwind] or [E-Stop], every member of the set is
-  stopped, and the payload of a member that is already done is released in
-  the same way. Ending scopes does not pass the turn, so no member runs
+  holds a task set ends by [E-Unwind] or [E-Stop], stop its remaining members
+  in spawn order, oldest first. Finish stopping each member, including its
+  descendants, before proceeding to the next. For a member already done,
+  release its undelivered payload in field order. Ending scopes does not pass the turn, so no member runs
   between the fault or the stop and its own stopping, whichever scope is
   ended first.
 
@@ -1657,6 +1658,10 @@ deliver a Villanelle fault into its caller. It keeps responsibility for its
 by-value inputs. Exclusive writes remain visible, and an effectful call
 records the fault before the caller unwinds.
 
+On 28 November 2026 the author chose spawn order for stopping siblings. The
+order remains observable when younger siblings finish before older ones and
+their payloads contain resources with release effects.
+
 ## 12. Changes after acceptance
 
 The author accepted this document on 20 November 2026. What changed afterwards,
@@ -1696,3 +1701,4 @@ and what asked for it:
 | 24 November 2026 | Theorem 4 is about decisions on controls that are not `async`, says why `await f` and `run f` are not expanded, and leaves out a decision in an `async` control on a control whose body contains `run`. | The same review (RT4). Putting the body of an awaited control in place drops the turn that [E-Await] gives up before its first statement, so a member that would have run first runs later, which is a different trace. The last exception was found by the test of the expansion of slice 4: the crate put the body of a synchronous control that runs an async one into the async control that called it, and [W10] refused the result. |
 | 25 November 2026 | [TK4] asks fault-releasable payloads of an `extern async control` where a task awaits it, and no longer where a `run` starts it. | The checker of slice 4. The root of a run of an extern control has no activation, and the `run` decision completes in a control that is not `async`, which is never stopped ([E-Run], section 6.12): no task holds the payload. The rule asked it of every `extern async control`, also of one that only synchronous code runs. |
 | 28 November 2026 | [E-Extern] admits a fault completion with exclusive writes and a fault event. [E-Run] and [E-AwaitHost] deliver the fault at the waiting call. | The direct host run in RB9 exposed a missing case in the host relation. The author chose fault propagation for externs declared `faults` (section 11). |
+| 28 November 2026 | [E-Stop] stops remaining siblings in spawn order. [E-Next] continues to deliver completed members in completion order. | The RB9 reverse-completion example exposed two observable release traces. The author chose spawn order (section 11). |
