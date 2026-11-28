@@ -2433,3 +2433,15 @@ fn native_stop_releases_completed_leases_in_spawn_order() {
         0,
     );
 }
+
+#[test]
+fn a_reused_frame_rejoins_the_end_of_the_spawn_order() {
+    // Take the middle of three heap frames, reuse it for a fourth spawn,
+    // then force the replacement to finish first.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_reuse.core"),
+        &["E-Spawn"],
+        &[4; 2],
+        6,
+    );
+}

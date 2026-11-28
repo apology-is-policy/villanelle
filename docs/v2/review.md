@@ -1508,6 +1508,15 @@ compares normal delivery and fault cleanup with both interpreters at both
 widths and optimization levels, with zero allocations in this fixture.
 Using the completion queue during stop reverses the two release events.
 
+`a_reused_frame_rejoins_the_end_of_the_spawn_order` exercises a set with
+three heap frames. The middle child finishes first and its delivered frame
+is reused for a fourth spawn. The replacement finishes ahead of both older
+siblings. The normal trace closes leases 2, 4, 3, 1. On a fault the owner
+has already closed lease 2 and the set releases 3, 1, 4.
+`checked_stop_reuse.core` validates 40 certificates. The two runs allocate
+six frames in total. Preserving the old position of the reused frame would
+release lease 4 before an older sibling.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each
