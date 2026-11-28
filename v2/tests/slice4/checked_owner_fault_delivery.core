@@ -1,0 +1,29 @@
+extern async control fetch() ■ { ok {} } faults uses io
+
+async control packet(id : u32) ■ { sent {xs : [u32]} }
+    ⊤ ▷ ■ sent {[id]}
+
+async control partial(drain_all : bool) ■ { ok {} } faults uses io
+    ⊤ ▷ ~pool : tasks⟨packet⟩ := tasks⟨packet⟩()
+    ⊤ ▷ fill : ↻ spawn_all(n : u32 := 2) {
+            ⊤ ▷ z : ? n = 0
+            z.true ▷ □ filled {}
+            z.false ▷ spawn packet(n) into pool
+            z.false ▷ ↑ spawn_all(n - 1)
+        } ▸ filled {}
+    ⊤ ▷ a : Δ await next(pool) ▸ sent {first} │ empty {}
+    a.empty ▷ ■ ok {}
+    ⊤ ▷ d : ? drain_all
+    d.true ▷ b : Δ await next(pool) ▸ sent {second} │ empty {}
+    b.empty ▷ ■ ok {}
+    ⊤ ▷ h : Δ await fetch() ▸ ok {}
+    h.ok ▷ d1 : ↻ drain() {
+            ⊤ ▷ n : Δ await next(pool) ▸ sent {xs} │ empty {}
+            n.sent ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+//! run partial(false) with [fetch -> ok] => done ok trace [fetch() -> ok]
+//! run partial(false) with [fetch -> fault "one left"] => faulted "one left" trace [fetch() -> fault "one left"]
+//! run partial(true) with [fetch -> fault "spare only"] => faulted "spare only" trace [fetch() -> fault "spare only"]

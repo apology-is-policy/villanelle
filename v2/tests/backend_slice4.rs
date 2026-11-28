@@ -2389,3 +2389,21 @@ fn an_awaited_host_fault_unwinds_through_the_set_owner() {
         "{error}"
     );
 }
+
+#[test]
+fn a_host_fault_after_delivery_releases_only_the_remaining_set_state() {
+    let source = include_str!("slice4/checked_owner_fault_delivery.core");
+    // Each run has two heap frames and two vectors. A delivered frame is
+    // spare, but its vector now belongs to the owner, including on fault.
+    compare_native_runs(source, &["E-Spawn"], &[2; 3], 12);
+}
+
+#[test]
+fn a_linked_host_observes_the_ready_owner_before_unwind() {
+    compare_host_fault_abi(
+        include_str!("slice4/checked_owner_fault_relay.core"),
+        "owner_fault_relay",
+        include_str!("owner_fault.c"),
+        true,
+    );
+}

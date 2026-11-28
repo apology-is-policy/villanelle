@@ -2894,6 +2894,30 @@ including the lease awaiting release. A second host checks the callback
 sequence for a noncancellable await, including a program that also declares
 an independent task set.
 
+### 18.30 A host fault with completed task-set members, 28 November 2026
+
+A host completion becomes eligible once the run has no ready task. A child
+whose spawned descendants and awaited controls never park at the host must
+therefore have finished. Its result stays in its set until the owner takes
+it. A fault that unwinds the set releases the selected alternative's fields
+and the set's retained member frames. A vector already delivered to the
+owner follows ordinary scope cleanup.
+
+The native backend admits this case when the undelivered results carry no
+obligations. A lexical boundary can handle the fault and retry. If a defined
+callee awaits the host, the fault can also propagate through its callers,
+provided every possible escaping fault on that path comes from a host await.
+The linked host observes the children completing, its own write to a borrowed
+cell, the root's ready turn and then the release of the owner's lease.
+
+From the v2 directory, run the following commands.
+
+```sh
+vn2 check tests/slice4/checked_owner_fault*.core
+vn2 test tests/slice4/checked_owner_fault*.core
+cargo test --test backend_slice4
+```
+
 ## 19. What is open
 
 - **Requalification.** No slice meets its exit. The [review](review.md)
@@ -2905,8 +2929,9 @@ an independent task set.
   checker in slices 2 and 3, the double free in compiled code, a reader that
   reads the corpus, and a formatter that keeps comments. The work follows
   section 10 of the review, slice 1 first.
-- **Later work.** Slice 4 still needs faulting host awaits in task-set owners and
-  spawned members, member fault delivery, capacity and generated task programs in the native comparison.
+- **Later work.** Slice 4 still needs owner faults with parked children or
+  undelivered obligations, member fault delivery, capacity and generated
+  task programs in the native comparison.
 - **This document.** Sections 3, 4 and 7 describe slice 1 only, and the list
   of choices below was not extended for slices 2 to 4 (review, RO9, RD3).
   Each is brought up to date when its slice is requalified.
