@@ -2333,3 +2333,26 @@ fn a_faulting_owner_releases_completed_payloads() {
         6,
     );
 }
+
+#[test]
+fn nested_members_finish_before_the_owners_host_fault() {
+    let source = include_str!("slice4/checked_owner_fault_nested.core");
+    // The leaf frame is inline. Each run allocates one activation and one vector.
+    compare_native_runs(source, &["E-Spawn"], &[2; 2], 4);
+
+    // A host wait at the bottom of the same call and spawn chain can still be
+    // parked when the owner faults. The two interpreters run the normal case.
+    let parked = source
+        .replace("extern control mark", "extern async control mark")
+        .replace("Δ mark(id)", "Δ await mark(id)");
+    let report = script::check(&parked);
+    assert_eq!((report.runs, report.compared), (2, 2));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let program = load(&parked).unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let error = emit_llvm(&program, 64).unwrap_err();
+    assert!(
+        error.contains("faulting host await of `fetch` in task-set owner"),
+        "{error}"
+    );
+}

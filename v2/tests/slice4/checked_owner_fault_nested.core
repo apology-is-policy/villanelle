@@ -1,0 +1,33 @@
+extern async control fetch() ■ { ok {} } faults uses io
+extern control mark(id : u32) ■ { ok {} } uses io
+
+async control packet(id : u32) ■ { sent {xs : [u32]} } uses io
+    ⊤ ▷ m : Δ mark(id) ▸ ok {}
+    m.ok ▷ ■ sent {[id]}
+
+async control group(id : u32) ■ { sent {xs : [u32]} } uses io
+    ⊤ ▷ ~pool : tasks⟨packet⟩ := tasks⟨packet⟩()
+    ⊤ ▷ spawn packet(id) into pool
+    ⊤ ▷ n : Δ await next(pool) ▸ sent {xs} │ empty {}
+    n.empty ▷ ⊥
+    ⊤ ▷ e : Δ await next(pool) ▸ sent {extra} │ empty {}
+    e.sent ▷ ⊥
+    e.empty ▷ ■ sent {▾xs}
+
+async control wrapper(id : u32) ■ { sent {xs : [u32]} } uses io
+    ⊤ ▷ g : Δ await group(id) ▸ sent {xs}
+    g.sent ▷ ■ sent {▾xs}
+
+async control collect() ■ { ok {} } faults uses io
+    ⊤ ▷ ~pool : tasks⟨wrapper⟩ := tasks⟨wrapper⟩()
+    ⊤ ▷ spawn wrapper(7) into pool
+    ⊤ ▷ h : Δ await fetch() ▸ ok {}
+    h.ok ▷ lp : ↻ drain() {
+            ⊤ ▷ n : Δ await next(pool) ▸ sent {xs} │ empty {}
+            n.sent ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+//! run collect() with [mark -> ok; fetch -> ok] => done ok trace [mark(7) -> ok; fetch() -> ok]
+//! run collect() with [mark -> ok; fetch -> fault "lost"] => faulted "lost" trace [mark(7) -> ok; fetch() -> fault "lost"]

@@ -1440,6 +1440,17 @@ levels. Six vectors are allocated per batch. Skipping the selected vector
 field's release leaves two live allocations in the two-payload fault case.
 A child that can still be waiting for the host remains outside this path.
 
+The following checkpoint extends that case to children that yield at a
+defined await or wait on their own task sets. It follows both edges when
+checking whether a child can still be parked at host completion.
+`nested_members_finish_before_the_owners_host_fault` checks a root, a
+wrapper, an awaited owner and a leaf. The leaf records its effect before
+the host answers. With a host await in that same leaf, the program still
+runs in both interpreters and native emission diagnoses the pending-child
+case. The positive fixture validates 28 certificates. Its two runs allocate
+two vectors and two nested activations in total. Each leaf frame lives inside
+its owner's activation, as the emitted member layout shows.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each

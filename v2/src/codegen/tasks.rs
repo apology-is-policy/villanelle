@@ -134,6 +134,23 @@ fn needs_activation(body: &ControlBody) -> bool {
     awaits(body).next().is_some() || producers(body).next().is_some()
 }
 
+// A run uses its own scheduler. Only a spawned descendant or an awaited
+// control can keep this member waiting when the current run offers a host choice.
+fn members_finish_before_host(program: &Program, body: &ControlBody) -> bool {
+    let mut pending: Vec<_> = producers(body).collect();
+    let mut visited = BTreeSet::new();
+    while let Some(id) = pending.pop() {
+        if visited.insert(id) {
+            let Some(body) = &program.controls[id].body else {
+                return false;
+            };
+            pending.extend(awaits(body));
+            pending.extend(producers(body));
+        }
+    }
+    true
+}
+
 // Follow only await edges. A nested run has its own ready tasks.
 fn check_owner_awaits(
     program: &Program,
@@ -141,17 +158,14 @@ fn check_owner_awaits(
     body: &ControlBody,
     term_tys: &[Option<Type>],
 ) -> Result<(), String> {
-    // The host can report a fault only once no member is ready. A leaf
-    // producer has finished by then. Its undelivered payload belongs to the set.
-    let can_release = producers(body).all(|id| {
-        let member = &program.controls[id];
-        !needs_activation(member.body.as_ref().unwrap())
-            && member
+    let can_release = members_finish_before_host(program, body)
+        && producers(body).all(|id| {
+            program.controls[id]
                 .contract
                 .iter()
                 .flat_map(|a| &a.fields)
                 .all(|f| !program.holds_obligation(&f.ty))
-    });
+        });
     let mut pending: Vec<_> = awaits(body).collect();
     let mut visited = BTreeSet::new();
     while let Some(id) = pending.pop() {
