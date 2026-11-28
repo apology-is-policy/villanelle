@@ -107,23 +107,7 @@ withdraw:
 release:"
     );
     let mut em = IrEmitter::new(program, reg);
-    for (i, param) in control.parameters.iter().enumerate() {
-        if needs_runtime_cleanup(program, &param.ty) {
-            let field = em.fresh_reg();
-            let index = i + 1;
-            let _ = writeln!(
-                em.code,
-                "  {field} = getelementptr %vn2.wait.{id}, ptr %request, i32 0, i32 {index}"
-            );
-            if is_c_scalar_by_val(program, &param.ty) {
-                em.emit_release_ptr(&field, &param.ty);
-            } else {
-                let place = em.fresh_reg();
-                let _ = writeln!(em.code, "  {place} = load ptr, ptr {field}");
-                em.emit_release_ptr(&place, &param.ty);
-            }
-        }
-    }
+    host_wait::release_inputs(&mut em, id, "%request");
     out.push_str(&em.code);
     let _ = writeln!(out, "  ret i32 {cancelled}\n}}");
 }

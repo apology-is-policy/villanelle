@@ -2,17 +2,59 @@
 //! Repeated spawns and recursively nested owners use separate member frames.
 use super::*;
 
-// Only members whose stop order is observable carry the two membership links.
-fn ordered_member(program: &Program, id: ControlId) -> bool {
-    program.controls[id]
-        .contract
-        .iter()
-        .flat_map(|a| &a.fields)
-        .any(|f| program.holds_obligation(&f.ty))
+// A direct noncancellable host wait stays parked between the host fault and
+// the owner's ready turn. A nested activation needs its own stop continuation.
+#[derive(Default)]
+pub(super) struct StopTargets {
+    pub(super) members: BTreeSet<ControlId>,
+    pub(super) hosts: BTreeSet<ControlId>,
 }
 
-fn first_input(program: &Program, id: ControlId) -> usize {
-    if ordered_member(program, id) { 9 } else { 7 }
+impl StopTargets {
+    pub(super) fn new(program: &Program) -> Self {
+        let mut result = Self::default();
+        for owner in program.controls.iter().filter_map(|c| c.body.as_ref()) {
+            if !awaits(owner).any(|id| program.controls[id].faults) {
+                continue;
+            }
+            for id in producers(owner) {
+                let Some(body) = &program.controls[id].body else {
+                    continue;
+                };
+                let hosts: BTreeSet<_> = awaits(body).collect();
+                if !hosts.is_empty()
+                    && producers(body).next().is_none()
+                    && !body
+                        .bodies
+                        .iter()
+                        .flat_map(|b| &b.statements)
+                        .any(|s| matches!(s.command, Command::Boundary { .. }))
+                    && hosts.iter().all(|&h| {
+                        let host = &program.controls[h];
+                        host.body.is_none() && !host.is_cancellable() && !host.faults
+                    })
+                {
+                    result.members.insert(id);
+                    result.hosts.extend(hosts);
+                }
+            }
+        }
+        result
+    }
+}
+
+// Results with obligations and stoppable host requests need ordered membership.
+fn ordered_member(reg: &RuntimeRegistry<'_>, id: ControlId) -> bool {
+    reg.stop.members.contains(&id)
+        || reg.program.controls[id]
+            .contract
+            .iter()
+            .flat_map(|a| &a.fields)
+            .any(|f| reg.program.holds_obligation(&f.ty))
+}
+
+fn first_input(reg: &RuntimeRegistry<'_>, id: ControlId) -> usize {
+    if ordered_member(reg, id) { 9 } else { 7 }
 }
 
 #[derive(Clone, Copy)]
@@ -55,7 +97,7 @@ pub(super) fn emit_support<'a>(
                 control.name
             ));
         }
-        check_owner_awaits(program, control, body, term_tys)?;
+        check_owner_awaits(program, control, body, term_tys, &reg.stop)?;
         members.extend(owned);
     }
     if members.is_empty() {
@@ -129,8 +171,10 @@ fn needs_activation(body: &ControlBody) -> bool {
 
 // A run uses its own scheduler. Only a spawned descendant or an awaited
 // control can keep this member waiting when the current run offers a host choice.
-fn members_finish_before_host(program: &Program, body: &ControlBody) -> bool {
-    let mut pending: Vec<_> = producers(body).collect();
+fn members_can_stop_at_host(program: &Program, body: &ControlBody, stop: &StopTargets) -> bool {
+    let mut pending: Vec<_> = producers(body)
+        .filter(|id| !stop.members.contains(id))
+        .collect();
     let mut visited = BTreeSet::new();
     while let Some(id) = pending.pop() {
         if visited.insert(id) {
@@ -177,8 +221,9 @@ fn check_owner_awaits(
     owner: &Control,
     body: &ControlBody,
     term_tys: &[Option<Type>],
+    stop: &StopTargets,
 ) -> Result<(), String> {
-    let can_release = members_finish_before_host(program, body);
+    let can_release = members_can_stop_at_host(program, body, stop);
     let mut pending: Vec<_> = awaits(body).collect();
     let mut visited = BTreeSet::new();
     while let Some(id) = pending.pop() {
@@ -247,7 +292,7 @@ fn emit_member<'a>(
         );
     }
 
-    let mut args = emit_member_entry(out, program, id, reg.usize_bits, &[], &[]);
+    let mut args = emit_member_entry(out, reg, id, &[], &[]);
     args.push("ptr null".into());
     let _ = writeln!(
         out,
@@ -261,12 +306,13 @@ fn emit_member<'a>(
 // fresh SSA addresses for the same slots in this invocation of the owner.
 pub(super) fn emit_member_entry(
     out: &mut String,
-    program: &Program,
+    reg: &RuntimeRegistry<'_>,
     id: ControlId,
-    bits: u32,
     slots: &[(String, String)],
     resume_points: &[String],
 ) -> Vec<String> {
+    let program = reg.program;
+    let bits = reg.usize_bits;
     let member = &program.controls[id];
     let ty = format!("%vn2.member.{id}");
     let mut fields = vec![
@@ -278,7 +324,7 @@ pub(super) fn emit_member_entry(
         "ptr".into(),
         "ptr".into(),
     ];
-    if ordered_member(program, id) {
+    if ordered_member(reg, id) {
         fields.extend(["ptr".into(), "ptr".into()]);
     }
     fields.extend(
@@ -299,9 +345,9 @@ pub(super) fn emit_member_entry(
         .parameters
         .iter()
         .enumerate()
-        .map(|(i, _)| format!("{} %p{i}", fields[first_input(program, id) + i]))
+        .map(|(i, _)| format!("{} %p{i}", fields[first_input(reg, id) + i]))
         .collect();
-    let mut index = first_input(program, id) + member.parameters.len();
+    let mut index = first_input(reg, id) + member.parameters.len();
     for (alt, alternative) in member.contract.iter().enumerate() {
         for field in 0..alternative.fields.len() {
             let name = format!("%out_{alt}_{field}");
@@ -322,7 +368,7 @@ pub(super) fn emit_member_entry(
         emit_resume_switch(out, resume_points);
     }
     for i in 0..member.parameters.len() {
-        let index = first_input(program, id) + i;
+        let index = first_input(reg, id) + i;
         let ll = &fields[index];
         let _ = writeln!(
             out,
@@ -486,6 +532,10 @@ pub(super) fn new_set(em: &mut IrEmitter<'_, '_>, member: ControlId) -> String {
         em.code,
         "  call fastcc void @vn2_pool_init(ptr {ptr}, ptr @vn2_member_{member}, ptr {owner_flag})"
     );
+    if em.reg.stop.members.contains(&member) {
+        let slot = field(em, "%vn2.pool", &ptr, 7);
+        let _ = writeln!(em.code, "  store ptr %task_scheduler, ptr {slot}");
+    }
     ptr
 }
 
@@ -539,12 +589,13 @@ pub(super) fn spawn(
     } else {
         em.alloc_temp(&ty)
     };
+    let inputs = first_input(em.reg, id);
     for (i, (arg, value)) in args.iter().zip(values).enumerate() {
-        let ptr = field(em, &ty, &frame, first_input(em.program, id) + i);
+        let ptr = field(em, &ty, &frame, inputs + i);
         let ll = em.llvm_ty(&arg.ty());
         let _ = writeln!(em.code, "  store {ll} {value}, ptr {ptr}");
     }
-    if ordered_member(em.program, id) {
+    if ordered_member(em.reg, id) {
         let _ = writeln!(
             em.code,
             "  call fastcc void @vn2_order_append(ptr {ptr}, ptr {frame})"
@@ -602,7 +653,7 @@ pub(super) fn next(
         em.code,
         "{empty_label}:\n  store ptr null, ptr %slot_{set}\n  br label %{join}\n{member_label}:"
     );
-    if ordered_member(em.program, id) {
+    if ordered_member(em.reg, id) {
         let _ = writeln!(
             em.code,
             "  call fastcc void @vn2_order_remove(ptr {ptr}, ptr {frame})"
@@ -624,7 +675,7 @@ pub(super) fn next(
     // The selected arm loads each value before the frame can be reused. For a
     // borrow this copies the pointer into the owner's slot. Empty has no fields;
     // an ordinary (non-inbounds) GEP does not dereference its base.
-    let mut index = first_input(em.program, id) + member.parameters.len();
+    let mut index = first_input(em.reg, id) + member.parameters.len();
     let mut slots = Vec::new();
     for alt in &member.contract {
         let mut fields = Vec::new();
@@ -638,24 +689,34 @@ pub(super) fn next(
     (tag, slots)
 }
 
-// A host fault reaches these sets once every member is finished. The spare
-// belongs to the pool until the final empty take, even if no payload remains.
-pub(super) fn release_completed(out: &mut String, reg: &RuntimeRegistry<'_>, id: ControlId) {
+// The spare belongs to the pool until the final empty take. Detach parked
+// siblings before stopping them so no scheduler entry outlives its frame.
+pub(super) fn release_set(out: &mut String, reg: &RuntimeRegistry<'_>, id: ControlId) {
     let member = &reg.program.controls[id];
-    let ordered = ordered_member(reg.program, id);
+    let ordered = ordered_member(reg, id);
+    let parked = reg.stop.members.contains(&id);
     let _ = writeln!(
         out,
-        "  %pool = load ptr, ptr %p\n  %consumed = icmp eq ptr %pool, null\n  br i1 %consumed, label %done, label %take"
+        "  %pool = load ptr, ptr %p\n  %consumed = icmp eq ptr %pool, null\n  br i1 %consumed, label %done, label %start\nstart:"
     );
+    if parked {
+        out.push_str("  call fastcc void @vn2_detach_parked(ptr %pool)\n");
+    }
+    out.push_str("  br label %take\ntake:\n");
     let _ = writeln!(
         out,
-        "take:\n  %frame = call fastcc ptr @vn2_take_result(ptr %pool, i1 {ordered})\n  %empty = icmp eq ptr %frame, null\n  br i1 %empty, label %done, label %result"
+        "  %frame = call fastcc ptr @vn2_take_result(ptr %pool, i1 {ordered})\n  %empty = icmp eq ptr %frame, null"
     );
-    let _ = writeln!(
-        out,
-        "result:\n  %slot = getelementptr %vn2.member_header, ptr %frame, i32 0, i32 1\n  %tag = load i32, ptr %slot"
-    );
-    let mut index = first_input(reg.program, id) + member.parameters.len();
+    if parked {
+        let _ = writeln!(
+            out,
+            "  br i1 %empty, label %done, label %inspect\ninspect:\n  %wait_slot = getelementptr %vn2.member_header, ptr %frame, i32 0, i32 6\n  %pending = load ptr, ptr %wait_slot\n  %waiting = icmp ne ptr %pending, null\n  br i1 %waiting, label %stop, label %result\nstop:\n  call fastcc i32 @vn2_member_{id}(ptr %frame, ptr null)\n  br label %take"
+        );
+    } else {
+        out.push_str("  br i1 %empty, label %done, label %result\n");
+    }
+    out.push_str("result:\n  %slot = getelementptr %vn2.member_header, ptr %frame, i32 0, i32 1\n  %tag = load i32, ptr %slot\n");
+    let mut index = first_input(reg, id) + member.parameters.len();
     let mut branches = String::new();
     let _ = writeln!(out, "  switch i32 %tag, label %take [");
     for (alt, alternative) in member.contract.iter().enumerate() {

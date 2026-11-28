@@ -848,6 +848,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         });
 
     let host_waits = host_wait::targets(program);
+    let stop = tasks::StopTargets::new(program);
     if root_cancel::needed(program) {
         out.push_str("uint8_t vn2_should_cancel_root(uint64_t turn);\n");
     }
@@ -990,6 +991,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
                 control,
                 usize_bits,
                 &params[control.parameters.len()..],
+                stop.hosts.contains(&cid),
             );
         }
         let param_list = if params.is_empty() {
@@ -1024,6 +1026,7 @@ struct RuntimeRegistry<'a> {
     registered_maps: Vec<(Type, Type)>,
     map_ids: HashMap<(Type, Type), usize>,
     has_task_sets: bool,
+    stop: tasks::StopTargets,
     has_root_cancel: bool,
     needed_libc: bool,
     needed_str: bool,
@@ -1049,6 +1052,7 @@ impl<'a> RuntimeRegistry<'a> {
             registered_maps: Vec::new(),
             map_ids: HashMap::new(),
             has_task_sets: tasks::uses_sets(program),
+            stop: tasks::StopTargets::new(program),
             has_root_cancel: root_cancel::needed(program),
             needed_libc: false,
             needed_str: false,
@@ -2422,7 +2426,7 @@ fn emit_type_cleanup(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize, is
         return;
     }
     match ty {
-        Type::Tasks(id, _) => tasks::release_completed(out, reg, *id),
+        Type::Tasks(id, _) => tasks::release_set(out, reg, *id),
         Type::Resource(rid, rname) => {
             if is_release && program.resources[*rid].on_fault_release {
                 let _ = writeln!(out, "  %h = load ptr, ptr %p");
@@ -2923,6 +2927,7 @@ struct IrEmitter<'a, 'r> {
     slots: Vec<(String, String)>,
     /// Resume labels within one activation of a spawned task.
     resume_points: Option<Vec<String>>,
+    can_stop_at_host: bool,
     code: String,
     next_reg: usize,
     next_label: usize,
@@ -2945,6 +2950,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             reg,
             slots: Vec::new(),
             resume_points: None,
+            can_stop_at_host: false,
             code: String::new(),
             next_reg: 0,
             next_label: 0,
@@ -3956,6 +3962,8 @@ fn emit_body_unit<'a>(
     let plan = plan;
     let mut emitter = IrEmitter::new(program, reg);
 
+    emitter.can_stop_at_host = matches!(unit, UnitKind::Control { id, frame: Some(tasks::Frame::Member) }
+        if emitter.reg.stop.members.contains(&id));
     if matches!(unit, UnitKind::Control { frame: Some(_), .. }) {
         emitter.resume_points = Some(Vec::new());
     } else {
@@ -4141,6 +4149,12 @@ fn emit_body_unit<'a>(
     };
     let emit_fault = |em: &mut IrEmitter<'_, '_>, fail_body: BodyId, fail_pc: usize, msg: &str| {
         emit_unwind(em, fail_body, fail_pc, msg, Carried::Nothing);
+    };
+
+    let stop_activation = |em: &mut IrEmitter<'_, '_>, from: BodyId, pc: usize| {
+        for (scope, _) in ancestor_chain_to_root(&roles, from, pc) {
+            em.emit_scope_cleanup(body, &plan, scope, from, pc, &[], true);
+        }
     };
 
     // [E-Scope], [R4]: a terminator at the statement `pc` of `from` ends the
@@ -4395,6 +4409,7 @@ fn emit_body_unit<'a>(
                             let _ = writeln!(em.code, "  br label %{next_lbl}");
                         },
                         &emit_fault,
+                        &stop_activation,
                         unit_out_term.as_ref().map(|(t, _)| t.as_str()),
                     )?;
                 }
@@ -4479,6 +4494,7 @@ fn emit_body_unit<'a>(
                             }
                         },
                         &emit_fault,
+                        &stop_activation,
                         unit_out_term.as_ref().map(|(t, _)| t.as_str()),
                     )?;
                 }
@@ -4738,14 +4754,7 @@ fn emit_body_unit<'a>(
     {
         match frame {
             tasks::Frame::Member => {
-                tasks::emit_member_entry(
-                    out,
-                    program,
-                    id,
-                    emitter.reg.usize_bits,
-                    &emitter.slots,
-                    points,
-                );
+                tasks::emit_member_entry(out, emitter.reg, id, &emitter.slots, points);
             }
             tasks::Frame::Nested => {
                 let fields =
@@ -4793,6 +4802,7 @@ fn emit_operation_call(
     arguments: &[Expr],
     on_done: impl FnOnce(&mut IrEmitter<'_, '_>, &str, &[Vec<String>], Vec<ReadOperand>),
     emit_unwind: &impl Fn(&mut IrEmitter<'_, '_>, BodyId, usize, &str),
+    stop_activation: &impl Fn(&mut IrEmitter<'_, '_>, BodyId, usize),
     caller_out_term: Option<&str>,
 ) -> Result<(), String> {
     if let Operation::AwaitNext(set, id) = op_kind {
@@ -4914,7 +4924,14 @@ fn emit_operation_call(
                     None
                 };
             if is_extern && (awaits || matches!(op_kind, Operation::RunControl(_))) {
-                host_wait::emit_request(em, body, *cid, &call_args, &tag_reg, awaits);
+                host_wait::emit_request(em, body, *cid, &call_args, &tag_reg, awaits, |em| {
+                    for op in &temp_drops {
+                        if let ReadOperand::OwnedTemp { ptr, ty } = op {
+                            em.emit_drop_ptr(ptr, ty);
+                        }
+                    }
+                    stop_activation(em, b_id, s_idx);
+                });
             } else if awaits {
                 // [E-Await] Bind the inputs and the caller's result slots before
                 // the turn ends. The frame lives until the continuation returns.
@@ -5550,7 +5567,14 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     emit_program_bodies(&mut body_out, program, &mut reg, &term_tys, usize_bits)?;
 
     let host_waits = host_wait::targets(program);
-    host_wait::emit_support(&mut decls_out, program, &host_waits, usize_bits, false);
+    host_wait::emit_support(
+        &mut decls_out,
+        program,
+        &host_waits,
+        &reg.stop.hosts,
+        usize_bits,
+        false,
+    );
     root_cancel::emit_support(&mut decls_out, &mut reg, false);
     if has_control_await(program) || reg.has_task_sets {
         let _ = writeln!(decls_out, "declare i64 @vn2_pick_turn(i64)");
@@ -6901,7 +6925,14 @@ pub fn emit_native_harness_llvm(
     let mut h_tmp = 0usize;
     let mut ext_code = String::new();
     let host_waits = host_wait::targets(program);
-    host_wait::emit_support(&mut ext_code, program, &host_waits, usize_bits, true);
+    host_wait::emit_support(
+        &mut ext_code,
+        program,
+        &host_waits,
+        &reg.stop.hosts,
+        usize_bits,
+        true,
+    );
     root_cancel::emit_support(&mut ext_code, &mut reg, true);
     let picks_turns = has_control_await(program) || reg.has_task_sets;
     if picks_turns || !host_waits.is_empty() {

@@ -20,6 +20,7 @@ pub(super) fn emit_header(
     control: &Control,
     bits: u32,
     outputs: &[String],
+    stopped: bool,
 ) {
     let request = format!("struct vn2_wait_{}", control.name);
     let _ = writeln!(out, "{request} {{\n    void *host_state;");
@@ -31,7 +32,7 @@ pub(super) fn emit_header(
         let _ = writeln!(out, "    {field};");
     }
     let _ = writeln!(out, "}};");
-    if control.is_cancellable() {
+    if control.is_cancellable() || stopped {
         let _ = writeln!(
             out,
             "void vn2_withdraw_{}({request} *request);",
@@ -54,6 +55,7 @@ pub(super) fn emit_request(
     args: &[String],
     tag: &str,
     awaits: bool,
+    stop_activation: impl FnOnce(&mut IrEmitter<'_, '_>),
 ) {
     let ty = format!("%vn2.wait.{id}");
     let request = em.alloc_temp(&ty);
@@ -89,6 +91,19 @@ pub(super) fn emit_request(
             em.code,
             "  store i32 {pc}, ptr %member_state\n  ret i32 -3\n{resume}:"
         );
+        if em.can_stop_at_host {
+            let stopping = em.fresh_reg();
+            let stop = em.fresh_label("stop_host");
+            let ready = em.fresh_label("resume_host");
+            let _ = writeln!(
+                em.code,
+                "  {stopping} = icmp eq ptr %task_scheduler, null\n  br i1 {stopping}, label %{stop}, label %{ready}\n{stop}:"
+            );
+            let _ = writeln!(em.code, "  call void @vn2_withdraw_{name}(ptr {request})");
+            release_inputs(em, id, &request);
+            stop_activation(em);
+            let _ = writeln!(em.code, "  ret i32 -3\n{ready}:");
+        }
         let slot = em.fresh_reg();
         let _ = writeln!(
             em.code,
@@ -134,10 +149,33 @@ pub(super) fn emit_request(
     }
 }
 
+// Withdrawal returns the request's by-value inputs to the language runtime.
+pub(super) fn release_inputs(em: &mut IrEmitter<'_, '_>, id: ControlId, request: &str) {
+    let program = em.program;
+    for (i, param) in program.controls[id].parameters.iter().enumerate() {
+        if needs_runtime_cleanup(program, &param.ty) {
+            let field = em.fresh_reg();
+            let index = i + 1;
+            let _ = writeln!(
+                em.code,
+                "  {field} = getelementptr %vn2.wait.{id}, ptr {request}, i32 0, i32 {index}"
+            );
+            if is_c_scalar_by_val(program, &param.ty) {
+                em.emit_release_ptr(&field, &param.ty);
+            } else {
+                let place = em.fresh_reg();
+                let _ = writeln!(em.code, "  {place} = load ptr, ptr {field}");
+                em.emit_release_ptr(&place, &param.ty);
+            }
+        }
+    }
+}
+
 pub(super) fn emit_support(
     out: &mut String,
     program: &Program,
     ids: &BTreeSet<ControlId>,
+    stopped: &BTreeSet<ControlId>,
     bits: u32,
     scripted: bool,
 ) {
@@ -155,7 +193,7 @@ pub(super) fn emit_support(
         let mut layout = vec!["ptr".to_owned()];
         layout.extend_from_slice(&fields);
         let _ = writeln!(out, "{ty} = type {{ {} }}", layout.join(", "));
-        if control.is_cancellable() {
+        if control.is_cancellable() || stopped.contains(&id) {
             if scripted {
                 // A script consumes its answer only at completion. It holds no external state.
                 let _ = writeln!(

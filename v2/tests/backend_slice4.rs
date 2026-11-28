@@ -2260,9 +2260,7 @@ async control owner() ■ { ok {} }
             &format!("async control owner() ■ {{ ok {{}} }} faults\n    {suspend}"),
         );
     compare_native_runs(&declared_faults, &["E-Await"], &[1], 0);
-    for (source, reason) in [
-        (
-            owner_wait
+    let parked = owner_wait
                 .replace(
                     "async control child(value : usize) ■ { ok {} }",
                     "extern async control pause() ■ { ok {} } uses io\nasync control child(value : usize) ■ { ok {} } uses io\n    ⊤ ▷ p : Δ await pause() ▸ ok {}",
@@ -2276,9 +2274,9 @@ async control owner() ■ { ok {} }
                 .replace(
                     "owner() ■ { ok {} } uses io",
                     "owner() ■ { ok {} } faults uses io",
-                ),
-            "faulting host await of `read` in task-set owner",
-        ),
+                );
+    compare_native_runs(&parked, &["E-AwaitHost"], &[2], 1);
+    for (source, reason) in [
         (
             member_wait
                 .replace(
@@ -2444,4 +2442,29 @@ fn a_reused_frame_rejoins_the_end_of_the_spawn_order() {
         &[4; 2],
         6,
     );
+}
+
+#[test]
+fn an_owner_host_fault_withdraws_a_parked_member_and_stops_its_activation() {
+    let source = include_str!("slice4/checked_stop_parked.core");
+    // Each run has one vector and one joint host offer for hold and fetch.
+    compare_native_runs(source, &["E-Spawn"], &[2; 3], 6);
+    // A cancellable wait can become ready on the fault-delivery turn.
+    // This stop path needs a parked request at that member's continuation.
+    let cancellable = source
+        .replace(
+            "hold(l : lease, xs : [u32]) ■ { ok {} }",
+            "hold(l : lease, xs : [u32]) ■ { ok {} │ cancelled {} }",
+        )
+        .replace(
+            "await hold(▾sent, [7]) ▸ ok {}",
+            "await hold(▾sent, [7]) ▸ ok {} │ cancelled {}",
+        );
+    let report = script::check(&cancellable);
+    assert_eq!((report.runs, report.compared), (3, 3));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let program = load(&cancellable).unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let error = emit_llvm(&program, 64).unwrap_err();
+    assert!(error.contains("faulting host await"), "{error}");
 }

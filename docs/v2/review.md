@@ -1517,6 +1517,27 @@ has already closed lease 2 and the set releases 3, 1, 4.
 six frames in total. Preserving the old position of the reused frame would
 release lease 4 before an older sibling.
 
+A fault can now stop a child parked in a direct host await whose contract
+has no `cancelled` alternative. The emitter gives that operation a withdrawal
+callback where a faulting owner can stop its member. The owner detaches
+that set's parked frames from the scheduler, visits the members in spawn
+order, withdraws each pending request, releases its by-value inputs and
+unwinds the member's live scopes. The stop resumes no source statements.
+The supported producer may have loops and multiple direct noncancellable
+host awaits. Nested awaits, nested sets and lexical boundaries in the
+parked producer still require further work.
+
+`an_owner_host_fault_withdraws_a_parked_member_and_stops_its_activation`
+compares three scripts in `checked_stop_parked.core`. In the mixed-state
+case the first child is parked. Its request owns lease 2 and a vector, its
+activation owns lease 1, and the already finished sibling holds lease 3.
+The fault releases 2, 1, 3. Selecting the child's host completion first
+transfers its inputs to the host and the fault releases 1, 3. A normal
+return drains both results. The fixture validates 36 certificates, allocates
+six times across the three runs and ends with no live allocations. A
+cancellable variation runs in both interpreters and native emission
+diagnoses it.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each

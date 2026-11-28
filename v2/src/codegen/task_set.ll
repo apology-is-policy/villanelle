@@ -4,7 +4,7 @@
 %vn2.queue = type { ptr, ptr }
 ; Unfinished members, ready count, host-waiting member count, idle callback, pending withdrawal callback.
 %vn2.scheduler = type { %vn2.queue, i64, i64, ptr, ptr }
-%vn2.pool = type { %vn2.queue, i64, ptr, ptr, ptr, ptr, %vn2.queue }
+%vn2.pool = type { %vn2.queue, i64, ptr, ptr, ptr, ptr, %vn2.queue, ptr }
 ; Next link, resume index/result tag, heap flag, blocked flag, cancellation flag, originating set, host wait.
 %vn2.member_header = type { ptr, i32, i1, i1, i1, ptr, ptr }
 ; Membership next and predecessor link follow the common header in ordered sets.
@@ -365,6 +365,36 @@ next_turn:
   %next_flag = call fastcc i1 @vn2_poll_cancel()
   br label %choose
 selected:
+  ret void
+}
+
+; At host completion every unfinished direct member of this set is parked.
+; Unlink just this pool in one pass. The order list owns its frames until stop.
+define internal fastcc void @vn2_detach_parked(ptr %pool) {
+entry:
+  %slot = getelementptr %vn2.pool, ptr %pool, i32 0, i32 7
+  %scheduler = load ptr, ptr %slot
+  %waiting = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 2
+  br label %scan
+scan:
+  %link = phi ptr [ %scheduler, %entry ], [ %member, %keep ], [ %link, %remove ]
+  %member = load ptr, ptr %link
+  %end = icmp eq ptr %member, null
+  br i1 %end, label %done, label %inspect
+inspect:
+  %set_slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 5
+  %set = load ptr, ptr %set_slot
+  %same = icmp eq ptr %pool, %set
+  br i1 %same, label %remove, label %keep
+remove:
+  call fastcc ptr @vn2_unlink(ptr %scheduler, ptr %link)
+  %count = load i64, ptr %waiting
+  %less = sub i64 %count, 1
+  store i64 %less, ptr %waiting
+  br label %scan
+keep:
+  br label %scan
+done:
   ret void
 }
 
