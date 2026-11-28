@@ -2265,6 +2265,12 @@ async control owner() ■ { ok {} }
         (
             owner_wait
                 .replace(
+                    "async control child(value : usize) ■ { ok {} }",
+                    "extern async control pause() ■ { ok {} } uses io\nasync control child(value : usize) ■ { ok {} } uses io\n    ⊤ ▷ p : Δ await pause() ▸ ok {}",
+                )
+                .replace("with [read -> ok]", "with [pause -> ok; read -> ok]")
+                .replace("trace [read() -> ok]", "trace [pause() -> ok; read() -> ok]")
+                .replace(
                     "read() ■ { ok {} } uses io",
                     "read() ■ { ok {} } faults uses io",
                 )
@@ -2315,4 +2321,15 @@ async control owner() ■ { ok {} }
             );
         }
     }
+}
+
+#[test]
+fn a_faulting_owner_releases_completed_payloads() {
+    // Two vector inputs per run are moved into their member's result.
+    compare_native_runs(
+        include_str!("slice4/checked_owner_fault.core"),
+        &["E-Spawn"],
+        &[2; 3],
+        6,
+    );
 }

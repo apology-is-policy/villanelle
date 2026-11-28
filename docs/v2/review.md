@@ -1430,6 +1430,16 @@ capacity and generated task comparisons remain open. The width setting selects t
 still has no target triple or data layout, and these runs use the native
 host ABI.
 
+On 28 November, `a_faulting_owner_releases_completed_payloads` qualified a
+direct host fault in a root that owns sets of non-suspending producers whose
+results carry no obligations. The host selects a completion only once all
+ready children finish. The root releases each undelivered result according to
+its alternative. The three runs in `checked_owner_fault.core` validate 17
+certificates and compare with both interpreters at both widths and optimization
+levels. Six vectors are allocated per batch. Skipping the selected vector
+field's release leaves two live allocations in the two-payload fault case.
+A child that can still be waiting for the host remains outside this path.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each

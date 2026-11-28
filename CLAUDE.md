@@ -190,7 +190,8 @@ every clause it implements, `cargo fmt --check`, `cargo clippy -D warnings`
 and `cargo test` in `v2/`, the documents under `docs/v2/` brought up to date
 (a question the code asks of the specification is answered in the
 specification, with an entry in that document's list of changes), and a green
-`v2` workflow after the push. It needs no version bump of the compiler, no
+`v2` workflow after the batch push. Run the full regression campaigns at
+every fifth checkpoint as specified in `AGENTS.md`. It needs no version bump of the compiler, no
 release build and no reinstall: the v1 evidence stands for unchanged inputs.
 
 1. Implement with positive tests and rejection tests, a runnable example, and

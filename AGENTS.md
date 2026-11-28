@@ -77,15 +77,17 @@ again.
 - A checkpoint is one step that a reviewer can read in one sitting: a clause, a
   finding, or one part of a component. A push of thousands of lines across
   several slices cannot be reviewed, and is treated as draft.
-- Run the gate before every commit:
+- Work autonomously in batches of five checkpoints. Before each commit run:
   - `cargo fmt --check`;
   - `cargo clippy -D warnings`;
   - `cargo test --no-fail-fast`;
   - the `vn2` suite and the certificates, as `CLAUDE.md` lists them;
-  - for a change to the checker or the generator, the regression campaigns,
-    with their counts compared with the last gate.
+  - the focused comparisons or failure cases for the change.
 
-  After a push, read the workflow run (`gh run view`) before calling it green.
+  At the fifth checkpoint, run the full regression campaigns and compare their
+  counts with the last full gate. Publish the batch after that gate passes.
+  Read the pushed workflow run (`gh run view`) and report the batch together.
+  If a gate fails, retain the evidence and fix the regression before publishing.
 
 ### Context, handoff and the work of others
 

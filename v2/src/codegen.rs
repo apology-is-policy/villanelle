@@ -333,7 +333,7 @@ fn needs_drop(program: &Program, ty: &Type) -> bool {
 }
 
 fn needs_runtime_cleanup(program: &Program, ty: &Type) -> bool {
-    needs_drop(program, ty) || program.holds_obligation(ty)
+    matches!(ty, Type::Tasks(_, _)) || needs_drop(program, ty) || program.holds_obligation(ty)
 }
 
 fn build_plan(program: &Program, body: &ControlBody, param_count: usize) -> HistoryPlan {
@@ -1338,6 +1338,16 @@ impl<'a> RuntimeRegistry<'a> {
             return;
         }
         match ty {
+            Type::Tasks(id, _) => {
+                for alt in &self.program.controls[id].contract {
+                    for f in &alt.fields {
+                        if needs_runtime_cleanup(self.program, &f.ty) {
+                            let ft = self.intern_type(&f.ty);
+                            self.require_release(ft);
+                        }
+                    }
+                }
+            }
             Type::String => {
                 self.needed_str = true;
                 self.needed_libc = true;
@@ -2412,6 +2422,7 @@ fn emit_type_cleanup(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize, is
         return;
     }
     match ty {
+        Type::Tasks(id, _) => tasks::release_completed(out, reg, *id),
         Type::Resource(rid, rname) => {
             if is_release && program.resources[*rid].on_fault_release {
                 let _ = writeln!(out, "  %h = load ptr, ptr %p");
@@ -5556,8 +5567,8 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     let mut out = String::new();
     out.push_str(&type_out);
     out.push_str(&decls_out);
-    out.push_str(&helpers_out);
     out.push_str(&body_out);
+    out.push_str(&helpers_out);
     Ok(out)
 }
 
@@ -7615,9 +7626,9 @@ scripted:
 
     out.push_str(&printers);
     out.push_str(&harness_globals);
-    out.push_str(&helpers);
     out.push_str(&ext_code);
     out.push_str(&body_out);
+    out.push_str(&helpers);
     out.push_str(&main_out);
     Ok(count_allocations(&out))
 }

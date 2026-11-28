@@ -141,6 +141,17 @@ fn check_owner_awaits(
     body: &ControlBody,
     term_tys: &[Option<Type>],
 ) -> Result<(), String> {
+    // The host can report a fault only once no member is ready. A leaf
+    // producer has finished by then. Its undelivered payload belongs to the set.
+    let can_release = producers(body).all(|id| {
+        let member = &program.controls[id];
+        !needs_activation(member.body.as_ref().unwrap())
+            && member
+                .contract
+                .iter()
+                .flat_map(|a| &a.fields)
+                .all(|f| !program.holds_obligation(&f.ty))
+    });
     let mut pending: Vec<_> = awaits(body).collect();
     let mut visited = BTreeSet::new();
     while let Some(id) = pending.pop() {
@@ -149,7 +160,7 @@ fn check_owner_awaits(
         }
         let target = &program.controls[id];
         let Some(body) = &target.body else {
-            if target.faults {
+            if target.faults && !can_release {
                 return Err(format!(
                     "the native backend does not yet support a faulting host await of `{}` in task-set owner `{}`",
                     target.name, owner.name
@@ -580,4 +591,43 @@ pub(super) fn next(
     }
     slots.push(Vec::new());
     (tag, slots)
+}
+
+// A host fault reaches these sets once every member is finished. The spare
+// belongs to the pool until the final empty take, even if no payload remains.
+pub(super) fn release_completed(out: &mut String, reg: &RuntimeRegistry<'_>, id: ControlId) {
+    let member = &reg.program.controls[id];
+    let _ = writeln!(
+        out,
+        "  %pool = load ptr, ptr %p\n  %consumed = icmp eq ptr %pool, null\n  br i1 %consumed, label %done, label %take"
+    );
+    let _ = writeln!(
+        out,
+        "take:\n  %frame = call fastcc ptr @vn2_take_result(ptr %pool)\n  %empty = icmp eq ptr %frame, null\n  br i1 %empty, label %done, label %result"
+    );
+    let _ = writeln!(
+        out,
+        "result:\n  %slot = getelementptr %vn2.member_header, ptr %frame, i32 0, i32 1\n  %tag = load i32, ptr %slot"
+    );
+    let mut index = FIRST_INPUT + member.parameters.len();
+    let mut branches = String::new();
+    let _ = writeln!(out, "  switch i32 %tag, label %take [");
+    for (alt, alternative) in member.contract.iter().enumerate() {
+        let mut releases = String::new();
+        for f in &alternative.fields {
+            if needs_runtime_cleanup(reg.program, &f.ty) {
+                let tid = reg.type_ids[f.ty.deref_type()];
+                let _ = writeln!(
+                    releases,
+                    "  %field{index} = getelementptr %vn2.member.{id}, ptr %frame, i32 0, i32 {index}\n  call fastcc void @vn2_release_{tid}(ptr %field{index})"
+                );
+            }
+            index += 1;
+        }
+        if !releases.is_empty() {
+            let _ = writeln!(out, "    i32 {alt}, label %alt{alt}");
+            let _ = writeln!(branches, "alt{alt}:\n{releases}  br label %take");
+        }
+    }
+    let _ = writeln!(out, "  ]\n{branches}done:\n  ret void");
 }

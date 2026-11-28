@@ -1,0 +1,23 @@
+extern async control fetch() ■ { ok {} } faults uses io
+
+async control pack(data : [u32], keep : bool) ■ { held {xs : [u32]} │ skip {} }
+    ⊤ ▷ k : ? keep
+    k.true ▷ ■ held {▾data}
+    k.false ▷ ■ skip {}
+
+async control owner(keep : bool) ■ { ok {} } faults uses io
+    ⊤ ▷ ~pool : tasks⟨pack⟩ := tasks⟨pack⟩()
+    ⊤ ▷ spawn pack([1], keep) into pool
+    ⊤ ▷ spawn pack([2], true) into pool
+    ⊤ ▷ h : Δ await fetch() ▸ ok {}
+    h.ok ▷ lp : ↻ drain() {
+            ⊤ ▷ n : Δ await next(pool) ▸ held {xs} │ skip {} │ empty {}
+            n.held ▷ ↑ drain()
+            n.skip ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+//! run owner(true) with [fetch -> ok] => done ok trace [fetch() -> ok]
+//! run owner(true) with [fetch -> fault "both"] turns [1] => faulted "both" trace [fetch() -> fault "both"]
+//! run owner(false) with [fetch -> fault "one"] => faulted "one" trace [fetch() -> fault "one"]
