@@ -2,8 +2,18 @@
 //! Repeated spawns and recursively nested owners use separate member frames.
 use super::*;
 
-// Keep the common prefix in sync with %vn2.member_header in task_set.ll.
-const FIRST_INPUT: usize = 7;
+// Only members whose stop order is observable carry the two membership links.
+fn ordered_member(program: &Program, id: ControlId) -> bool {
+    program.controls[id]
+        .contract
+        .iter()
+        .flat_map(|a| &a.fields)
+        .any(|f| program.holds_obligation(&f.ty))
+}
+
+fn first_input(program: &Program, id: ControlId) -> usize {
+    if ordered_member(program, id) { 9 } else { 7 }
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum Frame {
@@ -168,14 +178,7 @@ fn check_owner_awaits(
     body: &ControlBody,
     term_tys: &[Option<Type>],
 ) -> Result<(), String> {
-    let can_release = members_finish_before_host(program, body)
-        && producers(body).all(|id| {
-            program.controls[id]
-                .contract
-                .iter()
-                .flat_map(|a| &a.fields)
-                .all(|f| !program.holds_obligation(&f.ty))
-        });
+    let can_release = members_finish_before_host(program, body);
     let mut pending: Vec<_> = awaits(body).collect();
     let mut visited = BTreeSet::new();
     while let Some(id) = pending.pop() {
@@ -275,6 +278,9 @@ pub(super) fn emit_member_entry(
         "ptr".into(),
         "ptr".into(),
     ];
+    if ordered_member(program, id) {
+        fields.extend(["ptr".into(), "ptr".into()]);
+    }
     fields.extend(
         member
             .parameters
@@ -293,9 +299,9 @@ pub(super) fn emit_member_entry(
         .parameters
         .iter()
         .enumerate()
-        .map(|(i, _)| format!("{} %p{i}", fields[FIRST_INPUT + i]))
+        .map(|(i, _)| format!("{} %p{i}", fields[first_input(program, id) + i]))
         .collect();
-    let mut index = FIRST_INPUT + member.parameters.len();
+    let mut index = first_input(program, id) + member.parameters.len();
     for (alt, alternative) in member.contract.iter().enumerate() {
         for field in 0..alternative.fields.len() {
             let name = format!("%out_{alt}_{field}");
@@ -316,7 +322,7 @@ pub(super) fn emit_member_entry(
         emit_resume_switch(out, resume_points);
     }
     for i in 0..member.parameters.len() {
-        let index = FIRST_INPUT + i;
+        let index = first_input(program, id) + i;
         let ll = &fields[index];
         let _ = writeln!(
             out,
@@ -534,9 +540,15 @@ pub(super) fn spawn(
         em.alloc_temp(&ty)
     };
     for (i, (arg, value)) in args.iter().zip(values).enumerate() {
-        let ptr = field(em, &ty, &frame, FIRST_INPUT + i);
+        let ptr = field(em, &ty, &frame, first_input(em.program, id) + i);
         let ll = em.llvm_ty(&arg.ty());
         let _ = writeln!(em.code, "  store {ll} {value}, ptr {ptr}");
+    }
+    if ordered_member(em.program, id) {
+        let _ = writeln!(
+            em.code,
+            "  call fastcc void @vn2_order_append(ptr {ptr}, ptr {frame})"
+        );
     }
     let max = if em.reg.usize_bits == 32 {
         u64::from(u32::MAX)
@@ -580,7 +592,7 @@ pub(super) fn next(
     let join = em.fresh_label("pool_result");
     let _ = writeln!(
         em.code,
-        "  {frame} = call fastcc ptr @vn2_take_result(ptr {ptr})"
+        "  {frame} = call fastcc ptr @vn2_take_result(ptr {ptr}, i1 false)"
     );
     let _ = writeln!(
         em.code,
@@ -590,6 +602,12 @@ pub(super) fn next(
         em.code,
         "{empty_label}:\n  store ptr null, ptr %slot_{set}\n  br label %{join}\n{member_label}:"
     );
+    if ordered_member(em.program, id) {
+        let _ = writeln!(
+            em.code,
+            "  call fastcc void @vn2_order_remove(ptr {ptr}, ptr {frame})"
+        );
+    }
     let tag_slot = field(em, &ty, &frame, 1);
     let member_tag = em.fresh_reg();
     let _ = writeln!(
@@ -606,7 +624,7 @@ pub(super) fn next(
     // The selected arm loads each value before the frame can be reused. For a
     // borrow this copies the pointer into the owner's slot. Empty has no fields;
     // an ordinary (non-inbounds) GEP does not dereference its base.
-    let mut index = FIRST_INPUT + member.parameters.len();
+    let mut index = first_input(em.program, id) + member.parameters.len();
     let mut slots = Vec::new();
     for alt in &member.contract {
         let mut fields = Vec::new();
@@ -624,19 +642,20 @@ pub(super) fn next(
 // belongs to the pool until the final empty take, even if no payload remains.
 pub(super) fn release_completed(out: &mut String, reg: &RuntimeRegistry<'_>, id: ControlId) {
     let member = &reg.program.controls[id];
+    let ordered = ordered_member(reg.program, id);
     let _ = writeln!(
         out,
         "  %pool = load ptr, ptr %p\n  %consumed = icmp eq ptr %pool, null\n  br i1 %consumed, label %done, label %take"
     );
     let _ = writeln!(
         out,
-        "take:\n  %frame = call fastcc ptr @vn2_take_result(ptr %pool)\n  %empty = icmp eq ptr %frame, null\n  br i1 %empty, label %done, label %result"
+        "take:\n  %frame = call fastcc ptr @vn2_take_result(ptr %pool, i1 {ordered})\n  %empty = icmp eq ptr %frame, null\n  br i1 %empty, label %done, label %result"
     );
     let _ = writeln!(
         out,
         "result:\n  %slot = getelementptr %vn2.member_header, ptr %frame, i32 0, i32 1\n  %tag = load i32, ptr %slot"
     );
-    let mut index = FIRST_INPUT + member.parameters.len();
+    let mut index = first_input(reg.program, id) + member.parameters.len();
     let mut branches = String::new();
     let _ = writeln!(out, "  switch i32 %tag, label %take [");
     for (alt, alternative) in member.contract.iter().enumerate() {

@@ -4,9 +4,11 @@
 %vn2.queue = type { ptr, ptr }
 ; Unfinished members, ready count, host-waiting member count, idle callback, pending withdrawal callback.
 %vn2.scheduler = type { %vn2.queue, i64, i64, ptr, ptr }
-%vn2.pool = type { %vn2.queue, i64, ptr, ptr, ptr, ptr }
+%vn2.pool = type { %vn2.queue, i64, ptr, ptr, ptr, ptr, %vn2.queue }
 ; Next link, resume index/result tag, heap flag, blocked flag, cancellation flag, originating set, host wait.
 %vn2.member_header = type { ptr, i32, i1, i1, i1, ptr, ptr }
+; Membership next and predecessor link follow the common header in ordered sets.
+%vn2.ordered_member = type { ptr, i32, i1, i1, i1, ptr, ptr, ptr, ptr }
 
 ; The run root observes its cancellation through @vn2_root_cancelled.
 @vn2_uncancelled_owner = private constant i1 false
@@ -36,6 +38,37 @@ define internal fastcc void @vn2_pool_init(ptr %pool, ptr %resume, ptr %owner_fl
   store ptr %resume, ptr %entry_slot
   %owner = getelementptr %vn2.pool, ptr %pool, i32 0, i32 5
   store ptr %owner_flag, ptr %owner
+  %order = getelementptr %vn2.pool, ptr %pool, i32 0, i32 6
+  %last = getelementptr %vn2.queue, ptr %order, i32 0, i32 1
+  store ptr %order, ptr %last
+  ret void
+}
+
+; Append in spawn order. The predecessor link lets ordinary delivery remove
+; a result from the middle without searching or changing completion order.
+define internal fastcc void @vn2_order_append(ptr %pool, ptr %member) {
+  %tail = getelementptr %vn2.pool, ptr %pool, i32 0, i32 6, i32 1
+  %link = load ptr, ptr %tail
+  %next = getelementptr %vn2.ordered_member, ptr %member, i32 0, i32 7
+  %prev = getelementptr %vn2.ordered_member, ptr %member, i32 0, i32 8
+  store ptr null, ptr %next
+  store ptr %link, ptr %prev
+  store ptr %member, ptr %link
+  store ptr %next, ptr %tail
+  ret void
+}
+
+define internal fastcc void @vn2_order_remove(ptr %pool, ptr %member) {
+  %next_slot = getelementptr %vn2.ordered_member, ptr %member, i32 0, i32 7
+  %prev_slot = getelementptr %vn2.ordered_member, ptr %member, i32 0, i32 8
+  %next = load ptr, ptr %next_slot
+  %prev = load ptr, ptr %prev_slot
+  store ptr %next, ptr %prev
+  %last = icmp eq ptr %next, null
+  %tail = getelementptr %vn2.pool, ptr %pool, i32 0, i32 6, i32 1
+  %successor_prev = getelementptr %vn2.ordered_member, ptr %next, i32 0, i32 8
+  %update = select i1 %last, ptr %tail, ptr %successor_prev
+  store ptr %prev, ptr %update
   ret void
 }
 
@@ -335,7 +368,7 @@ selected:
   ret void
 }
 
-define internal fastcc ptr @vn2_take_result(ptr %pool) {
+define internal fastcc ptr @vn2_take_result(ptr %pool, i1 %stopping_in_order) {
   %total = getelementptr %vn2.pool, ptr %pool, i32 0, i32 1
   %t = load i64, ptr %total
   %empty = icmp eq i64 %t, 0
@@ -351,7 +384,17 @@ release_spare:
 empty_set:
   ret ptr null
 oldest:
-  %first = call fastcc ptr @vn2_unlink(ptr %pool, ptr %pool)
+  br i1 %stopping_in_order, label %spawn_order, label %completion_order
+spawn_order:
+  %order = getelementptr %vn2.pool, ptr %pool, i32 0, i32 6
+  %oldest_member = load ptr, ptr %order
+  call fastcc void @vn2_order_remove(ptr %pool, ptr %oldest_member)
+  br label %taken
+completion_order:
+  %done = call fastcc ptr @vn2_unlink(ptr %pool, ptr %pool)
+  br label %taken
+taken:
+  %first = phi ptr [ %oldest_member, %spawn_order ], [ %done, %completion_order ]
   %nt = sub i64 %t, 1
   store i64 %nt, ptr %total
   %storage = getelementptr %vn2.member_header, ptr %first, i32 0, i32 2

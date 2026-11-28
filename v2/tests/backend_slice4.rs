@@ -2423,3 +2423,13 @@ fn stopping_siblings_follows_spawn_order_after_reverse_completion() {
     );
     assert_eq!(script::check(&reversed).failures.len(), 1);
 }
+
+#[test]
+fn native_stop_releases_completed_leases_in_spawn_order() {
+    compare_native_runs(
+        include_str!("slice4/checked_stop_order.core"),
+        &["E-Spawn"],
+        &[2; 2],
+        0,
+    );
+}

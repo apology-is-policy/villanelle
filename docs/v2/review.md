@@ -1500,6 +1500,14 @@ older lease is released first. Both interpreters check the two traces.
 requires the opposite fault trace to fail. Native support for this case
 is qualified in the following checkpoints.
 
+The native set now tracks spawn order alongside its completion queue for
+producers with obligations in their results. Taking a result removes it
+from both orders in constant time. On a host fault the set visits its
+remaining results oldest first. `native_stop_releases_completed_leases_in_spawn_order`
+compares normal delivery and fault cleanup with both interpreters at both
+widths and optimization levels, with zero allocations in this fixture.
+Using the completion queue during stop reverses the two release events.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each
