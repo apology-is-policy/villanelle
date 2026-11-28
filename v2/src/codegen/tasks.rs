@@ -39,27 +39,7 @@ pub(super) fn emit_support<'a>(
         if owned.peek().is_none() {
             continue;
         }
-        let reason = body
-            .bodies
-            .iter()
-            .flat_map(|body| &body.statements)
-            .find_map(|s| match &s.command {
-                Command::Fault { .. }
-                | Command::Escalate
-                | Command::Terminate(_)
-                | Command::Supervise { .. } => {
-                    Some("an explicit fault, termination or supervision in a task-set owner")
-                }
-                _ => match operation(&s.command) {
-                    Some(Operation::Control(cid) | Operation::RunControl(cid))
-                        if program.controls[*cid].faults || term_tys[*cid].is_some() =>
-                    {
-                        Some("a faulting or terminating call in a task-set owner")
-                    }
-                    _ => None,
-                },
-            });
-        if let Some(reason) = reason {
+        if let Some(reason) = unsupported_owner_fault(program, body, term_tys) {
             return Err(format!(
                 "control `{}`: the native backend does not yet support {reason}",
                 control.name
@@ -154,6 +134,33 @@ fn members_finish_before_host(program: &Program, body: &ControlBody) -> bool {
     true
 }
 
+// These sites can unwind before the scheduler has finished ready children.
+fn unsupported_owner_fault(
+    program: &Program,
+    body: &ControlBody,
+    term_tys: &[Option<Type>],
+) -> Option<&'static str> {
+    body.bodies
+        .iter()
+        .flat_map(|body| &body.statements)
+        .find_map(|s| match &s.command {
+            Command::Fault { .. }
+            | Command::Escalate
+            | Command::Terminate(_)
+            | Command::Supervise { .. } => {
+                Some("an explicit fault, termination or supervision in a task-set owner")
+            }
+            _ => match operation(&s.command) {
+                Some(Operation::Control(cid) | Operation::RunControl(cid))
+                    if program.controls[*cid].faults || term_tys[*cid].is_some() =>
+                {
+                    Some("a faulting or terminating call in a task-set owner")
+                }
+                _ => None,
+            },
+        })
+}
+
 // Follow only await edges. A nested run has its own ready tasks.
 fn check_owner_awaits(
     program: &Program,
@@ -185,7 +192,10 @@ fn check_owner_awaits(
             }
             continue;
         };
-        if target.faults || term_tys[id].is_some() {
+        if term_tys[id].is_some()
+            || (target.faults
+                && (!can_release || unsupported_owner_fault(program, body, term_tys).is_some()))
+        {
             return Err(format!(
                 "await of `{}` from `{}`: the native backend does not yet support a faulting or terminating call in a task-set owner",
                 target.name, owner.name

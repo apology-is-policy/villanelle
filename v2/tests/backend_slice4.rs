@@ -2250,18 +2250,17 @@ async control owner() ■ { ok {} }
     compare_native_runs(&awaited_cancel, &["E-Cancel"], &[1], 0);
     compare_native_runs(&nested_cancel, &["E-Cancel"], &[1], 2);
     compare_native_runs(&borrowing_cancel, &["E-Cancel"], &[1], 0);
+    let declared_faults = base
+        .replace(
+            "async control idle() ■ { ok {} }",
+            "async control idle() ■ { ok {} } faults",
+        )
+        .replace(
+            "async control owner() ■ { ok {} }",
+            &format!("async control owner() ■ {{ ok {{}} }} faults\n    {suspend}"),
+        );
+    compare_native_runs(&declared_faults, &["E-Await"], &[1], 0);
     for (source, reason) in [
-        (
-            base.replace(
-                "async control idle() ■ { ok {} }",
-                "async control idle() ■ { ok {} } faults",
-            )
-            .replace(
-                "async control owner() ■ { ok {} }",
-                &format!("async control owner() ■ {{ ok {{}} }} faults\n    {suspend}"),
-            ),
-            "a faulting or terminating call in a task-set owner",
-        ),
         (
             owner_wait
                 .replace(
@@ -2362,4 +2361,31 @@ fn a_boundary_retries_after_releasing_its_own_set() {
     let source = include_str!("slice4/checked_owner_fault_boundary.core");
     // A loop spawn allocates a frame and a vector on each of three attempts.
     compare_native_runs(source, &["E-Spawn"], &[1, 2], 6);
+}
+
+#[test]
+fn an_awaited_host_fault_unwinds_through_the_set_owner() {
+    let source = include_str!("slice4/checked_owner_fault_relay.core");
+    // Two heap member frames and two vector payloads on each run.
+    compare_native_runs(source, &["E-Spawn", "E-Await"], &[2; 2], 8);
+    // A fault before the host wait can reach the owner with both children
+    // still ready. No child takes a turn before the owner's lease is released.
+    let (core, _) = source.split_once("//! run").unwrap();
+    let early = core.replace(
+        "⊤ ▷ h : Δ await fetch(cell) ▸ ok {}\n    h.ok ▷ ■ ok {}",
+        "⊤ ▷ fault \"early\"",
+    );
+    let early = format!(
+        "{early}\n//! run example() with [acquire -> ok {{lease#1}}] => faulted \"early\" trace [acquire() -> ok {{lease#1}}; lease.release(lease#1) -> released]"
+    );
+    let report = script::check(&early);
+    assert_eq!((report.runs, report.compared), (1, 1));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let program = load(&early).unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let error = emit_llvm(&program, 64).unwrap_err();
+    assert!(
+        error.contains("a faulting or terminating call in a task-set owner"),
+        "{error}"
+    );
 }

@@ -1460,6 +1460,16 @@ three heap member frames and three vectors across three attempts. Failing to
 free the spare frame on the fault path leaves an allocation live after retry.
 Explicit faults, termination and supervision in owners still have diagnostics.
 
+A host fault can reach the owner through a chain of defined awaits.
+`an_awaited_host_fault_unwinds_through_the_set_owner` follows two awaits
+with two live heap-frame children. The host writes the borrowed cell on
+both paths. A normal return delivers the result and closes the owner's
+lease. A fault releases the lease after both child effects. The two scripts
+in `checked_owner_fault_relay.core` validate 34 certificates. They allocate
+four frames and four vectors in total. A third checked script faults early
+in the same callee, before the host is reached. Neither child runs in the
+interpreters and the backend rejects the program.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each

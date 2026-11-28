@@ -1,0 +1,43 @@
+extern resource lease on fault release
+extern control acquire() ■ { ok {l : lease} } uses io
+extern control close(l : lease) ■ { ok {} } uses io
+extern control mark(id : u32) ■ { ok {} } uses io
+extern async control fetch(cell : &~u32) ■ { ok {} } faults uses io
+
+async control packet(id : u32) ■ { sent {xs : [u32]} } uses io
+    ⊤ ▷ m : Δ mark(id) ▸ ok {}
+    m.ok ▷ ■ sent {[id]}
+
+async control read(cell : &~u32) ■ { ok {} } faults uses io
+    ⊤ ▷ h : Δ await fetch(cell) ▸ ok {}
+    h.ok ▷ ■ ok {}
+
+async control relay(cell : &~u32) ■ { ok {} } faults uses io
+    ⊤ ▷ h : Δ await read(cell) ▸ ok {}
+    h.ok ▷ ■ ok {}
+
+async control collect(cell : &~u32) ■ { ok {} } faults uses io
+    ⊤ ▷ a : Δ acquire() ▸ ok {kept}
+    ⊤ ▷ ~pool : tasks⟨packet⟩ := tasks⟨packet⟩()
+    ⊤ ▷ fill : ↻ spawn_all(n : u32 := 2) {
+            ⊤ ▷ z : ? n = 0
+            z.true ▷ □ ready {}
+            z.false ▷ spawn packet(n) into pool
+            z.false ▷ ↑ spawn_all(n - 1)
+        } ▸ ready {}
+    ⊤ ▷ h : Δ await relay(cell) ▸ ok {}
+    h.ok ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(pool) ▸ sent {xs} │ empty {}
+            n.sent ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ c : Δ close(▾kept) ▸ ok {}
+    c.ok ▷ ■ ok {}
+
+control example() ■ { ok {value : u32} } faults uses io
+    ⊤ ▷ ~cell : u32 := 1
+    ⊤ ▷ c : Δ run collect(&~cell) ▸ ok {}
+    c.ok ▷ ■ ok {cell}
+
+//! run example() with [acquire -> ok {lease#1}; mark -> ok; mark -> ok; fetch -> ok ~cell <- 8; close -> ok] => done ok {8} trace [acquire() -> ok {lease#1}; mark(2) -> ok; mark(1) -> ok; fetch(1) -> ok; close(lease#1) -> ok]
+//! run example() with [acquire -> ok {lease#1}; mark -> ok; mark -> ok; fetch -> fault "lost" ~cell <- 8] turns [0, 0, 1] => faulted "lost" trace [acquire() -> ok {lease#1}; mark(1) -> ok; mark(2) -> ok; fetch(1) -> fault "lost"; lease.release(lease#1) -> released]
