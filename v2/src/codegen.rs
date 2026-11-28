@@ -4808,12 +4808,6 @@ fn emit_operation_call(
 
     match op_kind {
         Operation::AwaitNext(_, _) => unreachable!("handled before allocating output slots"),
-        Operation::AwaitControl(cid) if is_extern_ctrl && program.controls[*cid].faults => {
-            return Err(format!(
-                "the native backend does not yet support a faulting host await of `{}`",
-                program.controls[*cid].name
-            ));
-        }
         Operation::Control(cid) | Operation::RunControl(cid) | Operation::AwaitControl(cid) => {
             let callee = &program.controls[*cid];
             let is_extern = callee.body.is_none();

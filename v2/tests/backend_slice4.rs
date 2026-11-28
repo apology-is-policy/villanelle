@@ -11,6 +11,7 @@ use villanelle_v2::oracle::{self, Config, Value};
 use villanelle_v2::typed::{Control, Program};
 use villanelle_v2::{check, erased, load, script};
 
+const HOST_FAULT_AWAIT: &str = include_str!("slice4/checked_host_fault_await.core");
 const HOST_FAULT_RUN: &str = include_str!("slice4/checked_host_fault_run.core");
 const SET_CANCEL: &str = include_str!("slice4/checked_set_cancel.core");
 const MEMBER_CANCEL: &str = include_str!("slice4/checked_member_cancel.core");
@@ -134,29 +135,124 @@ fn host_fault_run_matches_writes_releases_and_the_boundary_message() {
 
 #[test]
 fn host_fault_run_through_the_c_abi_transfers_an_owned_message() {
-    let (_, runs) = script::native_runs(HOST_FAULT_RUN).unwrap();
-    compare_c_host_abi(
+    compare_host_fault_abi(
         HOST_FAULT_RUN,
         "host_fault_run",
         include_str!("host_fault_run.c"),
         false,
-        |program, config| {
-            let mut expected = Vec::new();
-            for spec in &runs {
-                let result = compare(
-                    program,
-                    &spec.entry,
-                    spec.arguments.clone(),
-                    &mut scheduled_host(spec),
-                    config,
-                );
-                assert_eq!(result.verdict, Verdict::Same);
-                expected.extend(result.oracle.trace.iter().map(ToString::to_string));
-                expected.push(result.oracle.end.to_string());
-            }
-            expected
-        },
     );
+}
+
+#[test]
+fn host_fault_await_keeps_the_fault_through_the_ready_choice() {
+    compare_native_runs(
+        HOST_FAULT_AWAIT,
+        &["E-AwaitHost"],
+        &[1, 1, 1, 2, 1, 1, 1],
+        7,
+    );
+}
+
+#[test]
+fn host_fault_await_through_the_c_abi_selects_the_root_before_unwind() {
+    compare_host_fault_abi(
+        HOST_FAULT_AWAIT,
+        "host_fault_await",
+        concat!(
+            "#define TEST_HOST_AWAIT 1\n",
+            include_str!("host_fault_run.c")
+        ),
+        true,
+    );
+}
+
+#[test]
+fn host_fault_await_noncancellable_offers_one_ready_root_after_completion() {
+    const WAITS: &str = r#"
+extern async control tick() ■ { ok {} } faults uses io
+async control waits() ■ { ok {} } faults uses io
+    ⊤ ▷ r : Δ await tick() ▸ ok {}
+    r.ok ▷ ■ ok {}
+//! run waits() with [tick -> ok] => done ok trace [tick() -> ok]
+//! run waits() with [tick -> fault "offline"] => faulted "offline" trace [tick() -> fault "offline"]
+"#;
+    const DRIVER: &str = r#"
+#include "module.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static unsigned step, fault;
+static struct vn2_wait_tick *pending;
+void vn2_start_tick(struct vn2_wait_tick *r) {
+    if (step++ != 0 || r->host_state) abort();
+    pending = r;
+    r->host_state = &step;
+}
+uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
+    if (step++ != 1 || !pending || count != 1 || states[0] != &step) abort();
+    return 0;
+}
+int32_t vn2_complete_tick(struct vn2_wait_tick *r) {
+    if (step++ != 2 || r != pending) abort();
+    pending = NULL;
+    if (fault) {
+        *r->out_fault = (vn2_string){ .data = "offline", .len = 7, .cap = 0 };
+        puts("tick() -> fault \"offline\"");
+        return VN2_FAULT;
+    }
+    puts("tick() -> ok {}");
+    return VN2_TICK_OK;
+}
+uint64_t vn2_pick_turn(uint64_t count) {
+    if (step++ != 3 || pending || count != 1) abort();
+    return 0;
+}
+int main(void) {
+    for (fault = 0; fault <= 1; ++fault) {
+        step = 0;
+        vn2_string message;
+        int32_t tag = vn2_call_waits(&message);
+        if (step != 4 || tag != (fault ? VN2_FAULT : VN2_WAITS_OK)) return 1;
+        if (fault && (message.len != 7 || memcmp(message.data, "offline", 7))) return 1;
+        puts(fault ? "faulted \"offline\"" : "done ok {}");
+    }
+    return 0;
+}
+"#;
+    // A module containing a set uses a different scheduler helper even when the
+    // calling root runs alone. Both paths must offer the same ready turn.
+    let (set_controls, _) = include_str!("slice4/checked_borrowed_spawn.core")
+        .split_once("//! run")
+        .unwrap();
+    let with_set = format!("{WAITS}\n{set_controls}");
+    for (name, source) in [
+        ("host_fault_no_cancel", WAITS),
+        ("host_fault_inactive_set", with_set.as_str()),
+    ] {
+        compare_native_runs(source, &["E-AwaitHost"], &[1, 1], 0);
+        compare_host_fault_abi(source, name, DRIVER, true);
+    }
+}
+
+fn compare_host_fault_abi(source: &str, name: &str, driver: &str, awaits: bool) {
+    let (_, runs) = script::native_runs(source).unwrap();
+    compare_c_host_abi(source, name, driver, awaits, |program, config| {
+        let mut expected = Vec::new();
+        for spec in &runs {
+            let result = compare(
+                program,
+                &spec.entry,
+                spec.arguments.clone(),
+                &mut scheduled_host(spec),
+                config,
+            );
+            assert_eq!(result.verdict, Verdict::Same);
+            expected.extend(result.oracle.trace.iter().map(ToString::to_string));
+            expected.push(result.oracle.end.to_string());
+        }
+        expected
+    });
 }
 
 #[test]
@@ -1164,27 +1260,6 @@ control bridge2() ■ { ok {} } faults uses io
         &["E-Run"],
         &[1, 1],
         0,
-    );
-    // Both emitters check the full module, including the unsupported await.
-    let decls = r#"
-extern async control tick() ■ { ok {} } faults uses io
-async control waits() ■ { ok {} } faults uses io
-    ⊤ ▷ r : Δ await tick() ▸ ok {}
-    r.ok ▷ ■ ok {}
-//! run waits() with [tick -> ok] => done ok trace [tick() -> ok]
-"#;
-    let source = format!("{ROOTS}\n{decls}");
-    let (program, specs) = script::native_runs(&source).unwrap();
-    check::check(&program).unwrap().revalidate().unwrap();
-    let report = script::check(&source);
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert_eq!((report.runs, report.compared), (7, 7));
-    let error = emit_llvm(&program, 64).unwrap_err();
-    assert!(error.contains("faulting host await of `tick`"), "{error}");
-    // Even a batch asking only for a supported entry sees the refusal.
-    assert_eq!(
-        run_native_counted(&program, &specs[..1], 64, 0).unwrap_err(),
-        error
     );
 }
 
@@ -2224,16 +2299,20 @@ async control owner() ■ { ok {} }
             "nonfaulting",
         ),
     ] {
+        let source = format!("{ROOTS}\n{source}");
         let (program, specs) = script::native_runs(&source).unwrap();
         check::check(&program).unwrap().revalidate().unwrap();
         let report = script::check(&source);
         assert!(report.failures.is_empty(), "{:?}", report.failures);
-        assert_eq!((report.runs, report.compared), (1, 1));
+        assert_eq!((report.runs, report.compared), (7, 7));
         let error = emit_llvm(&program, 64).unwrap_err();
         assert!(error.contains(reason), "{error}");
-        assert_eq!(
-            run_native_counted(&program, &specs, 64, 0).unwrap_err(),
-            error
-        );
+        // Requesting only the supported entry still checks the entire module.
+        for batch in [specs.as_slice(), &specs[..1]] {
+            assert_eq!(
+                run_native_counted(&program, batch, 64, 0).unwrap_err(),
+                error
+            );
+        }
     }
 }

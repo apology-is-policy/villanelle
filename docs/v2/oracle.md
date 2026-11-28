@@ -7,7 +7,7 @@ IR backend. Slice 4 has an oracle, a checker, and native code for defined
 roots, direct runs of host operations including fault completions, and
 task sets whose owners and members can yield at a defined await. Roots and members can
 wait for the host in their own activations or in a callee (sections 18.4 to
-18.28). The oracle of slice 1 and its conformance suite (sections 1 to 7) are qualified. Everything described from
+18.29). The oracle of slice 1 and its conformance suite (sections 1 to 7) are qualified. Everything described from
 section 8 on was written on 21 and 22 November and is **draft**: the
 [review](review.md) of 23 November found that no slice meets its exit, and
 lists the defects. Sections 8 to 18 describe what the code does and which
@@ -2872,7 +2872,27 @@ caller result slot on a fault, and the order of release and recovery.
 `cargo test --test checker_slice4 a_host_fault` checks permission at the
 run site. `cargo test --test slice4 an_awaited_host_fault` checks both
 interpreters select the waiting task before it unwinds at an await.
-The native emitter still diagnoses faulting host awaits.
+Section 18.29 covers native delivery in a root running alone.
+
+### 18.29 A single root awaiting a faulting host operation, 28 November 2026
+
+A host can deliver a fault to a defined root waiting at `await`, directly
+or inside an awaited callee. When `vn2_complete_*` returns `VN2_FAULT`,
+the root becomes ready with its fault message. The host selects the root
+with `vn2_pick_turn(1)`. Only then does the callee release the resources
+it still owns and pass the message to its boundary or caller.
+
+Cancellation before issue releases the inputs. Cancellation while
+the request is pending withdraws it and releases those inputs. If the
+host already delivered a fault, cancellation on the next ready turn
+preserves both the message and the host’s writes.
+
+From `v2/`, run `vn2 test tests/slice4/checked_host_fault_await.core` and
+`cargo test --test backend_slice4 host_fault_await`. The linked C host
+checks the bound request and the values visible at the ready callback,
+including the lease awaiting release. A second host checks the callback
+sequence for a noncancellable await, including a program that also declares
+an independent task set.
 
 ## 19. What is open
 
@@ -2885,8 +2905,8 @@ The native emitter still diagnoses faulting host awaits.
   checker in slices 2 and 3, the double free in compiled code, a reader that
   reads the corpus, and a formatter that keeps comments. The work follows
   section 10 of the review, slice 1 first.
-- **Later work.** Slice 4 still needs faulting host awaits,
-  member faults, capacity and generated task programs in the native comparison.
+- **Later work.** Slice 4 still needs faulting host awaits in task-set owners and
+  spawned members, member fault delivery, capacity and generated task programs in the native comparison.
 - **This document.** Sections 3, 4 and 7 describe slice 1 only, and the list
   of choices below was not extended for slices 2 to 4 (review, RO9, RD3).
   Each is brought up to date when its slice is requalified.
