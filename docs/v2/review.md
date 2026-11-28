@@ -1451,6 +1451,15 @@ case. The positive fixture validates 28 certificates. Its two runs allocate
 two vectors and two nested activations in total. Each leaf frame lives inside
 its owner's activation, as the emitted member layout shows.
 
+A lexical boundary may own a set in its work. When the host faults there,
+`a_boundary_retries_after_releasing_its_own_set` checks that the contingency
+sees the fault message and `recover` enters the loop with the preceding
+attempt's frame and vector released. The success and retry scripts in
+`checked_owner_fault_boundary.core` validate 19 certificates. They allocate
+three heap member frames and three vectors across three attempts. Failing to
+free the spare frame on the fault path leaves an allocation live after retry.
+Explicit faults, termination and supervision in owners still have diagnostics.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each

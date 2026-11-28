@@ -2356,3 +2356,10 @@ fn nested_members_finish_before_the_owners_host_fault() {
         "{error}"
     );
 }
+
+#[test]
+fn a_boundary_retries_after_releasing_its_own_set() {
+    let source = include_str!("slice4/checked_owner_fault_boundary.core");
+    // A loop spawn allocates a frame and a vector on each of three attempts.
+    compare_native_runs(source, &["E-Spawn"], &[1, 2], 6);
+}

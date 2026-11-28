@@ -1,0 +1,30 @@
+extern async control fetch() ■ { ok {} } faults uses io
+extern control record(code : u32) ■ { ok {} } uses io
+contingent extern control note(m : &string) ■ { ok {} } uses io
+
+async control pack(id : u32) ■ { sent {xs : [u32]} }
+    ⊤ ▷ ■ sent {[id]}
+
+async control retry() ■ { ok {value : u32} } uses io
+    ⊤ ▷ lp : ↻ attempt() {
+            ⊤ ▷ b : boundary {
+                    ⊤ ▷ ~pool : tasks⟨pack⟩ := tasks⟨pack⟩()
+                    ⊤ ▷ spawn pack(7) into pool
+                    ⊤ ▷ h : Δ await fetch() ▸ ok {}
+                    h.ok ▷ r : Δ record(7) ▸ ok {}
+                    ⊤ ▷ d : ↻ drain() {
+                            ⊤ ▷ n : Δ await next(pool) ▸ sent {xs} │ empty {}
+                            n.sent ▷ ↑ drain()
+                            n.empty ▷ □ drained {}
+                        } ▸ drained {}
+                    ⊤ ▷ □ done {7}
+                } contingency (m : string) {
+                    ⊤ ▷ x : Δ note(&m) ▸ ok {}
+                    ⊤ ▷ recover ↑ attempt
+                }
+            ⊤ ▷ ⊥
+        } ▸ done {result}
+    ⊤ ▷ ■ ok {result}
+
+//! run retry() with [fetch -> ok; record -> ok] => done ok {7} trace [fetch() -> ok; record(7) -> ok]
+//! run retry() with [fetch -> fault "broken"; note -> ok; fetch -> ok; record -> ok] => done ok {7} trace [fetch() -> fault "broken"; note("broken") -> ok; fetch() -> ok; record(7) -> ok]

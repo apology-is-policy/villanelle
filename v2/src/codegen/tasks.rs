@@ -44,8 +44,11 @@ pub(super) fn emit_support<'a>(
             .iter()
             .flat_map(|body| &body.statements)
             .find_map(|s| match &s.command {
-                Command::Fault { .. } | Command::Boundary { .. } | Command::Supervise { .. } => {
-                    Some("a fault boundary or fault in a task-set owner")
+                Command::Fault { .. }
+                | Command::Escalate
+                | Command::Terminate(_)
+                | Command::Supervise { .. } => {
+                    Some("an explicit fault, termination or supervision in a task-set owner")
                 }
                 _ => match operation(&s.command) {
                     Some(Operation::Control(cid) | Operation::RunControl(cid))
