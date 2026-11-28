@@ -1,0 +1,46 @@
+extern async control latch(id : u32) ■ { ok {} } uses io
+extern async control fetch() ■ { ok {} } faults uses io
+extern control mark(id : u32) ■ { ok {} } uses io
+contingent extern control note(m : &string) ■ { ok {} } uses io
+
+async control worker(id : u32) ■ { got {} } uses io
+    ⊤ ▷ h : Δ await latch(id) ▸ ok {}
+    h.ok ▷ m : Δ mark(id) ▸ ok {}
+    m.ok ▷ ■ got {}
+
+async control within() ■ { ok {} } faults uses io
+    ⊤ ▷ lp : ↻ attempt(~retried : bool := false) {
+            ⊤ ▷ t : ? retried
+            t.true ▷ □ finished {}
+            ⊤ ▷ retried ← true
+            ⊤ ▷ b : boundary {
+                    ⊤ ▷ ~inside : tasks⟨worker⟩ := tasks⟨worker⟩()
+                    ⊤ ▷ spawn worker(2) into inside
+                    ⊤ ▷ h : Δ await fetch() ▸ ok {}
+                    h.ok ▷ d : ↻ drain() {
+                            ⊤ ▷ n : Δ await next(inside) ▸ got {} │ empty {}
+                            n.got ▷ ↑ drain()
+                            n.empty ▷ □ drained {}
+                        } ▸ drained {}
+                    ⊤ ▷ □ finished {}
+                } contingency (m : string) {
+                    ⊤ ▷ x : Δ note(&m) ▸ ok {}
+                    ⊤ ▷ recover ↑ attempt
+                }
+            ⊤ ▷ ⊥
+        } ▸ finished {}
+    ⊤ ▷ ■ ok {}
+
+async control owner() ■ { ok {} } faults uses io
+    ⊤ ▷ ~outside : tasks⟨worker⟩ := tasks⟨worker⟩()
+    ⊤ ▷ spawn worker(1) into outside
+    ⊤ ▷ a : Δ await within() ▸ ok {}
+    a.ok ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(outside) ▸ got {} │ empty {}
+            n.got ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+//! run owner() with [fetch -> fault "lost"; note -> ok; latch -> ok; mark -> ok] => done ok trace [fetch() -> fault "lost"; note("lost") -> ok; latch(1) -> ok; mark(1) -> ok]
+//! run owner() with [fetch -> ok; latch -> ok; mark -> ok; latch -> ok; mark -> ok] => done ok trace [fetch() -> ok; latch(1) -> ok; mark(1) -> ok; latch(2) -> ok; mark(2) -> ok]

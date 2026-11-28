@@ -2468,3 +2468,35 @@ fn an_owner_host_fault_withdraws_a_parked_member_and_stops_its_activation() {
     let error = emit_llvm(&program, 64).unwrap_err();
     assert!(error.contains("faulting host await"), "{error}");
 }
+
+#[test]
+fn stopping_an_inner_set_preserves_the_outer_parked_request() {
+    // A loop-local member frame and one three-way wait per run. The normal
+    // run later offers the two member requests once more.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_isolation.core"),
+        &["E-Spawn"],
+        &[2; 2],
+        5,
+    );
+}
+
+#[test]
+fn a_parked_stop_uses_the_live_scopes_at_the_selected_wait() {
+    // One joint host choice at the first wait, two when the member reaches its second wait.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_scopes.core"),
+        &["E-Spawn"],
+        &[1; 2],
+        3,
+    );
+}
+
+#[test]
+fn the_linked_host_relinquishes_a_parked_request_before_resource_release() {
+    let source = include_str!("slice4/checked_stop_parked.core");
+    let header = emit_c_header(&load(source).unwrap(), 64);
+    assert!(header.contains("void vn2_withdraw_hold("));
+    assert!(!header.contains("vn2_withdraw_fetch"));
+    compare_host_fault_abi(source, "stop_parked", include_str!("stop_parked.c"), true);
+}

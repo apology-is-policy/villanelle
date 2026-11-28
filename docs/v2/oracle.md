@@ -2903,8 +2903,8 @@ it. A fault that unwinds the set releases the selected alternative's fields
 and the set's retained member frames. A vector already delivered to the
 owner follows ordinary scope cleanup.
 
-The native backend admits this case when the undelivered results carry no
-obligations. A lexical boundary can handle the fault and retry. If a defined
+The first native checkpoint for this case admitted undelivered results
+with no obligations. Section 18.31 extends it to result resources and parked members. A lexical boundary can handle the fault and retry. If a defined
 callee awaits the host, the fault can also propagate through its callers,
 provided every possible escaping fault on that path comes from a host await.
 The linked host observes the children completing, its own write to a borrowed
@@ -2915,6 +2915,38 @@ From the v2 directory, run the following commands.
 ```sh
 vn2 check tests/slice4/checked_owner_fault*.core
 vn2 test tests/slice4/checked_owner_fault*.core
+cargo test --test backend_slice4
+```
+
+### 18.31 Spawn-order stop and direct parked requests, 28 November 2026
+
+On fault, a set stops each remaining member in spawn order. Normal delivery
+uses the order in which the results became available. Delivering a result
+removes that member from the set. A heap frame reused for another spawn
+joins at the end. The checked reverse-completion and frame-reuse fixtures
+distinguish these orders by their release events.
+
+A member can be stopped while parked in a direct host await. The qualified
+producer has no lexical boundary or child set, and all its awaits are direct
+noncancellable host operations that return normally. Synchronous calls and
+loops are allowed. Completed siblings release their payloads. A parked
+sibling's host first relinquishes the request. The runtime then releases
+the bound by-value inputs, followed by the member's live lexical scopes.
+A caller's independent set keeps its parked members when an inner owner
+recovers from its fault.
+
+For a host operation on this stop path the generated C header declares
+a withdrawal callback even if the operation has no cancellation alternative.
+Implement the callback under the name and signature in the header. Relinquish
+the bound request there, with its buffers and by-value inputs still valid.
+The runtime releases those inputs when the callback returns. A completed
+request has already transferred its inputs to the host.
+
+From the v2 directory run the following commands.
+
+```sh
+vn2 check tests/slice4/checked_stop*.core
+vn2 test tests/slice4/checked_stop*.core
 cargo test --test backend_slice4
 ```
 
@@ -2929,8 +2961,8 @@ cargo test --test backend_slice4
   checker in slices 2 and 3, the double free in compiled code, a reader that
   reads the corpus, and a formatter that keeps comments. The work follows
   section 10 of the review, slice 1 first.
-- **Later work.** Slice 4 still needs owner faults with parked children or
-  undelivered obligations, member fault delivery, capacity and generated
+- **Later work.** Slice 4 still needs stops of cancellable and nested waits,
+  member fault delivery, capacity and generated
   task programs in the native comparison.
 - **This document.** Sections 3, 4 and 7 describe slice 1 only, and the list
   of choices below was not extended for slices 2 to 4 (review, RO9, RD3).
