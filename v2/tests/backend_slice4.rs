@@ -2543,3 +2543,21 @@ fn the_linked_host_withdraws_once_before_the_cancelled_ready_choice() {
         true,
     );
 }
+
+#[test]
+fn nested_stop_withdraws_then_unwinds_each_activation_innermost_first() {
+    let source = include_str!("slice4/checked_stop_nested.core");
+    check::check(&load(source).unwrap())
+        .unwrap()
+        .revalidate()
+        .unwrap();
+    let report = script::check(source);
+    assert_eq!((report.runs, report.compared), (3, 3));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+
+    let caller_first = source.replace(
+        "lease.release(lease#2) -> released; lease.release(lease#1)",
+        "lease.release(lease#1) -> released; lease.release(lease#2)",
+    );
+    assert_eq!(script::check(&caller_first).failures.len(), 2);
+}

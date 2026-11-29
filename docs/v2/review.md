@@ -1624,6 +1624,15 @@ comparisons and the linked host. The full earlier-slice campaigns reproduced
 byte-identical. The task suite ran 322 directives, including 291 comparisons
 with the erased semantics, with zero failures.
 
+The nested-stop witness of 29 November follows a child which keeps lease 1
+in its caller and lease 2 in the awaited callee's loop. A fault at the first
+host wait releases 2 then 1. At the second wait the host also holds lease 3.
+That request is withdrawn first, followed by releases 3, 2 and 1. Normal
+return closes the local and delivers the caller's result. The three scripts
+in `checked_stop_nested.core` validate 27 certificates and agree in both
+interpreters. Reversing the two activations' releases rejects both fault
+traces. Native support for this case is draft at this checkpoint.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each
