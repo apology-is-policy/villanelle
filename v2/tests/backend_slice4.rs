@@ -2586,3 +2586,15 @@ fn stop_releases_the_bound_arguments_of_a_callee_before_its_first_turn() {
         10,
     );
 }
+
+#[test]
+fn recursive_stop_releases_each_invocations_resources_and_vector() {
+    // The root member holds one vector. Each deeper call adds a vector
+    // and an activation. All four schedules make one joint host offer.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_nested_recursion.core"),
+        &["E-Spawn"],
+        &[1; 4],
+        20,
+    );
+}

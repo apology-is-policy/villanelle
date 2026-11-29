@@ -1653,6 +1653,17 @@ borrowed vector. Choosing the owner first stops the callee before that
 call. Releasing parameters in declaration order would swap leases 3 and 2
 in both pre-entry traces. Each native batch makes ten allocations.
 
+The recursive witness `checked_stop_nested_recursion.core` uses the same
+control as the spawned member and as its own awaited callee. At depth two,
+each invocation has a different lease and vector. On a fault at the leaf,
+the trace releases leases 1, 2 and 3. If the host completes the leaf first,
+all three invocations finish with their own vectors and the later fault
+releases no result resource. A direct stop at depth zero covers the member
+frame alone. The four scripts validate 21 certificates and each native batch
+makes twenty allocations. Removing the two generated stop-path frees leaves
+two live allocations on the recursive fault. In the preceding checkpoint,
+deliberately reversing bound-parameter cleanup changed both pre-entry traces.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each

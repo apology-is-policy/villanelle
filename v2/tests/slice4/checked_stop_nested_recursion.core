@@ -1,0 +1,30 @@
+extern resource lease on fault release
+extern control acquire(id : u32) ■ { ok {l : lease} } uses io
+extern control finish(l : lease, xs : [u32]) ■ { ok {} } uses io
+extern async control hold() ■ { ok {} } uses io
+extern async control fetch() ■ { ok {} } faults uses io
+
+async control descend(depth : u32) ■ { ok {} } uses io
+    ⊤ ▷ a : Δ acquire(depth) ▸ ok {local}
+    ⊤ ▷ saved : [u32] := [depth]
+    ⊤ ▷ z : ? depth = 0
+    z.true ▷ h : Δ await hold() ▸ ok {}
+    z.false ▷ r : Δ await descend(depth - 1) ▸ ok {}
+    ⊤ ▷ f : Δ finish(▾local, ▾saved) ▸ ok {}
+    f.ok ▷ ■ ok {}
+
+async control owner(depth : u32) ■ { ok {} } faults uses io
+    ⊤ ▷ ~pool : tasks⟨descend⟩ := tasks⟨descend⟩()
+    ⊤ ▷ spawn descend(depth) into pool
+    ⊤ ▷ f : Δ await fetch() ▸ ok {}
+    f.ok ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+            n.empty ▷ □ drained {}
+            n.ok ▷ ↑ drain()
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+//! run owner(0) with [acquire -> ok {lease#1}; fetch -> fault "stop"] => faulted "stop" trace [acquire(0) -> ok {lease#1}; fetch() -> fault "stop"; lease.release(lease#1) -> released]
+//! run owner(2) with [acquire -> ok {lease#3}; acquire -> ok {lease#2}; acquire -> ok {lease#1}; fetch -> fault "stop"] => faulted "stop" trace [acquire(2) -> ok {lease#3}; acquire(1) -> ok {lease#2}; acquire(0) -> ok {lease#1}; fetch() -> fault "stop"; lease.release(lease#1) -> released; lease.release(lease#2) -> released; lease.release(lease#3) -> released]
+//! run owner(2) with [acquire -> ok {lease#3}; acquire -> ok {lease#2}; acquire -> ok {lease#1}; fetch -> ok; hold -> ok; finish -> ok; finish -> ok; finish -> ok] => done ok trace [acquire(2) -> ok {lease#3}; acquire(1) -> ok {lease#2}; acquire(0) -> ok {lease#1}; fetch() -> ok; hold() -> ok; finish(lease#1, [0]) -> ok; finish(lease#2, [1]) -> ok; finish(lease#3, [2]) -> ok]
+//! run owner(2) with [acquire -> ok {lease#3}; acquire -> ok {lease#2}; acquire -> ok {lease#1}; hold -> ok; finish -> ok; finish -> ok; finish -> ok; fetch -> fault "late"] waiting [1] => faulted "late" trace [acquire(2) -> ok {lease#3}; acquire(1) -> ok {lease#2}; acquire(0) -> ok {lease#1}; hold() -> ok; finish(lease#1, [0]) -> ok; finish(lease#2, [1]) -> ok; finish(lease#3, [2]) -> ok; fetch() -> fault "late"]
