@@ -2561,3 +2561,15 @@ fn nested_stop_withdraws_then_unwinds_each_activation_innermost_first() {
     );
     assert_eq!(script::check(&caller_first).failures.len(), 2);
 }
+
+#[test]
+fn native_stop_unwinds_the_leaf_frame_before_the_awaiting_member() {
+    // One heap activation per run, plus one joint host offer in the early
+    // fault and normal cases, two in the late fault case.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_nested.core"),
+        &["E-Spawn"],
+        &[1; 3],
+        7,
+    );
+}

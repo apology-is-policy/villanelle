@@ -91,14 +91,7 @@ pub(super) fn emit_request(
             em.code,
             "  store i32 {pc}, ptr %member_state\n  ret i32 -3\n{resume}:"
         );
-        if em.can_stop_at_host {
-            let stopping = em.fresh_reg();
-            let stop = em.fresh_label("stop_host");
-            let ready = em.fresh_label("resume_host");
-            let _ = writeln!(
-                em.code,
-                "  {stopping} = icmp eq ptr %task_scheduler, null\n  br i1 {stopping}, label %{stop}, label %{ready}\n{stop}:"
-            );
+        em.on_member_stop(|em| {
             if cancellable {
                 // Cancellation has already released the inputs of a ready member.
                 let slot = em.fresh_reg();
@@ -115,8 +108,7 @@ pub(super) fn emit_request(
                 release_inputs(em, id, &request);
             }
             stop_activation(em);
-            let _ = writeln!(em.code, "  ret i32 -3\n{ready}:");
-        }
+        });
         let slot = em.fresh_reg();
         let _ = writeln!(
             em.code,

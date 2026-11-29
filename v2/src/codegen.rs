@@ -2927,7 +2927,7 @@ struct IrEmitter<'a, 'r> {
     slots: Vec<(String, String)>,
     /// Resume labels within one activation of a spawned task.
     resume_points: Option<Vec<String>>,
-    can_stop_at_host: bool,
+    can_stop: bool,
     code: String,
     next_reg: usize,
     next_label: usize,
@@ -2950,7 +2950,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             reg,
             slots: Vec::new(),
             resume_points: None,
-            can_stop_at_host: false,
+            can_stop: false,
             code: String::new(),
             next_reg: 0,
             next_label: 0,
@@ -2998,6 +2998,23 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             let _ = writeln!(self.code, "  {r} = zext i32 {val} to i64");
             r
         }
+    }
+
+    // A detached member receives a null scheduler. Each activation releases
+    // what it still owns and returns to the stop path in its caller.
+    fn on_member_stop(&mut self, cleanup: impl FnOnce(&mut Self)) {
+        if !self.can_stop {
+            return;
+        }
+        let stopping = self.fresh_reg();
+        let stop = self.fresh_label("stop_member");
+        let ready = self.fresh_label("resume_member");
+        let _ = writeln!(
+            self.code,
+            "  {stopping} = icmp eq ptr %task_scheduler, null\n  br i1 {stopping}, label %{stop}, label %{ready}\n{stop}:"
+        );
+        cleanup(self);
+        let _ = writeln!(self.code, "  ret i32 -3\n{ready}:");
     }
 
     fn emit_drop_ptr(&mut self, ptr: &str, ty: &Type) {
@@ -3962,8 +3979,17 @@ fn emit_body_unit<'a>(
     let plan = plan;
     let mut emitter = IrEmitter::new(program, reg);
 
-    emitter.can_stop_at_host = matches!(unit, UnitKind::Control { id, frame: Some(tasks::Frame::Member) }
-        if emitter.reg.stop.members.contains(&id));
+    emitter.can_stop = match unit {
+        UnitKind::Control {
+            id,
+            frame: Some(tasks::Frame::Member),
+        } => emitter.reg.stop.members.contains(&id),
+        UnitKind::Control {
+            id,
+            frame: Some(tasks::Frame::Nested),
+        } => emitter.reg.stop.nested.contains(&id),
+        _ => false,
+    };
     if matches!(unit, UnitKind::Control { frame: Some(_), .. }) {
         emitter.resume_points = Some(Vec::new());
     } else {
@@ -4923,15 +4949,16 @@ fn emit_operation_call(
                 } else {
                     None
                 };
-            if is_extern && (awaits || matches!(op_kind, Operation::RunControl(_))) {
-                host_wait::emit_request(em, body, *cid, &call_args, &tag_reg, awaits, |em| {
-                    for op in &temp_drops {
-                        if let ReadOperand::OwnedTemp { ptr, ty } = op {
-                            em.emit_drop_ptr(ptr, ty);
-                        }
+            let stop_call = |em: &mut IrEmitter<'_, '_>| {
+                for op in &temp_drops {
+                    if let ReadOperand::OwnedTemp { ptr, ty } = op {
+                        em.emit_drop_ptr(ptr, ty);
                     }
-                    stop_activation(em, b_id, s_idx);
-                });
+                }
+                stop_activation(em, b_id, s_idx);
+            };
+            if is_extern && (awaits || matches!(op_kind, Operation::RunControl(_))) {
+                host_wait::emit_request(em, body, *cid, &call_args, &tag_reg, awaits, stop_call);
             } else if awaits {
                 // [E-Await] Bind the inputs and the caller's result slots before
                 // the turn ends. The frame lives until the continuation returns.
@@ -4946,7 +4973,7 @@ fn emit_operation_call(
                     let _ = writeln!(em.code, "  store {arg}, ptr {slot}");
                 }
                 if em.resume_points.is_some() {
-                    tasks::await_in_member(em, *cid, &frame, &tag_reg);
+                    tasks::await_in_member(em, *cid, &frame, &tag_reg, stop_call);
                 } else {
                     let scheduler = tasks::choose_owner(em, body);
                     let _ = writeln!(

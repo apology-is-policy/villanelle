@@ -1633,6 +1633,15 @@ in `checked_stop_nested.core` validate 27 certificates and agree in both
 interpreters. Reversing the two activations' releases rejects both fault
 traces. Native support for this case is draft at this checkpoint.
 
+Native stop now follows the member's saved chain of defined awaits to a
+parked nonfaulting host operation. Each caller releases its borrowed-operand
+temporaries and live scopes after its callee has unwound, and frees the
+callee's activation. The three nested-stop runs agree at both widths and
+optimization levels. Each batch allocates three activations and four joint
+host offers. Omitting the activation free leaves a live allocation on the
+fault path. Child sets and lexical boundaries on this chain still fall
+outside this case.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each

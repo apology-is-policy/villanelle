@@ -2,11 +2,11 @@
 //! Repeated spawns and recursively nested owners use separate member frames.
 use super::*;
 
-// A direct host await has a stop continuation in the member frame.
-// A nested activation needs its own stop continuation.
+// The member and each awaited activation need their own stop continuation.
 #[derive(Default)]
 pub(super) struct StopTargets {
     pub(super) members: BTreeSet<ControlId>,
+    pub(super) nested: BTreeSet<ControlId>,
     pub(super) hosts: BTreeSet<ControlId>,
 }
 
@@ -17,29 +17,49 @@ impl StopTargets {
             if !awaits(owner).any(|id| program.controls[id].faults) {
                 continue;
             }
-            for id in producers(owner) {
-                let Some(body) = &program.controls[id].body else {
-                    continue;
-                };
-                let hosts: BTreeSet<_> = awaits(body).collect();
-                if !hosts.is_empty()
-                    && producers(body).next().is_none()
-                    && !body
-                        .bodies
-                        .iter()
-                        .flat_map(|b| &b.statements)
-                        .any(|s| matches!(s.command, Command::Boundary { .. }))
-                    && hosts.iter().all(|&h| {
-                        let host = &program.controls[h];
-                        host.body.is_none() && !host.faults
-                    })
-                {
-                    result.members.insert(id);
-                    result.hosts.extend(hosts);
+            for member in producers(owner) {
+                if let Some(chain) = Self::for_member(program, member) {
+                    result.members.insert(member);
+                    result.nested.extend(chain.nested);
+                    result.hosts.extend(chain.hosts);
                 }
             }
         }
         result
+    }
+
+    fn for_member(program: &Program, member: ControlId) -> Option<Self> {
+        let mut chain = Self::default();
+        let mut pending = vec![member];
+        while let Some(id) = pending.pop() {
+            let body = program.controls[id].body.as_ref()?;
+            if producers(body).next().is_some()
+                || body
+                    .bodies
+                    .iter()
+                    .flat_map(|b| &b.statements)
+                    .any(|s| matches!(s.command, Command::Boundary { .. }))
+            {
+                return None;
+            }
+            for callee in awaits(body) {
+                let target = &program.controls[callee];
+                if target.faults {
+                    return None;
+                }
+                if target.body.is_none() {
+                    chain.hosts.insert(callee);
+                } else if chain.nested.insert(callee) {
+                    pending.push(callee);
+                }
+            }
+        }
+        // A cancellable nested stack can be stopped before a callee starts.
+        let can_wake = chain
+            .hosts
+            .iter()
+            .any(|&h| program.controls[h].is_cancellable());
+        (!chain.hosts.is_empty() && (chain.nested.is_empty() || !can_wake)).then_some(chain)
     }
 }
 
@@ -429,7 +449,13 @@ pub(super) fn emit_nested_entry(
 // The bound arguments live in the caller. A callee that can itself suspend
 // needs its own PC and locals until it returns, including on a recursive edge.
 // All activations of this task park and wake the same scheduler member.
-pub(super) fn await_in_member(em: &mut IrEmitter<'_, '_>, id: ControlId, frame: &str, tag: &str) {
+pub(super) fn await_in_member(
+    em: &mut IrEmitter<'_, '_>,
+    id: ControlId,
+    frame: &str,
+    tag: &str,
+    stop_activation: impl FnOnce(&mut IrEmitter<'_, '_>),
+) {
     let nested = em.program.controls[id]
         .body
         .as_ref()
@@ -462,6 +488,10 @@ pub(super) fn await_in_member(em: &mut IrEmitter<'_, '_>, id: ControlId, frame: 
             em.code,
             "  {ptr} = load ptr, ptr {slot}\n  {tag} = call fastcc i32 @vn2_nested_{id}(ptr {frame}, ptr {ptr}, ptr %task_member, ptr %task_scheduler)"
         );
+        em.on_member_stop(|em| {
+            let _ = writeln!(em.code, "  call void @free(ptr {ptr})");
+            stop_activation(em);
+        });
         let _ = writeln!(
             em.code,
             "  {yielded} = icmp eq i32 {tag}, -3\n  br i1 {yielded}, label %{pending}, label %{done}\n{pending}:\n  ret i32 -3\n{done}:\n  call void @free(ptr {ptr})"
