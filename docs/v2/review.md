@@ -1686,6 +1686,17 @@ including 307 comparisons with the erased semantics, with zero failures.
 The full earlier-slice campaigns reproduced 72,624 native runs and 31,115
 mutants. All eleven reference files were byte-identical.
 
+The lexical boundary witness of 29 November distinguishes an external stop
+from the child's own fault. In `checked_stop_boundary.core` the parked
+request holds lease 3, the protected work holds lease 2, its boundary has
+lease 4 in its care, and the member holds lease 1. The owner fault releases
+3, 2, 4 and 1 without a contingency event. Completing the host request lets
+the child raise its own fault, report its message, retire the captured
+lease in the contingency, and recover. Reversing the work-local and captured
+lease releases rejects the external-stop trace. All three directives agree
+in both interpreters and validate 36 certificates. Native emission at the
+start of this checkpoint diagnoses the faulting host await in the owner.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each

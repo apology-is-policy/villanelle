@@ -2614,3 +2614,19 @@ fn the_linked_host_withdraws_the_request_in_the_suspended_callee() {
         true,
     );
 }
+
+#[test]
+fn owner_stop_releases_a_boundary_capture_without_running_its_contingency() {
+    let source = include_str!("slice4/checked_stop_boundary.core");
+    let program = load(source).unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let report = script::check(source);
+    assert_eq!((report.runs, report.compared), (3, 3));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+
+    let capture_first = source.replace(
+        "lease.release(lease#2) -> released; lease.release(lease#4)",
+        "lease.release(lease#4) -> released; lease.release(lease#2)",
+    );
+    assert_eq!(script::check(&capture_first).failures.len(), 1);
+}
