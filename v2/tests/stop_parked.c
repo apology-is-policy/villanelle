@@ -5,8 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { STOP_PENDING, NORMAL, FAULT_AFTER_HOLD };
+enum { STOP_PENDING, NORMAL, FAULT_AFTER_HOLD, WAKE_OWNER, WAKE_CHILD };
 static unsigned scenario, live, selected, withdrawn, hold_done, fetch_done, release_count;
+static unsigned cancelled, child_selected, marked;
 static int hold_token, fetch_token;
 static struct vn2_wait_hold *hold;
 static struct vn2_wait_fetch *fetch;
@@ -41,14 +42,17 @@ void vn2_start_hold(struct vn2_wait_hold *r) {
 }
 
 void vn2_withdraw_hold(struct vn2_wait_hold *r) {
-    assert(scenario == STOP_PENDING && selected && hold == r && !withdrawn && !hold_done);
+    assert(hold == r && r->host_state == &hold_token && !withdrawn && !hold_done);
+    if (scenario == STOP_PENDING) assert(selected);
+    else assert(cancelled && !selected && !release_count);
     assert(live == 14 && r->in_xs->len == 1 && *(uint32_t *)r->in_xs->data == 7);
     withdrawn = 1;
     hold = NULL;
 }
 
 int32_t vn2_complete_hold(struct vn2_wait_hold *r) {
-    assert(scenario != STOP_PENDING && r == hold && !withdrawn && !hold_done);
+    assert(scenario == NORMAL || scenario == FAULT_AFTER_HOLD);
+    assert(r == hold && !withdrawn && !hold_done);
     consume(lease_id(r->in_l));
     free(r->in_xs->data);
     hold = NULL;
@@ -87,6 +91,17 @@ uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
 }
 
 uint64_t vn2_pick_turn(uint64_t count) {
+    if (cancelled) {
+        assert(fetch_done && !selected && withdrawn && release_count == 1 && !hold);
+        assert(count == (child_selected ? 1u : 2u));
+        if (scenario == WAKE_CHILD && !child_selected) {
+            child_selected = 1;
+            return 1;
+        }
+        assert(marked == (scenario == WAKE_CHILD));
+        selected = 1;
+        return 0;
+    }
     assert(!release_count && !withdrawn);
     if (fetch_done && !selected) {
         assert(count == 1);
@@ -95,11 +110,30 @@ uint64_t vn2_pick_turn(uint64_t count) {
     return 0;
 }
 
+#ifdef TEST_STOP_CANCEL
+uint8_t vn2_should_cancel_root(uint64_t turn) {
+    if (scenario < WAKE_OWNER || turn != 4) return 0;
+    assert(fetch_done && hold && !hold_done && !selected && !cancelled);
+    cancelled = 1;
+    return 1;
+}
+
+int32_t vn2_ext_mark(void) {
+    assert(scenario == WAKE_CHILD && child_selected && !selected && !marked);
+    assert(withdrawn && release_count == 1 && live == ((1u << 1) | (1u << 3)));
+    marked = 1;
+    puts("mark() -> ok {}");
+    return VN2_MARK_OK;
+}
+#endif
+
 void vn2_release_lease(void *l) {
     const unsigned pending_order[] = {2, 1, 3}, completed_order[] = {1, 3};
     unsigned id = lease_id(l);
-    assert(selected && !hold && scenario != NORMAL);
-    if (scenario == STOP_PENDING) {
+    assert(!hold && scenario != NORMAL);
+    if (cancelled && !release_count) assert(!selected);
+    else assert(selected);
+    if (scenario == STOP_PENDING || cancelled) {
         assert(withdrawn && release_count < 3 && id == pending_order[release_count]);
     } else {
         assert(hold_done && release_count < 2 && id == completed_order[release_count]);
@@ -110,11 +144,18 @@ void vn2_release_lease(void *l) {
 }
 
 int main(void) {
-    for (scenario = 0; scenario <= FAULT_AFTER_HOLD; ++scenario) {
+#ifdef TEST_STOP_CANCEL
+    const unsigned last = WAKE_CHILD;
+#else
+    const unsigned last = FAULT_AFTER_HOLD;
+#endif
+    for (scenario = 0; scenario <= last; ++scenario) {
         live = selected = withdrawn = hold_done = fetch_done = release_count = 0;
+        cancelled = child_selected = marked = 0;
         vn2_string message = {0};
         int32_t tag = vn2_call_owner(&message);
         assert(!live && !hold && !fetch && selected && fetch_done);
+        assert(cancelled == (scenario >= WAKE_OWNER) && marked == (scenario == WAKE_CHILD));
         if (scenario == NORMAL) {
             assert(tag == VN2_OWNER_OK && hold_done && !withdrawn);
             puts("done ok {}");

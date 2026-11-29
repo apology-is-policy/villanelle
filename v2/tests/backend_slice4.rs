@@ -2530,3 +2530,16 @@ fn recovering_an_inner_owner_detaches_only_its_ready_and_parked_members() {
         11,
     );
 }
+
+#[test]
+fn the_linked_host_withdraws_once_before_the_cancelled_ready_choice() {
+    compare_host_fault_abi(
+        include_str!("slice4/checked_stop_cancel.core"),
+        "stop_cancel",
+        concat!(
+            "#define TEST_STOP_CANCEL 1\n",
+            include_str!("stop_parked.c")
+        ),
+        true,
+    );
+}

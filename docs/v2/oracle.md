@@ -2928,7 +2928,7 @@ distinguish these orders by their release events.
 
 A member can be stopped while parked in a direct host await. The qualified
 producer has no lexical boundary or child set, and all its awaits are direct
-noncancellable host operations that return normally. Synchronous calls and
+noncancellable host operations that return normally. Section 18.32 extends this to cancellable host operations. Synchronous calls and
 loops are allowed. Completed siblings release their payloads. A parked
 sibling's host first relinquishes the request. The runtime then releases
 the bound by-value inputs, followed by the member's live lexical scopes.
@@ -2950,6 +2950,31 @@ vn2 test tests/slice4/checked_stop*.core
 cargo test --test backend_slice4
 ```
 
+### 18.32 Cancellation at the ready turn before owner stop, 29 November 2026
+
+When the host returns a fault to an owner, the scheduler offers the ready
+owner before it unwinds. Cancellation on this turn withdraws each affected
+pending request and releases its by-value inputs before the host chooses
+a ready task. A child selected first executes its cancelled arm. It can
+finish or reach another await. A subsequent cancellable await observes the
+flag before issue and releases its own inputs. Each await gives up the turn.
+
+Selecting the owner stops its remaining children in spawn order. For each
+unfinished child, the current resume point determines which scopes to
+unwind. A parked request still needs withdrawal. After cancellation the stop releases the
+remaining live values in the child's activation. The host receives one withdrawal per issued
+request withdrawn, including when the owner stops the child on the same
+turn that cancellation woke it. A recovered owner's caller keeps the ready
+and parked members of its own sets.
+
+From the v2 directory run the following commands.
+
+```sh
+vn2 check tests/slice4/checked_stop_cancel*.core
+vn2 test tests/slice4/checked_stop_cancel*.core
+cargo test --test backend_slice4
+```
+
 ## 19. What is open
 
 - **Requalification.** No slice meets its exit. The [review](review.md)
@@ -2961,7 +2986,7 @@ cargo test --test backend_slice4
   checker in slices 2 and 3, the double free in compiled code, a reader that
   reads the corpus, and a formatter that keeps comments. The work follows
   section 10 of the review, slice 1 first.
-- **Later work.** Slice 4 still needs stops of cancellable and nested waits,
+- **Later work.** Slice 4 still needs stops of nested waits,
   member fault delivery, capacity and generated
   task programs in the native comparison.
 - **This document.** Sections 3, 4 and 7 describe slice 1 only, and the list
