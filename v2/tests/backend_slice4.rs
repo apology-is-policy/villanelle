@@ -2500,3 +2500,16 @@ fn the_linked_host_relinquishes_a_parked_request_before_resource_release() {
     assert!(!header.contains("vn2_withdraw_fetch"));
     compare_host_fault_abi(source, "stop_parked", include_str!("stop_parked.c"), true);
 }
+
+#[test]
+fn a_withdrawn_child_runs_its_cancelled_arm_only_if_selected_before_stop() {
+    let source = include_str!("slice4/checked_stop_cancel.core");
+    let program = load(source).unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let report = script::check(source);
+    assert_eq!((report.runs, report.compared), (5, 5));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+
+    let owner_first = source.replace("turns [0, 0, 1]", "turns [0, 0, 0]");
+    assert_eq!(script::check(&owner_first).failures.len(), 1);
+}

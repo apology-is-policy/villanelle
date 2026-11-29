@@ -1564,6 +1564,8 @@ byte-identical reference files. The task fixture sweep compiled 86 LLVM
 modules at the two widths and reported backend diagnostics for the other
 twelve.
 
+On 29 November, `a_withdrawn_child_runs_its_cancelled_arm_only_if_selected_before_stop` checks the ready turn after the host returns an owner fault. Root cancellation on that turn withdraws the child's request and releases its transferred lease. If the host chooses the child next, its cancelled arm calls `mark` before the owner unwinds. If the owner runs first, the child never calls `mark`. Replacing the child choice with the owner choice rejects the marked trace. The five directives in `checked_stop_cancel.core` run in both interpreters and the checker validates 36 certificates. Native support for this timing is still draft at this checkpoint.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each
