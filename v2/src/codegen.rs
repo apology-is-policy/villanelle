@@ -4190,6 +4190,16 @@ fn emit_body_unit<'a>(
     let stop_activation = |em: &mut IrEmitter<'_, '_>, from: BodyId, pc: usize| {
         for (scope, _) in ancestor_chain_to_root(&roles, from, pc) {
             em.emit_scope_cleanup(body, &plan, scope, from, pc, &[], true);
+            // [E-Stop] ends the work's locals before the values in its care.
+            // The contingency's slots store these captures from boundary entry.
+            if let BodyRole::LexicalB1 {
+                contingency_vars, ..
+            } = &roles[scope]
+            {
+                for &var in contingency_vars {
+                    em.emit_release_ptr(&format!("%slot_{var}"), &body.vars[var].ty);
+                }
+            }
         }
     };
 

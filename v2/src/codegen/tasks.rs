@@ -32,12 +32,22 @@ impl StopTargets {
             let Some(body) = &program.controls[id].body else {
                 return;
             };
+            // Pending the release order for distinct resources in one capture list.
+            // Multiple captures with at most one obligation have no such choice.
             if producers(body).next().is_some()
-                || body
-                    .bodies
-                    .iter()
-                    .flat_map(|b| &b.statements)
-                    .any(|s| matches!(s.command, Command::Boundary { .. }))
+                || body.bodies.iter().flat_map(|b| &b.statements).any(|s| {
+                    let Command::Boundary {
+                        contingency_vars, ..
+                    } = &s.command
+                    else {
+                        return false;
+                    };
+                    contingency_vars
+                        .iter()
+                        .filter(|&&v| program.holds_obligation(&body.vars[v].ty))
+                        .nth(1)
+                        .is_some()
+                })
             {
                 return;
             }

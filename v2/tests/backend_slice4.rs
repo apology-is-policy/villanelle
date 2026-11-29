@@ -2630,3 +2630,43 @@ fn owner_stop_releases_a_boundary_capture_without_running_its_contingency() {
     );
     assert_eq!(script::check(&capture_first).failures.len(), 1);
 }
+
+#[test]
+fn native_stop_releases_the_protected_work_and_its_capture() {
+    // One request vector and one joint host offer per run.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_boundary.core"),
+        &["E-Spawn"],
+        &[1; 3],
+        6,
+    );
+}
+
+#[test]
+fn stopping_a_boundary_with_two_captured_resources_is_still_diagnosed() {
+    let base = include_str!("slice4/checked_stop_boundary.core");
+    let (controls, _) = base.split_once("//! run").unwrap();
+    let controls = controls
+        .replace(
+            "a.ok ▷ guard :",
+            "a.ok ▷ second : Δ acquire(5) ▸ ok {extra}\n            second.ok ▷ guard :",
+        )
+        .replace("contingency [captured]", "contingency [captured, extra]")
+        .replace(
+            "r.ok ▷ recover",
+            "r.ok ▷ t : Δ retire(▾extra) ▸ ok {}\n                    t.ok ▷ recover",
+        );
+    let source = format!(
+        "{controls}//! run owner() with [acquire -> ok {{lease#1}}; acquire -> ok {{lease#4}}; acquire -> ok {{lease#5}}; acquire -> ok {{lease#2}}; acquire -> ok {{lease#3}}; fetch -> fault \"lost\"] => faulted \"lost\"\n"
+    );
+    let report = script::check(&source);
+    assert_eq!((report.runs, report.compared), (1, 1));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let program = load(&source).unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let error = emit_llvm(&program, 64).unwrap_err();
+    assert!(
+        error.contains("faulting host await of `fetch` in task-set owner"),
+        "{error}"
+    );
+}

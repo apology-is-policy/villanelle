@@ -1697,6 +1697,17 @@ lease releases rejects the external-stop trace. All three directives agree
 in both interpreters and validate 36 certificates. Native emission at the
 start of this checkpoint diagnoses the faulting host await in the owner.
 
+Native stop now releases the values in a lexical boundary's care after
+unwinding the locals of its work. The three scripts agree at both widths
+and optimization levels, with six allocations per batch. Omitting release
+of the capture loses lease 4 on external stop. On local fault the capture
+passes to the contingency, which retires it once. Native qualification at
+this checkpoint covers a boundary with at most one capture whose type may
+hold a completion obligation. The core specifies when boundary captures
+are released but leaves the relative order of two captured resources
+implicit. The two-resource variation runs in both interpreters and still
+receives the native diagnostic pending that choice.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each
