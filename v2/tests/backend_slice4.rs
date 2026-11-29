@@ -2693,3 +2693,13 @@ fn a_woken_callee_only_reaches_its_callers_contingency_on_a_ready_turn() {
         15,
     );
 }
+
+#[test]
+fn the_host_observes_boundary_capture_release_and_contingency_handover() {
+    compare_host_fault_abi(
+        include_str!("slice4/checked_stop_boundary_wake.core"),
+        "stop_boundary",
+        include_str!("stop_boundary.c"),
+        true,
+    );
+}

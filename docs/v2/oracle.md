@@ -2992,8 +2992,8 @@ caller's places. Its first statement runs only if the child gets another
 turn before stop.
 
 The qualified chain can contain loops, recursion and multiple host waits.
-The awaited hosts are nonfaulting. Child sets and lexical boundaries inside
-the chain still need their own stop cases. The generated C withdrawal
+The awaited hosts are nonfaulting. Section 18.34 extends stop to lexical boundaries inside the
+chain. Child sets still need their own stop cases. The generated C withdrawal
 callback has the same contract at every depth.
 
 From the v2 directory run the following commands.
@@ -3001,6 +3001,34 @@ From the v2 directory run the following commands.
 ```sh
 vn2 check tests/slice4/checked_stop_nested*.core
 vn2 test tests/slice4/checked_stop_nested*.core
+cargo test --test backend_slice4
+```
+
+### 18.34 Stopping protected work, 29 November 2026
+
+When a task owner faults while a child is inside a lexical boundary, the
+runtime withdraws any outstanding host request and releases its by-value
+inputs. As stop unwinds the child, it first releases the live locals of each
+boundary's protected work, then the values held for its contingency. An outer
+boundary retains its captures until its own work has ended. Stop runs no
+contingency. A fault raised by the child itself transfers its captures and
+message to the nearest contingency, which may recover or escalate.
+
+Cancellation can withdraw a callee's request and give the child a ready
+turn before the owner unwinds. If the owner runs first, stop releases the
+capture in the caller. If the child runs first and raises its own fault, its
+contingency can retire that same resource. The linked C host checks both
+schedules and the lifetimes of the bound request and its arguments.
+
+The native cases cover multiple nested boundaries and multiple captured
+values with at most one obligation-bearing capture in each list. The order
+between two distinct resource captures of one boundary remains open in RB9.
+
+From the v2 directory run the following commands.
+
+```sh
+vn2 check tests/slice4/checked_stop_boundary*.core
+vn2 test tests/slice4/checked_stop_boundary*.core
 cargo test --test backend_slice4
 ```
 
@@ -3015,7 +3043,8 @@ cargo test --test backend_slice4
   checker in slices 2 and 3, the double free in compiled code, a reader that
   reads the corpus, and a formatter that keeps comments. The work follows
   section 10 of the review, slice 1 first.
-- **Later work.** Slice 4 still needs stops that reach child sets or lexical boundaries,
+- **Later work.** Slice 4 still needs stops that reach child sets, the release order for
+  multiple captured resources at the same boundary,
   member fault delivery, capacity and generated
   task programs in the native comparison.
 - **This document.** Sections 3, 4 and 7 describe slice 1 only, and the list
