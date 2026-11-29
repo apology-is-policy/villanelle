@@ -2518,3 +2518,15 @@ fn a_woken_member_can_reach_a_second_wait_before_its_owner_stops_it() {
         5,
     );
 }
+
+#[test]
+fn recovering_an_inner_owner_detaches_only_its_ready_and_parked_members() {
+    // Each run spawns two loop-local frames and offers four host requests.
+    // The normal path also chooses among three, then two, remaining requests.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_cancel_isolation.core"),
+        &["E-Spawn"],
+        &[3; 3],
+        11,
+    );
+}

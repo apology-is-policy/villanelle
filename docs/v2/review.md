@@ -1570,6 +1570,8 @@ The native backend now stops a member at a direct cancellable host await. Detach
 
 A cancelled child that wins the ready turn can reach another host await before the owner unwinds. In `a_woken_member_can_reach_a_second_wait_before_its_owner_stops_it` the second await inherits cancellation. It releases lease 3 before issuing a request. If the owner runs next, the child unwinds its loop-local lease 2 and outer lease 1. If the child runs again, it closes lease 2 and returns lease 1. Stopping at the first resume point or releasing the second request's inputs again changes the trace. The four scripts in `checked_stop_cancel_reentry.core` validate 26 certificates and allocate five times across each native batch.
 
+`recovering_an_inner_owner_detaches_only_its_ready_and_parked_members` exercises two sets with the same producer on one scheduler. At fault delivery, cancellation wakes the caller's child and one inner child. A second inner child remains parked in a noncancellable operation. The selected inner owner stops both of its children and recovers. The next ready offer contains only the caller's child, which runs its continuation once. Charging the woken inner child against the waiting count leaves a spurious second ready choice. The fixture also covers recovery without cancellation and normal delivery of all three results. Its three runs validate 30 certificates and allocate eleven times per native batch.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each
