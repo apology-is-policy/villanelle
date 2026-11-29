@@ -2975,6 +2975,35 @@ vn2 test tests/slice4/checked_stop_cancel*.core
 cargo test --test backend_slice4
 ```
 
+### 18.33 Stopping a child inside a defined await, 29 November 2026
+
+When an owner receives a host fault, a child may be several defined calls
+deep at a host await. Stop follows the same saved activations the child
+would use to resume. At the leaf, it withdraws an outstanding request and
+releases its by-value inputs. If cancellation already withdrew the request,
+those inputs have already been released. Stop then unwinds the live scopes
+of each activation from the leaf out to the member. Each recursive invocation
+owns its own locals. Completed siblings retain their place in spawn order.
+
+A defined await binds its parameters before giving up the turn. If the
+owner stops the child at that point, the callee releases its owned parameters
+in reverse declaration order. Its borrowed parameters still refer to the
+caller's places. Its first statement runs only if the child gets another
+turn before stop.
+
+The qualified chain can contain loops, recursion and multiple host waits.
+The awaited hosts are nonfaulting. Child sets and lexical boundaries inside
+the chain still need their own stop cases. The generated C withdrawal
+callback has the same contract at every depth.
+
+From the v2 directory run the following commands.
+
+```sh
+vn2 check tests/slice4/checked_stop_nested*.core
+vn2 test tests/slice4/checked_stop_nested*.core
+cargo test --test backend_slice4
+```
+
 ## 19. What is open
 
 - **Requalification.** No slice meets its exit. The [review](review.md)
@@ -2986,7 +3015,7 @@ cargo test --test backend_slice4
   checker in slices 2 and 3, the double free in compiled code, a reader that
   reads the corpus, and a formatter that keeps comments. The work follows
   section 10 of the review, slice 1 first.
-- **Later work.** Slice 4 still needs stops of nested waits,
+- **Later work.** Slice 4 still needs stops that reach child sets or lexical boundaries,
   member fault delivery, capacity and generated
   task programs in the native comparison.
 - **This document.** Sections 3, 4 and 7 describe slice 1 only, and the list

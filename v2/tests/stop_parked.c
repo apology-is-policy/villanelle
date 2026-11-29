@@ -110,9 +110,9 @@ uint64_t vn2_pick_turn(uint64_t count) {
     return 0;
 }
 
-#ifdef TEST_STOP_CANCEL
+#ifdef STOP_CANCEL_TURN
 uint8_t vn2_should_cancel_root(uint64_t turn) {
-    if (scenario < WAKE_OWNER || turn != 4) return 0;
+    if (scenario < WAKE_OWNER || turn != STOP_CANCEL_TURN) return 0;
     assert(fetch_done && hold && !hold_done && !selected && !cancelled);
     cancelled = 1;
     return 1;
@@ -144,7 +144,7 @@ void vn2_release_lease(void *l) {
 }
 
 int main(void) {
-#ifdef TEST_STOP_CANCEL
+#ifdef STOP_CANCEL_TURN
     const unsigned last = WAKE_CHILD;
 #else
     const unsigned last = FAULT_AFTER_HOLD;

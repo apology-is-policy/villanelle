@@ -2537,7 +2537,7 @@ fn the_linked_host_withdraws_once_before_the_cancelled_ready_choice() {
         include_str!("slice4/checked_stop_cancel.core"),
         "stop_cancel",
         concat!(
-            "#define TEST_STOP_CANCEL 1\n",
+            "#define STOP_CANCEL_TURN 4\n",
             include_str!("stop_parked.c")
         ),
         true,
@@ -2596,5 +2596,21 @@ fn recursive_stop_releases_each_invocations_resources_and_vector() {
         &["E-Spawn"],
         &[1; 4],
         20,
+    );
+}
+
+#[test]
+fn the_linked_host_withdraws_the_request_in_the_suspended_callee() {
+    let source = include_str!("slice4/checked_stop_nested_cancel.core");
+    // One activation, one vector and one joint host offer per run.
+    compare_native_runs(source, &["E-Spawn"], &[2; 5], 15);
+    compare_host_fault_abi(
+        source,
+        "stop_nested_cancel",
+        concat!(
+            "#define STOP_CANCEL_TURN 5\n",
+            include_str!("stop_parked.c")
+        ),
+        true,
     );
 }
