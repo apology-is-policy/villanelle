@@ -1642,6 +1642,17 @@ host offers. Omitting the activation free leaves a live allocation on the
 fault path. Child sets and lexical boundaries on this chain still fall
 outside this case.
 
+A child woken by cancellation can bind its next callee and yield before
+the callee starts. On this stop path the native backend releases the
+callee's bound parameters in reverse declaration order, followed by the
+caller's live values. Borrowed inputs stay with their owner. This applies
+to a callee with an allocated activation and to one that runs to completion
+on its first turn. The four schedules in `checked_stop_nested_bound.core`
+validate 45 certificates. Choosing the callee first calls `mark` with the
+borrowed vector. Choosing the owner first stops the callee before that
+call. Releasing parameters in declaration order would swap leases 3 and 2
+in both pre-entry traces. Each native batch makes ten allocations.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each

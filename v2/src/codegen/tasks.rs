@@ -18,21 +18,20 @@ impl StopTargets {
                 continue;
             }
             for member in producers(owner) {
-                if let Some(chain) = Self::for_member(program, member) {
-                    result.members.insert(member);
-                    result.nested.extend(chain.nested);
-                    result.hosts.extend(chain.hosts);
-                }
+                result.register_member(program, member);
             }
         }
         result
     }
 
-    fn for_member(program: &Program, member: ControlId) -> Option<Self> {
-        let mut chain = Self::default();
+    fn register_member(&mut self, program: &Program, member: ControlId) {
+        let mut nested = BTreeSet::new();
+        let mut hosts = BTreeSet::new();
         let mut pending = vec![member];
         while let Some(id) = pending.pop() {
-            let body = program.controls[id].body.as_ref()?;
+            let Some(body) = &program.controls[id].body else {
+                return;
+            };
             if producers(body).next().is_some()
                 || body
                     .bodies
@@ -40,26 +39,25 @@ impl StopTargets {
                     .flat_map(|b| &b.statements)
                     .any(|s| matches!(s.command, Command::Boundary { .. }))
             {
-                return None;
+                return;
             }
             for callee in awaits(body) {
                 let target = &program.controls[callee];
                 if target.faults {
-                    return None;
+                    return;
                 }
                 if target.body.is_none() {
-                    chain.hosts.insert(callee);
-                } else if chain.nested.insert(callee) {
+                    hosts.insert(callee);
+                } else if nested.insert(callee) {
                     pending.push(callee);
                 }
             }
         }
-        // A cancellable nested stack can be stopped before a callee starts.
-        let can_wake = chain
-            .hosts
-            .iter()
-            .any(|&h| program.controls[h].is_cancellable());
-        (!chain.hosts.is_empty() && (chain.nested.is_empty() || !can_wake)).then_some(chain)
+        if !hosts.is_empty() {
+            self.members.insert(member);
+            self.nested.extend(nested);
+            self.hosts.extend(hosts);
+        }
     }
 }
 
@@ -446,6 +444,22 @@ pub(super) fn emit_nested_entry(
     emit_resume_switch(out, points);
 }
 
+// Before its first turn the callee owns its bound parameters. They belong
+// to its entry scope and unwind in reverse declaration order.
+pub(super) fn release_bound_inputs(em: &mut IrEmitter<'_, '_>, id: ControlId, frame: &str) {
+    let program = em.program;
+    for (i, param) in program.controls[id].parameters.iter().enumerate().rev() {
+        if needs_runtime_cleanup(program, &param.ty) {
+            let slot = em.fresh_reg();
+            let _ = writeln!(
+                em.code,
+                "  {slot} = getelementptr %vn2.await.{id}, ptr {frame}, i32 0, i32 {i}"
+            );
+            em.emit_release_ptr(&slot, &param.ty);
+        }
+    }
+}
+
 // The bound arguments live in the caller. A callee that can itself suspend
 // needs its own PC and locals until it returns, including on a recursive edge.
 // All activations of this task park and wake the same scheduler member.
@@ -497,6 +511,10 @@ pub(super) fn await_in_member(
             "  {yielded} = icmp eq i32 {tag}, -3\n  br i1 {yielded}, label %{pending}, label %{done}\n{pending}:\n  ret i32 -3\n{done}:\n  call void @free(ptr {ptr})"
         );
     } else {
+        em.on_member_stop(|em| {
+            release_bound_inputs(em, id, frame);
+            stop_activation(em);
+        });
         let _ = writeln!(
             em.code,
             "  {tag} = call fastcc i32 @vn2_resume_{id}(ptr {frame}, ptr null)"

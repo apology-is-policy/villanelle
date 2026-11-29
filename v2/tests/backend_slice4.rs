@@ -2573,3 +2573,16 @@ fn native_stop_unwinds_the_leaf_frame_before_the_awaiting_member() {
         7,
     );
 }
+
+#[test]
+fn stop_releases_the_bound_arguments_of_a_callee_before_its_first_turn() {
+    // Both callee forms yield before entry. Only the one with an await
+    // needs a heap activation. All four runs own one borrowed vector in the
+    // caller and make one joint host offer.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_nested_bound.core"),
+        &["E-Spawn"],
+        &[1; 4],
+        10,
+    );
+}

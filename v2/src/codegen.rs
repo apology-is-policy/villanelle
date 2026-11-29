@@ -4050,6 +4050,16 @@ fn emit_body_unit<'a>(
 
     tasks::init_owner(&mut emitter, body);
 
+    // A newly bound nested activation is at PC zero. Its caller may have
+    // yielded to a faulted owner before this callee ran its first statement.
+    if let UnitKind::Control {
+        id,
+        frame: Some(tasks::Frame::Nested),
+    } = unit
+    {
+        emitter.on_member_stop(|em| tasks::release_bound_inputs(em, id, "%frame"));
+    }
+
     // Store entry parameters and zero remaining slots.
     for (idx, (pname, pty)) in params_sig.iter().enumerate() {
         let ll = emitter.llvm_ty(pty);

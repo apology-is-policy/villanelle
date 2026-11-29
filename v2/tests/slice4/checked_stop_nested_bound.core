@@ -1,0 +1,47 @@
+extern resource lease on fault release
+extern control acquire(id : u32) ■ { ok {l : lease} } uses io
+extern control close(l : lease) ■ { ok {} } uses io
+extern control mark(xs : &[u32]) ■ { ok {} } uses io
+extern async control wake() ■ { ok {} │ cancelled {} } uses io
+extern async control hold(l : lease) ■ { ok {} } uses io
+extern async control fetch() ■ { ok {} } faults uses io
+
+async control leaf(left : lease, right : lease, xs : &[u32]) ■ { ok {} } uses io
+    ⊤ ▷ m : Δ mark(xs) ▸ ok {}
+    m.ok ▷ c : Δ close(▾left) ▸ ok {}
+    c.ok ▷ d : Δ close(▾right) ▸ ok {}
+    ⊤ ▷ ■ ok {}
+
+async control waiting_leaf(left : lease, right : lease, xs : &[u32]) ■ { ok {} } uses io
+    ⊤ ▷ m : Δ mark(xs) ▸ ok {}
+    m.ok ▷ h : Δ await hold(▾right) ▸ ok {}
+    h.ok ▷ c : Δ close(▾left) ▸ ok {}
+    ⊤ ▷ ■ ok {}
+
+async control worker(waits : bool, kept : lease) ■ { got {l : lease} } uses io
+    ⊤ ▷ a : Δ acquire(2) ▸ ok {left}
+    ⊤ ▷ b : Δ acquire(3) ▸ ok {right}
+    ⊤ ▷ saved : [u32] := [9]
+    ⊤ ▷ w : Δ await wake() ▸ ok {} │ cancelled {}
+    ⊤ ▷ p : ? waits
+    p.false ▷ f : Δ await leaf(▾left, ▾right, &saved) ▸ ok {}
+    p.true ▷ g : Δ await waiting_leaf(▾left, ▾right, &saved) ▸ ok {}
+    ⊤ ▷ ■ got {▾kept}
+
+async control owner(waits : bool) ■ { ok {} } faults uses io
+    ⊤ ▷ ~pool : tasks⟨worker⟩ := tasks⟨worker⟩()
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {kept}
+    a.ok ▷ spawn worker(waits, ▾kept) into pool
+    ⊤ ▷ f : Δ await fetch() ▸ ok {}
+    f.ok ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(pool) ▸ got {l} │ empty {}
+            n.empty ▷ □ drained {}
+            n.got ▷ c : Δ close(▾l) ▸ ok {}
+            c.ok ▷ ↑ drain()
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+//! run owner(false) with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; fetch -> fault "lost"] turns [0, 1] cancel_at 3 => faulted "lost" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; fetch() -> fault "lost"; lease.release(lease#3) -> released; lease.release(lease#2) -> released; lease.release(lease#1) -> released]
+//! run owner(false) with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; fetch -> fault "lost"; mark -> ok; close -> ok; close -> ok] turns [0, 1, 1] cancel_at 3 => faulted "lost" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; fetch() -> fault "lost"; mark([9]) -> ok; close(lease#2) -> ok; close(lease#3) -> ok; lease.release(lease#1) -> released]
+//! run owner(true) with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; fetch -> fault "lost"] turns [0, 1] cancel_at 3 => faulted "lost" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; fetch() -> fault "lost"; lease.release(lease#3) -> released; lease.release(lease#2) -> released; lease.release(lease#1) -> released]
+//! run owner(true) with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; fetch -> fault "lost"; mark -> ok] turns [0, 1, 1] cancel_at 3 => faulted "lost" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; fetch() -> fault "lost"; mark([9]) -> ok; lease.release(lease#3) -> released; lease.release(lease#2) -> released; lease.release(lease#1) -> released]
