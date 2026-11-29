@@ -2506,3 +2506,15 @@ fn a_withdrawn_child_runs_its_cancelled_arm_only_if_selected_before_stop() {
     let owner_first = source.replace("turns [0, 0, 1]", "turns [0, 0, 0]");
     assert_eq!(script::check(&owner_first).failures.len(), 1);
 }
+
+#[test]
+fn a_woken_member_can_reach_a_second_wait_before_its_owner_stops_it() {
+    // Each owner selects fetch from a joint host offer. In the late-fault
+    // run, the earlier selection of warm takes one additional joint offer.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_cancel_reentry.core"),
+        &["E-Spawn"],
+        &[1; 4],
+        5,
+    );
+}

@@ -1568,6 +1568,8 @@ On 29 November, `a_withdrawn_child_runs_its_cancelled_arm_only_if_selected_befor
 
 The native backend now stops a member at a direct cancellable host await. Detaching an unfinished member clears its originating set and decrements the scheduler count for its current state. Its resume point identifies the live activation. A still-pending request is withdrawn and its inputs are released. If cancellation already did that work, only the activation unwinds. Completed members retain their result tag and originating set. `native_stop_releases_a_cancellable_request_or_its_woken_activation` compares all five scripts at both widths and optimization levels, with ten allocations per batch and zero live at each exit. Classifying a newly ready member as a completed result loses its retained lease in the owner-first script.
 
+A cancelled child that wins the ready turn can reach another host await before the owner unwinds. In `a_woken_member_can_reach_a_second_wait_before_its_owner_stops_it` the second await inherits cancellation. It releases lease 3 before issuing a request. If the owner runs next, the child unwinds its loop-local lease 2 and outer lease 1. If the child runs again, it closes lease 2 and returns lease 1. Stopping at the first resume point or releasing the second request's inputs again changes the trace. The four scripts in `checked_stop_cancel_reentry.core` validate 26 certificates and allocate five times across each native batch.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each
