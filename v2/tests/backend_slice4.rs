@@ -2670,3 +2670,15 @@ fn stopping_a_boundary_with_two_captured_resources_is_still_diagnosed() {
         "{error}"
     );
 }
+
+#[test]
+fn stop_releases_each_nested_boundarys_care_as_its_work_ends() {
+    // The nested boundaries live in the member frame. Each run also owns the
+    // captured vector, the request vector and a joint host offer.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_boundary_layers.core"),
+        &["E-Spawn"],
+        &[1; 3],
+        9,
+    );
+}

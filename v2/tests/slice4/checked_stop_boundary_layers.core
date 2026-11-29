@@ -1,0 +1,54 @@
+extern resource lease on fault release
+extern control acquire(id : u32) ■ { ok {l : lease} } uses io
+extern control close(l : lease) ■ { ok {} } uses io
+extern async control hold(l : lease, xs : [u32]) ■ { ok {} } uses io
+extern async control fetch() ■ { ok {} } faults uses io
+contingent extern control report(m : &string) ■ { ok {} } uses io
+contingent extern control retire(l : lease) ■ { ok {} } uses io
+
+async control worker(kept : lease) ■ { got {l : lease} } uses io
+    ⊤ ▷ lp : ↻ attempt(~retried : bool := false) {
+            ⊤ ▷ p : ? retried
+            p.true ▷ □ ready {}
+            ⊤ ▷ retried ← true
+            ⊤ ▷ a : Δ acquire(4) ▸ ok {captured}
+            ⊤ ▷ saved : [u32] := [11]
+            a.ok ▷ guard : boundary {
+                    ⊤ ▷ i : Δ acquire(5) ▸ ok {inner}
+                    i.ok ▷ guard_again : boundary {
+                            ⊤ ▷ b : Δ acquire(2) ▸ ok {local}
+                            ⊤ ▷ c : Δ acquire(3) ▸ ok {sent}
+                            c.ok ▷ h : Δ await hold(▾sent, [7]) ▸ ok {}
+                            h.ok ▷ fault "inner"
+                        } contingency [inner] (reason : string) {
+                            ⊤ ▷ n2 : Δ report(&reason) ▸ ok {}
+                            ⊤ ▷ r2 : Δ retire(▾inner) ▸ ok {}
+                            r2.ok ▷ escalate
+                        }
+                    ⊤ ▷ ⊥
+                } contingency [captured, saved] (m : string) {
+                    ⊤ ▷ count : usize := len(&saved)
+                    ⊤ ▷ n : Δ report(&m) ▸ ok {}
+                    ⊤ ▷ r : Δ retire(▾captured) ▸ ok {}
+                    r.ok ▷ recover ↑ attempt
+                }
+            ⊤ ▷ ⊥
+        } ▸ ready {}
+    ⊤ ▷ ■ got {▾kept}
+
+async control owner() ■ { ok {} } faults uses io
+    ⊤ ▷ ~pool : tasks⟨worker⟩ := tasks⟨worker⟩()
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {kept}
+    a.ok ▷ spawn worker(▾kept) into pool
+    ⊤ ▷ f : Δ await fetch() ▸ ok {}
+    f.ok ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(pool) ▸ got {l} │ empty {}
+            n.empty ▷ □ drained {}
+            n.got ▷ c : Δ close(▾l) ▸ ok {}
+            c.ok ▷ ↑ drain()
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+//! run owner() with [acquire -> ok {lease#1}; acquire -> ok {lease#4}; acquire -> ok {lease#5}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; fetch -> fault "lost"] => faulted "lost" trace [acquire(1) -> ok {lease#1}; acquire(4) -> ok {lease#4}; acquire(5) -> ok {lease#5}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; fetch() -> fault "lost"; lease.release(lease#3) -> released; lease.release(lease#2) -> released; lease.release(lease#5) -> released; lease.release(lease#4) -> released; lease.release(lease#1) -> released]
+//! run owner() with [acquire -> ok {lease#1}; acquire -> ok {lease#4}; acquire -> ok {lease#5}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; fetch -> ok; hold -> ok; report -> ok; retire -> ok; report -> ok; retire -> ok; close -> ok] => done ok trace [acquire(1) -> ok {lease#1}; acquire(4) -> ok {lease#4}; acquire(5) -> ok {lease#5}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; fetch() -> ok; hold(lease#3, [7]) -> ok; lease.release(lease#2) -> released; report("inner") -> ok; retire(lease#5) -> ok; report("inner") -> ok; retire(lease#4) -> ok; close(lease#1) -> ok]
+//! run owner() with [acquire -> ok {lease#1}; acquire -> ok {lease#4}; acquire -> ok {lease#5}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; hold -> ok; report -> ok; retire -> ok; report -> ok; retire -> ok; fetch -> fault "late"] waiting [1] => faulted "late" trace [acquire(1) -> ok {lease#1}; acquire(4) -> ok {lease#4}; acquire(5) -> ok {lease#5}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; hold(lease#3, [7]) -> ok; lease.release(lease#2) -> released; report("inner") -> ok; retire(lease#5) -> ok; report("inner") -> ok; retire(lease#4) -> ok; fetch() -> fault "late"; lease.release(lease#1) -> released]

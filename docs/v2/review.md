@@ -1708,6 +1708,16 @@ are released but leaves the relative order of two captured resources
 implicit. The two-resource variation runs in both interpreters and still
 receives the native diagnostic pending that choice.
 
+In `checked_stop_boundary_layers.core` the inner boundary holds lease 5,
+and the outer boundary holds lease 4 plus a vector. A stop releases the
+request's lease 3, the innermost work's lease 2, then 5, 4 and 1. When the
+child instead raises its own fault, the inner contingency retires 5 and
+escalates. The outer contingency receives the message, retires 4 and
+recovers. Flattening the captures into the outer scope would change the
+stop trace. Omitting the captured vector's cleanup would leave a live
+allocation. The three runs validate 46 certificates and each native batch
+allocates nine times.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each
