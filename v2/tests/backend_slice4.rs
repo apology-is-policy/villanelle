@@ -2682,3 +2682,14 @@ fn stop_releases_each_nested_boundarys_care_as_its_work_ends() {
         9,
     );
 }
+
+#[test]
+fn a_woken_callee_only_reaches_its_callers_contingency_on_a_ready_turn() {
+    // One saved callee, vector and joint host offer per run.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_boundary_wake.core"),
+        &["E-Spawn"],
+        &[1; 5],
+        15,
+    );
+}

@@ -1718,6 +1718,17 @@ stop trace. Omitting the captured vector's cleanup would leave a live
 allocation. The three runs validate 46 certificates and each native batch
 allocates nine times.
 
+`checked_stop_boundary_wake.core` puts the cancellable host wait in a
+defined callee of the protected work. Both ready choices start with the
+owner's host fault and withdrawal of the child's request. If the owner runs
+first, stop crosses the callee, releases the work local and captured lease,
+and bypasses the contingency. If the child runs first, its own subsequent
+fault hands the capture to the contingency, which reports and retires it
+before the owner unwinds. Running the contingency in the owner-first case
+would add two host events to that trace. All five scripts agree at both
+widths and optimization levels, validate 40 certificates and allocate
+fifteen times per native batch.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each
