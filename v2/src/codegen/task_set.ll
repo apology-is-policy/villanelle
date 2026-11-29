@@ -368,12 +368,14 @@ selected:
   ret void
 }
 
-; At host completion every unfinished direct member of this set is parked.
-; Unlink just this pool in one pass. The order list owns its frames until stop.
-define internal fastcc void @vn2_detach_parked(ptr %pool) {
+; Cancellation may wake a member between host completion and the owner's turn.
+; Clear the originating set on each detached frame to distinguish an unfinished
+; activation from a completed result. The order list still owns both.
+define internal fastcc void @vn2_detach_members(ptr %pool) {
 entry:
   %slot = getelementptr %vn2.pool, ptr %pool, i32 0, i32 7
   %scheduler = load ptr, ptr %slot
+  %ready = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 1
   %waiting = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 2
   br label %scan
 scan:
@@ -388,9 +390,14 @@ inspect:
   br i1 %same, label %remove, label %keep
 remove:
   call fastcc ptr @vn2_unlink(ptr %scheduler, ptr %link)
-  %count = load i64, ptr %waiting
+  store ptr null, ptr %set_slot
+  %wait_slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 6
+  %pending = load ptr, ptr %wait_slot
+  %parked = icmp ne ptr %pending, null
+  %counter = select i1 %parked, ptr %waiting, ptr %ready
+  %count = load i64, ptr %counter
   %less = sub i64 %count, 1
-  store i64 %less, ptr %waiting
+  store i64 %less, ptr %counter
   br label %scan
 keep:
   br label %scan

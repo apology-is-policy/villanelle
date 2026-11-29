@@ -99,8 +99,21 @@ pub(super) fn emit_request(
                 em.code,
                 "  {stopping} = icmp eq ptr %task_scheduler, null\n  br i1 {stopping}, label %{stop}, label %{ready}\n{stop}:"
             );
-            let _ = writeln!(em.code, "  call void @vn2_withdraw_{name}(ptr {request})");
-            release_inputs(em, id, &request);
+            if cancellable {
+                // Cancellation has already released the inputs of a ready member.
+                let slot = em.fresh_reg();
+                let pending = em.fresh_reg();
+                let parked = em.fresh_reg();
+                let withdraw = em.fresh_label("stop_withdraw");
+                let unwind = em.fresh_label("stop_unwind");
+                let _ = writeln!(
+                    em.code,
+                    "  {slot} = getelementptr %vn2.member_header, ptr %task_member, i32 0, i32 6\n  {pending} = load ptr, ptr {slot}\n  {parked} = icmp ne ptr {pending}, null\n  br i1 {parked}, label %{withdraw}, label %{unwind}\n{withdraw}:\n  call fastcc i32 @vn2_cancel_host_{id}(ptr {request}, i1 true)\n  br label %{unwind}\n{unwind}:"
+                );
+            } else {
+                let _ = writeln!(em.code, "  call void @vn2_withdraw_{name}(ptr {request})");
+                release_inputs(em, id, &request);
+            }
             stop_activation(em);
             let _ = writeln!(em.code, "  ret i32 -3\n{ready}:");
         }

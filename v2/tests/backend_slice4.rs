@@ -2449,24 +2449,17 @@ fn an_owner_host_fault_withdraws_a_parked_member_and_stops_its_activation() {
     let source = include_str!("slice4/checked_stop_parked.core");
     // Each run has one vector and one joint host offer for hold and fetch.
     compare_native_runs(source, &["E-Spawn"], &[2; 3], 6);
-    // A cancellable wait can become ready on the fault-delivery turn.
-    // This stop path needs a parked request at that member's continuation.
-    let cancellable = source
-        .replace(
-            "hold(l : lease, xs : [u32]) ■ { ok {} }",
-            "hold(l : lease, xs : [u32]) ■ { ok {} │ cancelled {} }",
-        )
-        .replace(
-            "await hold(▾sent, [7]) ▸ ok {}",
-            "await hold(▾sent, [7]) ▸ ok {} │ cancelled {}",
-        );
-    let report = script::check(&cancellable);
-    assert_eq!((report.runs, report.compared), (3, 3));
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-    let program = load(&cancellable).unwrap();
-    check::check(&program).unwrap().revalidate().unwrap();
-    let error = emit_llvm(&program, 64).unwrap_err();
-    assert!(error.contains("faulting host await"), "{error}");
+}
+
+#[test]
+fn native_stop_releases_a_cancellable_request_or_its_woken_activation() {
+    // Each run allocates one vector and one joint host offer.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_cancel.core"),
+        &["E-Spawn"],
+        &[2; 5],
+        10,
+    );
 }
 
 #[test]

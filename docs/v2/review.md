@@ -1566,6 +1566,8 @@ twelve.
 
 On 29 November, `a_withdrawn_child_runs_its_cancelled_arm_only_if_selected_before_stop` checks the ready turn after the host returns an owner fault. Root cancellation on that turn withdraws the child's request and releases its transferred lease. If the host chooses the child next, its cancelled arm calls `mark` before the owner unwinds. If the owner runs first, the child never calls `mark`. Replacing the child choice with the owner choice rejects the marked trace. The five directives in `checked_stop_cancel.core` run in both interpreters and the checker validates 36 certificates. Native support for this timing is still draft at this checkpoint.
 
+The native backend now stops a member at a direct cancellable host await. Detaching an unfinished member clears its originating set and decrements the scheduler count for its current state. Its resume point identifies the live activation. A still-pending request is withdrawn and its inputs are released. If cancellation already did that work, only the activation unwinds. Completed members retain their result tag and originating set. `native_stop_releases_a_cancellable_request_or_its_woken_activation` compares all five scripts at both widths and optimization levels, with ten allocations per batch and zero live at each exit. Classifying a newly ready member as a completed result loses its retained lease in the owner-first script.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each

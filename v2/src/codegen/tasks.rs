@@ -2,8 +2,8 @@
 //! Repeated spawns and recursively nested owners use separate member frames.
 use super::*;
 
-// A direct noncancellable host wait stays parked between the host fault and
-// the owner's ready turn. A nested activation needs its own stop continuation.
+// A direct host await has a stop continuation in the member frame.
+// A nested activation needs its own stop continuation.
 #[derive(Default)]
 pub(super) struct StopTargets {
     pub(super) members: BTreeSet<ControlId>,
@@ -31,7 +31,7 @@ impl StopTargets {
                         .any(|s| matches!(s.command, Command::Boundary { .. }))
                     && hosts.iter().all(|&h| {
                         let host = &program.controls[h];
-                        host.body.is_none() && !host.is_cancellable() && !host.faults
+                        host.body.is_none() && !host.faults
                     })
                 {
                     result.members.insert(id);
@@ -694,23 +694,23 @@ pub(super) fn next(
 pub(super) fn release_set(out: &mut String, reg: &RuntimeRegistry<'_>, id: ControlId) {
     let member = &reg.program.controls[id];
     let ordered = ordered_member(reg, id);
-    let parked = reg.stop.members.contains(&id);
+    let stoppable = reg.stop.members.contains(&id);
     let _ = writeln!(
         out,
         "  %pool = load ptr, ptr %p\n  %consumed = icmp eq ptr %pool, null\n  br i1 %consumed, label %done, label %start\nstart:"
     );
-    if parked {
-        out.push_str("  call fastcc void @vn2_detach_parked(ptr %pool)\n");
+    if stoppable {
+        out.push_str("  call fastcc void @vn2_detach_members(ptr %pool)\n");
     }
     out.push_str("  br label %take\ntake:\n");
     let _ = writeln!(
         out,
         "  %frame = call fastcc ptr @vn2_take_result(ptr %pool, i1 {ordered})\n  %empty = icmp eq ptr %frame, null"
     );
-    if parked {
+    if stoppable {
         let _ = writeln!(
             out,
-            "  br i1 %empty, label %done, label %inspect\ninspect:\n  %wait_slot = getelementptr %vn2.member_header, ptr %frame, i32 0, i32 6\n  %pending = load ptr, ptr %wait_slot\n  %waiting = icmp ne ptr %pending, null\n  br i1 %waiting, label %stop, label %result\nstop:\n  call fastcc i32 @vn2_member_{id}(ptr %frame, ptr null)\n  br label %take"
+            "  br i1 %empty, label %done, label %inspect\ninspect:\n  %set_slot = getelementptr %vn2.member_header, ptr %frame, i32 0, i32 5\n  %set = load ptr, ptr %set_slot\n  %unfinished = icmp eq ptr %set, null\n  br i1 %unfinished, label %stop, label %result\nstop:\n  call fastcc i32 @vn2_member_{id}(ptr %frame, ptr null)\n  br label %take"
         );
     } else {
         out.push_str("  br i1 %empty, label %done, label %result\n");
