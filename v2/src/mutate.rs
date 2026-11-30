@@ -90,12 +90,14 @@ pub enum Kind {
     FlipBorrow,
     /// Before a statement that mentions a name bound to `&p` or `&~p`, a
     /// borrow of `p` in the other mode is bound to a fresh name: it ends
-    /// the borrow that the name holds ([B2], [B3], X4).
+    /// the borrow that the name holds ([B2], [B3], X4). A task set into
+    /// which `&p` or `&~p` was spawned is such a name too ([TK3]).
     ConflictingBorrow,
     /// Before a statement that mentions a name bound to a borrow of `p`, the
     /// root of `p` is bound to a fresh name: a value that is copied is read,
     /// which ends an exclusive borrow of it, and one that is not is moved,
-    /// which ends every borrow of it ([B2], [B4], X4).
+    /// which ends every borrow of it ([B2], [B4], X4). As for
+    /// `ConflictingBorrow`, the name may be a task set.
     AccessLent,
     /// A name of borrow type is borrowed again after a later statement of
     /// its body, so that the borrow it holds lives over what the statements
@@ -662,7 +664,8 @@ fn name_types(typed: &typed::Program) -> BTreeMap<String, BTreeMap<String, Type>
 /// borrow it holds where the text says of which place: `x := &p`, or a
 /// payload name of a control whose contract derives it from a parameter
 /// (`∈ y`) for which the argument is `&p` or `&~p`; then the place of the
-/// borrow is within `p`.
+/// borrow is within `p`. A task set holds the borrow of an operand `&p` or
+/// `&~p` of a spawn into it ([TK3]).
 struct Holder {
     name: String,
     selector: Selector,
@@ -705,7 +708,8 @@ fn payload_borrow(
     }
 }
 
-/// The names of borrow type that `statement` binds.
+/// The names of borrow type that `statement` binds, and the set that a
+/// spawn with a borrowed operand makes a holder.
 fn holders_of(
     program: &Program,
     statement: &Statement,
@@ -756,6 +760,17 @@ fn holders_of(
             ..
         } => of_arms(site, arms, Some((operation, arguments))),
         Command::Loop { site, arms, .. } => of_arms(site, arms, None),
+        Command::Spawn { arguments, set, .. } => arguments
+            .iter()
+            .filter_map(|argument| match argument {
+                Expr::Borrow(mode, place) => Some(Holder {
+                    name: set.clone(),
+                    selector: statement.selector.clone(),
+                    borrow: Some((*mode, (**place).clone())),
+                }),
+                _ => None,
+            })
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -764,13 +779,18 @@ fn holders_of(
 fn mentions(statements: &[Statement], name: &str) -> bool {
     let mut found = false;
     walk_statements(&mut statements.to_vec(), &mut |expr| {
-        if let Expr::Name(seen) | Expr::Old(seen) = expr {
+        if let Expr::Name(seen) | Expr::Old(seen) | Expr::Count(seen) = expr {
             found |= seen == name;
         }
     });
     found
         || statements.iter().any(|statement| match &statement.command {
             Command::Assign { name: target, .. } => target == name,
+            Command::Decide {
+                mode: CallMode::AwaitNext,
+                operation,
+                ..
+            } => operation == name,
             Command::AssignPlace { target, .. } => target.root == name,
             Command::Cancel { set } | Command::Spawn { set, .. } => set == name,
             Command::Loop { body, .. } => mentions(body, name),
@@ -928,6 +948,11 @@ fn collect_borrows(
                     );
                 }
             }
+        }
+        // A set is used for as long as it is available ([TK3]), and is
+        // borrowed by no statement.
+        if !matches!(types.get(name), Some(Type::Ref(..))) {
+            continue;
         }
         // After statement `index - 1`; not after the last one where it ends
         // every history, and not just after the binding.

@@ -428,7 +428,16 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   a program of four sets in which each of the three kinds has a stuck
   mutant in the controls listed and in no other, and a swap leaves a lock
   held where a member is stopped (X8 E-Stop); it requires that the checker
-  rejects every stuck mutant of it, of any kind. `mutate::classify`
+  rejects every stuck mutant of it, of any kind. Since the loans of sets
+  were written, a set into which `&p` or `&~p` was spawned is a holder of
+  that borrow for `ConflictingBorrow` and `AccessLent` ([TK3]): the borrow
+  in the other mode or the access is put before a statement that mentions
+  the set (a spawn into it, an `await next` of it, `cancel`, `count`, or a
+  loop whose body mentions it). No `ExtendBorrow` borrows a set.
+  `mutations_of_the_loans_of_a_set_are_stuck_and_rejected` holds it: of
+  three mutants of each kind, the two before the first `await next` are
+  stuck in the member (X4 [B1]), and the checker rejects every stuck
+  mutant. `mutate::classify`
   runs a mutant in the oracle; across 16 sets of numbers of the template,
   the stuck mutants reach all 15 stuck states of slice 1. They are the
   target rejection set for the phase 3 checker.
@@ -619,8 +628,12 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   other. An async control is invoked only by `await`, `run` and `spawn`
   ([W10]), so its signature is kept apart from those a decision calls, and
   it is never an entry control or `contingent`. Its parameters and payload
-  fields hold no obligation and no borrow, so their types are
-  fault-releasable ([TK4]). The body of an async control awaits the async
+  fields hold no obligation, so their types are fault-releasable ([TK4]),
+  and no payload field and no parameter of an extern one is a borrow. Since
+  30 November a defined one borrows a parameter of data now and then, `&τ`
+  or `&~τ` (`lend_to_tasks`), drawn from a source of randomness of its own
+  so that a program in which none does is the program it was: of seeds 1
+  to 900, the 576 programs without one are unchanged, text for text. The body of an async control awaits the async
   controls declared before it, `d : Δ await f(ō) ▸ …`; a control that is not
   async runs them, `d : Δ run f(ō) ▸ …` ([E-Run]), in its body and the works
   of its boundaries but not in a contingency. Before an `await` the histories
@@ -648,25 +661,44 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   `count(u)` are written as steps too. No set is available at a boundary,
   and a set whose producer says `faults` is bound only where a fault leaves
   the control: every `await` of the owner may then fault while the set is
-  available ([TK5]), and is written as one that does. No producer takes a
-  borrow, so the loans of a set ([TK3]) are not written. The seeded host of
+  available ([TK5]), and is written as one that does. A set holds what the
+  operands of a `spawn` into it borrow ([TK3]): the generator puts their
+  loans on the slot of the set, so that the steps of slices 1 to 3 see the
+  places lent for as long as the set is available, whether or not a later
+  statement names it, and the loans end where the set is drained; a set is
+  never retired as a borrow name is. The lender outlives the set. A spawn
+  into a set of the body being written lends any name it sees, or a value
+  bound to a name of its own just before, which ends with the body after the
+  drain. A spawn into a set of a body around the innermost loop is written
+  with borrowed operands only at the start of the loop body, one loop in from
+  the set, and it lends shared and only names of the set's body or of those
+  around it (`Ctx.lenders`): what one iteration lends is held in the next
+  ones, where a second shared loan of the place does not conflict with it,
+  and after the loop (`LoopInfo.carried`). So that such a spawn has
+  something to lend, the body around binds a value of each type that a
+  producer of its sets borrows before the loop (`prepare_lenders`), and the
+  loop then spawns into such a set three times in four. An `await` or a `run` lends as a
+  call does. No member gives a borrow in its payload yet. The seeded host of
   slice 4 (`host::Seeded::tasking`) is that of slice 3, and in one run of
   four it cancels the root of the innermost run from a turn among the first
   eight ([E-Cancel]); it chooses the turns and the operation that completes
-  at random, as before. `generate::TASK_CONSTRUCTS` lists the 31 constructs;
+  at random, as before. `generate::TASK_CONSTRUCTS` lists the 37 constructs;
   `v2/tests/harness.rs` runs 400 seeds in the two semantics, requires every
   construct of the four slices and the rules `E-Await`, `E-AwaitHost`,
   `E-Run`, `E-Turn`, `E-Spawn`, `E-Next`, `E-Cancel`, `E-MemberFault` and
-  `E-Stop`, and asks the checker about seeds 1 to 31, 102, 1236 and 1647:
+  `E-Stop`, and asks the checker about seeds 1 to 31, 34, 50, 102, 427, 1236 and 1647:
   each of them is refused where the generator is broken in one way on
   purpose (the comment of `the_checker_accepts_generated_programs_with_tasks`
-  lists them). Over 900 seeds `vn2 fuzz --slice 4` gives 70,194 runs
-  with no stuck run and no difference, 7,149 of them ending in a fault and
-  872 with `terminate n`; the host cancelled the root of a run in 5,891 of
-  them. The checker accepts 896; seeds 75, 148 and 848 reach the limit of
-  [J6] on the count facts of a set (RC34), and seed 477 took more than ten
-  seconds under the load of the machine and is accepted in three when
-  checked alone. Found on the way: RG9, a defect of the generator of
+  lists them). Over 900 seeds, with the loans of sets, `vn2 fuzz --slice 4`
+  gives 70,590 runs with no stuck run and no difference, 7,327 of them
+  ending in a fault and 1,021 with `terminate n`; the host cancelled the
+  root of a run in 6,059 of them. Of the 900 programs, 324 have a defined
+  async control that borrows, 58 spawn one (23 with an exclusive borrow),
+  54 await one and 104 run one. The checker accepts 894. Seeds 75, 148, 848
+  and 161 reach the limit of [J6] on the count facts of sets (RC34). Seeds
+  477 and 721 took more than ten seconds under the load of the machine and
+  are accepted in four seconds or less when checked alone. Before the
+  loans, the same command gave 70,194 runs and 896 accepted. Found on the way: RG9, a defect of the generator of
   slice 3 (the loans of a borrow bound on some histories only were lost at
   the start of a body), and RC35. The generator's test of the care of a
   boundary around an `await` is needed by none of the 900 programs; a probe

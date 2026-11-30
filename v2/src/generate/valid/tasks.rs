@@ -8,7 +8,9 @@
 //! that [TK4] lets a task hold while it waits: the parameters it takes by
 //! value and the fields of its payloads hold no obligation, so their types
 //! are fault-releasable ([T3]) and a task that receives one has nothing to
-//! end, and it takes no borrow. An `extern async control` lists
+//! end. A defined async control borrows some of its parameters now and then,
+//! `&τ` or `&~τ` ([`Generator::lend_to_tasks`]); an extern one takes no
+//! borrow, and no payload of either holds one. An `extern async control` lists
 //! `cancelled` half of the time, and is then cancellable ([W12]): the
 //! alternative has no payload and no condition. A defined async control may
 //! list `cancelled` too, as an alternative like any other.
@@ -24,7 +26,24 @@
 //!
 //! An `await` and a `run` may fault where their callee says `faults` ([F1]),
 //! as a decision on a sync control does, and they are written under the same
-//! conditions ([`Generator::expose`]).
+//! conditions ([`Generator::expose`]). Their borrowed operands are those of a
+//! call, and what they lend is lent until the decision.
+//!
+//! A borrow among the operands of `spawn` is held by the set ([TK3]). The
+//! slot of the set holds the loans of the borrowed operands, so that the
+//! steps of slices 1 to 3 see the places lent for as long as the set is
+//! available, whether or not a later statement names it, and the loans end
+//! where the set is drained. The lender outlives the set:
+//!
+//! - A spawn into a set of the body being written lends any name it sees,
+//!   and a value bound to a name of its own to be lent ends with that body,
+//!   after the drain.
+//! - A spawn into a set of a body around the innermost loop is written with
+//!   borrowed operands only at the start of the loop body, one loop in from
+//!   the body of the set, and lends shared, and only names of that body or
+//!   of the bodies around it. What one iteration lends is held through the
+//!   iterations after it, where another shared loan of the place does not
+//!   conflict with it, and after the loop.
 
 use super::data::{Due, Kind};
 use super::faults::Route;
@@ -32,7 +51,7 @@ use super::{
     Arm, CallMode, Command, Control, Expr, Generator, IntType, Know, POS, Range, Selector, Sig,
     SiteInfo, Unit, Val, add, stmt,
 };
-use crate::typed::Type;
+use crate::typed::{BorrowMode, Type};
 
 /// How a callable is invoked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,7 +87,8 @@ impl Generator<'_> {
     /// Whether a value of the type may be taken by value or given in a
     /// payload by an async control: it holds no obligation and no borrow. A
     /// type of kind `copy` or `drop` is fault-releasable ([T3]), as [TK4]
-    /// asks of what an async control takes by value and gives.
+    /// asks of what an async control takes by value and gives. A borrowed
+    /// parameter comes after, from [`Generator::lend_to_tasks`].
     pub(super) fn task_safe(&self, ty: &Type) -> bool {
         self.types.kind(ty) != Kind::Must && !matches!(ty, Type::Ref(_, _))
     }
@@ -81,6 +101,24 @@ impl Generator<'_> {
         params.retain(|_| *flags.next().expect("a flag for each parameter"));
         let mut flags = kept.iter();
         pre.retain(|_| *flags.next().expect("a flag for each interval"));
+    }
+
+    /// Now and then a defined async control borrows a parameter of data,
+    /// `&τ` to read it or `&~τ` to write it, as a control does ([TK3]). The
+    /// choice is drawn from a source of its own, so that the programs in
+    /// which no async control borrows are those that were written before.
+    pub(super) fn lend_to_tasks(&mut self, params: &mut [(String, Type)]) {
+        for (_, ty) in params.iter_mut() {
+            // An outcome is decided by the body that owns it.
+            if ty.is_scalar() || matches!(ty, Type::OutcomeNamed(_)) {
+                continue;
+            }
+            match self.side.below(6) {
+                0 | 1 => *ty = Type::Ref(BorrowMode::Shared, Box::new(ty.clone())),
+                2 => *ty = Type::Ref(BorrowMode::Exclusive, Box::new(ty.clone())),
+                _ => {}
+            }
+        }
     }
 
     /// The contract of the async control being written: every payload field
@@ -346,7 +384,7 @@ impl Generator<'_> {
         // Most sets get members at once.
         if self.rng.chance(3, 4) {
             for _ in 0..1 + self.rng.index(2) {
-                self.spawn_into(selector, running, &set);
+                self.spawn_into(selector, running, &set, false);
             }
         }
         true
@@ -364,26 +402,54 @@ impl Generator<'_> {
             return false;
         }
         let set = self.rng.pick(&sets).clone();
-        self.spawn_into(selector, running, &set)
+        self.spawn_into(selector, running, &set, false)
     }
 
     /// `spawn g(ō) into set`, where `set` is available and may change on
-    /// every history of `running`. False where the operands cannot be
-    /// written.
-    fn spawn_into(&mut self, selector: &Selector, running: &[usize], set: &str) -> bool {
+    /// every history of `running`; with `carrying`, at the start of the
+    /// body of a loop. The set holds what the operands borrow ([TK3]).
+    /// False where the operands cannot be written.
+    fn spawn_into(
+        &mut self,
+        selector: &Selector,
+        running: &[usize],
+        set: &str,
+        carrying: bool,
+    ) -> bool {
         let Type::TasksNamed(producer) = self.scope().live[running[0]].env[set].ty.clone() else {
             return false;
         };
         let Some(producer) = self.producer(&producer).cloned() else {
             return false;
         };
+        let borrowed: Vec<usize> = (0..producer.params.len())
+            .filter(|&position| matches!(producer.params[position].1, Type::Ref(_, _)))
+            .collect();
+        let home = self.scope().live[running[0]].env[set].home;
         let mut ctx = self.ctx(running);
+        if !borrowed.is_empty() && home != self.here() {
+            // The set outlives this iteration with what it holds: a shared
+            // loan of a name that outlives the set, one loop in.
+            let floor = self.floor();
+            let one_loop = carrying && home + 1 == floor && floor == self.here();
+            let shared = borrowed.iter().all(|&position| {
+                matches!(
+                    producer.params[position].1,
+                    Type::Ref(BorrowMode::Shared, _)
+                )
+            });
+            if !one_loop || !shared {
+                return false;
+            }
+            ctx.lenders = Some(home);
+        }
+        let before = self.merged_env(running);
         let Some(arguments) = self.operands(&mut ctx, &producer) else {
             return false;
         };
         self.apply(running, &ctx);
-        let home = self.scope().live[running[0]].env[set].home;
         self.touch_set(set, home);
+        let loans = Self::derived_loans(&before, &arguments, &borrowed);
         // The effects of a member count toward the control that spawns it
         // ([F3]).
         self.effects.extend(producer.uses.iter().cloned());
@@ -398,11 +464,20 @@ impl Generator<'_> {
         );
         let last = self.here();
         for &index in running {
-            if let Some(slot) = self.scopes[last].live[index].env.get_mut(set)
-                && let Know::Count(range) = &mut slot.know
-            {
-                *range = add(*range, Range::point(1));
+            if let Some(slot) = self.scopes[last].live[index].env.get_mut(set) {
+                if let Know::Count(range) = &mut slot.know {
+                    *range = add(*range, Range::point(1));
+                }
+                for loan in &loans {
+                    if !slot.loans.contains(loan) {
+                        slot.loans.push(loan.clone());
+                    }
+                }
             }
+        }
+        if carrying && let Some(info) = &mut self.scopes[last].looping {
+            info.carried
+                .extend(loans.into_iter().map(|loan| (set.to_string(), loan)));
         }
         true
     }
@@ -410,11 +485,14 @@ impl Generator<'_> {
     /// At the start of the body of a loop of an async control: a spawn into
     /// a set of a body around, as a pool of workers is filled one member an
     /// iteration. The loop renames the set ([I9]), so in the body and after
-    /// the loop its count is known by its type alone.
-    pub(super) fn spawn_in_loop(&mut self) {
+    /// the loop its count is known by its type alone. What the operands
+    /// borrow, the set holds in the iterations after this one and after the
+    /// loop ([TK3]). Where a set of the body around has a producer that
+    /// borrows, one such set is chosen, as `prepared` says there is.
+    pub(super) fn spawn_in_loop(&mut self, prepared: bool) {
         let running = self.running(&Selector::Top);
         let floor = self.floor();
-        let sets: Vec<String> = self
+        let mut sets: Vec<String> = self
             .sets_on(&running, false)
             .into_iter()
             .filter(|set| {
@@ -422,11 +500,83 @@ impl Generator<'_> {
                 slot.mutable && slot.home < floor
             })
             .collect();
+        if prepared {
+            let lending: Vec<String> = sets
+                .iter()
+                .filter(|set| {
+                    let slot = &self.scope().live[running[0]].env[*set];
+                    let Type::TasksNamed(producer) = &slot.ty else {
+                        return false;
+                    };
+                    slot.home + 1 == floor
+                        && self.producer(producer).is_some_and(|sig| {
+                            sig.params
+                                .iter()
+                                .any(|(_, ty)| matches!(ty, Type::Ref(_, _)))
+                        })
+                })
+                .cloned()
+                .collect();
+            if !lending.is_empty() {
+                sets = lending;
+            }
+        }
         if sets.is_empty() {
             return;
         }
         let set = self.rng.pick(&sets).clone();
-        self.spawn_into(&Selector::Top, &running, &set);
+        self.spawn_into(&Selector::Top, &running, &set, true);
+    }
+
+    /// Before a loop of an async control: for each set of this body whose
+    /// producer borrows only shared, a value of each type it borrows bound
+    /// to a name of this body. A spawn at the start of the loop body may lend
+    /// that name, which outlives the set ([TK3]); a value bound to a name of
+    /// its own in the loop body would end with the iteration. Nothing is
+    /// drawn where no set of this body has such a producer. Whether there
+    /// is one.
+    pub(super) fn prepare_lenders(&mut self, selector: &Selector, running: &[usize]) -> bool {
+        let here = self.here();
+        let mut wanted: Vec<Type> = Vec::new();
+        for set in self.sets_on(running, false) {
+            let slot = &self.scope().live[running[0]].env[&set];
+            if slot.home != here || !slot.mutable {
+                continue;
+            }
+            let Type::TasksNamed(producer) = &slot.ty else {
+                continue;
+            };
+            let Some(sig) = self.producer(producer) else {
+                continue;
+            };
+            let borrowed: Vec<&Type> = sig
+                .params
+                .iter()
+                .filter_map(|(_, ty)| match ty {
+                    Type::Ref(_, _) => Some(ty),
+                    _ => None,
+                })
+                .collect();
+            if borrowed.is_empty()
+                || borrowed
+                    .iter()
+                    .any(|ty| matches!(ty, Type::Ref(BorrowMode::Exclusive, _)))
+            {
+                continue;
+            }
+            for ty in borrowed {
+                if let Type::Ref(_, inner) = ty
+                    && !wanted.contains(inner)
+                {
+                    wanted.push((**inner).clone());
+                }
+            }
+        }
+        let prepared = !wanted.is_empty();
+        for ty in wanted {
+            self.bind_data(selector, running, ty);
+        }
+        prepared
     }
 
     /// The arms of `await next` on a set of `producer`: its alternatives

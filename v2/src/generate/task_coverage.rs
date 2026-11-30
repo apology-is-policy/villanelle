@@ -2,7 +2,7 @@
 
 use super::Coverage;
 use crate::syntax::{CallMode, Command, Control, Declaration, Expr, Program, Selector, Statement};
-use crate::typed::Type;
+use crate::typed::{BorrowMode, Type};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The constructs that slice 4 adds: async controls, defined and extern,
@@ -23,7 +23,13 @@ use std::collections::{BTreeMap, BTreeSet};
 /// - `next-excluded` is `⊥` on an alternative of an `await next` that the
 ///   count of the set excludes ([TK6]); `next-faults` awaits the next member
 ///   of a set whose producer says `faults` ([TK5]).
-pub const TASK_CONSTRUCTS: [&str; 31] = [
+/// - `borrowed-parameter` is a defined async control that borrows a
+///   parameter; `spawn-lends` and `spawn-lends-exclusive` are spawns whose
+///   set holds a shared or an exclusive loan of an operand ([TK3]), and
+///   `spawn-lends-in-loop` one into a set of a body around the innermost
+///   loop, whose loan the later iterations see held; `await-lends` and
+///   `run-lends` lend to the task that runs the callee until it ends.
+pub const TASK_CONSTRUCTS: [&str; 37] = [
     "async-control",
     "extern-async",
     "cancellable-extern",
@@ -55,6 +61,12 @@ pub const TASK_CONSTRUCTS: [&str; 31] = [
     "drain-loop",
     "cancel",
     "count",
+    "borrowed-parameter",
+    "spawn-lends",
+    "spawn-lends-exclusive",
+    "spawn-lends-in-loop",
+    "await-lends",
+    "run-lends",
 ];
 
 /// What the observer needs to know of a callable.
@@ -65,6 +77,9 @@ struct Callee {
     /// Whether it is an extern control that takes a resource that is not
     /// `on fault release` by value, and so ends it.
     releases: bool,
+    /// Whether it borrows a parameter shared, and one exclusively.
+    shared: bool,
+    exclusive: bool,
 }
 
 /// What the observer has seen of the body of one control.
@@ -99,6 +114,16 @@ impl Coverage {
                 .contract
                 .iter()
                 .any(|alternative| alternative.name == "cancelled");
+            let borrows = |wanted: BorrowMode| {
+                control
+                    .parameters
+                    .iter()
+                    .any(|parameter| matches!(&parameter.ty, Type::Ref(mode, _) if *mode == wanted))
+            };
+            let (shared, exclusive) = (borrows(BorrowMode::Shared), borrows(BorrowMode::Exclusive));
+            if control.is_async && !control.external && (shared || exclusive) {
+                self.hit("borrowed-parameter");
+            }
             if control.is_async {
                 match (control.external, cancellable) {
                     (true, true) => {
@@ -123,6 +148,8 @@ impl Coverage {
                         && control.parameters.iter().any(|parameter| {
                             matches!(&parameter.ty, Type::Named(name) if held.contains(name.as_str()))
                         }),
+                    shared,
+                    exclusive,
                 },
             );
         }
@@ -186,11 +213,23 @@ impl Coverage {
                 } => self.hit("count"),
                 Command::Spawn { control, set, .. } => {
                     self.hit("spawn");
-                    if walk.sets.get(set).is_some_and(|(home, _)| *home < loops) {
+                    let outer = walk.sets.get(set).is_some_and(|(home, _)| *home < loops);
+                    if outer {
                         self.hit("spawn-in-loop");
                     }
-                    if callees.get(control).is_some_and(|callee| callee.faults) {
-                        self.hit("spawn-faults");
+                    if let Some(callee) = callees.get(control) {
+                        if callee.faults {
+                            self.hit("spawn-faults");
+                        }
+                        if callee.shared {
+                            self.hit("spawn-lends");
+                        }
+                        if callee.exclusive {
+                            self.hit("spawn-lends-exclusive");
+                        }
+                        if outer && (callee.shared || callee.exclusive) {
+                            self.hit("spawn-lends-in-loop");
+                        }
                     }
                 }
                 Command::Cancel { .. } => self.hit("cancel"),
@@ -241,6 +280,9 @@ impl Coverage {
                             if follows {
                                 self.hit("stop-release");
                             }
+                            if callee.shared || callee.exclusive {
+                                self.hit("await-lends");
+                            }
                         }
                         CallMode::Run => {
                             self.hit(if callee.external {
@@ -253,6 +295,9 @@ impl Coverage {
                             }
                             if loops > 0 {
                                 self.hit("run-in-loop");
+                            }
+                            if callee.shared || callee.exclusive {
+                                self.hit("run-lends");
                             }
                         }
                         CallMode::Sync if control.is_async => self.hit("call-in-async"),

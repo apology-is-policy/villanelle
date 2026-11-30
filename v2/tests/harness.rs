@@ -311,23 +311,30 @@ fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
 }
 
 /// The checker accepts the programs with tasks that the generator calls
-/// valid: those of the first 31 seeds and three more. Among them are awaits
+/// valid: those of the first 31 seeds and six more. Among them are awaits
 /// and runs of controls that say `faults`, awaits in the works of
-/// boundaries, task sets and the faults of their members. Each seed below
-/// holds a defect that a generator could have, and the checker refuses the
-/// program of that seed where the generator has it:
+/// boundaries, task sets and the faults of their members, and sets that
+/// hold the loans of their members, in a loop too. Each seed below holds a
+/// defect that a generator could have, and the checker refuses the program
+/// of that seed where the generator has it:
 ///
-/// - 31: an `await` with a resource that a fault does not release still
+/// - 34: an `await` with a resource that a fault does not release still
 ///   held, where [TK4] asks the body to end it first;
 /// - 25: an extern async control with a payload that holds an obligation
 ///   ([TK4]);
-/// - 15, 25, 26 and 31: a task set available at a boundary ([TK5]);
+/// - 14, 15, 25 and 26: a task set available at a boundary ([TK5]);
 /// - 102: the count of a set of a body around a loop taken as known in the
 ///   loop ([I9], refused by [P6]);
 /// - 1647: the count of a set that a loop spawned into taken after the loop
 ///   as it was before ([I9], refused by [O2]);
 /// - 1236: the loans of a borrow bound on some histories only lost at the
-///   start of a loop body (RG9, refused by [L3]).
+///   start of a loop body (RG9, refused by [L3]);
+/// - 50: a set that does not hold what its members borrow, or whose loans
+///   from a spawn in a loop are lost after the loop ([TK3], refused by
+///   [L3]; runs are stuck by [B1]);
+/// - 427: a spawn with a borrowed operand into a set of a body around a loop
+///   anywhere in the loop, lending what ends with the iteration ([TK3],
+///   refused by [L3]).
 ///
 /// `vn2 fuzz --slice 4` tries more seeds.
 #[test]
@@ -339,7 +346,7 @@ fn the_checker_accepts_generated_programs_with_tasks() {
         seconds: 120,
         ..fuzz::Options::default()
     };
-    let seeds: Vec<u64> = (1..=31).chain([102, 1236, 1647]).collect();
+    let seeds: Vec<u64> = (1..=31).chain([34, 50, 102, 427, 1236, 1647]).collect();
     let mut accepted = 0;
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
@@ -364,6 +371,10 @@ fn the_checker_accepts_generated_programs_with_tasks() {
         "next-excluded",
         "next-faults",
         "drain-loop",
+        "spawn-lends",
+        "spawn-lends-in-loop",
+        "await-lends",
+        "run-lends",
     ] {
         assert!(
             !coverage.missing_tasks().contains(&construct),
@@ -937,16 +948,164 @@ fn mutations_of_tasks_are_stuck_and_rejected() {
     );
 }
 
+/// A program with two owners whose sets hold the loans of their members
+/// ([TK3]): `shares` spawns a member that reads a vector it borrows shared,
+/// `lends` one that writes a vector it borrows exclusively.
+const LENDING: &str = r#"
+async control reads(xs : &[u32]) ■ { did {n : usize} }
+    ⊤ ▷ ■ did {len(xs)}
+
+async control writes(xs : &~[u32]) ■ { did {} }
+    ⊤ ▷ xs ← [5]
+    ⊤ ▷ ■ did {}
+
+async control shares() ■ { ok {} }
+    ⊤ ▷ ~xs : [u32] := [1, 2]
+    ⊤ ▷ ~pool : tasks⟨reads⟩ := tasks⟨reads⟩()
+    ⊤ ▷ spawn reads(&xs) into pool
+    ⊤ ▷ lp : ↻ drain() {
+        ⊤ ▷ n : Δ await next(pool) ▸ did {k} │ empty {}
+        n.did ▷ ↑ drain()
+        n.empty ▷ □ drained {}
+    } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+control runs_shares() ■ { ok {} }
+    ⊤ ▷ d : Δ run shares() ▸ ok {}
+    d.ok ▷ ■ ok {}
+
+async control lends() ■ { ok {} }
+    ⊤ ▷ ~ys : [u32] := [1]
+    ⊤ ▷ ~pool : tasks⟨writes⟩ := tasks⟨writes⟩()
+    ⊤ ▷ spawn writes(&~ys) into pool
+    ⊤ ▷ n : Δ await next(pool) ▸ did {} │ empty {}
+    n.did ▷ o : Δ await next(pool) ▸ did {} │ empty {}
+    n.did ∧ o.empty ▷ ■ ok {}
+    n.did ∧ o.did ▷ ⊥
+    n.empty ▷ ⊥
+
+control runs_lends() ■ { ok {} }
+    ⊤ ▷ d : Δ run lends() ▸ ok {}
+    d.ok ▷ ■ ok {}
+"#;
+
+/// A set into which `&p` or `&~p` was spawned holds the borrow, as a name
+/// bound to it does, and the mutants of the borrows reach it ([TK3]): a
+/// borrow of `p` in the other mode, or an access of `p`, before a statement
+/// that mentions the set ends the borrow of the member, and the member is
+/// stuck where it uses it after (X4 [B1]). The checker rejects every mutant
+/// with a stuck run. A set is borrowed by no mutant, since it is used for
+/// as long as it is available.
+#[test]
+fn mutations_of_the_loans_of_a_set_are_stuck_and_rejected() {
+    use std::collections::BTreeMap;
+    use villanelle_v2::mutate::Mutant;
+
+    let tree = text::parse(LENDING).expect("the program reads");
+    let program = resolve::resolve(&tree).expect("the program resolves");
+    assert!(
+        villanelle_v2::check::check(&program).is_ok(),
+        "the checker accepts the program"
+    );
+    let config = Config::default();
+    let runs: Vec<(String, Vec<villanelle_v2::oracle::Value>)> = ["runs_shares", "runs_lends"]
+        .into_iter()
+        .map(|entry| (entry.to_string(), Vec::new()))
+        .collect();
+    let whole = Mutant {
+        kind: Kind::AccessLent,
+        control: String::new(),
+        detail: String::new(),
+        program: tree.clone(),
+    };
+    assert!(
+        matches!(classify(&whole, &runs, 1, &config), Class::Unstuck),
+        "a run of the program is stuck"
+    );
+    let mut stuck: BTreeMap<Kind, Vec<String>> = BTreeMap::new();
+    let mut made: BTreeMap<Kind, Vec<String>> = BTreeMap::new();
+    for mutant in mutate(&tree) {
+        let named = format!("{} {}", mutant.control, mutant.detail);
+        made.entry(mutant.kind).or_default().push(named.clone());
+        let Class::Stuck(state) = classify(&mutant, &runs, 1, &config) else {
+            continue;
+        };
+        stuck
+            .entry(mutant.kind)
+            .or_default()
+            .push(format!("{named}: X{} {}", state.state, state.clause));
+        let resolved = resolve::resolve(&mutant.program).expect("it ran");
+        assert!(
+            villanelle_v2::check::check(&resolved).is_err(),
+            "{:?} in `{}` ({}) is stuck (X{} {}: {}) and the checker accepts it:\n{}",
+            mutant.kind,
+            mutant.control,
+            mutant.detail,
+            state.state,
+            state.clause,
+            state.detail,
+            mutant.program.print()
+        );
+    }
+    let listed = |kind: Kind| made.get(&kind).cloned().unwrap_or_default();
+    let states = |kind: Kind| stuck.get(&kind).cloned().unwrap_or_default();
+    assert!(listed(Kind::ExtendBorrow).is_empty(), "{made:?}");
+    assert_eq!(
+        listed(Kind::ConflictingBorrow),
+        [
+            "shares `&~xs` before statement 3, which mentions `pool`",
+            "lends `&ys` before statement 3, which mentions `pool`",
+            "lends `&ys` before statement 4, which mentions `pool`",
+        ],
+        "{made:?}"
+    );
+    assert_eq!(
+        listed(Kind::AccessLent),
+        [
+            "shares `xs` before statement 3, which mentions `pool`",
+            "lends `ys` before statement 3, which mentions `pool`",
+            "lends `ys` before statement 4, which mentions `pool`",
+        ],
+        "{made:?}"
+    );
+    // Before statement 4 the member has written and left: nothing uses
+    // the borrow after, and the checker refuses the mutant by [L3] alone.
+    assert_eq!(
+        states(Kind::ConflictingBorrow),
+        [
+            "shares `&~xs` before statement 3, which mentions `pool`: X4 B1",
+            "lends `&ys` before statement 3, which mentions `pool`: X4 B1",
+        ],
+        "{stuck:?}"
+    );
+    assert_eq!(
+        states(Kind::AccessLent),
+        [
+            "shares `xs` before statement 3, which mentions `pool`: X4 B1",
+            "lends `ys` before statement 3, which mentions `pool`: X4 B1",
+        ],
+        "{stuck:?}"
+    );
+    // A second member that borrows `ys` exclusively ends the borrow of the
+    // first.
+    assert_eq!(
+        states(Kind::RepeatSpawn),
+        ["lends spawn into `pool` twice at statement 2: X4 B1"],
+        "{stuck:?}"
+    );
+}
+
 /// `vn2 fuzz --slice 4 --native` gives the compiled program the choices that
 /// the seeded host made in the oracle's run: the ready task and the waiting
 /// operation of each turn and the first turn at which it cancelled the root
 /// ([E-Turn], [E-Cancel]). The program of seed 31 has runs whose end depends
 /// on the operation that completes and on the turn of the cancellation:
 /// without either replayed, some of its compiled runs end otherwise than the
-/// oracle's (with the waiting operations left out, a batch of 52 runs gives
-/// 15 answers). With them, each of its 208 compiled runs, at both widths of
-/// `usize` and at `-O0` and `-O2`, ends as the oracle's with its trace and
-/// releases every allocation. Needs `clang`.
+/// oracle's (with the waiting operations left out, a batch of 48 runs gives
+/// 13 answers, and with the cancellation left out 5). With them, each of its
+/// 192 compiled runs, at both widths of `usize` and at `-O0` and `-O2`,
+/// ends as the oracle's with its trace and releases every allocation. Needs
+/// `clang`.
 #[test]
 fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
     let options = fuzz::Options {
@@ -959,6 +1118,6 @@ fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
     assert!(report.findings.is_empty(), "{:#?}", report.findings);
     assert_eq!(report.accepted, 1);
     assert!(report.cancelled_roots > 0, "the host cancelled no root");
-    assert_eq!(report.native_runs, 208);
-    assert_eq!(report.native_allocations, 642);
+    assert_eq!(report.native_runs, 192);
+    assert_eq!(report.native_allocations, 402);
 }

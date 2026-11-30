@@ -33,7 +33,7 @@ use super::interval::{
 };
 use super::{bin, int, name, stmt};
 use crate::int::Int;
-use crate::rng::Rng;
+use crate::rng::{Rng, mix};
 use crate::syntax::{
     Alternative, Arm, Binary, CallMode, Command, Control, Declaration, Expr, Function,
     LoopParameter, Parameter, Program, Selector, Statement, Unary,
@@ -934,6 +934,10 @@ struct LoopInfo {
     leaves: Vec<Vec<LeaveRecord>>,
     /// The outer names that the body may assign.
     assignable: BTreeSet<String>,
+    /// The loans that a spawn at the start of the body gave a set of the
+    /// body around the loop, with the set: each later iteration, and what
+    /// follows the loop, sees the set hold them ([TK3]).
+    carried: Vec<(String, Loan)>,
 }
 
 struct Scope {
@@ -1021,6 +1025,10 @@ struct Generator<'r> {
     tasks: bool,
     asynchronous: bool,
     asyncs: Vec<Sig>,
+    /// A source of its own for the choice of the parameters that a defined
+    /// async control borrows ([TK3]), so that a program in which none does
+    /// is the program it was before such parameters were written.
+    side: Rng,
 }
 
 fn conjunction(parts: Vec<Expr>) -> Option<Expr> {
@@ -2336,6 +2344,7 @@ impl Generator<'_> {
         if self.data {
             self.prime(selector, running);
         }
+        let prepared = self.tasks && self.asynchronous && self.prepare_lenders(selector, running);
         let env = self.running_env(running);
         self.loops += 1;
         let site = self.fresh("s");
@@ -2549,6 +2558,7 @@ impl Generator<'_> {
                 planned,
                 leaves,
                 assignable,
+                carried: Vec::new(),
             }),
             work: None,
             outer_atoms,
@@ -2577,8 +2587,15 @@ impl Generator<'_> {
             }
         };
         self.branch(&Selector::Top, &[0], condition);
-        if self.tasks && self.asynchronous && self.rng.chance(1, 2) {
-            self.spawn_in_loop();
+        // One draw either way, so that the programs without a prepared
+        // lender go on as before.
+        if self.tasks
+            && self.asynchronous
+            && self
+                .rng
+                .chance(if prepared { 3 } else { 1 }, if prepared { 4 } else { 2 })
+        {
+            self.spawn_in_loop(prepared);
         }
         let budget = 2 + self.rng.index(6);
         self.fill(budget);
@@ -2634,6 +2651,15 @@ impl Generator<'_> {
                             lent: None,
                         },
                     );
+                }
+                // [TK3]: a set of the bodies around holds what its members
+                // borrow after the loop too.
+                for (set, loan) in &info.carried {
+                    if let Some(slot) = env.get_mut(set)
+                        && !slot.loans.contains(loan)
+                    {
+                        slot.loans.push(loan.clone());
+                    }
                 }
                 // [K8]: an outer name that the loop changed is, after the
                 // loop, what it was where the iteration left.
@@ -3367,6 +3393,9 @@ impl Generator<'_> {
         let (mut params, mut pre) = self.parameters_and_precondition("p", count, 2, true);
         if self.asynchronous {
             self.task_parameters(&mut params, &mut pre);
+            if self.borrows {
+                self.lend_to_tasks(&mut params);
+            }
         } else if self.borrows {
             self.lend_parameters(&mut params);
         }
@@ -3588,6 +3617,7 @@ pub fn valid(rng: &mut Rng) -> Program {
         tasks: false,
         asynchronous: false,
         asyncs: Vec::new(),
+        side: Rng::new(0),
     };
     let mut declarations = Vec::new();
     for index in 0..generator.rng.index(3) {
@@ -3629,6 +3659,8 @@ pub fn valid_tasks(rng: &mut Rng) -> Program {
 
 fn with_data(rng: &mut Rng, borrows: bool, tasks: bool) -> Program {
     let palette = (0..3).map(|_| *rng.pick(&IntType::ALL)).collect();
+    // Drawn from a copy, so that `rng` goes on as it did before.
+    let side = Rng::new(mix(&[rng.clone().word(), 0x6c656e64]));
     let mut generator = Generator {
         rng,
         functions: Vec::new(),
@@ -3657,6 +3689,7 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool) -> Program {
         tasks,
         asynchronous: false,
         asyncs: Vec::new(),
+        side,
     };
     let mut declarations = generator.declare_types();
     for index in 0..generator.rng.index(3) {

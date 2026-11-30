@@ -142,13 +142,20 @@ impl Generator<'_> {
 
     /// Ends the loans of one holder on the histories `running`: nothing
     /// mentions it from here on ([L2]). A holder that a loop body around did
-    /// not bind is left as it is ([L2a]).
+    /// not bind is left as it is ([L2a]), and so is a task set, which holds
+    /// its loans for as long as it is available ([TK3]) and is drained
+    /// before its scope ends ([TK2]).
     pub(super) fn retire(&mut self, running: &[usize]) {
         let floor = self.floor();
         let env = self.merged_env(running);
         let holders: Vec<String> = env
             .iter()
-            .filter(|(_, slot)| !slot.gone && !slot.loans.is_empty() && slot.home >= floor)
+            .filter(|(_, slot)| {
+                !slot.gone
+                    && !slot.loans.is_empty()
+                    && slot.home >= floor
+                    && !matches!(slot.ty, Type::TasksNamed(_))
+            })
             .map(|(holder, _)| holder.clone())
             .collect();
         if holders.is_empty() {
@@ -507,6 +514,7 @@ impl Generator<'_> {
                 **referent == *inner
                     && !slot.gone
                     && long(slot)
+                    && ctx.lenders.is_none_or(|top| slot.home <= top)
                     && match mode {
                         BorrowMode::Shared => !ctx.exclusive.contains(*held),
                         BorrowMode::Exclusive => {

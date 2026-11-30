@@ -193,6 +193,12 @@ pub(super) struct Ctx {
     /// The names that the operands written so far mention. A value bound
     /// before the statement runs before all of them, so it moves none.
     pub(super) read: BTreeSet<String>,
+    /// Where what an operand borrows is held past the end of the body that
+    /// is being written (a spawn into a set of the body around the loop,
+    /// [TK3]): the innermost body whose names may be lent. No value is then
+    /// bound to a name of its own to be lent, since that name ends with the
+    /// body.
+    pub(super) lenders: Option<usize>,
 }
 
 /// Adds the names that `expr` mentions to `out`.
@@ -344,6 +350,7 @@ impl Generator<'_> {
             changed: Vec::new(),
             hidden: Vec::new(),
             read: BTreeSet::new(),
+            lenders: None,
         }
     }
 
@@ -980,6 +987,7 @@ impl Generator<'_> {
                             && slot.ty == **inner
                             && !ctx.lent.contains(*name)
                             && long(slot)
+                            && ctx.lenders.is_none_or(|top| slot.home <= top)
                     })
                     .map(|(name, _)| name.clone())
                     .collect();
@@ -1013,6 +1021,7 @@ impl Generator<'_> {
                             && slot.ty == **inner
                             && !ctx.exclusive.contains(*name)
                             && long(slot)
+                            && ctx.lenders.is_none_or(|top| slot.home <= top)
                     })
                     .map(|(name, _)| name.clone())
                     .collect();
@@ -1042,6 +1051,9 @@ impl Generator<'_> {
         inner: &Type,
         pre: Range,
     ) -> Option<Expr> {
+        if ctx.lenders.is_some() {
+            return None;
+        }
         let before = ctx.moved.len();
         let value = self.sized_value(ctx, inner, pre)?;
         if ctx.moved[before..]
