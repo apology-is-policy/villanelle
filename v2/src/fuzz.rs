@@ -25,7 +25,7 @@ use crate::codegen::{NativeRunSpec, run_native_batch, run_native_counted};
 use crate::counts::{self, Counts};
 use crate::differential::{Verdict, compare};
 use crate::erased;
-use crate::generate::{Coverage, entry_runs, valid, valid_borrows, valid_data};
+use crate::generate::{Coverage, entry_runs, valid, valid_borrows, valid_data, valid_tasks};
 use crate::host::{Arithmetic, Completion, Seeded};
 use crate::mutate::{Kind, mutate};
 use crate::oracle::{self, Config, End, HOST_SCOPE, RuntimeStep, Value};
@@ -53,7 +53,8 @@ pub struct Options {
     pub seconds: u64,
     /// Whether an accepted program is compiled and run too. Needs `clang`.
     pub native: bool,
-    /// The slice whose constructs the programs have: 1, or 2 for data.
+    /// The slice whose constructs the programs have: 1, 2 for data, 3 for
+    /// borrows, 4 for tasks.
     pub slice: u8,
 }
 
@@ -103,6 +104,8 @@ pub struct Report {
     /// ended with `terminate n`.
     pub faulted: u64,
     pub terminated: u64,
+    /// The runs in which the host cancelled the root of a run ([E-Cancel]).
+    pub cancelled_roots: u64,
     pub accepted: u64,
     /// Runs of compiled programs that ended as the oracle's did.
     pub native_runs: u64,
@@ -256,7 +259,9 @@ pub fn program_of(seed: u64) -> crate::syntax::Program {
 
 /// The program of `seed` with the constructs of `slice`.
 pub fn program_in(seed: u64, slice: u8) -> crate::syntax::Program {
-    if slice >= 3 {
+    if slice >= 4 {
+        valid_tasks(&mut Rng::new(mix(&[seed, 0x7461736b73])))
+    } else if slice >= 3 {
         valid_borrows(&mut Rng::new(mix(&[seed, 0x626f72726f77])))
     } else if slice >= 2 {
         valid_data(&mut Rng::new(mix(&[seed, 0x64617461])))
@@ -322,6 +327,9 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
                 ));
                 let outcome = compare(&program, &entry, arguments.clone(), &mut host, &config);
                 report.runs += 1;
+                if host.0.cancelled() {
+                    report.cancelled_roots += 1;
+                }
                 for (_, answer) in &outcome.answers {
                     if let Completion::Returned { payload, .. } = &answer.completion {
                         for value in payload {
@@ -580,9 +588,12 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
 }
 
 /// The host of the runs of a program of `slice`. From slice 3 on it writes
-/// behind the arguments lent exclusively too.
+/// behind the arguments lent exclusively too, and from slice 4 on it
+/// cancels the root of a run now and then.
 fn host_of(program: &crate::typed::Program, seed: u64, slice: u8) -> Seeded<'_> {
-    if slice >= 3 {
+    if slice >= 4 {
+        Seeded::tasking(program, seed)
+    } else if slice >= 3 {
         Seeded::writing(program, seed)
     } else {
         Seeded::new(program, seed)
@@ -652,6 +663,12 @@ impl Report {
                 self.faulted, self.terminated
             ));
         }
+        if self.cancelled_roots > 0 {
+            out.push_str(&format!(
+                "the host cancelled the root of a run in {} of the runs\n",
+                self.cancelled_roots
+            ));
+        }
         if self.native_runs > 0 {
             out.push_str(&format!(
                 "{} runs of compiled programs end as the oracle's do\n",
@@ -692,6 +709,9 @@ impl Report {
         }
         if self.slice >= 3 {
             missing.extend(self.coverage.missing_borrows());
+        }
+        if self.slice >= 4 {
+            missing.extend(self.coverage.missing_tasks());
         }
         out.push_str(&format!(
             "constructs not reached: {}\n",

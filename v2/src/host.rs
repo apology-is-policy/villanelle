@@ -876,6 +876,10 @@ pub struct Seeded<'a> {
     /// Whether it leaves values of its own behind the arguments lent
     /// exclusively, now and then.
     writes: bool,
+    /// The turn from which it cancels the root of the innermost run, if it
+    /// does ([E-Cancel]), and whether it has.
+    cancel_at: Option<u64>,
+    cancelled: bool,
 }
 
 impl<'a> Seeded<'a> {
@@ -887,6 +891,8 @@ impl<'a> Seeded<'a> {
             rng: Rng::new(seed),
             next_res: 0,
             writes: false,
+            cancel_at: None,
+            cancelled: false,
         }
     }
 
@@ -898,6 +904,24 @@ impl<'a> Seeded<'a> {
             writes: true,
             ..Seeded::new(program, seed)
         }
+    }
+
+    /// As [`Seeded::writing`], and in one run of four it cancels the root
+    /// of the innermost run from a turn among the first eight ([E-Cancel]).
+    /// The turn is drawn apart from the answers, so these are as
+    /// [`Seeded::writing`] gives them.
+    pub fn tasking(program: &'a Program, seed: u64) -> Seeded<'a> {
+        let mut rng = Rng::new(mix(&[seed, 0x63616e63656c]));
+        let cancel_at = rng.chance(1, 4).then(|| rng.below(8));
+        Seeded {
+            cancel_at,
+            ..Seeded::writing(program, seed)
+        }
+    }
+
+    /// Whether this host has cancelled the root of a run.
+    pub fn cancelled(&self) -> bool {
+        self.cancelled
     }
 }
 
@@ -1227,5 +1251,11 @@ impl Host for Seeded<'_> {
 
     fn pick_waiting(&mut self, waiting: &[(&Control, &[Value])]) -> usize {
         self.rng.index(waiting.len())
+    }
+
+    fn should_cancel_root(&mut self, turn: u64) -> bool {
+        let cancel = self.cancel_at.is_some_and(|at| turn >= at);
+        self.cancelled |= cancel;
+        cancel
     }
 }

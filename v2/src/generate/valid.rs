@@ -44,6 +44,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod borrows;
 mod data;
 mod faults;
+mod tasks;
 
 use borrows::Loan;
 use data::{Ctx, Kind, Types};
@@ -961,6 +962,8 @@ enum Step {
     Boundary,
     Supervise,
     Borrow,
+    Await,
+    Run,
 }
 
 struct Generator<'r> {
@@ -1005,6 +1008,12 @@ struct Generator<'r> {
     /// being written, and whether a contingency lets one out.
     faulted: bool,
     escaped: bool,
+    /// Whether the program has the tasks of slice 4 too, whether the control
+    /// being written is async, and the signatures of the async controls
+    /// declared so far, defined and extern ([W10]).
+    tasks: bool,
+    asynchronous: bool,
+    asyncs: Vec<Sig>,
 }
 
 fn conjunction(parts: Vec<Expr>) -> Option<Expr> {
@@ -1815,6 +1824,14 @@ impl Generator<'_> {
         if self.borrows {
             choices.push((8, Step::Borrow));
         }
+        // An `await` and a `run` split the histories as a decision does.
+        if self.tasks && room && !self.asyncs.is_empty() {
+            if self.asynchronous {
+                choices.push((6, Step::Await));
+            } else {
+                choices.push((3, Step::Run));
+            }
+        }
         let total: u64 = choices.iter().map(|(weight, _)| weight).sum();
         let mut drawn = self.rng.below(total);
         let mut chosen = Step::Bind;
@@ -1853,6 +1870,8 @@ impl Generator<'_> {
             Step::Boundary => self.make_boundary(selector),
             Step::Supervise => self.supervise(selector, running),
             Step::Borrow => self.borrow_step(selector, running, room),
+            Step::Await => self.await_op(selector, running),
+            Step::Run => self.run_op(selector, running),
         };
         if !done {
             self.bind(selector, running);
@@ -2192,7 +2211,6 @@ impl Generator<'_> {
     }
 
     fn decide(&mut self, selector: &Selector, running: &[usize]) -> bool {
-        let mut ctx = self.ctx(running);
         let callee = if self.data {
             let callees = self.callees();
             if callees.is_empty() {
@@ -2202,12 +2220,30 @@ impl Generator<'_> {
         } else {
             self.rng.pick(&self.callables).clone()
         };
-        let Some(arguments) = self.arguments(&mut ctx, &callee) else {
+        let faults = callee.faults;
+        self.call_op(selector, running, &callee, CallMode::Sync, faults)
+    }
+
+    /// A decision on `callee`, invoked as `mode` says: a call, `await` or
+    /// `run`. With `faults`, the decision may fault ([F1]).
+    fn call_op(
+        &mut self,
+        selector: &Selector,
+        running: &[usize],
+        callee: &Sig,
+        mode: CallMode,
+        faults: bool,
+    ) -> bool {
+        let mut ctx = self.ctx(running);
+        self.ending = faults;
+        let arguments = self.operands(&mut ctx, callee);
+        self.ending = false;
+        let Some(arguments) = arguments else {
             return false;
         };
         // A fault of the operation occurs at the decision ([F1]).
         let exposed;
-        let running = if callee.faults {
+        let running = if faults {
             if !self.expose(selector, running, &ctx, false) {
                 return false;
             }
@@ -2232,13 +2268,13 @@ impl Generator<'_> {
             selector,
             Command::Decide {
                 site: site.clone(),
-                mode: CallMode::Sync,
+                mode,
                 operation: callee.name.clone(),
                 arguments: arguments.clone(),
                 arms: arms.clone(),
             },
         );
-        self.complete(selector, running, &site, &callee, &arguments, &arms);
+        self.complete(selector, running, &site, callee, &arguments, &arms);
         true
     }
 
@@ -3101,11 +3137,15 @@ impl Generator<'_> {
     fn external(&mut self, index: usize) -> Control {
         let count = self.rng.index(4);
         let (mut params, mut pre) = self.parameters_and_precondition("p", count, 1, true);
-        if self.data {
-            self.lend_parameters(&mut params);
-        }
-        if self.borrows {
-            self.lend_a_collection(&mut params, &mut pre);
+        if self.asynchronous {
+            self.task_parameters(&mut params, &mut pre);
+        } else {
+            if self.data {
+                self.lend_parameters(&mut params);
+            }
+            if self.borrows {
+                self.lend_a_collection(&mut params, &mut pre);
+            }
         }
         let names = {
             let count = 1 + self.rng.index(3);
@@ -3115,7 +3155,10 @@ impl Generator<'_> {
         for alternative in names {
             let mut fields = Vec::new();
             for position in 0..self.rng.index(3) {
-                let ty = self.payload_type();
+                let mut ty = self.payload_type();
+                if self.asynchronous && !self.task_safe(&ty) {
+                    ty = self.random_type();
+                }
                 let (mut lo, mut hi) = (End::Open, End::Open);
                 if let Type::Int(int_ty) = &ty {
                     let same: Vec<usize> = (0..params.len())
@@ -3189,7 +3232,7 @@ impl Generator<'_> {
                 });
             }
         }
-        if self.borrows {
+        if self.borrows && !self.asynchronous {
             // Where the first two alternatives divide the values of a
             // parameter, either may be the only one an argument allows.
             let divided = alts.len() >= 2 && alts[1].params.iter().any(Option::is_some);
@@ -3203,10 +3246,21 @@ impl Generator<'_> {
         // A contingency calls what is declared `contingent` ([F5]). No
         // host faults, so `faults` on an extern control asks of its callers
         // what [F2] asks and nothing happens.
-        let contingent = self.data && self.rng.chance(1, 3);
+        let contingent = self.data && !self.asynchronous && self.rng.chance(1, 3);
         let faults = self.data && !contingent && self.rng.chance(1, 6);
+        // An extern async control that lists `cancelled` is cancellable; the
+        // alternative has no payload and no condition ([W12]).
+        let cancellable = self.asynchronous && self.rng.chance(1, 2);
+        if cancellable {
+            alts.push(AltSig {
+                name: "cancelled".to_string(),
+                fields: Vec::new(),
+                params: vec![None; params.len()],
+            });
+        }
+        let prefix = if self.asynchronous { "q" } else { "e" };
         let sig = Sig {
-            name: format!("e{index}"),
+            name: format!("{prefix}{index}"),
             params,
             pre,
             order: None,
@@ -3220,7 +3274,7 @@ impl Generator<'_> {
             name: sig.name.clone(),
             public: false,
             external: true,
-            is_async: false,
+            is_async: self.asynchronous,
             contingent,
             faults,
             parameters,
@@ -3230,7 +3284,11 @@ impl Generator<'_> {
             body: Vec::new(),
             line: 1,
         };
-        self.callables.push(sig);
+        if self.asynchronous {
+            self.asyncs.push(sig);
+        } else {
+            self.callables.push(sig);
+        }
         control
     }
 
@@ -3241,14 +3299,18 @@ impl Generator<'_> {
         // An entry control may end the execution with `terminate n`, and
         // nothing invokes it ([F5](e)).
         let faults = self.data && self.rng.chance(1, 3);
-        let contingent = self.data && !faults && self.rng.chance(1, 4);
-        let entry = self.data && self.rng.chance(1, 5);
+        // An async control is invoked only by `await`, `run` and `spawn`
+        // ([W10]): from no contingency, and never as an entry.
+        let contingent = self.data && !faults && !self.asynchronous && self.rng.chance(1, 4);
+        let entry = self.data && !self.asynchronous && self.rng.chance(1, 5);
         self.unit = Unit::Control;
         self.faults = faults;
         self.entry = entry;
         let count = self.rng.index(5);
-        let (mut params, pre) = self.parameters_and_precondition("p", count, 2, true);
-        if self.borrows {
+        let (mut params, mut pre) = self.parameters_and_precondition("p", count, 2, true);
+        if self.asynchronous {
+            self.task_parameters(&mut params, &mut pre);
+        } else if self.borrows {
             self.lend_parameters(&mut params);
         }
         let order = self.order(&params, &pre);
@@ -3265,6 +3327,9 @@ impl Generator<'_> {
                 (alternative, fields)
             })
             .collect();
+        if self.asynchronous {
+            self.task_contract();
+        }
         // One alternative has no obligation in its payload, so that a
         // history can end whatever it holds.
         if self.contract.iter().all(|(_, fields)| {
@@ -3382,8 +3447,9 @@ impl Generator<'_> {
                 uses.push(extra);
             }
         }
+        let prefix = if self.asynchronous { "g" } else { "c" };
         let sig = Sig {
-            name: format!("c{index}"),
+            name: format!("{prefix}{index}"),
             params,
             pre,
             order,
@@ -3397,7 +3463,7 @@ impl Generator<'_> {
             name: sig.name.clone(),
             public: self.rng.chance(1, 3),
             external: false,
-            is_async: false,
+            is_async: self.asynchronous,
             contingent,
             faults,
             parameters,
@@ -3407,7 +3473,9 @@ impl Generator<'_> {
             body: body.statements,
             line: 1,
         };
-        if !entry {
+        if self.asynchronous {
+            self.asyncs.push(sig);
+        } else if !entry {
             self.callables.push(sig);
         }
         control
@@ -3455,6 +3523,9 @@ pub fn valid(rng: &mut Rng) -> Program {
         retained: BTreeSet::new(),
         faulted: false,
         escaped: false,
+        tasks: false,
+        asynchronous: false,
+        asyncs: Vec::new(),
     };
     let mut declarations = Vec::new();
     for index in 0..generator.rng.index(3) {
@@ -3475,7 +3546,7 @@ pub fn valid(rng: &mut Rng) -> Program {
 /// their lexical and named boundaries. A run of such a program ends with an
 /// outcome, with a fault that leaves the entry, or with `terminate n`.
 pub fn valid_data(rng: &mut Rng) -> Program {
-    with_data(rng, false)
+    with_data(rng, false, false)
 }
 
 /// As [`valid_data`], with the borrows of slice 3: borrows of places and
@@ -3484,10 +3555,17 @@ pub fn valid_data(rng: &mut Rng) -> Program {
 /// controls whose payloads borrow from their arguments and whose hosts write
 /// behind the arguments lent exclusively.
 pub fn valid_borrows(rng: &mut Rng) -> Program {
-    with_data(rng, true)
+    with_data(rng, true, false)
 }
 
-fn with_data(rng: &mut Rng, borrows: bool) -> Program {
+/// As [`valid_borrows`], with the tasks of slice 4: async controls, defined
+/// and extern, some of them cancellable, awaited in the bodies of async
+/// controls and run from the controls that are not async.
+pub fn valid_tasks(rng: &mut Rng) -> Program {
+    with_data(rng, true, true)
+}
+
+fn with_data(rng: &mut Rng, borrows: bool, tasks: bool) -> Program {
     let palette = (0..3).map(|_| *rng.pick(&IntType::ALL)).collect();
     let mut generator = Generator {
         rng,
@@ -3514,6 +3592,9 @@ fn with_data(rng: &mut Rng, borrows: bool) -> Program {
         retained: BTreeSet::new(),
         faulted: false,
         escaped: false,
+        tasks,
+        asynchronous: false,
+        asyncs: Vec::new(),
     };
     let mut declarations = generator.declare_types();
     for index in 0..generator.rng.index(3) {
@@ -3521,6 +3602,16 @@ fn with_data(rng: &mut Rng, borrows: bool) -> Program {
     }
     for index in 0..1 + generator.rng.index(3) {
         declarations.push(Declaration::Control(generator.external(index)));
+    }
+    // The async controls stand before the controls that run them, and each
+    // awaits only those before it.
+    if tasks {
+        for index in 0..1 + generator.rng.index(2) {
+            declarations.push(Declaration::Control(generator.host_async(index)));
+        }
+        for index in 0..1 + generator.rng.index(3) {
+            declarations.push(Declaration::Control(generator.async_control(index)));
+        }
     }
     // A named boundary stands before the controls that supervise it.
     let mut boundaries = 0;

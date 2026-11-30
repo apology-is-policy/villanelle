@@ -31,10 +31,12 @@ use std::collections::BTreeMap;
 
 mod borrow_coverage;
 mod interval;
+mod task_coverage;
 mod valid;
 
 pub use borrow_coverage::BORROW_CONSTRUCTS;
-pub use valid::{valid, valid_borrows, valid_data};
+pub use task_coverage::TASK_CONSTRUCTS;
+pub use valid::{valid, valid_borrows, valid_data, valid_tasks};
 
 /// Every syntactic construct of slice 1.
 pub const CONSTRUCTS: [&str; 61] = [
@@ -660,6 +662,7 @@ impl Coverage {
             }
         }
         self.observe_borrows(program);
+        self.observe_tasks(program);
     }
 
     /// The constructs of [`CONSTRUCTS`] that have not been seen yet.
@@ -683,6 +686,15 @@ impl Coverage {
     /// The constructs of [`BORROW_CONSTRUCTS`] that have not been seen yet.
     pub fn missing_borrows(&self) -> Vec<&'static str> {
         BORROW_CONSTRUCTS
+            .iter()
+            .copied()
+            .filter(|name| !self.counts.contains_key(name))
+            .collect()
+    }
+
+    /// The constructs of [`TASK_CONSTRUCTS`] that have not been seen yet.
+    pub fn missing_tasks(&self) -> Vec<&'static str> {
+        TASK_CONSTRUCTS
             .iter()
             .copied()
             .filter(|name| !self.counts.contains_key(name))

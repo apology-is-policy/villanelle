@@ -320,6 +320,9 @@ pub(super) enum Due {
     /// In a contingency, before `escalate` or a new `fault`: those that are
     /// not fault-releasable.
     Escape,
+    /// Before an `await`, where the task may be stopped ([TK4]): those that
+    /// are not fault-releasable.
+    Stop,
 }
 
 fn arm(alternative: &str, names: &[&String]) -> Arm {
@@ -2003,7 +2006,7 @@ impl Generator<'_> {
             Due::From(floor) => slot.home >= *floor,
             Due::Uneven => true,
             Due::Fault(route) => self.must_go(route, name, slot),
-            Due::Escape => !self.releasable(&slot.ty),
+            Due::Escape | Due::Stop => !self.releasable(&slot.ty),
         }
     }
 

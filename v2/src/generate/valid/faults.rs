@@ -70,6 +70,9 @@ pub(super) struct Work {
     pub(super) ends: Ends,
     /// Whether a statement that may fault was written in it.
     faulted: bool,
+    /// Whether every name in the care of the boundary has a fault-releasable
+    /// type, so that a task may wait in the work ([TK4]).
+    pub(super) stops: bool,
 }
 
 /// What the bodies being written are the bodies of.
@@ -762,11 +765,13 @@ impl Generator<'_> {
                 }
             }
         }
+        let stops = care.iter().all(|name| self.releasable(&env[name].ty));
         let mut work = plain(inner);
         work.work = Some(Work {
             plan: plan.clone(),
             ends,
             faulted: false,
+            stops,
         });
         work.outer_atoms = outer_atoms;
         self.scopes.push(work);

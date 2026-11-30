@@ -239,6 +239,110 @@ fn the_checker_accepts_generated_programs_with_borrows() {
     assert_eq!(accepted, seeds.len() as u64);
 }
 
+/// The rules of the tasks that the runs of generated programs with async
+/// controls apply: an `await` of a defined async control, of an extern one,
+/// and a `run` ([E-Await], [E-AwaitHost], [E-Run]), and the turns between
+/// them ([E-Turn]).
+const TASK_RULES: [&str; 4] = ["E-Await", "E-AwaitHost", "E-Run", "E-Turn"];
+
+/// The generator with the tasks of slice 4
+/// ([`villanelle_v2::generate::valid_tasks`]): as for slices 1 to 3, what it
+/// writes reads back, resolves, runs to an end and gives the same
+/// observation under the erased semantics, with seeded hosts that choose the
+/// turns and the operation that completes, and that cancel the root of a run
+/// in one run of four. It reaches every construct of slices 1 to 3 and every
+/// construct of the tasks, and the runs apply the rules of [`TASK_RULES`].
+/// The async controls take a share of the statements, so a construct of
+/// slice 3 is met later than with the generator of slice 3: the first 300
+/// seeds have no write through a borrow in a loop, the first 350 have every
+/// construct.
+#[test]
+fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
+    let options = fuzz::Options {
+        slice: 4,
+        ..fuzz::Options::default()
+    };
+    let report = fuzz::campaign_without_checker(1, 400, &options);
+    let failures: Vec<String> = report
+        .findings
+        .iter()
+        .map(|finding| format!("seed {} {}: {}", finding.seed, finding.kind, finding.detail))
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let mut missing = report.coverage.missing();
+    missing.extend(report.coverage.missing_data());
+    missing.extend(report.coverage.missing_borrows());
+    missing.extend(report.coverage.missing_tasks());
+    assert!(missing.is_empty(), "constructs not reached: {missing:?}");
+    for rule in TASK_RULES {
+        assert!(
+            report.rules.contains(rule),
+            "no run applied {rule}: {:?}",
+            report.rules
+        );
+    }
+    assert!(
+        report.cancelled_roots >= 100,
+        "cancelled roots = {}",
+        report.cancelled_roots
+    );
+    assert!(report.runs >= 10_000, "runs = {}", report.runs);
+    assert!(report.faulted >= 100, "faulted = {}", report.faulted);
+    assert_eq!(
+        fuzz::program_in(7, 4).print(),
+        fuzz::program_in(7, 4).print()
+    );
+    assert_ne!(
+        fuzz::program_in(7, 4).print(),
+        fuzz::program_in(7, 3).print()
+    );
+}
+
+/// The checker accepts the programs with tasks that the generator calls
+/// valid: those of the first 31 seeds. Among them are awaits and runs of
+/// controls that say `faults` and awaits in the works of boundaries. The
+/// program of seed 31 ends a resource that a fault does not release before
+/// an `await` because [TK4] asks it to, and that of seed 25 awaits an
+/// extern async control whose payloads hold no obligation; a generator that
+/// does not do either writes a program that the checker refuses there.
+/// `vn2 fuzz --slice 4` tries more seeds.
+#[test]
+fn the_checker_accepts_generated_programs_with_tasks() {
+    let options = fuzz::Options {
+        slice: 4,
+        entries: 1,
+        hosts: 1,
+        seconds: 120,
+        ..fuzz::Options::default()
+    };
+    let mut accepted = 0;
+    let mut coverage = Coverage::new();
+    let mut findings: Vec<String> = Vec::new();
+    for seed in 1..=31 {
+        let report = fuzz::campaign(seed, 1, &options);
+        accepted += report.accepted;
+        coverage.observe(&fuzz::program_in(seed, 4));
+        findings.extend(
+            report.findings.iter().map(|finding| {
+                format!("seed {} {}: {}", finding.seed, finding.kind, finding.detail)
+            }),
+        );
+    }
+    assert!(findings.is_empty(), "{}", findings.join("\n"));
+    assert_eq!(accepted, 31);
+    for construct in [
+        "stop-release",
+        "await-faults",
+        "await-in-work",
+        "run-faults",
+    ] {
+        assert!(
+            !coverage.missing_tasks().contains(&construct),
+            "the seeds hold no {construct}"
+        );
+    }
+}
+
 /// The calls of functions in one expression nest to a depth and no deeper
 /// (`docs/v2/review.md`, RG4): the arguments of a call began with a budget
 /// of their own, and writing the program of this seed did not end.

@@ -34,7 +34,8 @@ Options of `fuzz`:
   --seed N       the first seed (default: 1); a program is a function of its seed
   --count N      the number of seeds (default: 100)
   --slice N      1 for scalars and decisions (default), 2 for programs with data,
-                 3 for programs with borrows and hosts that lend and write
+                 3 for programs with borrows and hosts that lend and write,
+                 4 for programs with async controls and hosts that cancel
   --mutants      try the mutants of each program too
   --native       compile each accepted program and run it too (needs clang)
   --show         print the programs and try nothing
@@ -304,6 +305,11 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
             "--out" => out = Some(rest.next().ok_or("`--out` takes a directory")?.clone()),
             _ => return Err(USAGE.to_string()),
         }
+    }
+    // The host of a program of slice 4 chooses the turns, and the compiled
+    // program is not yet given those choices.
+    if options.native && options.slice >= 4 {
+        return Err("`--native` does not replay the turns of slice 4 yet".to_string());
     }
     if show {
         for seed in first..first + count {

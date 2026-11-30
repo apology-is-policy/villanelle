@@ -588,6 +588,48 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   elements, 23 values and 38 keys of maps. With `--native`, 300 programs
   give 25,736 compiled runs that end as the oracle's do, with 29,692
   allocations, each released. Review findings RG8 and RC30 came from it.
+- **Tasks in generated programs (`generate::valid_tasks`,
+  `v2/src/generate/valid/tasks.rs`, `vn2 fuzz --slice 4`).** The generator
+  of slice 3 with the async controls of slice 4; programs of slices 1 to 3
+  are unchanged (600 seeds of each, text for text). A program declares one
+  or two `extern async control`s, half of them cancellable (they list
+  `cancelled`, with no payload and no condition, [W12]), and one to three
+  defined `async control`s before the controls that are not async; a
+  defined one lists `cancelled` now and then as an alternative like any
+  other. An async control is invoked only by `await`, `run` and `spawn`
+  ([W10]), so its signature is kept apart from those a decision calls, and
+  it is never an entry control or `contingent`. Its parameters and payload
+  fields hold no obligation and no borrow, so their types are
+  fault-releasable ([TK4]). The body of an async control awaits the async
+  controls declared before it, `d : Δ await f(ō) ▸ …`; a control that is not
+  async runs them, `d : Δ run f(ō) ▸ …` ([E-Run]), in its body and the works
+  of its boundaries but not in a contingency. Before an `await` the histories
+  that run it end every obligation that a fault does not release, as they end
+  obligations before a terminator (`discharge` with `Due::Stop`), and the
+  `await` is written only where each such name can be ended there: a name of
+  a body around the innermost loop cannot ([O6]), and nothing in the care of
+  a boundary around it may be such a name. An `await` or a `run` of a control
+  that says `faults` is written as a decision on one ([F1], `expose`). The
+  seeded host of slice 4 (`host::Seeded::tasking`) is that of slice 3, and in
+  one run of four it cancels the root of the innermost run from a turn among
+  the first eight ([E-Cancel]); it chooses the turns and the operation that
+  completes at random, as before. `generate::TASK_CONSTRUCTS` lists the 16
+  constructs; `v2/tests/harness.rs` runs 400 seeds in the two semantics,
+  requires every construct of the four slices and the rules `E-Await`,
+  `E-AwaitHost`, `E-Run` and `E-Turn`, and asks the checker about 31 seeds.
+  Seed 31 holds an `await` that ends a resource first because [TK4] asks it;
+  without the discharge, the checker refuses 23 of 900 programs by [TK4].
+  Seed 25 awaits an extern async control: where a payload field may hold an
+  obligation, the checker refuses 22 of 300 programs by [TK4]. Over 900
+  seeds `vn2 fuzz --slice 4` gives 70,116 runs with no stuck run and no
+  difference, 6,952 of them ending in a fault and 754 with `terminate n`;
+  the host cancelled the root of a run in 5,116 of them, and the checker
+  accepts all 900. Not written yet: task sets (`spawn`, `await next`,
+  `cancel`, `count`), the faults of members ([TK5]) and the loans of a set
+  ([TK3]). The generator's test of the care of a boundary around an `await`
+  is needed by none of the 900 programs; a probe by hand shows that the
+  checker refuses what it prevents. `--native` is refused for slice 4: the
+  compiled program is not given the host's choices of turns.
 - **Fuzzing (`fuzz`, `vn2 fuzz`).** `vn2 fuzz --seed N --count N` takes the
   program of each seed through the reader, the oracle and the erased
   semantics on entries that satisfy its precondition, and asks the checker.
