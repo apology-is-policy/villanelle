@@ -711,7 +711,17 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   compiled runs among them that end as the oracle's
   (`native_turn_dependent`, `native_waiting_dependent`). Over seeds 1 to
   900, 309 runs depend on the ready task of a turn and 1,364 on the waiting
-  operation. `generate::TASK_CONSTRUCTS` lists the 40 constructs;
+  operation. Each entry of a program with tasks has one run more with a
+  capacity of a length or a count of a set (`Config::capacity`), from none
+  to two, drawn from a source of randomness of its own, so that the other
+  runs are those of before: a `spawn`, `push` or `insert` past it ends the
+  run `exhausted` ([E-Exhaust]), in both semantics alike
+  (`Report.capacity_runs`, `exhausted`). Such runs are not compiled, since
+  compiled code has no capacity. Over seeds 1 to 900, 2,796 of the 35,537
+  runs with a capacity end `exhausted`; with them the campaign has 106,611
+  runs, with no stuck run and no difference, 10,095 ending in a fault and
+  1,390 with `terminate n`, and 385 and 1,640 of them depend on the ready
+  task and the waiting operation. `generate::TASK_CONSTRUCTS` lists the 40 constructs;
   `v2/tests/harness.rs` runs 400 seeds in the two semantics, requires every
   construct of the four slices and the rules `E-Await`, `E-AwaitHost`,
   `E-Run`, `E-Turn`, `E-Spawn`, `E-Next`, `E-Cancel`, `E-MemberFault` and

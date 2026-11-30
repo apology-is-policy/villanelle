@@ -260,9 +260,10 @@ fn the_checker_accepts_generated_programs_with_borrows() {
 /// and a `run` ([E-Await], [E-AwaitHost], [E-Run]), the turns between them
 /// ([E-Turn]), a member spawned into a set and awaited ([E-Spawn],
 /// [E-Next]), a set cancelled ([E-Cancel]), the fault of a member that
-/// reaches its owner ([E-MemberFault]) and a task stopped where it waits
-/// ([E-Stop]).
-const TASK_RULES: [&str; 9] = [
+/// reaches its owner ([E-MemberFault]), a task stopped where it waits
+/// ([E-Stop]), and a `spawn`, `push` or `insert` past the capacity of a run
+/// that has one ([E-Exhaust]).
+const TASK_RULES: [&str; 10] = [
     "E-Await",
     "E-AwaitHost",
     "E-Run",
@@ -272,6 +273,7 @@ const TASK_RULES: [&str; 9] = [
     "E-Cancel",
     "E-MemberFault",
     "E-Stop",
+    "E-Exhaust",
 ];
 
 /// The generator with the tasks of slice 4
@@ -279,7 +281,9 @@ const TASK_RULES: [&str; 9] = [
 /// writes reads back, resolves, runs to an end and gives the same
 /// observation under the erased semantics, with seeded hosts that choose the
 /// turns and the operation that completes, and that cancel the root of a run
-/// in one run of four. It reaches every construct of slices 1 to 3 and every
+/// in one run of four. One run more of each entry has a capacity of a length
+/// or a count, from none to two, and some of those end `exhausted`, in both
+/// semantics alike ([E-Exhaust]). It reaches every construct of slices 1 to 3 and every
 /// construct of the tasks, and the runs apply the rules of [`TASK_RULES`].
 /// Some runs end otherwise, or do something else, when the first ready task
 /// takes every turn or the first waiting operation completes each time
@@ -321,7 +325,7 @@ fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
     // Runs whose observation depends on the ready task that the host chose
     // at a turn, or on the waiting operation it chose to complete: the
     // erased run follows the oracle's host in them, and the compiled run
-    // too with `--native` (156 and 546 of them).
+    // too with `--native` (201 and 658 of them).
     assert!(
         report.turn_dependent >= 100,
         "runs that depend on the ready task = {}",
@@ -332,6 +336,9 @@ fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
         "runs that depend on the waiting operation = {}",
         report.waiting_dependent
     );
+    // Of the 15,769 runs with a capacity, 1,275 end `exhausted`: by a
+    // `spawn`, a `push` or an `insert`.
+    assert!(report.exhausted >= 500, "exhausted = {}", report.exhausted);
     assert!(report.runs >= 10_000, "runs = {}", report.runs);
     assert!(report.faulted >= 100, "faulted = {}", report.faulted);
     assert_eq!(

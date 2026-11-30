@@ -27,6 +27,7 @@ use crate::differential::{Order, Verdict, compare, depends_on_order};
 use crate::erased;
 use crate::generate::{Coverage, entry_runs, valid, valid_borrows, valid_data, valid_tasks};
 use crate::host::{Arithmetic, Completion, Seeded};
+use crate::int::Int;
 use crate::mutate::{Kind, mutate};
 use crate::oracle::{self, Config, End, HOST_SCOPE, RuntimeStep, Value};
 use crate::rng::{Rng, mix};
@@ -111,6 +112,10 @@ pub struct Report {
     /// operation it chose to complete ([`depends_on_order`]).
     pub turn_dependent: u64,
     pub waiting_dependent: u64,
+    /// The runs with a capacity of a length or a count of a set, and the runs
+    /// that ended `exhausted` ([E-Exhaust]).
+    pub capacity_runs: u64,
+    pub exhausted: u64,
     pub accepted: u64,
     /// Runs of compiled programs that ended as the oracle's did.
     pub native_runs: u64,
@@ -331,14 +336,29 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
             .into_iter()
             .enumerate()
         {
-            for host_seed in 0..options.hosts {
+            // With the tasks, one run more of each entry has a capacity of a
+            // length or a count of a set, from none to two, drawn from a
+            // source of its own so that the other runs are those of before
+            // ([E-Exhaust]).
+            let mut hosts: Vec<(u64, Option<u64>)> =
+                (0..options.hosts).map(|host| (host, None)).collect();
+            if options.slice == 4 {
+                let mut draw = Rng::new(mix(&[seed, index as u64, u64::from(bits), 0x6578686175]));
+                hosts.push((options.hosts, Some(draw.below(3))));
+            }
+            for (host_seed, capacity) in hosts {
                 let mut host = Arithmetic(host_of(
                     &program,
                     mix(&[seed, index as u64, host_seed, u64::from(bits)]),
                     options.slice,
                 ));
+                let config = Config {
+                    capacity: capacity.map(Int::from_u64),
+                    ..config.clone()
+                };
                 let outcome = compare(&program, &entry, arguments.clone(), &mut host, &config);
                 report.runs += 1;
+                report.capacity_runs += u64::from(capacity.is_some());
                 if host.0.cancelled() {
                     report.cancelled_roots += 1;
                 }
@@ -353,13 +373,18 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
                     }
                 }
                 report.rules.extend(outcome.oracle.rules.keys().copied());
+                let capacity_note = match capacity {
+                    Some(capacity) => format!(", capacity {capacity}"),
+                    None => String::new(),
+                };
                 let run = format!(
-                    "`{entry}({})`, usize of {bits} bits, host {host_seed}",
+                    "`{entry}({})`, usize of {bits} bits, host {host_seed}{capacity_note}",
                     show(&arguments)
                 );
-                // A run that ended is one for the compiled program too.
+                // A run that ended is one for the compiled program too, where
+                // it has no capacity: compiled code has none.
                 let keep = |ended: &mut Vec<Ended>, end: erased::End| {
-                    if options.native {
+                    if options.native && capacity.is_none() {
                         ended.push((
                             bits,
                             NativeRunSpec {
@@ -412,6 +437,15 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
                             find(report, "erased", format!("{run}: {difference}"), &printed);
                         } else {
                             keep(&mut ended, erased::End::Terminated(*status));
+                        }
+                        continue;
+                    }
+                    // A step past the capacity ends the run `exhausted`: it
+                    // is not stuck, and nothing is released ([E-Exhaust]).
+                    End::Exhausted => {
+                        report.exhausted += 1;
+                        if let Verdict::Differ(difference) = &outcome.verdict {
+                            find(report, "erased", format!("{run}: {difference}"), &printed);
                         }
                         continue;
                     }
@@ -685,6 +719,12 @@ impl Report {
             out.push_str(&format!(
                 "the host cancelled the root of a run in {} of the runs\n",
                 self.cancelled_roots
+            ));
+        }
+        if self.capacity_runs > 0 {
+            out.push_str(&format!(
+                "{} of the runs have a capacity, and {} end `exhausted`\n",
+                self.capacity_runs, self.exhausted
             ));
         }
         if self.turn_dependent + self.waiting_dependent > 0 {
