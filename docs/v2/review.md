@@ -747,9 +747,18 @@ contingency restarts it. In seed 7458 the refused body is that of a named
 boundary that no control supervises, so no run executes it, and by
 reading, the borrow named in the refusal (`v10`, given by `e1(&h1, …)`)
 is not used after the restart, where `h1` is bound again. RC30 was the
-same refusal where the borrow and the `recover` stand in one boundary. Not
-yet decided whether the checker or the generator is wrong for each of the
-five; a reduction is owed.
+same refusal where the borrow and the `recover` stand in one boundary.
+Seed 7458 is reduced (`v2/tests/open/rc37_recover_outer_loop.core`): with
+a control that supervises the boundary, a run goes through the refused
+`recover` and the binding of `h1` after it, and ends `done` in the oracle
+and in the erased semantics, so there the checker refuses a program that
+is not stuck. Seed 4088 reduces to another shape, with no `recover`: a
+decision takes apart `v1` while a payload borrow into it (`&u16 ∈ p1` of
+an extern control) is used after, on a history that no host can produce,
+since the value of `v1` there has no `u16` within it; the generator
+probably did not see `v1` as lent there, which would make it a defect of
+the generator. Seeds 3879, 9156 and 7326 are reduced in the scratch files
+only and not yet classified.
 
 ## 6. Oracle and erased interpreter, slices 2 to 4
 
@@ -2139,7 +2148,7 @@ A finding is closed here with the date and the test that holds it.
 | RC34 | Open since 30 November 2026. The count facts of `await next` grow the diagram about tenfold with each decision, and six decisions on a set of five members reach the limit of [J6]: `v2/tests/open/rc34_count_diagram.core`, seeds 75, 148, 848 and (since the loans of sets) 161 of `vn2 fuzz --slice 4` (section 5) |
 | RC35 | Open since 30 November 2026. Nested calls of a function with `mod` in an operand reach the limit of [J6] on an overflow question: `v2/tests/open/rc35_nested_calls.core` (section 5) |
 | RC36 | Open since 30 November 2026. The checker accepts a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run is stuck (X4 B1): `v2/tests/open/rc36_recover_loans.core`, found by the mutants of slice 4 (section 5) |
-| RC37 | Open since 1 December 2026. The checker refuses by [L3] five programs of seeds 1 to 10,000 that the generator writes as valid (slice 3: 3879, 7458, 9156; slice 4: 4088, 7326), four of them with a `recover`; no run of them is stuck; a reduction is owed (section 5) |
+| RC37 | Open since 1 December 2026. The checker refuses by [L3] five programs of seeds 1 to 10,000 that the generator writes as valid (slice 3: 3879, 7458, 9156; slice 4: 4088, 7326), four of them with a `recover`; no run of them is stuck. Seed 7458 is a refusal of a program that is not stuck (`v2/tests/open/rc37_recover_outer_loop.core`); seed 4088 is probably a defect of the generator; three are not yet classified (section 5) |
 | RC26 | Open. The checker knows that a value is of one of the constructors of its type only where a decision took the value apart, and does not know that a struct without fields has one value; [J1] entails both. Nothing wrong is accepted. The three statements are in the table `LEFT_OUT` of `v2/tests/checker_slice2.rs`, which holds the present answers. Whether the crate or [J1] changes is a choice of the author's |
 | RO5 | Closed 24 November 2026 for tasks: the erased semantics stopped a task that is ready by the formulas of the statement it stood before, which count that statement's arguments as moved, and so missed the release of a lease the statement would give away (the review's probe `r6_repo_suite_other_schedule.core`); the same where the fault of a member arrives at an owner that is ready. `erased::Layout.before_at` holds the formulas before each statement's arguments move. Runs `runs_stops_keeper` (`v2/tests/slice4/e_stop.core`, the probe's schedule) and `runs_owner_ready` (`e_member_fault.core`) differed before; `slice_four_core_conforms_and_matches_erased`. Closed 23 November 2026 for one task. `the_erased_semantics_follows_ownership_through_nested_bodies` (`v2/tests/slice2.rs`) runs `v2/tests/slice2/erased_nested_ownership.core`: nine controls in which a loop, the work of a boundary or a loop inside the work consumes or assigns a name of the body around it before a fault, 12 runs, each with the trace of the oracle and each compared with the erased semantics; the checker accepts the file. Ten of the 12 runs differed before. The campaigns of `vn2 fuzz --slice 2` hold it on generated programs |
 | RG3 | Closed 23 November 2026 for the generator and the differential fuzzing of slice 2 (section 3); the mutations of slice 2 are open. `generated_programs_with_data_run_to_an_end_and_reach_the_data_constructs` (`v2/tests/harness.rs`) requires every construct of the slice in 240 programs, and runs that end in a fault and with `terminate n` |
