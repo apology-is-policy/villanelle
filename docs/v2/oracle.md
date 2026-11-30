@@ -700,7 +700,18 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   slice 4 (`host::Seeded::tasking`) is that of slice 3, and in one run of
   four it cancels the root of the innermost run from a turn among the first
   eight ([E-Cancel]); it chooses the turns and the operation that completes
-  at random, as before. `generate::TASK_CONSTRUCTS` lists the 40 constructs;
+  at random, as before. Some runs depend on those choices: a member that
+  calls a host with an effect while its owner waits gives its event before
+  or after the owner's, as the turns go. `differential::depends_on_order`
+  replays a run in the erased semantics with the oracle's answers and the
+  first ready task at every turn, and again with the first waiting
+  operation each time no task is ready, and says whether the run then ends
+  otherwise or gives another trace; `vn2 fuzz` counts such runs
+  (`Report.turn_dependent`, `waiting_dependent`), and with `--native` the
+  compiled runs among them that end as the oracle's
+  (`native_turn_dependent`, `native_waiting_dependent`). Over seeds 1 to
+  900, 309 runs depend on the ready task of a turn and 1,364 on the waiting
+  operation. `generate::TASK_CONSTRUCTS` lists the 40 constructs;
   `v2/tests/harness.rs` runs 400 seeds in the two semantics, requires every
   construct of the four slices and the rules `E-Await`, `E-AwaitHost`,
   `E-Run`, `E-Turn`, `E-Spawn`, `E-Next`, `E-Cancel`, `E-MemberFault` and
@@ -733,7 +744,9 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   with the loans of sets and the members that give borrows, 40,164
   compiled runs of 263 programs end as the oracle's; 34 programs get a
   diagnostic of the backend for a construct it does not support yet, and
-  none differs (review, section 3).
+  none differs (review, section 3). Of those compiled runs, 40 are of runs
+  whose observation depends on the ready task of a turn and 486 of runs
+  that depend on the waiting operation.
 - **Fuzzing (`fuzz`, `vn2 fuzz`).** `vn2 fuzz --seed N --count N` takes the
   program of each seed through the reader, the oracle and the erased
   semantics on entries that satisfy its precondition, and asks the checker.

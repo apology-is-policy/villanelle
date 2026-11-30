@@ -281,6 +281,10 @@ const TASK_RULES: [&str; 9] = [
 /// turns and the operation that completes, and that cancel the root of a run
 /// in one run of four. It reaches every construct of slices 1 to 3 and every
 /// construct of the tasks, and the runs apply the rules of [`TASK_RULES`].
+/// Some runs end otherwise, or do something else, when the first ready task
+/// takes every turn or the first waiting operation completes each time
+/// ([`villanelle_v2::differential::depends_on_order`]): in them a replay
+/// that loses the host's choices is seen.
 /// The async controls and the task sets take a share of the statements, so
 /// a construct of slice 3 is met later than with the generator of slice 3;
 /// 400 seeds reach every construct.
@@ -313,6 +317,20 @@ fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
         report.cancelled_roots >= 100,
         "cancelled roots = {}",
         report.cancelled_roots
+    );
+    // Runs whose observation depends on the ready task that the host chose
+    // at a turn, or on the waiting operation it chose to complete: the
+    // erased run follows the oracle's host in them, and the compiled run
+    // too with `--native` (156 and 546 of them).
+    assert!(
+        report.turn_dependent >= 100,
+        "runs that depend on the ready task = {}",
+        report.turn_dependent
+    );
+    assert!(
+        report.waiting_dependent >= 300,
+        "runs that depend on the waiting operation = {}",
+        report.waiting_dependent
     );
     assert!(report.runs >= 10_000, "runs = {}", report.runs);
     assert!(report.faulted >= 100, "faulted = {}", report.faulted);
@@ -1186,7 +1204,10 @@ fn mutations_of_the_loans_of_a_set_are_stuck_and_rejected() {
 /// oracle's (with the waiting operations left out, a batch of 48 runs gives
 /// 13 answers, and with the cancellation left out 5). With them, each of its
 /// 192 compiled runs, at both widths of `usize` and at `-O0` and `-O2`,
-/// ends as the oracle's with its trace and releases every allocation. Needs
+/// ends as the oracle's with its trace and releases every allocation. Six
+/// of them depend on the ready task of a turn, a member that calls a host
+/// with an effect while its owner waits, and with the ready tasks left out
+/// those six give another trace; 20 depend on the waiting operation. Needs
 /// `clang`.
 #[test]
 fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
@@ -1202,4 +1223,6 @@ fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
     assert!(report.cancelled_roots > 0, "the host cancelled no root");
     assert_eq!(report.native_runs, 192);
     assert_eq!(report.native_allocations, 402);
+    assert_eq!(report.native_turn_dependent, 6);
+    assert_eq!(report.native_waiting_dependent, 20);
 }

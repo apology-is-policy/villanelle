@@ -23,7 +23,7 @@
 use crate::check;
 use crate::codegen::{NativeRunSpec, run_native_batch, run_native_counted};
 use crate::counts::{self, Counts};
-use crate::differential::{Verdict, compare};
+use crate::differential::{Order, Verdict, compare, depends_on_order};
 use crate::erased;
 use crate::generate::{Coverage, entry_runs, valid, valid_borrows, valid_data, valid_tasks};
 use crate::host::{Arithmetic, Completion, Seeded};
@@ -106,12 +106,24 @@ pub struct Report {
     pub terminated: u64,
     /// The runs in which the host cancelled the root of a run ([E-Cancel]).
     pub cancelled_roots: u64,
+    /// The runs whose observation depends on the ready task that the host
+    /// chose at a turn, and those whose observation depends on the waiting
+    /// operation it chose to complete ([`depends_on_order`]).
+    pub turn_dependent: u64,
+    pub waiting_dependent: u64,
     pub accepted: u64,
     /// Runs of compiled programs that ended as the oracle's did.
     pub native_runs: u64,
     /// The allocations that the compiled runs made. A run that does not
     /// release every one of its own does not end as the oracle's ([R4]).
     pub native_allocations: u64,
+    /// Of the compiled runs that end as the oracle's, those of a run whose
+    /// observation depends on the ready task of a turn, and those of a run
+    /// whose observation depends on the waiting operation that completes, by
+    /// [`depends_on_order`]: runs in which the compiled program follows the
+    /// host's choices.
+    pub native_turn_dependent: u64,
+    pub native_waiting_dependent: u64,
     pub mutants: u64,
     /// Mutants that `resolve` refuses.
     pub refused: u64,
@@ -248,9 +260,9 @@ fn configs(fuel: u64) -> [(u32, Config); 2] {
 }
 
 /// A run that ended, for the compiled program: the width of `usize`, the
-/// entry with the answers of the host, and how the oracle's run ended and
-/// what it did.
-type Ended = (u32, NativeRunSpec, String, Vec<oracle::Event>);
+/// entry with the answers of the host, how the oracle's run ended and what
+/// it did, and which choices of the host its observation depends on.
+type Ended = (u32, NativeRunSpec, String, Vec<oracle::Event>, Order);
 
 /// The program of `seed`, with the constructs of slice 1.
 pub fn program_of(seed: u64) -> crate::syntax::Program {
@@ -330,6 +342,9 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
                 if host.0.cancelled() {
                     report.cancelled_roots += 1;
                 }
+                let order = depends_on_order(&program, &entry, &arguments, &outcome, &config);
+                report.turn_dependent += u64::from(order.turns);
+                report.waiting_dependent += u64::from(order.waiting);
                 for (_, answer) in &outcome.answers {
                     if let Completion::Returned { payload, .. } = &answer.completion {
                         for value in payload {
@@ -358,6 +373,7 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
                             },
                             end.to_string(),
                             outcome.oracle.trace.clone(),
+                            order,
                         ));
                     }
                 };
@@ -457,7 +473,7 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
                         // The runs of a batch share a process. Each one
                         // alone says which of them ended it.
                         let mut alone = Vec::new();
-                        for (_, spec, end, _) in runs.iter().copied() {
+                        for (_, spec, end, _, _) in runs.iter().copied() {
                             let one = std::slice::from_ref(spec);
                             if let Err(error) = run_native_batch(&program, one, bits, level) {
                                 let error: String = error.chars().take(300).collect();
@@ -488,7 +504,7 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
                     find(report, "native", detail, &printed);
                     continue;
                 }
-                for ((_, spec, end, trace), (native_end, native_trace)) in
+                for ((_, spec, end, trace, order), (native_end, native_trace)) in
                     runs.iter().copied().zip(&results)
                 {
                     let run = format!("`{}({})`, {target}", spec.entry, show(&spec.arguments));
@@ -501,6 +517,8 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
                         find(report, "native", detail, &printed);
                     } else {
                         report.native_runs += 1;
+                        report.native_turn_dependent += u64::from(order.turns);
+                        report.native_waiting_dependent += u64::from(order.waiting);
                     }
                 }
             }
@@ -669,6 +687,12 @@ impl Report {
                 self.cancelled_roots
             ));
         }
+        if self.turn_dependent + self.waiting_dependent > 0 {
+            out.push_str(&format!(
+                "{} runs end otherwise with the first ready task at every turn, {} with the first waiting operation\n",
+                self.turn_dependent, self.waiting_dependent
+            ));
+        }
         if self.native_runs > 0 {
             out.push_str(&format!(
                 "{} runs of compiled programs end as the oracle's do\n",
@@ -678,6 +702,12 @@ impl Report {
                 "the compiled runs made {} allocations\n",
                 self.native_allocations
             ));
+            if self.native_turn_dependent + self.native_waiting_dependent > 0 {
+                out.push_str(&format!(
+                    "of the compiled runs, {} depend on the ready task of a turn and {} on the waiting operation\n",
+                    self.native_turn_dependent, self.native_waiting_dependent
+                ));
+            }
         }
         if self.mutants > 0 {
             out.push_str(&format!(

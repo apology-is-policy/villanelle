@@ -15,6 +15,7 @@ use crate::erased;
 use crate::host::{Answer, Host, Scheduled, Script};
 use crate::oracle::{self, Config, Value};
 use crate::typed::{Control, Program};
+use std::collections::VecDeque;
 
 /// A host that passes every call and scheduling choice on and keeps them for replay.
 pub struct Recording<'a> {
@@ -141,6 +142,83 @@ fn differ(oracle: &oracle::Run, erased: &erased::Run, unused: usize) -> Option<S
         ));
     }
     None
+}
+
+/// The host of a replay that gives the oracle's answers in order, and takes
+/// the first ready task at every turn, or the first waiting operation, in
+/// place of the choice that the oracle's host made ([E-Turn]).
+struct Reordered {
+    answers: Script,
+    turns: Option<VecDeque<usize>>,
+    waiting: Option<VecDeque<usize>>,
+    cancel_at_turn: Option<u64>,
+}
+
+impl Host for Reordered {
+    fn call(
+        &mut self,
+        control: &Control,
+        arguments: &[Value],
+        config: &Config,
+    ) -> Result<Answer, String> {
+        self.answers.call(control, arguments, config)
+    }
+
+    fn pick_turn(&mut self, ready_count: usize) -> usize {
+        let choice = self.turns.as_mut().and_then(VecDeque::pop_front);
+        choice.unwrap_or(0) % ready_count.max(1)
+    }
+
+    fn pick_waiting(&mut self, waiting: &[(&Control, &[Value])]) -> usize {
+        let choice = self.waiting.as_mut().and_then(VecDeque::pop_front);
+        choice.unwrap_or(0) % waiting.len().max(1)
+    }
+
+    fn should_cancel_root(&mut self, turn: u64) -> bool {
+        self.cancel_at_turn.is_some_and(|at| turn >= at)
+    }
+}
+
+/// Which choices of the host a run's observation depends on: whether the
+/// erased run, with the oracle's answers replayed, ends otherwise than the
+/// oracle's or does something else when it takes the first ready task at
+/// every turn, and when it takes the first waiting operation each time no
+/// task is ready ([E-Turn]). A run whose host chose the first every time
+/// depends on neither. These are runs in which a replay that loses the
+/// host's choices is seen, in the erased semantics and in compiled code.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Order {
+    pub turns: bool,
+    pub waiting: bool,
+}
+
+/// [`Order`] for a run that [`compare`] gave, where its two runs agree.
+pub fn depends_on_order(
+    program: &Program,
+    entry: &str,
+    arguments: &[Value],
+    outcome: &Outcome,
+    config: &Config,
+) -> Order {
+    if outcome.verdict != Verdict::Same {
+        return Order::default();
+    }
+    let differs = |first_turns: bool| {
+        let mut host = Reordered {
+            answers: Script {
+                answers: outcome.answers.iter().cloned().collect(),
+            },
+            turns: (!first_turns).then(|| outcome.turns.iter().copied().collect()),
+            waiting: first_turns.then(|| outcome.waiting.iter().copied().collect()),
+            cancel_at_turn: outcome.cancel_at_turn,
+        };
+        let erased = erased::run(program, entry, arguments.to_vec(), &mut host, config);
+        differ(&outcome.oracle, &erased, host.answers.answers.len()).is_some()
+    };
+    Order {
+        turns: outcome.turns.iter().any(|&choice| choice != 0) && differs(true),
+        waiting: outcome.waiting.iter().any(|&choice| choice != 0) && differs(false),
+    }
 }
 
 /// Runs `entry` in the oracle and, where that run has an observation, under
