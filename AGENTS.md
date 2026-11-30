@@ -77,15 +77,17 @@ again.
 - A checkpoint is one step that a reviewer can read in one sitting: a clause, a
   finding, or one part of a component. A push of thousands of lines across
   several slices cannot be reviewed, and is treated as draft.
-- Work autonomously in batches of five checkpoints. Before each commit run:
+- Work autonomously in batches of ten checkpoints. Before each commit run:
   - `cargo fmt --check`;
   - `cargo clippy -D warnings`;
   - `cargo test --no-fail-fast`;
   - the `vn2` suite and the certificates, as `CLAUDE.md` lists them;
   - the focused comparisons or failure cases for the change.
 
-  At the fifth checkpoint, run the full regression campaigns and compare their
-  counts with the last full gate. Publish the batch after that gate passes.
+  At every tenth checkpoint, run the full regression campaigns and compare their
+  counts with the last full gate. An earlier full run can check a milestone in
+  section 3 of the review or a change to the checker’s search. Publish the batch
+  after its full gate passes.
   Read the pushed workflow run (`gh run view`) and report the batch together.
   If a gate fails, retain the evidence and fix the regression before publishing.
 

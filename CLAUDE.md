@@ -148,13 +148,13 @@ validates it in the kernel. `check --counts` prints the work of the search
 as counts (theory checks, nodes of diagrams, exchanges, entries written);
 measure the checker with them, since a time depends on the load of the
 machine. `vn2 fuzz --seed N
---count N [--slice 2|3] [--mutants] [--native] [--out DIR]` tries generated programs in the
+--count N [--slice 2|3|4] [--mutants] [--native] [--out DIR]` tries generated programs in the
 reader, the two semantics and the checker, their mutants, and with `--native`
 their compiled code, and prints the counts of the search over the campaign;
 a program is a function of its seed, `--slice 2` takes the programs with the
-data of slice 2, `--slice 3` those with the borrows of slice 3 and hosts that
-lend and write, and
-a release build (`cargo run --release`) is some ten times faster. With
+data of slice 2, `--slice 3` those with borrows and hosts that lend and write,
+and `--slice 4` those with tasks. A release build (`cargo run --release`) is
+some ten times faster. With
 `VN2_KEEP_IR=DIR` in the environment the IR of every compiled batch is kept
 in `DIR`. Inputs are `.core` (the core text form) or `.rails`.
 
@@ -190,9 +190,9 @@ every clause it implements, `cargo fmt --check`, `cargo clippy -D warnings`
 and `cargo test` in `v2/`, the documents under `docs/v2/` brought up to date
 (a question the code asks of the specification is answered in the
 specification, with an entry in that document's list of changes), and a green
-`v2` workflow after the batch push. Run the full regression campaigns at
-every fifth checkpoint as specified in `AGENTS.md`. It needs no version bump of the compiler, no
-release build and no reinstall: the v1 evidence stands for unchanged inputs.
+`v2` workflow after the batch push. Run the full regression campaigns every tenth
+checkpoint as specified in `AGENTS.md`. It needs no version bump of the compiler,
+no release build and no reinstall: the v1 evidence stands for unchanged inputs.
 
 1. Implement with positive tests and rejection tests, a runnable example, and
    agreement between interpreter, LLVM and generated Rust, original and expanded,
