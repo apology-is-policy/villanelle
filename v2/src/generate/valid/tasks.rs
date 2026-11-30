@@ -9,8 +9,10 @@
 //! value and the fields of its payloads hold no obligation, so their types
 //! are fault-releasable ([T3]) and a task that receives one has nothing to
 //! end. A defined async control borrows some of its parameters now and then,
-//! `&τ` or `&~τ` ([`Generator::lend_to_tasks`]); an extern one takes no
-//! borrow, and no payload of either holds one. An `extern async control` lists
+//! `&τ` or `&~τ` ([`Generator::lend_to_tasks`]), and may then give a borrow
+//! of a place behind one of them in a payload, as a control does
+//! ([`Generator::lend_from_control`]); an extern one takes no borrow, and no
+//! payload of it holds one. An `extern async control` lists
 //! `cancelled` half of the time, and is then cancellable ([W12]): the
 //! alternative has no payload and no condition. A defined async control may
 //! list `cancelled` too, as an alternative like any other.
@@ -44,6 +46,9 @@
 //!   of the bodies around it. What one iteration lends is held through the
 //!   iterations after it, where another shared loan of the place does not
 //!   conflict with it, and after the loop.
+//!
+//! A payload name of `await next` of borrow type holds every loan of the
+//! set, since any member may be the one that delivers ([TK3]).
 
 use super::data::{Due, Kind};
 use super::faults::Route;
@@ -88,7 +93,8 @@ impl Generator<'_> {
     /// payload by an async control: it holds no obligation and no borrow. A
     /// type of kind `copy` or `drop` is fault-releasable ([T3]), as [TK4]
     /// asks of what an async control takes by value and gives. A borrowed
-    /// parameter comes after, from [`Generator::lend_to_tasks`].
+    /// parameter comes after, from [`Generator::lend_to_tasks`], and a
+    /// payload field that borrows from one after that.
     pub(super) fn task_safe(&self, ty: &Type) -> bool {
         self.types.kind(ty) != Kind::Must && !matches!(ty, Type::Ref(_, _))
     }
@@ -661,6 +667,12 @@ impl Generator<'_> {
         for &index in running {
             let count = self.count_of(index, set);
             let env = self.scope().live[index].env.clone();
+            // A payload name of borrow type holds every loan of the set
+            // ([TK3]): any member may be the one that delivers.
+            let held = env
+                .get(set)
+                .map(|slot| slot.loans.clone())
+                .unwrap_or_default();
             let mut per = Vec::new();
             for (alternative, arm) in producer.alts.iter().zip(&arms) {
                 if count.hi < 1 {
@@ -680,7 +692,11 @@ impl Generator<'_> {
                         possible = false;
                         break;
                     };
-                    env.insert(bound.clone(), self.slot(&field.ty, false, know));
+                    let mut slot = self.slot(&field.ty, false, know);
+                    if matches!(field.ty, Type::Ref(_, _)) {
+                        slot.loans = held.clone();
+                    }
+                    env.insert(bound.clone(), slot);
                 }
                 per.push(possible.then_some(env));
             }

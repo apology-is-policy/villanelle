@@ -29,7 +29,11 @@ use std::collections::{BTreeMap, BTreeSet};
 ///   `spawn-lends-in-loop` one into a set of a body around the innermost
 ///   loop, whose loan the later iterations see held; `await-lends` and
 ///   `run-lends` lend to the task that runs the callee until it ends.
-pub const TASK_CONSTRUCTS: [&str; 37] = [
+/// - `next-gives-borrow`, `await-gives-borrow` and `run-gives-borrow` take
+///   the payload of a defined async control that gives a borrow of a place
+///   behind a borrowed parameter ([L4]); a payload name of `await next`
+///   holds every loan of the set ([TK3]).
+pub const TASK_CONSTRUCTS: [&str; 40] = [
     "async-control",
     "extern-async",
     "cancellable-extern",
@@ -67,6 +71,9 @@ pub const TASK_CONSTRUCTS: [&str; 37] = [
     "spawn-lends-in-loop",
     "await-lends",
     "run-lends",
+    "next-gives-borrow",
+    "await-gives-borrow",
+    "run-gives-borrow",
 ];
 
 /// What the observer needs to know of a callable.
@@ -80,6 +87,8 @@ struct Callee {
     /// Whether it borrows a parameter shared, and one exclusively.
     shared: bool,
     exclusive: bool,
+    /// Whether a payload field of it is a borrow.
+    gives: bool,
 }
 
 /// What the observer has seen of the body of one control.
@@ -150,6 +159,11 @@ impl Coverage {
                         }),
                     shared,
                     exclusive,
+                    gives: control
+                        .contract
+                        .iter()
+                        .flat_map(|alternative| &alternative.fields)
+                        .any(|field| matches!(field.ty, Type::Ref(_, _))),
                 },
             );
         }
@@ -250,6 +264,9 @@ impl Coverage {
                         if callees.get(producer).is_some_and(|callee| callee.faults) {
                             self.hit("next-faults");
                         }
+                        if callees.get(producer).is_some_and(|callee| callee.gives) {
+                            self.hit("next-gives-borrow");
+                        }
                     }
                 }
                 Command::Decide {
@@ -283,6 +300,9 @@ impl Coverage {
                             if callee.shared || callee.exclusive {
                                 self.hit("await-lends");
                             }
+                            if callee.gives && !callee.external {
+                                self.hit("await-gives-borrow");
+                            }
                         }
                         CallMode::Run => {
                             self.hit(if callee.external {
@@ -298,6 +318,9 @@ impl Coverage {
                             }
                             if callee.shared || callee.exclusive {
                                 self.hit("run-lends");
+                            }
+                            if callee.gives && !callee.external {
+                                self.hit("run-gives-borrow");
                             }
                         }
                         CallMode::Sync if control.is_async => self.hit("call-in-async"),

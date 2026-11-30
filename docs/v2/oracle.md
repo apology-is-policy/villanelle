@@ -594,7 +594,17 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   and elements, also through borrow names; copies of shared and moves of
   exclusive borrow names; `r ← e`, `r.f ← e`, `r[i] ← e`; borrow names read
   in expressions; a borrow name or `&r`, `&~r` as an operand, of a built-in
-  operation too; controls with borrowed parameters. An extern control may
+  operation too; controls with borrowed parameters. Since 30 November a
+  defined control gives a borrow of a place behind a borrowed parameter now
+  and then, `&τ ∈ p`, or `&~τ ∈ p` where `p` is exclusive ([L4]): the value
+  behind `p` or a field within it, written at an exit as `p` itself (copied
+  where it is shared, moved where it is exclusive) or as a borrow made
+  through it, last in its alternative, and never in the alternative that
+  holds no obligation or in `cancelled` (`lend_from_control`,
+  `derived_borrow`). A caller's payload name holds what the argument lends
+  ([L1]). The choices are drawn from a source of randomness of their own,
+  so that a program in which no control gives a borrow is the program it
+  was (review, RG10). An extern control may
   borrow its data, now and then one map or vector more (with a precondition
   on the length of a vector), and its payload fields may borrow places
   within the borrowed arguments, `&τ ∈ p` or `&~τ ∈ p`: a struct field, the
@@ -607,16 +617,20 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   behind an argument lent exclusively whose referent holds no obligation and
   that the condition of the alternative does not mention, and then names
   the places of the payload in what it left ([E-Extern], [E-Host]).
-  `generate::BORROW_CONSTRUCTS` lists the 20 constructs of the slice;
+  `generate::BORROW_CONSTRUCTS` lists the 23 constructs of the slice;
   `v2/tests/harness.rs` runs 300 seeds in the two semantics, requires every
   construct of the three slices and every kind of place lent, and asks the
-  checker about 31 seeds. Over 900 seeds `vn2 fuzz --slice 3` gives 36,396
-  runs with no stuck run and no difference, 3,590 of them ending in a fault
-  and 1,076 with `terminate n`, the checker accepts all 900, and the hosts
-  lent 8,691 whole arguments, 758 fields, 42 fields of variants, 731
-  elements, 23 values and 38 keys of maps. With `--native`, 300 programs
+  checker about 31 seeds. Over 900 seeds, with the controls that give
+  borrows, `vn2 fuzz --slice 3` gives 36,456 runs with no stuck run and no
+  difference, 3,518 of them ending in a fault and 1,124 with `terminate n`,
+  the checker accepts all 900, and the hosts lent 8,662 whole arguments, 709
+  fields, 43 fields of variants, 738 elements, 23 values and 38 keys of
+  maps. Of the 900 programs, 182 have a control that gives a borrow (22 an
+  exclusive one), and 17 decide on one. With `--native`, 300 programs
   give 25,736 compiled runs that end as the oracle's do, with 29,692
-  allocations, each released. Review findings RG8 and RC30 came from it.
+  allocations, each released (before the controls that give borrows; with
+  them, 25,696 runs and 29,752 allocations).
+  Review findings RG8 and RC30 came from it, and RG10 was found in it.
 - **Tasks in generated programs (`generate::valid_tasks`,
   `v2/src/generate/valid/tasks.rs`, `vn2 fuzz --slice 4`).** The generator
   of slice 3 with the tasks of slice 4; programs of slices 1 to 3 are
@@ -678,29 +692,36 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   something to lend, the body around binds a value of each type that a
   producer of its sets borrows before the loop (`prepare_lenders`), and the
   loop then spawns into such a set three times in four. An `await` or a `run` lends as a
-  call does. No member gives a borrow in its payload yet. The seeded host of
+  call does. Since 30 November a defined async control that borrows may
+  give a borrow of a place behind a borrowed parameter in a payload, as a
+  control does (`lend_from_control`, review RG10), and a payload name of
+  `await next` of borrow type holds every loan of the set, since any member
+  may be the one that delivers ([TK3]). The seeded host of
   slice 4 (`host::Seeded::tasking`) is that of slice 3, and in one run of
   four it cancels the root of the innermost run from a turn among the first
   eight ([E-Cancel]); it chooses the turns and the operation that completes
-  at random, as before. `generate::TASK_CONSTRUCTS` lists the 37 constructs;
+  at random, as before. `generate::TASK_CONSTRUCTS` lists the 40 constructs;
   `v2/tests/harness.rs` runs 400 seeds in the two semantics, requires every
   construct of the four slices and the rules `E-Await`, `E-AwaitHost`,
   `E-Run`, `E-Turn`, `E-Spawn`, `E-Next`, `E-Cancel`, `E-MemberFault` and
-  `E-Stop`, and asks the checker about seeds 1 to 31, 34, 50, 102, 427, 1236 and 1647:
+  `E-Stop`, and asks the checker about seeds 1 to 31, 34, 50, 53, 102, 427 and 1647:
   each of them is refused where the generator is broken in one way on
   purpose (the comment of `the_checker_accepts_generated_programs_with_tasks`
-  lists them). Over 900 seeds, with the loans of sets, `vn2 fuzz --slice 4`
-  gives 70,590 runs with no stuck run and no difference, 7,327 of them
-  ending in a fault and 1,021 with `terminate n`; the host cancelled the
-  root of a run in 6,059 of them. Of the 900 programs, 324 have a defined
-  async control that borrows, 58 spawn one (23 with an exclusive borrow),
-  54 await one and 104 run one. The checker accepts 894. Seeds 75, 148, 848
-  and 161 reach the limit of [J6] on the count facts of sets (RC34). Seeds
-  477 and 721 took more than ten seconds under the load of the machine and
-  are accepted in four seconds or less when checked alone. Before the
-  loans, the same command gave 70,194 runs and 896 accepted. Found on the way: RG9, a defect of the generator of
-  slice 3 (the loans of a borrow bound on some histories only were lost at
-  the start of a body), and RC35. The generator's test of the care of a
+  lists them). Over 900 seeds, with the loans of sets and the members that
+  give borrows, `vn2 fuzz --slice 4` gives 71,074 runs with no stuck run and
+  no difference, 6,983 of them ending in a fault and 944 with `terminate
+  n`; the host cancelled the root of a run in 6,017 of them. Of the 900
+  programs, 324 have a defined async control that borrows, 60 spawn one (22
+  with an exclusive borrow), 52 await one and 104 run one; 153 have one
+  that gives a borrow, 30 spawn one, 31 have an `await next` on a set of
+  one, 23 await one and 44 run one. The checker accepts 895. Seeds 75, 148,
+  161 and 848 reach the limit of [J6] on the count facts of sets, or take
+  more than ten seconds there (RC34), and seed 376 reaches it by the splits
+  of the theory check (RC35). Before the loans, the same command gave
+  70,194 runs and 896 accepted, and with the loans but before the members
+  that give borrows, 70,590 runs and 894 accepted. Found on the way: RG9, a
+  defect of the generator of slice 3 (the loans of a borrow bound on some
+  histories only were lost at the start of a body), RC35 and RG10. The generator's test of the care of a
   boundary around an `await` is needed by none of the 900 programs; a probe
   by hand shows that the checker refuses what it prevents. Since 30
   November `--native` gives the compiled program of slice 4 the host's
@@ -709,9 +730,10 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   the host cancelled the root (`Outcome.turns`, `waiting`,
   `cancel_at_turn`), and `fuzz` passes them on in the `NativeRunSpec` as a
   script's `turns`, `waiting` and cancellation do. Over seeds 1 to 300,
-  with the loans of sets, 40,292 compiled runs of 265 programs end as the
-  oracle's; 32 programs get a diagnostic of the backend for a construct it
-  does not support yet, and none differs (review, section 3).
+  with the loans of sets and the members that give borrows, 40,164
+  compiled runs of 263 programs end as the oracle's; 34 programs get a
+  diagnostic of the backend for a construct it does not support yet, and
+  none differs (review, section 3).
 - **Fuzzing (`fuzz`, `vn2 fuzz`).** `vn2 fuzz --seed N --count N` takes the
   program of each seed through the reader, the oracle and the erased
   semantics on entries that satisfy its precondition, and asks the checker.

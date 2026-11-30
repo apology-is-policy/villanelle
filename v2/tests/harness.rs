@@ -212,8 +212,12 @@ fn generated_programs_with_borrows_run_to_an_end_and_reach_the_borrow_constructs
 /// a name that borrows a constant. The checker takes a name bound once to a
 /// constant expression as that constant ([I3]) and a borrow name as no
 /// constant, and a generator that took the borrow name as the constant wrote
-/// a product there that the checker cannot bound. `vn2 fuzz --slice 3` tries
-/// more seeds.
+/// a product there that the checker cannot bound. Among them are controls
+/// that give a borrow of a place behind a parameter, shared and exclusive
+/// ([L4], `docs/v2/review.md`, RG10), and a decision on one (seed 1); a
+/// generator that left the origins `∈ p` out of their signatures has
+/// programs of these seeds refused by `resolve` ([W9]). `vn2 fuzz --slice 3`
+/// tries more seeds.
 #[test]
 fn the_checker_accepts_generated_programs_with_borrows() {
     let options = fuzz::Options {
@@ -225,10 +229,12 @@ fn the_checker_accepts_generated_programs_with_borrows() {
     };
     let seeds: Vec<u64> = (1..=30).chain([157]).collect();
     let mut accepted = 0;
+    let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
     for &seed in &seeds {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
+        coverage.observe(&fuzz::program_in(seed, 3));
         findings.extend(
             report.findings.iter().map(|finding| {
                 format!("seed {} {}: {}", finding.seed, finding.kind, finding.detail)
@@ -237,6 +243,16 @@ fn the_checker_accepts_generated_programs_with_borrows() {
     }
     assert!(findings.is_empty(), "{}", findings.join("\n"));
     assert_eq!(accepted, seeds.len() as u64);
+    for construct in [
+        "control-lends",
+        "control-lends-exclusive",
+        "control-payload-borrow-name",
+    ] {
+        assert!(
+            !coverage.missing_borrows().contains(&construct),
+            "the seeds hold no {construct}"
+        );
+    }
 }
 
 /// The rules of the tasks that the runs of generated programs with async
@@ -313,10 +329,11 @@ fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
 /// The checker accepts the programs with tasks that the generator calls
 /// valid: those of the first 31 seeds and six more. Among them are awaits
 /// and runs of controls that say `faults`, awaits in the works of
-/// boundaries, task sets and the faults of their members, and sets that
-/// hold the loans of their members, in a loop too. Each seed below holds a
-/// defect that a generator could have, and the checker refuses the program
-/// of that seed where the generator has it:
+/// boundaries, task sets and the faults of their members, sets that hold
+/// the loans of their members, in a loop too, and members and callees that
+/// give borrows of places behind their parameters (RG10; seed 53 runs one).
+/// Each seed below holds a defect that a generator could have, and the
+/// checker refuses the program of that seed where the generator has it:
 ///
 /// - 34: an `await` with a resource that a fault does not release still
 ///   held, where [TK4] asks the body to end it first;
@@ -327,8 +344,6 @@ fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
 ///   loop ([I9], refused by [P6]);
 /// - 1647: the count of a set that a loop spawned into taken after the loop
 ///   as it was before ([I9], refused by [O2]);
-/// - 1236: the loans of a borrow bound on some histories only lost at the
-///   start of a loop body (RG9, refused by [L3]);
 /// - 50: a set that does not hold what its members borrow, or whose loans
 ///   from a spawn in a loop are lost after the loop ([TK3], refused by
 ///   [L3]; runs are stuck by [B1]);
@@ -336,7 +351,9 @@ fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
 ///   anywhere in the loop, lending what ends with the iteration ([TK3],
 ///   refused by [L3]).
 ///
-/// `vn2 fuzz --slice 4` tries more seeds.
+/// Seed 1236 held RG9 until the controls that give borrows changed its
+/// program; `a_loop_body_respects_a_borrow_bound_on_some_histories_rg9`
+/// holds it now. `vn2 fuzz --slice 4` tries more seeds.
 #[test]
 fn the_checker_accepts_generated_programs_with_tasks() {
     let options = fuzz::Options {
@@ -346,7 +363,7 @@ fn the_checker_accepts_generated_programs_with_tasks() {
         seconds: 120,
         ..fuzz::Options::default()
     };
-    let seeds: Vec<u64> = (1..=31).chain([34, 50, 102, 427, 1236, 1647]).collect();
+    let seeds: Vec<u64> = (1..=31).chain([34, 50, 53, 102, 427, 1647]).collect();
     let mut accepted = 0;
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
@@ -375,11 +392,76 @@ fn the_checker_accepts_generated_programs_with_tasks() {
         "spawn-lends-in-loop",
         "await-lends",
         "run-lends",
+        "next-gives-borrow",
+        "await-gives-borrow",
+        "run-gives-borrow",
     ] {
         assert!(
             !coverage.missing_tasks().contains(&construct),
             "the seeds hold no {construct}"
         );
+    }
+}
+
+/// What the fix of RG9 prevents (`docs/v2/review.md`): the body of a loop
+/// that reads what a borrow bound on some of the histories around it only
+/// lends, where the borrow is used after the loop. The generator starts such
+/// a body with those loans lent (`Generator::body_env`). Since the controls
+/// that give borrows were written (RG10), no generated program of the first
+/// 3,000 of slice 3 or 2,000 of slice 4 needs it, so the shape is written
+/// here: with `flag` false the run is stuck, and the checker refuses the
+/// control by [L3]; with the loop reading something else, the control is
+/// accepted and its runs end.
+#[test]
+fn a_loop_body_respects_a_borrow_bound_on_some_histories_rg9() {
+    use villanelle_v2::mutate::Mutant;
+    use villanelle_v2::oracle::Value;
+
+    let source = |read: &str| {
+        format!(
+            r#"control c0(flag : bool) ■ {{ ok {{v : bool}} }}
+⊤ ▷ ~v : bool := true
+⊤ ▷ t : ? flag
+¬t.true ▷ r : &~bool := &~v
+⊤ ▷ s : ↻ l() {{
+    ⊤ ▷ seen : bool := {read}
+    ⊤ ▷ □ done {{}}
+}} ▸ done {{}}
+¬t.true ▷ r ← false
+⊤ ▷ ■ ok {{v}}
+"#
+        )
+    };
+    let runs: Vec<(String, Vec<Value>)> = [false, true]
+        .into_iter()
+        .map(|flag| ("c0".to_string(), vec![Value::Bool(flag)]))
+        .collect();
+    for (read, stuck) in [("v", true), ("flag", false)] {
+        let tree = text::parse(&source(read)).expect("the program reads");
+        let program = resolve::resolve(&tree).expect("the program resolves");
+        let whole = Mutant {
+            kind: Kind::AccessLent,
+            control: String::new(),
+            detail: String::new(),
+            program: tree,
+        };
+        let class = classify(&whole, &runs, 1, &Config::default());
+        let verdict = villanelle_v2::check::check(&program);
+        if stuck {
+            let Class::Stuck(state) = class else {
+                panic!("a run is stuck where the loop reads `{read}`");
+            };
+            assert_eq!((state.state, state.clause), (4, "B1"), "{}", state.detail);
+            let Err(error) = verdict else {
+                panic!("the checker accepts the loop that reads `{read}`");
+            };
+            assert_eq!(error.clause, "L3", "{}", error.message);
+        } else {
+            assert!(matches!(class, Class::Unstuck), "no run is stuck");
+            if let Err(error) = verdict {
+                panic!("{}: {}", error.clause, error.message);
+            }
+        }
     }
 }
 

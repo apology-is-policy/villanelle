@@ -12,8 +12,12 @@ use std::collections::BTreeSet;
 
 /// The constructs that slice 3 adds: borrows of places and through borrow
 /// names, copied, moved, written through and passed on, borrowed parameters,
-/// and payloads that borrow from the arguments.
-pub const BORROW_CONSTRUCTS: [&str; 20] = [
+/// and payloads that borrow from the arguments. `control-lends` and
+/// `control-lends-exclusive` are defined controls whose payload gives a
+/// borrow of a place behind a parameter ([L4]), and
+/// `control-payload-borrow-name` a payload name that a decision on one
+/// binds.
+pub const BORROW_CONSTRUCTS: [&str; 23] = [
     "borrow-shared-name",
     "borrow-exclusive-name",
     "borrow-field",
@@ -34,6 +38,9 @@ pub const BORROW_CONSTRUCTS: [&str; 20] = [
     "payload-borrow-name",
     "borrow-in-loop",
     "write-through-in-loop",
+    "control-lends",
+    "control-lends-exclusive",
+    "control-payload-borrow-name",
 ];
 
 const BUILT_IN: [&str; 8] = [
@@ -73,6 +80,13 @@ impl Coverage {
                     }
                 }
                 continue;
+            }
+            for field in control.contract.iter().flat_map(|alt| &alt.fields) {
+                match field.ty {
+                    Type::Ref(BorrowMode::Shared, _) => self.hit("control-lends"),
+                    Type::Ref(BorrowMode::Exclusive, _) => self.hit("control-lends-exclusive"),
+                    _ => {}
+                }
             }
             let mut names = Names {
                 program,
@@ -140,26 +154,32 @@ impl Coverage {
                     ..
                 } => {
                     self.borrow_arguments(operation, arguments, names);
-                    let contract =
+                    let callee =
                         names.program.declarations.iter().find_map(
                             |declaration| match declaration {
-                                Declaration::Control(Control { name, contract, .. })
-                                    if name == operation =>
-                                {
-                                    Some(contract)
-                                }
+                                Declaration::Control(Control {
+                                    name,
+                                    contract,
+                                    external,
+                                    ..
+                                }) if name == operation => Some((contract, *external)),
                                 _ => None,
                             },
                         );
                     for arm in arms {
-                        let Some(alternative) = contract
-                            .and_then(|alts| alts.iter().find(|alt| alt.name == arm.alternative))
-                        else {
+                        let Some((alternative, external)) = callee.and_then(|(alts, external)| {
+                            alts.iter()
+                                .find(|alt| alt.name == arm.alternative)
+                                .map(|alt| (alt, external))
+                        }) else {
                             continue;
                         };
                         for (bound, field) in arm.names.iter().zip(&alternative.fields) {
                             if matches!(field.ty, Type::Ref(_, _)) {
                                 self.hit("payload-borrow-name");
+                                if !external {
+                                    self.hit("control-payload-borrow-name");
+                                }
                                 names.borrows.insert(bound.clone());
                             }
                         }

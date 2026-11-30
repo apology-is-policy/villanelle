@@ -694,6 +694,140 @@ impl Generator<'_> {
         pre.push(length);
     }
 
+    /// A defined control gives a borrow of a place behind one of its
+    /// borrowed parameters now and then: a payload field `&τ ∈ p`, or `&~τ ∈
+    /// p` where `p` is exclusive ([L4], [W9]), last in its alternative. The
+    /// place is the value behind `p` or a field within it, which every value
+    /// has, so that the body can write the payload wherever `p` is not lent
+    /// against the mode. One alternative whose payload holds no obligation
+    /// gives no borrow, so that a history can always end, `cancelled` gives
+    /// none ([W12]), and an alternative gives one borrow at most. The
+    /// choices are drawn from a source of their own ([`Generator::gives`]).
+    pub(super) fn lend_from_control(&mut self, params: &[(String, Type)]) {
+        let lenders: Vec<usize> = (0..params.len())
+            .filter(|&position| matches!(params[position].1, Type::Ref(_, _)))
+            .collect();
+        if lenders.is_empty() {
+            return;
+        }
+        let free = self.contract.iter().position(|(_, fields)| {
+            fields
+                .iter()
+                .all(|(_, ty)| self.types.kind(ty) != Kind::Must)
+        });
+        for which in 0..self.contract.len() {
+            // `cancelled` has no payload ([W12]).
+            if Some(which) == free
+                || self.contract[which].0 == "cancelled"
+                || !self.gives.chance(1, 2)
+            {
+                continue;
+            }
+            let origin = lenders[self.gives.index(lenders.len())];
+            let Type::Ref(lender, referent) = &params[origin].1 else {
+                continue;
+            };
+            let mut found = Vec::new();
+            self.spots_within(
+                Spot {
+                    expr: name(&params[origin].0),
+                    root: params[origin].0.clone(),
+                    path: Vec::new(),
+                    steps: Vec::new(),
+                    ty: (**referent).clone(),
+                    know: self.types.top(referent),
+                },
+                2,
+                &mut found,
+            );
+            let mut wanted: Vec<Type> = Vec::new();
+            for spot in found {
+                if !spot.path.contains(&Step::Index) && !wanted.contains(&spot.ty) {
+                    wanted.push(spot.ty);
+                }
+            }
+            if wanted.is_empty() {
+                continue;
+            }
+            let ty = wanted[self.gives.index(wanted.len())].clone();
+            let mode = if *lender == BorrowMode::Exclusive && self.gives.chance(1, 2) {
+                BorrowMode::Exclusive
+            } else {
+                BorrowMode::Shared
+            };
+            let fields = &mut self.contract[which].1;
+            fields.push((format!("r{}", fields.len()), Type::Ref(mode, Box::new(ty))));
+            self.derived[which].push(Some(origin));
+        }
+    }
+
+    /// A borrow of a place of the type `wanted` behind the borrowed
+    /// parameter `lender`, for a payload field `&τ ∈ lender` or `&~τ ∈
+    /// lender` ([L4]): the parameter itself, copied where it is shared and
+    /// moved where it is exclusive, or a borrow made through it of the value
+    /// behind it or of a field within. What it lends it lends for the rest
+    /// of the statement, as an operand does. `None` where the parameter is
+    /// gone or lent against the mode.
+    pub(super) fn derived_borrow(
+        &mut self,
+        ctx: &mut Ctx,
+        lender: &str,
+        mode: BorrowMode,
+        wanted: &Type,
+    ) -> Option<(Expr, Know)> {
+        let slot = ctx.env.get(lender)?.clone();
+        let Type::Ref(held, referent) = &slot.ty else {
+            return None;
+        };
+        if slot.gone || self.retained.contains(lender) || ctx.exclusive.contains(lender) {
+            return None;
+        }
+        if mode == BorrowMode::Exclusive
+            && (*held != BorrowMode::Exclusive || slot.lent.is_some() || ctx.lent.contains(lender))
+        {
+            return None;
+        }
+        let mut found = Vec::new();
+        self.spots_within(
+            Spot {
+                expr: name(lender),
+                root: lender.to_string(),
+                path: Vec::new(),
+                steps: Vec::new(),
+                ty: (**referent).clone(),
+                know: slot.know.clone(),
+            },
+            2,
+            &mut found,
+        );
+        found.retain(|spot| spot.ty == *wanted && !spot.path.contains(&Step::Index));
+        if found.is_empty() {
+            return None;
+        }
+        let spot = self.rng.pick(&found).clone();
+        let whole = spot.path.is_empty();
+        let expr = match mode {
+            BorrowMode::Shared if whole && *held == BorrowMode::Shared && self.rng.chance(1, 2) => {
+                name(lender)
+            }
+            BorrowMode::Exclusive
+                if whole && self.consumable(lender, &slot) && self.rng.chance(1, 2) =>
+            {
+                ctx.moved.push(lender.to_string());
+                if let Some(seen) = ctx.env.get_mut(lender) {
+                    seen.gone = true;
+                }
+                name(lender)
+            }
+            _ => Expr::Borrow(mode, Box::new(spot.expr)),
+        };
+        ctx.lent.insert(lender.to_string());
+        if mode == BorrowMode::Exclusive {
+            ctx.exclusive.insert(lender.to_string());
+        }
+        Some((expr, variable(spot.know)))
+    }
+
     /// An extern control lends from its borrowed parameters: now and then a
     /// payload field is a borrow of a place within one of them, `&τ ∈ p`,
     /// or `&~τ ∈ p` where `p` is lent exclusively ([E-Extern], [W9]). The

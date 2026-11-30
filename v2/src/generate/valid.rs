@@ -1029,6 +1029,14 @@ struct Generator<'r> {
     /// async control borrows ([TK3]), so that a program in which none does
     /// is the program it was before such parameters were written.
     side: Rng,
+    /// A source of its own for the payload fields with which a defined
+    /// control gives a borrow of a place behind one of its parameters
+    /// ([L4]), so that a program in which no control does is the program it
+    /// was before such fields were written.
+    gives: Rng,
+    /// For each payload field of the contract being written, the parameter
+    /// that a borrow in it is derived from ([W9]).
+    derived: Vec<Vec<Option<usize>>>,
 }
 
 fn conjunction(parts: Vec<Expr>) -> Option<Expr> {
@@ -2778,11 +2786,14 @@ impl Generator<'_> {
 
     /// The payload of one of the alternatives `payloads`, beginning with
     /// one that is drawn: an alternative whose payload cannot be written
-    /// here gives way to the next one, and one of them holds no obligation.
+    /// here gives way to the next one, and one of them holds no obligation
+    /// and no borrow. `derived` names, for a field of an alternative, the
+    /// parameter that the borrow in it is derived from ([L4]).
     fn payload(
         &mut self,
         running: &[usize],
         payloads: &[Vec<Type>],
+        derived: &[Vec<Option<usize>>],
     ) -> (usize, Ctx, Vec<(Expr, Know)>) {
         let first = self.rng.index(payloads.len());
         self.ending = self.data;
@@ -2790,8 +2801,18 @@ impl Generator<'_> {
             let which = (first + turn) % payloads.len();
             let mut ctx = self.ctx(running);
             let mut values = Vec::new();
-            for ty in &payloads[which] {
-                match self.value(&mut ctx, ty, 2) {
+            for (position, ty) in payloads[which].iter().enumerate() {
+                let origin = derived
+                    .get(which)
+                    .and_then(|fields| fields.get(position).copied().flatten());
+                let value = match (origin, ty) {
+                    (Some(origin), Type::Ref(mode, inner)) => {
+                        let lender = self.parameters[origin].clone();
+                        self.derived_borrow(&mut ctx, &lender, *mode, inner)
+                    }
+                    _ => self.value(&mut ctx, ty, 2),
+                };
+                match value {
                     Some(value) => values.push(value),
                     None => break,
                 }
@@ -2811,7 +2832,8 @@ impl Generator<'_> {
             .iter()
             .map(|(_, fields)| fields.iter().map(|(_, ty)| ty.clone()).collect())
             .collect();
-        let (which, ctx, values) = self.payload(running, &payloads);
+        let derived = self.derived.clone();
+        let (which, ctx, values) = self.payload(running, &payloads, &derived);
         let mut payload = Vec::new();
         for (position, (expr, know)) in values.into_iter().enumerate() {
             if let Know::Int(val) = know {
@@ -2854,7 +2876,7 @@ impl Generator<'_> {
             .iter()
             .map(|(_, types)| types.clone())
             .collect();
-        let (which, ctx, values) = self.payload(running, &payloads);
+        let (which, ctx, values) = self.payload(running, &payloads, &[]);
         let (alternative, types) = info.planned[which].clone();
         // An operand is bound to a name before the statement where the
         // payload cannot say its type: the type of a payload of data is that
@@ -3428,6 +3450,14 @@ impl Generator<'_> {
                 .1
                 .retain(|(_, ty)| types.kind(ty) != Kind::Must);
         }
+        self.derived = self
+            .contract
+            .iter()
+            .map(|(_, fields)| vec![None; fields.len()])
+            .collect();
+        if self.borrows {
+            self.lend_from_control(&params);
+        }
         self.exits = self
             .contract
             .iter()
@@ -3497,7 +3527,7 @@ impl Generator<'_> {
                     ty,
                     lo,
                     hi,
-                    origins: Vec::new(),
+                    origins: self.derived[which][position].into_iter().collect(),
                 });
             }
             let mut param_bounds = vec![None; params.len()];
@@ -3618,6 +3648,8 @@ pub fn valid(rng: &mut Rng) -> Program {
         asynchronous: false,
         asyncs: Vec::new(),
         side: Rng::new(0),
+        gives: Rng::new(0),
+        derived: Vec::new(),
     };
     let mut declarations = Vec::new();
     for index in 0..generator.rng.index(3) {
@@ -3661,6 +3693,7 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool) -> Program {
     let palette = (0..3).map(|_| *rng.pick(&IntType::ALL)).collect();
     // Drawn from a copy, so that `rng` goes on as it did before.
     let side = Rng::new(mix(&[rng.clone().word(), 0x6c656e64]));
+    let gives = Rng::new(mix(&[rng.clone().word(), 0x67697665]));
     let mut generator = Generator {
         rng,
         functions: Vec::new(),
@@ -3690,6 +3723,8 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool) -> Program {
         asynchronous: false,
         asyncs: Vec::new(),
         side,
+        gives,
+        derived: Vec::new(),
     };
     let mut declarations = generator.declare_types();
     for index in 0..generator.rng.index(3) {
