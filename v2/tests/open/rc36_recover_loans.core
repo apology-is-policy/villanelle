@@ -1,0 +1,29 @@
+// RC36 (docs/v2/review.md, sections 5 and 9), open. Found by the mutants
+// of slice 4 (`vn2 fuzz --slice 4 --seed 18 --count 1 --mutants`: four
+// `ExtendBorrow` mutants of `g0`), and reduced to constructs of slices 2
+// and 3. `r` borrows `v` before the loop and is used after it. In the body
+// a boundary writes `v` and faults, and its contingency restarts the loop
+// (`recover ↑ l`). The write ends the borrow ([B2]), and the use after the
+// loop is stuck (X4 B1); [L3] refuses the write, since `r` is used after it
+// on the histories that go through the contingency and round the loop. The
+// checker accepts the control. Without the fault and `recover` (the write
+// in the work of a boundary in a loop, or a loop alone) it refuses the
+// write by [L3].
+control f() ■ { ok {} }
+    ⊤ ▷ ~v : string := "b"
+    ⊤ ▷ r : &string := &v
+    ⊤ ▷ s : ↻ l(~i : usize := 0) {
+        ⊤ ▷ t : ? i < 4
+        t.true ▷ i ← i + 1
+        t.true ▷ b : boundary {
+            ⊤ ▷ v ← "ok"
+            ⊤ ▷ fault ""
+        } contingency (m : string) {
+            ⊤ ▷ recover ↑ l
+        }
+        ⊤ ▷ □ more {}
+    } ▸ more {}
+    ⊤ ▷ z := &r
+    ⊤ ▷ ■ ok {}
+
+//! run f() => stuck X4 B1

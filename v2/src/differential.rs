@@ -23,6 +23,8 @@ pub struct Recording<'a> {
     pub turns: Vec<usize>,
     pub waiting: Vec<usize>,
     pub cancel_decisions: Vec<bool>,
+    /// The first turn at which the host cancelled the root of a run.
+    pub cancelled_at: Option<u64>,
 }
 
 impl Host for Recording<'_> {
@@ -52,6 +54,9 @@ impl Host for Recording<'_> {
     fn should_cancel_root(&mut self, turn: u64) -> bool {
         let flag = self.host.should_cancel_root(turn);
         self.cancel_decisions.push(flag);
+        if flag && self.cancelled_at.is_none() {
+            self.cancelled_at = Some(turn);
+        }
         flag
     }
 }
@@ -72,6 +77,14 @@ pub struct Outcome {
     pub erased: Option<erased::Run>,
     /// What the host answered in the oracle's run, in order.
     pub answers: Vec<(String, Answer)>,
+    /// The ready task and the waiting operation that the host chose at each
+    /// turn of the oracle's run, in order ([E-Turn]), for a replay.
+    pub turns: Vec<usize>,
+    pub waiting: Vec<usize>,
+    /// The first turn at which the host cancelled the root of a run: from
+    /// it on, a host that cancels at a turn cancels every root it is asked
+    /// about, as the seeded host does ([E-Cancel]).
+    pub cancel_at_turn: Option<u64>,
     pub verdict: Verdict,
 }
 
@@ -145,9 +158,12 @@ pub fn compare(
         turns: Vec::new(),
         waiting: Vec::new(),
         cancel_decisions: Vec::new(),
+        cancelled_at: None,
     };
     let oracle = oracle::run(program, entry, arguments.clone(), &mut recording, config);
     let answers = recording.answers;
+    let (turns, waiting) = (recording.turns, recording.waiting);
+    let cancel_at_turn = recording.cancelled_at;
     if !matches!(
         oracle.end,
         oracle::End::Done { .. }
@@ -160,6 +176,9 @@ pub fn compare(
             oracle,
             erased: None,
             answers,
+            turns,
+            waiting,
+            cancel_at_turn,
             verdict: Verdict::NotCompared,
         };
     }
@@ -167,8 +186,8 @@ pub fn compare(
         inner: Script {
             answers: answers.iter().cloned().collect(),
         },
-        turns: recording.turns.into_iter().collect(),
-        waiting: recording.waiting.into_iter().collect(),
+        turns: turns.iter().copied().collect(),
+        waiting: waiting.iter().copied().collect(),
         cancel_at_turn: None,
         cancel_decisions: recording.cancel_decisions.into_iter().collect(),
     };
@@ -181,6 +200,9 @@ pub fn compare(
         oracle,
         erased: Some(erased),
         answers,
+        turns,
+        waiting,
+        cancel_at_turn,
         verdict,
     }
 }

@@ -758,3 +758,207 @@ fn a_drawn_value_of_an_outcome_type_is_one_that_its_operation_gives_i12() {
     assert!(stuck.failures.is_empty(), "{:?}", stuck.failures);
     assert_eq!(stuck.runs, 4);
 }
+
+/// A program for the kinds of mutation of the tasks: a set drained by as
+/// many decisions as it has members (`exact`), one drained by a loop
+/// (`drains`), one whose member faults (`relays`), and one with a member
+/// that ends a lock before it awaits the host and a sibling that faults
+/// (`stops`).
+const TASKING: &str = r#"
+async control work(n : u32) ■ { did {v : u32} }
+    ⊤ ▷ ■ did {n}
+
+async control fails(n : u32) ■ { did {v : u32} } faults
+    ⊤ ▷ fault "no"
+
+async control exact() ■ { ok {} }
+    ⊤ ▷ ~pool : tasks⟨work⟩ := tasks⟨work⟩()
+    ⊤ ▷ spawn work(1) into pool
+    ⊤ ▷ n : Δ await next(pool) ▸ did {v} │ empty {}
+    n.did ▷ o : Δ await next(pool) ▸ did {w} │ empty {}
+    n.did ∧ o.empty ▷ ■ ok {}
+    n.did ∧ o.did ▷ ⊥
+    n.empty ▷ ⊥
+
+control runs_exact() ■ { ok {} }
+    ⊤ ▷ d : Δ run exact() ▸ ok {}
+    d.ok ▷ ■ ok {}
+
+async control drains() ■ { ok {} }
+    ⊤ ▷ ~pool : tasks⟨work⟩ := tasks⟨work⟩()
+    ⊤ ▷ spawn work(1) into pool
+    ⊤ ▷ spawn work(2) into pool
+    ⊤ ▷ lp : ↻ drain() {
+        ⊤ ▷ n : Δ await next(pool) ▸ did {v} │ empty {}
+        n.did ▷ ↑ drain()
+        n.empty ▷ □ drained {}
+    } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+control runs_drains() ■ { ok {} }
+    ⊤ ▷ d : Δ run drains() ▸ ok {}
+    d.ok ▷ ■ ok {}
+
+async control relays() ■ { ok {} } faults
+    ⊤ ▷ ~pool : tasks⟨fails⟩ := tasks⟨fails⟩()
+    ⊤ ▷ spawn fails(1) into pool
+    ⊤ ▷ n : Δ await next(pool) ▸ did {v} │ empty {}
+    n.did ▷ o : Δ await next(pool) ▸ did {w} │ empty {}
+    n.did ∧ o.empty ▷ ■ ok {}
+    n.did ∧ o.did ▷ ⊥
+    n.empty ▷ ⊥
+
+control runs_relays() ■ { ok {} } faults
+    ⊤ ▷ d : Δ run relays() ▸ ok {}
+    d.ok ▷ ■ ok {}
+
+extern resource lock
+extern control open_lock(id : u32) ■ { ok {k : lock} } uses io.res
+extern control close_lock(k : lock) ■ { ok {} } uses io.res
+extern async control tick(id : u32) ■ { done {} │ cancelled {} } uses io.net
+
+async control closes(id : u32) ■ { ok {} } faults uses io.res, io.net
+    ⊤ ▷ t : ? id = 0
+    t.true ▷ fault "early"
+    t.false ▷ o : Δ open_lock(id) ▸ ok {k}
+    o.ok ▷ c : Δ close_lock(k) ▸ ok {}
+    o.ok ▷ w : Δ await tick(id) ▸ done {} │ cancelled {}
+    o.ok ▷ ■ ok {}
+
+async control stops() ■ { ok {} } faults uses io.res, io.net
+    ⊤ ▷ ~pool : tasks⟨closes⟩ := tasks⟨closes⟩()
+    ⊤ ▷ spawn closes(3) into pool
+    ⊤ ▷ spawn closes(0) into pool
+    ⊤ ▷ lp : ↻ drain() {
+        ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+        n.ok ▷ ↑ drain()
+        n.empty ▷ □ drained {}
+    } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+control runs_stops() ■ { ok {} } faults uses io.res, io.net
+    ⊤ ▷ d : Δ run stops() ▸ ok {}
+    d.ok ▷ ■ ok {}
+"#;
+
+/// The kinds of mutation that slice 4 adds each break a rule of the tasks:
+/// a mutant of [`TASKING`] of each kind is stuck in the oracle in the
+/// controls listed and in no other, and the checker rejects every mutant
+/// of any kind that is stuck. A `spawn` written twice takes an alternative
+/// that the count excluded ([TK6], X6) where the set is drained exactly,
+/// and leaves no member where a loop drains it or a member's fault stops
+/// the others. A loop that drains removed leaves the set with members at
+/// the end of its scope ([TK2], X5). A boundary with `⊥` around an `await`
+/// is reached by the fault of a member delivered there ([TK5], X6), and by
+/// nothing where no member faults. And the statement that ends a lock
+/// swapped with the `await` after it leaves the lock held where the task
+/// is stopped ([TK4], X8). The program itself runs to its ends, and the
+/// checker accepts it.
+#[test]
+fn mutations_of_tasks_are_stuck_and_rejected() {
+    use std::collections::BTreeMap;
+    use villanelle_v2::mutate::Mutant;
+
+    let tree = text::parse(TASKING).expect("the program reads");
+    let program = resolve::resolve(&tree).expect("the program resolves");
+    assert!(
+        villanelle_v2::check::check(&program).is_ok(),
+        "the checker accepts the program"
+    );
+    let config = Config::default();
+    let runs: Vec<(String, Vec<villanelle_v2::oracle::Value>)> =
+        ["runs_exact", "runs_drains", "runs_relays", "runs_stops"]
+            .into_iter()
+            .map(|entry| (entry.to_string(), Vec::new()))
+            .collect();
+    let whole = Mutant {
+        kind: Kind::RepeatSpawn,
+        control: String::new(),
+        detail: String::new(),
+        program: tree.clone(),
+    };
+    assert!(
+        matches!(classify(&whole, &runs, 1, &config), Class::Unstuck),
+        "a run of the program is stuck"
+    );
+
+    let mut stuck: BTreeMap<Kind, BTreeSet<String>> = BTreeMap::new();
+    let mut made: BTreeMap<Kind, usize> = BTreeMap::new();
+    for mutant in mutate(&tree) {
+        *made.entry(mutant.kind).or_default() += 1;
+        let Class::Stuck(state) = classify(&mutant, &runs, 1, &config) else {
+            continue;
+        };
+        stuck.entry(mutant.kind).or_default().insert(format!(
+            "{} X{} {}",
+            mutant.control, state.state, state.clause
+        ));
+        let resolved = resolve::resolve(&mutant.program).expect("it ran");
+        assert!(
+            villanelle_v2::check::check(&resolved).is_err(),
+            "{:?} in `{}` ({}) is stuck (X{} {}: {}) and the checker accepts it:\n{}",
+            mutant.kind,
+            mutant.control,
+            mutant.detail,
+            state.state,
+            state.clause,
+            state.detail,
+            mutant.program.print()
+        );
+    }
+    let states = |kind: Kind| -> Vec<String> {
+        stuck
+            .get(&kind)
+            .map(|set| set.iter().cloned().collect())
+            .unwrap_or_default()
+    };
+    // Six spawns, two loops that drain, and seven awaits.
+    let kinds = [Kind::RepeatSpawn, Kind::SkipDrain, Kind::ContainAwait];
+    let counts: Vec<usize> = kinds.iter().map(|kind| made[kind]).collect();
+    assert_eq!(counts, [6, 2, 7], "{made:?}");
+    assert_eq!(
+        states(Kind::RepeatSpawn),
+        ["exact X6 E-Impossible"],
+        "{stuck:?}"
+    );
+    assert_eq!(
+        states(Kind::SkipDrain),
+        ["drains X5 E-Scope", "stops X5 E-Scope"],
+        "{stuck:?}"
+    );
+    assert_eq!(
+        states(Kind::ContainAwait),
+        ["relays X6 E-Impossible", "stops X6 E-Impossible"],
+        "{stuck:?}"
+    );
+    assert!(
+        states(Kind::SwapStatements).contains(&"closes X8 E-Stop".to_string()),
+        "{stuck:?}"
+    );
+}
+
+/// `vn2 fuzz --slice 4 --native` gives the compiled program the choices that
+/// the seeded host made in the oracle's run: the ready task and the waiting
+/// operation of each turn and the first turn at which it cancelled the root
+/// ([E-Turn], [E-Cancel]). The program of seed 31 has runs whose end depends
+/// on the operation that completes and on the turn of the cancellation:
+/// without either replayed, some of its compiled runs end otherwise than the
+/// oracle's (with the waiting operations left out, a batch of 52 runs gives
+/// 15 answers). With them, each of its 208 compiled runs, at both widths of
+/// `usize` and at `-O0` and `-O2`, ends as the oracle's with its trace and
+/// releases every allocation. Needs `clang`.
+#[test]
+fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
+    let options = fuzz::Options {
+        native: true,
+        slice: 4,
+        seconds: 60,
+        ..fuzz::Options::default()
+    };
+    let report = fuzz::campaign(31, 1, &options);
+    assert!(report.findings.is_empty(), "{:#?}", report.findings);
+    assert_eq!(report.accepted, 1);
+    assert!(report.cancelled_roots > 0, "the host cancelled no root");
+    assert_eq!(report.native_runs, 208);
+    assert_eq!(report.native_allocations, 642);
+}

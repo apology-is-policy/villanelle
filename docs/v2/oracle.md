@@ -408,7 +408,27 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   (`v2/tests/checker_slice3.rs`) has a program of eight controls in which
   each of the four kinds has a stuck mutant in the controls where it meets a
   conflict and in no other, and requires that the checker rejects every
-  stuck mutant of it (section 16.4). `mutate::classify`
+  stuck mutant of it (section 16.4). Since 30 November 2026 there are three
+  more, for the tasks of slice 4, each aimed at a rule of the tasks that a
+  run can find broken: `RepeatSpawn` (a `spawn` is written twice, so that
+  the set has a member more than the decisions that drain it take: it
+  leaves its scope with one, or an alternative that the count excluded is
+  taken, [TK2], [TK6], X5, X6), `SkipDrain` (a loop whose body awaits the
+  next member of a set is removed, so that the set leaves its scope with
+  its members, [TK2], X5) and `ContainAwait` (the statements from an
+  `await` to the end of their body become the work of a lexical boundary,
+  at a fresh site, whose contingency is `⊥`: a fault that a member or the
+  host delivers at the `await` runs `⊥`, [TK5], [F1], X6, and a set
+  available at the boundary is one that [TK5] forbids there, which no run
+  finds stuck). The statement that ends a resource swapped with the `await`
+  after it, which [TK4] forbids, is a `SwapStatements` mutant; `cancel` and
+  `count` are no kind, since a run cannot find a change of either wrong.
+  None of the three applies to a program of slices 1 to 3.
+  `mutations_of_tasks_are_stuck_and_rejected` (`v2/tests/harness.rs`) has
+  a program of four sets in which each of the three kinds has a stuck
+  mutant in the controls listed and in no other, and a swap leaves a lock
+  held where a member is stopped (X8 E-Stop); it requires that the checker
+  rejects every stuck mutant of it, of any kind. `mutate::classify`
   runs a mutant in the oracle; across 16 sets of numbers of the template,
   the stuck mutants reach all 15 stuck states of slice 1. They are the
   target rejection set for the phase 3 checker.
@@ -650,9 +670,16 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   slice 3 (the loans of a borrow bound on some histories only were lost at
   the start of a body), and RC35. The generator's test of the care of a
   boundary around an `await` is needed by none of the 900 programs; a probe
-  by hand shows that the checker refuses what it prevents. `--native` is
-  refused for slice 4: the compiled program is not given the host's choices
-  of turns.
+  by hand shows that the checker refuses what it prevents. Since 30
+  November `--native` gives the compiled program of slice 4 the host's
+  choices of the oracle's run: `differential::compare` keeps the ready task
+  and the waiting operation chosen at each turn and the first turn at which
+  the host cancelled the root (`Outcome.turns`, `waiting`,
+  `cancel_at_turn`), and `fuzz` passes them on in the `NativeRunSpec` as a
+  script's `turns`, `waiting` and cancellation do. Over seeds 1 to 300,
+  40,236 compiled runs of 264 programs end as the oracle's; 34 programs get
+  a diagnostic of the backend for a construct it does not support yet, and
+  none differs (review, section 3).
 - **Fuzzing (`fuzz`, `vn2 fuzz`).** `vn2 fuzz --seed N --count N` takes the
   program of each seed through the reader, the oracle and the erased
   semantics on entries that satisfy its precondition, and asks the checker.

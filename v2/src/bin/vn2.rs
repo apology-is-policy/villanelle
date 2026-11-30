@@ -306,11 +306,6 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
             _ => return Err(USAGE.to_string()),
         }
     }
-    // The host of a program of slice 4 chooses the turns, and the compiled
-    // program is not yet given those choices.
-    if options.native && options.slice >= 4 {
-        return Err("`--native` does not replay the turns of slice 4 yet".to_string());
-    }
     if show {
         for seed in first..first + count {
             println!(

@@ -23,6 +23,18 @@
 //! program as `resolve` types it. A write through a shared borrow name is
 //! no mutation here: `resolve` refuses it ([C1]).
 //!
+//! For the tasks of slice 4, each aimed at a rule of the tasks that a run
+//! can find broken: a `spawn` written twice, so that a set has a member more
+//! than the decisions that drain it take ([TK2], [TK6]); a loop that drains
+//! a set removed, so that the set leaves its scope with members ([TK2]); and
+//! the statements from an `await` to the end of their body made the work of
+//! a lexical boundary whose contingency is `⊥`, so that a fault that a
+//! member or the host delivers at the `await` runs `⊥`, and a set available
+//! there is one at a boundary ([TK5]). A swap of the statement that ends a
+//! resource with the `await` after it, which [TK4] forbids, is a
+//! [`Kind::SwapStatements`] already; `cancel` and `count` change nothing a
+//! run can find wrong.
+//!
 //! [`classify`] runs a mutant through `resolve` and the oracle across a set of
 //! inputs. The mutants that are stuck in the oracle are those that the checker
 //! of phase 3 must reject.
@@ -34,7 +46,7 @@ use crate::int::Int;
 use crate::oracle::{self, Config, End, Stuck, Value};
 use crate::resolve;
 use crate::syntax::{
-    Binary, Command, Control, Declaration, Expr, PlaceStep, Program, Selector, Statement,
+    Binary, CallMode, Command, Control, Declaration, Expr, PlaceStep, Program, Selector, Statement,
 };
 use crate::typed::{self, BorrowMode, Type};
 
@@ -89,6 +101,18 @@ pub enum Kind {
     /// its body, so that the borrow it holds lives over what the statements
     /// between do ([B1], [L2], X4; [O2], X2 where one of them moved it).
     ExtendBorrow,
+    /// A `spawn` is written twice: the set has one member more than the
+    /// decisions that drain it take, and it leaves its scope with one, or an
+    /// alternative that its count excluded is taken ([TK2], [TK6], X5, X6).
+    RepeatSpawn,
+    /// A loop whose body awaits the next member of a set is removed: the set
+    /// leaves its scope with its members ([TK2], X5).
+    SkipDrain,
+    /// The statements from an `await` to the end of their body are made the
+    /// work of a lexical boundary whose contingency is `⊥`: a fault that a
+    /// member or the host delivers at the `await` runs `⊥` ([TK5], [F1], X6),
+    /// and a set available at the boundary is one that [TK5] forbids there.
+    ContainAwait,
 }
 
 #[derive(Clone, Debug)]
@@ -181,10 +205,58 @@ fn without_statement(program: &Program, root: Root, path: &[Step], index: usize)
     mutated
 }
 
+/// The set of the first `await next` among the statements, where one awaits
+/// the next member of a set.
+fn drained_set(statements: &[Statement]) -> Option<&str> {
+    statements
+        .iter()
+        .find_map(|statement| match &statement.command {
+            Command::Decide {
+                mode: CallMode::AwaitNext,
+                operation,
+                ..
+            } => Some(operation.as_str()),
+            _ => None,
+        })
+}
+
+/// The mutant of `program` in which the statements from `index` to the end
+/// of a body are the work of a lexical boundary, at the site `site`, whose
+/// contingency is `⊥`.
+fn contained_from(
+    program: &Program,
+    root: Root,
+    path: &[Step],
+    index: usize,
+    site: &str,
+) -> Program {
+    let mut mutated = program.clone();
+    let statements = body_mut(&mut mutated, root, path);
+    let line = statements[index].line;
+    let work: Vec<Statement> = statements.drain(index..).collect();
+    statements.push(Statement {
+        selector: Selector::Top,
+        command: Command::Boundary {
+            site: site.to_string(),
+            body: work,
+            captures: Vec::new(),
+            message: None,
+            contingency: vec![Statement {
+                selector: Selector::Top,
+                command: Command::Impossible,
+                line,
+            }],
+        },
+        line,
+    });
+    mutated
+}
+
 fn collect_from_body(
     program: &Program,
     root: Root,
     control_name: &str,
+    fresh: &str,
     path: &mut Vec<Step>,
     out: &mut Vec<Mutant>,
 ) {
@@ -279,6 +351,43 @@ fn collect_from_body(
             _ => {}
         }
 
+        // The kinds of the tasks.
+        match &statement.command {
+            Command::Spawn { set, .. } => {
+                let mut mutated = program.clone();
+                body_mut(&mut mutated, root, path).insert(index, statement.clone());
+                out.push(made(
+                    Kind::RepeatSpawn,
+                    format!("spawn into `{set}` twice at statement {index}"),
+                    mutated,
+                ));
+            }
+            Command::Loop { name, body, .. } => {
+                if let Some(set) = drained_set(body) {
+                    out.push(made(
+                        Kind::SkipDrain,
+                        format!("remove `{name}`, which drains `{set}`, at statement {index}"),
+                        without_statement(program, root, path, index),
+                    ));
+                }
+            }
+            Command::Decide {
+                site,
+                mode: CallMode::Await | CallMode::AwaitNext,
+                ..
+            }
+            | Command::Capture {
+                name: site,
+                mode: CallMode::Await,
+                ..
+            } => out.push(made(
+                Kind::ContainAwait,
+                format!("statements {index} (`{site}`) and after in a boundary with `⊥`"),
+                contained_from(program, root, path, index, fresh),
+            )),
+            _ => {}
+        }
+
         match &statement.command {
             // A disposition has its own kind, and a statement that holds a
             // body is mutated inside.
@@ -290,13 +399,13 @@ fn collect_from_body(
             | Command::Recover { .. } => {}
             Command::Loop { .. } => {
                 path.push(Step::Loop(index));
-                collect_from_body(program, root, control_name, path, out);
+                collect_from_body(program, root, control_name, fresh, path, out);
                 path.pop();
             }
             Command::Boundary { .. } => {
                 for step in [Step::Work(index), Step::Contingency(index)] {
                     path.push(step);
-                    collect_from_body(program, root, control_name, path, out);
+                    collect_from_body(program, root, control_name, fresh, path, out);
                     path.pop();
                 }
             }
@@ -987,7 +1096,14 @@ pub fn mutate(program: &Program) -> Vec<Mutant> {
                     declaration,
                     contingency: false,
                 };
-                collect_from_body(program, root, &control.name, &mut Vec::new(), &mut out);
+                collect_from_body(
+                    program,
+                    root,
+                    &control.name,
+                    &fresh,
+                    &mut Vec::new(),
+                    &mut out,
+                );
                 collect_from_expressions(program, declaration, &control.name, &mut out);
                 borrows(&control.name, root, &mut out);
             }
@@ -997,7 +1113,14 @@ pub fn mutate(program: &Program) -> Vec<Mutant> {
                         declaration,
                         contingency,
                     };
-                    collect_from_body(program, root, &boundary.name, &mut Vec::new(), &mut out);
+                    collect_from_body(
+                        program,
+                        root,
+                        &boundary.name,
+                        &fresh,
+                        &mut Vec::new(),
+                        &mut out,
+                    );
                 }
                 collect_from_expressions(program, declaration, &boundary.name, &mut out);
                 for contingency in [false, true] {
