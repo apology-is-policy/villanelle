@@ -241,9 +241,22 @@ fn the_checker_accepts_generated_programs_with_borrows() {
 
 /// The rules of the tasks that the runs of generated programs with async
 /// controls apply: an `await` of a defined async control, of an extern one,
-/// and a `run` ([E-Await], [E-AwaitHost], [E-Run]), and the turns between
-/// them ([E-Turn]).
-const TASK_RULES: [&str; 4] = ["E-Await", "E-AwaitHost", "E-Run", "E-Turn"];
+/// and a `run` ([E-Await], [E-AwaitHost], [E-Run]), the turns between them
+/// ([E-Turn]), a member spawned into a set and awaited ([E-Spawn],
+/// [E-Next]), a set cancelled ([E-Cancel]), the fault of a member that
+/// reaches its owner ([E-MemberFault]) and a task stopped where it waits
+/// ([E-Stop]).
+const TASK_RULES: [&str; 9] = [
+    "E-Await",
+    "E-AwaitHost",
+    "E-Run",
+    "E-Turn",
+    "E-Spawn",
+    "E-Next",
+    "E-Cancel",
+    "E-MemberFault",
+    "E-Stop",
+];
 
 /// The generator with the tasks of slice 4
 /// ([`villanelle_v2::generate::valid_tasks`]): as for slices 1 to 3, what it
@@ -252,10 +265,9 @@ const TASK_RULES: [&str; 4] = ["E-Await", "E-AwaitHost", "E-Run", "E-Turn"];
 /// turns and the operation that completes, and that cancel the root of a run
 /// in one run of four. It reaches every construct of slices 1 to 3 and every
 /// construct of the tasks, and the runs apply the rules of [`TASK_RULES`].
-/// The async controls take a share of the statements, so a construct of
-/// slice 3 is met later than with the generator of slice 3: the first 300
-/// seeds have no write through a borrow in a loop, the first 350 have every
-/// construct.
+/// The async controls and the task sets take a share of the statements, so
+/// a construct of slice 3 is met later than with the generator of slice 3;
+/// 400 seeds reach every construct.
 #[test]
 fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
     let options = fuzz::Options {
@@ -299,12 +311,24 @@ fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
 }
 
 /// The checker accepts the programs with tasks that the generator calls
-/// valid: those of the first 31 seeds. Among them are awaits and runs of
-/// controls that say `faults` and awaits in the works of boundaries. The
-/// program of seed 31 ends a resource that a fault does not release before
-/// an `await` because [TK4] asks it to, and that of seed 25 awaits an
-/// extern async control whose payloads hold no obligation; a generator that
-/// does not do either writes a program that the checker refuses there.
+/// valid: those of the first 31 seeds and three more. Among them are awaits
+/// and runs of controls that say `faults`, awaits in the works of
+/// boundaries, task sets and the faults of their members. Each seed below
+/// holds a defect that a generator could have, and the checker refuses the
+/// program of that seed where the generator has it:
+///
+/// - 31: an `await` with a resource that a fault does not release still
+///   held, where [TK4] asks the body to end it first;
+/// - 25: an extern async control with a payload that holds an obligation
+///   ([TK4]);
+/// - 15, 25, 26 and 31: a task set available at a boundary ([TK5]);
+/// - 102: the count of a set of a body around a loop taken as known in the
+///   loop ([I9], refused by [P6]);
+/// - 1647: the count of a set that a loop spawned into taken after the loop
+///   as it was before ([I9], refused by [O2]);
+/// - 1236: the loans of a borrow bound on some histories only lost at the
+///   start of a loop body (RG9, refused by [L3]).
+///
 /// `vn2 fuzz --slice 4` tries more seeds.
 #[test]
 fn the_checker_accepts_generated_programs_with_tasks() {
@@ -315,10 +339,11 @@ fn the_checker_accepts_generated_programs_with_tasks() {
         seconds: 120,
         ..fuzz::Options::default()
     };
+    let seeds: Vec<u64> = (1..=31).chain([102, 1236, 1647]).collect();
     let mut accepted = 0;
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
-    for seed in 1..=31 {
+    for &seed in &seeds {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
         coverage.observe(&fuzz::program_in(seed, 4));
@@ -329,12 +354,16 @@ fn the_checker_accepts_generated_programs_with_tasks() {
         );
     }
     assert!(findings.is_empty(), "{}", findings.join("\n"));
-    assert_eq!(accepted, 31);
+    assert_eq!(accepted, seeds.len() as u64);
     for construct in [
         "stop-release",
         "await-faults",
         "await-in-work",
         "run-faults",
+        "task-set",
+        "next-excluded",
+        "next-faults",
+        "drain-loop",
     ] {
         assert!(
             !coverage.missing_tasks().contains(&construct),

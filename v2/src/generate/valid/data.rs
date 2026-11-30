@@ -28,6 +28,7 @@
 //! picks those.
 
 use super::faults::Route;
+use super::tasks::Mode;
 use super::{
     AltSig, Arm, BTreeSet, BorrowMode, CallMode, Command, Control, Declaration, Env, Expr,
     Generator, IntType, Know, POS, ParamInfo, Path, Range, Selector, Sig, SiteInfo, Slot, Tri,
@@ -130,6 +131,7 @@ impl Types {
             Type::Bool => Know::Bool(Tri::Unknown),
             Type::String | Type::Vector(_) | Type::Map(_, _) => Know::Sized(Range::new(0, POS)),
             Type::Ref(_, inner) => self.top(inner),
+            Type::TasksNamed(_) => Know::Count(Range::new(0, POS)),
             Type::Named(name) => {
                 if let Some(info) = self.structure(name) {
                     Know::Struct(info.fields.iter().map(|(_, ty)| self.top(ty)).collect())
@@ -518,6 +520,8 @@ impl Generator<'_> {
                 self.types.kind(&slot.ty) == Kind::Must
                     && self.consumable(name, slot)
                     && !ctx.lent.contains(*name)
+                    // A task set is never a parameter of a loop ([W11]).
+                    && !matches!(slot.ty, Type::TasksNamed(_))
             })
             .map(|(_, slot)| slot.ty.clone())
             .collect();
@@ -610,6 +614,7 @@ impl Generator<'_> {
                 uses: Vec::new(),
                 faults: false,
                 contingent: true,
+                mode: Mode::Sync,
             };
             let (parameters, precondition, contract) = self.signature(&sig);
             out.push(Declaration::Control(Control {
@@ -1282,7 +1287,7 @@ impl Generator<'_> {
     /// The histories on which a decision goes on: for each running history
     /// and each alternative, the names as they are there, or `None` where
     /// the alternative cannot occur.
-    fn split(
+    pub(super) fn split(
         &mut self,
         selector: &Selector,
         running: &[usize],
@@ -2044,7 +2049,7 @@ impl Generator<'_> {
     /// and no other: `selector` itself where all of its histories are
     /// holders, else `selector` and the one atom that picks most of them,
     /// else every atom of one of them.
-    fn selector_of(
+    pub(super) fn selector_of(
         &self,
         selector: &Selector,
         running: &[usize],
@@ -2099,6 +2104,12 @@ impl Generator<'_> {
                 Type::Named(named) if self.types.variant(named).is_some() => {
                     self.decide_variant_name(&under, &picked, &owed);
                 }
+                // A task set is drained ([TK2]). Where it cannot be, the
+                // generator would ask for it again without end.
+                Type::TasksNamed(_) => assert!(
+                    self.drain_set(&under, &picked, &owed),
+                    "the generator cannot drain `{owed}` where it must"
+                ),
                 _ => self.close(&under, &picked, &owed),
             }
         }

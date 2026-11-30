@@ -590,9 +590,9 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   allocations, each released. Review findings RG8 and RC30 came from it.
 - **Tasks in generated programs (`generate::valid_tasks`,
   `v2/src/generate/valid/tasks.rs`, `vn2 fuzz --slice 4`).** The generator
-  of slice 3 with the async controls of slice 4; programs of slices 1 to 3
-  are unchanged (600 seeds of each, text for text). A program declares one
-  or two `extern async control`s, half of them cancellable (they list
+  of slice 3 with the tasks of slice 4; programs of slices 1 to 3 are
+  unchanged (600 seeds of each, text for text). A program declares one or
+  two `extern async control`s, half of them cancellable (they list
   `cancelled`, with no payload and no condition, [W12]), and one to three
   defined `async control`s before the controls that are not async; a
   defined one lists `cancelled` now and then as an alternative like any
@@ -609,27 +609,50 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   `await` is written only where each such name can be ended there: a name of
   a body around the innermost loop cannot ([O6]), and nothing in the care of
   a boundary around it may be such a name. An `await` or a `run` of a control
-  that says `faults` is written as a decision on one ([F1], `expose`). The
-  seeded host of slice 4 (`host::Seeded::tasking`) is that of slice 3, and in
-  one run of four it cancels the root of the innermost run from a turn among
-  the first eight ([E-Cancel]); it chooses the turns and the operation that
-  completes at random, as before. `generate::TASK_CONSTRUCTS` lists the 16
-  constructs; `v2/tests/harness.rs` runs 400 seeds in the two semantics,
-  requires every construct of the four slices and the rules `E-Await`,
-  `E-AwaitHost`, `E-Run` and `E-Turn`, and asks the checker about 31 seeds.
-  Seed 31 holds an `await` that ends a resource first because [TK4] asks it;
-  without the discharge, the checker refuses 23 of 900 programs by [TK4].
-  Seed 25 awaits an extern async control: where a payload field may hold an
-  obligation, the checker refuses 22 of 300 programs by [TK4]. Over 900
-  seeds `vn2 fuzz --slice 4` gives 70,116 runs with no stuck run and no
-  difference, 6,952 of them ending in a fault and 754 with `terminate n`;
-  the host cancelled the root of a run in 5,116 of them, and the checker
-  accepts all 900. Not written yet: task sets (`spawn`, `await next`,
-  `cancel`, `count`), the faults of members ([TK5]) and the loans of a set
-  ([TK3]). The generator's test of the care of a boundary around an `await`
-  is needed by none of the 900 programs; a probe by hand shows that the
-  checker refuses what it prevents. `--native` is refused for slice 4: the
-  compiled program is not given the host's choices of turns.
+  that says `faults` is written as a decision on one ([F1], `expose`).
+  The body of an async control binds task sets, `~u : tasks⟨g⟩ :=
+  tasks⟨g⟩()` ([W11]), only where an `await` could stand, since the set is
+  drained before its scope ends ([TK2], [O5]); most get one or two members
+  at once, `spawn g(ō) into u`, and a loop of the body spawns into a set of a
+  body around half of the time, one member an iteration. The generator keeps
+  the count of each set on each history as an interval (`Know::Count`):
+  `spawn` adds one, an alternative of `await next` takes one away, and
+  `empty` moves the set ([TK6]). An alternative that the count excludes is
+  `⊥` now and then, and `empty` too where the set has a member. A loop
+  whose body spawns into or awaits a set of a body around renames it
+  ([I9]), so its count is known by its type alone in the loop and after it.
+  A set is drained (`discharge` ends one, as a terminator would) by a loop
+  `↻ l() { d : Δ await next(u) ▸ … │ empty {} ; d.empty ▷ □ drained {} ;
+  ↑ l() } ▸ drained {}`, or, where its count is known to be zero or one, by
+  that many decisions and one more that can only be `empty`. `cancel u` and
+  `count(u)` are written as steps too. No set is available at a boundary,
+  and a set whose producer says `faults` is bound only where a fault leaves
+  the control: every `await` of the owner may then fault while the set is
+  available ([TK5]), and is written as one that does. No producer takes a
+  borrow, so the loans of a set ([TK3]) are not written. The seeded host of
+  slice 4 (`host::Seeded::tasking`) is that of slice 3, and in one run of
+  four it cancels the root of the innermost run from a turn among the first
+  eight ([E-Cancel]); it chooses the turns and the operation that completes
+  at random, as before. `generate::TASK_CONSTRUCTS` lists the 31 constructs;
+  `v2/tests/harness.rs` runs 400 seeds in the two semantics, requires every
+  construct of the four slices and the rules `E-Await`, `E-AwaitHost`,
+  `E-Run`, `E-Turn`, `E-Spawn`, `E-Next`, `E-Cancel`, `E-MemberFault` and
+  `E-Stop`, and asks the checker about seeds 1 to 31, 102, 1236 and 1647:
+  each of them is refused where the generator is broken in one way on
+  purpose (the comment of `the_checker_accepts_generated_programs_with_tasks`
+  lists them). Over 900 seeds `vn2 fuzz --slice 4` gives 70,194 runs
+  with no stuck run and no difference, 7,149 of them ending in a fault and
+  872 with `terminate n`; the host cancelled the root of a run in 5,891 of
+  them. The checker accepts 896; seeds 75, 148 and 848 reach the limit of
+  [J6] on the count facts of a set (RC34), and seed 477 took more than ten
+  seconds under the load of the machine and is accepted in three when
+  checked alone. Found on the way: RG9, a defect of the generator of
+  slice 3 (the loans of a borrow bound on some histories only were lost at
+  the start of a body), and RC35. The generator's test of the care of a
+  boundary around an `await` is needed by none of the 900 programs; a probe
+  by hand shows that the checker refuses what it prevents. `--native` is
+  refused for slice 4: the compiled program is not given the host's choices
+  of turns.
 - **Fuzzing (`fuzz`, `vn2 fuzz`).** `vn2 fuzz --seed N --count N` takes the
   program of each seed through the reader, the oracle and the erased
   semantics on entries that satisfy its precondition, and asks the checker.

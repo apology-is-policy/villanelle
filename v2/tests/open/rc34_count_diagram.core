@@ -1,0 +1,39 @@
+// RC34 (docs/v2/review.md, sections 5 and 9), open. Found by the
+// generator of slice 4: seeds 75, 148 and 848 of `vn2 fuzz --slice 4` reach
+// [J6] the same way. Six decisions `await next` on a set of five members:
+// after each the count is known exactly, and each arm that the count
+// excludes is `⊥` ([TK6]). The program is valid: the run below ends `done`.
+// The nodes of the diagrams of the search grow about tenfold with each
+// decision (no payloads; 2 decisions: 7,190 nodes; 3: 155,074;
+// 4: 1,009,647; 5: 5,288,939 over 401 theory checks), and with six one
+// question of the check reaches the limit of [J6].
+extern async control q0() ■ { ok {} }
+
+async control g0() ■ { none {} │ right {} │ high {} }
+⊤ ▷ d1 : Δ await q0() ▸ ok {}
+⊤ ▷ ■ none {}
+
+async control g1() ■ { done {} }
+⊤ ▷ ~u1 : tasks⟨g0⟩ := tasks⟨g0⟩()
+⊤ ▷ spawn g0() into u1
+⊤ ▷ spawn g0() into u1
+⊤ ▷ spawn g0() into u1
+⊤ ▷ spawn g0() into u1
+⊤ ▷ spawn g0() into u1
+⊤ ▷ d10 : Δ await next(u1) ▸ none {} │ right {} │ high {} │ empty {}
+d10.empty ▷ ⊥
+⊤ ▷ d14 : Δ await next(u1) ▸ none {} │ right {} │ high {} │ empty {}
+d14.empty ▷ ⊥
+⊤ ▷ d18 : Δ await next(u1) ▸ none {} │ right {} │ high {} │ empty {}
+d18.empty ▷ ⊥
+⊤ ▷ d22 : Δ await next(u1) ▸ none {} │ right {} │ high {} │ empty {}
+d22.empty ▷ ⊥
+⊤ ▷ d26 : Δ await next(u1) ▸ none {} │ right {} │ high {} │ empty {}
+d26.empty ▷ ⊥
+⊤ ▷ d30 : Δ await next(u1) ▸ none {} │ right {} │ high {} │ empty {}
+d30.none ▷ ⊥
+d30.right ▷ ⊥
+d30.high ▷ ⊥
+⊤ ▷ ■ done {}
+
+//! run g1() with [q0 -> ok; q0 -> ok; q0 -> ok; q0 -> ok; q0 -> ok] => done done trace [q0() -> ok; q0() -> ok; q0() -> ok; q0() -> ok; q0() -> ok]

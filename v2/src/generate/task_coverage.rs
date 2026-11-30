@@ -1,16 +1,29 @@
 //! The constructs of the tasks of slice 4 that a program reaches.
 
 use super::Coverage;
-use crate::syntax::{CallMode, Command, Control, Declaration, Program, Statement};
+use crate::syntax::{CallMode, Command, Control, Declaration, Expr, Program, Selector, Statement};
 use crate::typed::Type;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The constructs that slice 4 adds: async controls, defined and extern,
 /// cancellable ones among them, awaited and run, in the bodies of loops and
-/// the works of boundaries. `stop-release` is an `await` straight after the
-/// operation that ends a resource that is not `on fault release`, which is
-/// how a body gives up what [TK4] forbids where a task waits.
-pub const TASK_CONSTRUCTS: [&str; 16] = [
+/// the works of boundaries; and task sets, bound, spawned into, awaited,
+/// drained, cancelled and counted.
+///
+/// - `stop-release` is an `await` straight after the operation that ends a
+///   resource that is not `on fault release`, which is how a body gives up
+///   what [TK4] forbids where a task waits.
+/// - `set-in-loop` and `set-in-work` are sets bound in the body of a loop
+///   and in the work of a boundary; `two-sets` is a control that binds two;
+///   `member-set` is a set bound by a control that is itself the producer of
+///   a set, so that a member owns a set.
+/// - `spawn-in-loop` and `next-in-loop` spawn into and await the next member
+///   of a set of a body around the innermost loop, which the loop renames
+///   ([I9]); `drain-loop` leaves a loop on the `empty` of an `await next`.
+/// - `next-excluded` is `⊥` on an alternative of an `await next` that the
+///   count of the set excludes ([TK6]); `next-faults` awaits the next member
+///   of a set whose producer says `faults` ([TK5]).
+pub const TASK_CONSTRUCTS: [&str; 31] = [
     "async-control",
     "extern-async",
     "cancellable-extern",
@@ -27,6 +40,21 @@ pub const TASK_CONSTRUCTS: [&str; 16] = [
     "run-extern",
     "run-faults",
     "run-in-loop",
+    "task-set",
+    "set-in-loop",
+    "set-in-work",
+    "two-sets",
+    "member-set",
+    "spawn",
+    "spawn-in-loop",
+    "spawn-faults",
+    "await-next",
+    "next-in-loop",
+    "next-excluded",
+    "next-faults",
+    "drain-loop",
+    "cancel",
+    "count",
 ];
 
 /// What the observer needs to know of a callable.
@@ -37,6 +65,16 @@ struct Callee {
     /// Whether it is an extern control that takes a resource that is not
     /// `on fault release` by value, and so ends it.
     releases: bool,
+}
+
+/// What the observer has seen of the body of one control.
+#[derive(Default)]
+struct Walk {
+    /// The sets bound so far, each with the number of loops around its
+    /// binding and its producer.
+    sets: BTreeMap<String, (usize, String)>,
+    /// The sites of the `await next` decisions so far.
+    next_sites: BTreeSet<String>,
 }
 
 impl Coverage {
@@ -88,10 +126,23 @@ impl Coverage {
                 },
             );
         }
+        let mut owners = BTreeSet::new();
+        let mut producers = BTreeSet::new();
         for declaration in &program.declarations {
             if let Declaration::Control(control) = declaration {
-                self.observe_task_body(&callees, control, &control.body, 0, 0);
+                let mut walk = Walk::default();
+                self.observe_task_body(&callees, control, &control.body, 0, 0, &mut walk);
+                if walk.sets.len() >= 2 {
+                    self.hit("two-sets");
+                }
+                if !walk.sets.is_empty() {
+                    owners.insert(control.name.clone());
+                }
+                producers.extend(walk.sets.into_values().map(|(_, producer)| producer));
             }
+        }
+        if owners.intersection(&producers).next().is_some() {
+            self.hit("member-set");
         }
     }
 
@@ -102,6 +153,7 @@ impl Coverage {
         body: &[Statement],
         loops: usize,
         works: usize,
+        walk: &mut Walk,
     ) {
         let mut released = false;
         for statement in body {
@@ -111,7 +163,56 @@ impl Coverage {
                     if callees.get(operation).is_some_and(|callee| callee.releases)
             );
             let follows = std::mem::replace(&mut released, releases);
+            let on_next = names_site(&statement.selector, &walk.next_sites, None);
+            let on_empty = names_site(&statement.selector, &walk.next_sites, Some("empty"));
             match &statement.command {
+                Command::Bind {
+                    name,
+                    value: Expr::TasksEmpty(producer),
+                    ..
+                } => {
+                    self.hit("task-set");
+                    if loops > 0 {
+                        self.hit("set-in-loop");
+                    }
+                    if works > 0 {
+                        self.hit("set-in-work");
+                    }
+                    walk.sets.insert(name.clone(), (loops, producer.clone()));
+                }
+                Command::Bind {
+                    value: Expr::Count(_),
+                    ..
+                } => self.hit("count"),
+                Command::Spawn { control, set, .. } => {
+                    self.hit("spawn");
+                    if walk.sets.get(set).is_some_and(|(home, _)| *home < loops) {
+                        self.hit("spawn-in-loop");
+                    }
+                    if callees.get(control).is_some_and(|callee| callee.faults) {
+                        self.hit("spawn-faults");
+                    }
+                }
+                Command::Cancel { .. } => self.hit("cancel"),
+                Command::Impossible if on_next => self.hit("next-excluded"),
+                Command::Leave { .. } if on_empty && loops > 0 => self.hit("drain-loop"),
+                Command::Decide {
+                    site,
+                    mode: CallMode::AwaitNext,
+                    operation,
+                    ..
+                } => {
+                    self.hit("await-next");
+                    walk.next_sites.insert(site.clone());
+                    if let Some((home, producer)) = walk.sets.get(operation) {
+                        if *home < loops {
+                            self.hit("next-in-loop");
+                        }
+                        if callees.get(producer).is_some_and(|callee| callee.faults) {
+                            self.hit("next-faults");
+                        }
+                    }
+                }
                 Command::Decide {
                     mode, operation, ..
                 } => {
@@ -159,16 +260,31 @@ impl Coverage {
                     }
                 }
                 Command::Loop { body, .. } => {
-                    self.observe_task_body(callees, control, body, loops + 1, works);
+                    self.observe_task_body(callees, control, body, loops + 1, works, walk);
                 }
                 Command::Boundary {
                     body, contingency, ..
                 } => {
-                    self.observe_task_body(callees, control, body, loops, works + 1);
-                    self.observe_task_body(callees, control, contingency, loops, works);
+                    self.observe_task_body(callees, control, body, loops, works + 1, walk);
+                    self.observe_task_body(callees, control, contingency, loops, works, walk);
                 }
                 _ => {}
             }
         }
+    }
+}
+
+/// Whether `selector` names an atom of one of `sites` outside a negation,
+/// of the alternative `alternative` where one is given: the statement runs
+/// only on an alternative of one of them.
+fn names_site(selector: &Selector, sites: &BTreeSet<String>, alternative: Option<&str>) -> bool {
+    match selector {
+        Selector::Atom(site, name) => {
+            sites.contains(site) && alternative.is_none_or(|wanted| wanted == name)
+        }
+        Selector::And(left, right) => {
+            names_site(left, sites, alternative) || names_site(right, sites, alternative)
+        }
+        Selector::Top | Selector::Not(_) | Selector::Or(_, _) => false,
     }
 }

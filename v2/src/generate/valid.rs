@@ -49,6 +49,7 @@ mod tasks;
 use borrows::Loan;
 use data::{Ctx, Kind, Types};
 use faults::{BoundarySig, Unit, Work};
+use tasks::Mode;
 
 const ALTERNATIVES: [&str; 12] = [
     "done", "ok", "low", "high", "none", "some", "left", "right", "stop", "more", "hit", "miss",
@@ -198,6 +199,8 @@ enum Know {
     Outcome(Vec<Range>),
     /// A resource, or a captured outcome whose capture is not visible.
     Opaque,
+    /// A task set: the interval of the count of its members ([TK6]).
+    Count(Range),
 }
 
 impl Know {
@@ -236,6 +239,7 @@ impl Know {
                     .collect(),
             ),
             (Know::Sized(a), Know::Sized(b)) => Know::Sized(a.hull(*b)),
+            (Know::Count(a), Know::Count(b)) => Know::Count(a.hull(*b)),
             (Know::Outcome(a), Know::Outcome(b)) if a.len() == b.len() => {
                 Know::Outcome(a.iter().zip(b).map(|(x, y)| x.hull(*y)).collect())
             }
@@ -323,6 +327,8 @@ struct Sig {
     /// Whether the signature says `faults` ([F1]) and `contingent` ([F5]).
     faults: bool,
     contingent: bool,
+    /// How the callable is invoked: by a decision, or as an async control.
+    mode: Mode,
 }
 
 fn opposite(operator: Binary) -> Binary {
@@ -964,6 +970,7 @@ enum Step {
     Borrow,
     Await,
     Run,
+    Set,
 }
 
 struct Generator<'r> {
@@ -1659,6 +1666,40 @@ impl Generator<'_> {
         merge(&paths)
     }
 
+    /// The names around a body that starts on the histories `running`: what
+    /// holds on every one of them. A holder of a loan that is not available
+    /// on every one of them is not among those names, yet where it is, it
+    /// lends what it lends through the body and may be used after it; so
+    /// that stays lent in the body ([L3]), as a statement here sees it.
+    fn body_env(&self, running: &[usize]) -> Env {
+        let mut env = self.merged_env(running);
+        if !self.borrows {
+            return env;
+        }
+        let scope = self.scope();
+        let mut lost: Vec<Loan> = Vec::new();
+        for &index in running {
+            for (holder, slot) in &scope.live[index].env {
+                if slot.gone
+                    || slot.loans.is_empty()
+                    || env.get(holder).is_some_and(|merged| !merged.gone)
+                {
+                    continue;
+                }
+                lost.extend(slot.loans.iter().cloned());
+            }
+        }
+        for loan in lost {
+            if let Some(slot) = env.get_mut(&loan.root) {
+                slot.lent = slot.lent.max(Some(loan.mode));
+                if loan.mode == BorrowMode::Exclusive {
+                    slot.gone = true;
+                }
+            }
+        }
+        env
+    }
+
     /// The histories `running` are replaced by `children`.
     fn replace(&mut self, running: &[usize], children: Vec<Path>) {
         let scope = self.scope_mut();
@@ -1828,6 +1869,7 @@ impl Generator<'_> {
         if self.tasks && room && !self.asyncs.is_empty() {
             if self.asynchronous {
                 choices.push((6, Step::Await));
+                choices.push((6, Step::Set));
             } else {
                 choices.push((3, Step::Run));
             }
@@ -1872,6 +1914,7 @@ impl Generator<'_> {
             Step::Borrow => self.borrow_step(selector, running, room),
             Step::Await => self.await_op(selector, running),
             Step::Run => self.run_op(selector, running),
+            Step::Set => self.set_step(selector, running),
         };
         if !done {
             self.bind(selector, running);
@@ -2377,7 +2420,7 @@ impl Generator<'_> {
         // inside by their type alone ([N5]); the others do not change.
         self.apply(running, &ctx);
         let mut inner = if self.data {
-            self.merged_env(running)
+            self.body_env(running)
         } else {
             env.clone()
         };
@@ -2534,6 +2577,9 @@ impl Generator<'_> {
             }
         };
         self.branch(&Selector::Top, &[0], condition);
+        if self.tasks && self.asynchronous && self.rng.chance(1, 2) {
+            self.spawn_in_loop();
+        }
         let budget = 2 + self.rng.index(6);
         self.fill(budget);
 
@@ -2595,6 +2641,12 @@ impl Generator<'_> {
                     let Some(slot) = env.get_mut(outer) else {
                         continue;
                     };
+                    // A set that the loop changed has a count that its type
+                    // alone bounds ([I9]).
+                    if let Type::TasksNamed(_) = slot.ty {
+                        slot.know = Know::Count(Range::new(0, POS));
+                        continue;
+                    }
                     let mut know: Option<Know> = None;
                     for record in records {
                         if let Some(seen) = record.assigned.get(outer) {
@@ -3258,7 +3310,11 @@ impl Generator<'_> {
                 params: vec![None; params.len()],
             });
         }
-        let prefix = if self.asynchronous { "q" } else { "e" };
+        let (prefix, mode) = if self.asynchronous {
+            ("q", Mode::Host(cancellable))
+        } else {
+            ("e", Mode::Sync)
+        };
         let sig = Sig {
             name: format!("{prefix}{index}"),
             params,
@@ -3268,6 +3324,7 @@ impl Generator<'_> {
             uses,
             faults,
             contingent,
+            mode,
         };
         let (parameters, precondition, contract) = self.signature(&sig);
         let control = Control {
@@ -3447,7 +3504,11 @@ impl Generator<'_> {
                 uses.push(extra);
             }
         }
-        let prefix = if self.asynchronous { "g" } else { "c" };
+        let (prefix, mode) = if self.asynchronous {
+            ("g", Mode::Defined)
+        } else {
+            ("c", Mode::Sync)
+        };
         let sig = Sig {
             name: format!("{prefix}{index}"),
             params,
@@ -3457,6 +3518,7 @@ impl Generator<'_> {
             uses,
             faults,
             contingent,
+            mode,
         };
         let (parameters, precondition, contract) = self.signature(&sig);
         let control = Control {

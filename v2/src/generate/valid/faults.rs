@@ -625,6 +625,10 @@ impl Generator<'_> {
             }
         }
         let selector = &narrowed;
+        // No task set is available at a lexical boundary ([TK5]).
+        if self.holds_set(&self.running(selector)) {
+            return false;
+        }
         // As before a loop: every obligation is held by all the histories
         // or by none of them, so that the work can end it or leave it.
         self.level(selector);
@@ -742,7 +746,7 @@ impl Generator<'_> {
         }
 
         // The work sees the names around it.
-        let start = self.merged_env(&running);
+        let start = self.body_env(&running);
         let mut inner = start.clone();
         for parameter in &parameters {
             inner.remove(parameter);

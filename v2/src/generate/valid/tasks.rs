@@ -27,8 +27,24 @@
 //! conditions ([`Generator::expose`]).
 
 use super::data::{Due, Kind};
-use super::{CallMode, Control, Generator, Range, Selector, Sig, Unit};
+use super::faults::Route;
+use super::{
+    Arm, CallMode, Command, Control, Expr, Generator, IntType, Know, POS, Range, Selector, Sig,
+    SiteInfo, Unit, Val, add, stmt,
+};
 use crate::typed::Type;
+
+/// How a callable is invoked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Mode {
+    /// By a decision or a capture.
+    Sync,
+    /// A defined `async control`: by `await`, `run` and `spawn`.
+    Defined,
+    /// An `extern async control`: by `await` and `run`. With the flag, it is
+    /// cancellable ([W12]).
+    Host(bool),
+}
 
 impl Generator<'_> {
     /// A defined `async control`, written as [`Generator::control`] writes a
@@ -155,5 +171,527 @@ impl Generator<'_> {
         let callee = self.rng.pick(&callees).clone();
         let faults = callee.faults;
         self.call_op(selector, running, &callee, CallMode::Run, faults)
+    }
+
+    /// The signature of the producer `name`, a defined async control.
+    fn producer(&self, name: &str) -> Option<&Sig> {
+        self.asyncs
+            .iter()
+            .find(|sig| sig.name == name && sig.mode == Mode::Defined)
+    }
+
+    /// Whether a history of `running` holds an available task set: no
+    /// lexical boundary stands there ([TK5]).
+    pub(super) fn holds_set(&self, running: &[usize]) -> bool {
+        running.iter().any(|&index| {
+            self.scope().live[index]
+                .env
+                .values()
+                .any(|slot| !slot.gone && matches!(slot.ty, Type::TasksNamed(_)))
+        })
+    }
+
+    /// Whether a history of `running` holds an available set whose
+    /// producer says `faults`: an `await` there may then fault ([TK5]).
+    fn member_faults(&self, running: &[usize]) -> bool {
+        running.iter().any(|&index| {
+            self.scope().live[index]
+                .env
+                .values()
+                .any(|slot| match &slot.ty {
+                    Type::TasksNamed(producer) if !slot.gone => {
+                        self.producer(producer).is_some_and(|sig| sig.faults)
+                    }
+                    _ => false,
+                })
+        })
+    }
+
+    /// The sets available on every history of `running`, with `consumed`
+    /// only those that a statement here may move ([O6]).
+    fn sets_on(&self, running: &[usize], consumed: bool) -> Vec<String> {
+        let Some(&first) = running.first() else {
+            return Vec::new();
+        };
+        let scope = self.scope();
+        scope.live[first]
+            .env
+            .iter()
+            .filter(|(name, slot)| {
+                matches!(slot.ty, Type::TasksNamed(_))
+                    && (!consumed || self.consumable(name, slot))
+                    && running.iter().all(|&index| {
+                        scope.live[index]
+                            .env
+                            .get(*name)
+                            .is_some_and(|slot| !slot.gone)
+                    })
+            })
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+
+    /// The count of members of the set `set` on the history `index`, as an
+    /// interval ([TK6]). A loop whose body spawns into a set of a body
+    /// around, or awaits its next member, renames it, and nothing is known
+    /// of its count at the start of an iteration ([I9]). A drain before a
+    /// terminator may do that anywhere in the body, so in the body of a loop
+    /// the count of such a set is known by its type alone.
+    fn count_of(&self, index: usize, set: &str) -> Range {
+        let slot = &self.scope().live[index].env[set];
+        match &slot.know {
+            Know::Count(range) if slot.home >= self.floor() => *range,
+            _ => Range::new(0, POS),
+        }
+    }
+
+    /// Records that a statement here changes `set`: each loop between the
+    /// body that binds it and this one changes it too ([I9]), and after the
+    /// loop its count is known by its type alone.
+    fn touch_set(&mut self, set: &str, home: usize) {
+        for scope in &mut self.scopes[home + 1..] {
+            if let Some(info) = &mut scope.looping {
+                info.assignable.insert(set.to_string());
+            }
+        }
+    }
+
+    /// A step on the task sets of an async control. False where none can
+    /// be written.
+    pub(super) fn set_step(&mut self, selector: &Selector, running: &[usize]) -> bool {
+        let sets = self.sets_on(running, false);
+        let mut choices: Vec<(u64, u8)> = Vec::new();
+        if sets.len() < 2 {
+            choices.push((3, 0));
+        }
+        if !sets.is_empty() {
+            choices.extend([(5, 1), (2, 2), (2, 3), (1, 4), (2, 5)]);
+        }
+        let total: u64 = choices.iter().map(|(weight, _)| weight).sum();
+        if total == 0 {
+            return false;
+        }
+        let mut drawn = self.rng.below(total);
+        let mut chosen = 0;
+        for (weight, choice) in choices {
+            if drawn < weight {
+                chosen = choice;
+                break;
+            }
+            drawn -= weight;
+        }
+        match chosen {
+            0 => self.bind_set(selector, running),
+            1 => self.spawn(selector, running),
+            2 => self.next(selector, running),
+            3 => {
+                let sets = self.sets_on(running, true);
+                if sets.is_empty() || !self.stoppable(running) {
+                    return false;
+                }
+                let set = self.rng.pick(&sets).clone();
+                self.drain_set(selector, running, &set)
+            }
+            4 => {
+                let set = self.rng.pick(&sets).clone();
+                self.push(selector, Command::Cancel { set });
+                true
+            }
+            _ => self.count_op(selector, running, &sets),
+        }
+    }
+
+    /// `~u : tasks⟨g⟩ := tasks⟨g⟩()` ([W11]). The set is drained by `await
+    /// next` before the end of its scope ([TK2], [O5]), where no name that a
+    /// fault does not release is held ([TK4]); so it is bound only where an
+    /// `await` could be written now. A name of a body around the innermost
+    /// loop cannot be ended in the loop, and the bodies around gain no name
+    /// while the set lives, so none of them stands in the way of a drain
+    /// later; a drain before a terminator that ends those bodies ends what
+    /// it must of them, as the terminator would. A producer that says `faults` makes
+    /// every `await` of the owner fault while the set is available ([TK5]);
+    /// its set is bound only where a fault leaves the control, outside the
+    /// works of boundaries.
+    fn bind_set(&mut self, selector: &Selector, running: &[usize]) -> bool {
+        if !matches!(self.unit, Unit::Control) {
+            return false;
+        }
+        let out = matches!(self.route(), Some(Route::Out));
+        let producers: Vec<Sig> = self
+            .asyncs
+            .iter()
+            .filter(|sig| sig.mode == Mode::Defined && (!sig.faults || out))
+            .cloned()
+            .collect();
+        if producers.is_empty() {
+            return false;
+        }
+        if !self.stoppable(running) {
+            return false;
+        }
+        let producer = self.rng.pick(&producers).name.clone();
+        let set = self.fresh("u");
+        let ty = Type::TasksNamed(producer.clone());
+        self.push(
+            selector,
+            Command::Bind {
+                mutable: true,
+                name: set.clone(),
+                ty: Some(ty.clone()),
+                value: Expr::TasksEmpty(producer),
+            },
+        );
+        let slot = self.slot(&ty, true, Know::Count(Range::point(0)));
+        self.bind_name(running, &set, &slot);
+        // Most sets get members at once.
+        if self.rng.chance(3, 4) {
+            for _ in 0..1 + self.rng.index(2) {
+                self.spawn_into(selector, running, &set);
+            }
+        }
+        true
+    }
+
+    /// `spawn g(ō) into u` ([E-Spawn]): the operands as for a call, with
+    /// the precondition of the producer; one member more ([TK6]).
+    fn spawn(&mut self, selector: &Selector, running: &[usize]) -> bool {
+        let sets: Vec<String> = self
+            .sets_on(running, false)
+            .into_iter()
+            .filter(|set| self.scope().live[running[0]].env[set].mutable)
+            .collect();
+        if sets.is_empty() {
+            return false;
+        }
+        let set = self.rng.pick(&sets).clone();
+        self.spawn_into(selector, running, &set)
+    }
+
+    /// `spawn g(ō) into set`, where `set` is available and may change on
+    /// every history of `running`. False where the operands cannot be
+    /// written.
+    fn spawn_into(&mut self, selector: &Selector, running: &[usize], set: &str) -> bool {
+        let Type::TasksNamed(producer) = self.scope().live[running[0]].env[set].ty.clone() else {
+            return false;
+        };
+        let Some(producer) = self.producer(&producer).cloned() else {
+            return false;
+        };
+        let mut ctx = self.ctx(running);
+        let Some(arguments) = self.operands(&mut ctx, &producer) else {
+            return false;
+        };
+        self.apply(running, &ctx);
+        let home = self.scope().live[running[0]].env[set].home;
+        self.touch_set(set, home);
+        // The effects of a member count toward the control that spawns it
+        // ([F3]).
+        self.effects.extend(producer.uses.iter().cloned());
+        self.bind_hidden(selector, &mut ctx);
+        self.push(
+            selector,
+            Command::Spawn {
+                control: producer.name.clone(),
+                arguments,
+                set: set.to_string(),
+            },
+        );
+        let last = self.here();
+        for &index in running {
+            if let Some(slot) = self.scopes[last].live[index].env.get_mut(set)
+                && let Know::Count(range) = &mut slot.know
+            {
+                *range = add(*range, Range::point(1));
+            }
+        }
+        true
+    }
+
+    /// At the start of the body of a loop of an async control: a spawn into
+    /// a set of a body around, as a pool of workers is filled one member an
+    /// iteration. The loop renames the set ([I9]), so in the body and after
+    /// the loop its count is known by its type alone.
+    pub(super) fn spawn_in_loop(&mut self) {
+        let running = self.running(&Selector::Top);
+        let floor = self.floor();
+        let sets: Vec<String> = self
+            .sets_on(&running, false)
+            .into_iter()
+            .filter(|set| {
+                let slot = &self.scope().live[running[0]].env[set];
+                slot.mutable && slot.home < floor
+            })
+            .collect();
+        if sets.is_empty() {
+            return;
+        }
+        let set = self.rng.pick(&sets).clone();
+        self.spawn_into(&Selector::Top, &running, &set);
+    }
+
+    /// The arms of `await next` on a set of `producer`: its alternatives
+    /// with fresh payload names, and `empty` ([TK1]).
+    fn next_arms(&mut self, producer: &Sig) -> Vec<Arm> {
+        let mut arms: Vec<Arm> = producer
+            .alts
+            .iter()
+            .map(|alternative| Arm {
+                alternative: alternative.name.clone(),
+                names: alternative.fields.iter().map(|_| self.fresh("v")).collect(),
+            })
+            .collect();
+        arms.push(Arm {
+            alternative: "empty".to_string(),
+            names: Vec::new(),
+        });
+        arms
+    }
+
+    /// Makes `running` fit for an `await` of the owner of the sets they
+    /// hold: what [TK4] forbids there is ended, and where a member may
+    /// fault, what [F2] asks before a fault ([TK5]). The histories that run
+    /// the `await` afterwards, or `None` where it cannot be written.
+    fn wait(&mut self, selector: &Selector) -> Option<Vec<usize>> {
+        self.discharge(selector, &Due::Stop);
+        let running = self.running(selector);
+        if running.is_empty() || !self.member_faults(&running) {
+            return Some(running);
+        }
+        let ctx = self.ctx(&running);
+        if !self.expose(selector, &running, &ctx, false) {
+            return None;
+        }
+        Some(self.running(selector))
+    }
+
+    /// `d : Δ await next(u) ▸ a {x̄} │ … │ empty {}` ([E-Next]). On a
+    /// history whose set has a member, an alternative of the producer with
+    /// one member fewer and the condition of the alternative over its
+    /// payload ([TK6]); on one whose set may have none, `empty`, which moves
+    /// the set ([TK2]).
+    fn next(&mut self, selector: &Selector, running: &[usize]) -> bool {
+        let sets = self.sets_on(running, true);
+        if sets.is_empty() || !self.stoppable(running) {
+            return false;
+        }
+        let set = self.rng.pick(&sets).clone();
+        let Some(running) = self.wait(selector) else {
+            return false;
+        };
+        if running.is_empty() {
+            return true;
+        }
+        self.next_on(selector, &running, &set);
+        true
+    }
+
+    /// The decision of [`Generator::next`] on `set`, written for `running`.
+    fn next_on(&mut self, selector: &Selector, running: &[usize], set: &str) {
+        let Type::TasksNamed(producer) = self.scope().live[running[0]].env[set].ty.clone() else {
+            return;
+        };
+        let Some(producer) = self.producer(&producer).cloned() else {
+            return;
+        };
+        let home = self.scope().live[running[0]].env[set].home;
+        self.touch_set(set, home);
+        let site = self.fresh("d");
+        let arms = self.next_arms(&producer);
+        self.push(
+            selector,
+            Command::Decide {
+                site: site.clone(),
+                mode: CallMode::AwaitNext,
+                operation: set.to_string(),
+                arguments: Vec::new(),
+                arms: arms.clone(),
+            },
+        );
+        let mut outcomes = Vec::new();
+        for &index in running {
+            let count = self.count_of(index, set);
+            let env = self.scope().live[index].env.clone();
+            let mut per = Vec::new();
+            for (alternative, arm) in producer.alts.iter().zip(&arms) {
+                if count.hi < 1 {
+                    per.push(None);
+                    continue;
+                }
+                let mut env = env.clone();
+                if let Some(slot) = env.get_mut(set) {
+                    let fewer = add(count, Range::point(-1));
+                    slot.know = Know::Count(Range::new(fewer.lo.max(0), fewer.hi));
+                }
+                let mut possible = true;
+                for (field, bound) in alternative.fields.iter().zip(&arm.names) {
+                    // The condition holds over fresh names for the
+                    // parameters of the producer ([TK6]).
+                    let Some(know) = self.payload_know(field, &|_| Range::ALL) else {
+                        possible = false;
+                        break;
+                    };
+                    env.insert(bound.clone(), self.slot(&field.ty, false, know));
+                }
+                per.push(possible.then_some(env));
+            }
+            if count.lo > 0 {
+                per.push(None);
+            } else {
+                let mut env = env;
+                if let Some(slot) = env.get_mut(set) {
+                    slot.gone = true;
+                    slot.know = Know::Count(Range::point(0));
+                }
+                per.push(Some(env));
+            }
+            outcomes.push(per);
+        }
+        let alternatives: Vec<String> = arms.iter().map(|arm| arm.alternative.clone()).collect();
+        let alternatives: Vec<&str> = alternatives.iter().map(String::as_str).collect();
+        self.split(selector, running, &site, &alternatives, outcomes);
+    }
+
+    /// Drains `set` on the histories of `selector` that hold it: a loop
+    /// that awaits the next member until the set is `empty`, which moves
+    /// it ([TK2]). With a known count of no member or one, now and then
+    /// that many decisions instead, the last of which can only be `empty`
+    /// ([TK6]). This is how [`Generator::discharge`] ends a set. False, with
+    /// no `await` written, where none can be written here.
+    pub(super) fn drain_set(&mut self, selector: &Selector, running: &[usize], set: &str) -> bool {
+        let _ = running;
+        let Some(running) = self.wait(selector) else {
+            return false;
+        };
+        if running.is_empty() {
+            return true;
+        }
+        let exact: Option<i128> = {
+            let first = self.count_of(running[0], set);
+            let same = running
+                .iter()
+                .all(|&index| self.count_of(index, set) == first);
+            (same && first.lo == first.hi && first.hi <= 1).then_some(first.hi)
+        };
+        if let Some(count) = exact
+            && self.rng.chance(1, 2)
+        {
+            for _ in 0..=count {
+                let running = self.running(selector);
+                let holders: Vec<usize> = running
+                    .iter()
+                    .copied()
+                    .filter(|&index| {
+                        self.scope().live[index]
+                            .env
+                            .get(set)
+                            .is_some_and(|slot| !slot.gone)
+                    })
+                    .collect();
+                if holders.is_empty() {
+                    return true;
+                }
+                let (under, picked) = self.selector_of(selector, &running, &holders);
+                self.next_on(&under, &picked, set);
+            }
+            return true;
+        }
+        let Type::TasksNamed(producer) = self.scope().live[running[0]].env[set].ty.clone() else {
+            return false;
+        };
+        let Some(producer) = self.producer(&producer).cloned() else {
+            return false;
+        };
+        let home = self.scope().live[running[0]].env[set].home;
+        self.touch_set(set, home);
+        let site = self.fresh("s");
+        let loop_name = self.fresh("l");
+        let decision = self.fresh("d");
+        let arms = self.next_arms(&producer);
+        let body = vec![
+            stmt(
+                Selector::Top,
+                Command::Decide {
+                    site: decision.clone(),
+                    mode: CallMode::AwaitNext,
+                    operation: set.to_string(),
+                    arguments: Vec::new(),
+                    arms,
+                },
+            ),
+            stmt(
+                Selector::Atom(decision, "empty".to_string()),
+                Command::Leave {
+                    alternative: "drained".to_string(),
+                    payload: Vec::new(),
+                },
+            ),
+            stmt(
+                Selector::Top,
+                Command::Again {
+                    name: loop_name.clone(),
+                    arguments: Vec::new(),
+                },
+            ),
+        ];
+        self.push(
+            selector,
+            Command::Loop {
+                site: site.clone(),
+                name: loop_name,
+                parameters: Vec::new(),
+                invariant: None,
+                body,
+                arms: vec![Arm {
+                    alternative: "drained".to_string(),
+                    names: Vec::new(),
+                }],
+            },
+        );
+        let site_index = self.scope().sites.len();
+        self.scope_mut().sites.push(SiteInfo {
+            name: site,
+            alternatives: vec!["drained".to_string()],
+        });
+        let mut children = Vec::new();
+        for &index in &running {
+            let mut path = self.scope().live[index].clone();
+            if let Some(slot) = path.env.get_mut(set) {
+                slot.gone = true;
+                slot.know = Know::Count(Range::point(0));
+            }
+            path.atoms.push((site_index, 0));
+            children.push(path);
+        }
+        self.replace(&running, children);
+        true
+    }
+
+    /// `v : usize := count(u)` ([TK1], [TK6]), with the interval of the
+    /// count on each history.
+    fn count_op(&mut self, selector: &Selector, running: &[usize], sets: &[String]) -> bool {
+        let set = self.rng.pick(sets).clone();
+        let bound = self.fresh("v");
+        self.push(
+            selector,
+            Command::Bind {
+                mutable: false,
+                name: bound.clone(),
+                ty: Some(Type::Int(IntType::Usize)),
+                value: Expr::Count(set.clone()),
+            },
+        );
+        let last = self.here();
+        for &index in running {
+            let count = self.count_of(index, &set);
+            let slot = self.slot(
+                &Type::Int(IntType::Usize),
+                false,
+                Know::Int(Val::value(IntType::Usize, count)),
+            );
+            self.scopes[last].live[index]
+                .env
+                .insert(bound.clone(), slot);
+        }
+        true
     }
 }
