@@ -2720,3 +2720,16 @@ fn stop_finishes_a_captured_record_before_the_next_capture() {
         6,
     );
 }
+
+#[test]
+fn stop_visits_only_the_capture_lists_of_entered_boundaries() {
+    // All four runs own the outer vector and a joint offer at enter. The
+    // three that enter the inner boundary also allocate its request vector
+    // and a joint offer at hold.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_capture_layers.core"),
+        &["E-Spawn"],
+        &[1; 4],
+        14,
+    );
+}

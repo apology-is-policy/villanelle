@@ -1775,6 +1775,15 @@ recovery unpacks the record and retires 4, 5, 6. The fixture validates
 counted native runs. Changing the stop trace to 6, 4, 5 or 5, 6, 4 makes
 the script fail.
 
+A stop visits just the boundaries the member has entered. In
+`checked_stop_capture_layers.core` the owner can stop the member before
+the inner boundary exists. The outer list then releases leases 4 and 6.
+After inner entry its list releases 7 and 5 before the outer list releases
+4 and 6. A fault from inside the child can instead escalate to the outer
+contingency. The four schedules validate 55 certificates and give sixteen
+counted native comparisons. Swapping either pair or visiting the outer
+boundary first makes the stop trace fail.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each
