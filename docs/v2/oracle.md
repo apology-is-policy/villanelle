@@ -650,7 +650,11 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   to 900, the 576 programs without one are unchanged, text for text. The body of an async control awaits the async
   controls declared before it, `d : Δ await f(ō) ▸ …`; a control that is not
   async runs them, `d : Δ run f(ō) ▸ …` ([E-Run]), in its body and the works
-  of its boundaries but not in a contingency. Before an `await` the histories
+  of its boundaries but not in a contingency, and since 1 December so does
+  the work of a named boundary, which is not async whatever control
+  supervises it, in one of eight places where the step is drawn, by a
+  source of randomness of its own (review RG12). A task set is never
+  assigned, even where `empty` has consumed it ([W11], review RG11). Before an `await` the histories
   that run it end every obligation that a fault does not release, as they end
   obligations before a terminator (`discharge` with `Due::Stop`), and the
   `await` is written only where each such name can be ended there: a name of
@@ -721,7 +725,10 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   runs with a capacity end `exhausted`; with them the campaign has 106,611
   runs, with no stuck run and no difference, 10,095 ending in a fault and
   1,390 with `terminate n`, and 385 and 1,640 of them depend on the ready
-  task and the waiting operation. `generate::TASK_CONSTRUCTS` lists the 40 constructs;
+  task and the waiting operation. With the `run`s in named boundaries (RG12), the
+  900 programs give 106,791 runs. Over seeds 1 to 10,000 (1 December, nine
+  minutes) no run of 1,166,307 is stuck and none differs, and the checker
+  accepts 9,972 programs (review, section 3). `generate::TASK_CONSTRUCTS` lists the 41 constructs;
   `v2/tests/harness.rs` runs 400 seeds in the two semantics, requires every
   construct of the four slices and the rules `E-Await`, `E-AwaitHost`,
   `E-Run`, `E-Turn`, `E-Spawn`, `E-Next`, `E-Cancel`, `E-MemberFault` and
@@ -733,9 +740,9 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   no difference, 6,983 of them ending in a fault and 944 with `terminate
   n`; the host cancelled the root of a run in 6,017 of them. Of the 900
   programs, 324 have a defined async control that borrows, 60 spawn one (22
-  with an exclusive borrow), 52 await one and 104 run one; 153 have one
+  with an exclusive borrow), 52 await one and 101 run one (104 before RG12); 153 have one
   that gives a borrow, 30 spawn one, 31 have an `await next` on a set of
-  one, 23 await one and 44 run one. The checker accepts 895. Seeds 75, 148,
+  one, 23 await one and 43 run one (44 before RG12). The checker accepts 895. Seeds 75, 148,
   161 and 848 reach the limit of [J6] on the count facts of sets, or take
   more than ten seconds there (RC34), and seed 376 reaches it by the splits
   of the theory check (RC35). Before the loans, the same command gave

@@ -33,7 +33,9 @@ use std::collections::{BTreeMap, BTreeSet};
 ///   the payload of a defined async control that gives a borrow of a place
 ///   behind a borrowed parameter ([L4]); a payload name of `await next`
 ///   holds every loan of the set ([TK3]).
-pub const TASK_CONSTRUCTS: [&str; 40] = [
+/// - `run-in-named-boundary` is a `run` in the work of a named boundary,
+///   which is not async whatever control supervises it ([W10]).
+pub const TASK_CONSTRUCTS: [&str; 41] = [
     "async-control",
     "extern-async",
     "cancellable-extern",
@@ -74,6 +76,7 @@ pub const TASK_CONSTRUCTS: [&str; 40] = [
     "next-gives-borrow",
     "await-gives-borrow",
     "run-gives-borrow",
+    "run-in-named-boundary",
 ];
 
 /// What the observer needs to know of a callable.
@@ -184,6 +187,12 @@ impl Coverage {
         }
         if owners.intersection(&producers).next().is_some() {
             self.hit("member-set");
+        }
+        let named_runs = program.declarations.iter().any(|declaration| {
+            matches!(declaration, Declaration::Boundary(boundary) if runs_in(&boundary.body))
+        });
+        if named_runs {
+            self.hit("run-in-named-boundary");
         }
     }
 
@@ -355,4 +364,17 @@ fn names_site(selector: &Selector, sites: &BTreeSet<String>, alternative: Option
         }
         Selector::Top | Selector::Not(_) | Selector::Or(_, _) => false,
     }
+}
+
+/// Whether `body`, or a body within it, has a `run`.
+fn runs_in(body: &[Statement]) -> bool {
+    body.iter().any(|statement| match &statement.command {
+        Command::Decide {
+            mode: CallMode::Run,
+            ..
+        } => true,
+        Command::Loop { body, .. } => runs_in(body),
+        Command::Boundary { body, .. } => runs_in(body),
+        _ => false,
+    })
 }

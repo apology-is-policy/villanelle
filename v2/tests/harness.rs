@@ -325,7 +325,7 @@ fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
     // Runs whose observation depends on the ready task that the host chose
     // at a turn, or on the waiting operation it chose to complete: the
     // erased run follows the oracle's host in them, and the compiled run
-    // too with `--native` (201 and 658 of them).
+    // too with `--native` (211 and 709 of them).
     assert!(
         report.turn_dependent >= 100,
         "runs that depend on the ready task = {}",
@@ -336,7 +336,7 @@ fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
         "runs that depend on the waiting operation = {}",
         report.waiting_dependent
     );
-    // Of the 15,769 runs with a capacity, 1,275 end `exhausted`: by a
+    // Of the 15,779 runs with a capacity, 1,304 end `exhausted`: by a
     // `spawn`, a `push` or an `insert`.
     assert!(report.exhausted >= 500, "exhausted = {}", report.exhausted);
     assert!(report.runs >= 10_000, "runs = {}", report.runs);
@@ -349,6 +349,21 @@ fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
         fuzz::program_in(7, 4).print(),
         fuzz::program_in(7, 3).print()
     );
+}
+
+/// RG11: the generator assigned a task set that `empty` had consumed, `u ←
+/// ▾w` with `w` another set of the same producer, where [W11] says that a
+/// set is never assigned or moved. `resolve` refused the programs of seeds
+/// 7174, 7252 and 7542 of slice 4, which the campaign of seeds 1 to 10,000
+/// met on 1 December. The generator leaves sets out of the names it
+/// assigns, and the three programs resolve.
+#[test]
+fn the_generator_never_assigns_a_task_set_rg11() {
+    for seed in [7174, 7252, 7542] {
+        if let Err(error) = resolve::resolve(&fuzz::program_in(seed, 4)) {
+            panic!("seed {seed}: {error}");
+        }
+    }
 }
 
 /// The checker accepts the programs with tasks that the generator calls

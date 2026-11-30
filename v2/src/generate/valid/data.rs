@@ -1205,13 +1205,15 @@ impl Generator<'_> {
         // A whole name: one that was moved may be assigned where it could
         // have been moved, so that a loop leaves it as it found it ([O6]).
         // A name that holds an obligation is assigned only where its value
-        // has moved on every history ([O4]).
+        // has moved on every history ([O4]). A task set is never assigned,
+        // even where `empty` has consumed it ([W11]).
         let whole: Vec<String> = ctx
             .env
             .iter()
             .filter(|(name, slot)| {
                 slot.mutable
                     && !slot.ty.is_scalar()
+                    && !matches!(slot.ty, Type::TasksNamed(_))
                     && if self.types.kind(&slot.ty) == Kind::Must {
                         slot.home >= floor && self.gone_on_all(running, name)
                     } else {

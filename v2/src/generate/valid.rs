@@ -1034,6 +1034,10 @@ struct Generator<'r> {
     /// ([L4]), so that a program in which no control does is the program it
     /// was before such fields were written.
     gives: Rng,
+    /// A source of its own for the choice of a `run` in the work of a named
+    /// boundary ([W10]), so that a program with none is the program it was
+    /// before such runs were written.
+    named: Rng,
     /// For each payload field of the contract being written, the parameter
     /// that a borrow in it is derived from ([W9]).
     derived: Vec<Vec<Option<usize>>>,
@@ -3649,6 +3653,7 @@ pub fn valid(rng: &mut Rng) -> Program {
         asyncs: Vec::new(),
         side: Rng::new(0),
         gives: Rng::new(0),
+        named: Rng::new(0),
         derived: Vec::new(),
     };
     let mut declarations = Vec::new();
@@ -3694,6 +3699,7 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool) -> Program {
     // Drawn from a copy, so that `rng` goes on as it did before.
     let side = Rng::new(mix(&[rng.clone().word(), 0x6c656e64]));
     let gives = Rng::new(mix(&[rng.clone().word(), 0x67697665]));
+    let named = Rng::new(mix(&[rng.clone().word(), 0x6e616d6564]));
     let mut generator = Generator {
         rng,
         functions: Vec::new(),
@@ -3724,6 +3730,7 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool) -> Program {
         asyncs: Vec::new(),
         side,
         gives,
+        named,
         derived: Vec::new(),
     };
     let mut declarations = generator.declare_types();

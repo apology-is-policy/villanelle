@@ -1,6 +1,7 @@
 //! The tasks of slice 4 in the generator of valid programs: `async control`
 //! and `extern async control`, `await` of either in the body of an async
-//! control, and `run` of either from a control that is not async ([W10]).
+//! control, and `run` of either from a control that is not async or the work
+//! of a named boundary ([W10]).
 //!
 //! An async control is a callable of its own kind: it is invoked only by
 //! `await`, `run` and `spawn`, so its signature is kept apart from those that
@@ -194,13 +195,20 @@ impl Generator<'_> {
         self.call_op(selector, &running, &callee, CallMode::Await, faults)
     }
 
-    /// `d : Δ run f(ō) ▸ …` in a control that is not async, with `f` a
-    /// defined or an extern async control ([E-Run]). The root of the run is
-    /// never stopped, so [TK4] asks nothing of the names here. False where
-    /// none can be written.
+    /// `d : Δ run f(ō) ▸ …` in a control that is not async, or in the work of
+    /// a named boundary, which is not async whatever control supervises it
+    /// ([W10]), with `f` a defined or an extern async control ([E-Run]). The
+    /// root of the run is never stopped, so [TK4] asks nothing of the names
+    /// here. A contingency calls only what is `contingent` ([F5]), and no
+    /// async control is. In a named boundary one `run` in eight is written,
+    /// as a source of randomness of its own says, so that the programs
+    /// without one are those written before. False where none can be
+    /// written.
     pub(super) fn run_op(&mut self, selector: &Selector, running: &[usize]) -> bool {
-        if !matches!(self.unit, Unit::Control) {
-            return false;
+        match self.unit {
+            Unit::Control => {}
+            Unit::Named if self.named.chance(1, 8) => {}
+            _ => return false,
         }
         let permitted = self.route().is_some();
         let callees: Vec<Sig> = self
