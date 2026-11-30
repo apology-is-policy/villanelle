@@ -2708,3 +2708,15 @@ fn native_stop_follows_both_written_capture_orders() {
         compare_native_runs(example, &["E-Spawn"], &[1; 5], 15);
     }
 }
+
+#[test]
+fn stop_finishes_a_captured_record_before_the_next_capture() {
+    // The two lease fields are inline. Each run allocates a request vector
+    // and a joint host offer.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_capture_pair.core"),
+        &["E-Spawn"],
+        &[1; 3],
+        6,
+    );
+}

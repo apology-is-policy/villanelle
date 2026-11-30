@@ -1767,6 +1767,14 @@ comparisons at both widths and optimization levels. Every exit has zero
 live allocations. Before the change the backend refused the checked example
 at the owner's faulting `fetch`.
 
+A captured record is released field by field before the next capture.
+In `checked_stop_capture_pair.core` the fields hold leases 6 and 5, and
+the next capture holds lease 4. The stop trace releases 6, 5, 4. Local
+recovery unpacks the record and retires 4, 5, 6. The fixture validates
+56 certificates. Three scripts agree in both interpreters and in twelve
+counted native runs. Changing the stop trace to 6, 4, 5 or 5, 6, 4 makes
+the script fail.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each
