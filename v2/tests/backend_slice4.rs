@@ -2703,3 +2703,23 @@ fn the_host_observes_boundary_capture_release_and_contingency_handover() {
         true,
     );
 }
+
+#[test]
+fn the_written_capture_list_sets_the_stop_trace() {
+    let source = include_str!("slice4/checked_stop_capture_order.core");
+    let report = script::check(source);
+    assert_eq!((report.runs, report.compared), (5, 5));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+
+    // Swapping just the captures changes the two owner-stop traces.
+    // The other three schedules give the values to the contingency.
+    let swapped = source.replace("[extra, captured]", "[captured, extra]");
+    assert_eq!(script::check(&swapped).failures.len(), 2);
+    let expected = swapped.replace(
+        "lease.release(lease#5) -> released; lease.release(lease#4)",
+        "lease.release(lease#4) -> released; lease.release(lease#5)",
+    );
+    let report = script::check(&expected);
+    assert_eq!((report.runs, report.compared), (5, 5));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+}

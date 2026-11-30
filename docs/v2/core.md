@@ -884,8 +884,10 @@ do: the activation that started a run waits at its `run` decision.
 - **[E-Stop]** Stopping an activation ends its scopes, innermost first, as
   [E-Unwind] ends them: a resource declared `on fault release` is released,
   any other open resource makes the configuration stuck, and an operation the
-  host has started is withdrawn ([E-AwaitHost]). The values in the care of a
-  boundary of that activation are released in the same way. No contingency
+  host has started is withdrawn ([E-AwaitHost]). When stop ends the protected
+  work of a boundary, release its live locals first, then release the captures
+  from left to right in the written contingency list. Finish releasing each
+  captured value as [E-Unwind] prescribes before starting the next. No contingency
   runs and no fault permission is asked: a stopped activation did not fault.
   Stopping a task stops its activations, last first. Whenever a scope that
   holds a task set ends by [E-Unwind] or [E-Stop], stop its remaining members
@@ -1662,6 +1664,11 @@ On 28 November 2026 the author chose spawn order for stopping siblings. The
 order remains observable when younger siblings finish before older ones and
 their payloads contain resources with release effects.
 
+On 30 November 2026 the author chose the written order of a boundary's capture
+list for [E-Stop]. After the protected locals, a stop at `contingency [a, b]`
+releases all of `a` before `b`. The bindings of `a` and `b` can occur in
+either order.
+
 ## 12. Changes after acceptance
 
 The author accepted this document on 20 November 2026. What changed afterwards,
@@ -1702,3 +1709,4 @@ and what asked for it:
 | 25 November 2026 | [TK4] asks fault-releasable payloads of an `extern async control` where a task awaits it, and no longer where a `run` starts it. | The checker of slice 4. The root of a run of an extern control has no activation, and the `run` decision completes in a control that is not `async`, which is never stopped ([E-Run], section 6.12): no task holds the payload. The rule asked it of every `extern async control`, also of one that only synchronous code runs. |
 | 28 November 2026 | [E-Extern] admits a fault completion with exclusive writes and a fault event. [E-Run] and [E-AwaitHost] deliver the fault at the waiting call. | The direct host run in RB9 exposed a missing case in the host relation. The author chose fault propagation for externs declared `faults` (section 11). |
 | 28 November 2026 | [E-Stop] stops remaining siblings in spawn order. [E-Next] continues to deliver completed members in completion order. | The RB9 reverse-completion example exposed two observable release traces. The author chose spawn order (section 11). |
+| 30 November 2026 | [E-Stop] releases a stopped boundary's captures in the order written, after its protected locals. | Two distinct captured resources make the order visible at the host. The author chose capture-list order for RB9 (section 11). |

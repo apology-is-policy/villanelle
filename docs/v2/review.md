@@ -1752,6 +1752,14 @@ including 318 comparisons with the erased semantics, with zero failures.
 The full earlier-slice campaigns reproduced 72,624 native runs and 31,115
 mutants. All eleven reference files were byte-identical.
 
+On 30 November the author chose written capture order for [E-Stop]. The
+five schedules in `checked_stop_capture_order.core` bind two leases in one
+order and capture them in the other. A stop releases the protected local
+and then the leases in capture order. Local recovery retires them in the
+order of the contingency's statements. Reversing only the capture list
+changes precisely the two owner-stop traces. Both interpreters give the
+specified traces for either list. The fixture validates 46 certificates.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each
