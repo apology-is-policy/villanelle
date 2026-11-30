@@ -709,9 +709,9 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   the host cancelled the root (`Outcome.turns`, `waiting`,
   `cancel_at_turn`), and `fuzz` passes them on in the `NativeRunSpec` as a
   script's `turns`, `waiting` and cancellation do. Over seeds 1 to 300,
-  40,236 compiled runs of 264 programs end as the oracle's; 34 programs get
-  a diagnostic of the backend for a construct it does not support yet, and
-  none differs (review, section 3).
+  with the loans of sets, 40,292 compiled runs of 265 programs end as the
+  oracle's; 32 programs get a diagnostic of the backend for a construct it
+  does not support yet, and none differs (review, section 3).
 - **Fuzzing (`fuzz`, `vn2 fuzz`).** `vn2 fuzz --seed N --count N` takes the
   program of each seed through the reader, the oracle and the erased
   semantics on entries that satisfy its precondition, and asks the checker.
