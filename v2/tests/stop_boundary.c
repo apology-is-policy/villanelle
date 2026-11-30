@@ -4,20 +4,34 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef CAPTURE_ORDER
+#define CAPTURE_ORDER 4
+#endif
+static const unsigned capture_order[] = {CAPTURE_ORDER};
+enum { CAPTURE_COUNT = sizeof(capture_order) / sizeof(capture_order[0]) };
+
 enum { STOP_PENDING, NORMAL, FAULT_AFTER_RECOVERY, WAKE_OWNER, WAKE_CHILD };
 static unsigned scenario, live, cancelled, owner_selected, child_selected;
-static unsigned withdrawn, completed, fetch_done, reported, retired;
+static unsigned withdrawn, completed, fetch_done, reported, retired, released;
+
 static struct vn2_wait_hold *hold;
 static struct vn2_wait_fetch *fetch;
 static int hold_token, fetch_token;
 
+static unsigned capture_mask(void) {
+    unsigned mask = 0;
+    for (unsigned i = 0; i < CAPTURE_COUNT; ++i) mask |= 1u << capture_order[i];
+    return mask;
+}
+
 static void consume(unsigned id) {
-    assert(id >= 1 && id <= 4 && (live & (1u << id)));
+    assert(id >= 1 && id <= 5 && (live & (1u << id)));
     live &= ~(1u << id);
 }
 
 int32_t vn2_ext_acquire(uint32_t id, void **out) {
-    assert(id >= 1 && id <= 4 && !(live & (1u << id)));
+    assert(id >= 1 && id <= 5 && (id < 4 || (capture_mask() & (1u << id))));
+    assert(!(live & (1u << id)));
     live |= 1u << id;
     *out = (void *)(uintptr_t)id;
     printf("acquire(%u) -> ok {lease#%u}\n", (unsigned)id, (unsigned)id);
@@ -39,7 +53,7 @@ int32_t vn2_complete_fetch(struct vn2_wait_fetch *r) {
         return VN2_FETCH_OK;
     }
     const char *reason = scenario == FAULT_AFTER_RECOVERY ? "late" : "lost";
-    if (scenario == FAULT_AFTER_RECOVERY) assert(reported && retired);
+    if (scenario == FAULT_AFTER_RECOVERY) assert(reported && retired == CAPTURE_COUNT);
     *r->out_fault = (vn2_string){.data = reason, .len = 4};
     printf("fetch() -> fault \"%s\"\n", reason);
     return VN2_FAULT;
@@ -54,8 +68,9 @@ void vn2_start_hold(struct vn2_wait_hold *r) {
 
 void vn2_withdraw_hold(struct vn2_wait_hold *r) {
     assert(r == hold && r->host_state == &hold_token && !withdrawn && !completed);
-    // The request, work local, captured lease and member input are all live.
-    assert(live == 30 && (uintptr_t)r->in_l == 3);
+    // The request, work local, captures and member input are all live.
+    const unsigned member_local_and_inputs = (1u << 1) | (1u << 2) | (1u << 3);
+    assert(live == (member_local_and_inputs | capture_mask()) && (uintptr_t)r->in_l == 3);
     assert(r->in_xs->len == 1 && *(uint32_t *)r->in_xs->data == 7);
     assert(fetch_done && !reported && !retired);
     if (scenario == STOP_PENDING) assert(owner_selected);
@@ -102,7 +117,7 @@ uint64_t vn2_pick_turn(uint64_t count) {
         } else {
             assert(count == 1);
         }
-        if (child_selected) assert(reported && retired);
+        if (child_selected) assert(reported && retired == CAPTURE_COUNT);
         owner_selected = 1;
     }
     return 0;
@@ -112,14 +127,18 @@ void vn2_release_lease(void *handle) {
     unsigned id = (unsigned)(uintptr_t)handle;
     assert(!hold);
     if (id == 3) assert(withdrawn && !completed);
-    if (id == 4) assert(owner_selected && !reported && !(live & (1u << 2)));
+    if (id >= 4) {
+        assert(owner_selected && !reported && !(live & (1u << 2)));
+        assert(released < CAPTURE_COUNT && id == capture_order[released]);
+        ++released;
+    }
     if (id == 1) assert(owner_selected && live == (1u << 1));
     consume(id);
     printf("lease.release(lease#%u) -> released {}\n", id);
 }
 
 int32_t vn2_ext_report(const vn2_string *m) {
-    assert(!reported && !retired && live == ((1u << 1) | (1u << 4)));
+    assert(!reported && !retired && live == ((1u << 1) | capture_mask()));
     assert(completed || (child_selected && !owner_selected));
     assert(m->len == 5 && !memcmp(m->data, "inner", 5));
     reported = 1;
@@ -128,15 +147,18 @@ int32_t vn2_ext_report(const vn2_string *m) {
 }
 
 int32_t vn2_ext_retire(void *l) {
-    assert(reported && !retired && (uintptr_t)l == 4);
-    consume(4);
-    retired = 1;
-    puts("retire(lease#4) -> ok {}");
+    unsigned id = (unsigned)(uintptr_t)l;
+    // The contingency always retires in binding order, even when stop would
+    // visit the same handles in the opposite order.
+    assert(reported && !released && retired < CAPTURE_COUNT && id == 4 + retired);
+    consume(id);
+    ++retired;
+    printf("retire(lease#%u) -> ok {}\n", id);
     return VN2_RETIRE_OK;
 }
 
 int32_t vn2_ext_close(void *l) {
-    assert(scenario == NORMAL && retired && (uintptr_t)l == 1);
+    assert(scenario == NORMAL && retired == CAPTURE_COUNT && (uintptr_t)l == 1);
     consume(1);
     puts("close(lease#1) -> ok {}");
     return VN2_CLOSE_OK;
@@ -145,13 +167,18 @@ int32_t vn2_ext_close(void *l) {
 int main(void) {
     for (scenario = STOP_PENDING; scenario <= WAKE_CHILD; ++scenario) {
         live = cancelled = owner_selected = child_selected = 0;
-        withdrawn = completed = fetch_done = reported = retired = 0;
+        withdrawn = completed = fetch_done = reported = retired = released = 0;
         vn2_string m = {0};
         int32_t tag = vn2_call_owner(&m);
         assert(!live && !hold && !fetch && owner_selected && fetch_done);
         assert(withdrawn + completed == 1);
+        if (scenario == STOP_PENDING || scenario == WAKE_OWNER) {
+            assert(released == CAPTURE_COUNT && !reported && !retired);
+        } else {
+            assert(!released && reported && retired == CAPTURE_COUNT);
+        }
         if (scenario == NORMAL) {
-            assert(tag == VN2_OWNER_OK && retired);
+            assert(tag == VN2_OWNER_OK && retired == CAPTURE_COUNT);
             puts("done ok {}");
         } else {
             const char *reason = scenario == FAULT_AFTER_RECOVERY ? "late" : "lost";

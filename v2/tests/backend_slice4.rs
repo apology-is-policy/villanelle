@@ -2733,3 +2733,27 @@ fn stop_visits_only_the_capture_lists_of_entered_boundaries() {
         14,
     );
 }
+
+#[test]
+fn the_linked_host_sees_each_capture_in_its_written_position() {
+    let source = include_str!("slice4/checked_stop_capture_order.core");
+    let swapped = swap_release_trace(&source.replace("[extra, captured]", "[captured, extra]"));
+    compare_host_fault_abi(
+        source,
+        "stop_capture_reverse",
+        concat!(
+            "#define CAPTURE_ORDER 5, 4\n",
+            include_str!("stop_boundary.c")
+        ),
+        true,
+    );
+    compare_host_fault_abi(
+        &swapped,
+        "stop_capture_forward",
+        concat!(
+            "#define CAPTURE_ORDER 4, 5\n",
+            include_str!("stop_boundary.c")
+        ),
+        true,
+    );
+}

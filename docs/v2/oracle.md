@@ -3034,6 +3034,30 @@ vn2 test tests/slice4/checked_stop_boundary*.core
 cargo test --test backend_slice4
 ```
 
+### 18.35 Written capture order on stop, 30 November 2026
+
+When an owner stops a child inside `boundary {work} contingency [a, b]`,
+the host first sees releases from the live work locals. It then sees all
+the releases from `a`, followed by all those from `b`. For example, if
+`a` is a record holding two leases, its fields release in field order
+before `b` releases. With nested boundaries the inner work and its
+captures end before unwinding reaches the outer captures. A stop before
+inner entry visits only the outer list.
+
+The linked C host tests both written orders for the same two captured
+leases. When the owner stops the child, its release callback checks the
+position and identity of each lease as well as which handles are still
+live. When the child runs its contingency, the host sees the original
+message and the explicit retire calls in statement order.
+
+From the v2 directory run the following commands.
+
+```sh
+vn2 check tests/slice4/checked_stop_capture*.core
+vn2 test tests/slice4/checked_stop_capture*.core
+cargo test --test backend_slice4
+```
+
 ## 19. What is open
 
 - **Requalification.** No slice meets its exit. The [review](review.md)

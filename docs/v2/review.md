@@ -1784,6 +1784,28 @@ contingency. The four schedules validate 55 certificates and give sixteen
 counted native comparisons. Swapping either pair or visiting the outer
 boundary first makes the stop trace fail.
 
+The linked C host exercises both written capture orders at both widths
+and optimization levels. It checks all five schedules for each order,
+giving 40 linked runs. With a pending request it observes withdrawal
+before local and capture releases. After cancellation it can select the
+owner to stop the child or the child to enter its contingency. A changed
+module that reverses the two release calls fails on the identity of the
+first handle. Omitting the second call leaves a live lease when the
+member input releases.
+
+The three new fixtures validate 157 certificates and have twelve scripts.
+Including both orders of the two-lease fixture gives 68 counted native
+comparisons with zero live allocations at every exit. Of 124 CLI emissions
+at the two widths, 112 compile and the other twelve give their expected
+diagnostics. Section 18.35 of the oracle document gives the commands.
+RB9 remains open for stops through child-owned task sets, faults delivered
+by a member, capacity and generated native task comparisons.
+
+The fifth gate passed 278 Rust tests. The task suite ran 361 directives
+with zero failures, including 330 comparisons with the erased semantics.
+The earlier-slice campaigns reproduced 72,624 native runs and 31,115
+mutants. All eleven outputs were byte-identical to the previous full gate.
+
 **RB10.** Found on 23 November by the first generated programs of slice 2 in
 compiled code, and closed. The functions emitted for a variant or an outcome
 (equality, order, clone, destruction) defined one local name once for each
