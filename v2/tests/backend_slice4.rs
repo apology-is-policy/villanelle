@@ -2643,35 +2643,6 @@ fn native_stop_releases_the_protected_work_and_its_capture() {
 }
 
 #[test]
-fn stopping_a_boundary_with_two_captured_resources_is_still_diagnosed() {
-    let base = include_str!("slice4/checked_stop_boundary.core");
-    let (controls, _) = base.split_once("//! run").unwrap();
-    let controls = controls
-        .replace(
-            "a.ok ▷ guard :",
-            "a.ok ▷ second : Δ acquire(5) ▸ ok {extra}\n            second.ok ▷ guard :",
-        )
-        .replace("contingency [captured]", "contingency [captured, extra]")
-        .replace(
-            "r.ok ▷ recover",
-            "r.ok ▷ t : Δ retire(▾extra) ▸ ok {}\n                    t.ok ▷ recover",
-        );
-    let source = format!(
-        "{controls}//! run owner() with [acquire -> ok {{lease#1}}; acquire -> ok {{lease#4}}; acquire -> ok {{lease#5}}; acquire -> ok {{lease#2}}; acquire -> ok {{lease#3}}; fetch -> fault \"lost\"] => faulted \"lost\"\n"
-    );
-    let report = script::check(&source);
-    assert_eq!((report.runs, report.compared), (1, 1));
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-    let program = load(&source).unwrap();
-    check::check(&program).unwrap().revalidate().unwrap();
-    let error = emit_llvm(&program, 64).unwrap_err();
-    assert!(
-        error.contains("faulting host await of `fetch` in task-set owner"),
-        "{error}"
-    );
-}
-
-#[test]
 fn stop_releases_each_nested_boundarys_care_as_its_work_ends() {
     // The nested boundaries live in the member frame. Each run also owns the
     // captured vector, the request vector and a joint host offer.
@@ -2715,11 +2686,25 @@ fn the_written_capture_list_sets_the_stop_trace() {
     // The other three schedules give the values to the contingency.
     let swapped = source.replace("[extra, captured]", "[captured, extra]");
     assert_eq!(script::check(&swapped).failures.len(), 2);
-    let expected = swapped.replace(
-        "lease.release(lease#5) -> released; lease.release(lease#4)",
-        "lease.release(lease#4) -> released; lease.release(lease#5)",
-    );
+    let expected = swap_release_trace(&swapped);
     let report = script::check(&expected);
     assert_eq!((report.runs, report.compared), (5, 5));
     assert!(report.failures.is_empty(), "{:?}", report.failures);
+}
+
+fn swap_release_trace(source: &str) -> String {
+    source.replace(
+        "lease.release(lease#5) -> released; lease.release(lease#4)",
+        "lease.release(lease#4) -> released; lease.release(lease#5)",
+    )
+}
+
+#[test]
+fn native_stop_follows_both_written_capture_orders() {
+    let source = include_str!("slice4/checked_stop_capture_order.core");
+    let swapped = swap_release_trace(&source.replace("[extra, captured]", "[captured, extra]"));
+    for example in [source, &swapped] {
+        // One saved callee, request vector and joint host offer per schedule.
+        compare_native_runs(example, &["E-Spawn"], &[1; 5], 15);
+    }
 }

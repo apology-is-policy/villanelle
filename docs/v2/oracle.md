@@ -3020,9 +3020,11 @@ capture in the caller. If the child runs first and raises its own fault, its
 contingency can retire that same resource. The linked C host checks both
 schedules and the lifetimes of the bound request and its arguments.
 
-The native cases cover multiple nested boundaries and multiple captured
-values with at most one obligation-bearing capture in each list. The order
-between two distinct resource captures of one boundary remains open in RB9.
+The cases of 29 November cover multiple nested boundaries with at most one
+obligation-bearing capture per boundary. Since 30 November the native backend
+also releases two distinct resource captures in the order written. Swapping
+their places in the list swaps the release events in a stop. A contingency
+that runs can consume them in the order of its own statements.
 
 From the v2 directory run the following commands.
 
@@ -3043,8 +3045,7 @@ cargo test --test backend_slice4
   checker in slices 2 and 3, the double free in compiled code, a reader that
   reads the corpus, and a formatter that keeps comments. The work follows
   section 10 of the review, slice 1 first.
-- **Later work.** Slice 4 still needs stops that reach child sets, the release order for
-  multiple captured resources at the same boundary,
+- **Later work.** Slice 4 still needs stops that reach child sets,
   member fault delivery, capacity and generated
   task programs in the native comparison.
 - **This document.** Sections 3, 4 and 7 describe slice 1 only, and the list

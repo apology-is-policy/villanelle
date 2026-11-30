@@ -4191,7 +4191,7 @@ fn emit_body_unit<'a>(
         for (scope, _) in ancestor_chain_to_root(&roles, from, pc) {
             em.emit_scope_cleanup(body, &plan, scope, from, pc, &[], true);
             // [E-Stop] ends the work's locals before the values in its care.
-            // The contingency's slots store these captures from boundary entry.
+            // The contingency's slots follow the written capture list.
             if let BodyRole::LexicalB1 {
                 contingency_vars, ..
             } = &roles[scope]
