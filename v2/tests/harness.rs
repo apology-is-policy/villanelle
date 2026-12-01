@@ -259,17 +259,19 @@ fn the_checker_accepts_generated_programs_with_borrows() {
 /// controls apply: an `await` of a defined async control, of an extern one,
 /// and a `run` ([E-Await], [E-AwaitHost], [E-Run]), the turns between them
 /// ([E-Turn]), a member spawned into a set and awaited ([E-Spawn],
-/// [E-Next]), a set cancelled ([E-Cancel]), the fault of a member that
-/// reaches its owner ([E-MemberFault]), a task stopped where it waits
-/// ([E-Stop]), and a `spawn`, `push` or `insert` past the capacity of a run
-/// that has one ([E-Exhaust]).
-const TASK_RULES: [&str; 10] = [
+/// [E-Next]), a task that is done by its last exit ([E-Done]), a set
+/// cancelled ([E-Cancel]), the fault of a member that reaches its owner
+/// ([E-MemberFault]), a task stopped where it waits ([E-Stop]), and a
+/// `spawn`, `push` or `insert` past the capacity of a run that has one
+/// ([E-Exhaust]): every rule of section 6.12 of the core.
+const TASK_RULES: [&str; 11] = [
     "E-Await",
     "E-AwaitHost",
     "E-Run",
     "E-Turn",
     "E-Spawn",
     "E-Next",
+    "E-Done",
     "E-Cancel",
     "E-MemberFault",
     "E-Stop",
@@ -325,7 +327,7 @@ fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
     // Runs whose observation depends on the ready task that the host chose
     // at a turn, or on the waiting operation it chose to complete: the
     // erased run follows the oracle's host in them, and the compiled run
-    // too with `--native` (211 and 709 of them).
+    // too with `--native` (177 and 643 of them).
     assert!(
         report.turn_dependent >= 100,
         "runs that depend on the ready task = {}",
@@ -336,7 +338,7 @@ fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
         "runs that depend on the waiting operation = {}",
         report.waiting_dependent
     );
-    // Of the 15,779 runs with a capacity, 1,304 end `exhausted`: by a
+    // Of the 15,589 runs with a capacity, 1,251 end `exhausted`: by a
     // `spawn`, a `push` or an `insert`.
     assert!(report.exhausted >= 500, "exhausted = {}", report.exhausted);
     assert!(report.runs >= 10_000, "runs = {}", report.runs);
@@ -356,7 +358,10 @@ fn generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs() {
 /// set is never assigned or moved. `resolve` refused the programs of seeds
 /// 7174, 7252 and 7542 of slice 4, which the campaign of seeds 1 to 10,000
 /// met on 1 December. The generator leaves sets out of the names it
-/// assigns, and the three programs resolve.
+/// assigns, and the three programs resolve. Since the captures of RG14
+/// the programs of seeds 7174 and 7542 are other ones, which resolve with
+/// or without the change; that of seed 7252 is as it was, and is refused
+/// without it.
 #[test]
 fn the_generator_never_assigns_a_task_set_rg11() {
     for seed in [7174, 7252, 7542] {
@@ -387,9 +392,10 @@ fn the_generator_never_assigns_a_task_set_rg11() {
 /// - 50: a set that does not hold what its members borrow, or whose loans
 ///   from a spawn in a loop are lost after the loop ([TK3], refused by
 ///   [L3]; runs are stuck by [B1]);
-/// - 427: a spawn with a borrowed operand into a set of a body around a loop
+/// - 635: a spawn with a borrowed operand into a set of a body around a loop
 ///   anywhere in the loop, lending what ends with the iteration ([TK3],
-///   refused by [L3]);
+///   refused by [L3]; its runs are stuck by [B1]; seed 427 held it until
+///   the captures of RG14 changed its program);
 /// - 4088: the payload of an exit that reads a borrow into a value that
 ///   holds an obligation, which [O5] has the body take apart just before
 ///   the exit (RG13, refused by [L3]).
@@ -406,7 +412,7 @@ fn the_checker_accepts_generated_programs_with_tasks() {
         seconds: 120,
         ..fuzz::Options::default()
     };
-    let seeds: Vec<u64> = (1..=31).chain([34, 50, 53, 102, 427, 1647, 4088]).collect();
+    let seeds: Vec<u64> = (1..=31).chain([34, 50, 53, 102, 635, 1647, 4088]).collect();
     let mut accepted = 0;
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();

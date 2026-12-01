@@ -467,18 +467,24 @@ impl Generator<'_> {
                     false
                 }
             }
-            Type::OutcomeNamed(captured) => self
-                .callables
-                .iter()
-                .find(|sig| &sig.name == captured)
-                .is_some_and(|sig| {
-                    sig.alts
-                        .iter()
-                        .flat_map(|alternative| &alternative.fields)
-                        .all(|field| self.releasable(&field.ty))
-                }),
+            Type::OutcomeNamed(captured) => self.captured_signature(captured).is_some_and(|sig| {
+                sig.alts
+                    .iter()
+                    .flat_map(|alternative| &alternative.fields)
+                    .all(|field| self.releasable(&field.ty))
+            }),
             _ => true,
         }
+    }
+
+    /// The signature of the operation whose outcome a value of
+    /// `outcome⟨captured⟩` holds: a control that is not async, or an async
+    /// one whose `await` or `run` was captured (RG14).
+    pub(super) fn captured_signature(&self, captured: &str) -> Option<&Sig> {
+        self.callables
+            .iter()
+            .chain(&self.asyncs)
+            .find(|sig| sig.name == captured)
     }
 
     pub(super) fn bind_name(&mut self, running: &[usize], bound: &str, slot: &Slot) {
@@ -1860,17 +1866,10 @@ impl Generator<'_> {
     /// `x := capture f(ō)` ([E-Capture]): the operation runs here, and the
     /// name holds its outcome until a decision takes it ([I12]).
     fn capture_op(&mut self, selector: &Selector, running: &[usize]) -> bool {
-        // An `&~` argument has two terms in the record of a capture; the
-        // generator keeps one interval for each argument.
         let callables: Vec<Sig> = self
             .callees()
             .into_iter()
-            .filter(|sig| {
-                sig.params
-                    .iter()
-                    .all(|(_, ty)| !matches!(ty, Type::Ref(BorrowMode::Exclusive, _)))
-                    && !super::borrows::lends(sig)
-            })
+            .filter(Self::capturable_callee)
             .collect();
         if callables.is_empty() {
             return false;
@@ -1892,6 +1891,41 @@ impl Generator<'_> {
             self.apply(running, &ctx);
             running
         };
+        self.bind_capture(
+            selector,
+            running,
+            &mut ctx,
+            &callee,
+            arguments,
+            CallMode::Sync,
+        );
+        true
+    }
+
+    /// Whether an outcome of `callee` may be captured: no payload holds a
+    /// borrow ([T6]), and no argument is lent exclusively, since such an
+    /// argument has two terms in the record of a capture and the generator
+    /// keeps one interval for each argument.
+    pub(super) fn capturable_callee(sig: &Sig) -> bool {
+        sig.params
+            .iter()
+            .all(|(_, ty)| !matches!(ty, Type::Ref(BorrowMode::Exclusive, _)))
+            && !super::borrows::lends(sig)
+    }
+
+    /// Writes `x := capture f(ō)` on the histories `running`, invoked as
+    /// `mode` says, once its operands are written and what a fault of it
+    /// asks is discharged: the name holds the outcome until a decision
+    /// takes it ([E-Capture], [I12]).
+    pub(super) fn bind_capture(
+        &mut self,
+        selector: &Selector,
+        running: &[usize],
+        ctx: &mut Ctx,
+        callee: &Sig,
+        arguments: Vec<Expr>,
+        mode: CallMode,
+    ) {
         let recorded: Vec<Vec<Range>> = running
             .iter()
             .map(|&index| {
@@ -1915,14 +1949,14 @@ impl Generator<'_> {
         let ty = Type::OutcomeNamed(callee.name.clone());
         let typed = self.rng.chance(1, 3);
         self.effects.extend(callee.uses.iter().cloned());
-        self.bind_hidden(selector, &mut ctx);
+        self.bind_hidden(selector, ctx);
         self.push(
             selector,
             Command::Capture {
                 mutable,
                 name: bound.clone(),
                 ty: typed.then(|| ty.clone()),
-                mode: CallMode::Sync,
+                mode,
                 operation: callee.name.clone(),
                 arguments,
             },
@@ -1934,7 +1968,6 @@ impl Generator<'_> {
                 .env
                 .insert(bound.clone(), slot);
         }
-        true
     }
 
     /// `d : Δ outcome(x) ▸ …` on a name that holds a captured outcome.
@@ -1965,12 +1998,7 @@ impl Generator<'_> {
         let Type::OutcomeNamed(captured) = ctx.env[chosen].ty.clone() else {
             return;
         };
-        let Some(callee) = self
-            .callables
-            .iter()
-            .find(|sig| sig.name == captured)
-            .cloned()
-        else {
+        let Some(callee) = self.captured_signature(&captured).cloned() else {
             return;
         };
         let operand = self.take_name(&mut ctx, chosen).0;

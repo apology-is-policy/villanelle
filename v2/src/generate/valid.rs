@@ -1038,6 +1038,10 @@ struct Generator<'r> {
     /// boundary ([W10]), so that a program with none is the program it was
     /// before such runs were written.
     named: Rng,
+    /// A source of its own for the choice of a `capture` of an `await` or a
+    /// `run` in place of a decision on it, so that a program with none is
+    /// the program it was before such captures were written.
+    captures: Rng,
     /// For each payload field of the contract being written, the parameter
     /// that a borrow in it is derived from ([W9]).
     derived: Vec<Vec<Option<usize>>>,
@@ -2319,6 +2323,15 @@ impl Generator<'_> {
             self.apply(running, &ctx);
             running
         };
+        // An `await` or a `run` whose outcome may be held is captured now
+        // and then ([E-Capture]; review RG14).
+        if matches!(mode, CallMode::Await | CallMode::Run)
+            && Self::capturable_callee(callee)
+            && self.captures.chance(1, 16)
+        {
+            self.bind_capture(selector, running, &mut ctx, callee, arguments, mode);
+            return true;
+        }
         let site = self.fresh("d");
         let arms: Vec<Arm> = callee
             .alts
@@ -3657,6 +3670,7 @@ pub fn valid(rng: &mut Rng) -> Program {
         side: Rng::new(0),
         gives: Rng::new(0),
         named: Rng::new(0),
+        captures: Rng::new(0),
         derived: Vec::new(),
     };
     let mut declarations = Vec::new();
@@ -3703,6 +3717,7 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool) -> Program {
     let side = Rng::new(mix(&[rng.clone().word(), 0x6c656e64]));
     let gives = Rng::new(mix(&[rng.clone().word(), 0x67697665]));
     let named = Rng::new(mix(&[rng.clone().word(), 0x6e616d6564]));
+    let captures = Rng::new(mix(&[rng.clone().word(), 0x63617074]));
     let mut generator = Generator {
         rng,
         functions: Vec::new(),
@@ -3734,6 +3749,7 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool) -> Program {
         side,
         gives,
         named,
+        captures,
         derived: Vec::new(),
     };
     let mut declarations = generator.declare_types();

@@ -35,7 +35,9 @@ use std::collections::{BTreeMap, BTreeSet};
 ///   holds every loan of the set ([TK3]).
 /// - `run-in-named-boundary` is a `run` in the work of a named boundary,
 ///   which is not async whatever control supervises it ([W10]).
-pub const TASK_CONSTRUCTS: [&str; 41] = [
+/// - `capture-await` and `capture-run` capture the outcome of an `await` or
+///   of a `run` ([E-Capture]), which a decision on it takes later.
+pub const TASK_CONSTRUCTS: [&str; 43] = [
     "async-control",
     "extern-async",
     "cancellable-extern",
@@ -77,6 +79,8 @@ pub const TASK_CONSTRUCTS: [&str; 41] = [
     "await-gives-borrow",
     "run-gives-borrow",
     "run-in-named-boundary",
+    "capture-await",
+    "capture-run",
 ];
 
 /// What the observer needs to know of a callable.
@@ -336,6 +340,14 @@ impl Coverage {
                         _ => {}
                     }
                 }
+                Command::Capture {
+                    mode: CallMode::Await,
+                    ..
+                } => self.hit("capture-await"),
+                Command::Capture {
+                    mode: CallMode::Run,
+                    ..
+                } => self.hit("capture-run"),
                 Command::Loop { body, .. } => {
                     self.observe_task_body(callees, control, body, loops + 1, works, walk);
                 }

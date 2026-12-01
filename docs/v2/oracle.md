@@ -730,11 +730,18 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   task and the waiting operation. With the `run`s in named boundaries (RG12), the
   900 programs give 106,791 runs. Over seeds 1 to 10,000 (1 December, nine
   minutes) no run of 1,166,343 is stuck and none differs, and the checker
-  accepts 9,973 programs (review, section 3). `generate::TASK_CONSTRUCTS` lists the 41 constructs;
+  accepts 9,973 programs (review, section 3). Since 1 December an `await`
+  or a `run` whose outcome may be held ([T6], and no `&~` parameter) is
+  captured in one of sixteen places, `x := capture await f(ō)` or
+  `x := capture run f(ō)`, drawn from a source of randomness of its own
+  (`Generator.captures`), and a decision on `outcome` takes it later
+  (review RG14); 188 of the first 900 programs change, each with such a
+  capture, and with them the 900 give 106,293 runs, and seeds 1 to 10,000
+  give 1,166,127, none stuck and none different, 9,974 programs accepted. `generate::TASK_CONSTRUCTS` lists the 43 constructs;
   `v2/tests/harness.rs` runs 400 seeds in the two semantics, requires every
-  construct of the four slices and the rules `E-Await`, `E-AwaitHost`,
-  `E-Run`, `E-Turn`, `E-Spawn`, `E-Next`, `E-Cancel`, `E-MemberFault` and
-  `E-Stop`, and asks the checker about seeds 1 to 31, 34, 50, 53, 102, 427 and 1647:
+  construct of the four slices and every rule of section 6.12 of the
+  core, `E-Run`, `E-Turn`, `E-Await`, `E-AwaitHost`, `E-Spawn`, `E-Next`,
+  `E-Cancel`, `E-Done`, `E-MemberFault`, `E-Stop` and `E-Exhaust`, and asks the checker about seeds 1 to 31, 34, 50, 53, 102, 635, 1647 and 4088:
   each of them is refused where the generator is broken in one way on
   purpose (the comment of `the_checker_accepts_generated_programs_with_tasks`
   lists them). Over 900 seeds, with the loans of sets and the members that
