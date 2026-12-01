@@ -100,7 +100,7 @@ boundary supervise_pool()
 │ run pool_with_fault()
 │ terminate
 ╵
-contingency (msg: string)
+contingency(msg: string)
 │ terminate
 ╵
 

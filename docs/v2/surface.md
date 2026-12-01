@@ -183,8 +183,17 @@ not fit has its precondition on a line of its own, as a control has, and
 its parameters wrapped only where they do not fit themselves; its
 expression goes after `:=` where the whole declaration fits on one line,
 and on a line of its own otherwise. Within the rail of a trait or an
-implementation the width is 98, for the rail and its space. An expression
-is not wrapped (review finding RS14).
+implementation the width is 98, for the rail and its space. The head of a
+named boundary wraps its parameters in the same way; `retains` stays on the
+line of the parameters where its author wrote it there and it fits, and
+begins a line of its own, four spaces in, otherwise; and `contingency(`
+takes no space before its parenthesis, as every other head. An outcome
+declaration keeps the form its author wrote, on one line or one
+alternative to a line, and goes to lines where its line does not fit.
+`len(e)`, `clone(e)` and `old(x)` are written as calls, and `count` and
+`trim` in the method form, `s.count()` and `t.trim()` ([U12], [U19]), as
+the corpus writes them; both forms of each read as the same expression. An
+expression is not wrapped (review finding RS14).
 
 ## 4. Grammar
 
@@ -882,3 +891,4 @@ and what asked for it:
 | 1 December 2026 | Section 3 says that the formatter keeps the line breaks that the author of a control's signature wrote, and breaks it further only where a line does not fit. | Review finding RS14: the formatter put a contract that did not fit after the head one entry to a line and `uses` beside its last entry, while the corpus keeps several entries of one `■` on a line, `⊢` on the head line where it fits, and `faults` and `uses` on lines of their own, as its author chose. Five of the twelve corpus files that read were changed by the formatter for that alone. |
 | 1 December 2026 | [U24] says that each use of a generic declaration names its instance in the core program, which holds no generic declaration. | Review finding RS1: `vn2 print` and `vn2 expand` did not take a program with generic declarations, since the elaborated program named templates at their uses and only `resolve` knew the instances. They write the core program now, and the core reader reads the names of instances (oracle.md 16.14). |
 | 1 December 2026 | The grammar lists `outcome < QName >`, the type of a captured outcome of a control or of a declared outcome ([C4] of the core). | Review findings RO13 and RS13: the reader read the form and the formatter wrote it, and the grammar did not list it. The author chose on 1 December 2026 to list it. |
+| 1 December 2026 | Section 3 says how the formatter writes the head of a named boundary, an outcome declaration, and `count` and `trim`. | Review finding RS14: the formatter put `retains` on the line of the parameters however long, wrote `contingency (` with a space, put every outcome declaration with a status one alternative to a line, and wrote `trim(t)` and, in a test, `count(s)`, while the corpus writes `contingency(`, `retains` on a line of its own where its author broke the head, statuses on one line, `t.trim()` and `s.count()`. The layout is the corpus's. |

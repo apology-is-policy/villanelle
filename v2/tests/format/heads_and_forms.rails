@@ -1,0 +1,98 @@
+┄ Outcome declarations, the forms of `trim` and `count` and the heads of
+┄ named boundaries as an author may write them. The formatter gives
+┄ `heads_and_forms.rails` (section 3, review finding RS14).
+
+outcome short_result: done ↦ 0 │ failed ↦ 1
+
+outcome listed_result
+├ done ↦ 0
+└ failed ↦ 1
+
+outcome wide_result
+├ done ↦ 0
+├ unavailable ↦ 1
+├ refused ↦ 2
+├ interrupted ↦ 130
+└ cancelled_by_host ↦ 4
+
+function bare(text: &string) ⊢ text.trim() ≠ "": bool := text = text.trim()
+
+control tidy(text: &string)
+    ⊢ text.trim() ≠ ""
+    ■ kept {out: string} ⇐ out = text.trim()
+    ■ unchanged
+│ ? text.trim() = text → ■ unchanged
+│ ? len(text) > 100 → ? text.trim() ≠ text → ■ kept {text.trim()}
+│ ? len(text.trim()) > 3 →
+│ ┆ copy: string := text.trim()
+│ ┆ ■ kept {copy}
+│ ↻ settle(n: u32 := 0)
+│ ║ ⊢ text.trim() ≠ ""
+│ ║ ? n < 2 → ↑ settle(n + 1)
+│ ║ ■ kept {text.trim()}
+╵
+
+control spread(reading_tag: &string)
+    ⊢ reading_tag.trim() ≠ "" ∧ len(reading_tag) ≤ 1000
+    ■ placed {tag: string} ⇐ tag = reading_tag.trim()
+    ■ moved {
+          tag: string,
+          first_reading_of_the_series: string,
+          second_reading_of_the_series: u32
+      } ⇐ tag = reading_tag.trim()
+│ ? len(reading_tag) > 5 → ■ moved {reading_tag.trim(), "first", 2}
+│ ■ placed {reading_tag.trim()}
+╵
+
+async control member() ■ handled
+│ ■ handled
+╵
+
+async control gather() ■ gathered {left: usize}
+│ ~pool: tasks<member> := tasks()
+│ spawn member() into pool
+│ ? pool.count() ≠ 1 → ⊥
+│ left: usize := pool.count()
+│ Δ await next pool: handled │ empty → ⊥
+│ Δ await next pool: handled → ⊥ │ empty
+│ ■ gathered {left}
+╵
+
+boundary keep(tag: string) retains tag
+│ terminate
+╵
+contingency(m: string)
+│ terminate
+╵
+
+boundary guard(tag: string)
+    retains tag
+│ terminate
+╵
+contingency(m: string)
+│ terminate
+╵
+
+boundary request(connection: string, path: string, authority: string, reason: string)
+    retains connection, path
+│ terminate
+╵
+contingency(m: string)
+│ terminate
+╵
+
+boundary watch_the_long_running_connection(
+    connection_tag: string, path_name: string, authority: string
+) retains connection_tag
+│ terminate
+╵
+contingency(m: string)
+│ terminate
+╵
+
+//! check
+//! run tidy("  a  ") => done kept {"a"}
+//! run tidy("a") => done unchanged
+//! run gather() => done gathered {1}
+//! run spread(" ab ") => done placed {"ab"}
+//! run spread(" abcdef ") => done moved {"abcdef", "first", 2}

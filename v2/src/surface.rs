@@ -1402,6 +1402,15 @@ struct SurfaceVariantDecl {
     line: u32,
 }
 
+/// Where the author broke the head of a named boundary ([Y1]).
+#[derive(Clone, Copy, Debug, Default)]
+struct BoundaryLayout {
+    /// The `)` that closes the parameters began a line.
+    parameters: bool,
+    /// `retains` began a line.
+    retains: bool,
+}
+
 #[derive(Clone, Debug)]
 struct SurfaceBoundaryDecl {
     body_end: u32,
@@ -1409,6 +1418,7 @@ struct SurfaceBoundaryDecl {
     end_line: u32,
     name: String,
     parameters: Vec<Parameter>,
+    layout: BoundaryLayout,
     retains: Vec<String>,
     body: Vec<SurfaceItem>,
     message: Parameter,
@@ -4057,10 +4067,15 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             }
             let name = parser.name("G12", "a boundary name")?;
             let parameters = parser.parameters("G12")?;
+            let mut layout = BoundaryLayout {
+                parameters: parser.previous_starts_line(),
+                retains: false,
+            };
             let mut retains = Vec::new();
             if let Tok::Name(word) = parser.peek()
                 && word == "retains"
             {
+                layout.retains = parser.starts_line();
                 parser.advance();
                 loop {
                     retains.push(parser.name("G12", "a retained parameter name")?);
@@ -4129,6 +4144,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                         end_line: lines[index - 1].0,
                         name,
                         parameters,
+                        layout,
                         retains,
                         body,
                         message: cparams.into_iter().next().unwrap(),
@@ -4161,6 +4177,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     end_line: lines[index - 1].0,
                     name,
                     parameters,
+                    layout,
                     retains,
                     body,
                     message: cparams.into_iter().next().unwrap(),
@@ -4235,6 +4252,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 end_line: lines[index - 1].0,
                 name,
                 parameters,
+                layout,
                 retains,
                 body,
                 message: cparams.into_iter().next().unwrap(),
@@ -9362,7 +9380,7 @@ impl FormatLines {
         // Plain form permits comments between them. Keep those comments at
         // the end of the work body, after any comment on its closing brace.
         for header in 1..end {
-            if !before[header].is_empty() && self.text[header].starts_with("contingency (") {
+            if !before[header].is_empty() && self.text[header].starts_with("contingency(") {
                 let close = header - 1;
                 if let Some(comment) = split_comment(&self.text[close]).1 {
                     before[close].push(format!("│ ┄{comment}"));
@@ -9661,17 +9679,36 @@ fn format_resource(res: &ResourceDecl, lines: &mut FormatLines) {
 
 fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
     lines.mark(bnd.line);
-    let mut head = format!("boundary {}({})", bnd.name, format_params(&bnd.parameters));
+    let open = format!("boundary {}(", bnd.name);
+    let one_line = format!("{open}{})", format_params(&bnd.parameters));
+    let mut head = if one_line.chars().count() <= WIDTH && !bnd.layout.parameters {
+        vec![one_line]
+    } else {
+        let mut wrapped = wrapped_params(&open, &bnd.parameters, WIDTH);
+        wrapped.push(")".to_string());
+        wrapped
+    };
     if !bnd.retains.is_empty() {
-        head.push_str(&format!(" retains {}", bnd.retains.join(", ")));
+        // `retains` stays on the line of the parameters where it was written
+        // there and fits, and begins a line of its own otherwise ([Y1]).
+        let retains = format!("retains {}", bnd.retains.join(", "));
+        let last = head.last_mut().expect("a head has a line");
+        if !bnd.layout.retains && last.chars().count() + 1 + retains.chars().count() <= WIDTH {
+            last.push(' ');
+            last.push_str(&retains);
+        } else {
+            head.push(format!("    {retains}"));
+        }
     }
-    lines.push(head);
+    for line in head {
+        lines.push(line);
+    }
     format_items(&bnd.body, "│ ", false, lines);
     lines.mark(bnd.body_end);
     lines.push("╵".to_string());
     lines.mark(bnd.contingency_line);
     lines.push(format!(
-        "contingency ({}: {})",
+        "contingency({}: {})",
         bnd.message.name,
         format_surface_type(&bnd.message.ty)
     ));
@@ -9689,8 +9726,7 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
         .map(format_outcome_alt)
         .collect();
     let one_line = format!("{pub_prefix}outcome {}: {}", outcome.name, alts.join(" │ "));
-    let has_status = outcome.alternatives.iter().any(|oa| oa.status.is_some());
-    if !outcome.vertical && !has_status && one_line.chars().count() <= 100 {
+    if !outcome.vertical && one_line.chars().count() <= WIDTH {
         lines.push(one_line);
     } else {
         lines.push(format!("{pub_prefix}outcome {}", outcome.name));
@@ -9716,7 +9752,10 @@ fn format_function(
         format_generics(generics),
     );
     let fits = |line: &str| line.chars().count() <= WIDTH;
-    let pre = function.precondition.as_ref().map(|pre| format!("⊢ {pre}"));
+    let pre = function
+        .precondition
+        .as_ref()
+        .map(|pre| format!("⊢ {}", format_surface_expr(pre)));
     let result = format!(": {} :=", format_surface_type(&function.result));
     let with_pre = |lead: &str| match &pre {
         Some(pre) => format!("{lead} {pre}{result}"),
@@ -9744,7 +9783,7 @@ fn format_function(
     }
     // The expression after `:=` where everything fits on one line, and on a
     // line of its own otherwise.
-    let body = function.body.to_string();
+    let body = format_surface_expr(&function.body);
     if let [line] = signature.as_slice()
         && fits(&format!("{line} {body}"))
     {
@@ -9763,7 +9802,7 @@ fn format_contract_entry(entry: &SurfaceContractEntry) -> String {
         SurfaceContractEntry::Alt(alt, _) => {
             let mut s = format!("{}{}", alt.name, format_fields(&alt.fields));
             if let Some(cond) = &alt.condition {
-                s.push_str(&format!(" ⇐ {cond}"));
+                s.push_str(&format!(" ⇐ {}", format_surface_expr(cond)));
             }
             s
         }
@@ -9873,7 +9912,10 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
         head = ")".to_string();
     }
 
-    let pre_part = control.precondition.as_ref().map(|pre| format!("⊢ {pre}"));
+    let pre_part = control
+        .precondition
+        .as_ref()
+        .map(|pre| format!("⊢ {}", format_surface_expr(pre)));
     let mut tail_parts = Vec::new();
     if control.faults {
         tail_parts.push("faults".to_string());
@@ -10053,7 +10095,8 @@ impl SignatureLines<'_> {
         self.lines.push(std::mem::take(&mut self.current));
         self.current = format!("{}}}", " ".repeat(name_column));
         if let Some(condition) = &alternative.condition {
-            self.current.push_str(&format!(" ⇐ {condition}"));
+            self.current
+                .push_str(&format!(" ⇐ {}", format_surface_expr(condition)));
         }
     }
 }
@@ -10183,6 +10226,13 @@ fn format_surface_expr_prec(out: &mut String, expr: &Expr, minimum: u8) {
                 format_surface_expr_prec(out, item, 0);
             }
             out.push(']');
+        }
+        // `trim` is a function of the prelude on its receiver, written in
+        // the method form as `count` is ([U12], section 3); both forms read
+        // as the same call.
+        Expr::Call(name, args) if name == "trim" && args.len() == 1 => {
+            format_surface_expr_prec(out, &args[0], 7);
+            out.push_str(".trim()");
         }
         Expr::Call(name, args) => {
             out.push_str(name);
@@ -10465,7 +10515,7 @@ fn format_simple_stmt_inline(stmt: &SurfaceStmt) -> String {
             condition, body, ..
         } => {
             let inner = format_simple_stmt_inline(&body[0]);
-            format!("? {condition} → {inner}")
+            format!("? {} → {inner}", format_surface_expr(condition))
         }
         SurfaceStmt::Decide {
             site,
@@ -10683,11 +10733,12 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
         } => {
             if *inline && body.len() == 1 && is_inline_test_stmt(&body[0]) {
                 lines.push(format!(
-                    "{prefix}? {condition} → {}",
+                    "{prefix}? {} → {}",
+                    format_surface_expr(condition),
                     format_simple_stmt_inline(&body[0])
                 ));
             } else {
-                lines.push(format!("{prefix}? {condition} →"));
+                lines.push(format!("{prefix}? {} →", format_surface_expr(condition)));
                 let dash_prefix = format!("{prefix}┆ ");
                 for child in body {
                     format_stmt(child, &dash_prefix, lines);
@@ -10796,7 +10847,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             }
             let loop_prefix = format!("{prefix}║ ");
             if let Some(inv) = invariant {
-                lines.push(format!("{loop_prefix}⊢ {inv}"));
+                lines.push(format!("{loop_prefix}⊢ {}", format_surface_expr(inv)));
             }
             format_items(body, &loop_prefix, true, lines);
         }

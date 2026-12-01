@@ -1,0 +1,82 @@
+┄ Outcome declarations, the forms of `trim` and `count` and the heads of
+┄ named boundaries as an author may write them. The formatter gives
+┄ `heads_and_forms.rails` (section 3, review finding RS14).
+
+outcome short_result: done ↦ 0 │ failed ↦ 1
+
+outcome listed_result
+├ done ↦ 0
+└ failed ↦ 1
+
+outcome wide_result: done ↦ 0 │ unavailable ↦ 1 │ refused ↦ 2 │ interrupted ↦ 130 │ cancelled_by_host ↦ 4
+
+function bare(text: &string) ⊢ trim(text) ≠ "": bool := text = trim(text)
+
+control tidy(text: &string) ⊢ trim(text) ≠ "" ■ kept {out: string} ⇐ out = trim(text) │ unchanged
+│ ? trim(text) = text → ■ unchanged
+│ ? len(text) > 100 → ? trim(text) ≠ text → ■ kept {trim(text)}
+│ ? len(trim(text)) > 3 →
+│ ┆ copy: string := trim(text)
+│ ┆ ■ kept {copy}
+│ ↻ settle(n: u32 := 0)
+│ ║ ⊢ trim(text) ≠ ""
+│ ║ ? n < 2 → ↑ settle(n + 1)
+│ ║ ■ kept {trim(text)}
+╵
+
+control spread(reading_tag: &string)
+    ⊢ trim(reading_tag) ≠ "" ∧ len(reading_tag) ≤ 1000 ■ placed {tag: string} ⇐ tag = trim(reading_tag)
+    ■ moved {tag: string, first_reading_of_the_series: string, second_reading_of_the_series: u32} ⇐ tag = trim(reading_tag)
+│ ? len(reading_tag) > 5 → ■ moved {trim(reading_tag), "first", 2}
+│ ■ placed {trim(reading_tag)}
+╵
+
+async control member() ■ handled
+│ ■ handled
+╵
+
+async control gather() ■ gathered {left: usize}
+│ ~pool: tasks<member> := tasks()
+│ spawn member() into pool
+│ ? count(pool) ≠ 1 → ⊥
+│ left: usize := pool.count()
+│ Δ await next pool: handled │ empty → ⊥
+│ Δ await next pool: handled → ⊥ │ empty
+│ ■ gathered {left}
+╵
+
+boundary keep(tag: string) retains tag
+│ terminate
+╵
+contingency (m: string)
+│ terminate
+╵
+
+boundary guard(tag: string)
+    retains tag
+│ terminate
+╵
+contingency (m: string)
+│ terminate
+╵
+
+boundary request(connection: string, path: string, authority: string, reason: string) retains connection, path
+│ terminate
+╵
+contingency (m: string)
+│ terminate
+╵
+
+boundary watch_the_long_running_connection(connection_tag: string, path_name: string, authority: string) retains connection_tag
+│ terminate
+╵
+contingency (m: string)
+│ terminate
+╵
+
+//! check
+//! run tidy("  a  ") => done kept {"a"}
+//! run tidy("a") => done unchanged
+//! run gather() => done gathered {1}
+//! run spread(" ab ") => done placed {"ab"}
+//! run spread(" abcdef ") => done moved {"abcdef", "first", 2}

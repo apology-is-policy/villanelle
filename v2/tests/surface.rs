@@ -619,9 +619,7 @@ pub control handle(x: u32) where x <= 100 exits done {out: u32} | absent | faile
 ";
     let expected_rails = "\
 ┄ Top-level comment in slash form.
-pub outcome err
-├ bad_input {code: u32} ↦ 2
-└ timeout ↦ 3
+pub outcome err: bad_input {code: u32} ↦ 2 │ timeout ↦ 3
 
 extern control check_item(x: u32)
     ■ ok {val: u32} ⇐ val = x
@@ -1107,6 +1105,47 @@ fn g10_keeps_the_line_breaks_of_a_signature_and_wraps_what_does_not_fit_y1() {
     assert_eq!(report.runs, 2);
 }
 
+/// Section 3 and review finding RS14: an outcome declaration keeps the form
+/// its author wrote, on one line or one alternative to a line, and goes to
+/// lines only where it does not fit; `trim` and `count` are written in the
+/// method form wherever an expression stands (a function's body and
+/// precondition, a control's precondition and exit conditions, a test, an
+/// invariant); `contingency(` takes no space; and `retains` stays where it
+/// was written if it fits there, and begins a line of its own otherwise.
+#[test]
+fn g10_keeps_the_heads_of_outcomes_and_boundaries_and_writes_the_method_forms_u12() {
+    let input = include_str!("format/heads_and_forms_input.rails");
+    let formatted = include_str!("format/heads_and_forms.rails");
+    assert_ne!(input, formatted);
+    assert!(input.contains("trim(text)") && input.contains("count(pool)"));
+    assert!(input.contains("contingency (m: string)"));
+    assert_eq!(
+        surface::format(input).expect("the input formats"),
+        formatted
+    );
+    assert_eq!(surface::format(formatted).expect("it formats"), formatted);
+    for (number, line) in formatted.lines().enumerate() {
+        assert!(
+            line.chars().count() <= 100,
+            "line {} has {} columns",
+            number + 1,
+            line.chars().count()
+        );
+        for form in ["trim", "count"] {
+            let method = format!("{form}()");
+            let call = format!("{form}(");
+            assert!(!line.replace(&method, "").contains(&call), "{line}");
+        }
+    }
+    assert_eq!(
+        surface::elaborate(input).unwrap().print(),
+        surface::elaborate(formatted).unwrap().print()
+    );
+    let report = script::check_surface(formatted);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.runs, 5);
+}
+
 /// The files of the paper corpus whose layout the formatter keeps as their
 /// author wrote it (review finding RS14): the corpus is the layout that the
 /// formatter is held to. The other files that read differ from the
@@ -1121,6 +1160,7 @@ fn the_formatter_keeps_the_corpus_files_as_they_are_written_g10() {
         "library/search.txt",
         "library/sequence_batches.txt",
         "library/traversal.txt",
+        "programs/retry_client.txt",
         "settings/json_file.txt",
         "settings/loopback_http.txt",
     ] {

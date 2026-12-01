@@ -18,7 +18,7 @@ boundary worker(tag: string, fail_now: bool) retains tag
 │ close_conn(▾c)
 │ terminate
 ╵
-contingency (m: string)
+contingency(m: string)
 │ report_fault(tag, m)
 │ terminate
 ╵

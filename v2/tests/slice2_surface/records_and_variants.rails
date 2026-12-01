@@ -35,7 +35,7 @@ control describe_shape(s: shape, raw: string) ■ ok {area: u32, title: string} 
 │ └ rect {w, h} →
 │   ┆ ? w > 1000000 ∨ h > 1000000 → ■ overflow
 │   ┆ a: u32 := 2 * w + 2 * h + p.y
-│ cleaned: string := trim(raw)
+│ cleaned: string := raw.trim()
 │ item: labeled := labeled {clone(cleaned), a}
 │ labeled {name, total} := item
 │ ■ ok {total, name}
