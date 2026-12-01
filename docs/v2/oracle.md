@@ -2270,6 +2270,38 @@ bound checks, conformance, coherence, the file rule, the replacements, the
 receiver rule, the wildcard of `forward`, the payload binder, the site, the
 [U22] checks, the rail, the marks of comments, the effects) fails it.
 
+### 16.13 Generic declarations checked once, 1 December 2026
+
+Section 4 of the core checks a generic definition once, against its bounds.
+`Instances::abstract_instances` names, for every generic declaration `f`,
+its instance at the host resources `‹f.p›` (one for each type parameter, and
+`‹f.p.x›` for each associated type of a bound), which have the kind `must`
+and are not fault-releasable ([T1a]); each bound `t` of `p` gets an
+implementation for `‹f.p›` whose controls are `extern` signatures, the
+trait's with `self` and the associated types replaced. The resources and the
+signatures are declared after the program that runs is complete, and the
+instances are made as any other, in a second program,
+`Elaborated::templates` (`resolve_templates`), which does not run.
+`lib::load_surface_with_templates`, `load_surface_file_with_templates` and
+`check_with_templates` give and check both; `load_surface` and
+`load_surface_file` refuse a program whose abstract instances do not
+resolve, and `script` and `vn2 check` check both programs. The reader's
+[U11] does not ask for `▾` on a value of a stand-in resource, as it does
+not on one of a type parameter (`generics::stands_for_parameter`). The
+instance loop declares every instance named in a round before it
+elaborates any, so that one names the structs and variants of another.
+Every generic declaration of the corpus is accepted so (`ordering.txt`
+alone gives 1,807 certificates with its driver). Three test files of
+16.11 cloned or dropped a value of a parameter type and were accepted at
+the types they were used at; they are rewritten, and the old forms are
+refusals: `reject_o5_drop_parameter.rails` (its one instance, at `u8`,
+passes the checker), `reject_c1_clone_parameter.rails` and
+`reject_u12_unbound_method.rails` (neither declaration is used), and
+`reject_u25_bound_not_trait.rails`. Test:
+`each_generic_declaration_is_checked_once_as_its_abstract_instance_t1a`;
+three mutants (no abstract instances, the stand-ins counted by [U11], the
+signatures given bodies) each fail the tests.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

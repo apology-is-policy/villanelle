@@ -4,7 +4,7 @@
 //! `tests/generics/` run in the oracle and the checker accepts them, or they
 //! are refused by the clause they break.
 
-use villanelle_v2::{check, script, surface};
+use villanelle_v2::{script, surface};
 
 const DIR: &str = "tests/generics";
 
@@ -217,6 +217,26 @@ const REFUSALS: &[(&str, &str, &str)] = &[
         "a trait holds associated types and controls only",
     ),
     (
+        "reject_o5_drop_parameter.rails",
+        "O5",
+        "say⟨‹say.item›⟩:7: `value` holds an unconsumed obligation when its scope ends",
+    ),
+    (
+        "reject_c1_clone_parameter.rails",
+        "C1",
+        "line 5: type `‹first.item›` cannot be cloned",
+    ),
+    (
+        "reject_u12_unbound_method.rails",
+        "U12",
+        "line 13: `check` is not a built-in method of `‹probe.kind›`",
+    ),
+    (
+        "reject_u25_bound_not_trait.rails",
+        "U25",
+        "line 4: `up_to` is no trait, and bounds the type parameter `kind` of `probe`",
+    ),
+    (
         "reject_y11_off_rail.rails",
         "Y11",
         "line 3: the items of `measure` stand on its rail `│ `, which `╵` in the first column closes",
@@ -230,7 +250,7 @@ const REFUSALS: &[(&str, &str, &str)] = &[
 
 /// The files that run, with their number of runs.
 const RUNS: &[(&str, usize)] = &[
-    ("pairs.rails", 3),
+    ("pairs.rails", 4),
     ("choices.rails", 3),
     ("corpus_traversal.rails", 2),
     ("corpus_batches.rails", 9),
@@ -265,16 +285,27 @@ fn generic_declarations_run_as_their_instances_u24() {
         assert!(report.failures.is_empty(), "{name}: {:?}", report.failures);
         if let Some((_, clause, part)) = REFUSALS.iter().find(|(file, ..)| file == name) {
             assert_eq!(report.rejected.as_deref(), Some(*clause), "{name}");
-            let error = villanelle_v2::load_surface_file(&path).expect_err("a refused file");
+            let error = match villanelle_v2::load_surface_file_with_templates(&path) {
+                Err(error) => error,
+                Ok((program, templates)) => {
+                    villanelle_v2::check_with_templates(&program, templates.as_ref())
+                        .expect_err("a refused file")
+                        .to_string()
+                }
+            };
             assert!(error.contains(part), "{name}: {error}");
         } else {
             let (_, runs) = RUNS.iter().find(|(file, _)| file == name).expect("listed");
             assert_eq!(report.runs, *runs, "{name}");
             assert_eq!(report.compared, *runs, "{name}");
             // Every file that runs is accepted by the checker as well, each
-            // instance as the core declaration it is.
-            let program = villanelle_v2::load_surface_file(&path).expect("it reads");
-            let checked = check::check(&program);
+            // instance as the core declaration it is, and each generic
+            // declaration once, as its abstract instance (section 4 of the
+            // core).
+            let (program, templates) =
+                villanelle_v2::load_surface_file_with_templates(&path).expect("it reads");
+            let templates = templates.expect("generic declarations");
+            let checked = villanelle_v2::check_with_templates(&program, Some(&templates));
             assert!(checked.is_ok(), "{name}: {}", checked.err().unwrap());
         }
     }
@@ -301,6 +332,7 @@ fn an_instance_is_a_closed_core_declaration_named_with_its_types_u24() {
         [
             "main",
             "nested",
+            "sizes",
             "swap⟨pair⟨u8⟩⟩",
             "swap⟨string⟩",
             "swap⟨u8⟩",
@@ -309,7 +341,7 @@ fn an_instance_is_a_closed_core_declaration_named_with_its_types_u24() {
     );
     let mut functions: Vec<&str> = program.functions.iter().map(|f| f.name.as_str()).collect();
     functions.sort();
-    assert_eq!(functions, ["first⟨string⟩", "first⟨u8⟩"]);
+    assert_eq!(functions, ["length_of⟨string⟩", "length_of⟨u8⟩"]);
     // A generic declaration that nothing uses has no instance, and the core
     // program has nothing of it.
     let unused = "struct pair<item> {left: item, right: item}\n\n\
@@ -389,6 +421,61 @@ fn an_implementation_is_a_control_named_by_its_trait_and_type_u25() {
             .collect();
         assert_eq!(sites, ["check", "size"], "{instance}");
     }
+}
+
+#[test]
+fn each_generic_declaration_is_checked_once_as_its_abstract_instance_t1a() {
+    // The program that runs has the instances that its uses name; the
+    // program of the templates has, besides, the instance of each generic
+    // declaration at resources that stand for its parameters, and an
+    // implementation of each bound whose controls are host signatures.
+    let (program, templates) =
+        villanelle_v2::load_surface_file_with_templates(&format!("{DIR}/traits.rails"))
+            .expect("reads");
+    let templates = templates.expect("generic declarations");
+    let names = |program: &villanelle_v2::typed::Program| -> Vec<String> {
+        let mut names: Vec<String> = program.controls.iter().map(|c| c.name.clone()).collect();
+        names.sort();
+        names
+    };
+    let (running, all) = (names(&program), names(&templates));
+    assert!(
+        running.iter().all(|name| !name.contains('‹')),
+        "{running:?}"
+    );
+    for name in [
+        "count_large⟨‹count_large.kind›⟩",
+        "excesses⟨‹excesses.one›, ‹excesses.two›⟩",
+        "measure⟨‹count_large.kind›⟩.size",
+        "measure⟨‹excesses.two›⟩.size",
+    ] {
+        assert!(all.iter().any(|n| n == name), "{name}: {all:?}");
+    }
+    let witness = templates
+        .controls
+        .iter()
+        .find(|c| c.name == "measure⟨‹count_large.kind›⟩.size")
+        .expect("the witness");
+    assert!(witness.body.is_none(), "a host signature");
+    let resources: Vec<&str> = templates
+        .resources
+        .iter()
+        .map(|r| r.name.as_str())
+        .filter(|name| name.starts_with("‹count_large."))
+        .collect();
+    assert_eq!(resources, ["‹count_large.kind›", "‹count_large.kind.item›"]);
+    // An unused generic declaration is checked too.
+    let unused = "struct pair<item> {left: item, right: item}\n\n\
+                  control drop_one<item>(p: pair<item>) ■ done\n\
+                  │ pair {left, right} := p\n\
+                  │ ■ done\n\
+                  ╵\n\n\
+                  control main() ■ done\n│ ■ done\n╵\n";
+    let (program, templates) = villanelle_v2::load_surface_with_templates(unused).expect("reads");
+    assert!(program.controls.iter().all(|c| c.name == "main"));
+    let error = villanelle_v2::check_with_templates(&program, templates.as_ref())
+        .expect_err("a value of a parameter type is dropped");
+    assert_eq!(error.clause, "O5", "{error}");
 }
 
 #[test]

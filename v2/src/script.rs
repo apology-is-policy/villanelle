@@ -6,7 +6,7 @@ use crate::host::{Answer, Arithmetic, Completion, Host, Scheduled, Script};
 use crate::int::Int;
 use crate::oracle::{Config, End, Event, RuntimeStep, Value};
 use crate::typed::{BorrowMode, Control, Program, Type};
-use crate::{check, erased, resolve, surface, text};
+use crate::{erased, resolve, surface, text};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1260,11 +1260,15 @@ fn check_with(source: &str, is_surface: bool, path: Option<&str>) -> Report {
             }
         }
     };
+    // The program of the abstract instances of its generic declarations is
+    // resolved and checked with it (section 4 of the core).
     let resolved = match &elaborated_program {
-        Some(elaborated) => elaborated.resolve(),
-        None => resolve::resolve(&tree),
+        Some(elaborated) => elaborated
+            .resolve()
+            .and_then(|program| Ok((program, elaborated.resolve_templates().transpose()?))),
+        None => resolve::resolve(&tree).map(|program| (program, None)),
     };
-    let program = match (resolved, rejection) {
+    let (program, templates) = match (resolved, rejection) {
         (Err(error), Some((_, clause))) if error.clause == clause => {
             report.rejected = Some(clause);
             if directives.len() > 1 {
@@ -1286,38 +1290,40 @@ fn check_with(source: &str, is_surface: bool, path: Option<&str>) -> Report {
                 .push(format!("the program is refused: {error}"));
             return report;
         }
-        (Ok(program), Some((line, clause))) => match check::check(&program) {
-            Err(error) if error.clause == clause => {
-                report.rejected = Some(clause);
-                if directives.len() > 1 {
-                    report
-                        .failures
-                        .push("a refused program has no runs".to_string());
+        (Ok((program, templates)), Some((line, clause))) => {
+            match crate::check_with_templates(&program, templates.as_ref()) {
+                Err(error) if error.clause == clause => {
+                    report.rejected = Some(clause);
+                    if directives.len() > 1 {
+                        report
+                            .failures
+                            .push("a refused program has no runs".to_string());
+                    }
+                    return report;
                 }
-                return report;
+                Err(error) => {
+                    report.failures.push(format!(
+                        "line {line}: expected a refusal by [{clause}], got: {error}"
+                    ));
+                    return report;
+                }
+                Ok(_) => {
+                    report.failures.push(format!(
+                        "line {line}: expected a refusal by [{clause}], and the program is accepted"
+                    ));
+                    return report;
+                }
             }
-            Err(error) => {
-                report.failures.push(format!(
-                    "line {line}: expected a refusal by [{clause}], got: {error}"
-                ));
-                return report;
-            }
-            Ok(_) => {
-                report.failures.push(format!(
-                    "line {line}: expected a refusal by [{clause}], and the program is accepted"
-                ));
-                return report;
-            }
-        },
-        (Ok(program), None) => program,
+        }
+        (Ok(programs), None) => programs,
     };
     let needs_checker = directives
         .iter()
         .any(|d| matches!(d, Directive::Check { .. } | Directive::Warn { .. }));
     if needs_checker {
-        match check::check(&program) {
-            Ok(checked) => {
-                all_warnings.extend(checked.warnings);
+        match crate::check_with_templates(&program, templates.as_ref()) {
+            Ok(mut checked) => {
+                all_warnings.extend(checked.swap_remove(0).warnings);
             }
             Err(error) => {
                 for directive in &directives {

@@ -61,17 +61,53 @@ pub fn load(source: &str) -> Result<typed::Program, String> {
 
 /// Reads, elaborates and resolves a program in the Rails surface syntax.
 pub fn load_surface(source: &str) -> Result<typed::Program, String> {
-    surface::elaborate_with_warnings(source)
-        .map_err(|error| error.to_string())?
-        .resolve()
-        .map_err(|error| error.to_string())
+    Ok(load_surface_with_templates(source)?.0)
 }
 
 /// Reads, elaborates and resolves the Rails program whose entry file is at
 /// `path`, with the files it imports ([U21] of the surface).
 pub fn load_surface_file(path: &str) -> Result<typed::Program, String> {
-    surface::elaborate_file(path)
-        .map_err(|error| error.to_string())?
-        .resolve()
-        .map_err(|error| error.to_string())
+    Ok(load_surface_file_with_templates(path)?.0)
+}
+
+/// [`load_surface`], with the program of the abstract instances of its
+/// generic declarations where it has any, by which each is checked once
+/// against its bounds (section 4 of the core); a program whose abstract
+/// instances do not resolve is refused.
+pub fn load_surface_with_templates(source: &str) -> Result<Programs, String> {
+    resolve_elaborated(
+        &surface::elaborate_with_warnings(source).map_err(|error| error.to_string())?,
+    )
+}
+
+/// [`load_surface_file`], with the program of the abstract instances, as
+/// [`load_surface_with_templates`] gives it.
+pub fn load_surface_file_with_templates(path: &str) -> Result<Programs, String> {
+    resolve_elaborated(&surface::elaborate_file(path).map_err(|error| error.to_string())?)
+}
+
+/// A program that runs, and the program of the abstract instances of its
+/// generic declarations, which does not run, where it has any.
+pub type Programs = (typed::Program, Option<typed::Program>);
+
+fn resolve_elaborated(elaborated: &surface::Elaborated) -> Result<Programs, String> {
+    let program = elaborated.resolve().map_err(|error| error.to_string())?;
+    let templates = elaborated
+        .resolve_templates()
+        .transpose()
+        .map_err(|error| error.to_string())?;
+    Ok((program, templates))
+}
+
+/// Checks a program, and then the program of the abstract instances of its
+/// generic declarations where it has one (section 4 of the core).
+pub fn check_with_templates(
+    program: &typed::Program,
+    templates: Option<&typed::Program>,
+) -> Result<Vec<check::CheckedProgram>, check::Error> {
+    let mut checked = vec![check::check(program)?];
+    if let Some(templates) = templates {
+        checked.push(check::check(templates)?);
+    }
+    Ok(checked)
 }

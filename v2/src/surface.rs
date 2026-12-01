@@ -58,6 +58,10 @@ impl fmt::Display for Warning {
 #[derive(Clone, Debug)]
 pub struct Elaborated {
     pub program: Program,
+    /// Where the program has generic declarations, the program with the
+    /// abstract instance of each, by which it is checked once against its
+    /// bounds (section 4 of the core, [T1a]); it does not run.
+    pub templates: Option<Program>,
     pub warnings: Vec<Warning>,
     /// The controls of the entry file that have another name in the core
     /// program, by their names in the file: one with the name of a built-in
@@ -72,6 +76,14 @@ impl Elaborated {
     /// declaration naming its instance ([U24]).
     pub fn resolve(&self) -> Result<crate::typed::Program, resolve::Error> {
         resolve::resolve_with(&self.program, &self.instances)
+    }
+
+    /// The program of the abstract instances resolved to the typed core,
+    /// where the program has generic declarations.
+    pub fn resolve_templates(&self) -> Option<Result<crate::typed::Program, resolve::Error>> {
+        self.templates
+            .as_ref()
+            .map(|templates| resolve::resolve_with(templates, &self.instances))
     }
 }
 
@@ -4630,6 +4642,9 @@ impl Elaborator {
         Ok(self.contracts.get(name).expect("inferred contract").clone())
     }
 
+    /// Whether a value of `ty` moves only with the mark `▾` ([U11]). The
+    /// resource that stands for a type parameter in an abstract instance does
+    /// not count, as the parameter does not.
     fn holds_obligation(&self, ty: &Type) -> bool {
         fn inner(elab: &Elaborator, ty: &Type, seen: &mut HashSet<String>) -> bool {
             match ty {
@@ -4643,7 +4658,9 @@ impl Elaborator {
                 Type::Vector(elem) => inner(elab, elem, seen),
                 Type::Map(k, v) => inner(elab, k, seen) || inner(elab, v, seen),
                 Type::Named(name) => {
-                    if elab.resources.contains(name) || elab.outcomes.contains_key(name) {
+                    if (elab.resources.contains(name) && !generics::stands_for_parameter(name))
+                        || elab.outcomes.contains_key(name)
+                    {
                         return true;
                     }
                     if !seen.insert(name.clone()) {
@@ -8924,17 +8941,54 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         infer_private_effects(&mut declarations, &HashMap::new());
         return Ok(Elaborated {
             program: Program { declarations },
+            templates: None,
             warnings: elaborator.warnings,
             renamed,
             instances,
         });
     }
 
-    // The instances that the uses of the generic declarations name, made
-    // until `resolve` names no new one ([U24]). A resolution that fails for
-    // another reason is reported by the caller's.
+    // The instances that the uses of the generic declarations name ([U24]).
+    let program = make_instances(&mut elaborator, &instances, declarations, &within)?;
+    // Section 4 of the core: each generic declaration is checked once,
+    // against its bounds, as its abstract instance, in a program of its own
+    // beside the one that runs ([T1a]).
+    let (resources, witnesses) = instances.abstract_instances()?;
+    let mut base = program.declarations.clone();
+    for decl in resources
+        .into_iter()
+        .map(TopDecl::Resource)
+        .chain(witnesses.into_iter().map(TopDecl::Control))
+    {
+        elaborator.declare(&decl)?;
+        elaborator.declare_contract(&decl)?;
+        base.extend(elaborator.elaborate_top(decl)?);
+    }
+    let templates = make_instances(&mut elaborator, &instances, base, &within)?;
+    Ok(Elaborated {
+        program,
+        templates: Some(templates),
+        warnings: elaborator.warnings,
+        renamed,
+        instances,
+    })
+}
+
+/// The program of `declarations` with the instances that its uses of the
+/// generic declarations name, made until `resolve` names no new one
+/// ([U24]). A resolution that fails for another reason is reported by the
+/// caller's.
+fn make_instances(
+    elaborator: &mut Elaborator,
+    instances: &generics::Instances,
+    declarations: Vec<Declaration>,
+    within: &dyn Fn(usize, Error) -> Error,
+) -> Result<Program, Error> {
     let mut made = Vec::new();
     loop {
+        // Every instance named so far is declared before any is elaborated,
+        // so that one names the structs and variants of the others.
+        let mut declared = Vec::new();
         while let Some((name, template, arguments)) = instances.next_pending() {
             let index = instances.index_of(&template);
             if instances.count() > generics::MAX_INSTANCES {
@@ -8960,6 +9014,9 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
                 .declare(&decl)
                 .and_then(|()| elaborator.declare_contract(&decl))
                 .map_err(|error| within(index, error))?;
+            declared.push((index, decl));
+        }
+        for (index, decl) in declared {
             if let Some(declaration) = elaborator
                 .elaborate_top(decl)
                 .map_err(|error| within(index, error))?
@@ -8971,14 +9028,9 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         all.extend(made.iter().cloned());
         infer_private_effects(&mut all, &instances.aliases());
         let program = Program { declarations: all };
-        let _ = resolve::resolve_with(&program, &instances);
+        let _ = resolve::resolve_with(&program, instances);
         if !instances.has_pending() {
-            return Ok(Elaborated {
-                program,
-                warnings: elaborator.warnings,
-                renamed,
-                instances,
-            });
+            return Ok(program);
         }
     }
 }

@@ -1,0 +1,11 @@
+┄ A value of a type parameter cannot be cloned ([T1a]): the generic
+┄ function is refused although nothing uses it (section 4 of the core).
+struct pair<item> {left: item, right: item}
+
+function first<item>(p: &pair<item>): item := clone(p.left)
+
+control main() ■ done
+│ ■ done
+╵
+
+//! reject C1

@@ -1,0 +1,20 @@
+┄ A method call on a parameter finds only the controls of the trait that
+┄ bounds it ([U12]): the generic control is refused although nothing uses
+┄ it.
+trait measure
+│ control size(rule: &self) ■ small │ large
+╵
+
+trait other
+│ control check(rule: &self) ■ ok
+╵
+
+control probe<kind: measure>(rule: &kind) ■ ok
+│ forward rule.check()
+╵
+
+control main() ■ done
+│ ■ done
+╵
+
+//! reject U12

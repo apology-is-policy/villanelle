@@ -1,0 +1,14 @@
+┄ A generic control drops a value of a parameter type, whose kind is `must`
+┄ ([T1a]). Its one instance, at `u8`, would drop nothing that matters: the
+┄ check of the definition once, against its bounds, refuses it (section 4
+┄ of the core).
+control say<item>(value: item, text: string) ■ said
+│ emit(text)
+│ ■ said
+╵
+
+pub control main(value: u8) ■ done uses console.write
+│ ■ Δ say(value, "hi"): said → done
+╵
+
+//! reject O5

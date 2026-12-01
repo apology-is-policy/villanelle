@@ -1,6 +1,7 @@
 ┄ A generic variant: its constructors name the instance that their place
-┄ asks for, or that their fields give ([U24]). A decision on a variant
-┄ borrows it, so its payload is cloned out.
+┄ asks for, or that their fields give ([U24]). A generic control decides a
+┄ borrowed instance and moves no value of its parameter type out of it,
+┄ whose kind is `must` ([T1a]).
 variant choice<item>: some {value: item} │ none
 
 control pick(flag: bool, value: u16) ■ picked {result: choice<u16>}
@@ -8,22 +9,22 @@ control pick(flag: bool, value: u16) ■ picked {result: choice<u16>}
 │ ■ picked {choice.none}
 ╵
 
-control unwrap<item>(c: choice<item>, fallback: item) ■ value {result: item}
+control is_some<item>(c: &choice<item>) ■ some │ none
 │ Δ c
-│ ├ some {value} → ■ value {clone(value)}
-│ └ none         → ■ value {fallback}
+│ ├ some {value} → ■ some
+│ └ none         → ■ none
 ╵
 
-control main(flag: bool) ■ done {value: u16}
+control main(flag: bool) ■ some │ none
 │ Δ pick(flag, 9): picked {result}
-│ ■ Δ unwrap(result, 4): value {chosen} → done {chosen}
+│ forward is_some(&result)
 ╵
 
-control word() ■ done {value: string}
+control word() ■ some │ none
 │ c := choice.some {"w"}
-│ ■ Δ unwrap(c, "none"): value {result} → done {result}
+│ forward is_some(&c)
 ╵
 
-//! run main(true) => done done {9}
-//! run main(false) => done done {4}
-//! run word() => done done {"w"}
+//! run main(true) => done some
+//! run main(false) => done none
+//! run word() => done some

@@ -566,7 +566,14 @@ names the host answers to.
   declarations use, directly or through other instances, and at most 256 of
   them, so that a control that calls itself at a larger type is an error. A
   generic control produces no task set: `tasks<f>` names a control that is
-  not generic.
+  not generic. Each generic declaration is checked once, against its bounds,
+  whether or not anything uses it (section 4 of the core). It is checked as
+  its abstract instance, at types that the program cannot write: each type
+  parameter is a type of the kind `must` that is not fault-releasable
+  ([T1a]), each associated type of a bound is another, and each control of a
+  bound is a signature that every implementation meets ([U25]). Generic code
+  may therefore move and borrow a value of a parameter type, and neither
+  drop nor clone one.
 - **[U25] Traits and their implementations.** These are the rules of v1's
   traits (`docs/traits.md`), carried over on 1 December 2026. A trait
   declares each associated type and each control once. A control of a trait
@@ -839,3 +846,4 @@ and what asked for it:
 | 1 December 2026 | A control with the name of a built-in operation has another name in the core program ([U21]), so that the method form reaches the built-in and the plain call the control, as [U12] says. | The reader of the corpus (review finding RS6): `values.get(key)` in `settings.txt`, which declares a control `get`, was refused. |
 | 1 December 2026 | [U24] says which instance each use of a generic declaration names, how a constructor and a struct taken apart get theirs, that a parameter no argument gives is an error, how an instance is named in the core, and the limit of 256 instances. Section 4 of the core gives the dynamic semantics for closed instances, and [U20] infers type arguments from the arguments; neither said what a constructor or a struct taken apart names, nor what bounds the instances of a program. | The reader of the corpus (review finding RS1): 8 of its 17 files declare generic controls, and `traversal.txt` a generic view struct and function. |
 | 1 December 2026 | [U25] gives traits and their implementations the rules of v1's traits (`docs/traits.md`): conformance member by member, the signature compared once `self` and the associated types are replaced, one implementation for a trait and a type, and an implementation in the file of its trait or of its type. It says what an instance calls for a method call on a parameter bound by a trait, what the core names that control, and what this draft leaves out. | The reader of the corpus (review finding RS1): five of its 17 files declare traits, and their rules were left to v1 (core, section 10). |
+| 1 December 2026 | [U24] says how a generic declaration is checked once against its bounds: as its instance at abstract types of the kind `must`, with the controls of its bounds as signatures, whether or not anything uses it. Section 4 of the core and [T1a] require the check, and said nothing of how it is made. | Review finding RS1: the crate checked each instance and not the definitions, so a generic declaration that nothing used was not checked, and one that dropped a value of a parameter type passed at the types it was used at. |

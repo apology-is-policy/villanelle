@@ -1,9 +1,10 @@
 ┄ A generic struct, function and control, with an instance nested in another
 ┄ ([U24]): `pair<pair<u8>>` names the instance `pair⟨pair⟨u8⟩⟩`, whose fields
-┄ are of the instance `pair⟨u8⟩`.
+┄ are of the instance `pair⟨u8⟩`. Generic code only moves and borrows the
+┄ values of its type parameters, whose kind is `must` ([T1a]).
 struct pair<item> {left: item, right: item}
 
-function first<item>(p: &pair<item>): item := clone(p.left)
+function length_of<item>(values: &[item]): usize := len(values)
 
 control swap<item>(p: pair<item>) ■ swapped {result: pair<item>}
 │ pair {left, right} := p
@@ -12,21 +13,29 @@ control swap<item>(p: pair<item>) ■ swapped {result: pair<item>}
 
 control main(a: u8, b: u8) ■ done {value: u8}
 │ Δ swap(pair {a, b}): swapped {result}
-│ ■ done {first(result)}
+│ pair {left, right} := result
+│ ■ done {left}
 ╵
 
 control nested(a: u8) ■ done {value: u8}
 │ w: pair<pair<u8>> := pair {pair {a, 1}, pair {2, 3}}
 │ Δ swap(w): swapped {result}
 │ pair {left, right} := result
-│ ■ done {first(right)}
+│ pair {inner, other} := right
+│ ■ done {inner}
 ╵
 
 control texts(a: string, b: string) ■ done {value: string}
 │ Δ swap(pair {a, b}): swapped {result}
-│ ■ done {first(result)}
+│ pair {left, right} := result
+│ ■ done {left}
+╵
+
+control sizes(a: [u8], b: [string]) ■ done {first: usize, second: usize}
+│ ■ done {length_of(a), length_of(b)}
 ╵
 
 //! run main(1, 2) => done done {2}
 //! run nested(5) => done done {5}
 //! run texts("x", "y") => done done {"y"}
+//! run sizes([1, 2], ["x"]) => done done {2, 1}

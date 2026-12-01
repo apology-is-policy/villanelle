@@ -1,6 +1,6 @@
 ┄ A call of a generic control has the effects of its instance ([F3], [U24]):
 ┄ `relay` is not `pub`, and its effect is inferred from the instance of `say`.
-control say<item>(value: item, text: string) ■ said
+control say<item>(value: &item, text: string) ■ said
 │ emit(text)
 │ ■ said
 ╵

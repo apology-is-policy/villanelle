@@ -23,7 +23,7 @@
 use super::{ArmTarget, Error, Generic, ImplementDecl, SurfaceContract, SurfaceContractEntry};
 use super::{SurfaceControl, SurfaceItem, SurfaceStmt, TopDecl, TraitDecl, TraitItem, fail};
 use crate::resolve;
-use crate::syntax::Parameter;
+use crate::syntax::{Parameter, ResourceDecl};
 use crate::typed::Type;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -80,6 +80,13 @@ pub(super) struct Instances {
 fn instance_name(template: &str, arguments: &[Type]) -> String {
     let arguments: Vec<String> = arguments.iter().map(Type::to_string).collect();
     format!("{template}⟨{}⟩", arguments.join(", "))
+}
+
+/// Whether the type `name` is the resource that stands for a type parameter
+/// or an associated type in an abstract instance (`‹f.p›`), which no
+/// program can write.
+pub(super) fn stands_for_parameter(name: &str) -> bool {
+    name.starts_with('‹')
 }
 
 /// The name of the control `m` of the implementation of `trait_name` for
@@ -340,6 +347,79 @@ impl Instances {
             }
         }
         Ok(())
+    }
+
+    /// Names the abstract instance of every generic declaration, by which it
+    /// is checked once, against its bounds (section 4 of the core), whether
+    /// or not anything uses it. Each type parameter `p` of `f` is the host
+    /// resource `‹f.p›`, which has the kind `must` and is not
+    /// fault-releasable ([T1a]); a bound `t` of `p` has an implementation for
+    /// it, whose associated types `x` are resources `‹f.p.x›` and whose
+    /// controls are host signatures: the trait's, with `self` and the
+    /// associated types replaced. Gives the resources and those controls;
+    /// the instances are made as any other.
+    pub(super) fn abstract_instances(
+        &mut self,
+    ) -> Result<(Vec<ResourceDecl>, Vec<SurfaceControl>), Error> {
+        let mut names: Vec<String> = self.templates.keys().cloned().collect();
+        names.sort();
+        let mut resources = Vec::new();
+        let mut witnesses = Vec::new();
+        for name in names {
+            let template = self.templates[&name].clone();
+            let line = super::modules::line_of(&template.decl);
+            let mut arguments = Vec::with_capacity(template.generics.len());
+            for generic in &template.generics {
+                let ty = Type::Named(format!("‹{name}.{}›", generic.name));
+                resources.push(ResourceDecl {
+                    name: ty.to_string(),
+                    on_fault_release: false,
+                    line,
+                });
+                if let Some(bound) = &generic.bound {
+                    let Some(declared) = self.traits.get(bound).cloned() else {
+                        return fail(
+                            line,
+                            "U25",
+                            format!(
+                                "`{bound}` is no trait, and bounds the type parameter `{}` of `{name}`",
+                                generic.name
+                            ),
+                        );
+                    };
+                    let mut map: HashMap<String, Type> = HashMap::new();
+                    for member in &declared.types {
+                        let member_type =
+                            Type::Named(format!("‹{name}.{}.{member}›", generic.name));
+                        resources.push(ResourceDecl {
+                            name: member_type.to_string(),
+                            on_fault_release: false,
+                            line,
+                        });
+                        map.insert(member.clone(), member_type);
+                    }
+                    self.implementations
+                        .insert((bound.clone(), ty.clone()), map.clone());
+                    map.insert("self".to_string(), ty.clone());
+                    for signature in &declared.controls {
+                        let mut decl = TopDecl::Control(signature.clone());
+                        each_type(&mut decl, &mut |t, line| {
+                            substitute(t, &map, line)?;
+                            self.close_type(t, line)
+                        })?;
+                        let TopDecl::Control(mut witness) = decl else {
+                            unreachable!("a control stays a control")
+                        };
+                        witness.name = implementation_control(bound, &ty, &signature.name);
+                        witness.external = true;
+                        witnesses.push(witness);
+                    }
+                }
+                arguments.push(ty);
+            }
+            self.need(&name, arguments);
+        }
+        Ok((resources, witnesses))
     }
 
     /// Whether the program has no generic declaration.

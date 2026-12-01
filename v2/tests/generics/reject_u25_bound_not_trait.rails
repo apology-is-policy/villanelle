@@ -1,0 +1,12 @@
+┄ A type parameter is bounded by a trait ([G11], [U25]).
+struct up_to {limit: u8}
+
+control probe<kind: up_to>(rule: &kind) ■ ok
+│ ■ ok
+╵
+
+control main() ■ done
+│ ■ done
+╵
+
+//! reject U25

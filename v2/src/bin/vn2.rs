@@ -5,8 +5,8 @@ use villanelle_v2::host::{Arithmetic, Host, Script};
 use villanelle_v2::int::Int;
 use villanelle_v2::oracle::{Config, End, Value, run};
 use villanelle_v2::{
-    certificate, check, codegen, counts, erased, expand, fuzz, load, load_surface_file, script,
-    surface, text,
+    certificate, codegen, counts, erased, expand, fuzz, load, load_surface_file, script, surface,
+    text,
 };
 
 const USAGE: &str = "\
@@ -166,19 +166,28 @@ fn check_files(arguments: &[String]) -> Result<bool, String> {
     let counts_before = counts::now();
     for path in &files {
         let source = read(path)?;
-        let program = if is_core_file(path) {
-            load(&source)
+        // A program with generic declarations is checked with the program
+        // of their abstract instances (section 4 of the core).
+        let programs = if is_core_file(path) {
+            load(&source).map(|program| (program, None))
         } else {
-            load_surface_file(path)
+            villanelle_v2::load_surface_file_with_templates(path)
         };
-        let report = program
-            .and_then(|program| check::check(&program).map_err(|error| error.to_string()))
-            .and_then(|report| {
+        let report = programs
+            .and_then(|(program, templates)| {
+                villanelle_v2::check_with_templates(&program, templates.as_ref())
+                    .map_err(|error| error.to_string())
+            })
+            .and_then(|reports| {
                 let mut text = String::new();
-                if show_certificates {
-                    report.write_certificates(&mut text)?;
+                let mut certificates = 0;
+                for report in &reports {
+                    if show_certificates {
+                        report.write_certificates(&mut text)?;
+                    }
+                    certificates += report.certificates.len();
                 }
-                Ok((report.certificates.len(), text))
+                Ok((certificates, text))
             });
         match report {
             Ok((certificates, text)) => {
