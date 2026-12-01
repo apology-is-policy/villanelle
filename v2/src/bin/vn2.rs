@@ -365,7 +365,8 @@ fn main() -> ExitCode {
             } else {
                 surface::elaborate_file(path)
                     .map_err(|error| error.to_string())?
-                    .program
+                    .closed_program()
+                    .map_err(|error| error.to_string())?
             };
             let expanded = expand::expand(&tree).map_err(|error| error.to_string())?;
             print!("{}", expanded.print());
@@ -402,7 +403,8 @@ fn main() -> ExitCode {
             } else {
                 surface::elaborate_file(path)
                     .map_err(|error| error.to_string())?
-                    .program
+                    .closed_program()
+                    .map_err(|error| error.to_string())?
             };
             print!("{}", tree.print());
             Ok(true)

@@ -1,0 +1,12 @@
+┄ A use of a generic declaration in the index of an assigned place, which
+┄ the core program names by its instance as every other use (`vn2 print`).
+
+function first_index<item>(values: &[item]): usize := 0
+
+control set_first(values: [u8]) ⊢ len(values) ≥ 1 ■ done {result: [u8]}
+│ ~v := values
+│ v[first_index(v)] ← 7
+│ ■ done {v}
+╵
+
+//! run set_first([1, 2]) => done done {[7, 2]}

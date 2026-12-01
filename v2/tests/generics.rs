@@ -4,7 +4,7 @@
 //! `tests/generics/` run in the oracle and the checker accepts them, or they
 //! are refused by the clause they break.
 
-use villanelle_v2::{script, surface};
+use villanelle_v2::{expand, script, surface, text};
 
 const DIR: &str = "tests/generics";
 
@@ -260,6 +260,7 @@ const RUNS: &[(&str, usize)] = &[
     ("corpus_ordering.rails", 7),
     ("corpus_reduction.rails", 3),
     ("corpus_partition.rails", 3),
+    ("assigned_places.rails", 1),
 ];
 
 fn entries() -> Vec<String> {
@@ -308,6 +309,66 @@ fn generic_declarations_run_as_their_instances_u24() {
             let checked = villanelle_v2::check_with_templates(&program, Some(&templates));
             assert!(checked.is_ok(), "{name}: {}", checked.err().unwrap());
         }
+    }
+}
+
+/// The directive lines of a file, which the core text writes as the surface
+/// does.
+fn directives(source: &str) -> String {
+    source
+        .lines()
+        .filter(|line| line.starts_with("//!"))
+        .map(|line| format!("{line}\n"))
+        .collect()
+}
+
+#[test]
+fn a_generic_program_prints_as_core_text_that_reads_back_and_runs_u24() {
+    // `vn2 print` and `vn2 expand` write the core program, in which each use
+    // of a generic declaration names its instance. The core reader reads the
+    // names of instances back (`f⟨τ̄⟩`, and `t⟨τ⟩.m` where an operation
+    // stands), and the printed program, with the runs of the file, runs as
+    // the file does, expanded or not.
+    let mut seen = String::new();
+    for (name, runs) in RUNS {
+        let path = format!("{DIR}/{name}");
+        let source = std::fs::read_to_string(&path).expect("a test file");
+        let closed = surface::elaborate_file(&path)
+            .expect("it reads")
+            .closed_program()
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        let printed = closed.print();
+        let reread = text::parse(&printed).unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(reread.print(), printed, "{name}");
+        let expanded = expand::expand(&closed).expect("it expands").print();
+        for (form, core) in [("printed", &printed), ("expanded", &expanded)] {
+            let report = script::check(&format!("{core}\n{}", directives(&source)));
+            assert!(
+                report.failures.is_empty(),
+                "{name}, {form}: {:?}",
+                report.failures
+            );
+            assert_eq!(report.runs, *runs, "{name}, {form}");
+        }
+        seen.push_str(&printed);
+    }
+    // Among them: an instance of two types, an instance of an instance, a
+    // control of an implementation where an operation stands, and a
+    // constructor of a generic variant in an expression, with fields and
+    // without, a struct instance taken apart, and a call in the index of an
+    // assigned place.
+    for written in [
+        "Δ excesses⟨up_to, by_length⟩(&x, &p, &y, &q)",
+        "pair⟨pair⟨u8⟩⟩ {pair⟨u8⟩ {a, 1}, pair⟨u8⟩ {2, 3}}",
+        "Δ swap⟨pair⟨u8⟩⟩(w)",
+        "Δ measure⟨up_to⟩.size(rule, &source[0])",
+        "■ picked {choice⟨u16⟩.some {value}}",
+        "■ picked {choice⟨u16⟩.none}",
+        "pair⟨u8⟩ {left, right} := result",
+        "length_of⟨string⟩(b)",
+        "v[first_index⟨u8⟩(v)] ← 7",
+    ] {
+        assert!(seen.contains(written), "{written}");
     }
 }
 

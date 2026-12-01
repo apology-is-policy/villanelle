@@ -17,6 +17,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
 
+mod closed;
 mod generics;
 mod modules;
 
@@ -76,6 +77,28 @@ impl Elaborated {
     /// declaration naming its instance ([U24]).
     pub fn resolve(&self) -> Result<crate::typed::Program, resolve::Error> {
         resolve::resolve_with(&self.program, &self.instances)
+    }
+
+    /// The core program in which each use of a generic declaration names its
+    /// instance ([U24]): the program that `vn2 print` and `vn2 expand` write,
+    /// which the core reader reads back. A program without generic
+    /// declarations is itself.
+    pub fn closed_program(&self) -> Result<Program, resolve::Error> {
+        let mut program = self.program.clone();
+        if self.instances.is_empty() {
+            return Ok(program);
+        }
+        let recorder = closed::Recorder::new(&self.instances);
+        resolve::resolve_with(&program, &recorder)?;
+        closed::rename(&mut program, recorder).map_err(|unnamed| resolve::Error {
+            line: unnamed.line,
+            clause: "U24",
+            message: format!(
+                "the use of the generic declaration `{}` names no instance that the core text can write",
+                unnamed.name
+            ),
+        })?;
+        Ok(program)
     }
 
     /// The program of the abstract instances resolved to the typed core,

@@ -406,6 +406,52 @@ impl Parser {
         }
     }
 
+    /// The rest of the name of a closed instance ([U24] of the surface):
+    /// `⟨τ, …⟩` right after `name`, as the printer writes it
+    /// (`pair⟨u8, bool⟩`). Only `⟨` opens it, so `<` stays a comparison.
+    fn instance_suffix(&mut self, name: String) -> Parsed<String> {
+        if self.peek() != &Tok::LeftAngle || self.first_on_line() {
+            return Ok(name);
+        }
+        self.advance();
+        let mut arguments = Vec::new();
+        loop {
+            arguments.push(self.ty()?.to_string());
+            if !self.eat(&Tok::Comma) {
+                break;
+            }
+        }
+        if !self.eat(&Tok::RightAngle) {
+            return self.error(format!(
+                "expected `⟩` after the types of `{name}⟨…`, found {}",
+                describe(self.peek())
+            ));
+        }
+        Ok(format!("{name}⟨{}⟩", arguments.join(", ")))
+    }
+
+    /// A name, which may be that of a closed instance (`f⟨τ̄⟩`).
+    fn instance_name(&mut self, what: &str) -> Parsed<String> {
+        let name = self.name(what)?;
+        self.instance_suffix(name)
+    }
+
+    /// The name of an operation: a name or that of a closed instance, and
+    /// after an instance name `.m`, the control `m` of an implementation
+    /// (`t⟨τ⟩.m`, [U25]).
+    fn operation_name(&mut self, what: &str) -> Parsed<String> {
+        let name = self.instance_name(what)?;
+        if name.ends_with('⟩')
+            && self.peek() == &Tok::Dot
+            && matches!(self.peek_at(1), Tok::Name(_))
+        {
+            self.advance();
+            let member = self.name("a control of an implementation")?;
+            return Ok(format!("{name}.{member}"));
+        }
+        Ok(name)
+    }
+
     fn name(&mut self, what: &str) -> Parsed<String> {
         match self.peek().clone() {
             Tok::Name(name) => {
@@ -493,7 +539,7 @@ impl Parser {
             if !self.eat_open_angle() {
                 return self.error("expected `⟨` or `<` after `outcome`");
             }
-            let name = self.name("an outcome or control name")?;
+            let name = self.operation_name("an outcome or control name")?;
             self.expect_close_angle()?;
             return Ok(Type::OutcomeNamed(name));
         }
@@ -511,10 +557,11 @@ impl Parser {
             return Ok(Type::Map(Box::new(k), Box::new(v)));
         }
         if name == "tasks" && self.eat_open_angle() {
-            let producer = self.name("a producer control name")?;
+            let producer = self.operation_name("a producer control name")?;
             self.expect_close_angle()?;
             return Ok(Type::TasksNamed(producer));
         }
+        let name = self.instance_suffix(name)?;
         Ok(Type::from_name(&name).unwrap_or(Type::Named(name)))
     }
 
@@ -711,7 +758,7 @@ impl Parser {
         is_view: bool,
         line: u32,
     ) -> Parsed<StructDecl> {
-        let name = self.name("a struct name")?;
+        let name = self.instance_name("a struct name")?;
         let fields = self.field_list(Tok::LeftBrace, Tok::RightBrace)?;
         Ok(StructDecl {
             name,
@@ -724,7 +771,7 @@ impl Parser {
     }
 
     fn variant_decl(&mut self, public: bool, is_copy: bool, line: u32) -> Parsed<VariantDecl> {
-        let name = self.name("a variant name")?;
+        let name = self.instance_name("a variant name")?;
         self.expect(Tok::LeftBrace, "`{` to open the variant")?;
         let mut constructors = Vec::new();
         while !self.eat(&Tok::RightBrace) {
@@ -822,7 +869,7 @@ impl Parser {
     }
 
     fn function(&mut self, line: u32) -> Parsed<Function> {
-        let name = self.name("a function name")?;
+        let name = self.instance_name("a function name")?;
         let parameters = self.parameters()?;
         let precondition = if self.eat(&Tok::Oblige) {
             Some(self.expr()?)
@@ -852,7 +899,7 @@ impl Parser {
         line: u32,
     ) -> Parsed<Control> {
         self.expect(Tok::Control, "`control`")?;
-        let name = self.name("a control name")?;
+        let name = self.operation_name("a control name")?;
         let parameters = self.parameters()?;
         let precondition = if self.eat(&Tok::Oblige) {
             Some(self.expr()?)
@@ -1043,7 +1090,7 @@ impl Parser {
             }
             Tok::Spawn => {
                 self.advance();
-                let control = self.name("an async control name")?;
+                let control = self.operation_name("an async control name")?;
                 let arguments = self.arguments()?;
                 let into_word = self.name("`into`")?;
                 if into_word != "into" {
@@ -1115,6 +1162,7 @@ impl Parser {
             }
             Tok::Name(name) => {
                 self.advance();
+                let name = self.instance_suffix(name)?;
                 match self.peek() {
                     Tok::LeftBrace => {
                         self.advance();
@@ -1219,16 +1267,16 @@ impl Parser {
                 };
                 return Ok((CallMode::AwaitNext, set, Vec::new()));
             }
-            let operation = self.name("an async control name")?;
+            let operation = self.operation_name("an async control name")?;
             let arguments = self.arguments()?;
             return Ok((CallMode::Await, operation, arguments));
         }
         if self.eat(&Tok::Run) {
-            let operation = self.name("an async control name")?;
+            let operation = self.operation_name("an async control name")?;
             let arguments = self.arguments()?;
             return Ok((CallMode::Run, operation, arguments));
         }
-        let operation = self.name("an operation")?;
+        let operation = self.operation_name("an operation")?;
         let arguments = self.arguments()?;
         Ok((CallMode::Sync, operation, arguments))
     }
@@ -1504,12 +1552,13 @@ impl Parser {
                     return Ok(Expr::EmptyMap);
                 }
                 if name == "tasks" && !self.first_on_line() && self.eat_open_angle() {
-                    let producer = self.name("a producer control name")?;
+                    let producer = self.operation_name("a producer control name")?;
                     self.expect_close_angle()?;
                     self.expect(Tok::LeftParen, "`(` after `tasks⟨…⟩`")?;
                     self.expect(Tok::RightParen, "`)` after `tasks⟨…⟩(`")?;
                     return Ok(Expr::TasksEmpty(producer));
                 }
+                let name = self.instance_suffix(name)?;
                 if !self.first_on_line() && self.peek() == &Tok::LeftParen {
                     let mut args = self.arguments()?;
                     if name == "len" && args.len() == 1 {

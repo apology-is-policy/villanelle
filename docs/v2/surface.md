@@ -581,7 +581,8 @@ names the host answers to.
   an argument that is a borrow gives the type it borrows. A parameter that
   no argument gives is an error. The instance of `f` at the types τ̄ is the
   core declaration `f⟨τ̄⟩` (section 3 of the core), with each parameter
-  replaced by its type; the program holds the instances that its
+  replaced by its type, and each use names it so in the core program, which
+  holds no generic declaration; the program holds the instances that its
   declarations use, directly or through other instances, and at most 256 of
   them, so that a control that calls itself at a larger type is an error. A
   generic control produces no task set: `tasks<f>` names a control that is
@@ -868,4 +869,5 @@ and what asked for it:
 | 1 December 2026 | [U24] says how a generic declaration is checked once against its bounds: as its instance at abstract types of the kind `must`, with the controls of its bounds as signatures, whether or not anything uses it. Section 4 of the core and [T1a] require the check, and said nothing of how it is made. | Review finding RS1: the crate checked each instance and not the definitions, so a generic declaration that nothing used was not checked, and one that dropped a value of a parameter type passed at the types it was used at. |
 | 1 December 2026 | Section 3 says how the formatter wraps a declaration head and a function that do not fit in 100 columns. | The formatter put every head on one line, however long (review finding RS14), while the corpus wraps long heads with `)` in the first column, as [Y1] allows since RS12. The layout is the corpus's. |
 | 1 December 2026 | Section 4 lists the words that are names wherever a name can stand, and [G7b] says that `next` and `into` are words only after `await` and after a spawned call, and that no `async control` is named `next`. | Review finding RS12: section 4 made every word of the grammar a keyword, while the reference model uses `next` as a loop parameter, the prelude's `entry_at` has a payload field `next`, and the corpus uses `next`, `view` and `release` as names. The author chose on 1 December 2026 that such words are names where no grammar word can stand, as the reader took them. |
+| 1 December 2026 | [U24] says that each use of a generic declaration names its instance in the core program, which holds no generic declaration. | Review finding RS1: `vn2 print` and `vn2 expand` did not take a program with generic declarations, since the elaborated program named templates at their uses and only `resolve` knew the instances. They write the core program now, and the core reader reads the names of instances (oracle.md 16.14). |
 | 1 December 2026 | The grammar lists `outcome < QName >`, the type of a captured outcome of a control or of a declared outcome ([C4] of the core). | Review findings RO13 and RS13: the reader read the form and the formatter wrote it, and the grammar did not list it. The author chose on 1 December 2026 to list it. |

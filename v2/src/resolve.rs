@@ -720,46 +720,87 @@ impl Typer<'_> {
                 ))
             }
             syntax::Expr::Field(base, field_name) => {
-                let (mut place, through_exc) = self.resolve_place(base)?;
-                let Type::Struct(sid, sname) = &place.ty else {
-                    return self.error(format!(
-                        "cannot access field `{field_name}` on `{}`",
-                        place.ty
-                    ));
-                };
-                let sid = *sid;
-                let Some((fidx, field)) = self.globals.structs[sid]
-                    .fields
-                    .iter()
-                    .enumerate()
-                    .find(|(_, f)| f.name == *field_name)
-                else {
-                    return self.error(format!("struct `{sname}` has no field `{field_name}`"));
-                };
-                let fty = field.ty.clone();
-                let next_exc = match &fty {
-                    Type::Ref(BorrowMode::Exclusive, _) => true,
-                    Type::Ref(BorrowMode::Shared, _) => false,
-                    _ => through_exc,
-                };
-                let val_ty = fty.deref_type().clone();
-                place.steps.push(PlaceStep::Field(sid, fidx, fty));
-                place.ty = val_ty;
-                Ok((place, next_exc))
+                let (place, through_exc) = self.resolve_place(base)?;
+                self.field_step(place, through_exc, field_name)
             }
             syntax::Expr::Index(base, idx_expr) => {
-                let (mut place, through_exc) = self.resolve_place(base)?;
-                let Type::Vector(elem_ty) = &place.ty else {
-                    return self.error(format!("cannot index value of type `{}`", place.ty));
-                };
-                let elem_ty = (**elem_ty).clone();
-                let idx = self.build(idx_expr, &Type::Int(IntType::Usize))?;
-                place.steps.push(PlaceStep::Index(idx, elem_ty.clone()));
-                place.ty = elem_ty;
-                Ok((place, through_exc))
+                let (place, through_exc) = self.resolve_place(base)?;
+                self.index_step(place, through_exc, idx_expr)
             }
             _ => self.error("expected a place (`x`, `p.f` or `p[i]`)"),
         }
+    }
+
+    /// The place that an assignment writes ([E-Assign]), its index
+    /// expressions read from the tree itself, by whose text a use of a
+    /// generic declaration in them is known ([U24]).
+    fn resolve_target(&self, target: &syntax::Place) -> Result<(Place, bool), Error> {
+        let mut resolved = self.resolve_place(&syntax::Expr::Name(target.root.clone()))?;
+        for step in &target.steps {
+            let (place, through_exc) = resolved;
+            resolved = match step {
+                syntax::PlaceStep::Field(field_name) => {
+                    self.field_step(place, through_exc, field_name)?
+                }
+                syntax::PlaceStep::Index(idx_expr) => {
+                    self.index_step(place, through_exc, idx_expr)?
+                }
+            };
+        }
+        Ok(resolved)
+    }
+
+    /// The field `field_name` of `place` ([E-Field]).
+    fn field_step(
+        &self,
+        mut place: Place,
+        through_exc: bool,
+        field_name: &str,
+    ) -> Result<(Place, bool), Error> {
+        {
+            let Type::Struct(sid, sname) = &place.ty else {
+                return self.error(format!(
+                    "cannot access field `{field_name}` on `{}`",
+                    place.ty
+                ));
+            };
+            let sid = *sid;
+            let Some((fidx, field)) = self.globals.structs[sid]
+                .fields
+                .iter()
+                .enumerate()
+                .find(|(_, f)| f.name == *field_name)
+            else {
+                return self.error(format!("struct `{sname}` has no field `{field_name}`"));
+            };
+            let fty = field.ty.clone();
+            let next_exc = match &fty {
+                Type::Ref(BorrowMode::Exclusive, _) => true,
+                Type::Ref(BorrowMode::Shared, _) => false,
+                _ => through_exc,
+            };
+            let val_ty = fty.deref_type().clone();
+            place.steps.push(PlaceStep::Field(sid, fidx, fty));
+            place.ty = val_ty;
+            Ok((place, next_exc))
+        }
+    }
+
+    /// The element at `idx_expr` of `place` ([E-Index]).
+    fn index_step(
+        &self,
+        mut place: Place,
+        through_exc: bool,
+        idx_expr: &syntax::Expr,
+    ) -> Result<(Place, bool), Error> {
+        let Type::Vector(elem_ty) = &place.ty else {
+            return self.error(format!("cannot index value of type `{}`", place.ty));
+        };
+        let elem_ty = (**elem_ty).clone();
+        let idx = self.build(idx_expr, &Type::Int(IntType::Usize))?;
+        place.steps.push(PlaceStep::Index(idx, elem_ty.clone()));
+        place.ty = elem_ty;
+        Ok((place, through_exc))
     }
 
     /// An operand for a slot of borrow type: a parameter of a control, a
@@ -983,6 +1024,49 @@ impl Typer<'_> {
         self.error(format!("expected {expected}"))
     }
 
+    /// `V.c {ē}`, or `V.c` written as a field of the variant's name, where
+    /// `expected` is asked for ([E-Build]). `vname` is the tree's own text,
+    /// by which a use of a generic variant is known ([U24]).
+    fn build_variant(
+        &self,
+        vname: &str,
+        cname: &str,
+        fields: &[syntax::Expr],
+        expected: &Type,
+    ) -> Result<Expr, Error> {
+        let vname = &*self.data_instance(vname, Some(cname), fields, expected)?;
+        let Some(&vid) = self.globals.variant_ids.get(vname) else {
+            return self.error(format!("`{vname}` is not a variant type"));
+        };
+        let vdef = &self.globals.variants[vid];
+        let v_ty = Type::Variant(vid, vname.to_string());
+        if v_ty != *expected {
+            return self.error(format!(
+                "`{vname}.{cname}` has type {v_ty}, and {expected} is expected"
+            ));
+        }
+        let Some((cidx, cdef)) = vdef
+            .constructors
+            .iter()
+            .enumerate()
+            .find(|(_, c)| c.name == *cname)
+        else {
+            return self.error(format!("variant `{vname}` has no constructor `{cname}`"));
+        };
+        if fields.len() != cdef.fields.len() {
+            return self.error(format!(
+                "constructor `{vname}.{cname}` has {} fields, and {} are given",
+                cdef.fields.len(),
+                fields.len()
+            ));
+        }
+        let mut built = Vec::with_capacity(fields.len());
+        for (expr, fdef) in fields.iter().zip(&cdef.fields) {
+            built.push(self.build(expr, &fdef.ty)?);
+        }
+        Ok(Expr::Variant(vid, cidx, built, v_ty))
+    }
+
     fn build(&self, expr: &syntax::Expr, expected: &Type) -> Result<Expr, Error> {
         if marks_a_read(expr, false) {
             return fail(
@@ -1080,10 +1164,7 @@ impl Typer<'_> {
                     && (self.globals.variant_ids.contains_key(vname.as_str())
                         || self.globals.instances.is_generic(vname))
                 {
-                    return self.build(
-                        &syntax::Expr::Variant(vname.clone(), field.clone(), Vec::new()),
-                        expected,
-                    );
+                    return self.build_variant(vname, field, &[], expected);
                 }
                 let base_expr = self.infer(base)?;
                 let Type::Struct(sid, sname) = base_expr.ty().deref_type().clone() else {
@@ -1156,37 +1237,7 @@ impl Typer<'_> {
                 Ok(Expr::Struct(sid, built, st_ty))
             }
             syntax::Expr::Variant(vname, cname, fields) => {
-                let vname = &*self.data_instance(vname, Some(cname), fields, expected)?;
-                let Some(&vid) = self.globals.variant_ids.get(vname) else {
-                    return self.error(format!("`{vname}` is not a variant type"));
-                };
-                let vdef = &self.globals.variants[vid];
-                let v_ty = Type::Variant(vid, vname.to_string());
-                if v_ty != *expected {
-                    return self.error(format!(
-                        "`{vname}.{cname}` has type {v_ty}, and {expected} is expected"
-                    ));
-                }
-                let Some((cidx, cdef)) = vdef
-                    .constructors
-                    .iter()
-                    .enumerate()
-                    .find(|(_, c)| c.name == *cname)
-                else {
-                    return self.error(format!("variant `{vname}` has no constructor `{cname}`"));
-                };
-                if fields.len() != cdef.fields.len() {
-                    return self.error(format!(
-                        "constructor `{vname}.{cname}` has {} fields, and {} are given",
-                        cdef.fields.len(),
-                        fields.len()
-                    ));
-                }
-                let mut built = Vec::with_capacity(fields.len());
-                for (expr, fdef) in fields.iter().zip(&cdef.fields) {
-                    built.push(self.build(expr, &fdef.ty)?);
-                }
-                Ok(Expr::Variant(vid, cidx, built, v_ty))
+                self.build_variant(vname, cname, fields, expected)
             }
             syntax::Expr::Vector(items) => {
                 let Type::Vector(elem_ty) = expected else {
@@ -2738,19 +2789,8 @@ impl<'g, 'a> Builder<'g, 'a> {
                 if matches!(value, syntax::Expr::Borrow(_, _)) {
                     return fail(line, "W8", "an assignment never takes a borrow");
                 }
-                let mut place_expr = syntax::Expr::Name(target.root.clone());
-                for step in &target.steps {
-                    place_expr = match step {
-                        syntax::PlaceStep::Field(f) => {
-                            syntax::Expr::Field(Box::new(place_expr), f.clone())
-                        }
-                        syntax::PlaceStep::Index(idx) => {
-                            syntax::Expr::Index(Box::new(place_expr), Box::new(idx.clone()))
-                        }
-                    };
-                }
                 let typer = self.typer(Mode::Expression, line);
-                let (place, through_exc) = typer.resolve_place(&place_expr)?;
+                let (place, through_exc) = typer.resolve_target(target)?;
                 if !self.is_mutable_place(&place, through_exc) {
                     return fail(
                         line,

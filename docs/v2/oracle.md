@@ -137,6 +137,14 @@ The operators and their order are those of the [surface](surface.md), section
   therefore begin with a selector in parentheses.
 - `x<-1` is an assignment. A comparison with a negative number needs the
   space: `x < -1`.
+- A name of a struct, a variant, a function, a control or a type may be
+  that of a closed instance, `f⟨τ̄⟩` (section 3 of the core): the types
+  between `⟨` and `⟩`, separated by commas. Only `⟨` opens them, so `<` stays
+  a comparison. Where an operation or the name of a control stands, an
+  instance name may go on with `.m`: `t⟨τ⟩.m` is the control `m` of the
+  implementation of the trait `t` for `τ` ([U25] of the surface). The
+  reader writes the types as the printer does, so `pair⟨u8,bool⟩` reads as
+  `pair⟨u8, bool⟩` (16.14).
 
 Every glyph has a spelling in ASCII. They are those of the surface ([G8]),
 with three more that only the core form needs:
@@ -2306,6 +2314,38 @@ passes the checker), `reject_c1_clone_parameter.rails` and
 `each_generic_declaration_is_checked_once_as_its_abstract_instance_t1a`;
 three mutants (no abstract instances, the stand-ins counted by [U11], the
 signatures given bodies) each fail the tests.
+
+### 16.14 Generic programs printed, 1 December 2026
+
+The elaborated program names a template at each use (`pair {a, b}`,
+`length_of(v)`, `choice.none`), and `resolve` asks for the instance that the
+types of the use give (16.11). The core text has no templates, so
+`vn2 print` and `vn2 expand` write `Elaborated::closed_program()`: a copy of
+the program that `resolve` reads with a `closed::Recorder` between it and
+the instances. The recorder records the instance named at each use, from
+`instance` and from a true `instance_of`, by the address and the length of
+the name's text in the tree that `resolve` reads; `closed::rename` then
+gives each of those names in the same tree its instance, and refuses ([U24])
+a use of a generic declaration for which none was recorded, rather than
+write a template's name. Two places where `resolve` read a copy of the tree
+read the tree now: `V.c` written as a field of the variant's name
+(`build_variant`), and the index expressions of an assigned place
+(`resolve_target`, `field_step`, `index_step`), which a copy had kept from
+the recorder (`v[first_index(v)] ← 7` was refused so). The core reader
+takes the names of instances (section 3). Test:
+`a_generic_program_prints_as_core_text_that_reads_back_and_runs_u24`
+(`v2/tests/generics.rs`): every generic file that runs is printed, read
+back to the same text, and run with its directives, printed and expanded,
+as the file runs; among them an instance of two types
+(`excesses⟨up_to, by_length⟩`), an instance of an instance, a control of an
+implementation in a decision (`measure⟨up_to⟩.size`), a constructor of a
+generic variant with fields and without, a struct taken apart, and a call in
+the index of an assigned place (`tests/generics/assigned_places.rails`).
+`a_use_whose_instance_was_not_recorded_is_refused_u24` (in
+`surface/closed.rs`) holds the refusal. Eight mutants each fail them (no
+instance names read, no `.m`, `instance_of` not recorded, `V.c` or a
+place's index built from a copy, an unpacked struct or a decision not
+renamed, a template's name left).
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
