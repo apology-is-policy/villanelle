@@ -1232,6 +1232,67 @@ fn g10_breaks_the_condition_of_a_test_at_its_operators_y8() {
     assert_eq!(report.runs, 5);
 }
 
+/// Section 3 and review finding RS14: a statement that does not fit breaks
+/// after the opening bracket of its outermost list that holds a comma, the
+/// last of them, and its items fill lines four spaces in, an item that does
+/// not fit four spaces further in: arguments of a call, the head of a
+/// decision, a payload, a struct literal and a vector literal, a test's
+/// condition, `↑`, a function's expression, in a control's body, a loop's,
+/// a label's and an implementation's, where the width is 98 for its rail. A
+/// struct's fields fill lines as the parameters of a head do, with `}` in
+/// the first column, and a label whose short form does not fit has its
+/// statement below it, as one does whose short form no longer fits when
+/// aligned with the labels before it. A comma or a bracket within a string
+/// is not a break. The result reads to the program the input elaborates to,
+/// it runs and the checker accepts it, and formatting it again changes
+/// nothing; a comment after a statement that is wrapped goes after it.
+#[test]
+fn g10_wraps_statements_at_their_lists_y8() {
+    let input = include_str!("format/statements_input.rails");
+    let formatted = include_str!("format/statements.rails");
+    assert_ne!(input, formatted);
+    assert_eq!(
+        surface::format(input).expect("the input formats"),
+        formatted
+    );
+    assert_eq!(surface::format(formatted).expect("it formats"), formatted);
+    for (number, line) in formatted.lines().enumerate() {
+        assert!(
+            line.starts_with("//!") || line.chars().count() <= 100,
+            "line {} has {} columns",
+            number + 1,
+            line.chars().count()
+        );
+    }
+    for kept in [
+        "struct reading_of_one_station {\n    station_identifier: u32, temperature_in_tenths: u32, \
+         humidity_in_percent: u32\n}\n",
+        "): u32 :=\n    pick(\n        pick(first_value_of_the_station, ",
+        "│ chosen: u32 := pick(\n│     choose(first_station_reading, second_station_reading), \
+         third_station_reading,\n│     second_station_reading)\n",
+        "│ values: [u32] := [\n│     first_station_reading,",
+        "> choose(\n│     third_station_reading, chosen) →\n│ ┆ ■ failed\n",
+        "│ Δ measure(\n│     first_station_reading, second_station_reading, third_station_reading, \
+         first_station_reading)\n│ ┄ Where the readings fall.\n│ ├ low\n",
+        "╞═ low\n│ ┆ ■ done {\n│ ┆     reading_of_one_station {\n│ ┆         third_station_reading,",
+        "╞═ out_of_every_known_range: ■ failed\n╞═ high: ■ done {reading, [chosen,",
+        "│ ║ ⊢ count_of_rounds ≤ limit_of_the_rounds_in_this_loop ∧ len([\n│ ║     count_of_rounds,",
+        "│ ║ ↑ step(\n│ ║     count_of_rounds + 1,\n│ ║     pick(",
+        "│     first, \"one, two\", \"three (four\", \"nine\", \"ten, eleven\", \"twelve\",\n│     \
+         \"five \\\"six, seven\\\" eight\"]\n",
+        "│ │ ■ got {pick(\n│ │     choose(reading, reading),",
+    ] {
+        assert!(formatted.contains(kept), "{kept}");
+    }
+    assert_eq!(
+        surface::elaborate(input).unwrap().print(),
+        surface::elaborate(formatted).unwrap().print()
+    );
+    let report = script::check_surface(formatted);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.runs, 7);
+}
+
 /// The files of the paper corpus whose layout the formatter keeps as their
 /// author wrote it (review finding RS14): the corpus is the layout that the
 /// formatter is held to. The other files that read differ from the

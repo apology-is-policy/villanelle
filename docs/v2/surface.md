@@ -204,8 +204,24 @@ test whose condition is a chain of `∨`, or of `∧` where no `∨` stands
 outside brackets, breaks before an operator of the chain where its author
 broke it and where a line would pass the width; each line that goes on
 stands two spaces in from the `?` ([Y8]), and a body that does not fit
-after the condition goes below it, as a block. Any other expression is not
-wrapped (review finding RS14).
+after the condition goes below it, as a block. Any other statement, a line
+of a condition, or a function's expression that does not fit breaks after
+the opening bracket of a list: of the lists that hold a comma and open
+within the width, the outermost, and of those the last. Its items fill
+lines that stand four spaces in from the statement, the closing bracket
+and what follows it go on after the last item ([Y8]), and an item that
+does not fit there breaks in the same way, four spaces further in. A comma
+or a bracket within a string is not a list's. A comment after such a
+statement stays after it, since [Y8] has none between the lines of one
+statement. The fields of a struct that does not fit fill lines four spaces
+in, as a head's parameters do, and `}` closes them in the first column. A
+label whose short form does not fit, alone or aligned with the labels
+before it, has its statements below it, as a block. Within the rail of a
+trait or an implementation a line of a body is 98 columns too. A loop's
+head is one line ([Y4]) and an arm's line is not continued, so neither is
+wrapped, nor is an expression without a list, such as a chain of operators
+outside a test; a list that its author wrapped is joined where it fits
+(review finding RS14).
 
 ## 4. Grammar
 
@@ -907,3 +923,4 @@ and what asked for it:
 | 1 December 2026 | Section 3 says which arms and labels the formatter aligns, and that a list of parameters keeps the breaks its author wrote. | Review finding RS14: the formatter aligned a label that names several alternatives with the labels beside it and filled wrapped parameters into as few lines as fit, while the corpus does neither (`main.txt`, `http.txt`). The arms of three decisions of the corpus are aligned as in every other (corpus, section 9). |
 | 1 December 2026 | Section 3 says how the formatter breaks the condition of a test. | Review finding RS14: the formatter joined a condition that its author broke at `∨` into one line, however long (`server.txt`, 104 columns). |
 | 1 December 2026 | Section 3 says that a function's parameters that its author wrapped keep the author's breaks. | Review finding RS14: a control's and a boundary's parameters kept them, and a function's were joined wherever they fit. |
+| 1 December 2026 | Section 3 says how the formatter wraps a statement, a function's expression and a struct's fields that do not fit, and when a label's short form gives way to its block. | Review finding RS14: the formatter wrote each of them on one line, however long. The corpus has no statement too wide for a line; the layout is that of a head's parameters ([Y1]) as far as [Y8] allows, where a line that goes on begins with white space, so its closing bracket cannot stand alone in the statement's column. |

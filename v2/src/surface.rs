@@ -13,7 +13,7 @@ use crate::syntax::{
     ResourceDecl, Selector, Statement, StructDecl, Unary, VariantConstructor, VariantDecl,
 };
 use crate::typed::{BorrowMode, IntType, Type};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
 
@@ -9387,9 +9387,33 @@ struct FormatLines {
     text: Vec<String>,
     // Pairs of zero-based source and output lines, in print order.
     starts: Vec<(usize, usize)>,
+    // The columns that stand before each line where it is printed: the rail
+    // of a trait or an implementation and its space.
+    inset: usize,
+    // The lines that `push_wrapped` made after the first line of what it
+    // wrapped: no comment goes before one of them.
+    continued: BTreeSet<usize>,
 }
 
 impl FormatLines {
+    /// The width of a line here (section 3).
+    fn width(&self) -> usize {
+        WIDTH - self.inset
+    }
+
+    /// `content` after `prefix`, wrapped where it does not fit (section 3).
+    fn push_wrapped(&mut self, prefix: &str, content: &str) {
+        for (index, line) in wrap_line(prefix, content, self.width())
+            .into_iter()
+            .enumerate()
+        {
+            if index > 0 {
+                self.continued.insert(self.text.len());
+            }
+            self.text.push(line);
+        }
+    }
+
     fn mark(&mut self, line: u32) {
         let start = (line as usize - 1, self.text.len());
         if self
@@ -9428,6 +9452,12 @@ impl FormatLines {
                         continue;
                     }
                     if own_line || out == limit {
+                        // A statement that the formatter wrapped is printed on
+                        // more lines than it was written on: the comment goes
+                        // after it.
+                        while out < limit && self.continued.contains(&out) {
+                            out += 1;
+                        }
                         let next = self.text.get(out).map(String::as_str).unwrap_or("");
                         before[out].push(format!("{}┄{comment}", comment_prefix(next)));
                         continue;
@@ -9660,6 +9690,108 @@ fn wrapped_params(
     lines
 }
 
+/// The lines of `content`, a statement or an expression, after `prefix`, in
+/// at most `width` columns where its lists allow (section 3). A line that
+/// does not fit breaks after the opening bracket of a list: of the lists
+/// that hold a comma and open within the width, the outermost, and of
+/// those the last. Its items fill lines that stand four spaces in from
+/// `prefix`; the closing bracket and what follows it go on after the last
+/// item, and an item line that does not fit is wrapped in the same way, four
+/// spaces further in. A break stands only where the line has a space or
+/// after an opening bracket, and each line after the first begins with
+/// white space ([Y1], [Y8]), so the lines read as the one line.
+fn wrap_line(prefix: &str, content: &str, width: usize) -> Vec<String> {
+    let line = format!("{prefix}{content}");
+    if line.chars().count() <= width {
+        return vec![line];
+    }
+    struct List {
+        open: usize,
+        close: Option<usize>,
+        depth: usize,
+        commas: Vec<usize>,
+    }
+    let chars: Vec<char> = content.chars().collect();
+    let mut lists: Vec<List> = Vec::new();
+    let mut open: Vec<usize> = Vec::new();
+    let mut quoted = false;
+    let mut index = 0;
+    while index < chars.len() {
+        match chars[index] {
+            '\\' if quoted => index += 1,
+            '"' => quoted = !quoted,
+            '(' | '[' | '{' if !quoted => {
+                open.push(lists.len());
+                lists.push(List {
+                    open: index,
+                    close: None,
+                    depth: open.len(),
+                    commas: Vec::new(),
+                });
+            }
+            ')' | ']' | '}' if !quoted => {
+                if let Some(list) = open.pop() {
+                    lists[list].close = Some(index);
+                }
+            }
+            ',' if !quoted => {
+                if let Some(&list) = open.last() {
+                    lists[list].commas.push(index);
+                }
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    let lead = prefix.chars().count();
+    let breakable = |list: &&List| {
+        list.close.is_some()
+            && !list.commas.is_empty()
+            && list
+                .commas
+                .iter()
+                .all(|&comma| chars.get(comma + 1) == Some(&' '))
+            && lead + list.open < width
+    };
+    let Some(depth) = lists.iter().filter(breakable).map(|list| list.depth).min() else {
+        return vec![line];
+    };
+    let Some(list) = lists
+        .iter()
+        .filter(breakable)
+        .rfind(|list| list.depth == depth)
+    else {
+        return vec![line];
+    };
+    let text = |from: usize, to: usize| chars[from..to].iter().collect::<String>();
+    // The items, each with its comma; the last with the closing bracket and
+    // the rest of the line.
+    let mut pieces = Vec::new();
+    let mut start = list.open + 1;
+    for &comma in &list.commas {
+        pieces.push(text(start, comma + 1));
+        start = comma + 2;
+    }
+    pieces.push(text(start, chars.len()));
+    let mut out = vec![format!("{prefix}{}", text(0, list.open + 1))];
+    let inner = format!("{prefix}    ");
+    let inner_lead = inner.chars().count();
+    let mut current = String::new();
+    for piece in pieces {
+        if current.is_empty() {
+            current = piece;
+        } else if inner_lead + current.chars().count() + 1 + piece.chars().count() <= width {
+            current.push(' ');
+            current.push_str(&piece);
+        } else {
+            out.extend(wrap_line(&inner, &std::mem::take(&mut current), width));
+            current = piece;
+        }
+    }
+    out.extend(wrap_line(&inner, &current, width));
+    out
+}
+
 fn format_fields(fields: &[Parameter]) -> String {
     if fields.is_empty() {
         String::new()
@@ -9704,12 +9836,21 @@ fn format_struct(st: &StructDecl, generics: &[Generic], lines: &mut FormatLines)
         head.push_str("view ");
     }
     head.push_str(&format!(
-        "struct {}{} {{{}}}",
+        "struct {}{} {{",
         st.name,
-        format_generics(generics),
-        format_params(&st.fields)
+        format_generics(generics)
     ));
-    lines.push(head);
+    let one_line = format!("{head}{}}}", format_params(&st.fields));
+    if one_line.chars().count() <= WIDTH {
+        lines.push(one_line);
+        return;
+    }
+    // Fields that do not fit fill lines four spaces in, and `}` closes them
+    // in the first column, as the parameters of a head do ([Y1], section 3).
+    for line in wrapped_params(&head, &st.fields, WIDTH, &[]) {
+        lines.push(line);
+    }
+    lines.push("}".to_string());
 }
 
 fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
@@ -9732,7 +9873,7 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
         var.name,
         ctors.join(" │ ")
     );
-    if !var.vertical && one_line.chars().count() <= 100 {
+    if !var.vertical && one_line.chars().count() <= WIDTH {
         lines.push(one_line);
     } else {
         lines.push(format!("{prefix}variant {}{generics}", var.name));
@@ -9876,7 +10017,7 @@ fn format_function(
     for line in signature {
         lines.push(line);
     }
-    lines.push(format!("    {body}"));
+    lines.push_wrapped("    ", &body);
 }
 
 fn format_contract_entry(entry: &SurfaceContractEntry) -> String {
@@ -9911,7 +10052,10 @@ fn format_surface_type(ty: &Type) -> String {
 /// The items of a trait or of an implementation on its rail `│ ` ([Y11]),
 /// each formatted as a declaration of a file is, with its marks.
 fn format_trait_items(items: &[TraitItem], bodies: bool, lines: &mut FormatLines) {
-    let mut inner = FormatLines::default();
+    let mut inner = FormatLines {
+        inset: lines.inset + 2,
+        ..FormatLines::default()
+    };
     for item in items {
         match item {
             TraitItem::Blank => {
@@ -9931,7 +10075,8 @@ fn format_trait_items(items: &[TraitItem], bodies: bool, lines: &mut FormatLines
                 });
             }
             TraitItem::Control(control) => {
-                format_control_as(control, bodies, WIDTH - 2, &mut inner)
+                let width = inner.width();
+                format_control_as(control, bodies, width, &mut inner)
             }
         }
     }
@@ -9939,6 +10084,9 @@ fn format_trait_items(items: &[TraitItem], bodies: bool, lines: &mut FormatLines
         inner.text.pop();
     }
     let base = lines.text.len();
+    lines
+        .continued
+        .extend(inner.continued.iter().map(|line| base + line));
     for (source, out) in inner.starts {
         let start = (source, base + out);
         if lines
@@ -10373,8 +10521,15 @@ fn format_surface_expr_prec(out: &mut String, expr: &Expr, minimum: u8) {
 /// The lines of a test `? condition` followed by `tail` ([Y8]). A condition
 /// that is a chain of `∨` (or of `∧`) breaks before an operator where its
 /// author broke it, and where a line would pass the width; a line that goes
-/// on with the condition stands two spaces in from the `?`.
-fn test_lines(prefix: &str, condition: &Expr, breaks: &[bool], tail: &str) -> Vec<String> {
+/// on with the condition stands two spaces in from the `?`. A line is at
+/// most `width` columns where the chain allows.
+fn test_lines(
+    prefix: &str,
+    condition: &Expr,
+    breaks: &[bool],
+    tail: &str,
+    width: usize,
+) -> Vec<String> {
     let one_line = format!("{prefix}? {}{tail}", format_surface_expr(condition));
     let Expr::Binary(operator @ (Binary::Or | Binary::And), _, _) = condition else {
         return vec![one_line];
@@ -10391,7 +10546,7 @@ fn test_lines(prefix: &str, condition: &Expr, breaks: &[bool], tail: &str) -> Ve
     let mut operands = Vec::new();
     spine(condition, *operator, &mut operands);
     let written = breaks.len() + 1 == operands.len() && breaks.iter().any(|b| *b);
-    if !written && one_line.chars().count() <= WIDTH {
+    if !written && one_line.chars().count() <= width {
         return vec![one_line];
     }
     let texts: Vec<String> = operands
@@ -10413,7 +10568,7 @@ fn test_lines(prefix: &str, condition: &Expr, breaks: &[bool], tail: &str) -> Ve
         } else {
             0
         };
-        let wide = current.chars().count() + 1 + piece.chars().count() + after > WIDTH;
+        let wide = current.chars().count() + 1 + piece.chars().count() + after > width;
         if (written && breaks[index - 1]) || wide {
             out.push(std::mem::take(&mut current));
             current = format!("{prefix}  {piece}");
@@ -10755,74 +10910,75 @@ fn format_items(items: &[SurfaceItem], prefix: &str, in_loop: bool, lines: &mut 
                 format_stmt(stmt, prefix, lines);
                 idx += 1;
             }
-            SurfaceItem::Label {
-                inline, mask, body, ..
-            } => {
-                let can_inline = *inline
-                    && !body.is_empty()
-                    && body.len() <= 2
-                    && body.iter().all(is_short_inline_stmt);
-                if can_inline && !names_one_alternative(mask) {
+            SurfaceItem::Label { mask, body, .. } => {
+                let label_prefix = replace_last_segment_with_label(prefix, in_loop);
+                let width = lines.width();
+                // The short form of a label, its mask padded to `column`
+                // columns, where it fits; a label whose short form does not
+                // fit has its statements below it (section 3).
+                let short = |item: &SurfaceItem, column: usize| -> Option<String> {
+                    let SurfaceItem::Label {
+                        inline, mask, body, ..
+                    } = item
+                    else {
+                        return None;
+                    };
+                    if !*inline
+                        || body.is_empty()
+                        || body.len() > 2
+                        || !body.iter().all(is_short_inline_stmt)
+                    {
+                        return None;
+                    }
+                    let mask = format_mask(mask);
+                    let pad = " ".repeat(column.saturating_sub(mask.chars().count()));
+                    let stmts: Vec<String> = body.iter().map(format_simple_stmt_inline).collect();
+                    let line = format!("{label_prefix}{mask}:{pad} {}", stmts.join("; "));
+                    (line.chars().count() <= width).then_some(line)
+                };
+                let mask_width = |item: &SurfaceItem| match item {
+                    SurfaceItem::Label { mask, .. } => format_mask(mask).chars().count(),
+                    _ => 0,
+                };
+                if let Some(line) = short(&items[idx], 0).filter(|_| !names_one_alternative(mask)) {
                     // A label that names several alternatives is not aligned
                     // with the labels beside it (section 3).
-                    let label_prefix = replace_last_segment_with_label(prefix, in_loop);
                     lines.mark(mask.line());
-                    let stmts: Vec<String> = body.iter().map(format_simple_stmt_inline).collect();
-                    lines.push(format!(
-                        "{label_prefix}{}: {}",
-                        format_mask(mask),
-                        stmts.join("; ")
-                    ));
+                    lines.push(line);
                     idx += 1;
-                } else if can_inline {
-                    // Align consecutive short inline labels (`[G10]`).
+                } else if short(&items[idx], 0).is_some() {
+                    // Align consecutive short inline labels (`[G10]`) where
+                    // each still fits.
                     let start = idx;
                     let mut end = idx + 1;
-                    while let Some(SurfaceItem::Label {
-                        inline: next_inline,
-                        body: next_body,
-                        mask: next_mask,
-                        ..
-                    }) = items.get(end)
+                    let mut column = mask_width(&items[idx]);
+                    while let Some(
+                        next @ SurfaceItem::Label {
+                            mask: next_mask, ..
+                        },
+                    ) = items.get(end)
                     {
-                        if *next_inline
-                            && names_one_alternative(next_mask)
-                            && !next_body.is_empty()
-                            && next_body.len() <= 2
-                            && next_body.iter().all(is_short_inline_stmt)
+                        let widest = column.max(mask_width(next));
+                        if names_one_alternative(next_mask)
+                            && items[start..=end]
+                                .iter()
+                                .all(|item| short(item, widest).is_some())
                         {
+                            column = widest;
                             end += 1;
                         } else {
                             break;
                         }
                     }
-                    let label_prefix = replace_last_segment_with_label(prefix, in_loop);
-                    let masks: Vec<String> = items[start..end]
-                        .iter()
-                        .map(|item| {
-                            let SurfaceItem::Label { mask: m, .. } = item else {
-                                unreachable!();
-                            };
-                            format_mask(m)
-                        })
-                        .collect();
-                    let max_mask = masks.iter().map(|m| m.chars().count()).max().unwrap_or(0);
-                    for (offset, mask_str) in masks.iter().enumerate() {
-                        let SurfaceItem::Label { body: b, mask, .. } = &items[start + offset]
-                        else {
+                    for item in &items[start..end] {
+                        let SurfaceItem::Label { mask, .. } = item else {
                             unreachable!();
                         };
                         lines.mark(mask.line());
-                        let stmts: Vec<String> = b.iter().map(format_simple_stmt_inline).collect();
-                        let pad = " ".repeat(max_mask.saturating_sub(mask_str.chars().count()));
-                        lines.push(format!(
-                            "{label_prefix}{mask_str}:{pad} {}",
-                            stmts.join("; ")
-                        ));
+                        lines.push(short(item, column).expect("each label of the run fits"));
                     }
                     idx = end;
                 } else {
-                    let label_prefix = replace_last_segment_with_label(prefix, in_loop);
                     lines.mark(mask.line());
                     let mask_str = format_mask(mask);
                     lines.push(format!("{label_prefix}{mask_str}"));
@@ -10897,23 +11053,28 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             body,
             ..
         } => {
+            let width = lines.width();
+            // A line of the condition that does not fit is wrapped at its
+            // lists.
+            let push = |lines: &mut FormatLines, line: &str| {
+                lines.push_wrapped(prefix, line.strip_prefix(prefix).unwrap_or(line));
+            };
             if *inline && body.len() == 1 && is_inline_test_stmt(&body[0]) {
                 let tail = format!(" → {}", format_simple_stmt_inline(&body[0]));
-                let test = test_lines(prefix, condition, breaks, &tail);
+                let test = test_lines(prefix, condition, breaks, &tail, width);
                 // A body that does not fit after the condition goes below it.
-                if test.len() == 1
-                    || test
-                        .last()
-                        .is_some_and(|line| line.chars().count() <= WIDTH)
+                if test
+                    .last()
+                    .is_some_and(|line| line.chars().count() <= width)
                 {
                     for line in test {
-                        lines.push(line);
+                        push(lines, &line);
                     }
                     return;
                 }
             }
-            for line in test_lines(prefix, condition, breaks, " →") {
-                lines.push(line);
+            for line in test_lines(prefix, condition, breaks, " →", width) {
+                push(lines, &line);
             }
             let dash_prefix = format!("{prefix}┆ ");
             for child in body {
@@ -10952,14 +11113,14 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                     })
                     .collect();
                 let one_line = format!("{prefix}{head}: {}", arm_strs.join(" │ "));
-                if one_line.chars().count() <= 100 {
+                if one_line.chars().count() <= lines.width() {
                     lines.push(one_line);
                     return;
                 }
             }
 
             // Vertical decision (`├ ` / `└ `) with aligned `→` arrows.
-            lines.push(format!("{prefix}{head}"));
+            lines.push_wrapped(prefix, &head);
             let arm_heads: Vec<String> = arms.iter().map(format_arm_head).collect();
             let max_head = arms
                 .iter()
@@ -11022,7 +11183,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             }
             let loop_prefix = format!("{prefix}║ ");
             if let Some(inv) = invariant {
-                lines.push(format!("{loop_prefix}⊢ {}", format_surface_expr(inv)));
+                lines.push_wrapped(&loop_prefix, &format!("⊢ {}", format_surface_expr(inv)));
             }
             format_items(body, &loop_prefix, true, lines);
         }
@@ -11037,7 +11198,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             format_items(body, &loop_prefix, true, lines);
         }
         other => {
-            lines.push(format!("{prefix}{}", format_simple_stmt_inline(other)));
+            lines.push_wrapped(prefix, &format_simple_stmt_inline(other));
         }
     }
 }

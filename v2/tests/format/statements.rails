@@ -1,0 +1,100 @@
+┄ Statements and declarations as an author may write them, on lines too
+┄ wide for them. The formatter wraps each at its lists and gives
+┄ `statements.rails` (section 3, review finding RS14).
+
+struct reading_of_one_station {
+    station_identifier: u32, temperature_in_tenths: u32, humidity_in_percent: u32
+}
+
+extern control measure(first_station: u32, second_station: u32, third_station: u32, fourth: u32)
+    ■ low
+    ■ high
+    ■ out_of_every_known_range
+
+function pick(first_value_of_the_station: u32, second_value: u32, third_value: u32): u32 :=
+    first_value_of_the_station
+
+function choose(first_value_of_the_station: u32, second_value_of_the_station: u32): u32 :=
+    pick(
+        pick(first_value_of_the_station, second_value_of_the_station, first_value_of_the_station),
+        second_value_of_the_station, first_value_of_the_station)
+
+control gather(first_station_reading: u32, second_station_reading: u32, third_station_reading: u32)
+    ■ done {reading: reading_of_one_station, values: [u32]} │ failed
+│ chosen: u32 := pick(
+│     choose(first_station_reading, second_station_reading), third_station_reading,
+│     second_station_reading)
+│ reading: reading_of_one_station := reading_of_one_station {
+│     first_station_reading, second_station_reading, third_station_reading}
+│ ┄ The values, the last one chosen.
+│ values: [u32] := [
+│     first_station_reading, second_station_reading, third_station_reading, first_station_reading,
+│     chosen]
+│ ? pick(first_station_reading, second_station_reading, third_station_reading) > choose(
+│     third_station_reading, chosen) →
+│ ┆ ■ failed
+│ Δ measure(
+│     first_station_reading, second_station_reading, third_station_reading, first_station_reading)
+│ ┄ Where the readings fall.
+│ ├ low
+│ ├ high
+│ └ out_of_every_known_range
+│
+╞═ low
+│ ┆ ■ done {
+│ ┆     reading_of_one_station {
+│ ┆         third_station_reading, second_station_reading, first_station_reading},
+│ ┆     values}
+╞═ out_of_every_known_range: ■ failed
+╞═ high: ■ done {reading, [chosen, second_station_reading, third_station_reading, chosen]}
+╵
+
+control settle(limit_of_the_rounds_in_this_loop: u32)
+    ⊢ limit_of_the_rounds_in_this_loop ≤ 1000
+    ■ done {total: u32}
+│ ↻ step(count_of_rounds: u32 := 0, total_of_readings: u32 := 0)
+│ ║ ⊢ count_of_rounds ≤ limit_of_the_rounds_in_this_loop ∧ len([
+│ ║     count_of_rounds, total_of_readings, limit_of_the_rounds_in_this_loop]) = 3
+│ ║ ? count_of_rounds ≥ limit_of_the_rounds_in_this_loop → ■ done {total_of_readings}
+│ ║ ↑ step(
+│ ║     count_of_rounds + 1,
+│ ║     pick(total_of_readings, count_of_rounds, limit_of_the_rounds_in_this_loop))
+╵
+
+control names(first: string) ■ done {all: [string]}
+│ all: [string] := [
+│     first, "one, two", "three (four", "nine", "ten, eleven", "twelve",
+│     "five \"six, seven\" eight"]
+│ ■ done {all}
+╵
+
+trait adjust
+│ control apply(rule: &self, reading: u32) ■ got {value: u32}
+╵
+
+struct identity {}
+
+implement adjust for identity
+│ control apply(rule: &self, reading: u32) ■ got {value: u32}
+│ │ ■ got {pick(
+│ │     choose(reading, reading), choose(reading, reading), pick(reading, reading, reading))}
+│ ╵
+╵
+
+control adjusted<kind: adjust>(rule: &kind, reading: u32) ■ got {value: u32}
+│ forward rule.apply(reading)
+╵
+
+control adjust_one(reading: u32) ■ got {value: u32}
+│ rule := identity {}
+│ forward adjusted(&rule, reading)
+╵
+
+//! check
+//! run gather(1, 2, 3) with [measure -> high] => done done {reading_of_one_station {1, 2, 3}, [1, 2, 3, 1]}
+//! run gather(1, 2, 3) with [measure -> out_of_every_known_range] => done failed
+//! run gather(1, 2, 3) with [measure -> low] => done done {reading_of_one_station {3, 2, 1}, [1, 2, 3, 1, 1]}
+//! run gather(5, 2, 3) => done failed
+//! run settle(3) => done done {0}
+//! run adjust_one(7) => done got {7}
+//! run names("x") => done done {["x", "one, two", "three (four", "nine", "ten, eleven", "twelve", "five \"six, seven\" eight"]}
