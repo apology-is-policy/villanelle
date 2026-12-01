@@ -2050,6 +2050,35 @@ oracle. Run them with `cargo test --test checker_slice3 rc33`.
 Before the repair the checker accepted the stale first field in the
 direct call and refused the true assertion after the capture.
 
+### 16.6 Liveness through a contingency, 1 December 2026
+
+RC36, found by the mutants of slice 4: `compute_body_liveness` gave the work
+of a boundary only what is live after the boundary on the histories on which
+the work ends without a fault, and the names that the contingency itself
+mentions. A lexical contingency sees no borrow and cannot exit, but a
+`recover ↑ ℓ` there goes on to the next iteration of `ℓ` and to the code
+after `ℓ`, so a write in a work that always faults could end a borrow that
+is used after the loop, and was accepted. `compute_body_liveness` now
+returns what is live before the first statement of a body and takes the
+names live where a fault of the body arrives (`fault_live`):
+
+- the contingency is computed first, and what is live at its start, of the
+  names bound outside it, is live after every statement of the work;
+- a fault in the contingency, or its `escalate`, goes where a fault of the
+  body around it goes;
+- a loop body keeps the names live where its faults arrive whatever its
+  histories, since a fault comes before any `↑` or `□` of it.
+
+`what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36`
+(`v2/tests/checker_slice3.rs`) has three pairs: a contingency that restarts
+the loop, one that escalates to a contingency that does, and a fault from a
+loop in the work. In each pair the program that uses the borrow after the
+loop is stuck and refused by [L3], and the program with the use moved before
+the loop runs to its end and is accepted. The test fails without the fix.
+Each of the three parts, taken out alone, lets at least one stuck program
+through. The core needed no change: [L2] counts every later statement that
+mentions the holder.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

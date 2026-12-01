@@ -6898,13 +6898,21 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         (rec_g, targets)
     }
 
+    /// Records the names live after each statement of `body_id` and returns
+    /// those live before its first statement. `fault_live` holds what is
+    /// live where a fault in the body arrives: at the start of the
+    /// contingency of the innermost boundary whose work holds the body, or
+    /// nothing at the level of the unit. A fault may arrive from any
+    /// statement, before any leave or `↑` of a loop around it, so a loop
+    /// body keeps those names live whatever its histories (RC36).
     fn compute_body_liveness(
         &mut self,
         body_id: BodyId,
         after_body_live: &BTreeMap<VarId, Formula>,
+        fault_live: &BTreeMap<VarId, Formula>,
         ancestors: &[BodyId],
         loop_ancestors: &[BodyId],
-    ) {
+    ) -> BTreeMap<VarId, Formula> {
         let mut running = if let Some(head) = &self.bc.body.bodies[body_id].head.clone() {
             let mut loop_targets = loop_ancestors.to_vec();
             loop_targets.push(body_id);
@@ -6930,6 +6938,9 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 if head.parameters.contains(&v) || ancestors.contains(&var_body) {
                     or_guard_map(&mut seeded, v, repeat_g, &mut self.bc.solver.bdd);
                 }
+            }
+            for (&v, &g) in fault_live {
+                or_guard_map(&mut seeded, v, g, &mut self.bc.solver.bdd);
             }
             seeded
         } else {
@@ -6958,7 +6969,13 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     if self.bc.body.bodies[body_id].head.is_some() {
                         next_loop_anc.push(body_id);
                     }
-                    self.compute_body_liveness(*inner, &running, &next_anc, &next_loop_anc);
+                    self.compute_body_liveness(
+                        *inner,
+                        &running,
+                        fault_live,
+                        &next_anc,
+                        &next_loop_anc,
+                    );
                     let inner_m = self
                         .mentions_in_body
                         .get(inner)
@@ -7017,9 +7034,10 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     if self.bc.body.bodies[body_id].head.is_some() {
                         next_loop_anc.push(body_id);
                     }
-                    self.compute_body_liveness(*b1, &b1_after, &next_anc, &next_loop_anc);
 
-                    let mut b2_after = BTreeMap::new();
+                    // A fault in the contingency, or its `escalate`, goes
+                    // on to where a fault of the body around arrives.
+                    let mut b2_after = fault_live.clone();
                     let (rec_g, rec_targets) = self.collect_recover_guard(*b2);
                     if rec_g != bdd::FALSE {
                         for &target in &rec_targets {
@@ -7045,7 +7063,36 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                             }
                         }
                     }
-                    self.compute_body_liveness(*b2, &b2_after, &next_anc, &next_loop_anc);
+                    let b2_entry = self.compute_body_liveness(
+                        *b2,
+                        &b2_after,
+                        fault_live,
+                        &next_anc,
+                        &next_loop_anc,
+                    );
+
+                    // A fault of the work arrives at the start of the
+                    // contingency, so what is live there is live after
+                    // every statement of the work (RC36): a `recover ↑ ℓ`
+                    // there keeps alive what the next iteration of `ℓ`, or
+                    // the code after `ℓ`, uses.
+                    let mut work_fault_live = BTreeMap::new();
+                    for (&v, &g) in &b2_entry {
+                        if !self.bc.var_in_body_tree(v, *b2) {
+                            or_guard_map(&mut work_fault_live, v, g, &mut self.bc.solver.bdd);
+                        }
+                    }
+                    let mut work_after = b1_after;
+                    for (&v, &g) in &work_fault_live {
+                        or_guard_map(&mut work_after, v, g, &mut self.bc.solver.bdd);
+                    }
+                    self.compute_body_liveness(
+                        *b1,
+                        &work_after,
+                        &work_fault_live,
+                        &next_anc,
+                        &next_loop_anc,
+                    );
 
                     for sub in [*b1, *b2] {
                         let subm = self.mentions_in_body.get(&sub).cloned().unwrap_or_default();
@@ -7066,6 +7113,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 }
             }
         }
+        running
     }
 
     fn loans_for_holder(&mut self, holder: Holder, r_i: Formula) -> Vec<(usize, Formula)> {
@@ -8448,7 +8496,7 @@ impl<'a> BodyChecker<'a> {
         let mut checker = LoanChecker::new(self);
         checker.collect_body_mentions(0, false);
         let empty = BTreeMap::new();
-        checker.compute_body_liveness(0, &empty, &[], &[]);
+        checker.compute_body_liveness(0, &empty, &empty, &[], &[]);
         let _ = checker.check_body_loans(0, false)?;
         Ok(())
     }

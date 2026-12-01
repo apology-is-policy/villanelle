@@ -2123,3 +2123,169 @@ control start() ■ {{ ok {{}} }}
         }
     }
 }
+
+/// Review finding RC36: a fault in the work of a boundary passes to its
+/// contingency, and a `recover ↑ ℓ` there goes on to the next iteration of
+/// `ℓ` and, after it, to the code after `ℓ`. What is live at the start of
+/// the contingency is therefore live after every statement of the work
+/// ([L2]); the checker kept alive only what the work's own end leads to,
+/// so a write that ended a borrow used after the loop was accepted and a
+/// run is stuck (X4 B1). Each pair has the borrow used after the loop,
+/// stuck and refused by [L3], and the same control with the use moved
+/// before the loop, which ends and is accepted: the contingency restarts
+/// the loop itself, it `escalate`s to one that does, or the fault comes
+/// from a loop in the work, before any `↑` or `□` of it.
+const RC36_PAIRS: [(&str, &str); 3] = [
+    (
+        r#"
+control f() ■ { ok {} }
+    ⊤ ▷ ~v : string := "b"
+    ⊤ ▷ r : &string := &v
+    ⊤ ▷ s : ↻ l(~i : usize := 0) {
+        ⊤ ▷ t : ? i < 4
+        t.true ▷ i ← i + 1
+        t.true ▷ b : boundary {
+            ⊤ ▷ v ← "ok"
+            ⊤ ▷ fault ""
+        } contingency (m : string) {
+            ⊤ ▷ recover ↑ l
+        }
+        ⊤ ▷ □ more {}
+    } ▸ more {}
+    ⊤ ▷ z := &r
+    ⊤ ▷ ■ ok {}
+
+//! run f() => stuck X4 B1
+"#,
+        r#"
+control f() ■ { ok {} }
+    ⊤ ▷ ~v : string := "b"
+    ⊤ ▷ r : &string := &v
+    ⊤ ▷ z := &r
+    ⊤ ▷ s : ↻ l(~i : usize := 0) {
+        ⊤ ▷ t : ? i < 4
+        t.true ▷ i ← i + 1
+        t.true ▷ b : boundary {
+            ⊤ ▷ v ← "ok"
+            ⊤ ▷ fault ""
+        } contingency (m : string) {
+            ⊤ ▷ recover ↑ l
+        }
+        ⊤ ▷ □ more {}
+    } ▸ more {}
+    ⊤ ▷ ■ ok {}
+
+//! run f() => done ok {}
+"#,
+    ),
+    (
+        r#"
+control f() ■ { ok {} }
+    ⊤ ▷ ~v : string := "b"
+    ⊤ ▷ r : &string := &v
+    ⊤ ▷ s : ↻ l(~i : usize := 0) {
+        ⊤ ▷ t : ? i < 4
+        t.true ▷ i ← i + 1
+        t.true ▷ a : boundary {
+            ⊤ ▷ b : boundary {
+                ⊤ ▷ v ← "ok"
+                ⊤ ▷ fault ""
+            } contingency (m : string) {
+                ⊤ ▷ escalate
+            }
+        } contingency (n : string) {
+            ⊤ ▷ recover ↑ l
+        }
+        ⊤ ▷ □ more {}
+    } ▸ more {}
+    ⊤ ▷ z := &r
+    ⊤ ▷ ■ ok {}
+
+//! run f() => stuck X4 B1
+"#,
+        r#"
+control f() ■ { ok {} }
+    ⊤ ▷ ~v : string := "b"
+    ⊤ ▷ r : &string := &v
+    ⊤ ▷ z := &r
+    ⊤ ▷ s : ↻ l(~i : usize := 0) {
+        ⊤ ▷ t : ? i < 4
+        t.true ▷ i ← i + 1
+        t.true ▷ a : boundary {
+            ⊤ ▷ b : boundary {
+                ⊤ ▷ v ← "ok"
+                ⊤ ▷ fault ""
+            } contingency (m : string) {
+                ⊤ ▷ escalate
+            }
+        } contingency (n : string) {
+            ⊤ ▷ recover ↑ l
+        }
+        ⊤ ▷ □ more {}
+    } ▸ more {}
+    ⊤ ▷ ■ ok {}
+
+//! run f() => done ok {}
+"#,
+    ),
+    (
+        r#"
+control f() ■ { ok {} }
+    ⊤ ▷ ~v : string := "b"
+    ⊤ ▷ r : &string := &v
+    ⊤ ▷ s : ↻ l(~j : usize := 0) {
+        ⊤ ▷ u : ? j < 3
+        u.true ▷ j ← j + 1
+        u.true ▷ a : boundary {
+            ⊤ ▷ s2 : ↻ l2(~i : usize := 0) {
+                ⊤ ▷ t : ? i < 2
+                t.true ▷ i ← i + 1
+                t.true ▷ ↑ l2(i)
+                t.false ▷ v ← "ok"
+                t.false ▷ fault ""
+            }
+        } contingency (n : string) {
+            ⊤ ▷ recover ↑ l
+        }
+        ⊤ ▷ □ more {}
+    } ▸ more {}
+    ⊤ ▷ z := &r
+    ⊤ ▷ ■ ok {}
+
+//! run f() => stuck X4 B1
+"#,
+        r#"
+control f() ■ { ok {} }
+    ⊤ ▷ ~v : string := "b"
+    ⊤ ▷ r : &string := &v
+    ⊤ ▷ z := &r
+    ⊤ ▷ s : ↻ l(~j : usize := 0) {
+        ⊤ ▷ u : ? j < 3
+        u.true ▷ j ← j + 1
+        u.true ▷ a : boundary {
+            ⊤ ▷ s2 : ↻ l2(~i : usize := 0) {
+                ⊤ ▷ t : ? i < 2
+                t.true ▷ i ← i + 1
+                t.true ▷ ↑ l2(i)
+                t.false ▷ v ← "ok"
+                t.false ▷ fault ""
+            }
+        } contingency (n : string) {
+            ⊤ ▷ recover ↑ l
+        }
+        ⊤ ▷ □ more {}
+    } ▸ more {}
+    ⊤ ▷ ■ ok {}
+
+//! run f() => done ok {}
+"#,
+    ),
+];
+
+#[test]
+fn what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36() {
+    for (stuck, done) in RC36_PAIRS {
+        stuck_and_rejected("L3", stuck);
+        done_and_accepted("L3", done);
+    }
+}
