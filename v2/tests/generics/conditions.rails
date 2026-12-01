@@ -1,0 +1,58 @@
+┄ A control of a trait writes a precondition and conditions, and each
+┄ implementation writes the same ones, naming the parameters and the fields
+┄ of the payloads as it likes, by position ([U25]). The generic declaration
+┄ is checked once against them ([U24]): it proves the precondition where it
+┄ calls, and the condition gives it the bound that the second call and its
+┄ own condition need.
+trait grow
+│ control apply(rule: &self, value: u32) ⊢ value ≤ 1000
+│     ■ grown {result: u32} ⇐ result ≥ value ∧ result ≤ 10 * value
+│     ■ zero ⇐ value = 0
+╵
+
+struct by_ten {}
+
+struct doubled {}
+
+implement grow for by_ten
+│ control apply(rule: &self, amount: u32) ⊢ amount ≤ 1000
+│     ■ grown {out: u32} ⇐ out ≥ amount ∧ out ≤ 10 * amount
+│     ■ zero ⇐ amount = 0
+│ │ ? amount = 0 → ■ zero
+│ │ ■ grown {amount * 10}
+│ ╵
+╵
+
+implement grow for doubled
+│ control apply(rule: &self, value: u32) ⊢ value ≤ 1000
+│     ■ grown {result: u32} ⇐ result ≥ value ∧ result ≤ 10 * value
+│     ■ zero ⇐ value = 0
+│ │ ? value = 0 → ■ zero
+│ │ ■ grown {value + value}
+│ ╵
+╵
+
+control twice<kind: grow>(rule: &kind, value: u32) ⊢ value ≤ 10
+    ■ grown {result: u32} ⇐ result ≥ value ∧ result ≤ 100 * value
+    ■ zero
+│ Δ rule.apply(value): grown {first} │ zero → ■ zero
+│ Δ rule.apply(first): grown {second} │ zero → ■ zero
+│ ■ grown {second}
+╵
+
+control tens(value: u32) ⊢ value ≤ 10 ■ grown {result: u32} │ zero
+│ rule := by_ten {}
+│ ■ Δ twice(&rule, value): grown {result} → grown {result} │ zero → zero
+╵
+
+control doubles(value: u32) ⊢ value ≤ 10 ■ grown {result: u32} │ zero
+│ rule := doubled {}
+│ ■ Δ twice(&rule, value): grown {result} → grown {result} │ zero → zero
+╵
+
+//! run tens(3) => done grown {300}
+//! run tens(10) => done grown {1000}
+//! run tens(0) => done zero
+//! run doubles(3) => done grown {12}
+//! run doubles(0) => done zero
+//! check

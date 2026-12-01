@@ -1,0 +1,26 @@
+┄ The condition of `grown` is the trait's with the fields of the payload
+┄ named as the implementation names them, by position ([U25]): `out ≥ value`
+┄ would be the trait's, and `out > value` is not.
+trait grow
+│ control apply(rule: &self, value: u32) ⊢ value ≤ 1000
+│     ■ grown {result: u32} ⇐ result ≥ value
+╵
+
+struct by_ten {}
+
+implement grow for by_ten
+│ control apply(rule: &self, value: u32) ⊢ value ≤ 1000 ■ grown {out: u32} ⇐ out > value
+│ │ ■ grown {value * 10 + 1}
+│ ╵
+╵
+
+control via<kind: grow>(rule: &kind, value: u32) ⊢ value ≤ 1000 ■ grown {result: u32}
+│ forward rule.apply(value)
+╵
+
+control main(value: u32) ⊢ value ≤ 1000 ■ grown {result: u32}
+│ rule := by_ten {}
+│ forward via(&rule, value)
+╵
+
+//! reject U25

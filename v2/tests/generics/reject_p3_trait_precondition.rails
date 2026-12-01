@@ -1,0 +1,20 @@
+┄ The generic declaration calls the control of the trait, whose
+┄ precondition it does not prove ([U24], [U25]). Nothing uses it, and it is
+┄ checked once all the same, as its abstract instance, and refused there.
+trait grow
+│ control apply(rule: &self, value: u32) ⊢ value ≤ 1000 ■ grown {result: u32}
+╵
+
+struct by_one {}
+
+implement grow for by_one
+│ control apply(rule: &self, value: u32) ⊢ value ≤ 1000 ■ grown {result: u32}
+│ │ ■ grown {value}
+│ ╵
+╵
+
+control unchecked<kind: grow>(rule: &kind, value: u32) ■ grown {result: u32}
+│ forward rule.apply(value)
+╵
+
+//! reject P3

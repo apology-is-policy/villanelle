@@ -1,0 +1,25 @@
+┄ A control of an implementation has the precondition of the trait's, with
+┄ its parameters named as the implementation names them ([U25]): here the
+┄ implementation asks for less, and is refused all the same.
+trait grow
+│ control apply(rule: &self, value: u32) ⊢ value ≤ 1000 ■ grown {result: u32}
+╵
+
+struct by_one {}
+
+implement grow for by_one
+│ control apply(rule: &self, amount: u32) ⊢ amount ≤ 2000 ■ grown {result: u32}
+│ │ ■ grown {amount}
+│ ╵
+╵
+
+control via<kind: grow>(rule: &kind, value: u32) ⊢ value ≤ 1000 ■ grown {result: u32}
+│ forward rule.apply(value)
+╵
+
+control main(value: u32) ⊢ value ≤ 1000 ■ grown {result: u32}
+│ rule := by_one {}
+│ forward via(&rule, value)
+╵
+
+//! reject U25

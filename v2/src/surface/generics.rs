@@ -193,23 +193,8 @@ impl Instances {
                             ),
                         );
                     }
-                    match &control.contract {
-                        SurfaceContract::Auto => {
-                            return fail(line, "G11", "a control of a trait writes its contract");
-                        }
-                        SurfaceContract::Entries(entries) => {
-                            let conditioned = entries.iter().any(|entry| {
-                                matches!(entry, SurfaceContractEntry::Alt(alternative, _)
-                                    if alternative.condition.is_some())
-                            });
-                            if conditioned || control.precondition.is_some() {
-                                return fail(
-                                    line,
-                                    "G11",
-                                    "the reader does not take a precondition or a condition in a control of a trait yet",
-                                );
-                            }
-                        }
+                    if let SurfaceContract::Auto = &control.contract {
+                        return fail(line, "G11", "a control of a trait writes its contract");
                     }
                     controls.push((**control).clone());
                 }

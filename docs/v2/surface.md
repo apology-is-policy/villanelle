@@ -645,7 +645,8 @@ names the host answers to.
   traits (`docs/traits.md`), carried over on 1 December 2026. A trait
   declares each associated type and each control once. A control of a trait
   has a receiver, its first parameter, of the type `self`, `&self` or
-  `&~self`, and writes its contract. `implement t for τ` gives every
+  `&~self`, and writes its contract, with a precondition and conditions where
+  it likes, as any control. `implement t for τ` gives every
   associated type and every control of `t` exactly once: a type or a control
   that `t` does not declare, one given twice and one left out are errors.
   Each control of the implementation has the signature of the trait's once
@@ -654,10 +655,16 @@ names the host answers to.
   its contract, in any order, each with the types of its payload in their
   order and each borrow derived from the parameters at the same places; it
   is `async` where the trait's control is, faults only where that one may,
-  uses no effect that that one does not ([F3]), and has no precondition,
-  since the trait's control has none: a generic declaration that calls it
-  is checked once ([U24]), and no instance of it may call a control whose
-  precondition it never proved. A trait has at most one
+  uses no effect that that one does not ([F3]), and has the precondition of
+  the trait's control and the condition of each of its alternatives, and no
+  other: the same formulas, once the parameters of the trait's control and
+  the fields of each payload are named as the implementation names them, by
+  position. A generic declaration that calls the control of the trait is
+  checked once ([U24]), against that precondition and those conditions, and
+  each of its instances calls a control with the same ones. Equality is the
+  author's choice of 1 December 2026: a rule by which an implementation may
+  ask less and promise more, proved at each implementation, would accept
+  every program that this one accepts. A trait has at most one
   implementation for a type in a program. An implementation is in the file
   that declares its trait or the struct or variant that τ names; a built-in
   type belongs to no file, so its implementations are in the files of the
@@ -672,9 +679,8 @@ names the host answers to.
   where its trait and its type are ([U22]: each is `pub` in a file that
   another imports, declared in another file, or built in), and then each
   type it gives for an associated type names only `pub` declarations of its
-  file, as in v1. Two rules are not in this draft: a bound on an associated
-  type (v1's `type item: clone`), and a precondition or a condition in a
-  control of a trait, which the reader refuses.
+  file, as in v1. One rule is not in this draft: a bound on an associated
+  type (v1's `type item: clone`).
 
 The rule [U14] is what keeps `forward` from absorbing a new alternative
 silently. A new alternative in a callee's own list has no entry in the caller
@@ -931,3 +937,4 @@ and what asked for it:
 | 1 December 2026 | Section 3 says how the formatter wraps a statement, a function's expression and a struct's fields that do not fit, and when a label's short form gives way to its block. | Review finding RS14: the formatter wrote each of them on one line, however long. The corpus has no statement too wide for a line; the layout is that of a head's parameters ([Y1]) as far as [Y8] allows, where a line that goes on begins with white space, so its closing bracket cannot stand alone in the statement's column. |
 | 1 December 2026 | [U25] says when an implementation is visible outside its file, and that its associated types then name only `pub` declarations, the rule of v1 that the draft had left out. | Review finding RS1: an imported file could give a type that is not `pub` for an associated type of a `pub` trait and a `pub` type, and so show it to every file that imports the trait. |
 | 1 December 2026 | [U25] says that a control of an implementation has no precondition. | Review finding RS1: an implementation's control could have a precondition that the trait's control, which has none, does not; the generic declaration that called it was accepted, and the checker refused each of its instances instead ([P3]). |
+| 1 December 2026 | [U25] lets a control of a trait write a precondition and conditions, and asks each implementation for the same ones, its own names for the parameters and the fields of the payloads aside. | The reader refused them in a trait, and an implementation could write conditions that no generic declaration could use. The author chose equality over entailment and over none: it needs no proof of its own, compares them as [U25] compares the rest of the signature, and can be relaxed later without refusing any program that it accepts. |

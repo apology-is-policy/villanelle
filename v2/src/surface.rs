@@ -5301,7 +5301,9 @@ impl Elaborator {
     /// contract in any order, each with the types of its payload in their
     /// order and a borrow derived from the parameters at the same places;
     /// `async` where the trait's is; `faults` only where the trait's may;
-    /// no effect that the trait's does not use; and no precondition.
+    /// no effect that the trait's does not use; and the precondition and
+    /// the conditions of the trait's, the same formulas once its parameters
+    /// and payload fields are named as here, by position.
     fn check_conformance(
         &self,
         signature: &SurfaceControl,
@@ -5429,15 +5431,102 @@ impl Elaborator {
                 format!("`{name}` uses `{effect}`, which the control of the trait does not use"),
             );
         }
-        // A generic declaration calls the control of the trait, which has no
-        // precondition, and is checked once ([U24]): no instance may call
-        // one that has.
-        if control.precondition.is_some() {
-            return fail(
-                line,
-                "U25",
-                format!("`{name}` has a precondition, and the control of the trait has none"),
+        // A generic declaration is checked once ([U24]), against the
+        // precondition and the conditions of the trait's control: each
+        // instance calls a control with the same ones. The trait's formulas
+        // name the parameters and the fields of each payload as this control
+        // does, by position.
+        let renames: HashMap<String, String> = signature
+            .parameters
+            .iter()
+            .zip(&control.parameters)
+            .map(|(declared, given)| (declared.name.clone(), given.name.clone()))
+            .collect();
+        let named_here = |formula: &Option<Expr>, renames: &HashMap<String, String>| {
+            formula.as_ref().map(|formula| {
+                let mut formula = formula.clone();
+                rename_expr(&mut formula, renames);
+                formula.to_string()
+            })
+        };
+        let written = |formula: &Option<Expr>| formula.as_ref().map(ToString::to_string);
+        match (
+            named_here(&signature.precondition, &renames),
+            written(&control.precondition),
+        ) {
+            (None, Some(_)) => {
+                return fail(
+                    line,
+                    "U25",
+                    format!("`{name}` has a precondition, and the control of the trait has none"),
+                );
+            }
+            (Some(want), None) => {
+                return fail(
+                    line,
+                    "U25",
+                    format!(
+                        "`{name}` has no precondition, and the trait's is `{want}` in the names of this control"
+                    ),
+                );
+            }
+            (Some(want), Some(have)) if want != have => {
+                return fail(
+                    line,
+                    "U25",
+                    format!(
+                        "`{name}` has the precondition `{have}`, and the trait's is `{want}` in the names of this control"
+                    ),
+                );
+            }
+            _ => {}
+        }
+        for alternative in &want.alternatives {
+            let given = have
+                .alternatives
+                .iter()
+                .find(|a| a.name == alternative.name)
+                .expect("the same names");
+            let mut renames = renames.clone();
+            renames.extend(
+                alternative
+                    .fields
+                    .iter()
+                    .zip(&given.fields)
+                    .map(|(declared, given)| (declared.name.clone(), given.name.clone())),
             );
+            let label = &alternative.name;
+            match (
+                named_here(&alternative.condition, &renames),
+                written(&given.condition),
+            ) {
+                (None, Some(_)) => {
+                    return fail(
+                        line,
+                        "U25",
+                        format!("`{label}` of `{name}` has a condition, and the trait's has none"),
+                    );
+                }
+                (Some(want), None) => {
+                    return fail(
+                        line,
+                        "U25",
+                        format!(
+                            "`{label}` of `{name}` has no condition, and the trait's is `{want}` in the names of this control"
+                        ),
+                    );
+                }
+                (Some(want), Some(have)) if want != have => {
+                    return fail(
+                        line,
+                        "U25",
+                        format!(
+                            "`{label}` of `{name}` has the condition `{have}`, and the trait's is `{want}` in the names of this control"
+                        ),
+                    );
+                }
+                _ => {}
+            }
         }
         Ok(())
     }

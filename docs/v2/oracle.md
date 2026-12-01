@@ -2255,7 +2255,14 @@ one implementation for a trait and a type), and gives each control of an
 implementation as a control of the program named `t⟨τ⟩.m`, `pub`, with
 `self` and the associated types replaced and its types closed, beside the
 trait's signature under the same replacement; `Elaborator::check_conformance`
-compares the two ([U25]). An instance checks that each bounded type argument
+compares the two ([U25]). Since the same day that includes the precondition
+and the condition of each alternative, compared as text once the trait's
+names of the parameters and the payload fields are replaced by the
+implementation's, by position (`rename_expr`); the host signatures by which
+a generic declaration is checked once (16.13) carry the trait's, so its
+abstract instance proves the precondition and assumes the conditions
+(`tests/generics/conditions.rails`, `reject_p3_trait_precondition.rails`).
+An instance checks that each bounded type argument
 has an implementation (in `resolve::Instances::instance`, which now gives the
 clause of its refusal, and in `instantiate` for a struct named with its
 types), replaces `p.x` by the implementation's type, and gives its bounds,

@@ -1,0 +1,24 @@
+┄ The control of the trait has a precondition, and the implementation's has
+┄ none ([U25]).
+trait grow
+│ control apply(rule: &self, value: u32) ⊢ value ≤ 1000 ■ grown {result: u32}
+╵
+
+struct by_one {}
+
+implement grow for by_one
+│ control apply(rule: &self, value: u32) ■ grown {result: u32}
+│ │ ■ grown {value}
+│ ╵
+╵
+
+control via<kind: grow>(rule: &kind, value: u32) ⊢ value ≤ 1000 ■ grown {result: u32}
+│ forward rule.apply(value)
+╵
+
+control main(value: u32) ⊢ value ≤ 1000 ■ grown {result: u32}
+│ rule := by_one {}
+│ forward via(&rule, value)
+╵
+
+//! reject U25

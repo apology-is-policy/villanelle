@@ -172,6 +172,40 @@ const REFUSALS: &[(&str, &str, &str)] = &[
         "line 12: `apply` has a precondition, and the control of the trait has none",
     ),
     (
+        "reject_u25_other_precondition.rails",
+        "U25",
+        "line 11: `apply` has the precondition `amount ≤ 2000`, and the trait's is `amount ≤ 1000` \
+         in the names of this control",
+    ),
+    (
+        "reject_u25_no_precondition.rails",
+        "U25",
+        "line 10: `apply` has no precondition, and the trait's is `value ≤ 1000` in the names of \
+         this control",
+    ),
+    (
+        "reject_u25_no_condition.rails",
+        "U25",
+        "line 14: `large` of `size` has no condition, and the trait's is `excess > 0` in the names \
+         of this control",
+    ),
+    (
+        "reject_u25_extra_condition.rails",
+        "U25",
+        "line 12: `large` of `size` has a condition, and the trait's has none",
+    ),
+    (
+        "reject_u25_other_condition.rails",
+        "U25",
+        "line 12: `grown` of `apply` has the condition `out > value`, and the trait's is \
+         `out ≥ value` in the names of this control",
+    ),
+    (
+        "reject_p3_trait_precondition.rails",
+        "P3",
+        "unchecked⟨‹unchecked.kind›⟩:17: precondition of `grow⟨‹unchecked.kind›⟩.apply` may not hold",
+    ),
+    (
         "reject_u25_private_item.rails",
         "U25",
         "line 13: in `tests/generics/lib/private_item.txt`: the implementation of `gauge` for \
@@ -197,11 +231,6 @@ const REFUSALS: &[(&str, &str, &str)] = &[
         "reject_g11_receiver.rails",
         "G11",
         "the first parameter of `size` is its receiver, of the type `self`, `&self` or `&~self`",
-    ),
-    (
-        "reject_g11_condition.rails",
-        "G11",
-        "the reader does not take a precondition or a condition in a control of a trait yet",
     ),
     (
         "reject_g11_auto.rails",
@@ -274,6 +303,7 @@ const RUNS: &[(&str, usize)] = &[
     ("corpus_partition.rails", 3),
     ("assigned_places.rails", 1),
     ("private_items.rails", 2),
+    ("conditions.rails", 5),
 ];
 
 fn entries() -> Vec<String> {
@@ -562,6 +592,7 @@ fn the_formatter_keeps_type_parameters_and_arguments_u24() {
         "corpus_ordering.rails",
         "corpus_reduction.rails",
         "corpus_partition.rails",
+        "conditions.rails",
     ] {
         let path = format!("{DIR}/{name}");
         let source = std::fs::read_to_string(&path).expect("a test file");

@@ -1,4 +1,5 @@
-┄ The reader does not take conditions in a trait yet ([G11]).
+┄ The alternative `large` of the trait's control has a condition, and the
+┄ implementation's has none ([U25]).
 trait measure
 │ type item
 │ control size(rule: &self, value: &item)
@@ -25,4 +26,4 @@ control main(value: u8) ■ small │ large
 │ forward count(&value, &rule)
 ╵
 
-//! reject G11
+//! reject U25
