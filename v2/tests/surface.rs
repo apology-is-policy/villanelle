@@ -1065,3 +1065,114 @@ fn g10_wraps_declaration_heads_at_100_columns_y1() {
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!(report.runs, 2);
 }
+
+/// Section 4 of the surface, as the author decided on 1 December 2026
+/// (review finding RS12): a word that stands only where a name cannot is a
+/// name everywhere else, so each of them may be a field, a parameter, a
+/// payload field, a local and a control, and the program runs. The words
+/// of the word form are keywords and name nothing. An `async control` is
+/// not named `next`, since `await next` takes the next member of a task set
+/// ([G7b]); a control that is not `async` may be.
+#[test]
+fn contextual_words_are_names_and_next_names_no_async_control_g7b() {
+    const CONTEXTUAL: [&str; 21] = [
+        "as",
+        "clone",
+        "copy",
+        "implement",
+        "import",
+        "into",
+        "len",
+        "next",
+        "on",
+        "release",
+        "retains",
+        "self",
+        "tasks",
+        "trait",
+        "type",
+        "view",
+        "bool",
+        "string",
+        "usize",
+        "u8",
+        "i64",
+    ];
+    let program = |word: &str| {
+        format!(
+            "struct holder {{{word}: u32}}\n\n\
+             control takes({word}: u32) ■ got {{{word}: u32}}\n│ ■ got {{{word}}}\n╵\n\n\
+             control {word}() ■ done\n│ ■ done\n╵\n\n\
+             control main() ■ ok {{value: u32}}\n\
+             │ {word} := 3\n\
+             │ h := holder {{{word}}}\n\
+             │ Δ takes(h.{word}): got {{other}}\n\
+             │ {word}()\n\
+             │ ■ ok {{other}}\n╵\n\n\
+             //! run main() => done ok {{3}}\n"
+        )
+    };
+    for word in CONTEXTUAL {
+        let report = script::check_surface(&program(word));
+        assert!(
+            report.failures.is_empty() && report.runs == 1,
+            "{word}: {:?}",
+            report.failures
+        );
+    }
+    for word in [
+        "in", "for", "ref", "move", "delta", "loop", "auto", "uses", "run",
+    ] {
+        let report = script::check_surface(&program(word));
+        assert!(
+            report
+                .failures
+                .iter()
+                .any(|f| f.contains("the program is refused")),
+            "`{word}` is read as a name: {:?}",
+            report.failures
+        );
+    }
+
+    let async_next = "async control next() ■ done\n│ ■ done\n╵\n\n//! reject G7b\n";
+    let report = script::check_surface(async_next);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.rejected.as_deref(), Some("G7b"));
+    let async_other = "async control following() ■ done\n│ ■ done\n╵\n\n//! check\n";
+    let report = script::check_surface(async_other);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+}
+
+/// `outcome<f>` in the grammar of the surface, as the author decided on 1
+/// December 2026 (review finding RS13): the type of a captured outcome of
+/// the control `f` ([C4] of the core) stands in a field of a struct or a
+/// variant and in a parameter, also before `f`, and a decision on a name of
+/// that type takes the alternatives of `f`. It is refused where a payload of
+/// `f` holds a borrow ([T6]), and where `f` is neither a control nor an
+/// outcome ([C1]).
+#[test]
+fn a_captured_outcome_has_the_type_outcome_of_its_control_rs13() {
+    let report = script::check_surface(include_str!("slice2_surface/outcome_types.rails"));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.runs, 4);
+
+    let lending = "\
+struct held {o: outcome<peek>}
+
+extern control peek(v: &[u32]) ■ first {x: &u32 ∈ v} │ empty
+
+//! reject T6
+";
+    let undeclared = "\
+control settle(o: outcome<nothing>) ■ done
+│ ■ done
+╵
+
+//! reject C1
+";
+    for (source, clause) in [(lending, "T6"), (undeclared, "C1")] {
+        let report = script::check_surface(source);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(report.rejected.as_deref(), Some(clause));
+    }
+}

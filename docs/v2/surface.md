@@ -179,7 +179,13 @@ is not wrapped (review finding RS14).
 ## 4. Grammar
 
 Blocks are written `{…}` in the grammar below and are drawn as section 3 says.
-`,*` is a comma-separated list. Words in the grammar are keywords.
+`,*` is a comma-separated list. The words of the grammar and of the word
+form ([G8]) are keywords, and no name is one of them, except these, which
+stand only where a name cannot and are names everywhere else: `as`,
+`clone`, `copy`, `implement`, `import`, `into`, `len`, `next`, `on`,
+`release`, `retains`, `self`, `tasks`, `trait`, `type`, `view`, and the
+names of the built-in types (`bool`, `string`, `usize`, `uN`, `iN`). An
+`async control` is not named `next` ([G7b]).
 
 ### 4.1 Declarations
 
@@ -211,6 +217,7 @@ Generics  ::= < (name [: QName]),* >
 QName     ::= name (. name)*
 Type      ::= bool | uN | iN | usize | string | name [< Type,* >] | name . name
             | [ Type ] | Type ⇀ Type | & Type | &~ Type | tasks < QName >
+            | outcome < QName >
 ```
 
 - **[G1]** A contract may put each entry on a line of its own, each introduced
@@ -309,7 +316,9 @@ Target   ::= name | Terminator | ■ | {Stmt*}
   as an element of a vector literal and as a field of a struct or variant
   constructor, where a value moves in the same way.
 - **[G7b]** `async`, `await`, `next`, `run`, `spawn`, `into`, `cancel` and
-  `capture` are words.
+  `capture` are words. `next` is one only after `await`, and `into` only
+  after the call of a `spawn` (section 4): no `await` could reach an `async
+  control` named `next`, and none is.
 
 ### 4.3 Expressions
 
@@ -858,3 +867,5 @@ and what asked for it:
 | 1 December 2026 | [U25] gives traits and their implementations the rules of v1's traits (`docs/traits.md`): conformance member by member, the signature compared once `self` and the associated types are replaced, one implementation for a trait and a type, and an implementation in the file of its trait or of its type. It says what an instance calls for a method call on a parameter bound by a trait, what the core names that control, and what this draft leaves out. | The reader of the corpus (review finding RS1): five of its 17 files declare traits, and their rules were left to v1 (core, section 10). |
 | 1 December 2026 | [U24] says how a generic declaration is checked once against its bounds: as its instance at abstract types of the kind `must`, with the controls of its bounds as signatures, whether or not anything uses it. Section 4 of the core and [T1a] require the check, and said nothing of how it is made. | Review finding RS1: the crate checked each instance and not the definitions, so a generic declaration that nothing used was not checked, and one that dropped a value of a parameter type passed at the types it was used at. |
 | 1 December 2026 | Section 3 says how the formatter wraps a declaration head and a function that do not fit in 100 columns. | The formatter put every head on one line, however long (review finding RS14), while the corpus wraps long heads with `)` in the first column, as [Y1] allows since RS12. The layout is the corpus's. |
+| 1 December 2026 | Section 4 lists the words that are names wherever a name can stand, and [G7b] says that `next` and `into` are words only after `await` and after a spawned call, and that no `async control` is named `next`. | Review finding RS12: section 4 made every word of the grammar a keyword, while the reference model uses `next` as a loop parameter, the prelude's `entry_at` has a payload field `next`, and the corpus uses `next`, `view` and `release` as names. The author chose on 1 December 2026 that such words are names where no grammar word can stand, as the reader took them. |
+| 1 December 2026 | The grammar lists `outcome < QName >`, the type of a captured outcome of a control or of a declared outcome ([C4] of the core). | Review findings RO13 and RS13: the reader read the form and the formatter wrote it, and the grammar did not list it. The author chose on 1 December 2026 to list it. |

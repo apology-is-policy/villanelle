@@ -1,0 +1,37 @@
+┄ RS13: `outcome<f>` is the type of a captured outcome of the control `f`
+┄ ([C4] of the core): a field of a struct or a variant, and a parameter,
+┄ may have it, also before `f` is declared.
+
+struct pending {key: u32, result: outcome<fetch>}
+
+variant slot: waiting {o: outcome<half>} │ empty
+
+control settle(o: outcome<half>) ■ even {h: u32} │ odd
+│ Δ ▾o: even {h} → ■ even {h} │ odd → ■ odd
+╵
+
+extern control fetch(id: u32) ■ ok {value: u32} │ failed {code: u32}
+
+control half(n: u32) ⊢ n > 0 ■ even {h: u32} │ odd
+│ ? n mod 2 = 0 → ■ even {n ÷ 2}
+│ ■ odd
+╵
+
+control holds(id: u32) ■ ok {key: u32, value: u32} │ failed {code: u32}
+│ r := capture fetch(id)
+│ p := pending {id, ▾r}
+│ pending {k, result} := ▾p
+│ Δ ▾result: ok {value} → ■ ok {k, value} │ failed {code} → ■ failed {code}
+╵
+
+control parks(n: u32) ⊢ n > 0 ■ even {h: u32} │ odd
+│ r := capture half(n)
+│ s := slot.waiting {▾r}
+│ Δ ▾s: waiting {o} │ empty → ■ odd
+│ forward settle(▾o)
+╵
+
+//! run holds(7) with [fetch -> ok {42}] => done ok {7, 42}
+//! run holds(7) with [fetch -> failed {404}] => done failed {404}
+//! run parks(6) => done even {3}
+//! run parks(5) => done odd

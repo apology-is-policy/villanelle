@@ -455,7 +455,14 @@ here, so that two compilers cannot disagree about a program.
   uninterpreted sorts and symbols, with the constructors, fields and tests of
   [A4] and [A5]. A structure gives `Int` and `Bool` their standard meaning,
   every other sort a non-empty set, and every constructor, field, measure and
-  symbol a function.
+  symbol a function. Two parts of [A4] and [A5] are not in the base logic
+  and come only as the facts and instances that this document names: that a
+  value of a variant type is one of its constructors applied to fields holds
+  where a decision took the value apart ([I11]), and `t = S {t.x₁, …, t.xₙ}`
+  is an instance of [J3]. So nothing is known of which constructor a variant
+  value has before a decision on it, even where its type has one
+  constructor, and two values of a struct without fields are not known to be
+  equal.
 - **[J2] Terms of a query.** A query at a statement is made from `Ω`, from
   every fact that the body and the bodies around it have added to `Ψ` up to
   that statement, and from the formula asked about. Its terms are all the
@@ -469,7 +476,9 @@ here, so that two compilers cannot disagree about a program.
   product and other operator application; the first two parts of [A6] for
   every update term `t[i ↦ e]`; and the frame part of [A6] for every update
   term together with every term `j` that the query uses as an index on a
-  vector of the same sort. The terms of an instance count as terms of the
+  vector of the same sort; and the second part of [A4] for every two terms
+  of one struct sort, each a constructor term or a term whose every field
+  the query applies. The terms of an instance count as terms of the
   query. The set is finite: an instance adds elements of vectors, and never
   an update term or an index.
 - **[J4] Entailment.** [N1] and [N2] hold when no structure of the base logic,
@@ -1117,3 +1126,13 @@ it.
    arithmetic that no row speaks of is a value of its own, and that a task
    set has a sort of its own as [S3] says. The crate gave all such names
    one number, and task sets no sort. No clause changed.
+17. **1 December 2026, [J1] and [J3]: a decision gives the constructor.**
+   [J1] had all of [A4] and [A5] in the base logic, so every value of a
+   variant type was entailed to have one of its constructors, and every two
+   values of a struct without fields to be equal; the crate knows the first
+   only from a decision ([I11]) and the second only as an instance for two
+   values whose fields are terms (finding RC26 of the review). The author
+   chose on 1 December 2026 that the logic says what the crate does: those
+   two parts come as the facts of [I11] and as an instance of [J3]. Three
+   statements that every run finds true stay refused (`LEFT_OUT` in
+   `v2/tests/checker_slice2.rs`), as [J1] now says they are.

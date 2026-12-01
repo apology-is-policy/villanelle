@@ -434,6 +434,36 @@ control runs_fetch() ■ { got {k : lock} } uses io.net
 //! run runs_fetch() with [fetch -> got {lock#2}] => done got {lock#2} trace [fetch(2) -> got {lock#2}]
 "#;
 
+const ROOT_CANCEL_PAYLOAD: &str = r#"
+extern resource lock
+extern control close_lock(k : lock) ■ { ok {} } uses io.res
+extern async control fetch(id : u32) ■ { got {k : lock} } uses io.net
+extern async control tick(id : u32) ■ { done {} │ cancelled {} } uses io.net
+
+async control member() ■ { ok {} } uses io.res, io.net
+    1 ⊤ ▷ f : Δ await fetch(1) ▸ got {k}
+    2 f.got ▷ c : Δ close_lock(k) ▸ ok {}
+    3 f.got ▷ ■ ok {}
+
+async control owner() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ ~pool : tasks⟨member⟩ := tasks⟨member⟩()
+    2 ⊤ ▷ spawn member() into pool
+    3 ⊤ ▷ t : Δ await tick(2) ▸ done {} │ cancelled {}
+    4 t.cancelled ▷ fault "stop"
+    5 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+          2 n.ok ▷ ↑ drain()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    6 ⊤ ▷ ■ ok {}
+
+control runs_owner() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ d : Δ run owner() ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_owner() with [fetch -> got {lock#1}; tick -> done; close_lock -> ok] cancel_at 3 => stuck X8 E-Stop
+"#;
+
 const SET_AT_BOUNDARY: &str = r#"
 extern async control tick(id : u32) ■ { done {} │ cancelled {} } uses io.net
 
@@ -666,12 +696,11 @@ fn what_a_task_holds_where_it_can_be_stopped_is_fault_releasable_tk4() {
 }
 
 /// [TK4] asks a fault-releasable type of the payload of an `extern async
-/// control` that a task awaits, and the checker refuses `awaits_fetch`
-/// although no run of it is stuck: a completion of the host leaves one task
-/// ready, which takes the next turn, so the instrumented host reaches no
-/// state in which that task is stopped before it runs. A run of the same
-/// operation gives the payload to a control that is not async, which is
-/// never stopped, and is accepted.
+/// control` that a task awaits, and the checker refuses `awaits_fetch`,
+/// although no run of this program is stuck. A run of the same operation
+/// gives the payload to a control that is not async, which is never
+/// stopped, and is accepted. `ROOT_CANCEL_PAYLOAD` is a program in which a
+/// run is stuck for want of the condition (review finding RC32).
 #[test]
 fn the_payload_of_an_awaited_extern_control_is_fault_releasable_tk4() {
     let report = villanelle_v2::script::check(EXTERN_PAYLOAD);
@@ -690,6 +719,18 @@ fn the_payload_of_an_awaited_extern_control_is_fault_releasable_tk4() {
             ("runs_fetch".to_string(), None),
         ]
     );
+}
+
+/// RC32: the condition of [TK4] on the payload of an awaited `extern async
+/// control` is needed. The member's operation completes, so the member is
+/// ready and holds the payload; on that turn the host cancels the root's
+/// cancellable wait, the root takes the turn and faults, and the member is
+/// stopped with a lock that is not fault-releasable (`cancel_at 3`). The
+/// checker refuses the member by the condition; without it the program is
+/// accepted (checked by hand on 1 December 2026: 14 certificates).
+#[test]
+fn a_stopped_member_can_hold_the_payload_of_its_awaited_extern_control_rc32() {
+    stuck_and_rejected("TK4", ROOT_CANCEL_PAYLOAD);
 }
 
 /// [TK5]: no task set is available at a lexical boundary statement, so the

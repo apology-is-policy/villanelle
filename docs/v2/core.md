@@ -1367,7 +1367,9 @@ the set that owns it.
   the checks at the awaits of the control that is run cover them. The payloads
   of a producer, and of an `extern async control` that a task awaits, have
   fault-releasable types: a payload can reach a task that is stopped before
-  it runs again. A run of an `extern async control` gives its payload to the
+  it runs again. For an awaited extern control that happens when the host
+  completes the operation and, on the turn where the task is ready, cancels
+  the root of the run, whose contingency or fault then stops the task. A run of an `extern async control` gives its payload to the
   control that started the run, which is not `async` and is never stopped.
 - **[TK5] Faults from members.** An `await` at statement `i` may fault, in the
   sense of [F1], unless `Θ ⊨ ¬(Rᵢ ∧ D(x) ∧ ¬M(x))` for every name `x` in scope
@@ -1723,3 +1725,4 @@ and what asked for it:
 | 1 December 2026 | [L2a] says that a restart of `ℓ` uses no holder bound in the body of `ℓ`, also where the holder outlives an iteration of a loop inside `ℓ`, and that a parameter of `ℓ` outlives it. | The campaigns of seeds 1 to 10,000 (review RC37). [L2a] could be read to count a mention in the inner loop as a use after `↑ ℓ`, and the checker did, refusing four programs that are not stuck. [E-Again] already ended those scopes, so no execution changes. |
 | 1 December 2026 | [W7] says that a payload field may have the name of a parameter, where the condition of its alternative does not mention it. | The reader of the corpus (review finding RS12): `route` in `settings/http.txt` has a parameter `body` and a contract whose alternatives have a field `body`, and the reader refused it by [W7], which did not say so. |
 | 1 December 2026 | [T1] says that a struct, a variant or an outcome type contains itself only inside a vector or a map. | Review finding RO13. The reader refused a struct or a variant that contains itself by value by [T1], which did not say so, and a declared outcome whose payload holds that outcome was accepted. Once `outcome⟨f⟩` may stand in a field, a struct can hold itself through the outcome of a control as well. |
+| 1 December 2026 | [TK4] says how the payload of an awaited `extern async control` can reach a task that is stopped. | Review finding RC32 proposed to drop that condition, as for `run`, on the ground that no schedule stops a task that holds such a payload. A run of the oracle shows one: the host completes the member's operation, cancels the root's cancellable wait on the next turn, the root faults, and the member is stopped with a lock (`a_stopped_member_can_hold_the_payload_of_its_awaited_extern_control_rc32`). The condition stays. |

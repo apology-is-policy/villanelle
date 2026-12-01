@@ -4313,6 +4313,15 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         let is_async = parser.eat(&Tok::Async);
         parser.expect(Tok::Control, "G8", "`control`")?;
         let name = parser.name("G8", "a control name")?;
+        if is_async && name == "next" {
+            // `await next` takes the next member of a task set ([G7b]), so
+            // no `await` could reach such a control.
+            return fail(
+                line_no,
+                "G7b",
+                "an async control is not named `next`: `await next` takes the next member of a task set",
+            );
+        }
         let generics = parser.generics()?;
         if external && !generics.is_empty() {
             return fail(line_no, "U24", "a host declaration has no type parameters");
@@ -4963,11 +4972,17 @@ impl Elaborator {
         }
         let ty = scopes.iter().rev().find_map(|s| s.vars.get(name))?;
         match ty {
-            Type::OutcomeNamed(o) => self.outcomes.get(o).map(|alts| ResolvedContract {
-                alternatives: alts.clone(),
-                groups: vec![o.clone()],
-                own_alternatives: Vec::new(),
-            }),
+            // `outcome<f>` names a declared outcome or the contract of a
+            // control (RS13).
+            Type::OutcomeNamed(o) => self
+                .outcomes
+                .get(o)
+                .map(|alts| ResolvedContract {
+                    alternatives: alts.clone(),
+                    groups: vec![o.clone()],
+                    own_alternatives: Vec::new(),
+                })
+                .or_else(|| self.contracts.get(o).cloned()),
             Type::Named(o) => self.outcomes.get(o).map(|alts| ResolvedContract {
                 alternatives: alts.clone(),
                 groups: vec![o.clone()],
