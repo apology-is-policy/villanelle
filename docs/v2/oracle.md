@@ -2169,6 +2169,32 @@ holds `&~t` and `&t.a` and is never used. Each got what shows the stuck
 state: a caller that writes `y` while it holds the payload, as the contract
 allows, and a read through the exclusive field.
 
+### 16.10 The files of a program, 1 December 2026
+
+`surface::elaborate_file(path)` reads a Rails program whose entry file is at
+`path`, with every file it imports ([U21] to [U23] of the surface), and
+`surface::elaborate_with_files(entry, read)` does the same with the files
+given by `read`; `elaborate_with_warnings(source)` reads a program of one
+file. `v2/src/surface/modules.rs` is the stage between the reader and the
+elaborator: `load` reads each file once (paths relative to the importing file,
+with `.` and `..` taken out), refuses cycles, missing files and the limits of
+256 files and 8 MiB, and `merge` gives every declaration its name in the one
+core program. The entry file keeps its names, another file's declarations
+are `stem__name`, a control with the name of a built-in operation gets one of
+those too (RS6), and the host's declarations keep theirs. A qualified name
+`a.m` becomes the name of the `pub` declaration `m` of the file imported as
+`a`. `Elaborated.renamed` maps a renamed control of the entry to its core
+name, which `script` uses for the runs of a directive; the elaborator names
+the site of a decision on a renamed operation after the name its file writes
+([U1]). `vn2` reads every Rails file through `elaborate_file`, and
+`script::check_surface_file(path, source)` runs the directives of `source`
+against the program at `path`, which is how `v2/tests/corpus.rs` runs the
+corpus without directives in it. Tests: `v2/tests/modules.rs` with the files
+of `v2/tests/modules/` (19 runs, 14 refusals, the limits), and
+`v2/tests/corpus.rs`. Effects: a spawned member's effects now count toward
+the private control that spawns it in the inference of [F3]
+(`collect_called_operations`).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

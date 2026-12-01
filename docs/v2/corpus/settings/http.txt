@@ -1,4 +1,4 @@
-import "settings.vn" as settings
+import "settings.txt" as settings
 
 ┄ HTTP response policy stays in Villanelle; the host only frames/writes the reply.
 pub outcome response

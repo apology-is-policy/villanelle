@@ -111,7 +111,8 @@ or indentation.
 
 - **[Y1]** Source is UTF-8 text with lines ended by a line feed. A declaration
   starts in the first column. A signature may continue on following lines
-  indented by four spaces or more.
+  indented by four spaces or more, and the line that closes its parameter list
+  may begin with `)` in the first column.
 - **[Y2]** Inside a control, every line is a **prefix** followed by content. The
   prefix is a sequence of **segments**, each two columns wide: a rail character
   and a space. There is one segment for each block the line lies in, outermost
@@ -500,6 +501,51 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   type arguments are never written at a call: they are inferred from the
   arguments.
 
+The three rules below are those of v1's file modules (`docs/modules.md`),
+carried over on 1 December 2026, with what the v2 grammar changes: fields have
+no `pub` of their own, and the host's declarations are written in source
+(section 14).
+
+- **[U21] Files and imports.** Each file is a module. `import "p" as a` names
+  the file at the path `p`, taken relative to the directory of the importing
+  file, and the name `a` stands for it in the importing file only. A program
+  is its entry file and every file that it imports, directly or through
+  others. Two paths that name one file once `.` and `..` are taken out name
+  one module, which is read once however many files import it. An empty
+  path, a file that cannot be read, imports that form a cycle, two imports
+  with one name, an import with the name of a declaration of its file, and a
+  name of an import used as a value or bound as one are errors, and so is a
+  program of more than 256 files or 8 MiB of text. Every file of a program is
+  read and checked, whether or not anything of it is called. The directives
+  of a test are those of the entry file.
+- **[U22] Qualified names and visibility.** A file names its own declarations
+  by their names, and a declaration `m` of the file imported as `a` by `a.m`,
+  which is an error unless `m` is declared `pub` there. The qualified forms
+  are a type `a.t`, a constructor `a.S {ē}`, `a.V.c {ē}` and `a.V.c`, a call
+  `a.f(ā)` in a decision, a capture, `forward`, a call statement and an
+  expression (a function), `await a.f(ā)`, `run a.f(ā)`, `spawn a.f(ā) into x`
+  and `tasks<a.f>`, a contract `■ a.o`, and an outcome group `…a.g` in a
+  contract or an arm. `a.m` is an error where `m` is a declaration of another
+  kind than the form names. A boundary is never `pub`. A `pub` declaration of
+  a file that another file imports names no declaration of its own file that
+  is not `pub`: not in a parameter, a field or a result, nor in its contract.
+  The fields of a `pub` struct are visible wherever the struct is. A decision
+  on `a.f(ā)` is a site named `f` ([U1]), as the call names the operation.
+- **[U23] The host's declarations.** `extern control` and `extern resource`
+  declare what the host provides, and they belong to the program, not to the
+  file that holds them: every file names one by its bare name, without an
+  import, and `a.m` is an error for one. A host declaration is in one file of
+  the program, and no other declaration of any file has its name. One with the
+  name of a built-in operation (core, section 6.6) takes its place, as in a
+  core program.
+
+One program of several files elaborates to one core program. The declarations
+of the entry file keep their names; a declaration of another file, and a
+control with the name of a built-in operation in any file, get a name of their
+own, which is unique in the program and begins with the stem of the file's
+name (`settings__load`). The host's declarations keep theirs, which are the
+names the host answers to.
+
 The rule [U14] is what keeps `forward` from absorbing a new alternative
 silently. A new alternative in a callee's own list has no entry in the caller
 and is an error there. A new alternative in a group that both contracts
@@ -664,7 +710,7 @@ their rules come with the core's draft 2 or with phase 5.
 | Recursion and owned boxes | A control that calls itself; `box<expr>`, `box(e)` | Phase 5. The corpus states what its parser and interpreter assume. |
 | Callable parameters and function values | `accepts: &item → bool`, `value ↦ value ≥ limit`, `test: (&item) ■ matched │ skipped` | Phase 5 |
 | Resource protocols | `protocol a? ; (b │ c)` | Phase 6 |
-| Modules and visibility | `import "…" as name`, `pub` | Draft 2 of this document |
+| Modules and visibility | `import "…" as name`, `pub` | Since 1 December 2026: [U21] to [U23], section 7 |
 | Process entry and status | `outcome process_result: done ↦ 0 │ missing ↦ 3` | Draft 2 of this document |
 | Text interpolation | `emit("{value}")` | The library |
 
@@ -729,3 +775,14 @@ the recommendation in each case:
 | Q14 | How is a decision site named when two would collide? | **`name : Δ …`** ([U1]), the core's own form. |
 | Q15 | What does a `□` with no name mean? | **Leaving with nothing to tell apart**, allowed only when no `□` of the loop has a name ([U9]). |
 | Q19 | Is the move mark `▾` written where a value of a parameter type moves? | **No** ([U11]). A type parameter has kind `must`, so the first draft marked every move in generic code: 76 marks in the 231 lines of the rewritten library, against 6 in the settings application. The mark is kept for types known to hold an obligation, and an exit by a captured outcome is written `■ ▾result`, where the reference program has `■ result`. |
+
+## 14. Changes after acceptance
+
+The author accepted this document on 20 November 2026. What changed afterwards,
+and what asked for it:
+
+| Date | Change | Asked for by |
+| --- | --- | --- |
+| 1 December 2026 | [U21] to [U23] (section 7) give modules and visibility their rules, those of v1's file modules (`docs/modules.md`): a file is a module, an import names a file relative to its own, a qualified name reaches only a `pub` declaration, a `pub` declaration of an imported file names no declaration of its file that is not `pub`, and cycles, missing files and the limits of 256 files and 8 MiB are errors. Two points differ from v1, because the v2 grammar has no `pub` on a field and writes the host's declarations in source, where v1 has a manifest: the fields of a `pub` struct are visible with it, and `extern control` and `extern resource` belong to the program and are named without an import in every file, as the corpus names `json_encode` and `http_connection`. Both are listed for the author. | The reader of the corpus (review finding RS1): 7 of its 17 files import another, and the rules were left to this draft (section 11). |
+| 1 December 2026 | [Y1] lets the line that closes a parameter list begin with `)` in the first column. | The reader of the corpus (review finding RS12): seven files of the corpus and the reference programs of `experiments/syntax_lab/rails/` close a parameter list so. |
+| 1 December 2026 | A control with the name of a built-in operation has another name in the core program ([U21]), so that the method form reaches the built-in and the plain call the control, as [U12] says. | The reader of the corpus (review finding RS6): `values.get(key)` in `settings.txt`, which declares a control `get`, was refused. |

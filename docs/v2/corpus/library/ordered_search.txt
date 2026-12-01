@@ -1,4 +1,4 @@
-import "ordering.vn" as ordering
+import "ordering.txt" as ordering
 
 ┄ The source must already be sorted under the same consistent total preorder.
 ┄ The checker validates the comparator interface, not the ordering laws.

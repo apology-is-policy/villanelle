@@ -1,0 +1,7 @@
+//! reject U21
+┄ Two files that import each other ([U21]).
+import "lib/cycle.rails" as cycle
+
+pub control main(a: u32) ■ same {value: u32}
+│ forward cycle.echo(a)
+╵

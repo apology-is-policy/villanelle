@@ -1,0 +1,8 @@
+//! reject U22
+┄ A struct of an imported file called as a control ([U22]).
+import "lib/shapes.rails" as shapes
+
+control main() ■ done
+│ Δ shapes.box(1, 2): done
+│ ■ done
+╵

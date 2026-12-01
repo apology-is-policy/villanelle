@@ -1,0 +1,7 @@
+//! reject U21
+┄ An import of a file that does not exist ([U21]).
+import "lib/absent.rails" as absent
+
+control main() ■ done
+│ ■ done
+╵

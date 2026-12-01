@@ -1,0 +1,18 @@
+//! run lookup({"k" ↦ 7}, "k") => done found {7}
+//! run lookup(∅, "k") => done missing
+//! run second([4, 5]) => done got {5}
+//! run second([4]) => done none
+┄ A control with the name of a built-in operation: the method form reaches the
+┄ built-in, and the plain call reaches the control ([U12]).
+control get(values: &[u32], index: usize) ■ found {value: u32} │ missing
+│ ? index < len(values) → ■ found {values[index]}
+│ ■ missing
+╵
+
+control lookup(table: string ⇀ u32, key: string) ■ found {value: u32} │ missing
+│ Δ table.get(key): found {value} → ■ found {value} │ missing → ■ missing
+╵
+
+control second(values: [u32]) ■ got {value: u32} │ none
+│ Δ get(&values, 1): found {value} → ■ got {value} │ missing → ■ none
+╵

@@ -5,8 +5,8 @@ use villanelle_v2::host::{Arithmetic, Host, Script};
 use villanelle_v2::int::Int;
 use villanelle_v2::oracle::{Config, End, Value, run};
 use villanelle_v2::{
-    certificate, check, codegen, counts, erased, expand, fuzz, load, load_surface, script, surface,
-    text,
+    certificate, check, codegen, counts, erased, expand, fuzz, load, load_surface_file, script,
+    surface, text,
 };
 
 const USAGE: &str = "\
@@ -62,7 +62,7 @@ fn test(files: &[String]) -> Result<bool, String> {
         let report = if is_core_file(path) {
             script::check(&source)
         } else {
-            script::check_surface(&source)
+            script::check_surface_file(path, &source)
         };
         runs += report.runs;
         compared += report.compared;
@@ -96,7 +96,7 @@ fn run_one(arguments: &[String]) -> Result<bool, String> {
     let program = if is_core_file(path) {
         load(&source)?
     } else {
-        load_surface(&source)?
+        load_surface_file(path)?
     };
     let mut config = Config::default();
     let mut arithmetic = false;
@@ -169,7 +169,7 @@ fn check_files(arguments: &[String]) -> Result<bool, String> {
         let program = if is_core_file(path) {
             load(&source)
         } else {
-            load_surface(&source)
+            load_surface_file(path)
         };
         let report = program
             .and_then(|program| check::check(&program).map_err(|error| error.to_string()))
@@ -240,7 +240,7 @@ fn format_files(arguments: &[String]) -> Result<bool, String> {
     let mut ok = true;
     for path in &files {
         let source = read(path)?;
-        let formatted = match surface::format(&source) {
+        let formatted = match surface::format_file(path) {
             Ok(text) => text,
             Err(error) => {
                 println!("{path}:{error}");
@@ -354,7 +354,9 @@ fn main() -> ExitCode {
             let tree = if is_core_file(path) {
                 text::parse(&source).map_err(|error| error.to_string())?
             } else {
-                surface::elaborate(&source).map_err(|error| error.to_string())?
+                surface::elaborate_file(path)
+                    .map_err(|error| error.to_string())?
+                    .program
             };
             let expanded = expand::expand(&tree).map_err(|error| error.to_string())?;
             print!("{}", expanded.print());
@@ -366,7 +368,7 @@ fn main() -> ExitCode {
                 let program = if is_core_file(path) {
                     load(&source)?
                 } else {
-                    load_surface(&source)?
+                    load_surface_file(path)?
                 };
                 print!("{}", codegen::emit_llvm(&program, usize_bits)?);
                 Ok(true)
@@ -378,7 +380,7 @@ fn main() -> ExitCode {
                 let program = if is_core_file(path) {
                     load(&source)?
                 } else {
-                    load_surface(&source)?
+                    load_surface_file(path)?
                 };
                 print!("{}", codegen::emit_c_header(&program, usize_bits));
                 Ok(true)
@@ -389,7 +391,9 @@ fn main() -> ExitCode {
             let tree = if is_core_file(path) {
                 text::parse(&source).map_err(|error| error.to_string())?
             } else {
-                surface::elaborate(&source).map_err(|error| error.to_string())?
+                surface::elaborate_file(path)
+                    .map_err(|error| error.to_string())?
+                    .program
             };
             print!("{}", tree.print());
             Ok(true)

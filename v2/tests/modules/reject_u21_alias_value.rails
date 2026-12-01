@@ -1,0 +1,8 @@
+//! reject U21
+┄ The name of an import read as a value ([U21]).
+import "lib/numbers.rails" as numbers
+
+control main() ■ done {value: u32}
+│ x := numbers
+│ ■ done {x}
+╵

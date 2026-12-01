@@ -1,0 +1,5 @@
+//! reject W7
+┄ A condition that names a parameter and a payload field of one name ([W7]).
+control echo(value: u32) ■ same {value: u32} ⇐ value > 0
+│ ■ same {value + 1}
+╵

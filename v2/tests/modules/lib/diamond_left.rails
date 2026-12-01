@@ -1,0 +1,7 @@
+┄ One of two files that import one file by different paths ([U21]).
+import "shared/../shapes.rails" as shapes
+
+pub control left_span(width: u32) ⊢ width ≤ 1000 ■ span {value: u32}
+│ shape := shapes.box {width, 1}
+│ forward shapes.span(&shape)
+╵

@@ -16,6 +16,8 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
 
+mod modules;
+
 #[derive(Clone, Debug)]
 pub struct Error {
     pub line: u32,
@@ -55,6 +57,24 @@ impl fmt::Display for Warning {
 pub struct Elaborated {
     pub program: Program,
     pub warnings: Vec<Warning>,
+    /// The controls of the entry file that have another name in the core
+    /// program, by their names in the file: one with the name of a built-in
+    /// operation ([U12]).
+    pub renamed: HashMap<String, String>,
+}
+
+impl Error {
+    /// The error as a file of the program reports it: one of a file that
+    /// another imports names that file ([U21]).
+    fn within(self, file: Option<&str>) -> Error {
+        match file {
+            Some(file) => Error {
+                message: format!("in `{file}`: {}", self.message),
+                ..self
+            },
+            None => self,
+        }
+    }
 }
 
 fn fail<T>(line: u32, clause: &'static str, message: impl Into<String>) -> Result<T, Error> {
@@ -1735,7 +1755,17 @@ impl Parser {
             }
         }
         let name = self.name(clause, "a type")?;
-        Ok(Type::from_name(&name).unwrap_or(Type::Named(name)))
+        if let Some(ty) = Type::from_name(&name) {
+            return Ok(ty);
+        }
+        // `a.t`, a type of the module imported as `a` ([U22]); the reading of
+        // the qualified name is left to the modules of the program.
+        if self.peek() == &Tok::Dot && matches!(self.peek_next(), Tok::Name(_)) {
+            self.advance();
+            let member = self.name(clause, "a type")?;
+            return Ok(Type::Named(format!("{name}.{member}")));
+        }
+        Ok(Type::Named(name))
     }
 
     fn qname(&mut self, clause: &'static str, what: &str) -> Result<String, Error> {
@@ -1864,10 +1894,16 @@ impl Parser {
         loop {
             let line = self.line();
             if self.eat(&Tok::Ellipsis) {
-                let group = self.name("G2", "an outcome group name")?;
+                let group = self.qname("G2", "an outcome group name")?;
                 into.push(SurfaceContractEntry::Group(group, line));
             } else {
-                let name = self.name("G1", "an alternative")?;
+                let mut name = self.name("G1", "an alternative")?;
+                // `■ a.o`: the outcome `o` of the module imported as `a`
+                // ([G2], [U22]).
+                if self.peek() == &Tok::Dot && matches!(self.peek_next(), Tok::Name(_)) {
+                    self.advance();
+                    name = format!("{name}.{}", self.name("G1", "an outcome name")?);
+                }
                 let fields = self.fields_with_origins("G1", true)?;
                 if self.eat(&Tok::MapsTo) {
                     return fail(
@@ -2159,6 +2195,11 @@ impl Parser {
                             return fail(line, "U19", "`count()` applies to a task set variable");
                         };
                         base = Expr::Count(var);
+                    } else if let Expr::Name(head) = &base {
+                        // `a.f(ē)`: a function of the module imported as `a`
+                        // ([U22]). Where `a` is no import, the modules of the
+                        // program refuse it by [U12].
+                        base = Expr::Call(format!("{head}.{field}"), args);
                     } else {
                         return fail(
                             line,
@@ -2174,6 +2215,18 @@ impl Parser {
                 {
                     let args = self.payload()?;
                     base = Expr::Variant(vname, field, args);
+                } else if self.allow_brace_literal
+                    && next.tok == Tok::LeftBrace
+                    && !next.first_on_line
+                    && !self.brace_looks_like_arms()
+                    && let Expr::Field(inner, variant) = &base
+                    && let Expr::Name(head) = inner.as_ref()
+                {
+                    // `a.V.c {ē}`: a constructor of a variant of the module
+                    // imported as `a` ([U22]).
+                    let qualified = format!("{head}.{variant}");
+                    let args = self.payload()?;
+                    base = Expr::Variant(qualified, field, args);
                 } else {
                     base = Expr::Field(Box::new(base), field);
                 }
@@ -2266,7 +2319,7 @@ impl Parser {
         {
             return Ok(method_call);
         }
-        let operation = self.name(clause, "an operation name")?;
+        let operation = self.qname(clause, "an operation name")?;
         let arguments = self.arguments()?;
         Ok(SurfaceCall::Direct {
             mode,
@@ -2294,7 +2347,7 @@ impl Parser {
                 }
                 self.pos = saved;
             }
-            let operation = self.name("U19", "an async control name")?;
+            let operation = self.qname("U19", "an async control name")?;
             let arguments = self.arguments()?;
             return Ok(SurfaceOperand::Call(SurfaceCall::Direct {
                 mode: CallMode::Await,
@@ -2303,7 +2356,7 @@ impl Parser {
             }));
         }
         if self.eat(&Tok::Run) {
-            let operation = self.name("U19", "an async control name")?;
+            let operation = self.qname("U19", "an async control name")?;
             let arguments = self.arguments()?;
             return Ok(SurfaceOperand::Call(SurfaceCall::Direct {
                 mode: CallMode::Run,
@@ -2406,7 +2459,7 @@ impl Parser {
     fn arm_head(&mut self) -> Result<(u32, bool, String, Option<Vec<Pattern>>), Error> {
         let line = self.line();
         if self.eat(&Tok::Ellipsis) {
-            let group = self.name("U7", "an outcome group name")?;
+            let group = self.qname("U7", "an outcome group name")?;
             return Ok((line, true, group, None));
         }
         let name = self.name("U7", "an alternative")?;
@@ -2689,7 +2742,7 @@ impl Parser {
             }
             Tok::Await => {
                 self.advance();
-                let operation = self.name("U19", "an async control name")?;
+                let operation = self.qname("U19", "an async control name")?;
                 let arguments = self.arguments()?;
                 Ok(SurfaceStmt::Call {
                     line,
@@ -2700,7 +2753,7 @@ impl Parser {
             }
             Tok::Run => {
                 self.advance();
-                let operation = self.name("U19", "an async control name")?;
+                let operation = self.qname("U19", "an async control name")?;
                 let arguments = self.arguments()?;
                 Ok(SurfaceStmt::Call {
                     line,
@@ -2711,7 +2764,7 @@ impl Parser {
             }
             Tok::Spawn => {
                 self.advance();
-                let operation = self.name("U19", "an async control name")?;
+                let operation = self.qname("U19", "an async control name")?;
                 let arguments = self.arguments()?;
                 let into_kw = self.name("U19", "`into`")?;
                 if into_kw != "into" {
@@ -3265,17 +3318,29 @@ fn parse_raw_items(raw: Vec<RawItem>) -> Result<Vec<SurfaceItem>, Error> {
 enum TopDecl {
     Blank,
     Comment(SourceComment),
+    /// `import "path" as name` ([U21]).
+    Import(ImportDecl),
     Struct(StructDecl),
     Variant(SurfaceVariantDecl),
     Resource(ResourceDecl),
     Boundary(SurfaceBoundaryDecl),
     Outcome(OutcomeDecl),
-    Function(Function),
+    /// A function and whether it is `pub` (RS5): the core form of a function
+    /// has no visibility, and [U22] needs it.
+    Function(Function, bool),
     Control(SurfaceControl),
+}
+
+#[derive(Clone, Debug)]
+struct ImportDecl {
+    path: String,
+    alias: String,
+    line: u32,
 }
 
 fn starts_top_decl(trimmed: &str) -> bool {
     [
+        "import ",
         "pub ",
         "copy ",
         "view ",
@@ -3410,7 +3475,9 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
                 }
                 break;
             }
-            if cont_stripped.starts_with("    ") {
+            // [Y1]: the line that closes a parameter list may begin with `)`
+            // in the first column.
+            if cont_stripped.starts_with("    ") || cont_stripped.starts_with(')') {
                 header.push('\n');
                 header.push_str(cont_stripped);
                 index += 1;
@@ -3437,6 +3504,35 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
         }
 
         let mut parser = Parser::new(lex_fragment(&header, line_no)?);
+
+        // `import "path" as name` ([U21]). `import` and `as` are words only
+        // here.
+        if matches!(parser.peek(), Tok::Name(word) if word == "import") {
+            parser.advance();
+            let Tok::StringLit(path) = parser.peek().clone() else {
+                return fail(
+                    line_no,
+                    "U21",
+                    "`import` takes the path of a file in quotes",
+                );
+            };
+            parser.advance();
+            if !matches!(parser.peek(), Tok::Name(word) if word == "as") {
+                return fail(line_no, "U21", "expected `as` and a name after the path");
+            }
+            parser.advance();
+            let alias = parser.name("U21", "the name of the import")?;
+            if parser.peek() != &Tok::End {
+                return fail(line_no, "U21", "unexpected tokens after `import … as name`");
+            }
+            decls.push(TopDecl::Import(ImportDecl {
+                path,
+                alias,
+                line: line_no,
+            }));
+            continue;
+        }
+
         let public = parser.eat(&Tok::Pub);
 
         // `[pub] [copy | view] struct name { Field,* }` ([G4b])
@@ -3879,14 +3975,17 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
             if parser.peek() != &Tok::End {
                 return fail(line_no, "G8", "unexpected tokens after function body");
             }
-            decls.push(TopDecl::Function(Function {
-                name,
-                parameters,
-                precondition,
-                result,
-                body,
-                line: line_no,
-            }));
+            decls.push(TopDecl::Function(
+                Function {
+                    name,
+                    parameters,
+                    precondition,
+                    result,
+                    body,
+                    line: line_no,
+                },
+                public,
+            ));
             continue;
         }
 
@@ -4118,6 +4217,10 @@ impl AutoField {
 
 struct Elaborator {
     source_names: Rc<HashSet<String>>,
+    /// The name as its file writes it of each declaration that has another
+    /// in the core program ([U21], [U12]): a decision on one is a site named
+    /// after it ([U1]).
+    surface_names: HashMap<String, String>,
     structs: HashMap<String, StructDecl>,
     variants: HashMap<String, Vec<VariantConstructor>>,
     resources: HashSet<String>,
@@ -4132,6 +4235,15 @@ struct Elaborator {
 }
 
 impl Elaborator {
+    /// The name of the site of a decision on `operation` by default ([U1]):
+    /// the operation as its file names it.
+    fn site_base(&self, operation: &str) -> String {
+        self.surface_names
+            .get(operation)
+            .cloned()
+            .unwrap_or_else(|| operation.to_string())
+    }
+
     fn resolve_written_contract(
         &self,
         entries: &[SurfaceContractEntry],
@@ -5698,7 +5810,11 @@ impl Elaborator {
                 .filter(|record| record.surface_name == site_name)
                 .collect();
             if matching_sites.is_empty() {
-                if ctx.all_declared_sites.contains(site_name) {
+                if ctx
+                    .all_declared_sites
+                    .iter()
+                    .any(|declared| self.site_base(declared) == site_name)
+                {
                     return fail(
                         line,
                         "U4",
@@ -6921,7 +7037,8 @@ impl Elaborator {
         ctx: &mut ControlElab,
         out: &mut Vec<Statement>,
     ) -> Result<(), Error> {
-        let operation = default_site;
+        let default_site = &self.site_base(default_site);
+        let operation = default_site.as_str();
         let surface_site = explicit_site.unwrap_or(default_site).to_string();
         let core_site = ctx.allocate_site(explicit_site, default_site, line)?;
 
@@ -8169,9 +8286,46 @@ fn source_identifiers(source: &str) -> HashSet<String> {
 
 /// Reads a Rails (or plain-form) surface program, elaborates it into the
 /// core text tree ([`syntax::Program`]), and collects surface warnings
-/// (`[U5]`, `[U17]`, `[U18]`).
+/// (`[U5]`, `[U17]`, `[U18]`). The program is one file: an `import` needs the
+/// path of the file that holds it ([`elaborate_file`]).
 pub fn elaborate_with_warnings(source: &str) -> Result<Elaborated, Error> {
-    let top_decls = parse_surface_file(source)?;
+    elaborate_with_files("", &mut |path: &str| {
+        if path.is_empty() {
+            Ok(source.to_string())
+        } else {
+            Err("a program read from a text alone has no files to import".to_string())
+        }
+    })
+}
+
+/// Reads the Rails program whose entry file is `path`, with every file it
+/// imports ([U21]), and elaborates it into one core program.
+pub fn elaborate_file(path: &str) -> Result<Elaborated, Error> {
+    elaborate_with_files(path, &mut |file: &str| {
+        std::fs::read_to_string(file).map_err(|error| error.to_string())
+    })
+}
+
+/// [`elaborate_file`] with the files read by `read`, which is given the path
+/// of each file as [U21] makes it from the entry and the imports.
+pub fn elaborate_with_files(
+    entry: &str,
+    read: &mut dyn FnMut(&str) -> Result<String, String>,
+) -> Result<Elaborated, Error> {
+    let files = modules::load(entry, read)?;
+    let merged = modules::merge(files)?;
+    elaborate_decls(merged)
+}
+
+fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
+    let modules::Merged {
+        decls: placed,
+        source_names,
+        renamed,
+        surface_names,
+    } = merged;
+    let (files, top_decls): (Vec<Option<String>>, Vec<TopDecl>) = placed.into_iter().unzip();
+    let within = |index: usize, error: Error| error.within(files[index].as_deref());
     let mut structs = HashMap::new();
     let mut variants = HashMap::new();
     let mut resources = HashSet::new();
@@ -8180,9 +8334,9 @@ pub fn elaborate_with_warnings(source: &str) -> Result<Elaborated, Error> {
     let mut functions = HashMap::new();
     let mut controls = HashMap::new();
 
-    for decl in &top_decls {
+    for (index, decl) in top_decls.iter().enumerate() {
         match decl {
-            TopDecl::Blank | TopDecl::Comment(_) => {}
+            TopDecl::Blank | TopDecl::Comment(_) | TopDecl::Import(_) => {}
             TopDecl::Struct(st) => {
                 structs.insert(st.name.clone(), st.clone());
             }
@@ -8199,14 +8353,17 @@ pub fn elaborate_with_warnings(source: &str) -> Result<Elaborated, Error> {
                 let mut seen = HashSet::new();
                 for oa in &outcome.alternatives {
                     if !seen.insert(&oa.alt.name) {
-                        return fail(
-                            outcome.line,
-                            "G2",
-                            format!(
-                                "the outcome `{}` lists `{}` twice",
-                                outcome.name, oa.alt.name
-                            ),
-                        );
+                        return Err(within(
+                            index,
+                            Error {
+                                line: outcome.line,
+                                clause: "G2",
+                                message: format!(
+                                    "the outcome `{}` lists `{}` twice",
+                                    outcome.name, oa.alt.name
+                                ),
+                            },
+                        ));
                     }
                 }
                 let alts: Vec<Alternative> = outcome
@@ -8215,14 +8372,17 @@ pub fn elaborate_with_warnings(source: &str) -> Result<Elaborated, Error> {
                     .map(|oa| oa.alt.clone())
                     .collect();
                 if outcomes.insert(outcome.name.clone(), alts).is_some() {
-                    return fail(
-                        outcome.line,
-                        "G2",
-                        format!("the outcome `{}` is declared twice", outcome.name),
-                    );
+                    return Err(within(
+                        index,
+                        Error {
+                            line: outcome.line,
+                            clause: "G2",
+                            message: format!("the outcome `{}` is declared twice", outcome.name),
+                        },
+                    ));
                 }
             }
-            TopDecl::Function(function) => {
+            TopDecl::Function(function, _) => {
                 functions.insert(function.name.clone(), function.result.clone());
             }
             TopDecl::Control(control) => {
@@ -8232,7 +8392,8 @@ pub fn elaborate_with_warnings(source: &str) -> Result<Elaborated, Error> {
     }
 
     let mut elaborator = Elaborator {
-        source_names: Rc::new(source_identifiers(source)),
+        source_names: Rc::new(source_names),
+        surface_names,
         structs,
         variants,
         resources,
@@ -8248,19 +8409,21 @@ pub fn elaborate_with_warnings(source: &str) -> Result<Elaborated, Error> {
 
     // Resolve all written contracts first so callers see them regardless of
     // declaration order.
-    for decl in &top_decls {
+    for (index, decl) in top_decls.iter().enumerate() {
         if let TopDecl::Control(control) = decl
             && let SurfaceContract::Entries(entries) = &control.contract
         {
-            let resolved = elaborator.resolve_written_contract(entries, control.line)?;
+            let resolved = elaborator
+                .resolve_written_contract(entries, control.line)
+                .map_err(|error| within(index, error))?;
             elaborator.contracts.insert(control.name.clone(), resolved);
         }
     }
 
     let mut declarations = Vec::new();
-    for decl in top_decls {
+    for (index, decl) in top_decls.into_iter().enumerate() {
         match decl {
-            TopDecl::Blank | TopDecl::Comment(_) => {}
+            TopDecl::Blank | TopDecl::Comment(_) | TopDecl::Import(_) => {}
             TopDecl::Struct(st) => {
                 declarations.push(Declaration::Struct(st));
             }
@@ -8285,9 +8448,12 @@ pub fn elaborate_with_warnings(source: &str) -> Result<Elaborated, Error> {
                 }));
             }
             TopDecl::Boundary(bnd) => {
-                declarations.push(Declaration::Boundary(elaborator.elaborate_boundary(&bnd)?));
+                let boundary = elaborator
+                    .elaborate_boundary(&bnd)
+                    .map_err(|error| within(index, error))?;
+                declarations.push(Declaration::Boundary(boundary));
             }
-            TopDecl::Function(function) => {
+            TopDecl::Function(function, _) => {
                 declarations.push(Declaration::Function(function));
             }
             TopDecl::Control(control) => {
@@ -8295,7 +8461,9 @@ pub fn elaborate_with_warnings(source: &str) -> Result<Elaborated, Error> {
                     if let Some(cached) = elaborator.elaborated_controls.remove(&control.name) {
                         cached
                     } else {
-                        elaborator.elaborate_control(&control)?
+                        elaborator
+                            .elaborate_control(&control)
+                            .map_err(|error| within(index, error))?
                     };
                 declarations.push(Declaration::Control(elaborated));
             }
@@ -8309,6 +8477,7 @@ pub fn elaborate_with_warnings(source: &str) -> Result<Elaborated, Error> {
     Ok(Elaborated {
         program: Program { declarations },
         warnings: elaborator.warnings,
+        renamed,
     })
 }
 
@@ -8430,6 +8599,22 @@ pub fn format(source: &str) -> Result<String, Error> {
     // Reject invalid programs before formatting so `format` only formats valid
     // surface text.
     let _ = elaborate(source)?;
+    format_checked(source)
+}
+
+/// [`format`] for the entry file of a program at `path`, which may import
+/// others ([U21]); the program is read whole before the file is formatted.
+pub fn format_file(path: &str) -> Result<String, Error> {
+    let _ = elaborate_file(path)?;
+    let source = std::fs::read_to_string(path).map_err(|error| Error {
+        line: 1,
+        clause: "U21",
+        message: format!("cannot read `{path}`: {error}"),
+    })?;
+    format_checked(&source)
+}
+
+fn format_checked(source: &str) -> Result<String, Error> {
     let top_decls = parse_surface_file(source)?;
     let mut lines = FormatLines::default();
 
@@ -8459,8 +8644,16 @@ pub fn format(source: &str) -> Result<String, Error> {
             TopDecl::Outcome(outcome) => {
                 format_outcome(outcome, &mut lines);
             }
-            TopDecl::Function(function) => {
-                format_function(function, &mut lines);
+            TopDecl::Import(import) => {
+                lines.mark(import.line);
+                lines.push(format!(
+                    "import \"{}\" as {}",
+                    crate::syntax::escape_string(&import.path),
+                    import.alias
+                ));
+            }
+            TopDecl::Function(function, public) => {
+                format_function(function, *public, &mut lines);
             }
             TopDecl::Control(control) => {
                 format_control(control, &mut lines);
@@ -8603,10 +8796,11 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
     }
 }
 
-fn format_function(function: &Function, lines: &mut FormatLines) {
+fn format_function(function: &Function, public: bool, lines: &mut FormatLines) {
     lines.mark(function.line);
     let mut s = format!(
-        "function {}({})",
+        "{}function {}({})",
+        if public { "pub " } else { "" },
         function.name,
         format_params(&function.parameters)
     );
@@ -9529,7 +9723,13 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
 fn collect_called_operations(statements: &[Statement], callees: &mut Vec<String>) {
     for statement in statements {
         match &statement.command {
-            Command::Decide { operation, .. } | Command::Capture { operation, .. } => {
+            Command::Decide { operation, .. }
+            | Command::Capture { operation, .. }
+            | Command::Spawn {
+                control: operation, ..
+            } => {
+                // [F3]: a member's effects count toward the control that
+                // spawns it, as a callee's do.
                 if !callees.contains(operation) {
                     callees.push(operation.clone());
                 }

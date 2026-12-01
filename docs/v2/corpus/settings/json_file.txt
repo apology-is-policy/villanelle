@@ -1,0 +1,37 @@
+┄ A stand-in for the library module `json_file`, which the settings application
+┄ imports and the corpus does not rewrite (`library/json_file.vn` in v1, over
+┄ primitives of the host). It has the outcomes and the controls that the
+┄ application uses, and each control passes on what the host answers. It is
+┄ not counted.
+
+┄ The host's declarations, which every file of the program names ([U23]).
+extern control json_encode(values: &string ⇀ string)
+    ■ encoded {text: string} │ encode_failed {message: string}
+extern control json_decode(text: string)
+    ■ decoded {values: string ⇀ string} │ invalid {message: string}
+extern control read_json_file(path: &string, byte_limit: u32) ■ load_result uses file.read
+extern control replace_json_file(path: &string, values: &string ⇀ string, byte_limit: u32)
+    ■ replace_result uses file.read, file.write
+
+pub outcome load_result
+├ loaded {values: string ⇀ string}
+├ missing
+├ invalid {message: string}
+├ read_failed {message: string}
+└ too_large
+
+pub outcome replace_result
+├ saved
+├ encode_failed {message: string}
+├ write_failed {message: string}
+├ commit_uncertain {message: string}
+└ too_large
+
+pub control load(path: &string, byte_limit: u32) ■ load_result uses file.read
+│ forward read_json_file(path, byte_limit)
+╵
+
+pub control replace(path: &string, values: &string ⇀ string, byte_limit: u32)
+    ■ replace_result uses file.read, file.write
+│ forward replace_json_file(path, values, byte_limit)
+╵

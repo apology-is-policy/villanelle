@@ -1,0 +1,9 @@
+//! reject U23
+┄ A host declaration in two files of one program ([U23]).
+import "lib/numbers.rails" as numbers
+
+extern control log(text: &string) ■ logged uses console.write
+
+control main() ■ done
+│ ■ done
+╵

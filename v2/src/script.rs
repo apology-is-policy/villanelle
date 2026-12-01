@@ -1174,18 +1174,24 @@ fn events(trace: &[Event]) -> String {
 
 /// Reads a core text file and carries out its directives.
 pub fn check(source: &str) -> Report {
-    check_with(source, false)
+    check_with(source, false, None)
 }
 
 /// Reads a Rails surface file, elaborates it into the core form, and carries
 /// out its directives.
 pub fn check_surface(source: &str) -> Report {
-    check_with(source, true)
+    check_with(source, true, None)
 }
 
-fn check_with(source: &str, is_surface: bool) -> Report {
+/// [`check_surface`] for the Rails file at `path`, whose text is `source`:
+/// the program is that file and the files it imports ([U21] of the surface).
+pub fn check_surface_file(path: &str, source: &str) -> Report {
+    check_with(source, true, Some(path))
+}
+
+fn check_with(source: &str, is_surface: bool, path: Option<&str>) -> Report {
     let mut report = Report::default();
-    let directives = match directives(source) {
+    let mut directives = match directives(source) {
         Ok(directives) => directives,
         Err(error) => {
             report.failures.push(error);
@@ -1198,9 +1204,22 @@ fn check_with(source: &str, is_surface: bool) -> Report {
     });
     let mut all_warnings: Vec<surface::Warning> = Vec::new();
     let tree = if is_surface {
-        match (surface::elaborate_with_warnings(source), &rejection) {
+        let elaborated = match path {
+            Some(path) => surface::elaborate_file(path),
+            None => surface::elaborate_with_warnings(source),
+        };
+        match (elaborated, &rejection) {
             (Ok(elaborated), _) => {
                 all_warnings.extend(elaborated.warnings);
+                // A run names a control as its file does; the core program
+                // may have another name for it ([U12] of the surface).
+                for directive in &mut directives {
+                    if let Directive::Run(spec) = directive
+                        && let Some(core) = elaborated.renamed.get(&spec.entry)
+                    {
+                        spec.entry = core.clone();
+                    }
+                }
                 elaborated.program
             }
             (Err(error), Some((_, clause))) if error.clause == *clause => {

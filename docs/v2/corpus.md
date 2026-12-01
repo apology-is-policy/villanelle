@@ -26,11 +26,13 @@ material for the reading and repair test.
 | A recursive-descent parser | none | [`corpus/programs/parser.txt`](corpus/programs/parser.txt) |
 | A small interpreter over a tree | none | [`corpus/programs/interpreter.txt`](corpus/programs/interpreter.txt) |
 
-Two more files state what the programs rely on and are not counted:
+Three more files state what the programs rely on and are not counted:
 [`corpus/prelude.txt`](corpus/prelude.txt), the built-in operations with the
-contracts the proofs use, and [`corpus/settings/host.txt`](corpus/settings/host.txt),
-the signatures of the host and of the two library modules the application
-imports.
+contracts the proofs use, and two stand-ins for the library modules that the
+application imports, [`corpus/settings/json_file.txt`](corpus/settings/json_file.txt)
+and [`corpus/settings/loopback_http.txt`](corpus/settings/loopback_http.txt),
+which hold the host's declarations and controls that pass on what the host
+answers (section 9).
 
 A rewrite keeps the module, its public controls and their outcomes, the
 private helpers, the algorithm, the names and the comments. Inside a control it
@@ -308,3 +310,9 @@ found that touches the corpus:
 it stands: a member is cancelled when the task that owns its set is
 ([E-Cancel]), and `serve` reaches the statement only when it is cancelled
 itself. The preparation of the reading test found this, not the review.
+
+## 9. Changes after acceptance
+
+| Date | Change | Asked for by |
+| --- | --- | --- |
+| 1 December 2026 | The imports name the files of the corpus (`"settings.txt"` where v1's `"settings.vn"` stood). `settings/host.txt`, which listed the signatures of the host and of the library modules `json_file` and `loopback_http` without bodies, is replaced by two files in Rails, `settings/json_file.txt` and `settings/loopback_http.txt`: each holds the host's declarations its module needs and the module's `pub` outcomes and controls, whose bodies pass on what the host answers. Neither is counted. | The reader of the corpus (review findings RS1 and RS12): the imports named files that do not exist, and `host.txt` was not Rails. With [U21] to [U23] of the surface the settings application reads, the checker accepts it, and the oracle runs it (`v2/tests/corpus.rs`). |

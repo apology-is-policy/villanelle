@@ -1,0 +1,26 @@
+┄ A library file of the test of modules ([U21] to [U23]): imported, never an
+┄ entry.
+
+┄ A host declaration, which every file of the program names ([U23]).
+extern control log(text: &string) ■ logged uses console.write
+
+pub outcome failure: overflow │ negative
+
+pub outcome added: sum {value: u32} │ overflow
+
+pub function double(x: u32) ⊢ x ≤ 1000: u32 := x * 2
+
+pub control add(a: u32, b: u32) ■ sum {value: u32} │ …failure
+│ ? a > 1000 ∨ b > 1000 → ■ overflow
+│ ■ sum {a + b}
+╵
+
+control secret(a: u32) ■ kept {value: u32}
+│ ■ kept {a}
+╵
+
+┄ A control with the name of a built-in operation ([U12]).
+pub control get(values: &[u32], index: usize) ■ found {value: u32} │ missing
+│ ? index < len(values) → ■ found {values[index]}
+│ ■ missing
+╵

@@ -1,0 +1,6 @@
+┄ A `pub` control that names a struct which is not `pub` ([U22]).
+struct hidden {value: u32}
+
+pub control show(item: hidden) ■ shown {value: u32}
+│ ■ shown {item.value}
+╵

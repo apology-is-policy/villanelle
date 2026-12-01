@@ -1,0 +1,204 @@
+//! The files of a program and the names that cross them ([U21] to [U23] of
+//! `docs/v2/surface.md`): the files of `tests/modules/` run in the oracle and
+//! the checker accepts them, or they are refused by the clause they break.
+
+use std::path::Path;
+use villanelle_v2::{check, resolve, script, surface};
+
+const DIR: &str = "tests/modules";
+
+/// Each refused entry file, the clause that refuses it, and a part of the
+/// message, so that a refusal for another reason fails.
+const REFUSALS: &[(&str, &str, &str)] = &[
+    (
+        "reject_u21_missing_file.rails",
+        "U21",
+        "cannot read `tests/modules/lib/absent.rails`",
+    ),
+    ("reject_u21_cycle.rails", "U21", "the imports form a cycle"),
+    (
+        "reject_u21_alias_twice.rails",
+        "U21",
+        "two imports are named `numbers`",
+    ),
+    (
+        "reject_u21_alias_declared.rails",
+        "U21",
+        "names an import and a declaration",
+    ),
+    (
+        "reject_u21_alias_value.rails",
+        "U21",
+        "`numbers` names an import, not a value",
+    ),
+    (
+        "reject_u21_alias_binder.rails",
+        "U21",
+        "`numbers` names an import and cannot name a value",
+    ),
+    ("reject_u22_not_pub.rails", "U22", "`secret` is not `pub`"),
+    (
+        "reject_u22_no_such.rails",
+        "U22",
+        "has no declaration `absent`",
+    ),
+    (
+        "reject_u22_wrong_kind.rails",
+        "U22",
+        "`shapes.box` is a struct, where a control is expected",
+    ),
+    (
+        "reject_u22_exposes_private.rails",
+        "U22",
+        "names `hidden`, which is not `pub`",
+    ),
+    (
+        "reject_u23_host_twice.rails",
+        "U23",
+        "the host declaration `log` is in two files",
+    ),
+    (
+        "reject_u23_host_name.rails",
+        "U23",
+        "`log` is the name of a host declaration",
+    ),
+    (
+        "reject_u23_qualified_host.rails",
+        "U23",
+        "`log` is a host declaration",
+    ),
+    (
+        "reject_w7_field_in_condition.rails",
+        "W7",
+        "names `value`, which is a parameter and a payload field",
+    ),
+];
+
+/// The files that run, with their number of runs.
+const RUNS: &[(&str, usize)] = &[
+    ("app.rails", 14),
+    ("builtin_names.rails", 4),
+    ("field_named_as_parameter.rails", 1),
+];
+
+fn entries() -> Vec<String> {
+    let mut files: Vec<String> = std::fs::read_dir(DIR)
+        .expect("tests/modules")
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name().to_string_lossy().into_owned();
+            name.ends_with(".rails").then_some(name)
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+#[test]
+fn the_files_of_a_program_import_each_other_u21_to_u23() {
+    let files = entries();
+    assert_eq!(files.len(), REFUSALS.len() + RUNS.len(), "{files:?}");
+    for name in &files {
+        let path = format!("{DIR}/{name}");
+        let source = std::fs::read_to_string(&path).expect("a test file");
+        let report = script::check_surface_file(&path, &source);
+        assert!(report.failures.is_empty(), "{name}: {:?}", report.failures);
+        if let Some((_, clause, part)) = REFUSALS.iter().find(|(file, ..)| file == name) {
+            assert_eq!(report.rejected.as_deref(), Some(*clause), "{name}");
+            let error = surface::elaborate_file(&path)
+                .map(|elaborated| elaborated.program)
+                .map_err(|error| error.to_string())
+                .and_then(|tree| {
+                    resolve::resolve(&tree)
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                })
+                .expect_err("a refused file");
+            assert!(error.contains(part), "{name}: {error}");
+        } else {
+            let (_, runs) = RUNS.iter().find(|(file, _)| file == name).expect("listed");
+            assert_eq!(report.runs, *runs, "{name}");
+            assert_eq!(report.compared, *runs, "{name}");
+            // Every file that runs is accepted by the checker as well.
+            let program = villanelle_v2::load_surface_file(&path).expect("it reads");
+            let checked = check::check(&program);
+            assert!(checked.is_ok(), "{name}: {}", checked.err().unwrap());
+        }
+    }
+}
+
+/// A reader of the files `files` for `elaborate_with_files`.
+fn read_from<'a>(
+    files: &'a [(&'a str, String)],
+) -> impl FnMut(&str) -> Result<String, String> + 'a {
+    move |path: &str| {
+        files
+            .iter()
+            .find(|(name, _)| *name == path)
+            .map(|(_, text)| text.clone())
+            .ok_or_else(|| format!("no file `{path}`"))
+    }
+}
+
+#[test]
+fn a_program_has_at_most_256_files_and_8_mib_of_text_u21() {
+    // A chain of imports: file k imports file k + 1.
+    let chain = |files: usize| -> Vec<(String, String)> {
+        (0..files)
+            .map(|k| {
+                let import = if k + 1 < files {
+                    format!("import \"f{}.rails\" as next\n\n", k + 1)
+                } else {
+                    String::new()
+                };
+                (
+                    format!("f{k}.rails"),
+                    format!("{import}pub control c{k}() ■ done\n│ ■ done\n╵\n"),
+                )
+            })
+            .collect()
+    };
+    for (files, refused) in [(256, false), (257, true)] {
+        let owned = chain(files);
+        let named: Vec<(&str, String)> =
+            owned.iter().map(|(n, t)| (n.as_str(), t.clone())).collect();
+        let result = surface::elaborate_with_files("f0.rails", &mut read_from(&named));
+        match result {
+            Ok(elaborated) => {
+                assert!(!refused, "{files} files were read");
+                assert_eq!(elaborated.program.declarations.len(), files);
+            }
+            Err(error) => {
+                assert!(refused, "{files} files: {error}");
+                assert_eq!(error.clause, "U21");
+                assert!(error.message.contains("more than 256 files"), "{error}");
+            }
+        }
+    }
+    let big = format!(
+        "{}pub control c() ■ done\n│ ■ done\n╵\n",
+        "\n".repeat(8 << 20)
+    );
+    let files = [
+        (
+            "main.rails",
+            "import \"big.rails\" as big\n\ncontrol main() ■ done\n│ ■ done\n╵\n".to_string(),
+        ),
+        ("big.rails", big),
+    ];
+    let error =
+        surface::elaborate_with_files("main.rails", &mut read_from(&files)).expect_err("too big");
+    assert_eq!(error.clause, "U21");
+    assert!(error.message.contains("bytes of text"), "{error}");
+}
+
+#[test]
+fn one_file_imported_by_two_paths_is_one_module_u21() {
+    let program = villanelle_v2::load_surface_file(&format!("{DIR}/app.rails")).expect("app reads");
+    let spans = program
+        .controls
+        .iter()
+        .filter(|control| control.name.ends_with("__span"))
+        .count();
+    assert_eq!(spans, 1, "the file of shapes is read once");
+    assert!(Path::new(&format!("{DIR}/lib/shapes.rails")).exists());
+}

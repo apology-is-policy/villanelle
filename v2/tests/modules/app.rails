@@ -1,0 +1,84 @@
+//! run total(3, 4) with [log -> logged] => done sum {7} trace [log("added") -> logged]
+//! run total(2000, 1) => done overflow
+//! run measure(3, 4) => done span {7}
+//! run classify(20) => done wide {20}
+//! run classify(5) => done narrow
+//! run doubled(21) => done value {42}
+//! run describe(2000, 1) => done text {"too large"}
+//! run describe(1, 2) => done text {"fits"}
+//! run relay(5, 3) => done overflow
+//! run relay(3, 5) => done sum {3}
+//! run long_signature(1, 2) => done sum {3}
+//! run first([7, 8]) => done found {7}
+//! run first([]) => done missing
+//! run both(2, 3) => done spans {3, 4}
+┄ The entry file of the test of modules ([U21] to [U23]). Each control names
+┄ the declarations of an imported file in one of the qualified forms.
+import "lib/numbers.rails" as numbers
+import "lib/shapes.rails" as shapes
+import "lib/diamond_left.rails" as left
+import "lib/diamond_right.rails" as right
+
+┄ A qualified call, a qualified group in a contract and in an arm, and a host
+┄ declaration of an imported file named as it is.
+control total(a: u32, b: u32) ■ sum {value: u32} │ …numbers.failure
+│ Δ numbers.add(a, b): sum {value} │ …numbers.failure → ■
+│ log("added")
+│ ■ sum {value}
+╵
+
+┄ A qualified struct and its constructor, and `forward` of a qualified call.
+control measure(width: u32, height: u32) ⊢ width ≤ 1000 ∧ height ≤ 1000
+    ■ span {value: u32}
+│ shape := shapes.box {width, height}
+│ forward shapes.span(&shape)
+╵
+
+┄ A qualified variant as a type, and its constructors with and without a
+┄ payload.
+control classify(size: u32) ■ wide {size: u32} │ narrow
+│ ~shape: shapes.kind := shapes.kind.narrow
+│ ? size > 10 → shape ← shapes.kind.wide {size}
+│ Δ ▾shape: wide {width} → ■ wide {width} │ narrow → ■ narrow
+╵
+
+┄ A qualified function in an expression (RS5: `pub function`).
+control doubled(x: u32) ⊢ x ≤ 1000 ■ value {result: u32}
+│ ■ value {numbers.double(x)}
+╵
+
+┄ A label on the site of a qualified call, named after the operation as the
+┄ file writes it ([U1]).
+control describe(a: u32, b: u32) ■ text {value: string}
+│ Δ numbers.add(a, b): sum │ overflow │ negative
+│
+╞═ add.overflow ∨ add.negative: ■ text {"too large"}
+│ ■ text {"fits"}
+╵
+
+┄ A contract that is one qualified outcome ([G2]).
+control relay(a: u32, b: u32) ■ numbers.added
+│ ? a > b → ■ overflow
+│ ■ sum {a}
+╵
+
+┄ A parameter list closed by `)` in the first column ([Y1]).
+control long_signature(
+    first: u32, second: u32
+) ■ sum {value: u32} │ …numbers.failure
+│ forward numbers.add(first, second)
+╵
+
+┄ A control of an imported file with the name of a built-in operation
+┄ ([U12]).
+control first(values: [u32]) ■ found {value: u32} │ missing
+│ forward numbers.get(&values, 0)
+╵
+
+┄ One file imported by two paths is one module ([U21]).
+control both(width: u32, height: u32) ⊢ width ≤ 1000 ∧ height ≤ 1000
+    ■ spans {left: u32, right: u32}
+│ Δ left.left_span(width): span {value}
+│ Δ right.right_span(height): span {other}
+│ ■ spans {value, other}
+╵

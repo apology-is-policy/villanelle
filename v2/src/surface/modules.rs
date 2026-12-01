@@ -1,0 +1,1153 @@
+//! The files of a program and the names that cross them ([U21] to [U23] of
+//! `docs/v2/surface.md`).
+//!
+//! A program is its entry file and every file it imports. [`load`] reads them,
+//! each once, and [`merge`] makes one list of declarations of them for the
+//! elaborator: the declarations of the entry file keep their names, a file
+//! that another imports gets names of its own (`stem__name`, unique in the
+//! program), a qualified name `a.m` becomes the name of the `pub` declaration
+//! `m` of the file imported as `a`, and the host's declarations (`extern
+//! control`, `extern resource`) keep their names in every file ([U23]).
+
+use super::{
+    ArmTarget, Error, ImportDecl, LeaveOut, Pattern, SurfaceCall, SurfaceContract,
+    SurfaceContractEntry, SurfaceControl, SurfaceItem, SurfaceOperand, SurfaceStmt, TopDecl, fail,
+    parse_surface_file, source_identifiers,
+};
+use crate::syntax::{CallMode, Expr, LoopParameter, Parameter, Place, PlaceStep};
+use crate::typed::Type;
+use std::collections::{HashMap, HashSet};
+use std::path::{Component, Path, PathBuf};
+
+/// The built-in operations of the core (section 6.6 of `core.md`). A defined
+/// control of a file with one of their names gets a name of its own in the
+/// core program, as a control of an imported file does, so that it is called
+/// by its name while the method form reaches the built-in ([U12]). A host
+/// declaration with one takes the built-in's place, as in a core program.
+const BUILTIN_OPERATIONS: [&str; 8] = [
+    "push", "pop", "take", "get", "insert", "remove", "entry_at", "emit",
+];
+
+/// [U21]: the most files and the most text of one program.
+const MAX_FILES: usize = 256;
+const MAX_BYTES: usize = 8 << 20;
+
+/// A file of the program as [`load`] read it.
+pub(super) struct File {
+    /// The path as [U21] makes it from the entry; empty for a program read
+    /// from a text alone.
+    path: String,
+    source: String,
+    decls: Vec<TopDecl>,
+    /// Each import's name, and the index of the file it names in the list.
+    imports: HashMap<String, usize>,
+}
+
+/// The declarations of every file, each with the path of its file where that
+/// is not the entry, and every identifier of the sources (for the hidden names
+/// of the elaborator, which must not meet one).
+pub(super) struct Merged {
+    pub decls: Vec<(Option<String>, TopDecl)>,
+    pub source_names: HashSet<String>,
+    /// The controls of the entry file whose name in the core program is
+    /// another, by their names in the file.
+    pub renamed: HashMap<String, String>,
+    /// The name in its file of each declaration whose name in the core
+    /// program is another, by that name.
+    pub surface_names: HashMap<String, String>,
+}
+
+/// The path of an imported file: `path` relative to the directory of the
+/// importing file, with `.` and `..` taken out, so that two paths to one file
+/// name one module ([U21]).
+fn import_path(importer: &str, path: &str) -> String {
+    let base = Path::new(importer).parent().unwrap_or(Path::new(""));
+    let mut out = PathBuf::new();
+    for component in base.join(path).components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.pop();
+                } else {
+                    out.push("..");
+                }
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out.to_string_lossy().into_owned()
+}
+
+/// Reads the program whose entry is `entry`: the entry first, then each file
+/// it imports, once ([U21]). The list has every file after the files it
+/// imports, so the entry is last.
+pub(super) fn load(
+    entry: &str,
+    read: &mut dyn FnMut(&str) -> Result<String, String>,
+) -> Result<Vec<File>, Error> {
+    let mut loader = Loader {
+        read,
+        files: Vec::new(),
+        index: HashMap::new(),
+        open: Vec::new(),
+        bytes: 0,
+    };
+    let source = (loader.read)(entry).map_err(|error| Error {
+        line: 1,
+        clause: "U21",
+        message: format!("cannot read `{entry}`: {error}"),
+    })?;
+    loader.visit(entry.to_string(), source)?;
+    Ok(loader.files)
+}
+
+struct Loader<'r> {
+    read: &'r mut dyn FnMut(&str) -> Result<String, String>,
+    files: Vec<File>,
+    index: HashMap<String, usize>,
+    /// The files being read, from the entry to the one being read now.
+    open: Vec<String>,
+    bytes: usize,
+}
+
+impl Loader<'_> {
+    fn visit(&mut self, path: String, source: String) -> Result<usize, Error> {
+        let label = (!self.open.is_empty()).then(|| path.clone());
+        self.bytes += source.len();
+        if self.bytes > MAX_BYTES {
+            return Err(Error {
+                line: 1,
+                clause: "U21",
+                message: format!("the program has more than {MAX_BYTES} bytes of text"),
+            }
+            .within(label.as_deref()));
+        }
+        let decls = parse_surface_file(&source).map_err(|error| error.within(label.as_deref()))?;
+        self.open.push(path.clone());
+        let mut imports = HashMap::new();
+        for decl in &decls {
+            let TopDecl::Import(ImportDecl {
+                path: target,
+                alias,
+                line,
+            }) = decl
+            else {
+                continue;
+            };
+            let at = |message: String| Error {
+                line: *line,
+                clause: "U21",
+                message,
+            };
+            if target.is_empty() {
+                return Err(at("an import names a file".to_string()).within(label.as_deref()));
+            }
+            if imports.contains_key(alias) {
+                return Err(at(format!("two imports are named `{alias}`")).within(label.as_deref()));
+            }
+            let target_path = import_path(&path, target);
+            let index = if let Some(&index) = self.index.get(&target_path) {
+                index
+            } else if let Some(start) = self.open.iter().position(|open| *open == target_path) {
+                let mut cycle: Vec<&str> = self.open[start..].iter().map(String::as_str).collect();
+                cycle.push(&target_path);
+                return Err(
+                    at(format!("the imports form a cycle: {}", cycle.join(" → ")))
+                        .within(label.as_deref()),
+                );
+            } else {
+                if self.files.len() + self.open.len() >= MAX_FILES {
+                    return Err(at(format!("the program has more than {MAX_FILES} files"))
+                        .within(label.as_deref()));
+                }
+                let text = (self.read)(&target_path).map_err(|error| {
+                    at(format!("cannot read `{target_path}`: {error}")).within(label.as_deref())
+                })?;
+                self.visit(target_path, text)?
+            };
+            imports.insert(alias.clone(), index);
+        }
+        self.open.pop();
+        let index = self.files.len();
+        self.files.push(File {
+            path: path.clone(),
+            source,
+            decls,
+            imports,
+        });
+        self.index.insert(path, index);
+        Ok(index)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Struct,
+    Variant,
+    Outcome,
+    Function,
+    Control,
+    Boundary,
+    /// `extern control` or `extern resource` ([U23]).
+    Host,
+}
+
+impl Kind {
+    fn describe(self) -> &'static str {
+        match self {
+            Kind::Struct => "a struct",
+            Kind::Variant => "a variant",
+            Kind::Outcome => "an outcome",
+            Kind::Function => "a function",
+            Kind::Control => "a control",
+            Kind::Boundary => "a boundary",
+            Kind::Host => "a host declaration",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Decl {
+    kind: Kind,
+    public: bool,
+    /// The name of the declaration in the core program.
+    core: String,
+    /// The constructors of a variant.
+    constructors: Vec<String>,
+}
+
+fn declared(decl: &TopDecl) -> Option<(String, Kind, bool, Vec<String>)> {
+    Some(match decl {
+        TopDecl::Blank | TopDecl::Comment(_) | TopDecl::Import(_) => return None,
+        TopDecl::Struct(st) => (st.name.clone(), Kind::Struct, st.public, Vec::new()),
+        TopDecl::Variant(var) => (
+            var.name.clone(),
+            Kind::Variant,
+            var.public,
+            var.constructors.iter().map(|c| c.name.clone()).collect(),
+        ),
+        TopDecl::Resource(res) => (res.name.clone(), Kind::Host, true, Vec::new()),
+        TopDecl::Boundary(bnd) => (bnd.name.clone(), Kind::Boundary, false, Vec::new()),
+        TopDecl::Outcome(outcome) => (
+            outcome.name.clone(),
+            Kind::Outcome,
+            outcome.public,
+            Vec::new(),
+        ),
+        TopDecl::Function(function, public) => {
+            (function.name.clone(), Kind::Function, *public, Vec::new())
+        }
+        TopDecl::Control(control) if control.external => {
+            (control.name.clone(), Kind::Host, true, Vec::new())
+        }
+        TopDecl::Control(control) => (
+            control.name.clone(),
+            Kind::Control,
+            control.public,
+            Vec::new(),
+        ),
+    })
+}
+
+fn line_of(decl: &TopDecl) -> u32 {
+    match decl {
+        TopDecl::Blank | TopDecl::Comment(_) => 1,
+        TopDecl::Import(import) => import.line,
+        TopDecl::Struct(st) => st.line,
+        TopDecl::Variant(var) => var.line,
+        TopDecl::Resource(res) => res.line,
+        TopDecl::Boundary(bnd) => bnd.line,
+        TopDecl::Outcome(outcome) => outcome.line,
+        TopDecl::Function(function, _) => function.line,
+        TopDecl::Control(control) => control.line,
+    }
+}
+
+/// The stem of a file's name as the start of an identifier.
+fn stem(path: &str) -> String {
+    let stem = Path::new(path)
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut out: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if !out.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        out.insert(0, 'm');
+    }
+    out
+}
+
+/// One list of the declarations of every file, with the names of the core
+/// program ([U21] to [U23]).
+pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
+    let entry = files.len() - 1;
+    let label = |index: usize| (index != entry).then(|| files[index].path.clone());
+    let mut source_names = HashSet::new();
+    for file in &files {
+        source_names.extend(source_identifiers(&file.source));
+    }
+
+    // [U23]: the host's declarations belong to the program.
+    let mut hosts: HashMap<String, usize> = HashMap::new();
+    for (index, file) in files.iter().enumerate() {
+        for decl in &file.decls {
+            if let Some((name, Kind::Host, _, _)) = declared(decl)
+                && let Some(&other) = hosts.get(&name)
+                && other != index
+            {
+                return Err(Error {
+                    line: line_of(decl),
+                    clause: "U23",
+                    message: format!(
+                        "the host declaration `{name}` is in two files of the program: here and in {}",
+                        match label(other) {
+                            Some(path) => format!("`{path}`"),
+                            None => "the entry file".to_string(),
+                        }
+                    ),
+                }
+                .within(label(index).as_deref()));
+            }
+            if let Some((name, Kind::Host, _, _)) = declared(decl) {
+                hosts.insert(name, index);
+            }
+        }
+    }
+
+    // The names of each file's declarations in the core program.
+    let mut taken: HashSet<String> = source_names.clone();
+    let mut tables: Vec<HashMap<String, Decl>> = Vec::new();
+    for (index, file) in files.iter().enumerate() {
+        let mut table = HashMap::new();
+        let prefix = if file.path.is_empty() {
+            "program".to_string()
+        } else {
+            stem(&file.path)
+        };
+        for decl in &file.decls {
+            let Some((name, kind, public, constructors)) = declared(decl) else {
+                continue;
+            };
+            if kind != Kind::Host
+                && let Some(&host) = hosts.get(&name)
+            {
+                return Err(Error {
+                    line: line_of(decl),
+                    clause: "U23",
+                    message: format!(
+                        "`{name}` is the name of a host declaration{}, which every file of the program sees",
+                        match label(host) {
+                            Some(path) => format!(" in `{path}`"),
+                            None => String::new(),
+                        }
+                    ),
+                }
+                .within(label(index).as_deref()));
+            }
+            if table.contains_key(&name) {
+                // A second declaration of one name is the elaborator's or the
+                // resolver's to refuse, as in a program of one file.
+                continue;
+            }
+            let builtin = kind == Kind::Control && BUILTIN_OPERATIONS.contains(&name.as_str());
+            let core = if (index == entry && !builtin) || kind == Kind::Host {
+                name.clone()
+            } else {
+                let mut core = format!("{prefix}__{name}");
+                let mut n = 2;
+                while taken.contains(&core) {
+                    core = format!("{prefix}__{name}_{n}");
+                    n += 1;
+                }
+                taken.insert(core.clone());
+                core
+            };
+            table.insert(
+                name,
+                Decl {
+                    kind,
+                    public,
+                    core,
+                    constructors,
+                },
+            );
+        }
+        tables.push(table);
+    }
+    source_names.extend(taken);
+
+    let imported: HashSet<usize> = files
+        .iter()
+        .flat_map(|file| file.imports.values().copied())
+        .collect();
+    let mut decls = Vec::new();
+    for (index, file) in files.iter().enumerate() {
+        // An import's name is not the name of a declaration of its file.
+        for decl in &file.decls {
+            if let TopDecl::Import(import) = decl
+                && tables[index].contains_key(&import.alias)
+            {
+                return Err(Error {
+                    line: import.line,
+                    clause: "U21",
+                    message: format!(
+                        "`{}` names an import and a declaration of this file",
+                        import.alias
+                    ),
+                }
+                .within(label(index).as_deref()));
+            }
+        }
+        let mut renamer = Renamer {
+            own: &tables[index],
+            aliases: &file.imports,
+            tables: &tables,
+            interface: imported.contains(&index),
+            public: None,
+        };
+        for decl in &file.decls {
+            let mut decl = decl.clone();
+            renamer
+                .decl(&mut decl)
+                .map_err(|error| error.within(label(index).as_deref()))?;
+            decls.push((label(index), decl));
+        }
+    }
+    let renamed = tables[entry]
+        .iter()
+        .filter(|(name, decl)| **name != decl.core)
+        .map(|(name, decl)| (name.clone(), decl.core.clone()))
+        .collect();
+    let surface_names = tables
+        .iter()
+        .flat_map(|table| table.iter())
+        .filter(|(name, decl)| **name != decl.core)
+        .map(|(name, decl)| (decl.core.clone(), name.clone()))
+        .collect();
+    Ok(Merged {
+        decls,
+        source_names,
+        renamed,
+        surface_names,
+    })
+}
+
+/// Gives every name of one file's declarations its name in the core program.
+struct Renamer<'a> {
+    own: &'a HashMap<String, Decl>,
+    aliases: &'a HashMap<String, usize>,
+    tables: &'a [HashMap<String, Decl>],
+    /// Whether another file imports this one, so that its `pub`
+    /// declarations are an interface ([U22]).
+    interface: bool,
+    /// The `pub` declaration whose signature is being read, in a file that
+    /// is an interface.
+    public: Option<String>,
+}
+
+type Done = Result<(), Error>;
+
+impl Renamer<'_> {
+    /// The core name of a declaration of this file of one of `kinds`.
+    fn own_name(&self, name: &str, kinds: &[Kind], line: u32) -> Result<Option<String>, Error> {
+        let Some(decl) = self.own.get(name) else {
+            return Ok(None);
+        };
+        if !kinds.contains(&decl.kind) {
+            return Ok(None);
+        }
+        if let Some(public) = &self.public
+            && !decl.public
+            && decl.kind != Kind::Host
+        {
+            return fail(
+                line,
+                "U22",
+                format!(
+                    "the `pub` declaration `{public}` names `{name}`, which is not `pub` in its file"
+                ),
+            );
+        }
+        Ok(Some(decl.core.clone()))
+    }
+
+    /// The core name of `a.m`, for an import `a`: the `pub` declaration `m`
+    /// of that file, of one of `kinds`. `None` where `a` is no import.
+    fn qualified(&self, name: &str, kinds: &[Kind], line: u32) -> Result<Option<String>, Error> {
+        let Some((head, member)) = name.split_once('.') else {
+            return Ok(None);
+        };
+        let Some(&module) = self.aliases.get(head) else {
+            return Ok(None);
+        };
+        if member.contains('.') {
+            return fail(line, "U22", format!("`{name}` names no declaration"));
+        }
+        let Some(decl) = self.tables[module].get(member) else {
+            return fail(
+                line,
+                "U22",
+                format!("the file imported as `{head}` has no declaration `{member}`"),
+            );
+        };
+        if decl.kind == Kind::Host {
+            return fail(
+                line,
+                "U23",
+                format!("`{member}` is a host declaration, which every file names as `{member}`"),
+            );
+        }
+        if !kinds.contains(&decl.kind) {
+            return fail(
+                line,
+                "U22",
+                format!(
+                    "`{name}` is {}, where {} is expected",
+                    decl.kind.describe(),
+                    kinds
+                        .iter()
+                        .map(|kind| kind.describe())
+                        .collect::<Vec<_>>()
+                        .join(" or ")
+                ),
+            );
+        }
+        if !decl.public {
+            return fail(
+                line,
+                "U22",
+                format!("`{member}` is not `pub` in the file imported as `{head}`"),
+            );
+        }
+        Ok(Some(decl.core.clone()))
+    }
+
+    /// A name of a declaration where one of `kinds` stands: qualified, or of
+    /// this file, or left as it is (a built-in, a host declaration, or a name
+    /// that the elaborator refuses).
+    fn rename(&self, name: &mut String, kinds: &[Kind], line: u32) -> Done {
+        if let Some(core) = self.qualified(name, kinds, line)? {
+            *name = core;
+        } else if let Some(core) = self.own_name(name, kinds, line)? {
+            *name = core;
+        }
+        Ok(())
+    }
+
+    /// A name that a statement binds: never the name of an import ([U21]).
+    fn binder(&self, name: &str, line: u32) -> Done {
+        if self.aliases.contains_key(name) {
+            return fail(
+                line,
+                "U21",
+                format!("`{name}` names an import and cannot name a value"),
+            );
+        }
+        Ok(())
+    }
+
+    fn decl(&mut self, decl: &mut TopDecl) -> Done {
+        match decl {
+            TopDecl::Blank | TopDecl::Comment(_) | TopDecl::Import(_) => Ok(()),
+            TopDecl::Struct(st) => {
+                let line = st.line;
+                self.signature(st.public, &st.name);
+                self.rename(&mut st.name, &[Kind::Struct], line)?;
+                self.fields(&mut st.fields, line)?;
+                self.public = None;
+                Ok(())
+            }
+            TopDecl::Variant(var) => {
+                let line = var.line;
+                self.signature(var.public, &var.name);
+                self.rename(&mut var.name, &[Kind::Variant], line)?;
+                for constructor in &mut var.constructors {
+                    self.fields(&mut constructor.fields, line)?;
+                }
+                self.public = None;
+                Ok(())
+            }
+            TopDecl::Resource(_) => Ok(()),
+            TopDecl::Outcome(outcome) => {
+                let line = outcome.line;
+                self.signature(outcome.public, &outcome.name);
+                self.rename(&mut outcome.name, &[Kind::Outcome], line)?;
+                for alternative in &mut outcome.alternatives {
+                    self.fields(&mut alternative.alt.fields, alternative.line)?;
+                }
+                self.public = None;
+                Ok(())
+            }
+            TopDecl::Function(function, public) => {
+                let line = function.line;
+                self.signature(*public, &function.name);
+                self.rename(&mut function.name, &[Kind::Function], line)?;
+                self.parameters(&mut function.parameters, line)?;
+                self.ty(&mut function.result, line)?;
+                self.public = None;
+                if let Some(pre) = &mut function.precondition {
+                    self.expr(pre, line)?;
+                }
+                self.expr(&mut function.body, line)
+            }
+            TopDecl::Boundary(bnd) => {
+                let line = bnd.line;
+                self.rename(&mut bnd.name, &[Kind::Boundary], line)?;
+                self.parameters(&mut bnd.parameters, line)?;
+                self.ty(&mut bnd.message.ty, bnd.contingency_line)?;
+                self.items(&mut bnd.body)?;
+                self.items(&mut bnd.contingency)
+            }
+            TopDecl::Control(control) => self.control(control),
+        }
+    }
+
+    /// Starts the signature of a declaration: one that is `pub` in a file
+    /// that another imports names only `pub` declarations of its file
+    /// ([U22]).
+    fn signature(&mut self, public: bool, name: &str) {
+        self.public = (public && self.interface).then(|| name.to_string());
+    }
+
+    fn control(&mut self, control: &mut SurfaceControl) -> Done {
+        let line = control.line;
+        if !control.external {
+            self.signature(control.public, &control.name);
+            self.rename(&mut control.name, &[Kind::Control], line)?;
+        }
+        self.parameters(&mut control.parameters, line)?;
+        if let SurfaceContract::Entries(entries) = &mut control.contract {
+            let single = entries.len() == 1;
+            for entry in entries {
+                match entry {
+                    SurfaceContractEntry::Group(group, line) => {
+                        if self.qualified(group, &[Kind::Outcome], *line)?.is_none()
+                            && group.contains('.')
+                        {
+                            return fail(*line, "G2", format!("`{group}` names no outcome"));
+                        }
+                        self.rename(group, &[Kind::Outcome], *line)?;
+                    }
+                    SurfaceContractEntry::Alt(alternative, line) => {
+                        if alternative.name.contains('.') {
+                            // [G2]: a contract that is one name of an outcome.
+                            match self.qualified(&alternative.name, &[Kind::Outcome], *line)? {
+                                Some(core) if single && alternative.fields.is_empty() => {
+                                    alternative.name = core;
+                                }
+                                _ => {
+                                    return fail(
+                                        *line,
+                                        "G1",
+                                        format!(
+                                            "`{}` is not an alternative, nor the one outcome of a contract",
+                                            alternative.name
+                                        ),
+                                    );
+                                }
+                            }
+                        } else if single && alternative.fields.is_empty() {
+                            self.rename(&mut alternative.name, &[Kind::Outcome], *line)?;
+                        }
+                        self.fields(&mut alternative.fields, *line)?;
+                        if let Some(condition) = &mut alternative.condition {
+                            self.expr(condition, *line)?;
+                        }
+                    }
+                }
+            }
+        }
+        self.public = None;
+        if let Some(pre) = &mut control.precondition {
+            self.expr(pre, line)?;
+        }
+        self.items(&mut control.body)
+    }
+
+    fn parameters(&mut self, parameters: &mut [Parameter], line: u32) -> Done {
+        for parameter in parameters {
+            self.binder(&parameter.name, line)?;
+            self.ty(&mut parameter.ty, line)?;
+        }
+        Ok(())
+    }
+
+    /// The fields of a struct, a constructor or an alternative: their names
+    /// are no values of the file.
+    fn fields(&mut self, fields: &mut [Parameter], line: u32) -> Done {
+        for field in fields {
+            self.ty(&mut field.ty, line)?;
+        }
+        Ok(())
+    }
+
+    fn ty(&mut self, ty: &mut Type, line: u32) -> Done {
+        match ty {
+            Type::Named(name) => {
+                if let Some(core) = self.qualified(name, &[Kind::Struct, Kind::Variant], line)? {
+                    *name = core;
+                } else if let Some(core) =
+                    self.own_name(name, &[Kind::Struct, Kind::Variant], line)?
+                {
+                    *name = core;
+                }
+                Ok(())
+            }
+            Type::OutcomeNamed(name) => self.rename(name, &[Kind::Control, Kind::Outcome], line),
+            Type::TasksNamed(name) => self.rename(name, &[Kind::Control], line),
+            Type::Vector(element) => self.ty(element, line),
+            Type::Map(key, value) => {
+                self.ty(key, line)?;
+                self.ty(value, line)
+            }
+            Type::Ref(_, inner) => self.ty(inner, line),
+            Type::Bool
+            | Type::Int(_)
+            | Type::String
+            | Type::Struct(..)
+            | Type::Variant(..)
+            | Type::Resource(..)
+            | Type::Outcome(..)
+            | Type::Tasks(..) => Ok(()),
+        }
+    }
+
+    fn expr(&mut self, expr: &mut Expr, line: u32) -> Done {
+        match expr {
+            Expr::Integer(_) | Expr::Boolean(_) | Expr::String(_) | Expr::EmptyMap => Ok(()),
+            Expr::Old(_) | Expr::Count(_) | Expr::TasksEmpty(_) => Ok(()),
+            Expr::Name(name) => {
+                if self.aliases.contains_key(name.as_str()) {
+                    return fail(
+                        line,
+                        "U21",
+                        format!("`{name}` names an import, not a value"),
+                    );
+                }
+                Ok(())
+            }
+            Expr::Field(base, member) => {
+                // `V.c`, a constructor without a payload ([G7b]), and
+                // `a.V.c` of an import.
+                if let Expr::Name(variant) = base.as_mut() {
+                    if self.aliases.contains_key(variant.as_str()) {
+                        return fail(line, "U22", format!("`{variant}.{member}` is not a value"));
+                    }
+                    if let Some(decl) = self.own.get(variant.as_str())
+                        && decl.kind == Kind::Variant
+                        && decl.constructors.iter().any(|c| c == member)
+                    {
+                        *variant = self
+                            .own_name(variant, &[Kind::Variant], line)?
+                            .expect("a variant of this file");
+                    }
+                    return Ok(());
+                }
+                if let Expr::Field(inner, variant) = base.as_mut()
+                    && let Expr::Name(head) = inner.as_ref()
+                    && self.aliases.contains_key(head.as_str())
+                {
+                    let qualified = format!("{head}.{variant}");
+                    let core = self
+                        .qualified(&qualified, &[Kind::Variant], line)?
+                        .expect("an import");
+                    *base.as_mut() = Expr::Name(core);
+                    return Ok(());
+                }
+                self.expr(base, line)
+            }
+            Expr::Call(name, arguments) => {
+                if let Some((head, member)) = name.split_once('.')
+                    && !self.aliases.contains_key(head)
+                {
+                    // `p.m(ā)` in an expression where `p` is no import
+                    // ([U12]).
+                    return fail(
+                        line,
+                        "U12",
+                        format!("`{member}` is not a built-in method callable in an expression"),
+                    );
+                }
+                self.rename(name, &[Kind::Function], line)?;
+                for argument in arguments {
+                    self.expr(argument, line)?;
+                }
+                Ok(())
+            }
+            Expr::Struct(name, fields) => {
+                self.rename(name, &[Kind::Struct], line)?;
+                for field in fields {
+                    self.expr(field, line)?;
+                }
+                Ok(())
+            }
+            Expr::Variant(variant, constructor, fields) => {
+                if self.aliases.contains_key(variant.as_str()) {
+                    // `a.S {ē}`: a struct of an import.
+                    let qualified = format!("{variant}.{constructor}");
+                    let core = self
+                        .qualified(&qualified, &[Kind::Struct], line)?
+                        .expect("an import");
+                    let fields = std::mem::take(fields);
+                    *expr = Expr::Struct(core, fields);
+                    return self.expr(expr, line);
+                }
+                if variant.contains('.')
+                    && self.qualified(variant, &[Kind::Variant], line)?.is_none()
+                {
+                    return fail(line, "U22", format!("`{variant}` names no variant"));
+                }
+                self.rename(variant, &[Kind::Variant], line)?;
+                for field in fields {
+                    self.expr(field, line)?;
+                }
+                Ok(())
+            }
+            Expr::Move(inner)
+            | Expr::Borrow(_, inner)
+            | Expr::Len(inner)
+            | Expr::Clone(inner)
+            | Expr::Unary(_, inner) => self.expr(inner, line),
+            Expr::Index(base, index) => {
+                self.expr(base, line)?;
+                self.expr(index, line)
+            }
+            Expr::Binary(_, left, right) => {
+                self.expr(left, line)?;
+                self.expr(right, line)
+            }
+            Expr::Vector(items) => {
+                for item in items {
+                    self.expr(item, line)?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn exprs(&mut self, exprs: &mut [Expr], line: u32) -> Done {
+        for expr in exprs {
+            self.expr(expr, line)?;
+        }
+        Ok(())
+    }
+
+    /// A call: `a.f(ā)` for an import `a` is the call of the control `f` of
+    /// that file ([U12], [U22]).
+    fn call(&mut self, call: &mut SurfaceCall, line: u32) -> Done {
+        if let SurfaceCall::Method {
+            receiver: Expr::Name(head),
+            method,
+            arguments,
+        } = call
+            && self.aliases.contains_key(head.as_str())
+        {
+            let qualified = format!("{head}.{method}");
+            let operation = self
+                .qualified(&qualified, &[Kind::Control], line)?
+                .expect("an import");
+            *call = SurfaceCall::Direct {
+                mode: CallMode::Sync,
+                operation,
+                arguments: std::mem::take(arguments),
+            };
+        }
+        match call {
+            SurfaceCall::Direct {
+                operation,
+                arguments,
+                ..
+            } => {
+                if operation.contains('.')
+                    && self.qualified(operation, &[Kind::Control], line)?.is_none()
+                {
+                    return fail(line, "U22", format!("`{operation}` names no control"));
+                }
+                self.rename(operation, &[Kind::Control], line)?;
+                self.exprs(arguments, line)
+            }
+            SurfaceCall::Method {
+                receiver,
+                arguments,
+                ..
+            } => {
+                self.expr(receiver, line)?;
+                self.exprs(arguments, line)
+            }
+        }
+    }
+
+    fn items(&mut self, items: &mut [SurfaceItem]) -> Done {
+        for item in items {
+            match item {
+                SurfaceItem::Blank | SurfaceItem::Comment(_) => {}
+                SurfaceItem::Stmt(stmt) => self.stmt(stmt)?,
+                SurfaceItem::Label { body, .. } => self.stmts(body)?,
+            }
+        }
+        Ok(())
+    }
+
+    fn stmts(&mut self, stmts: &mut [SurfaceStmt]) -> Done {
+        for stmt in stmts {
+            self.stmt(stmt)?;
+        }
+        Ok(())
+    }
+
+    fn patterns(&mut self, patterns: &mut [Pattern], line: u32) -> Done {
+        for pattern in patterns {
+            self.binder(&pattern.name, line)?;
+            if let Some(ty) = &mut pattern.ty {
+                self.ty(ty, line)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn place(&mut self, place: &mut Place, line: u32) -> Done {
+        self.binder(&place.root, line)?;
+        for step in &mut place.steps {
+            if let PlaceStep::Index(index) = step {
+                self.expr(index, line)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn stmt(&mut self, stmt: &mut SurfaceStmt) -> Done {
+        match stmt {
+            SurfaceStmt::Blank | SurfaceStmt::Comment(_) => Ok(()),
+            SurfaceStmt::Bind {
+                line,
+                name,
+                ty,
+                value,
+                ..
+            } => {
+                self.binder(name, *line)?;
+                if let Some(ty) = ty {
+                    self.ty(ty, *line)?;
+                }
+                self.expr(value, *line)
+            }
+            SurfaceStmt::Unpack {
+                line,
+                struct_name,
+                names,
+                value,
+            } => {
+                self.rename(struct_name, &[Kind::Struct], *line)?;
+                for name in names.iter() {
+                    self.binder(name, *line)?;
+                }
+                self.expr(value, *line)
+            }
+            SurfaceStmt::Capture {
+                line,
+                name,
+                ty,
+                call,
+                ..
+            } => {
+                self.binder(name, *line)?;
+                if let Some(ty) = ty {
+                    self.ty(ty, *line)?;
+                }
+                self.call(call, *line)
+            }
+            SurfaceStmt::Assign { line, name, value } => {
+                self.binder(name, *line)?;
+                self.expr(value, *line)
+            }
+            SurfaceStmt::AssignPlace {
+                line,
+                target,
+                value,
+            } => {
+                self.place(target, *line)?;
+                self.expr(value, *line)
+            }
+            SurfaceStmt::Oblige { line, formula } => self.expr(formula, *line),
+            SurfaceStmt::Test {
+                line,
+                condition,
+                body,
+                ..
+            } => {
+                self.expr(condition, *line)?;
+                self.stmts(body)
+            }
+            SurfaceStmt::Decide {
+                line,
+                operand,
+                arms,
+                ..
+            } => {
+                let line = *line;
+                match operand {
+                    SurfaceOperand::Call(call) => self.call(call, line)?,
+                    SurfaceOperand::AwaitNext(_) => {}
+                    SurfaceOperand::Expr(expr) => self.expr(expr, line)?,
+                }
+                for arm in arms {
+                    if arm.is_group {
+                        // `…g`: an outcome group of the callee's contract
+                        // ([U7]).
+                        if arm.name.contains('.')
+                            && self
+                                .qualified(&arm.name, &[Kind::Outcome], arm.line)?
+                                .is_none()
+                        {
+                            return fail(
+                                arm.line,
+                                "U7",
+                                format!("`{}` names no outcome", arm.name),
+                            );
+                        }
+                        self.rename(&mut arm.name, &[Kind::Outcome], arm.line)?;
+                    }
+                    if let Some(patterns) = &mut arm.patterns {
+                        self.patterns(patterns, arm.line)?;
+                    }
+                    match &mut arm.target {
+                        ArmTarget::None | ArmTarget::Name(_) | ArmTarget::SameExit => {}
+                        ArmTarget::AdaptExit(_, payload) => self.exprs(payload, arm.line)?,
+                        ArmTarget::Stmt(stmt) => self.stmt(stmt)?,
+                        ArmTarget::Block(stmts) => self.stmts(stmts)?,
+                    }
+                }
+                Ok(())
+            }
+            SurfaceStmt::Forward { line, call } => self.call(call, *line),
+            SurfaceStmt::Call {
+                line,
+                operation,
+                arguments,
+                ..
+            } => {
+                if operation.contains('.')
+                    && self
+                        .qualified(operation, &[Kind::Control], *line)?
+                        .is_none()
+                {
+                    return fail(*line, "U22", format!("`{operation}` names no control"));
+                }
+                self.rename(operation, &[Kind::Control], *line)?;
+                self.exprs(arguments, *line)
+            }
+            SurfaceStmt::Spawn {
+                line,
+                operation,
+                arguments,
+                ..
+            } => {
+                if operation.contains('.')
+                    && self
+                        .qualified(operation, &[Kind::Control], *line)?
+                        .is_none()
+                {
+                    return fail(*line, "U22", format!("`{operation}` names no control"));
+                }
+                self.rename(operation, &[Kind::Control], *line)?;
+                self.exprs(arguments, *line)
+            }
+            SurfaceStmt::Cancel { .. } => Ok(()),
+            SurfaceStmt::MethodCall {
+                line,
+                receiver,
+                method,
+                arguments,
+            } => {
+                if let Expr::Name(head) = receiver
+                    && self.aliases.contains_key(head.as_str())
+                {
+                    let qualified = format!("{head}.{method}");
+                    let operation = self
+                        .qualified(&qualified, &[Kind::Control], *line)?
+                        .expect("an import");
+                    let mut arguments = std::mem::take(arguments);
+                    self.exprs(&mut arguments, *line)?;
+                    *stmt = SurfaceStmt::Call {
+                        line: *line,
+                        mode: CallMode::Sync,
+                        operation,
+                        arguments,
+                    };
+                    return Ok(());
+                }
+                self.expr(receiver, *line)?;
+                self.exprs(arguments, *line)
+            }
+            SurfaceStmt::Loop {
+                line,
+                parameters,
+                invariant,
+                body,
+                ..
+            } => {
+                let line = *line;
+                self.loop_parameters(parameters, line)?;
+                if let Some(invariant) = invariant {
+                    self.expr(invariant, line)?;
+                }
+                self.items(body)
+            }
+            SurfaceStmt::ForAll {
+                line,
+                var,
+                collection,
+                body,
+            } => {
+                self.binder(var, *line)?;
+                self.expr(collection, *line)?;
+                self.items(body)
+            }
+            SurfaceStmt::Supervise {
+                line,
+                boundary,
+                arguments,
+            } => {
+                self.rename(boundary, &[Kind::Boundary], *line)?;
+                self.exprs(arguments, *line)
+            }
+            SurfaceStmt::Again {
+                line, arguments, ..
+            } => self.exprs(arguments, *line),
+            SurfaceStmt::Leave { line, outputs, .. } => {
+                for LeaveOut { value, .. } in outputs {
+                    self.expr(value, *line)?;
+                }
+                Ok(())
+            }
+            SurfaceStmt::Exit { line, payload, .. } => self.exprs(payload, *line),
+            SurfaceStmt::ExitOutcome { .. } => Ok(()),
+            SurfaceStmt::Fault { line, message, .. } => self.expr(message, *line),
+            SurfaceStmt::Terminate { line, value } => match value {
+                Some(value) => self.expr(value, *line),
+                None => Ok(()),
+            },
+            SurfaceStmt::Escalate { .. }
+            | SurfaceStmt::Recover { .. }
+            | SurfaceStmt::Impossible { .. } => Ok(()),
+        }
+    }
+
+    fn loop_parameters(&mut self, parameters: &mut [LoopParameter], line: u32) -> Done {
+        for parameter in parameters {
+            self.binder(&parameter.name, line)?;
+            self.ty(&mut parameter.ty, line)?;
+            self.expr(&mut parameter.initial, line)?;
+        }
+        Ok(())
+    }
+}

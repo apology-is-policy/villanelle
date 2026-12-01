@@ -1,4 +1,4 @@
-import "../../library/json_file.vn" as json_file
+import "json_file.txt" as json_file
 
 ┄ Domain policy. The host exposes file/JSON/text mechanisms as extern contracts.
 pub outcome storage_error

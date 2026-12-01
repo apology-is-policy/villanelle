@@ -1,0 +1,8 @@
+//! reject U21
+┄ The name of an import bound by a statement ([U21]).
+import "lib/numbers.rails" as numbers
+
+control main() ■ done {value: u32}
+│ numbers := 1
+│ ■ done {numbers}
+╵

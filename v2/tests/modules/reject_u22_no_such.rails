@@ -1,0 +1,7 @@
+//! reject U22
+┄ A qualified name of no declaration ([U22]).
+import "lib/numbers.rails" as numbers
+
+control main() ■ kept {value: u32}
+│ forward numbers.absent(1)
+╵

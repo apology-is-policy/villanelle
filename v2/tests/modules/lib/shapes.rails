@@ -1,0 +1,8 @@
+┄ A library file of the test of modules ([U21] to [U23]).
+pub struct box {width: u32, height: u32}
+
+pub variant kind: wide {size: u32} │ narrow
+
+pub control span(shape: &box) ⊢ shape.width ≤ 1000 ∧ shape.height ≤ 1000 ■ span {value: u32}
+│ ■ span {shape.width + shape.height}
+╵

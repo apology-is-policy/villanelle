@@ -3977,16 +3977,20 @@ pub fn resolve(program: &syntax::Program) -> Result<Program, Error> {
                 line,
                 "the payload field",
             )?;
-            if let Some(field) = fields
-                .iter()
-                .find(|field| parameters.iter().any(|p| p.name == field.name))
+            // [W7]: a field may have the name of a parameter, and then the
+            // condition of its alternative does not mention that name.
+            if let Some(condition) = &alternative.condition
+                && let Some(field) = fields.iter().find(|field| {
+                    parameters.iter().any(|p| p.name == field.name)
+                        && syntax_mentions(condition, &field.name)
+                })
             {
                 return fail(
                     line,
                     "W7",
                     format!(
-                        "the payload field `{}` has the name of a parameter",
-                        field.name
+                        "the condition of `{}` names `{}`, which is a parameter and a payload field",
+                        alternative.name, field.name
                     ),
                 );
             }
@@ -4473,4 +4477,23 @@ pub fn resolve(program: &syntax::Program) -> Result<Program, Error> {
         functions,
         controls,
     })
+}
+
+/// Whether a formula of the core text mentions the name `name` ([W7]).
+fn syntax_mentions(expr: &syntax::Expr, name: &str) -> bool {
+    use syntax::Expr as E;
+    match expr {
+        E::Integer(_) | E::Boolean(_) | E::String(_) | E::EmptyMap | E::TasksEmpty(_) => false,
+        E::Name(n) | E::Old(n) | E::Count(n) => n == name,
+        E::Move(inner)
+        | E::Borrow(_, inner)
+        | E::Field(inner, _)
+        | E::Len(inner)
+        | E::Clone(inner)
+        | E::Unary(_, inner) => syntax_mentions(inner, name),
+        E::Index(a, b) | E::Binary(_, a, b) => syntax_mentions(a, name) || syntax_mentions(b, name),
+        E::Struct(_, items) | E::Variant(_, _, items) | E::Vector(items) | E::Call(_, items) => {
+            items.iter().any(|item| syntax_mentions(item, name))
+        }
+    }
 }

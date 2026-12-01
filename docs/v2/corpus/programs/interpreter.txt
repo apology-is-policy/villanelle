@@ -1,4 +1,4 @@
-import "parser.vn" as syntax
+import "parser.txt" as syntax
 
 ┄ An interpreter for the trees the parser builds. Names live in one scope,
 ┄ which every rule borrows exclusively and gives back as it found it.

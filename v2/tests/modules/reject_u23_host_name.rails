@@ -1,0 +1,8 @@
+//! reject U23
+┄ A declaration of a file with the name of a host declaration of another
+┄ ([U23]).
+import "lib/numbers.rails" as numbers
+
+control log(text: &string) ■ logged
+│ ■ logged
+╵

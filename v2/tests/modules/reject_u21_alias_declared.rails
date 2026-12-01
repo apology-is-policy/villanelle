@@ -1,0 +1,7 @@
+//! reject U21
+┄ An import named as a declaration of its file ([U21]).
+import "lib/shapes.rails" as shapes
+
+control shapes() ■ done
+│ ■ done
+╵

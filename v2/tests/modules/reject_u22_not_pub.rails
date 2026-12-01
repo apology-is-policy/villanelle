@@ -1,0 +1,7 @@
+//! reject U22
+┄ A declaration of an imported file that is not `pub` ([U22]).
+import "lib/numbers.rails" as numbers
+
+control main() ■ kept {value: u32}
+│ forward numbers.secret(1)
+╵

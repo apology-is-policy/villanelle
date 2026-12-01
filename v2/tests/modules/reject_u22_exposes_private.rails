@@ -1,0 +1,8 @@
+//! reject U22
+┄ An imported file whose `pub` control names a struct that is not `pub`
+┄ ([U22]).
+import "lib/leaky.rails" as leaky
+
+control main() ■ done
+│ ■ done
+╵

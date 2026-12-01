@@ -1,0 +1,6 @@
+//! run echo(3) => done same {3}
+┄ A payload field with the name of a parameter, which no condition names
+┄ ([W7]).
+control echo(value: u32) ■ same {value: u32}
+│ ■ same {value}
+╵

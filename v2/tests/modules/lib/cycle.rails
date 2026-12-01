@@ -1,0 +1,6 @@
+┄ Imports the file that imports it ([U21]).
+import "../reject_u21_cycle.rails" as back
+
+pub control echo(a: u32) ■ same {value: u32}
+│ ■ same {a}
+╵

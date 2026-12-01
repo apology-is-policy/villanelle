@@ -1,4 +1,4 @@
-import "sequence_batches.vn" as batches
+import "sequence_batches.txt" as batches
 
 pub trait comparator
 │ type item

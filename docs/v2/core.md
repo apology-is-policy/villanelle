@@ -247,7 +247,9 @@ Well-formedness:
   view struct have borrow types, view types and types of kind `copy` only, so
   a view never owns anything that must be completed.
 - **[W7]** A contract lists each alternative once. A formula `⇐ φ` mentions only
-  the parameters and the fields of its own alternative. For an `&~` parameter
+  the parameters and the fields of its own alternative. A field may have the
+  name of a parameter, and then the formula of its alternative does not
+  mention that name. For an `&~` parameter
   `y`, `y` means the value at completion and `old(y)` the value at entry.
 - **[W8]** A name of borrow type stands for the borrow itself where a borrow
   is expected: as an operand for a parameter, a payload field, a loop
@@ -1716,3 +1718,4 @@ and what asked for it:
 | 28 November 2026 | [E-Stop] stops remaining siblings in spawn order. [E-Next] continues to deliver completed members in completion order. | The RB9 reverse-completion example exposed two observable release traces. The author chose spawn order (section 11). |
 | 30 November 2026 | [E-Stop] releases a stopped boundary's captures in the order written, after its protected locals. | Two distinct captured resources make the order visible at the host. The author chose capture-list order for RB9 (section 11). |
 | 1 December 2026 | [L2a] says that a restart of `ℓ` uses no holder bound in the body of `ℓ`, also where the holder outlives an iteration of a loop inside `ℓ`, and that a parameter of `ℓ` outlives it. | The campaigns of seeds 1 to 10,000 (review RC37). [L2a] could be read to count a mention in the inner loop as a use after `↑ ℓ`, and the checker did, refusing four programs that are not stuck. [E-Again] already ended those scopes, so no execution changes. |
+| 1 December 2026 | [W7] says that a payload field may have the name of a parameter, where the condition of its alternative does not mention it. | The reader of the corpus (review finding RS12): `route` in `settings/http.txt` has a parameter `body` and a contract whose alternatives have a field `body`, and the reader refused it by [W7], which did not say so. |
