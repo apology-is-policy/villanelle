@@ -1178,6 +1178,7 @@ fn g10_aligns_labels_of_one_alternative_and_keeps_the_breaks_of_parameters_y1() 
         "╞═ loaded: ■ shown {len(text)}\n╞═ invalid_file ∨ storage_failed: ■ failed\n╞═ too_large: ■ failed\n",
         "    path: &string, authority: &string, method: string, target: string,\n    headers: string ⇀ string, body: string\n",
         "boundary serve_one(\n    connection: string,\n    path: string\n) retains connection\n",
+        "function within(\n    reading: u32,\n    lowest: u32\n): bool :=\n",
     ] {
         assert!(formatted.contains(kept), "{kept}");
     }

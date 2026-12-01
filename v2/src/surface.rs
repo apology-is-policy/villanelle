@@ -3548,8 +3548,10 @@ enum TopDecl {
     /// A struct or view struct and its type parameters ([U24]).
     Struct(StructDecl, Vec<Generic>),
     /// A function, whether it is `pub` (RS5): the core form of a function
-    /// has no visibility, and [U22] needs it; and its type parameters.
-    Function(Function, bool, Vec<Generic>),
+    /// has no visibility, and [U22] needs it; its type parameters; and,
+    /// where the `)` of its parameters began a line, whether each parameter
+    /// began one ([Y1]).
+    Function(Function, bool, Vec<Generic>, Option<Vec<bool>>),
     Control(SurfaceControl),
     /// `[pub] trait name` and its items ([G11], [Y11]).
     Trait(TraitDecl),
@@ -4402,6 +4404,9 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let name = parser.name("G8", "a function name")?;
             let generics = parser.generics()?;
             let parameters = parser.parameters("G8")?;
+            let breaks = parser
+                .previous_starts_line()
+                .then(|| parser.parameter_breaks.clone());
             let precondition = if parser.eat(&Tok::Oblige) {
                 Some(parser.expr()?)
             } else {
@@ -4425,6 +4430,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 },
                 public,
                 generics,
+                breaks,
             ));
             continue;
         }
@@ -9560,8 +9566,8 @@ fn format_checked(source: &str) -> Result<String, Error> {
                     import.alias
                 ));
             }
-            TopDecl::Function(function, public, generics) => {
-                format_function(function, *public, generics, &mut lines);
+            TopDecl::Function(function, public, generics, breaks) => {
+                format_function(function, *public, generics, breaks.as_deref(), &mut lines);
             }
             TopDecl::Control(control) => {
                 format_control(control, &mut lines);
@@ -9816,6 +9822,7 @@ fn format_function(
     function: &Function,
     public: bool,
     generics: &[Generic],
+    breaks: Option<&[bool]>,
     lines: &mut FormatLines,
 ) {
     lines.mark(function.line);
@@ -9839,14 +9846,16 @@ fn format_function(
     // The signature on one line where it fits. Otherwise a precondition goes
     // on a line of its own, as a control's does, and the parameters are
     // wrapped only where they do not fit themselves ([Y1]).
+    // Parameters that their author wrapped stay wrapped, with the author's
+    // breaks, as a control's do.
     let mut signature = Vec::new();
-    if fits(&with_pre(&params)) {
+    if breaks.is_none() && fits(&with_pre(&params)) {
         signature.push(with_pre(&params));
-    } else if let Some(pre) = pre.as_ref().filter(|_| fits(&params)) {
+    } else if let Some(pre) = pre.as_ref().filter(|_| breaks.is_none() && fits(&params)) {
         signature.push(params);
         signature.push(format!("    {pre}{result}"));
     } else {
-        signature = wrapped_params(&open, &function.parameters, WIDTH, &[]);
+        signature = wrapped_params(&open, &function.parameters, WIDTH, breaks.unwrap_or(&[]));
         match &pre {
             Some(pre) if !fits(&with_pre(")")) => {
                 signature.push(")".to_string());

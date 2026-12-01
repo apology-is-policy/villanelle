@@ -97,7 +97,7 @@ pub(super) fn implementation_control(trait_name: &str, ty: &Type, control: &str)
 
 fn generics_of(decl: &TopDecl) -> &[Generic] {
     match decl {
-        TopDecl::Struct(_, generics) | TopDecl::Function(_, _, generics) => generics,
+        TopDecl::Struct(_, generics) | TopDecl::Function(_, _, generics, _) => generics,
         TopDecl::Variant(var) => &var.generics,
         TopDecl::Control(control) => &control.generics,
         _ => &[],
@@ -574,7 +574,7 @@ impl Instances {
                 var.name = name.to_string();
                 var.generics.clear();
             }
-            TopDecl::Function(function, _, generics) => {
+            TopDecl::Function(function, _, generics, _) => {
                 function.name = name.to_string();
                 generics.clear();
             }

@@ -185,7 +185,8 @@ name, with `}` below its name. Where a contract has several `■`, each
 begins a line, and an entry with a condition among other entries is alone
 on its line. A function whose signature does
 not fit has its precondition on a line of its own, as a control has, and
-its parameters wrapped only where they do not fit themselves; its
+its parameters wrapped only where they do not fit themselves, or where
+its author wrapped them, with the author's breaks; its
 expression goes after `:=` where the whole declaration fits on one line,
 and on a line of its own otherwise. Within the rail of a trait or an
 implementation the width is 98, for the rail and its space. The head of a
@@ -905,3 +906,4 @@ and what asked for it:
 | 1 December 2026 | Section 3 says how the formatter writes the head of a named boundary, an outcome declaration, and `count` and `trim`. | Review finding RS14: the formatter put `retains` on the line of the parameters however long, wrote `contingency (` with a space, put every outcome declaration with a status one alternative to a line, and wrote `trim(t)` and, in a test, `count(s)`, while the corpus writes `contingency(`, `retains` on a line of its own where its author broke the head, statuses on one line, `t.trim()` and `s.count()`. The layout is the corpus's. |
 | 1 December 2026 | Section 3 says which arms and labels the formatter aligns, and that a list of parameters keeps the breaks its author wrote. | Review finding RS14: the formatter aligned a label that names several alternatives with the labels beside it and filled wrapped parameters into as few lines as fit, while the corpus does neither (`main.txt`, `http.txt`). The arms of three decisions of the corpus are aligned as in every other (corpus, section 9). |
 | 1 December 2026 | Section 3 says how the formatter breaks the condition of a test. | Review finding RS14: the formatter joined a condition that its author broke at `∨` into one line, however long (`server.txt`, 104 columns). |
+| 1 December 2026 | Section 3 says that a function's parameters that its author wrapped keep the author's breaks. | Review finding RS14: a control's and a boundary's parameters kept them, and a function's were joined wherever they fit. |

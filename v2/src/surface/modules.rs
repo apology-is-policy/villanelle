@@ -247,7 +247,7 @@ fn declared(decl: &TopDecl) -> Option<(String, Kind, bool, Vec<String>)> {
             outcome.public,
             Vec::new(),
         ),
-        TopDecl::Function(function, public, _) => {
+        TopDecl::Function(function, public, ..) => {
             (function.name.clone(), Kind::Function, *public, Vec::new())
         }
         TopDecl::Control(control) if control.external => {
@@ -582,7 +582,7 @@ impl Renamer<'_> {
                 .collect()
         };
         self.parameters = match &*decl {
-            TopDecl::Struct(_, generics) | TopDecl::Function(_, _, generics) => names(generics),
+            TopDecl::Struct(_, generics) | TopDecl::Function(_, _, generics, _) => names(generics),
             TopDecl::Variant(var) => names(&var.generics),
             TopDecl::Control(control) => names(&control.generics),
             _ => Vec::new(),
@@ -592,7 +592,7 @@ impl Renamer<'_> {
         let line = line_of(decl);
         let owner = match &*decl {
             TopDecl::Struct(st, _) => Some((st.public, st.name.clone())),
-            TopDecl::Function(function, public, _) => Some((*public, function.name.clone())),
+            TopDecl::Function(function, public, ..) => Some((*public, function.name.clone())),
             TopDecl::Variant(var) => Some((var.public, var.name.clone())),
             TopDecl::Control(control) => Some((control.public, control.name.clone())),
             _ => None,
@@ -601,7 +601,7 @@ impl Renamer<'_> {
             self.signature(public, &name);
         }
         let generics = match decl {
-            TopDecl::Struct(_, generics) | TopDecl::Function(_, _, generics) => Some(generics),
+            TopDecl::Struct(_, generics) | TopDecl::Function(_, _, generics, _) => Some(generics),
             TopDecl::Variant(var) => Some(&mut var.generics),
             TopDecl::Control(control) => Some(&mut control.generics),
             _ => None,
@@ -695,7 +695,7 @@ impl Renamer<'_> {
                 self.public = None;
                 Ok(())
             }
-            TopDecl::Function(function, public, _) => {
+            TopDecl::Function(function, public, ..) => {
                 let line = function.line;
                 self.signature(*public, &function.name);
                 self.rename(&mut function.name, &[Kind::Function], line)?;

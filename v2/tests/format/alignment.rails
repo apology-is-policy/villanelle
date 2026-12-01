@@ -46,6 +46,12 @@ control route_with_a_longer_name(
 │ ■ ok
 ╵
 
+function within(
+    reading: u32,
+    lowest: u32
+): bool :=
+    reading ≥ lowest
+
 boundary serve_one(
     connection: string,
     path: string
