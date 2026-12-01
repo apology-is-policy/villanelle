@@ -1,0 +1,38 @@
+┄ The corpus's `library/sequence_batches.txt` and `library/membership.txt`,
+┄ each control at two element types.
+import "../../../docs/v2/corpus/library/sequence_batches.txt" as batches
+import "../../../docs/v2/corpus/library/membership.txt" as membership
+
+control halves(values: [u8], at: usize)
+    ■ parts {left: [u8], right: [u8]}
+    ■ bad {original: [u8]}
+│ Δ batches.split_at(values, at)
+│ ├ split {prefix, suffix} → ■ parts {prefix, suffix}
+│ └ out_of_bounds {original} → ■ bad {original}
+╵
+
+control words(values: [string], at: usize) ■ parts {left: [string], right: [string]} │ bad
+│ Δ batches.split_at(values, at): split {prefix, suffix} → ■ parts {prefix, suffix} │ out_of_bounds → ■ bad
+╵
+
+control glue(left: [u8], right: [u8]) ■ joined {values: [u8]}
+│ forward batches.join(left, right)
+╵
+
+control has(values: &string ⇀ u8, key: &string) ■ yes │ no
+│ ■ Δ membership.contains_key(values, key): present → yes │ absent → no
+╵
+
+control has_text(values: &string ⇀ string, key: &string) ■ yes │ no
+│ ■ Δ membership.contains_key(values, key): present → yes │ absent → no
+╵
+
+//! run halves([1, 2, 3], 1) => done parts {[1], [2, 3]}
+//! run halves([1, 2, 3], 3) => done parts {[1, 2, 3], []}
+//! run halves([1, 2, 3], 4) => done bad {[1, 2, 3]}
+//! run words(["a", "b"], 0) => done parts {[], ["a", "b"]}
+//! run words(["a"], 2) => done bad
+//! run glue([1], [2, 3]) => done joined {[1, 2, 3]}
+//! run has({"a" ↦ 1}, "a") => done yes
+//! run has({"a" ↦ 1}, "b") => done no
+//! run has_text({"a" ↦ "x"}, "a") => done yes

@@ -61,15 +61,17 @@ pub fn load(source: &str) -> Result<typed::Program, String> {
 
 /// Reads, elaborates and resolves a program in the Rails surface syntax.
 pub fn load_surface(source: &str) -> Result<typed::Program, String> {
-    let tree = surface::elaborate(source).map_err(|error| error.to_string())?;
-    resolve::resolve(&tree).map_err(|error| error.to_string())
+    surface::elaborate_with_warnings(source)
+        .map_err(|error| error.to_string())?
+        .resolve()
+        .map_err(|error| error.to_string())
 }
 
 /// Reads, elaborates and resolves the Rails program whose entry file is at
 /// `path`, with the files it imports ([U21] of the surface).
 pub fn load_surface_file(path: &str) -> Result<typed::Program, String> {
-    let tree = surface::elaborate_file(path)
+    surface::elaborate_file(path)
         .map_err(|error| error.to_string())?
-        .program;
-    resolve::resolve(&tree).map_err(|error| error.to_string())
+        .resolve()
+        .map_err(|error| error.to_string())
 }

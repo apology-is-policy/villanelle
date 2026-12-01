@@ -1,0 +1,8 @@
+┄ A generic struct is named with its types ([U24]).
+struct pair<item> {left: item, right: item}
+
+control main(p: pair) ■ done
+│ ■ done
+╵
+
+//! reject U24

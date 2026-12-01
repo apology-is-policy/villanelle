@@ -1,0 +1,12 @@
+┄ A control that calls itself at a larger type needs instances without end;
+┄ a program has at most 256 ([U24]).
+control grow<item>(value: item, depth: u8) ■ done
+│ ? depth = 0 → ■ done
+│ ■ Δ grow([value], depth - 1): done → done
+╵
+
+control main(seed: u8) ■ done
+│ ■ Δ grow(seed, 3): done → done
+╵
+
+//! reject U24

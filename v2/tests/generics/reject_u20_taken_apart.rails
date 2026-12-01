@@ -1,0 +1,10 @@
+┄ A generic struct is taken apart as the instance that the value is, and a
+┄ `u8` is none ([U20]).
+struct pair<item> {left: item, right: item}
+
+control main(a: u8) ■ done {value: u8}
+│ pair {left, right} := a
+│ ■ done {left}
+╵
+
+//! reject U20

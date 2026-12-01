@@ -15,9 +15,53 @@ use crate::typed::{
     ResourceDef, ResourceId, Selector, Site, SiteId, Statement, StructDef, StructId, Type, Var,
     VarId, VarRef, VariantConstructor, VariantDef, VariantId,
 };
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+
+/// The instances of the generic declarations of a surface program ([U24] of
+/// the surface). A use of a generic declaration names one of its closed
+/// instances, which this gives; the core program has closed declarations
+/// only (section 4 of the core).
+pub trait Instances {
+    /// Whether `name` is a generic declaration.
+    fn is_generic(&self, name: &str) -> bool;
+    /// The name of the instance of the generic declaration `name` whose
+    /// parameters, or the fields of its struct or of the constructor
+    /// `member`, take values of the types of `arguments` (`None` for one
+    /// whose type its place gives), or why there is none ([U20]).
+    fn instance(
+        &self,
+        name: &str,
+        member: Option<&str>,
+        arguments: &[Option<Type>],
+    ) -> Result<String, String>;
+    /// Whether the declaration named `instance` is an instance of `name`.
+    fn instance_of(&self, instance: &str, name: &str) -> bool;
+}
+
+/// A program without generic declarations.
+struct Closed;
+
+impl Instances for Closed {
+    fn is_generic(&self, _name: &str) -> bool {
+        false
+    }
+
+    fn instance(
+        &self,
+        name: &str,
+        _member: Option<&str>,
+        _arguments: &[Option<Type>],
+    ) -> Result<String, String> {
+        Err(format!("`{name}` is no generic declaration"))
+    }
+
+    fn instance_of(&self, _instance: &str, _name: &str) -> bool {
+        false
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Error {
@@ -107,6 +151,7 @@ struct Globals<'a> {
     variants: Vec<VariantDef>,
     resources: Vec<ResourceDef>,
     outcomes: Vec<OutcomeDef>,
+    instances: &'a dyn Instances,
 }
 
 impl Globals<'_> {
@@ -193,6 +238,11 @@ impl Globals<'_> {
                 "W11",
                 "`tasks⟨f⟩` is only allowed as the type of a mutable local bound by `~x : tasks⟨f⟩ := tasks⟨f⟩()`",
             ),
+            Type::Applied(name, _) => fail(
+                line,
+                "U24",
+                format!("the generic type `{name}` stands here without an instance"),
+            ),
             Type::Named(name) => {
                 if let Some(t) = Type::from_name(name) {
                     return Ok(t);
@@ -268,7 +318,7 @@ impl Globals<'_> {
             | Type::TasksNamed(_) => false,
             Type::Vector(elem) => self.is_clonable(elem),
             Type::Map(k, v) => self.is_clonable(k) && self.is_clonable(v),
-            Type::Ref(_, _) | Type::Named(_) => false,
+            Type::Ref(_, _) | Type::Named(_) | Type::Applied(..) => false,
         }
     }
 
@@ -294,7 +344,7 @@ impl Globals<'_> {
             | Type::TasksNamed(_) => Kind::Must,
             Type::Vector(elem) => Kind::Drop.max(self.kind(elem)),
             Type::Map(k, v) => Kind::Drop.max(self.kind(k)).max(self.kind(v)),
-            Type::Named(_) => Kind::Drop,
+            Type::Named(_) | Type::Applied(..) => Kind::Drop,
         }
     }
 
@@ -312,7 +362,7 @@ impl Globals<'_> {
             Type::Outcome(id, _) => self.outcomes[*id].fault_releasable,
             Type::Vector(elem) => self.is_fault_releasable(elem),
             Type::Map(k, v) => self.is_fault_releasable(k) && self.is_fault_releasable(v),
-            Type::Named(_) | Type::OutcomeNamed(_) => false,
+            Type::Named(_) | Type::Applied(..) | Type::OutcomeNamed(_) => false,
         }
     }
 
@@ -329,7 +379,7 @@ impl Globals<'_> {
             Type::Resource(_, _) | Type::Outcome(_, _) | Type::OutcomeNamed(_) => true,
             Type::Vector(elem) => self.holds_obligation(elem),
             Type::Map(k, v) => self.holds_obligation(k) || self.holds_obligation(v),
-            Type::Named(_) => false,
+            Type::Named(_) | Type::Applied(..) => false,
         }
     }
 }
@@ -344,6 +394,46 @@ struct Typer<'a> {
 impl Typer<'_> {
     fn error<T>(&self, message: impl Into<String>) -> Result<T, Error> {
         fail(self.line, "C1", message)
+    }
+
+    /// The instance that a use of the generic declaration `name` names, with
+    /// the types of `arguments` ([U20], [U24]); `name` itself where it is no
+    /// generic declaration.
+    fn instance<'n>(
+        &self,
+        name: &'n str,
+        member: Option<&str>,
+        arguments: &[syntax::Expr],
+    ) -> Result<Cow<'n, str>, Error> {
+        if !self.globals.instances.is_generic(name) {
+            return Ok(Cow::Borrowed(name));
+        }
+        let mut types = Vec::with_capacity(arguments.len());
+        for argument in arguments {
+            types.push(self.kind(argument)?);
+        }
+        match self.globals.instances.instance(name, member, &types) {
+            Ok(instance) => Ok(Cow::Owned(instance)),
+            Err(message) => fail(self.line, "U20", message),
+        }
+    }
+
+    /// The instance of the generic struct or variant `name` that a
+    /// constructor builds where `expected` is asked for: that type where it
+    /// is one, otherwise the one its fields give.
+    fn data_instance<'n>(
+        &self,
+        name: &'n str,
+        member: Option<&str>,
+        fields: &[syntax::Expr],
+        expected: &Type,
+    ) -> Result<Cow<'n, str>, Error> {
+        if let Type::Struct(_, instance) | Type::Variant(_, instance) = expected
+            && self.globals.instances.instance_of(instance, name)
+        {
+            return Ok(Cow::Owned(instance.clone()));
+        }
+        self.instance(name, member, fields)
     }
 
     fn function(&self, name: &str) -> Result<FunctionId, Error> {
@@ -400,9 +490,15 @@ impl Typer<'_> {
             syntax::Expr::Field(base, field) => {
                 if let syntax::Expr::Name(vname) = &**base
                     && self.scope.find(vname).is_none()
-                    && let Some(&vid) = self.globals.variant_ids.get(vname.as_str())
                 {
-                    return Ok(Some(Type::Variant(vid, vname.clone())));
+                    if let Some(&vid) = self.globals.variant_ids.get(vname.as_str()) {
+                        return Ok(Some(Type::Variant(vid, vname.clone())));
+                    }
+                    if self.globals.instances.is_generic(vname) {
+                        // `V.c` of a generic variant: its place gives the
+                        // instance ([U24]).
+                        return Ok(None);
+                    }
                 }
                 let Some(base_ty) = self.kind(base)? else {
                     return Ok(None);
@@ -428,17 +524,19 @@ impl Typer<'_> {
                 };
                 Some((**elem_ty).clone())
             }
-            syntax::Expr::Struct(name, _) => {
-                let Some(&id) = self.globals.struct_ids.get(name.as_str()) else {
+            syntax::Expr::Struct(name, fields) => {
+                let name = self.instance(name, None, fields)?;
+                let Some(&id) = self.globals.struct_ids.get(&*name) else {
                     return self.error(format!("`{name}` is not a struct type"));
                 };
-                Some(Type::Struct(id, name.clone()))
+                Some(Type::Struct(id, name.into_owned()))
             }
-            syntax::Expr::Variant(vname, _, _) => {
-                let Some(&id) = self.globals.variant_ids.get(vname.as_str()) else {
+            syntax::Expr::Variant(vname, cname, fields) => {
+                let vname = self.instance(vname, Some(cname), fields)?;
+                let Some(&id) = self.globals.variant_ids.get(&*vname) else {
                     return self.error(format!("`{vname}` is not a variant type"));
                 };
-                Some(Type::Variant(id, vname.clone()))
+                Some(Type::Variant(id, vname.into_owned()))
             }
             syntax::Expr::Vector(items) => {
                 let mut elem_ty: Option<Type> = None;
@@ -475,11 +573,12 @@ impl Typer<'_> {
                     (None, None) => None,
                 }
             }
-            syntax::Expr::Call(name, _) => {
+            syntax::Expr::Call(name, arguments) => {
                 if !self.globals.function_ids.contains_key(name.as_str()) && name == "trim" {
                     return Ok(Some(Type::String));
                 }
-                Some(self.globals.function_types[self.function(name)?].1.clone())
+                let name = self.instance(name, None, arguments)?;
+                Some(self.globals.function_types[self.function(&name)?].1.clone())
             }
             syntax::Expr::TasksEmpty(_) => {
                 return fail(
@@ -950,7 +1049,8 @@ impl Typer<'_> {
             syntax::Expr::Field(base, field) => {
                 if let syntax::Expr::Name(vname) = &**base
                     && self.scope.find(vname).is_none()
-                    && self.globals.variant_ids.contains_key(vname.as_str())
+                    && (self.globals.variant_ids.contains_key(vname.as_str())
+                        || self.globals.instances.is_generic(vname))
                 {
                     return self.build(
                         &syntax::Expr::Variant(vname.clone(), field.clone(), Vec::new()),
@@ -1003,11 +1103,12 @@ impl Typer<'_> {
                 ))
             }
             syntax::Expr::Struct(name, fields) => {
-                let Some(&sid) = self.globals.struct_ids.get(name.as_str()) else {
+                let name = &*self.data_instance(name, None, fields, expected)?;
+                let Some(&sid) = self.globals.struct_ids.get(name) else {
                     return self.error(format!("`{name}` is not a struct type"));
                 };
                 let st = &self.globals.structs[sid];
-                let st_ty = Type::Struct(sid, name.clone());
+                let st_ty = Type::Struct(sid, name.to_string());
                 if st_ty != *expected {
                     return self.error(format!(
                         "`{name}` has type {st_ty}, and {expected} is expected"
@@ -1027,11 +1128,12 @@ impl Typer<'_> {
                 Ok(Expr::Struct(sid, built, st_ty))
             }
             syntax::Expr::Variant(vname, cname, fields) => {
-                let Some(&vid) = self.globals.variant_ids.get(vname.as_str()) else {
+                let vname = &*self.data_instance(vname, Some(cname), fields, expected)?;
+                let Some(&vid) = self.globals.variant_ids.get(vname) else {
                     return self.error(format!("`{vname}` is not a variant type"));
                 };
                 let vdef = &self.globals.variants[vid];
-                let v_ty = Type::Variant(vid, vname.clone());
+                let v_ty = Type::Variant(vid, vname.to_string());
                 if v_ty != *expected {
                     return self.error(format!(
                         "`{vname}.{cname}` has type {v_ty}, and {expected} is expected"
@@ -1130,6 +1232,7 @@ impl Typer<'_> {
                     let arg = self.build(&arguments[0], &Type::String)?;
                     return Ok(Expr::Trim(Box::new(arg)));
                 }
+                let name = &*self.instance(name, None, arguments)?;
                 let id = self.function(name)?;
                 let (parameters, result) = &self.globals.function_types[id];
                 if result != expected {
@@ -1663,6 +1766,20 @@ impl<'g, 'a> Builder<'g, 'a> {
         arguments: &[syntax::Expr],
         line: u32,
     ) -> Result<(ControlId, Operation, Vec<Expr>, Vec<Alternative>), Error> {
+        // A call of a generic control calls the instance that its arguments
+        // give ([U20], [U24]).
+        let instance;
+        let operation = if mode != syntax::CallMode::AwaitNext
+            && self.globals.instances.is_generic(operation)
+        {
+            instance = self
+                .typer(Mode::Expression, line)
+                .instance(operation, None, arguments)?
+                .into_owned();
+            instance.as_str()
+        } else {
+            operation
+        };
         match mode {
             syntax::CallMode::AwaitNext => {
                 if is_capture {
@@ -2455,14 +2572,34 @@ impl<'g, 'a> Builder<'g, 'a> {
                 names,
                 value,
             } => {
-                let Some(&sid) = self.globals.struct_ids.get(struct_name.as_str()) else {
+                // A generic struct is taken apart as the instance that the
+                // value is ([U24]).
+                let struct_name = &*if self.globals.instances.is_generic(struct_name) {
+                    match self.typer(Mode::Expression, line).kind(value)? {
+                        Some(Type::Struct(_, instance))
+                            if self.globals.instances.instance_of(&instance, struct_name) =>
+                        {
+                            Cow::Owned(instance)
+                        }
+                        _ => {
+                            return fail(
+                                line,
+                                "U20",
+                                format!("the value taken apart is no instance of `{struct_name}`"),
+                            );
+                        }
+                    }
+                } else {
+                    Cow::Borrowed(struct_name.as_str())
+                };
+                let Some(&sid) = self.globals.struct_ids.get(struct_name) else {
                     return fail(
                         line,
                         "C1",
                         format!("`{struct_name}` is not a declared struct"),
                     );
                 };
-                let expected = Type::Struct(sid, struct_name.clone());
+                let expected = Type::Struct(sid, struct_name.to_string());
                 let value = self.typer(Mode::Expression, line).build(value, &expected)?;
                 let field_types: Vec<Type> = self.globals.structs[sid]
                     .fields
@@ -3687,6 +3824,15 @@ fn compute_type_properties(
 
 /// Resolves and types a program, or reports the first error with its clause.
 pub fn resolve(program: &syntax::Program) -> Result<Program, Error> {
+    resolve_with(program, &Closed)
+}
+
+/// [`resolve`] for a program whose uses of generic declarations name the
+/// instances that `instances` gives ([U24] of the surface).
+pub fn resolve_with(
+    program: &syntax::Program,
+    instances: &dyn Instances,
+) -> Result<Program, Error> {
     let mut source_structs = Vec::new();
     let mut source_variants = Vec::new();
     let mut source_outcomes = Vec::new();
@@ -3720,6 +3866,7 @@ pub fn resolve(program: &syntax::Program) -> Result<Program, Error> {
         variants: Vec::new(),
         resources: Vec::new(),
         outcomes: Vec::new(),
+        instances,
     };
 
     let mut type_names: HashSet<&str> = HashSet::new();

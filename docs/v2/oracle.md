@@ -2195,6 +2195,36 @@ of `v2/tests/modules/` (19 runs, 14 refusals, the limits), and
 the private control that spawns it in the inference of [F3]
 (`collect_called_operations`).
 
+### 16.11 Generic declarations, 1 December 2026
+
+The reader takes `Generics` on a struct, variant, view struct, function and
+control, and a type `S<τ̄>` (`typed::Type::Applied`, a form of the syntax
+alone, like `Named`). `v2/src/surface/generics.rs` keeps each generic
+declaration as a template, which is never elaborated itself ([U24]). A
+written type `S<τ̄>` of any other declaration becomes the name of the
+instance, `S⟨τ̄⟩` (`Instances::close`). The other uses of a generic
+declaration are resolved where the types are known: `resolve::resolve_with`
+takes a `resolve::Instances`, which gives the instance that a call (of a
+control in any mode, or of a function), a constructor (by the type its place
+asks for, or its fields) and a struct taken apart name ([U20]). An instance
+it names that does not exist yet fails the resolution, and the elaborator
+then makes the instance (the template with its parameters replaced and its
+written types closed), elaborates it, and resolves again, until no instance
+is missing (`elaborate_decls`; at most 256 instances). The core program,
+typed or not, has closed declarations only, so the oracle, the erased
+semantics, the checker and the backend are unchanged: the checker checks
+each instance. The syntax tree of such a program still calls a template by
+its name, so `Elaborated::resolve` is how it is resolved (`lib::load_surface`,
+`load_surface_file` and `script` use it), and `vn2 print` and `vn2 expand`
+do not take a program with generic declarations. The inference of [F3] gives
+a call of a template the effects of its instances. Tests:
+`v2/tests/generics.rs` with the files of `v2/tests/generics/` (18 runs, 11
+of them of the corpus's `traversal.txt`, `sequence_batches.txt` and
+`membership.txt`; 10 refusals; the names of the instances; the effects of a
+call of a template; the formatter). Six mutants of the inference, the
+constructors, the arity, the effects and the struct taken apart each fail
+it.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

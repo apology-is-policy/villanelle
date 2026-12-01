@@ -1,0 +1,8 @@
+┄ `pair` has one type parameter, and two types are given ([U24]).
+struct pair<item> {left: item, right: item}
+
+control main(p: pair<u8, u8>) ■ done
+│ ■ done
+╵
+
+//! reject U24

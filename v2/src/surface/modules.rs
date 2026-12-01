@@ -220,7 +220,7 @@ struct Decl {
 fn declared(decl: &TopDecl) -> Option<(String, Kind, bool, Vec<String>)> {
     Some(match decl {
         TopDecl::Blank | TopDecl::Comment(_) | TopDecl::Import(_) => return None,
-        TopDecl::Struct(st) => (st.name.clone(), Kind::Struct, st.public, Vec::new()),
+        TopDecl::Struct(st, _) => (st.name.clone(), Kind::Struct, st.public, Vec::new()),
         TopDecl::Variant(var) => (
             var.name.clone(),
             Kind::Variant,
@@ -235,7 +235,7 @@ fn declared(decl: &TopDecl) -> Option<(String, Kind, bool, Vec<String>)> {
             outcome.public,
             Vec::new(),
         ),
-        TopDecl::Function(function, public) => {
+        TopDecl::Function(function, public, _) => {
             (function.name.clone(), Kind::Function, *public, Vec::new())
         }
         TopDecl::Control(control) if control.external => {
@@ -254,12 +254,12 @@ fn line_of(decl: &TopDecl) -> u32 {
     match decl {
         TopDecl::Blank | TopDecl::Comment(_) => 1,
         TopDecl::Import(import) => import.line,
-        TopDecl::Struct(st) => st.line,
+        TopDecl::Struct(st, _) => st.line,
         TopDecl::Variant(var) => var.line,
         TopDecl::Resource(res) => res.line,
         TopDecl::Boundary(bnd) => bnd.line,
         TopDecl::Outcome(outcome) => outcome.line,
-        TopDecl::Function(function, _) => function.line,
+        TopDecl::Function(function, ..) => function.line,
         TopDecl::Control(control) => control.line,
     }
 }
@@ -413,6 +413,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             tables: &tables,
             interface: imported.contains(&index),
             public: None,
+            parameters: Vec::new(),
         };
         for decl in &file.decls {
             let mut decl = decl.clone();
@@ -452,6 +453,9 @@ struct Renamer<'a> {
     /// The `pub` declaration whose signature is being read, in a file that
     /// is an interface.
     public: Option<String>,
+    /// The type parameters of the declaration being read ([U24]): a type
+    /// `item` or `order.item` that names one is no declaration of a file.
+    parameters: Vec<String>,
 }
 
 type Done = Result<(), Error>;
@@ -556,9 +560,21 @@ impl Renamer<'_> {
     }
 
     fn decl(&mut self, decl: &mut TopDecl) -> Done {
+        let names = |generics: &[super::Generic]| -> Vec<String> {
+            generics
+                .iter()
+                .map(|generic| generic.name.clone())
+                .collect()
+        };
+        self.parameters = match &*decl {
+            TopDecl::Struct(_, generics) | TopDecl::Function(_, _, generics) => names(generics),
+            TopDecl::Variant(var) => names(&var.generics),
+            TopDecl::Control(control) => names(&control.generics),
+            _ => Vec::new(),
+        };
         match decl {
             TopDecl::Blank | TopDecl::Comment(_) | TopDecl::Import(_) => Ok(()),
-            TopDecl::Struct(st) => {
+            TopDecl::Struct(st, _) => {
                 let line = st.line;
                 self.signature(st.public, &st.name);
                 self.rename(&mut st.name, &[Kind::Struct], line)?;
@@ -587,7 +603,7 @@ impl Renamer<'_> {
                 self.public = None;
                 Ok(())
             }
-            TopDecl::Function(function, public) => {
+            TopDecl::Function(function, public, _) => {
                 let line = function.line;
                 self.signature(*public, &function.name);
                 self.rename(&mut function.name, &[Kind::Function], line)?;
@@ -692,6 +708,21 @@ impl Renamer<'_> {
 
     fn ty(&mut self, ty: &mut Type, line: u32) -> Done {
         match ty {
+            Type::Named(name)
+                if self
+                    .parameters
+                    .iter()
+                    .any(|parameter| name.split('.').next() == Some(parameter.as_str())) =>
+            {
+                Ok(())
+            }
+            Type::Applied(name, arguments) => {
+                self.rename(name, &[Kind::Struct, Kind::Variant], line)?;
+                for argument in arguments {
+                    self.ty(argument, line)?;
+                }
+                Ok(())
+            }
             Type::Named(name) => {
                 if let Some(core) = self.qualified(name, &[Kind::Struct, Kind::Variant], line)? {
                     *name = core;

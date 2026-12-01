@@ -1203,6 +1203,9 @@ fn check_with(source: &str, is_surface: bool, path: Option<&str>) -> Report {
         Directive::Run(_) | Directive::Check { .. } | Directive::Warn { .. } => None,
     });
     let mut all_warnings: Vec<surface::Warning> = Vec::new();
+    // A surface program with generic declarations resolves with their
+    // instances ([U24] of the surface).
+    let mut elaborated_program: Option<surface::Elaborated> = None;
     let tree = if is_surface {
         let elaborated = match path {
             Some(path) => surface::elaborate_file(path),
@@ -1210,7 +1213,7 @@ fn check_with(source: &str, is_surface: bool, path: Option<&str>) -> Report {
         };
         match (elaborated, &rejection) {
             (Ok(elaborated), _) => {
-                all_warnings.extend(elaborated.warnings);
+                all_warnings.extend(elaborated.warnings.iter().cloned());
                 // A run names a control as its file does; the core program
                 // may have another name for it ([U12] of the surface).
                 for directive in &mut directives {
@@ -1220,7 +1223,9 @@ fn check_with(source: &str, is_surface: bool, path: Option<&str>) -> Report {
                         spec.entry = core.clone();
                     }
                 }
-                elaborated.program
+                let tree = elaborated.program.clone();
+                elaborated_program = Some(elaborated);
+                tree
             }
             (Err(error), Some((_, clause))) if error.clause == *clause => {
                 report.rejected = Some(clause.clone());
@@ -1255,7 +1260,11 @@ fn check_with(source: &str, is_surface: bool, path: Option<&str>) -> Report {
             }
         }
     };
-    let program = match (resolve::resolve(&tree), rejection) {
+    let resolved = match &elaborated_program {
+        Some(elaborated) => elaborated.resolve(),
+        None => resolve::resolve(&tree),
+    };
+    let program = match (resolved, rejection) {
         (Err(error), Some((_, clause))) if error.clause == clause => {
             report.rejected = Some(clause);
             if directives.len() > 1 {

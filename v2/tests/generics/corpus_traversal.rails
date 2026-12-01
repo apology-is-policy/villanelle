@@ -1,0 +1,13 @@
+┄ The corpus's `library/traversal.txt` at `u8`: a checked window and a read
+┄ through it.
+import "../../../docs/v2/corpus/library/traversal.txt" as traversal
+
+control first_two(values: &[u8]) ■ found {a: u8, b: u8} │ short
+│ Δ traversal.range(values, 0, 2): ready {view} │ invalid → ■ short
+│ Δ traversal.get(view, 0): found {a} │ finished → ■ short
+│ Δ traversal.get(view, 1): found {b} │ finished → ■ short
+│ ■ found {a, b}
+╵
+
+//! run first_two([7, 8, 9]) => done found {7, 8}
+//! run first_two([7]) => done short

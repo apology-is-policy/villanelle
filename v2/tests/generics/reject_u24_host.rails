@@ -1,0 +1,4 @@
+┄ A host declaration has no type parameters ([U24]).
+extern control read<item>(key: string) ■ value {result: item} │ missing
+
+//! reject U24

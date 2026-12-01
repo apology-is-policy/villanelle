@@ -138,6 +138,10 @@ pub enum Type {
     OutcomeNamed(String),
     /// Unresolved `tasks⟨f⟩` in `syntax::Program` before `resolve::resolve`.
     TasksNamed(String),
+    /// Unresolved `S⟨τ̄⟩`, a generic struct or variant applied to types. It
+    /// stands in the surface until the instance is made ([U24] of the
+    /// surface) and never reaches `resolve::resolve`.
+    Applied(String, Vec<Type>),
     Struct(StructId, String),
     Variant(VariantId, String),
     Resource(ResourceId, String),
@@ -187,6 +191,16 @@ impl fmt::Display for Type {
             }
             Type::TasksNamed(name) | Type::Tasks(_, name) => {
                 write!(formatter, "tasks⟨{name}⟩")
+            }
+            Type::Applied(name, arguments) => {
+                write!(formatter, "{name}⟨")?;
+                for (index, argument) in arguments.iter().enumerate() {
+                    if index > 0 {
+                        formatter.write_str(", ")?;
+                    }
+                    write!(formatter, "{argument}")?;
+                }
+                formatter.write_str("⟩")
             }
             Type::Vector(elem) => write!(formatter, "[{elem}]"),
             Type::Map(k, v) => write!(formatter, "{k} ⇀ {v}"),
@@ -806,7 +820,7 @@ impl Program {
             | Type::TasksNamed(_) => Kind::Must,
             Type::Vector(elem) => Kind::Drop.max(self.kind(elem)),
             Type::Map(k, v) => Kind::Drop.max(self.kind(k)).max(self.kind(v)),
-            Type::Named(_) => Kind::Drop,
+            Type::Named(_) | Type::Applied(..) => Kind::Drop,
         }
     }
 
@@ -825,7 +839,7 @@ impl Program {
             Type::Outcome(id, _) => self.outcomes[*id].fault_releasable,
             Type::Vector(elem) => self.is_fault_releasable(elem),
             Type::Map(k, v) => self.is_fault_releasable(k) && self.is_fault_releasable(v),
-            Type::Named(_) | Type::OutcomeNamed(_) => false,
+            Type::Named(_) | Type::Applied(..) | Type::OutcomeNamed(_) => false,
         }
     }
 
@@ -842,6 +856,7 @@ impl Program {
                 | Type::Tasks(_, _)
                 | Type::TasksNamed(_)
                 | Type::Named(_)
+                | Type::Applied(..)
                 | Type::OutcomeNamed(_) => false,
                 Type::Ref(_, inner) | Type::Vector(inner) => occurs(program, inner, seen),
                 Type::Map(key, value) => occurs(program, key, seen) || occurs(program, value, seen),
@@ -900,7 +915,7 @@ impl Program {
             Type::Resource(_, _) | Type::Outcome(_, _) | Type::OutcomeNamed(_) => true,
             Type::Vector(elem) => self.holds_obligation(elem),
             Type::Map(k, v) => self.holds_obligation(k) || self.holds_obligation(v),
-            Type::Named(_) => false,
+            Type::Named(_) | Type::Applied(..) => false,
         }
     }
 
@@ -918,7 +933,7 @@ impl Program {
             | Type::TasksNamed(_) => false,
             Type::Vector(elem) => self.is_clonable(elem),
             Type::Map(k, v) => self.is_clonable(k) && self.is_clonable(v),
-            Type::Ref(_, _) | Type::Named(_) => false,
+            Type::Ref(_, _) | Type::Named(_) | Type::Applied(..) => false,
         }
     }
 

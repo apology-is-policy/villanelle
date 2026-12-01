@@ -7,6 +7,9 @@ use villanelle_v2::{check, script, surface};
 const CORPUS: &str = "../docs/v2/corpus";
 
 /// The files that read (elaborate and resolve), with the files they import.
+/// The three library files of generic controls alone read without an
+/// instance, which nothing of them has ([U24]); `tests/generics/` runs their
+/// instances (`corpus_traversal.rails`, `corpus_batches.rails`).
 const READS: &[&str] = &[
     "settings/json_file.txt",
     "settings/loopback_http.txt",
@@ -15,32 +18,31 @@ const READS: &[&str] = &[
     "settings/server.txt",
     "settings/main.txt",
     "programs/retry_client.txt",
+    "library/membership.txt",
+    "library/sequence_batches.txt",
+    "library/traversal.txt",
 ];
 
 /// The files that do not read yet, the clause that stops them and a part of
-/// the message: generic type parameters, traits and `box`, which the reader
-/// does not have yet.
+/// the message: traits and `box`, which the reader does not have yet.
 const NOT_YET: &[(&str, &str, &str)] = &[
-    ("library/membership.txt", "G8", "expected `(`, found less"),
     ("library/search.txt", "G8", "found `trait`"),
     ("library/reduction.txt", "G8", "found `trait`"),
     ("library/partition.txt", "G8", "found `trait`"),
-    (
-        "library/sequence_batches.txt",
-        "G8",
-        "expected `(`, found less",
-    ),
-    ("library/traversal.txt", "G4b", "expected `{`, found less"),
     ("library/ordering.txt", "G8", "found `trait`"),
     (
         "library/ordered_search.txt",
         "G8",
-        "expected `(`, found less",
+        "in `../docs/v2/corpus/library/ordering.txt`: expected `control`, found `trait`",
     ),
-    ("programs/parser.txt", "G4b", "expected `,`, found less"),
+    (
+        "programs/parser.txt",
+        "U24",
+        "`box` is no generic struct or variant",
+    ),
     (
         "programs/interpreter.txt",
-        "G4b",
+        "U24",
         "in `../docs/v2/corpus/programs/parser.txt`",
     ),
 ];

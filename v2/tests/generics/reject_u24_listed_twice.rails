@@ -1,0 +1,4 @@
+┄ A declaration lists each type parameter once ([U24]).
+struct pair<item, item> {left: item, right: item}
+
+//! reject U24

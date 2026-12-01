@@ -1,0 +1,8 @@
+┄ `point` is no generic struct and takes no types ([U24]).
+struct point {x: u8, y: u8}
+
+control main(p: point<u8>) ■ done
+│ ■ done
+╵
+
+//! reject U24

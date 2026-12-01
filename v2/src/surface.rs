@@ -6,6 +6,7 @@
 //! `[G9]`) or elaboration (`[U1]` to `[U15]`).
 
 use crate::int::Int;
+use crate::resolve;
 use crate::syntax::{
     Alternative, Arm, Binary, BoundaryDecl, CallMode, Command, Control, Declaration, Expr,
     Function, LoopParameter, OutcomeDecl as CoreOutcomeDecl, Parameter, Place, PlaceStep, Program,
@@ -16,6 +17,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
 
+mod generics;
 mod modules;
 
 #[derive(Clone, Debug)]
@@ -61,6 +63,16 @@ pub struct Elaborated {
     /// program, by their names in the file: one with the name of a built-in
     /// operation ([U12]).
     pub renamed: HashMap<String, String>,
+    /// The generic declarations of the program and their instances ([U24]).
+    instances: generics::Instances,
+}
+
+impl Elaborated {
+    /// The program resolved to the typed core, each use of a generic
+    /// declaration naming its instance ([U24]).
+    pub fn resolve(&self) -> Result<crate::typed::Program, resolve::Error> {
+        resolve::resolve_with(&self.program, &self.instances)
+    }
 }
 
 impl Error {
@@ -1350,6 +1362,7 @@ struct SurfaceVariantDecl {
     is_copy: bool,
     vertical: bool,
     name: String,
+    generics: Vec<Generic>,
     constructors: Vec<VariantConstructor>,
     line: u32,
 }
@@ -1372,6 +1385,7 @@ struct SurfaceBoundaryDecl {
 struct SurfaceControl {
     end_line: u32,
     name: String,
+    generics: Vec<Generic>,
     public: bool,
     external: bool,
     is_async: bool,
@@ -1760,12 +1774,66 @@ impl Parser {
         }
         // `a.t`, a type of the module imported as `a` ([U22]); the reading of
         // the qualified name is left to the modules of the program.
-        if self.peek() == &Tok::Dot && matches!(self.peek_next(), Tok::Name(_)) {
+        let name = if self.peek() == &Tok::Dot && matches!(self.peek_next(), Tok::Name(_)) {
             self.advance();
             let member = self.name(clause, "a type")?;
-            return Ok(Type::Named(format!("{name}.{member}")));
+            format!("{name}.{member}")
+        } else {
+            name
+        };
+        if self.eat(&Tok::Less) {
+            return self.type_arguments(name, clause);
         }
         Ok(Type::Named(name))
+    }
+
+    /// `< (name [: QName]),* >` after the name of a declaration, or nothing
+    /// ([U24]).
+    fn generics(&mut self) -> Result<Vec<Generic>, Error> {
+        let mut out: Vec<Generic> = Vec::new();
+        if !self.eat(&Tok::Less) {
+            return Ok(out);
+        }
+        loop {
+            let line = self.line();
+            let name = self.name("U24", "a type parameter")?;
+            if Type::from_name(&name).is_some() {
+                return fail(
+                    line,
+                    "U24",
+                    format!("`{name}` is a built-in type, not a parameter"),
+                );
+            }
+            if out.iter().any(|generic| generic.name == name) {
+                return fail(
+                    line,
+                    "U24",
+                    format!("the type parameter `{name}` is listed twice"),
+                );
+            }
+            let bound = if self.eat(&Tok::Colon) {
+                Some(self.qname("U24", "a trait")?)
+            } else {
+                None
+            };
+            out.push(Generic { name, bound });
+            if self.eat(&Tok::Greater) {
+                return Ok(out);
+            }
+            self.expect(Tok::Comma, "U24", "`,` or `>`")?;
+        }
+    }
+
+    /// `< Type,* >` after the name of a generic struct or variant ([U24]).
+    fn type_arguments(&mut self, name: String, clause: &'static str) -> Result<Type, Error> {
+        let mut arguments = Vec::new();
+        loop {
+            arguments.push(self.ty(clause)?);
+            if self.eat(&Tok::Greater) {
+                return Ok(Type::Applied(name, arguments));
+            }
+            self.expect(Tok::Comma, clause, "`,` or `>`")?;
+        }
     }
 
     fn qname(&mut self, clause: &'static str, what: &str) -> Result<String, Error> {
@@ -3320,15 +3388,24 @@ enum TopDecl {
     Comment(SourceComment),
     /// `import "path" as name` ([U21]).
     Import(ImportDecl),
-    Struct(StructDecl),
     Variant(SurfaceVariantDecl),
     Resource(ResourceDecl),
     Boundary(SurfaceBoundaryDecl),
     Outcome(OutcomeDecl),
-    /// A function and whether it is `pub` (RS5): the core form of a function
-    /// has no visibility, and [U22] needs it.
-    Function(Function, bool),
+    /// A struct or view struct and its type parameters ([U24]).
+    Struct(StructDecl, Vec<Generic>),
+    /// A function, whether it is `pub` (RS5): the core form of a function
+    /// has no visibility, and [U22] needs it; and its type parameters.
+    Function(Function, bool, Vec<Generic>),
     Control(SurfaceControl),
+}
+
+/// A type parameter of a generic declaration, and the trait that bounds it
+/// ([G11], [U24]).
+#[derive(Clone, Debug, PartialEq)]
+struct Generic {
+    name: String,
+    bound: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -3558,6 +3635,7 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
 
         if parser.eat(&Tok::Struct) {
             let name = parser.name("G4b", "a struct name")?;
+            let generics = parser.generics()?;
             parser.expect(Tok::LeftBrace, "G4b", "`{`")?;
             let mut fields = Vec::new();
             while !parser.eat(&Tok::RightBrace) {
@@ -3579,19 +3657,23 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
             if parser.peek() != &Tok::End {
                 return fail(line_no, "G4b", "unexpected tokens in `struct` declaration");
             }
-            decls.push(TopDecl::Struct(StructDecl {
-                name,
-                public,
-                is_copy,
-                is_view,
-                fields,
-                line: line_no,
-            }));
+            decls.push(TopDecl::Struct(
+                StructDecl {
+                    name,
+                    public,
+                    is_copy,
+                    is_view,
+                    fields,
+                    line: line_no,
+                },
+                generics,
+            ));
             continue;
         }
 
         if parser.eat(&Tok::Variant) {
             let name = parser.name("G4b", "a variant name")?;
+            let generics = parser.generics()?;
             let mut constructors = Vec::new();
             let mut vertical = false;
             if parser.eat(&Tok::Colon) {
@@ -3680,6 +3762,7 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
                 is_copy,
                 vertical,
                 name,
+                generics,
                 constructors,
                 line: line_no,
             }));
@@ -3962,6 +4045,7 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
 
         if parser.eat(&Tok::Function) {
             let name = parser.name("G8", "a function name")?;
+            let generics = parser.generics()?;
             let parameters = parser.parameters("G8")?;
             let precondition = if parser.eat(&Tok::Oblige) {
                 Some(parser.expr()?)
@@ -3985,6 +4069,7 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
                     line: line_no,
                 },
                 public,
+                generics,
             ));
             continue;
         }
@@ -4023,6 +4108,10 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
         let is_async = parser.eat(&Tok::Async);
         parser.expect(Tok::Control, "G8", "`control`")?;
         let name = parser.name("G8", "a control name")?;
+        let generics = parser.generics()?;
+        if external && !generics.is_empty() {
+            return fail(line_no, "U24", "a host declaration has no type parameters");
+        }
         let parameters = parser.parameters("G8")?;
         let precondition = if parser.eat(&Tok::Oblige) {
             Some(parser.expr()?)
@@ -4063,6 +4152,7 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
             decls.push(TopDecl::Control(SurfaceControl {
                 end_line: lines[index - 1].0,
                 name,
+                generics: generics.clone(),
                 public,
                 external: true,
                 is_async,
@@ -4088,6 +4178,7 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
             decls.push(TopDecl::Control(SurfaceControl {
                 end_line: lines[index - 1].0,
                 name,
+                generics: generics.clone(),
                 public,
                 external: false,
                 is_async,
@@ -4120,6 +4211,7 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
         decls.push(TopDecl::Control(SurfaceControl {
             end_line: lines[index - 1].0,
             name,
+            generics,
             public,
             external: false,
             is_async,
@@ -4364,7 +4456,7 @@ impl Elaborator {
                     }
                     false
                 }
-                Type::Struct(_, _) | Type::Variant(_, _) => false,
+                Type::Struct(_, _) | Type::Variant(_, _) | Type::Applied(..) => false,
             }
         }
         inner(self, ty, &mut HashSet::new())
@@ -6278,7 +6370,7 @@ impl Elaborator {
                         format!("`{name}` is not a captured outcome here"),
                     );
                 };
-                self.check_forward_compatibility(&format!("■ ▾{name}"), &callee, ctx, *line)?;
+                self.check_forward_compatibility(&format!("■ ▾{name}"), &callee, &[], ctx, *line)?;
                 let core_site = ctx.allocate_site(None, name, *line)?;
                 let mut core_arms = Vec::new();
                 let mut exits = Vec::new();
@@ -6501,9 +6593,17 @@ impl Elaborator {
             SurfaceStmt::Forward { line, call } => {
                 let (mode, operation, checked_args, callee) =
                     self.resolve_surface_call(call, selection, ctx, out, *line)?;
+                // A generic callee's payload types hold its type parameters,
+                // which its instance replaces ([U24]).
+                let parameters: Vec<String> = self
+                    .controls
+                    .get(&operation)
+                    .map(|control| control.generics.iter().map(|g| g.name.clone()).collect())
+                    .unwrap_or_default();
                 self.check_forward_compatibility(
                     &format!("forward {operation}"),
                     &callee,
+                    &parameters,
                     ctx,
                     *line,
                 )?;
@@ -6947,6 +7047,7 @@ impl Elaborator {
         &self,
         label: &str,
         callee: &ResolvedContract,
+        parameters: &[String],
         ctx: &mut ControlElab,
         line: u32,
     ) -> Result<(), Error> {
@@ -7006,7 +7107,7 @@ impl Elaborator {
                     .fields
                     .iter()
                     .zip(&callee_alt.fields)
-                    .all(|(a, b)| a.ty == b.ty);
+                    .all(|(a, b)| same_up_to_parameters(&a.ty, &b.ty, parameters));
             if !same_types {
                 return fail(
                     line,
@@ -8324,46 +8425,197 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         renamed,
         surface_names,
     } = merged;
-    let (files, top_decls): (Vec<Option<String>>, Vec<TopDecl>) = placed.into_iter().unzip();
+    let (files, mut top_decls): (Vec<Option<String>>, Vec<TopDecl>) = placed.into_iter().unzip();
     let within = |index: usize, error: Error| error.within(files[index].as_deref());
-    let mut structs = HashMap::new();
-    let mut variants = HashMap::new();
-    let mut resources = HashSet::new();
-    let mut boundaries = HashMap::new();
-    let mut outcomes = HashMap::new();
-    let mut functions = HashMap::new();
-    let mut controls = HashMap::new();
 
+    // [U24]: a generic declaration is a template, which only its instances
+    // elaborate; a written type `S<τ̄>` of any other names an instance.
+    let mut instances = generics::Instances::default();
+    let templates: Vec<bool> = top_decls
+        .iter()
+        .enumerate()
+        .map(|(index, decl)| instances.add(decl, index))
+        .collect();
+    for (index, decl) in top_decls.iter_mut().enumerate() {
+        if !templates[index] {
+            instances
+                .close(decl)
+                .map_err(|error| within(index, error))?;
+        }
+    }
+
+    let mut elaborator = Elaborator {
+        source_names: Rc::new(source_names),
+        surface_names,
+        structs: HashMap::new(),
+        variants: HashMap::new(),
+        resources: HashSet::new(),
+        boundaries: HashMap::new(),
+        outcomes: HashMap::new(),
+        functions: HashMap::new(),
+        controls: HashMap::new(),
+        contracts: HashMap::new(),
+        resolving_auto: HashSet::new(),
+        elaborated_controls: HashMap::new(),
+        warnings: Vec::new(),
+    };
     for (index, decl) in top_decls.iter().enumerate() {
+        elaborator
+            .declare(decl)
+            .map_err(|error| within(index, error))?;
+    }
+
+    // Resolve all written contracts first so callers see them regardless of
+    // declaration order.
+    for (index, decl) in top_decls.iter().enumerate() {
+        elaborator
+            .declare_contract(decl)
+            .map_err(|error| within(index, error))?;
+    }
+
+    let mut declarations = Vec::new();
+    for (index, decl) in top_decls.into_iter().enumerate() {
+        if templates[index] {
+            continue;
+        }
+        if let Some(declaration) = elaborator
+            .elaborate_top(decl)
+            .map_err(|error| within(index, error))?
+        {
+            declarations.push(declaration);
+        }
+    }
+
+    if instances.is_empty() {
+        // [F3]: The effect of a private defined control is inferred as the
+        // union of the effects of the operations it calls.
+        infer_private_effects(&mut declarations, &HashMap::new());
+        return Ok(Elaborated {
+            program: Program { declarations },
+            warnings: elaborator.warnings,
+            renamed,
+            instances,
+        });
+    }
+
+    // The instances that the uses of the generic declarations name, made
+    // until `resolve` names no new one ([U24]). A resolution that fails for
+    // another reason is reported by the caller's.
+    let mut made = Vec::new();
+    loop {
+        while let Some((name, template, arguments)) = instances.next_pending() {
+            let index = instances.index_of(&template);
+            if instances.count() > generics::MAX_INSTANCES {
+                return Err(within(
+                    index,
+                    Error {
+                        line: line_of_decl(&template, &declarations),
+                        clause: "U24",
+                        message: format!(
+                            "the program needs more than {} instances of generic declarations, the last of `{template}`",
+                            generics::MAX_INSTANCES
+                        ),
+                    },
+                ));
+            }
+            let decl = instances
+                .instantiate(&name, &template, &arguments)
+                .map_err(|error| within(index, error))?;
+            elaborator
+                .declare(&decl)
+                .and_then(|()| elaborator.declare_contract(&decl))
+                .map_err(|error| within(index, error))?;
+            if let Some(declaration) = elaborator
+                .elaborate_top(decl)
+                .map_err(|error| within(index, error))?
+            {
+                made.push(declaration);
+            }
+        }
+        let mut all = declarations.clone();
+        all.extend(made.iter().cloned());
+        infer_private_effects(&mut all, &instances.aliases());
+        let program = Program { declarations: all };
+        let _ = resolve::resolve_with(&program, &instances);
+        if !instances.has_pending() {
+            return Ok(Elaborated {
+                program,
+                warnings: elaborator.warnings,
+                renamed,
+                instances,
+            });
+        }
+    }
+}
+
+/// The line of the first declaration that calls `template`, for an error
+/// about its instances; 1 where there is none.
+/// Whether the type `caller` can be the type `callee` of a declaration with
+/// the type parameters `parameters` once they are replaced ([U24]): each
+/// parameter stands for any type, and `S<τ̄>` for any instance of `S`.
+fn same_up_to_parameters(caller: &Type, callee: &Type, parameters: &[String]) -> bool {
+    match (caller, callee) {
+        (_, Type::Named(name)) if parameters.iter().any(|p| p == name) => true,
+        (Type::Named(instance), Type::Applied(name, _)) => {
+            instance.starts_with(&format!("{name}⟨"))
+        }
+        (Type::Vector(a), Type::Vector(b)) => same_up_to_parameters(a, b, parameters),
+        (Type::Ref(m, a), Type::Ref(n, b)) => m == n && same_up_to_parameters(a, b, parameters),
+        (Type::Map(ak, av), Type::Map(bk, bv)) => {
+            same_up_to_parameters(ak, bk, parameters) && same_up_to_parameters(av, bv, parameters)
+        }
+        _ => caller == callee,
+    }
+}
+
+fn line_of_decl(template: &str, declarations: &[Declaration]) -> u32 {
+    declarations
+        .iter()
+        .find_map(|declaration| match declaration {
+            Declaration::Control(control) => {
+                let mut callees = Vec::new();
+                collect_called_operations(&control.body, &mut callees);
+                callees
+                    .iter()
+                    .any(|callee| callee == template)
+                    .then_some(control.line)
+            }
+            _ => None,
+        })
+        .unwrap_or(1)
+}
+
+impl Elaborator {
+    /// Records a declaration of the program, so that the elaboration of any
+    /// other sees it.
+    fn declare(&mut self, decl: &TopDecl) -> Result<(), Error> {
         match decl {
             TopDecl::Blank | TopDecl::Comment(_) | TopDecl::Import(_) => {}
-            TopDecl::Struct(st) => {
-                structs.insert(st.name.clone(), st.clone());
+            TopDecl::Struct(st, _) => {
+                self.structs.insert(st.name.clone(), st.clone());
             }
             TopDecl::Variant(var) => {
-                variants.insert(var.name.clone(), var.constructors.clone());
+                self.variants
+                    .insert(var.name.clone(), var.constructors.clone());
             }
             TopDecl::Resource(res) => {
-                resources.insert(res.name.clone());
+                self.resources.insert(res.name.clone());
             }
             TopDecl::Boundary(bnd) => {
-                boundaries.insert(bnd.name.clone(), bnd.clone());
+                self.boundaries.insert(bnd.name.clone(), bnd.clone());
             }
             TopDecl::Outcome(outcome) => {
                 let mut seen = HashSet::new();
                 for oa in &outcome.alternatives {
                     if !seen.insert(&oa.alt.name) {
-                        return Err(within(
-                            index,
-                            Error {
-                                line: outcome.line,
-                                clause: "G2",
-                                message: format!(
-                                    "the outcome `{}` lists `{}` twice",
-                                    outcome.name, oa.alt.name
-                                ),
-                            },
-                        ));
+                        return fail(
+                            outcome.line,
+                            "G2",
+                            format!(
+                                "the outcome `{}` lists `{}` twice",
+                                outcome.name, oa.alt.name
+                            ),
+                        );
                     }
                 }
                 let alts: Vec<Alternative> = outcome
@@ -8371,114 +8623,65 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
                     .iter()
                     .map(|oa| oa.alt.clone())
                     .collect();
-                if outcomes.insert(outcome.name.clone(), alts).is_some() {
-                    return Err(within(
-                        index,
-                        Error {
-                            line: outcome.line,
-                            clause: "G2",
-                            message: format!("the outcome `{}` is declared twice", outcome.name),
-                        },
-                    ));
+                if self.outcomes.insert(outcome.name.clone(), alts).is_some() {
+                    return fail(
+                        outcome.line,
+                        "G2",
+                        format!("the outcome `{}` is declared twice", outcome.name),
+                    );
                 }
             }
-            TopDecl::Function(function, _) => {
-                functions.insert(function.name.clone(), function.result.clone());
+            TopDecl::Function(function, ..) => {
+                self.functions
+                    .insert(function.name.clone(), function.result.clone());
             }
             TopDecl::Control(control) => {
-                controls.insert(control.name.clone(), control.clone());
+                self.controls.insert(control.name.clone(), control.clone());
             }
         }
+        Ok(())
     }
 
-    let mut elaborator = Elaborator {
-        source_names: Rc::new(source_names),
-        surface_names,
-        structs,
-        variants,
-        resources,
-        boundaries,
-        outcomes,
-        functions,
-        controls,
-        contracts: HashMap::new(),
-        resolving_auto: HashSet::new(),
-        elaborated_controls: HashMap::new(),
-        warnings: Vec::new(),
-    };
-
-    // Resolve all written contracts first so callers see them regardless of
-    // declaration order.
-    for (index, decl) in top_decls.iter().enumerate() {
+    /// Resolves the written contract of a control.
+    fn declare_contract(&mut self, decl: &TopDecl) -> Result<(), Error> {
         if let TopDecl::Control(control) = decl
             && let SurfaceContract::Entries(entries) = &control.contract
         {
-            let resolved = elaborator
-                .resolve_written_contract(entries, control.line)
-                .map_err(|error| within(index, error))?;
-            elaborator.contracts.insert(control.name.clone(), resolved);
+            let resolved = self.resolve_written_contract(entries, control.line)?;
+            self.contracts.insert(control.name.clone(), resolved);
         }
+        Ok(())
     }
 
-    let mut declarations = Vec::new();
-    for (index, decl) in top_decls.into_iter().enumerate() {
-        match decl {
-            TopDecl::Blank | TopDecl::Comment(_) | TopDecl::Import(_) => {}
-            TopDecl::Struct(st) => {
-                declarations.push(Declaration::Struct(st));
-            }
-            TopDecl::Variant(var) => {
-                declarations.push(Declaration::Variant(VariantDecl {
-                    name: var.name,
-                    public: var.public,
-                    is_copy: var.is_copy,
-                    constructors: var.constructors,
-                    line: var.line,
-                }));
-            }
-            TopDecl::Resource(res) => {
-                declarations.push(Declaration::Resource(res));
-            }
-            TopDecl::Outcome(outcome) => {
-                declarations.push(Declaration::Outcome(CoreOutcomeDecl {
-                    name: outcome.name,
-                    public: outcome.public,
-                    alternatives: outcome.alternatives.into_iter().map(|oa| oa.alt).collect(),
-                    line: outcome.line,
-                }));
-            }
-            TopDecl::Boundary(bnd) => {
-                let boundary = elaborator
-                    .elaborate_boundary(&bnd)
-                    .map_err(|error| within(index, error))?;
-                declarations.push(Declaration::Boundary(boundary));
-            }
-            TopDecl::Function(function, _) => {
-                declarations.push(Declaration::Function(function));
-            }
+    /// The core declaration of a declaration that is not generic.
+    fn elaborate_top(&mut self, decl: TopDecl) -> Result<Option<Declaration>, Error> {
+        Ok(Some(match decl {
+            TopDecl::Blank | TopDecl::Comment(_) | TopDecl::Import(_) => return Ok(None),
+            TopDecl::Struct(st, _) => Declaration::Struct(st),
+            TopDecl::Variant(var) => Declaration::Variant(VariantDecl {
+                name: var.name,
+                public: var.public,
+                is_copy: var.is_copy,
+                constructors: var.constructors,
+                line: var.line,
+            }),
+            TopDecl::Resource(res) => Declaration::Resource(res),
+            TopDecl::Outcome(outcome) => Declaration::Outcome(CoreOutcomeDecl {
+                name: outcome.name,
+                public: outcome.public,
+                alternatives: outcome.alternatives.into_iter().map(|oa| oa.alt).collect(),
+                line: outcome.line,
+            }),
+            TopDecl::Boundary(bnd) => Declaration::Boundary(self.elaborate_boundary(&bnd)?),
+            TopDecl::Function(function, ..) => Declaration::Function(function),
             TopDecl::Control(control) => {
-                let elaborated =
-                    if let Some(cached) = elaborator.elaborated_controls.remove(&control.name) {
-                        cached
-                    } else {
-                        elaborator
-                            .elaborate_control(&control)
-                            .map_err(|error| within(index, error))?
-                    };
-                declarations.push(Declaration::Control(elaborated));
+                Declaration::Control(match self.elaborated_controls.remove(&control.name) {
+                    Some(cached) => cached,
+                    None => self.elaborate_control(&control)?,
+                })
             }
-        }
+        }))
     }
-
-    // [F3]: The effect of a private defined control is inferred as the union
-    // of the effects of the operations it calls.
-    infer_private_effects(&mut declarations);
-
-    Ok(Elaborated {
-        program: Program { declarations },
-        warnings: elaborator.warnings,
-        renamed,
-    })
 }
 
 /// Reads a Rails (or plain-form) surface program and elaborates it into the
@@ -8629,8 +8832,8 @@ fn format_checked(source: &str) -> Result<String, Error> {
                 lines.mark(c.line);
                 lines.push(c.text.clone());
             }
-            TopDecl::Struct(st) => {
-                format_struct(st, &mut lines);
+            TopDecl::Struct(st, generics) => {
+                format_struct(st, generics, &mut lines);
             }
             TopDecl::Variant(var) => {
                 format_variant(var, &mut lines);
@@ -8652,8 +8855,8 @@ fn format_checked(source: &str) -> Result<String, Error> {
                     import.alias
                 ));
             }
-            TopDecl::Function(function, public) => {
-                format_function(function, *public, &mut lines);
+            TopDecl::Function(function, public, generics) => {
+                format_function(function, *public, generics, &mut lines);
             }
             TopDecl::Control(control) => {
                 format_control(control, &mut lines);
@@ -8674,9 +8877,14 @@ fn format_params(parameters: &[Parameter]) -> String {
         .iter()
         .map(|p| {
             if p.origins.is_empty() {
-                format!("{}: {}", p.name, p.ty)
+                format!("{}: {}", p.name, format_surface_type(&p.ty))
             } else {
-                format!("{}: {} ∈ {}", p.name, p.ty, p.origins.join(", "))
+                format!(
+                    "{}: {} ∈ {}",
+                    p.name,
+                    format_surface_type(&p.ty),
+                    p.origins.join(", ")
+                )
             }
         })
         .collect();
@@ -8699,7 +8907,22 @@ fn format_outcome_alt(oa: &OutcomeAlt) -> String {
     s
 }
 
-fn format_struct(st: &StructDecl, lines: &mut FormatLines) {
+/// `<a, b: t>` after the name of a generic declaration ([U24]).
+fn format_generics(generics: &[Generic]) -> String {
+    if generics.is_empty() {
+        return String::new();
+    }
+    let items: Vec<String> = generics
+        .iter()
+        .map(|generic| match &generic.bound {
+            Some(bound) => format!("{}: {bound}", generic.name),
+            None => generic.name.clone(),
+        })
+        .collect();
+    format!("<{}>", items.join(", "))
+}
+
+fn format_struct(st: &StructDecl, generics: &[Generic], lines: &mut FormatLines) {
     lines.mark(st.line);
     let mut head = String::new();
     if st.public {
@@ -8712,8 +8935,9 @@ fn format_struct(st: &StructDecl, lines: &mut FormatLines) {
         head.push_str("view ");
     }
     head.push_str(&format!(
-        "struct {} {{{}}}",
+        "struct {}{} {{{}}}",
         st.name,
+        format_generics(generics),
         format_params(&st.fields)
     ));
     lines.push(head);
@@ -8733,11 +8957,16 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
         .iter()
         .map(|c| format!("{}{}", c.name, format_fields(&c.fields)))
         .collect();
-    let one_line = format!("{prefix}variant {}: {}", var.name, ctors.join(" │ "));
+    let generics = format_generics(&var.generics);
+    let one_line = format!(
+        "{prefix}variant {}{generics}: {}",
+        var.name,
+        ctors.join(" │ ")
+    );
     if !var.vertical && one_line.chars().count() <= 100 {
         lines.push(one_line);
     } else {
-        lines.push(format!("{prefix}variant {}", var.name));
+        lines.push(format!("{prefix}variant {}{generics}", var.name));
         for (idx, c) in ctors.iter().enumerate() {
             let marker = if idx + 1 == ctors.len() { "└" } else { "├" };
             lines.push(format!("{marker} {c}"));
@@ -8767,7 +8996,8 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
     lines.mark(bnd.contingency_line);
     lines.push(format!(
         "contingency ({}: {})",
-        bnd.message.name, bnd.message.ty
+        bnd.message.name,
+        format_surface_type(&bnd.message.ty)
     ));
     format_items(&bnd.contingency, "│ ", false, lines);
     lines.mark(bnd.end_line);
@@ -8796,18 +9026,28 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
     }
 }
 
-fn format_function(function: &Function, public: bool, lines: &mut FormatLines) {
+fn format_function(
+    function: &Function,
+    public: bool,
+    generics: &[Generic],
+    lines: &mut FormatLines,
+) {
     lines.mark(function.line);
     let mut s = format!(
-        "{}function {}({})",
+        "{}function {}{}({})",
         if public { "pub " } else { "" },
         function.name,
+        format_generics(generics),
         format_params(&function.parameters)
     );
     if let Some(pre) = &function.precondition {
         s.push_str(&format!(" ⊢ {pre}"));
     }
-    s.push_str(&format!(": {} := {}", function.result, function.body));
+    s.push_str(&format!(
+        ": {} := {}",
+        format_surface_type(&function.result),
+        function.body
+    ));
     lines.push(s);
 }
 
@@ -8831,6 +9071,11 @@ fn format_surface_type(ty: &Type) -> String {
         Type::Ref(BorrowMode::Exclusive, inner) => format!("&~{}", format_surface_type(inner)),
         Type::Vector(elem) => format!("[{}]", format_surface_type(elem)),
         Type::Map(k, v) => format!("{} ⇀ {}", format_surface_type(k), format_surface_type(v)),
+        Type::OutcomeNamed(name) | Type::Outcome(_, name) => format!("outcome<{name}>"),
+        Type::Applied(name, arguments) => {
+            let arguments: Vec<String> = arguments.iter().map(format_surface_type).collect();
+            format!("{name}<{}>", arguments.join(", "))
+        }
         other => other.to_string(),
     }
 }
@@ -8851,8 +9096,9 @@ fn format_control(control: &SurfaceControl, lines: &mut FormatLines) {
         head.push_str("async ");
     }
     head.push_str(&format!(
-        "control {}({})",
+        "control {}{}({})",
         control.name,
+        format_generics(&control.generics),
         format_params(&control.parameters)
     ));
 
@@ -8994,7 +9240,7 @@ fn format_pattern(p: &Pattern) -> String {
     }
     s.push_str(&p.name);
     if let Some(ty) = &p.ty {
-        s.push_str(&format!(": {ty}"));
+        s.push_str(&format!(": {}", format_surface_type(ty)));
     }
     s
 }
@@ -9691,7 +9937,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                         format!(
                             "{tilde}{}: {} := {}",
                             p.name,
-                            p.ty,
+                            format_surface_type(&p.ty),
                             format_surface_expr(&p.initial)
                         )
                     })
@@ -9752,7 +9998,9 @@ fn collect_called_operations(statements: &[Statement], callees: &mut Vec<String>
     }
 }
 
-fn infer_private_effects(declarations: &mut [Declaration]) {
+/// `aliases` gives the instances of each generic declaration, which a call
+/// names by the name of the declaration ([U24]).
+fn infer_private_effects(declarations: &mut [Declaration], aliases: &HashMap<String, Vec<String>>) {
     let mut boundary_callees: HashMap<String, Vec<String>> = HashMap::new();
     for declaration in declarations.iter() {
         if let Declaration::Boundary(bnd) = declaration {
@@ -9778,6 +10026,17 @@ fn infer_private_effects(declarations: &mut [Declaration]) {
         }
         if !declared_controls.contains("emit") {
             known_uses.insert("emit".to_string(), vec!["console.write".to_string()]);
+        }
+        for (template, instances) in aliases {
+            let mut effects: Vec<String> = Vec::new();
+            for instance in instances {
+                for effect in known_uses.get(instance).into_iter().flatten() {
+                    if !effects.contains(effect) {
+                        effects.push(effect.clone());
+                    }
+                }
+            }
+            known_uses.insert(template.clone(), effects);
         }
         for (bname, cs) in &boundary_callees {
             let mut b_effects = Vec::new();

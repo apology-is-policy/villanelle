@@ -1,0 +1,11 @@
+┄ No argument gives the type parameter `item` of `make` ([U20]).
+control make<item>(count: u8) ■ made {values: [item]}
+│ ■ made {[]}
+╵
+
+control main() ■ done
+│ Δ make(1): made {values}
+│ ■ done
+╵
+
+//! reject U20

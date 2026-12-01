@@ -176,7 +176,11 @@ impl SortTag {
             Type::Vector(elem) => Some(SortTag::Vector(elem.to_string())),
             Type::Map(k, v) => Some(SortTag::Map(k.to_string(), v.to_string())),
             Type::Tasks(id, _) => Some(SortTag::Tasks(*id)),
-            Type::Named(_) | Type::OutcomeNamed(_) | Type::TasksNamed(_) | Type::Ref(_, _) => None,
+            Type::Named(_)
+            | Type::Applied(..)
+            | Type::OutcomeNamed(_)
+            | Type::TasksNamed(_)
+            | Type::Ref(_, _) => None,
         }
     }
 

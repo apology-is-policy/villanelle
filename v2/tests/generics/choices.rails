@@ -1,0 +1,29 @@
+┄ A generic variant: its constructors name the instance that their place
+┄ asks for, or that their fields give ([U24]). A decision on a variant
+┄ borrows it, so its payload is cloned out.
+variant choice<item>: some {value: item} │ none
+
+control pick(flag: bool, value: u16) ■ picked {result: choice<u16>}
+│ ? flag → ■ picked {choice.some {value}}
+│ ■ picked {choice.none}
+╵
+
+control unwrap<item>(c: choice<item>, fallback: item) ■ value {result: item}
+│ Δ c
+│ ├ some {value} → ■ value {clone(value)}
+│ └ none         → ■ value {fallback}
+╵
+
+control main(flag: bool) ■ done {value: u16}
+│ Δ pick(flag, 9): picked {result}
+│ ■ Δ unwrap(result, 4): value {chosen} → done {chosen}
+╵
+
+control word() ■ done {value: string}
+│ c := choice.some {"w"}
+│ ■ Δ unwrap(c, "none"): value {result} → done {result}
+╵
+
+//! run main(true) => done done {9}
+//! run main(false) => done done {4}
+//! run word() => done done {"w"}

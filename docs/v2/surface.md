@@ -546,6 +546,28 @@ own, which is unique in the program and begins with the stem of the file's
 name (`settings__load`). The host's declarations keep theirs, which are the
 names the host answers to.
 
+- **[U24] Generic declarations and their instances.** A struct, variant, view
+  struct, function or control with `Generics` is generic: each of its type
+  parameters stands for a type in its fields, parameters, result, contract
+  and body. A declaration lists each parameter once, none has the name of a
+  built-in type, and a host declaration has none. `S<τ̄>` is a type where `S`
+  is a generic struct or variant with as many parameters as the types given;
+  a generic struct or variant is never named without them. Every other use
+  of a generic declaration names an instance, whose types are inferred as
+  [U20] says: a call (in a decision, a capture, `forward`, a call statement,
+  `await`, `run`, or an expression) by the types of its arguments; a
+  constructor by the type that its place asks for, and otherwise by the
+  types of its fields; and a struct taken apart by the type of the value. A
+  parameter is given by the first argument whose type has it in place, and
+  an argument that is a borrow gives the type it borrows. A parameter that
+  no argument gives is an error. The instance of `f` at the types τ̄ is the
+  core declaration `f⟨τ̄⟩` (section 3 of the core), with each parameter
+  replaced by its type; the program holds the instances that its
+  declarations use, directly or through other instances, and at most 256 of
+  them, so that a control that calls itself at a larger type is an error. A
+  generic control produces no task set: `tasks<f>` names a control that is
+  not generic.
+
 The rule [U14] is what keeps `forward` from absorbing a new alternative
 silently. A new alternative in a callee's own list has no entry in the caller
 and is an error there. A new alternative in a group that both contracts
@@ -786,3 +808,4 @@ and what asked for it:
 | 1 December 2026 | [U21] to [U23] (section 7) give modules and visibility their rules, those of v1's file modules (`docs/modules.md`): a file is a module, an import names a file relative to its own, a qualified name reaches only a `pub` declaration, a `pub` declaration of an imported file names no declaration of its file that is not `pub`, and cycles, missing files and the limits of 256 files and 8 MiB are errors. Two points differ from v1, because the v2 grammar has no `pub` on a field and writes the host's declarations in source, where v1 has a manifest: the fields of a `pub` struct are visible with it, and `extern control` and `extern resource` belong to the program and are named without an import in every file, as the corpus names `json_encode` and `http_connection`. Both are listed for the author. | The reader of the corpus (review finding RS1): 7 of its 17 files import another, and the rules were left to this draft (section 11). |
 | 1 December 2026 | [Y1] lets the line that closes a parameter list begin with `)` in the first column. | The reader of the corpus (review finding RS12): seven files of the corpus and the reference programs of `experiments/syntax_lab/rails/` close a parameter list so. |
 | 1 December 2026 | A control with the name of a built-in operation has another name in the core program ([U21]), so that the method form reaches the built-in and the plain call the control, as [U12] says. | The reader of the corpus (review finding RS6): `values.get(key)` in `settings.txt`, which declares a control `get`, was refused. |
+| 1 December 2026 | [U24] says which instance each use of a generic declaration names, how a constructor and a struct taken apart get theirs, that a parameter no argument gives is an error, how an instance is named in the core, and the limit of 256 instances. Section 4 of the core gives the dynamic semantics for closed instances, and [U20] infers type arguments from the arguments; neither said what a constructor or a struct taken apart names, nor what bounds the instances of a program. | The reader of the corpus (review finding RS1): 8 of its 17 files declare generic controls, and `traversal.txt` a generic view struct and function. |

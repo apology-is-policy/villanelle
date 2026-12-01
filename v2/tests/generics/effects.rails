@@ -1,0 +1,16 @@
+┄ A call of a generic control has the effects of its instance ([F3], [U24]):
+┄ `relay` is not `pub`, and its effect is inferred from the instance of `say`.
+control say<item>(value: item, text: string) ■ said
+│ emit(text)
+│ ■ said
+╵
+
+control relay(count: u8, text: string) ■ said
+│ ■ Δ say(count, text): said → said
+╵
+
+pub control main() ■ done uses console.write
+│ ■ Δ relay(1, "hi"): said → done
+╵
+
+//! run main() => done done trace [emit("hi") -> done]

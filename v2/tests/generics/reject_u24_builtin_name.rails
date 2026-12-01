@@ -1,0 +1,4 @@
+┄ A type parameter is not the name of a built-in type ([U24]).
+struct pair<u8> {left: u8, right: u8}
+
+//! reject U24

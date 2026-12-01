@@ -1,0 +1,11 @@
+┄ The arguments give `item` two types: the instance is the first's, and
+┄ the second argument is not of it ([U20], [C1]).
+control both<item>(left: item, right: item) ■ done
+│ ■ done
+╵
+
+control main(a: u8, b: string) ■ done
+│ ■ Δ both(a, b): done → done
+╵
+
+//! reject C1

@@ -328,7 +328,11 @@ fn needs_drop(program: &Program, ty: &Type) -> bool {
             .alternatives
             .iter()
             .any(|a| a.fields.iter().any(|f| needs_drop(program, &f.ty))),
-        Type::Named(_) | Type::OutcomeNamed(_) | Type::TasksNamed(_) | Type::Tasks(_, _) => false,
+        Type::Named(_)
+        | Type::Applied(..)
+        | Type::OutcomeNamed(_)
+        | Type::TasksNamed(_)
+        | Type::Tasks(_, _) => false,
     }
 }
 
@@ -509,6 +513,7 @@ fn llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
         Type::Resource(_, _)
         | Type::Ref(_, _)
         | Type::Named(_)
+        | Type::Applied(..)
         | Type::OutcomeNamed(_)
         | Type::TasksNamed(_)
         | Type::Tasks(_, _) => "ptr".to_string(),
@@ -593,9 +598,11 @@ fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
                 format!("{} *", c_header_value_ty(program, inner, usize_bits))
             }
         }
-        Type::Named(_) | Type::OutcomeNamed(_) | Type::TasksNamed(_) | Type::Tasks(_, _) => {
-            "void *".to_string()
-        }
+        Type::Named(_)
+        | Type::Applied(..)
+        | Type::OutcomeNamed(_)
+        | Type::TasksNamed(_)
+        | Type::Tasks(_, _) => "void *".to_string(),
     }
 }
 
@@ -631,6 +638,7 @@ fn type_size_align(program: &Program, ty: &Type, usize_bits: u32) -> (usize, usi
         Type::Resource(_, _)
         | Type::Ref(_, _)
         | Type::Named(_)
+        | Type::Applied(..)
         | Type::OutcomeNamed(_)
         | Type::TasksNamed(_)
         | Type::Tasks(_, _) => (8, 8),
