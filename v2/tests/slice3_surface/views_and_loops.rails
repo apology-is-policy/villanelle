@@ -5,7 +5,9 @@ pub view struct window {items: &[u32], start: usize, stop: usize}
 
 pub view struct tail {items: &~[u32], from: usize}
 
-function window_ends(w: window) ⊢ w.start < w.stop ∧ w.stop ≤ len(w.items) ∧ w.items[w.start] ≤ 1000000 ∧ w.items[w.stop - 1] ≤ 1000000: u32 := w.items[w.start] + w.items[w.stop - 1]
+function window_ends(w: window)
+    ⊢ w.start < w.stop ∧ w.stop ≤ len(w.items) ∧ w.items[w.start] ≤ 1000000 ∧ w.items[w.stop - 1] ≤ 1000000: u32 :=
+    w.items[w.start] + w.items[w.stop - 1]
 
 pub control make_window(items: &[u32], start: usize, stop: usize)
     ⊢ start < stop ∧ stop ≤ len(items)

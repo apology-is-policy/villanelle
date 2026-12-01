@@ -1019,3 +1019,49 @@ fn g10_keeps_a_comment_in_every_position() {
         "{kept} positions kept, {refused} refused"
     );
 }
+
+/// The formatter wraps a declaration head that does not fit in 100 columns
+/// as the corpus writes one ([Y1], section 3 of the surface): the
+/// parameters fill lines of their own, `)` stands in the first column and
+/// the signature goes on from it, a function's expression stands on a line
+/// of its own, and the controls of a trait and of an implementation are
+/// wrapped within their rail. Every line of the result fits, the result
+/// reads to the program the input elaborates to, it runs, and formatting it
+/// again changes nothing.
+#[test]
+fn g10_wraps_declaration_heads_at_100_columns_y1() {
+    let input = include_str!("format/long_heads_input.rails");
+    let wrapped = include_str!("format/long_heads.rails");
+    assert!(input.lines().any(|line| line.chars().count() > 100));
+    let formatted = surface::format(input).expect("the input formats");
+    assert_eq!(formatted, wrapped);
+    assert_eq!(surface::format(wrapped).expect("it formats"), wrapped);
+    for (number, line) in wrapped.lines().enumerate() {
+        assert!(
+            line.chars().count() <= 100,
+            "line {} has {} columns",
+            number + 1,
+            line.chars().count()
+        );
+    }
+    for shape in [
+        "control classify_against_limits(\n    reading: &reading,",
+        ") ■ inside │ outside\n",
+        "): bool :=\n    first.value",
+        ": bool :=\n    reading.value ≥ lowest",
+        "function spread(first: &reading, second: &reading)\n    ⊢ first.value",
+        "second.value: u32 :=\n    second.value - first.value\n",
+        ")\n    ■ found {value: u32} ⇐ value > threshold\n    ■ none\n",
+        "│ control calibrate_against_reference(\n│     rule: &self,",
+        "│ ) ■ calibrated │ rejected\n│ │ ? measured.value",
+    ] {
+        assert!(wrapped.contains(shape), "no {shape:?} in the result");
+    }
+    assert_eq!(
+        surface::elaborate(input).unwrap().print(),
+        surface::elaborate(wrapped).unwrap().print()
+    );
+    let report = script::check_surface(wrapped);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.runs, 2);
+}

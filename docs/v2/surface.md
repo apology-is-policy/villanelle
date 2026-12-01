@@ -164,7 +164,17 @@ or indentation.
 
 The formatter chooses line breaks, aligns the arrows of a group of arms and
 the bodies of a run of short labels, and wraps at 100 columns. Those choices
-are not syntax: the parser accepts any spacing inside content.
+are not syntax: the parser accepts any spacing inside content. A
+declaration head that does not fit is wrapped as [Y1] allows: the
+parameters fill lines indented by four spaces, and the signature goes on
+from a `)` in the first column, or below it, one entry of the contract to a
+line, where it does not fit after the `)`. A function whose signature does
+not fit has its precondition on a line of its own, as a control has, and
+its parameters wrapped only where they do not fit themselves; its
+expression goes after `:=` where the whole declaration fits on one line,
+and on a line of its own otherwise. Within the rail of a trait or an
+implementation the width is 98, for the rail and its space. An expression
+is not wrapped (review finding RS14).
 
 ## 4. Grammar
 
@@ -847,3 +857,4 @@ and what asked for it:
 | 1 December 2026 | [U24] says which instance each use of a generic declaration names, how a constructor and a struct taken apart get theirs, that a parameter no argument gives is an error, how an instance is named in the core, and the limit of 256 instances. Section 4 of the core gives the dynamic semantics for closed instances, and [U20] infers type arguments from the arguments; neither said what a constructor or a struct taken apart names, nor what bounds the instances of a program. | The reader of the corpus (review finding RS1): 8 of its 17 files declare generic controls, and `traversal.txt` a generic view struct and function. |
 | 1 December 2026 | [U25] gives traits and their implementations the rules of v1's traits (`docs/traits.md`): conformance member by member, the signature compared once `self` and the associated types are replaced, one implementation for a trait and a type, and an implementation in the file of its trait or of its type. It says what an instance calls for a method call on a parameter bound by a trait, what the core names that control, and what this draft leaves out. | The reader of the corpus (review finding RS1): five of its 17 files declare traits, and their rules were left to v1 (core, section 10). |
 | 1 December 2026 | [U24] says how a generic declaration is checked once against its bounds: as its instance at abstract types of the kind `must`, with the controls of its bounds as signatures, whether or not anything uses it. Section 4 of the core and [T1a] require the check, and said nothing of how it is made. | Review finding RS1: the crate checked each instance and not the definitions, so a generic declaration that nothing used was not checked, and one that dropped a value of a parameter type passed at the types it was used at. |
+| 1 December 2026 | Section 3 says how the formatter wraps a declaration head and a function that do not fit in 100 columns. | The formatter put every head on one line, however long (review finding RS14), while the corpus wraps long heads with `)` in the first column, as [Y1] allows since RS12. The layout is the corpus's. |

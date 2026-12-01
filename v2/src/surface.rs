@@ -9397,23 +9397,53 @@ fn format_checked(source: &str) -> Result<String, Error> {
     Ok(out)
 }
 
+fn format_param(p: &Parameter) -> String {
+    if p.origins.is_empty() {
+        format!("{}: {}", p.name, format_surface_type(&p.ty))
+    } else {
+        format!(
+            "{}: {} ∈ {}",
+            p.name,
+            format_surface_type(&p.ty),
+            p.origins.join(", ")
+        )
+    }
+}
+
 fn format_params(parameters: &[Parameter]) -> String {
-    let items: Vec<String> = parameters
-        .iter()
-        .map(|p| {
-            if p.origins.is_empty() {
-                format!("{}: {}", p.name, format_surface_type(&p.ty))
-            } else {
-                format!(
-                    "{}: {} ∈ {}",
-                    p.name,
-                    format_surface_type(&p.ty),
-                    p.origins.join(", ")
-                )
-            }
-        })
-        .collect();
+    let items: Vec<String> = parameters.iter().map(format_param).collect();
     items.join(", ")
+}
+
+/// The formatter's line width (section 3).
+const WIDTH: usize = 100;
+
+/// The head of a declaration whose parameter list does not fit in `width`
+/// columns, as the corpus writes it ([Y1]): `open` ends with `(`, the
+/// parameters fill lines indented by four spaces, and the caller goes on
+/// from a `)` in the first column.
+fn wrapped_params(open: &str, parameters: &[Parameter], width: usize) -> Vec<String> {
+    let mut lines = vec![open.to_string()];
+    let mut current = String::new();
+    for (index, parameter) in parameters.iter().enumerate() {
+        let mut piece = format_param(parameter);
+        if index + 1 < parameters.len() {
+            piece.push(',');
+        }
+        if current.is_empty() {
+            current = format!("    {piece}");
+        } else if current.chars().count() + 1 + piece.chars().count() <= width {
+            current.push(' ');
+            current.push_str(&piece);
+        } else {
+            lines.push(std::mem::take(&mut current));
+            current = format!("    {piece}");
+        }
+    }
+    if !current.is_empty() {
+        lines.push(current);
+    }
+    lines
 }
 
 fn format_fields(fields: &[Parameter]) -> String {
@@ -9558,22 +9588,52 @@ fn format_function(
     lines: &mut FormatLines,
 ) {
     lines.mark(function.line);
-    let mut s = format!(
-        "{}function {}{}({})",
+    let open = format!(
+        "{}function {}{}(",
         if public { "pub " } else { "" },
         function.name,
         format_generics(generics),
-        format_params(&function.parameters)
     );
-    if let Some(pre) = &function.precondition {
-        s.push_str(&format!(" ⊢ {pre}"));
+    let fits = |line: &str| line.chars().count() <= WIDTH;
+    let pre = function.precondition.as_ref().map(|pre| format!("⊢ {pre}"));
+    let result = format!(": {} :=", format_surface_type(&function.result));
+    let with_pre = |lead: &str| match &pre {
+        Some(pre) => format!("{lead} {pre}{result}"),
+        None => format!("{lead}{result}"),
+    };
+    let params = format!("{open}{})", format_params(&function.parameters));
+    // The signature on one line where it fits. Otherwise a precondition goes
+    // on a line of its own, as a control's does, and the parameters are
+    // wrapped only where they do not fit themselves ([Y1]).
+    let mut signature = Vec::new();
+    if fits(&with_pre(&params)) {
+        signature.push(with_pre(&params));
+    } else if let Some(pre) = pre.as_ref().filter(|_| fits(&params)) {
+        signature.push(params);
+        signature.push(format!("    {pre}{result}"));
+    } else {
+        signature = wrapped_params(&open, &function.parameters, WIDTH);
+        match &pre {
+            Some(pre) if !fits(&with_pre(")")) => {
+                signature.push(")".to_string());
+                signature.push(format!("    {pre}{result}"));
+            }
+            _ => signature.push(with_pre(")")),
+        }
     }
-    s.push_str(&format!(
-        ": {} := {}",
-        format_surface_type(&function.result),
-        function.body
-    ));
-    lines.push(s);
+    // The expression after `:=` where everything fits on one line, and on a
+    // line of its own otherwise.
+    let body = function.body.to_string();
+    if let [line] = signature.as_slice()
+        && fits(&format!("{line} {body}"))
+    {
+        lines.push(format!("{line} {body}"));
+        return;
+    }
+    for line in signature {
+        lines.push(line);
+    }
+    lines.push(format!("    {body}"));
 }
 
 fn format_contract_entry(entry: &SurfaceContractEntry) -> String {
@@ -9627,7 +9687,9 @@ fn format_trait_items(items: &[TraitItem], bodies: bool, lines: &mut FormatLines
                     None => format!("type {name}"),
                 });
             }
-            TraitItem::Control(control) => format_control_as(control, bodies, &mut inner),
+            TraitItem::Control(control) => {
+                format_control_as(control, bodies, WIDTH - 2, &mut inner)
+            }
         }
     }
     while inner.text.last().is_some_and(|l| l.is_empty()) {
@@ -9654,32 +9716,40 @@ fn format_trait_items(items: &[TraitItem], bodies: bool, lines: &mut FormatLines
 }
 
 fn format_control(control: &SurfaceControl, lines: &mut FormatLines) {
-    format_control_as(control, !control.external, lines);
+    format_control_as(control, !control.external, WIDTH, lines);
 }
 
 /// A control, with its body where `body` (a control of a trait is a
-/// signature).
-fn format_control_as(control: &SurfaceControl, body: bool, lines: &mut FormatLines) {
+/// signature), in lines of at most `width` columns where its parts allow.
+fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: &mut FormatLines) {
     lines.mark(control.line);
-    let mut head = String::new();
+    let mut open = String::new();
     if control.public {
-        head.push_str("pub ");
+        open.push_str("pub ");
     }
     if control.external {
-        head.push_str("extern ");
+        open.push_str("extern ");
     }
     if control.contingent {
-        head.push_str("contingent ");
+        open.push_str("contingent ");
     }
     if control.is_async {
-        head.push_str("async ");
+        open.push_str("async ");
     }
-    head.push_str(&format!(
-        "control {}{}({})",
+    open.push_str(&format!(
+        "control {}{}(",
         control.name,
         format_generics(&control.generics),
-        format_params(&control.parameters)
     ));
+    let mut head = format!("{open}{})", format_params(&control.parameters));
+    // A head that does not fit is wrapped ([Y1]), and the signature goes on
+    // from its `)` as it would from the head.
+    if head.chars().count() > width {
+        for line in wrapped_params(&open, &control.parameters, width) {
+            lines.push(line);
+        }
+        head = ")".to_string();
+    }
 
     let pre_part = control.precondition.as_ref().map(|pre| format!("⊢ {pre}"));
     let mut tail_parts = Vec::new();
@@ -9707,7 +9777,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, lines: &mut FormatLin
                 single.push(' ');
                 single.push_str(uses);
             }
-            if single.chars().count() <= 100 {
+            if single.chars().count() <= width {
                 lines.push(single);
             } else {
                 lines.push(head);
@@ -9750,7 +9820,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, lines: &mut FormatLin
                 single.push_str(uses);
             }
 
-            if !control.multiline_contract && !any_cond && single.chars().count() <= 100 {
+            if !control.multiline_contract && !any_cond && single.chars().count() <= width {
                 lines.push(single);
             } else {
                 lines.push(head);
@@ -9765,7 +9835,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, lines: &mut FormatLin
                     if idx + 1 == formatted_entries.len()
                         && let Some(uses) = &uses_part
                     {
-                        if entry_line.chars().count() + 1 + uses.chars().count() <= 100 {
+                        if entry_line.chars().count() + 1 + uses.chars().count() <= width {
                             entry_line.push(' ');
                             entry_line.push_str(uses);
                         } else {

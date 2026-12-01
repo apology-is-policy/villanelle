@@ -1,0 +1,69 @@
+┄ Declaration heads written on one line, longer than 100 columns. The
+┄ formatter wraps them into `long_heads.rails` ([Y1], section 3).
+
+struct reading {sensor: u32, value: u32}
+
+struct scale {step: u32}
+
+function within(reading: &reading, lowest: u32, highest: u32, margin: u32): bool :=
+    reading.value ≥ lowest ∧ reading.value ≤ highest ∧ margin ≤ 10
+
+function weighted_sum_of_three(
+    first: &reading, second: &reading, third: &reading, first_weight: u32, other_weight: u32
+): bool :=
+    first.value ≤ first_weight ∧ second.value ≤ other_weight ∧ third.value ≤ other_weight
+
+function spread(first: &reading, second: &reading)
+    ⊢ first.value ≤ 100000 ∧ second.value ≤ 100000 ∧ first.value ≤ second.value: u32 :=
+    second.value - first.value
+
+control classify_against_limits(
+    reading: &reading, lowest: u32, highest: u32, margin: u32, strict: bool
+) ■ inside │ outside
+│ ? within(reading, lowest, highest, margin) → ■ inside
+│ ■ outside
+╵
+
+control classify_against_wide_limits(
+    reading: &reading, lowest_value: u32, highest_value: u32, strict: bool
+) ■ inside_the_limits {value: u32} │ outside_the_limits {value: u32} │ not_measured
+│ ? strict → ■ not_measured
+│ ? reading.value ≤ highest_value → ■ inside_the_limits {reading.value}
+│ ■ outside_the_limits {reading.value}
+╵
+
+control first_large_value(
+    readings: &[reading], threshold: u32, lowest_sensor: u32, highest_sensor: u32
+)
+    ■ found {value: u32} ⇐ value > threshold
+    ■ none
+│ ■ none
+╵
+
+extern control record_measurement(
+    sensor: u32, value: u32, lowest: u32, highest: u32, margin: u32, attempts: u32, delay_ms: u32,
+    strict: bool, label: string, unit: string
+) ■ recorded │ failed
+
+trait calibration
+│ control calibrate_against_reference(
+│     rule: &self, measured: &reading, reference: &reading, lim: u32
+│ ) ■ calibrated │ rejected
+╵
+
+implement calibration for scale
+│ control calibrate_against_reference(
+│     rule: &scale, measured: &reading, reference: &reading, lim: u32
+│ ) ■ calibrated │ rejected
+│ │ ? measured.value ≤ lim ∧ reference.value ≤ lim → ■ calibrated
+│ │ ■ rejected
+│ ╵
+╵
+
+control check_one(value: u32) ■ inside │ outside
+│ r := reading {1, value}
+│ forward classify_against_limits(&r, 2, 8, 0, false)
+╵
+
+//! run check_one(5) => done inside
+//! run check_one(9) => done outside
