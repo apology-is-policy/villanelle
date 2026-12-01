@@ -2148,6 +2148,27 @@ in place of the equality of their values, was tried too. Once the set had a
 sort it gave 56,267 nodes for twelve decisions in place of 64,493, and it
 was left out.
 
+### 16.9 The worked examples in the oracle, 1 December 2026
+
+The tests of the worked examples of the reference model, and the test of
+[I7], [I9] and [O3] beside them (`v2/tests/checker_slice3.rs`), gave the
+checker 43 programs and asked only for its verdict. Each program has runs
+now, and the helpers `done_and_accepted_rails`, `stuck_and_rejected_rails`
+and `done_and_rejected_rails` (with `done_and_accepted` and
+`stuck_and_rejected` for core text) run them in the oracle first. The 15
+accepted programs run to their end in 57 runs with the rest. Of the 28
+rejected ones, 25 are stuck in a run: by [B1] where a borrow has died, and
+by [E-Field], [E-Var] or an assertion of [E-Oblige] where a value is moved
+out through a shared borrow or a fact is wrong. Three are refused where
+every run ends, and the test says why: example 5.9, by [RM7], which takes
+two elements of one vector as one place, and two programs after a call that
+lends a view, by [I9], which leaves the name it writes with no fact. Two
+programs had no stuck run and failed the new assertion: `wrong_origin`,
+whose own run gives back `b` where its contract says `∈ a`, and a view that
+holds `&~t` and `&t.a` and is never used. Each got what shows the stuck
+state: a caller that writes `y` while it holds the payload, as the contract
+allows, and a read through the exclusive field.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

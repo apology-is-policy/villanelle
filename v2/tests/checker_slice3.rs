@@ -4,6 +4,8 @@
 //! borrow ownership refinements (`[O0]`, `[O3]`), and borrow/view fact-logic
 //! propagation and invalidation (`[I7]`, `[I9]`):
 //! - all 34 synchronous worked examples in `docs/v2/references.md` (§§4–10),
+//!   each run in the oracle as well: an accepted program runs to its end, a
+//!   rejected one is stuck in a run, or the test says why no run is,
 //! - both canonical Slice 3 `.rails` surface programs with kernel validation,
 //! - every stuck Slice 3 `.core` control plus `[RM7]` `disjoint_elements`.
 
@@ -74,10 +76,50 @@ fn reject_rails(clause: &str, source: &str) -> check::Error {
     }
 }
 
+/// The Rails program is stuck in the oracle in a run of its directives, and
+/// the checker refuses it by `clause`.
+fn stuck_and_rejected_rails(clause: &str, source: &str) -> check::Error {
+    let report = villanelle_v2::script::check_surface(source);
+    assert!(
+        report.failures.is_empty() && report.runs > 0 && !report.stuck.is_empty(),
+        "[{clause}] the oracle does not find the program stuck: {:?}\n{source}",
+        report.failures
+    );
+    reject_rails(clause, source)
+}
+
+/// Every run of the Rails program ends in the oracle as its directives say,
+/// and the checker accepts it.
+fn done_and_accepted_rails(label: &str, source: &str) -> CheckedProgram {
+    let report = villanelle_v2::script::check_surface(source);
+    assert!(
+        report.failures.is_empty() && report.runs > 0 && report.stuck.is_empty(),
+        "[{label}] the oracle does not run the program to its end: {:?}\n{source}",
+        report.failures
+    );
+    accept_rails(label, source)
+}
+
+/// Every run of the Rails program ends in the oracle, and the checker
+/// refuses it by `clause`: a rule that asks more than the runs need.
+fn done_and_rejected_rails(clause: &str, source: &str) -> check::Error {
+    let report = villanelle_v2::script::check_surface(source);
+    assert!(
+        report.failures.is_empty() && report.runs > 0 && report.stuck.is_empty(),
+        "[{clause}] the oracle does not run the program to its end: {:?}\n{source}",
+        report.failures
+    );
+    reject_rails(clause, source)
+}
+
+/// The worked examples of the reference model (`docs/v2/references.md`,
+/// sections 4 to 6), each with runs in the oracle: an accepted example runs
+/// to its end, and a rejected one is stuck in a run, except 5.9, which
+/// [RM7] refuses where no run is stuck.
 #[test]
 fn references_shared_and_exclusive_examples_4_to_6() {
     // Examples 4.1 & 4.2 (Rails + Core): shared borrow return (`∈`) and write after last use.
-    accept_rails(
+    done_and_accepted_rails(
         "ex4.1-4.2",
         "
 extern control emit(text: &string) ■ done
@@ -96,11 +138,13 @@ control announce() ■ done
 │ left ← \"cedar\"
 │ ■ done
 ╵
+
+//! run announce() with [emit -> done; emit -> done] => done done
 ",
     );
 
     // Example 4.3: assign lender before last use of shared borrow holder -> [L3].
-    reject_rails(
+    stuck_and_rejected_rails(
         "L3",
         "
 extern control emit(text: &string) ■ done
@@ -118,11 +162,13 @@ control bad_announce() ■ done
 │ emit(text)
 │ ■ done
 ╵
+
+//! run bad_announce() with [emit -> done; emit -> done] => stuck X4 B1
 ",
     );
 
     // Example 4.4 (accepted): copy scalar & clone string through shared borrow.
-    accept_rails(
+    done_and_accepted_rails(
         "ex4.4-ok",
         "
 struct tally {count: u64, note: string}
@@ -132,11 +178,13 @@ control describe(item: &tally) ■ seen {count: u64, note: string}
 │ note: string := clone(item.note)
 │ ■ seen {count, note}
 ╵
+
+//! run describe(tally {3, \"x\"}) => done seen {3, \"x\"}
 ",
     );
 
     // Example 4.4 (rejected): moving non-copy `string` out through shared borrow -> [O3].
-    reject_rails(
+    stuck_and_rejected_rails(
         "O3",
         "
 struct tally {count: u64, note: string}
@@ -146,11 +194,13 @@ control bad_describe(item: &tally) ■ seen {count: u64, note: string}
 │ note: string := item.note
 │ ■ seen {count, note}
 ╵
+
+//! run bad_describe(tally {3, \"x\"}) => stuck X2 E-Field
 ",
     );
 
     // Example 5.1: lending exclusive field sequentially.
-    accept_rails(
+    done_and_accepted_rails(
         "ex5.1",
         "
 struct tally {count: u64, note: string}
@@ -168,11 +218,13 @@ control count_twice() ■ done
 │ emit(t.note)
 │ ■ done
 ╵
+
+//! run count_twice() with [emit -> done] => done done
 ",
     );
 
     // Example 5.3: named borrow of one field, write to disjoint field, then re-lend.
-    accept_rails(
+    done_and_accepted_rails(
         "ex5.3",
         "
 struct tally {count: u64, note: string}
@@ -189,11 +241,13 @@ control restart(item: &~tally) ■ done
 │ bump(~slot)
 │ ■ done
 ╵
+
+//! run restart(tally {5, \"a\"}) => done done
 ",
     );
 
     // Example 5.4: write lent field through parent while child borrow `slot` is used afterwards -> [L3].
-    reject_rails(
+    stuck_and_rejected_rails(
         "L3",
         "
 struct tally {count: u64, note: string}
@@ -211,11 +265,13 @@ control bad_restart(item: &~tally) ■ done
 │ bump(~slot)
 │ ■ done
 ╵
+
+//! run bad_restart(tally {5, \"a\"}) => stuck X4 B1
 ",
     );
 
     // Example 5.5 & 5.7 & 5.8: disjoint field borrows from `&~`, `[E-Operands]`, sequential index swaps.
-    accept_rails(
+    done_and_accepted_rails(
         "ex5.5-5.7-5.8",
         "
 struct pair {left: [u32], right: [u32]}
@@ -241,11 +297,14 @@ control swap_first_two(grid: &~[u32]) ⊢ len(grid) ≥ 2 ■ done
 │ grid[1] ← first
 │ ■ done
 ╵
+
+//! run fill() => done done
+//! run swap_first_two([1, 2, 3]) => done done
 ",
     );
 
     // Example 5.6: returning the same field exclusively twice in one exit -> [L3].
-    reject_rails(
+    stuck_and_rejected_rails(
         "L3",
         "
 struct pair {left: [u32], right: [u32]}
@@ -253,11 +312,15 @@ struct pair {left: [u32], right: [u32]}
 control bad_halves(both: &~pair) ■ split {left: &~[u32] ∈ both, right: &~[u32] ∈ both}
 │ ■ split {~both.left, ~both.left}
 ╵
+
+//! run bad_halves(pair {[1], [2]}) => stuck X4 B1
 ",
     );
 
     // Example 5.9: two exclusive element borrows of one vector at once -> [L3] ([RM7]).
-    reject_rails(
+    // The run ends: the two elements are distinct places, and [RM7] takes any
+    // two elements of one vector as one place, as the checker knows no index.
+    done_and_rejected_rails(
         "L3",
         "
 control two_elems(grid: &~[u32]) ⊢ len(grid) ≥ 2 ■ done
@@ -266,11 +329,13 @@ control two_elems(grid: &~[u32]) ⊢ len(grid) ≥ 2 ■ done
 │ a ← b
 │ ■ done
 ╵
+
+//! run two_elems([1, 2]) => done done
 ",
     );
 
     // Example 6.1: map lookup and clone.
-    accept_rails(
+    done_and_accepted_rails(
         "ex6.1",
         "
 control greeting(settings: &string ⇀ string) ■ text {value: string}
@@ -278,11 +343,14 @@ control greeting(settings: &string ⇀ string) ■ text {value: string}
 ╞═ found:   ■ text {clone(value)}
 ╞═ missing: ■ text {\"hello\"}
 ╵
+
+//! run greeting({\"greeting\" ↦ \"hi\"}) => done text {\"hi\"}
+//! run greeting({\"x\" ↦ \"y\"}) => done text {\"hello\"}
 ",
     );
 
     // Example 6.2: keeping borrowed map `string` without cloning -> [O3].
-    reject_rails(
+    stuck_and_rejected_rails(
         "O3",
         "
 control bad_greeting(settings: &string ⇀ string) ■ text {value: string}
@@ -290,12 +358,14 @@ control bad_greeting(settings: &string ⇀ string) ■ text {value: string}
 ╞═ found:   ■ text {value}
 ╞═ missing: ■ text {\"hello\"}
 ╵
+
+//! run bad_greeting({\"greeting\" ↦ \"hi\"}) => stuck X2 E-Var
 ",
     );
 
     // Example 6.3 & 6.4 (reordered): loan only on `get.found`; `insert` on `get.missing` allowed,
     // and `get.found` accepted when `value` is read before `insert`.
-    accept_rails(
+    done_and_accepted_rails(
         "ex6.3-6.4-reordered",
         "
 control touch(settings: &~string ⇀ string, key: &string) ■ kept {length: usize} │ added
@@ -309,11 +379,14 @@ control touch(settings: &~string ⇀ string, key: &string) ■ kept {length: usi
 │ ┆ Δ settings.insert(clone(key), clone(value)): inserted │ replaced
 │ ┆ ■ kept {length}
 ╵
+
+//! run touch({\"k\" ↦ \"v\"}, \"k\") => done kept {1}
+//! run touch({\"k\" ↦ \"v\"}, \"z\") => done added
 ",
     );
 
     // Example 6.4 (rejected): mutating map on `get.found` while `value` is used afterwards -> [L3].
-    reject_rails(
+    stuck_and_rejected_rails(
         "L3",
         "
 control bad_touch(settings: &~string ⇀ string, key: &string) ■ kept {length: usize} │ added
@@ -326,11 +399,13 @@ control bad_touch(settings: &~string ⇀ string, key: &string) ■ kept {length:
 │ ┆ Δ settings.insert(clone(key), clone(value)): inserted │ replaced
 │ ┆ ■ kept {len(value)}
 ╵
+
+//! run bad_touch({\"k\" ↦ \"v\"}, \"k\") => stuck X4 B1
 ",
     );
 
     // Examples 6.5 & 6.6: shared and exclusive borrowed variant decisions.
-    accept_rails(
+    done_and_accepted_rails(
         "ex6.5-6.6",
         "
 variant shape
@@ -348,11 +423,15 @@ control make_square(figure: &~shape) ■ done
 ╞═ rect: height ← width
 │ ■ done
 ╵
+
+//! run longest_side(shape.rect {3, 4}) => done side {4}
+//! run longest_side(shape.circle {2}) => done side {2}
+//! run make_square(shape.rect {3, 4}) => done done
 ",
     );
 
     // Example 6.7: replacing variant while borrowed field `height` is still used -> [L3].
-    reject_rails(
+    stuck_and_rejected_rails(
         "L3",
         "
 variant shape
@@ -366,11 +445,13 @@ control bad_square(figure: &~shape) ■ done
 │ ┆ height ← 0
 │ ■ done
 ╵
+
+//! run bad_square(shape.rect {3, 4}) => stuck X4 B1
 ",
     );
 
     // Example 6.8: returning a borrow of a local variable -> [L4].
-    reject_rails(
+    stuck_and_rejected_rails(
         "L4",
         "
 control first_or_default(words: &[string]) ■ pick {word: &string ∈ words}
@@ -378,21 +459,36 @@ control first_or_default(words: &[string]) ■ pick {word: &string ∈ words}
 │ ? len(words) = 0 → ■ pick {fallback}
 │ ■ pick {words[0]}
 ╵
+
+//! run first_or_default([]) => stuck X4 B1
 ",
     );
 
-    // Wrong `∈` parameter escape -> [L4].
-    reject_rails(
+    // Wrong `∈` parameter escape -> [L4]. The control's own run ends; a caller
+    // that writes `y` while it holds the payload, as the contract allows, is
+    // stuck.
+    stuck_and_rejected_rails(
         "L4",
         "
 control wrong_origin(a: &string, b: &string) ■ pick {out: &string ∈ a}
 │ ■ pick {b}
 ╵
+
+control relies_on_origin() ■ done {text: string}
+│ ~x: string := \"a\"
+│ ~y: string := \"b\"
+│ Δ wrong_origin(x, y): pick {out}
+│ y ← \"c\"
+│ ■ done {clone(out)}
+╵
+
+//! run wrong_origin(\"a\", \"b\") => done pick {\"b\"}
+//! run relies_on_origin() => stuck X4 B1
 ",
     );
 
     // Conditional [L4] accepted when impossible branch has `⊥` vs rejected on feasible branch.
-    accept_core(
+    done_and_accepted(
         "cond-L4-ok",
         "
         control ok_cond(a : &string, b : &string, flag : bool)
@@ -401,9 +497,13 @@ control wrong_origin(a: &string, b: &string) ■ pick {out: &string ∈ a}
             2 c.true  ▷ ■ out {a}
             3 c.false ▷ a2 : &string := a
             4 c.false ▷ ■ out {a2}
-        ",
+        
+
+//! run ok_cond(\"a\", \"b\", true) => done out {\"a\"}
+//! run ok_cond(\"a\", \"b\", false) => done out {\"a\"}
+",
     );
-    reject_core(
+    stuck_and_rejected(
         "L4",
         "
         control bad_cond_l4(a : &string, flag : bool)
@@ -412,13 +512,16 @@ control wrong_origin(a: &string, b: &string) ■ pick {out: &string ∈ a}
             2 ⊤ ▷ c : ? flag
             3 c.true  ▷ ■ out {a}
             4 c.false ▷ ■ out {&local}
-        ",
+        
+
+//! run bad_cond_l4(\"a\", false) => stuck X4 B1
+",
     );
 
     // Evaluation-order & assignment order checks (`[E-Formula]` / `[L3]` / non-lexical liveness):
     // `r + x` (RHS `x` after unused `r` -> OK) vs `x + r` (LHS `x` while `r` used in RHS -> L3).
     // `x ← r + 1` (value `r` evaluated before `x` written -> OK) vs `r ← r + x` (`r` live for LHS -> L3).
-    accept_core(
+    done_and_accepted(
         "eval-order-ok",
         "
         control order_ok() ■ { sum {v : u32} } :=
@@ -428,18 +531,24 @@ control wrong_origin(a: &string, b: &string) ■ pick {out: &string ∈ a}
             4 ⊤ ▷ s : &~u32 := &~x
             5 ⊤ ▷ x ← s + 1
             6 ⊤ ▷ ■ sum {a + x}
-        ",
+        
+
+//! run order_ok() => done sum {31}
+",
     );
-    reject_core(
+    stuck_and_rejected(
         "L3",
         "
         control x_plus_r() ■ { sum {v : u32} } :=
             1 ⊤ ▷ ~x : u32 := 10
             2 ⊤ ▷ r : &~u32 := &~x
             3 ⊤ ▷ ■ sum {x + r}
-        ",
+        
+
+//! run x_plus_r() => stuck X4 B1
+",
     );
-    reject_core(
+    stuck_and_rejected(
         "L3",
         "
         control r_assign_x() ■ { sum {v : u32} } :=
@@ -447,11 +556,14 @@ control wrong_origin(a: &string, b: &string) ■ pick {out: &string ∈ a}
             2 ⊤ ▷ r : &~u32 := &~x
             3 ⊤ ▷ r ← r + x
             4 ⊤ ▷ ■ sum {r}
-        ",
+        
+
+//! run r_assign_x() => stuck X4 B1
+",
     );
 
     // Passing `&~pair` whole while field `&pair.a` is still lent -> [L3].
-    reject_core(
+    stuck_and_rejected(
         "L3",
         "
         struct two {a : u32, b : u32}
@@ -462,12 +574,15 @@ control wrong_origin(a: &string, b: &string) ■ pick {out: &string ∈ a}
             2 ⊤ ▷ fa : &u32 := &p.a
             3 ⊤ ▷ d : Δ take_both(&~p) ▸ done {}
             4 ⊤ ▷ ■ v {fa}
-        ",
+        
+
+//! run partial_then_whole() with [take_both -> done] => stuck X4 B1
+",
     );
 
     // `eval_loan_operands` `Temp` check: `value` is a `Var` holding a borrow of `m` (unused after
     // the call), evaluated in Pass 1 (`lends == false`) while `&~m` is evaluated in Pass 2 -> [L3].
-    reject_core(
+    stuck_and_rejected(
         "L3",
         "
         extern control use_mut_and_ref(m : &~[u32], val : &u32) ■ { done {} }
@@ -477,14 +592,19 @@ control wrong_origin(a: &string, b: &string) ■ pick {out: &string ∈ a}
             2 ⊤ ▷ value : &u32 := &m[0]
             3 ⊤ ▷ d : Δ use_mut_and_ref(&~m, value) ▸ done {}
             4 ⊤ ▷ ■ done {}
-        ",
+        
+
+//! run conflict_var_and_mut_borrow() with [use_mut_and_ref -> done] => stuck X4 B1
+",
     );
 }
 
+/// The worked examples of the reference model, sections 7 to 10, each with
+/// runs in the oracle as in the test before.
 #[test]
 fn references_loops_and_views_examples_7_to_10() {
     // Examples 7.1, 7.4, 7.5, 7.7: loop borrow state, index idiom, leaving with borrow, `∀`.
-    accept_rails(
+    done_and_accepted_rails(
         "ex7.1-7.4-7.5-7.7",
         "
 extern control emit(text: &string) ■ done
@@ -527,11 +647,16 @@ control first_nonempty(words: &[string]) ■ found {word: &string ∈ words} │
 ╞═ found: ■ found {word}
 │ ■ missing
 ╵
+
+//! run longest([\"a\", \"abc\", \"ab\"]) => done found {\"abc\"}
+//! run zero_smallest([3, 1, 2]) => done done
+//! run report([\"ab\", \"cd\"], \"c\") with [starts_with -> no; starts_with -> yes; emit -> done] => done done
+//! run first_nonempty([\"\", \"x\"]) => done found {\"x\"}
 ",
     );
 
     // Example 7.2: carrying a borrow of an iteration-local string in `↑` -> [L3].
-    reject_rails(
+    stuck_and_rejected_rails(
         "L3",
         "
 control bad_longest(words: &[string]) ⊢ len(words) > 0 ■ found {word: &string ∈ words}
@@ -542,11 +667,13 @@ control bad_longest(words: &[string]) ⊢ len(words) > 0 ■ found {word: &strin
 │ ║ ? len(copy) > len(best) → ↑ scan(next + 1, copy)
 │ ║ ↑ scan(next + 1, best)
 ╵
+
+//! run bad_longest([\"a\", \"abc\"]) => stuck X4 B1
 ",
     );
 
     // Example 7.3: exclusive element borrow carried across iterations -> [L3] ([L2a]).
-    reject_rails(
+    stuck_and_rejected_rails(
         "L3",
         "
 control bad_zero_smallest(values: &~[u32]) ⊢ len(values) > 0 ■ done
@@ -558,11 +685,14 @@ control bad_zero_smallest(values: &~[u32]) ⊢ len(values) > 0 ■ done
 │ ║ ? values[next] < low → ↑ scan(next + 1, ~values[next])
 │ ║ ↑ scan(next + 1, ~low)
 ╵
+
+//! run bad_zero_smallest([3, 1]) => stuck X4 B1
+//! run bad_zero_smallest([1, 3]) => stuck X4 B1
 ",
     );
 
     // Example 7.6: leaving loop with borrow of iteration-local `copy` -> [L3].
-    reject_rails(
+    stuck_and_rejected_rails(
         "L3",
         "
 extern control emit(text: &string) ■ done
@@ -581,12 +711,14 @@ control bad_report(words: &[string], prefix: &string) ■ done
 ╞═ none: emit(\"no word starts with it\")
 │ ■ done
 ╵
+
+//! run bad_report([\"ab\"], \"a\") with [starts_with -> yes; emit -> done] => stuck X4 B1
 ",
     );
 
     // Cross-iteration outer borrow invalidation: outer `r` used in loop BEFORE `push(&~v, 1)`,
     // which kills `r` for the next iteration -> [L3].
-    reject_core(
+    stuck_and_rejected(
         "L3",
         "
         control outer_borrow_invalidated_in_loop() ■ { out {s : u32} } :=
@@ -600,11 +732,14 @@ control bad_report(words: &[string], prefix: &string) ■ done
                 5 ⊤ ▷ ↑ lp(i + 1, acc2)
             } ▸ done {res}
             4 ⊤ ▷ ■ out {res}
-        ",
+        
+
+//! run outer_borrow_invalidated_in_loop() => stuck X4 B1
+",
     );
 
     // `↑` introduces a new loan on `b` while loop body mutates `b` -> [L3] (`seed_loop_again_loans`).
-    reject_core(
+    stuck_and_rejected(
         "L3",
         "
         control again_introduces_loan_on_b(n : u32) ■ { out {v : u32} } :=
@@ -619,11 +754,14 @@ control bad_report(words: &[string], prefix: &string) ■ done
                 5 ⊤ ▷ ↑ lp(i + 1, &~b)
             } ▸ done {res}
             4 ⊤ ▷ ■ out {res}
-        ",
+        
+
+//! run again_introduces_loan_on_b(2) => stuck X4 B1
+",
     );
 
     // Loop parameter `&~` reborrowed across iterations with `↑ go(&~r)` when disjoint from body writes.
-    accept_core(
+    done_and_accepted(
         "reborrow-loop-param",
         "
         control walk_reborrow(n : u32) ■ { out {v : u32} } :=
@@ -636,12 +774,15 @@ control bad_report(words: &[string], prefix: &string) ■ done
                 4 ⊤ ▷ ↑ lp(i + 1, &~r)
             } ▸ done {res}
             3 ⊤ ▷ ■ out {res}
-        ",
+        
+
+//! run walk_reborrow(2) => done out {10}
+",
     );
 
     // Examples 8.1, 8.2, 8.5 & 9: views (`window`, `tail`), chained view lookup `second_of`,
     // and one bind on each of two mutually exclusive paths.
-    accept_rails(
+    done_and_accepted_rails(
         "ex8.1-8.2-8.5-ex9",
         "
 extern control emit(text: &string) ■ done
@@ -689,11 +830,16 @@ control two_path_bind(a: &string, b: &string) ■ done
 │ emit(pick)
 │ ■ done
 ╵
+
+//! run second_of([\"a\", \"b\", \"c\"]) => done found {\"b\"}
+//! run second_of([\"a\"]) => done missing
+//! run wipe() => done done
+//! run two_path_bind(\"ab\", \"c\") with [emit -> done] => done done
 ",
     );
 
     // Example 8.3: reshaping vector with `push` while shared view `front` is used afterwards -> [L3].
-    reject_rails(
+    stuck_and_rejected_rails(
         "L3",
         "
 pub view struct window {values: &[string], start: usize, end: usize}
@@ -719,11 +865,13 @@ control grow() ■ done
 │ Δ get_elem(front, 0): found {value} │ finished
 │ ■ done
 ╵
+
+//! run grow() => stuck X4 B1
 ",
     );
 
     // Example 10 (section 10 tag trace): rejected at statement 5 (`t.count ← 0`) by [L3].
-    let err_ex10 = reject_core(
+    let err_ex10 = stuck_and_rejected(
         "L3",
         "
         struct tally {count : u64, note : string}
@@ -736,7 +884,10 @@ control grow() ■ done
             5 ⊤ ▷ t.count ← 0
             6 ⊤ ▷ slot ← 1
             7 ⊤ ▷ ■ done {}
-        ",
+        
+
+//! run trace_ex10() => stuck X4 B1
+",
     );
     assert_eq!(
         err_ex10.line, 9,
@@ -744,8 +895,9 @@ control grow() ■ done
     );
 
     // Exclusive view partial-and-whole conflict: constructing view holding `&t.count` and `&~t`
-    // (or `&~pair.left` and `&pair.left`) -> [L3].
-    reject_core(
+    // (or `&~pair.left` and `&pair.left`) -> [L3]. The read through the exclusive
+    // field after it is stuck.
+    stuck_and_rejected(
         "L3",
         "
         struct two {a : u32, b : u32}
@@ -754,15 +906,21 @@ control grow() ■ done
         control view_partial_whole() ■ { done {} } :=
             1 ⊤ ▷ ~t : two := two {1, 2}
             2 ⊤ ▷ v : bad_view := bad_view {&~t, &t.a}
-            3 ⊤ ▷ ■ done {}
-        ",
+            3 ⊤ ▷ w : u32 := v.whole.b
+            4 ⊤ ▷ ■ done {}
+        
+
+//! run view_partial_whole() => stuck X4 B1
+",
     );
 }
 
+/// What a borrow or a view leaves known of the name it writes ([I7], [I9]),
+/// and moves through a shared borrow ([O3]), each with a run in the oracle.
 #[test]
 fn borrow_and_view_facts_i7_and_i9() {
     // [I7] local + multi-hop chained local borrow propagation across assignments.
-    accept_core(
+    done_and_accepted(
         "I7-chained",
         "
         struct tally {count : u64, note : string}
@@ -774,11 +932,14 @@ fn borrow_and_view_facts_i7_and_i9() {
             4 ⊤ ▷ r2 ← 7
             5 ⊤ ▷ ⊢ t.count = 7 ∧ t.note = \"start\"
             6 ⊤ ▷ ■ done {}
-        ",
+        
+
+//! run chained_i7() => done done {}
+",
     );
 
     // [I9] write through exclusive payload borrow invalidates the caller's underlying root fact.
-    reject_rails(
+    stuck_and_rejected_rails(
         "P1",
         "
 struct pair {left: [u32], right: [u32]}
@@ -794,11 +955,15 @@ control stale_after_payload_write() ■ done
 │ ⊢ len(p.left) = 2
 │ ■ done
 ╵
+
+//! run stale_after_payload_write() => stuck X7 E-Oblige
 ",
     );
 
     // [I9] exclusive view call invalidates underlying root fact when `view` holds `&~τ`.
-    reject_rails(
+    // The run ends: `clear` keeps the length, but the checker knows nothing of
+    // `numbers` after the call, and the logic asks no more of it.
+    done_and_rejected_rails(
         "P1",
         "
 pub view struct tail {values: &~[u32], from: usize}
@@ -817,11 +982,14 @@ control stale_after_view_call() ■ done
 │ ⊢ len(numbers) = 3
 │ ■ done
 ╵
+
+//! run stale_after_view_call() => done done
 ",
     );
 
     // [I9] loop body mutating outer root through a borrow/view renames outer root at loop entry.
-    reject_rails(
+    // The run ends, as in the example before.
+    done_and_rejected_rails(
         "P1",
         "
 pub view struct tail {values: &~[u32], from: usize}
@@ -844,31 +1012,42 @@ control stale_outer_in_loop() ■ done
 │ ⊢ len(numbers) = 3
 │ ■ done
 ╵
+
+//! run stale_outer_in_loop() => done done
 ",
     );
 
     // [O3] moving non-copy out through `&` parameter (local bind and direct exit), plus `clone` ok.
-    reject_core(
+    stuck_and_rejected(
         "O3",
         "
         control bad_bind_deref(s : &string) ■ { out {res : string} } :=
             1 ⊤ ▷ res : string := s
             2 ⊤ ▷ ■ out {res}
-        ",
+        
+
+//! run bad_bind_deref(\"x\") => stuck X2 E-Var
+",
     );
-    reject_core(
+    stuck_and_rejected(
         "O3",
         "
         control bad_exit_deref(s : &string) ■ { out {res : string} } :=
             1 ⊤ ▷ ■ out {s}
-        ",
+        
+
+//! run bad_exit_deref(\"x\") => stuck X2 E-Var
+",
     );
-    accept_core(
+    done_and_accepted(
         "O3-clone-ok",
         "
         control good_clone_deref(s : &string) ■ { out {res : string} } :=
             1 ⊤ ▷ ■ out {clone(s)}
-        ",
+        
+
+//! run good_clone_deref(\"x\") => done out {\"x\"}
+",
     );
 }
 
@@ -985,14 +1164,14 @@ fn extract_core_control(file_src: &str, headers: &[&str], control_name: &str) ->
 
 /// The program is stuck in the oracle, as its directive says, and the
 /// checker refuses it by `clause`.
-fn stuck_and_rejected(clause: &str, source: &str) {
+fn stuck_and_rejected(clause: &str, source: &str) -> check::Error {
     let report = villanelle_v2::script::check(source);
     assert!(
         report.failures.is_empty() && report.runs > 0 && !report.stuck.is_empty(),
         "[{clause}] the oracle does not find the program stuck: {:?}\n{source}",
         report.failures
     );
-    reject_core(clause, source);
+    reject_core(clause, source)
 }
 
 /// The program runs to its end in the oracle, as its directive says, and the
