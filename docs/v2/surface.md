@@ -665,11 +665,13 @@ names the host answers to.
   stands for a parameter bound by `t` is a call of that control with `r` as
   its first argument ([U12], [U20]), and a decision on it is a site named `m`
   ([U1]). On a receiver of any other type the method form finds no control
-  of an implementation. Three rules of v1 are not in this draft: a bound on
-  an associated type (`type item: clone`), the rule that a visible
-  implementation shows no associated type that is not `pub`, and a
-  precondition or a condition in a control of a trait, which the reader
-  refuses.
+  of an implementation. An implementation is visible outside its file
+  where its trait and its type are ([U22]: each is `pub` in a file that
+  another imports, declared in another file, or built in), and then each
+  type it gives for an associated type names only `pub` declarations of its
+  file, as in v1. Two rules are not in this draft: a bound on an associated
+  type (v1's `type item: clone`), and a precondition or a condition in a
+  control of a trait, which the reader refuses.
 
 The rule [U14] is what keeps `forward` from absorbing a new alternative
 silently. A new alternative in a callee's own list has no entry in the caller
@@ -924,3 +926,4 @@ and what asked for it:
 | 1 December 2026 | Section 3 says how the formatter breaks the condition of a test. | Review finding RS14: the formatter joined a condition that its author broke at `∨` into one line, however long (`server.txt`, 104 columns). |
 | 1 December 2026 | Section 3 says that a function's parameters that its author wrapped keep the author's breaks. | Review finding RS14: a control's and a boundary's parameters kept them, and a function's were joined wherever they fit. |
 | 1 December 2026 | Section 3 says how the formatter wraps a statement, a function's expression and a struct's fields that do not fit, and when a label's short form gives way to its block. | Review finding RS14: the formatter wrote each of them on one line, however long. The corpus has no statement too wide for a line; the layout is that of a head's parameters ([Y1]) as far as [Y8] allows, where a line that goes on begins with white space, so its closing bracket cannot stand alone in the statement's column. |
+| 1 December 2026 | [U25] says when an implementation is visible outside its file, and that its associated types then name only `pub` declarations, the rule of v1 that the draft had left out. | Review finding RS1: an imported file could give a type that is not `pub` for an associated type of a `pub` trait and a `pub` type, and so show it to every file that imports the trait. |

@@ -167,6 +167,13 @@ const REFUSALS: &[(&str, &str, &str)] = &[
         "line 23: `size` is not a built-in method of `up_to`",
     ),
     (
+        "reject_u25_private_item.rails",
+        "U25",
+        "line 13: in `tests/generics/lib/private_item.txt`: the implementation of `gauge` for \
+         `holder` is visible outside its file, and its type `item` names `secret`, which is not \
+         `pub` in its file",
+    ),
+    (
         "reject_u22_private_type.rails",
         "U22",
         "the `pub` declaration `reveal` names `secret`, which is not `pub` in its file",
@@ -261,6 +268,7 @@ const RUNS: &[(&str, usize)] = &[
     ("corpus_reduction.rails", 3),
     ("corpus_partition.rails", 3),
     ("assigned_places.rails", 1),
+    ("private_items.rails", 2),
 ];
 
 fn entries() -> Vec<String> {

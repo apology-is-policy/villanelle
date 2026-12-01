@@ -1,0 +1,18 @@
+┄ An implementation of a `pub` trait for a `pub` type, so visible outside
+┄ this file, that gives an associated type which is not `pub` ([U25]).
+struct secret {a: u8}
+
+pub struct holder {limit: u8}
+
+pub trait gauge
+│ type item
+│ control size(rule: &self, value: &item) ■ small │ large
+╵
+
+implement gauge for holder
+│ type item := [secret]
+│ control size(rule: &self, value: &[secret]) ■ small │ large
+│ │ ? len(value) ≤ 3 → ■ small
+│ │ ■ large
+│ ╵
+╵

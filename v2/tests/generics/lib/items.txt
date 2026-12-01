@@ -1,0 +1,48 @@
+┄ Implementations whose associated types are not all `pub` ([U25]): the one
+┄ that is visible outside this file gives a `pub` type; one of a trait that
+┄ is not `pub`, and one for a type that is not `pub`, give one that is not.
+struct secret {a: u8}
+
+pub struct shown {a: u8}
+
+pub struct holder {limit: u8}
+
+struct inner {limit: u8}
+
+pub trait gauge
+│ type item
+│ control size(rule: &self, value: &item) ■ small │ large
+╵
+
+trait hidden_gauge
+│ type item
+│ control size(rule: &self, value: &item) ■ small │ large
+╵
+
+implement gauge for holder
+│ type item := shown
+│ control size(rule: &self, value: &shown) ■ small │ large
+│ │ ? value.a ≤ rule.limit → ■ small
+│ │ ■ large
+│ ╵
+╵
+
+implement hidden_gauge for holder
+│ type item := secret
+│ control size(rule: &self, value: &secret) ■ small │ large
+│ │ ? value.a ≤ rule.limit → ■ small
+│ │ ■ large
+│ ╵
+╵
+
+implement gauge for inner
+│ type item := secret
+│ control size(rule: &self, value: &secret) ■ small │ large
+│ │ ? value.a ≤ rule.limit → ■ small
+│ │ ■ large
+│ ╵
+╵
+
+pub control measured<kind: gauge>(value: &kind.item, rule: &kind) ■ small │ large
+│ forward rule.size(value)
+╵

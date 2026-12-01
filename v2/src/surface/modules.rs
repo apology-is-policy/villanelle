@@ -428,6 +428,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             tables: &tables,
             interface: imported.contains(&index),
             public: None,
+            exposing: None,
             parameters: Vec::new(),
         };
         for decl in &file.decls {
@@ -468,6 +469,10 @@ struct Renamer<'a> {
     /// The `pub` declaration whose signature is being read, in a file that
     /// is an interface.
     public: Option<String>,
+    /// The associated type being read of an implementation that is visible
+    /// outside its file, as an error names it: it names only `pub`
+    /// declarations of the file ([U25]).
+    exposing: Option<String>,
     /// The type parameters of the declaration being read ([U24]): a type
     /// `item` or `order.item` that names one is no declaration of a file.
     parameters: Vec<String>,
@@ -494,6 +499,16 @@ impl Renamer<'_> {
                 format!(
                     "the `pub` declaration `{public}` names `{name}`, which is not `pub` in its file"
                 ),
+            );
+        }
+        if let Some(exposing) = &self.exposing
+            && !decl.public
+            && decl.kind != Kind::Host
+        {
+            return fail(
+                line,
+                "U25",
+                format!("{exposing} names `{name}`, which is not `pub` in its file"),
             );
         }
         Ok(Some(decl.core.clone()))
@@ -624,6 +639,7 @@ impl Renamer<'_> {
                 self.trait_items(
                     &mut declaration.items,
                     declaration.public.then_some(&written),
+                    None,
                 )
             }
             TopDecl::Implement(implementation) => {
@@ -662,9 +678,27 @@ impl Renamer<'_> {
                         format!("`{}` names no trait", implementation.trait_name),
                     );
                 }
+                // [U25]: an implementation is visible outside its file where
+                // its trait and its type are; its associated types then name
+                // only `pub` declarations of the file. A qualified name and
+                // a built-in type are visible.
+                let visible = |name: &str, kinds: &[Kind]| match self.own.get(name) {
+                    Some(decl) if kinds.contains(&decl.kind) => decl.public,
+                    _ => true,
+                };
+                let exposed = (self.interface
+                    && visible(&implementation.trait_name, &[Kind::Trait])
+                    && type_name.is_none_or(|name| visible(name, &[Kind::Struct, Kind::Variant])))
+                .then(|| {
+                    format!(
+                        "the implementation of `{}` for `{}` is visible outside its file, and its type",
+                        implementation.trait_name,
+                        super::format_surface_type(&implementation.ty)
+                    )
+                });
                 self.rename(&mut implementation.trait_name, &[Kind::Trait], line)?;
                 self.ty(&mut implementation.ty, line)?;
-                self.trait_items(&mut implementation.items, None)
+                self.trait_items(&mut implementation.items, None, exposed.as_deref())
             }
             TopDecl::Struct(st, _) => {
                 let line = st.line;
@@ -785,7 +819,16 @@ impl Renamer<'_> {
     /// types are no declarations of a file, and a control is named by the
     /// trait. The signatures of the `pub` trait `public` name `pub`
     /// declarations only ([U22]).
-    fn trait_items(&mut self, items: &mut [super::TraitItem], public: Option<&str>) -> Done {
+    /// The items of a trait, whose signatures are those of `public` where it
+    /// is `pub`, or of an implementation, whose associated types name only
+    /// `pub` declarations where it is visible outside its file (`exposed`
+    /// begins the error).
+    fn trait_items(
+        &mut self,
+        items: &mut [super::TraitItem],
+        public: Option<&str>,
+        exposed: Option<&str>,
+    ) -> Done {
         let mut parameters = vec!["self".to_string()];
         for item in items.iter() {
             if let super::TraitItem::Type { name, .. } = item {
@@ -796,9 +839,12 @@ impl Renamer<'_> {
             self.parameters = parameters.clone();
             match item {
                 super::TraitItem::Blank | super::TraitItem::Comment(_) => {}
-                super::TraitItem::Type { value, line, .. } => {
+                super::TraitItem::Type { name, value, line } => {
                     if let Some(value) = value {
-                        self.ty(value, *line)?;
+                        self.exposing = exposed.map(|exposed| format!("{exposed} `{name}`"));
+                        let renamed = self.ty(value, *line);
+                        self.exposing = None;
+                        renamed?;
                     }
                 }
                 super::TraitItem::Control(control) => {

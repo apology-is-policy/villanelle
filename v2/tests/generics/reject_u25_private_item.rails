@@ -1,0 +1,9 @@
+┄ An imported file whose implementation, visible outside it, gives an
+┄ associated type that names a struct which is not `pub` ([U25]).
+import "lib/private_item.txt" as p
+
+control main() ■ ok
+│ ■ ok
+╵
+
+//! reject U25

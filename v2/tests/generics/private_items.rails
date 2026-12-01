@@ -1,0 +1,31 @@
+┄ Implementations whose associated types are not all `pub`, where [U25]
+┄ allows it: in the imported file, the implementation that is visible
+┄ outside it gives a `pub` type; this file is imported by none, so its own
+┄ implementation is visible nowhere else.
+import "lib/items.txt" as g
+
+struct local {a: u8}
+
+pub struct here {limit: u8}
+
+pub trait local_gauge
+│ type item
+│ control size(rule: &self, value: &item) ■ small │ large
+╵
+
+implement local_gauge for here
+│ type item := local
+│ control size(rule: &self, value: &local) ■ small │ large
+│ │ ? value.a ≤ rule.limit → ■ small
+│ │ ■ large
+│ ╵
+╵
+
+control main(a: u8) ■ small │ large
+│ rule := g.holder {3}
+│ value := g.shown {a}
+│ forward g.measured(&value, &rule)
+╵
+
+//! run main(2) => done small
+//! run main(9) => done large
