@@ -583,7 +583,9 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   fields of one struct may be lent exclusively at once. A loan ends where
   the generator stops mentioning each name that holds it ([L2]): a holder
   bound in the body being written is retired now and then and never named
-  again. A loop body keeps what was lent around it lent throughout ([L2a]):
+  again. A statement that ends the histories or may fault does not name a
+  holder of a loan on a name that holds an obligation, since the discharge
+  before it consumes that name (review RG13). A loop body keeps what was lent around it lent throughout ([L2a]):
   an exclusive borrow name of a body around is either written in the body,
   and then nothing is known of it or of what it borrows, or kept read-only.
   What is known of the value behind a borrow name is what was known of the
@@ -727,8 +729,8 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   1,390 with `terminate n`, and 385 and 1,640 of them depend on the ready
   task and the waiting operation. With the `run`s in named boundaries (RG12), the
   900 programs give 106,791 runs. Over seeds 1 to 10,000 (1 December, nine
-  minutes) no run of 1,166,307 is stuck and none differs, and the checker
-  accepts 9,972 programs (review, section 3). `generate::TASK_CONSTRUCTS` lists the 41 constructs;
+  minutes) no run of 1,166,343 is stuck and none differs, and the checker
+  accepts 9,973 programs (review, section 3). `generate::TASK_CONSTRUCTS` lists the 41 constructs;
   `v2/tests/harness.rs` runs 400 seeds in the two semantics, requires every
   construct of the four slices and the rules `E-Await`, `E-AwaitHost`,
   `E-Run`, `E-Turn`, `E-Spawn`, `E-Next`, `E-Cancel`, `E-MemberFault` and

@@ -1,0 +1,49 @@
+// RC37 (docs/v2/review.md, sections 5 and 9), open: the shape of
+// `rc37_recover_outer_loop.core` with `↑` in place of `recover`. Found by
+// the campaign of seeds 1 to 10,000 of slice 3 (`vn2 fuzz --slice 3 --seed
+// 3879 --count 1`) and reduced from its control `c0` by deleting lines
+// while the checker still refused; `l16` then went round once only, so
+// `↑ l16` was put in for the run to reach the history that the refusal
+// names (`t19.false`, `i17 = 4`). `v11` borrows `h2` (`e0` lends from its
+// argument). It is bound in the work of `b27`, outside the nested loop
+// `l16`, whose body mentions it (`r23 := &v11`). `↑ l6` in `l16` ends the
+// iteration of `l16`, the work of `b27` and the body of `l6`: `h2` and
+// `v11` go out of scope together, and the next iteration of `l6` binds
+// them anew. The checker refuses the `↑ l6` by [L3] ("cannot write `h2`
+// while `h2` is lent and its borrow is still used"), taking `v11` as used
+// after it by [L2a] because the body of `l16` mentions it. The run below
+// goes through that `↑ l6` on that history, twice, and ends `done`, in the
+// oracle and in the erased semantics.
+contingent extern control e0(p0 : &string ⇀ string) ■ { done {r0 : [u32]} │ left {r0 : &string ⇀ string ∈ p0} │ ok {r0 : usize, r1 : &string ∈ p0} }
+control c0() ■ { high {r0 : u16} ⇐ r0 ≤ 0 │ left {} │ low {} }
+⊤ ▷ v1 := 3
+⊤ ▷ r2 : &u32 := &v1
+⊤ ▷ t3 : ? r2 mod 9 + r2 mod 4 * (v1 mod 8) ≠ 11
+t3.true ▷ s5 : ↻ l6(~i7 : u16 := 2) {
+    ⊤ ▷ t8 : ? i7 ≠ 0
+    (t8.false ∨ t8.true) ∧ t8.true ▷ b27 : boundary {
+        ⊤ ▷ h2 : string ⇀ string := ∅
+        ⊤ ▷ d9 : Δ e0(&h2) ▸ done {v10} │ left {v11} │ ok {v12, v13}
+        d9.left ▷ s15 : ↻ l16(~i17 : usize := 0, ~x18 : i8 := 126) {
+            ⊤ ▷ t19 : ? 4 > i17
+            (t19.true ∨ t19.false) ∧ t19.true ▷ b25 : boundary {
+                ⊤ ▷ r23 : &string ⇀ string := &v11
+            } contingency (m26 : string) {
+            }
+            t19.true ▷ ↑ l16(i17 + 1, x18)
+            t19.false ▷ ↑ l6(i7 - 1)
+        }
+        d9.done ▷ ↑ l6(i7 - 1)
+        d9.ok ▷ ↑ l6(i7 - 1)
+    } contingency (m28 : string) {
+    }
+    ⊤ ▷ v29 : usize := (8 mod 4 + 0 mod 6 * (7 mod 2)) ÷ 6
+    t8.false ▷ s31 : ↻ l32(~i33 : i32 := 0) {
+        ⊤ ▷ □ ok {2 * 0}
+    } ▸ ok {v37}
+    ⊤ ▷ v40 : [usize] := [v29]
+    ⊤ ▷ □ low {v40, v1 mod 7 * (1 mod 3) < v37 ∨ v37 ≤ v1}
+} ▸ low {v41, v42}
+⊤ ▷ ■ high {0 ÷ 1}
+
+//! run c0() with [e0 -> left {&p0}; e0 -> left {&p0}] => done high {0}

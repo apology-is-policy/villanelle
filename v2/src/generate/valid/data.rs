@@ -342,8 +342,12 @@ fn arm(alternative: &str, names: &[&String]) -> Arm {
 
 impl Generator<'_> {
     pub(super) fn ctx(&self, running: &[usize]) -> Ctx {
+        let mut env = self.running_env(running);
+        if self.ending {
+            self.hide_obligation_holders(&mut env);
+        }
         Ctx {
-            env: self.running_env(running),
+            env,
             lent: BTreeSet::new(),
             exclusive: BTreeSet::new(),
             moved: Vec::new(),
@@ -351,6 +355,36 @@ impl Generator<'_> {
             hidden: Vec::new(),
             read: BTreeSet::new(),
             lenders: None,
+        }
+    }
+
+    /// Hides in `env` every name that holds a loan on a name that holds an
+    /// obligation. The statement being written ends the histories or may
+    /// fault, and what [O5] or [F2] asks of it is discharged just before
+    /// it, by statements that consume that name; a mention of a holder of
+    /// a loan on it in the statement would be a use after that write
+    /// ([L2], [L3]; RG13). A holder that holds an obligation, a task set
+    /// among them, is not mentioned there anyway.
+    pub(super) fn hide_obligation_holders(&self, env: &mut Env) {
+        if !self.borrows {
+            return;
+        }
+        let hidden: Vec<String> = env
+            .iter()
+            .filter(|(_, slot)| {
+                !slot.gone
+                    && self.types.kind(&slot.ty) != Kind::Must
+                    && slot.loans.iter().any(|loan| {
+                        env.get(&loan.root)
+                            .is_some_and(|root| self.types.kind(&root.ty) == Kind::Must)
+                    })
+            })
+            .map(|(holder, _)| holder.clone())
+            .collect();
+        for holder in hidden {
+            if let Some(slot) = env.get_mut(&holder) {
+                slot.gone = true;
+            }
         }
     }
 

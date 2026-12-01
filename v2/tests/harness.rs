@@ -367,7 +367,7 @@ fn the_generator_never_assigns_a_task_set_rg11() {
 }
 
 /// The checker accepts the programs with tasks that the generator calls
-/// valid: those of the first 31 seeds and six more. Among them are awaits
+/// valid: those of the first 31 seeds and seven more. Among them are awaits
 /// and runs of controls that say `faults`, awaits in the works of
 /// boundaries, task sets and the faults of their members, sets that hold
 /// the loans of their members, in a loop too, and members and callees that
@@ -389,7 +389,10 @@ fn the_generator_never_assigns_a_task_set_rg11() {
 ///   [L3]; runs are stuck by [B1]);
 /// - 427: a spawn with a borrowed operand into a set of a body around a loop
 ///   anywhere in the loop, lending what ends with the iteration ([TK3],
-///   refused by [L3]).
+///   refused by [L3]);
+/// - 4088: the payload of an exit that reads a borrow into a value that
+///   holds an obligation, which [O5] has the body take apart just before
+///   the exit (RG13, refused by [L3]).
 ///
 /// Seed 1236 held RG9 until the controls that give borrows changed its
 /// program; `a_loop_body_respects_a_borrow_bound_on_some_histories_rg9`
@@ -403,7 +406,7 @@ fn the_checker_accepts_generated_programs_with_tasks() {
         seconds: 120,
         ..fuzz::Options::default()
     };
-    let seeds: Vec<u64> = (1..=31).chain([34, 50, 53, 102, 427, 1647]).collect();
+    let seeds: Vec<u64> = (1..=31).chain([34, 50, 53, 102, 427, 1647, 4088]).collect();
     let mut accepted = 0;
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();

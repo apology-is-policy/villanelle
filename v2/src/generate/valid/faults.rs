@@ -303,6 +303,7 @@ impl Generator<'_> {
     fn message(&mut self, ctx: &mut Ctx) -> Expr {
         if self.rng.chance(1, 4) {
             self.ending = true;
+            self.hide_obligation_holders(&mut ctx.env);
             let value = self.value(ctx, &Type::String, 1);
             self.ending = false;
             if let Some((expr, _)) = value {
@@ -899,8 +900,8 @@ impl Generator<'_> {
         if callee.escapes && self.route().is_none() {
             return false;
         }
-        let mut ctx = self.ctx(running);
         self.ending = callee.escapes;
+        let mut ctx = self.ctx(running);
         let mut arguments = Vec::new();
         for (_, ty) in &callee.params {
             let seen = ctx.env.clone();

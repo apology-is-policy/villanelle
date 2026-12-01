@@ -2232,6 +2232,9 @@ impl Generator<'_> {
     /// obligation.
     fn arguments(&mut self, ctx: &mut Ctx, callee: &Sig) -> Option<Vec<Expr>> {
         self.ending = callee.faults;
+        if callee.faults {
+            self.hide_obligation_holders(&mut ctx.env);
+        }
         let arguments = self.operands(ctx, callee);
         self.ending = false;
         arguments
@@ -2297,8 +2300,8 @@ impl Generator<'_> {
         mode: CallMode,
         faults: bool,
     ) -> bool {
-        let mut ctx = self.ctx(running);
         self.ending = faults;
+        let mut ctx = self.ctx(running);
         let arguments = self.operands(&mut ctx, callee);
         self.ending = false;
         let Some(arguments) = arguments else {
