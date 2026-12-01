@@ -1,0 +1,6 @@
+┄ A `pub` trait whose signature names a type that is not `pub` ([U22]).
+struct secret {a: u8}
+
+pub trait reveal
+│ control show(rule: &self, value: &secret) ■ ok
+╵

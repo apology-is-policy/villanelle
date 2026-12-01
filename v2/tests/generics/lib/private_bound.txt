@@ -1,0 +1,8 @@
+┄ A `pub` control bound by a trait that is not `pub` ([U22]).
+trait hidden
+│ control check(rule: &self) ■ ok
+╵
+
+pub control leak<kind: hidden>(rule: &kind) ■ ok
+│ forward rule.check()
+╵

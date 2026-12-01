@@ -1,0 +1,32 @@
+┄ The corpus's `library/reduction.txt`, with a reducer implemented for a
+┄ type of this file ([G11], [U25]).
+import "../../../docs/v2/corpus/library/reduction.txt" as reduction
+
+struct capped_sum {cap: u16}
+
+implement reduction.reducer for capped_sum
+│ type item := u16
+│ type state := u16
+│ type error := string
+│ control step(rule: &self, current: u16, value: &u16)
+│     ■ advanced {updated: u16}
+│     ■ stopped {result: u16}
+│     ■ failed {partial: u16, reason: string}
+│ │ ? value > 1000 → ■ failed {current, "too large"}
+│ │ ? current ≥ rule.cap → ■ stopped {current}
+│ │ ? current > 1000 → ■ stopped {current}
+│ │ ■ advanced {current + value}
+│ ╵
+╵
+
+control total(values: &[u16], cap: u16)
+    ■ finished {result: u16}
+    ■ stopped {result: u16}
+    ■ failed {partial: u16, reason: string}
+│ rule := capped_sum {cap}
+│ forward reduction.fold(values, &rule, 0)
+╵
+
+//! run total([1, 2, 3], 100) => done finished {6}
+//! run total([5, 5, 5, 5], 9) => done stopped {10}
+//! run total([1, 2000, 3], 100) => done failed {1, "too large"}

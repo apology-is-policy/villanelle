@@ -1,0 +1,59 @@
+┄ The corpus's `library/ordering.txt` and `library/ordered_search.txt`, with
+┄ a comparator implemented for two types of this file, at two item types
+┄ ([G11], [U25]). Both files import `ordering.txt`, which is one module.
+import "../../../docs/v2/corpus/library/ordering.txt" as ordering
+import "../../../docs/v2/corpus/library/ordered_search.txt" as ordered_search
+
+struct ascending {}
+
+implement ordering.comparator for ascending
+│ type item := u8
+│ control compare(rule: &self, left: &u8, right: &u8) ■ before │ equal │ after
+│ │ ? left < right → ■ before
+│ │ ? left = right → ■ equal
+│ │ ■ after
+│ ╵
+╵
+
+struct by_length {}
+
+implement ordering.comparator for by_length
+│ type item := string
+│ control compare(rule: &self, left: &string, right: &string) ■ before │ equal │ after
+│ │ ? len(left) < len(right) → ■ before
+│ │ ? len(left) = len(right) → ■ equal
+│ │ ■ after
+│ ╵
+╵
+
+control numbers(values: [u8]) ■ done {values: [u8]}
+│ rule := ascending {}
+│ ■ Δ ordering.sort(values, &rule): sorted {result} → done {result}
+╵
+
+control words(values: [string]) ■ done {values: [string]}
+│ rule := by_length {}
+│ ■ Δ ordering.sort(values, &rule): sorted {result} → done {result}
+╵
+
+control position(values: &[u8], needle: u8) ■ done {lower: usize, upper: usize}
+│ rule := ascending {}
+│ Δ ordered_search.lower_bound(values, &rule, &needle): position {lower}
+│ Δ ordered_search.upper_bound(values, &rule, &needle): position {upper}
+│ ■ done {lower, upper}
+╵
+
+control find(values: &[u8], needle: u8) ■ found {index: usize} │ missing {insertion: usize}
+│ rule := ascending {}
+│ ■ Δ ordered_search.first_equal(values, &rule, &needle)
+│ ├ found {index, value} → found {index}
+│ └ missing
+╵
+
+//! run numbers([5, 1, 4, 1, 3]) => done done {[1, 1, 3, 4, 5]}
+//! run numbers([]) => done done {[]}
+//! run words(["ccc", "a", "bb", "d"]) => done done {["a", "d", "bb", "ccc"]}
+//! run position([1, 3, 3, 3, 8], 3) => done done {1, 4}
+//! run position([1, 3, 8], 5) => done done {2, 2}
+//! run find([1, 3, 8], 3) => done found {1}
+//! run find([1, 3, 8], 4) => done missing {2}

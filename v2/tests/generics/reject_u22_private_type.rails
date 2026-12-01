@@ -1,0 +1,8 @@
+┄ The signatures of a `pub` trait name `pub` types only ([U22]).
+import "lib/private_type.txt" as p
+
+control main() ■ ok
+│ ■ ok
+╵
+
+//! reject U22

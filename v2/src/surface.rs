@@ -3398,6 +3398,54 @@ enum TopDecl {
     /// has no visibility, and [U22] needs it; and its type parameters.
     Function(Function, bool, Vec<Generic>),
     Control(SurfaceControl),
+    /// `[pub] trait name` and its items ([G11], [Y11]).
+    Trait(TraitDecl),
+    /// `implement t for τ` and its items ([G11], [Y11], [U25]).
+    Implement(ImplementDecl),
+    /// `type name` in a trait, `type name := Type` in an implementation:
+    /// read only within one.
+    AssociatedType(String, Option<Type>, u32),
+}
+
+/// An item of a trait or of an implementation ([G11]).
+#[derive(Clone, Debug)]
+enum TraitItem {
+    Blank,
+    Comment(SourceComment),
+    /// `type name` in a trait, `type name := Type` in an implementation.
+    Type {
+        name: String,
+        value: Option<Type>,
+        line: u32,
+    },
+    /// The signature of a control of a trait, or a control of an
+    /// implementation with its body.
+    Control(SurfaceControl),
+}
+
+#[derive(Clone, Debug)]
+struct TraitDecl {
+    public: bool,
+    name: String,
+    items: Vec<TraitItem>,
+    line: u32,
+}
+
+#[derive(Clone, Debug)]
+struct ImplementDecl {
+    trait_name: String,
+    ty: Type,
+    items: Vec<TraitItem>,
+    line: u32,
+}
+
+/// What a list of lines holds: the declarations of a file, or the items of
+/// a trait or of an implementation, read without their rail ([Y11]).
+#[derive(Clone, Copy, PartialEq)]
+enum Block {
+    File,
+    Trait,
+    Implement,
 }
 
 /// A type parameter of a generic declaration, and the trait that bounds it
@@ -3430,9 +3478,80 @@ fn starts_top_decl(trimmed: &str) -> bool {
         "contingent ",
         "control ",
         "boundary ",
+        "trait ",
+        "implement ",
+        "type ",
     ]
     .iter()
     .any(|prefix| trimmed.starts_with(prefix))
+}
+
+/// The lines on the rail of a trait or of an implementation, without the
+/// rail `│ `, up to the `╵` in the first column that closes it ([Y11]).
+fn rail_block<'s>(
+    lines: &[(u32, &'s str)],
+    index: &mut usize,
+    owner: &str,
+    owner_line: u32,
+) -> Result<Vec<(u32, &'s str)>, Error> {
+    let mut out = Vec::new();
+    while *index < lines.len() {
+        let (line, raw) = lines[*index];
+        *index += 1;
+        if let Some(after) = raw.strip_prefix('╵') {
+            if !strip_comment(after).trim().is_empty() {
+                return fail(line, "Y11", "`╵` must stand alone on its line");
+            }
+            return Ok(out);
+        }
+        if raw.trim().is_empty() {
+            out.push((line, ""));
+            continue;
+        }
+        if let Some(rest) = raw.strip_prefix('│') {
+            if rest.is_empty() {
+                out.push((line, ""));
+                continue;
+            }
+            if let Some(rest) = rest.strip_prefix(' ') {
+                out.push((line, rest));
+                continue;
+            }
+        }
+        return fail(
+            line,
+            "Y11",
+            format!(
+                "the items of `{owner}` stand on its rail `│ `, which `╵` in the first column closes"
+            ),
+        );
+    }
+    fail(
+        owner_line,
+        "Y11",
+        format!("the rail of `{owner}` is not closed with `╵`"),
+    )
+}
+
+/// The items of a trait or of an implementation.
+fn trait_items(decls: Vec<TopDecl>, what: &str) -> Result<Vec<TraitItem>, Error> {
+    let mut items = Vec::new();
+    for decl in decls {
+        items.push(match decl {
+            TopDecl::Blank => TraitItem::Blank,
+            TopDecl::Comment(comment) => TraitItem::Comment(comment),
+            TopDecl::AssociatedType(name, value, line) => TraitItem::Type { name, value, line },
+            TopDecl::Control(control) => TraitItem::Control(control),
+            other => {
+                return fail(
+                    modules::line_of(&other),
+                    "G11",
+                    format!("{what} holds associated types and controls only"),
+                );
+            }
+        });
+    }
+    Ok(items)
 }
 
 fn read_rails_body_lines(
@@ -3491,6 +3610,10 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
         .enumerate()
         .map(|(idx, line)| (idx as u32 + 1, line))
         .collect();
+    parse_lines(&lines, Block::File)
+}
+
+fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Error> {
     let mut index = 0usize;
     let mut decls = Vec::new();
 
@@ -3611,6 +3734,76 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
         }
 
         let public = parser.eat(&Tok::Pub);
+
+        // `[pub] trait name` and `implement t for τ`, each with its items on
+        // a rail ([G11], [Y11]).
+        if block == Block::File
+            && let Tok::Name(word) = parser.peek()
+            && (word == "trait" || word == "implement")
+        {
+            let is_trait = word == "trait";
+            parser.advance();
+            if is_trait {
+                let name = parser.name("G11", "the name of a trait")?;
+                if parser.peek() != &Tok::End {
+                    return fail(
+                        line_no,
+                        "G11",
+                        "unexpected tokens after the name of a trait",
+                    );
+                }
+                let sub = rail_block(lines, &mut index, &name, line_no)?;
+                let items = trait_items(parse_lines(&sub, Block::Trait)?, "a trait")?;
+                decls.push(TopDecl::Trait(TraitDecl {
+                    public,
+                    name,
+                    items,
+                    line: line_no,
+                }));
+            } else {
+                if public {
+                    return fail(line_no, "G11", "an implementation is not `pub`");
+                }
+                let trait_name = parser.qname("G11", "the name of a trait")?;
+                parser.expect(Tok::ForAll, "G11", "`for` and a type")?;
+                let ty = parser.ty("G11")?;
+                if parser.peek() != &Tok::End {
+                    return fail(
+                        line_no,
+                        "G11",
+                        "unexpected tokens after the type of an implementation",
+                    );
+                }
+                let sub = rail_block(lines, &mut index, &trait_name, line_no)?;
+                let items = trait_items(parse_lines(&sub, Block::Implement)?, "an implementation")?;
+                decls.push(TopDecl::Implement(ImplementDecl {
+                    trait_name,
+                    ty,
+                    items,
+                    line: line_no,
+                }));
+            }
+            continue;
+        }
+        if block != Block::File
+            && !public
+            && let Tok::Name(word) = parser.peek()
+            && word == "type"
+        {
+            parser.advance();
+            let name = parser.name("G11", "the name of an associated type")?;
+            let value = if block == Block::Implement {
+                parser.expect(Tok::Bind, "G11", "`:=` and the type")?;
+                Some(parser.ty("G11")?)
+            } else {
+                None
+            };
+            if parser.peek() != &Tok::End {
+                return fail(line_no, "G11", "unexpected tokens after an associated type");
+            }
+            decls.push(TopDecl::AssociatedType(name, value, line_no));
+            continue;
+        }
 
         // `[pub] [copy | view] struct name { Field,* }` ([G4b])
         let is_view = if let Tok::Name(word) = parser.peek()
@@ -3894,7 +4087,7 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
                     "unexpected tokens in `boundary` header",
                 );
             }
-            let body = read_rails_body_lines(&lines, &mut index, &name, line_no, "Y12")?;
+            let body = read_rails_body_lines(lines, &mut index, &name, line_no, "Y12")?;
             let body_end = lines[index - 1].0;
             // [Y12]: `contingency` follows at once, starting in column 1.
             if index >= lines.len() {
@@ -3941,7 +4134,7 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
             }
             index += 1;
             let contingency = read_rails_body_lines(
-                &lines,
+                lines,
                 &mut index,
                 &format!("{name} contingency"),
                 cont_line,
@@ -4145,7 +4338,14 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
             }
         }
 
-        if external {
+        if external || block == Block::Trait {
+            if block == Block::Trait && (external || public || !generics.is_empty()) {
+                return fail(
+                    line_no,
+                    "G11",
+                    "a control of a trait is a signature, without `extern`, `pub` or type parameters",
+                );
+            }
             if parser.peek() != &Tok::End {
                 return fail(line_no, "G8", "an extern control has no body");
             }
@@ -4154,7 +4354,7 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
                 name,
                 generics: generics.clone(),
                 public,
-                external: true,
+                external,
                 is_async,
                 contingent,
                 faults,
@@ -4207,7 +4407,7 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
         }
 
         // Rails form ([Y3]): read lines until `╵` in column 1.
-        let body = read_rails_body_lines(&lines, &mut index, &name, line_no, "Y3")?;
+        let body = read_rails_body_lines(lines, &mut index, &name, line_no, "Y3")?;
         decls.push(TopDecl::Control(SurfaceControl {
             end_line: lines[index - 1].0,
             name,
@@ -4324,6 +4524,9 @@ struct Elaborator {
     resolving_auto: HashSet<String>,
     elaborated_controls: HashMap<String, Control>,
     warnings: Vec<Warning>,
+    /// The type parameters of each instance that a trait bounds ([U20]),
+    /// by the name of the instance.
+    bounds: HashMap<String, generics::Bounds>,
 }
 
 impl Elaborator {
@@ -4866,6 +5069,172 @@ impl Elaborator {
         }
     }
 
+    /// The call of an implementation's control that the method call
+    /// `r.m(ā)` is, in an instance where the type of `r`, or the type that it
+    /// borrows, is a type parameter that a trait with a control `m` bounds
+    /// ([U12], [U20]). The receiver is the first argument.
+    fn trait_call(&self, call: &SurfaceCall, ctx: &ControlElab) -> Option<SurfaceCall> {
+        let SurfaceCall::Method {
+            receiver,
+            method,
+            arguments,
+        } = call
+        else {
+            return None;
+        };
+        let bounds = self.bounds.get(&ctx.control_name)?;
+        let ty = self.expr_type(receiver, &ctx.scopes)?.deref_type().clone();
+        bounds.iter().find_map(|(bound, trait_name)| {
+            let operation = generics::implementation_control(trait_name, bound, method);
+            (*bound == ty && self.controls.contains_key(&operation)).then(|| {
+                let mut all = vec![receiver.clone()];
+                all.extend(arguments.iter().cloned());
+                SurfaceCall::Direct {
+                    mode: CallMode::Sync,
+                    operation,
+                    arguments: all,
+                }
+            })
+        })
+    }
+
+    /// The control of an implementation has the signature that the trait
+    /// gives it once `self` and the associated types are replaced ([U25]):
+    /// the types of the parameters in their order; the alternatives of the
+    /// contract in any order, each with the types of its payload in their
+    /// order and a borrow derived from the parameters at the same places;
+    /// `async` where the trait's is; `faults` only where the trait's may;
+    /// and no effect that the trait's does not use.
+    fn check_conformance(
+        &self,
+        signature: &SurfaceControl,
+        control: &SurfaceControl,
+    ) -> Result<(), Error> {
+        let line = control.line;
+        let name = &signature.name;
+        let types = |parameters: &[Parameter]| -> Vec<String> {
+            parameters
+                .iter()
+                .map(|parameter| format_surface_type(&parameter.ty))
+                .collect()
+        };
+        let (want, have) = (types(&signature.parameters), types(&control.parameters));
+        if want != have {
+            return fail(
+                line,
+                "U25",
+                format!(
+                    "the parameters of `{name}` have the types ({}), and the trait gives ({})",
+                    have.join(", "),
+                    want.join(", ")
+                ),
+            );
+        }
+        let SurfaceContract::Entries(entries) = &control.contract else {
+            return fail(
+                line,
+                "U25",
+                format!("`{name}` writes the contract of the trait"),
+            );
+        };
+        let SurfaceContract::Entries(declared) = &signature.contract else {
+            unreachable!("a control of a trait writes its contract")
+        };
+        let have = self.resolve_written_contract(entries, line)?;
+        let want = self.resolve_written_contract(declared, signature.line)?;
+        let payload = |alternative: &Alternative, parameters: &[Parameter]| -> Vec<String> {
+            alternative
+                .fields
+                .iter()
+                .map(|field| {
+                    let origins: Vec<String> = field
+                        .origins
+                        .iter()
+                        .map(
+                            |origin| match parameters.iter().position(|p| &p.name == origin) {
+                                Some(index) => format!("parameter {}", index + 1),
+                                None => origin.clone(),
+                            },
+                        )
+                        .collect();
+                    if origins.is_empty() {
+                        format_surface_type(&field.ty)
+                    } else {
+                        format!(
+                            "{} ∈ {}",
+                            format_surface_type(&field.ty),
+                            origins.join(", ")
+                        )
+                    }
+                })
+                .collect()
+        };
+        let mut names: Vec<&str> = have.alternatives.iter().map(|a| a.name.as_str()).collect();
+        let mut wanted: Vec<&str> = want.alternatives.iter().map(|a| a.name.as_str()).collect();
+        names.sort_unstable();
+        wanted.sort_unstable();
+        if names != wanted {
+            return fail(
+                line,
+                "U25",
+                format!(
+                    "the contract of `{name}` has the alternatives {}, and the trait gives {}",
+                    names.join(", "),
+                    wanted.join(", ")
+                ),
+            );
+        }
+        for alternative in &want.alternatives {
+            let given = have
+                .alternatives
+                .iter()
+                .find(|a| a.name == alternative.name)
+                .expect("the same names");
+            let (want, have) = (
+                payload(alternative, &signature.parameters),
+                payload(given, &control.parameters),
+            );
+            if want != have {
+                return fail(
+                    line,
+                    "U25",
+                    format!(
+                        "the payload of `{}` of `{name}` has the types ({}), and the trait gives ({})",
+                        alternative.name,
+                        have.join(", "),
+                        want.join(", ")
+                    ),
+                );
+            }
+        }
+        if control.is_async != signature.is_async {
+            return fail(
+                line,
+                "U25",
+                format!("`{name}` is `async` exactly where the control of the trait is"),
+            );
+        }
+        if control.faults && !signature.faults {
+            return fail(
+                line,
+                "U25",
+                format!("`{name}` may fault, and the control of the trait may not"),
+            );
+        }
+        if let Some(effect) = control
+            .uses
+            .iter()
+            .find(|effect| !signature.uses.contains(effect))
+        {
+            return fail(
+                line,
+                "U25",
+                format!("`{name}` uses `{effect}`, which the control of the trait does not use"),
+            );
+        }
+        Ok(())
+    }
+
     fn resolve_surface_call(
         &mut self,
         call: &SurfaceCall,
@@ -4874,6 +5243,8 @@ impl Elaborator {
         out: &mut Vec<Statement>,
         line: u32,
     ) -> Result<(CallMode, String, Vec<Expr>, ResolvedContract), Error> {
+        let rewritten = self.trait_call(call, ctx);
+        let call = rewritten.as_ref().unwrap_or(call);
         let mode = match call {
             SurfaceCall::Direct { mode, .. } => *mode,
             SurfaceCall::Method { .. } => CallMode::Sync,
@@ -6446,6 +6817,20 @@ impl Elaborator {
                     method: method.clone(),
                     arguments: arguments.clone(),
                 };
+                if let Some(SurfaceCall::Direct {
+                    mode,
+                    operation,
+                    arguments,
+                }) = self.trait_call(&call, ctx)
+                {
+                    let direct = SurfaceStmt::Call {
+                        line: *line,
+                        mode,
+                        operation,
+                        arguments,
+                    };
+                    return self.elaborate_stmt(&direct, selection, ctx, out);
+                }
                 let (op_name, core_args, contract) = self
                     .resolve_builtin_call(&call, selection, ctx, out, *line)?
                     .expect("method call resolves or errors");
@@ -6460,7 +6845,7 @@ impl Elaborator {
                     );
                 }
                 let single = &contract.alternatives[0];
-                let core_site = ctx.allocate_site(None, &op_name, *line)?;
+                let core_site = ctx.allocate_site(None, &self.site_base(&op_name), *line)?;
                 let hidden_names: Vec<String> = (0..single.fields.len())
                     .map(|_| ctx.fresh_hidden_var())
                     .collect();
@@ -6571,7 +6956,7 @@ impl Elaborator {
                     );
                 }
                 let single = &contract.alternatives[0];
-                let core_site = ctx.allocate_site(None, &core_op, *line)?;
+                let core_site = ctx.allocate_site(None, &self.site_base(&core_op), *line)?;
                 let hidden_names: Vec<String> = (0..single.fields.len())
                     .map(|_| ctx.fresh_hidden_var())
                     .collect();
@@ -6608,7 +6993,7 @@ impl Elaborator {
                     *line,
                 )?;
 
-                let core_site = ctx.allocate_site(None, &operation, *line)?;
+                let core_site = ctx.allocate_site(None, &self.site_base(&operation), *line)?;
                 let mut core_arms = Vec::new();
                 let mut exits = Vec::new();
                 for alt in &callee.alternatives {
@@ -6691,6 +7076,8 @@ impl Elaborator {
                     )?;
                 }
                 SurfaceOperand::Call(call) => {
+                    let rewritten = self.trait_call(call, ctx);
+                    let call = rewritten.as_ref().unwrap_or(call);
                     if let SurfaceCall::Direct {
                         mode,
                         operation,
@@ -7357,6 +7744,13 @@ impl Elaborator {
             line,
         });
 
+        // The payload of a generic callee has the types of its instance,
+        // which `resolve` names ([U24]): a name bound `~` from it takes the
+        // type of its value there.
+        let generic_callee = self
+            .controls
+            .get(core_operation)
+            .is_some_and(|control| !control.generics.is_empty());
         for (exp, arm_vars, mutable_rebinds) in post_actions {
             let arm_sel = Selector::Atom(core_site.clone(), exp.alternative.clone());
             for (user_name, ty, raw_name) in mutable_rebinds {
@@ -7365,7 +7759,7 @@ impl Elaborator {
                     command: Command::Bind {
                         mutable: true,
                         name: user_name,
-                        ty: Some(ty),
+                        ty: (!generic_callee).then_some(ty),
                         value: Expr::Name(raw_name),
                     },
                     line: exp.line,
@@ -8425,24 +8819,56 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         renamed,
         surface_names,
     } = merged;
-    let (files, mut top_decls): (Vec<Option<String>>, Vec<TopDecl>) = placed.into_iter().unzip();
-    let within = |index: usize, error: Error| error.within(files[index].as_deref());
+    let (mut files, mut top_decls): (Vec<Option<String>>, Vec<TopDecl>) =
+        placed.into_iter().unzip();
+    let mut surface_names = surface_names;
 
     // [U24]: a generic declaration is a template, which only its instances
     // elaborate; a written type `S<τ̄>` of any other names an instance.
     let mut instances = generics::Instances::default();
-    let templates: Vec<bool> = top_decls
+    let mut templates: Vec<bool> = top_decls
         .iter()
         .enumerate()
         .map(|(index, decl)| instances.add(decl, index))
         .collect();
+    let within_files = |files: &[Option<String>], index: usize, error: Error| {
+        error.within(files[index].as_deref())
+    };
     for (index, decl) in top_decls.iter_mut().enumerate() {
         if !templates[index] {
             instances
                 .close(decl)
-                .map_err(|error| within(index, error))?;
+                .map_err(|error| within_files(&files, index, error))?;
         }
     }
+
+    // [G11], [U25]: the traits, then the implementations, each of whose
+    // controls is a control of the program, `t⟨τ⟩.m`, in the file of the
+    // implementation. A decision on one is a site named `m` ([U1]).
+    for (index, decl) in top_decls.iter().enumerate() {
+        if let TopDecl::Trait(declaration) = decl {
+            instances
+                .add_trait(declaration)
+                .map_err(|error| within_files(&files, index, error))?;
+        }
+    }
+    let mut conformance = Vec::new();
+    for index in 0..top_decls.len() {
+        if let TopDecl::Implement(implementation) = &top_decls[index] {
+            let made = instances
+                .add_implementation(implementation)
+                .map_err(|error| within_files(&files, index, error))?;
+            for (signature, control) in made {
+                let written = signature.name.clone();
+                surface_names.insert(control.name.clone(), written);
+                conformance.push((top_decls.len(), signature, control.clone()));
+                files.push(files[index].clone());
+                templates.push(false);
+                top_decls.push(TopDecl::Control(control));
+            }
+        }
+    }
+    let within = |index: usize, error: Error| error.within(files[index].as_deref());
 
     let mut elaborator = Elaborator {
         source_names: Rc::new(source_names),
@@ -8458,6 +8884,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         resolving_auto: HashSet::new(),
         elaborated_controls: HashMap::new(),
         warnings: Vec::new(),
+        bounds: HashMap::new(),
     };
     for (index, decl) in top_decls.iter().enumerate() {
         elaborator
@@ -8471,6 +8898,11 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         elaborator
             .declare_contract(decl)
             .map_err(|error| within(index, error))?;
+    }
+    for (index, signature, control) in &conformance {
+        elaborator
+            .check_conformance(signature, control)
+            .map_err(|error| within(*index, error))?;
     }
 
     let mut declarations = Vec::new();
@@ -8518,9 +8950,12 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
                     },
                 ));
             }
-            let decl = instances
+            let (decl, bounds) = instances
                 .instantiate(&name, &template, &arguments)
                 .map_err(|error| within(index, error))?;
+            if !bounds.is_empty() {
+                elaborator.bounds.insert(name.clone(), bounds);
+            }
             elaborator
                 .declare(&decl)
                 .and_then(|()| elaborator.declare_contract(&decl))
@@ -8548,14 +8983,20 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     }
 }
 
-/// The line of the first declaration that calls `template`, for an error
-/// about its instances; 1 where there is none.
 /// Whether the type `caller` can be the type `callee` of a declaration with
 /// the type parameters `parameters` once they are replaced ([U24]): each
-/// parameter stands for any type, and `S<τ̄>` for any instance of `S`.
+/// parameter, and each associated type `p.x` of one ([U20]), stands for any
+/// type, and `S<τ̄>` for any instance of `S`.
 fn same_up_to_parameters(caller: &Type, callee: &Type, parameters: &[String]) -> bool {
     match (caller, callee) {
         (_, Type::Named(name)) if parameters.iter().any(|p| p == name) => true,
+        (_, Type::Named(name))
+            if name
+                .split_once('.')
+                .is_some_and(|(head, _)| parameters.iter().any(|p| p == head)) =>
+        {
+            true
+        }
         (Type::Named(instance), Type::Applied(name, _)) => {
             instance.starts_with(&format!("{name}⟨"))
         }
@@ -8568,6 +9009,8 @@ fn same_up_to_parameters(caller: &Type, callee: &Type, parameters: &[String]) ->
     }
 }
 
+/// The line of the first declaration that calls `template`, for an error
+/// about its instances; 1 where there is none.
 fn line_of_decl(template: &str, declarations: &[Declaration]) -> u32 {
     declarations
         .iter()
@@ -8590,7 +9033,12 @@ impl Elaborator {
     /// other sees it.
     fn declare(&mut self, decl: &TopDecl) -> Result<(), Error> {
         match decl {
-            TopDecl::Blank | TopDecl::Comment(_) | TopDecl::Import(_) => {}
+            TopDecl::Blank
+            | TopDecl::Comment(_)
+            | TopDecl::Import(_)
+            | TopDecl::Trait(_)
+            | TopDecl::Implement(_)
+            | TopDecl::AssociatedType(..) => {}
             TopDecl::Struct(st, _) => {
                 self.structs.insert(st.name.clone(), st.clone());
             }
@@ -8656,7 +9104,12 @@ impl Elaborator {
     /// The core declaration of a declaration that is not generic.
     fn elaborate_top(&mut self, decl: TopDecl) -> Result<Option<Declaration>, Error> {
         Ok(Some(match decl {
-            TopDecl::Blank | TopDecl::Comment(_) | TopDecl::Import(_) => return Ok(None),
+            TopDecl::Blank
+            | TopDecl::Comment(_)
+            | TopDecl::Import(_)
+            | TopDecl::Trait(_)
+            | TopDecl::Implement(_)
+            | TopDecl::AssociatedType(..) => return Ok(None),
             TopDecl::Struct(st, _) => Declaration::Struct(st),
             TopDecl::Variant(var) => Declaration::Variant(VariantDecl {
                 name: var.name,
@@ -8860,6 +9313,26 @@ fn format_checked(source: &str) -> Result<String, Error> {
             }
             TopDecl::Control(control) => {
                 format_control(control, &mut lines);
+            }
+            TopDecl::Trait(declaration) => {
+                lines.mark(declaration.line);
+                let public = if declaration.public { "pub " } else { "" };
+                lines.push(format!("{public}trait {}", declaration.name));
+                format_trait_items(&declaration.items, false, &mut lines);
+                lines.push("╵".to_string());
+            }
+            TopDecl::Implement(implementation) => {
+                lines.mark(implementation.line);
+                lines.push(format!(
+                    "implement {} for {}",
+                    implementation.trait_name,
+                    format_surface_type(&implementation.ty)
+                ));
+                format_trait_items(&implementation.items, true, &mut lines);
+                lines.push("╵".to_string());
+            }
+            TopDecl::AssociatedType(..) => {
+                unreachable!("an associated type is read within a trait or an implementation")
             }
         }
     }
@@ -9080,7 +9553,61 @@ fn format_surface_type(ty: &Type) -> String {
     }
 }
 
+/// The items of a trait or of an implementation on its rail `│ ` ([Y11]),
+/// each formatted as a declaration of a file is, with its marks.
+fn format_trait_items(items: &[TraitItem], bodies: bool, lines: &mut FormatLines) {
+    let mut inner = FormatLines::default();
+    for item in items {
+        match item {
+            TraitItem::Blank => {
+                if inner.text.last().is_some_and(|l| !l.is_empty()) {
+                    inner.push(String::new());
+                }
+            }
+            TraitItem::Comment(comment) => {
+                inner.mark(comment.line);
+                inner.push(comment.text.clone());
+            }
+            TraitItem::Type { name, value, line } => {
+                inner.mark(*line);
+                inner.push(match value {
+                    Some(ty) => format!("type {name} := {}", format_surface_type(ty)),
+                    None => format!("type {name}"),
+                });
+            }
+            TraitItem::Control(control) => format_control_as(control, bodies, &mut inner),
+        }
+    }
+    while inner.text.last().is_some_and(|l| l.is_empty()) {
+        inner.text.pop();
+    }
+    let base = lines.text.len();
+    for (source, out) in inner.starts {
+        let start = (source, base + out);
+        if lines
+            .starts
+            .last()
+            .is_none_or(|&(s, d)| start.0 > s && start.1 > d)
+        {
+            lines.starts.push(start);
+        }
+    }
+    for text in inner.text {
+        lines.push(if text.is_empty() {
+            "│".to_string()
+        } else {
+            format!("│ {text}")
+        });
+    }
+}
+
 fn format_control(control: &SurfaceControl, lines: &mut FormatLines) {
+    format_control_as(control, !control.external, lines);
+}
+
+/// A control, with its body where `body` (a control of a trait is a
+/// signature).
+fn format_control_as(control: &SurfaceControl, body: bool, lines: &mut FormatLines) {
     lines.mark(control.line);
     let mut head = String::new();
     if control.public {
@@ -9201,7 +9728,7 @@ fn format_control(control: &SurfaceControl, lines: &mut FormatLines) {
         }
     }
 
-    if !control.external {
+    if body {
         format_items(&control.body, "│ ", false, lines);
         lines.mark(control.end_line);
         lines.push("╵".to_string());

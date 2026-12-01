@@ -1,0 +1,44 @@
+┄ The corpus's `library/search.txt`, with a predicate and a fallible
+┄ predicate implemented for types of this file ([G11], [U25]).
+import "../../../docs/v2/corpus/library/search.txt" as search
+
+struct at_least {floor: u8}
+
+implement search.predicate for at_least
+│ type item := u8
+│ control test(rule: &self, value: &u8) ■ matched │ skipped
+│ │ ? value ≥ rule.floor → ■ matched
+│ │ ■ skipped
+│ ╵
+╵
+
+struct up_to {limit: u8}
+
+implement search.fallible_predicate for up_to
+│ type item := u8
+│ type error := string
+│ control test(rule: &self, value: &u8) ■ matched │ skipped │ failed {reason: string}
+│ │ ? value > rule.limit → ■ failed {"too large"}
+│ │ ? value = rule.limit → ■ matched
+│ │ ■ skipped
+│ ╵
+╵
+
+control first_large(values: &[u8], floor: u8) ■ found {value: &u8 ∈ values} │ missing
+│ rule := at_least {floor}
+│ ■ Δ search.first(values, &rule): found {value} │ missing
+╵
+
+control first_limit(values: &[u8], limit: u8)
+    ■ found {value: &u8 ∈ values}
+    ■ missing
+    ■ failed {reason: string}
+│ rule := up_to {limit}
+│ ■ Δ search.try_first(values, &rule): found {value} │ missing │ failed {reason}
+╵
+
+//! run first_large([1, 7, 9], 5) => done found {7}
+//! run first_large([1, 2], 5) => done missing
+//! run first_limit([1, 4, 3], 4) => done found {4}
+//! run first_limit([1, 2], 4) => done missing
+//! run first_limit([1, 6, 4], 4) => done failed {"too large"}

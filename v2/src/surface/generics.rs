@@ -10,9 +10,18 @@
 //! instance through [`resolve::Instances`]. The elaborator makes the
 //! instances that were asked for and resolves the program again, until none
 //! is missing.
+//!
+//! A trait names associated types and the signatures of controls; an
+//! implementation gives them for one type ([G11], [U25]). Each control of an
+//! implementation is a control of the program, `t⟨τ⟩.m`, with `self` and the
+//! associated types replaced. In an instance, `p.x` for a parameter `p: t` is
+//! the type that the implementation of `t` for the type of `p` gives, and a
+//! call `r.m(ā)` on a receiver of type `p` or a borrow of it is a call of
+//! that implementation's control ([U20]); the elaborator makes the call, by
+//! the bounds that [`Instances::instantiate`] gives.
 
-use super::{ArmTarget, Error, Generic, SurfaceContract, SurfaceContractEntry, SurfaceItem};
-use super::{SurfaceStmt, TopDecl, fail};
+use super::{ArmTarget, Error, Generic, ImplementDecl, SurfaceContract, SurfaceContractEntry};
+use super::{SurfaceControl, SurfaceItem, SurfaceStmt, TopDecl, TraitDecl, TraitItem, fail};
 use crate::resolve;
 use crate::syntax::Parameter;
 use crate::typed::Type;
@@ -44,10 +53,25 @@ struct Made {
     pending: Vec<String>,
 }
 
+/// A trait: its associated types and the signatures of its controls ([G11]).
+#[derive(Clone, Debug)]
+struct Trait {
+    types: Vec<String>,
+    controls: Vec<SurfaceControl>,
+}
+
+/// The type parameters of an instance that a trait bounds: the type that
+/// each stands for, and the trait ([U20]).
+pub(super) type Bounds = Vec<(Type, String)>;
+
 /// The generic declarations of a program and the instances named of them.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Instances {
     templates: HashMap<String, Template>,
+    traits: HashMap<String, Trait>,
+    /// The associated types of each implementation, by its trait and its
+    /// type ([U25]).
+    implementations: BTreeMap<(String, Type), HashMap<String, Type>>,
     made: RefCell<Made>,
 }
 
@@ -56,6 +80,12 @@ pub(super) struct Instances {
 fn instance_name(template: &str, arguments: &[Type]) -> String {
     let arguments: Vec<String> = arguments.iter().map(Type::to_string).collect();
     format!("{template}⟨{}⟩", arguments.join(", "))
+}
+
+/// The name of the control `m` of the implementation of `trait_name` for
+/// `ty`: `t⟨τ⟩.m` ([U25]).
+pub(super) fn implementation_control(trait_name: &str, ty: &Type, control: &str) -> String {
+    format!("{trait_name}⟨{ty}⟩.{control}")
 }
 
 fn generics_of(decl: &TopDecl) -> &[Generic] {
@@ -100,6 +130,216 @@ impl Instances {
             },
         );
         true
+    }
+
+    /// Takes the trait `declaration` ([G11]).
+    pub(super) fn add_trait(&mut self, declaration: &TraitDecl) -> Result<(), Error> {
+        let trait_name = &declaration.name;
+        let mut types: Vec<String> = Vec::new();
+        let mut controls: Vec<SurfaceControl> = Vec::new();
+        for item in &declaration.items {
+            match item {
+                TraitItem::Blank | TraitItem::Comment(_) => {}
+                TraitItem::Type { name, line, .. } => {
+                    if name == "self" {
+                        return fail(
+                            *line,
+                            "G11",
+                            "`self` is the implementing type, and no associated type",
+                        );
+                    }
+                    if types.contains(name) {
+                        return fail(
+                            *line,
+                            "U25",
+                            format!("the trait `{trait_name}` declares the type `{name}` twice"),
+                        );
+                    }
+                    types.push(name.clone());
+                }
+                TraitItem::Control(control) => {
+                    let line = control.line;
+                    if controls.iter().any(|other| other.name == control.name) {
+                        return fail(
+                            line,
+                            "U25",
+                            format!(
+                                "the trait `{trait_name}` declares the control `{}` twice",
+                                control.name
+                            ),
+                        );
+                    }
+                    let receives = control.parameters.first().is_some_and(|parameter| {
+                        let ty = match &parameter.ty {
+                            Type::Ref(_, inner) => inner,
+                            ty => ty,
+                        };
+                        *ty == Type::Named("self".to_string())
+                    });
+                    if !receives {
+                        return fail(
+                            line,
+                            "G11",
+                            format!(
+                                "the first parameter of `{}` is its receiver, of the type `self`, `&self` or `&~self`",
+                                control.name
+                            ),
+                        );
+                    }
+                    match &control.contract {
+                        SurfaceContract::Auto => {
+                            return fail(line, "G11", "a control of a trait writes its contract");
+                        }
+                        SurfaceContract::Entries(entries) => {
+                            let conditioned = entries.iter().any(|entry| {
+                                matches!(entry, SurfaceContractEntry::Alt(alternative, _)
+                                    if alternative.condition.is_some())
+                            });
+                            if conditioned || control.precondition.is_some() {
+                                return fail(
+                                    line,
+                                    "G11",
+                                    "the reader does not take a precondition or a condition in a control of a trait yet",
+                                );
+                            }
+                        }
+                    }
+                    controls.push(control.clone());
+                }
+            }
+        }
+        self.traits
+            .insert(trait_name.clone(), Trait { types, controls });
+        Ok(())
+    }
+
+    /// Takes the implementation `implementation` ([U25]), and gives each of
+    /// its controls as a control of the program, named `t⟨τ⟩.m`, with `self`
+    /// and the associated types replaced, beside the signature of the
+    /// trait's control under the same replacement.
+    pub(super) fn add_implementation(
+        &mut self,
+        implementation: &ImplementDecl,
+    ) -> Result<Vec<(SurfaceControl, SurfaceControl)>, Error> {
+        let line = implementation.line;
+        let trait_name = &implementation.trait_name;
+        let Some(declared) = self.traits.get(trait_name).cloned() else {
+            return fail(line, "U25", format!("`{trait_name}` is no trait"));
+        };
+        let mut ty = implementation.ty.clone();
+        self.close_type(&mut ty, line)?;
+        let mut map: HashMap<String, Type> = HashMap::new();
+        let mut types: HashMap<String, Type> = HashMap::new();
+        let mut controls: Vec<&SurfaceControl> = Vec::new();
+        for item in &implementation.items {
+            match item {
+                TraitItem::Blank | TraitItem::Comment(_) => {}
+                TraitItem::Type { name, value, line } => {
+                    if !declared.types.contains(name) {
+                        return fail(
+                            *line,
+                            "U25",
+                            format!("the trait `{trait_name}` has no associated type `{name}`"),
+                        );
+                    }
+                    let mut value = value.clone().expect("an implementation gives the type");
+                    self.close_type(&mut value, *line)?;
+                    if types.insert(name.clone(), value).is_some() {
+                        return fail(*line, "U25", format!("the type `{name}` is given twice"));
+                    }
+                }
+                TraitItem::Control(control) => {
+                    if !declared.controls.iter().any(|c| c.name == control.name) {
+                        return fail(
+                            control.line,
+                            "U25",
+                            format!("the trait `{trait_name}` has no control `{}`", control.name),
+                        );
+                    }
+                    if controls.iter().any(|c| c.name == control.name) {
+                        return fail(
+                            control.line,
+                            "U25",
+                            format!("the control `{}` is given twice", control.name),
+                        );
+                    }
+                    controls.push(control);
+                }
+            }
+        }
+        for name in &declared.types {
+            if !types.contains_key(name) {
+                return fail(
+                    line,
+                    "U25",
+                    format!("the implementation gives no type `{name}` of `{trait_name}`"),
+                );
+            }
+        }
+        for control in &declared.controls {
+            if !controls.iter().any(|c| c.name == control.name) {
+                return fail(
+                    line,
+                    "U25",
+                    format!(
+                        "the implementation has no control `{}` of `{trait_name}`",
+                        control.name
+                    ),
+                );
+            }
+        }
+        let key = (trait_name.clone(), ty.clone());
+        if self.implementations.contains_key(&key) {
+            return fail(
+                line,
+                "U25",
+                format!("`{trait_name}` is implemented for `{ty}` twice"),
+            );
+        }
+        map.extend(types.iter().map(|(name, ty)| (name.clone(), ty.clone())));
+        map.insert("self".to_string(), ty.clone());
+        let replace = |control: &SurfaceControl| -> Result<SurfaceControl, Error> {
+            let mut decl = TopDecl::Control(control.clone());
+            each_type(&mut decl, &mut |ty, line| {
+                substitute(ty, &map, line)?;
+                self.close_type(ty, line)
+            })?;
+            let TopDecl::Control(control) = decl else {
+                unreachable!("a control stays a control")
+            };
+            Ok(control)
+        };
+        let mut out = Vec::with_capacity(controls.len());
+        for signature in &declared.controls {
+            let control = controls
+                .iter()
+                .find(|c| c.name == signature.name)
+                .expect("checked above");
+            let mut made = replace(control)?;
+            made.name = implementation_control(trait_name, &ty, &control.name);
+            made.public = true;
+            out.push((replace(signature)?, made));
+        }
+        self.implementations.insert(key, types);
+        Ok(out)
+    }
+
+    /// The bound of each type parameter of `name` that a trait bounds is
+    /// implemented for the type given for it ([U25]).
+    fn check_bounds(&self, name: &str, generics: &[Generic], types: &[Type]) -> Result<(), String> {
+        for (generic, ty) in generics.iter().zip(types) {
+            if let Some(bound) = &generic.bound
+                && !self
+                    .implementations
+                    .contains_key(&(bound.clone(), ty.clone()))
+            {
+                return Err(format!(
+                    "`{ty}` has no implementation of `{bound}`, which bounds the type parameter `{}` of `{name}`",
+                    generic.name
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Whether the program has no generic declaration.
@@ -220,22 +460,31 @@ impl Instances {
     }
 
     /// The instance `name` of the generic declaration `template` at
-    /// `arguments`: the declaration with its parameters replaced and its
-    /// written types closed.
+    /// `arguments`: the declaration with its parameters replaced, `p.x` by
+    /// the type that the implementation of the bound of `p` gives, and its
+    /// written types closed; and the bounds of its parameters.
     pub(super) fn instantiate(
         &self,
         name: &str,
-        template: &str,
+        template_name: &str,
         arguments: &[Type],
-    ) -> Result<TopDecl, Error> {
-        let template = &self.templates[template];
+    ) -> Result<(TopDecl, Bounds), Error> {
+        let template = &self.templates[template_name];
         let mut decl = template.decl.clone();
-        let map: HashMap<&str, &Type> = template
-            .generics
-            .iter()
-            .map(|generic| generic.name.as_str())
-            .zip(arguments)
-            .collect();
+        if let Err(message) = self.check_bounds(template_name, &template.generics, arguments) {
+            return fail(super::modules::line_of(&decl), "U25", message);
+        }
+        let mut map: HashMap<String, Type> = HashMap::new();
+        let mut bounds = Vec::new();
+        for (generic, ty) in template.generics.iter().zip(arguments) {
+            map.insert(generic.name.clone(), ty.clone());
+            if let Some(bound) = &generic.bound {
+                for (member, member_type) in &self.implementations[&(bound.clone(), ty.clone())] {
+                    map.insert(format!("{}.{member}", generic.name), member_type.clone());
+                }
+                bounds.push((ty.clone(), bound.clone()));
+            }
+        }
         match &mut decl {
             TopDecl::Struct(st, generics) => {
                 st.name = name.to_string();
@@ -259,25 +508,24 @@ impl Instances {
             substitute(ty, &map, line)?;
             self.close_type(ty, line)
         })?;
-        Ok(decl)
+        Ok((decl, bounds))
     }
 }
 
-/// Replaces each type parameter in `ty` by its type.
-fn substitute(ty: &mut Type, map: &HashMap<&str, &Type>, line: u32) -> Result<(), Error> {
+/// Replaces each type parameter in `ty` by its type, and each associated
+/// type `p.x` by the type of the implementation ([U20]).
+fn substitute(ty: &mut Type, map: &HashMap<String, Type>, line: u32) -> Result<(), Error> {
     match ty {
         Type::Named(name) => {
-            if let Some(&replacement) = map.get(name.as_str()) {
+            if let Some(replacement) = map.get(name.as_str()) {
                 *ty = replacement.clone();
             } else if let Some((head, member)) = name.split_once('.')
                 && map.contains_key(head)
             {
                 return fail(
                     line,
-                    "G11",
-                    format!(
-                        "`{head}.{member}` is a type of a trait, which the reader does not have yet"
-                    ),
+                    "U20",
+                    format!("no trait that bounds `{head}` declares a type `{member}`"),
                 );
             }
             Ok(())
@@ -365,9 +613,10 @@ impl resolve::Instances for Instances {
         name: &str,
         member: Option<&str>,
         arguments: &[Option<Type>],
-    ) -> Result<String, String> {
+    ) -> Result<String, (&'static str, String)> {
         let template = &self.templates[name];
         let fields = |fields: &'_ [Parameter]| fields.iter().map(|p| p.ty.clone()).collect();
+        let refuse = |message: String| Err(("U20", message));
         let patterns: Vec<Type> = match (&template.decl, member) {
             (TopDecl::Control(control), _) => fields(&control.parameters),
             (TopDecl::Function(function, ..), _) => fields(&function.parameters),
@@ -375,22 +624,18 @@ impl resolve::Instances for Instances {
             (TopDecl::Variant(var), Some(member)) => {
                 match var.constructors.iter().find(|c| c.name == member) {
                     Some(constructor) => fields(&constructor.fields),
-                    None => return Err(format!("variant `{name}` has no constructor `{member}`")),
+                    None => {
+                        return refuse(format!("variant `{name}` has no constructor `{member}`"));
+                    }
                 }
             }
-            _ => return Err(format!("the types of `{name}` are not given here")),
+            _ => return refuse(format!("the types of `{name}` are not given here")),
         };
         if patterns.len() != arguments.len() {
-            return Err(format!(
+            return refuse(format!(
                 "`{name}` takes {} arguments, and {} are given",
                 patterns.len(),
                 arguments.len()
-            ));
-        }
-        if let Some(generic) = template.generics.iter().find(|g| g.bound.is_some()) {
-            return Err(format!(
-                "the type parameter `{}` of `{name}` is bound by a trait, which the reader does not have yet",
-                generic.name
             ));
         }
         let parameters: Vec<&str> = template.generics.iter().map(|g| g.name.as_str()).collect();
@@ -414,11 +659,14 @@ impl resolve::Instances for Instances {
             match bound.remove(parameter) {
                 Some(ty) => types.push(ty),
                 None => {
-                    return Err(format!(
+                    return refuse(format!(
                         "the type parameter `{parameter}` of `{name}` is not given by the types of its arguments"
                     ));
                 }
             }
+        }
+        if let Err(message) = self.check_bounds(name, &template.generics, &types) {
+            return Err(("U25", message));
         }
         Ok(self.need(name, types))
     }
@@ -437,7 +685,13 @@ type Visit<'f> = dyn FnMut(&mut Type, u32) -> Result<(), Error> + 'f;
 /// Calls `visit` on every type written in a declaration, with its line.
 fn each_type(decl: &mut TopDecl, visit: &mut Visit<'_>) -> Result<(), Error> {
     match decl {
-        TopDecl::Blank | TopDecl::Comment(_) | TopDecl::Import(_) | TopDecl::Resource(_) => Ok(()),
+        TopDecl::Blank
+        | TopDecl::Comment(_)
+        | TopDecl::Import(_)
+        | TopDecl::Resource(_)
+        | TopDecl::Trait(_)
+        | TopDecl::Implement(_)
+        | TopDecl::AssociatedType(..) => Ok(()),
         TopDecl::Struct(st, _) => parameters(&mut st.fields, st.line, visit),
         TopDecl::Variant(var) => {
             for constructor in &mut var.constructors {

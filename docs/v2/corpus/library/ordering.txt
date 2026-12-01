@@ -49,8 +49,8 @@ control reverse_runs<item>(source: [[item]]) ■ reversed {values: [[item]]}
 │ ~rest: [[item]] := source
 │ ~result: [[item]] := []
 │ ↻ reverse
-│ ║ Δ rest.pop(): item {run} │ empty → □
-│ ║ result.push(run)
+│ ║ Δ rest.pop(): item {segment} │ empty → □
+│ ║ result.push(segment)
 │ ║ ↑ reverse
 │ ■ Δ batches.join(result, rest): joined {values} → reversed {values}
 ╵
@@ -75,8 +75,8 @@ control merge_pass<order: comparator>(source: [[order.item]], rule: &order)
 control flatten<item>(source: [[item]]) ■ sorted {values: [item]}
 │ ↻ append(rest: [[item]] := source, result: [item] := [])
 │ ║ Δ take(rest)
-│ ║ ├ item {run, tail}
+│ ║ ├ item {segment, tail}
 │ ║ └ empty → ■ sorted {result}
-│ ║ Δ batches.join(result, run): joined {next}
+│ ║ Δ batches.join(result, segment): joined {next}
 │ ║ ↑ append(tail, next)
 ╵

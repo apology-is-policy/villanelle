@@ -1,0 +1,12 @@
+┄ An implementation is in the file that declares its trait or its type ([U25]).
+import "lib/measure.txt" as m
+
+implement m.measure for m.up_to
+│ type item := u8
+│ control size(rule: &self, value: &u8) ■ small │ large
+│ │ ? value ≤ rule.limit → ■ small
+│ │ ■ large
+│ ╵
+╵
+
+//! reject U25

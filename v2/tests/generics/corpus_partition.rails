@@ -1,0 +1,26 @@
+┄ The corpus's `library/partition.txt`, with a classifier implemented for a
+┄ type of this file ([G11], [U25]).
+import "../../../docs/v2/corpus/library/partition.txt" as partition
+
+struct around {pivot: u8}
+
+implement partition.classifier for around
+│ type item := u8
+│ type error := string
+│ control classify(rule: &self, value: &u8) ■ left │ right │ stopped {reason: string}
+│ │ ? value = 0 → ■ stopped {"zero"}
+│ │ ? value < rule.pivot → ■ left
+│ │ ■ right
+│ ╵
+╵
+
+control split(values: [u8], pivot: u8)
+    ■ split {left: [u8], right: [u8]}
+    ■ stopped {left: [u8], right: [u8], current: u8, remaining: [u8], reason: string}
+│ rule := around {pivot}
+│ forward partition.partition(values, &rule)
+╵
+
+//! run split([4, 1, 7, 2, 9], 5) => done split {[4, 1, 2], [7, 9]}
+//! run split([], 5) => done split {[], []}
+//! run split([4, 0, 7], 5) => done stopped {[4], [], 0, [7], "zero"}

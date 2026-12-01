@@ -1,5 +1,6 @@
 //! Generic declarations and their closed instances ([U20], [U24] of
-//! `docs/v2/surface.md`; section 4 of `docs/v2/core.md`): the files of
+//! `docs/v2/surface.md`; section 4 of `docs/v2/core.md`), and traits and
+//! their implementations ([G11], [Y11], [U25]): the files of
 //! `tests/generics/` run in the oracle and the checker accepts them, or they
 //! are refused by the clause they break.
 
@@ -60,6 +61,171 @@ const REFUSALS: &[(&str, &str, &str)] = &[
         "U24",
         "line 8: the program needs more than 256 instances of generic declarations, the last of `grow`",
     ),
+    (
+        "reject_u25_missing_type.rails",
+        "U25",
+        "line 9: the implementation gives no type `item` of `measure`",
+    ),
+    (
+        "reject_u25_unknown_type.rails",
+        "U25",
+        "line 11: the trait `measure` has no associated type `other`",
+    ),
+    (
+        "reject_u25_type_twice.rails",
+        "U25",
+        "line 11: the type `item` is given twice",
+    ),
+    (
+        "reject_u25_missing_control.rails",
+        "U25",
+        "line 9: the implementation has no control `size` of `measure`",
+    ),
+    (
+        "reject_u25_unknown_control.rails",
+        "U25",
+        "line 15: the trait `measure` has no control `extra`",
+    ),
+    (
+        "reject_u25_control_twice.rails",
+        "U25",
+        "line 15: the control `size` is given twice",
+    ),
+    (
+        "reject_u25_twice.rails",
+        "U25",
+        "line 26: `measure` is implemented for `up_to` twice",
+    ),
+    (
+        "reject_u25_no_implementation.rails",
+        "U25",
+        "line 25: `other` has no implementation of `measure`, which bounds the type parameter `kind` of `count`",
+    ),
+    (
+        "reject_u25_parameters.rails",
+        "U25",
+        "the parameters of `size` have the types (&up_to, u8), and the trait gives (&up_to, &u8)",
+    ),
+    (
+        "reject_u25_alternatives.rails",
+        "U25",
+        "the contract of `size` has the alternatives big, small, and the trait gives large, small",
+    ),
+    (
+        "reject_u25_payload.rails",
+        "U25",
+        "the payload of `large` of `size` has the types (u16), and the trait gives (u8)",
+    ),
+    (
+        "reject_u25_uses.rails",
+        "U25",
+        "`size` uses `io`, which the control of the trait does not use",
+    ),
+    (
+        "reject_u25_faults.rails",
+        "U25",
+        "`size` may fault, and the control of the trait may not",
+    ),
+    (
+        "reject_u25_async.rails",
+        "U25",
+        "`size` is `async` exactly where the control of the trait is",
+    ),
+    (
+        "reject_u25_trait_type_twice.rails",
+        "U25",
+        "line 4: the trait `measure` declares the type `item` twice",
+    ),
+    (
+        "reject_u25_trait_control_twice.rails",
+        "U25",
+        "line 5: the trait `measure` declares the control `size` twice",
+    ),
+    (
+        "reject_u25_not_a_trait.rails",
+        "U25",
+        "line 9: `up_to` is no trait",
+    ),
+    (
+        "reject_u25_orphan.rails",
+        "U25",
+        "line 4: an implementation of `m.measure` is in the file that declares the trait or the type",
+    ),
+    (
+        "reject_u25_origins.rails",
+        "U25",
+        "line 16: the payload of `chosen` of `pick` has the types (&u8 ∈ parameter 3), and the trait gives (&u8 ∈ parameter 2)",
+    ),
+    (
+        "reject_u25_no_implementation_data.rails",
+        "U25",
+        "line 28: `other` has no implementation of `measure`, which bounds the type parameter `kind` of `holder`",
+    ),
+    (
+        "reject_u12_concrete_receiver.rails",
+        "U12",
+        "line 23: `size` is not a built-in method of `up_to`",
+    ),
+    (
+        "reject_u22_private_type.rails",
+        "U22",
+        "the `pub` declaration `reveal` names `secret`, which is not `pub` in its file",
+    ),
+    (
+        "reject_u22_private_bound.rails",
+        "U22",
+        "the `pub` declaration `leak` names `hidden`, which is not `pub` in its file",
+    ),
+    (
+        "reject_u20_associated.rails",
+        "U20",
+        "line 17: no trait that bounds `kind` declares a type `other`",
+    ),
+    (
+        "reject_g11_receiver.rails",
+        "G11",
+        "the first parameter of `size` is its receiver, of the type `self`, `&self` or `&~self`",
+    ),
+    (
+        "reject_g11_condition.rails",
+        "G11",
+        "the reader does not take a precondition or a condition in a control of a trait yet",
+    ),
+    (
+        "reject_g11_auto.rails",
+        "G11",
+        "a control of a trait writes its contract",
+    ),
+    (
+        "reject_g11_self_type.rails",
+        "G11",
+        "`self` is the implementing type, and no associated type",
+    ),
+    (
+        "reject_g11_pub_control.rails",
+        "G11",
+        "a control of a trait is a signature, without `extern`, `pub` or type parameters",
+    ),
+    (
+        "reject_g11_pub_implementation.rails",
+        "G11",
+        "an implementation is not `pub`",
+    ),
+    (
+        "reject_g11_other_item.rails",
+        "G11",
+        "a trait holds associated types and controls only",
+    ),
+    (
+        "reject_y11_off_rail.rails",
+        "Y11",
+        "line 3: the items of `measure` stand on its rail `│ `, which `╵` in the first column closes",
+    ),
+    (
+        "reject_y11_unclosed.rails",
+        "Y11",
+        "line 5: the rail of `measure` is not closed with `╵`",
+    ),
 ];
 
 /// The files that run, with their number of runs.
@@ -69,6 +235,11 @@ const RUNS: &[(&str, usize)] = &[
     ("corpus_traversal.rails", 2),
     ("corpus_batches.rails", 9),
     ("effects.rails", 1),
+    ("traits.rails", 10),
+    ("corpus_search.rails", 5),
+    ("corpus_ordering.rails", 7),
+    ("corpus_reduction.rails", 3),
+    ("corpus_partition.rails", 3),
 ];
 
 fn entries() -> Vec<String> {
@@ -148,14 +319,146 @@ fn an_instance_is_a_closed_core_declaration_named_with_its_types_u24() {
 }
 
 #[test]
-fn the_formatter_keeps_type_parameters_and_arguments_u24() {
-    for name in ["pairs.rails", "choices.rails"] {
-        let source = std::fs::read_to_string(format!("{DIR}/{name}")).expect("a test file");
-        let formatted = surface::format(&source).expect("formats");
-        assert_eq!(formatted, source, "{name}: canonical text");
-        assert_eq!(
-            surface::format(&formatted).expect("formats again"),
-            formatted
-        );
+fn an_implementation_is_a_control_named_by_its_trait_and_type_u25() {
+    let program = villanelle_v2::load_surface_file(&format!("{DIR}/traits.rails")).expect("reads");
+    let mut controls: Vec<&str> = program.controls.iter().map(|c| c.name.as_str()).collect();
+    controls.sort();
+    assert_eq!(
+        controls,
+        [
+            "count_large⟨by_length⟩",
+            "count_large⟨up_to⟩",
+            "excesses⟨up_to, by_length⟩",
+            "first_number",
+            "first_size⟨up_to⟩",
+            "larger_of⟨by_length⟩",
+            "longer",
+            "measure⟨by_length⟩.check",
+            "measure⟨by_length⟩.larger",
+            "measure⟨by_length⟩.size",
+            "measure⟨up_to⟩.check",
+            "measure⟨up_to⟩.larger",
+            "measure⟨up_to⟩.size",
+            "mixed",
+            "numbers",
+            "words"
+        ]
+    );
+    // Each instance calls the control of the implementation that its type
+    // selects, with the receiver as the first argument ([U20]), and its
+    // associated type is the implementation's.
+    for (instance, element, callees) in [
+        (
+            "count_large⟨up_to⟩",
+            "U8",
+            ["measure⟨up_to⟩.check", "measure⟨up_to⟩.size"],
+        ),
+        (
+            "count_large⟨by_length⟩",
+            "String",
+            ["measure⟨by_length⟩.check", "measure⟨by_length⟩.size"],
+        ),
+    ] {
+        let control = program
+            .controls
+            .iter()
+            .find(|c| c.name == instance)
+            .expect("the instance");
+        let parameters = format!("{:?}", control.parameters);
+        assert!(parameters.contains(element), "{instance}: {parameters}");
+        let body = format!("{:?}", control.body);
+        let mut called: Vec<&str> = program
+            .controls
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| body.contains(&format!("op_kind: Control({index}),")))
+            .map(|(_, callee)| callee.name.as_str())
+            .collect();
+        called.sort();
+        assert_eq!(called, callees, "{instance}");
+        // A decision on a control of an implementation is a site named
+        // after the control of the trait ([U1]).
+        let sites: Vec<&str> = control
+            .body
+            .as_ref()
+            .expect("a defined control")
+            .sites
+            .iter()
+            .map(|site| site.name.as_str())
+            .filter(|name| !name.starts_with('_'))
+            .collect();
+        assert_eq!(sites, ["check", "size"], "{instance}");
     }
+}
+
+#[test]
+fn the_formatter_keeps_type_parameters_and_arguments_u24() {
+    for name in [
+        "pairs.rails",
+        "choices.rails",
+        "traits.rails",
+        "corpus_search.rails",
+        "corpus_ordering.rails",
+        "corpus_reduction.rails",
+        "corpus_partition.rails",
+    ] {
+        let path = format!("{DIR}/{name}");
+        let source = std::fs::read_to_string(&path).expect("a test file");
+        let formatted = surface::format_file(&path).expect("formats");
+        assert_eq!(formatted, source, "{name}: canonical text");
+    }
+}
+
+#[test]
+fn the_formatter_moves_the_comments_of_a_trait_with_its_items_y11() {
+    // A signature on three lines becomes one; the comments after it stay
+    // with the items they precede.
+    let source = "trait measure\n\
+                  │ type item\n\
+                  │ control size(\n\
+                  │     rule: &self, value: &item\n\
+                  │ ) ■ small │ large\n\
+                  │ ┄ After the signature.\n\
+                  │ control check(rule: &self) ■ ok\n\
+                  ╵\n\
+                  \n\
+                  struct up_to {limit: u8}\n\
+                  \n\
+                  implement measure for up_to\n\
+                  │ type item := u8\n\
+                  │ control size(\n\
+                  │     rule: &self, value: &u8\n\
+                  │ ) ■ small │ large\n\
+                  │ │ ┄ Within the limit.\n\
+                  │ │ ? value ≤ rule.limit → ■ small\n\
+                  │ │ ■ large\n\
+                  │ ╵\n\
+                  │ ┄ The other control.\n\
+                  │ control check(rule: &self) ■ ok\n\
+                  │ │ ■ ok\n\
+                  │ ╵\n\
+                  ╵\n";
+    let expected = "trait measure\n\
+                    │ type item\n\
+                    │ control size(rule: &self, value: &item) ■ small │ large\n\
+                    │ ┄ After the signature.\n\
+                    │ control check(rule: &self) ■ ok\n\
+                    ╵\n\
+                    \n\
+                    struct up_to {limit: u8}\n\
+                    \n\
+                    implement measure for up_to\n\
+                    │ type item := u8\n\
+                    │ control size(rule: &self, value: &u8) ■ small │ large\n\
+                    │ │ ┄ Within the limit.\n\
+                    │ │ ? value ≤ rule.limit → ■ small\n\
+                    │ │ ■ large\n\
+                    │ ╵\n\
+                    │ ┄ The other control.\n\
+                    │ control check(rule: &self) ■ ok\n\
+                    │ │ ■ ok\n\
+                    │ ╵\n\
+                    ╵\n";
+    assert_eq!(surface::format(source).expect("formats"), expected);
+    assert_eq!(surface::format(expected).expect("formats"), expected);
 }

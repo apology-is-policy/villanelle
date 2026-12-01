@@ -1,0 +1,26 @@
+┄ An implementation is not `pub` ([G11]).
+trait measure
+│ type item
+│ control size(rule: &self, value: &item) ■ small │ large {excess: u8}
+╵
+
+struct up_to {limit: u8}
+
+pub implement measure for up_to
+│ type item := u8
+│ control size(rule: &self, value: &u8) ■ small │ large {excess: u8}
+│ │ ? value ≤ rule.limit → ■ small
+│ │ ■ large {value - rule.limit}
+│ ╵
+╵
+
+control count<kind: measure>(value: &kind.item, rule: &kind) ■ small │ large
+│ ■ Δ rule.size(value): small │ large {excess} → large
+╵
+
+control main(value: u8) ■ small │ large
+│ rule := up_to {4}
+│ forward count(&value, &rule)
+╵
+
+//! reject G11

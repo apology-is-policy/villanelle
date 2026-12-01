@@ -1,0 +1,8 @@
+┄ A trait and a type, both `pub`, for a file that implements one for the
+┄ other while it declares neither ([U25]).
+pub trait measure
+│ type item
+│ control size(rule: &self, value: &item) ■ small │ large
+╵
+
+pub struct up_to {limit: u8}

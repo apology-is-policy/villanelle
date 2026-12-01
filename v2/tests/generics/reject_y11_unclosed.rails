@@ -1,0 +1,7 @@
+//! reject Y11
+┄ The rail of a trait is closed with `╵` in the first column ([Y11]).
+struct up_to {limit: u8}
+
+trait measure
+│ type item
+│ control size(rule: &self, value: &item) ■ small │ large {excess: u8}

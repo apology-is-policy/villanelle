@@ -2225,6 +2225,51 @@ call of a template; the formatter). Six mutants of the inference, the
 constructors, the arity, the effects and the struct taken apart each fail
 it.
 
+### 16.12 Traits and their implementations, 1 December 2026
+
+The reader takes `trait` and `implement t for τ` with their items on a rail
+([G11], [Y11]): `rail_block` takes the lines of the rail without it, and
+`parse_lines` reads them as the declarations of a file are read, in a
+`Block` that allows associated types and, in a trait, controls without a
+body. `modules.rs` renames the trait, its bounds and the types of the items
+(`self` and the associated types are no declarations of a file), checks
+[U22] for the signatures of a `pub` trait and the bounds of a `pub`
+declaration, and refuses an implementation in a file that declares neither
+its trait nor its type ([U25]). `generics.rs` keeps each trait
+(`Instances::add_trait`: each type and control once, a receiver, a written
+contract) and each implementation (`add_implementation`: every member once,
+one implementation for a trait and a type), and gives each control of an
+implementation as a control of the program named `t⟨τ⟩.m`, `pub`, with
+`self` and the associated types replaced and its types closed, beside the
+trait's signature under the same replacement; `Elaborator::check_conformance`
+compares the two ([U25]). An instance checks that each bounded type argument
+has an implementation (in `resolve::Instances::instance`, which now gives the
+clause of its refusal, and in `instantiate` for a struct named with its
+types), replaces `p.x` by the implementation's type, and gives its bounds,
+which the elaborator keeps by the instance's name. `Elaborator::trait_call`
+makes a method call on a receiver whose type, or the type it borrows, is a
+bounded type argument of the instance into a call of `t⟨τ⟩.m` with the
+receiver first, in a decision, a capture, `forward` and a call statement
+([U12], [U20]); a decision on it is a site named `m`, and so is now a call
+statement, a capture or a `forward` on any control that has another name in
+the core ([U1]). The formatter writes the items on the rail, each as a
+declaration of a file, with their comments (`format_trait_items`).
+Found on the way and fixed: a name bound `~` from the payload of a generic
+callee was given the type of the template's payload (`[[item]]`), which the
+instance does not declare; it takes the type of its value now.
+Tests: `v2/tests/generics.rs` with `traits.rails` (10 runs: two
+implementations, an instance at each, two parameters bound by one trait, a
+borrow derived from parameters of other names, each form of call) and four
+files of the corpus with implementations of its traits (18 runs; 15 of the
+17 files read, `v2/tests/corpus.rs`), all accepted by the checker; 33
+refusals, one for each way [U25], [G11], [Y11], [U22] and [U12] refuse a
+trait or an implementation, the names and calls of the implementations'
+controls, and a formatting that moves the comments of a trait with its items.
+Each of 23 mutants (the call, the bounds of an instance, the receiver, the
+bound checks, conformance, coherence, the file rule, the replacements, the
+receiver rule, the wildcard of `forward`, the payload binder, the site, the
+[U22] checks, the rail, the marks of comments, the effects) fails it.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

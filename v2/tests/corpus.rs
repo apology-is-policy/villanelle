@@ -7,9 +7,12 @@ use villanelle_v2::{check, script, surface};
 const CORPUS: &str = "../docs/v2/corpus";
 
 /// The files that read (elaborate and resolve), with the files they import.
-/// The three library files of generic controls alone read without an
+/// The eight library files of generic controls alone read without an
 /// instance, which nothing of them has ([U24]); `tests/generics/` runs their
-/// instances (`corpus_traversal.rails`, `corpus_batches.rails`).
+/// instances (`corpus_traversal.rails`, `corpus_batches.rails`), with
+/// implementations of their traits (`corpus_search.rails`,
+/// `corpus_reduction.rails`, `corpus_partition.rails`,
+/// `corpus_ordering.rails`; [U25]).
 const READS: &[&str] = &[
     "settings/json_file.txt",
     "settings/loopback_http.txt",
@@ -21,20 +24,16 @@ const READS: &[&str] = &[
     "library/membership.txt",
     "library/sequence_batches.txt",
     "library/traversal.txt",
+    "library/search.txt",
+    "library/reduction.txt",
+    "library/partition.txt",
+    "library/ordering.txt",
+    "library/ordered_search.txt",
 ];
 
 /// The files that do not read yet, the clause that stops them and a part of
-/// the message: traits and `box`, which the reader does not have yet.
+/// the message: `box`, which the reader does not have yet.
 const NOT_YET: &[(&str, &str, &str)] = &[
-    ("library/search.txt", "G8", "found `trait`"),
-    ("library/reduction.txt", "G8", "found `trait`"),
-    ("library/partition.txt", "G8", "found `trait`"),
-    ("library/ordering.txt", "G8", "found `trait`"),
-    (
-        "library/ordered_search.txt",
-        "G8",
-        "in `../docs/v2/corpus/library/ordering.txt`: expected `control`, found `trait`",
-    ),
     (
         "programs/parser.txt",
         "U24",

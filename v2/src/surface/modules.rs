@@ -191,6 +191,7 @@ enum Kind {
     Boundary,
     /// `extern control` or `extern resource` ([U23]).
     Host,
+    Trait,
 }
 
 impl Kind {
@@ -203,6 +204,7 @@ impl Kind {
             Kind::Control => "a control",
             Kind::Boundary => "a boundary",
             Kind::Host => "a host declaration",
+            Kind::Trait => "a trait",
         }
     }
 }
@@ -219,7 +221,17 @@ struct Decl {
 
 fn declared(decl: &TopDecl) -> Option<(String, Kind, bool, Vec<String>)> {
     Some(match decl {
-        TopDecl::Blank | TopDecl::Comment(_) | TopDecl::Import(_) => return None,
+        TopDecl::Blank
+        | TopDecl::Comment(_)
+        | TopDecl::Import(_)
+        | TopDecl::Implement(_)
+        | TopDecl::AssociatedType(..) => return None,
+        TopDecl::Trait(declaration) => (
+            declaration.name.clone(),
+            Kind::Trait,
+            declaration.public,
+            Vec::new(),
+        ),
         TopDecl::Struct(st, _) => (st.name.clone(), Kind::Struct, st.public, Vec::new()),
         TopDecl::Variant(var) => (
             var.name.clone(),
@@ -250,9 +262,12 @@ fn declared(decl: &TopDecl) -> Option<(String, Kind, bool, Vec<String>)> {
     })
 }
 
-fn line_of(decl: &TopDecl) -> u32 {
+pub(super) fn line_of(decl: &TopDecl) -> u32 {
     match decl {
         TopDecl::Blank | TopDecl::Comment(_) => 1,
+        TopDecl::Trait(declaration) => declaration.line,
+        TopDecl::Implement(implementation) => implementation.line,
+        TopDecl::AssociatedType(_, _, line) => *line,
         TopDecl::Import(import) => import.line,
         TopDecl::Struct(st, _) => st.line,
         TopDecl::Variant(var) => var.line,
@@ -572,8 +587,85 @@ impl Renamer<'_> {
             TopDecl::Control(control) => names(&control.generics),
             _ => Vec::new(),
         };
+        // The trait that bounds a type parameter ([G11]), which a `pub`
+        // declaration names in its signature ([U22]).
+        let line = line_of(decl);
+        let owner = match &*decl {
+            TopDecl::Struct(st, _) => Some((st.public, st.name.clone())),
+            TopDecl::Function(function, public, _) => Some((*public, function.name.clone())),
+            TopDecl::Variant(var) => Some((var.public, var.name.clone())),
+            TopDecl::Control(control) => Some((control.public, control.name.clone())),
+            _ => None,
+        };
+        if let Some((public, name)) = owner {
+            self.signature(public, &name);
+        }
+        let generics = match decl {
+            TopDecl::Struct(_, generics) | TopDecl::Function(_, _, generics) => Some(generics),
+            TopDecl::Variant(var) => Some(&mut var.generics),
+            TopDecl::Control(control) => Some(&mut control.generics),
+            _ => None,
+        };
+        for generic in generics.into_iter().flatten() {
+            if let Some(bound) = &mut generic.bound {
+                self.rename(bound, &[Kind::Trait], line)?;
+            }
+        }
+        self.public = None;
         match decl {
             TopDecl::Blank | TopDecl::Comment(_) | TopDecl::Import(_) => Ok(()),
+            TopDecl::AssociatedType(..) => Ok(()),
+            TopDecl::Trait(declaration) => {
+                let line = declaration.line;
+                let written = declaration.name.clone();
+                self.signature(declaration.public, &declaration.name);
+                self.rename(&mut declaration.name, &[Kind::Trait], line)?;
+                self.public = None;
+                self.trait_items(
+                    &mut declaration.items,
+                    declaration.public.then_some(&written),
+                )
+            }
+            TopDecl::Implement(implementation) => {
+                let line = implementation.line;
+                // [U25]: the file of an implementation declares its trait or
+                // its type.
+                let owned = |name: &str, kinds: &[Kind]| {
+                    self.own
+                        .get(name)
+                        .is_some_and(|decl| kinds.contains(&decl.kind))
+                };
+                let type_name = match &implementation.ty {
+                    Type::Named(name) | Type::Applied(name, _) => Some(name.as_str()),
+                    _ => None,
+                };
+                if !owned(&implementation.trait_name, &[Kind::Trait])
+                    && !type_name.is_some_and(|name| owned(name, &[Kind::Struct, Kind::Variant]))
+                {
+                    return fail(
+                        line,
+                        "U25",
+                        format!(
+                            "an implementation of `{}` is in the file that declares the trait or the type",
+                            implementation.trait_name
+                        ),
+                    );
+                }
+                if implementation.trait_name.contains('.')
+                    && self
+                        .qualified(&implementation.trait_name, &[Kind::Trait], line)?
+                        .is_none()
+                {
+                    return fail(
+                        line,
+                        "U22",
+                        format!("`{}` names no trait", implementation.trait_name),
+                    );
+                }
+                self.rename(&mut implementation.trait_name, &[Kind::Trait], line)?;
+                self.ty(&mut implementation.ty, line)?;
+                self.trait_items(&mut implementation.items, None)
+            }
             TopDecl::Struct(st, _) => {
                 let line = st.line;
                 self.signature(st.public, &st.name);
@@ -687,6 +779,42 @@ impl Renamer<'_> {
             self.expr(pre, line)?;
         }
         self.items(&mut control.body)
+    }
+
+    /// The items of a trait or an implementation: `self` and the associated
+    /// types are no declarations of a file, and a control is named by the
+    /// trait. The signatures of the `pub` trait `public` name `pub`
+    /// declarations only ([U22]).
+    fn trait_items(&mut self, items: &mut [super::TraitItem], public: Option<&str>) -> Done {
+        let mut parameters = vec!["self".to_string()];
+        for item in items.iter() {
+            if let super::TraitItem::Type { name, .. } = item {
+                parameters.push(name.clone());
+            }
+        }
+        for item in items {
+            self.parameters = parameters.clone();
+            match item {
+                super::TraitItem::Blank | super::TraitItem::Comment(_) => {}
+                super::TraitItem::Type { value, line, .. } => {
+                    if let Some(value) = value {
+                        self.ty(value, *line)?;
+                    }
+                }
+                super::TraitItem::Control(control) => {
+                    // A signature of a `pub` trait is the trait's, which an
+                    // error names.
+                    let (name, written) = (control.name.clone(), control.public);
+                    if let Some(owner) = public {
+                        (control.name, control.public) = (owner.to_string(), true);
+                    }
+                    self.control(control)?;
+                    (control.name, control.public) = (name, written);
+                }
+            }
+        }
+        self.parameters.clear();
+        Ok(())
     }
 
     fn parameters(&mut self, parameters: &mut [Parameter], line: u32) -> Done {

@@ -1,0 +1,8 @@
+┄ A `pub` control names no trait of its file that is not `pub` in its bounds ([U22]).
+import "lib/private_bound.txt" as p
+
+control main() ■ ok
+│ ■ ok
+╵
+
+//! reject U22

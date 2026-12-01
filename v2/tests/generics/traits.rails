@@ -1,0 +1,119 @@
+┄ A trait, two implementations and a generic control bound by it ([G11],
+┄ [U20], [U25]). Each instance calls the control of the implementation that
+┄ its type selects, and its associated type is the type that implementation
+┄ gives.
+trait measure
+│ type item
+│ ┄ The receiver is the first parameter.
+│ control size(rule: &self, value: &item) ■ small │ large {excess: u8}
+│ control check(rule: &self) ■ ok
+│ control larger(rule: &self, left: &item, right: &item) ■ chosen {value: &item ∈ left, right}
+╵
+
+struct up_to {limit: u8}
+
+struct by_length {}
+
+implement measure for up_to
+│ type item := u8
+│ control size(rule: &self, value: &u8) ■ small │ large {excess: u8}
+│ │ ┄ Within the limit, or above it by the excess.
+│ │ ? value ≤ rule.limit → ■ small
+│ │ ■ large {value - rule.limit}
+│ ╵
+│ control check(rule: &self) ■ ok
+│ │ ■ ok
+│ ╵
+│ control larger(rule: &self, a: &u8, b: &u8) ■ chosen {value: &u8 ∈ a, b}
+│ │ ? a ≥ b → ■ chosen {a}
+│ │ ■ chosen {b}
+│ ╵
+╵
+
+implement measure for by_length
+│ type item := string
+│ control size(rule: &self, value: &string) ■ large {excess: u8} │ small
+│ │ ? len(value) ≤ 3 → ■ small
+│ │ ■ large {1}
+│ ╵
+│
+│ control check(rule: &self) ■ ok
+│ │ ■ ok
+│ ╵
+│ control larger(rule: &self, left: &string, right: &string) ■ chosen {value: &string ∈ left, right}
+│ │ ? len(left) ≥ len(right) → ■ chosen {left}
+│ │ ■ chosen {right}
+│ ╵
+╵
+
+control count_large<kind: measure>(source: &[kind.item], rule: &kind) ■ counted {large: u8}
+│ rule.check()
+│ ~n: u8 := 0
+│ ∀ value ∈ source
+│ ║ Δ rule.size(value): small │ large → bump
+│ ║
+│ ╠═ bump
+│ ║ ┆ ? n < 200 → n ← n + 1
+│ ■ counted {n}
+╵
+
+control first_size<kind: measure>(source: &[kind.item], rule: &kind)
+    ■ small
+    ■ large {excess: u8}
+    ■ empty
+│ ? len(source) = 0 → ■ empty
+│ forward rule.size(source[0])
+╵
+
+control first_number(values: [u8]) ■ small │ large {excess: u8} │ empty
+│ rule := up_to {4}
+│ forward first_size(&values, &rule)
+╵
+
+┄ Two parameters bound by one trait: each receiver selects the
+┄ implementation of its own type.
+control excesses<one: measure, two: measure>(x: &one.item, p: &one, y: &two.item, q: &two)
+    ■ first_small
+    ■ second_small
+    ■ both_large
+│ Δ p.size(x): small → ■ first_small │ large
+│ Δ q.size(y): small → ■ second_small │ large
+│ ■ both_large
+╵
+
+control mixed(x: u8, y: string) ■ first_small │ second_small │ both_large
+│ p := up_to {4}
+│ q := by_length {}
+│ forward excesses(&x, &p, &y, &q)
+╵
+
+control larger_of<kind: measure>(left: &kind.item, right: &kind.item, rule: &kind)
+    ■ chosen {value: &kind.item ∈ left, right}
+│ forward rule.larger(left, right)
+╵
+
+control longer(a: &string, b: &string) ■ chosen {value: &string ∈ a, b}
+│ rule := by_length {}
+│ forward larger_of(a, b, &rule)
+╵
+
+control numbers(values: [u8]) ■ done {large: u8}
+│ rule := up_to {4}
+│ ■ Δ count_large(&values, &rule): counted {large} → done {large}
+╵
+
+control words(values: [string]) ■ done {large: u8}
+│ rule := by_length {}
+│ ■ Δ count_large(&values, &rule): counted {large} → done {large}
+╵
+
+//! run numbers([1, 5, 9, 4]) => done done {2}
+//! run first_number([7, 2]) => done large {3}
+//! run first_number([3]) => done small
+//! run first_number([]) => done empty
+//! run mixed(9, "long") => done both_large
+//! run mixed(2, "long") => done first_small
+//! run mixed(9, "ok") => done second_small
+//! run longer("ab", "abc") => done chosen {"abc"}
+//! run longer("abc", "ab") => done chosen {"abc"}
+//! run words(["a", "long", "word", "ok"]) => done done {2}

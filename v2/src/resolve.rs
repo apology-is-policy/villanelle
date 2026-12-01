@@ -30,13 +30,14 @@ pub trait Instances {
     /// The name of the instance of the generic declaration `name` whose
     /// parameters, or the fields of its struct or of the constructor
     /// `member`, take values of the types of `arguments` (`None` for one
-    /// whose type its place gives), or why there is none ([U20]).
+    /// whose type its place gives), or the clause and the reason why there
+    /// is none ([U20], [U25]).
     fn instance(
         &self,
         name: &str,
         member: Option<&str>,
         arguments: &[Option<Type>],
-    ) -> Result<String, String>;
+    ) -> Result<String, (&'static str, String)>;
     /// Whether the declaration named `instance` is an instance of `name`.
     fn instance_of(&self, instance: &str, name: &str) -> bool;
 }
@@ -54,8 +55,8 @@ impl Instances for Closed {
         name: &str,
         _member: Option<&str>,
         _arguments: &[Option<Type>],
-    ) -> Result<String, String> {
-        Err(format!("`{name}` is no generic declaration"))
+    ) -> Result<String, (&'static str, String)> {
+        Err(("U20", format!("`{name}` is no generic declaration")))
     }
 
     fn instance_of(&self, _instance: &str, _name: &str) -> bool {
@@ -414,7 +415,7 @@ impl Typer<'_> {
         }
         match self.globals.instances.instance(name, member, &types) {
             Ok(instance) => Ok(Cow::Owned(instance)),
-            Err(message) => fail(self.line, "U20", message),
+            Err((clause, message)) => fail(self.line, clause, message),
         }
     }
 

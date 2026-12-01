@@ -1,0 +1,30 @@
+┄ A borrow in a payload of an implementation's control is derived from the parameters at the places of the trait's ([U25]).
+trait measure
+│ type item
+│ control size(rule: &self, value: &item) ■ small │ large {excess: u8}
+│ control pick(rule: &self, left: &item, right: &item) ■ chosen {value: &item ∈ left}
+╵
+
+struct up_to {limit: u8}
+
+implement measure for up_to
+│ type item := u8
+│ control size(rule: &self, value: &u8) ■ small │ large {excess: u8}
+│ │ ? value ≤ rule.limit → ■ small
+│ │ ■ large {value - rule.limit}
+│ ╵
+│ control pick(rule: &self, left: &u8, right: &u8) ■ chosen {value: &u8 ∈ right}
+│ │ ■ chosen {right}
+│ ╵
+╵
+
+control count<kind: measure>(value: &kind.item, rule: &kind) ■ small │ large
+│ ■ Δ rule.size(value): small │ large {excess} → large
+╵
+
+control main(value: u8) ■ small │ large
+│ rule := up_to {4}
+│ forward count(&value, &rule)
+╵
+
+//! reject U25
