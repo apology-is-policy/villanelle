@@ -1,0 +1,59 @@
+// RO13, [T6], [C4]: the contract of a control is the type `outcome⟨f⟩`
+// wherever the type is written: in a field of a struct or of a variant
+// declared before the control, and in the signature of a control that
+// stands before it. A value of such a type is built, moved, taken apart and
+// decided as any captured outcome is, and a struct that holds one holds an
+// obligation ([T1]).
+
+struct pending {key : u32, result : outcome⟨fetch⟩}
+
+variant slot {waiting {o : outcome⟨half⟩} │ empty {}}
+
+// The parameter names a control that stands after this one.
+control settle(o : outcome⟨half⟩)
+    ■ { even {h : u32} │ odd {} }
+    ⊤ ▷ d : Δ outcome(▾o) ▸ even {h} │ odd {}
+    d.even ▷ ■ even {h}
+    ⊤ ▷ ■ odd {}
+
+extern control fetch(id : u32)
+    ■ { ok {value : u32} │ failed {code : u32} }
+
+control half(n : u32) ⊢ n > 0
+    ■ { even {h : u32} │ odd {} }
+    ⊤ ▷ t : ? n mod 2 = 0
+    t.true ▷ ■ even {n ÷ 2}
+    ⊤ ▷ ■ odd {}
+
+// A struct holds a captured outcome and gives it back.
+control holds(id : u32)
+    ■ { ok {key : u32, value : u32} │ failed {code : u32} }
+    ⊤ ▷ r := capture fetch(id)
+    ⊤ ▷ p : pending := pending {id, ▾r}
+    ⊤ ▷ pending {k, result} := ▾p
+    ⊤ ▷ d : Δ outcome(▾result) ▸ ok {value} │ failed {code}
+    d.ok ▷ ■ ok {k, value}
+    ⊤ ▷ ■ failed {code}
+
+// A variant holds one, and a decision on the variant takes it out.
+control parks(n : u32) ⊢ n > 0
+    ■ { even {h : u32} │ odd {} }
+    ⊤ ▷ r := capture half(n)
+    ⊤ ▷ s : slot := slot.waiting {▾r}
+    ⊤ ▷ d : Δ slot(▾s) ▸ waiting {o} │ empty {}
+    d.waiting ▷ e : Δ settle(▾o) ▸ even {h} │ odd {}
+    d.waiting ∧ e.even ▷ ■ even {h}
+    ⊤ ▷ ■ odd {}
+
+// X5: a struct that holds a captured outcome is an obligation.
+control drops_pending(id : u32)
+    ■ { ok {} }
+    ⊤ ▷ r := capture fetch(id)
+    ⊤ ▷ p : pending := pending {id, ▾r}
+    ⊤ ▷ ■ ok {}
+
+//! run holds(7) with [fetch -> ok {42}] => done ok {7, 42}
+//! run holds(7) with [fetch -> failed {404}] => done failed {404}
+//! run parks(6) => done even {3}
+//! run parks(5) => done odd
+//! run drops_pending(1) with [fetch -> ok {42}] => stuck X5 E-Scope

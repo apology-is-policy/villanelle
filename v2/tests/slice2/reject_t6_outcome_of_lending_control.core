@@ -1,0 +1,13 @@
+// [T6], RO13: a control whose payload holds a borrow has no outcome type,
+// wherever `outcome⟨f⟩` is written. The reader said that `peek` was not
+// declared before 1 December 2026.
+struct held {o : outcome⟨peek⟩}
+
+extern control peek(v : &[u32])
+    ■ { first {x : &u32 ∈ v} │ empty {} }
+
+control ok()
+    ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+//! reject T6

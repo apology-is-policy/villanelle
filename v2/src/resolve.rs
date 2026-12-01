@@ -152,12 +152,30 @@ struct Globals<'a> {
     variants: Vec<VariantDef>,
     resources: Vec<ResourceDef>,
     outcomes: Vec<OutcomeDef>,
+    /// The controls whose contract has a payload that holds a borrow or a
+    /// view: `outcome⟨f⟩` names none of them ([T6]).
+    borrowing_contracts: HashSet<&'a str>,
     instances: &'a dyn Instances,
 }
 
 impl Globals<'_> {
     fn is_view(&self, ty: &Type) -> bool {
         matches!(ty, Type::Struct(id, _) if self.structs[*id].is_view)
+    }
+
+    /// [`Self::contains_borrow_or_view`] for a type as it is written, once the
+    /// names of the declared types are known and before their fields are.
+    fn written_borrow_or_view(&self, ty: &Type) -> bool {
+        match ty {
+            Type::Ref(_, _) => true,
+            Type::Named(name) => self
+                .struct_ids
+                .get(name.as_str())
+                .is_some_and(|&id| self.structs[id].is_view),
+            Type::Vector(elem) => self.written_borrow_or_view(elem),
+            Type::Map(k, v) => self.written_borrow_or_view(k) || self.written_borrow_or_view(v),
+            _ => self.contains_borrow_or_view(ty),
+        }
     }
 
     fn contains_borrow_or_view(&self, ty: &Type) -> bool {
@@ -226,6 +244,15 @@ impl Globals<'_> {
             }
             Type::OutcomeNamed(name) => {
                 let Some(&id) = self.outcome_ids.get(name.as_str()) else {
+                    if self.borrowing_contracts.contains(name.as_str()) {
+                        return fail(
+                            line,
+                            "T6",
+                            format!(
+                                "`outcome⟨{name}⟩` is no type: a payload of `{name}` holds a borrow or a view"
+                            ),
+                        );
+                    }
                     return fail(
                         line,
                         "C1",
@@ -3645,17 +3672,21 @@ fn check_type_cycles(
     globals: &Globals<'_>,
     source_structs: &[&syntax::StructDecl],
     source_variants: &[&syntax::VariantDecl],
+    outcome_lines: &[u32],
 ) -> Result<(), Error> {
     #[derive(Clone, Copy, PartialEq, Eq, Hash)]
     enum Node {
         Struct(StructId),
         Variant(VariantId),
+        Outcome(OutcomeId),
     }
 
     fn collect_direct_deps(ty: &Type, deps: &mut Vec<Node>) {
         match ty {
             Type::Struct(id, _) => deps.push(Node::Struct(*id)),
             Type::Variant(id, _) => deps.push(Node::Variant(*id)),
+            // A captured outcome holds its payload by value (RO13).
+            Type::Outcome(id, _) => deps.push(Node::Outcome(*id)),
             // A vector or map is heap-allocated, so `[V]` does not have infinite size,
             // though we still compute its kind via fixed point.
             _ => {}
@@ -3679,15 +3710,38 @@ fn check_type_cycles(
         }
         edges.insert(Node::Variant(id), deps);
     }
+    for (id, outcome) in globals.outcomes.iter().enumerate() {
+        let mut deps = Vec::new();
+        for alternative in &outcome.alternatives {
+            for f in &alternative.fields {
+                collect_direct_deps(&f.ty, &mut deps);
+            }
+        }
+        edges.insert(Node::Outcome(id), deps);
+    }
 
-    for (&start, start_edges) in &edges {
-        let mut pending = start_edges.clone();
+    // In the order of the declarations, so that the first error is the same
+    // from run to run.
+    let mut starts: Vec<Node> = edges.keys().copied().collect();
+    starts.sort_by_key(|node| match *node {
+        Node::Struct(id) => (0, id),
+        Node::Variant(id) => (1, id),
+        Node::Outcome(id) => (2, id),
+    });
+    for start in starts {
+        let mut pending = edges[&start].clone();
         let mut seen = HashSet::new();
         while let Some(next) = pending.pop() {
             if next == start {
                 let (line, name) = match start {
-                    Node::Struct(id) => (source_structs[id].line, &globals.structs[id].name),
-                    Node::Variant(id) => (source_variants[id].line, &globals.variants[id].name),
+                    Node::Struct(id) => (source_structs[id].line, globals.structs[id].name.clone()),
+                    Node::Variant(id) => {
+                        (source_variants[id].line, globals.variants[id].name.clone())
+                    }
+                    Node::Outcome(id) => (
+                        outcome_lines[id],
+                        format!("outcome⟨{}⟩", globals.outcomes[id].name),
+                    ),
                 };
                 return fail(
                     line,
@@ -3867,6 +3921,7 @@ pub fn resolve_with(
         variants: Vec::new(),
         resources: Vec::new(),
         outcomes: Vec::new(),
+        borrowing_contracts: HashSet::new(),
         instances,
     };
 
@@ -3940,6 +3995,37 @@ pub fn resolve_with(
             alternatives: Vec::new(),
         });
     }
+    let mut outcome_lines: Vec<u32> = source_outcomes.iter().map(|o| o.line).collect();
+    // [T6], RO13: the contract of a control is the type `outcome⟨f⟩` unless a
+    // payload holds a borrow or a view, or an outcome has the control's name.
+    // Every such type is known before any field, parameter or payload is
+    // resolved, so that each of them may name a control written anywhere.
+    let mut control_outcomes: Vec<Option<OutcomeId>> = Vec::with_capacity(source_controls.len());
+    for control in &source_controls {
+        let borrows = control.contract.iter().any(|alternative| {
+            alternative
+                .fields
+                .iter()
+                .any(|field| globals.written_borrow_or_view(&field.ty))
+        });
+        if borrows {
+            globals.borrowing_contracts.insert(&control.name);
+        }
+        if borrows || globals.outcome_ids.contains_key(&control.name) {
+            control_outcomes.push(None);
+            continue;
+        }
+        let id = globals.outcomes.len();
+        globals.outcome_ids.insert(control.name.clone(), id);
+        globals.outcomes.push(OutcomeDef {
+            name: control.name.clone(),
+            public: control.public,
+            fault_releasable: true,
+            alternatives: Vec::new(),
+        });
+        outcome_lines.push(control.line);
+        control_outcomes.push(Some(id));
+    }
 
     // Resolve fields of structs, variants and outcomes.
     for (id, s) in source_structs.iter().enumerate() {
@@ -4001,8 +4087,36 @@ pub fn resolve_with(
         }
         globals.outcomes[id].alternatives = alts;
     }
+    // The payloads of the contracts. A payload that does not resolve is
+    // reported where the control's signature is, below, in the order of the
+    // text; here its type is left without alternatives.
+    for (index, control) in source_controls.iter().enumerate() {
+        let Some(id) = control_outcomes[index] else {
+            continue;
+        };
+        let mut alternatives = Vec::new();
+        for alternative in &control.contract {
+            let Ok(fields) = resolve_parameters(
+                &globals,
+                &alternative.fields,
+                true,
+                false,
+                control.line,
+                "the payload field",
+            ) else {
+                alternatives.clear();
+                break;
+            };
+            alternatives.push(Alternative {
+                name: alternative.name.clone(),
+                fields,
+                condition: None,
+            });
+        }
+        globals.outcomes[id].alternatives = alternatives;
+    }
 
-    check_type_cycles(&globals, &source_structs, &source_variants)?;
+    check_type_cycles(&globals, &source_structs, &source_variants, &outcome_lines)?;
     compute_type_properties(&mut globals, &source_structs, &source_variants)?;
 
     let mut functions: Vec<Function> = Vec::new();
@@ -4065,7 +4179,7 @@ pub fn resolve_with(
     }
 
     let mut controls: Vec<Control> = Vec::new();
-    for control in &source_controls {
+    for (index, control) in source_controls.iter().enumerate() {
         let line = control.line;
         if globals.function_ids.contains_key(control.name.as_str())
             || globals
@@ -4208,26 +4322,17 @@ pub fn resolve_with(
                 condition: None,
             });
         }
-        // Register the control's contract in `outcomes` if not already registered
-        // so `outcome⟨control_name⟩` works as a type ([T6]).
-        if !globals.outcome_ids.contains_key(&control.name)
-            && contract.iter().all(|a| {
-                a.fields
+        // The type `outcome⟨f⟩` was registered with these payloads above.
+        if let Some(oid) = control_outcomes[index] {
+            debug_assert!(
+                globals.outcomes[oid]
+                    .alternatives
                     .iter()
-                    .all(|f| !globals.contains_borrow_or_view(&f.ty))
-            })
-        {
-            let fault_rel = contract
-                .iter()
-                .all(|a| a.fields.iter().all(|f| globals.is_fault_releasable(&f.ty)));
-            let oid = globals.outcomes.len();
-            globals.outcome_ids.insert(control.name.clone(), oid);
-            globals.outcomes.push(OutcomeDef {
-                name: control.name.clone(),
-                public: control.public,
-                fault_releasable: fault_rel,
-                alternatives: contract.clone(),
-            });
+                    .map(|a| (&a.name, a.fields.iter().map(|f| &f.ty).collect::<Vec<_>>()))
+                    .eq(contract
+                        .iter()
+                        .map(|a| (&a.name, a.fields.iter().map(|f| &f.ty).collect::<Vec<_>>())))
+            );
         }
         if control.contingent && control.is_async {
             return fail(

@@ -1,0 +1,10 @@
+// [T1], RO13: a payload of a control that holds the control's own outcome
+// contains itself by value.
+extern control regrow()
+    ■ { more {o : outcome⟨regrow⟩} │ none {} }
+
+control ok()
+    ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+//! reject T1

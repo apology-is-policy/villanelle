@@ -1,0 +1,12 @@
+// [T1], RO13: a struct that holds the outcome of a control whose payload is
+// that struct contains itself by value.
+struct node {next : outcome⟨grow⟩}
+
+extern control grow()
+    ■ { grown {n : node} │ none {} }
+
+control ok()
+    ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+//! reject T1

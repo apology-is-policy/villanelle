@@ -1430,8 +1430,13 @@ What the files found:
   them; [E-Unwind] of the core states that order.
 - **A component of a moved root** is `X2 E-Var`, and [E-Assign] of the
   core says that the root is looked up.
-- **An outcome type that names a control** is refused in a declaration
-  (RO13, open).
+- **An outcome type that names a control** was refused in a declaration
+  and in a signature before the control (RO13). Since 1 December 2026
+  `resolve` registers the outcome type of every control before it
+  resolves any declared type, and refuses `outcome⟨f⟩` by [T6] where a
+  payload of `f` holds a borrow or a view. `outcome_types.core` runs a
+  struct and a variant that hold a captured outcome. The check for a type
+  that contains itself follows outcome types ([T1]).
 
 The checker is held against the same files control by control.
 `check::check_each` gives the verdict on every defined control of a

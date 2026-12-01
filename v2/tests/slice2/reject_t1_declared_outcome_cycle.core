@@ -1,0 +1,9 @@
+// [T1], RO13: a declared outcome whose payload holds that outcome contains
+// itself by value. The reader accepted it before 1 December 2026.
+outcome chain {link {next : outcome⟨chain⟩} │ end {}}
+
+control ok()
+    ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+//! reject T1

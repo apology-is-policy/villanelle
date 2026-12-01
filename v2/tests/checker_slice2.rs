@@ -2688,3 +2688,13 @@ control c(l : label, v : [u32], s : string, n : u32)
     let text = error.to_string();
     assert!(text.contains("len(v) = 0"), "{text}");
 }
+
+/// RO13: a struct and a variant that hold the outcome of a control, and a
+/// signature that names a control written after it, are held against the
+/// oracle as the rule files are. The control that leaves such a struct
+/// unconsumed is stuck and refused by [O5]; the other four are accepted.
+#[test]
+fn outcome_types_in_declarations_are_held_against_the_oracle_ro13() {
+    let counts = held_against_the_oracle(&["outcome_types"], &[], &[]);
+    assert_eq!(counts, (1, 4));
+}

@@ -303,7 +303,10 @@ Every type has one of three usage kinds, ordered `copy < drop < must`.
 | `must` | Has one owner; may not be destroyed; must be consumed by an operation | Resources `R`, `outcome⟨K⟩`, task sets |
 
 - **[T1]** The kind of a struct, variant, vector or map is the largest kind among
-  its components, and at least `drop` unless it is declared `copy`.
+  its components, and at least `drop` unless it is declared `copy`. A struct,
+  a variant or `outcome⟨K⟩` contains itself only inside a vector or a map:
+  no field of it, payload of it or field of those holds a value of its own
+  type directly (recursive data with `box⟨τ⟩` belongs to phase 5, section 10).
 - **[T1a]** A type parameter has kind `must` and is not fault-releasable, unless
   its bounds say otherwise. Generic code may do with a value only what the
   bounds of its type allow.
@@ -1719,3 +1722,4 @@ and what asked for it:
 | 30 November 2026 | [E-Stop] releases a stopped boundary's captures in the order written, after its protected locals. | Two distinct captured resources make the order visible at the host. The author chose capture-list order for RB9 (section 11). |
 | 1 December 2026 | [L2a] says that a restart of `ℓ` uses no holder bound in the body of `ℓ`, also where the holder outlives an iteration of a loop inside `ℓ`, and that a parameter of `ℓ` outlives it. | The campaigns of seeds 1 to 10,000 (review RC37). [L2a] could be read to count a mention in the inner loop as a use after `↑ ℓ`, and the checker did, refusing four programs that are not stuck. [E-Again] already ended those scopes, so no execution changes. |
 | 1 December 2026 | [W7] says that a payload field may have the name of a parameter, where the condition of its alternative does not mention it. | The reader of the corpus (review finding RS12): `route` in `settings/http.txt` has a parameter `body` and a contract whose alternatives have a field `body`, and the reader refused it by [W7], which did not say so. |
+| 1 December 2026 | [T1] says that a struct, a variant or an outcome type contains itself only inside a vector or a map. | Review finding RO13. The reader refused a struct or a variant that contains itself by value by [T1], which did not say so, and a declared outcome whose payload holds that outcome was accepted. Once `outcome⟨f⟩` may stand in a field, a struct can hold itself through the outcome of a control as well. |
