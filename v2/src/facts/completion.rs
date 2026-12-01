@@ -131,6 +131,7 @@ impl Solver {
                     | SortTag::Outcome(_)
                     | SortTag::Vector(_)
                     | SortTag::Map(_, _)
+                    | SortTag::Tasks(_)
             )
         )
     }
@@ -395,6 +396,24 @@ impl Solver {
         let mut contents = Contents {
             made: HashMap::new(),
         };
+
+        // A name of a sort without arithmetic that no row of the candidate
+        // speaks of is a value of its own, as a fresh name of [J1] may be:
+        // two such names are not one value, and an instance of [S5] over
+        // them holds because its premise is false. Before, every such name
+        // was zero, so that `len` of two versions of a task set with
+        // different counts failed [S5], for every two versions (RC34). A
+        // definition below, or the content of a struct named by its fields,
+        // still makes a name the value it says.
+        let apart = Int::power_of_two(97);
+        for (id, term) in self.terms.iter().enumerate() {
+            if !constrained.contains(&id)
+                && matches!(term, AtomTerm::Var { .. })
+                && self.has_no_arithmetic(id)
+            {
+                int_model.insert(id, apart.plus(&Int::from_u64(id as u64)));
+            }
+        }
 
         for _ in 0..8 {
             let mut changed = self.number_symbolic(&symbolic, int_model);

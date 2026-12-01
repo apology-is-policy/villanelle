@@ -879,8 +879,10 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
         }
         // A new set is a value the logic knows nothing of here: a bind of
         // it gives it its count ([TK6], `bind_empty_set`).
-        Expr::TasksEmpty(_, _) => {
-            LinearTerm::var(solver.fresh_var("_tasks".to_string(), None, false))
+        Expr::TasksEmpty(_, ty) => {
+            let id = solver.fresh_var("_tasks".to_string(), None, false);
+            solver.register_sort(id, ty);
+            LinearTerm::var(id)
         }
         // `count` is a measure ([A3]), written with the symbol of `len`: the
         // term of a set is of no sort that `len` has another axiom for.
@@ -4824,6 +4826,22 @@ impl<'a> BodyChecker<'a> {
             captures: outcome_captures,
         };
 
+        // [TK6]: every alternative of the producer takes one member out of
+        // the set, so the set has one new name on all of them. A name for
+        // each alternative would make a multiplexer of as many versions at
+        // the next statement, and the diagram of the premises grows with
+        // their product over the decisions that follow (RC34).
+        if let Operation::AwaitNext(set, producer) = op_kind {
+            let produced = self.program.controls[*producer].contract.len();
+            let taken = arms
+                .iter()
+                .zip(&arm_atoms)
+                .filter(|(arm, _)| arm.alternative < produced)
+                .fold(bdd::FALSE, |any, (_, &atom)| self.solver.bdd.or(any, atom));
+            let before = at.env.lookup(VarRef::Local(*set));
+            self.rename_set(*set, &before, taken, -1);
+        }
+
         for (pos, arm) in arms.iter().enumerate() {
             let atom = arm_atoms[pos];
             let payload = self.bind_arm_payload(at, &decision, atom, arm)?;
@@ -5239,7 +5257,6 @@ impl<'a> BodyChecker<'a> {
             return;
         }
         let condition = contract[alternative].condition.clone();
-        self.rename_set(set, &before, atom, -1);
         if let Some(cond) = condition {
             let (parameters, old_parameters) =
                 self.fresh_arguments(Some(producer), &cond, "_next_arg", "_next_old");

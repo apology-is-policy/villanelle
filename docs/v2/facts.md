@@ -596,7 +596,15 @@ With one number for two contents a model fails, for every two constructor
 terms with different arguments, the instance that says equal terms have
 equal arguments ([A4], [A5]). A search that added all of those for a body
 with a dozen such terms built a diagram of more than a million nodes, and
-gave no answer in two minutes (finding RC22 of the review).
+gave no answer in two minutes (finding RC22 of the review). A name of such
+a sort that no row of the candidate speaks of has a number of its own,
+apart from every other, unless a definition or the fields of a struct give
+it one. With one number for all of them, `count` of every two versions of a
+task set with different counts failed the instance of [S5], and a body
+that awaits a set a dozen times added thousands of such premises (finding
+RC34). A task set has a sort of its own for each producer, as [S3] has it.
+The crate had given it none, so its count was paired with the length of
+every string, vector and map.
 
 Two properties keep the work small. Step 2 settles most obligations of ordinary
 code in step 3, as in section 2.1: a test and the obligation it serves are the
@@ -1102,3 +1110,10 @@ it.
    `len`. The author chose that such a step ends the execution `exhausted`
    ([E-Exhaust] of the core); [A3] says that its bound holds in every
    configuration that is reached for that reason. No axiom changed.
+16. **1 December 2026, section 7: a name that no row speaks of.** The
+   generator of slice 4 found controls that await a set six times or more
+   and reached the limit of [J6] (finding RC34 of the review). The note on
+   the models of the crate now says that a name of a sort without
+   arithmetic that no row speaks of is a value of its own, and that a task
+   set has a sort of its own as [S3] says. The crate gave all such names
+   one number, and task sets no sort. No clause changed.

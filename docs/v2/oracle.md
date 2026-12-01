@@ -2109,6 +2109,45 @@ A filter of the same kind on what a `recover` keeps alive from after its
 boundary changed no verdict: the reach of a statement after the boundary
 excludes the histories that the contingency ended. So it was left out.
 
+### 16.8 The count facts of a set, 1 December 2026
+
+RC34, found by the generator of slice 4: a control that awaits the next
+member of a set several times reached the limit of [J6], although each of
+its questions is a matter of counting. Neither cause was in what the facts
+say; both were in how the search meets them.
+
+- `next_facts` gave the set a new name on each alternative of the
+  producer, and the next statement joined the names. Every history atom
+  comes before every theory atom in the diagram, so the diagram of the
+  premises has a part for each set of premises that hold together on some
+  histories. With one name for each alternative, there was one such set
+  for each combination of the alternatives of the decisions before.
+  `check_decide` now gives the set one name on all the producer's
+  alternatives, with `count(x′) = count(x) − 1`, as [TK6] says.
+- The completion gave the number zero to every name of a sort without
+  arithmetic that no row of the candidate speaks of. A set's name stands in
+  no row, only its count does, so every two versions of a set were one
+  value in the model. For every two with different counts, `count` then
+  failed an instance of [S5], and the search added every such instance, a
+  number of premises that grows with the square of the versions. Such a
+  name now has a number of its own (`complete_int_model`). A task set has a
+  sort, `SortTag::Tasks`, as [S3] of facts.md says. Without one, its count
+  was paired with the length of every string, vector and map, and the
+  completion did not take it for a value without arithmetic.
+
+`the_count_facts_of_a_set_keep_the_diagram_small_rc34`
+(`v2/tests/checker_slice4.rs`) awaits a set six times and twelve times:
+twelve decisions take 64,493 nodes of diagrams and 645 premises. Without
+one name for all the alternatives, six decisions take 1,574,873 nodes.
+Without the numbering, or without the sort, twelve take 2,852,412 nodes and
+4,517 premises. Seeds 148, 161 and 848 of `vn2 fuzz --slice 4`, and seeds
+1437, 3834, 6049, 6524, 6858, 7081 and 9237 of the campaign of 10,000, are
+accepted. Seed 3834 awaits two sets in a boundary in a loop; it takes 3.8
+seconds and 4.0 million nodes. A join of a set's versions by their counts,
+in place of the equality of their values, was tried too. Once the set had a
+sort it gave 56,267 nodes for twelve decisions in place of 64,493, and it
+was left out.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

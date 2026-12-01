@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 use villanelle_v2::check::{self, CheckedProgram};
+use villanelle_v2::counts;
 use villanelle_v2::load;
 
 fn check_core(source: &str) -> Result<CheckedProgram, check::Error> {
@@ -968,5 +969,77 @@ fn an_inner_iteration_can_lend_to_a_set_carried_by_an_outer_loop_tk3() {
         } else {
             done_and_accepted("TK3", &task_loan_program(SHARED_MEMBER, &body, "done ok"));
         }
+    }
+}
+
+/// A control that spawns `n − 1` members into a set and awaits the next
+/// member `n` times. After each decision the count is known exactly, and
+/// each alternative that the count excludes is `⊥` ([TK6]). Every run ends
+/// `done`.
+fn awaits_of_one_set(n: usize) -> String {
+    let mut body = vec!["⊤ ▷ ~u1 : tasks⟨g0⟩ := tasks⟨g0⟩()".to_string()];
+    body.extend((1..n).map(|_| "⊤ ▷ spawn g0() into u1".to_string()));
+    for i in 0..n {
+        let d = format!("d{}", 10 + 4 * i);
+        body.push(format!(
+            "⊤ ▷ {d} : Δ await next(u1) ▸ none {{}} │ right {{}} │ high {{}} │ empty {{}}"
+        ));
+        if i + 1 < n {
+            body.push(format!("{d}.empty ▷ ⊥"));
+        } else {
+            body.extend(["none", "right", "high"].map(|alt| format!("{d}.{alt} ▷ ⊥")));
+        }
+    }
+    body.push("⊤ ▷ ■ done {}".to_string());
+    let answers = vec!["q0 -> ok"; n - 1].join("; ");
+    let trace = vec!["q0() -> ok"; n - 1].join("; ");
+    format!(
+        r#"extern async control q0() ■ {{ ok {{}} }}
+
+async control g0() ■ {{ none {{}} │ right {{}} │ high {{}} }}
+⊤ ▷ d1 : Δ await q0() ▸ ok {{}}
+⊤ ▷ ■ none {{}}
+
+async control g1() ■ {{ done {{}} }}
+{}
+
+//! run g1() with [{answers}] => done done trace [{trace}]
+"#,
+        body.join("\n")
+    )
+}
+
+/// Review finding RC34. The count facts of a set made the diagram of the
+/// premises grow about tenfold with each `await next`: five decisions took
+/// 5.3 million nodes, and with six a question reached the limit of [J6].
+/// Two causes, each held by the bounds below on twelve decisions:
+///
+/// - the set had a new name for each alternative of the producer, joined at
+///   the next statement, so that a premise held on each combination of the
+///   alternatives of the decisions before it (one name for all of them now:
+///   without it, six decisions take 1,574,873 nodes);
+/// - the model left every name of a set at zero, so that `count` of every
+///   two versions with different counts failed an instance of [S5] (a name
+///   of a sort without arithmetic that no row speaks of is a value of its
+///   own now, and a set has a sort: without either, twelve decisions take
+///   2,852,412 nodes and 4,517 premises).
+///
+/// With both, twelve decisions take 64,493 nodes and 645 premises.
+#[test]
+fn the_count_facts_of_a_set_keep_the_diagram_small_rc34() {
+    for n in [6, 12] {
+        let source = awaits_of_one_set(n);
+        let report = villanelle_v2::script::check(&source);
+        assert!(
+            report.failures.is_empty() && report.runs == 1 && report.stuck.is_empty(),
+            "{n}: {:?}\n{source}",
+            report.failures
+        );
+        let before = counts::now();
+        let checked = accept_core(&format!("RC34, {n} decisions"), &source);
+        let done = counts::now().since(&before);
+        assert!(checked.certificates.len() >= 2 * n, "{n}: {done}");
+        assert!(done.nodes <= 150_000, "{n}: {done}");
+        assert!(done.premises <= 1_000, "{n}: {done}");
     }
 }

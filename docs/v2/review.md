@@ -734,16 +734,17 @@ by the preceding operand. Both examples are refused at the assertion by
 [P1]. Section 16.5 of the oracle document records the accepting and
 rejecting tests, including named borrows and a captured call.
 
-**RC34.** Found on 30 November by the generator of slice 4, and open. The
-count facts of a task set ([TK6]) make the diagram of premises grow about
-tenfold with each `await next`. A control that spawns N − 1 members and
+**RC34.** Found on 30 November by the generator of slice 4, and closed on
+1 December. The count facts of a task set ([TK6]) made the diagram of
+premises grow about tenfold with each `await next`. A control that spawns N − 1 members and
 awaits the next member N times, with every alternative that the count
 excludes written `⊥`, takes 7,190 nodes of diagrams for two decisions,
 155,074 for three, 1,009,647 for four and 5,288,939 for five, over 40, 81,
 171 and 401 theory checks with almost no splits; payloads change nothing.
 With six, one question reaches the limit of [J6].
-`v2/tests/open/rc34_count_diagram.core` is that control with six decisions:
-its run ends `done` in the oracle, and `vn2 check` answers "the compiler's
+`v2/tests/open/rc34_count_diagram.core` was that control with six
+decisions (the test below writes it now): its run ends `done` in the
+oracle, and `vn2 check` answered "the compiler's
 limit of 2000000 steps was reached before this was decided … [J6]". Seeds
 75, 148 and 848 of `vn2 fuzz --slice 4` meet it the same way, with six to
 eight `await next` in one control. Since the loans of sets were written,
@@ -751,6 +752,25 @@ seed 161 does too: four `await next` on two sets in the body of a loop,
 refused at the limit within ten seconds, while all of its 72 runs end in
 the oracle. As with RC22, the growth is in the diagram, not in the theory
 check.
+Two causes, both in how the search met the facts, not in what they say.
+The set had a new name on each alternative of the producer, joined at the
+next statement, and since every history atom comes before every theory
+atom in the diagram, the premises made a part of the diagram for each
+combination of the alternatives of the decisions before; the set now has
+one name on all of them (`check_decide`). And the completion gave every
+name of a sort without arithmetic that no row speaks of the number zero, so
+that `count` of every two versions of a set with different counts failed an
+instance of [S5], and the search added them all; such a name now has a
+number of its own, and a task set has the sort that [S3] of facts.md gives
+it (`SortTag::Tasks`; the crate gave it none). Test:
+`the_count_facts_of_a_set_keep_the_diagram_small_rc34`
+(`v2/tests/checker_slice4.rs`), six and twelve decisions, the second in
+64,493 nodes and 645 premises; without one name for the alternatives six
+take 1,574,873 nodes, and without the numbering or the sort twelve take
+2,852,412 nodes and 4,517 premises. Seeds 148, 161 and 848, and seeds 1437,
+3834, 6049, 6524, 6858, 7081 and 9237 of the campaign of 10,000, are
+accepted. Note on facts.md section 7 and its change entry 16; oracle.md
+section 16.8.
 
 **RC35.** Found on 30 November by the generator of slice 4, and open. An
 operand of an `await` built of nested calls of a function with `mod`
@@ -2222,7 +2242,7 @@ A finding is closed here with the date and the test that holds it.
 | RC31 | Closed on 25 November 2026. Held by `a_task_set_holds_shared_and_exclusive_loans_until_drained_tk3`, `an_inner_iteration_can_lend_to_a_set_carried_by_an_outer_loop_tk3`, and the scope, availability, payload and exclusive-write tests in `v2/tests/checker_slice4.rs` |
 | RC32 | Open since 25 November 2026, for the author. [TK4]'s condition on the payload of an awaited `extern async control` makes no checked program safer: a completion of the host leaves one task ready, and it takes the next turn. `the_payload_of_an_awaited_extern_control_is_fault_releasable_tk4` (`v2/tests/checker_slice4.rs`) holds the condition as the rules give it |
 | RC33 | Closed on 25 November 2026. `exclusive_call_operands_update_the_same_record_rc33` and `a_capture_keeps_both_exclusive_postconditions_rc33` in `v2/tests/checker_slice3.rs` hold the caller’s field values against the oracle. See section 5 |
-| RC34 | Open since 30 November 2026. The count facts of `await next` grow the diagram about tenfold with each decision, and six decisions on a set of five members reach the limit of [J6]: `v2/tests/open/rc34_count_diagram.core`, seeds 75, 148, 848 and (since the loans of sets) 161 of `vn2 fuzz --slice 4` (section 5) |
+| RC34 | Closed on 1 December 2026. A set had a name for each alternative of `await next`, and the model gave every name of a sort without arithmetic that no row speaks of one number, with task sets of no sort: one name for the producer's alternatives, a number of its own for such a name, `SortTag::Tasks`. `the_count_facts_of_a_set_keep_the_diagram_small_rc34` (`v2/tests/checker_slice4.rs`) fails without each (section 5) |
 | RC35 | Open since 30 November 2026. Nested calls of a function with `mod` in an operand reach the limit of [J6] on an overflow question: `v2/tests/open/rc35_nested_calls.core` (section 5) |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
