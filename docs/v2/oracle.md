@@ -2079,6 +2079,36 @@ Each of the three parts, taken out alone, lets at least one stuck program
 through. The core needed no change: [L2] counts every later statement that
 mentions the holder.
 
+### 16.7 A restart of an outer loop, 1 December 2026
+
+RC37, found by the campaigns of seeds 1 to 10,000: where `↑ ℓ`, or
+`recover ↑ ℓ` from a contingency, stands in a loop inside the body of `ℓ`,
+`compute_body_liveness` seeded the inner loop body with every restart of a
+loop around it as a history on which a name bound outside the inner loop
+stays live. A borrow bound in the body of `ℓ` and mentioned in the inner
+loop was then live after `↑ ℓ`, and the end of the scope of what it borrows,
+at that statement, was refused by [L3]. The restart ends the scope of the
+borrow too, and the next iteration binds it anew. `repeat_guards_by_target`
+gives the restarts of each loop apart, and a name is kept live across the
+restarts of a loop only where it outlives them (`outlives_restart`): it is
+bound outside the body of that loop, or it is a parameter of the loop.
+[L2a] says so now (change entry of the core).
+
+`a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37`
+(`v2/tests/checker_slice3.rs`) has four programs that run to their end and
+are accepted. Two are the shape at its smallest, with `↑ ℓ` and with
+`recover ↑ ℓ`. The other two are the generated programs reduced, seed 3879
+and seed 7458 of slice 3. Four stuck programs are refused by [L3]: a borrow
+bound outside `ℓ` that a write in the inner loop ends, before `↑ ℓ` or in a
+work whose contingency restarts `ℓ`; a borrow of the body of `ℓ` that `↑`
+passes to a parameter of `ℓ`; and a parameter of `ℓ` kept by
+`recover ↑ ℓ` after a write in the inner loop ended its borrow. The test
+fails without the change and with the seeding of the inner loop as it was.
+Without the exception for a parameter, the last stuck program is accepted.
+A filter of the same kind on what a `recover` keeps alive from after its
+boundary changed no verdict: the reach of a statement after the boundary
+excludes the histories that the contingency ended. So it was left out.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

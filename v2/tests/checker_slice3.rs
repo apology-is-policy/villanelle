@@ -2289,3 +2289,230 @@ fn what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36() {
         done_and_accepted("L3", done);
     }
 }
+
+/// Review finding RC37: `↑ ℓ`, or `recover ↑ ℓ` from a contingency, in a
+/// loop within the body of `ℓ` ends the iteration of the inner loop and the
+/// scopes of the body of `ℓ` with it. The checker took a borrow bound in the
+/// body of `ℓ` and mentioned in the inner loop as live after the restart,
+/// since it outlives an iteration of the inner loop ([L2a]), and refused
+/// the end of the scope of what it borrows by [L3]; but the next iteration
+/// of `ℓ` binds the borrow anew, and nothing uses the old one. The first two
+/// programs are the shape at its smallest, and the other two are generated
+/// programs reduced: seed 3879 of slice 3, with `↑ ℓ` on the history the
+/// refusal named, and seed 7458, with `recover ↑ ℓ` in a named boundary
+/// that `c0` supervises. Each runs to its end and is accepted. A borrow
+/// bound outside `ℓ` does outlive the restart: a write in the inner loop
+/// that ends it, before `↑ ℓ` or in a work whose contingency restarts `ℓ`,
+/// is stuck when the next iteration uses it and refused; so is a borrow of
+/// the body of `ℓ` that the `↑` passes on to a parameter of `ℓ`, and a
+/// parameter of `ℓ` that `recover ↑ ℓ` keeps with a borrow that a write in
+/// the inner loop ended (a parameter outlives a restart of its own loop).
+const RC37_DONE: [&str; 4] = [
+    r#"
+control f() ■ { ok {} }
+    ⊤ ▷ s : ↻ l(j : usize := 0) {
+        ⊤ ▷ u : ? j < 2
+        u.false ▷ □ more {}
+        u.true ▷ h : string := "a"
+        u.true ▷ r : &string := &h
+        u.true ▷ s2 : ↻ l2(~i : usize := 0) {
+            ⊤ ▷ z := &r
+            ⊤ ▷ ↑ l(j + 1)
+        }
+    } ▸ more {}
+    ⊤ ▷ ■ ok {}
+
+//! run f() => done ok {}
+"#,
+    r#"
+control f() ■ { ok {} }
+    ⊤ ▷ s : ↻ l(~j : usize := 0) {
+        ⊤ ▷ u : ? j < 2
+        u.false ▷ □ more {}
+        u.true ▷ j ← j + 1
+        u.true ▷ h : string := "a"
+        u.true ▷ r : &string := &h
+        u.true ▷ s2 : ↻ l2(~i : usize := 0) {
+            ⊤ ▷ z := &r
+            ⊤ ▷ b : boundary {
+                ⊤ ▷ fault ""
+            } contingency (m : string) {
+                ⊤ ▷ recover ↑ l
+            }
+        }
+    } ▸ more {}
+    ⊤ ▷ ■ ok {}
+
+//! run f() => done ok {}
+"#,
+    r#"
+contingent extern control e0(p0 : &string ⇀ string) ■ { done {r0 : [u32]} │ left {r0 : &string ⇀ string ∈ p0} │ ok {r0 : usize, r1 : &string ∈ p0} }
+control c0() ■ { high {r0 : u16} ⇐ r0 ≤ 0 │ left {} │ low {} }
+⊤ ▷ v1 := 3
+⊤ ▷ r2 : &u32 := &v1
+⊤ ▷ t3 : ? r2 mod 9 + r2 mod 4 * (v1 mod 8) ≠ 11
+t3.true ▷ s5 : ↻ l6(~i7 : u16 := 2) {
+    ⊤ ▷ t8 : ? i7 ≠ 0
+    (t8.false ∨ t8.true) ∧ t8.true ▷ b27 : boundary {
+        ⊤ ▷ h2 : string ⇀ string := ∅
+        ⊤ ▷ d9 : Δ e0(&h2) ▸ done {v10} │ left {v11} │ ok {v12, v13}
+        d9.left ▷ s15 : ↻ l16(~i17 : usize := 0, ~x18 : i8 := 126) {
+            ⊤ ▷ t19 : ? 4 > i17
+            (t19.true ∨ t19.false) ∧ t19.true ▷ b25 : boundary {
+                ⊤ ▷ r23 : &string ⇀ string := &v11
+            } contingency (m26 : string) {
+            }
+            t19.true ▷ ↑ l16(i17 + 1, x18)
+            t19.false ▷ ↑ l6(i7 - 1)
+        }
+        d9.done ▷ ↑ l6(i7 - 1)
+        d9.ok ▷ ↑ l6(i7 - 1)
+    } contingency (m28 : string) {
+    }
+    ⊤ ▷ v29 : usize := (8 mod 4 + 0 mod 6 * (7 mod 2)) ÷ 6
+    t8.false ▷ s31 : ↻ l32(~i33 : i32 := 0) {
+        ⊤ ▷ □ ok {2 * 0}
+    } ▸ ok {v37}
+    ⊤ ▷ v40 : [usize] := [v29]
+    ⊤ ▷ □ low {v40, v1 mod 7 * (1 mod 3) < v37 ∨ v37 ≤ v1}
+} ▸ low {v41, v42}
+⊤ ▷ ■ high {0 ÷ 1}
+
+//! run c0() with [e0 -> left {&p0}; e0 -> left {&p0}] => done high {0}
+"#,
+    r#"
+struct st0 {m0 : u16, m1 : string, m2 : i16}
+struct st1 {m0 : bool, m1 : st0, m2 : bool}
+struct st2 {m0 : [bool], m1 : bool, m2 : i8}
+extern control e1(p0 : &st2, p1 : &st1) ■ { more {r0 : &st2 ∈ p0} │ hit {r0 : &bool ∈ p0, r1 : &bool ∈ p1} }
+boundary w0(p0 : i8) {
+    ⊤ ▷ s1 : ↻ l2(~i3 : u32 := 0, x4 : [i32] := [-6 ÷ 2, 2147483647 + -7, -6]) {
+        ⊤ ▷ t5 : ? i3 ≥ 1
+        ⊤ ▷ h1 : st2 := st2 {[], p0 ≤ p0 mod 5 * -3, p0}
+        ⊤ ▷ h2 : st1 := st1 {-127 ≠ p0, st0 {0, "b", -32768}, i3 mod 9 * (i3 mod 2) ≠ 0}
+        ⊤ ▷ d8 : Δ e1(&h1, &h2) ▸ more {v9} │ hit {v10, v11}
+        ¬d8.more ∧ t5.false ▷ b50 : boundary {
+            t5.false ▷ i3 ← i3 + 1
+            t5.false ▷ s29 : ↻ l30(~i31 : u8 := 0, ~x32 : string := "a") {
+                ⊤ ▷ t33 : ? i31 = 1
+                d8.hit ∧ t33.false ▷ b35 : boundary {
+                    ⊤ ▷ fault "bad input"
+                } contingency (m36 : string) {
+                    ⊤ ▷ recover ↑ l2
+                }
+                d8.hit ▷ v39 : u64 := 9 - 7 + 8 - (2 + 2)
+                d8.hit ▷ h5 : [st1] := [st1 {i3 ≠ i3, st0 {0, ▾x32, 1}, i3 > 1}, st1 {v10, st0 {6, "a", -8}, p0 ≠ -127}, st1 {v39 ≤ 5, st0 {0, "hello", 4}, v10}]
+                d8.hit ▷ b49 : boundary {
+                    ⊤ ▷ terminate
+                } contingency [i31] {
+                    ⊤ ▷ ⊥
+                }
+            }
+        } contingency [i3] (m51 : string) {
+            ⊤ ▷ ⊥
+        }
+        ⊤ ▷ fault "stop"
+    }
+} contingency(m53 : string) {
+    ⊤ ▷ terminate
+}
+
+control c0() ■ { done {} }
+⊤ ▷ supervise w0(1)
+⊤ ▷ ■ done {}
+
+//! run c0() with [e1 -> hit {&p0.m1, &p1.m0}; e1 -> hit {&p0.m1, &p1.m0}] => done done {}
+"#,
+];
+
+const RC37_STUCK: [&str; 4] = [
+    r#"
+control f() ■ { ok {} }
+    ⊤ ▷ ~v : string := "b"
+    ⊤ ▷ r : &string := &v
+    ⊤ ▷ s : ↻ l(j : usize := 0) {
+        ⊤ ▷ z := &r
+        ⊤ ▷ u : ? j < 2
+        u.false ▷ □ more {}
+        u.true ▷ s2 : ↻ l2(~i : usize := 0) {
+            ⊤ ▷ v ← "ok"
+            ⊤ ▷ ↑ l(j + 1)
+        }
+    } ▸ more {}
+    ⊤ ▷ ■ ok {}
+
+//! run f() => stuck X4 B1
+"#,
+    r#"
+control f() ■ { ok {} }
+    ⊤ ▷ ~v : string := "b"
+    ⊤ ▷ r : &string := &v
+    ⊤ ▷ s : ↻ l(~j : usize := 0) {
+        ⊤ ▷ z := &r
+        ⊤ ▷ u : ? j < 2
+        u.false ▷ □ more {}
+        u.true ▷ j ← j + 1
+        u.true ▷ s2 : ↻ l2(~i : usize := 0) {
+            ⊤ ▷ b : boundary {
+                ⊤ ▷ v ← "ok"
+                ⊤ ▷ fault ""
+            } contingency (m : string) {
+                ⊤ ▷ recover ↑ l
+            }
+        }
+    } ▸ more {}
+    ⊤ ▷ ■ ok {}
+
+//! run f() => stuck X4 B1
+"#,
+    r#"
+control f() ■ { ok {v : usize} }
+    ⊤ ▷ g : string := "g"
+    ⊤ ▷ s : ↻ l(j : usize := 0, x : &string := &g) {
+        ⊢ j ≤ 2
+        ⊤ ▷ y : usize := len(x)
+        ⊤ ▷ u : ? j < 2
+        u.false ▷ □ more {y}
+        u.true ▷ h : string := "a"
+        u.true ▷ r : &string := &h
+        u.true ▷ s2 : ↻ l2(~i : usize := 0) {
+            ⊤ ▷ ↑ l(j + 1, r)
+        }
+    } ▸ more {w}
+    ⊤ ▷ ■ ok {w}
+
+//! run f() => stuck X4 B1
+"#,
+    r#"
+control f() ■ { ok {v : usize} }
+    ⊤ ▷ ~g : string := "g"
+    ⊤ ▷ s : ↻ l(~j : usize := 0, x : &string := &g) {
+        ⊢ j ≤ 2
+        ⊤ ▷ y : usize := len(x)
+        ⊤ ▷ u : ? j < 2
+        u.false ▷ □ more {y}
+        u.true ▷ j ← j + 1
+        u.true ▷ s2 : ↻ l2(~i : usize := 0) {
+            ⊤ ▷ b : boundary {
+                ⊤ ▷ g ← "h"
+                ⊤ ▷ fault ""
+            } contingency (m : string) {
+                ⊤ ▷ recover ↑ l
+            }
+        }
+    } ▸ more {w}
+    ⊤ ▷ ■ ok {w}
+
+//! run f() => stuck X4 B1
+"#,
+];
+
+#[test]
+fn a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37() {
+    for source in RC37_DONE {
+        done_and_accepted("L2a", source);
+    }
+    for source in RC37_STUCK {
+        stuck_and_rejected("L3", source);
+    }
+}

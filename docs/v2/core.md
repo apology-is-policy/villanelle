@@ -1160,7 +1160,12 @@ every index of one collection overlaps every other.
   the condition on which the loop runs. A loop parameter likewise holds every
   loan of its initial argument. A holder that outlives the iteration is used
   after an access when any statement of the loop body mentions it, or a
-  statement after the loop does.
+  statement after the loop does. A restart of a loop `ℓ`, by `↑ ℓ` or
+  `recover ↑ ℓ`, ends the scopes of the body of `ℓ` ([E-Again]): a holder
+  bound there, or in a body within it, is not used after the restart, even
+  where it outlives an iteration of a loop inside `ℓ`, since the next
+  iteration of `ℓ` binds it anew. A parameter of `ℓ` outlives a restart of
+  `ℓ`.
 - **[L3] Conflict.** These are **accesses**. Reading a place and borrowing it
   shared are reads. Assigning to it, moving it, borrowing it exclusively and
   changing a collection's shape are writes. Reading or writing a place `r.π`
@@ -1710,3 +1715,4 @@ and what asked for it:
 | 28 November 2026 | [E-Extern] admits a fault completion with exclusive writes and a fault event. [E-Run] and [E-AwaitHost] deliver the fault at the waiting call. | The direct host run in RB9 exposed a missing case in the host relation. The author chose fault propagation for externs declared `faults` (section 11). |
 | 28 November 2026 | [E-Stop] stops remaining siblings in spawn order. [E-Next] continues to deliver completed members in completion order. | The RB9 reverse-completion example exposed two observable release traces. The author chose spawn order (section 11). |
 | 30 November 2026 | [E-Stop] releases a stopped boundary's captures in the order written, after its protected locals. | Two distinct captured resources make the order visible at the host. The author chose capture-list order for RB9 (section 11). |
+| 1 December 2026 | [L2a] says that a restart of `ℓ` uses no holder bound in the body of `ℓ`, also where the holder outlives an iteration of a loop inside `ℓ`, and that a parameter of `ℓ` outlives it. | The campaigns of seeds 1 to 10,000 (review RC37). [L2a] could be read to count a mention in the inner loop as a use after `↑ ℓ`, and the checker did, refusing four programs that are not stuck. [E-Again] already ended those scopes, so no execution changes. |

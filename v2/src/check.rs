@@ -6819,9 +6819,26 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         targets: &[BodyId],
         in_inner_loop: bool,
     ) -> (Formula, Formula) {
+        let (by_target, lv) = self.repeat_guards_by_target(cur_body, targets, in_inner_loop);
         let mut rep = bdd::FALSE;
+        for g in by_target.into_values() {
+            rep = self.bc.solver.bdd.or(rep, g);
+        }
+        (rep, lv)
+    }
+
+    /// The histories on which `cur_body`, or a body within it, restarts each
+    /// loop of `targets` (by `↑` or `recover ↑`), and those on which it
+    /// leaves the loop it is the body of.
+    fn repeat_guards_by_target(
+        &mut self,
+        cur_body: BodyId,
+        targets: &[BodyId],
+        in_inner_loop: bool,
+    ) -> (BTreeMap<BodyId, Formula>, Formula) {
+        let mut rep: BTreeMap<BodyId, Formula> = BTreeMap::new();
         let mut lv = bdd::FALSE;
-        let stmts = &self.bc.body.bodies[cur_body].statements;
+        let stmts = self.bc.body.bodies[cur_body].statements.clone();
         for (stmt_idx, stmt) in stmts.iter().enumerate() {
             let r_i = self
                 .bc
@@ -6829,35 +6846,64 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 .get(&(cur_body, stmt_idx))
                 .copied()
                 .unwrap_or(bdd::FALSE);
+            let mut nested = Vec::new();
             match &stmt.command {
                 Command::Again { body: target, .. } | Command::Recover { body: target }
                     if targets.contains(target) =>
                 {
-                    rep = self.bc.solver.bdd.or(rep, r_i);
+                    nested.push(BTreeMap::from([(*target, r_i)]));
                 }
                 Command::Leave { .. } if !in_inner_loop => {
                     lv = self.bc.solver.bdd.or(lv, r_i);
                 }
                 Command::Loop { body: inner, .. } => {
-                    let (ir, _) = self.collect_repeat_and_leave_guards(*inner, targets, true);
-                    rep = self.bc.solver.bdd.or(rep, ir);
+                    nested.push(self.repeat_guards_by_target(*inner, targets, true).0);
                 }
                 Command::Boundary {
                     body: b1,
                     contingency: b2,
                     ..
                 } => {
-                    let (r1, l1) =
-                        self.collect_repeat_and_leave_guards(*b1, targets, in_inner_loop);
-                    rep = self.bc.solver.bdd.or(rep, r1);
+                    let (r1, l1) = self.repeat_guards_by_target(*b1, targets, in_inner_loop);
                     lv = self.bc.solver.bdd.or(lv, l1);
-                    let (r2, _) = self.collect_repeat_and_leave_guards(*b2, targets, in_inner_loop);
-                    rep = self.bc.solver.bdd.or(rep, r2);
+                    nested.push(r1);
+                    nested.push(self.repeat_guards_by_target(*b2, targets, in_inner_loop).0);
                 }
                 _ => {}
             }
+            for map in nested {
+                for (target, g) in map {
+                    let old = rep.get(&target).copied().unwrap_or(bdd::FALSE);
+                    let new = self.bc.solver.bdd.or(old, g);
+                    rep.insert(target, new);
+                }
+            }
         }
         (rep, lv)
+    }
+
+    /// Whether `var` keeps its value across a restart of the loop whose body
+    /// is `target`: a name bound within the body, in any body within it, is
+    /// bound anew by the next iteration ([L2a], RC30, RC37); a parameter of
+    /// the loop receives the arguments of the `↑` and is kept as one that
+    /// holds what they lend.
+    fn outlives_restart(&self, var: VarId, target: BodyId) -> bool {
+        !self.bc.var_in_body_tree(var, target)
+            || self.bc.body.bodies[target]
+                .head
+                .as_ref()
+                .is_some_and(|head| head.parameters.contains(&var))
+    }
+
+    /// The disjunction of the restarts in `by_target` that `var` outlives.
+    fn restarts_outlived(&mut self, var: VarId, by_target: &BTreeMap<BodyId, Formula>) -> Formula {
+        let mut g = bdd::FALSE;
+        for (&target, &t) in by_target {
+            if self.outlives_restart(var, target) {
+                g = self.bc.solver.bdd.or(g, t);
+            }
+        }
+        g
     }
 
     fn collect_recover_guard(&mut self, cur_body: BodyId) -> (Formula, BTreeSet<BodyId>) {
@@ -6905,6 +6951,13 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
     /// nothing at the level of the unit. A fault may arrive from any
     /// statement, before any leave or `↑` of a loop around it, so a loop
     /// body keeps those names live whatever its histories (RC36).
+    /// Records the names live after each statement of `body_id` and returns
+    /// those live before its first statement. `fault_live` holds what is
+    /// live where a fault in the body arrives: at the start of the
+    /// contingency of the innermost boundary whose work holds the body, or
+    /// nothing at the level of the unit. A fault may arrive from any
+    /// statement, before any leave or `↑` of a loop around it, so a loop
+    /// body keeps those names live whatever its histories (RC36).
     fn compute_body_liveness(
         &mut self,
         body_id: BodyId,
@@ -6916,12 +6969,17 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         let mut running = if let Some(head) = &self.bc.body.bodies[body_id].head.clone() {
             let mut loop_targets = loop_ancestors.to_vec();
             loop_targets.push(body_id);
-            let (repeat_g, leave_g) =
-                self.collect_repeat_and_leave_guards(body_id, &loop_targets, false);
+            // A restart of this loop, or of one around it, keeps alive only
+            // the names that outlive that restart: `↑ ℓ` or `recover ↑ ℓ`
+            // ends the scopes of the body of `ℓ`, and the next iteration
+            // binds their names anew (RC37).
+            let (repeat_by_target, leave_g) =
+                self.repeat_guards_by_target(body_id, &loop_targets, false);
             let mut seeded = BTreeMap::new();
             for (&v, &g) in after_body_live {
                 let mut inner_g = self.bc.solver.bdd.and(g, leave_g);
                 if g != bdd::FALSE && self.bc.is_feasible(g, &[], true) {
+                    let repeat_g = self.restarts_outlived(v, &repeat_by_target);
                     inner_g = self.bc.solver.bdd.or(inner_g, repeat_g);
                 }
                 if inner_g != bdd::FALSE {
@@ -6936,6 +6994,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             for v in feasible {
                 let var_body = self.bc.body.vars[v].body;
                 if head.parameters.contains(&v) || ancestors.contains(&var_body) {
+                    let repeat_g = self.restarts_outlived(v, &repeat_by_target);
                     or_guard_map(&mut seeded, v, repeat_g, &mut self.bc.solver.bdd);
                 }
             }
