@@ -1426,13 +1426,46 @@ struct SurfaceControl {
     is_async: bool,
     contingent: bool,
     faults: bool,
-    multiline_contract: bool,
+    layout: SignatureLayout,
     parameters: Vec<Parameter>,
     precondition: Option<Expr>,
     contract: SurfaceContract,
     uses: Vec<String>,
     body: Vec<SurfaceItem>,
     line: u32,
+}
+
+/// Which parts of a control's signature began a line where it was written
+/// ([Y1]). The formatter keeps those breaks, and breaks further only where a
+/// line does not fit (section 3).
+#[derive(Clone, Debug, Default)]
+struct SignatureLayout {
+    /// The `)` that closes the parameters began a line.
+    parameters: bool,
+    /// `⊢` began a line.
+    precondition: bool,
+    /// For each entry of the contract: whether a `■` comes before it, and
+    /// whether it began a line (its `■`, or the `│` before it).
+    entries: Vec<(bool, bool)>,
+    /// `faults` began a line.
+    faults: bool,
+    /// `uses` began a line.
+    uses: bool,
+}
+
+impl SignatureLayout {
+    /// Whether the signature was written on one line.
+    fn on_one_line(&self) -> bool {
+        !self.parameters
+            && !self.precondition
+            && !self.faults
+            && !self.uses
+            && self
+                .entries
+                .iter()
+                .enumerate()
+                .all(|(index, (exit, breaks))| !breaks && (index == 0 || !exit))
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1691,6 +1724,16 @@ impl Parser {
 
     fn line(&self) -> u32 {
         self.tokens[self.pos].line
+    }
+
+    /// Whether the next token begins a line of the text.
+    fn starts_line(&self) -> bool {
+        self.pos > 0 && self.tokens[self.pos].line != self.tokens[self.pos - 1].line
+    }
+
+    /// Whether the token just taken began a line of the text.
+    fn previous_starts_line(&self) -> bool {
+        self.pos > 1 && self.tokens[self.pos - 1].line != self.tokens[self.pos - 2].line
     }
 
     fn advance(&mut self) -> Tok {
@@ -1992,9 +2035,19 @@ impl Parser {
         })
     }
 
-    fn contract_entries(&mut self, into: &mut Vec<SurfaceContractEntry>) -> Result<(), Error> {
+    /// The entries after a `■`, and for each whether a `■` comes before it
+    /// and whether it began a line ([`SignatureLayout`]); `opens_line` says
+    /// whether the `■` did.
+    fn contract_entries(
+        &mut self,
+        into: &mut Vec<SurfaceContractEntry>,
+        layout: &mut Vec<(bool, bool)>,
+        opens_line: bool,
+    ) -> Result<(), Error> {
         let braced = self.eat(&Tok::LeftBrace);
+        let mut opens = (true, opens_line);
         loop {
+            layout.push(opens);
             let line = self.line();
             if self.eat(&Tok::Ellipsis) {
                 let group = self.qname("G2", "an outcome group name")?;
@@ -2029,6 +2082,7 @@ impl Parser {
                     line,
                 ));
             }
+            opens = (false, self.starts_line());
             if !self.eat(&Tok::Bar) {
                 break;
             }
@@ -4350,28 +4404,36 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             return fail(line_no, "U24", "a host declaration has no type parameters");
         }
         let parameters = parser.parameters("G8")?;
+        let mut layout = SignatureLayout {
+            parameters: parser.previous_starts_line(),
+            ..SignatureLayout::default()
+        };
+        layout.precondition = parser.peek() == &Tok::Oblige && parser.starts_line();
         let precondition = if parser.eat(&Tok::Oblige) {
             Some(parser.expr()?)
         } else {
             None
         };
+        let exit_breaks = parser.starts_line();
         parser.expect(Tok::Exit, "G1", "`■` and the contract")?;
-        let mut multiline_contract = false;
         let contract = if parser.eat(&Tok::Auto) {
             SurfaceContract::Auto
         } else {
             let mut entries = Vec::new();
-            parser.contract_entries(&mut entries)?;
-            while parser.eat(&Tok::Exit) {
-                multiline_contract = true;
-                parser.contract_entries(&mut entries)?;
+            parser.contract_entries(&mut entries, &mut layout.entries, exit_breaks)?;
+            while parser.peek() == &Tok::Exit {
+                let exit_breaks = parser.starts_line();
+                parser.advance();
+                parser.contract_entries(&mut entries, &mut layout.entries, exit_breaks)?;
             }
             if entries.is_empty() {
                 return fail(line_no, "G1", "a contract must list at least one entry");
             }
             SurfaceContract::Entries(entries)
         };
+        layout.faults = parser.peek() == &Tok::Faults && parser.starts_line();
         let faults = parser.eat(&Tok::Faults);
+        layout.uses = parser.peek() == &Tok::Uses && parser.starts_line();
         let mut uses = Vec::new();
         if parser.eat(&Tok::Uses) {
             loop {
@@ -4402,7 +4464,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 is_async,
                 contingent,
                 faults,
-                multiline_contract,
+                layout: layout.clone(),
                 parameters,
                 precondition,
                 contract,
@@ -4428,7 +4490,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 is_async,
                 contingent,
                 faults,
-                multiline_contract,
+                layout: layout.clone(),
                 parameters,
                 precondition,
                 contract,
@@ -4461,7 +4523,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             is_async,
             contingent,
             faults,
-            multiline_contract,
+            layout,
             parameters,
             precondition,
             contract,
@@ -9323,10 +9385,31 @@ impl FormatLines {
     }
 }
 
+/// The prefix of a comment line before the line `next`: the rails of `next`,
+/// and where its content begins with white space (a continuation, [Y8]),
+/// that white space too. A rail is `│`, `║` or `┆` and a space, and two
+/// spaces stand for a finished arm rail only before `┆` ([Y2]); so the `│`
+/// of a signature's line `    │ cancelled` is content, and the comment stands
+/// at its indentation.
 fn comment_prefix(next: &str) -> String {
-    let n = next
-        .find(|c: char| !matches!(c, '│' | '║' | '┆' | ' '))
-        .unwrap_or(next.len());
+    let chars: Vec<char> = next.chars().collect();
+    let mut at = 0;
+    loop {
+        if at < chars.len()
+            && matches!(chars[at], '│' | '║' | '┆')
+            && chars.get(at + 1).is_none_or(|c| *c == ' ')
+        {
+            at = (at + 2).min(chars.len());
+        } else if chars.get(at..at + 3) == Some(&[' ', ' ', '┆']) {
+            at += 2;
+        } else {
+            break;
+        }
+    }
+    while chars.get(at) == Some(&' ') {
+        at += 1;
+    }
+    let n: usize = chars[..at].iter().map(|c| c.len_utf8()).sum();
     let (rail, rest) = next.split_at(n);
     if rest.starts_with('╵') || rest.starts_with("╞═") {
         format!("{rail}│ ")
@@ -9780,9 +9863,10 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
         format_generics(&control.generics),
     ));
     let mut head = format!("{open}{})", format_params(&control.parameters));
-    // A head that does not fit is wrapped ([Y1]), and the signature goes on
-    // from its `)` as it would from the head.
-    if head.chars().count() > width {
+    // A head that does not fit, or that was written wrapped, is wrapped
+    // ([Y1]), and the signature goes on from its `)` as it would from the
+    // head.
+    if head.chars().count() > width || control.layout.parameters {
         for line in wrapped_params(&open, &control.parameters, width) {
             lines.push(line);
         }
@@ -9831,59 +9915,74 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
             }
         }
         SurfaceContract::Entries(entries) => {
-            let formatted_entries: Vec<String> =
-                entries.iter().map(format_contract_entry).collect();
-            let any_cond = entries.iter().any(|e| {
-                matches!(
-                    e,
-                    SurfaceContractEntry::Alt(
-                        Alternative {
-                            condition: Some(_),
-                            ..
-                        },
-                        _
+            let layout = &control.layout;
+            // An entry with a condition among others is alone on its line.
+            let each_alone = entries.len() > 1
+                && entries.iter().any(|entry| {
+                    matches!(
+                        entry,
+                        SurfaceContractEntry::Alt(
+                            Alternative {
+                                condition: Some(_),
+                                ..
+                            },
+                            _
+                        )
                     )
-                )
-            });
-            let contract_one_line = format!("■ {}", formatted_entries.join(" │ "));
+                });
+            let formatted: Vec<String> = entries.iter().map(format_contract_entry).collect();
             let mut single = head.clone();
             if let Some(pre) = &pre_part {
                 single.push(' ');
                 single.push_str(pre);
             }
-            single.push(' ');
-            single.push_str(&contract_one_line);
-            if let Some(uses) = &uses_part {
+            single.push_str(&format!(" ■ {}", formatted.join(" │ ")));
+            if let Some(tail) = &uses_part {
                 single.push(' ');
-                single.push_str(uses);
+                single.push_str(tail);
             }
-
-            if !control.multiline_contract && !any_cond && single.chars().count() <= width {
+            if layout.on_one_line() && !each_alone && single.chars().count() <= width {
                 lines.push(single);
             } else {
-                lines.push(head);
+                // A signature written on several lines keeps its breaks; one
+                // written on one line that does not fit has its precondition
+                // and each entry on a line of its own. Either way a part
+                // that does not fit where it stands begins a line.
+                let as_written = !layout.on_one_line();
+                let several = layout.entries.iter().skip(1).any(|(exit, _)| *exit);
+                let mut out = SignatureLines {
+                    lines,
+                    current: head,
+                    width,
+                };
                 if let Some(pre) = &pre_part {
-                    lines.push(format!("    {pre}"));
+                    out.place(pre, !as_written || layout.precondition, None);
                 }
-                for (idx, entry_str) in formatted_entries.iter().enumerate() {
+                for (index, entry) in entries.iter().enumerate() {
+                    let (exit, breaks) = layout
+                        .entries
+                        .get(index)
+                        .copied()
+                        .unwrap_or((index == 0, false));
+                    // Where a contract has several `■`, each begins a line.
+                    let (exit, breaks) = if as_written && !each_alone {
+                        (exit, breaks || (exit && several))
+                    } else {
+                        (true, true)
+                    };
                     let (SurfaceContractEntry::Alt(_, line) | SurfaceContractEntry::Group(_, line)) =
-                        &entries[idx];
-                    lines.mark(*line);
-                    let mut entry_line = format!("    ■ {entry_str}");
-                    if idx + 1 == formatted_entries.len()
-                        && let Some(uses) = &uses_part
-                    {
-                        if entry_line.chars().count() + 1 + uses.chars().count() <= width {
-                            entry_line.push(' ');
-                            entry_line.push_str(uses);
-                        } else {
-                            lines.push(entry_line);
-                            lines.push(format!("    {uses}"));
-                            continue;
-                        }
-                    }
-                    lines.push(entry_line);
+                        entry;
+                    out.entry(if exit { "■" } else { "│" }, entry, breaks, *line);
                 }
+                if control.faults {
+                    out.place("faults", as_written && layout.faults, None);
+                }
+                if !control.uses.is_empty() {
+                    let uses = format!("uses {}", control.uses.join(", "));
+                    out.place(&uses, as_written && layout.uses, None);
+                }
+                let current = out.current;
+                lines.push(current);
             }
         }
     }
@@ -9892,6 +9991,70 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
         format_items(&control.body, "│ ", false, lines);
         lines.mark(control.end_line);
         lines.push("╵".to_string());
+    }
+}
+
+/// The lines of a control's signature as they are laid out ([Y1], section
+/// 3): the line being written, which the head begins, and the parts placed
+/// after it.
+struct SignatureLines<'l> {
+    lines: &'l mut FormatLines,
+    current: String,
+    width: usize,
+}
+
+impl SignatureLines<'_> {
+    /// Places `text` after what the line holds, or, where it begins a line or
+    /// does not fit, on a line of its own four spaces in, which the source
+    /// line `mark` begins. Says whether it began a line.
+    fn place(&mut self, text: &str, breaks: bool, mark: Option<u32>) -> bool {
+        if breaks || self.current.chars().count() + 1 + text.chars().count() > self.width {
+            self.lines.push(std::mem::take(&mut self.current));
+            if let Some(line) = mark {
+                self.lines.mark(line);
+            }
+            self.current = format!("    {text}");
+            true
+        } else {
+            self.current.push(' ');
+            self.current.push_str(text);
+            false
+        }
+    }
+
+    /// Places an entry of the contract after `exit` (`■`, or `│` within the
+    /// entries of one `■`). An alternative that does not fit on a line of its
+    /// own has its fields one to a line, four spaces in from its name, and
+    /// `}` below its name, as the corpus writes them.
+    fn entry(&mut self, exit: &str, entry: &SurfaceContractEntry, breaks: bool, line: u32) {
+        let text = format!("{exit} {}", format_contract_entry(entry));
+        let alone = self.place(&text, breaks, Some(line));
+        let SurfaceContractEntry::Alt(alternative, _) = entry else {
+            return;
+        };
+        if !alone || alternative.fields.is_empty() || self.current.chars().count() <= self.width {
+            return;
+        }
+        let name_column = 4 + exit.chars().count() + 1;
+        self.current = format!("    {exit} {} {{", alternative.name);
+        for (index, field) in alternative.fields.iter().enumerate() {
+            self.lines.push(std::mem::take(&mut self.current));
+            let comma = if index + 1 < alternative.fields.len() {
+                ","
+            } else {
+                ""
+            };
+            self.current = format!(
+                "{}{}{comma}",
+                " ".repeat(name_column + 4),
+                format_param(field)
+            );
+        }
+        self.lines.push(std::mem::take(&mut self.current));
+        self.current = format!("{}}}", " ".repeat(name_column));
+        if let Some(condition) = &alternative.condition {
+            self.current.push_str(&format!(" ⇐ {condition}"));
+        }
     }
 }
 

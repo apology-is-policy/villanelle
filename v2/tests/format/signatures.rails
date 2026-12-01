@@ -1,0 +1,66 @@
+┄ Signatures broken into lines by their author, some lines wider than 100
+┄ columns. The formatter keeps the breaks and wraps only what does not fit,
+┄ into `signatures.rails` (section 3).
+
+struct reading {sensor: u32, value: u32}
+
+extern control split_at(source: [u8], index: usize)
+    ■ split {prefix: [u8], suffix: [u8]} │ out_of_bounds {original: [u8]}
+
+extern async control connect(host: &string, port: u16, timeout_ms: u32)
+    ■ connected {link: u32} │ refused │ timed_out │ unreachable {reason: string}
+    │ cancelled_by_the_host
+    uses io
+
+extern control partition_readings(source: [reading], limit: u32)
+    ■ split {left: [reading], right: [reading]}
+    ■ stopped {
+          left: [reading],
+          right: [reading],
+          current: reading,
+          remaining: [reading],
+          reason: string
+      }
+
+extern control replace_values(path: &string, values: &string ⇀ string, byte_limit: u32)
+    ■ replaced │ failed {message: string} │ unchanged {reason: string} │ too_large {limit: u32}
+    uses io
+
+extern control fetch_reading(sensor: u32, attempts: u32)
+    ⊢ attempts ≥ 1
+    ■ fetched {value: u32} │ failed
+
+extern control classify_reading(value: u32)
+    ■ low
+    ■ high
+
+extern control prepare_reply(path: &string, status: u32)
+    ■ prepared {status: u32, body: string}
+    ■ failed {message: string}
+    faults
+
+extern async control exchange(link: u32, request: &string, timeout_ms: u32)
+    ■ replied {status: u32, body: string} │ timed_out │ reset
+    │ cancelled
+    uses io
+
+control within_limits(reading: &reading, lowest: u32, highest: u32)
+    ⊢ lowest ≤ highest ∧ highest ≤ 1000000
+    ■ inside │ outside
+│ ? reading.value ≥ lowest ∧ reading.value ≤ highest → ■ inside
+│ ■ outside
+╵
+
+pub control first_large(
+    readings: &[reading], threshold: u32
+) ■ found {value: u32} │ none
+│ ■ none
+╵
+
+control check_one(value: u32) ■ inside │ outside
+│ r := reading {1, value}
+│ forward within_limits(&r, 2, 8)
+╵
+
+//! run check_one(5) => done inside
+//! run check_one(9) => done outside

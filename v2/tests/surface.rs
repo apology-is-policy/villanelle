@@ -974,15 +974,25 @@ fn g10_keeps_a_comment_in_every_position() {
             if line.trim_start().starts_with("//!") {
                 continue;
             }
-            let rails: String = line
+            // The comment before a line stands where the line's content
+            // begins: after its rails, or, before a line that continues a
+            // signature, at its indentation, inside the signature (a comment
+            // in column 1 there ends it, by [Y1] and [Y8], and shows nothing).
+            let lead: String = line
                 .chars()
                 .take_while(|c| matches!(c, '│' | '║' | '┆' | ' '))
                 .collect();
-            let rails = rails.trim_end();
-            let space = if rails.is_empty() { "" } else { " " };
+            let rails = lead.trim_end();
+            let prefix = if lead.ends_with("  ") || (rails.is_empty() && !lead.is_empty()) {
+                lead.clone()
+            } else if rails.is_empty() {
+                String::new()
+            } else {
+                format!("{rails} ")
+            };
             let before = {
                 let mut changed: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
-                changed.insert(index, format!("{rails}{space}┄ probe {index}"));
+                changed.insert(index, format!("{prefix}┄ probe {index}"));
                 changed
             };
             let after = (!line.trim().is_empty() && comments_of(line).is_empty()).then(|| {
@@ -1064,6 +1074,62 @@ fn g10_wraps_declaration_heads_at_100_columns_y1() {
     let report = script::check_surface(wrapped);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!(report.runs, 2);
+}
+
+/// Section 3 and review finding RS14: a signature that its author broke into
+/// lines keeps those breaks, and the formatter breaks it further only where a
+/// line does not fit: entries of one `■` go on after `│` on the next line, an
+/// alternative too wide for a line has its fields one to a line, and `⊢` or
+/// `uses` that no longer fits begins a line. The result reads to the program
+/// the input elaborates to, it runs, and formatting it again changes nothing.
+#[test]
+fn g10_keeps_the_line_breaks_of_a_signature_and_wraps_what_does_not_fit_y1() {
+    let input = include_str!("format/signatures_input.rails");
+    let wrapped = include_str!("format/signatures.rails");
+    assert_ne!(input, wrapped);
+    assert!(input.lines().any(|line| line.chars().count() > 100));
+    assert_eq!(surface::format(input).expect("the input formats"), wrapped);
+    assert_eq!(surface::format(wrapped).expect("it formats"), wrapped);
+    for (number, line) in wrapped.lines().enumerate() {
+        assert!(
+            line.chars().count() <= 100,
+            "line {} has {} columns",
+            number + 1,
+            line.chars().count()
+        );
+    }
+    assert_eq!(
+        surface::elaborate(input).unwrap().print(),
+        surface::elaborate(wrapped).unwrap().print()
+    );
+    let report = script::check_surface(wrapped);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.runs, 2);
+}
+
+/// The files of the paper corpus whose layout the formatter keeps as their
+/// author wrote it (review finding RS14): the corpus is the layout that the
+/// formatter is held to. The other files that read differ from the
+/// formatter in what RS14 still lists.
+#[test]
+fn the_formatter_keeps_the_corpus_files_as_they_are_written_g10() {
+    for file in [
+        "library/membership.txt",
+        "library/ordered_search.txt",
+        "library/ordering.txt",
+        "library/reduction.txt",
+        "library/search.txt",
+        "library/sequence_batches.txt",
+        "library/traversal.txt",
+        "settings/json_file.txt",
+        "settings/loopback_http.txt",
+    ] {
+        let path = format!("../docs/v2/corpus/{file}");
+        let source = std::fs::read_to_string(&path).expect(file);
+        let formatted =
+            surface::format_file(&path).unwrap_or_else(|error| panic!("{file}: {error}"));
+        assert!(formatted == source, "{file} is not kept:\n{formatted}");
+    }
 }
 
 /// Section 4 of the surface, as the author decided on 1 December 2026

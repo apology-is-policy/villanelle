@@ -167,8 +167,18 @@ the bodies of a run of short labels, and wraps at 100 columns. Those choices
 are not syntax: the parser accepts any spacing inside content. A
 declaration head that does not fit is wrapped as [Y1] allows: the
 parameters fill lines indented by four spaces, and the signature goes on
-from a `)` in the first column, or below it, one entry of the contract to a
-line, where it does not fit after the `)`. A function whose signature does
+from a `)` in the first column. A control's signature that is written on
+one line and does not fit has its precondition and each entry of its
+contract on a line of its own, below the head or the `)`. One that its
+author broke into lines keeps those breaks: the parameters stay wrapped,
+and `⊢`, each `■`, each `│` of a contract and `faults` and `uses` begin a
+line where they began one. Either way a part that does not fit where it
+stands begins a line, indented by four spaces, so that the entries of one
+`■` go on after a `│` on the next line, and an alternative too wide for a
+line of its own has its fields one to a line, four spaces in from its
+name, with `}` below its name. Where a contract has several `■`, each
+begins a line, and an entry with a condition among other entries is alone
+on its line. A function whose signature does
 not fit has its precondition on a line of its own, as a control has, and
 its parameters wrapped only where they do not fit themselves; its
 expression goes after `:=` where the whole declaration fits on one line,
@@ -869,5 +879,6 @@ and what asked for it:
 | 1 December 2026 | [U24] says how a generic declaration is checked once against its bounds: as its instance at abstract types of the kind `must`, with the controls of its bounds as signatures, whether or not anything uses it. Section 4 of the core and [T1a] require the check, and said nothing of how it is made. | Review finding RS1: the crate checked each instance and not the definitions, so a generic declaration that nothing used was not checked, and one that dropped a value of a parameter type passed at the types it was used at. |
 | 1 December 2026 | Section 3 says how the formatter wraps a declaration head and a function that do not fit in 100 columns. | The formatter put every head on one line, however long (review finding RS14), while the corpus wraps long heads with `)` in the first column, as [Y1] allows since RS12. The layout is the corpus's. |
 | 1 December 2026 | Section 4 lists the words that are names wherever a name can stand, and [G7b] says that `next` and `into` are words only after `await` and after a spawned call, and that no `async control` is named `next`. | Review finding RS12: section 4 made every word of the grammar a keyword, while the reference model uses `next` as a loop parameter, the prelude's `entry_at` has a payload field `next`, and the corpus uses `next`, `view` and `release` as names. The author chose on 1 December 2026 that such words are names where no grammar word can stand, as the reader took them. |
+| 1 December 2026 | Section 3 says that the formatter keeps the line breaks that the author of a control's signature wrote, and breaks it further only where a line does not fit. | Review finding RS14: the formatter put a contract that did not fit after the head one entry to a line and `uses` beside its last entry, while the corpus keeps several entries of one `■` on a line, `⊢` on the head line where it fits, and `faults` and `uses` on lines of their own, as its author chose. Five of the twelve corpus files that read were changed by the formatter for that alone. |
 | 1 December 2026 | [U24] says that each use of a generic declaration names its instance in the core program, which holds no generic declaration. | Review finding RS1: `vn2 print` and `vn2 expand` did not take a program with generic declarations, since the elaborated program named templates at their uses and only `resolve` knew the instances. They write the core program now, and the core reader reads the names of instances (oracle.md 16.14). |
 | 1 December 2026 | The grammar lists `outcome < QName >`, the type of a captured outcome of a control or of a declared outcome ([C4] of the core). | Review findings RO13 and RS13: the reader read the form and the formatter wrote it, and the grammar did not list it. The author chose on 1 December 2026 to list it. |

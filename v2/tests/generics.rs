@@ -559,13 +559,11 @@ fn the_formatter_keeps_type_parameters_and_arguments_u24() {
 
 #[test]
 fn the_formatter_moves_the_comments_of_a_trait_with_its_items_y11() {
-    // A signature on three lines becomes one; the comments after it stay
-    // with the items they precede.
+    // A signature on one line too wide for the rail becomes three; the
+    // comments after it stay with the items they precede.
     let source = "trait measure\n\
                   │ type item\n\
-                  │ control size(\n\
-                  │     rule: &self, value: &item\n\
-                  │ ) ■ small │ large\n\
+                  │ control size(rule: &self, value: &item) ■ within_the_limit_of_the_rule │ beyond_the_limit_of_the_rule\n\
                   │ ┄ After the signature.\n\
                   │ control check(rule: &self) ■ ok\n\
                   ╵\n\
@@ -574,12 +572,10 @@ fn the_formatter_moves_the_comments_of_a_trait_with_its_items_y11() {
                   \n\
                   implement measure for up_to\n\
                   │ type item := u8\n\
-                  │ control size(\n\
-                  │     rule: &self, value: &u8\n\
-                  │ ) ■ small │ large\n\
+                  │ control size(rule: &self, value: &u8) ■ within_the_limit_of_the_rule │ beyond_the_limit_of_the_rule\n\
                   │ │ ┄ Within the limit.\n\
-                  │ │ ? value ≤ rule.limit → ■ small\n\
-                  │ │ ■ large\n\
+                  │ │ ? value ≤ rule.limit → ■ within_the_limit_of_the_rule\n\
+                  │ │ ■ beyond_the_limit_of_the_rule\n\
                   │ ╵\n\
                   │ ┄ The other control.\n\
                   │ control check(rule: &self) ■ ok\n\
@@ -588,7 +584,9 @@ fn the_formatter_moves_the_comments_of_a_trait_with_its_items_y11() {
                   ╵\n";
     let expected = "trait measure\n\
                     │ type item\n\
-                    │ control size(rule: &self, value: &item) ■ small │ large\n\
+                    │ control size(rule: &self, value: &item)\n\
+                    │     ■ within_the_limit_of_the_rule\n\
+                    │     ■ beyond_the_limit_of_the_rule\n\
                     │ ┄ After the signature.\n\
                     │ control check(rule: &self) ■ ok\n\
                     ╵\n\
@@ -597,10 +595,12 @@ fn the_formatter_moves_the_comments_of_a_trait_with_its_items_y11() {
                     \n\
                     implement measure for up_to\n\
                     │ type item := u8\n\
-                    │ control size(rule: &self, value: &u8) ■ small │ large\n\
+                    │ control size(rule: &self, value: &u8)\n\
+                    │     ■ within_the_limit_of_the_rule\n\
+                    │     ■ beyond_the_limit_of_the_rule\n\
                     │ │ ┄ Within the limit.\n\
-                    │ │ ? value ≤ rule.limit → ■ small\n\
-                    │ │ ■ large\n\
+                    │ │ ? value ≤ rule.limit → ■ within_the_limit_of_the_rule\n\
+                    │ │ ■ beyond_the_limit_of_the_rule\n\
                     │ ╵\n\
                     │ ┄ The other control.\n\
                     │ control check(rule: &self) ■ ok\n\
