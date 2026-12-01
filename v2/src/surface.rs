@@ -5301,7 +5301,7 @@ impl Elaborator {
     /// contract in any order, each with the types of its payload in their
     /// order and a borrow derived from the parameters at the same places;
     /// `async` where the trait's is; `faults` only where the trait's may;
-    /// and no effect that the trait's does not use.
+    /// no effect that the trait's does not use; and no precondition.
     fn check_conformance(
         &self,
         signature: &SurfaceControl,
@@ -5427,6 +5427,16 @@ impl Elaborator {
                 line,
                 "U25",
                 format!("`{name}` uses `{effect}`, which the control of the trait does not use"),
+            );
+        }
+        // A generic declaration calls the control of the trait, which has no
+        // precondition, and is checked once ([U24]): no instance may call
+        // one that has.
+        if control.precondition.is_some() {
+            return fail(
+                line,
+                "U25",
+                format!("`{name}` has a precondition, and the control of the trait has none"),
             );
         }
         Ok(())

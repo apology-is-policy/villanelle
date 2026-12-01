@@ -654,7 +654,10 @@ names the host answers to.
   its contract, in any order, each with the types of its payload in their
   order and each borrow derived from the parameters at the same places; it
   is `async` where the trait's control is, faults only where that one may,
-  and uses no effect that that one does not ([F3]). A trait has at most one
+  uses no effect that that one does not ([F3]), and has no precondition,
+  since the trait's control has none: a generic declaration that calls it
+  is checked once ([U24]), and no instance of it may call a control whose
+  precondition it never proved. A trait has at most one
   implementation for a type in a program. An implementation is in the file
   that declares its trait or the struct or variant that τ names; a built-in
   type belongs to no file, so its implementations are in the files of the
@@ -927,3 +930,4 @@ and what asked for it:
 | 1 December 2026 | Section 3 says that a function's parameters that its author wrapped keep the author's breaks. | Review finding RS14: a control's and a boundary's parameters kept them, and a function's were joined wherever they fit. |
 | 1 December 2026 | Section 3 says how the formatter wraps a statement, a function's expression and a struct's fields that do not fit, and when a label's short form gives way to its block. | Review finding RS14: the formatter wrote each of them on one line, however long. The corpus has no statement too wide for a line; the layout is that of a head's parameters ([Y1]) as far as [Y8] allows, where a line that goes on begins with white space, so its closing bracket cannot stand alone in the statement's column. |
 | 1 December 2026 | [U25] says when an implementation is visible outside its file, and that its associated types then name only `pub` declarations, the rule of v1 that the draft had left out. | Review finding RS1: an imported file could give a type that is not `pub` for an associated type of a `pub` trait and a `pub` type, and so show it to every file that imports the trait. |
+| 1 December 2026 | [U25] says that a control of an implementation has no precondition. | Review finding RS1: an implementation's control could have a precondition that the trait's control, which has none, does not; the generic declaration that called it was accepted, and the checker refused each of its instances instead ([P3]). |

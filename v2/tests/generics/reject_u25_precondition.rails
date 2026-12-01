@@ -1,0 +1,26 @@
+┄ A control of an implementation has no precondition, since the trait's has
+┄ none ([U25]). The generic declaration `scaled` is checked once and calls
+┄ the trait's control; its instance would call one whose precondition no
+┄ caller proved.
+trait scale
+│ control apply(rule: &self, value: u32) ■ scaled {value: u32}
+╵
+
+struct by_ten {}
+
+implement scale for by_ten
+│ control apply(rule: &self, value: u32) ⊢ value ≤ 1000 ■ scaled {value: u32}
+│ │ ■ scaled {value * 10}
+│ ╵
+╵
+
+control scaled<kind: scale>(rule: &kind, value: u32) ■ scaled {value: u32}
+│ forward rule.apply(value)
+╵
+
+control main(value: u32) ■ scaled {value: u32}
+│ rule := by_ten {}
+│ forward scaled(&rule, value)
+╵
+
+//! reject U25

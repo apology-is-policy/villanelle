@@ -167,6 +167,11 @@ const REFUSALS: &[(&str, &str, &str)] = &[
         "line 23: `size` is not a built-in method of `up_to`",
     ),
     (
+        "reject_u25_precondition.rails",
+        "U25",
+        "line 12: `apply` has a precondition, and the control of the trait has none",
+    ),
+    (
         "reject_u25_private_item.rails",
         "U25",
         "line 13: in `tests/generics/lib/private_item.txt`: the implementation of `gauge` for \
