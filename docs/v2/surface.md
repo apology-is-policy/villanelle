@@ -162,15 +162,20 @@ or indentation.
   a control. Its `contingency` follows at once, starting in the first column,
   with a body and a `╵` of its own.
 
-The formatter chooses line breaks, aligns the arrows of a group of arms and
-the bodies of a run of short labels, and wraps at 100 columns. Those choices
+The formatter chooses line breaks, aligns the arrows of the arms of a
+decision that have one, to the widest of their heads, and the bodies of a
+run of labels written on one line that each name one alternative (a label
+that names several stands alone and ends the run), and wraps at 100
+columns. Those choices
 are not syntax: the parser accepts any spacing inside content. A
 declaration head that does not fit is wrapped as [Y1] allows: the
 parameters fill lines indented by four spaces, and the signature goes on
-from a `)` in the first column. A control's signature that is written on
+from a `)` in the first column; a comment among wrapped parameters stands
+four spaces in, where they do. A control's signature that is written on
 one line and does not fit has its precondition and each entry of its
 contract on a line of its own, below the head or the `)`. One that its
 author broke into lines keeps those breaks: the parameters stay wrapped,
+each parameter that began a line beginning one,
 and `⊢`, each `■`, each `│` of a contract and `faults` and `uses` begin a
 line where they began one. Either way a part that does not fit where it
 stands begins a line, indented by four spaces, so that the entries of one
@@ -186,7 +191,8 @@ and on a line of its own otherwise. Within the rail of a trait or an
 implementation the width is 98, for the rail and its space. The head of a
 named boundary wraps its parameters in the same way; `retains` stays on the
 line of the parameters where its author wrote it there and it fits, and
-begins a line of its own, four spaces in, otherwise; and `contingency(`
+begins a line of its own, four spaces in, otherwise; its parameters keep
+the breaks their author wrote, as a control's do; and `contingency(`
 takes no space before its parenthesis, as every other head. An outcome
 declaration keeps the form its author wrote, on one line or one
 alternative to a line, and goes to lines where its line does not fit.
@@ -892,3 +898,4 @@ and what asked for it:
 | 1 December 2026 | [U24] says that each use of a generic declaration names its instance in the core program, which holds no generic declaration. | Review finding RS1: `vn2 print` and `vn2 expand` did not take a program with generic declarations, since the elaborated program named templates at their uses and only `resolve` knew the instances. They write the core program now, and the core reader reads the names of instances (oracle.md 16.14). |
 | 1 December 2026 | The grammar lists `outcome < QName >`, the type of a captured outcome of a control or of a declared outcome ([C4] of the core). | Review findings RO13 and RS13: the reader read the form and the formatter wrote it, and the grammar did not list it. The author chose on 1 December 2026 to list it. |
 | 1 December 2026 | Section 3 says how the formatter writes the head of a named boundary, an outcome declaration, and `count` and `trim`. | Review finding RS14: the formatter put `retains` on the line of the parameters however long, wrote `contingency (` with a space, put every outcome declaration with a status one alternative to a line, and wrote `trim(t)` and, in a test, `count(s)`, while the corpus writes `contingency(`, `retains` on a line of its own where its author broke the head, statuses on one line, `t.trim()` and `s.count()`. The layout is the corpus's. |
+| 1 December 2026 | Section 3 says which arms and labels the formatter aligns, and that a list of parameters keeps the breaks its author wrote. | Review finding RS14: the formatter aligned a label that names several alternatives with the labels beside it and filled wrapped parameters into as few lines as fit, while the corpus does neither (`main.txt`, `http.txt`). The arms of three decisions of the corpus are aligned as in every other (corpus, section 9). |

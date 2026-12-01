@@ -1,0 +1,62 @@
+┄ The bodies of a run of labels that each name one alternative are
+┄ aligned, and a label that names several stands alone. A list of
+┄ parameters that its author wrapped keeps the author's breaks, and is
+┄ broken further only where a line does not fit. The formatter gives
+┄ `alignment.rails` (section 3, review finding RS14).
+
+extern control load(path: &string)
+    ■ loaded {text: string} │ invalid_file {message: string}
+    │ storage_failed {message: string} │ too_large
+
+control show(path: &string) ■ shown {size: usize} │ failed
+│ Δ load(path)
+│ ├ loaded {text}
+│ ├ invalid_file {message}
+│ ├ storage_failed {message}
+│ └ too_large
+│
+╞═ loaded: ■ shown {len(text)}
+╞═ invalid_file ∨ storage_failed: ■ failed
+╞═ too_large: ■ failed
+╵
+
+control size_of(path: &string) ■ shown {size: usize} │ failed
+│ Δ load(path)
+│ ├ loaded {text}
+│ ├ invalid_file {message}
+│ ├ storage_failed {message}
+│ └ too_large
+│
+╞═ invalid_file ∨ storage_failed: ■ failed
+╞═ too_large: ■ failed
+╞═ loaded:    ■ shown {len(text)}
+╵
+
+control route(
+    path: &string, authority: &string, method: string, target: string,
+    headers: string ⇀ string, body: string
+) ■ response {status: u32}
+│ ■ response {200}
+╵
+
+control route_with_a_longer_name(
+    first_path_parameter: &string, second_authority_parameter: &string, third_method_name: string,
+    x: u32
+) ■ ok
+│ ■ ok
+╵
+
+boundary serve_one(
+    connection: string,
+    path: string
+) retains connection
+│ terminate
+╵
+contingency(m: string)
+│ terminate
+╵
+
+//! check
+//! run show("p") with [load -> loaded {"abc"}] => done shown {3}
+//! run show("p") with [load -> invalid_file {"bad"}] => done failed
+//! run size_of("p") with [load -> too_large] => done failed

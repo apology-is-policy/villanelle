@@ -976,12 +976,16 @@ fn g10_keeps_a_comment_in_every_position() {
             // begins: after its rails, or, before a line that continues a
             // signature, at its indentation, inside the signature (a comment
             // in column 1 there ends it, by [Y1] and [Y8], and shows nothing).
+            // A `)` in column 1 goes on with wrapped parameters: the comment
+            // before it stands four spaces in, where they do.
             let lead: String = line
                 .chars()
                 .take_while(|c| matches!(c, '│' | '║' | '┆' | ' '))
                 .collect();
             let rails = lead.trim_end();
-            let prefix = if lead.ends_with("  ") || (rails.is_empty() && !lead.is_empty()) {
+            let prefix = if line.starts_with(')') {
+                "    ".to_string()
+            } else if lead.ends_with("  ") || (rails.is_empty() && !lead.is_empty()) {
                 lead.clone()
             } else if rails.is_empty() {
                 String::new()
@@ -1146,6 +1150,46 @@ fn g10_keeps_the_heads_of_outcomes_and_boundaries_and_writes_the_method_forms_u1
     assert_eq!(report.runs, 5);
 }
 
+/// Section 3 and review finding RS14: the bodies of a run of labels that
+/// each name one alternative are aligned, and a label that names several
+/// stands alone and ends the run; a list of parameters that its author
+/// wrapped keeps the author's breaks, a control's and a boundary's alike,
+/// and is broken further only where a line does not fit.
+#[test]
+fn g10_aligns_labels_of_one_alternative_and_keeps_the_breaks_of_parameters_y1() {
+    let input = include_str!("format/alignment_input.rails");
+    let formatted = include_str!("format/alignment.rails");
+    assert_ne!(input, formatted);
+    assert!(input.lines().any(|line| line.chars().count() > 100));
+    assert_eq!(
+        surface::format(input).expect("the input formats"),
+        formatted
+    );
+    assert_eq!(surface::format(formatted).expect("it formats"), formatted);
+    for (number, line) in formatted.lines().enumerate() {
+        assert!(
+            line.chars().count() <= 100,
+            "line {} has {} columns",
+            number + 1,
+            line.chars().count()
+        );
+    }
+    for kept in [
+        "╞═ loaded: ■ shown {len(text)}\n╞═ invalid_file ∨ storage_failed: ■ failed\n╞═ too_large: ■ failed\n",
+        "    path: &string, authority: &string, method: string, target: string,\n    headers: string ⇀ string, body: string\n",
+        "boundary serve_one(\n    connection: string,\n    path: string\n) retains connection\n",
+    ] {
+        assert!(formatted.contains(kept), "{kept}");
+    }
+    assert_eq!(
+        surface::elaborate(input).unwrap().print(),
+        surface::elaborate(formatted).unwrap().print()
+    );
+    let report = script::check_surface(formatted);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.runs, 3);
+}
+
 /// The files of the paper corpus whose layout the formatter keeps as their
 /// author wrote it (review finding RS14): the corpus is the layout that the
 /// formatter is held to. The other files that read differ from the
@@ -1156,6 +1200,7 @@ fn the_formatter_keeps_the_corpus_files_as_they_are_written_g10() {
         "library/membership.txt",
         "library/ordered_search.txt",
         "library/ordering.txt",
+        "library/partition.txt",
         "library/reduction.txt",
         "library/search.txt",
         "library/sequence_batches.txt",
@@ -1163,6 +1208,8 @@ fn the_formatter_keeps_the_corpus_files_as_they_are_written_g10() {
         "programs/retry_client.txt",
         "settings/json_file.txt",
         "settings/loopback_http.txt",
+        "settings/main.txt",
+        "settings/settings.txt",
     ] {
         let path = format!("../docs/v2/corpus/{file}");
         let source = std::fs::read_to_string(&path).expect(file);

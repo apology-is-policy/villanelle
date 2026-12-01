@@ -52,7 +52,7 @@ pub control remove(path: &string, key: &string)
 │
 │ Δ values.remove(key): removed │ missing → ■
 │ ■ Δ json_file.replace(path, values, 1048576)
-│ ├ saved → removed
+│ ├ saved                   → removed
 │ ├ commit_uncertain
 │ ├ too_large
 │ ├ encode_failed {message} → storage_failed {message}

@@ -1403,10 +1403,12 @@ struct SurfaceVariantDecl {
 }
 
 /// Where the author broke the head of a named boundary ([Y1]).
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct BoundaryLayout {
     /// The `)` that closes the parameters began a line.
     parameters: bool,
+    /// For each parameter, whether it began a line.
+    parameter_breaks: Vec<bool>,
     /// `retains` began a line.
     retains: bool,
 }
@@ -1452,6 +1454,8 @@ struct SurfaceControl {
 struct SignatureLayout {
     /// The `)` that closes the parameters began a line.
     parameters: bool,
+    /// For each parameter, whether it began a line.
+    parameter_breaks: Vec<bool>,
     /// `⊢` began a line.
     precondition: bool,
     /// For each entry of the contract: whether a `■` comes before it, and
@@ -1713,6 +1717,9 @@ struct Parser {
     tokens: Vec<Token>,
     pos: usize,
     allow_brace_literal: bool,
+    /// For each parameter of the list read last, whether it began a line of
+    /// the text ([Y1]).
+    parameter_breaks: Vec<bool>,
 }
 
 impl Parser {
@@ -1721,6 +1728,7 @@ impl Parser {
             tokens,
             pos: 0,
             allow_brace_literal: true,
+            parameter_breaks: Vec::new(),
         }
     }
 
@@ -1936,11 +1944,13 @@ impl Parser {
 
     fn parameters(&mut self, clause: &'static str) -> Result<Vec<Parameter>, Error> {
         let mut out = Vec::new();
+        let mut breaks = Vec::new();
         self.expect(Tok::LeftParen, clause, "`(`")?;
         while !self.eat(&Tok::RightParen) {
             if !out.is_empty() {
                 self.expect(Tok::Comma, clause, "`,`")?;
             }
+            breaks.push(self.starts_line());
             let name = self.name(clause, "a parameter name")?;
             self.expect(Tok::Colon, clause, "`:`")?;
             let ty = self.ty(clause)?;
@@ -1950,6 +1960,7 @@ impl Parser {
                 origins: Vec::new(),
             });
         }
+        self.parameter_breaks = breaks;
         Ok(out)
     }
 
@@ -3519,7 +3530,7 @@ enum TraitItem {
     },
     /// The signature of a control of a trait, or a control of an
     /// implementation with its body.
-    Control(SurfaceControl),
+    Control(Box<SurfaceControl>),
 }
 
 #[derive(Clone, Debug)]
@@ -3640,7 +3651,7 @@ fn trait_items(decls: Vec<TopDecl>, what: &str) -> Result<Vec<TraitItem>, Error>
             TopDecl::Blank => TraitItem::Blank,
             TopDecl::Comment(comment) => TraitItem::Comment(comment),
             TopDecl::AssociatedType(name, value, line) => TraitItem::Type { name, value, line },
-            TopDecl::Control(control) => TraitItem::Control(control),
+            TopDecl::Control(control) => TraitItem::Control(Box::new(control)),
             other => {
                 return fail(
                     modules::line_of(&other),
@@ -4069,6 +4080,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let parameters = parser.parameters("G12")?;
             let mut layout = BoundaryLayout {
                 parameters: parser.previous_starts_line(),
+                parameter_breaks: parser.parameter_breaks.clone(),
                 retains: false,
             };
             let mut retains = Vec::new();
@@ -4424,6 +4436,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         let parameters = parser.parameters("G8")?;
         let mut layout = SignatureLayout {
             parameters: parser.previous_starts_line(),
+            parameter_breaks: parser.parameter_breaks.clone(),
             ..SignatureLayout::default()
         };
         layout.precondition = parser.peek() == &Tok::Oblige && parser.starts_line();
@@ -9429,7 +9442,12 @@ fn comment_prefix(next: &str) -> String {
     }
     let n: usize = chars[..at].iter().map(|c| c.len_utf8()).sum();
     let (rail, rest) = next.split_at(n);
-    if rest.starts_with('╵') || rest.starts_with("╞═") {
+    if rail.is_empty() && rest.starts_with(')') {
+        // A `)` in the first column goes on with a head whose parameters are
+        // wrapped ([Y1]); a comment in the first column would end the head
+        // ([Y8]), so it stands where the parameters do.
+        "    ".to_string()
+    } else if rest.starts_with('╵') || rest.starts_with("╞═") {
         format!("{rail}│ ")
     } else if rest.starts_with("╠═") {
         format!("{rail}║ ")
@@ -9560,8 +9578,14 @@ const WIDTH: usize = 100;
 /// The head of a declaration whose parameter list does not fit in `width`
 /// columns, as the corpus writes it ([Y1]): `open` ends with `(`, the
 /// parameters fill lines indented by four spaces, and the caller goes on
-/// from a `)` in the first column.
-fn wrapped_params(open: &str, parameters: &[Parameter], width: usize) -> Vec<String> {
+/// from a `)` in the first column. A parameter whose entry in `breaks` is
+/// true, as its author wrote it, begins a line.
+fn wrapped_params(
+    open: &str,
+    parameters: &[Parameter],
+    width: usize,
+    breaks: &[bool],
+) -> Vec<String> {
     let mut lines = vec![open.to_string()];
     let mut current = String::new();
     for (index, parameter) in parameters.iter().enumerate() {
@@ -9571,7 +9595,9 @@ fn wrapped_params(open: &str, parameters: &[Parameter], width: usize) -> Vec<Str
         }
         if current.is_empty() {
             current = format!("    {piece}");
-        } else if current.chars().count() + 1 + piece.chars().count() <= width {
+        } else if !breaks.get(index).copied().unwrap_or(false)
+            && current.chars().count() + 1 + piece.chars().count() <= width
+        {
             current.push(' ');
             current.push_str(&piece);
         } else {
@@ -9684,7 +9710,12 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
     let mut head = if one_line.chars().count() <= WIDTH && !bnd.layout.parameters {
         vec![one_line]
     } else {
-        let mut wrapped = wrapped_params(&open, &bnd.parameters, WIDTH);
+        let breaks: &[bool] = if bnd.layout.parameters {
+            &bnd.layout.parameter_breaks
+        } else {
+            &[]
+        };
+        let mut wrapped = wrapped_params(&open, &bnd.parameters, WIDTH, breaks);
         wrapped.push(")".to_string());
         wrapped
     };
@@ -9772,7 +9803,7 @@ fn format_function(
         signature.push(params);
         signature.push(format!("    {pre}{result}"));
     } else {
-        signature = wrapped_params(&open, &function.parameters, WIDTH);
+        signature = wrapped_params(&open, &function.parameters, WIDTH, &[]);
         match &pre {
             Some(pre) if !fits(&with_pre(")")) => {
                 signature.push(")".to_string());
@@ -9906,7 +9937,12 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
     // ([Y1]), and the signature goes on from its `)` as it would from the
     // head.
     if head.chars().count() > width || control.layout.parameters {
-        for line in wrapped_params(&open, &control.parameters, width) {
+        let breaks: &[bool] = if control.layout.parameters {
+            &control.layout.parameter_breaks
+        } else {
+            &[]
+        };
+        for line in wrapped_params(&open, &control.parameters, width, breaks) {
             lines.push(line);
         }
         head = ")".to_string();
@@ -10617,17 +10653,31 @@ fn format_items(items: &[SurfaceItem], prefix: &str, in_loop: bool, lines: &mut 
                     && !body.is_empty()
                     && body.len() <= 2
                     && body.iter().all(is_short_inline_stmt);
-                if can_inline {
+                if can_inline && !names_one_alternative(mask) {
+                    // A label that names several alternatives is not aligned
+                    // with the labels beside it (section 3).
+                    let label_prefix = replace_last_segment_with_label(prefix, in_loop);
+                    lines.mark(mask.line());
+                    let stmts: Vec<String> = body.iter().map(format_simple_stmt_inline).collect();
+                    lines.push(format!(
+                        "{label_prefix}{}: {}",
+                        format_mask(mask),
+                        stmts.join("; ")
+                    ));
+                    idx += 1;
+                } else if can_inline {
                     // Align consecutive short inline labels (`[G10]`).
                     let start = idx;
                     let mut end = idx + 1;
                     while let Some(SurfaceItem::Label {
                         inline: next_inline,
                         body: next_body,
+                        mask: next_mask,
                         ..
                     }) = items.get(end)
                     {
                         if *next_inline
+                            && names_one_alternative(next_mask)
                             && !next_body.is_empty()
                             && next_body.len() <= 2
                             && next_body.iter().all(is_short_inline_stmt)
@@ -10676,6 +10726,12 @@ fn format_items(items: &[SurfaceItem], prefix: &str, in_loop: bool, lines: &mut 
             }
         }
     }
+}
+
+/// Whether a label's mask names one alternative: the bodies of a run of such
+/// labels are aligned (section 3).
+fn names_one_alternative(mask: &Mask) -> bool {
+    matches!(mask, Mask::Path { .. } | Mask::Not { .. })
 }
 
 fn replace_last_segment_with_label(prefix: &str, in_loop: bool) -> String {

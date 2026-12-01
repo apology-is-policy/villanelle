@@ -211,7 +211,7 @@ impl Instances {
                             }
                         }
                     }
-                    controls.push(control.clone());
+                    controls.push((**control).clone());
                 }
             }
         }

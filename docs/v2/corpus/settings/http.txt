@@ -15,7 +15,7 @@ pub control route(
 │ └ missing → ■ text {400, "Host header required"}
 │ ? host ≠ authority → ■ text {403, "Host must match the listening address"}
 │ Δ headers.get("origin")
-│ ├ found   → ■ text {403, "Browser-origin requests are unsupported"}
+│ ├ found → ■ text {403, "Browser-origin requests are unsupported"}
 │ └ missing
 │
 │ ? target = "/settings" →

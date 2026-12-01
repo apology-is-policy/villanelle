@@ -21,8 +21,8 @@ pub control partition<rule_type: classifier>(source: [rule_type.item], rule: &ru
 │ ║ ├ item {current, tail}
 │ ║ └ empty → ■ split {left, right}
 │ ║ Δ rule.classify(current)
-│ ║ ├ left    → to_left
-│ ║ ├ right   → to_right
+│ ║ ├ left             → to_left
+│ ║ ├ right            → to_right
 │ ║ └ stopped {reason} → ■ stopped {left, right, current, tail, reason}
 │ ║
 │ ╠═ to_left:  left.push(current)
