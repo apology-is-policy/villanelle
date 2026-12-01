@@ -11218,35 +11218,80 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                 }
             }
 
-            // Vertical decision (`├ ` / `└ `) with aligned `→` arrows.
+            // Vertical decision (`├ ` / `└ `) with aligned `→` arrows. An
+            // arm's line is not continued ([Y7]): an arm whose statement does
+            // not fit after it has the statement in its block, where it wraps
+            // as any other. An adapter's arms open no block ([U13]).
             lines.push_wrapped(prefix, &head);
             let arm_heads: Vec<String> = arms.iter().map(format_arm_head).collect();
-            let max_head = arms
+            let targets: Vec<Option<String>> = arms
                 .iter()
-                .zip(&arm_heads)
-                .filter(|(arm, _)| !matches!(arm.target, ArmTarget::None | ArmTarget::Block(_)))
-                .map(|(_, h)| h.chars().count())
-                .max()
-                .unwrap_or(0);
+                .map(|arm| format_arm_target_inline(&arm.target))
+                .collect();
+            let mut below = vec![false; arms.len()];
+            // The arms that do not fit even without the alignment move first;
+            // the arrows of the rest are aligned again, which can only narrow
+            // their column, and the arms that do not fit then move too.
+            let max_head = loop {
+                let max_head = (0..arms.len())
+                    .filter(|&index| targets[index].is_some() && !below[index])
+                    .map(|index| arm_heads[index].chars().count())
+                    .max()
+                    .unwrap_or(0);
+                let movable = |index: usize| {
+                    !below[index] && !*adapter && matches!(arms[index].target, ArmTarget::Stmt(_))
+                };
+                let fits = |index: usize, column: usize| {
+                    let target = targets[index].as_deref().unwrap_or_default();
+                    let head = arm_heads[index].chars().count().max(column);
+                    prefix.chars().count() + 2 + head + 3 + target.chars().count() <= lines.width()
+                };
+                let mut moving: Vec<usize> = (0..arms.len())
+                    .filter(|&index| movable(index) && !fits(index, 0))
+                    .collect();
+                if moving.is_empty() {
+                    moving = (0..arms.len())
+                        .filter(|&index| movable(index) && !fits(index, max_head))
+                        .collect();
+                }
+                if moving.is_empty() {
+                    break max_head;
+                }
+                for index in moving {
+                    below[index] = true;
+                }
+            };
 
             for (idx, (arm, arm_head)) in arms.iter().zip(&arm_heads).enumerate() {
                 lines.mark(arm.line);
                 let is_last = idx + 1 == arms.len();
                 let marker = if is_last { "└" } else { "├" };
+                let block: Option<&[SurfaceStmt]> = match &arm.target {
+                    ArmTarget::Block(block_stmts) => Some(block_stmts),
+                    ArmTarget::Stmt(stmt) if below[idx] => Some(std::slice::from_ref(&**stmt)),
+                    _ => None,
+                };
+                if let Some(block_stmts) = block {
+                    lines.push(format!("{prefix}{marker} {arm_head} →"));
+                    let first = lines.text.len();
+                    let block_prefix = if is_last {
+                        format!("{prefix}  ┆ ")
+                    } else {
+                        format!("{prefix}│ ┆ ")
+                    };
+                    for child in block_stmts {
+                        format_stmt(child, &block_prefix, lines);
+                    }
+                    // A statement moved below its arm was written on the
+                    // arm's line: no comment goes between them.
+                    if below[idx] {
+                        lines.continued.extend(first..lines.text.len());
+                    }
+                    continue;
+                }
                 match &arm.target {
                     ArmTarget::None => {
                         lines.push(format!("{prefix}{marker} {arm_head}"));
-                    }
-                    ArmTarget::Block(block_stmts) => {
-                        lines.push(format!("{prefix}{marker} {arm_head} →"));
-                        let block_prefix = if is_last {
-                            format!("{prefix}  ┆ ")
-                        } else {
-                            format!("{prefix}│ ┆ ")
-                        };
-                        for child in block_stmts {
-                            format_stmt(child, &block_prefix, lines);
-                        }
                     }
                     other => {
                         let target_str = format_arm_target_inline(other).unwrap();

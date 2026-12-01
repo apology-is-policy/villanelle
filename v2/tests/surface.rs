@@ -1293,6 +1293,70 @@ fn g10_wraps_statements_at_their_lists_y8() {
     assert_eq!(report.runs, 7);
 }
 
+/// An arm's line is not continued ([Y7]): an arm whose statement does not
+/// fit after it, with the arrows aligned, has the statement in its block,
+/// where it wraps at its lists, in a control's body, a loop's and an
+/// implementation's, where the width is 98 for its rail (section 3, review
+/// finding RS14). The other arms keep their arrows aligned, the last arm's
+/// block has no rail before it, a horizontal decision that does not fit is
+/// drawn vertically first, and a comment before the next arm stays before
+/// it. The result reads to the program the input elaborates to, it runs and
+/// the checker accepts it, and formatting it again changes nothing.
+#[test]
+fn g10_puts_the_statement_of_a_wide_arm_in_its_block_y7() {
+    let input = include_str!("format/arms_input.rails");
+    let formatted = include_str!("format/arms.rails");
+    assert_ne!(input, formatted);
+    assert_eq!(
+        surface::format(input).expect("the input formats"),
+        formatted
+    );
+    assert_eq!(surface::format(formatted).expect("it formats"), formatted);
+    for (number, line) in formatted.lines().enumerate() {
+        assert!(
+            line.starts_with("//!") || line.chars().count() <= 100,
+            "line {} has {} columns",
+            number + 1,
+            line.chars().count()
+        );
+    }
+    for kept in [
+        "│ ├ low {value} →\n│ │ ┆ ■ done {reading_of_one_station {\n│ │ ┆     value, pick(",
+        "third_station_reading}}\n│ ┄ The high readings as they are.\n│ ├ high {value}             \
+         → ■ done {",
+        "│ └ out_of_every_known_range →\n│   ┆ ■ done {reading_of_one_station {\n│   ┆     station,",
+        "│ ├ low {value}  → ■ failed\n│ ┄ Aligned with the arm above once the last has moved \
+         below.\n│ ├ high {value} → ■ done {reading_of_one_station {value, station, \
+         other_station_with_a_long_name}}\n│ └ out_of_every_known_range →\n",
+        "│ Δ measure(station)\n│ ├ low {value} →\n│ │ ┆ ■ done {reading_of_one_station {value, \
+         station, pick(value, station, station)}}\n│ ├ high {value}             → ■ failed\n",
+        "│ ║ ├ low {value} →\n│ ║ │ ┆ forward measure(pick(",
+        "│ ║ ├ high {value}             → ↑ round(count + 1)\n",
+        "│ │ ├ low {value} →\n│ │ │ ┆ ■ got {pick(pick(",
+        "│ │ ├ high {value} →\n│ │ │ ┆ ■ got {pick(value, reading, ",
+        "│ │ └ out_of_every_known_range → ■ none\n",
+    ] {
+        assert!(formatted.contains(kept), "{kept}");
+    }
+    assert_eq!(
+        surface::elaborate(input).unwrap().print(),
+        surface::elaborate(formatted).unwrap().print()
+    );
+    let report = script::check_surface(formatted);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.runs, 12);
+    // An arm of an adapter opens no block ([U13]): one too wide stays on its
+    // line, and the program reads.
+    let adapter = "extern control measure(station: u32) ■ low {value: u32} │ high\n\n\
+                   control adapt(\n    station_with_a_rather_long_name_for_this_test: u32, \
+                   other_station_with_a_long_name: u32\n)\n    ■ done {first: u32, second: u32}\n    \
+                   ■ failed\n│ ■ Δ measure(station_with_a_rather_long_name_for_this_test)\n│ ├ low \
+                   {value} → ■ done {other_station_with_a_long_name, \
+                   station_with_a_rather_long_name_for_this_test}\n│ └ high        → failed\n╵\n";
+    assert_eq!(surface::format(adapter).expect("it formats"), adapter);
+    assert!(surface::elaborate(adapter).is_ok());
+}
+
 /// The files of the paper corpus whose layout the formatter keeps as their
 /// author wrote it (review finding RS14): the corpus is the layout that the
 /// formatter is held to. The other files that read differ from the

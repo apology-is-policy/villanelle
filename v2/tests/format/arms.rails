@@ -1,0 +1,96 @@
+┄ Arms as an author may write them, on lines too wide for them. An arm
+┄ whose statement does not fit after it has the statement in its block,
+┄ where it wraps at its lists, and gives `arms.rails` ([Y7], section 3,
+┄ review finding RS14).
+
+struct reading_of_one_station {station_identifier: u32, temperature_in_tenths: u32, humidity: u32}
+
+extern control measure(station: u32)
+    ■ low {value: u32}
+    ■ high {value: u32}
+    ■ out_of_every_known_range
+
+function pick(first_value_of_the_station: u32, second_value: u32, third_value: u32): u32 :=
+    first_value_of_the_station
+
+control gather(first_station_reading: u32, second_station_reading: u32, third_station_reading: u32)
+    ■ done {reading: reading_of_one_station} │ failed
+│ Δ measure(first_station_reading)
+│ ├ low {value} →
+│ │ ┆ ■ done {reading_of_one_station {
+│ │ ┆     value, pick(first_station_reading, second_station_reading, value), third_station_reading}}
+│ ┄ The high readings as they are.
+│ ├ high {value}             → ■ done {reading_of_one_station {value, value, third_station_reading}}
+│ └ out_of_every_known_range → ■ failed
+╵
+
+control last(station: u32, other_station_with_a_long_name: u32)
+    ■ done {reading: reading_of_one_station}
+    ■ failed
+│ Δ measure(station)
+│ ├ low {value}  → ■ failed
+│ ┄ Aligned with the arm above once the last has moved below.
+│ ├ high {value} → ■ done {reading_of_one_station {value, station, other_station_with_a_long_name}}
+│ └ out_of_every_known_range →
+│   ┆ ■ done {reading_of_one_station {
+│   ┆     station, other_station_with_a_long_name, other_station_with_a_long_name}}
+╵
+
+control quick(station: u32) ■ done {reading: reading_of_one_station} │ failed
+│ Δ measure(station)
+│ ├ low {value} →
+│ │ ┆ ■ done {reading_of_one_station {value, station, pick(value, station, station)}}
+│ ├ high {value}             → ■ failed
+│ └ out_of_every_known_range → ■ failed
+╵
+
+control passes(station: u32) ■ low {value: u32} │ high {value: u32} │ out_of_every_known_range
+│ ↻ round(count: u32 := 0)
+│ ║ ? count ≥ 2 → ■ out_of_every_known_range
+│ ║ Δ measure(station)
+│ ║ ├ low {value} →
+│ ║ │ ┆ forward measure(pick(station, value, pick(station, value, pick(station, value, value))))
+│ ║ ├ high {value}             → ↑ round(count + 1)
+│ ║ └ out_of_every_known_range → ■ out_of_every_known_range
+╵
+
+trait adjust
+│ control apply(rule: &self, reading: u32) ■ got {value: u32} │ none
+╵
+
+struct identity {}
+
+implement adjust for identity
+│ control apply(rule: &self, reading: u32) ■ got {value: u32} │ none
+│ │ Δ measure(reading)
+│ │ ├ low {value} →
+│ │ │ ┆ ■ got {pick(pick(value, reading, value), pick(reading, value, reading), value)}
+│ │ ┄ Too wide for the rail of the implementation, at 100 columns in all.
+│ │ ├ high {value} →
+│ │ │ ┆ ■ got {pick(value, reading, pick(reading, reading, pick(1, 2, 300)))}
+│ │ └ out_of_every_known_range → ■ none
+│ ╵
+╵
+
+control adjusted<kind: adjust>(rule: &kind, reading: u32) ■ got {value: u32} │ none
+│ forward rule.apply(reading)
+╵
+
+control adjust_one(reading: u32) ■ got {value: u32} │ none
+│ rule := identity {}
+│ forward adjusted(&rule, reading)
+╵
+
+//! check
+//! run gather(1, 2, 3) with [measure -> low {7}] => done done {reading_of_one_station {7, 1, 3}}
+//! run gather(1, 2, 3) with [measure -> high {7}] => done done {reading_of_one_station {7, 7, 3}}
+//! run gather(1, 2, 3) with [measure -> out_of_every_known_range] => done failed
+//! run last(1, 2) with [measure -> out_of_every_known_range] => done done {reading_of_one_station {1, 2, 2}}
+//! run last(1, 2) with [measure -> low {4}] => done failed
+//! run last(1, 2) with [measure -> high {5}] => done done {reading_of_one_station {5, 1, 2}}
+//! run quick(5) with [measure -> low {4}] => done done {reading_of_one_station {4, 5, 4}}
+//! run passes(5) with [measure -> low {2}; measure -> low {2}] => done low {2}
+//! run passes(5) with [measure -> high {1}; measure -> high {1}] => done out_of_every_known_range
+//! run adjust_one(3) with [measure -> low {8}] => done got {8}
+//! run adjust_one(3) with [measure -> high {8}] => done got {8}
+//! run adjust_one(3) with [measure -> out_of_every_known_range] => done none

@@ -217,11 +217,14 @@ statement. The fields of a struct that does not fit fill lines four spaces
 in, as a head's parameters do, and `}` closes them in the first column. A
 label whose short form does not fit, alone or aligned with the labels
 before it, has its statements below it, as a block. Within the rail of a
-trait or an implementation a line of a body is 98 columns too. A loop's
-head is one line ([Y4]) and an arm's line is not continued, so neither is
-wrapped, nor is an expression without a list, such as a chain of operators
-outside a test; a list that its author wrapped is joined where it fits
-(review finding RS14).
+trait or an implementation a line of a body is 98 columns too. An arm's
+line is not continued ([Y7]): an arm whose statement does not fit after it,
+with the arrows aligned, has the statement in its block, where it wraps as
+any other, as a test's body does. An arm of an adapter opens no block
+([U13]) and is not wrapped, nor is an arm that names a path or ends at its
+payload, nor a loop's head, which is one line ([Y4]), nor an expression
+without a list, such as a chain of operators outside a test; a list that
+its author wrapped is joined where it fits (review finding RS14).
 
 ## 4. Grammar
 
@@ -938,3 +941,4 @@ and what asked for it:
 | 1 December 2026 | [U25] says when an implementation is visible outside its file, and that its associated types then name only `pub` declarations, the rule of v1 that the draft had left out. | Review finding RS1: an imported file could give a type that is not `pub` for an associated type of a `pub` trait and a `pub` type, and so show it to every file that imports the trait. |
 | 1 December 2026 | [U25] says that a control of an implementation has no precondition. | Review finding RS1: an implementation's control could have a precondition that the trait's control, which has none, does not; the generic declaration that called it was accepted, and the checker refused each of its instances instead ([P3]). |
 | 1 December 2026 | [U25] lets a control of a trait write a precondition and conditions, and asks each implementation for the same ones, its own names for the parameters and the fields of the payloads aside. | The reader refused them in a trait, and an implementation could write conditions that no generic declaration could use. The author chose equality over entailment and over none: it needs no proof of its own, compares them as [U25] compares the rest of the signature, and can be relaxed later without refusing any program that it accepts. |
+| 1 December 2026 | Section 3 says that an arm whose statement does not fit after it has the statement in its block, and which arms keep their line. | Review finding RS14: the formatter wrote each arm on its line, however long, and [Y7] does not continue an arm's line. A block is what an arm that ends in `→` opens already, as a test's body goes below its condition; an adapter's arm opens none ([U13]). |
