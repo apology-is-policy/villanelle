@@ -696,7 +696,14 @@ fn build_rails_body(raw_lines: &[RailLine]) -> Result<Vec<RawItem>, Error> {
                     "a continuation line does not match a statement on the line above",
                 );
             }
-            prev.content.push(' ');
+            // A test keeps the line breaks of its condition, which the
+            // formatter keeps (section 3); any other statement is read as
+            // one line.
+            prev.content.push(if starts_test(&prev.content).is_some() {
+                '\n'
+            } else {
+                ' '
+            });
             prev.content.push_str(&line.content);
             continue;
         }
@@ -1619,6 +1626,9 @@ enum SurfaceStmt {
         line: u32,
         inline: bool,
         condition: Expr,
+        /// Where the condition is a chain of `∨` (or of `∧`): for each of
+        /// its operators, whether it began a line of the text ([Y8]).
+        breaks: Vec<bool>,
         body: Vec<SurfaceStmt>,
     },
     Decide {
@@ -2164,6 +2174,34 @@ impl Parser {
 
     fn expr(&mut self) -> Result<Expr, Error> {
         self.binary(1)
+    }
+
+    /// For an expression read from the token at `start` that is a chain of
+    /// `∨` (or of `∧`), whether each operator of the chain began a line of
+    /// the text. The operators of the chain are those outside brackets:
+    /// `∨` binds least, and `∧` is the chain only where no `∨` stands there.
+    fn chain_breaks(&self, start: usize, expr: &Expr) -> Vec<bool> {
+        let operator = match expr {
+            Expr::Binary(Binary::Or, _, _) => Tok::Or,
+            Expr::Binary(Binary::And, _, _) => Tok::And,
+            _ => return Vec::new(),
+        };
+        let mut depth = 0usize;
+        let mut breaks = Vec::new();
+        for index in start..self.pos {
+            match &self.tokens[index].tok {
+                Tok::LeftParen | Tok::LeftBracket | Tok::LeftBrace => depth += 1,
+                Tok::RightParen | Tok::RightBracket | Tok::RightBrace => {
+                    depth = depth.saturating_sub(1);
+                }
+                tok if depth == 0 && *tok == operator => {
+                    breaks
+                        .push(index > 0 && self.tokens[index].line != self.tokens[index - 1].line);
+                }
+                _ => {}
+            }
+        }
+        breaks
     }
 
     fn binary_op(&self) -> Option<Binary> {
@@ -2967,7 +3005,9 @@ impl Parser {
             }
             Tok::Test => {
                 self.advance();
+                let start = self.pos;
                 let condition = self.expr()?;
+                let breaks = self.chain_breaks(start, &condition);
                 self.expect(Tok::Arrow, "Y6", "`→` after test condition")?;
                 let (inline, body) = if self.peek() == &Tok::LeftBrace {
                     (false, self.plain_stmts_braced()?)
@@ -2978,6 +3018,7 @@ impl Parser {
                     line,
                     inline,
                     condition,
+                    breaks,
                     body,
                 })
             }
@@ -3342,6 +3383,7 @@ fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
         } => {
             let mut parser = Parser::new(lex_fragment(&condition, line)?);
             let cond = parser.expr()?;
+            let breaks = parser.chain_breaks(0, &cond);
             if parser.peek() != &Tok::End {
                 return fail(line, "Y6", "unexpected tokens in test condition");
             }
@@ -3356,6 +3398,7 @@ fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
                 line,
                 inline,
                 condition: cond,
+                breaks,
                 body: stmts,
             })
         }
@@ -10318,6 +10361,63 @@ fn format_surface_expr_prec(out: &mut String, expr: &Expr, minimum: u8) {
     }
 }
 
+/// The lines of a test `? condition` followed by `tail` ([Y8]). A condition
+/// that is a chain of `∨` (or of `∧`) breaks before an operator where its
+/// author broke it, and where a line would pass the width; a line that goes
+/// on with the condition stands two spaces in from the `?`.
+fn test_lines(prefix: &str, condition: &Expr, breaks: &[bool], tail: &str) -> Vec<String> {
+    let one_line = format!("{prefix}? {}{tail}", format_surface_expr(condition));
+    let Expr::Binary(operator @ (Binary::Or | Binary::And), _, _) = condition else {
+        return vec![one_line];
+    };
+    fn spine<'e>(expr: &'e Expr, operator: Binary, out: &mut Vec<&'e Expr>) {
+        match expr {
+            Expr::Binary(op, left, right) if *op == operator => {
+                spine(left, operator, out);
+                out.push(right);
+            }
+            other => out.push(other),
+        }
+    }
+    let mut operands = Vec::new();
+    spine(condition, *operator, &mut operands);
+    let written = breaks.len() + 1 == operands.len() && breaks.iter().any(|b| *b);
+    if !written && one_line.chars().count() <= WIDTH {
+        return vec![one_line];
+    }
+    let texts: Vec<String> = operands
+        .iter()
+        .enumerate()
+        .map(|(index, operand)| {
+            let mut text = String::new();
+            let minimum = operator.level() + u8::from(index > 0);
+            format_surface_expr_prec(&mut text, operand, minimum);
+            text
+        })
+        .collect();
+    let mut out = Vec::new();
+    let mut current = format!("{prefix}? {}", texts[0]);
+    for (index, text) in texts.iter().enumerate().skip(1) {
+        let piece = format!("{} {text}", operator.glyph());
+        let after = if index + 1 == texts.len() {
+            tail.chars().count()
+        } else {
+            0
+        };
+        let wide = current.chars().count() + 1 + piece.chars().count() + after > WIDTH;
+        if (written && breaks[index - 1]) || wide {
+            out.push(std::mem::take(&mut current));
+            current = format!("{prefix}  {piece}");
+        } else {
+            current.push(' ');
+            current.push_str(&piece);
+        }
+    }
+    current.push_str(tail);
+    out.push(current);
+    out
+}
+
 fn format_surface_expr(expr: &Expr) -> String {
     let mut s = String::new();
     format_surface_expr_prec(&mut s, expr, 0);
@@ -10784,21 +10884,31 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
         SurfaceStmt::Test {
             inline,
             condition,
+            breaks,
             body,
             ..
         } => {
             if *inline && body.len() == 1 && is_inline_test_stmt(&body[0]) {
-                lines.push(format!(
-                    "{prefix}? {} → {}",
-                    format_surface_expr(condition),
-                    format_simple_stmt_inline(&body[0])
-                ));
-            } else {
-                lines.push(format!("{prefix}? {} →", format_surface_expr(condition)));
-                let dash_prefix = format!("{prefix}┆ ");
-                for child in body {
-                    format_stmt(child, &dash_prefix, lines);
+                let tail = format!(" → {}", format_simple_stmt_inline(&body[0]));
+                let test = test_lines(prefix, condition, breaks, &tail);
+                // A body that does not fit after the condition goes below it.
+                if test.len() == 1
+                    || test
+                        .last()
+                        .is_some_and(|line| line.chars().count() <= WIDTH)
+                {
+                    for line in test {
+                        lines.push(line);
+                    }
+                    return;
                 }
+            }
+            for line in test_lines(prefix, condition, breaks, " →") {
+                lines.push(line);
+            }
+            let dash_prefix = format!("{prefix}┆ ");
+            for child in body {
+                format_stmt(child, &dash_prefix, lines);
             }
         }
         SurfaceStmt::Decide {

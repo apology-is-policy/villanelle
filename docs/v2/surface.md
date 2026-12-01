@@ -198,8 +198,13 @@ declaration keeps the form its author wrote, on one line or one
 alternative to a line, and goes to lines where its line does not fit.
 `len(e)`, `clone(e)` and `old(x)` are written as calls, and `count` and
 `trim` in the method form, `s.count()` and `t.trim()` ([U12], [U19]), as
-the corpus writes them; both forms of each read as the same expression. An
-expression is not wrapped (review finding RS14).
+the corpus writes them; both forms of each read as the same expression. A
+test whose condition is a chain of `∨`, or of `∧` where no `∨` stands
+outside brackets, breaks before an operator of the chain where its author
+broke it and where a line would pass the width; each line that goes on
+stands two spaces in from the `?` ([Y8]), and a body that does not fit
+after the condition goes below it, as a block. Any other expression is not
+wrapped (review finding RS14).
 
 ## 4. Grammar
 
@@ -899,3 +904,4 @@ and what asked for it:
 | 1 December 2026 | The grammar lists `outcome < QName >`, the type of a captured outcome of a control or of a declared outcome ([C4] of the core). | Review findings RO13 and RS13: the reader read the form and the formatter wrote it, and the grammar did not list it. The author chose on 1 December 2026 to list it. |
 | 1 December 2026 | Section 3 says how the formatter writes the head of a named boundary, an outcome declaration, and `count` and `trim`. | Review finding RS14: the formatter put `retains` on the line of the parameters however long, wrote `contingency (` with a space, put every outcome declaration with a status one alternative to a line, and wrote `trim(t)` and, in a test, `count(s)`, while the corpus writes `contingency(`, `retains` on a line of its own where its author broke the head, statuses on one line, `t.trim()` and `s.count()`. The layout is the corpus's. |
 | 1 December 2026 | Section 3 says which arms and labels the formatter aligns, and that a list of parameters keeps the breaks its author wrote. | Review finding RS14: the formatter aligned a label that names several alternatives with the labels beside it and filled wrapped parameters into as few lines as fit, while the corpus does neither (`main.txt`, `http.txt`). The arms of three decisions of the corpus are aligned as in every other (corpus, section 9). |
+| 1 December 2026 | Section 3 says how the formatter breaks the condition of a test. | Review finding RS14: the formatter joined a condition that its author broke at `∨` into one line, however long (`server.txt`, 104 columns). |

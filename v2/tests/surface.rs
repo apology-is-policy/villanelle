@@ -1190,6 +1190,47 @@ fn g10_aligns_labels_of_one_alternative_and_keeps_the_breaks_of_parameters_y1() 
     assert_eq!(report.runs, 3);
 }
 
+/// Section 3 and review finding RS14: a test whose condition is a chain of
+/// `∨` (or of `∧`) breaks before an operator where its author broke it, and
+/// where a line would pass 100 columns, in a control's body, a loop's and an
+/// arm's; the line that goes on stands two spaces in from the `?` ([Y8]),
+/// and a body that no longer fits after the condition goes below it.
+#[test]
+fn g10_breaks_the_condition_of_a_test_at_its_operators_y8() {
+    let input = include_str!("format/conditions_input.rails");
+    let formatted = include_str!("format/conditions.rails");
+    assert_ne!(input, formatted);
+    assert_eq!(
+        surface::format(input).expect("the input formats"),
+        formatted
+    );
+    assert_eq!(surface::format(formatted).expect("it formats"), formatted);
+    for (number, line) in formatted.lines().enumerate() {
+        assert!(
+            line.starts_with("//!") || line.chars().count() <= 100,
+            "line {} has {} columns",
+            number + 1,
+            line.chars().count()
+        );
+    }
+    for kept in [
+        "│ ? port = 1\n│   ∨ idle_ms = 1 → ■ refused\n",
+        "│ ? port = 3 ∨ (idle_ms = 3 ∨ connections = 3)\n│   ∨ port = 4 → ■ refused\n",
+        "│   ∧ idle_ms < 50 →\n",
+        "│ ║   ∨ n = 555555 → ■ done {n}\n",
+        "│   ┆   ∨ y = 1 →\n│   ┆ ┆ ■ refused_",
+    ] {
+        assert!(formatted.contains(kept), "{kept}");
+    }
+    assert_eq!(
+        surface::elaborate(input).unwrap().print(),
+        surface::elaborate(formatted).unwrap().print()
+    );
+    let report = script::check_surface(formatted);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.runs, 5);
+}
+
 /// The files of the paper corpus whose layout the formatter keeps as their
 /// author wrote it (review finding RS14): the corpus is the layout that the
 /// formatter is held to. The other files that read differ from the
@@ -1209,6 +1250,7 @@ fn the_formatter_keeps_the_corpus_files_as_they_are_written_g10() {
         "settings/json_file.txt",
         "settings/loopback_http.txt",
         "settings/main.txt",
+        "settings/server.txt",
         "settings/settings.txt",
     ] {
         let path = format!("../docs/v2/corpus/{file}");

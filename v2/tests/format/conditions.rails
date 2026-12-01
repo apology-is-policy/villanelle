@@ -1,0 +1,51 @@
+┄ Conditions of tests as an author may write them: on one line too wide
+┄ for it, broken at `∨` or `∧` where one line would do, and broken where a
+┄ line is still too wide. The formatter gives `conditions.rails` (section
+┄ 3, review finding RS14).
+
+extern control classify(x: u32) ■ low │ high
+
+control screen(port: u32, connections: u32, idle_ms: u32) ■ accepted │ refused
+│ ? port > 65535 ∨ connections = 0 ∨ connections > 1000000 ∨ idle_ms = 0
+│   ∨ idle_ms > 60000 → ■ refused
+│ ? port = 1
+│   ∨ idle_ms = 1 → ■ refused
+│ ? port = 3 ∨ (idle_ms = 3 ∨ connections = 3)
+│   ∨ port = 4 → ■ refused
+│ ? port > 10 ∧ connections > 10 ∧ idle_ms > 10 ∧ port < connections ∧ connections < idle_ms
+│   ∧ port = 77
+│   ∧ idle_ms < 50 →
+│ ┆ ■ refused
+│ ? (port = 2 ∨ idle_ms = 2) ∧ connections > 5 ∧ connections < 9 ∧ port < 100 ∧ idle_ms < 100
+│   ∧ port ≠ 7 → ■ refused
+│ ■ accepted
+╵
+
+control settle(limit: u32) ■ done {n: u32}
+│ ↻ step(n: u32 := 0)
+│ ║ ? n ≥ limit ∨ n ≥ 1000 ∨ n = 999999 ∨ n = 888888 ∨ n = 777777 ∨ n = 666666
+│ ║   ∨ n = 555555 → ■ done {n}
+│ ║ ↑ step(n + 1)
+╵
+
+control by_arm(x: u32, y: u32)
+    ■ done
+    ■ refused_because_the_reading_lies_outside_of_every_range_that_the_screen_knows_of_today
+│ Δ classify(x)
+│ ├ low →
+│ │ ┆ ? x > 100 ∨ y > 100 ∨ x = 77 ∨ y = 77 ∨ x = 55 ∨ y = 55 ∨ x = 33 ∨ y = 33 ∨ x = 11 ∨ y = 11
+│ │ ┆   ∨ x = 99 → ■ done
+│ │ ┆ ■ done
+│ └ high →
+│   ┆ ? x = 1
+│   ┆   ∨ y = 1 →
+│   ┆ ┆ ■ refused_because_the_reading_lies_outside_of_every_range_that_the_screen_knows_of_today
+│   ┆ ■ done
+╵
+
+//! check
+//! run screen(80, 5, 30) => done accepted
+//! run screen(70000, 5, 30) => done refused
+//! run settle(3) => done done {3}
+//! run by_arm(1, 1) with [classify -> high] => done refused_because_the_reading_lies_outside_of_every_range_that_the_screen_knows_of_today
+//! run by_arm(200, 1) with [classify -> low] => done done

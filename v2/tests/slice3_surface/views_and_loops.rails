@@ -30,7 +30,8 @@ pub control exercise_views() ■ ok {ends: u32, cleared_sum: u32, pushed_last: u
 │ ? w.items[w.start] > 1000000 ∨ w.items[w.stop - 1] > 1000000 → ■ ok {0, 0, 0}
 │ ends: u32 := window_ends(w)
 │ clear(tail {~numbers, 2})
-│ ? len(numbers) < 4 ∨ numbers[0] > 1000000 ∨ numbers[1] > 1000000 ∨ numbers[2] > 1000000 ∨ numbers[3] > 1000000 → ■ ok {0, 0, 0}
+│ ? len(numbers) < 4 ∨ numbers[0] > 1000000 ∨ numbers[1] > 1000000 ∨ numbers[2] > 1000000
+│   ∨ numbers[3] > 1000000 → ■ ok {0, 0, 0}
 │ cleared_sum: u32 := numbers[0] + numbers[1] + numbers[2] + numbers[3]
 │ ~sizes: [usize] := [10, 20]
 │ sizes.push(len(sizes))
