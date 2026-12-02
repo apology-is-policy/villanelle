@@ -2354,6 +2354,26 @@ instance names read, no `.m`, `instance_of` not recorded, `V.c` or a
 place's index built from a copy, an unpacked struct or a decision not
 renamed, a template's name left).
 
+### 16.15 The prelude held against the checker and the oracle, 2 December 2026
+
+The contracts of the built-in operations are those of the corpus prelude
+(core, section 6.6), which `resolve` gives without conditions and the
+checker knows through its own facts (`apply_builtin_facts`, `shape_facts`).
+`each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle_rs12`
+(`v2/tests/corpus.rs`) reads `docs/v2/corpus/prelude.txt` and makes, for each
+entry `f`, a control `the_f` with the entry's signature at `u8`, `u16` and
+`u32` for its types `t`, `k` and `v`, whose body is `forward f(…)` (a
+function `the_trim` whose result is `trim(text)`); an entry of checked
+arithmetic is declared to the host with its signature too. The checker
+accepts the program, so each condition of the prelude follows from what it
+knows of the operation, and 19 runs through controls that own what the
+operations borrow take every alternative of every operation, at each of
+whose exits the oracle holds the condition of the prelude. The four entries
+of checked arithmetic run eight times through `oracle::run` with
+`host::Arithmetic`, which `script` does not use. The prelude did not state
+the conditions that the checker gives `get`, `remove` and `entry_at`; it
+does now (review RS12, corpus section 9). Nine mutants each fail the test.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
