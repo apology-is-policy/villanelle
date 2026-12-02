@@ -3372,6 +3372,9 @@ struct IrEmitter<'a, 'r> {
     /// Resume labels within one activation of a spawned task.
     resume_points: Option<Vec<String>>,
     can_stop: bool,
+    /// Whether a member's fault can reach this activation of a root task at
+    /// its waits ([E-MemberFault], `tasks::member_fault`).
+    member_faults: bool,
     code: String,
     next_reg: usize,
     next_label: usize,
@@ -3395,6 +3398,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             slots: Vec::new(),
             resume_points: None,
             can_stop: false,
+            member_faults: false,
             code: String::new(),
             next_reg: 0,
             next_label: 0,
@@ -4434,6 +4438,10 @@ fn emit_body_unit<'a>(
         } => emitter.reg.stop.nested.contains(&id),
         _ => false,
     };
+    emitter.member_faults = matches!(
+        unit,
+        UnitKind::Control { id, frame: None } if emitter.reg.stop.fault_units.contains(&id)
+    );
     if matches!(unit, UnitKind::Control { frame: Some(_), .. }) {
         emitter.resume_points = Some(Vec::new());
     } else {
@@ -5273,6 +5281,49 @@ fn uses_host_abi(program: &Program, op: &Operation) -> bool {
     matches!(op, Operation::Control(id) | Operation::AwaitControl(id) | Operation::RunControl(id) if program.controls[*id].body.is_none())
 }
 
+/// Releases the payload of the alternative that `tag` names, from the
+/// result slots of the call: its last field first, as [E-Unwind] releases
+/// the names that the text bound last.
+fn release_alternative_fields(
+    em: &mut IrEmitter<'_, '_>,
+    tag: &str,
+    contract: &[crate::typed::Alternative],
+    slots: &[Vec<String>],
+) {
+    let program = em.program;
+    let owned: Vec<usize> = contract
+        .iter()
+        .enumerate()
+        .filter(|(_, alt)| {
+            alt.fields
+                .iter()
+                .any(|f| needs_runtime_cleanup(program, &f.ty))
+        })
+        .map(|(k, _)| k)
+        .collect();
+    if owned.is_empty() {
+        return;
+    }
+    let done = em.fresh_label("payload_released");
+    let labels: Vec<String> = owned
+        .iter()
+        .map(|_| em.fresh_label("release_payload"))
+        .collect();
+    let mut cases = String::new();
+    for (k, label) in owned.iter().zip(&labels) {
+        let _ = write!(cases, " i32 {k}, label %{label}");
+    }
+    let _ = writeln!(em.code, "  switch i32 {tag}, label %{done} [{cases} ]");
+    for (&k, label) in owned.iter().zip(&labels) {
+        let _ = writeln!(em.code, "{label}:");
+        for (field, slot) in contract[k].fields.iter().zip(&slots[k]).rev() {
+            em.emit_release_ptr(slot, &field.ty);
+        }
+        let _ = writeln!(em.code, "  br label %{done}");
+    }
+    let _ = writeln!(em.code, "{done}:");
+}
+
 fn load_result(em: &mut IrEmitter<'_, '_>, op: &Operation, ty: &Type, ptr: &str) -> String {
     let value = em.fresh_reg();
     if *ty == Type::Bool && uses_host_abi(em.program, op) {
@@ -5304,7 +5355,19 @@ fn emit_operation_call(
     caller_out_term: Option<&str>,
 ) -> Result<(), String> {
     if let Operation::AwaitNext(set, id) = op_kind {
-        let (tag, slots) = tasks::next(em, *set, *id);
+        let (tag, slots) = tasks::next(em, *set, *id, |em| {
+            if em.member_faults {
+                tasks::member_fault(
+                    em,
+                    body,
+                    "%task_scheduler",
+                    None,
+                    &|_| {},
+                    &|em, message| emit_unwind(em, b_id, s_idx, message),
+                    &|em| stop_activation(em, b_id, s_idx),
+                );
+            }
+        });
         on_done(em, &tag, &slots, Vec::new());
         return Ok(());
     }
@@ -5429,8 +5492,44 @@ fn emit_operation_call(
                 }
                 stop_activation(em, b_id, s_idx);
             };
+            // [E-MemberFault]: the await completes with no alternative, and
+            // the owner goes on in mode `fault`, as when a callee faults.
+            let deliver = |em: &mut IrEmitter<'_, '_>, message: &str| {
+                for op in temp_drops.iter().rev() {
+                    if let ReadOperand::OwnedTemp { ptr, ty } = op {
+                        em.emit_drop_ptr(ptr, ty);
+                    }
+                }
+                emit_unwind(em, b_id, s_idx, message);
+            };
+            let member_fault =
+                |em: &mut IrEmitter<'_, '_>,
+                 scheduler: &str,
+                 stopped: Option<&str>,
+                 release: &dyn Fn(&mut IrEmitter<'_, '_>)| {
+                    if em.member_faults && em.resume_points.is_none() {
+                        tasks::member_fault(
+                            em, body, scheduler, stopped, release, &deliver, &stop_call,
+                        );
+                    }
+                };
+            // A result that the host has given and the owner has not yet
+            // bound, where the fault arrives while the owner is ready.
+            let release_payload = |em: &mut IrEmitter<'_, '_>| {
+                release_alternative_fields(em, &tag_reg, &contract, &out_slots);
+            };
             if is_extern && (awaits || matches!(op_kind, Operation::RunControl(_))) {
-                host_wait::emit_request(em, body, *cid, &call_args, &tag_reg, awaits, stop_call);
+                host_wait::emit_request(
+                    em,
+                    body,
+                    *cid,
+                    &call_args,
+                    &tag_reg,
+                    awaits,
+                    stop_call,
+                    &|em, scheduler, release| member_fault(em, scheduler, None, release),
+                    &release_payload,
+                );
             } else if awaits {
                 // [E-Await] Bind the inputs and the caller's result slots before
                 // the turn ends. The frame lives until the continuation returns.
@@ -5448,10 +5547,16 @@ fn emit_operation_call(
                     tasks::await_in_member(em, *cid, &frame, &tag_reg, stop_call);
                 } else {
                     let scheduler = tasks::choose_owner(em, body);
+                    // Before its first turn the callee owns its bound inputs.
+                    member_fault(em, scheduler, None, &|em| {
+                        tasks::release_bound_inputs(em, *cid, &frame);
+                    });
                     let _ = writeln!(
                         em.code,
                         "  {tag_reg} = call fastcc i32 @vn2_resume_{cid}(ptr {frame}, ptr {scheduler})"
                     );
+                    // A callee above the owner has stopped itself.
+                    member_fault(em, scheduler, Some(&tag_reg), &|_| {});
                 }
             } else if is_extern {
                 let _ = writeln!(

@@ -220,10 +220,12 @@ cancellation specimen has a set of its own.
 - [`v2/fault.rails`](v2/fault.rails) and
   [`v2/nested-fault.rails`](v2/nested-fault.rails): a member faults, directly
   or in a control it awaits, while another member's operation is pending
-  (2 schedules each, 24 and 25 certificates). The native backend refuses
-  both ("needs a nonfaulting task-set producer"), so they run in the oracle
-  and the checker only. Until 2 December it refused the faulting call in
-  their owner as well; since then it stops the owner's ready members (RB9).
+  (2 schedules each, 24 and 25 certificates). Until 2 December the native
+  backend refused both ("needs a nonfaulting task-set producer"), and the
+  faulting call in their owner as well, so they ran in the oracle and the
+  checker only. Since then it stops the owner's ready members and delivers
+  a member's fault ([E-MemberFault], RB9, oracle.md 18.37), and both
+  compile; they are not measured yet (no C driver and no Rust twin).
 - [`v2/host_fault.rails`](v2/host_fault.rails): the fault the native backend
   compiles. The host completes the owner's `pause` with a fault while its
   member's tick is pending (2 schedules, 15 certificates).

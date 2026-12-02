@@ -2276,32 +2276,31 @@ async control owner() ■ { ok {} }
                     "owner() ■ { ok {} } faults uses io",
                 );
     compare_native_runs(&parked, &["E-AwaitHost"], &[2], 1);
-    for (source, reason) in [
-        (
-            member_wait
-                .replace(
-                    "read() ■ { ok {} } uses io",
-                    "read() ■ { ok {} } faults uses io",
-                )
-                .replace(
-                    "child(value : usize) ■ { ok {} } uses io",
-                    "child(value : usize) ■ { ok {} } faults uses io",
-                )
-                .replace(
-                    "owner() ■ { ok {} } uses io",
-                    "owner() ■ { ok {} } faults uses io",
-                ),
-            "faulting host await of `read` in task-set member",
-        ),
-        (
-            base.replace(
-                "child(value : usize) ■ { ok {} }",
-                "child(value : usize) ■ { ok {} } faults",
+    // A producer that permits `faults` was refused here until the backend
+    // delivered a member's fault ([E-MemberFault]); this one never faults.
+    let faulting_child = base
+        .replace(
+            "child(value : usize) ■ { ok {} }",
+            "child(value : usize) ■ { ok {} } faults",
+        )
+        .replace("owner() ■ { ok {} }", "owner() ■ { ok {} } faults");
+    compare_native_runs(&faulting_child, &["E-Spawn"], &[1], 0);
+    for (source, reason) in [(
+        member_wait
+            .replace(
+                "read() ■ { ok {} } uses io",
+                "read() ■ { ok {} } faults uses io",
             )
-            .replace("owner() ■ { ok {} }", "owner() ■ { ok {} } faults"),
-            "nonfaulting",
-        ),
-    ] {
+            .replace(
+                "child(value : usize) ■ { ok {} } uses io",
+                "child(value : usize) ■ { ok {} } faults uses io",
+            )
+            .replace(
+                "owner() ■ { ok {} } uses io",
+                "owner() ■ { ok {} } faults uses io",
+            ),
+        "faulting host await of `read` in task-set member",
+    )] {
         let source = format!("{ROOTS}\n{source}");
         let (program, specs) = script::native_runs(&source).unwrap();
         check::check(&program).unwrap().revalidate().unwrap();
@@ -2432,6 +2431,127 @@ control run_owner() ■ { ok {} } faults
         error.contains("in a task-set owner while a member that it cannot stop is ready"),
         "{error}"
     );
+}
+
+#[test]
+fn a_member_that_faults_is_removed_and_its_owner_takes_the_fault() {
+    // [E-MemberFault] at each wait of a root task: `await next` inside a
+    // boundary, with the other member unstarted or done; a boundary that
+    // takes the fault, after which the control waits for the host with the
+    // same scheduler, at a turn of the cancellation; repeated spawns,
+    // whose frames are allocations; the owner's own host await, which can
+    // and cannot be cancelled, withdrawn with its lease; a defined callee
+    // that waits for the host, stopped with both leases; a callee that has
+    // not begun, which releases its bound lease, beside the run where it
+    // has; a callee above the owner with a set of its own, whose unstarted
+    // member releases its lease; one whose boundary around a set that may
+    // fault does not take the fault; a member of another set stopped while
+    // it waits for the host inside a control that may fault; an owner that
+    // is ready after its await completed, with and without a result it has
+    // not bound.
+    // A member spawned outside the body of its control has a frame of its
+    // own: two in each run of `catches`, three in each of `repeated` and one
+    // in each of `catches_waits` and `owner_over`. The member that awaits
+    // `slow_fault` has an activation for it where it runs. Where the host
+    // chooses between two waiting operations, it makes one list
+    // (`owner_fetches`, and `owner_given` with its lease). All seventeen
+    // are freed.
+    compare_native_runs(
+        include_str!("slice4/checked_member_faults.core"),
+        &["E-Spawn"],
+        &[
+            2, 2, 1, 1, 3, 3, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1,
+        ],
+        17,
+    );
+
+    // The fault of a member is delivered only in a root task: the backend
+    // refuses an owner that runs as a member. Here the member `parent`
+    // takes the fault of its own member in a boundary and tries no more.
+    let source = "async control leaf() ■ { done {} } faults
+    ⊤ ▷ fault \"leaf\"
+
+async control parent() ■ { done {} }
+    ⊤ ▷ lp : ↻ go(~tries : u32 := 0) {
+          ⊢ tries ≤ 1
+          ⊤ ▷ t : ? tries < 1
+          t.false ▷ □ given_up {}
+          t.true ▷ tries ← tries + 1
+          t.true ▷ b : boundary {
+                ⊤ ▷ ~inner : tasks⟨leaf⟩ := tasks⟨leaf⟩()
+                ⊤ ▷ spawn leaf() into inner
+                ⊤ ▷ n : Δ await next(inner) ▸ done {} │ empty {}
+                n.empty ▷ □ given_up {}
+                n.done ▷ e : Δ await next(inner) ▸ done {} │ empty {}
+                e.done ▷ ⊥
+                e.empty ▷ □ given_up {}
+            } contingency (m : string) {
+                ⊤ ▷ recover ↑ go
+            }
+          t.true ▷ ⊥
+        } ▸ given_up {}
+    ⊤ ▷ ■ done {}
+
+async control owner() ■ { ok {} }
+    ⊤ ▷ ~pool : tasks⟨parent⟩ := tasks⟨parent⟩()
+    ⊤ ▷ spawn parent() into pool
+    ⊤ ▷ n : Δ await next(pool) ▸ done {} │ empty {}
+    n.empty ▷ ⊥
+    n.done ▷ m : Δ await next(pool) ▸ done {} │ empty {}
+    m.done ▷ ⊥
+    m.empty ▷ ■ ok {}
+
+control run_owner() ■ { ok {} }
+    ⊤ ▷ r : Δ run owner() ▸ ok {}
+    r.ok ▷ ■ ok {}
+
+//! run run_owner() with [] => done ok {}";
+    // A member that faults while it owns a set cannot be stopped yet, so
+    // the backend refuses its owner.
+    let owning = "async control leaf() ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+async control parent() ■ { done {} } faults
+    ⊤ ▷ ~inner : tasks⟨leaf⟩ := tasks⟨leaf⟩()
+    ⊤ ▷ spawn leaf() into inner
+    ⊤ ▷ n : Δ await next(inner) ▸ done {} │ empty {}
+    n.empty ▷ ⊥
+    n.done ▷ m : Δ await next(inner) ▸ done {} │ empty {}
+    m.done ▷ ⊥
+    m.empty ▷ fault \"parent\"
+
+async control owner() ■ { ok {} } faults
+    ⊤ ▷ ~pool : tasks⟨parent⟩ := tasks⟨parent⟩()
+    ⊤ ▷ spawn parent() into pool
+    ⊤ ▷ n : Δ await next(pool) ▸ done {} │ empty {}
+    n.empty ▷ ⊥
+    n.done ▷ m : Δ await next(pool) ▸ done {} │ empty {}
+    m.done ▷ ⊥
+    m.empty ▷ ■ ok {}
+
+control run_owner() ■ { ok {} } faults
+    ⊤ ▷ r : Δ run owner() ▸ ok {}
+    r.ok ▷ ■ ok {}
+
+//! run run_owner() with [] => faulted \"parent\"";
+    for (source, reason) in [
+        (
+            source,
+            "delivers the fault of a member only to an owner in the root task",
+        ),
+        (
+            owning,
+            "a member's fault while a member of `parent` that it cannot stop is ready",
+        ),
+    ] {
+        let report = script::check(source);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!((report.runs, report.compared), (1, 1));
+        let program = load(source).unwrap();
+        check::check(&program).unwrap().revalidate().unwrap();
+        let error = emit_llvm(&program, 64).unwrap_err();
+        assert!(error.contains(reason), "{error}");
+    }
 }
 
 #[test]

@@ -1,0 +1,370 @@
+// [E-MemberFault] in compiled code: the programs of e_member_fault.core that
+// the checker accepts, and the waits of a root task at which a member's fault
+// can arrive. The member leaves its set and no task takes a turn before the
+// owner `A` takes the fault: every activation above `A` is stopped, an
+// operation that the waiting activation awaits is withdrawn, and `A` goes on
+// in mode `fault` from the await, as when a callee faults.
+
+extern resource lease on fault release
+extern control open_lease(id : u32) ■ { ok {l : lease} } uses io.res
+extern control close_lease(l : lease) ■ { ok {} } uses io.res
+extern async control tick(id : u32) ■ { done {} │ cancelled {} } uses io.net
+extern async control hold(l : lease) ■ { done {v : u32} │ cancelled {} } uses io.net
+extern async control fetch(l : lease) ■ { done {v : u32} } uses io.net
+extern async control give(id : u32) ■ { done {l : lease} } uses io.res
+
+async control member(flag : u32) ■ { ok {} } faults uses console.write
+    1 ⊤ ▷ t : ? flag = 0
+    2 t.true ▷ fault "member boom"
+    3 t.false ▷ s : string := "survivor"
+    4 t.false ▷ e : Δ emit(&s) ▸ done {}
+    5 t.false ▷ ■ ok {}
+
+// A boundary around the set takes the fault. The other member does not run
+// before it is delivered; given the first turn, it runs to its end.
+async control catches() ■ { ok {} } faults uses console.write
+    1 ⊤ ▷ b : boundary {
+          1 ⊤ ▷ ~pool : tasks⟨member⟩ := tasks⟨member⟩()
+          2 ⊤ ▷ spawn member(0) into pool
+          3 ⊤ ▷ spawn member(1) into pool
+          4 ⊤ ▷ lp : ↻ drain() {
+                1 ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+                2 n.ok ▷ ↑ drain()
+                3 n.empty ▷ □ drained {}
+              } ▸ drained {}
+      } contingency (m : string) {
+          1 ⊤ ▷ e : Δ emit(&m) ▸ done {}
+          2 ⊤ ▷ fault "caught"
+      }
+    2 b.done ▷ ■ ok {}
+
+control runs_catches() ■ { ok {} } faults uses console.write
+    1 ⊤ ▷ d : Δ run catches() ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_catches() => faulted "caught" trace [emit("member boom") -> done]
+//! run runs_catches() turns [1] => faulted "caught" trace [emit("survivor") -> done; emit("member boom") -> done]
+
+// After the boundary takes the fault, its contingency restarts the loop,
+// which gives up, and the control waits for the host with the same
+// scheduler: the member has left the ready count, the fault is taken, and
+// no turn passed for it, as the turn of the cancellation shows.
+async control catches_waits() ■ { ok {} } faults uses console.write, io.net
+    1 ⊤ ▷ lp : ↻ go(~tries : u32 := 0) {
+          ⊢ tries ≤ 1
+          1 ⊤ ▷ c : ? tries < 1
+          2 c.false ▷ □ given_up {}
+          3 c.true ▷ tries ← tries + 1
+          4 c.true ▷ b : boundary {
+                1 ⊤ ▷ ~pool : tasks⟨member⟩ := tasks⟨member⟩()
+                2 ⊤ ▷ spawn member(0) into pool
+                3 ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+                4 n.empty ▷ □ given_up {}
+                5 n.ok ▷ k : Δ await next(pool) ▸ ok {} │ empty {}
+                6 k.ok ▷ ⊥
+                7 k.empty ▷ □ given_up {}
+            } contingency (m : string) {
+                1 ⊤ ▷ recover ↑ go
+            }
+          5 c.true ▷ ⊥
+        } ▸ given_up {}
+    2 ⊤ ▷ t : Δ await tick(1) ▸ done {} │ cancelled {}
+    3 t.done ▷ fault "ticked"
+    4 t.cancelled ▷ fault "cancelled"
+
+control runs_catches_waits() ■ { ok {} } faults uses console.write, io.net
+    1 ⊤ ▷ d : Δ run catches_waits() ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_catches_waits() cancel_at 2 => faulted "cancelled" trace []
+//! run runs_catches_waits() with [tick -> done] cancel_at 3 => faulted "ticked" trace [tick(1) -> done]
+
+// Repeated spawns give each member a frame of its own; the frame of the
+// member that faults goes back to its set.
+async control repeated(n : u32) ⊢ n ≤ 3 ■ { ok {} } faults uses console.write
+    1 ⊤ ▷ ~pool : tasks⟨member⟩ := tasks⟨member⟩()
+    2 ⊤ ▷ lp : ↻ go(i : u32 := 0) {
+          ⊢ i ≤ n
+          1 ⊤ ▷ t : ? i < n
+          2 t.false ▷ □ spawned {}
+          3 t.true ▷ spawn member(i) into pool
+          4 t.true ▷ ↑ go(i + 1)
+        } ▸ spawned {}
+    3 ⊤ ▷ ld : ↻ drain() {
+          1 ⊤ ▷ k : Δ await next(pool) ▸ ok {} │ empty {}
+          2 k.ok ▷ ↑ drain()
+          3 k.empty ▷ □ drained {}
+        } ▸ drained {}
+    4 ⊤ ▷ ■ ok {}
+
+control runs_repeated(n : u32) ⊢ n ≤ 3 ■ { ok {} } faults uses console.write
+    1 ⊤ ▷ d : Δ run repeated(n) ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_repeated(3) => faulted "member boom" trace []
+//! run runs_repeated(3) turns [1, 2] => faulted "member boom" trace [emit("survivor") -> done; emit("survivor") -> done]
+
+async control early() ■ { ok {} } faults
+    1 ⊤ ▷ fault "early"
+
+// RT2: the owner itself awaits an operation when the fault arrives. The
+// operation is withdrawn, with no event, and the lease it was given by value
+// is released once. The script has no answer for `hold`.
+async control owner_waits(id : u32) ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ ~pool : tasks⟨early⟩ := tasks⟨early⟩()
+    2 ⊤ ▷ spawn early() into pool
+    3 ⊤ ▷ o : Δ open_lease(id) ▸ ok {l}
+    4 o.ok ▷ w : Δ await hold(l) ▸ done {v} │ cancelled {}
+    5 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+          2 n.ok ▷ ↑ drain()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    6 ⊤ ▷ ■ ok {}
+
+control runs_owner_waits() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ d : Δ run owner_waits(1) ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_owner_waits() with [open_lease -> ok {lease#1}] => faulted "early" trace [open_lease(1) -> ok {lease#1}; lease.release(lease#1) -> released]
+
+// The same with an operation that cannot be cancelled: the member's fault
+// arrives after the host completed the member's own operation.
+async control late() ■ { ok {} } faults uses io.net
+    1 ⊤ ▷ t : Δ await tick(5) ▸ done {} │ cancelled {}
+    2 ⊤ ▷ fault "late"
+
+async control owner_fetches(id : u32) ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ ~pool : tasks⟨late⟩ := tasks⟨late⟩()
+    2 ⊤ ▷ spawn late() into pool
+    3 ⊤ ▷ o : Δ open_lease(id) ▸ ok {l}
+    4 o.ok ▷ f : Δ await fetch(l) ▸ done {v}
+    5 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+          2 n.ok ▷ ↑ drain()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    6 ⊤ ▷ ■ ok {}
+
+control runs_owner_fetches() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ d : Δ run owner_fetches(7) ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_owner_fetches() with [open_lease -> ok {lease#1}; tick -> done] waiting [1] => faulted "late" trace [open_lease(7) -> ok {lease#1}; tick(5) -> done; lease.release(lease#1) -> released]
+
+// The owner awaits a defined control that waits for the host: that
+// activation is stopped, its operation withdrawn and its lease given by
+// value released, and the lease it holds in its scope too.
+async control waiter(id : u32) ⊢ id < 1000 ■ { ok {} } uses io.res, io.net
+    1 ⊤ ▷ o : Δ open_lease(id) ▸ ok {l}
+    2 o.ok ▷ p : Δ open_lease(id + 1) ▸ ok {kept}
+    3 p.ok ▷ w : Δ await hold(l) ▸ done {v} │ cancelled {}
+    4 p.ok ▷ c : Δ close_lease(kept) ▸ ok {}
+    5 p.ok ▷ ■ ok {}
+
+async control owner_awaits_waiter() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ ~pool : tasks⟨early⟩ := tasks⟨early⟩()
+    2 ⊤ ▷ spawn early() into pool
+    3 ⊤ ▷ a : Δ await waiter(1) ▸ ok {}
+    4 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+          2 n.ok ▷ ↑ drain()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    5 ⊤ ▷ ■ ok {}
+
+control runs_owner_awaits_waiter() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ d : Δ run owner_awaits_waiter() ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_owner_awaits_waiter() with [open_lease -> ok {lease#1}; open_lease -> ok {lease#2}] turns [0, 1] => faulted "early" trace [open_lease(1) -> ok {lease#1}; open_lease(2) -> ok {lease#2}; lease.release(lease#1) -> released; lease.release(lease#2) -> released]
+
+// The fault arrives while the owner's defined await has given up the turn
+// and the callee has not begun: the callee's bound lease is released. Given
+// the turn, the callee closes it, and the fault arrives at `await next`.
+async control keeper(l : lease) ■ { ok {} } uses io.res
+    1 ⊤ ▷ c : Δ close_lease(l) ▸ ok {}
+    2 c.ok ▷ ■ ok {}
+
+async control owner_hands(id : u32) ■ { ok {} } faults uses io.res
+    1 ⊤ ▷ ~pool : tasks⟨early⟩ := tasks⟨early⟩()
+    2 ⊤ ▷ spawn early() into pool
+    3 ⊤ ▷ o : Δ open_lease(id) ▸ ok {l}
+    4 o.ok ▷ a : Δ await keeper(l) ▸ ok {}
+    5 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+          2 n.ok ▷ ↑ drain()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    6 ⊤ ▷ ■ ok {}
+
+control runs_owner_hands() ■ { ok {} } faults uses io.res
+    1 ⊤ ▷ d : Δ run owner_hands(3) ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_owner_hands() with [open_lease -> ok {lease#1}] turns [1] => faulted "early" trace [open_lease(3) -> ok {lease#1}; lease.release(lease#1) -> released]
+//! run runs_owner_hands() with [open_lease -> ok {lease#1}; close_lease -> ok] turns [0] => faulted "early" trace [open_lease(3) -> ok {lease#1}; close_lease(lease#1) -> ok]
+
+// An activation above the owner owns a set of its own: it is stopped, and
+// its member that has not begun releases the lease of its spawn.
+async control holder(l : lease) ■ { ok {} } uses io.res
+    1 ⊤ ▷ c : Δ close_lease(l) ▸ ok {}
+    2 c.ok ▷ ■ ok {}
+
+async control middle(id : u32) ■ { ok {} } uses io.res
+    1 ⊤ ▷ ~inner : tasks⟨holder⟩ := tasks⟨holder⟩()
+    2 ⊤ ▷ o : Δ open_lease(id) ▸ ok {l}
+    3 o.ok ▷ spawn holder(l) into inner
+    4 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ n : Δ await next(inner) ▸ ok {} │ empty {}
+          2 n.ok ▷ ↑ drain()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    5 ⊤ ▷ ■ ok {}
+
+async control owner_above(id : u32) ■ { ok {} } faults uses io.res
+    1 ⊤ ▷ ~pool : tasks⟨early⟩ := tasks⟨early⟩()
+    2 ⊤ ▷ spawn early() into pool
+    3 ⊤ ▷ a : Δ await middle(id) ▸ ok {}
+    4 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+          2 n.ok ▷ ↑ drain()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    5 ⊤ ▷ ■ ok {}
+
+control runs_owner_above() ■ { ok {} } faults uses io.res
+    1 ⊤ ▷ d : Δ run owner_above(4) ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_owner_above() with [open_lease -> ok {lease#1}] => faulted "early" trace [open_lease(4) -> ok {lease#1}; lease.release(lease#1) -> released]
+//! run runs_owner_above() with [open_lease -> ok {lease#1}; close_lease -> ok] turns [0, 1] => faulted "early" trace [open_lease(4) -> ok {lease#1}; close_lease(lease#1) -> ok]
+
+// The activation above the owner has a set of members that may fault, and a
+// boundary around it: the fault is not its own, so it is stopped and its
+// boundary does not take the fault.
+async control middle_catches() ■ { ok {} } faults uses console.write
+    1 ⊤ ▷ b : boundary {
+          1 ⊤ ▷ ~inner : tasks⟨member⟩ := tasks⟨member⟩()
+          2 ⊤ ▷ spawn member(1) into inner
+          3 ⊤ ▷ lp : ↻ drain() {
+                1 ⊤ ▷ n : Δ await next(inner) ▸ ok {} │ empty {}
+                2 n.ok ▷ ↑ drain()
+                3 n.empty ▷ □ drained {}
+              } ▸ drained {}
+      } contingency (m : string) {
+          1 ⊤ ▷ e : Δ emit(&m) ▸ done {}
+          2 ⊤ ▷ fault "middle caught"
+      }
+    2 b.done ▷ ■ ok {}
+
+async control owner_over() ■ { ok {} } faults uses console.write
+    1 ⊤ ▷ ~pool : tasks⟨early⟩ := tasks⟨early⟩()
+    2 ⊤ ▷ spawn early() into pool
+    3 ⊤ ▷ a : Δ await middle_catches() ▸ ok {}
+    4 ⊤ ▷ s : string := "after middle"
+    5 ⊤ ▷ e : Δ emit(&s) ▸ done {}
+    6 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+          2 n.ok ▷ ↑ drain()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    7 ⊤ ▷ ■ ok {}
+
+control runs_owner_over() ■ { ok {} } faults uses console.write
+    1 ⊤ ▷ d : Δ run owner_over() ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_owner_over() => faulted "early" trace []
+//! run runs_owner_over() turns [0, 1] => faulted "early" trace [emit("survivor") -> done; emit("after middle") -> done]
+
+// The owner unwinds while a member of its other set waits for the host
+// inside a defined control that may fault: that member is stopped, its
+// operation withdrawn and the lease it was given released.
+async control slow_fault(id : u32) ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ o : Δ open_lease(id) ▸ ok {l}
+    2 o.ok ▷ w : Δ await hold(l) ▸ done {v} │ cancelled {}
+    3 ⊤ ▷ fault "slow"
+
+async control via_slow(id : u32) ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ a : Δ await slow_fault(id) ▸ ok {}
+    2 a.ok ▷ ■ ok {}
+
+async control owner_two() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ ~slow : tasks⟨via_slow⟩ := tasks⟨via_slow⟩()
+    2 ⊤ ▷ ~quick : tasks⟨early⟩ := tasks⟨early⟩()
+    3 ⊤ ▷ spawn via_slow(5) into slow
+    4 ⊤ ▷ spawn early() into quick
+    5 ⊤ ▷ lq : ↻ drain_quick() {
+          1 ⊤ ▷ n : Δ await next(quick) ▸ ok {} │ empty {}
+          2 n.ok ▷ ↑ drain_quick()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    6 ⊤ ▷ ls : ↻ drain_slow() {
+          1 ⊤ ▷ m : Δ await next(slow) ▸ ok {} │ empty {}
+          2 m.ok ▷ ↑ drain_slow()
+          3 m.empty ▷ □ drained {}
+        } ▸ drained {}
+    7 ⊤ ▷ ■ ok {}
+
+control runs_owner_two() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ d : Δ run owner_two() ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_owner_two() with [open_lease -> ok {lease#1}] => faulted "early" trace [open_lease(5) -> ok {lease#1}; lease.release(lease#1) -> released]
+//! run runs_owner_two() turns [1] => faulted "early" trace []
+
+// The fault arrives at an owner that is ready: its await has completed
+// (`cancelled` at once, the root being cancelled), and the statement after
+// it, which would give the lease away, has not begun. The lease is released.
+async control owner_ready(id : u32) ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ t : Δ await tick(9) ▸ done {} │ cancelled {}
+    2 ⊤ ▷ ~pool : tasks⟨early⟩ := tasks⟨early⟩()
+    3 ⊤ ▷ spawn early() into pool
+    4 ⊤ ▷ o : Δ open_lease(id) ▸ ok {l}
+    5 o.ok ▷ w : Δ await tick(0) ▸ done {} │ cancelled {}
+    6 o.ok ▷ c : Δ close_lease(l) ▸ ok {}
+    7 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+          2 n.ok ▷ ↑ drain()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    8 ⊤ ▷ ■ ok {}
+
+control runs_owner_ready() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ d : Δ run owner_ready(2) ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_owner_ready() with [open_lease -> ok {lease#2}] cancel_at 1 turns [0, 1] => faulted "early" trace [open_lease(2) -> ok {lease#2}; lease.release(lease#2) -> released]
+//! run runs_owner_ready() with [open_lease -> ok {lease#2}; close_lease -> ok] cancel_at 1 => faulted "early" trace [open_lease(2) -> ok {lease#2}; close_lease(lease#2) -> ok]
+
+// The host gives the owner a lease, and at the start of the owner's next
+// turn the root is cancelled: the member's operation is withdrawn, the
+// member is ready, takes the turn and faults. The lease that the owner has
+// not yet bound is released.
+async control cancelled_member() ■ { ok {} } faults uses io.net
+    1 ⊤ ▷ t : Δ await tick(5) ▸ done {} │ cancelled {}
+    2 t.done ▷ ■ ok {}
+    3 t.cancelled ▷ fault "member cancelled"
+
+async control owner_given() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ ~pool : tasks⟨cancelled_member⟩ := tasks⟨cancelled_member⟩()
+    2 ⊤ ▷ spawn cancelled_member() into pool
+    3 ⊤ ▷ g : Δ await give(1) ▸ done {l}
+    4 g.done ▷ c : Δ close_lease(l) ▸ ok {}
+    5 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+          2 n.ok ▷ ↑ drain()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    6 ⊤ ▷ ■ ok {}
+
+control runs_owner_given() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ d : Δ run owner_given() ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_owner_given() with [give -> done {lease#1}] cancel_at 3 turns [0, 1] => faulted "member cancelled" trace [give(1) -> done {lease#1}; lease.release(lease#1) -> released]
+
+// Cancelled earlier, the member faults while the owner waits for `give`,
+// which cannot be cancelled: it is withdrawn.
+//! run runs_owner_given() cancel_at 1 => faulted "member cancelled" trace []

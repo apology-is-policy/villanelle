@@ -177,7 +177,8 @@ done:
 
 ; The caller has started the root request. At the start of each turn decide
 ; withdrawal before offering ready members or any pending handle to the host.
-; True means the caller must withdraw and make the root ready in this turn.
+; True means the caller must withdraw and make the root ready in this turn,
+; or that a member's fault arrived ([E-MemberFault]).
 define internal fastcc i1 @vn2_wait_for_root(ptr %scheduler, ptr %request, i1 %cancellable) {
 entry:
   %alone = icmp eq ptr %scheduler, null
@@ -203,7 +204,12 @@ offer:
   %choice = call i64 @vn2_pick_turn(i64 %count)
   %index = urem i64 %choice, %count
   call fastcc void @vn2_step_member(ptr %scheduler, i64 %index)
-  br label %turn
+  ; A member's fault reaches the root before another turn: the caller
+  ; withdraws its request and asks which activation takes the fault.
+  %fault_slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 5
+  %fault = load ptr, ptr %fault_slot
+  %faulted = icmp ne ptr %fault, null
+  br i1 %faulted, label %withdraw, label %turn
 host:
   %selected = call fastcc i1 @vn2_select_host(ptr %scheduler, ptr %request)
   br i1 %selected, label %complete, label %turn

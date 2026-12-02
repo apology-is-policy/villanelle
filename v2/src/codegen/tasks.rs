@@ -8,6 +8,11 @@ pub(super) struct StopTargets {
     pub(super) members: BTreeSet<ControlId>,
     pub(super) nested: BTreeSet<ControlId>,
     pub(super) hosts: BTreeSet<ControlId>,
+    /// The controls whose activations in a root task a member's fault can
+    /// reach ([E-MemberFault]): an owner of a set whose producer faults,
+    /// which takes the fault, and the controls that it awaits, which are
+    /// stopped.
+    pub(super) fault_units: BTreeSet<ControlId>,
 }
 
 impl StopTargets {
@@ -16,11 +21,12 @@ impl StopTargets {
         let mut result = Self::default();
         for owner in program.controls.iter().filter_map(|c| c.body.as_ref()) {
             // An owner that may unwind in a turn of its own task, by its own
-            // statement or one of a control it awaits, can do so while a
-            // member is ready: it has not started, or it gave up its turn at
-            // a defined await. Its members are stopped in spawn order
-            // ([E-Stop]) however they wait.
-            let unwinds = unwinds_in_turn(program, owner, &term_tys).is_some();
+            // statement, one of a control it awaits or a member's fault, can
+            // do so while a member is ready: it has not started, or it gave
+            // up its turn at a defined await. Its members are stopped in
+            // spawn order ([E-Stop]) however they wait.
+            let unwinds = unwinds_in_turn(program, owner, &term_tys).is_some()
+                || member_faults(program, owner);
             if !unwinds && !awaits(owner).any(|id| program.controls[id].faults) {
                 continue;
             }
@@ -28,6 +34,24 @@ impl StopTargets {
                 result.register_member(program, member, unwinds);
             }
         }
+        // The activations above the owner are stopped, with the members of
+        // their sets, and an operation that one of them awaits is withdrawn.
+        let units = fault_units(program);
+        for &unit in &units {
+            let body = program.controls[unit]
+                .body
+                .as_ref()
+                .expect("a defined control");
+            for member in producers(body) {
+                result.register_member(program, member, true);
+            }
+            for callee in awaits(body) {
+                if program.controls[callee].body.is_none() {
+                    result.hosts.insert(callee);
+                }
+            }
+        }
+        result.fault_units = units;
         result
     }
 
@@ -44,12 +68,15 @@ impl StopTargets {
             }
             for callee in awaits(body) {
                 let target = &program.controls[callee];
-                if target.faults {
-                    return;
-                }
                 if target.body.is_none() {
+                    // A host fault in a member is not compiled yet.
+                    if target.faults {
+                        return;
+                    }
                     hosts.insert(callee);
                 } else if nested.insert(callee) {
+                    // A stopped activation does not fault, whatever its
+                    // control permits.
                     pending.push(callee);
                 }
             }
@@ -60,6 +87,33 @@ impl StopTargets {
             self.hosts.extend(hosts);
         }
     }
+}
+
+/// Whether a member of a set of `body` may fault ([E-MemberFault]).
+fn member_faults(program: &Program, body: &ControlBody) -> bool {
+    producers(body).any(|member| program.controls[member].faults)
+}
+
+/// The owners of a set whose producer faults, and every control that they
+/// await, however deep: an activation that a member's fault can reach.
+fn fault_units(program: &Program) -> BTreeSet<ControlId> {
+    let mut pending: Vec<ControlId> = program
+        .controls
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.body.as_ref().is_some_and(|b| member_faults(program, b)))
+        .map(|(id, _)| id)
+        .collect();
+    let mut units = BTreeSet::new();
+    while let Some(id) = pending.pop() {
+        let Some(body) = &program.controls[id].body else {
+            continue;
+        };
+        if units.insert(id) {
+            pending.extend(awaits(body));
+        }
+    }
+    units
 }
 
 // Results with obligations and stoppable host requests need ordered membership.
@@ -130,7 +184,7 @@ pub(super) fn emit_support<'a>(
         out.push_str(include_str!("task_host.ll"));
     }
     let mut nested = BTreeSet::new();
-    for id in members {
+    for &id in &members {
         let member = &program.controls[id];
         // A run starts its own scheduler. Only await extends this task's stack.
         let mut pending: Vec<_> = awaits(member.body.as_ref().unwrap()).collect();
@@ -149,6 +203,28 @@ pub(super) fn emit_support<'a>(
                 pending.extend(awaits(body));
             }
         }
+    }
+    for &unit in &reg.stop.fault_units {
+        let body = program.controls[unit].body.as_ref().unwrap();
+        if let Some(member) = producers(body).find(|member| !reg.stop.members.contains(member)) {
+            return Err(format!(
+                "control `{}`: the native backend does not yet support a member's fault while a member of `{}` that it cannot stop is ready",
+                program.controls[unit].name, program.controls[member].name
+            ));
+        }
+    }
+    // The fault of a member is delivered only in a root task, whose
+    // activations are native calls.
+    for &unit in &reg.stop.fault_units {
+        let owns = member_faults(program, program.controls[unit].body.as_ref().unwrap());
+        if owns && (members.contains(&unit) || nested.contains(&unit)) {
+            return Err(format!(
+                "control `{}`: the native backend delivers the fault of a member only to an owner in the root task, and this one runs in a member",
+                program.controls[unit].name
+            ));
+        }
+    }
+    for &id in &members {
         emit_member(out, program, id, reg, term_tys)?;
     }
     for id in nested {
@@ -317,13 +393,16 @@ fn emit_member<'a>(
         .body
         .as_ref()
         .expect("[W10] requires a defined producer");
-    if member.faults || term_tys[id].is_some() {
+    // `terminate n` is in the entry control only, which is not async.
+    if term_tys[id].is_some() {
         return Err(format!(
-            "the native backend needs a nonfaulting task-set producer for `{}`",
+            "the native backend needs a task-set producer that does not terminate for `{}`",
             member.name
         ));
     }
 
+    // A member that faults leaves its message in the scheduler
+    // ([E-MemberFault]); `emit_member_entry` names the slot `%out_fault`.
     if needs_activation(body) {
         return emit_body_unit(
             out,
@@ -337,7 +416,7 @@ fn emit_member<'a>(
             &format!("vn2_member_{id}"),
             &control_parameters(member),
             body,
-            None,
+            member.faults.then(|| "%out_fault".into()),
             None,
             member.parameters.len(),
         );
@@ -416,6 +495,14 @@ pub(super) fn emit_member_entry(
             args.push(format!("ptr {name}"));
             index += 1;
         }
+    }
+    if member.faults {
+        // The message waits in the scheduler until the owner takes it.
+        let _ = writeln!(
+            out,
+            "  %out_fault = getelementptr %vn2.scheduler, ptr %task_scheduler, i32 0, i32 6"
+        );
+        args.push("ptr %out_fault".into());
     }
     emit_local_addresses(out, &ty, "%task_member", locals_start, slots);
     if !resume_points.is_empty() {
@@ -722,6 +809,7 @@ pub(super) fn next(
     em: &mut IrEmitter<'_, '_>,
     set: VarId,
     id: ControlId,
+    after_wait: impl FnOnce(&mut IrEmitter<'_, '_>),
 ) -> (String, Vec<Vec<String>>) {
     let awaited = pool(em, set);
     let ptr = if let Some(points) = &mut em.resume_points {
@@ -739,6 +827,7 @@ pub(super) fn next(
             em.code,
             "  call fastcc void @vn2_choose_owner(ptr %task_scheduler, ptr {awaited})"
         );
+        after_wait(em);
         awaited
     };
     let ty = format!("%vn2.member.{id}");
@@ -793,6 +882,84 @@ pub(super) fn next(
     }
     slots.push(Vec::new());
     (tag, slots)
+}
+
+/// Code that a wait writes: what it gives back, or the stop of its activation.
+pub(super) type Emit<'f> = dyn Fn(&mut IrEmitter<'_, '_>) + 'f;
+
+/// The question after a wait of a root task, at a scheduler, with what the
+/// wait still holds ([E-MemberFault], `member_fault`).
+pub(super) type FaultCheck<'f> = dyn Fn(&mut IrEmitter<'_, '_>, &str, &Emit<'_>) + 'f;
+
+/// [E-MemberFault] after a wait of the root task in which members took
+/// turns. A member that faulted has left its set, and the scheduler holds
+/// the set and the message. The activation that owns the set takes the
+/// fault at this statement, after `release` has given back what the wait
+/// still holds. Any other activation is above the owner: it is stopped
+/// ([E-Stop]) and returns -4, and its caller asks the same at its await.
+/// With `stopped`, the wait was an await of a defined control that
+/// returned that tag.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn member_fault(
+    em: &mut IrEmitter<'_, '_>,
+    body: &ControlBody,
+    scheduler: &str,
+    stopped: Option<&str>,
+    release: &Emit<'_>,
+    deliver: &dyn Fn(&mut IrEmitter<'_, '_>, &str),
+    stop: &Emit<'_>,
+) {
+    let arrived = em.fresh_label("member_fault");
+    let on = em.fresh_label("no_member_fault");
+    let pool = em.fresh_reg();
+    let test = em.fresh_reg();
+    if let Some(tag) = stopped {
+        let _ = writeln!(
+            em.code,
+            "  {test} = icmp eq i32 {tag}, -4\n  br i1 {test}, label %{arrived}, label %{on}\n{arrived}:\n  {pool} = call fastcc ptr @vn2_member_fault(ptr {scheduler})"
+        );
+    } else {
+        let _ = writeln!(
+            em.code,
+            "  {pool} = call fastcc ptr @vn2_member_fault(ptr {scheduler})\n  {test} = icmp ne ptr {pool}, null\n  br i1 {test}, label %{arrived}, label %{on}\n{arrived}:"
+        );
+    }
+    release(em);
+    // A set is in its slot from its binding until `await next` gives
+    // `empty`; every slot is null before its name is bound.
+    let owned: Vec<VarId> = body
+        .vars
+        .iter()
+        .enumerate()
+        .filter(|(_, var)| matches!(var.ty, Type::Tasks(member, _) if em.program.controls[member].faults))
+        .map(|(set, _)| set)
+        .collect();
+    let stop_label = em.fresh_label("member_fault_stop");
+    if owned.is_empty() {
+        let _ = writeln!(em.code, "  br label %{stop_label}");
+    } else {
+        let mut own = "false".to_string();
+        for set in owned {
+            let held = em.fresh_reg();
+            let same = em.fresh_reg();
+            let any = em.fresh_reg();
+            let _ = writeln!(
+                em.code,
+                "  {held} = load ptr, ptr %slot_{set}\n  {same} = icmp eq ptr {held}, {pool}\n  {any} = or i1 {own}, {same}"
+            );
+            own = any;
+        }
+        let here = em.fresh_label("member_fault_here");
+        let message = em.fresh_reg();
+        let _ = writeln!(
+            em.code,
+            "  br i1 {own}, label %{here}, label %{stop_label}\n{here}:\n  {message} = call fastcc %vn2.string @vn2_take_member_fault(ptr {scheduler})"
+        );
+        deliver(em, &message);
+    }
+    let _ = writeln!(em.code, "{stop_label}:");
+    stop(em);
+    let _ = writeln!(em.code, "  ret i32 -4\n{on}:");
 }
 
 // The spare belongs to the pool until the final empty take. Detach parked

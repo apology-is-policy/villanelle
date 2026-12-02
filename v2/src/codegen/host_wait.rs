@@ -41,6 +41,10 @@ pub(super) fn emit_header(
 }
 
 // The request and all its input and result slots outlive the pending operation.
+// In a root task `member_fault` asks, after each wait, whether a member's
+// fault arrived ([E-MemberFault]), with what the wait still holds: the
+// started request, or the result that the host gave (`release_payload`).
+#[allow(clippy::too_many_arguments)]
 pub(super) fn emit_request(
     em: &mut IrEmitter<'_, '_>,
     body: &ControlBody,
@@ -49,6 +53,8 @@ pub(super) fn emit_request(
     tag: &str,
     awaits: bool,
     stop_activation: impl FnOnce(&mut IrEmitter<'_, '_>),
+    member_fault: &tasks::FaultCheck<'_>,
+    release_payload: &tasks::Emit<'_>,
 ) {
     let ty = format!("%vn2.wait.{id}");
     let request = em.alloc_temp(&ty);
@@ -112,7 +118,8 @@ pub(super) fn emit_request(
 
     if cancellable {
         let kind = if awaits { "await" } else { "run" };
-        let scheduler = if awaits && em.reg.has_task_sets {
+        let scheduled = awaits && em.reg.has_task_sets;
+        let scheduler = if scheduled {
             format!(", ptr {}", tasks::owner_scheduler(body))
         } else {
             String::new()
@@ -121,6 +128,11 @@ pub(super) fn emit_request(
             em.code,
             "  {tag} = call fastcc i32 @vn2_{kind}_host_{id}(ptr {request}{scheduler})"
         );
+        if scheduled {
+            // The routine withdrew the request when the fault arrived first,
+            // and gave `cancelled`.
+            member_fault(em, tasks::owner_scheduler(body), release_payload);
+        }
         return;
     }
     let _ = writeln!(em.code, "  call void @vn2_start_{name}(ptr {request})");
@@ -130,6 +142,12 @@ pub(super) fn emit_request(
             em.code,
             "  call fastcc i1 @vn2_wait_for_root(ptr {scheduler}, ptr {request}, i1 false)"
         );
+        // RT2: the operation is withdrawn, with no completion and no event,
+        // and what it was given by value is released.
+        member_fault(em, scheduler, &|em| {
+            let _ = writeln!(em.code, "  call void @vn2_withdraw_{name}(ptr {request})");
+            release_inputs(em, id, &request);
+        });
     } else {
         root_cancel::poll(em);
         // host_state is the first field, so its address is the one-element list.
@@ -143,7 +161,10 @@ pub(super) fn emit_request(
         "  {tag} = call i32 @vn2_complete_{name}(ptr {request})"
     );
     if awaits {
-        tasks::choose_owner(em, body);
+        let scheduler = tasks::choose_owner(em, body);
+        if em.reg.has_task_sets {
+            member_fault(em, scheduler, release_payload);
+        }
     }
 }
 

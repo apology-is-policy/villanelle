@@ -2,8 +2,9 @@
 ; The scheduler lists unfinished members in spawn order and counts ready ones.
 ; A pool holds its completion queue, count, producer, spare frame, waiter and owning task's flag.
 %vn2.queue = type { ptr, ptr }
-; Unfinished members, ready count, host-waiting member count, idle callback, pending withdrawal callback.
-%vn2.scheduler = type { %vn2.queue, i64, i64, ptr, ptr }
+; Unfinished members, ready count, host-waiting member count, idle callback, pending withdrawal callback,
+; the set of a member whose fault is not yet delivered, and that fault's message.
+%vn2.scheduler = type { %vn2.queue, i64, i64, ptr, ptr, ptr, %vn2.string }
 %vn2.pool = type { %vn2.queue, i64, ptr, ptr, ptr, ptr, %vn2.queue, ptr }
 ; Next link, resume index/result tag, heap flag, blocked flag, cancellation flag, originating set, host wait.
 %vn2.member_header = type { ptr, i32, i1, i1, i1, ptr, ptr }
@@ -227,9 +228,46 @@ entry:
   store i1 %effective, ptr @vn2_root_cancelled
   %tag = call fastcc i32 %resume(ptr %member, ptr %scheduler)
   store i1 %saved, ptr @vn2_root_cancelled
-  ; -3 gives up the turn. A nonnegative alternative finishes the member.
+  ; -3 gives up the turn, -1 is a fault. A nonnegative alternative finishes the member.
   %yielded = icmp eq i32 %tag, -3
-  br i1 %yielded, label %done, label %finished
+  br i1 %yielded, label %done, label %ended
+ended:
+  %faulted = icmp eq i32 %tag, -1
+  br i1 %faulted, label %fault, label %finished
+fault:
+  ; [E-MemberFault]: the member leaves its set, and its message waits in the
+  ; scheduler for the owner. Its activation has ended all its scopes.
+  call fastcc ptr @vn2_unlink(ptr %scheduler, ptr %link)
+  %ready_now = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 1
+  %running = load i64, ptr %ready_now
+  %left = sub i64 %running, 1
+  store i64 %left, ptr %ready_now
+  %total = getelementptr %vn2.pool, ptr %pool, i32 0, i32 1
+  %members = load i64, ptr %total
+  %fewer = sub i64 %members, 1
+  store i64 %fewer, ptr %total
+  ; Only an ordered set lists its unfinished members, this one among them.
+  %order = getelementptr %vn2.pool, ptr %pool, i32 0, i32 6
+  %oldest = load ptr, ptr %order
+  %ordered = icmp ne ptr %oldest, null
+  br i1 %ordered, label %unorder, label %frame
+unorder:
+  call fastcc void @vn2_order_remove(ptr %pool, ptr %member)
+  br label %frame
+frame:
+  %storage = getelementptr %vn2.member_header, ptr %member, i32 0, i32 2
+  %heap = load i1, ptr %storage
+  br i1 %heap, label %spare, label %record
+spare:
+  %spare_slot = getelementptr %vn2.pool, ptr %pool, i32 0, i32 3
+  %previous = load ptr, ptr %spare_slot
+  call void @free(ptr %previous)
+  store ptr %member, ptr %spare_slot
+  br label %record
+record:
+  %fault_slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 5
+  store ptr %pool, ptr %fault_slot
+  br label %done
 finished:
   call fastcc ptr @vn2_unlink(ptr %scheduler, ptr %link)
   %result = getelementptr %vn2.member_header, ptr %member, i32 0, i32 1
@@ -330,17 +368,23 @@ alone:
   ret void
 active:
   %ready = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 1
+  %fault_slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 5
   %defined_await = icmp eq ptr %awaited_set, null
   br label %choose
 choose:
   %cancelled = phi i1 [ %flag, %active ], [ %next_flag, %next_turn ]
+  ; A member's fault is delivered before any task takes a turn.
+  %pending_fault = load ptr, ptr %fault_slot
+  %undelivered = icmp ne ptr %pending_fault, null
+  br i1 %undelivered, label %selected, label %parked
+parked:
   call fastcc void @vn2_cancel_parked(ptr %scheduler, i1 %cancelled)
   br i1 %defined_await, label %offer, label %waiting_next
 waiting_next:
   %can_deliver = call fastcc i1 @vn2_can_deliver(ptr %awaited_set)
   br label %offer
 offer:
-  %owner = phi i1 [ true, %choose ], [ %can_deliver, %waiting_next ]
+  %owner = phi i1 [ true, %parked ], [ %can_deliver, %waiting_next ]
   %r = load i64, ptr %ready
   %offset = zext i1 %owner to i64
   %offered = add i64 %r, %offset
@@ -360,7 +404,10 @@ pick:
 child:
   %i = sub i64 %index, %offset
   call fastcc void @vn2_step_member(ptr %scheduler, i64 %i)
-  br label %next_turn
+  ; The owner takes a member's fault in the turn in which it faulted.
+  %fault = load ptr, ptr %fault_slot
+  %faulted = icmp ne ptr %fault, null
+  br i1 %faulted, label %selected, label %next_turn
 next_turn:
   %next_flag = call fastcc i1 @vn2_poll_cancel()
   br label %choose
@@ -447,4 +494,27 @@ cache:
   br label %deliver
 deliver:
   ret ptr %first
+}
+
+; The set of a member whose fault waits for its owner, or null. A root that
+; owns no set and inherits none has no scheduler.
+define internal fastcc ptr @vn2_member_fault(ptr %scheduler) {
+entry:
+  %alone = icmp eq ptr %scheduler, null
+  br i1 %alone, label %none, label %read
+none:
+  ret ptr null
+read:
+  %slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 5
+  %pool = load ptr, ptr %slot
+  ret ptr %pool
+}
+
+; The owner takes the message, and the scheduler offers turns again.
+define internal fastcc %vn2.string @vn2_take_member_fault(ptr %scheduler) {
+  %slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 5
+  store ptr null, ptr %slot
+  %held = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 6
+  %message = load %vn2.string, ptr %held
+  ret %vn2.string %message
 }
