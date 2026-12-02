@@ -1,4 +1,4 @@
 case,villanelle_ns,rust_ns,ratio,villanelle_allocations,villanelle_peak_bytes,villanelle_requested_bytes,rust_allocations,rust_peak_bytes,rust_requested_bytes
-a first,144.640,283.742,0.510,1,48,48,6,672,672
-b first,146.477,278.880,0.525,1,48,48,6,672,672
-c first,143.930,278.285,0.517,1,48,48,6,672,672
+a first,156.002,299.814,0.520,1,48,48,6,672,672
+b first,161.502,298.568,0.541,1,48,48,6,672,672
+c first,161.137,286.882,0.562,1,48,48,6,672,672

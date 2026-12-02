@@ -1,6 +1,6 @@
 // The Rust baseline of the coroutine specimens (the author's choice of
-// 2 December 2026): sets.rails, host_fault.rails and cancellation.rails as
-// `async fn`s on a minimal single-threaded executor, with host operations
+// 2 December 2026): sets.rails, host_fault.rails, cancellation.rails,
+// fault.rails and nested-fault.rails as `async fn`s on a minimal single-threaded executor, with host operations
 // that are futures answered by a script. It times REPETITIONS runs of one
 // schedule, each a call through a function pointer hidden by `black_box`, as
 // the C hosts time the compiled roots, and hashes each event as it happens,
@@ -16,7 +16,10 @@
 // with no event. `cancel` marks each member and withdraws its pending
 // operation if that operation is cancellable, which then answers
 // `Cancelled`; a marked task that starts a cancellable operation gets
-// `Cancelled` without the host being asked. Spawned futures are 'static, so
+// `Cancelled` without the host being asked. A member of a set made by
+// `Set::faulting` may fault: it leaves its set, and its fault wakes the
+// owner, which takes it at the await where it waits (`unless_fault`), as
+// [E-MemberFault] of the core delivers it. Spawned futures are 'static, so
 // a reader gets the number of its handle where the Rails reader borrows the
 // handle; the owner keeps the handle and closes it after the readers are
 // delivered. The host's strings and bytes are static, as the C hosts give
@@ -147,15 +150,23 @@ fn block_on<T>(root: impl Future<Output = T>) -> T {
 
 // --------------------------------------------------------------- task sets
 
-struct SetState<T> {
+struct SetState<T, F> {
     members: Vec<usize>,
     done: VecDeque<T>,
     owner: Option<Waker>,
+    /// `Faults` in a set whose members may fault, and nothing otherwise.
+    faults: F,
+}
+
+/// The fault of a member that the owner has not taken yet, and the owner.
+struct Faults {
+    message: Option<&'static str>,
+    owner: usize,
 }
 
 /// A task set: `next` gives the result of the member done first, or `None`
 /// when no member is left.
-struct Set<T>(Rc<RefCell<SetState<T>>>);
+struct Set<T, F = ()>(Rc<RefCell<SetState<T, F>>>);
 
 impl<T: 'static> Set<T> {
     fn new() -> Self {
@@ -163,9 +174,63 @@ impl<T: 'static> Set<T> {
             members: Vec::new(),
             done: VecDeque::new(),
             owner: None,
+            faults: (),
+        })))
+    }
+}
+
+impl<T: 'static> Set<T, Faults> {
+    /// A set whose members may fault, owned by the task that makes it.
+    fn faulting() -> Self {
+        Set(Rc::new(RefCell::new(SetState {
+            members: Vec::new(),
+            done: VecDeque::new(),
+            owner: None,
+            faults: Faults {
+                message: None,
+                owner: current_task(),
+            },
         })))
     }
 
+    fn spawn_faulting(&self, member: impl Future<Output = Result<T, &'static str>> + 'static) {
+        let state = Rc::clone(&self.0);
+        let id = new_task(Box::pin(async move {
+            let value = member.await;
+            let mut state = state.borrow_mut();
+            let id = current_task();
+            state.members.retain(|&m| m != id);
+            match value {
+                Ok(value) => {
+                    state.done.push_back(value);
+                    if let Some(owner) = state.owner.take() {
+                        owner.wake();
+                    }
+                }
+                Err(message) => {
+                    state.faults.message = Some(message);
+                    wake_task(state.faults.owner);
+                }
+            }
+        }));
+        self.0.borrow_mut().members.push(id);
+    }
+
+    /// What `future` gives, unless a member of this set faults first: then
+    /// the fault.
+    async fn unless_fault<U>(&self, future: impl Future<Output = U>) -> Result<U, &'static str> {
+        let mut future = pin!(future);
+        std::future::poll_fn(|cx| {
+            if let Some(message) = self.0.borrow_mut().faults.message.take() {
+                return Poll::Ready(Err(message));
+            }
+            future.as_mut().poll(cx).map(Ok)
+        })
+        .await
+    }
+}
+
+impl<T: 'static, F: 'static> Set<T, F> {
     fn spawn(&self, member: impl Future<Output = T> + 'static) {
         let state = Rc::clone(&self.0);
         let id = new_task(Box::pin(async move {
@@ -205,7 +270,7 @@ impl<T: 'static> Set<T> {
     }
 }
 
-impl<T> Drop for Set<T> {
+impl<T, F> Drop for Set<T, F> {
     fn drop(&mut self) {
         let members = std::mem::take(&mut self.0.borrow_mut().members);
         for id in members {
@@ -232,6 +297,7 @@ enum Answer {
     Closed,
     Failed(u32),
     Cancelled,
+    Resumed,
 }
 
 struct Pending {
@@ -331,10 +397,14 @@ impl Host {
                 );
                 Answer::Ticked(result)
             }
-            Op::Pause => {
+            Op::Pause if self.specimen == HOST_FAULT => {
                 let message = "sibling failed";
                 self.event(3, &[text_word(message.as_bytes())]);
                 Answer::Fault(message)
+            }
+            Op::Pause => {
+                self.event(3, &[]);
+                Answer::Resumed
             }
             Op::Receive(handle) => {
                 let answer = script.receive[self.receives];
@@ -399,7 +469,7 @@ impl Drop for HostCall {
 }
 
 fn emit(text: &str) {
-    let code = [2, 1, 9][HOST.with(|h| h.borrow().specimen)];
+    let code = [2, 1, 9, 1, 1][HOST.with(|h| h.borrow().specimen)];
     HOST.with(|h| h.borrow_mut().event(code, &[text_word(text.as_bytes())]));
 }
 
@@ -408,6 +478,8 @@ fn emit(text: &str) {
 const SETS: usize = 0;
 const HOST_FAULT: usize = 1;
 const CANCELLATION: usize = 2;
+const FAULT: usize = 3;
+const NESTED_FAULT: usize = 4;
 
 #[derive(Clone, Copy)]
 enum OpenAnswer {
@@ -462,6 +534,19 @@ static HOST_FAULT_SCRIPTS: [Script; 2] = [
     Script {
         waiting: &[1, 0],
         ticks: &["one!"],
+        ..NONE
+    },
+];
+
+// The directives of fault.rails, which are those of nested-fault.rails.
+static FAULT_SCRIPTS: [Script; 2] = [
+    Script {
+        waiting: &[0, 0],
+        ticks: &["one!"],
+        ..NONE
+    },
+    Script {
+        waiting: &[1],
         ..NONE
     },
 ];
@@ -629,6 +714,58 @@ fn run_startup() -> i32 {
             -1
         }
     }
+}
+
+// fault.rails and nested-fault.rails
+
+async fn failing() -> Result<(), &'static str> {
+    emit("failing");
+    let pause = HostCall {
+        op: Op::Pause,
+        cancellable: false,
+        id: None,
+    };
+    match pause.await {
+        Answer::Resumed => Err("sibling failed"),
+        _ => unreachable!(),
+    }
+}
+
+/// The `failing` of nested-fault.rails, which awaits the `failing` above
+/// (`failure_body` there).
+async fn forwarding() -> Result<(), &'static str> {
+    failing().await
+}
+
+async fn startup_faulting<F>(member: fn() -> F) -> Result<i32, &'static str>
+where
+    F: Future<Output = Result<(), &'static str>> + 'static,
+{
+    let steps = Set::new();
+    let failures = Set::faulting();
+    steps.spawn(step("one"));
+    failures.spawn_faulting(member());
+    while failures.unless_fault(steps.next()).await?.is_some() {}
+    while failures.unless_fault(failures.next()).await?.is_some() {}
+    Ok(0)
+}
+
+fn faulted(end: Result<i32, &'static str>) -> i32 {
+    match end {
+        Ok(tag) => tag,
+        Err(message) => {
+            assert_eq!(message, "sibling failed");
+            -1
+        }
+    }
+}
+
+fn run_fault() -> i32 {
+    faulted(block_on(startup_faulting(failing)))
+}
+
+fn run_nested_fault() -> i32 {
+    faulted(block_on(startup_faulting(forwarding)))
 }
 
 // cancellation.rails
@@ -841,7 +978,9 @@ fn main() {
         "sets" => (SETS, &SETS_SCRIPTS, run_gather),
         "host_fault" => (HOST_FAULT, &HOST_FAULT_SCRIPTS, run_startup),
         "cancellation" => (CANCELLATION, &CANCELLATION_SCRIPTS, run_main),
-        _ => panic!("SPECIMEN is sets, host_fault or cancellation"),
+        "fault" => (FAULT, &FAULT_SCRIPTS, run_fault),
+        "nested_fault" => (NESTED_FAULT, &FAULT_SCRIPTS, run_nested_fault),
+        _ => panic!("SPECIMEN is sets, host_fault, cancellation, fault or nested_fault"),
     };
     let schedule: usize = args[1].parse().unwrap();
     let repetitions: u64 = args[2].parse().unwrap();

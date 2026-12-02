@@ -3,14 +3,16 @@ against Rust `async fn`s on a minimal single-threaded executor, on arm64
 macOS (review finding RB6; the baseline is the author's choice of
 2 December 2026).
 
-Three specimens compile: `sets.rails` (three members tick, the first done
-cancels the others), `host_fault.rails` (a fault reaches the owner of a set
-while its member's operation is pending) and `cancellation.rails` (two
-concurrent receives on borrowed handles, the cancellation of one, closes
-after the join). `fault.rails` and `nested-fault.rails`, whose members
-fault, run in the oracle and the checker only: the native backend refuses a
-member that faults. The Rust baseline of all three is `coroutines.rs`; the C
-host of each is `driver_<specimen>.c`.
+Five specimens: `sets.rails` (three members tick, the first done cancels
+the others), `host_fault.rails` (a fault reaches the owner of a set while
+its member's operation is pending), `cancellation.rails` (two concurrent
+receives on borrowed handles, the cancellation of one, closes after the
+join), and `fault.rails` and `nested-fault.rails` (a member faults, directly
+or in a control it awaits, and its owner takes the fault while another
+member's operation may be pending; the native backend compiles them since
+2 December 2026). The Rust baseline of all five is `coroutines.rs`; the C
+host of each is `driver_<specimen>.c`, and `driver_fault.c` for the last
+two, whose host is the same.
 
 A case is one schedule: one `//! run` directive of the specimen, in the
 order of the file, which gives the host's answers, the host's choices of the
@@ -65,7 +67,24 @@ SPECIMENS = {
                   "second close fails", "both closes fail", "backup missing",
                   "backup denied, close fails", "primary denied"],
     },
+    "fault": {
+        "codes": ["emit.done", "tick.ticked", "pause.resumed"],
+        "ends": ["done"],
+        "cases": ["tick first", "pause first"],
+        "driver": "driver_fault.c",
+    },
+    "nested_fault": {
+        "codes": ["emit.done", "tick.ticked", "pause.resumed"],
+        "ends": ["done"],
+        "cases": ["tick first", "pause first"],
+        "file": "nested-fault.rails",
+        "driver": "driver_fault.c",
+    },
 }
+
+
+def file_of(specimen):
+    return SPECIMENS[specimen].get("file", f"{specimen}.rails")
 
 
 def split(text, separator):
@@ -112,7 +131,7 @@ def schedules(specimen):
     and each event as its code and words."""
     table = SPECIMENS[specimen]
     out = []
-    for line in (HERE / f"{specimen}.rails").read_text().splitlines():
+    for line in (HERE / file_of(specimen)).read_text().splitlines():
         if not line.startswith("//! run"):
             continue
         end, trace = re.search(r"=> (.*) trace \[(.*)\]$", line).groups()
@@ -153,7 +172,8 @@ def main():
 
         print(f"\n{specimen}")
         v2_measure.main(
-            __doc__, HERE, f"{specimen}.rails", f"driver_{specimen}.c", "coroutines.rs",
+            __doc__, HERE, file_of(specimen), table.get("driver", f"driver_{specimen}.c"),
+            "coroutines.rs",
             table["cases"],
             {"villanelle": lambda case, count, index=index: [str(index[case]), str(count)],
              "rust": lambda case, count, index=index, specimen=specimen:

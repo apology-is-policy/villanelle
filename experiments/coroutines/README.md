@@ -225,7 +225,7 @@ cancellation specimen has a set of its own.
   faulting call in their owner as well, so they ran in the oracle and the
   checker only. Since then it stops the owner's ready members and delivers
   a member's fault ([E-MemberFault], RB9, oracle.md 18.37), and both
-  compile; they are not measured yet (no C driver and no Rust twin).
+  compile and are measured.
 - [`v2/host_fault.rails`](v2/host_fault.rails): the fault the native backend
   compiles. The host completes the owner's `pause` with a fault while its
   member's tick is pending (2 schedules, 15 certificates).
@@ -235,8 +235,9 @@ semantics run with the host's answers, its choice of the operation that
 completes, and the trace of events. The C hosts
 ([`v2/driver_sets.c`](v2/driver_sets.c),
 [`v2/driver_host_fault.c`](v2/driver_host_fault.c),
-[`v2/driver_cancellation.c`](v2/driver_cancellation.c)) play those
-schedules through the task interface of `vn2 emit-c`.
+[`v2/driver_cancellation.c`](v2/driver_cancellation.c), and
+[`v2/driver_fault.c`](v2/driver_fault.c) for both specimens whose members
+fault) play those schedules through the task interface of `vn2 emit-c`.
 [`v2/coroutines.rs`](v2/coroutines.rs) plays them too, under these rules:
 
 - The executor keeps the ready tasks in a FIFO queue.
@@ -246,6 +247,10 @@ schedules through the task interface of `vn2 emit-c`.
   operation is withdrawn, with no event.
 - `cancel` withdraws a member's cancellable operation, which answers
   `Cancelled`.
+- A member of a set that may fault leaves the set when it faults, and its
+  fault wakes the owner, which takes it at the await where it waits
+  (`unless_fault`). The owner then returns the fault, and dropping its sets
+  withdraws a pending operation of a member, as [E-MemberFault] does.
 
 The host's strings and bytes are static on both sides. A Rust reader gets
 the number of its handle, since spawned futures are `'static`; the Rails
@@ -259,15 +264,20 @@ counted run, and the sum of the digests of all runs. Eight breaks of the
 check are each caught: a wrong event code, a wrong choice and a wrong value
 in the C hosts; no withdrawal on `cancel`, a LIFO ready queue and a wrong
 text in the Rust baseline; a trace of the oracle shortened; and the script's
-own digest changed.
+own digest changed. Five more for the specimens whose members fault are
+caught too: a wrong event code and a wrong choice in `driver_fault.c`; a
+fault never delivered and a wrong event code in the Rust baseline; and the
+codes of the script given in another order.
 
 Each timing is 200,000 runs of a schedule, each run a call of the root
 through a function pointer the compiler cannot see through. A run counts
 allocations after a first run, so that the executor's tables are grown.
 Thirteen trials in a shuffled order, the first discarded; medians. Apple M2,
-load average 3.0; vn2 built at `662acd5` (the crate is the same at
-`9aa8713`), clang 21 at `-O3 -flto`, Rust 1.97.1 at `-C opt-level=3`; the
-harness is [`../v2_measure.py`](../v2_measure.py).
+load average 6.7 to 8.0; vn2 built at `290a15b`, clang 21 at `-O3 -flto`,
+Rust 1.97.1 at `-C opt-level=3`; the harness is
+[`../v2_measure.py`](../v2_measure.py). The first measurement of the three
+specimens that compiled before, at `662acd5` under a load of 3.0, gave the
+same ratios within 0.04.
 
 ```sh
 python3 -B experiments/coroutines/v2/measure.py PATH/TO/vn2 experiments/coroutines/results/v2
@@ -275,23 +285,28 @@ python3 -B experiments/coroutines/v2/measure.py PATH/TO/vn2 experiments/coroutin
 
 | Specimen | Schedules | Villanelle ns | Rust ns | Ratios | Allocations, bytes (V / R) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `sets` | 3 | 143.9 to 146.5 | 278.3 to 283.7 | 0.510 to 0.525 | 1, 48 / 6, 672 |
-| `host_fault` | 2 | 29.9 and 38.1 | 118.8 and 134.7 | 0.252 and 0.283 | 1, 32 / 3, 288 |
-| `cancellation`, both handles open | 8 | 123.9 to 136.9 | 288.5 to 307.1 | 0.420 to 0.473 | 1, 32 / 8, 704 |
-| `cancellation`, an open fails | 3 | 8.35 to 14.21 | 9.04 to 17.14 | 0.819 to 0.924 | 0 / 0 |
+| `sets` | 3 | 156.0 to 161.5 | 286.9 to 299.8 | 0.520 to 0.562 | 1, 48 / 6, 672 |
+| `host_fault` | 2 | 32.0 and 40.9 | 122.0 and 143.2 | 0.262 and 0.285 | 1, 32 / 3, 288 |
+| `cancellation`, both handles open | 8 | 141.1 to 157.9 | 310.4 to 323.2 | 0.448 to 0.508 | 1, 32 / 8, 704 |
+| `cancellation`, an open fails | 3 | 8.77 to 15.08 | 9.49 to 18.52 | 0.815 to 0.924 | 0 / 0 |
+| `fault` | 2 | 49.5 and 66.6 | 224.8 and 259.8 | 0.220 and 0.256 | 1, 32 / 6, 568 |
+| `nested-fault` | 2 | 65.1 and 83.5 | 220.3 and 252.2 | 0.295 and 0.331 | 2, 152 / 6, 584 |
 
 The results of every case and every trial are in
 [`results/v2/`](results/v2/), one directory for each specimen.
 
-The compiled specimens are within 1.2× of the Rust baseline on all 16
-schedules, at 0.25 to 0.92 of its time.
+The compiled specimens are within 1.2× of the Rust baseline on all 20
+schedules, at 0.22 to 0.92 of its time.
 
 - **Frames.** The module keeps a member's frame in its owner's frame: each
   spawn site is a stack slot of a static layout (`%vn2.member.N`). A spawn
   that repeats takes a heap frame instead (`vn2_take_frame`), which no
   specimen here does. The one allocation of a run is the array of host
   handles that the module gives `vn2_pick_waiting` when more than one
-  operation is pending.
+  operation is pending. In `nested-fault` a member awaits a defined control,
+  whose activation the module allocates (`vn2_activate_3`, 120 bytes): the
+  second allocation of its runs. Rust keeps the awaited future inside the
+  member's.
 - **The Rust baseline.** The executor boxes every spawned future. Each set is
   an `Rc<RefCell<…>>` with a vector of members and a queue of results. Every
   step reaches the executor and the host through thread-locals.
@@ -303,5 +318,3 @@ What is not measured:
 - A Rust program that polls its members in place (`join!` or `select!`, or a
   combinator written by hand) would allocate no frame. That is not a task
   set, with its own cancellation and delivery order.
-- The member faults of `fault` and `nested-fault`, which the native backend
-  does not compile.

@@ -4,10 +4,9 @@
 ┄ and the host completes an operation only when no task is ready, so the
 ┄ three `yield`s of the v1 specimen are one host operation, `pause`, here: the
 ┄ host decides whether the tick of `step` or the pause of `failing` completes
-┄ first. The native backend refuses a member of a task set that faults
-┄ ("needs a nonfaulting task-set producer"), so this specimen runs in the
-┄ oracle and the checker only; `host_fault.rails` is the fault that it
-┄ compiles.
+┄ first. The member's fault reaches the owner at its await ([E-MemberFault]):
+┄ the native backend compiles it since 2 December 2026, and `driver_fault.c`
+┄ plays these schedules.
 
 extern async control tick(label: string) ■ ticked {result: string} uses io.net
 extern async control pause() ■ resumed uses io.net
@@ -39,5 +38,5 @@ pub async control startup() ■ done faults uses io.net, console.write
 │ ■ done
 ╵
 
-//! run startup() with [tick -> ticked {"one!"}; pause -> resumed] waiting [0] => faulted "sibling failed" trace [emit("failing") -> done {}; tick("one") -> ticked {"one!"}; emit("one!") -> done {}; pause() -> resumed {}]
+//! run startup() with [tick -> ticked {"one!"}; pause -> resumed] waiting [0, 0] => faulted "sibling failed" trace [emit("failing") -> done {}; tick("one") -> ticked {"one!"}; emit("one!") -> done {}; pause() -> resumed {}]
 //! run startup() with [pause -> resumed] waiting [1] => faulted "sibling failed" trace [emit("failing") -> done {}; pause() -> resumed {}]

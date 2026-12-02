@@ -4,11 +4,11 @@
     "system": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
     "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
     "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
-    "commit": "9aa8713",
+    "commit": "290a15b",
     "load": [
-      3.17822265625,
-      3.4990234375,
-      3.85693359375
+      6.69873046875,
+      7.84912109375,
+      7.50439453125
     ]
   },
   "after": {
@@ -16,11 +16,11 @@
     "system": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
     "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
     "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
-    "commit": "9aa8713",
+    "commit": "290a15b",
     "load": [
-      3.14404296875,
-      3.48193359375,
-      3.84619140625
+      7.98388671875,
+      8.09765625,
+      7.5966796875
     ]
   },
   "trials": 13,

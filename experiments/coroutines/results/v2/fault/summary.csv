@@ -1,0 +1,3 @@
+case,villanelle_ns,rust_ns,ratio,villanelle_allocations,villanelle_peak_bytes,villanelle_requested_bytes,rust_allocations,rust_peak_bytes,rust_requested_bytes
+tick first,66.610,259.812,0.256,1,32,32,6,568,568
+pause first,49.500,224.789,0.220,1,32,32,6,568,568

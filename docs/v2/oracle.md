@@ -4118,7 +4118,10 @@ release each; 56 of them depend on the ready task of a turn and 728 on
 the waiting operation. Each of the 5 programs left has a member that
 cannot be stopped yet while its owner may unwind in its turn.
 `experiments/coroutines/v2/fault.rails` and `nested-fault.rails`,
-which the backend refused, compile; they are not measured yet.
+which the backend refused, compile. Measured the same day against Rust
+`async fn`s on the minimal executor of `coroutines.rs`, with the C host
+`driver_fault.c`, they take 0.22 to 0.33 times its time (review RB6,
+`experiments/coroutines/README.md`).
 
 From the v2 directory run the following commands.
 
