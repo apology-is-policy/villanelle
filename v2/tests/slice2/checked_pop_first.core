@@ -28,8 +28,8 @@ control pops_twice(m0 : string ⇀ label)
     q.item ▷ ■ two {key, next, m}
     ⊤ ▷ ■ short {}
 
-// A tail has no room of its own: `insert` of a new key moves it into a
-// buffer first; the new key may go before, among or after the others.
+// A tail is full: `insert` of a new key moves it to the front of its
+// storage first; the new key may go before, among or after the others.
 control pops_then_inserts(m0 : string ⇀ label, k : string, x : label)
     ■ { ok {first : string, m : string ⇀ label} │ replaced {first : string, was : label, m : string ⇀ label} │ empty {x : label} }
     ⊤ ▷ ~m : string ⇀ label := m0

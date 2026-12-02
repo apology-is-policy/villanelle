@@ -1905,10 +1905,12 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let _ = writeln!(out, "}}\n");
 
         // @vn2_vec_grow(ptr %v, i64 %stride): makes room for one element
-        // more. A vector with a buffer of its own doubles it in place; any
-        // other (empty, static, or a tail, whose capacity is its length)
-        // moves its elements into a new buffer of twice its length, or of
-        // four elements, and releases what it had.
+        // more. A vector with a buffer of its own doubles it in place. A
+        // tail moves its elements to the front of its storage, which holds
+        // `offset + len` of them, and owns it then, with room for `offset`
+        // more (at least one). Any other (empty, or static) moves its
+        // elements into a new buffer of twice its length, or of four
+        // elements, and releases what it had.
         let _ = writeln!(
             out,
             "define internal fastcc void @vn2_vec_grow(ptr %v, i64 %stride) nounwind {{"
@@ -1921,7 +1923,16 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let _ = writeln!(out, "  %len = load {u}, ptr %lp");
         let _ = writeln!(out, "  %cap = load {u}, ptr %cp");
         let _ = writeln!(out, "  %own = icmp sgt {u} %cap, 0");
-        let _ = writeln!(out, "  br i1 %own, label %double, label %fresh");
+        let _ = writeln!(out, "  br i1 %own, label %double, label %other");
+        let _ = writeln!(out, "other:");
+        let _ = writeln!(out, "  %is_tail = icmp slt {u} %cap, 0");
+        let _ = writeln!(out, "  br i1 %is_tail, label %front, label %fresh");
+        let _ = writeln!(out, "front:");
+        let _ = writeln!(
+            out,
+            "  call fastcc void @vn2_vec_front(ptr %v, i64 %stride)"
+        );
+        let _ = writeln!(out, "  ret void");
         let _ = writeln!(out, "double:");
         let _ = writeln!(out, "  %dbl = shl {u} %cap, 1");
         let mut dbl_tmp = "%dbl64".to_string();
@@ -1956,6 +1967,41 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         );
         let _ = writeln!(out, "  store ptr %fresh_data, ptr %dp");
         let _ = writeln!(out, "  store {u} %ncap, ptr %cp");
+        let _ = writeln!(out, "  ret void");
+        let _ = writeln!(out, "}}\n");
+
+        // @vn2_vec_front(ptr %v, i64 %stride): a tail (of a vector, or of a
+        // map, which has the same layout) moves its elements to the front of
+        // its storage and owns it. The storage holds `offset + len` of them,
+        // since a `take` or a `pop_first` only moves `data` on, so the tail
+        // has room for `offset` more, at least one, and nothing is allocated.
+        let _ = writeln!(
+            out,
+            "define internal fastcc void @vn2_vec_front(ptr %v, i64 %stride) nounwind {{"
+        );
+        let _ = writeln!(out, "entry:");
+        let _ = writeln!(out, "  %dp = getelementptr %vn2.vec, ptr %v, i32 0, i32 0");
+        let _ = writeln!(out, "  %lp = getelementptr %vn2.vec, ptr %v, i32 0, i32 1");
+        let _ = writeln!(out, "  %cp = getelementptr %vn2.vec, ptr %v, i32 0, i32 2");
+        let _ = writeln!(out, "  %data = load ptr, ptr %dp");
+        let _ = writeln!(out, "  %len = load {u}, ptr %lp");
+        let _ = writeln!(out, "  %cap = load {u}, ptr %cp");
+        let _ = writeln!(out, "  %off = xor {u} %cap, {tail}");
+        let mut toff_tmp = "%toff64".to_string();
+        let toff64 = zext_u_to_64("%off", &mut toff_tmp, out);
+        let _ = writeln!(out, "  %back = mul i64 {toff64}, %stride");
+        let _ = writeln!(out, "  %neg = sub i64 0, %back");
+        let _ = writeln!(out, "  %base = getelementptr i8, ptr %data, i64 %neg");
+        let mut tlen_tmp = "%tlen64".to_string();
+        let tlen64 = zext_u_to_64("%len", &mut tlen_tmp, out);
+        let _ = writeln!(out, "  %tbytes = mul i64 {tlen64}, %stride");
+        let _ = writeln!(
+            out,
+            "  call ptr @memmove(ptr %base, ptr %data, i64 %tbytes)"
+        );
+        let _ = writeln!(out, "  %held = add {u} %off, %len");
+        let _ = writeln!(out, "  store ptr %base, ptr %dp");
+        let _ = writeln!(out, "  store {u} %held, ptr %cp");
         let _ = writeln!(out, "  ret void");
         let _ = writeln!(out, "}}\n");
     }
@@ -2944,7 +2990,15 @@ fn emit_map_ops(
     let _ = writeln!(out, "  %esp0 = getelementptr {entry_ty}, ptr null, i32 1");
     let _ = writeln!(out, "  %estr0 = ptrtoint ptr %esp0 to i64");
     let _ = writeln!(out, "  %own = icmp sgt {u} %cap, 0");
-    let _ = writeln!(out, "  br i1 %own, label %double, label %fresh");
+    let _ = writeln!(out, "  br i1 %own, label %double, label %other");
+    // A tail moves its entries to the front of its storage, where it has
+    // room ([`vector_tail_bit`]).
+    let _ = writeln!(out, "other:");
+    let _ = writeln!(out, "  %is_tail = icmp slt {u} %cap, 0");
+    let _ = writeln!(out, "  br i1 %is_tail, label %front, label %fresh");
+    let _ = writeln!(out, "front:");
+    let _ = writeln!(out, "  call fastcc void @vn2_vec_front(ptr %m, i64 %estr0)");
+    let _ = writeln!(out, "  br label %shift");
     // A map with a buffer of its own doubles it in place.
     let _ = writeln!(out, "double:");
     let _ = writeln!(out, "  %dbl = shl {u} %cap, 1");
@@ -2955,8 +3009,8 @@ fn emit_map_ops(
     let _ = writeln!(out, "  store ptr %nd, ptr %dp1");
     let _ = writeln!(out, "  store {u} %dbl, ptr %cp");
     let _ = writeln!(out, "  br label %shift");
-    // Any other moves its entries into a buffer of twice its length, or of
-    // four entries, and releases what it had.
+    // A static map (capacity 0) moves its entries into a buffer of twice
+    // its length, or of four entries, and releases what it had (nothing).
     let _ = writeln!(out, "fresh:");
     let _ = writeln!(out, "  %is_z = icmp eq {u} %len, 0");
     let _ = writeln!(out, "  %twice = shl {u} %len, 1");
@@ -5445,7 +5499,8 @@ fn emit_builtin_call(
             let _ = writeln!(em.code, "  {len} = load {u}, ptr {lp}");
             let _ = writeln!(em.code, "  {cap} = load {u}, ptr {cp}");
             // Signed: a tail's capacity is negative ([`vector_tail_bit`]), and
-            // a tail, like a static vector, has no room of its own.
+            // a tail, like a static vector, is full until `@vn2_vec_grow`
+            // moves it to the front of its storage.
             let full = em.fresh_reg();
             let _ = writeln!(em.code, "  {full} = icmp sge {u} {len}, {cap}");
             let grow_lbl = em.fresh_label("push_grow");
@@ -5688,8 +5743,10 @@ fn emit_builtin_call(
 
 /// The bit of a vector's `cap` that marks a tail (review finding RB15): the
 /// rest of a buffer that `take` consumed from the front. A tail's storage
-/// begins `cap & !tail` elements before its `data`, and a tail has no room
-/// of its own: `push` and `append` move it into a buffer of its own first.
+/// begins `cap & !tail` elements before its `data`, and holds `offset +
+/// len` of them, so where `push`, `append` or map insert needs room the tail
+/// moves its elements to the front of its storage (`@vn2_vec_front`) and owns
+/// it, with room for `offset` more.
 /// As a signed number a tail's capacity is negative. The C interface says
 /// so (`VN2_VEC_TAIL`, `vn2_vec_storage`).
 fn vector_tail_bit(usize_bits: u32) -> String {
@@ -5975,9 +6032,9 @@ fn emit_append(
         "  {cp} = getelementptr %vn2.vec, ptr {v_ptr}, i32 0, i32 2"
     );
     let len = em.fresh_reg();
-    let cap = em.fresh_reg();
+    let cap_v = em.fresh_reg();
     let _ = writeln!(em.code, "  {len} = load {u}, ptr {lp}");
-    let _ = writeln!(em.code, "  {cap} = load {u}, ptr {cp}");
+    let _ = writeln!(em.code, "  {cap_v} = load {u}, ptr {cp}");
     let more_lbl = em.fresh_label("append_more");
     let steal_lbl = em.fresh_label("append_steal");
     let copy_lbl = em.fresh_label("append_copy");
@@ -6009,14 +6066,32 @@ fn emit_append(
     let _ = writeln!(em.code, "  {data_v} = load ptr, ptr {dp}");
     let _ = writeln!(
         em.code,
-        "  call fastcc void @vn2_vec_release(ptr {data_v}, {u} {cap}, i64 {stride})"
+        "  call fastcc void @vn2_vec_release(ptr {data_v}, {u} {cap_v}, i64 {stride})"
     );
     let _ = writeln!(em.code, "  store %vn2.vec {other}, ptr {v_ptr}");
     let _ = writeln!(em.code, "  br label %{done_lbl}");
 
-    // Only a buffer of its own has room: a static vector (capacity 0) and a
-    // tail (negative, [`vector_tail_bit`]) have their length as capacity.
+    // A tail (negative, [`vector_tail_bit`]) moves its elements to the front
+    // of its storage first, and owns it then. Only a buffer of its own has
+    // room: a static vector (capacity 0) has its length as capacity.
     let _ = writeln!(em.code, "{copy_lbl}:");
+    let front_lbl = em.fresh_label("append_front");
+    let check_lbl = em.fresh_label("append_check");
+    let is_tail = em.fresh_reg();
+    let _ = writeln!(em.code, "  {is_tail} = icmp slt {u} {cap_v}, 0");
+    let _ = writeln!(
+        em.code,
+        "  br i1 {is_tail}, label %{front_lbl}, label %{check_lbl}"
+    );
+    let _ = writeln!(em.code, "{front_lbl}:");
+    let _ = writeln!(
+        em.code,
+        "  call fastcc void @vn2_vec_front(ptr {v_ptr}, i64 {stride})"
+    );
+    let _ = writeln!(em.code, "  br label %{check_lbl}");
+    let _ = writeln!(em.code, "{check_lbl}:");
+    let cap = em.fresh_reg();
+    let _ = writeln!(em.code, "  {cap} = load {u}, ptr {cp}");
     let need = em.fresh_reg();
     let _ = writeln!(em.code, "  {need} = add {u} {len}, {olen}");
     let own = em.fresh_reg();
@@ -6048,8 +6123,8 @@ fn emit_append(
         em.code,
         "  br i1 {own}, label %{re_lbl}, label %{fresh_lbl}"
     );
-    // A static vector or a tail is copied into a buffer of its own, and its
-    // storage released.
+    // A static vector is copied into a buffer of its own (it has no storage
+    // to release, but the release is the same for every vector).
     let _ = writeln!(em.code, "{fresh_lbl}:");
     let fresh = em.fresh_reg();
     let _ = writeln!(em.code, "  {fresh} = call ptr @malloc(i64 {nbytes})");
@@ -6107,8 +6182,8 @@ fn emit_append(
 /// of the core): the map is a sorted array of entries, so the first entry
 /// is moved out and the map is the rest of its buffer, in O(1): its `data`
 /// one entry on and its capacity a tail's ([`vector_tail_bit`]), as `take`
-/// leaves a vector. Map insert moves a tail into a buffer of its own before
-/// it adds an entry, and the drop of a map releases its storage.
+/// leaves a vector. Map insert moves a tail to the front of its storage
+/// before it adds an entry, and the drop of a map releases its storage.
 fn emit_pop_first(
     em: &mut IrEmitter<'_, '_>,
     body: &ControlBody,

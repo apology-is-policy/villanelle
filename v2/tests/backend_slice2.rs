@@ -1241,10 +1241,13 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
         }
     }
     assert_eq!((runs, seen), (292, 40));
-    // The allocations of the eight files, at `-O0` and at `-O2`.
+    // The allocations of the eight files, at `-O0` and at `-O2`. A tail
+    // that needs room moves to the front of its storage, with no allocation
+    // (oracle section 16.20): `checked_pop_first.core` made 25 and
+    // `checked_take.core` 40 while a tail was copied into a new buffer.
     assert_eq!(
         made,
-        [34, 34, 21, 21, 50, 50, 25, 25, 2, 2, 7, 7, 40, 40, 0, 0]
+        [34, 34, 21, 21, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0, 0]
     );
 }
 
@@ -1499,9 +1502,10 @@ fn main() {
 
 /// What `tests/tails_host.c` prints: `take` gives the rest of the same
 /// buffer (`tail`, of no element too, which keeps the storage) and
-/// `pop_first` leaves a map so, a tail grows into a buffer of its own
-/// (`own`, with its capacity: twice the length of the tail, or the length
-/// needed where that is more), and the host has freed every vector and map
+/// `pop_first` leaves a map so, a tail that grows moves to the front of its
+/// storage and owns it (`own`, with its capacity: the elements taken and
+/// those left, then twice that, or the length needed where that is more,
+/// where it needs more room), and the host has freed every vector and map
 /// by its storage (`live 0`).
 const TAILS_SEEN_BY_THE_HOST: &str = "\
 rest 0: 1 0 
@@ -1512,20 +1516,20 @@ rest 4: 0 1 [2, 3, 4] tail
 rest_twice 2: 0 1 2 [] tail
 rest_twice 3: 0 1 2 [3] tail
 rest_twice 4: 0 1 2 [3, 4] tail
-grow 1: 0 1 [9, 9] own 4
+grow 1: 0 1 [9, 9] own 2
 grow 2: 0 1 [2, 9, 9] own 4
-grow 3: 0 1 [2, 3, 9, 9] own 4
+grow 3: 0 1 [2, 3, 9, 9] own 6
 join 1: 0 1 [7, 8] own 2
-join 2: 0 1 [2, 7, 8] own 3
-join 3: 0 1 [2, 3, 7, 8] own 4
-join 4: 0 1 [2, 3, 4, 7, 8] own 6
+join 2: 0 1 [2, 7, 8] own 4
+join 3: 0 1 [2, 3, 7, 8] own 6
+join 4: 0 1 [2, 3, 4, 7, 8] own 8
 least 0: 1 0 0 
 least 1: 0 1 10 {} tail
 least 2: 0 1 10 {2: 20} tail
 least 3: 0 1 10 {2: 20, 3: 30} tail
-refill 3 9: 0 1 {2: 20, 3: 30, 9: 10} own 4
+refill 3 9: 0 1 {2: 20, 3: 30, 9: 10} own 3
 refill 3 2: 1 1 20 {2: 10, 3: 30} tail
-refill 1 5: 0 1 {5: 10} own 4
+refill 1 5: 0 1 {5: 10} own 1
 live 0
 ";
 

@@ -38,7 +38,7 @@ control takes_twice(v0 : [label])
     u.item ▷ ■ two {head, next, rest}
     ⊤ ▷ ■ short {}
 
-// A tail has no room of its own: `push` moves it into a buffer first.
+// A tail is full: `push` moves it to the front of its storage first.
 control takes_then_pushes(v0 : [label], x : label)
     ■ { ok {head : label, v : [label]} │ empty {x : label} }
     ⊤ ▷ t : Δ take(v0) ▸ item {head, tail} │ empty {}

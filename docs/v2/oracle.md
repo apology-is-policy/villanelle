@@ -2604,6 +2604,44 @@ instances, whose module and header compile and whose two compiled runs end
 as the oracle's. Fifteen breaks each fail one of them (scratchpad of the
 session, `names/breaks.py`).
 
+### 16.20 A tail grows in its own storage, 2 December 2026
+
+Sections 16.17 and 16.18 had a tail that needs room (for `push`, `append`
+or map insert) copied into a new buffer, and its storage released. A tail
+holds the storage of the vector or map it was taken from, and that storage
+has room for `offset + len` elements, since `take` and `pop_first` only move
+`data` on (the offset is the count in its capacity). Since this day such a
+tail moves its elements to the front of that storage with `memmove` and
+owns it, with capacity `offset + len`, so it has room for `offset` more, at
+least one, and nothing is allocated (`@vn2_vec_front(ptr, stride)` in
+`codegen.rs`, which a map shares, since it has a vector's layout). `push`
+calls it from `@vn2_vec_grow`; `append` calls it first and then grows the
+buffer as one of its own where `other` does not fit (`realloc` to twice
+`offset + len`, or to the length needed); map insert calls it and then has
+room. A vector or map of capacity 0 that holds elements (static, from a
+host) is still copied into a new buffer, since its storage is not the
+module's. It is what Rust's `collect` of the rest of a `Vec`'s `IntoIter`
+does with its buffer. The rotation of the corpus library
+(`experiments/sequence_storage`), whose `join` pushes onto the suffix that
+`take` left, made a new buffer of 21,848 bytes for 4,096 values, written
+for the first time in each rotation, and took 4,733 ns where the same
+algorithm in Rust takes 2,098 (median of seven runs each, interleaved, by
+the binaries of `experiments/sequence_storage/v2/measure.py`); with this
+change it takes 3,238.
+
+The capacities a host sees change with it (`tests/tails_host.c`): the tail
+of `[1, 2, 3]` with two values pushed owns 6 places (3, then twice that),
+where it owned 4; appended to, it owns twice its storage or the length
+needed; a map tail with an entry inserted owns its storage and allocates
+nothing. `checked_take.core` makes 32 allocations where it made 40, and
+`checked_pop_first.core` 19 where it made 25. Every run still ends as the
+oracle's, and the host's checking allocator still finds every block freed
+once, from its start, with none live. Eight breaks each fail one of these
+tests (the move to `data`, a capacity of the offset alone, the storage after
+`data`, `push`, `append` and map insert copying a tail as before, `append`
+checking room in the old capacity, map insert copying after the move;
+scratchpad of the session, `front/breaks.py`).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

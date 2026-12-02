@@ -2411,7 +2411,8 @@ Closed on 2 December 2026 (oracle section 16.17): the tail of `take` is the
 rest of the same buffer, its `data` one element on, and the top bit of its
 capacity marks it a tail, with the elements between its storage and `data`
 counted in the other bits. A tail has no room of its own, so `push` and
-`append` move it into a buffer of its own first. `@vn2_vec_release` frees
+`append` move it into a buffer of its own first (since the same day, to the
+front of its own storage, with no allocation: oracle section 16.20). `@vn2_vec_release` frees
 the storage of any vector, a tail's included. The C interface gives a host
 `VN2_VEC_TAIL` and `vn2_vec_storage`. Tests:
 `v2/tests/slice2/checked_take.core` (29 runs, each path from a tail,

@@ -1,8 +1,8 @@
 ┄ Slice 2 Rails: tails that compiled code gives a C host (review finding
 ┄ RB15). `take` gives the rest of the same buffer, and `pop_first` leaves a
 ┄ map so, so the host frees a tail by its storage (`vn2_vec_storage`,
-┄ `vn2_map_storage`), and a tail grows into a buffer of its own
-┄ (`backend_slice2.rs`, `tests/tails_host.c`).
+┄ `vn2_map_storage`), and a tail that grows moves to the front of its
+┄ storage and owns it (`backend_slice2.rs`, `tests/tails_host.c`).
 
 control rest(values: [u32]) ■ item {head: u32, tail: [u32]} │ empty
 │ ■ Δ take(values): item {head, tail} → item {head, tail} │ empty → empty
