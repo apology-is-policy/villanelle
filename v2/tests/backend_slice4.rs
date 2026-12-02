@@ -427,7 +427,7 @@ int32_t vn2_complete_hold(struct vn2_wait_hold *r) {
     if (r != hold || selected != &hold_token || r->host_state != selected) abort();
     check_args(r);
     hold = selected = NULL;
-    free(r->in_xs->data);
+    free(vn2_vec_storage(r->in_xs, sizeof(uint32_t)));
     if (scenario == 6) {
         *r->in_cell = 13;
         puts("hold(lease#3, [4, 8], 7) -> cancelled {}");
@@ -604,7 +604,7 @@ int32_t vn2_complete_finish(struct vn2_wait_finish *r) {
     const uint32_t *xs = r->in_xs->data;
     printf("finish(lease#%u, [%u, %u], %u) -> ", id, (unsigned)xs[0], (unsigned)xs[1],
            (unsigned)*r->in_cell);
-    free(r->in_xs->data);
+    free(vn2_vec_storage(r->in_xs, sizeof(uint32_t)));
     if (scenario == 2 && id == 3) {
         *r->in_cell = 13;
         puts("cancelled {}");
@@ -786,7 +786,7 @@ int32_t vn2_complete_hold(struct vn2_wait_hold *r) {
     check_inputs(r);
     pending = NULL;
     record('C');
-    free(r->in_xs->data);
+    free(vn2_vec_storage(r->in_xs, sizeof(uint32_t)));
     if (scenario == 3) {
         puts("hold(lease#3, [4, 8], 7) -> cancelled {}");
         return VN2_HOLD_CANCELLED;

@@ -1,0 +1,35 @@
+┄ Slice 2 Rails: tails that compiled code gives a C host (review finding
+┄ RB15). `take` gives the rest of the same buffer, so the host frees a tail
+┄ by its storage (`vn2_vec_storage`), and a tail grows into a buffer of its
+┄ own (`backend_slice2.rs`, `tests/tails_host.c`).
+
+control rest(values: [u32]) ■ item {head: u32, tail: [u32]} │ empty
+│ ■ Δ take(values): item {head, tail} → item {head, tail} │ empty → empty
+╵
+
+control rest_twice(values: [u32]) ■ item {first: u32, second: u32, tail: [u32]} │ short
+│ Δ take(values): item {head, tail} │ empty → ■ short
+│ ■ Δ take(tail): item {second, last} → item {head, second, last} │ empty → short
+╵
+
+control grow(values: [u32], extra: u32) ■ grown {head: u32, tail: [u32]} │ empty
+│ Δ take(values): item {head, tail} │ empty → ■ empty
+│ ~more: [u32] := tail
+│ more.push(extra)
+│ more.push(extra)
+│ ■ grown {head, more}
+╵
+
+control join(values: [u32], other: [u32]) ■ joined {head: u32, tail: [u32]} │ empty
+│ Δ take(values): item {head, tail} │ empty → ■ empty
+│ ~more: [u32] := tail
+│ more.append(other)
+│ ■ joined {head, more}
+╵
+
+//! check
+//! run rest([1, 2, 3]) => done item {1, [2, 3]}
+//! run rest([]) => done empty
+//! run rest_twice([1, 2, 3]) => done item {1, 2, [3]}
+//! run grow([1, 2], 9) => done grown {1, [2, 9, 9]}
+//! run join([1, 2], [7, 8]) => done joined {1, [2, 7, 8]}

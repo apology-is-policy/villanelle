@@ -887,6 +887,23 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
             "typedef struct vn2_map {{ void *data; {usize_c} len; {usize_c} cap; }} vn2_map;"
         );
         let _ = writeln!(out, "#endif");
+        // A host that frees a vector the module gave it frees its storage,
+        // which is not `data` for a tail (review finding RB15).
+        let _ = writeln!(out, "#ifndef VN2_VEC_TAIL");
+        let _ = writeln!(
+            out,
+            "/* A vector whose cap has this bit is a tail, the rest of a buffer that `take`\n   consumed from the front: its storage begins cap & ~VN2_VEC_TAIL elements\n   before data. vn2_vec_storage gives the pointer to free (NULL for none). */"
+        );
+        let _ = writeln!(
+            out,
+            "#define VN2_VEC_TAIL (({usize_c})1 << {})",
+            usize_bits - 1
+        );
+        let _ = writeln!(
+            out,
+            "static inline void *vn2_vec_storage(const vn2_vec *v, size_t element) {{\n    if (v->cap & VN2_VEC_TAIL) {{\n        return (char *)v->data - (size_t)(v->cap & ~VN2_VEC_TAIL) * element;\n    }}\n    return v->cap != 0 ? v->data : NULL;\n}}"
+        );
+        let _ = writeln!(out, "#endif");
         let mut visited = vec![false; program.structs.len()];
         let mut struct_order = Vec::with_capacity(program.structs.len());
         fn visit_struct(
@@ -1039,6 +1056,9 @@ struct RuntimeRegistry<'a> {
     needed_libc: bool,
     needed_str: bool,
     needed_vec_grow: bool,
+    /// `@vn2_vec_release`, which frees the storage of a vector, a tail
+    /// ([`vector_tail_bit`]) among them.
+    needed_vec_release: bool,
     needed_eq: BTreeSet<usize>,
     needed_cmp: BTreeSet<usize>,
     needed_clone: BTreeSet<usize>,
@@ -1065,6 +1085,7 @@ impl<'a> RuntimeRegistry<'a> {
             needed_libc: false,
             needed_str: false,
             needed_vec_grow: false,
+            needed_vec_release: false,
             needed_eq: BTreeSet::new(),
             needed_cmp: BTreeSet::new(),
             needed_clone: BTreeSet::new(),
@@ -1293,6 +1314,7 @@ impl<'a> RuntimeRegistry<'a> {
             }
             Type::Vector(e) => {
                 self.needed_libc = true;
+                self.needed_vec_release = true;
                 if needs_drop(self.program, &e) {
                     let et = self.intern_type(&e);
                     self.require_drop(et);
@@ -1366,6 +1388,7 @@ impl<'a> RuntimeRegistry<'a> {
             }
             Type::Vector(e) => {
                 self.needed_libc = true;
+                self.needed_vec_release = true;
                 if needs_runtime_cleanup(self.program, &e) {
                     let et = self.intern_type(&e);
                     self.require_release(et);
@@ -1439,6 +1462,7 @@ fn emit_type_decls(out: &mut String, reg: &RuntimeRegistry<'_>, include_slice2: 
         || reg.needed_libc
         || reg.needed_str
         || reg.needed_vec_grow
+        || reg.needed_vec_release
         || !reg.registered_maps.is_empty()
         || !reg.registered_types.is_empty();
     if emit_agg {
@@ -1517,7 +1541,12 @@ fn emit_type_decls(out: &mut String, reg: &RuntimeRegistry<'_>, include_slice2: 
     if !reg.str_literals.is_empty() {
         let _ = writeln!(out);
     }
-    if reg.needed_libc || reg.needed_str || reg.needed_vec_grow || !reg.registered_maps.is_empty() {
+    if reg.needed_libc
+        || reg.needed_str
+        || reg.needed_vec_grow
+        || reg.needed_vec_release
+        || !reg.registered_maps.is_empty()
+    {
         let _ = writeln!(out, "declare ptr @malloc(i64)");
         let _ = writeln!(out, "declare ptr @realloc(ptr, i64)");
         let _ = writeln!(out, "declare void @free(ptr)");
@@ -1760,24 +1789,90 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let _ = writeln!(out, "}}\n");
     }
 
-    if reg.needed_vec_grow {
+    if reg.needed_vec_grow || reg.needed_vec_release {
+        // @vn2_vec_release(ptr %data, usize %cap, i64 %stride): frees the
+        // storage of a vector: none for capacity 0 (empty, or a static
+        // vector of the host), the buffer at `data` for a vector of its own,
+        // and for a tail the buffer that begins `cap & ~tail` elements
+        // before `data`.
+        let tail = vector_tail_bit(ub);
+        let _ = writeln!(
+            out,
+            "define internal fastcc void @vn2_vec_release(ptr %data, {u} %cap, i64 %stride) nounwind {{"
+        );
+        let _ = writeln!(out, "entry:");
+        let _ = writeln!(out, "  %none = icmp eq {u} %cap, 0");
+        let _ = writeln!(out, "  br i1 %none, label %done, label %some");
+        let _ = writeln!(out, "some:");
+        let _ = writeln!(out, "  %is_tail = icmp slt {u} %cap, 0");
+        let _ = writeln!(out, "  br i1 %is_tail, label %rest, label %whole");
+        let _ = writeln!(out, "whole:");
+        let _ = writeln!(out, "  call void @free(ptr %data)");
+        let _ = writeln!(out, "  br label %done");
+        let _ = writeln!(out, "rest:");
+        let _ = writeln!(out, "  %off = xor {u} %cap, {tail}");
+        let mut off_tmp = "%off64".to_string();
+        let off64 = zext_u_to_64("%off", &mut off_tmp, out);
+        let _ = writeln!(out, "  %back = mul i64 {off64}, %stride");
+        let _ = writeln!(out, "  %neg = sub i64 0, %back");
+        let _ = writeln!(out, "  %base = getelementptr i8, ptr %data, i64 %neg");
+        let _ = writeln!(out, "  call void @free(ptr %base)");
+        let _ = writeln!(out, "  br label %done");
+        let _ = writeln!(out, "done:");
+        let _ = writeln!(out, "  ret void");
+        let _ = writeln!(out, "}}\n");
+
+        // @vn2_vec_grow(ptr %v, i64 %stride): makes room for one element
+        // more. A vector with a buffer of its own doubles it in place; any
+        // other (empty, static, or a tail, whose capacity is its length)
+        // moves its elements into a new buffer of twice its length, or of
+        // four elements, and releases what it had.
         let _ = writeln!(
             out,
             "define internal fastcc void @vn2_vec_grow(ptr %v, i64 %stride) nounwind {{"
         );
         let _ = writeln!(out, "entry:");
         let _ = writeln!(out, "  %dp = getelementptr %vn2.vec, ptr %v, i32 0, i32 0");
+        let _ = writeln!(out, "  %lp = getelementptr %vn2.vec, ptr %v, i32 0, i32 1");
         let _ = writeln!(out, "  %cp = getelementptr %vn2.vec, ptr %v, i32 0, i32 2");
         let _ = writeln!(out, "  %data = load ptr, ptr %dp");
+        let _ = writeln!(out, "  %len = load {u}, ptr %lp");
         let _ = writeln!(out, "  %cap = load {u}, ptr %cp");
-        let _ = writeln!(out, "  %is_z = icmp eq {u} %cap, 0");
-        let _ = writeln!(out, "  %dbl = mul {u} %cap, 2");
-        let _ = writeln!(out, "  %ncap = select i1 %is_z, {u} 4, {u} %dbl");
-        let mut ncap_tmp = "%ncap64".to_string();
-        let ncap64 = zext_u_to_64("%ncap", &mut ncap_tmp, out);
-        let _ = writeln!(out, "  %bytes = mul i64 {ncap64}, %stride");
+        let _ = writeln!(out, "  %own = icmp sgt {u} %cap, 0");
+        let _ = writeln!(out, "  br i1 %own, label %double, label %fresh");
+        let _ = writeln!(out, "double:");
+        let _ = writeln!(out, "  %dbl = shl {u} %cap, 1");
+        let mut dbl_tmp = "%dbl64".to_string();
+        let dbl64 = zext_u_to_64("%dbl", &mut dbl_tmp, out);
+        let _ = writeln!(out, "  %bytes = mul i64 {dbl64}, %stride");
         let _ = writeln!(out, "  %nd = call ptr @realloc(ptr %data, i64 %bytes)");
         let _ = writeln!(out, "  store ptr %nd, ptr %dp");
+        let _ = writeln!(out, "  store {u} %dbl, ptr %cp");
+        let _ = writeln!(out, "  ret void");
+        let _ = writeln!(out, "fresh:");
+        let _ = writeln!(out, "  %is_z = icmp eq {u} %len, 0");
+        let _ = writeln!(out, "  %twice = shl {u} %len, 1");
+        let _ = writeln!(out, "  %ncap = select i1 %is_z, {u} 4, {u} %twice");
+        let mut ncap_tmp = "%ncap64".to_string();
+        let ncap64 = zext_u_to_64("%ncap", &mut ncap_tmp, out);
+        let _ = writeln!(out, "  %fbytes = mul i64 {ncap64}, %stride");
+        let _ = writeln!(out, "  %fresh_data = call ptr @malloc(i64 %fbytes)");
+        let _ = writeln!(out, "  br i1 %is_z, label %moved, label %copy");
+        let _ = writeln!(out, "copy:");
+        let mut len_tmp = "%len64".to_string();
+        let len64 = zext_u_to_64("%len", &mut len_tmp, out);
+        let _ = writeln!(out, "  %lbytes = mul i64 {len64}, %stride");
+        let _ = writeln!(
+            out,
+            "  call ptr @memcpy(ptr %fresh_data, ptr %data, i64 %lbytes)"
+        );
+        let _ = writeln!(out, "  br label %moved");
+        let _ = writeln!(out, "moved:");
+        let _ = writeln!(
+            out,
+            "  call fastcc void @vn2_vec_release(ptr %data, {u} %cap, i64 %stride)"
+        );
+        let _ = writeln!(out, "  store ptr %fresh_data, ptr %dp");
         let _ = writeln!(out, "  store {u} %ncap, ptr %cp");
         let _ = writeln!(out, "  ret void");
         let _ = writeln!(out, "}}\n");
@@ -2469,12 +2564,13 @@ fn emit_type_cleanup(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize, is
                 let _ = writeln!(out, "  br label %d_loop");
                 let _ = writeln!(out, "d_free:");
             }
-            let _ = writeln!(out, "  %has_cap = icmp ne {u} %cap, 0");
-            let _ = writeln!(out, "  br i1 %has_cap, label %do_free, label %done");
-            let _ = writeln!(out, "do_free:");
-            let _ = writeln!(out, "  call void @free(ptr %data)");
-            let _ = writeln!(out, "  br label %done");
-            let _ = writeln!(out, "done:");
+            // The storage, of a tail too (RB15).
+            let _ = writeln!(out, "  %esp = getelementptr {e_ll}, ptr null, i32 1");
+            let _ = writeln!(out, "  %stride = ptrtoint ptr %esp to i64");
+            let _ = writeln!(
+                out,
+                "  call fastcc void @vn2_vec_release(ptr %data, {u} %cap, i64 %stride)"
+            );
             let _ = writeln!(out, "  ret void");
         }
         Type::Map(k, v) => {
@@ -5238,8 +5334,10 @@ fn emit_builtin_call(
             let cap = em.fresh_reg();
             let _ = writeln!(em.code, "  {len} = load {u}, ptr {lp}");
             let _ = writeln!(em.code, "  {cap} = load {u}, ptr {cp}");
+            // Signed: a tail's capacity is negative ([`vector_tail_bit`]), and
+            // a tail, like a static vector, has no room of its own.
             let full = em.fresh_reg();
-            let _ = writeln!(em.code, "  {full} = icmp eq {u} {len}, {cap}");
+            let _ = writeln!(em.code, "  {full} = icmp sge {u} {len}, {cap}");
             let grow_lbl = em.fresh_label("push_grow");
             let put_lbl = em.fresh_label("push_put");
             let _ = writeln!(
@@ -5329,111 +5427,7 @@ fn emit_builtin_call(
             let _ = writeln!(em.code, "  {tag_reg} = load i32, ptr {tag_slot}");
             on_done(em, &tag_reg, out_slots, vec![v_op]);
         }
-        BuiltinOp::Take => {
-            em.reg.needed_libc = true;
-            let vec_val = em.emit_expr(&arguments[0], &VarAccess::ControlSlots(body));
-            let Type::Vector(elem_ty) = arguments[0].ty().deref_type().clone() else {
-                unreachable!();
-            };
-            let e_ll = em.llvm_ty(&elem_ty);
-            let data = em.fresh_reg();
-            let len = em.fresh_reg();
-            let cap = em.fresh_reg();
-            let _ = writeln!(em.code, "  {data} = extractvalue %vn2.vec {vec_val}, 0");
-            let _ = writeln!(em.code, "  {len} = extractvalue %vn2.vec {vec_val}, 1");
-            let _ = writeln!(em.code, "  {cap} = extractvalue %vn2.vec {vec_val}, 2");
-            let is_z = em.fresh_reg();
-            let _ = writeln!(em.code, "  {is_z} = icmp eq {u} {len}, 0");
-            let emp_lbl = em.fresh_label("take_empty");
-            let item_lbl = em.fresh_label("take_item");
-            let done_lbl = em.fresh_label("take_done");
-            let tag_slot = em.alloc_temp("i32");
-            let _ = writeln!(
-                em.code,
-                "  br i1 {is_z}, label %{emp_lbl}, label %{item_lbl}"
-            );
-            let _ = writeln!(em.code, "{emp_lbl}:");
-            let has_c = em.fresh_reg();
-            let _ = writeln!(em.code, "  {has_c} = icmp ne {u} {cap}, 0");
-            let f_lbl = em.fresh_label("take_free");
-            let _ = writeln!(
-                em.code,
-                "  br i1 {has_c}, label %{f_lbl}, label %{emp_lbl}_end"
-            );
-            let _ = writeln!(em.code, "{f_lbl}:");
-            let _ = writeln!(em.code, "  call void @free(ptr {data})");
-            let _ = writeln!(em.code, "  br label %{emp_lbl}_end");
-            let _ = writeln!(em.code, "{emp_lbl}_end:");
-            let _ = writeln!(em.code, "  store i32 1, ptr {tag_slot}");
-            let _ = writeln!(em.code, "  br label %{done_lbl}");
-
-            let _ = writeln!(em.code, "{item_lbl}:");
-            let head = em.fresh_reg();
-            let _ = writeln!(em.code, "  {head} = load {e_ll}, ptr {data}");
-            let head_out = &out_slots[0][0];
-            let tail_out = &out_slots[0][1];
-            let _ = writeln!(em.code, "  store {e_ll} {head}, ptr {head_out}");
-            let rem = em.fresh_reg();
-            let _ = writeln!(em.code, "  {rem} = sub {u} {len}, 1");
-            let rem_z = em.fresh_reg();
-            let _ = writeln!(em.code, "  {rem_z} = icmp eq {u} {rem}, 0");
-            let ztail_lbl = em.fresh_label("take_ztail");
-            let shift_lbl = em.fresh_label("take_shift");
-            let _ = writeln!(
-                em.code,
-                "  br i1 {rem_z}, label %{ztail_lbl}, label %{shift_lbl}"
-            );
-            let _ = writeln!(em.code, "{ztail_lbl}:");
-            let hc2 = em.fresh_reg();
-            let _ = writeln!(em.code, "  {hc2} = icmp ne {u} {cap}, 0");
-            let f2_lbl = em.fresh_label("take_f2");
-            let _ = writeln!(
-                em.code,
-                "  br i1 {hc2}, label %{f2_lbl}, label %{ztail_lbl}_end"
-            );
-            let _ = writeln!(em.code, "{f2_lbl}:");
-            let _ = writeln!(em.code, "  call void @free(ptr {data})");
-            let _ = writeln!(em.code, "  br label %{ztail_lbl}_end");
-            let _ = writeln!(em.code, "{ztail_lbl}_end:");
-            let _ = writeln!(em.code, "  store %vn2.vec zeroinitializer, ptr {tail_out}");
-            let _ = writeln!(em.code, "  store i32 0, ptr {tag_slot}");
-            let _ = writeln!(em.code, "  br label %{done_lbl}");
-
-            let _ = writeln!(em.code, "{shift_lbl}:");
-            let sp = em.fresh_reg();
-            let stride = em.fresh_reg();
-            let _ = writeln!(em.code, "  {sp} = getelementptr {e_ll}, ptr null, i32 1");
-            let _ = writeln!(em.code, "  {stride} = ptrtoint ptr {sp} to i64");
-            let rem64 = em.emit_zext_usize_to_i64(&rem);
-            let bytes = em.fresh_reg();
-            let _ = writeln!(em.code, "  {bytes} = mul i64 {rem64}, {stride}");
-            let src1 = em.fresh_reg();
-            let _ = writeln!(
-                em.code,
-                "  {src1} = getelementptr {e_ll}, ptr {data}, i64 1"
-            );
-            let _ = writeln!(
-                em.code,
-                "  call ptr @memmove(ptr {data}, ptr {src1}, i64 {bytes})"
-            );
-            let t0 = em.fresh_reg();
-            let t1 = em.fresh_reg();
-            let t2 = em.fresh_reg();
-            let _ = writeln!(
-                em.code,
-                "  {t0} = insertvalue %vn2.vec undef, ptr {data}, 0"
-            );
-            let _ = writeln!(em.code, "  {t1} = insertvalue %vn2.vec {t0}, {u} {rem}, 1");
-            let _ = writeln!(em.code, "  {t2} = insertvalue %vn2.vec {t1}, {u} {cap}, 2");
-            let _ = writeln!(em.code, "  store %vn2.vec {t2}, ptr {tail_out}");
-            let _ = writeln!(em.code, "  store i32 0, ptr {tag_slot}");
-            let _ = writeln!(em.code, "  br label %{done_lbl}");
-
-            let _ = writeln!(em.code, "{done_lbl}:");
-            let tag_reg = em.fresh_reg();
-            let _ = writeln!(em.code, "  {tag_reg} = load i32, ptr {tag_slot}");
-            on_done(em, &tag_reg, out_slots, Vec::new());
-        }
+        BuiltinOp::Take => emit_take(em, body, arguments, out_slots, on_done),
         BuiltinOp::SplitOff => emit_split_off(em, body, arguments, out_slots, on_done),
         BuiltinOp::Append => emit_append(em, body, arguments, out_slots, on_done),
         BuiltinOp::PopFirst => emit_pop_first(em, body, arguments, out_slots, on_done),
@@ -5582,6 +5576,133 @@ fn emit_builtin_call(
     }
 }
 
+/// The bit of a vector's `cap` that marks a tail (review finding RB15): the
+/// rest of a buffer that `take` consumed from the front. A tail's storage
+/// begins `cap & !tail` elements before its `data`, and a tail has no room
+/// of its own: `push` and `append` move it into a buffer of its own first.
+/// As a signed number a tail's capacity is negative. The C interface says
+/// so (`VN2_VEC_TAIL`, `vn2_vec_storage`).
+fn vector_tail_bit(usize_bits: u32) -> String {
+    format!("-{}", 1u64 << (usize_bits - 1))
+}
+
+/// `take(values: [t]) ■ item {head: t, tail: [t]} │ empty` (section 6.6 of
+/// the core): the head is moved out and the tail is the rest of the same
+/// buffer, in O(1) (review finding RB15): its `data` one element on, its
+/// capacity a tail's ([`vector_tail_bit`]) one element further from the
+/// storage, or 0 where the vector was static. A vector that `take` leaves
+/// empty, and the empty vector it is given, are released.
+fn emit_take(
+    em: &mut IrEmitter<'_, '_>,
+    body: &ControlBody,
+    arguments: &[Expr],
+    out_slots: &[Vec<String>],
+    on_done: impl FnOnce(&mut IrEmitter<'_, '_>, &str, &[Vec<String>], Vec<ReadOperand>),
+) {
+    em.reg.needed_libc = true;
+    em.reg.needed_vec_release = true;
+    let u = em.usize_ty();
+    // The tail bit with an offset of one element.
+    let first_tail = format!("-{}", (1u64 << (em.reg.usize_bits - 1)) - 1);
+    let vec_val = em.emit_expr(&arguments[0], &VarAccess::ControlSlots(body));
+    let Type::Vector(elem_ty) = arguments[0].ty().deref_type().clone() else {
+        unreachable!();
+    };
+    let e_ll = em.llvm_ty(&elem_ty);
+    let data = em.fresh_reg();
+    let len = em.fresh_reg();
+    let cap = em.fresh_reg();
+    let _ = writeln!(em.code, "  {data} = extractvalue %vn2.vec {vec_val}, 0");
+    let _ = writeln!(em.code, "  {len} = extractvalue %vn2.vec {vec_val}, 1");
+    let _ = writeln!(em.code, "  {cap} = extractvalue %vn2.vec {vec_val}, 2");
+    let stride = emit_stride(em, &e_ll);
+    let is_z = em.fresh_reg();
+    let _ = writeln!(em.code, "  {is_z} = icmp eq {u} {len}, 0");
+    let emp_lbl = em.fresh_label("take_empty");
+    let item_lbl = em.fresh_label("take_item");
+    let last_lbl = em.fresh_label("take_last");
+    let rest_lbl = em.fresh_label("take_rest");
+    let done_lbl = em.fresh_label("take_done");
+    let tag_slot = em.alloc_temp("i32");
+    let _ = writeln!(
+        em.code,
+        "  br i1 {is_z}, label %{emp_lbl}, label %{item_lbl}"
+    );
+    let _ = writeln!(em.code, "{emp_lbl}:");
+    let _ = writeln!(
+        em.code,
+        "  call fastcc void @vn2_vec_release(ptr {data}, {u} {cap}, i64 {stride})"
+    );
+    let _ = writeln!(em.code, "  store i32 1, ptr {tag_slot}");
+    let _ = writeln!(em.code, "  br label %{done_lbl}");
+
+    let _ = writeln!(em.code, "{item_lbl}:");
+    let head = em.fresh_reg();
+    let _ = writeln!(em.code, "  {head} = load {e_ll}, ptr {data}");
+    let head_out = out_slots[0][0].clone();
+    let tail_out = out_slots[0][1].clone();
+    let _ = writeln!(em.code, "  store {e_ll} {head}, ptr {head_out}");
+    let rem = em.fresh_reg();
+    let _ = writeln!(em.code, "  {rem} = sub {u} {len}, 1");
+    let rem_z = em.fresh_reg();
+    let _ = writeln!(em.code, "  {rem_z} = icmp eq {u} {rem}, 0");
+    let _ = writeln!(
+        em.code,
+        "  br i1 {rem_z}, label %{last_lbl}, label %{rest_lbl}"
+    );
+    // The head was the last element: the storage goes.
+    let _ = writeln!(em.code, "{last_lbl}:");
+    let _ = writeln!(
+        em.code,
+        "  call fastcc void @vn2_vec_release(ptr {data}, {u} {cap}, i64 {stride})"
+    );
+    let _ = writeln!(em.code, "  store %vn2.vec zeroinitializer, ptr {tail_out}");
+    let _ = writeln!(em.code, "  store i32 0, ptr {tag_slot}");
+    let _ = writeln!(em.code, "  br label %{done_lbl}");
+
+    // The rest of the buffer is the tail.
+    let _ = writeln!(em.code, "{rest_lbl}:");
+    let is_static = em.fresh_reg();
+    let is_tail = em.fresh_reg();
+    let further = em.fresh_reg();
+    let as_tail = em.fresh_reg();
+    let ncap = em.fresh_reg();
+    let _ = writeln!(em.code, "  {is_static} = icmp eq {u} {cap}, 0");
+    let _ = writeln!(em.code, "  {is_tail} = icmp slt {u} {cap}, 0");
+    let _ = writeln!(em.code, "  {further} = add {u} {cap}, 1");
+    // A vector of its own becomes a tail one element from its storage.
+    let _ = writeln!(
+        em.code,
+        "  {as_tail} = select i1 {is_tail}, {u} {further}, {u} {first_tail}"
+    );
+    let _ = writeln!(
+        em.code,
+        "  {ncap} = select i1 {is_static}, {u} 0, {u} {as_tail}"
+    );
+    let next = em.fresh_reg();
+    let _ = writeln!(
+        em.code,
+        "  {next} = getelementptr {e_ll}, ptr {data}, i64 1"
+    );
+    let t0 = em.fresh_reg();
+    let t1 = em.fresh_reg();
+    let t2 = em.fresh_reg();
+    let _ = writeln!(
+        em.code,
+        "  {t0} = insertvalue %vn2.vec undef, ptr {next}, 0"
+    );
+    let _ = writeln!(em.code, "  {t1} = insertvalue %vn2.vec {t0}, {u} {rem}, 1");
+    let _ = writeln!(em.code, "  {t2} = insertvalue %vn2.vec {t1}, {u} {ncap}, 2");
+    let _ = writeln!(em.code, "  store %vn2.vec {t2}, ptr {tail_out}");
+    let _ = writeln!(em.code, "  store i32 0, ptr {tag_slot}");
+    let _ = writeln!(em.code, "  br label %{done_lbl}");
+
+    let _ = writeln!(em.code, "{done_lbl}:");
+    let tag_reg = em.fresh_reg();
+    let _ = writeln!(em.code, "  {tag_reg} = load i32, ptr {tag_slot}");
+    on_done(em, &tag_reg, out_slots, Vec::new());
+}
+
 /// The size in bytes of a value of the LLVM type `ll`, as an i64 register.
 fn emit_stride(em: &mut IrEmitter<'_, '_>, ll: &str) -> String {
     let sp = em.fresh_reg();
@@ -5719,8 +5840,8 @@ fn emit_split_off(
 /// `append(values: &~[t], other: [t]) ■ done` (section 6.6 of the core): the
 /// elements of `other` are moved after those of `values`, with at most one
 /// request to grow `values` (to twice its capacity, or to the length needed
-/// where that is more), and the buffer of `other` is freed. Where `values`
-/// is empty it takes the buffer of `other` instead.
+/// where that is more), and the storage of `other` is released. Where
+/// `values` is empty it takes the buffer of `other` instead.
 fn emit_append(
     em: &mut IrEmitter<'_, '_>,
     body: &ControlBody,
@@ -5729,6 +5850,7 @@ fn emit_append(
     on_done: impl FnOnce(&mut IrEmitter<'_, '_>, &str, &[Vec<String>], Vec<ReadOperand>),
 ) {
     em.reg.needed_libc = true;
+    em.reg.needed_vec_release = true;
     let u = em.usize_ty();
     let other = em.emit_expr(&arguments[1], &VarAccess::ControlSlots(body));
     let v_op = em.emit_read_operand(&arguments[0], &VarAccess::ControlSlots(body));
@@ -5764,16 +5886,14 @@ fn emit_append(
     let _ = writeln!(em.code, "  {cap} = load {u}, ptr {cp}");
     let more_lbl = em.fresh_label("append_more");
     let steal_lbl = em.fresh_label("append_steal");
-    let freev_lbl = em.fresh_label("append_free_values");
-    let took_lbl = em.fresh_label("append_took");
     let copy_lbl = em.fresh_label("append_copy");
     let grow_lbl = em.fresh_label("append_grow");
     let fresh_lbl = em.fresh_label("append_fresh");
     let re_lbl = em.fresh_label("append_realloc");
     let put_lbl = em.fresh_label("append_put");
     let release_lbl = em.fresh_label("append_release");
-    let freeo_lbl = em.fresh_label("append_free_other");
     let done_lbl = em.fresh_label("append_done");
+    let stride = emit_stride(em, &e_ll);
     let olen_z = em.fresh_reg();
     let _ = writeln!(em.code, "  {olen_z} = icmp eq {u} {olen}, 0");
     let _ = writeln!(
@@ -5788,38 +5908,40 @@ fn emit_append(
         em.code,
         "  br i1 {len_z}, label %{steal_lbl}, label %{copy_lbl}"
     );
-    // `values` is empty: it takes the buffer of `other`.
+    // `values` is empty: it takes the buffer of `other`, and releases its
+    // own storage (none for capacity 0).
     let _ = writeln!(em.code, "{steal_lbl}:");
-    let has_cap = em.fresh_reg();
-    let _ = writeln!(em.code, "  {has_cap} = icmp ne {u} {cap}, 0");
-    let _ = writeln!(
-        em.code,
-        "  br i1 {has_cap}, label %{freev_lbl}, label %{took_lbl}"
-    );
-    let _ = writeln!(em.code, "{freev_lbl}:");
     let data_v = em.fresh_reg();
     let _ = writeln!(em.code, "  {data_v} = load ptr, ptr {dp}");
-    let _ = writeln!(em.code, "  call void @free(ptr {data_v})");
-    let _ = writeln!(em.code, "  br label %{took_lbl}");
-    let _ = writeln!(em.code, "{took_lbl}:");
+    let _ = writeln!(
+        em.code,
+        "  call fastcc void @vn2_vec_release(ptr {data_v}, {u} {cap}, i64 {stride})"
+    );
     let _ = writeln!(em.code, "  store %vn2.vec {other}, ptr {v_ptr}");
     let _ = writeln!(em.code, "  br label %{done_lbl}");
 
+    // Only a buffer of its own has room: a static vector (capacity 0) and a
+    // tail (negative, [`vector_tail_bit`]) have their length as capacity.
     let _ = writeln!(em.code, "{copy_lbl}:");
     let need = em.fresh_reg();
     let _ = writeln!(em.code, "  {need} = add {u} {len}, {olen}");
+    let own = em.fresh_reg();
+    let room = em.fresh_reg();
     let fits = em.fresh_reg();
-    let _ = writeln!(em.code, "  {fits} = icmp ule {u} {need}, {cap}");
-    let stride = emit_stride(em, &e_ll);
+    let _ = writeln!(em.code, "  {own} = icmp sgt {u} {cap}, 0");
+    let _ = writeln!(em.code, "  {room} = icmp ule {u} {need}, {cap}");
+    let _ = writeln!(em.code, "  {fits} = and i1 {own}, {room}");
     let _ = writeln!(
         em.code,
         "  br i1 {fits}, label %{put_lbl}, label %{grow_lbl}"
     );
     let _ = writeln!(em.code, "{grow_lbl}:");
+    let held = em.fresh_reg();
     let dbl = em.fresh_reg();
     let wider = em.fresh_reg();
     let ncap = em.fresh_reg();
-    let _ = writeln!(em.code, "  {dbl} = shl {u} {cap}, 1");
+    let _ = writeln!(em.code, "  {held} = select i1 {own}, {u} {cap}, {u} {len}");
+    let _ = writeln!(em.code, "  {dbl} = shl {u} {held}, 1");
     let _ = writeln!(em.code, "  {wider} = icmp ugt {u} {need}, {dbl}");
     let _ = writeln!(
         em.code,
@@ -5828,13 +5950,12 @@ fn emit_append(
     let nbytes = emit_bytes(em, &ncap, &stride);
     let data_g = em.fresh_reg();
     let _ = writeln!(em.code, "  {data_g} = load ptr, ptr {dp}");
-    let static_v = em.fresh_reg();
-    let _ = writeln!(em.code, "  {static_v} = icmp eq {u} {cap}, 0");
     let _ = writeln!(
         em.code,
-        "  br i1 {static_v}, label %{fresh_lbl}, label %{re_lbl}"
+        "  br i1 {own}, label %{re_lbl}, label %{fresh_lbl}"
     );
-    // A static vector (capacity 0) is copied into a buffer of its own.
+    // A static vector or a tail is copied into a buffer of its own, and its
+    // storage released.
     let _ = writeln!(em.code, "{fresh_lbl}:");
     let fresh = em.fresh_reg();
     let _ = writeln!(em.code, "  {fresh} = call ptr @malloc(i64 {nbytes})");
@@ -5842,6 +5963,10 @@ fn emit_append(
     let _ = writeln!(
         em.code,
         "  call ptr @memcpy(ptr {fresh}, ptr {data_g}, i64 {lbytes})"
+    );
+    let _ = writeln!(
+        em.code,
+        "  call fastcc void @vn2_vec_release(ptr {data_g}, {u} {cap}, i64 {stride})"
     );
     let _ = writeln!(em.code, "  store ptr {fresh}, ptr {dp}");
     let _ = writeln!(em.code, "  store {u} {ncap}, ptr {cp}");
@@ -5872,16 +5997,12 @@ fn emit_append(
     let _ = writeln!(em.code, "  store {u} {need}, ptr {lp}");
     let _ = writeln!(em.code, "  br label %{release_lbl}");
 
-    // The buffer of `other`, whose elements have moved or which had none.
+    // The storage of `other`, whose elements have moved or which had none.
     let _ = writeln!(em.code, "{release_lbl}:");
-    let ohas = em.fresh_reg();
-    let _ = writeln!(em.code, "  {ohas} = icmp ne {u} {ocap}, 0");
     let _ = writeln!(
         em.code,
-        "  br i1 {ohas}, label %{freeo_lbl}, label %{done_lbl}"
+        "  call fastcc void @vn2_vec_release(ptr {odata}, {u} {ocap}, i64 {stride})"
     );
-    let _ = writeln!(em.code, "{freeo_lbl}:");
-    let _ = writeln!(em.code, "  call void @free(ptr {odata})");
     let _ = writeln!(em.code, "  br label %{done_lbl}");
 
     let _ = writeln!(em.code, "{done_lbl}:");

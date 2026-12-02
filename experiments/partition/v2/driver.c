@@ -143,9 +143,7 @@ static uint64_t digest(const result *r) {
 }
 
 static void release(vn2_vec *v) {
-    if (v->cap != 0) {
-        free(v->data);
-    }
+    free(vn2_vec_storage(v, sizeof(uint32_t)));
 }
 
 /* One input: N values, made by `allocate`. */

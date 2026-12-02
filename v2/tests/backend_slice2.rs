@@ -1180,10 +1180,11 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
             "checked_nested_boundaries.core",
             "checked_release_order.core",
             "checked_skipped_bodies.core",
+            "checked_take.core",
             "erased_nested_ownership.core"
         ]
     );
-    assert_eq!(runs, 94);
+    assert_eq!(runs, 123);
 }
 
 /// `ir` with no string freed by the program: the calls that release a
@@ -1238,9 +1239,9 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
             }
         }
     }
-    assert_eq!((runs, seen), (188, 40));
-    // The allocations of the six files, at `-O0` and at `-O2`.
-    assert_eq!(made, [34, 34, 21, 21, 50, 50, 2, 2, 7, 7, 0, 0]);
+    assert_eq!((runs, seen), (246, 40));
+    // The allocations of the seven files, at `-O0` and at `-O2`.
+    assert_eq!(made, [34, 34, 21, 21, 50, 50, 2, 2, 7, 7, 40, 40, 0, 0]);
 }
 
 #[test]
@@ -1490,4 +1491,72 @@ fn main() {
         ratio <= 1.20,
         "Slice 2 data_bench ratio {ratio:.3}x exceeded 1.20x target (v2={v2_best_ns} ns, Rust={rs_best_ns} ns)"
     );
+}
+
+/// What `tests/tails_host.c` prints: `take` gives the rest of the same
+/// buffer (`tail`), a tail grows into a buffer of its own (`own`, with its
+/// capacity: twice the length of the tail, or the length needed where that
+/// is more), and the host has freed every vector by its storage (`live 0`).
+const TAILS_SEEN_BY_THE_HOST: &str = "\
+rest 0: 1 0 
+rest 1: 0 1 [] none
+rest 2: 0 1 [2] tail
+rest 3: 0 1 [2, 3] tail
+rest 4: 0 1 [2, 3, 4] tail
+rest_twice 2: 0 1 2 [] none
+rest_twice 3: 0 1 2 [3] tail
+rest_twice 4: 0 1 2 [3, 4] tail
+grow 1: 0 1 [9, 9] own 4
+grow 2: 0 1 [2, 9, 9] own 4
+grow 3: 0 1 [2, 3, 9, 9] own 4
+join 1: 0 1 [7, 8] own 2
+join 2: 0 1 [2, 7, 8] own 3
+join 3: 0 1 [2, 3, 7, 8] own 4
+join 4: 0 1 [2, 3, 4, 7, 8] own 6
+live 0
+";
+
+/// Review finding RB15: `take` is O(1) in compiled code. Its tail is the
+/// rest of the same buffer, marked by the top bit of its capacity, and the
+/// C interface says how a host frees one (`VN2_VEC_TAIL`,
+/// `vn2_vec_storage`). The host's allocator checks every request of the
+/// module: a free of a pointer that starts no block (a tail freed at its
+/// data), a write past the end of a block (a tail taken to have room) and a
+/// block left live all fail the run.
+#[test]
+fn a_host_frees_the_tails_that_compiled_code_gives_it_by_their_storage_rb15() {
+    let source = include_str!("slice2_surface/tails_to_a_host.rails");
+    let program = villanelle_v2::load_surface(source).unwrap();
+    let dir = std::env::temp_dir().join(format!("vn2_rb15_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("host.c"), include_str!("tails_host.c")).unwrap();
+    for bits in [64, 32] {
+        let ir = emit_llvm(&program, bits)
+            .unwrap()
+            .replace("@malloc(", "@t_malloc(")
+            .replace("@realloc(", "@t_realloc(")
+            .replace("@free(", "@t_free(");
+        std::fs::write(dir.join("tails.ll"), ir).unwrap();
+        std::fs::write(dir.join("tails.h"), emit_c_header(&program, bits)).unwrap();
+        for level in ["-O0", "-O2"] {
+            let binary = dir.join(format!("tails_{bits}{level}"));
+            let build = ProcessCommand::new("clang")
+                .current_dir(&dir)
+                .args([level, "-Wno-override-module", "-x", "ir", "tails.ll"])
+                .args(["-x", "c", "host.c", "-I.", "-o"])
+                .arg(&binary)
+                .output()
+                .unwrap();
+            assert!(
+                build.status.success(),
+                "{bits} bits {level}: {}",
+                String::from_utf8_lossy(&build.stderr)
+            );
+            let run = ProcessCommand::new(&binary).output().unwrap();
+            let printed = String::from_utf8_lossy(&run.stdout);
+            assert!(run.status.success(), "{bits} bits {level}:\n{printed}");
+            assert_eq!(printed, TAILS_SEEN_BY_THE_HOST, "{bits} bits {level}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

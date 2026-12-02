@@ -1,0 +1,132 @@
+// `take` in a file that the checker accepts whole, so that its runs go to
+// compiled code too (review finding RB15). Compiled code gives the tail as
+// the rest of the same buffer, without moving an element, so each path here
+// starts from a tail: consumed to the end, grown by `push` and by `append`,
+// appended to another vector, cut by `split_off`, emptied by `pop`, and
+// returned to the caller, which frees it. The harness counts the
+// allocations live after each run, so a buffer released from the wrong
+// address, or not released, makes a run differ (`tests/tails_host.c` holds
+// the C interface of a tail).
+
+struct label {name : string, count : u32}
+
+// A vector consumed from its front, as the corpus library consumes one.
+control consumes(v0 : [label])
+    ■ { ok {seen : [label]} }
+    ⊤ ▷ lp : ↻ walk(rest : [label] := v0, seen : [label] := []) {
+        ⊤ ▷ t : Δ take(rest) ▸ item {head, tail} │ empty {}
+        t.empty ▷ □ done {seen}
+        ⊤ ▷ ~more : [label] := seen
+        ⊤ ▷ q : Δ push(&~more, head) ▸ done {}
+        ⊤ ▷ ↑ walk(tail, more)
+    } ▸ done {all}
+    ⊤ ▷ ■ ok {all}
+
+// The tail goes back to the caller as it is.
+control takes(v0 : [label])
+    ■ { item {head : label, tail : [label]} │ empty {} }
+    ⊤ ▷ t : Δ take(v0) ▸ item {head, tail} │ empty {}
+    t.item ▷ ■ item {head, tail}
+    ⊤ ▷ ■ empty {}
+
+// Two takes: a tail of a tail.
+control takes_twice(v0 : [label])
+    ■ { two {first : label, second : label, rest : [label]} │ short {} }
+    ⊤ ▷ t : Δ take(v0) ▸ item {head, tail} │ empty {}
+    t.empty ▷ ■ short {}
+    ⊤ ▷ u : Δ take(tail) ▸ item {next, rest} │ empty {}
+    u.item ▷ ■ two {head, next, rest}
+    ⊤ ▷ ■ short {}
+
+// A tail has no room of its own: `push` moves it into a buffer first.
+control takes_then_pushes(v0 : [label], x : label)
+    ■ { ok {head : label, v : [label]} │ empty {x : label} }
+    ⊤ ▷ t : Δ take(v0) ▸ item {head, tail} │ empty {}
+    t.empty ▷ ■ empty {x}
+    ⊤ ▷ ~v : [label] := tail
+    ⊤ ▷ p : Δ push(&~v, x) ▸ done {}
+    ⊤ ▷ ■ ok {head, v}
+
+// `append` onto a tail, and of a tail onto another vector.
+control takes_then_appends(v0 : [label], w0 : [label])
+    ■ { ok {head : label, v : [label]} │ empty {} }
+    ⊤ ▷ t : Δ take(v0) ▸ item {head, tail} │ empty {}
+    t.empty ▷ ■ empty {}
+    ⊤ ▷ ~v : [label] := tail
+    ⊤ ▷ a : Δ append(&~v, w0) ▸ done {}
+    ⊤ ▷ ■ ok {head, v}
+
+control appends_a_tail(v0 : [label], w0 : [label])
+    ■ { ok {head : label, w : [label]} │ empty {} }
+    ⊤ ▷ t : Δ take(v0) ▸ item {head, tail} │ empty {}
+    t.empty ▷ ■ empty {}
+    ⊤ ▷ ~w : [label] := w0
+    ⊤ ▷ a : Δ append(&~w, tail) ▸ done {}
+    ⊤ ▷ ■ ok {head, w}
+
+// `split_off` of a tail: what is left keeps the storage of the tail.
+control takes_then_splits(v0 : [label], at : usize)
+    ■ { ok {head : label, v : [label], cut : [label]} │ out {head : label, v : [label]} │ empty {} }
+    ⊤ ▷ t : Δ take(v0) ▸ item {head, tail} │ empty {}
+    t.empty ▷ ■ empty {}
+    ⊤ ▷ ~v : [label] := tail
+    ⊤ ▷ s : Δ split_off(&~v, at) ▸ split {cut} │ out_of_bounds {}
+    s.split ▷ ■ ok {head, v, cut}
+    ⊤ ▷ ■ out {head, v}
+
+// A tail emptied by `pop` keeps its storage until `take` finds it empty.
+control takes_pops_takes(v0 : [label])
+    ■ { ok {head : label, last : label, twice : bool} │ short {} }
+    ⊤ ▷ t : Δ take(v0) ▸ item {head, tail} │ empty {}
+    t.empty ▷ ■ short {}
+    ⊤ ▷ ~v : [label] := tail
+    ⊤ ▷ p : Δ pop(&~v) ▸ item {value} │ empty {}
+    p.empty ▷ ■ short {}
+    ⊤ ▷ u : Δ take(v) ▸ item {more, rest} │ empty {}
+    u.empty ▷ ■ ok {head, value, false}
+    ⊤ ▷ ■ ok {head, value, true}
+
+// A rotation by takes, as the corpus library writes one: the first `k`
+// values go to the back, one at a time.
+control rotates(v0 : [u32], k : usize)
+    ■ { ok {v : [u32]} }
+    ⊤ ▷ lp : ↻ turn(v : [u32] := v0, i : usize := 0) {
+        ⊤ ▷ c : ? i < k
+        c.false ▷ □ done {v}
+        ⊤ ▷ t : Δ take(v) ▸ item {head, tail} │ empty {}
+        t.empty ▷ □ done {[]}
+        ⊤ ▷ ~w : [u32] := tail
+        ⊤ ▷ p : Δ push(&~w, head) ▸ done {}
+        ⊤ ▷ ↑ turn(w, i + 1)
+    } ▸ done {r}
+    ⊤ ▷ ■ ok {r}
+
+//! run consumes([label {"a", 1}, label {"b", 2}, label {"c", 3}]) => done ok {[label {"a", 1}, label {"b", 2}, label {"c", 3}]}
+//! run consumes([label {"a", 1}]) => done ok {[label {"a", 1}]}
+//! run consumes([]) => done ok {[]}
+//! run takes([label {"a", 1}, label {"b", 2}, label {"c", 3}]) => done item {label {"a", 1}, [label {"b", 2}, label {"c", 3}]}
+//! run takes([label {"a", 1}]) => done item {label {"a", 1}, []}
+//! run takes([]) => done empty
+//! run takes_twice([label {"a", 1}, label {"b", 2}, label {"c", 3}, label {"d", 4}]) => done two {label {"a", 1}, label {"b", 2}, [label {"c", 3}, label {"d", 4}]}
+//! run takes_twice([label {"a", 1}, label {"b", 2}]) => done two {label {"a", 1}, label {"b", 2}, []}
+//! run takes_twice([label {"a", 1}]) => done short
+//! run takes_then_pushes([label {"a", 1}, label {"b", 2}, label {"c", 3}], label {"x", 9}) => done ok {label {"a", 1}, [label {"b", 2}, label {"c", 3}, label {"x", 9}]}
+//! run takes_then_pushes([label {"a", 1}], label {"x", 9}) => done ok {label {"a", 1}, [label {"x", 9}]}
+//! run takes_then_pushes([], label {"x", 9}) => done empty {label {"x", 9}}
+//! run takes_then_appends([label {"a", 1}, label {"b", 2}], [label {"d", 4}, label {"e", 5}]) => done ok {label {"a", 1}, [label {"b", 2}, label {"d", 4}, label {"e", 5}]}
+//! run takes_then_appends([label {"a", 1}, label {"b", 2}], []) => done ok {label {"a", 1}, [label {"b", 2}]}
+//! run takes_then_appends([label {"a", 1}], [label {"d", 4}]) => done ok {label {"a", 1}, [label {"d", 4}]}
+//! run appends_a_tail([label {"a", 1}, label {"b", 2}, label {"c", 3}], [label {"d", 4}]) => done ok {label {"a", 1}, [label {"d", 4}, label {"b", 2}, label {"c", 3}]}
+//! run appends_a_tail([label {"a", 1}, label {"b", 2}], []) => done ok {label {"a", 1}, [label {"b", 2}]}
+//! run appends_a_tail([label {"a", 1}], [label {"d", 4}]) => done ok {label {"a", 1}, [label {"d", 4}]}
+//! run takes_then_splits([label {"a", 1}, label {"b", 2}, label {"c", 3}, label {"d", 4}], 1) => done ok {label {"a", 1}, [label {"b", 2}], [label {"c", 3}, label {"d", 4}]}
+//! run takes_then_splits([label {"a", 1}, label {"b", 2}, label {"c", 3}], 0) => done ok {label {"a", 1}, [], [label {"b", 2}, label {"c", 3}]}
+//! run takes_then_splits([label {"a", 1}, label {"b", 2}, label {"c", 3}], 2) => done ok {label {"a", 1}, [label {"b", 2}, label {"c", 3}], []}
+//! run takes_then_splits([label {"a", 1}, label {"b", 2}], 2) => done out {label {"a", 1}, [label {"b", 2}]}
+//! run takes_pops_takes([label {"a", 1}, label {"b", 2}]) => done ok {label {"a", 1}, label {"b", 2}, false}
+//! run takes_pops_takes([label {"a", 1}, label {"b", 2}, label {"c", 3}]) => done ok {label {"a", 1}, label {"c", 3}, true}
+//! run takes_pops_takes([label {"a", 1}]) => done short
+//! run rotates([1, 2, 3, 4, 5], 2) => done ok {[3, 4, 5, 1, 2]}
+//! run rotates([1, 2, 3], 3) => done ok {[1, 2, 3]}
+//! run rotates([1, 2, 3], 0) => done ok {[1, 2, 3]}
+//! run rotates([], 2) => done ok {[]}

@@ -187,9 +187,7 @@ int main(int argc, char **argv) {
            (unsigned long long)first->rotated.len, (unsigned long long)digest(&first->rotated),
            (unsigned long long)sum);
     for (uint64_t r = 0; r < repetitions; r++) {
-        if (results[r].rotated.cap != 0) {
-            free(results[r].rotated.data);
-        }
+        free(vn2_vec_storage(&results[r].rotated, sizeof(uint32_t)));
     }
     free(inputs);
     free(results);

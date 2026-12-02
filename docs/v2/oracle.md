@@ -2466,6 +2466,54 @@ compiled operations is taken but the one of the capacity 0 vector.
 calls (8 runs, checked). Thirteen breaks each fail one of these tests
 (scratchpad of the session, `bulk/breaks.py`).
 
+### 16.17 An O(1) `take` in compiled code, 2 December 2026
+
+Review finding RB15: compiled code moved the rest of a vector to the front
+of its buffer at each `take`, so a loop that consumes n values by `take`
+moved n(n − 1)/2 of them. Since this day the tail of `take` is the rest of
+the same buffer. Its `data` is one element on, and its capacity is a tail's:
+the top bit of `cap` is set (`vector_tail_bit` in `codegen.rs`; as a signed
+number the capacity is negative), and the other bits count the elements
+between the storage and `data`. A vector with a buffer of its own becomes a
+tail one element from its storage, a tail goes one element further, and a
+vector of capacity 0 (empty, or static from a host) stays at 0. A tail has
+no room of its own. `push` finds it full (`len ≥ cap`, signed), and
+`@vn2_vec_grow` moves it into a buffer of twice its length. `append` copies
+it into a buffer of the length it needs or of twice its own. Both release
+the old storage through `@vn2_vec_release(data, cap, stride)`. That helper
+frees nothing for capacity 0, `data` for a buffer of its own, and for a tail
+the storage `cap & ~tail` elements before `data`. The drop of a vector, a
+`take` that empties one, and the storage of `other` after `append` go
+through it too. `split_off` and `pop` keep the capacity they find, since
+they keep the storage. A tail is copied by the same code that copies a
+vector of capacity 0 before it grows (section 16.16), so that path is now
+taken.
+
+The C interface says how a host frees a vector that the module gave it:
+the header defines `VN2_VEC_TAIL` and `vn2_vec_storage(v, element)`, which
+gives the pointer to free (NULL for none). The drivers of the kernels under
+`experiments/*/v2/` and the hosts of `backend_slice4.rs` free so. The bit
+takes half the range of a capacity, as the allocations of Rust are limited
+to `isize::MAX` bytes. Elements of size zero would reach it after 2^30
+pushes on a 32-bit target. Compiled code has no capacity and reports no
+exhaustion (section 8), and this is one more limit of that kind.
+
+`v2/tests/slice2/checked_take.core` (9 controls, 29 runs, accepted whole)
+starts each path from a tail. It consumes a vector to the end, takes a tail
+of a tail, and grows a tail by `push` and by `append`. It appends a tail to
+another vector, cuts one by `split_off` and empties one by `pop` before the
+next `take`. It also rotates by takes and returns a tail to the caller. Its
+runs are compiled in `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does`
+with the allocations of each run counted (40 at `-O0` and at `-O2`).
+`a_host_frees_the_tails_that_compiled_code_gives_it_by_their_storage_rb15`
+(`backend_slice2.rs`) compiles `v2/tests/slice2_surface/tails_to_a_host.rails`
+with the C host `v2/tests/tails_host.c` at both widths, `-O0` and `-O2`. The
+host's allocator puts guard bytes after each block, accepts a free only of
+the start of a live block, and counts what is live at the end. The host
+prints each vector it is given with what its storage is (`tail`, `own`,
+`none`) and frees it by `vn2_vec_storage`. Fourteen breaks each fail one of
+these tests (scratchpad of the session, `rb15/breaks.py`).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

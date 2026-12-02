@@ -216,9 +216,7 @@ int main(int argc, char **argv) {
            (unsigned long long)counted_bytes, (unsigned long long)results[0].len,
            (unsigned long long)first, (unsigned long long)sum);
     for (uint64_t r = 0; r < repetitions; r++) {
-        if (results[r].cap != 0) {
-            free(results[r].data);
-        }
+        free(vn2_vec_storage(&results[r], sizeof(record)));
     }
     free(inputs);
     free(results);

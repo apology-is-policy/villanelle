@@ -1,0 +1,118 @@
+/* A C host of `slice2_surface/tails_to_a_host.rails` (review finding RB15).
+ * The module's requests go to a checking allocator: each block has guard
+ * bytes after it, a free must name the start of a live block, and nothing is
+ * live at the end. The host frees each vector the module gives it by its
+ * storage, which for a tail is not its data. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "tails.h"
+
+#define GUARD 16
+#define BLOCKS 64
+static unsigned char *block[BLOCKS];
+static size_t size[BLOCKS];
+static int live;
+
+static void fail(const char *what) {
+    printf("FAIL %s\n", what);
+    exit(1);
+}
+static void guard(unsigned char *p, size_t n) { memset(p + n, 0xA5, GUARD); }
+static void check(int i) {
+    for (int g = 0; g < GUARD; g++) {
+        if (block[i][size[i] + g] != 0xA5) fail("a write past the end of a block");
+    }
+}
+static int find(void *p) {
+    for (int i = 0; i < BLOCKS; i++) {
+        if (block[i] == p) return i;
+    }
+    fail("a free or realloc of a pointer that starts no live block");
+    return -1;
+}
+void *t_malloc(uint64_t n) {
+    for (int i = 0; i < BLOCKS; i++) {
+        if (block[i] == NULL) {
+            block[i] = malloc(n + GUARD);
+            size[i] = n;
+            guard(block[i], n);
+            live++;
+            return block[i];
+        }
+    }
+    fail("too many blocks");
+    return NULL;
+}
+void *t_realloc(void *old, uint64_t n) {
+    if (old == NULL) return t_malloc(n);
+    int i = find(old);
+    check(i);
+    block[i] = realloc(block[i], n + GUARD);
+    size[i] = n;
+    guard(block[i], n);
+    return block[i];
+}
+void t_free(void *p) {
+    if (p == NULL) return;
+    int i = find(p);
+    check(i);
+    free(block[i]);
+    block[i] = NULL;
+    live--;
+}
+
+static vn2_vec make(uint32_t n, uint32_t first) {
+    if (n == 0) return (vn2_vec){NULL, 0, 0};
+    uint32_t *d = t_malloc(n * sizeof(uint32_t));
+    for (uint32_t i = 0; i < n; i++) d[i] = first + i;
+    return (vn2_vec){d, n, n};
+}
+/* Prints a vector the module gave, says what its storage is (with the
+ * capacity of a buffer of its own), and frees it. */
+static void show(const vn2_vec *v) {
+    const uint32_t *d = v->data;
+    printf("[");
+    for (uint64_t i = 0; i < v->len; i++) printf(i ? ", %u" : "%u", d[i]);
+    if (v->cap & VN2_VEC_TAIL) {
+        printf("] tail\n");
+    } else if (v->cap != 0) {
+        printf("] own %llu\n", (unsigned long long)v->cap);
+    } else {
+        printf("] none\n");
+    }
+    t_free(vn2_vec_storage(v, sizeof(uint32_t)));
+}
+
+int main(void) {
+    for (uint32_t n = 0; n <= 4; n++) {
+        vn2_vec v = make(n, 1), tail = {0};
+        uint32_t head = 0;
+        int32_t tag = vn2_call_rest(&v, &head, &tail);
+        printf("rest %u: %d %u ", n, tag, head);
+        if (tag == VN2_REST_ITEM) show(&tail); else printf("\n");
+    }
+    for (uint32_t n = 2; n <= 4; n++) {
+        vn2_vec v = make(n, 1), tail = {0};
+        uint32_t first = 0, second = 0;
+        int32_t tag = vn2_call_rest_twice(&v, &first, &second, &tail);
+        printf("rest_twice %u: %d %u %u ", n, tag, first, second);
+        show(&tail);
+    }
+    for (uint32_t n = 1; n <= 3; n++) {
+        vn2_vec v = make(n, 1), tail = {0};
+        uint32_t head = 0;
+        int32_t tag = vn2_call_grow(&v, 9, &head, &tail);
+        printf("grow %u: %d %u ", n, tag, head);
+        show(&tail);
+    }
+    for (uint32_t n = 1; n <= 4; n++) {
+        vn2_vec v = make(n, 1), other = make(2, 7), tail = {0};
+        uint32_t head = 0;
+        int32_t tag = vn2_call_join(&v, &other, &head, &tail);
+        printf("join %u: %d %u ", n, tag, head);
+        show(&tail);
+    }
+    printf("live %d\n", live);
+    return 0;
+}
