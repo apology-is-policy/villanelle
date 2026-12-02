@@ -12,19 +12,26 @@ pub(super) struct StopTargets {
 
 impl StopTargets {
     pub(super) fn new(program: &Program) -> Self {
+        let term_tys = compute_control_terminate_tys(program);
         let mut result = Self::default();
         for owner in program.controls.iter().filter_map(|c| c.body.as_ref()) {
-            if !awaits(owner).any(|id| program.controls[id].faults) {
+            // An owner that may unwind in a turn of its own task, by its own
+            // statement or one of a control it awaits, can do so while a
+            // member is ready: it has not started, or it gave up its turn at
+            // a defined await. Its members are stopped in spawn order
+            // ([E-Stop]) however they wait.
+            let unwinds = unwinds_in_turn(program, owner, &term_tys).is_some();
+            if !unwinds && !awaits(owner).any(|id| program.controls[id].faults) {
                 continue;
             }
             for member in producers(owner) {
-                result.register_member(program, member);
+                result.register_member(program, member, unwinds);
             }
         }
         result
     }
 
-    fn register_member(&mut self, program: &Program, member: ControlId) {
+    fn register_member(&mut self, program: &Program, member: ControlId, ready: bool) {
         let mut nested = BTreeSet::new();
         let mut hosts = BTreeSet::new();
         let mut pending = vec![member];
@@ -47,7 +54,7 @@ impl StopTargets {
                 }
             }
         }
-        if !hosts.is_empty() {
+        if ready || !hosts.is_empty() {
             self.members.insert(member);
             self.nested.extend(nested);
             self.hosts.extend(hosts);
@@ -103,13 +110,15 @@ pub(super) fn emit_support<'a>(
         if owned.peek().is_none() {
             continue;
         }
-        if let Some(reason) = unsupported_owner_fault(program, body, term_tys) {
+        if let Some(reason) = unwinds_in_turn(program, body, term_tys)
+            && producers(body).any(|member| !reg.stop.members.contains(&member))
+        {
             return Err(format!(
-                "control `{}`: the native backend does not yet support {reason}",
+                "control `{}`: the native backend does not yet support {reason} while a member that it cannot stop is ready",
                 control.name
             ));
         }
-        check_owner_awaits(program, control, body, term_tys, &reg.stop)?;
+        check_owner_awaits(program, control, body, &reg.stop)?;
         members.extend(owned);
     }
     if members.is_empty() {
@@ -201,7 +210,7 @@ fn members_can_stop_at_host(program: &Program, body: &ControlBody, stop: &StopTa
 }
 
 // These sites can unwind before the scheduler has finished ready children.
-fn unsupported_owner_fault(
+fn owner_unwinds(
     program: &Program,
     body: &ControlBody,
     term_tys: &[Option<Type>],
@@ -232,7 +241,6 @@ fn check_owner_awaits(
     program: &Program,
     owner: &Control,
     body: &ControlBody,
-    term_tys: &[Option<Type>],
     stop: &StopTargets,
 ) -> Result<(), String> {
     let can_release = members_can_stop_at_host(program, body, stop);
@@ -252,10 +260,10 @@ fn check_owner_awaits(
             }
             continue;
         };
-        if term_tys[id].is_some()
-            || (target.faults
-                && (!can_release || unsupported_owner_fault(program, body, term_tys).is_some()))
-        {
+        // An unwind in the owner's turn is refused by `emit_support` unless
+        // every member can be stopped; here only a fault that a host gives
+        // while members wait is left.
+        if target.faults && !can_release {
             return Err(format!(
                 "await of `{}` from `{}`: the native backend does not yet support a faulting or terminating call in a task-set owner",
                 target.name, owner.name
@@ -264,6 +272,37 @@ fn check_owner_awaits(
         pending.extend(awaits(body));
     }
     Ok(())
+}
+
+// The owner, or a defined control that it awaits, may unwind in a turn of the
+// owner's task, while members of its sets are ready. A fault that a host
+// gives arrives only when no task is ready, and is left to `check_owner_awaits`.
+fn unwinds_in_turn(
+    program: &Program,
+    body: &ControlBody,
+    term_tys: &[Option<Type>],
+) -> Option<String> {
+    if let Some(reason) = owner_unwinds(program, body, term_tys) {
+        return Some(reason.into());
+    }
+    let mut pending: Vec<_> = awaits(body).collect();
+    let mut visited = BTreeSet::new();
+    while let Some(id) = pending.pop() {
+        if !visited.insert(id) {
+            continue;
+        }
+        let Some(callee) = &program.controls[id].body else {
+            continue;
+        };
+        if term_tys[id].is_some() || owner_unwinds(program, callee, term_tys).is_some() {
+            return Some(format!(
+                "a fault or termination in `{}`, awaited by a task-set owner",
+                program.controls[id].name
+            ));
+        }
+        pending.extend(awaits(callee));
+    }
+    None
 }
 
 fn emit_member<'a>(
@@ -305,6 +344,13 @@ fn emit_member<'a>(
     }
 
     let mut args = emit_member_entry(out, reg, id, &[], &[]);
+    if reg.stop.members.contains(&id) {
+        // A member that never suspends is stopped only before its first turn.
+        let mut em = IrEmitter::new(program, reg);
+        em.can_stop = true;
+        em.on_member_stop(|em| release_member_inputs(em, id));
+        out.push_str(&em.code);
+    }
     args.push("ptr null".into());
     let _ = writeln!(
         out,
@@ -448,6 +494,24 @@ pub(super) fn release_bound_inputs(em: &mut IrEmitter<'_, '_>, id: ControlId, fr
             let _ = writeln!(
                 em.code,
                 "  {slot} = getelementptr %vn2.await.{id}, ptr {frame}, i32 0, i32 {i}"
+            );
+            em.emit_release_ptr(&slot, &param.ty);
+        }
+    }
+}
+
+// A member that is stopped before its first turn owns the inputs of its
+// spawn, in its frame. They unwind as the bound inputs of an awaited callee.
+pub(super) fn release_member_inputs(em: &mut IrEmitter<'_, '_>, id: ControlId) {
+    let program = em.program;
+    let first = first_input(em.reg, id);
+    for (i, param) in program.controls[id].parameters.iter().enumerate().rev() {
+        if needs_runtime_cleanup(program, &param.ty) {
+            let slot = em.fresh_reg();
+            let _ = writeln!(
+                em.code,
+                "  {slot} = getelementptr %vn2.member.{id}, ptr %task_member, i32 0, i32 {}",
+                first + i
             );
             em.emit_release_ptr(&slot, &param.ty);
         }

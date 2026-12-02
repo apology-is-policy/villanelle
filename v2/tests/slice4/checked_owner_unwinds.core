@@ -1,0 +1,152 @@
+┄ [E-Stop] An owner that unwinds by a statement of its own, while members of
+┄ its set are ready, stops them in spawn order: a member that has not had its
+┄ first turn releases the inputs of its spawn, and the payload of a member
+┄ that is done is released undelivered. The leases are released by the host,
+┄ so the trace shows the order.
+extern resource lease on fault release
+extern control acquire() ■ { ok {l : lease} } uses io
+extern control close(l : lease) ■ { ok {} } uses io
+
+async control holder(l : lease) ■ { kept {xs : [u32]} } uses io
+    ⊤ ▷ c : Δ close(▾l) ▸ ok {}
+    c.ok ▷ ■ kept {[1, 2]}
+
+control risky(x : u32) ■ { ok {} } faults
+    ⊤ ▷ t : ? x = 0
+    t.true ▷ fault "zero"
+    t.false ▷ ■ ok {}
+
+┄ Both members are ready and have not started when the owner faults.
+async control early() ■ { ok {} } faults uses io
+    ⊤ ▷ a : Δ acquire() ▸ ok {first}
+    ⊤ ▷ b : Δ acquire() ▸ ok {second}
+    ⊤ ▷ ~pool : tasks⟨holder⟩ := tasks⟨holder⟩()
+    ⊤ ▷ spawn holder(▾first) into pool
+    ⊤ ▷ spawn holder(▾second) into pool
+    ⊤ ▷ fault "early"
+
+async control both(l : lease, m : lease) ■ { kept {xs : [u32]} } uses io
+    ⊤ ▷ c : Δ close(▾l) ▸ ok {}
+    c.ok ▷ d : Δ close(▾m) ▸ ok {}
+    d.ok ▷ ■ kept {[5]}
+
+┄ A member that has not started releases the inputs of its spawn as its
+┄ scope ends, the last parameter first ([E-Unwind]).
+async control pairs() ■ { ok {} } faults uses io
+    ⊤ ▷ a : Δ acquire() ▸ ok {first}
+    ⊤ ▷ b : Δ acquire() ▸ ok {second}
+    ⊤ ▷ ~pool : tasks⟨both⟩ := tasks⟨both⟩()
+    ⊤ ▷ spawn both(▾first, ▾second) into pool
+    ⊤ ▷ fault "pairs"
+
+┄ One member is delivered; the other has not started, or is done and its
+┄ payload undelivered, as the host chose the turns.
+async control late() ■ { ok {} } faults uses io
+    ⊤ ▷ a : Δ acquire() ▸ ok {first}
+    ⊤ ▷ b : Δ acquire() ▸ ok {second}
+    ⊤ ▷ ~pool : tasks⟨holder⟩ := tasks⟨holder⟩()
+    ⊤ ▷ spawn holder(▾first) into pool
+    ⊤ ▷ spawn holder(▾second) into pool
+    ⊤ ▷ n : Δ await next(pool) ▸ kept {xs} │ empty {}
+    n.empty ▷ ⊥
+    n.kept ▷ fault "late"
+
+┄ A call that faults unwinds the owner with its member ready.
+async control calls(x : u32) ■ { ok {} } faults uses io
+    ⊤ ▷ a : Δ acquire() ▸ ok {first}
+    ⊤ ▷ ~pool : tasks⟨holder⟩ := tasks⟨holder⟩()
+    ⊤ ▷ spawn holder(▾first) into pool
+    ⊤ ▷ r : Δ risky(x) ▸ ok {}
+    r.ok ▷ n : Δ await next(pool) ▸ kept {xs} │ empty {}
+    n.empty ▷ ⊥
+    n.kept ▷ m : Δ await next(pool) ▸ kept {ys} │ empty {}
+    m.kept ▷ ⊥
+    m.empty ▷ ■ ok {}
+
+async control pause() ■ { ok {} }
+    ⊤ ▷ ■ ok {}
+
+async control pauses() ■ { ok {} }
+    ⊤ ▷ p : Δ await pause() ▸ ok {}
+    p.ok ▷ ■ ok {}
+
+async control waiter(l : lease) ■ { kept {xs : [u32]} } uses io
+    ⊤ ▷ p : Δ await pause() ▸ ok {}
+    p.ok ▷ c : Δ close(▾l) ▸ ok {}
+    c.ok ▷ ■ kept {[3]}
+
+async control deep(l : lease) ■ { kept {xs : [u32]} } uses io
+    ⊤ ▷ p : Δ await pauses() ▸ ok {}
+    p.ok ▷ c : Δ close(▾l) ▸ ok {}
+    c.ok ▷ ■ kept {[4]}
+
+┄ Members that have begun and gave up their turn at a defined await, one
+┄ of them in a callee that awaits again, are ready when the owner faults.
+┄ The two sets end in the reverse of the order of their declarations
+┄ ([E-Unwind]), so the member of `deeper` is stopped first.
+async control midway() ■ { ok {} } faults uses io
+    ⊤ ▷ a : Δ acquire() ▸ ok {first}
+    ⊤ ▷ b : Δ acquire() ▸ ok {second}
+    ⊤ ▷ ~shallow : tasks⟨waiter⟩ := tasks⟨waiter⟩()
+    ⊤ ▷ ~deeper : tasks⟨deep⟩ := tasks⟨deep⟩()
+    ⊤ ▷ spawn waiter(▾first) into shallow
+    ⊤ ▷ spawn deep(▾second) into deeper
+    ⊤ ▷ p : Δ await pause() ▸ ok {}
+    p.ok ▷ fault "midway"
+
+boundary checks(x : u32) {
+    ⊤ ▷ t : ? x = 0
+    t.true ▷ fault "checked"
+    t.false ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ escalate
+}
+
+┄ A supervised boundary lets its fault out of the owner with the member ready.
+async control guards(x : u32) ■ { ok {} } faults uses io
+    ⊤ ▷ a : Δ acquire() ▸ ok {first}
+    ⊤ ▷ ~pool : tasks⟨holder⟩ := tasks⟨holder⟩()
+    ⊤ ▷ spawn holder(▾first) into pool
+    ⊤ ▷ supervise checks(x)
+    ⊤ ▷ n : Δ await next(pool) ▸ kept {xs} │ empty {}
+    n.empty ▷ ⊥
+    n.kept ▷ m : Δ await next(pool) ▸ kept {ys} │ empty {}
+    m.kept ▷ ⊥
+    m.empty ▷ ■ ok {}
+
+control run_early() ■ { ok {} } faults uses io
+    ⊤ ▷ r : Δ run early() ▸ ok {}
+    r.ok ▷ ■ ok {}
+
+control run_pairs() ■ { ok {} } faults uses io
+    ⊤ ▷ r : Δ run pairs() ▸ ok {}
+    r.ok ▷ ■ ok {}
+
+control run_late() ■ { ok {} } faults uses io
+    ⊤ ▷ r : Δ run late() ▸ ok {}
+    r.ok ▷ ■ ok {}
+
+control run_midway() ■ { ok {} } faults uses io
+    ⊤ ▷ r : Δ run midway() ▸ ok {}
+    r.ok ▷ ■ ok {}
+
+control run_guards(x : u32) ■ { ok {} } faults uses io
+    ⊤ ▷ r : Δ run guards(x) ▸ ok {}
+    r.ok ▷ ■ ok {}
+
+control run_calls(x : u32) ■ { ok {} } faults uses io
+    ⊤ ▷ r : Δ run calls(x) ▸ ok {}
+    r.ok ▷ ■ ok {}
+
+//! run run_early() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}] => faulted "early" trace [acquire() -> ok {lease#1}; acquire() -> ok {lease#2}; lease.release(lease#1) -> released; lease.release(lease#2) -> released]
+//! run run_late() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; close -> ok] turns [0, 0] => faulted "late" trace [acquire() -> ok {lease#1}; acquire() -> ok {lease#2}; close(lease#1) -> ok; lease.release(lease#2) -> released]
+//! run run_late() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; close -> ok; close -> ok] turns [0, 1] => faulted "late" trace [acquire() -> ok {lease#1}; acquire() -> ok {lease#2}; close(lease#1) -> ok; close(lease#2) -> ok]
+//! run run_calls(0) with [acquire -> ok {lease#1}] => faulted "zero" trace [acquire() -> ok {lease#1}; lease.release(lease#1) -> released]
+//! run run_calls(1) with [acquire -> ok {lease#1}; close -> ok] => done ok {} trace [acquire() -> ok {lease#1}; close(lease#1) -> ok]
+//! run run_midway() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}] => faulted "midway" trace [acquire() -> ok {lease#1}; acquire() -> ok {lease#2}; lease.release(lease#2) -> released; lease.release(lease#1) -> released]
+//! run run_midway() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}] turns [1, 2] => faulted "midway" trace [acquire() -> ok {lease#1}; acquire() -> ok {lease#2}; lease.release(lease#2) -> released; lease.release(lease#1) -> released]
+//! run run_midway() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}] turns [1, 2, 2] => faulted "midway" trace [acquire() -> ok {lease#1}; acquire() -> ok {lease#2}; lease.release(lease#2) -> released; lease.release(lease#1) -> released]
+//! run run_midway() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; close -> ok] turns [1, 1] => faulted "midway" trace [acquire() -> ok {lease#1}; acquire() -> ok {lease#2}; close(lease#1) -> ok; lease.release(lease#2) -> released]
+//! run run_guards(0) with [acquire -> ok {lease#1}] => faulted "checked" trace [acquire() -> ok {lease#1}; lease.release(lease#1) -> released]
+//! run run_guards(1) with [acquire -> ok {lease#1}; close -> ok] => done ok {} trace [acquire() -> ok {lease#1}; close(lease#1) -> ok]
+//! run run_pairs() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}] => faulted "pairs" trace [acquire() -> ok {lease#1}; acquire() -> ok {lease#2}; lease.release(lease#2) -> released; lease.release(lease#1) -> released]

@@ -3949,6 +3949,76 @@ vn2 test tests/slice4/checked_stop_capture*.core
 cargo test --test backend_slice4
 ```
 
+### 18.36 An owner that unwinds with members ready, 2 December 2026
+
+Until this day the native backend refused the owner of a set that may
+unwind in a turn of its own task. That happens by `fault`, `escalate` or
+`supervise` in its body, by a call that may fault, or by such a statement
+in a defined control that it awaits. In that turn a member of the set can
+be ready, either before its first turn or where it gave up its turn at a
+defined await ([E-Await]). [E-Stop] stops it in spawn order, just as the
+members waiting at a host have been stopped since section 18.31. A host
+fault reaches the owner only when no task is ready, so it never meets a
+ready member.
+
+`StopTargets::new` (`v2/src/codegen/tasks.rs`) now registers the producers
+of such an owner as members that can be stopped, whether or not they wait
+at a host (`unwinds_in_turn`, `register_member(.., ready)`). A registered
+member also checks for the stop at its first statement. A member stopped
+before its first turn owns the inputs of its spawn and releases them, the
+last parameter first, as [E-Unwind] ends the scope of its parameters
+(`release_member_inputs`). A member that never suspends has no activation
+of its own, and gets the same check before its call. A member stopped
+where it gave up its turn at a defined await unwinds as at a host await
+(section 18.33).
+
+`emit_support` still refuses an owner that may unwind in its turn while a
+member that cannot be stopped is ready. Three kinds of member cannot be
+stopped yet: one that owns a set, one that awaits a host operation that
+may fault, and a producer that says `faults` ([E-MemberFault]).
+`terminate n` occurs only in the entry control ([F5]), which is not async,
+so no owner of a set terminates.
+
+`v2/tests/slice4/checked_owner_unwinds.core` validates 92 certificates.
+Its 12 runs agree in the oracle and the erased semantics, and cover:
+
+- a fault of the owner with two members unstarted;
+- a fault after one delivery, with the other member unstarted or done;
+- a member with two inputs, released last first;
+- members stopped at a defined await, one of them in a nested activation,
+  and one member done while the other has not started; the two sets end
+  in the reverse of the order of their declarations;
+- a supervised boundary that escalates;
+- a call that faults, beside the run where it does not.
+
+`an_owner_that_unwinds_by_its_own_statement_stops_its_ready_members`
+(`v2/tests/backend_slice4.rs`) compares the 12 runs natively at both
+widths and at `-O0` and `-O2`, with the oracle's end, trace and 8
+allocations. The same test asserts that the backend refuses a program
+whose ready member owns a set. Before this change,
+`an_awaited_host_fault_unwinds_through_the_set_owner` asserted that the
+backend refuses its "early" variant. Now it compares that variant
+natively: the fault in `read`, awaited through `relay`, reaches the owner
+with both children unstarted. Six breaks each fail one of the two tests.
+
+Seeds 1 to 300 of slice 4 (`vn2 fuzz --slice 4 --seed 1 --count 300
+--native --seconds 10`) measure the change. At `0eec87c` the backend
+refused 34 programs in 136 compilations; it now refuses 20 programs in
+80. The 14 others compile, and each of the 42,808 compiled runs ends as
+the oracle's, against 40,432 before. The compiled runs make 61,332
+allocations and release each. Of the 20 programs left, 15 have a producer
+that says `faults`, and 5 have a member that cannot be stopped yet while
+their owner may unwind in its turn.
+
+From the v2 directory run the following commands.
+
+```sh
+vn2 check tests/slice4/checked_owner_unwinds.core
+vn2 test tests/slice4/checked_owner_unwinds.core
+cargo test --test backend_slice4
+vn2 fuzz --slice 4 --seed 1 --count 300 --native --seconds 10
+```
+
 ## 19. What is open
 
 - **Requalification.** No slice meets its exit. The [review](review.md)

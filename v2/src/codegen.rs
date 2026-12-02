@@ -4503,6 +4503,14 @@ fn emit_body_unit<'a>(
     {
         emitter.on_member_stop(|em| tasks::release_bound_inputs(em, id, "%frame"));
     }
+    // So is a member that has not had its first turn, when its owner unwinds.
+    if let UnitKind::Control {
+        id,
+        frame: Some(tasks::Frame::Member),
+    } = unit
+    {
+        emitter.on_member_stop(|em| tasks::release_member_inputs(em, id));
+    }
 
     // Store entry parameters and zero remaining slots.
     for (idx, (pname, pty)) in params_sig.iter().enumerate() {

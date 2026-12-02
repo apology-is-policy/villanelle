@@ -2376,14 +2376,60 @@ fn an_awaited_host_fault_unwinds_through_the_set_owner() {
     let early = format!(
         "{early}\n//! run example() with [acquire -> ok {{lease#1}}] => faulted \"early\" trace [acquire() -> ok {{lease#1}}; lease.release(lease#1) -> released]"
     );
-    let report = script::check(&early);
-    assert_eq!((report.runs, report.compared), (1, 1));
+    // Both children are stopped before their first turn ([E-Stop]): the two
+    // heap frames are freed and no child made its vector.
+    compare_native_runs(&early, &["E-Spawn"], &[2], 2);
+}
+
+#[test]
+fn an_owner_that_unwinds_by_its_own_statement_stops_its_ready_members() {
+    // [E-Stop]: a fault of the owner with both members unstarted, a fault
+    // after one delivery with the other unstarted or done, and a faulting
+    // call with the member unstarted, beside the run where it is not;
+    // members stopped where they gave up their turn at a defined await, one
+    // of them in a nested activation; a supervised boundary that escalates;
+    // an unstarted member with two inputs, released last first.
+    // Each member that finishes makes one vector, and each nested activation
+    // is one allocation; every one is freed.
+    compare_native_runs(
+        include_str!("slice4/checked_owner_unwinds.core"),
+        &["E-Spawn"],
+        &[2, 2, 2, 1, 1, 2, 2, 2, 2, 1, 1, 1],
+        8,
+    );
+
+    // A member that owns a set of its own cannot be stopped yet, so the
+    // backend refuses an owner that may unwind while it is ready.
+    let source = "async control leaf() ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+async control parent() ■ { done {} }
+    ⊤ ▷ ~inner : tasks⟨leaf⟩ := tasks⟨leaf⟩()
+    ⊤ ▷ spawn leaf() into inner
+    ⊤ ▷ n : Δ await next(inner) ▸ done {} │ empty {}
+    n.empty ▷ ⊥
+    n.done ▷ m : Δ await next(inner) ▸ done {} │ empty {}
+    m.done ▷ ⊥
+    m.empty ▷ ■ done {}
+
+async control owner() ■ { ok {} } faults
+    ⊤ ▷ ~pool : tasks⟨parent⟩ := tasks⟨parent⟩()
+    ⊤ ▷ spawn parent() into pool
+    ⊤ ▷ fault \"stop\"
+
+control run_owner() ■ { ok {} } faults
+    ⊤ ▷ r : Δ run owner() ▸ ok {}
+    r.ok ▷ ■ ok {}
+
+//! run run_owner() with [] => faulted \"stop\"";
+    let report = script::check(source);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
-    let program = load(&early).unwrap();
+    assert_eq!((report.runs, report.compared), (1, 1));
+    let program = load(source).unwrap();
     check::check(&program).unwrap().revalidate().unwrap();
     let error = emit_llvm(&program, 64).unwrap_err();
     assert!(
-        error.contains("a faulting or terminating call in a task-set owner"),
+        error.contains("in a task-set owner while a member that it cannot stop is ready"),
         "{error}"
     );
 }
