@@ -351,7 +351,13 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
     Ok(report.findings.is_empty())
 }
 
+/// Each command runs on a stack of `surface::STACK_BYTES`, which a program
+/// within the limits of [G13] of the surface needs in every stage.
 fn main() -> ExitCode {
+    surface::on_stack(command)
+}
+
+fn command() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let result = match arguments.split_first() {
         Some((command, rest)) if command == "fuzz" => fuzz_command(rest),

@@ -1357,6 +1357,95 @@ fn g10_puts_the_statement_of_a_wide_arm_in_its_block_y7() {
     assert!(surface::elaborate(adapter).is_ok());
 }
 
+/// [G13] (review finding RS10): a statement stands in at most 64 blocks, an
+/// expression is a tree at most 256 deep, and it holds at most 1,024
+/// brackets and prefix operators nested in one another. A program at each
+/// limit reads, formats, runs and is checked, on a stack of
+/// `surface::STACK_BYTES`; one past it is refused with the clause, and so
+/// is one far past it, which the reader's recursion would not survive
+/// without the limits.
+#[test]
+fn g13_limits_the_depth_of_blocks_and_expressions_rs10() {
+    let program = |body: &str| {
+        format!(
+            "function f(a: u32): u32 := a\n\ncontrol main(x: u32, b: bool) ■ done {{v: u32}}\n\
+             {body}│ ■ done {{0}}\n╵\n\n//! run main(3, true) => done done {{3}}\n"
+        )
+    };
+    let tests = |count: usize| {
+        let mut body = String::new();
+        for depth in 0..count {
+            body.push_str(&format!("│ {}? x > 0 →\n", "┆ ".repeat(depth)));
+        }
+        body.push_str(&format!("│ {}■ done {{x}}\n", "┆ ".repeat(count)));
+        program(&body)
+    };
+    let value = |expr: &str| program(&format!("│ v: u32 := {expr}\n│ ■ done {{v}}\n"));
+    let calls = |count: usize| value(&format!("{}x{}", "f(".repeat(count), ")".repeat(count)));
+    let chain = |count: usize| value(&format!("x{}", " + 0".repeat(count)));
+    let parens = |count: usize| value(&format!("{}x{}", "(".repeat(count), ")".repeat(count)));
+    let negations = |count: usize| {
+        program(&format!(
+            "│ ? {}(b = true) → ■ done {{x}}\n",
+            "¬".repeat(count)
+        ))
+    };
+    let inline = |count: usize| program(&format!("│ {}■ done {{x}}\n", "? x > 0 → ".repeat(count)));
+    let blocks = format!(
+        "a statement stands in more than {} blocks",
+        surface::MAX_BLOCKS
+    );
+    let deep = format!(
+        "an expression is a tree more than {} deep",
+        surface::MAX_EXPRESSION_DEPTH
+    );
+    let brackets = format!(
+        "an expression holds more than {} brackets and prefix operators nested in one another",
+        surface::MAX_BRACKETS
+    );
+    // At each limit: the innermost statement stands in 64 blocks, and each
+    // expression is 256 deep or holds 1,024 brackets.
+    for source in [
+        tests(63),
+        inline(63),
+        calls(255),
+        chain(255),
+        negations(254),
+        parens(1024),
+    ] {
+        let formatted = surface::format(&source).unwrap_or_else(|error| panic!("{error}"));
+        let report = surface::on_stack(|| script::check_surface(&formatted));
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(report.runs, 1);
+        assert_eq!(report.rejected, None);
+    }
+    // One past each limit, and far past it.
+    for (source, message) in [
+        (tests(64), &blocks),
+        (inline(64), &blocks),
+        (inline(600_000), &blocks),
+        (calls(256), &deep),
+        (chain(256), &deep),
+        (chain(1_500_000), &deep),
+        (negations(255), &deep),
+        (value(&format!("x{}", ".a".repeat(1_000_000))), &deep),
+        (
+            program(&format!("│ x{}.push(1)\n", ".a".repeat(1_000_000))),
+            &deep,
+        ),
+        (parens(1025), &brackets),
+        (parens(1_000_000), &brackets),
+    ] {
+        let error = surface::elaborate(&source).expect_err("too deep");
+        assert_eq!(error.clause, "G13", "{error}");
+        assert!(error.message == *message, "{error}");
+        assert_eq!(
+            surface::format(&source).expect_err("too deep").clause,
+            "G13"
+        );
+    }
+}
+
 /// The files of the paper corpus whose layout the formatter keeps as their
 /// author wrote it (review finding RS14): the corpus is the layout that the
 /// formatter is held to. The other files that read differ from the

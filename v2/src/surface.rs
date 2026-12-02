@@ -133,6 +133,169 @@ fn fail<T>(line: u32, clause: &'static str, message: impl Into<String>) -> Resul
 }
 
 // ---------------------------------------------------------------------------
+// Depth ([G13], review finding RS10)
+// ---------------------------------------------------------------------------
+
+/// The most blocks that a statement stands in ([G13]).
+pub const MAX_BLOCKS: usize = 64;
+/// The deepest tree of an expression ([G13]).
+pub const MAX_EXPRESSION_DEPTH: usize = 256;
+/// The most brackets and prefix operators nested in one another in an
+/// expression ([G13]).
+pub const MAX_BRACKETS: usize = 1024;
+/// The stack on which the reader and the formatter run, and on which `vn2`
+/// runs each command: a program within the limits of [G13] needs no more.
+pub const STACK_BYTES: usize = 64 << 20;
+
+/// Runs `work` on a thread of its own with a stack of [`STACK_BYTES`], and
+/// gives what it gives; a panic of `work` goes on in the caller.
+pub fn on_stack<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|scope| {
+        let worker = std::thread::Builder::new()
+            .stack_size(STACK_BYTES)
+            .spawn_scoped(scope, work)
+            .expect("a thread for the reader");
+        match worker.join() {
+            Ok(value) => value,
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
+    })
+}
+
+thread_local! {
+    /// How many statements that hold statements the reader is within.
+    static NESTING: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// One more statement that the reader is within, for as long as it lives.
+/// A block costs the reader at most two of them and a statement one more,
+/// so more than four times [`MAX_BLOCKS`] is a statement in more blocks
+/// than [G13] allows, refused before the reader's recursion goes further;
+/// `check_block_depth` counts the blocks exactly on what the reader made.
+struct Nest;
+
+impl Nest {
+    fn enter(line: u32) -> Result<Nest, Error> {
+        let depth = NESTING.with(|nesting| {
+            nesting.set(nesting.get() + 1);
+            nesting.get()
+        });
+        let nest = Nest;
+        if depth > 4 * MAX_BLOCKS {
+            return fail(line, "G13", too_many_blocks());
+        }
+        Ok(nest)
+    }
+}
+
+impl Drop for Nest {
+    fn drop(&mut self) {
+        NESTING.with(|nesting| nesting.set(nesting.get() - 1));
+    }
+}
+
+fn too_many_blocks() -> String {
+    format!("a statement stands in more than {MAX_BLOCKS} blocks")
+}
+
+/// The depth of the tree of `expr`: 1 for a literal or a name, and one more
+/// than its deepest operand for any other expression ([G13]).
+fn expr_depth(expr: &Expr) -> usize {
+    1 + match expr {
+        Expr::Integer(_)
+        | Expr::Boolean(_)
+        | Expr::String(_)
+        | Expr::Name(_)
+        | Expr::Old(_)
+        | Expr::EmptyMap
+        | Expr::TasksEmpty(_)
+        | Expr::Count(_) => 0,
+        Expr::Move(inner)
+        | Expr::Borrow(_, inner)
+        | Expr::Field(inner, _)
+        | Expr::Len(inner)
+        | Expr::Clone(inner)
+        | Expr::Unary(_, inner) => expr_depth(inner),
+        Expr::Index(left, right) | Expr::Binary(_, left, right) => {
+            expr_depth(left).max(expr_depth(right))
+        }
+        Expr::Struct(_, items)
+        | Expr::Variant(_, _, items)
+        | Expr::Vector(items)
+        | Expr::Call(_, items) => items.iter().map(expr_depth).max().unwrap_or(0),
+    }
+}
+
+/// No statement of `decls` stands in more than [`MAX_BLOCKS`] blocks
+/// ([G13]): one in the body of a control or a boundary stands in one, and
+/// one in the block of a label, a test or an arm, or in the body of a loop,
+/// in one more than what holds it.
+fn check_block_depth(decls: &[TopDecl]) -> Result<(), Error> {
+    fn items(items: &[SurfaceItem], depth: usize, line: u32) -> Result<(), Error> {
+        for item in items {
+            match item {
+                SurfaceItem::Stmt(stmt) => statement(stmt, depth, line)?,
+                SurfaceItem::Label { body, .. } => {
+                    for stmt in body {
+                        statement(stmt, depth + 1, line)?;
+                    }
+                }
+                SurfaceItem::Blank | SurfaceItem::Comment(_) => {}
+            }
+        }
+        Ok(())
+    }
+    fn statement(stmt: &SurfaceStmt, depth: usize, line: u32) -> Result<(), Error> {
+        if depth > MAX_BLOCKS {
+            return fail(line, "G13", too_many_blocks());
+        }
+        match stmt {
+            SurfaceStmt::Test { body, line, .. } => {
+                for inner in body {
+                    statement(inner, depth + 1, *line)?;
+                }
+            }
+            SurfaceStmt::Decide { arms, .. } => {
+                for arm in arms {
+                    match &arm.target {
+                        ArmTarget::Stmt(inner) => statement(inner, depth + 1, arm.line)?,
+                        ArmTarget::Block(block) => {
+                            for inner in block {
+                                statement(inner, depth + 1, arm.line)?;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            SurfaceStmt::Loop { body, line, .. } | SurfaceStmt::ForAll { body, line, .. } => {
+                items(body, depth + 1, *line)?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    for decl in decls {
+        match decl {
+            TopDecl::Control(control) => items(&control.body, 1, control.line)?,
+            TopDecl::Boundary(boundary) => {
+                items(&boundary.body, 1, boundary.line)?;
+                items(&boundary.contingency, 1, boundary.contingency_line)?;
+            }
+            TopDecl::Implement(implementation) => {
+                for item in &implementation.items {
+                    if let TraitItem::Control(control) = item {
+                        items(&control.body, 1, control.line)?;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
 // Stage 1: Layout ([Y1] to [Y10]) and line structure
 // ---------------------------------------------------------------------------
 
@@ -393,6 +556,19 @@ enum RawItem {
         header: String,
         body: Vec<RawItem>,
     },
+}
+
+impl RawItem {
+    fn line(&self) -> u32 {
+        match self {
+            RawItem::Blank | RawItem::Comment(_) => 0,
+            RawItem::Simple { line, .. }
+            | RawItem::Label { line, .. }
+            | RawItem::Test { line, .. }
+            | RawItem::Decision { line, .. }
+            | RawItem::Loop { line, .. } => *line,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -984,6 +1160,7 @@ fn build_rails_body(raw_lines: &[RailLine]) -> Result<Vec<RawItem>, Error> {
 }
 
 fn parse_inline_test_chain(line: u32, text: &str) -> Result<Vec<RawItem>, Error> {
+    let _nest = Nest::enter(line)?;
     if let Some(after_q) = starts_test(text) {
         let Some((cond, rest)) = split_top_arrow(after_q) else {
             return fail(line, "Y6", "a test `?` requires `→`");
@@ -1730,6 +1907,9 @@ struct Parser {
     /// For each parameter of the list read last, whether it began a line of
     /// the text ([Y1]).
     parameter_breaks: Vec<bool>,
+    /// The expressions, brackets and prefix operators that the parser is
+    /// within ([G13]).
+    nesting: usize,
 }
 
 impl Parser {
@@ -1739,6 +1919,7 @@ impl Parser {
             pos: 0,
             allow_brace_literal: true,
             parameter_breaks: Vec::new(),
+            nesting: 0,
         }
     }
 
@@ -2173,7 +2354,44 @@ impl Parser {
     }
 
     fn expr(&mut self) -> Result<Expr, Error> {
-        self.binary(1)
+        self.nesting += 1;
+        let expr = self.nested(|parser| parser.binary(1));
+        self.nesting -= 1;
+        let expr = expr?;
+        if self.nesting == 0 {
+            self.within_depth(&expr)?;
+        }
+        Ok(expr)
+    }
+
+    /// `read` within one more level of [`MAX_BRACKETS`], counted in
+    /// `nesting` by the caller ([G13]).
+    fn nested(
+        &mut self,
+        read: impl FnOnce(&mut Self) -> Result<Expr, Error>,
+    ) -> Result<Expr, Error> {
+        if self.nesting > MAX_BRACKETS + 1 {
+            return fail(
+                self.line(),
+                "G13",
+                format!(
+                    "an expression holds more than {MAX_BRACKETS} brackets and prefix operators nested in one another"
+                ),
+            );
+        }
+        read(self)
+    }
+
+    /// The tree of `expr` is at most [`MAX_EXPRESSION_DEPTH`] deep ([G13]).
+    fn within_depth(&self, expr: &Expr) -> Result<(), Error> {
+        if expr_depth(expr) > MAX_EXPRESSION_DEPTH {
+            return fail(
+                self.line(),
+                "G13",
+                format!("an expression is a tree more than {MAX_EXPRESSION_DEPTH} deep"),
+            );
+        }
+        Ok(())
     }
 
     /// For an expression read from the token at `start` that is a chain of
@@ -2235,6 +2453,9 @@ impl Parser {
             self.advance();
             let right = self.binary(level + 1)?;
             left = Expr::Binary(op, Box::new(left), Box::new(right));
+            // A chain grows without the parser's recursion: its depth is
+            // held to [G13] as it grows, so that no tree is built deeper.
+            self.within_depth(&left)?;
             if level == 3 {
                 if self.binary_op().is_some_and(|next| next.level() == 3) {
                     return fail(self.line(), "G8", "comparisons do not chain; use `∧`");
@@ -2268,6 +2489,20 @@ impl Parser {
     }
 
     fn unary(&mut self) -> Result<Expr, Error> {
+        if matches!(
+            self.peek(),
+            Tok::Not | Tok::Minus | Tok::Move | Tok::Ref | Tok::Tilde
+        ) {
+            self.nesting += 1;
+            let expr = self.nested(Self::prefixed);
+            self.nesting -= 1;
+            return expr;
+        }
+        self.operand()
+    }
+
+    /// A prefix operator and its operand.
+    fn prefixed(&mut self) -> Result<Expr, Error> {
         if self.eat(&Tok::Not) {
             return Ok(Expr::Unary(Unary::Not, Box::new(self.unary()?)));
         }
@@ -2288,6 +2523,11 @@ impl Parser {
         if self.eat(&Tok::Tilde) {
             return Ok(Expr::Borrow(BorrowMode::Exclusive, Box::new(self.unary()?)));
         }
+        unreachable!("a prefix operator")
+    }
+
+    /// An expression without a prefix operator.
+    fn operand(&mut self) -> Result<Expr, Error> {
         let base = match self.peek().clone() {
             Tok::Number(digits) => {
                 self.advance();
@@ -2454,6 +2694,8 @@ impl Parser {
             } else {
                 break;
             }
+            // Fields and indexes grow a tree as a chain of operators does.
+            self.within_depth(&base)?;
         }
         Ok(base)
     }
@@ -2508,6 +2750,7 @@ impl Parser {
             } else {
                 break;
             }
+            self.within_depth(&base)?;
         }
         self.pos = saved;
         Ok(None)
@@ -2839,6 +3082,7 @@ impl Parser {
     }
 
     fn simple_stmt(&mut self) -> Result<SurfaceStmt, Error> {
+        let _nest = Nest::enter(self.line())?;
         let line = self.line();
         match self.peek().clone() {
             Tok::Oblige => {
@@ -3301,6 +3545,7 @@ impl Parser {
     }
 
     fn plain_stmt(&mut self) -> Result<SurfaceStmt, Error> {
+        let _nest = Nest::enter(self.line())?;
         if self.peek() == &Tok::Loop {
             let (line, name, parameters) = self.loop_header()?;
             let mut raw_items = self.plain_body_items()?;
@@ -3360,6 +3605,7 @@ fn extract_loop_invariant(items: &mut Vec<SurfaceItem>) -> Option<Expr> {
 }
 
 fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
+    let _nest = Nest::enter(item.line())?;
     match item {
         RawItem::Blank => Ok(SurfaceStmt::Blank),
         RawItem::Comment(text) => Ok(SurfaceStmt::Comment(text)),
@@ -3765,7 +4011,9 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
         .enumerate()
         .map(|(idx, line)| (idx as u32 + 1, line))
         .collect();
-    parse_lines(&lines, Block::File)
+    let decls = parse_lines(&lines, Block::File)?;
+    check_block_depth(&decls)?;
+    Ok(decls)
 }
 
 fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Error> {
@@ -9099,13 +9347,16 @@ pub fn elaborate_file(path: &str) -> Result<Elaborated, Error> {
 
 /// [`elaborate_file`] with the files read by `read`, which is given the path
 /// of each file as [U21] makes it from the entry and the imports.
+/// The reader runs on a stack of its own ([`on_stack`], [G13]).
 pub fn elaborate_with_files(
     entry: &str,
-    read: &mut dyn FnMut(&str) -> Result<String, String>,
+    read: &mut (dyn FnMut(&str) -> Result<String, String> + Send),
 ) -> Result<Elaborated, Error> {
-    let files = modules::load(entry, read)?;
-    let merged = modules::merge(files)?;
-    elaborate_decls(merged)
+    on_stack(|| {
+        let files = modules::load(entry, read)?;
+        let merged = modules::merge(files)?;
+        elaborate_decls(merged)
+    })
 }
 
 fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
@@ -9640,9 +9891,10 @@ fn comment_prefix(next: &str) -> String {
 /// Rails glyph text ([G10]).
 pub fn format(source: &str) -> Result<String, Error> {
     // Reject invalid programs before formatting so `format` only formats valid
-    // surface text.
+    // surface text. The formatter runs on a stack of its own, as the reader
+    // does ([G13]).
     let _ = elaborate(source)?;
-    format_checked(source)
+    on_stack(|| format_checked(source))
 }
 
 /// [`format`] for the entry file of a program at `path`, which may import
@@ -9654,7 +9906,7 @@ pub fn format_file(path: &str) -> Result<String, Error> {
         clause: "U21",
         message: format!("cannot read `{path}`: {error}"),
     })?;
-    format_checked(&source)
+    on_stack(|| format_checked(&source))
 }
 
 fn format_checked(source: &str) -> Result<String, Error> {
