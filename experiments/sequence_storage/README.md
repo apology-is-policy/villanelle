@@ -229,6 +229,56 @@ storage width, buffer movement and split transport are measured performance work
 [Peak storage](results/native-0302-peaks.csv) ·
 [Environment](results/native-0302-paired-environment.json)
 
+## Villanelle v2: the typed backend (2 December 2026)
+
+The complete rotation above (split before n / 3, join the suffix and the
+prefix), written in Rails for the v2 crate and compiled by its LLVM backend,
+which has no runtime and no generic value: elements are u32 in the vectors.
+[`v2/rotate.rails`](v2/rotate.rails) has two shapes of it, both checked by
+`vn2 check` (119 validated certificates) and run in the oracle and the erased
+semantics (10 runs, the empty, boundary and invalid splits among them):
+`rotate` splits and joins by `take`, as the corpus library
+(`docs/v2/corpus/library/sequence_batches.txt`, generic there) does, and
+`indexed` copies each part by index with `push`. [`v2/rotate.rs`](v2/rotate.rs)
+is the flat baseline above (`split_off` and `extend`). [`v2/driver.c`](v2/driver.c)
+calls the compiled module through the C interface of `vn2 emit-c`. The inputs
+are 0..n for the n above, and none and 65,536 values too (65,536 only for the
+indexed shape). Each timing is 256 rotations for 4,096 values (scaled to the
+length), each a call through a function pointer the compiler cannot see
+through, consuming an input made before the timer starts; every result of
+every trial is checked against the script's own rotation. Thirteen trials in
+a shuffled order, the first discarded; medians. Apple M2, load average 2.9;
+vn2 built at `662acd5` (the crate is the same at `48c9eb9`), clang 21 at `-O3
+-flto`, Rust 1.97.1 at `-C opt-level=3`; the harness is
+[`../v2_measure.py`](../v2_measure.py).
+
+```sh
+python3 -B experiments/sequence_storage/v2/measure.py PATH/TO/vn2 experiments/sequence_storage/results/v2
+```
+
+| Values | `rotate` (`take`) ns | `indexed` ns | Rust flat ns | Ratios | Allocations (`take` / `indexed` / Rust) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 5.39 | 5.08 | 5.21 to 5.22 | 1.033 / 0.972 | 0 / 0 / 0 |
+| 128 | 627.2 | 465.4 | 133.7 to 138.0 | **4.692** / **3.373** | 5 / 11 / 2 |
+| 4,096 | 271,289 | 3,306 | 2,077 to 2,149 | **126.3** / **1.592** | 10 / 21 / 2 |
+| 65,536 | | 35,603 | 19,951 | **1.785** | 29 / 2 |
+
+[Every case](results/v2/summary.csv), [every trial](results/v2/trials.csv).
+Neither shape is within 1.2× of Rust but on the empty input. The shape of the
+library pays RB15 twice: `split_prefix` takes the n / 3 values of the prefix
+one at a time, each `take` moving the rest of the vector, and `join` takes
+the values of its right part the same way, so 4,096 values move some 5.6
+million u32 (126×). The indexed shape moves each value once, but one `push`
+at a time, with a test of the capacity each, growing every vector from 4 by
+doubling (21 allocations and 49,120 requested bytes for 4,096 values), where
+Rust's `split_off` and `extend` make one request each and copy with
+`memcpy` (2 allocations, 32,772 bytes): 1.59× at 4,096 values and 3.37× at
+128, where the growth dominates. The language has no operation that splits a
+vector, appends one to another or reserves capacity, which is what Rust's
+two calls are; an O(1) `take` (review, RB15) would let the library's split
+keep the suffix in place, and leave the copies of the prefix. The gap stays
+recorded until it is closed (review, RB6).
+
 ## Reproduce
 
 From the repository root:

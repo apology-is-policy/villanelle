@@ -1,0 +1,8 @@
+case,villanelle_ns,rust_ns,ratio,villanelle_allocations,villanelle_peak_bytes,villanelle_requested_bytes,rust_allocations,rust_peak_bytes,rust_requested_bytes
+rotate 0,5.385,5.212,1.033,0,0,0,0,0,0
+rotate 128,627.243,133.672,4.692,5,256,496,2,688,1032
+rotate 4096,271289.387,2148.520,126.268,10,8192,16368,2,21848,32772
+indexed 0,5.077,5.221,0.972,0,0,0,0,0,0
+indexed 128,465.350,137.968,3.373,11,768,1504,2,688,1032
+indexed 4096,3305.990,2076.172,1.592,21,24576,49120,2,21848,32772
+indexed 65536,35602.875,19950.562,1.785,29,393216,786400,2,349528,524292

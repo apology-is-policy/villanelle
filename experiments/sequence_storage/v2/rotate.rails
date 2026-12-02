@@ -1,0 +1,92 @@
+┄ A consuming rotation of u32 values: the complete operation of
+┄ `experiments/sequence_storage`, which splits the values before an index and
+┄ joins the suffix and the prefix. An index past the end returns the values
+┄ to their owner. `rotate` splits and joins as `library/sequence_batches.txt`
+┄ does, by `take`; `rotate_indexed` copies the values of each part by index,
+┄ to measure what each costs.
+
+pub control split_at(source: [u32], index: usize)
+    ■ split {prefix: [u32], suffix: [u32]} │ out_of_bounds {original: [u32]}
+│ ? index > len(source) → ■ out_of_bounds {source}
+│ ? index = len(source) → ■ split {source, []}
+│ forward split_prefix(source, index)
+╵
+
+control split_prefix(source: [u32], index: usize) ⊢ index < len(source)
+    ■ split {prefix: [u32], suffix: [u32]}
+│ total: usize := len(source)
+│ ~taken: [u32] := []
+│ ↻ carve(rest: [u32] := source)
+│ ║ ⊢ len(taken) ≤ index ∧ len(taken) + len(rest) = total
+│ ║ ? len(taken) = index → ■ split {taken, rest}
+│ ║ Δ take(rest): item {next, tail} │ empty → ⊥
+│ ║ taken.push(next)
+│ ║ ↑ carve(tail)
+╵
+
+pub control join(left: [u32], right: [u32]) ■ joined {values: [u32]}
+│ ~result: [u32] := left
+│ ↻ append(rest: [u32] := right)
+│ ║ Δ take(rest)
+│ ║ ├ item {next, tail}
+│ ║ └ empty → ■ joined {result}
+│ ║ result.push(next)
+│ ║ ↑ append(tail)
+╵
+
+pub control rotate(source: [u32], index: usize)
+    ■ rotated {values: [u32]} │ out_of_bounds {original: [u32]}
+│ Δ split_at(source, index)
+│ ├ split {prefix, suffix}
+│ └ out_of_bounds {original} → ■ out_of_bounds {original}
+│ Δ join(suffix, prefix): joined {values}
+│ ■ rotated {values}
+╵
+
+┄ Pushes `source[from..to]` onto `target`.
+control append_range(target: &~[u32], source: &[u32], from: usize, to: usize)
+    ⊢ from ≤ to ∧ to ≤ len(source)
+    ■ done
+│ ↻ each(i: usize := from)
+│ ║ ⊢ from ≤ i ∧ i ≤ to ∧ to ≤ len(source)
+│ ║ ? i = to → ■ done
+│ ║ target.push(source[i])
+│ ║ ↑ each(i + 1)
+╵
+
+pub control split_at_indexed(source: [u32], index: usize)
+    ■ split {prefix: [u32], suffix: [u32]} │ out_of_bounds {original: [u32]}
+│ ? index > len(source) → ■ out_of_bounds {source}
+│ ? index = len(source) → ■ split {source, []}
+│ ~prefix: [u32] := []
+│ append_range(~prefix, source, 0, index)
+│ ~suffix: [u32] := []
+│ append_range(~suffix, source, index, len(source))
+│ ■ split {prefix, suffix}
+╵
+
+pub control join_indexed(left: [u32], right: [u32]) ■ joined {values: [u32]}
+│ ~result: [u32] := left
+│ append_range(~result, right, 0, len(right))
+│ ■ joined {result}
+╵
+
+pub control rotate_indexed(source: [u32], index: usize)
+    ■ rotated {values: [u32]} │ out_of_bounds {original: [u32]}
+│ Δ split_at_indexed(source, index)
+│ ├ split {prefix, suffix}
+│ └ out_of_bounds {original} → ■ out_of_bounds {original}
+│ Δ join_indexed(suffix, prefix): joined {values}
+│ ■ rotated {values}
+╵
+
+//! run rotate([], 0) => done rotated {[]}
+//! run rotate([1, 2, 3, 4, 5], 2) => done rotated {[3, 4, 5, 1, 2]}
+//! run rotate([1, 2, 3], 0) => done rotated {[1, 2, 3]}
+//! run rotate([1, 2, 3], 3) => done rotated {[1, 2, 3]}
+//! run rotate([1, 2, 3], 4) => done out_of_bounds {[1, 2, 3]}
+//! run rotate_indexed([], 0) => done rotated {[]}
+//! run rotate_indexed([1, 2, 3, 4, 5], 2) => done rotated {[3, 4, 5, 1, 2]}
+//! run rotate_indexed([1, 2, 3], 0) => done rotated {[1, 2, 3]}
+//! run rotate_indexed([1, 2, 3], 3) => done rotated {[1, 2, 3]}
+//! run rotate_indexed([1, 2, 3], 4) => done out_of_bounds {[1, 2, 3]}
