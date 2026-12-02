@@ -324,8 +324,13 @@ application whole, and the oracle runs its entries. Each of the eight library
 files checks, each generic declaration once against its bounds, and each of
 the three arms `→ ⊥` of section 3.3 and each proof line that one rests on is
 needed: with it taken out or weakened the checker refuses the control. The
-retry client checks too (`vn2 check`, 86 certificates), with no test that
-holds it yet.
+retry client checks too, and the oracle runs it (12 runs, with the turns and
+the cancellation of its root chosen by the host). Both programs compile, and
+compiled code ends each of their runs as the oracle does, at both widths of
+`usize` and at `-O0` and `-O2` (the corpus part of the exit of phase 4). The
+library waits for compiled code of generic declarations (the review, RS1).
+Text interpolation is still read as literal text (finding O13 above; the
+review, RS3), so the client's messages show their braces.
 
 ## 9. Changes after acceptance
 

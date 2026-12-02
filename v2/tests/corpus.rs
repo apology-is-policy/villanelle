@@ -1,10 +1,15 @@
-//! The paper corpus (`docs/v2/corpus/`) in the reader, the checker and the
-//! oracle: the files that read, those that do not yet and why (review finding
-//! RS1), and the settings application, which reads, checks and runs.
+//! The paper corpus (`docs/v2/corpus/`) in the reader, the checker, the
+//! oracle and compiled code: the files that read, those that do not yet and
+//! why (review finding RS1), the library and what its impossible arms rest on
+//! (phase 3), the prelude, and the settings application and the retry client,
+//! which read, check and run, in the oracle and compiled (phase 4).
 
-use villanelle_v2::host::{Arithmetic, Script};
+use villanelle_v2::codegen::{NativeRunSpec, run_native_batch};
+use villanelle_v2::differential::{Verdict, compare};
+use villanelle_v2::host::{Arithmetic, Scheduled, Script};
 use villanelle_v2::int::Int;
 use villanelle_v2::oracle::{Config, Value, run};
+use villanelle_v2::typed::Program;
 use villanelle_v2::{check, script, surface};
 
 const CORPUS: &str = "../docs/v2/corpus";
@@ -217,6 +222,172 @@ fn the_settings_application_reads_checks_and_runs_rs1() {
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!(report.runs, 9);
     assert_eq!(report.compared, 9);
+}
+
+/// The directives `runs` with each entry named as the core program names it:
+/// a control of the entry file named like a built-in (`get`, `remove`) has
+/// another name there (RS6).
+fn runs_in_core(runs: &str, renamed: &std::collections::HashMap<String, String>) -> String {
+    let mut out = String::new();
+    for line in runs.lines() {
+        let Some(rest) = line.strip_prefix("//! run ") else {
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        };
+        let open = rest.find('(').expect("a run names its entry");
+        let entry = &rest[..open];
+        let core = renamed.get(entry).map_or(entry, String::as_str);
+        out.push_str(&format!("//! run {core}{}\n", &rest[open..]));
+    }
+    out
+}
+
+/// Compiles the corpus program at `file` (with the files it imports) and
+/// asks that it end each of `runs` as the oracle and the erased semantics end
+/// it, with the same events, at both widths of `usize` and at `-O0` and
+/// `-O2`; `runs` are written as for [`script::check_surface_file`], and each
+/// must end (`count` of them).
+fn compiled_as_the_oracle_runs(file: &str, runs: &str, count: usize) {
+    let path = format!("{CORPUS}/{file}");
+    let elaborated = surface::elaborate_file(&path).unwrap_or_else(|error| panic!("{error}"));
+    let tree = elaborated
+        .closed_program()
+        .unwrap_or_else(|error| panic!("{error}"));
+    let source = format!(
+        "{}\n{}",
+        tree.print(),
+        runs_in_core(runs, &elaborated.renamed)
+    );
+    let (program, specs) = script::native_runs(&source).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(specs.len(), count, "{file}: every run ends");
+    for usize_bits in [32, 64] {
+        verify_native_specs(file, &program, &specs, usize_bits);
+    }
+}
+
+/// The corpus part of the exit of phase 4, compiled code that agrees with the
+/// oracle on the corpus: the settings application compiled to native code
+/// ends each run of [`SETTINGS_RUNS`] as the oracle does. Two of its entries,
+/// `get` and `remove`, are named otherwise in the core program (RS6).
+#[test]
+fn the_settings_application_runs_natively_as_the_oracle_does_phase_4() {
+    let path = format!("{CORPUS}/settings/main.txt");
+    let elaborated = surface::elaborate_file(&path).unwrap_or_else(|error| panic!("{error}"));
+    for entry in ["get", "remove"] {
+        assert!(
+            elaborated.renamed.contains_key(entry),
+            "`{entry}` keeps its name: {:?}",
+            elaborated.renamed
+        );
+    }
+    compiled_as_the_oracle_runs("settings/main.txt", SETTINGS_RUNS, 9);
+}
+
+/// Runs of the retry client (`programs/retry_client.txt`), a program with
+/// tasks: an answer at once, a refusal, a status that is retried, each kind
+/// of transient failure until the attempts run out, the cap of the delay
+/// (an entry at `fetch` with a policy of its own), an answer `cancelled` of
+/// each await, and the root cancelled by the host at its first turn and at
+/// its third. The first turn ends at `await once`, which gives up the turn
+/// before `once` begins ([E-Await]), and the second at `connect`: cancelled
+/// at the first, `once` issues no `connect`; at the third, after the
+/// connection, it issues no `exchange` and closes the connection all the same
+/// ([E-AwaitHost], [E-Cancel]). Text interpolation is not defined yet (review
+/// finding RS3, corpus O13), so a literal's `{status}` is text, and the four
+/// runs that emit one show it.
+const RETRY_RUNS: &str = r#"
+//! run main("h") with [connect -> connected {connection#1}; exchange -> replied {200, "ok"}; close -> closed] => done done trace [connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> replied {200, "ok"}; close(connection#1) -> closed; emit("ok") -> done]
+//! run main("h") with [connect -> connected {connection#1}; exchange -> replied {404, "nf"}; close -> closed] => done refused trace [connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> replied {404, "nf"}; close(connection#1) -> closed; emit("The server refused the request with status {status}.") -> done]
+//! run main("h") with [connect -> connected {connection#1}; exchange -> replied {429, "busy"}; close -> closed; sleep -> elapsed; connect -> connected {connection#2}; exchange -> replied {200, "late"}; close -> closed] => done done trace [connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> replied {429, "busy"}; close(connection#1) -> closed; sleep(200) -> elapsed; connect("h", 8080, 3000) -> connected {connection#2}; exchange(connection#2, "ping", 3000) -> replied {200, "late"}; close(connection#2) -> closed; emit("late") -> done]
+//! run main("h") with [connect -> refused; sleep -> elapsed; connect -> refused; sleep -> elapsed; connect -> refused; sleep -> elapsed; connect -> refused] => done unavailable trace [connect("h", 8080, 3000) -> refused; sleep(200) -> elapsed; connect("h", 8080, 3000) -> refused; sleep(400) -> elapsed; connect("h", 8080, 3000) -> refused; sleep(800) -> elapsed; connect("h", 8080, 3000) -> refused; emit("Gave up after {attempts} attempts: {last}") -> done]
+//! run main("h") with [connect -> unreachable {"no route"}; sleep -> elapsed; connect -> connected {connection#1}; exchange -> timed_out; close -> closed; sleep -> elapsed; connect -> connected {connection#2}; exchange -> reset; close -> closed; sleep -> elapsed; connect -> timed_out] => done unavailable trace [connect("h", 8080, 3000) -> unreachable {"no route"}; sleep(200) -> elapsed; connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> timed_out; close(connection#1) -> closed; sleep(400) -> elapsed; connect("h", 8080, 3000) -> connected {connection#2}; exchange(connection#2, "ping", 3000) -> reset; close(connection#2) -> closed; sleep(800) -> elapsed; connect("h", 8080, 3000) -> timed_out; emit("Gave up after {attempts} attempts: {last}") -> done]
+//! run main("h") with [connect -> connected {connection#1}; exchange -> replied {503, "down"}; close -> closed; sleep -> elapsed; connect -> connected {connection#2}; exchange -> replied {500, "down"}; close -> closed; sleep -> elapsed; connect -> connected {connection#3}; exchange -> replied {300, "moved"}; close -> closed] => done refused trace [connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> replied {503, "down"}; close(connection#1) -> closed; sleep(200) -> elapsed; connect("h", 8080, 3000) -> connected {connection#2}; exchange(connection#2, "ping", 3000) -> replied {500, "down"}; close(connection#2) -> closed; sleep(400) -> elapsed; connect("h", 8080, 3000) -> connected {connection#3}; exchange(connection#3, "ping", 3000) -> replied {300, "moved"}; close(connection#3) -> closed; emit("The server refused the request with status {status}.") -> done]
+//! run fetch("h", 1, "r", policy {3, 3000, 5000, 7}) with [connect -> refused; sleep -> elapsed; connect -> refused; sleep -> elapsed; connect -> refused] => done exhausted {3, "connection refused"} trace [connect("h", 1, 7) -> refused; sleep(3000) -> elapsed; connect("h", 1, 7) -> refused; sleep(5000) -> elapsed; connect("h", 1, 7) -> refused]
+//! run main("h") with [connect -> cancelled] => done interrupted trace [connect("h", 8080, 3000) -> cancelled]
+//! run main("h") with [connect -> connected {connection#1}; exchange -> cancelled; close -> closed] => done interrupted trace [connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> cancelled; close(connection#1) -> closed]
+//! run main("h") with [connect -> refused; sleep -> cancelled] => done interrupted trace [connect("h", 8080, 3000) -> refused; sleep(200) -> cancelled]
+//! run main("h") cancel_at 1 => done interrupted trace []
+//! run main("h") with [connect -> connected {connection#1}; close -> closed] cancel_at 3 => done interrupted trace [connect("h", 8080, 3000) -> connected {connection#1}; close(connection#1) -> closed]
+"#;
+
+/// The retry client reads, checks and runs in the oracle, as the erased
+/// semantics runs it.
+#[test]
+fn the_retry_client_reads_checks_and_runs_rs1() {
+    let path = format!("{CORPUS}/programs/retry_client.txt");
+    let program = villanelle_v2::load_surface_file(&path).expect("the client reads");
+    check::check(&program).unwrap_or_else(|error| panic!("{error}"));
+    let report = script::check_surface_file(&path, RETRY_RUNS);
+    assert!(report.failures.is_empty(), "{:#?}", report.failures);
+    assert_eq!(report.runs, 12);
+    assert_eq!(report.compared, 12);
+}
+
+/// The retry client compiled to native code ends each run of [`RETRY_RUNS`]
+/// as the oracle does, its turns and the cancellation of its root replayed
+/// (the corpus part of the exit of phase 4).
+#[test]
+fn the_retry_client_runs_natively_as_the_oracle_does_phase_4() {
+    compiled_as_the_oracle_runs("programs/retry_client.txt", RETRY_RUNS, 12);
+}
+
+/// Runs `specs` in the oracle and the erased semantics, with the host's
+/// answers, turns, waiting operations and cancellation of the root that each
+/// gives ([`Scheduled`]), and in compiled code at `-O0` and `-O2`, and asks
+/// that all of them end each run alike with the same events (as
+/// `tests/backend_slice4.rs` does). Compiled code ends a run that leaves an
+/// allocation live otherwise ([R4]).
+fn verify_native_specs(label: &str, program: &Program, specs: &[NativeRunSpec], usize_bits: u32) {
+    let mut expected = Vec::with_capacity(specs.len());
+    for (i, spec) in specs.iter().enumerate() {
+        assert!(
+            !spec.arithmetic,
+            "{label} run {i}: no host of arithmetic here"
+        );
+        let mut host = Scheduled::new(Script {
+            answers: spec.answers.iter().cloned().collect(),
+        });
+        host.turns = spec.turns.iter().copied().collect();
+        host.waiting = spec.waiting.iter().copied().collect();
+        host.cancel_at_turn = spec.cancel_at_turn;
+        let comparison = compare(
+            program,
+            &spec.entry,
+            spec.arguments.clone(),
+            &mut host,
+            &Config::with_usize_bits(usize_bits),
+        );
+        assert_eq!(
+            comparison.verdict,
+            Verdict::Same,
+            "{label} run {i} ({}, usize={usize_bits}): {}",
+            spec.entry,
+            comparison.oracle.end
+        );
+        let erased = comparison.erased.expect("a compared run");
+        expected.push((erased.end.to_string(), erased.trace));
+    }
+    for level in [0, 2] {
+        let native = run_native_batch(program, specs, usize_bits, level)
+            .unwrap_or_else(|e| panic!("{label} (usize={usize_bits}, -O{level}) failed:\n{e}"));
+        assert_eq!(native.len(), expected.len(), "{label} -O{level} count");
+        for (i, ((end, trace), (native_end, native_trace))) in
+            expected.iter().zip(&native).enumerate()
+        {
+            assert_eq!(
+                &native_end.to_string(),
+                end,
+                "{label} run {i} ({}, usize={usize_bits}): native -O{level} ends otherwise",
+                specs[i].entry
+            );
+            assert_eq!(
+                native_trace, trace,
+                "{label} run {i} ({}, usize={usize_bits}): native -O{level} events differ",
+                specs[i].entry
+            );
+        }
+    }
 }
 
 /// The built-in operations of the core (section 6.6) that the crate
