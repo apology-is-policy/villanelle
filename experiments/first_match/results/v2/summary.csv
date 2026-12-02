@@ -1,0 +1,17 @@
+case,villanelle_ns,rust_ns,ratio,villanelle_allocations,villanelle_peak_bytes,villanelle_requested_bytes,rust_allocations,rust_peak_bytes,rust_requested_bytes
+find/256-first,1.253,1.464,0.856,0,0,0,0,0,0
+find/256-last,92.788,90.492,1.025,0,0,0,0,0,0
+find/256-miss,87.055,90.633,0.961,0,0,0,0,0,0
+find/256-random,50.355,50.958,0.988,0,0,0,0,0,0
+find/4096-first,1.253,1.511,0.829,0,0,0,0,0,0
+find/4096-last,1231.707,1243.570,0.990,0,0,0,0,0,0
+find/4096-miss,1229.379,1241.151,0.991,0,0,0,0,0,0
+find/4096-random,623.707,626.833,0.995,0,0,0,0,0,0
+find_valid/256-first,1.538,1.695,0.908,0,0,0,0,0,0
+find_valid/256-last,64.339,62.907,1.023,0,0,0,0,0,0
+find_valid/256-miss,64.146,62.849,1.021,0,0,0,0,0,0
+find_valid/256-random,51.633,49.748,1.038,0,0,0,0,0,0
+find_valid/4096-first,1.528,1.676,0.912,0,0,0,0,0,0
+find_valid/4096-last,64.243,62.903,1.021,0,0,0,0,0,0
+find_valid/4096-miss,64.398,63.093,1.021,0,0,0,0,0,0
+find_valid/4096-random,63.351,61.962,1.022,0,0,0,0,0,0

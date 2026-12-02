@@ -65,3 +65,57 @@ To compare runtimes with identical IR, add `--compare-archive /path/to/previous-
 python3 -B experiments/first_match/attribute.py /tmp/search.ll \
   "$LLVM_SYS_221_PREFIX/bin" "$archive" /tmp/search-allocations.csv
 ```
+
+## Villanelle v2: the typed backend (2 December 2026)
+
+The same searches, written in Rails for the v2 crate and compiled by its LLVM
+backend, which has no runtime: [`v2/search.rails`](v2/search.rails) is checked
+by `vn2 check` (37 validated certificates; no index check is left in the code)
+and its 7 runs agree in the oracle and the erased semantics. `find` gives the
+first value at or above the limit; `find_valid` does the same but fails on
+the reading 127 with the reason `invalid`, as the fallible predicate above
+does. [`v2/driver.c`](v2/driver.c) calls the compiled module through the C
+interface of `vn2 emit-c`; [`v2/search.rs`](v2/search.rs) is the Rust baseline,
+`Iterator::find` and `find_map` as in `search.rs`, one function for each
+search. The values are `0, 1, …, n-1`, and the limits are the first value, the
+last, one past the last (a miss), or a pseudorandom sequence in `0..=n+1`
+drawn alike by both programs and the script. Each timing is 200,000
+searches, each a call through a function pointer the compiler cannot see
+through; every result of every trial is checked against the script's own
+search (the first search's value or reason, and a sum over all of them).
+Thirteen trials in a shuffled order, the first discarded; the cells are
+medians. Apple M2, load average 4.7 to 5.0; vn2 built at `662acd5` (the v2 crate
+is the same at `4620ce6`), the module and the
+driver compiled together by Apple clang 21 at `-O3 -flto`, Rust 1.97.1 at
+`-C opt-level=3`. The harness is the one every kernel shares,
+[`../v2_measure.py`](../v2_measure.py).
+
+```sh
+python3 -B experiments/first_match/v2/measure.py PATH/TO/vn2 experiments/first_match/results/v2
+```
+
+| Case | `find`, 256 | `find`, 4,096 | `find_valid`, 256 | `find_valid`, 4,096 |
+| --- | ---: | ---: | ---: | ---: |
+| First value | 1.25 / 1.46 (0.86) | 1.25 / 1.51 (0.83) | 1.54 / 1.70 (0.91) | 1.53 / 1.68 (0.91) |
+| Last value | 92.8 / 90.5 (1.03) | 1,232 / 1,244 (0.99) | 64.3 / 62.9 (1.02) | 64.2 / 62.9 (1.02) |
+| Miss | 87.1 / 90.6 (0.96) | 1,229 / 1,241 (0.99) | 64.1 / 62.8 (1.02) | 64.4 / 63.1 (1.02) |
+| Random limits | 50.4 / 51.0 (0.99) | 624 / 627 (1.00) | 51.6 / 49.7 (1.04) | 63.4 / 62.0 (1.02) |
+
+Nanoseconds per search, Villanelle / Rust (ratio); [every case](results/v2/summary.csv),
+[every trial](results/v2/trials.csv). The worst ratio is 1.038 and the
+geometric mean 0.973. With a limit above 127 `find_valid` stops at the
+reading 127, so its last-value and miss cases read 128 values. Neither
+program allocates in a search: the reason of a failure is a static string in
+both (in the compiled module a string literal is the text with a capacity of
+0, which nothing frees), counted on one search outside the timer. So
+`first_match` is within 1.2× of Rust in time, allocations and peak memory on
+every case measured.
+
+The module that `vn2 emit-llvm` gives for this program declares no
+`%vn2.vec`, which it uses, and clang refuses it (review finding RB14, open:
+the backend declares the aggregate types only where the program has a
+struct, a variant, an outcome declaration, a boundary, a map or a registered
+layout, and the payloads here are borrows). The harness adds the three
+declarations to such a module, which changes no code, and
+[`results/v2/environment.json`](results/v2/environment.json) records that it
+did.

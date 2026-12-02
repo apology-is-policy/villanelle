@@ -186,6 +186,11 @@ takes 3 to 5.7 times as long, by the mispredicted branch of each step. That
 is the library's choice, not the compiler's: written as `partition_point`
 is, the same compiler gives the select.
 
+Since the second kernel, `measure.py` keeps only the cases, the arguments and
+the check, and the rest is [`../v2_measure.py`](../v2_measure.py), alike for
+every kernel; the results above were written by the script as it was at
+`4620ce6`, which named the column of `trials.csv` `nanoseconds_per_query`.
+
 A first version of the driver read two pointers for each query and tested
 one, where the Rust loop reads one; with it `first_equal` on 8 elements and a
 missing needle took 1.27 times as long as Rust's (3.41 against 2.68 ns, stable

@@ -102,9 +102,9 @@ Items 9 to 16 were written on 21 and 22 November. The [review](review.md) of
     ABI backend under the erased semantics ([R1] to [R3]), verified against the
     oracle and the erased interpreter at `-O0` and `-O2` (original and expanded)
     and measured against optimized Rust on one synthetic scalar kernel
-    (draft; of the kernels under `experiments/`, `ordered_bounds` is measured
-    since 2 December 2026, within 1.2× of Rust in the shape of
-    `partition_point`, and the other eight are not; review, RB6).
+    (draft; of the kernels under `experiments/`, `ordered_bounds` and
+    `first_match` are measured since 2 December 2026, each within 1.2× of
+    Rust, and the other seven are not; review, RB6).
 12. Phases 2, 3 and 4 for slice 2: structs, variants, vectors, maps, strings,
     usage kinds `copy < drop < must`, moves `▾`, `extern resource`
     (`on fault release`), captured outcomes, faults, lexical and named

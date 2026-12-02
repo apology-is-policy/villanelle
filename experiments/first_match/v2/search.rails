@@ -1,0 +1,31 @@
+┄ First-match search on a borrowed vector of u32: the kernel of
+┄ `experiments/first_match`. `find` gives the first reading at or above
+┄ `limit`; `find_valid` does the same, but the reading 127 is invalid and
+┄ ends the search with the reason, as the fallible predicate of the v1
+┄ experiment does.
+
+pub control find(values: &[u32], limit: u32) ■ found {value: &u32 ∈ values} │ missing
+│ ↻ scan(index: usize := 0)
+│ ║ ⊢ index ≤ len(values)
+│ ║ ? index = len(values) → ■ missing
+│ ║ ? values[index] ≥ limit → ■ found {values[index]}
+│ ║ ↑ scan(index + 1)
+╵
+
+pub control find_valid(values: &[u32], limit: u32)
+    ■ found {value: &u32 ∈ values} │ missing │ failed {reason: string}
+│ ↻ scan(index: usize := 0)
+│ ║ ⊢ index ≤ len(values)
+│ ║ ? index = len(values) → ■ missing
+│ ║ ? values[index] = 127 → ■ failed {"invalid"}
+│ ║ ? values[index] ≥ limit → ■ found {values[index]}
+│ ║ ↑ scan(index + 1)
+╵
+
+//! run find([3, 7, 9], 5) => done found {7}
+//! run find([3, 7, 9], 10) => done missing
+//! run find([], 0) => done missing
+//! run find_valid([3, 127, 200], 150) => done failed {"invalid"}
+//! run find_valid([3, 128, 200], 150) => done found {200}
+//! run find_valid([3, 127], 2) => done found {3}
+//! run find_valid([], 1) => done missing
