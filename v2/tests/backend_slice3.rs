@@ -1276,3 +1276,57 @@ fn main() {
         "Slice 3 borrow_view_bench ratio {ratio:.3}x exceeded 1.20x target (v2={v2_best_ns} ns, Rust={rs_best_ns} ns)"
     );
 }
+
+/// Review finding RB14: a module whose only payload is a borrow named
+/// `%vn2.vec` in a `getelementptr` without declaring it, and clang refused
+/// it. The module of such a program is compiled with a C host that calls
+/// it at both widths, `-O0` and `-O2`.
+#[test]
+fn a_module_whose_only_payload_is_a_borrow_declares_its_types_rb14() {
+    let source = "\
+pub control head(values: &[u32]) ■ found {value: &u32 ∈ values} │ missing
+│ ? len(values) = 0 → ■ missing
+│ ■ found {values[0]}
+╵
+";
+    let host = r#"
+#include <stdio.h>
+#include "head.h"
+int main(void) {
+    uint32_t xs[2] = {7, 8};
+    vn2_vec v = {xs, 2, 0}, none = {NULL, 0, 0};
+    const uint32_t *value = NULL;
+    int32_t tag = vn2_call_head(&v, &value);
+    printf("%d %u %d\n", tag, *value, value == &xs[0]);
+    printf("%d\n", vn2_call_head(&none, &value));
+    return 0;
+}
+"#;
+    let program = villanelle_v2::load_surface(source).unwrap();
+    let dir = std::env::temp_dir().join(format!("vn2_rb14_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("host.c"), host).unwrap();
+    for bits in [64, 32] {
+        std::fs::write(dir.join("head.ll"), emit_llvm(&program, bits).unwrap()).unwrap();
+        std::fs::write(dir.join("head.h"), emit_c_header(&program, bits)).unwrap();
+        for level in ["-O0", "-O2"] {
+            let binary = dir.join(format!("head_{bits}{level}"));
+            let build = ProcessCommand::new("clang")
+                .current_dir(&dir)
+                .args([level, "-Wno-override-module", "-x", "ir", "head.ll"])
+                .args(["-x", "c", "host.c", "-I.", "-o"])
+                .arg(&binary)
+                .output()
+                .unwrap();
+            assert!(
+                build.status.success(),
+                "{bits} bits {level}: {}",
+                String::from_utf8_lossy(&build.stderr)
+            );
+            let run = ProcessCommand::new(&binary).output().unwrap();
+            assert!(run.status.success(), "{bits} bits {level}");
+            assert_eq!(String::from_utf8_lossy(&run.stdout), "0 7 1\n1\n");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

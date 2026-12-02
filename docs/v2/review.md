@@ -2365,7 +2365,7 @@ that borrow was lost too. The call passes the place itself now, as for
 every other type behind a borrow: a `bool` is a byte that holds 0 or 1.
 `flips` and `flips_through_a_slot` of `checked_host_places.core` hold it.
 
-**RB14. Open.** Found on 2 December 2026 by the measurement of the kernel
+**RB14. Closed on 2 December 2026.** Found on 2 December 2026 by the measurement of the kernel
 `first_match` (RB6). `vn2 emit-llvm` writes no declaration of `%vn2.vec`,
 `%vn2.string` and `%vn2.map` for a program whose only payload is a borrow,
 and then uses `%vn2.vec` in a `getelementptr`, so clang refuses the module
@@ -2380,6 +2380,14 @@ test met it. The reproduction is `v2/tests/open/rb14_borrowed_payload_only.rails
 harness of the kernels adds the three declarations to a module that uses a
 type it does not declare, and says so in its results; the code is unchanged
 by it.
+Closed the same day: `emit_llvm` declares the three wherever the text of
+the module names one, whatever the registry holds. Test:
+`a_module_whose_only_payload_is_a_borrow_declares_its_types_rb14`
+(`v2/tests/backend_slice3.rs`), which compiles the module of the
+reproduction with a C host that calls it, at both widths, `-O0` and `-O2`;
+with the old condition it fails as clang did. The reproduction left
+`v2/tests/open/`. The harness of the kernels no longer has declarations to
+add, and its results say so (`aggregate_types_added_rb14` false).
 
 **RB15. Closed on 2 December 2026.** Found on 2 December 2026 by the measurement of the kernel
 `partition` (RB6). `take(values)` gives its tail in the buffer of its
@@ -2601,7 +2609,7 @@ A finding is closed here with the date and the test that holds it.
 | RB11 | Closed 23 November 2026. What a boundary has in its care ends with the scope of its work, and the native harness counts allocations, so a leak is a difference from the oracle in every compiled run. Tests: `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (run 10 of `cares` had one allocation live without the repair) and `a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen` in `v2/tests/backend_slice2.rs`; `vn2 fuzz --native` |
 | RB12 | Closed 23 November 2026. After a boundary or a loop that did not run, a name of the bodies around it is as it was before. Tests: `v2/tests/slice2/checked_skipped_bodies.core` in the oracle, the erased semantics (2 of 10 runs differed) and compiled code (`checked_core_programs_of_slice_two_run_natively_as_the_oracle_does`, 5 of 10); seed 107 of `vn2 fuzz --slice 2 --native` |
 | RB13 | Closed 24 November 2026. An argument `&bool` of an extern control is passed as the place itself, not as a copy in a temporary. `flips` and `flips_through_a_slot` of `v2/tests/slice3/checked_host_places.core`, in `hosts_that_lend_from_and_write_behind_arguments_run_natively_ro6_ro11`: both differ with the temporary |
-| RB14 | Open since 2 December 2026. A module from `vn2 emit-llvm` whose program has only borrowed payloads declares no `%vn2.vec`, and clang refuses it; reproduction `v2/tests/open/rb14_borrowed_payload_only.rails` (section 7) |
+| RB14 | Closed on 2 December 2026. A module from `vn2 emit-llvm` whose program had only borrowed payloads declared no `%vn2.vec`, and clang refused it; the aggregates are declared wherever the module names one, held by `a_module_whose_only_payload_is_a_borrow_declares_its_types_rb14` (section 7) |
 | RB15 | Closed on 2 December 2026. `take` moved the remaining elements of its operand to the front of the buffer, so consuming a vector by `take` was quadratic (78 times Rust's time for 4,096 values in `experiments/partition`). Its tail is the rest of the same buffer now, marked by the top bit of the capacity, and the C interface says how a host frees one; held by `v2/tests/slice2/checked_take.core` (compiled) and `a_host_frees_the_tails_that_compiled_code_gives_it_by_their_storage_rb15` (section 7) |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |
 | RS2 | Closed 23 November 2026. The renaming of [U9] reaches the name of a capture, the names of an unpacking, the root and the indexes of an assigned place, the parameters of an inner loop, the set of `await next`, and what a boundary captures. `u9_renames_inner_binders_and_the_places_that_use_them` (`v2/tests/surface.rs`) runs the three files of `v2/tests/loop_names/` in both semantics and refuses a free name that is spelled like a renamed one |

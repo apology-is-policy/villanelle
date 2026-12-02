@@ -1460,6 +1460,8 @@ fn format_llvm_cbytes(bytes: &[u8]) -> String {
     out
 }
 
+/// The type declarations of a module; `include_slice2` declares the
+/// aggregates whatever the registry holds.
 fn emit_type_decls(out: &mut String, reg: &RuntimeRegistry<'_>, include_slice2: bool) {
     let program = reg.program;
     let u = reg.usize_ty;
@@ -6204,9 +6206,14 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
         type_out,
         "; Villanelle v2 Phase 4 typed LLVM IR (usize_bits = {usize_bits})\n"
     );
-    emit_type_decls(&mut type_out, &reg, false);
     let mut helpers_out = String::new();
     emit_runtime_helpers(&mut helpers_out, &reg);
+    // The aggregate types are declared wherever the module names one (review
+    // finding RB14: a vector read only through a borrow registers nothing).
+    let names_aggregate = [&decls_out, &body_out, &helpers_out].iter().any(|text| {
+        text.contains("%vn2.vec") || text.contains("%vn2.string") || text.contains("%vn2.map")
+    });
+    emit_type_decls(&mut type_out, &reg, names_aggregate);
 
     let mut out = String::new();
     out.push_str(&type_out);
