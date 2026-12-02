@@ -54,3 +54,74 @@ A separate 6,000-partition CPU profile captures 470 stacks inside the partition.
 Regression coverage compares original/expanded optimized LLVM with unoptimized LLVM and Rust for stable ordering, sentinel positions, u32 limits, effects on all or only one advancing branch, terminal effects and terminal faults. Sixty fuel budgets and scripted/JSON execution agree byte for byte. A concrete u32 fault fixture preserves activation identities; the generic library itself cannot fault while arbitrary resource owners remain live. ABI cases verify preexisting outputs, aliased/invalid operands and observed-mode fallback. Resource ownership retains the existing ordinary path. Both Linux target packs link the actual new helper to ELF; those binaries were not executed on the M2.
 
 The next library step is the prepared nonrecursive stable merge-sort prototype, followed by representation qualification and fresh-project adoption. The measured remaining gaps stay open during those passes. Repeat this comparison by adding `--previous-vnc /path/to/0.297/vnc` to the command above.
+
+## Villanelle v2: the typed backend (2 December 2026)
+
+The same partition, written in Rails for the v2 crate and compiled by its
+LLVM backend, which has no runtime and no generic value: elements are u32 in
+the vectors. [`v2/partition.rails`](v2/partition.rails) has two shapes of it,
+both checked by `vn2 check` (86 validated certificates) and run in the oracle
+and the erased semantics (10 runs): `partition` consumes the source by
+`take`, as the generic partition of the corpus library
+(`docs/v2/corpus/library/partition.txt`) does, and `indexed` reads it by
+index and copies the values after a zero into a new vector. The classifier of
+the baseline (below the limit to the left, a zero stops) is written in place,
+since the generic library does not compile yet (review, RS1).
+[`v2/partition.rs`](v2/partition.rs) is the baseline above, consuming a
+`Vec<u32>` through its `IntoIter`. [`v2/driver.c`](v2/driver.c) calls the
+compiled module through the C interface of `vn2 emit-c`, which takes the
+source by value: the callee owns it from the call on. The inputs are those of
+the tables above, and 4,096 pseudorandom values in `1..=4096` with no stop,
+a new input for each partition, drawn alike by both programs and the script.
+Each timing is 256 partitions for 4,096 values (more for shorter inputs),
+each a call through a function pointer the compiler cannot see through,
+consuming an input made before the timer starts and keeping its results,
+which are read and freed after it; every result of every trial is checked
+against the script's own partition. The allocations are counted on one more
+partition by separate counting binaries, which keep the requested size of
+every live block on both sides. Thirteen trials in a shuffled order, the
+first discarded; medians. Apple M2, load average 8.5 to 8.4; vn2 built at
+`662acd5` (the crate is the same at `e7a1405`), clang 21 at `-O3 -flto`, Rust
+1.97.1 at `-C opt-level=3`; the harness is [`../v2_measure.py`](../v2_measure.py).
+
+```sh
+python3 -B experiments/partition/v2/measure.py PATH/TO/vn2 experiments/partition/results/v2
+```
+
+| Input | `partition` (`take`) ns | `indexed` ns | Rust ns | Ratios | Allocations (`take` / `indexed` / Rust) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Empty | 11.8 | 11.9 | 11.0 to 11.4 | 1.042 / 1.084 | 0 / 0 / 0 |
+| Full, 128 | 1,144 | 500.5 | 508 to 531 | **2.252** / 0.943 | 10 / 10 / 10 |
+| Full, 4,096 | 423,961 | 6,121 | 5,474 to 5,524 | **77.45** / 1.108 | 20 / 20 / 20 |
+| Stop on first | 320.2 | 2,384 | 304 to 321 | 0.998 / **7.851** | 0 / 11 / 0 |
+| Stop at index 2,048 | 309,671 | 5,010 | 3,371 to 3,427 | **91.85** / **1.462** | 10 / 20 / 11 |
+| Stop on last | 420,160 | 6,035 | 5,337 to 5,397 | **78.73** / 1.118 | 20 / 20 / 20 |
+| Random, 4,096 | 416,499 | 17,760 | 17,229 to 17,482 | **23.82** / 1.031 | 21 / 21 / 21 |
+
+The Rust baseline is timed beside each shape, so each input has two medians
+of it; the ratios are against the one measured beside the shape.
+[Every case](results/v2/summary.csv), [every trial](results/v2/trials.csv).
+Where both programs do the same work they make the same requests: 20
+allocations and 32,736 requested bytes for a complete partition of 4,096
+values, 16,384 bytes of peak extra live storage, against 106,517 allocations
+in 0.297 and 21 in 0.298 above.
+
+Neither shape is within 1.2× of Rust on every input, for two reasons, both
+seen in the code:
+
+- `take` gives its tail in the buffer of its operand, and moves the remaining
+  elements to the front of it (a `memmove` in `codegen.rs`), so consuming n
+  values by `take` moves n²/2 of them: 8.4 million u32 for 4,096 values. That
+  is the 78× of a complete partition, and 2.3× already at 128 values; on a
+  stop at the first value it is one move, as Rust's in-place `collect` does,
+  and on par (review, RB15). Rust's `IntoIter` advances a cursor.
+- The indexed shape has no such cost, and is within 1.2× wherever it
+  partitions every value (0.94 to 1.12). After a stop it copies the rest one
+  `push` at a time, growing from 4 by doubling, since the language has no
+  operation that copies a range or reserves capacity; Rust collects the rest
+  in place (no request at all on a stop at the first value, where 4,095
+  values are left) or with one exact request. That is the 7.9× and 1.46×.
+
+An O(1) `take` (RB15) would make the corpus's shape do what Rust's does on
+every input, the rest after a stop included, with no new operation in the
+language. The gap stays recorded until it is closed (review, RB6).

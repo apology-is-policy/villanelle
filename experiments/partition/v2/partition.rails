@@ -1,0 +1,54 @@
+┄ A consuming stable partition of u32 values: the kernel of
+┄ `experiments/partition`, with the classifier of its baseline written in
+┄ place. Each value below `limit` goes to `left`, every other value to
+┄ `right`, both in input order. A zero stops the partition: it returns both
+┄ prefixes, the zero, and the values after it. `partition` consumes the
+┄ source as `library/partition.txt` does, by `take`; `partition_indexed`
+┄ reads it by index and copies the values after a zero into a new vector, to
+┄ measure what each costs.
+
+pub control partition(source: [u32], limit: u32)
+    ■ split {left: [u32], right: [u32]}
+    ■ stopped {left: [u32], right: [u32], current: u32, remaining: [u32]}
+│ ~left: [u32] := []
+│ ~right: [u32] := []
+│ ↻ each(rest: [u32] := source)
+│ ║ Δ take(rest)
+│ ║ ├ item {current, tail}
+│ ║ └ empty → ■ split {left, right}
+│ ║ ? current = 0 → ■ stopped {left, right, current, tail}
+│ ║ ? current < limit → left.push(current)
+│ ║ ? current ≥ limit → right.push(current)
+│ ║ ↑ each(tail)
+╵
+
+pub control partition_indexed(source: [u32], limit: u32)
+    ■ split {left: [u32], right: [u32]}
+    ■ stopped {left: [u32], right: [u32], current: u32, remaining: [u32]}
+│ ~left: [u32] := []
+│ ~right: [u32] := []
+│ ↻ each(index: usize := 0)
+│ ║ ⊢ index ≤ len(source)
+│ ║ ? index = len(source) → ■ split {left, right}
+│ ║ ? source[index] = 0 →
+│ ║ ┆ ~remaining: [u32] := []
+│ ║ ┆ ↻ copy(at: usize := index + 1)
+│ ║ ┆ ║ ⊢ at ≤ len(source)
+│ ║ ┆ ║ ? at = len(source) → ■ stopped {left, right, 0, remaining}
+│ ║ ┆ ║ remaining.push(source[at])
+│ ║ ┆ ║ ↑ copy(at + 1)
+│ ║ ? source[index] < limit → left.push(source[index])
+│ ║ ? source[index] ≥ limit → right.push(source[index])
+│ ║ ↑ each(index + 1)
+╵
+
+//! run partition([], 3) => done split {[], []}
+//! run partition([1, 5, 2, 6, 3], 3) => done split {[1, 2], [5, 6, 3]}
+//! run partition([1, 5, 0, 2, 6], 3) => done stopped {[1], [5], 0, [2, 6]}
+//! run partition([0, 1, 2], 3) => done stopped {[], [], 0, [1, 2]}
+//! run partition([4, 1, 0], 3) => done stopped {[1], [4], 0, []}
+//! run partition_indexed([], 3) => done split {[], []}
+//! run partition_indexed([1, 5, 2, 6, 3], 3) => done split {[1, 2], [5, 6, 3]}
+//! run partition_indexed([1, 5, 0, 2, 6], 3) => done stopped {[1], [5], 0, [2, 6]}
+//! run partition_indexed([0, 1, 2], 3) => done stopped {[], [], 0, [1, 2]}
+//! run partition_indexed([4, 1, 0], 3) => done stopped {[1], [4], 0, []}
