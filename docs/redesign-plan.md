@@ -204,7 +204,9 @@ survivor explained). The author set it on 2 December 2026: every mutant for whic
 a run of the oracle is stuck is rejected, without exception, on the standing
 campaigns and on the programs written for each kind of mutation; and 100 accepted
 mutants of each slice, drawn at random, are each explained as still valid, as
-equivalent, or as a gap of the checker, which becomes a finding.
+equivalent, or as a gap of the checker, which becomes a finding. On the same
+day the author accepted seeds 1 to 10,000 of each slice (`vn2 fuzz --slice N
+--seed 1 --count 10000`) as the long fuzzing campaign.
 
 ### Phase 4. Typed backend
 
