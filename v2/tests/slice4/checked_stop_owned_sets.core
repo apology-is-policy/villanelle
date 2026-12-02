@@ -1,0 +1,217 @@
+// [E-Stop] of a member that owns a set, in compiled code. Stopping the member
+// ends its scopes, and the release of its set stops the members left in it
+// ([E-Unwind]): a grandchild is stopped, its host request withdrawn and what
+// it holds released, before the rest of its parent's scope and before the
+// next sibling. The parent may be blocked at `await next` of its set, ready
+// to go on, or waiting in a defined control that it awaits, which owns the
+// set.
+
+extern resource lease on fault release
+extern control acquire(id : u32) ■ { ok {l : lease} } uses io
+extern control close(l : lease) ■ { ok {} } uses io
+extern async control fetch() ■ { ok {} } faults uses io
+extern async control hold(l : lease) ■ { ok {} } uses io
+
+async control leaf(sent : lease) ■ { done {} } uses io
+    ⊤ ▷ h : Δ await hold(▾sent) ▸ ok {}
+    h.ok ▷ ■ done {}
+
+async control parent(kept : lease, sent : lease) ■ { done {} } uses io
+    ⊤ ▷ ~inner : tasks⟨leaf⟩ := tasks⟨leaf⟩()
+    ⊤ ▷ spawn leaf(▾sent) into inner
+    ⊤ ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(inner) ▸ done {} │ empty {}
+            n.done ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ c : Δ close(▾kept) ▸ ok {}
+    c.ok ▷ ■ done {}
+
+// A host fault reaches the owner while the parent is blocked at `await next`
+// and the leaf waits for `hold`: the request is withdrawn with no event, the
+// leaf's lease released, and then the parent's.
+async control owner() ■ { ok {} } faults uses io
+    ⊤ ▷ ~outer : tasks⟨parent⟩ := tasks⟨parent⟩()
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {kept}
+    ⊤ ▷ b : Δ acquire(2) ▸ ok {sent}
+    b.ok ▷ spawn parent(▾kept, ▾sent) into outer
+    ⊤ ▷ f : Δ await fetch() ▸ ok {}
+    f.ok ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(outer) ▸ done {} │ empty {}
+            n.done ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+//! run owner() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; fetch -> fault "lost"] => faulted "lost" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; fetch() -> fault "lost"; lease.release(lease#2) -> released; lease.release(lease#1) -> released]
+//! run owner() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; fetch -> ok; hold -> ok; close -> ok] => done ok trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; fetch() -> ok; hold(lease#2) -> ok; close(lease#1) -> ok]
+//! run owner() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; hold -> ok; close -> ok; fetch -> fault "late"] waiting [1, 0] => faulted "late" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; hold(lease#2) -> ok; close(lease#1) -> ok; fetch() -> fault "late"]
+
+// The owner faults in its own turn, at a defined await. Given the turn
+// first, the parent spawns the leaf and blocks; the leaf, ready and not yet
+// started, is stopped with its spawn's input, and then the parent.
+async control failing() ■ { done {} } faults
+    ⊤ ▷ fault "early"
+
+async control early() ■ { ok {} } faults uses io
+    ⊤ ▷ ~outer : tasks⟨parent⟩ := tasks⟨parent⟩()
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {kept}
+    ⊤ ▷ b : Δ acquire(2) ▸ ok {sent}
+    b.ok ▷ spawn parent(▾kept, ▾sent) into outer
+    ⊤ ▷ f : Δ await failing() ▸ done {}
+    f.done ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(outer) ▸ done {} │ empty {}
+            n.done ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+//! run early() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}] => faulted "early" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; lease.release(lease#2) -> released; lease.release(lease#1) -> released]
+//! run early() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}] turns [1, 0] => faulted "early" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; lease.release(lease#2) -> released; lease.release(lease#1) -> released]
+//! run early() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}] turns [1, 1, 0] => faulted "early" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; lease.release(lease#2) -> released; lease.release(lease#1) -> released]
+
+// The leaf ends in its turn and wakes the parent, which the owner's fault
+// stops before it goes on: its set holds the leaf's result, and its lease is
+// released. Given two more turns, the parent ends.
+async control quick(sent : lease) ■ { done {} } uses io
+    ⊤ ▷ c : Δ close(▾sent) ▸ ok {}
+    c.ok ▷ ■ done {}
+
+async control parent_quick(kept : lease, sent : lease) ■ { done {} } uses io
+    ⊤ ▷ ~inner : tasks⟨quick⟩ := tasks⟨quick⟩()
+    ⊤ ▷ spawn quick(▾sent) into inner
+    ⊤ ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(inner) ▸ done {} │ empty {}
+            n.done ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ c : Δ close(▾kept) ▸ ok {}
+    c.ok ▷ ■ done {}
+
+async control woken() ■ { ok {} } faults uses io
+    ⊤ ▷ ~outer : tasks⟨parent_quick⟩ := tasks⟨parent_quick⟩()
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {kept}
+    ⊤ ▷ b : Δ acquire(2) ▸ ok {sent}
+    b.ok ▷ spawn parent_quick(▾kept, ▾sent) into outer
+    ⊤ ▷ f : Δ await failing() ▸ done {}
+    f.done ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(outer) ▸ done {} │ empty {}
+            n.done ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+//! run woken() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; close -> ok] turns [1, 1, 0] => faulted "early" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; close(lease#2) -> ok; lease.release(lease#1) -> released]
+//! run woken() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; close -> ok; close -> ok] turns [1, 1, 1, 1] => faulted "early" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; close(lease#2) -> ok; close(lease#1) -> ok]
+
+// A member's fault reaches the owner while the parent is blocked, its leaf
+// unstarted or waiting for `hold`.
+async control bad() ■ { done {} } faults
+    ⊤ ▷ fault "bad"
+
+async control sibling_fault() ■ { ok {} } faults uses io
+    ⊤ ▷ ~outer : tasks⟨parent⟩ := tasks⟨parent⟩()
+    ⊤ ▷ ~bads : tasks⟨bad⟩ := tasks⟨bad⟩()
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {kept}
+    ⊤ ▷ b : Δ acquire(2) ▸ ok {sent}
+    b.ok ▷ spawn parent(▾kept, ▾sent) into outer
+    ⊤ ▷ spawn bad() into bads
+    ⊤ ▷ e : ↻ drain_bads() {
+            ⊤ ▷ m : Δ await next(bads) ▸ done {} │ empty {}
+            m.done ▷ ↑ drain_bads()
+            m.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(outer) ▸ done {} │ empty {}
+            n.done ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+//! run sibling_fault() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}] => faulted "bad" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; lease.release(lease#2) -> released; lease.release(lease#1) -> released]
+//! run sibling_fault() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}] turns [0, 1] => faulted "bad" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; lease.release(lease#2) -> released; lease.release(lease#1) -> released]
+
+// Two parents, each with a leaf waiting for `hold`: the first parent's leaf
+// and lease are released before the second parent is stopped.
+async control two() ■ { ok {} } faults uses io
+    ⊤ ▷ ~outer : tasks⟨parent⟩ := tasks⟨parent⟩()
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {k1}
+    ⊤ ▷ b : Δ acquire(2) ▸ ok {s1}
+    ⊤ ▷ c : Δ acquire(3) ▸ ok {k2}
+    ⊤ ▷ d : Δ acquire(4) ▸ ok {s2}
+    d.ok ▷ spawn parent(▾k1, ▾s1) into outer
+    d.ok ▷ spawn parent(▾k2, ▾s2) into outer
+    ⊤ ▷ f : Δ await fetch() ▸ ok {}
+    f.ok ▷ l : ↻ drain() {
+            ⊤ ▷ n : Δ await next(outer) ▸ done {} │ empty {}
+            n.done ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+//! run two() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; acquire -> ok {lease#4}; fetch -> fault "lost"] => faulted "lost" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; acquire(4) -> ok {lease#4}; fetch() -> fault "lost"; lease.release(lease#2) -> released; lease.release(lease#1) -> released; lease.release(lease#4) -> released; lease.release(lease#3) -> released]
+//! run two() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; acquire -> ok {lease#4}; hold -> ok; close -> ok; fetch -> fault "lost"] waiting [2, 0] => faulted "lost" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; acquire(4) -> ok {lease#4}; hold(lease#4) -> ok; close(lease#3) -> ok; fetch() -> fault "lost"; lease.release(lease#2) -> released; lease.release(lease#1) -> released]
+
+// The set belongs to a defined control that the member awaits: stopping the
+// member stops that activation, whose set stops the leaf.
+async control gather(sent : lease) ■ { done {} } uses io
+    ⊤ ▷ ~inner : tasks⟨leaf⟩ := tasks⟨leaf⟩()
+    ⊤ ▷ spawn leaf(▾sent) into inner
+    ⊤ ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(inner) ▸ done {} │ empty {}
+            n.done ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ ■ done {}
+
+async control via(kept : lease, sent : lease) ■ { done {} } uses io
+    ⊤ ▷ g : Δ await gather(▾sent) ▸ done {}
+    ⊤ ▷ c : Δ close(▾kept) ▸ ok {}
+    c.ok ▷ ■ done {}
+
+async control nested_owner() ■ { ok {} } faults uses io
+    ⊤ ▷ ~outer : tasks⟨via⟩ := tasks⟨via⟩()
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {kept}
+    ⊤ ▷ b : Δ acquire(2) ▸ ok {sent}
+    b.ok ▷ spawn via(▾kept, ▾sent) into outer
+    ⊤ ▷ f : Δ await fetch() ▸ ok {}
+    f.ok ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(outer) ▸ done {} │ empty {}
+            n.done ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+//! run nested_owner() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; fetch -> fault "lost"] => faulted "lost" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; fetch() -> fault "lost"; lease.release(lease#2) -> released; lease.release(lease#1) -> released]
+//! run nested_owner() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; fetch -> ok; hold -> ok; close -> ok] => done ok trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; fetch() -> ok; hold(lease#2) -> ok; close(lease#1) -> ok]
+
+// A boundary takes the host's fault, which stopped the blocked parent and
+// its waiting member; the loop gives up, and the control waits for the host
+// with the same scheduler, where the parent has left no count behind.
+async control retries() ■ { ok {} } faults uses io
+    ⊤ ▷ lp : ↻ go(~tries : u32 := 0) {
+          ⊢ tries ≤ 1
+          ⊤ ▷ c : ? tries < 1
+          c.false ▷ □ given_up {}
+          c.true ▷ tries ← tries + 1
+          c.true ▷ b : boundary {
+                ⊤ ▷ ~outer : tasks⟨parent⟩ := tasks⟨parent⟩()
+                ⊤ ▷ a : Δ acquire(1) ▸ ok {kept}
+                ⊤ ▷ e : Δ acquire(2) ▸ ok {sent}
+                e.ok ▷ spawn parent(▾kept, ▾sent) into outer
+                ⊤ ▷ f : Δ await fetch() ▸ ok {}
+                f.ok ▷ d : ↻ drain() {
+                        ⊤ ▷ n : Δ await next(outer) ▸ done {} │ empty {}
+                        n.done ▷ ↑ drain()
+                        n.empty ▷ □ drained {}
+                    } ▸ drained {}
+                ⊤ ▷ □ given_up {}
+            } contingency (m : string) {
+                ⊤ ▷ recover ↑ go
+            }
+          c.true ▷ ⊥
+        } ▸ given_up {}
+    ⊤ ▷ t : Δ await fetch() ▸ ok {}
+    t.ok ▷ ■ ok {}
+
+//! run retries() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; fetch -> fault "lost"; fetch -> ok] => done ok trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; fetch() -> fault "lost"; lease.release(lease#2) -> released; lease.release(lease#1) -> released; fetch() -> ok]

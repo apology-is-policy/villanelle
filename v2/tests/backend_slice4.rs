@@ -2337,20 +2337,16 @@ fn nested_members_finish_before_the_owners_host_fault() {
     compare_native_runs(source, &["E-Spawn"], &[2; 2], 4);
 
     // A host wait at the bottom of the same call and spawn chain can still be
-    // parked when the owner faults. The two interpreters run the normal case.
+    // parked when the owner faults: the third run withdraws it, and stops the
+    // member that owns its set inside the awaited `group`. The backend
+    // refused this program until it could stop a member that owns a set.
+    // Each run has an activation of `group` and a list of the two waiting
+    // operations, and the two that finish a vector: eight, all freed.
     let parked = source
         .replace("extern control mark", "extern async control mark")
-        .replace("Δ mark(id)", "Δ await mark(id)");
-    let report = script::check(&parked);
-    assert_eq!((report.runs, report.compared), (2, 2));
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-    let program = load(&parked).unwrap();
-    check::check(&program).unwrap().revalidate().unwrap();
-    let error = emit_llvm(&program, 64).unwrap_err();
-    assert!(
-        error.contains("faulting host await of `fetch` in task-set owner"),
-        "{error}"
-    );
+        .replace("Δ mark(id)", "Δ await mark(id)")
+        + "//! run collect() with [fetch -> fault \"lost\"] => faulted \"lost\" trace [fetch() -> fault \"lost\"]\n";
+    compare_native_runs(&parked, &["E-Spawn"], &[2; 3], 8);
 }
 
 #[test]
@@ -2397,8 +2393,8 @@ fn an_owner_that_unwinds_by_its_own_statement_stops_its_ready_members() {
         8,
     );
 
-    // A member that owns a set of its own cannot be stopped yet, so the
-    // backend refuses an owner that may unwind while it is ready.
+    // A member that owns a set of its own, stopped before its first turn.
+    // The backend refused this owner until it could stop such a member.
     let source = "async control leaf() ■ { done {} }
     ⊤ ▷ ■ done {}
 
@@ -2421,16 +2417,7 @@ control run_owner() ■ { ok {} } faults
     r.ok ▷ ■ ok {}
 
 //! run run_owner() with [] => faulted \"stop\"";
-    let report = script::check(source);
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert_eq!((report.runs, report.compared), (1, 1));
-    let program = load(source).unwrap();
-    check::check(&program).unwrap().revalidate().unwrap();
-    let error = emit_llvm(&program, 64).unwrap_err();
-    assert!(
-        error.contains("in a task-set owner while a member that it cannot stop is ready"),
-        "{error}"
-    );
+    compare_native_runs(source, &["E-Spawn"], &[1], 0);
 }
 
 #[test]
@@ -2506,8 +2493,19 @@ control run_owner() ■ { ok {} }
     r.ok ▷ ■ ok {}
 
 //! run run_owner() with [] => done ok {}";
-    // A member that faults while it owns a set cannot be stopped yet, so
-    // the backend refuses its owner.
+    let report = script::check(source);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (1, 1));
+    let program = load(source).unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let error = emit_llvm(&program, 64).unwrap_err();
+    assert!(
+        error.contains("delivers the fault of a member only to an owner in the root task"),
+        "{error}"
+    );
+
+    // A member that owns a set and faults. The backend refused its owner
+    // until it could stop a member that owns a set.
     let owning = "async control leaf() ■ { done {} }
     ⊤ ▷ ■ done {}
 
@@ -2534,24 +2532,29 @@ control run_owner() ■ { ok {} } faults
     r.ok ▷ ■ ok {}
 
 //! run run_owner() with [] => faulted \"parent\"";
-    for (source, reason) in [
-        (
-            source,
-            "delivers the fault of a member only to an owner in the root task",
-        ),
-        (
-            owning,
-            "a member's fault while a member of `parent` that it cannot stop is ready",
-        ),
-    ] {
-        let report = script::check(source);
-        assert!(report.failures.is_empty(), "{:?}", report.failures);
-        assert_eq!((report.runs, report.compared), (1, 1));
-        let program = load(source).unwrap();
-        check::check(&program).unwrap().revalidate().unwrap();
-        let error = emit_llvm(&program, 64).unwrap_err();
-        assert!(error.contains(reason), "{error}");
-    }
+    compare_native_runs(owning, &["E-Spawn"], &[2], 0);
+}
+
+#[test]
+fn a_member_that_owns_a_set_is_stopped_with_the_members_left_in_it() {
+    // [E-Stop] of a member that owns a set: blocked at `await next` with its
+    // member waiting for the host, unstarted or done and delivered; woken
+    // and not yet resumed, with the result of its member in the set; a set
+    // owned by a defined control that the member awaits. The owner unwinds
+    // by a host fault, by its own statement at a defined await, and by a
+    // member's fault; two such members are stopped in spawn order, each with
+    // its member before the next; a boundary that takes the fault, after
+    // which the control waits for the host with the same scheduler. Where
+    // the host chooses among two or more waiting operations, it makes one
+    // list (nine in all); each activation of `gather` is one allocation
+    // (two), and the parent spawned in the loop of `retries` has a frame of
+    // its own. All twelve are freed.
+    compare_native_runs(
+        include_str!("slice4/checked_stop_owned_sets.core"),
+        &["E-Spawn"],
+        &[2, 2, 2, 1, 2, 2, 2, 2, 3, 3, 4, 4, 2, 2, 2],
+        12,
+    );
 }
 
 #[test]

@@ -417,7 +417,9 @@ selected:
 
 ; Cancellation may wake a member between host completion and the owner's turn.
 ; Clear the originating set on each detached frame to distinguish an unfinished
-; activation from a completed result. The order list still owns both.
+; activation from a completed result. The order list still owns both. A member
+; parked at a host operation leaves the waiting count, a ready one the ready
+; count, and one blocked at `await next` of its own set neither.
 define internal fastcc void @vn2_detach_members(ptr %pool) {
 entry:
   %slot = getelementptr %vn2.pool, ptr %pool, i32 0, i32 7
@@ -441,9 +443,14 @@ remove:
   %wait_slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 6
   %pending = load ptr, ptr %wait_slot
   %parked = icmp ne ptr %pending, null
+  %blocked_slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 3
+  %blocked = load i1, ptr %blocked_slot
+  %ready_now = xor i1 %blocked, true
+  %counts = or i1 %parked, %ready_now
   %counter = select i1 %parked, ptr %waiting, ptr %ready
   %count = load i64, ptr %counter
-  %less = sub i64 %count, 1
+  %one = zext i1 %counts to i64
+  %less = sub i64 %count, %one
   store i64 %less, ptr %counter
   br label %scan
 keep:

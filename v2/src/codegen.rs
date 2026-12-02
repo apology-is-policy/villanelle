@@ -5355,19 +5355,25 @@ fn emit_operation_call(
     caller_out_term: Option<&str>,
 ) -> Result<(), String> {
     if let Operation::AwaitNext(set, id) = op_kind {
-        let (tag, slots) = tasks::next(em, *set, *id, |em| {
-            if em.member_faults {
-                tasks::member_fault(
-                    em,
-                    body,
-                    "%task_scheduler",
-                    None,
-                    &|_| {},
-                    &|em, message| emit_unwind(em, b_id, s_idx, message),
-                    &|em| stop_activation(em, b_id, s_idx),
-                );
-            }
-        });
+        let (tag, slots) = tasks::next(
+            em,
+            *set,
+            *id,
+            |em| {
+                if em.member_faults {
+                    tasks::member_fault(
+                        em,
+                        body,
+                        "%task_scheduler",
+                        None,
+                        &|_| {},
+                        &|em, message| emit_unwind(em, b_id, s_idx, message),
+                        &|em| stop_activation(em, b_id, s_idx),
+                    );
+                }
+            },
+            &|em| stop_activation(em, b_id, s_idx),
+        );
         on_done(em, &tag, &slots, Vec::new());
         return Ok(());
     }

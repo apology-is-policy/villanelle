@@ -4132,6 +4132,89 @@ cargo test --test backend_slice4
 vn2 fuzz --slice 4 --seed 1 --count 300 --native --seconds 10
 ```
 
+### 18.38 A member that owns a set, stopped, 2 December 2026
+
+The native backend could not stop a member that owns a task set
+(review RB9). An owner that may unwind in its turn, or that a member's
+fault or a host fault can reach while such a member is ready or waiting,
+was refused ("... while a member that it cannot stop is ready"). [E-Stop]
+ends the stopped member's scopes, and [E-Unwind] releases its set, which
+stops the members left in it in spawn order: a grandchild is stopped, its
+host request withdrawn and what it holds released, before the rest of its
+parent's scope and before the next sibling.
+
+Most of it was there: stopping a member ends its scopes by
+`stop_activation`, and releasing a set whose members can be stopped
+detaches them from the scheduler and stops each that has not finished.
+Three things were missing.
+
+- `StopTargets::register_member` refused a member that owns a set. It now
+  walks the members of the sets that the member and the controls it
+  awaits own, however deep, and registers them all, or none if one of
+  them cannot be stopped.
+- A member blocked at `await next` of its own set, or woken there and not
+  yet resumed, had no stop continuation (`tasks::next` in a member). Its
+  stop now ends its scopes at that statement, where the set is still in
+  its slot.
+- `vn2_detach_members` took a detached member out of the ready count
+  unless it was parked at a host operation. A member blocked at
+  `await next` of its own set is in neither count, so it is now taken out
+  of none.
+
+The backend still refuses a member's fault whose owner runs in a member,
+and a member that awaits a host operation that may fault.
+
+`v2/tests/slice4/checked_stop_owned_sets.core` validates 195 certificates,
+and its 15 runs agree in the oracle and the erased semantics. They cover:
+
+- a host fault at the owner while the parent is blocked at `await next`
+  and its member waits for `hold`, which is withdrawn, beside the runs
+  where nothing faults and where the parent ends first;
+- the owner's own fault at a defined await, with the parent unstarted,
+  blocked with its member unstarted, or blocked with its member waiting;
+- a parent woken by its member's end and not yet resumed, whose set holds
+  the member's result, beside the run where it goes on to its end;
+- a member's fault at the owner, with the parent's member unstarted or
+  waiting;
+- two parents, each with a member waiting, stopped in spawn order, and
+  the run where the second has ended;
+- a set owned by a defined control that the member awaits;
+- a boundary that takes the host's fault, after which the control waits
+  for the host with the same scheduler.
+
+`a_member_that_owns_a_set_is_stopped_with_the_members_left_in_it`
+(`v2/tests/backend_slice4.rs`) compares the 15 runs natively at both
+widths and at `-O0` and `-O2`, with the oracle's end, trace and 12
+allocations. Three programs that the tests asserted to be refused compile
+now, and the tests compare them natively instead: the member owning a set
+stopped before its first turn (in
+`an_owner_that_unwinds_by_its_own_statement_stops_its_ready_members`),
+the member that owns a set and faults (in
+`a_member_that_faults_is_removed_and_its_owner_takes_the_fault`), and the
+chain of `checked_owner_fault_nested.core` with a host wait at its bottom
+(`nested_members_finish_before_the_owners_host_fault`), with a third run
+in which the owner's fault withdraws that wait. Five breaks each fail the
+test; one of them, the ready count left as it was, failed nothing until
+`retries` waited for the host after the stop.
+
+Seeds 1 to 300 of slice 4 (`vn2 fuzz --slice 4 --seed 1 --count 300
+--native --seconds 10`) measure the change. At `290a15b` the backend
+refused 5 programs in 20 compilations; it now refuses 2 in 8. Seeds 175,
+203 and 206 compile, and each of the 46,040 compiled runs ends as the
+oracle's, against 45,416 before; they make 67,912 allocations and release
+each, and 56 of them depend on the ready task of a turn and 730 on the
+waiting operation. Seed 26 has a member that awaits a host operation that
+may fault, and seed 216 a member's fault whose owner runs in a member.
+
+From the v2 directory run the following commands.
+
+```sh
+vn2 check tests/slice4/checked_stop_owned_sets.core
+vn2 test tests/slice4/checked_stop_owned_sets.core
+cargo test --test backend_slice4
+vn2 fuzz --slice 4 --seed 1 --count 300 --native --seconds 10
+```
+
 ## 19. What is open
 
 - **Requalification.** No slice meets its exit. The [review](review.md)

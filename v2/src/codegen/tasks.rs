@@ -55,7 +55,12 @@ impl StopTargets {
         result
     }
 
+    /// Registers `member` as one that can be stopped, with the members of the
+    /// sets that it and the controls it awaits own, however deep: stopping
+    /// it releases those sets, which stops their members ([E-Stop],
+    /// [E-Unwind]). Nothing is registered if one of them cannot be stopped.
     fn register_member(&mut self, program: &Program, member: ControlId, ready: bool) {
+        let mut members = BTreeSet::from([member]);
         let mut nested = BTreeSet::new();
         let mut hosts = BTreeSet::new();
         let mut pending = vec![member];
@@ -63,8 +68,10 @@ impl StopTargets {
             let Some(body) = &program.controls[id].body else {
                 return;
             };
-            if producers(body).next().is_some() {
-                return;
+            for child in producers(body) {
+                if members.insert(child) {
+                    pending.push(child);
+                }
             }
             for callee in awaits(body) {
                 let target = &program.controls[callee];
@@ -82,7 +89,7 @@ impl StopTargets {
             }
         }
         if ready || !hosts.is_empty() {
-            self.members.insert(member);
+            self.members.extend(members);
             self.nested.extend(nested);
             self.hosts.extend(hosts);
         }
@@ -805,11 +812,15 @@ pub(super) fn spawn(
     );
 }
 
+/// `await next` of `set`. In a member, `stop` is the stop of its activation
+/// at this statement, whether it is blocked here or ready to go on: the set
+/// is still in its slot, and releasing it stops the members left in it.
 pub(super) fn next(
     em: &mut IrEmitter<'_, '_>,
     set: VarId,
     id: ControlId,
     after_wait: impl FnOnce(&mut IrEmitter<'_, '_>),
+    stop: &Emit<'_>,
 ) -> (String, Vec<Vec<String>>) {
     let awaited = pool(em, set);
     let ptr = if let Some(points) = &mut em.resume_points {
@@ -821,6 +832,7 @@ pub(super) fn next(
             em.code,
             "  call fastcc void @vn2_wait_member(ptr %task_scheduler, ptr %task_member, ptr {awaited})\n  ret i32 -3\n{resume}:"
         );
+        em.on_member_stop(stop);
         pool(em, set)
     } else {
         let _ = writeln!(
