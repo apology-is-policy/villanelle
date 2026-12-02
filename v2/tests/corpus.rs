@@ -396,6 +396,13 @@ const OPERATIONS: &[&str] = &[
     "push", "pop", "take", "get", "insert", "remove", "entry_at", "emit",
 ];
 
+/// The operations of section 6.6 of the core that the crate does not provide
+/// yet: the bulk operations, which the author added on 2 December 2026. The
+/// program declares each to the host, as it does checked arithmetic, so the
+/// checker proves its prelude conditions from the declaration alone; no run
+/// takes them until the crate provides them and they join `OPERATIONS`.
+const NOT_PROVIDED: &[&str] = &["split_off", "append", "pop_first"];
+
 /// The types put for the prelude's `t`, `k` and `v`, each another, so that
 /// one written where another belongs is refused.
 const STAND_INS: &[(&str, &str)] = &[("t", "u8"), ("k", "u16"), ("v", "u32")];
@@ -466,8 +473,9 @@ fn name_and_operands(entry: &str) -> (String, String) {
 /// (`forward`, or the function's result). The checker must prove each
 /// condition of the prelude from what it knows of the operation, and the
 /// oracle holds the condition of the alternative at each exit. An entry of
-/// checked arithmetic, which the crate does not provide yet (section 6.6 of
-/// the core), is declared to the host with its signature as well.
+/// checked arithmetic or of `NOT_PROVIDED`, which the crate does not provide yet
+/// (section 6.6 of the core), is declared to the host with its signature as
+/// well.
 fn prelude_program(entries: &[String]) -> String {
     let mut program = String::new();
     for entry in entries {
@@ -586,11 +594,17 @@ fn each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle
     }
     for name in &names {
         assert!(
-            OPERATIONS.contains(&name.as_str()) || name == "trim" || name.starts_with("checked_"),
+            OPERATIONS.contains(&name.as_str())
+                || NOT_PROVIDED.contains(&name.as_str())
+                || name == "trim"
+                || name.starts_with("checked_"),
             "{name} is no operation of the core"
         );
     }
-    assert_eq!(names.len(), 13, "{names:?}");
+    for operation in NOT_PROVIDED {
+        assert!(names.iter().any(|name| name == operation), "{operation}");
+    }
+    assert_eq!(names.len(), 16, "{names:?}");
     let program = format!("{}{PRELUDE_RUNS}", prelude_program(&entries));
     let report = script::check_surface(&program);
     assert!(

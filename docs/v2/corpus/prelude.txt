@@ -23,6 +23,20 @@ take(values: [t])
     ■ item {head: t, tail: [t]} ⇐ len(tail) + 1 = len(values)
     ■ empty ⇐ len(values) = 0
 
+┄ Bulk operations on vectors and maps (the author's choice of 2 December
+┄ 2026, section 6.6 of the core, which says what each does with the
+┄ elements). The v2 crate does not provide them yet: a program of the crate
+┄ declares each one it calls as an `extern control` with the signature given
+┄ here, at its types.
+split_off(values: &~[t], at: usize)
+    ■ split {tail: [t]} ⇐ len(values) = at ∧ len(values) + len(tail) = len(old(values))
+    ■ out_of_bounds ⇐ len(old(values)) < at ∧ len(values) = len(old(values))
+append(values: &~[t], other: [t])
+    ■ done ⇐ len(values) = len(old(values)) + len(other)
+pop_first(map: &~k ⇀ v)
+    ■ item {key: k, value: v} ⇐ len(map) + 1 = len(old(map))
+    ■ empty ⇐ len(old(map)) = 0 ∧ len(map) = 0
+
 ┄ Maps. Entries are ordered by key.
 get(map: &k ⇀ v, key: &k)
     ■ found {value: &v ∈ map} ⇐ len(map) > 0

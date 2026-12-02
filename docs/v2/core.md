@@ -624,11 +624,20 @@ admits `(W′, fault(message), ū)`.
 
 Built-in operations `op` behave as extern controls with fixed contracts and no
 host state, except for the collection shapes they change by [B5]. They are
-`push`, `pop`, `take`, `get`, `insert`, `remove`, `entry_at` and `emit`, and
+`push`, `pop`, `take`, `split_off`, `append`, `get`, `insert`, `remove`,
+`entry_at`, `pop_first` and `emit`, and
 `checked_add`, `checked_sub`, `checked_mul` and `checked_div` for each integer
 type, with the contracts of the corpus prelude
 ([`prelude.txt`](corpus/prelude.txt)), which writes those of checked
-arithmetic at `i64`. An operand of one is an operand for a
+arithmetic at `i64`. The contracts give lengths; what the three bulk
+operations do with the elements is this (the author's choice of 2 December
+2026). `split_off(values, at)` with `at ≤ len(values)` leaves the first `at`
+elements in `values` and gives the others, in their order, as a new vector
+`tail`; with `at > len(values)` it changes nothing and selects
+`out_of_bounds`. `append(values, other)` places the elements of `other`, in
+their order, after those of `values`, and consumes `other`. `pop_first(map)`
+removes the entry of the least key and gives its key and value, or selects
+`empty` and changes nothing. An operand of one is an operand for a
 parameter of the type its contract gives, as for any control: a collection
 that the contract takes as `&~` is written `&~p` or is a name of that borrow
 type, which passes the borrow itself ([W8]). `trim` of the prelude is a
@@ -640,7 +649,8 @@ Storage is the host's, and running out of it is not an outcome.
   execution, at the host's choice, with the final result `exhausted`. It
   does so where it would make a length or a count greater than `usize.max`
   ([fact logic](facts.md), [A3]): `push` onto a vector, or `insert` of a key
-  that is not there into a map, that has `usize.max` elements, and `spawn`
+  that is not there into a map, that has `usize.max` elements, `append` of
+  vectors whose lengths add up to more than `usize.max`, and `spawn`
   into a set that has `usize.max` members. No
   scope ends, nothing is released, no contingency runs and no permission is
   asked: the execution stops as a process does when its system stops it, and
@@ -1729,3 +1739,4 @@ and what asked for it:
 | 1 December 2026 | [T1] says that a struct, a variant or an outcome type contains itself only inside a vector or a map. | Review finding RO13. The reader refused a struct or a variant that contains itself by value by [T1], which did not say so, and a declared outcome whose payload holds that outcome was accepted. Once `outcome⟨f⟩` may stand in a field, a struct can hold itself through the outcome of a control as well. |
 | 1 December 2026 | [TK4] says how the payload of an awaited `extern async control` can reach a task that is stopped. | Review finding RC32 proposed to drop that condition, as for `run`, on the ground that no schedule stops a task that holds such a payload. A run of the oracle shows one: the host completes the member's operation, cancels the root's cancellable wait on the next turn, the root faults, and the member is stopped with a lock (`a_stopped_member_can_hold_the_payload_of_its_awaited_extern_control_rc32`). The condition stays. |
 | 2 December 2026 | Section 6.6 lists checked arithmetic (`checked_add`, `checked_sub`, `checked_mul`, `checked_div`, for each integer type) among the built-in operations, with the contracts of the prelude. | The author's choice of 2 December 2026 (review finding RS12): the prelude listed checked arithmetic with the built-in operations and the corpus calls it without declaring it, as v1 had it, while this section did not list it. The crate does not provide it yet; a program of the crate declares each one it calls as an `extern control`, which takes the built-in operation's place. |
+| 2 December 2026 | Section 6.6 lists the bulk operations `split_off`, `append` and `pop_first` among the built-in operations, says what each does with the elements, and [E-Exhaust] names `append` among the steps that could pass `usize.max`. | The author's choice of 2 December 2026 (review finding RB6): measured in compiled code, the kernels `partition` and `sequence_storage` copy a range one `push` at a time and `ordered_maps` drains a map by a clone and a search of each first key, since the language had no operation that splits a vector, appends one to another or removes the first entry of a map; Rust's `split_off`, `extend` and `pop_first` each do it in one step. The contracts are in the prelude. The crate does not provide the operations yet; a program of the crate declares each one it calls as an `extern control`, which takes the built-in operation's place. |
