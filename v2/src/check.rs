@@ -1939,9 +1939,13 @@ fn collect_operand_modified(program: &Program, arg: &Expr, out: &mut BTreeSet<Va
 /// alternative `alt_pos` ([B5]).
 fn changes_shape(op: BuiltinOp, alt_pos: usize) -> bool {
     match op {
-        BuiltinOp::Push | BuiltinOp::Pop | BuiltinOp::Remove => alt_pos == 0,
-        BuiltinOp::Insert => true,
-        _ => false,
+        BuiltinOp::Push
+        | BuiltinOp::Pop
+        | BuiltinOp::Remove
+        | BuiltinOp::SplitOff
+        | BuiltinOp::PopFirst => alt_pos == 0,
+        BuiltinOp::Insert | BuiltinOp::Append => true,
+        BuiltinOp::Take | BuiltinOp::Get | BuiltinOp::EntryAt | BuiltinOp::Emit => false,
     }
 }
 
@@ -3565,20 +3569,37 @@ impl<'a> BodyChecker<'a> {
         self.alloc_type_term(prefix, ty)
     }
 
-    /// What `push`, `pop`, `insert` and `remove` say of their collection as
-    /// it was (`old`) and as it is (`new`) on the alternative `alt_pos`:
-    /// the conditions of the corpus prelude. On an alternative that leaves
-    /// the collection as it was, `new` is `old`.
+    /// What `push`, `pop`, `split_off`, `append`, `insert`, `remove` and
+    /// `pop_first` say of their collection as it was (`old`) and as it is
+    /// (`new`) on the alternative `alt_pos`: the conditions of the corpus
+    /// prelude. On an alternative that leaves the collection as it was, `new`
+    /// is `old`. `operands` are the terms of the operands as the operation
+    /// took them (the first is the collection's, which `old` replaces), and
+    /// `fields` those of the payload of the alternative.
+    #[allow(clippy::too_many_arguments)]
     fn shape_facts(
         &mut self,
         op: BuiltinOp,
         old: &LinearTerm,
         new: &LinearTerm,
+        operands: &[LinearTerm],
+        fields: &[LinearTerm],
         alt_pos: usize,
         atom: Formula,
     ) {
         let len_old_id = self.solver.intern_term(AtomTerm::Len(old.clone()));
         let len_new_id = self.solver.intern_term(AtomTerm::Len(new.clone()));
+        // The length of the vector that `append` consumes, and of the tail
+        // that `split_off` gives.
+        let len_other_id = match (op, alt_pos) {
+            (BuiltinOp::Append, _) => operands
+                .get(1)
+                .map(|other| self.solver.intern_term(AtomTerm::Len(other.clone()))),
+            (BuiltinOp::SplitOff, 0) => fields
+                .first()
+                .map(|tail| self.solver.intern_term(AtomTerm::Len(tail.clone()))),
+            _ => None,
+        };
         self.solver.instantiate_all();
         let len_old = LinearTerm::var(len_old_id);
         let len_new = LinearTerm::var(len_new_id);
@@ -3587,12 +3608,12 @@ impl<'a> BodyChecker<'a> {
             (BuiltinOp::Push, 0) | (BuiltinOp::Insert, 0) => {
                 self.solver.eq(&len_new, &len_old.add(&one))
             }
-            (BuiltinOp::Pop, 0) | (BuiltinOp::Remove, 0) => {
+            (BuiltinOp::Pop, 0) | (BuiltinOp::Remove, 0) | (BuiltinOp::PopFirst, 0) => {
                 let non_empty = self.solver.le(&one, &len_old);
                 let shorter = self.solver.eq(&len_new, &len_old.sub(&one));
                 self.solver.bdd.and(non_empty, shorter)
             }
-            (BuiltinOp::Pop, _) => {
+            (BuiltinOp::Pop, _) | (BuiltinOp::PopFirst, _) => {
                 let empty = self.solver.eq(&len_old, &LinearTerm::from_i128(0));
                 let same = self.solver.eq(new, old);
                 self.solver.bdd.and(empty, same)
@@ -3603,7 +3624,35 @@ impl<'a> BodyChecker<'a> {
                 self.solver.bdd.and(non_empty, same_length)
             }
             (BuiltinOp::Remove, _) => self.solver.eq(new, old),
-            _ => return,
+            (BuiltinOp::Append, _) => {
+                let Some(len_other_id) = len_other_id else {
+                    return;
+                };
+                let len_other = LinearTerm::var(len_other_id);
+                self.solver.eq(&len_new, &len_old.add(&len_other))
+            }
+            (BuiltinOp::SplitOff, 0) => {
+                let (Some(at), Some(len_tail_id)) = (operands.get(1), len_other_id) else {
+                    return;
+                };
+                let len_tail = LinearTerm::var(len_tail_id);
+                let kept = self.solver.eq(&len_new, at);
+                let whole = self.solver.eq(&len_new.add(&len_tail), &len_old);
+                self.solver.bdd.and(kept, whole)
+            }
+            (BuiltinOp::SplitOff, _) => {
+                let Some(at) = operands.get(1) else {
+                    return;
+                };
+                let beyond = self.solver.lt(&len_old, at);
+                let same = self.solver.eq(new, old);
+                self.solver.bdd.and(beyond, same)
+            }
+            // `push` has one alternative.
+            (BuiltinOp::Push, _)
+            | (BuiltinOp::Take | BuiltinOp::Get | BuiltinOp::EntryAt | BuiltinOp::Emit, _) => {
+                return;
+            }
         };
         self.solver.add_fact(atom, fact);
     }
@@ -3620,17 +3669,23 @@ impl<'a> BodyChecker<'a> {
         env: &Env,
     ) {
         match op {
-            BuiltinOp::Push | BuiltinOp::Pop | BuiltinOp::Insert | BuiltinOp::Remove => {
+            BuiltinOp::Push
+            | BuiltinOp::Pop
+            | BuiltinOp::SplitOff
+            | BuiltinOp::Append
+            | BuiltinOp::Insert
+            | BuiltinOp::Remove
+            | BuiltinOp::PopFirst => {
                 // [B5]: the operation writes the collection on the
                 // alternatives that change its shape.
                 if let Some(place) = target {
                     let old = translate_place(self.program, &mut self.solver, place, env);
                     if changes_shape(op, alt_pos) {
                         let new = LinearTerm::var(self.alloc_shape_term(&place.ty));
-                        self.shape_facts(op, &old, &new, alt_pos, atom);
+                        self.shape_facts(op, &old, &new, arg_terms, field_terms, alt_pos, atom);
                         self.apply_place_write(place, atom, new, env);
                     } else {
-                        self.shape_facts(op, &old, &old, alt_pos, atom);
+                        self.shape_facts(op, &old, &old, arg_terms, field_terms, alt_pos, atom);
                     }
                 }
             }
@@ -4860,10 +4915,12 @@ impl<'a> BodyChecker<'a> {
                 Operation::Builtin {
                     op: BuiltinOp::Pop
                         | BuiltinOp::Take
+                        | BuiltinOp::SplitOff
                         | BuiltinOp::Insert
                         | BuiltinOp::Remove
                         | BuiltinOp::Get
-                        | BuiltinOp::EntryAt,
+                        | BuiltinOp::EntryAt
+                        | BuiltinOp::PopFirst,
                     ..
                 }
             );
@@ -5160,6 +5217,8 @@ impl<'a> BodyChecker<'a> {
                                 *op,
                                 &info.old_args[0],
                                 &info.post_args[0],
+                                &info.old_args,
+                                &field_terms,
                                 arm.alternative,
                                 g,
                             );

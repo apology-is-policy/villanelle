@@ -2411,13 +2411,60 @@ function `the_trim` whose result is `trim(text)`); an entry of checked
 arithmetic, which the crate does not provide yet (core, section 6.6), is
 declared to the host with its signature too. The checker
 accepts the program, so each condition of the prelude follows from what it
-knows of the operation, and 19 runs through controls that own what the
+knows of the operation, and 19 runs (26 since the bulk operations of
+section 16.16) through controls that own what the
 operations borrow take every alternative of every operation, at each of
 whose exits the oracle holds the condition of the prelude. The four entries
 of checked arithmetic run eight times through `oracle::run` with
 `host::Arithmetic`, which `script` does not use. The prelude did not state
 the conditions that the checker gives `get`, `remove` and `entry_at`; it
 does now (review RS12, corpus section 9). Nine mutants each fail the test.
+
+### 16.16 The bulk operations, 2 December 2026
+
+The author added `split_off`, `append` and `pop_first` to the built-in
+operations on 2 December 2026 (core, section 6.6, with the contracts of the
+prelude). `resolve` gives them as `BuiltinOp::SplitOff`, `Append` and
+`PopFirst`, each with the collection as an exclusive operand and the place
+as its target ([B5]); the Rails reader takes the method forms
+`values.split_off(at)`, `values.append(other)` and `map.pop_first()` and the
+calls ([U12]); a defined control of a file with one of their names is
+renamed as for the others (`modules::BUILTIN_OPERATIONS`). `BuiltinOp::consumes`
+says which operands an operation consumes (`other` of `append`), for the
+layout of the erased semantics and of compiled code. The oracle and the
+erased semantics do what section 6.6 says; `append` ends the execution
+`exhausted` where the two lengths together pass the capacity of the run
+(`Config::exceeds`). The checker knows each through `shape_facts`, which
+now takes the operand terms and the payload terms: on `split` the vector is
+`at` long and the tail has the rest, on `out_of_bounds` `at` is past the
+end and the vector is as it was, `append` adds the length of `other`, and
+`pop_first` is `pop` on a map. Compiled code (`emit_split_off`,
+`emit_append`, `emit_pop_first` in `codegen.rs`) copies the tail into a
+buffer of its length with one `memcpy` (with `at` zero the tail takes the
+buffer, and the vector is left empty with no request), grows the vector
+once for `append` (to twice its capacity, or to the length needed where
+that is more) and copies `other` with one `memcpy`, freeing its buffer
+(where the vector is empty it takes the buffer of `other` instead), and
+moves the entries of the map down by one with `memmove` after the first is
+taken out. A vector of capacity 0 that holds elements, which only a host
+can give, is copied into a buffer of its own before it grows; no test
+reaches that path.
+
+`v2/tests/slice2/op_bulk.core` has the rule: 10 controls, 31 runs, each
+alternative of each operation, the rotation by a split and a join, the
+drain of a map, `append` at the capacity and past it, and a stuck run for
+each condition that a program could get wrong (X7 where an obligation says
+more than the contract, X2 where `other` is read after `append`). It is in
+`RULE_FILES` of `checker_slice2.rs`, so the checker refuses exactly its five
+controls with a stuck run and accepts the other five.
+`v2/tests/slice2/checked_bulk.core` (7 controls, 26 runs, elements that own
+storage) is accepted whole, so its runs go to compiled code in
+`checked_core_programs_of_slice_two_run_natively_as_the_oracle_does`, at
+`-O0` and `-O2`, with the allocations of each run counted: every path of the
+compiled operations is taken but the one of the capacity 0 vector.
+`v2/tests/slice2_surface/bulk_operations.rails` has the method forms and the
+calls (8 runs, checked). Thirteen breaks each fail one of these tests
+(scratchpad of the session, `bulk/breaks.py`).
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

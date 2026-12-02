@@ -25,9 +25,7 @@ take(values: [t])
 
 ┄ Bulk operations on vectors and maps (the author's choice of 2 December
 ┄ 2026, section 6.6 of the core, which says what each does with the
-┄ elements). The v2 crate does not provide them yet: a program of the crate
-┄ declares each one it calls as an `extern control` with the signature given
-┄ here, at its types.
+┄ elements).
 split_off(values: &~[t], at: usize)
     ■ split {tail: [t]} ⇐ len(values) = at ∧ len(values) + len(tail) = len(old(values))
     ■ out_of_bounds ⇐ len(old(values)) < at ∧ len(values) = len(old(values))

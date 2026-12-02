@@ -2302,6 +2302,113 @@ impl<'g, 'a> Builder<'g, 'a> {
                     contract,
                 ))
             }
+            "split_off" => {
+                if arguments.len() != 2 {
+                    return fail(line, "C1", "`split_off` takes 2 arguments");
+                }
+                let (collection, place) =
+                    self.exclusive_operand("split_off", &arguments[0], line)?;
+                let Type::Vector(elem_ty) = &place.ty else {
+                    return fail(line, "C1", "`split_off` requires a vector place");
+                };
+                let vec_ty = Type::Vector(elem_ty.clone());
+                let at_expr = typer.build(&arguments[1], &Type::Int(IntType::Usize))?;
+                let contract = vec![
+                    Alternative {
+                        name: "split".to_string(),
+                        fields: vec![Parameter {
+                            name: "tail".to_string(),
+                            ty: vec_ty,
+                            origins: Vec::new(),
+                        }],
+                        condition: None,
+                    },
+                    Alternative {
+                        name: "out_of_bounds".to_string(),
+                        fields: Vec::new(),
+                        condition: None,
+                    },
+                ];
+                Ok((
+                    0,
+                    Operation::Builtin {
+                        op: BuiltinOp::SplitOff,
+                        target: Some(place.clone()),
+                        contract: contract.clone(),
+                    },
+                    vec![collection, at_expr],
+                    contract,
+                ))
+            }
+            "append" => {
+                if arguments.len() != 2 {
+                    return fail(line, "C1", "`append` takes 2 arguments");
+                }
+                let (collection, place) = self.exclusive_operand("append", &arguments[0], line)?;
+                let Type::Vector(_) = &place.ty else {
+                    return fail(line, "C1", "`append` requires a vector place");
+                };
+                let other_expr = typer.build(&arguments[1], &place.ty)?;
+                let contract = vec![Alternative {
+                    name: "done".to_string(),
+                    fields: Vec::new(),
+                    condition: None,
+                }];
+                Ok((
+                    0,
+                    Operation::Builtin {
+                        op: BuiltinOp::Append,
+                        target: Some(place.clone()),
+                        contract: contract.clone(),
+                    },
+                    vec![collection, other_expr],
+                    contract,
+                ))
+            }
+            "pop_first" => {
+                if arguments.len() != 1 {
+                    return fail(line, "C1", "`pop_first` takes 1 argument");
+                }
+                let (collection, place) =
+                    self.exclusive_operand("pop_first", &arguments[0], line)?;
+                let Type::Map(k_ty, v_ty) = &place.ty else {
+                    return fail(line, "C1", "`pop_first` requires a map place");
+                };
+                let (k_ty, v_ty) = ((**k_ty).clone(), (**v_ty).clone());
+                let contract = vec![
+                    Alternative {
+                        name: "item".to_string(),
+                        fields: vec![
+                            Parameter {
+                                name: "key".to_string(),
+                                ty: k_ty,
+                                origins: Vec::new(),
+                            },
+                            Parameter {
+                                name: "value".to_string(),
+                                ty: v_ty,
+                                origins: Vec::new(),
+                            },
+                        ],
+                        condition: None,
+                    },
+                    Alternative {
+                        name: "empty".to_string(),
+                        fields: Vec::new(),
+                        condition: None,
+                    },
+                ];
+                Ok((
+                    0,
+                    Operation::Builtin {
+                        op: BuiltinOp::PopFirst,
+                        target: Some(place.clone()),
+                        contract: contract.clone(),
+                    },
+                    vec![collection],
+                    contract,
+                ))
+            }
             "get" => {
                 if arguments.len() != 2 {
                     return fail(line, "C1", "`get` takes 2 arguments");

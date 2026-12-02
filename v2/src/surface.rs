@@ -5941,6 +5941,67 @@ impl Elaborator {
                             ),
                         )))
                     }
+                    ("split_off", Some(Type::Vector(elem))) => {
+                        if arguments.len() != 1 {
+                            return fail(line, "C1", "`split_off` takes 1 argument");
+                        }
+                        let at = self.check_arg_into(
+                            &arguments[0],
+                            &Type::Int(IntType::Usize),
+                            selection,
+                            ctx,
+                            out,
+                            line,
+                        )?;
+                        Ok(Some((
+                            "split_off".to_string(),
+                            vec![
+                                Expr::Borrow(BorrowMode::Exclusive, Box::new(receiver.clone())),
+                                at,
+                            ],
+                            two_alts(
+                                ("split", vec![p("tail", Type::Vector(elem))]),
+                                ("out_of_bounds", Vec::new()),
+                            ),
+                        )))
+                    }
+                    ("append", Some(Type::Vector(elem))) => {
+                        if arguments.len() != 1 {
+                            return fail(line, "C1", "`append` takes 1 argument");
+                        }
+                        let other = self.check_arg_into(
+                            &arguments[0],
+                            &Type::Vector(elem),
+                            selection,
+                            ctx,
+                            out,
+                            line,
+                        )?;
+                        Ok(Some((
+                            "append".to_string(),
+                            vec![
+                                Expr::Borrow(BorrowMode::Exclusive, Box::new(receiver.clone())),
+                                other,
+                            ],
+                            single_alt("done", Vec::new()),
+                        )))
+                    }
+                    ("pop_first", Some(Type::Map(k, v))) => {
+                        if !arguments.is_empty() {
+                            return fail(line, "C1", "`pop_first` takes 0 arguments");
+                        }
+                        Ok(Some((
+                            "pop_first".to_string(),
+                            vec![Expr::Borrow(
+                                BorrowMode::Exclusive,
+                                Box::new(receiver.clone()),
+                            )],
+                            two_alts(
+                                ("item", vec![p("key", *k), p("value", *v)]),
+                                ("empty", Vec::new()),
+                            ),
+                        )))
+                    }
                     ("get", Some(Type::Map(k, v))) => {
                         if arguments.len() != 1 {
                             return fail(line, "C1", "`get` takes 1 argument");
@@ -6136,6 +6197,92 @@ impl Elaborator {
                             vec![rec],
                             two_alts(
                                 ("item", vec![p("head", *elem), p("tail", vec_ty)]),
+                                ("empty", Vec::new()),
+                            ),
+                        )))
+                    }
+                    "split_off" | "append" => {
+                        if arguments.len() != 2 {
+                            return fail(line, "C1", format!("`{operation}` takes 2 arguments"));
+                        }
+                        let Some(Type::Vector(elem)) = self
+                            .expr_type(&arguments[0], &ctx.scopes)
+                            .map(|t| t.deref_type().clone())
+                        else {
+                            return fail(
+                                line,
+                                "C1",
+                                format!("`{operation}` requires a vector place"),
+                            );
+                        };
+                        let vec_ty = Type::Vector(elem);
+                        let rec = self.check_arg_into(
+                            &arguments[0],
+                            &Type::Ref(BorrowMode::Exclusive, Box::new(vec_ty.clone())),
+                            selection,
+                            ctx,
+                            out,
+                            line,
+                        )?;
+                        if operation == "append" {
+                            let other = self.check_arg_into(
+                                &arguments[1],
+                                &vec_ty,
+                                selection,
+                                ctx,
+                                out,
+                                line,
+                            )?;
+                            return Ok(Some((
+                                "append".to_string(),
+                                vec![rec, other],
+                                single_alt("done", Vec::new()),
+                            )));
+                        }
+                        let at = self.check_arg_into(
+                            &arguments[1],
+                            &Type::Int(IntType::Usize),
+                            selection,
+                            ctx,
+                            out,
+                            line,
+                        )?;
+                        Ok(Some((
+                            "split_off".to_string(),
+                            vec![rec, at],
+                            two_alts(
+                                ("split", vec![p("tail", vec_ty)]),
+                                ("out_of_bounds", Vec::new()),
+                            ),
+                        )))
+                    }
+                    "pop_first" => {
+                        if arguments.len() != 1 {
+                            return fail(line, "C1", "`pop_first` takes 1 argument");
+                        }
+                        let Some(Type::Map(k, v)) = self
+                            .expr_type(&arguments[0], &ctx.scopes)
+                            .map(|t| t.deref_type().clone())
+                        else {
+                            return fail(line, "C1", "`pop_first` requires a map place");
+                        };
+                        let map_ref = Type::Ref(
+                            BorrowMode::Exclusive,
+                            Box::new(Type::Map(k.clone(), v.clone())),
+                        );
+                        let m = self.check_arg_into(
+                            &arguments[0],
+                            &map_ref,
+                            selection,
+                            ctx,
+                            out,
+                            line,
+                        )?;
+                        Ok(Some((
+                            "pop_first".to_string(),
+                            vec![m],
+                            two_alts(
+                                ("item", vec![p("key", *k), p("value", *v)]),
                                 ("empty", Vec::new()),
                             ),
                         )))

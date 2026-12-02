@@ -643,12 +643,7 @@ fn compute_body_availability(
                 Operation::AwaitNext(_, _) => {}
                 Operation::Builtin { op, .. } => {
                     for (i, arg) in arguments.iter().enumerate() {
-                        let is_val = match op {
-                            BuiltinOp::Push => i == 1,
-                            BuiltinOp::Take => true,
-                            BuiltinOp::Insert => i == 1 || i == 2,
-                            _ => false,
-                        };
+                        let is_val = op.consumes(i);
                         collect_consumed_vars(program, body, arg, is_val, &mut consumed);
                     }
                 }
@@ -2369,6 +2364,51 @@ impl<'a> Machine<'a> {
                     let head = items.remove(0);
                     Ok((0, vec![head, Value::Vector(items)]))
                 }
+            }
+            BuiltinOp::SplitOff => {
+                let at = self.arith.word(&vals.remove(1), IntType::Usize);
+                let Value::Ref { place, .. } = vals.remove(0) else {
+                    return Err("`split_off` requires an exclusive borrow".to_string());
+                };
+                let Value::Vector(mut items) = self.read_place(&place)? else {
+                    return Err("`split_off` on non-vector".to_string());
+                };
+                if at > items.len() as u64 {
+                    return Ok((1, Vec::new()));
+                }
+                let tail = items.split_off(at as usize);
+                self.write_place(&place, Value::Vector(items))?;
+                Ok((0, vec![Value::Vector(tail)]))
+            }
+            BuiltinOp::Append => {
+                let Value::Vector(other) = vals.remove(1) else {
+                    return Err("`append` of non-vector".to_string());
+                };
+                let Value::Ref { place, .. } = vals.remove(0) else {
+                    return Err("`append` requires an exclusive borrow".to_string());
+                };
+                let Value::Vector(mut items) = self.read_place(&place)? else {
+                    return Err("`append` onto non-vector".to_string());
+                };
+                if self.config.exceeds(items.len(), other.len()) {
+                    return self.exhaust();
+                }
+                items.extend(other);
+                self.write_place(&place, Value::Vector(items))?;
+                Ok((0, Vec::new()))
+            }
+            BuiltinOp::PopFirst => {
+                let Value::Ref { place, .. } = vals.remove(0) else {
+                    return Err("`pop_first` requires an exclusive borrow".to_string());
+                };
+                let Value::Map(mut entries) = self.read_place(&place)? else {
+                    return Err("`pop_first` on non-map".to_string());
+                };
+                let Some((key, value)) = entries.pop_first() else {
+                    return Ok((1, Vec::new()));
+                };
+                self.write_place(&place, Value::Map(entries))?;
+                Ok((0, vec![key, value]))
             }
             BuiltinOp::Get => {
                 let raw_key = vals.remove(1);

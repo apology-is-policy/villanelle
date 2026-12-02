@@ -391,17 +391,22 @@ fn verify_native_specs(label: &str, program: &Program, specs: &[NativeRunSpec], 
 }
 
 /// The built-in operations of the core (section 6.6) that the crate
-/// provides, which the prelude lists first with their contracts.
+/// provides, which the prelude lists with their contracts: the bulk
+/// operations `split_off`, `append` and `pop_first` among them, which the
+/// author added on 2 December 2026.
 const OPERATIONS: &[&str] = &[
-    "push", "pop", "take", "get", "insert", "remove", "entry_at", "emit",
+    "push",
+    "pop",
+    "take",
+    "split_off",
+    "append",
+    "get",
+    "insert",
+    "remove",
+    "entry_at",
+    "pop_first",
+    "emit",
 ];
-
-/// The operations of section 6.6 of the core that the crate does not provide
-/// yet: the bulk operations, which the author added on 2 December 2026. The
-/// program declares each to the host, as it does checked arithmetic, so the
-/// checker proves its prelude conditions from the declaration alone; no run
-/// takes them until the crate provides them and they join `OPERATIONS`.
-const NOT_PROVIDED: &[&str] = &["split_off", "append", "pop_first"];
 
 /// The types put for the prelude's `t`, `k` and `v`, each another, so that
 /// one written where another belongs is refused.
@@ -473,9 +478,8 @@ fn name_and_operands(entry: &str) -> (String, String) {
 /// (`forward`, or the function's result). The checker must prove each
 /// condition of the prelude from what it knows of the operation, and the
 /// oracle holds the condition of the alternative at each exit. An entry of
-/// checked arithmetic or of `NOT_PROVIDED`, which the crate does not provide yet
-/// (section 6.6 of the core), is declared to the host with its signature as
-/// well.
+/// checked arithmetic, which the crate does not provide yet (section 6.6 of
+/// the core), is declared to the host with its signature as well.
 fn prelude_program(entries: &[String]) -> String {
     let mut program = String::new();
     for entry in entries {
@@ -539,6 +543,26 @@ control entry_in(map: u16 ⇀ u32, position: usize)
 │ └ finished                → finished
 ╵
 
+control split_in(values: [u8], at: usize) ■ split {head: [u8], tail: [u8]} │ out_of_bounds {values: [u8]}
+│ ~items := values
+│ ■ Δ the_split_off(&~items, at): split {tail} → split {items, tail} │ out_of_bounds → out_of_bounds {items}
+╵
+
+control append_to(values: [u8], other: [u8]) ■ done {values: [u8]}
+│ ~items := values
+│ the_append(&~items, other)
+│ ■ done {items}
+╵
+
+control pop_first_of(map: u16 ⇀ u32)
+    ■ item {key: u16, value: u32, rest: u16 ⇀ u32}
+    ■ empty {rest: u16 ⇀ u32}
+│ ~entries := map
+│ ■ Δ the_pop_first(&~entries)
+│ ├ item {key, value} → item {key, value, entries}
+│ └ empty             → empty {entries}
+╵
+
 control emit_of(text: string) ■ done uses console.write
 │ forward the_emit(&text)
 ╵
@@ -564,6 +588,13 @@ control trim_of(text: string) ■ done {trimmed: string}
 //! run entry_in({1 ↦ 10, 2 ↦ 20}, 0) => done item {1, 10, 1}
 //! run entry_in({1 ↦ 10, 2 ↦ 20}, 1) => done item {2, 20, 2}
 //! run entry_in({1 ↦ 10}, 1) => done finished
+//! run split_in([1, 2, 3], 1) => done split {[1], [2, 3]}
+//! run split_in([1, 2, 3], 3) => done split {[1, 2, 3], []}
+//! run split_in([1, 2, 3], 4) => done out_of_bounds {[1, 2, 3]}
+//! run append_to([1], [2, 3]) => done done {[1, 2, 3]}
+//! run append_to([], []) => done done {[]}
+//! run pop_first_of({2 ↦ 20, 1 ↦ 10}) => done item {1, 10, {2 ↦ 20}}
+//! run pop_first_of(∅) => done empty {∅}
 //! run emit_of("hi") => done done trace [emit("hi") -> done]
 //! run trim_of("  a b ") => done done {"a b"}
 //! check
@@ -594,15 +625,9 @@ fn each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle
     }
     for name in &names {
         assert!(
-            OPERATIONS.contains(&name.as_str())
-                || NOT_PROVIDED.contains(&name.as_str())
-                || name == "trim"
-                || name.starts_with("checked_"),
+            OPERATIONS.contains(&name.as_str()) || name == "trim" || name.starts_with("checked_"),
             "{name} is no operation of the core"
         );
-    }
-    for operation in NOT_PROVIDED {
-        assert!(names.iter().any(|name| name == operation), "{operation}");
     }
     assert_eq!(names.len(), 16, "{names:?}");
     let program = format!("{}{PRELUDE_RUNS}", prelude_program(&entries));
@@ -612,7 +637,7 @@ fn each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle
         "{:?}\n{program}",
         report.failures
     );
-    assert_eq!(report.runs, 19);
+    assert_eq!(report.runs, 26);
     let typed = villanelle_v2::load_surface(&program).expect("the prelude reads");
     for (entry, a, b, end) in ARITHMETIC_RUNS {
         let arguments = vec![

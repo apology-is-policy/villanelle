@@ -1,0 +1,147 @@
+// The bulk operations of section 6.6 (the author's choice of 2 December
+// 2026), with the contracts of the corpus prelude:
+//   split_off(values : &~[t], at : usize)
+//       ■ split {tail : [t]} ⇐ len(values) = at ∧ len(values) + len(tail) = len(old(values))
+//       │ out_of_bounds ⇐ len(old(values)) < at ∧ len(values) = len(old(values))
+//   append(values : &~[t], other : [t])
+//       ■ done ⇐ len(values) = len(old(values)) + len(other)
+//   pop_first(map : &~k ⇀ v)
+//       ■ item {key : k, value : v} ⇐ len(map) + 1 = len(old(map))
+//       │ empty ⇐ len(old(map)) = 0 ∧ len(map) = 0
+// Each changes the shape of the collection it is lent ([B5]) where it
+// changes it; `append` consumes `other`, and ends the execution `exhausted`
+// where the lengths together pass the capacity ([E-Exhaust]).
+
+struct label {name : string, count : u32}
+
+// `split_off` leaves the first `at` elements and gives the others, in their
+// order; past the end it changes nothing.
+control splits(v0 : [label], at : usize)
+    ■ { split {head : [label], tail : [label]} │ out {v : [label]} }
+    ⊤ ▷ ~v : [label] := v0
+    ⊤ ▷ n : usize := len(v)
+    ⊤ ▷ s : Δ split_off(&~v, at) ▸ split {tail} │ out_of_bounds {}
+    s.split ▷ ⊢ len(v) = at ∧ len(v) + len(tail) = n
+    s.split ▷ ■ split {v, tail}
+    ⊤ ▷ ⊢ n < at ∧ len(v) = n
+    ⊤ ▷ ■ out {v}
+
+// X7: the tail is not `at` long.
+control split_wrong_length(v0 : [u32], at : usize)
+    ■ { ok {} }
+    ⊤ ▷ ~v : [u32] := v0
+    ⊤ ▷ s : Δ split_off(&~v, at) ▸ split {tail} │ out_of_bounds {}
+    s.split ▷ ⊢ len(tail) = at
+    ⊤ ▷ ■ ok {}
+
+// X7: past the end the vector is as it was, and not empty.
+control split_out_empties(v0 : [u32], at : usize)
+    ■ { ok {} }
+    ⊤ ▷ ~v : [u32] := v0
+    ⊤ ▷ s : Δ split_off(&~v, at) ▸ split {tail} │ out_of_bounds {}
+    s.out_of_bounds ▷ ⊢ len(v) = 0
+    ⊤ ▷ ■ ok {}
+
+// `append` puts the elements of `other` after those of `values`.
+control appends(v0 : [label], w : [label])
+    ■ { ok {v : [label], n : usize} }
+    ⊤ ▷ ~v : [label] := v0
+    ⊤ ▷ n0 : usize := len(v)
+    ⊤ ▷ m : usize := len(w)
+    ⊤ ▷ a : Δ append(&~v, w) ▸ done {}
+    ⊤ ▷ ⊢ len(v) = n0 + m
+    ⊤ ▷ n : usize := len(v)
+    ⊤ ▷ ■ ok {v, n}
+
+// X2: `append` consumed `other`.
+control append_consumes(w : [u32])
+    ■ { ok {n : usize} }
+    ⊤ ▷ ~v : [u32] := []
+    ⊤ ▷ a : Δ append(&~v, w) ▸ done {}
+    ⊤ ▷ ■ ok {len(w)}
+
+// X7: `append` does not leave the length as it was.
+control append_same_length(v0 : [u32], w : [u32])
+    ■ { ok {} }
+    ⊤ ▷ ~v : [u32] := v0
+    ⊤ ▷ n0 : usize := len(v)
+    ⊤ ▷ a : Δ append(&~v, w) ▸ done {}
+    ⊤ ▷ ⊢ len(v) = n0
+    ⊤ ▷ ■ ok {}
+
+// A rotation by a split and a join: the tail, then the head.
+control rotates(v0 : [u32], k : usize)
+    ■ { ok {v : [u32]} │ short {v : [u32]} }
+    ⊤ ▷ ~v : [u32] := v0
+    ⊤ ▷ s : Δ split_off(&~v, k) ▸ split {tail} │ out_of_bounds {}
+    s.out_of_bounds ▷ ■ short {v}
+    ⊤ ▷ ~t : [u32] := tail
+    ⊤ ▷ a : Δ append(&~t, v) ▸ done {}
+    ⊤ ▷ ■ ok {t}
+
+// `pop_first` takes the entry of the least key out and gives its key and
+// value; on an empty map it completes with `empty` and leaves it empty.
+control pops_first(m0 : string ⇀ label)
+    ■ { item {k : string, x : label, m : string ⇀ label} │ empty {n : usize} }
+    ⊤ ▷ ~m : string ⇀ label := m0
+    ⊤ ▷ n : usize := len(m)
+    ⊤ ▷ p : Δ pop_first(&~m) ▸ item {key, value} │ empty {}
+    p.item ▷ ⊢ len(m) + 1 = n
+    p.item ▷ ■ item {key, value, m}
+    ⊤ ▷ ⊢ n = 0 ∧ len(m) = 0
+    ⊤ ▷ ■ empty {len(m)}
+
+// X7: `pop_first` does not leave the length as it was.
+control pop_first_same_length(m0 : u32 ⇀ u32)
+    ■ { ok {} }
+    ⊤ ▷ ~m : u32 ⇀ u32 := m0
+    ⊤ ▷ n : usize := len(m)
+    ⊤ ▷ p : Δ pop_first(&~m) ▸ item {key, value} │ empty {}
+    p.item ▷ ⊢ len(m) = n
+    ⊤ ▷ ■ ok {}
+
+// A map drained by `pop_first` gives its entries in the order of their keys.
+control drains(m0 : u32 ⇀ u32)
+    ■ { ok {keys : [u32], values : [u32]} }
+    ⊤ ▷ lp : ↻ drain(~m : u32 ⇀ u32 := m0, keys : [u32] := [], values : [u32] := []) {
+        ⊤ ▷ p : Δ pop_first(&~m) ▸ item {key, value} │ empty {}
+        p.empty ▷ □ done {keys, values}
+        ⊤ ▷ ~more : [u32] := keys
+        ⊤ ▷ q : Δ push(&~more, key) ▸ done {}
+        ⊤ ▷ ~seen : [u32] := values
+        ⊤ ▷ r : Δ push(&~seen, value) ▸ done {}
+        ⊤ ▷ ↑ drain(m, more, seen)
+    } ▸ done {all, held}
+    ⊤ ▷ ■ ok {all, held}
+
+//! run splits([label {"a", 1}, label {"b", 2}, label {"c", 3}], 1) => done split {[label {"a", 1}], [label {"b", 2}, label {"c", 3}]}
+//! run splits([label {"a", 1}, label {"b", 2}, label {"c", 3}], 0) => done split {[], [label {"a", 1}, label {"b", 2}, label {"c", 3}]}
+//! run splits([label {"a", 1}, label {"b", 2}, label {"c", 3}], 3) => done split {[label {"a", 1}, label {"b", 2}, label {"c", 3}], []}
+//! run splits([label {"a", 1}, label {"b", 2}, label {"c", 3}], 4) => done out {[label {"a", 1}, label {"b", 2}, label {"c", 3}]}
+//! run splits([], 0) => done split {[], []}
+//! run splits([], 1) => done out {[]}
+//! run split_wrong_length([1, 2, 3], 1) => stuck X7 E-Oblige
+//! run split_wrong_length([1, 2], 1) => done ok
+//! run split_out_empties([1], 2) => stuck X7 E-Oblige
+//! run split_out_empties([1], 0) => done ok
+//! run appends([label {"a", 1}], [label {"b", 2}, label {"c", 3}]) => done ok {[label {"a", 1}, label {"b", 2}, label {"c", 3}], 3}
+//! run appends([], [label {"b", 2}]) => done ok {[label {"b", 2}], 1}
+//! run appends([label {"a", 1}], []) => done ok {[label {"a", 1}], 1}
+//! run appends([], []) => done ok {[], 0}
+//! run appends([label {"a", 1}], [label {"b", 2}, label {"c", 3}]) capacity 3 => done ok {[label {"a", 1}, label {"b", 2}, label {"c", 3}], 3}
+//! run appends([label {"a", 1}], [label {"b", 2}, label {"c", 3}]) capacity 2 => exhausted
+//! run appends([label {"a", 1}, label {"b", 2}], []) capacity 2 => done ok {[label {"a", 1}, label {"b", 2}], 2}
+//! run append_consumes([1]) => stuck X2 E-Var
+//! run append_same_length([1], [2]) => stuck X7 E-Oblige
+//! run append_same_length([1], []) => done ok
+//! run rotates([1, 2, 3, 4, 5], 2) => done ok {[3, 4, 5, 1, 2]}
+//! run rotates([1, 2, 3], 0) => done ok {[1, 2, 3]}
+//! run rotates([1, 2, 3], 3) => done ok {[1, 2, 3]}
+//! run rotates([1, 2, 3], 4) => done short {[1, 2, 3]}
+//! run pops_first({"b" ↦ label {"y", 2}, "a" ↦ label {"x", 1}}) => done item {"a", label {"x", 1}, {"b" ↦ label {"y", 2}}}
+//! run pops_first({"a" ↦ label {"x", 1}}) => done item {"a", label {"x", 1}, ∅}
+//! run pops_first(∅) => done empty {0}
+//! run pop_first_same_length({1 ↦ 2}) => stuck X7 E-Oblige
+//! run pop_first_same_length(∅) => done ok
+//! run drains({3 ↦ 30, 1 ↦ 10, 2 ↦ 20}) => done ok {[1, 2, 3], [10, 20, 30]}
+//! run drains(∅) => done ok {[], []}

@@ -262,6 +262,13 @@ impl Config {
         Int::from_u64(len as u64) >= *capacity
     }
 
+    /// Whether a step that makes a length of `first + second` ends the
+    /// execution `exhausted` ([E-Exhaust]): `append`.
+    pub fn exceeds(&self, first: usize, second: usize) -> bool {
+        let capacity = self.capacity.as_ref().unwrap_or(&self.usize_max);
+        Int::from_u64(first as u64).plus(&Int::from_u64(second as u64)) > *capacity
+    }
+
     pub fn with_usize_bits(bits: u32) -> Config {
         Config {
             usize_max: Int::power_of_two(bits).minus(&Int::from_u64(1)),
@@ -3683,6 +3690,66 @@ impl<'a> Machine<'a> {
                     let head = items.remove(0);
                     Ok((0, vec![head, Value::Vector(items)]))
                 }
+            }
+            BuiltinOp::SplitOff => {
+                // [B5]: split_off is a write access to the whole vector; it
+                // changes the vector only where `at` is within it (6.6).
+                let at = integer(vals.remove(1))?;
+                let Value::Ref { place, tag, .. } = vals.remove(0) else {
+                    return fail(10, "E-Extern", "`split_off` requires an exclusive borrow");
+                };
+                self.access_tag(tag, &place, Access::Shape)?;
+                let Value::Vector(mut items) = self.read_place(&place)? else {
+                    return fail(10, "E-Extern", "`split_off` on non-vector");
+                };
+                self.count("B5");
+                let Some(at) = at
+                    .to_i128()
+                    .filter(|&i| i >= 0 && i as u128 <= items.len() as u128)
+                else {
+                    return Ok((1, Vec::new()));
+                };
+                let tail = items.split_off(at as usize);
+                self.write_runtime_place(&place, tag, Value::Vector(items), false, Access::Shape)?;
+                Ok((0, vec![Value::Vector(tail)]))
+            }
+            BuiltinOp::Append => {
+                // [B5]: append is a write access to the whole vector, and
+                // consumes `other` (6.6).
+                let Value::Vector(other) = vals.remove(1) else {
+                    return fail(10, "E-Extern", "`append` of non-vector");
+                };
+                let Value::Ref { place, tag, .. } = vals.remove(0) else {
+                    return fail(10, "E-Extern", "`append` requires an exclusive borrow");
+                };
+                self.access_tag(tag, &place, Access::Shape)?;
+                let Value::Vector(mut items) = self.read_place(&place)? else {
+                    return fail(10, "E-Extern", "`append` onto non-vector");
+                };
+                if self.config.exceeds(items.len(), other.len()) {
+                    return self.exhaust("`append` of vectors longer together than the capacity");
+                }
+                items.extend(other);
+                self.write_runtime_place(&place, tag, Value::Vector(items), false, Access::Shape)?;
+                self.count("B5");
+                Ok((0, Vec::new()))
+            }
+            BuiltinOp::PopFirst => {
+                // [B5]: pop_first is a write access to the whole map; the
+                // entry of the least key goes (6.6).
+                let Value::Ref { place, tag, .. } = vals.remove(0) else {
+                    return fail(10, "E-Extern", "`pop_first` requires an exclusive borrow");
+                };
+                self.access_tag(tag, &place, Access::Shape)?;
+                let Value::Map(mut entries) = self.read_place(&place)? else {
+                    return fail(10, "E-Extern", "`pop_first` on non-map");
+                };
+                self.count("B5");
+                let Some((key, value)) = entries.pop_first() else {
+                    return Ok((1, Vec::new()));
+                };
+                self.write_runtime_place(&place, tag, Value::Map(entries), false, Access::Shape)?;
+                Ok((0, vec![key, value]))
             }
             BuiltinOp::Get => {
                 // `get(map: &k ⇀ v, key: &k) ■ found {value: &v ∈ map} │ missing`

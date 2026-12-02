@@ -549,10 +549,13 @@ pub enum BuiltinOp {
     Push,
     Pop,
     Take,
+    SplitOff,
+    Append,
     Get,
     Insert,
     Remove,
     EntryAt,
+    PopFirst,
     Emit,
 }
 
@@ -562,11 +565,31 @@ impl BuiltinOp {
             BuiltinOp::Push => "push",
             BuiltinOp::Pop => "pop",
             BuiltinOp::Take => "take",
+            BuiltinOp::SplitOff => "split_off",
+            BuiltinOp::Append => "append",
             BuiltinOp::Get => "get",
             BuiltinOp::Insert => "insert",
             BuiltinOp::Remove => "remove",
             BuiltinOp::EntryAt => "entry_at",
+            BuiltinOp::PopFirst => "pop_first",
             BuiltinOp::Emit => "emit",
+        }
+    }
+
+    /// Whether the operand at `index` is consumed: passed by value, as the
+    /// contract of the prelude takes it.
+    pub fn consumes(self, index: usize) -> bool {
+        match self {
+            BuiltinOp::Push | BuiltinOp::Append => index == 1,
+            BuiltinOp::Take => true,
+            BuiltinOp::Insert => index == 1 || index == 2,
+            BuiltinOp::SplitOff
+            | BuiltinOp::Pop
+            | BuiltinOp::Get
+            | BuiltinOp::Remove
+            | BuiltinOp::EntryAt
+            | BuiltinOp::PopFirst
+            | BuiltinOp::Emit => false,
         }
     }
 }

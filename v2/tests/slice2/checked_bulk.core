@@ -1,0 +1,102 @@
+// The bulk operations of section 6.6 in a file that the checker accepts
+// whole, so that its runs go to compiled code too: each path of each
+// operation, with elements that own storage, where the compiled code moves
+// them without copying (`op_bulk.core` has the rules and the stuck runs).
+
+struct label {name : string, count : u32}
+
+// `split_off` at every position: none of the elements, some, all, past the
+// end.
+control splits(v0 : [label], at : usize)
+    ■ { split {head : [label], tail : [label]} │ out {v : [label]} }
+    ⊤ ▷ ~v : [label] := v0
+    ⊤ ▷ s : Δ split_off(&~v, at) ▸ split {tail} │ out_of_bounds {}
+    s.split ▷ ■ split {v, tail}
+    ⊤ ▷ ■ out {v}
+
+// `append` onto an empty vector and of an empty one.
+control appends(v0 : [label], w : [label])
+    ■ { ok {v : [label]} }
+    ⊤ ▷ ~v : [label] := v0
+    ⊤ ▷ a : Δ append(&~v, w) ▸ done {}
+    ⊤ ▷ ■ ok {v}
+
+// A vector cut by `split_off` keeps its storage, so `append` fills it where
+// `other` fits and grows it where it does not.
+control refills(v0 : [label], w : [label])
+    ■ { ok {v : [label], cut : [label]} │ short {v : [label]} }
+    ⊤ ▷ ~v : [label] := v0
+    ⊤ ▷ s : Δ split_off(&~v, 1) ▸ split {tail} │ out_of_bounds {}
+    s.out_of_bounds ▷ ■ short {v}
+    ⊤ ▷ a : Δ append(&~v, w) ▸ done {}
+    ⊤ ▷ ■ ok {v, tail}
+
+// A vector emptied by `pop` keeps its storage, which `append` frees where
+// it takes the storage of `other`.
+control empties_then_appends(v0 : [label], w : [label])
+    ■ { ok {v : [label], last : [label]} }
+    ⊤ ▷ ~v : [label] := v0
+    ⊤ ▷ ~popped : [label] := []
+    ⊤ ▷ p : Δ pop(&~v) ▸ item {x} │ empty {}
+    p.item ▷ q : Δ push(&~popped, x) ▸ done {}
+    ⊤ ▷ a : Δ append(&~v, w) ▸ done {}
+    ⊤ ▷ ■ ok {v, popped}
+
+// A rotation by a split and a join: the tail, then the head.
+control rotates(v0 : [u32], k : usize)
+    ■ { ok {v : [u32]} │ short {v : [u32]} }
+    ⊤ ▷ ~v : [u32] := v0
+    ⊤ ▷ s : Δ split_off(&~v, k) ▸ split {tail} │ out_of_bounds {}
+    s.out_of_bounds ▷ ■ short {v}
+    ⊤ ▷ ~t : [u32] := tail
+    ⊤ ▷ a : Δ append(&~t, v) ▸ done {}
+    ⊤ ▷ ■ ok {t}
+
+// `pop_first` with keys and values that own storage.
+control pops_first(m0 : string ⇀ label)
+    ■ { item {k : string, x : label, m : string ⇀ label} │ empty {} }
+    ⊤ ▷ ~m : string ⇀ label := m0
+    ⊤ ▷ p : Δ pop_first(&~m) ▸ item {key, value} │ empty {}
+    p.item ▷ ■ item {key, value, m}
+    ⊤ ▷ ■ empty {}
+
+// A map drained by `pop_first` gives its entries in the order of their keys.
+control drains(m0 : string ⇀ u32)
+    ■ { ok {keys : [string], values : [u32]} }
+    ⊤ ▷ lp : ↻ drain(~m : string ⇀ u32 := m0, keys : [string] := [], values : [u32] := []) {
+        ⊤ ▷ p : Δ pop_first(&~m) ▸ item {key, value} │ empty {}
+        p.empty ▷ □ done {keys, values}
+        ⊤ ▷ ~more : [string] := keys
+        ⊤ ▷ q : Δ push(&~more, key) ▸ done {}
+        ⊤ ▷ ~seen : [u32] := values
+        ⊤ ▷ r : Δ push(&~seen, value) ▸ done {}
+        ⊤ ▷ ↑ drain(m, more, seen)
+    } ▸ done {all, held}
+    ⊤ ▷ ■ ok {all, held}
+
+//! run splits([label {"a", 1}, label {"b", 2}, label {"c", 3}], 1) => done split {[label {"a", 1}], [label {"b", 2}, label {"c", 3}]}
+//! run splits([label {"a", 1}, label {"b", 2}, label {"c", 3}], 0) => done split {[], [label {"a", 1}, label {"b", 2}, label {"c", 3}]}
+//! run splits([label {"a", 1}, label {"b", 2}, label {"c", 3}], 3) => done split {[label {"a", 1}, label {"b", 2}, label {"c", 3}], []}
+//! run splits([label {"a", 1}, label {"b", 2}, label {"c", 3}], 4) => done out {[label {"a", 1}, label {"b", 2}, label {"c", 3}]}
+//! run splits([], 0) => done split {[], []}
+//! run splits([], 1) => done out {[]}
+//! run appends([label {"a", 1}], [label {"b", 2}, label {"c", 3}]) => done ok {[label {"a", 1}, label {"b", 2}, label {"c", 3}]}
+//! run appends([], [label {"b", 2}]) => done ok {[label {"b", 2}]}
+//! run appends([label {"a", 1}], []) => done ok {[label {"a", 1}]}
+//! run appends([], []) => done ok {[]}
+//! run refills([label {"a", 1}, label {"b", 2}, label {"c", 3}], [label {"d", 4}]) => done ok {[label {"a", 1}, label {"d", 4}], [label {"b", 2}, label {"c", 3}]}
+//! run refills([label {"a", 1}, label {"b", 2}], [label {"d", 4}, label {"e", 5}, label {"f", 6}, label {"g", 7}]) => done ok {[label {"a", 1}, label {"d", 4}, label {"e", 5}, label {"f", 6}, label {"g", 7}], [label {"b", 2}]}
+//! run refills([label {"a", 1}], [label {"d", 4}]) => done ok {[label {"a", 1}, label {"d", 4}], []}
+//! run refills([], [label {"d", 4}]) => done short {[]}
+//! run empties_then_appends([label {"a", 1}], [label {"d", 4}, label {"e", 5}]) => done ok {[label {"d", 4}, label {"e", 5}], [label {"a", 1}]}
+//! run empties_then_appends([label {"a", 1}], []) => done ok {[], [label {"a", 1}]}
+//! run empties_then_appends([], [label {"d", 4}]) => done ok {[label {"d", 4}], []}
+//! run rotates([1, 2, 3, 4, 5], 2) => done ok {[3, 4, 5, 1, 2]}
+//! run rotates([1, 2, 3], 0) => done ok {[1, 2, 3]}
+//! run rotates([1, 2, 3], 3) => done ok {[1, 2, 3]}
+//! run rotates([1, 2, 3], 4) => done short {[1, 2, 3]}
+//! run pops_first({"b" ↦ label {"y", 2}, "a" ↦ label {"x", 1}}) => done item {"a", label {"x", 1}, {"b" ↦ label {"y", 2}}}
+//! run pops_first({"a" ↦ label {"x", 1}}) => done item {"a", label {"x", 1}, ∅}
+//! run pops_first(∅) => done empty
+//! run drains({"c" ↦ 30, "a" ↦ 10, "b" ↦ 20}) => done ok {["a", "b", "c"], [10, 20, 30]}
+//! run drains(∅) => done ok {[], []}

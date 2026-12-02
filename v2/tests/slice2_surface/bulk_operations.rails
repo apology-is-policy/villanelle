@@ -1,0 +1,54 @@
+┄ Slice 2 Rails: the bulk operations of the core (section 6.6, the author's
+┄ choice of 2 December 2026), in the method form ([U12]) and as calls.
+
+control rotate(values: [u32], k: usize) ■ rotated {values: [u32]} │ short {values: [u32]}
+│ ~head: [u32] := values
+│ Δ head.split_off(k): split {tail} │ out_of_bounds → ■ short {head}
+│ ~whole: [u32] := tail
+│ whole.append(head)
+│ ■ rotated {whole}
+╵
+
+control cut(values: [u32], at: usize)
+    ■ cut {head: [u32], tail: [u32]}
+    ■ short {values: [u32]}
+│ ~head: [u32] := values
+│ ■ Δ split_off(~head, at)
+│ ├ split {tail}  → cut {head, tail}
+│ └ out_of_bounds → short {head}
+╵
+
+control join(first: [u32], second: [u32]) ■ joined {values: [u32], length: usize}
+│ ~values: [u32] := first
+│ before: usize := len(values)
+│ added: usize := len(second)
+│ append(~values, second)
+│ ⊢ len(values) = before + added
+│ length: usize := len(values)
+│ ■ joined {values, length}
+╵
+
+control least(entries: u32 ⇀ string) ■ item {key: u32, value: string, rest: u32 ⇀ string} │ empty
+│ ~rest: u32 ⇀ string := entries
+│ ■ Δ rest.pop_first(): item {key, value} → item {key, value, rest} │ empty → empty
+╵
+
+control drain(entries: u32 ⇀ string) ■ drained {keys: [u32]}
+│ ~rest: u32 ⇀ string := entries
+│ ~keys: [u32] := []
+│ ↻ each
+│ ║ Δ pop_first(~rest): item {key, value} │ empty → □ done
+│ ║ keys.push(key)
+│ ║ ↑ each
+╞═ done: ■ drained {keys}
+╵
+
+//! check
+//! run rotate([1, 2, 3, 4, 5], 2) => done rotated {[3, 4, 5, 1, 2]}
+//! run rotate([1, 2, 3], 4) => done short {[1, 2, 3]}
+//! run cut([1, 2, 3], 1) => done cut {[1], [2, 3]}
+//! run cut([1, 2, 3], 4) => done short {[1, 2, 3]}
+//! run join([1], [2, 3]) => done joined {[1, 2, 3], 3}
+//! run least({2 ↦ "b", 1 ↦ "a"}) => done item {1, "a", {2 ↦ "b"}}
+//! run least(∅) => done empty
+//! run drain({3 ↦ "c", 1 ↦ "a", 2 ↦ "b"}) => done drained {[1, 2, 3]}
