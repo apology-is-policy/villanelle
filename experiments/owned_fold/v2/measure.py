@@ -12,7 +12,10 @@ this script draw alike. Both binaries time REPETITIONS folds, each a call
 through a function pointer the compiler cannot see through; the readings and
 targets are made before the timer starts. Every result of every trial is
 checked against this script's own fold: the first fold's end and total, and
-a sum over all folds. The building, the counting of allocations, the
+a sum over all folds. Each case is measured a second time with the Rust
+fold called through the C interface of the compiled kernel (the vector by
+reference, the total through the slot of the end), to measure that
+interface apart from the code of the fold. The building, the counting of allocations, the
 interleaved trials and the results are those of `experiments/v2_measure.py`,
 alike for every kernel.
 
@@ -93,9 +96,20 @@ def expected(n, first, second, zero_at, targets, repetitions):
     return fold(readings, asked[0]), total % (1 << 64)
 
 
-def arguments(case, repetitions):
+# Each case again, with the Rust fold called through the C interface that
+# `vn2 emit-c` gives the compiled kernel (`fold.rs`, INTERFACE `slots`).
+SLOTS = " (Rust through the C interface)"
+CASES.update({name + SLOTS: shape for name, shape in list(CASES.items())})
+
+
+def villanelle_arguments(case, repetitions):
     n, first, second, zero_at, targets = CASES[case]
     return str(n), str(first), str(second), str(zero_at), targets, str(repetitions)
+
+
+def rust_arguments(case, repetitions):
+    interface = ("slots",) if case.endswith(SLOTS) else ()
+    return villanelle_arguments(case, repetitions) + interface
 
 
 def check(case, repetitions, fields):
@@ -106,4 +120,5 @@ def check(case, repetitions, fields):
 
 
 v2_measure.main(__doc__.split("\n\n")[0], HERE, "fold.rails", "driver.c", "fold.rs",
-                list(CASES), arguments, check, 200_000)
+                list(CASES), {"villanelle": villanelle_arguments, "rust": rust_arguments},
+                check, 200_000)

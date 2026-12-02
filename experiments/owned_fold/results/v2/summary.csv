@@ -1,11 +1,21 @@
 case,villanelle_ns,rust_ns,ratio,villanelle_allocations,villanelle_peak_bytes,villanelle_requested_bytes,rust_allocations,rust_peak_bytes,rust_requested_bytes
-empty,1.252,1.224,1.022,0,0,0,0,0,0
-target-first/256,1.550,1.244,1.246,0,0,0,0,0,0
-target-last/256,162.940,164.473,0.991,0,0,0,0,0,0
-exhausted/256,167.157,163.452,1.023,0,0,0,0,0,0
-offline-128/256,83.494,86.827,0.962,0,0,0,0,0,0
-overflow-2/256,1.845,1.877,0.983,0,0,0,0,0,0
-random/256,89.030,86.519,1.029,0,0,0,0,0,0
-target-last/4096,2519.233,2496.151,1.009,0,0,0,0,0,0
-exhausted/4096,2516.164,2498.599,1.007,0,0,0,0,0,0
-random/4096,1271.372,1268.863,1.002,0,0,0,0,0,0
+empty,1.229,1.184,1.038,0,0,0,0,0,0
+target-first/256,1.471,1.177,1.250,0,0,0,0,0,0
+target-last/256,160.267,163.502,0.980,0,0,0,0,0,0
+exhausted/256,157.988,159.466,0.991,0,0,0,0,0,0
+offline-128/256,84.564,86.040,0.983,0,0,0,0,0,0
+overflow-2/256,1.787,1.764,1.013,0,0,0,0,0,0
+random/256,88.001,87.596,1.005,0,0,0,0,0,0
+target-last/4096,2469.311,2512.537,0.983,0,0,0,0,0,0
+exhausted/4096,2474.925,2510.253,0.986,0,0,0,0,0,0
+random/4096,1281.097,1248.596,1.026,0,0,0,0,0,0
+empty (Rust through the C interface),1.256,1.176,1.068,0,0,0,0,0,0
+target-first/256 (Rust through the C interface),1.470,1.361,1.080,0,0,0,0,0,0
+target-last/256 (Rust through the C interface),160.360,160.308,1.000,0,0,0,0,0,0
+exhausted/256 (Rust through the C interface),162.599,159.818,1.017,0,0,0,0,0,0
+offline-128/256 (Rust through the C interface),82.971,85.294,0.973,0,0,0,0,0,0
+overflow-2/256 (Rust through the C interface),1.829,1.764,1.037,0,0,0,0,0,0
+random/256 (Rust through the C interface),88.171,88.014,1.002,0,0,0,0,0,0
+target-last/4096 (Rust through the C interface),2494.979,2497.703,0.999,0,0,0,0,0,0
+exhausted/4096 (Rust through the C interface),2472.222,2489.772,0.993,0,0,0,0,0,0
+random/4096 (Rust through the C interface),1257.693,1249.657,1.006,0,0,0,0,0,0

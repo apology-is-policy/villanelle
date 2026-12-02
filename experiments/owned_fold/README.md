@@ -124,37 +124,48 @@ enum of the four ends in place of a static reason. [`v2/driver.c`](v2/driver.c)
 calls the compiled module through the C interface of `vn2 emit-c`. The cases
 are those of the table above at 256 readings, the last and the exhausted ones
 at 4,096 too, and pseudorandom targets in `1..=n+1` drawn alike by both
-programs and the script. Each timing is 200,000 folds, each a call through a
-function pointer the compiler cannot see through; every result of every trial
-is checked against the script's own fold. Thirteen trials in a shuffled
-order, the first discarded; medians. Apple M2, load average 4.5 to 5.3; vn2
-built at `662acd5` (the crate is the same at `06176cd`), clang 21 at `-O3
--flto`, Rust 1.97.1 at `-C opt-level=3`; the harness is
-[`../v2_measure.py`](../v2_measure.py).
+programs and the script. Each case is measured a second time with the Rust
+fold called through the C interface that `vn2 emit-c` gives the compiled
+kernel (`fold.rs` with `slots`): the vector by reference to its three words,
+the end as the result and the total through the slot of the end, which the
+caller then reads, as `driver.c` calls the module. Each timing is 200,000
+folds, each a call through a function pointer the compiler cannot see
+through; every result of every trial is checked against the script's own
+fold. Thirteen trials in a shuffled order, the first discarded; medians.
+Apple M2, load average 3.3 to 4.3; vn2 built at `662acd5` (the crate is the
+same at `4765110`), clang 21 at `-O3 -flto`, Rust 1.97.1 at `-C
+opt-level=3`; the harness is [`../v2_measure.py`](../v2_measure.py).
 
 ```sh
 python3 -B experiments/owned_fold/v2/measure.py PATH/TO/vn2 experiments/owned_fold/results/v2
 ```
 
-| Case | Villanelle ns | Rust ns | Ratio |
-| --- | ---: | ---: | ---: |
-| Empty | 1.252 | 1.224 | 1.022 |
-| Target on first, 256 | 1.550 | 1.244 | **1.246** |
-| Target on last, 256 | 162.9 | 164.5 | 0.991 |
-| Exhausted, 256 | 167.2 | 163.5 | 1.023 |
-| Offline at 128, 256 | 83.5 | 86.8 | 0.962 |
-| Overflow at 2, 256 | 1.845 | 1.877 | 0.983 |
-| Random targets, 256 | 89.0 | 86.5 | 1.029 |
-| Target on last, 4,096 | 2,519 | 2,496 | 1.009 |
-| Exhausted, 4,096 | 2,516 | 2,499 | 1.007 |
-| Random targets, 4,096 | 1,271 | 1,269 | 1.002 |
+| Case | Villanelle ns | Rust ns | Ratio | Rust through the C interface ns | Ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Empty | 1.229 | 1.184 | 1.038 | 1.176 | 1.068 |
+| Target on first, 256 | 1.471 | 1.177 | **1.250** | 1.361 | 1.080 |
+| Target on last, 256 | 160.3 | 163.5 | 0.980 | 160.3 | 1.000 |
+| Exhausted, 256 | 158.0 | 159.5 | 0.991 | 159.8 | 1.017 |
+| Offline at 128, 256 | 84.56 | 86.04 | 0.983 | 85.29 | 0.973 |
+| Overflow at 2, 256 | 1.787 | 1.764 | 1.013 | 1.764 | 1.037 |
+| Random targets, 256 | 88.00 | 87.60 | 1.005 | 88.01 | 1.002 |
+| Target on last, 4,096 | 2,469 | 2,513 | 0.983 | 2,498 | 0.999 |
+| Exhausted, 4,096 | 2,475 | 2,510 | 0.986 | 2,490 | 0.993 |
+| Random targets, 4,096 | 1,281 | 1,249 | 1.026 | 1,250 | 1.006 |
 
-[Every case](results/v2/summary.csv), [every trial](results/v2/trials.csv).
-Neither program allocates in a fold. Nine of the ten cases are within 1.2× of
-Rust; the fold that ends at its first reading is not, by 0.3 ns (1.47 to 2.69
-ns against 1.17 to 1.27 over the trials). Seen in the code and not measured
-apart: the C interface of the module returns the total through the slot of
-the alternative it takes, which the caller then reads, where Rust returns its
-enum in registers; on a call that does one addition that is the difference
-left. The gap stays recorded until it is closed or explained by a
-measurement (review, RB6).
+[Every case](results/v2/summary.csv), [every trial](results/v2/trials.csv);
+the last ratio of a row is against the Villanelle time measured beside it in
+the same trials. Neither program allocates in a fold. Against Rust's own
+interface, nine of the ten cases are within 1.2×; the fold that ends at its
+first reading is not, by 0.29 ns (1.471 against 1.177). Called through the
+interface of the compiled kernel, the same Rust fold takes 1.361 ns, and all
+ten cases are within 1.2× (worst 1.080): 0.18 ns of the gap is the interface,
+which passes the vector by reference, so that the callee loads its data and
+length, and returns the total through memory, where Rust passes the slice and
+returns its enum in registers (the end in `w0`, the total in `x1`). The two
+loops are alike: for each reading a load, a test for zero, an addition tested
+for a carry and a compare with the target, where the compiled control tests
+the carry with a `cmn` before its `add` and Rust's `adds` does both; the other
+0.11 ns of the gap is not measured apart. The gap stays recorded until the C
+interface of an exported control passes a borrowed vector and a small payload
+in registers, which is the backend's (review, RB6).
