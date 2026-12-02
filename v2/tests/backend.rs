@@ -325,6 +325,161 @@ d.ok ▷ ■ got {pair⟨u32⟩ {v, id}, choice⟨u8⟩.some {7}}
     }
 }
 
+/// Review finding RB16: a field or a parameter named by a word of C, by a
+/// name that begins with `_`, or in capitals is written in the C interface
+/// by `codegen::c_name`, and a C host reads the fields by those names; two
+/// names that would still meet in one struct, in the parameters of one
+/// entry or among the tag constants are refused.
+#[test]
+fn a_field_or_parameter_that_is_no_name_of_c_is_renamed_and_two_alike_are_refused_rb16() {
+    use villanelle_v2::codegen::{c_name, check_c_names};
+    for (name, written) in [
+        ("value", "value"),
+        ("default", "default_"),
+        ("char", "char_"),
+        ("NULL", "NULL_"),
+        ("SIZE_MAX", "SIZE_MAX_"),
+        ("ID2", "ID2_"),
+        ("NULL_", "NULL__"),
+        ("Id", "Id"),
+        ("x_", "x_"),
+        ("_x", "vn2_x"),
+        ("__attribute__", "vn2__attribute__"),
+        ("_Bool", "vn2_Bool"),
+    ] {
+        assert_eq!(c_name(name), written, "{name}");
+    }
+    let source =
+        "struct rec {default : u32, NULL : u32, ID : u32, Id : u32, __x : u8, _Y : u8, char : u8}
+
+control pick(default : u32, case : u32, NULL : u32) ■ { value {r : rec} │ other {code : u32} }
+⊤ ▷ ■ value {rec {default, NULL, case, 1, 2, 3, 4}}
+";
+    let program = villanelle_v2::load(source).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(check_c_names(&program), Ok(()));
+    let directory = std::env::temp_dir().join(format!("vn2-c-names-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory");
+    std::fs::write(
+        directory.join("main.c"),
+        "#include <stdio.h>
+#include \"module.h\"
+int main(void) {
+    vn2_struct_rec r;
+    uint32_t code = 0;
+    int32_t tag = vn2_call_pick(7, 8, 9, &r, &code);
+    printf(\"%d %u %u %u %u %u %u %u\\n\", tag == VN2_PICK_VALUE, (unsigned)r.default_,
+           (unsigned)r.NULL_, (unsigned)r.ID_, (unsigned)r.Id, (unsigned)r.vn2__x,
+           (unsigned)r.vn2_Y, (unsigned)r.char_);
+    return 0;
+}
+",
+    )
+    .expect("written");
+    for bits in [32, 64] {
+        let header = emit_c_header(&program, bits);
+        assert!(
+            header.contains("pick(uint32_t default_, uint32_t case_, uint32_t NULL_, "),
+            "{header}"
+        );
+        std::fs::write(directory.join("module.h"), header).expect("written");
+        let ir = emit_llvm(&program, bits).unwrap_or_else(|error| panic!("{error}"));
+        std::fs::write(directory.join("module.ll"), ir).expect("written");
+        let syntax = ProcessCommand::new("clang")
+            .args([
+                "-std=c11",
+                "-fsyntax-only",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "main.c",
+            ])
+            .current_dir(&directory)
+            .output()
+            .expect("clang runs");
+        assert!(
+            syntax.status.success(),
+            "at {bits} bits:\n{}",
+            String::from_utf8_lossy(&syntax.stderr)
+        );
+        if bits == 64 {
+            let built = ProcessCommand::new("clang")
+                .args(["-Wno-override-module", "module.ll", "main.c", "-o", "names"])
+                .current_dir(&directory)
+                .output()
+                .expect("clang runs");
+            assert!(
+                built.status.success(),
+                "{}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+            let ran = ProcessCommand::new(directory.join("names"))
+                .output()
+                .expect("it runs");
+            assert_eq!(String::from_utf8_lossy(&ran.stdout), "1 7 9 8 1 2 3 4\n");
+        }
+    }
+    // `vn2 emit-c` writes this header, and refuses a program whose names
+    // meet in C.
+    std::fs::write(directory.join("names.core"), source).expect("written");
+    let emitted = ProcessCommand::new(env!("CARGO_BIN_EXE_vn2"))
+        .args(["emit-c", "names.core"])
+        .current_dir(&directory)
+        .output()
+        .expect("vn2 runs");
+    assert!(emitted.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&emitted.stdout),
+        emit_c_header(&program, 64)
+    );
+    std::fs::write(
+        directory.join("vec.core"),
+        "control vec(x : u32) ■ { tail {v : u32} }\n⊤ ▷ ■ tail {x}\n",
+    )
+    .expect("written");
+    let refused = ProcessCommand::new(env!("CARGO_BIN_EXE_vn2"))
+        .args(["emit-c", "vec.core"])
+        .current_dir(&directory)
+        .output()
+        .expect("vn2 runs");
+    assert!(!refused.status.success());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("are one macro of C, `VN2_VEC_TAIL`"),
+        "{}",
+        String::from_utf8_lossy(&refused.stderr)
+    );
+    std::fs::remove_dir_all(&directory).expect("removed");
+
+    for (source, error) in [
+        (
+            "struct s {default : u32, default_ : u32}\n",
+            "the fields `default` and `default_` of the struct `s` have one name in C, `default_`",
+        ),
+        (
+            "control f(default : u32, default_ : u32) ■ { value {v : u32} }\n⊤ ▷ ■ value {default}\n",
+            "the parameter `default` and the parameter `default_` of `f` have one name in C, `default_`",
+        ),
+        (
+            "control g(out_0_value_0 : u32) ■ { value {v : u32} }\n⊤ ▷ ■ value {out_0_value_0}\n",
+            "the parameter `out_0_value_0` and the slot of the field 0 of `value` of `g` have one name in C, `out_0_value_0`",
+        ),
+        (
+            "control a_b(x : u32) ■ { c {v : u32} }\n⊤ ▷ ■ c {x}\n\ncontrol a(x : u32) ■ { b_c {v : u32} }\n⊤ ▷ ■ b_c {x}\n",
+            "the constant of `a_b`'s `c` and the constant of `a`'s `b_c` are one macro of C, `VN2_A_B_C`",
+        ),
+        (
+            "control f(x : u32) ■ { ok {v : u32} }\n⊤ ▷ ■ ok {x}\n\ncontrol F(x : u32) ■ { ok {v : u32} }\n⊤ ▷ ■ ok {x}\n",
+            "the constant of `f`'s `ok` and the constant of `F`'s `ok` are one macro of C, `VN2_F_OK`",
+        ),
+        (
+            "control vec(x : u32) ■ { tail {v : u32} }\n⊤ ▷ ■ tail {x}\n",
+            "the header's own `VN2_VEC_TAIL` and the constant of `vec`'s `tail` are one macro of C, `VN2_VEC_TAIL`",
+        ),
+    ] {
+        let program = villanelle_v2::load(source).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(check_c_names(&program), Err(error.to_string()), "{source}");
+    }
+}
+
 #[test]
 fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
     // 1. `spend.rails` with checked arithmetic host.

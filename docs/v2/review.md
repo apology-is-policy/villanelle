@@ -2453,7 +2453,7 @@ the front moved n(n − 1)/2 entries (oracle section 16.18; tests
 seven breaks): the drain of 4,096 keys took 23.9 times `BTreeMap`'s time and
 takes 0.30 times (RB6).
 
-**RB16. The C interface is not C for some names (reproduced, open).**
+**RB16. The C interface is not C for some names. Closed on 2 December 2026.**
 Found on 2 December 2026 while the names of instances were given symbol
 names (oracle section 16.19). `emit_c_header` writes the names of
 parameters and of fields as they are, and a name of the core that is a word
@@ -2467,6 +2467,17 @@ module itself is valid; only a C host that includes the header fails. A
 repair is a rule for these names as `codegen::symbol_name` is for declarations
 (a suffix after a word of C; a separator that no name holds between the two
 parts of a constant), and a refusal where two would still meet.
+Closed on 2 December 2026 (oracle section 16.22): `codegen::c_name` writes a
+word of C and a name in capitals with `_` after them and a name that begins
+with `_` after `vn2`, for the fields of a struct and the parameters of an
+entry, and `codegen::check_c_names`, which `vn2 emit-c` asks, refuses a
+program in which two fields of a struct, two parameters or result slots of
+an entry, or two tag constants (or one and a macro of the header) would
+meet. No separator was found that no name can hold, since names hold `_`,
+so the constants are refused where they meet. Test:
+`a_field_or_parameter_that_is_no_name_of_c_is_renamed_and_two_alike_are_refused_rb16`
+(`v2/tests/backend.rs`), which a C host's run, `vn2 emit-c` and six refused
+programs hold; ten breaks each fail it.
 
 Held up: every construct of slices 1 to 3 lowers to typed IR with no
 fallback to an interpreter; no `nsw`, `nuw`, `exact` or `inbounds` is
@@ -2648,7 +2659,7 @@ A finding is closed here with the date and the test that holds it.
 | RB13 | Closed 24 November 2026. An argument `&bool` of an extern control is passed as the place itself, not as a copy in a temporary. `flips` and `flips_through_a_slot` of `v2/tests/slice3/checked_host_places.core`, in `hosts_that_lend_from_and_write_behind_arguments_run_natively_ro6_ro11`: both differ with the temporary |
 | RB14 | Closed on 2 December 2026. A module from `vn2 emit-llvm` whose program had only borrowed payloads declared no `%vn2.vec`, and clang refused it; the aggregates are declared wherever the module names one, held by `a_module_whose_only_payload_is_a_borrow_declares_its_types_rb14` (section 7) |
 | RB15 | Closed on 2 December 2026. `take` moved the remaining elements of its operand to the front of the buffer, so consuming a vector by `take` was quadratic (78 times Rust's time for 4,096 values in `experiments/partition`). Its tail is the rest of the same buffer now, marked by the top bit of the capacity, and the C interface says how a host frees one; held by `v2/tests/slice2/checked_take.core` (compiled) and `a_host_frees_the_tails_that_compiled_code_gives_it_by_their_storage_rb15` (section 7) |
-| RB16 | Open since 2 December 2026. The C header writes parameter and field names as they are, so a name that is a word of C (`default`) makes it invalid, and the tag constants of `a_b`'s `c` and `a`'s `b_c` are one macro (section 7) |
+| RB16 | Closed on 2 December 2026. A field or parameter named by a word of C, a name that begins with `_` or a name in capitals is renamed in the C header by `codegen::c_name`, and `codegen::check_c_names` (asked by `vn2 emit-c`) refuses names that still meet, tag constants among them; test `a_field_or_parameter_that_is_no_name_of_c_is_renamed_and_two_alike_are_refused_rb16` (section 7) |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |
 | RS2 | Closed 23 November 2026. The renaming of [U9] reaches the name of a capture, the names of an unpacking, the root and the indexes of an assigned place, the parameters of an inner loop, the set of `await next`, and what a boundary captures. `u9_renames_inner_binders_and_the_places_that_use_them` (`v2/tests/surface.rs`) runs the three files of `v2/tests/loop_names/` in both semantics and refuses a free name that is spelled like a renamed one |
 | RS4 | Closed 23 November 2026. The formatter prints from a tree that holds no comment at the end of a line, so it now notes the source line of each thing it prints and puts the comments of the source back between those lines (`FormatLines` in `surface.rs`); a comment between the two bodies of a named boundary in the plain form goes to the end of the first, since [Y12] makes the bodies touch. `g10_keeps_comments_in_order_through_layout_changes` (the 24 comments of `v2/tests/format/comments.rails` and the 9 of `plain_comments.rails`, which changes from braces to rails), `g10_keeps_comments_on_folded_lines_and_delimiters`, `g10_keeps_plain_boundary_comments_next_to_the_work_body`, and `g10_keeps_a_comment_in_every_position`, which puts a comment after every line and before every line of every Rails file of the suite, one at a time, and requires that the text is refused or every comment is kept in order by a formatter that is the identity on its output |

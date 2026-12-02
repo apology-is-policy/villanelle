@@ -2706,6 +2706,41 @@ left on it, a copy of one element, a vector or map of its own copied too,
 the tail of the copy static as before; scratchpad of the session,
 `static/br/breaks.py`).
 
+### 16.22 The names of fields and parameters in the C interface, 2 December 2026
+
+Section 16.19 gave the declarations of a program symbol names; the header of
+`vn2 emit-c` still wrote the names of fields and of parameters as they were
+(review finding RB16). A name of the core is a word of ASCII letters, digits
+and `_`, and three kinds of such word are no name of a C program there: a
+word of C (`default`, `char`), a name that begins with `_`, which C reserves
+or an implementation may use (`__attribute__`, `_Bool`), and a name of
+capitals, digits and `_`, which may be a macro of the headers it includes
+(`NULL`, `SIZE_MAX`) or of its own (`VN2_FAULT`). Since this day
+`codegen::c_name` writes the first and the third with `_` after them
+(`default_`, `NULL_`) and the second after `vn2` (`vn2__x`, `vn2_Y`), and
+any other name as it is; a C host reads the fields of a struct by those
+names. The parameters of a host await's request (`in_<name>`) keep their
+names, which their prefix makes names of C.
+
+Two names can still meet: `default` and `default_` are one name in C, a
+parameter can be named as the slot of a result
+(`out_<alternative index>_<alternative>_<field index>`, `out_fault`,
+`out_terminated`), and the tag constants `VN2_<CONTROL>_<ALTERNATIVE>` are
+written in capitals, so the constant of `a_b`'s `c` is that of `a`'s `b_c`,
+controls `f` and `F` meet, and a control `vec` with an alternative `tail`
+would redefine the header's `VN2_VEC_TAIL`. `codegen::check_c_names` refuses
+such a program, naming both and the name in C, and `vn2 emit-c` asks it
+after `check_symbol_names`. The module does not depend on these names, so
+`emit_llvm` and the native harness do not ask it.
+
+Test: `a_field_or_parameter_that_is_no_name_of_c_is_renamed_and_two_alike_are_refused_rb16`
+(`v2/tests/backend.rs`): the rule on twelve names; a struct and a control
+named by each kind, whose header compiles at both widths with `-Wall
+-Wextra -Werror` and whose module a C host calls and reads by the new names;
+`vn2 emit-c` writing that header and refusing a program; and six programs
+refused, one for each way of meeting. Ten breaks each fail it (scratchpad of
+the session, `rb16/breaks.py`).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

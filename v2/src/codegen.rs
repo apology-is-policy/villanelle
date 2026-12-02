@@ -93,6 +93,163 @@ pub fn check_symbol_names(program: &Program) -> Result<(), String> {
     )
 }
 
+/// The words of C (C11 and C23), which are no names of a C program.
+const C_WORDS: &[&str] = &[
+    "alignas",
+    "alignof",
+    "auto",
+    "bool",
+    "break",
+    "case",
+    "char",
+    "const",
+    "constexpr",
+    "continue",
+    "default",
+    "do",
+    "double",
+    "else",
+    "enum",
+    "extern",
+    "false",
+    "float",
+    "for",
+    "goto",
+    "if",
+    "inline",
+    "int",
+    "long",
+    "nullptr",
+    "register",
+    "restrict",
+    "return",
+    "short",
+    "signed",
+    "sizeof",
+    "static",
+    "static_assert",
+    "struct",
+    "switch",
+    "thread_local",
+    "true",
+    "typedef",
+    "typeof",
+    "typeof_unqual",
+    "union",
+    "unsigned",
+    "void",
+    "volatile",
+    "while",
+];
+
+/// The name in the C interface of a field of a struct or of a parameter of a
+/// control (oracle section 16.22). A name of the core is a word of ASCII
+/// letters, digits and `_`, and is written as it is but for three kinds of
+/// name that C does not take as a name of the program there. A name that
+/// begins with `_`, which C reserves or an implementation may use
+/// (`__attribute__`, `_Bool`), is written after `vn2` (`vn2__x`, `vn2_Y`); a
+/// word of C (`default`) and a name of capitals, digits and `_`, the spelling
+/// of a macro (`NULL`, `SIZE_MAX`, `VN2_FAULT`), are written with `_` after
+/// them. Two names that still meet are refused by [`check_c_names`].
+pub fn c_name(name: &str) -> std::borrow::Cow<'_, str> {
+    let bytes = name.as_bytes();
+    let macro_like =
+        bytes.iter().any(u8::is_ascii_uppercase) && !bytes.iter().any(u8::is_ascii_lowercase);
+    if name.starts_with('_') {
+        std::borrow::Cow::Owned(format!("vn2{name}"))
+    } else if C_WORDS.contains(&name) || macro_like {
+        std::borrow::Cow::Owned(format!("{name}_"))
+    } else {
+        std::borrow::Cow::Borrowed(name)
+    }
+}
+
+/// The macros that every header of [`emit_c_header`] may define beside the
+/// tag constants of the controls.
+const HEADER_MACROS: &[&str] = &[
+    "VN2_RUNTIME_TYPES_DEFINED",
+    "VN2_FAULT",
+    "VN2_TERMINATED",
+    "VN2_VEC_TAIL",
+];
+
+/// Refuses a program whose C interface would name two things alike (review
+/// finding RB16): two fields of a struct, or two parameters of the entry of a
+/// control (its own, by [`c_name`], and the slots of its results,
+/// `out_<alternative index>_<alternative>_<field index>`, `out_fault` and
+/// `out_terminated`), or two tag constants `VN2_<CONTROL>_<ALTERNATIVE>`,
+/// which are written in capitals, or one of them and a macro of the header
+/// itself. `vn2 emit-c` asks it before [`emit_c_header`]; the module itself
+/// does not depend on these names.
+pub fn check_c_names(program: &Program) -> Result<(), String> {
+    for s in &program.structs {
+        let mut seen: HashMap<String, &str> = HashMap::new();
+        for f in &s.fields {
+            let c = c_name(&f.name).into_owned();
+            if let Some(other) = seen.insert(c.clone(), &f.name) {
+                return Err(format!(
+                    "the fields `{other}` and `{}` of the struct `{}` have one name in C, `{c}`",
+                    f.name, s.name
+                ));
+            }
+        }
+    }
+    let term_tys = compute_control_terminate_tys(program);
+    let mut constants: HashMap<String, String> = HEADER_MACROS
+        .iter()
+        .map(|m| (m.to_string(), format!("the header's own `{m}`")))
+        .collect();
+    for (cid, control) in program.controls.iter().enumerate() {
+        let mut seen: HashMap<String, String> = HashMap::new();
+        let mut slots: Vec<(String, String)> = control
+            .parameters
+            .iter()
+            .map(|p| {
+                (
+                    c_name(&p.name).into_owned(),
+                    format!("the parameter `{}`", p.name),
+                )
+            })
+            .collect();
+        for (alt_idx, alt) in control.contract.iter().enumerate() {
+            for field_idx in 0..alt.fields.len() {
+                slots.push((
+                    format!("out_{alt_idx}_{}_{field_idx}", alt.name),
+                    format!("the slot of the field {field_idx} of `{}`", alt.name),
+                ));
+            }
+        }
+        if control.faults {
+            slots.push(("out_fault".to_string(), "the slot of the fault".to_string()));
+        }
+        if term_tys[cid].is_some() {
+            slots.push((
+                "out_terminated".to_string(),
+                "the slot of `terminate`".to_string(),
+            ));
+        }
+        for (c, what) in slots {
+            if let Some(other) = seen.insert(c.clone(), what.clone()) {
+                return Err(format!(
+                    "{other} and {what} of `{}` have one name in C, `{c}`",
+                    control.name
+                ));
+            }
+        }
+        let upper_ctrl = symbol_name(&control.name).to_ascii_uppercase();
+        for alt in &control.contract {
+            let constant = format!("VN2_{upper_ctrl}_{}", alt.name.to_ascii_uppercase());
+            let what = format!("the constant of `{}`'s `{}`", control.name, alt.name);
+            if let Some(other) = constants.insert(constant.clone(), what.clone()) {
+                return Err(format!(
+                    "{other} and {what} are one macro of C, `{constant}`"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A single native test run specification for [`run_native_batch`].
 #[derive(Clone, Debug)]
 pub struct NativeRunSpec {
@@ -1003,10 +1160,11 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
             } else {
                 for f in &s.fields {
                     let fty = c_header_value_ty(program, &f.ty, usize_bits);
+                    let fname = c_name(&f.name);
                     if matches!(f.ty, Type::Ref(_, _)) {
-                        let _ = write!(out, "{fty}{}; ", f.name);
+                        let _ = write!(out, "{fty}{fname}; ");
                     } else {
-                        let _ = write!(out, "{fty} {}; ", f.name);
+                        let _ = write!(out, "{fty} {fname}; ");
                     }
                 }
             }
@@ -1059,7 +1217,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
             params.push(format!(
                 "{} {}",
                 c_header_param_ty(program, &param.ty, usize_bits),
-                param.name
+                c_name(&param.name)
             ));
         }
         for (alt_idx, alt) in control.contract.iter().enumerate() {
