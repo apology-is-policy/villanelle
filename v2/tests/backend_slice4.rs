@@ -2452,9 +2452,9 @@ fn a_member_that_faults_is_removed_and_its_owner_takes_the_fault() {
         17,
     );
 
-    // The fault of a member is delivered only in a root task: the backend
-    // refuses an owner that runs as a member. Here the member `parent`
-    // takes the fault of its own member in a boundary and tries no more.
+    // The member `parent` takes the fault of its own member in a boundary
+    // and tries no more. The backend refused an owner that runs as a member
+    // until it could deliver the fault in a member task.
     let source = "async control leaf() ■ { done {} } faults
     ⊤ ▷ fault \"leaf\"
 
@@ -2493,16 +2493,8 @@ control run_owner() ■ { ok {} }
     r.ok ▷ ■ ok {}
 
 //! run run_owner() with [] => done ok {}";
-    let report = script::check(source);
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert_eq!((report.runs, report.compared), (1, 1));
-    let program = load(source).unwrap();
-    check::check(&program).unwrap().revalidate().unwrap();
-    let error = emit_llvm(&program, 64).unwrap_err();
-    assert!(
-        error.contains("delivers the fault of a member only to an owner in the root task"),
-        "{error}"
-    );
+    // `leaf`, spawned in the loop, has a frame of its own.
+    compare_native_runs(source, &["E-Spawn"], &[2], 1);
 
     // A member that owns a set and faults. The backend refused its owner
     // until it could stop a member that owns a set.
@@ -2533,6 +2525,34 @@ control run_owner() ■ { ok {} } faults
 
 //! run run_owner() with [] => faulted \"parent\"";
     compare_native_runs(owning, &["E-Spawn"], &[2], 0);
+}
+
+#[test]
+fn a_member_task_that_owns_the_set_takes_the_fault_of_its_member() {
+    // [E-MemberFault] where the owner of the set runs in a member task: a
+    // boundary in it that takes the fault and goes on, with the other
+    // member unstarted or done; the fault leaving the member task to the
+    // root, and leaving two member tasks in turn; the owner task blocked at
+    // `await next` of another set, whose member waiting for the host or
+    // unstarted is stopped; its own host await withdrawn with its lease; a
+    // defined callee waiting for the host, stopped with both leases; a
+    // callee that has not begun, which does not suspend or has an
+    // activation of its own, releasing its bound lease; that activation
+    // blocked with its member unstarted or done; the owner task ready with
+    // a lease the host gave and it has not bound, and with its operation
+    // withdrawn.
+    // Allocations: the two members that `catches` spawns in its loop have
+    // frames of their own in each of its runs; `passes`, which owns a set,
+    // has one where a member task spawns it; the activations of `waiter`
+    // (two runs) and `middle` (three runs) where a member task awaits them;
+    // and one list where the host chooses between two waiting operations
+    // (`given` with its lease). All eleven are freed.
+    compare_native_runs(
+        include_str!("slice4/checked_member_owner_faults.core"),
+        &["E-Spawn"],
+        &[3, 3, 3, 3, 4, 3, 3, 2, 2, 2, 2, 2, 3, 3, 2, 2],
+        11,
+    );
 }
 
 #[test]

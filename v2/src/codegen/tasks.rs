@@ -220,17 +220,6 @@ pub(super) fn emit_support<'a>(
             ));
         }
     }
-    // The fault of a member is delivered only in a root task, whose
-    // activations are native calls.
-    for &unit in &reg.stop.fault_units {
-        let owns = member_faults(program, program.controls[unit].body.as_ref().unwrap());
-        if owns && (members.contains(&unit) || nested.contains(&unit)) {
-            return Err(format!(
-                "control `{}`: the native backend delivers the fault of a member only to an owner in the root task, and this one runs in a member",
-                program.controls[unit].name
-            ));
-        }
-    }
     for &id in &members {
         emit_member(out, program, id, reg, term_tys)?;
     }
@@ -615,12 +604,16 @@ pub(super) fn release_member_inputs(em: &mut IrEmitter<'_, '_>, id: ControlId) {
 // The bound arguments live in the caller. A callee that can itself suspend
 // needs its own PC and locals until it returns, including on a recursive edge.
 // All activations of this task park and wake the same scheduler member.
+// `member_fault` asks whether a member's fault arrived ([E-MemberFault]):
+// before a callee that does not suspend has begun, with its bound inputs,
+// and after a callee that suspends has stopped itself (-4) for it.
 pub(super) fn await_in_member(
     em: &mut IrEmitter<'_, '_>,
     id: ControlId,
     frame: &str,
     tag: &str,
-    stop_activation: impl FnOnce(&mut IrEmitter<'_, '_>),
+    stop_activation: &Emit<'_>,
+    member_fault: &dyn Fn(&mut IrEmitter<'_, '_>, Option<&str>, &Emit<'_>),
 ) {
     let nested = em.program.controls[id]
         .body
@@ -662,11 +655,13 @@ pub(super) fn await_in_member(
             em.code,
             "  {yielded} = icmp eq i32 {tag}, -3\n  br i1 {yielded}, label %{pending}, label %{done}\n{pending}:\n  ret i32 -3\n{done}:\n  call void @free(ptr {ptr})"
         );
+        member_fault(em, Some(tag), &|_| {});
     } else {
         em.on_member_stop(|em| {
             release_bound_inputs(em, id, frame);
             stop_activation(em);
         });
+        member_fault(em, None, &|em| release_bound_inputs(em, id, frame));
         let _ = writeln!(
             em.code,
             "  {tag} = call fastcc i32 @vn2_resume_{id}(ptr {frame}, ptr null)"
@@ -735,6 +730,12 @@ pub(super) fn new_set(em: &mut IrEmitter<'_, '_>, member: ControlId) -> String {
     if em.reg.stop.members.contains(&member) {
         let slot = field(em, "%vn2.pool", &ptr, 7);
         let _ = writeln!(em.code, "  store ptr %task_scheduler, ptr {slot}");
+    }
+    // A member's fault goes to the task that owns its set ([E-MemberFault]):
+    // a member task is given it before any other turn.
+    if em.resume_points.is_some() && em.program.controls[member].faults {
+        let slot = field(em, "%vn2.pool", &ptr, 8);
+        let _ = writeln!(em.code, "  store ptr %task_member, ptr {slot}");
     }
     ptr
 }
@@ -815,6 +816,10 @@ pub(super) fn spawn(
 /// `await next` of `set`. In a member, `stop` is the stop of its activation
 /// at this statement, whether it is blocked here or ready to go on: the set
 /// is still in its slot, and releasing it stops the members left in it.
+/// `after_wait` asks whether a member's fault arrived ([E-MemberFault]). A
+/// member task blocked here stays the waiter of the set: the fault ends the
+/// scope of every set at this statement, since no set is in scope at a
+/// boundary ([TK5]), and releasing a set does not wake its waiter.
 pub(super) fn next(
     em: &mut IrEmitter<'_, '_>,
     set: VarId,
@@ -833,6 +838,7 @@ pub(super) fn next(
             "  call fastcc void @vn2_wait_member(ptr %task_scheduler, ptr %task_member, ptr {awaited})\n  ret i32 -3\n{resume}:"
         );
         em.on_member_stop(stop);
+        after_wait(em);
         pool(em, set)
     } else {
         let _ = writeln!(

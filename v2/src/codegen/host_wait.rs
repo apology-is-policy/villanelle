@@ -113,6 +113,31 @@ pub(super) fn emit_request(
             em.code,
             "  {slot} = getelementptr %vn2.pending, ptr {wait}, i32 0, i32 2\n  {tag} = load i32, ptr {slot}"
         );
+        // [E-MemberFault]: the scheduler gave this task the turn with the
+        // operation still started (tag -5), which is withdrawn (RT2), or
+        // after the host completed it, and the result is released.
+        member_fault(em, "%task_scheduler", &|em| {
+            let started = em.fresh_reg();
+            let withdraw = em.fresh_label("fault_withdraw");
+            let given = em.fresh_label("fault_given");
+            let join = em.fresh_label("fault_released");
+            let _ = writeln!(
+                em.code,
+                "  {started} = icmp eq i32 {tag}, -5\n  br i1 {started}, label %{withdraw}, label %{given}\n{withdraw}:"
+            );
+            if cancellable {
+                let _ = writeln!(
+                    em.code,
+                    "  call fastcc i32 @vn2_cancel_host_{id}(ptr {request}, i1 true)"
+                );
+            } else {
+                let _ = writeln!(em.code, "  call void @vn2_withdraw_{name}(ptr {request})");
+                release_inputs(em, id, &request);
+            }
+            let _ = writeln!(em.code, "  br label %{join}\n{given}:");
+            release_payload(em);
+            let _ = writeln!(em.code, "  br label %{join}\n{join}:");
+        });
         return;
     }
 

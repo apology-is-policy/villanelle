@@ -4215,6 +4215,94 @@ cargo test --test backend_slice4
 vn2 fuzz --slice 4 --seed 1 --count 300 --native --seconds 10
 ```
 
+### 18.39 A member's fault in a member task, 2 December 2026
+
+The native backend delivered the fault of a member only to an owner in
+the root task, whose activations are native calls; an owner that runs in
+a member task was refused ("... delivers the fault of a member only to an
+owner in the root task, and this one runs in a member"). [E-MemberFault]
+gives the fault to the owner task wherever it waits, before any task
+takes a turn: every activation of that task above the owner `A` is
+stopped, an operation that the waiting activation awaits is withdrawn,
+and `A` goes on in mode `fault` from its await.
+
+- A set made in a member task records the task (`%vn2.pool` field 8, null
+  in the root task) when its producer may fault.
+- When a member faults, `vn2_run_member` (the body of `vn2_step_member`)
+  looks at the owner of its set. A member task is given the turn at once
+  (`vn2_ready_owner`): blocked at `await next` it is made ready; parked at
+  a host operation it is unparked with no completion, and its tag is -5.
+  The task's own fault goes to the owner of its set in the same way, so a
+  fault reaches the root through any number of member tasks within the
+  turn in which it arose. A fault left in the scheduler is the root's.
+- Each wait of a member task asks for the fault where it resumes, with
+  what the wait still holds: at `await next`; at a host await, where tag
+  -5 withdraws the request and releases its inputs (RT2) and any other
+  tag releases the result that the host gave; before a callee that does
+  not suspend has begun, releasing its bound inputs; and after a callee
+  with an activation returns -4. The activation that holds the set takes
+  the fault (`tasks::member_fault`); any other stops and returns -4. An
+  activation that has not begun has no set: it releases its bound inputs
+  and returns -4 at once.
+
+A member task blocked at `await next` stays the waiter of that set: the
+fault ends the scope of every set at that statement, since no set is in
+scope at a boundary ([TK5]), and releasing a set does not wake its
+waiter.
+
+`v2/tests/slice4/checked_member_owner_faults.core` validates 215
+certificates, and its 16 runs agree in the oracle and the erased
+semantics. In each, the root owns a set of member tasks that own the set
+of the member that faults. They cover:
+
+- a boundary in the member task that takes the fault, after which the
+  task goes on to its exit, with the other member unstarted or done;
+- the fault leaving the member task to the root, and leaving two member
+  tasks in turn;
+- the task blocked at `await next` of another set, whose member is
+  stopped while it waits for the host (its operation withdrawn) or before
+  it begins;
+- the task's own host await withdrawn, with the lease it was given;
+- a defined callee waiting for the host, stopped with both its leases,
+  and the same callee before it begins;
+- a callee that has not begun, one that does not suspend and one with an
+  activation of its own, releasing its bound lease; that activation
+  blocked at `await next` with its member unstarted (its spawn's lease
+  released) or done;
+- the task ready with a lease that the host gave and it has not bound,
+  and the task whose operation is withdrawn because the member faulted
+  first.
+
+`a_member_task_that_owns_the_set_takes_the_fault_of_its_member`
+(`v2/tests/backend_slice4.rs`) compares the 16 runs natively at both
+widths and at `-O0` and `-O2`, with the oracle's end, trace and 11
+allocations. The program that
+`a_member_that_faults_is_removed_and_its_owner_takes_the_fault` asserted
+to be refused, a member that takes the fault of its own member in a
+boundary, is compared natively now, with its 1 allocation. Ten breaks
+each fail the tests: the scheduler not giving the task its fault, the
+pool recording no owner, the owner not made ready, the parked owner
+resumed as if completed, and the question left out at each of the waits
+above or in every member task.
+
+Seeds 1 to 300 of slice 4 (`vn2 fuzz --slice 4 --seed 1 --count 300
+--native --seconds 10`) measure the change. At `fffee75` the backend
+refused 2 programs in 8 compilations; it now refuses 1 in 4. Seed 216
+compiles, and each of the 46,248 compiled runs ends as the oracle's,
+against 46,040 before; they make 68,886 allocations and release each,
+and 80 of them depend on the ready task of a turn and 810 on the waiting
+operation. Seed 26 has a member that awaits a host operation that may
+fault.
+
+From the v2 directory run the following commands.
+
+```sh
+vn2 check tests/slice4/checked_member_owner_faults.core
+vn2 test tests/slice4/checked_member_owner_faults.core
+cargo test --test backend_slice4
+vn2 fuzz --slice 4 --seed 1 --count 300 --native --seconds 10
+```
+
 ## 19. What is open
 
 - **Requalification.** No slice meets its exit. The [review](review.md)
@@ -4226,9 +4314,8 @@ vn2 fuzz --slice 4 --seed 1 --count 300 --native --seconds 10
   checker in slices 2 and 3, the double free in compiled code, a reader that
   reads the corpus, and a formatter that keeps comments. The work follows
   section 10 of the review, slice 1 first.
-- **Later work.** Slice 4 still needs stops that reach child sets,
-  member fault delivery, capacity and generated
-  task programs in the native comparison.
+- **Later work.** Slice 4 still needs, in compiled code, a member that
+  awaits a host operation that may fault, and capacity (review, RB9).
 - **This document.** Sections 3, 4 and 7 describe slice 1 only, and the list
   of choices below was not extended for slices 2 to 4 (review, RO9, RD3).
   Each is brought up to date when its slice is requalified.

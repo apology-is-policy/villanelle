@@ -4440,7 +4440,7 @@ fn emit_body_unit<'a>(
     };
     emitter.member_faults = matches!(
         unit,
-        UnitKind::Control { id, frame: None } if emitter.reg.stop.fault_units.contains(&id)
+        UnitKind::Control { id, .. } if emitter.reg.stop.fault_units.contains(&id)
     );
     if matches!(unit, UnitKind::Control { frame: Some(_), .. }) {
         emitter.resume_points = Some(Vec::new());
@@ -4510,6 +4510,21 @@ fn emit_body_unit<'a>(
     } = unit
     {
         emitter.on_member_stop(|em| tasks::release_bound_inputs(em, id, "%frame"));
+        // Or its caller yielded and a member's fault arrived for this task
+        // ([E-MemberFault]): this activation owns no set yet, so it is above
+        // the owner and stops, and its caller asks at its await.
+        if emitter.member_faults {
+            let pool = emitter.fresh_reg();
+            let arrived = emitter.fresh_reg();
+            let stop = emitter.fresh_label("member_fault_start");
+            let on = emitter.fresh_label("member_start");
+            let _ = writeln!(
+                emitter.code,
+                "  {pool} = call fastcc ptr @vn2_member_fault(ptr %task_scheduler)\n  {arrived} = icmp ne ptr {pool}, null\n  br i1 {arrived}, label %{stop}, label %{on}\n{stop}:"
+            );
+            tasks::release_bound_inputs(&mut emitter, id, "%frame");
+            let _ = writeln!(emitter.code, "  ret i32 -4\n{on}:");
+        }
     }
     // So is a member that has not had its first turn, when its owner unwinds.
     if let UnitKind::Control {
@@ -5513,7 +5528,7 @@ fn emit_operation_call(
                  scheduler: &str,
                  stopped: Option<&str>,
                  release: &dyn Fn(&mut IrEmitter<'_, '_>)| {
-                    if em.member_faults && em.resume_points.is_none() {
+                    if em.member_faults {
                         tasks::member_fault(
                             em, body, scheduler, stopped, release, &deliver, &stop_call,
                         );
@@ -5550,7 +5565,16 @@ fn emit_operation_call(
                     let _ = writeln!(em.code, "  store {arg}, ptr {slot}");
                 }
                 if em.resume_points.is_some() {
-                    tasks::await_in_member(em, *cid, &frame, &tag_reg, stop_call);
+                    tasks::await_in_member(
+                        em,
+                        *cid,
+                        &frame,
+                        &tag_reg,
+                        &stop_call,
+                        &|em, stopped, release| {
+                            member_fault(em, "%task_scheduler", stopped, release)
+                        },
+                    );
                 } else {
                     let scheduler = tasks::choose_owner(em, body);
                     // Before its first turn the callee owns its bound inputs.
