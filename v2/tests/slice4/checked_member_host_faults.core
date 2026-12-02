@@ -1,0 +1,122 @@
+// [E-AwaitHost] in a member, in compiled code: a host operation that may
+// fault, awaited by a member directly or through a defined control. A fault
+// that the host gives unwinds the member from its await, as a faulting
+// callee does; a fault that leaves the member goes to the owner of its set
+// ([E-MemberFault]). A member that waits for such an operation can be
+// stopped: the operation is withdrawn and what it was given released.
+
+extern resource lease on fault release
+extern control open_lease(id : u32) ■ { ok {l : lease} } uses io.res
+extern control close_lease(l : lease) ■ { ok {} } uses io.res
+extern async control risky(l : lease) ■ { done {v : u32} } faults uses io.net
+
+// The member gives `risky` one lease and holds another in its scope.
+async control sender(id : u32) ⊢ id < 1000 ■ { ok {v : u32} } faults uses io.res, io.net
+    1 ⊤ ▷ o : Δ open_lease(id) ▸ ok {l}
+    2 o.ok ▷ p : Δ open_lease(id + 1) ▸ ok {kept}
+    3 p.ok ▷ w : Δ await risky(l) ▸ done {v}
+    4 p.ok ▷ c : Δ close_lease(kept) ▸ ok {}
+    5 p.ok ▷ ■ ok {v}
+
+async control drains(id : u32) ⊢ id < 1000 ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ ~pool : tasks⟨sender⟩ := tasks⟨sender⟩()
+    2 ⊤ ▷ spawn sender(id) into pool
+    3 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ n : Δ await next(pool) ▸ ok {v} │ empty {}
+          2 n.ok ▷ ↑ drain()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    4 ⊤ ▷ ■ ok {}
+
+control runs_drains() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ d : Δ run drains(1) ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_drains() with [open_lease -> ok {lease#1}; open_lease -> ok {lease#2}; risky -> done {5}; close_lease -> ok] => done ok {} trace [open_lease(1) -> ok {lease#1}; open_lease(2) -> ok {lease#2}; risky(lease#1) -> done {5}; close_lease(lease#2) -> ok]
+//! run runs_drains() with [open_lease -> ok {lease#1}; open_lease -> ok {lease#2}; risky -> fault "lost"] => faulted "lost" trace [open_lease(1) -> ok {lease#1}; open_lease(2) -> ok {lease#2}; risky(lease#1) -> fault "lost"; lease.release(lease#2) -> released]
+
+// A boundary in the member takes the host's fault.
+async control guarded(id : u32) ⊢ id < 1000 ■ { ok {} } faults uses io.res, io.net, console.write
+    1 ⊤ ▷ b : boundary {
+          1 ⊤ ▷ o : Δ open_lease(id) ▸ ok {l}
+          2 o.ok ▷ w : Δ await risky(l) ▸ done {v}
+      } contingency (m : string) {
+          1 ⊤ ▷ e : Δ emit(&m) ▸ done {}
+          2 ⊤ ▷ fault "guarded"
+      }
+    2 b.done ▷ ■ ok {}
+
+async control drains_guarded() ■ { ok {} } faults uses io.res, io.net, console.write
+    1 ⊤ ▷ ~pool : tasks⟨guarded⟩ := tasks⟨guarded⟩()
+    2 ⊤ ▷ spawn guarded(3) into pool
+    3 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+          2 n.ok ▷ ↑ drain()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    4 ⊤ ▷ ■ ok {}
+
+control runs_drains_guarded() ■ { ok {} } faults uses io.res, io.net, console.write
+    1 ⊤ ▷ d : Δ run drains_guarded() ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_drains_guarded() with [open_lease -> ok {lease#1}; risky -> fault "lost"] => faulted "guarded" trace [open_lease(3) -> ok {lease#1}; risky(lease#1) -> fault "lost"; emit("lost") -> done]
+//! run runs_drains_guarded() with [open_lease -> ok {lease#1}; risky -> done {2}] => done ok {} trace [open_lease(3) -> ok {lease#1}; risky(lease#1) -> done {2}]
+
+// The member awaits a defined control that awaits `risky`: that activation
+// unwinds, and the member takes the fault from its await.
+async control via(id : u32) ⊢ id < 1000 ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ a : Δ await sender(id) ▸ ok {v}
+    2 a.ok ▷ ■ ok {}
+
+async control drains_via() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ ~pool : tasks⟨via⟩ := tasks⟨via⟩()
+    2 ⊤ ▷ spawn via(5) into pool
+    3 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+          2 n.ok ▷ ↑ drain()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    4 ⊤ ▷ ■ ok {}
+
+control runs_drains_via() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ d : Δ run drains_via() ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_drains_via() with [open_lease -> ok {lease#1}; open_lease -> ok {lease#2}; risky -> fault "lost"] => faulted "lost" trace [open_lease(5) -> ok {lease#1}; open_lease(6) -> ok {lease#2}; risky(lease#1) -> fault "lost"; lease.release(lease#2) -> released]
+
+// The owner of the member's set runs in a member task itself.
+async control outer() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ ~inner : tasks⟨drains⟩ := tasks⟨drains⟩()
+    2 ⊤ ▷ spawn drains(7) into inner
+    3 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ n : Δ await next(inner) ▸ ok {} │ empty {}
+          2 n.ok ▷ ↑ drain()
+          3 n.empty ▷ □ drained {}
+        } ▸ drained {}
+    4 ⊤ ▷ ■ ok {}
+
+control runs_outer() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ d : Δ run outer() ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_outer() with [open_lease -> ok {lease#1}; open_lease -> ok {lease#2}; risky -> fault "lost"] => faulted "lost" trace [open_lease(7) -> ok {lease#1}; open_lease(8) -> ok {lease#2}; risky(lease#1) -> fault "lost"; lease.release(lease#2) -> released]
+
+// The owner unwinds by its own statement while the member waits for
+// `risky`, or before it has begun: the member is stopped, the operation
+// withdrawn and both leases released.
+async control pause() ■ { done {} }
+    1 ⊤ ▷ ■ done {}
+
+async control abandons(id : u32) ⊢ id < 1000 ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ ~pool : tasks⟨sender⟩ := tasks⟨sender⟩()
+    2 ⊤ ▷ spawn sender(id) into pool
+    3 ⊤ ▷ a : Δ await pause() ▸ done {}
+    4 ⊤ ▷ fault "abandoned"
+
+control runs_abandons() ■ { ok {} } faults uses io.res, io.net
+    1 ⊤ ▷ d : Δ run abandons(9) ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_abandons() with [open_lease -> ok {lease#1}; open_lease -> ok {lease#2}] turns [1] => faulted "abandoned" trace [open_lease(9) -> ok {lease#1}; open_lease(10) -> ok {lease#2}; lease.release(lease#1) -> released; lease.release(lease#2) -> released]
+//! run runs_abandons() => faulted "abandoned" trace []

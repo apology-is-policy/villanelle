@@ -4303,6 +4303,59 @@ cargo test --test backend_slice4
 vn2 fuzz --slice 4 --seed 1 --count 300 --native --seconds 10
 ```
 
+### 18.40 A member that awaits a host operation that may fault, 2 December 2026
+
+The native backend refused a member that awaits an `extern async control`
+that may fault, directly or through a defined control ("... a faulting
+host await of `q0` in task-set member `g0`"), and could not stop one, so
+an owner that may unwind while such a member is ready was refused too.
+[E-AwaitHost] completes the await in mode `fault(message)`, and the
+member unwinds from it as from a faulting callee; a fault that leaves the
+member is [E-MemberFault].
+
+Nothing of it was missing but the refusals: the completion gives -1 with
+the message in the fault slot of the request, which lives in the member's
+frame, and the code after an operation that may fault unwinds on -1 in a
+member as in the root. `emit_support` no longer refuses the await, and
+`StopTargets::register_member` registers such a member, whose stop
+withdraws the operation as it withdraws any other.
+
+`v2/tests/slice4/checked_member_host_faults.core` validates 76
+certificates, and its 8 runs agree in the oracle and the erased
+semantics. They cover the member's operation completing and faulting,
+where the lease that the member holds in its scope is released and the
+fault reaches the root; a boundary in the member that takes the fault; a
+defined control between the member and the operation; an owner that
+runs in a member task; and an owner that unwinds while the member waits
+for the operation (withdrawn with the lease it was given) or before the
+member begins.
+
+`a_member_that_awaits_a_host_operation_that_may_fault_takes_its_fault`
+(`v2/tests/backend_slice4.rs`) compares the 8 runs natively at both
+widths and at `-O0` and `-O2`, with the oracle's end, trace and 1
+allocation. The program that
+`task_set_diagnostics_cover_unsupported_awaits_sets_and_faults` asserted
+to be refused, a member awaiting a `read` that may fault, is compared
+natively now, with a run in which the host faults. Three breaks each
+fail the tests: either refusal put back, and the stop of a member parked
+at the operation without its withdrawal.
+
+Seeds 1 to 300 of slice 4 (`vn2 fuzz --slice 4 --seed 1 --count 300
+--native --seconds 10`) measure the change. At `46a04b7` the backend
+refused seed 26 in 4 compilations; now every program compiles, and each
+of the 46,536 compiled runs ends as the oracle's, against 46,248 before;
+they make 69,908 allocations and release each, and 122 of them depend on
+the ready task of a turn and 848 on the waiting operation.
+
+From the v2 directory run the following commands.
+
+```sh
+vn2 check tests/slice4/checked_member_host_faults.core
+vn2 test tests/slice4/checked_member_host_faults.core
+cargo test --test backend_slice4
+vn2 fuzz --slice 4 --seed 1 --count 300 --native --seconds 10
+```
+
 ## 19. What is open
 
 - **Requalification.** No slice meets its exit. The [review](review.md)
@@ -4314,8 +4367,8 @@ vn2 fuzz --slice 4 --seed 1 --count 300 --native --seconds 10
   checker in slices 2 and 3, the double free in compiled code, a reader that
   reads the corpus, and a formatter that keeps comments. The work follows
   section 10 of the review, slice 1 first.
-- **Later work.** Slice 4 still needs, in compiled code, a member that
-  awaits a host operation that may fault, and capacity (review, RB9).
+- **Later work.** Slice 4 still needs capacity in compiled code (review,
+  RB9).
 - **This document.** Sections 3, 4 and 7 describe slice 1 only, and the list
   of choices below was not extended for slices 2 to 4 (review, RO9, RD3).
   Each is brought up to date when its slice is requalified.

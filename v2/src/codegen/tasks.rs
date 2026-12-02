@@ -76,10 +76,6 @@ impl StopTargets {
             for callee in awaits(body) {
                 let target = &program.controls[callee];
                 if target.body.is_none() {
-                    // A host fault in a member is not compiled yet.
-                    if target.faults {
-                        return;
-                    }
                     hosts.insert(callee);
                 } else if nested.insert(callee) {
                     // A stopped activation does not fault, whatever its
@@ -196,14 +192,7 @@ pub(super) fn emit_support<'a>(
         // A run starts its own scheduler. Only await extends this task's stack.
         let mut pending: Vec<_> = awaits(member.body.as_ref().unwrap()).collect();
         while let Some(callee) = pending.pop() {
-            let target = &program.controls[callee];
-            let Some(body) = &target.body else {
-                if target.faults {
-                    return Err(format!(
-                        "the native backend does not yet support a faulting host await of `{}` in task-set member `{}`",
-                        target.name, member.name
-                    ));
-                }
+            let Some(body) = &program.controls[callee].body else {
                 continue;
             };
             if needs_activation(body) && nested.insert(callee) {

@@ -2285,38 +2285,24 @@ async control owner() ■ { ok {} }
         )
         .replace("owner() ■ { ok {} }", "owner() ■ { ok {} } faults");
     compare_native_runs(&faulting_child, &["E-Spawn"], &[1], 0);
-    for (source, reason) in [(
-        member_wait
-            .replace(
-                "read() ■ { ok {} } uses io",
-                "read() ■ { ok {} } faults uses io",
-            )
-            .replace(
-                "child(value : usize) ■ { ok {} } uses io",
-                "child(value : usize) ■ { ok {} } faults uses io",
-            )
-            .replace(
-                "owner() ■ { ok {} } uses io",
-                "owner() ■ { ok {} } faults uses io",
-            ),
-        "faulting host await of `read` in task-set member",
-    )] {
-        let source = format!("{ROOTS}\n{source}");
-        let (program, specs) = script::native_runs(&source).unwrap();
-        check::check(&program).unwrap().revalidate().unwrap();
-        let report = script::check(&source);
-        assert!(report.failures.is_empty(), "{:?}", report.failures);
-        assert_eq!((report.runs, report.compared), (7, 7));
-        let error = emit_llvm(&program, 64).unwrap_err();
-        assert!(error.contains(reason), "{error}");
-        // Requesting only the supported entry still checks the entire module.
-        for batch in [specs.as_slice(), &specs[..1]] {
-            assert_eq!(
-                run_native_counted(&program, batch, 64, 0).unwrap_err(),
-                error
-            );
-        }
-    }
+    // A member that awaits a host operation that may fault was refused here
+    // until the backend compiled a host fault in a member. It compiles, and
+    // a fault that the host gives leaves the member to its owner.
+    let faulting_read = member_wait
+        .replace(
+            "read() ■ { ok {} } uses io",
+            "read() ■ { ok {} } faults uses io",
+        )
+        .replace(
+            "child(value : usize) ■ { ok {} } uses io",
+            "child(value : usize) ■ { ok {} } faults uses io",
+        )
+        .replace(
+            "owner() ■ { ok {} } uses io",
+            "owner() ■ { ok {} } faults uses io",
+        )
+        + "//! run owner() with [read -> fault \"gone\"] turns [1] => faulted \"gone\" trace [read() -> fault \"gone\"]\n";
+    compare_native_runs(&faulting_read, &["E-AwaitHost"], &[1, 1], 0);
 }
 
 #[test]
@@ -2552,6 +2538,25 @@ fn a_member_task_that_owns_the_set_takes_the_fault_of_its_member() {
         &["E-Spawn"],
         &[3, 3, 3, 3, 4, 3, 3, 2, 2, 2, 2, 2, 3, 3, 2, 2],
         11,
+    );
+}
+
+#[test]
+fn a_member_that_awaits_a_host_operation_that_may_fault_takes_its_fault() {
+    // [E-AwaitHost] in a member, with an operation that may fault: the
+    // member ends or takes the host's fault, which leaves it to the owner of
+    // its set after its scope releases the lease it holds; a boundary in the
+    // member that takes the fault; a defined control between the member and
+    // the operation; an owner that runs in a member task; and an owner that
+    // unwinds while the member waits for the operation, which is withdrawn
+    // with its lease, or before the member begins.
+    // The one allocation is the activation of `sender` where `via` awaits
+    // it; the root spawns `drains` into a frame of its own activation.
+    compare_native_runs(
+        include_str!("slice4/checked_member_host_faults.core"),
+        &["E-Spawn"],
+        &[1, 1, 1, 1, 1, 2, 1, 1],
+        1,
     );
 }
 
