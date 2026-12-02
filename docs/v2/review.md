@@ -1244,6 +1244,36 @@ does nothing; 32 of the 59 modules never allocate.
 use, so a checked program can have an expansion that [O1] refuses; a
 recursive control is returned unexpanded as a success; a callee with an exit
 inside a boundary is skipped without a word.
+Closed on 2 December 2026, with a fourth defect found by its tests. Each was
+reproduced first, on checked programs that run to their end:
+- A parameter of the caller called `_exp0_x` was bound a second time by the
+  expansion: the checker refused the expansion by [O1] and its run was stuck
+  (`X3 E-Bind`). The names that an expansion makes now begin with a stem that
+  begins no word of the program (`_exp`, with `_` added until none does), and
+  the names a call adds (temporaries, the snapshots of `old`, the names of a
+  lifted exit) follow the number with a letter, where a renamed name follows
+  it with `_`. Before, a local of the callee called `old_len_v` met the
+  snapshot of `len(old(v))`.
+- A recursive control was not returned unexpanded: its body was put in place
+  once more in every round, as many rounds as the program has controls, and
+  doubled each time. With one control the expansion had 23 lines, with seven
+  1,553, and with nine `vn2 expand` gave no answer in a minute. A decision on
+  a control that reaches itself through decisions is kept now, and the others
+  are expanded.
+- A decision on a control with an exit inside a boundary is still kept, as
+  is one that would put `run` into an `async` control; `expand::expansion`
+  now names each decision it keeps with its reason, and `vn2 expand` writes
+  them as comments at the top of its output.
+- Found by the tests: a callee that passes its `&~` parameter on by moving it
+  (`push(v, x)` in the core), and whose condition reads the parameter, was
+  expanded into an obligation that reads the moved name, refused by [O2].
+  The operand is a reborrow in the body put in place now (`&~v`, the form
+  the Rails reader writes), which no run tells apart from the move.
+
+Tests: `v2/tests/expansion.rs`, four, each program checked and run in the
+oracle before and after its expansion. Five breaks of the fix (a fixed stem,
+recursive controls expanded, the boundary reason dropped, no reborrow, the
+old names of the snapshots) each fail one of them.
 
 **RB9. Open.** On 23 November `emit-llvm` panicked on the task suite.
 On 25 November the first native [E-Run] checkpoint covers a defined root
@@ -2380,6 +2410,7 @@ A finding is closed here with the date and the test that holds it.
 | RB11 | Closed 23 November 2026. What a boundary has in its care ends with the scope of its work, and the native harness counts allocations, so a leak is a difference from the oracle in every compiled run. Tests: `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (run 10 of `cares` had one allocation live without the repair) and `a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen` in `v2/tests/backend_slice2.rs`; `vn2 fuzz --native` |
 | RB12 | Closed 23 November 2026. After a boundary or a loop that did not run, a name of the bodies around it is as it was before. Tests: `v2/tests/slice2/checked_skipped_bodies.core` in the oracle, the erased semantics (2 of 10 runs differed) and compiled code (`checked_core_programs_of_slice_two_run_natively_as_the_oracle_does`, 5 of 10); seed 107 of `vn2 fuzz --slice 2 --native` |
 | RB13 | Closed 24 November 2026. An argument `&bool` of an extern control is passed as the place itself, not as a copy in a temporary. `flips` and `flips_through_a_slot` of `v2/tests/slice3/checked_host_places.core`, in `hosts_that_lend_from_and_write_behind_arguments_run_natively_ro6_ro11`: both differ with the temporary |
+| RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |
 | RS2 | Closed 23 November 2026. The renaming of [U9] reaches the name of a capture, the names of an unpacking, the root and the indexes of an assigned place, the parameters of an inner loop, the set of `await next`, and what a boundary captures. `u9_renames_inner_binders_and_the_places_that_use_them` (`v2/tests/surface.rs`) runs the three files of `v2/tests/loop_names/` in both semantics and refuses a free name that is spelled like a renamed one |
 | RS4 | Closed 23 November 2026. The formatter prints from a tree that holds no comment at the end of a line, so it now notes the source line of each thing it prints and puts the comments of the source back between those lines (`FormatLines` in `surface.rs`); a comment between the two bodies of a named boundary in the plain form goes to the end of the first, since [Y12] makes the bodies touch. `g10_keeps_comments_in_order_through_layout_changes` (the 24 comments of `v2/tests/format/comments.rails` and the 9 of `plain_comments.rails`, which changes from braces to rails), `g10_keeps_comments_on_folded_lines_and_delimiters`, `g10_keeps_plain_boundary_comments_next_to_the_work_body`, and `g10_keeps_a_comment_in_every_position`, which puts a comment after every line and before every line of every Rails file of the suite, one at a time, and requires that the text is refused or every comment is kept in order by a formatter that is the identity on its output |
 | RS7, RS8 | Closed 23 November 2026. `forward` takes any call that a decision takes (a control, the method form, a built-in), and the entries of a contract that is one outcome name are those of the declaration ([G2]), for `forward` and for `■ ▾x`. `u14_forwards_named_contracts_and_builtin_calls` (`v2/tests/surface.rs`) runs both; a payload of another type is refused by [U14] and a built-in with the wrong number of operands by [C1] |

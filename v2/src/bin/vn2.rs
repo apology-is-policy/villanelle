@@ -429,8 +429,11 @@ fn command() -> ExitCode {
                     .closed_program()
                     .map_err(|error| error.to_string())?
             };
-            let expanded = expand::expand(&tree).map_err(|error| error.to_string())?;
-            print!("{}", expanded.print());
+            let expansion = expand::expansion(&tree).map_err(|error| error.to_string())?;
+            for kept in &expansion.kept {
+                println!("// {kept}");
+            }
+            print!("{}", expansion.program.print());
             Ok(true)
         }),
         Some((command, rest)) if command == "emit-llvm" => {

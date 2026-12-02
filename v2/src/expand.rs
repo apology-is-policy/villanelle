@@ -16,6 +16,16 @@
 //! inlining. Slice 2 support also handles `&τ`/`&~τ` borrow substitution,
 //! `old(y)` snapshots, `struct`/`variant`/collection/resource constructs, and
 //! lexical/named boundaries.
+//!
+//! Three kinds of plain decision are kept as they are, and [`expansion`] names
+//! each one it kept (finding RB8): a decision on a control that reaches itself
+//! through plain decisions, which no number of expansions removes; a decision
+//! on a control with an exit inside a boundary, since the caller's
+//! continuation cannot stand inside the callee's boundary; and a decision in
+//! an `async` control on a control whose body holds `run`. Every name and site
+//! that an expansion makes begins with a stem that begins no word of the
+//! program (`Fresh`), so a name that the program writes cannot meet one the
+//! expansion makes ([O1]).
 
 use crate::int::Int;
 use crate::resolve;
@@ -24,10 +34,95 @@ use crate::syntax::{
     PlaceStep, Program, Selector, Statement,
 };
 use crate::typed::{BorrowMode, IntType, Type};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-/// Expands every decision on a defined control in `program` in place.
+/// The expansion of a program, and the decisions on defined controls that it
+/// kept as they are.
+#[derive(Clone, Debug)]
+pub struct Expansion {
+    pub program: Program,
+    pub kept: Vec<Kept>,
+}
+
+/// A decision on a defined control that the expansion kept: in the body of
+/// `holder` (a control or a named boundary), at the line of the decision as
+/// written, on `callee`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kept {
+    pub holder: String,
+    pub line: u32,
+    pub callee: String,
+    pub reason: Reason,
+}
+
+/// Why a decision is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    /// The callee reaches itself through plain decisions.
+    Recursive,
+    /// The callee has an exit inside a boundary.
+    ExitInBoundary,
+    /// The decision is in an `async` control and the callee holds `run`
+    /// ([W10]).
+    RunIntoAsync,
+}
+
+impl std::fmt::Display for Kept {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let why = match self.reason {
+            Reason::Recursive => "it reaches itself through decisions",
+            Reason::ExitInBoundary => "it has an exit inside a boundary",
+            Reason::RunIntoAsync => "it holds `run` and the decision is in an async control",
+        };
+        write!(
+            f,
+            "the decision on `{}` at line {} of `{}` is kept: {why}",
+            self.callee, self.line, self.holder
+        )
+    }
+}
+
+/// The names that one expansion makes: each begins with `stem`, which begins
+/// no word of the program, followed by the number of a call or of a lifted
+/// exit. A renamed name of a callee continues with `_` and the name; the
+/// names that a call or a lift adds continue with a letter (`t`, `o`, `l`,
+/// `e`, `v`, `u`), so that no two are equal.
+struct Fresh {
+    stem: String,
+    next: usize,
+}
+
+impl Fresh {
+    fn for_program(program: &Program) -> Fresh {
+        let text = program.print();
+        let words: BTreeSet<&str> = text
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|word| !word.is_empty())
+            .collect();
+        let mut stem = String::from("_exp");
+        while words.iter().any(|word| word.starts_with(stem.as_str())) {
+            stem.push('_');
+        }
+        Fresh { stem, next: 0 }
+    }
+
+    /// A number not given before, and the base of the names made with it.
+    fn base(&mut self) -> String {
+        let id = self.next;
+        self.next += 1;
+        format!("{}{id}", self.stem)
+    }
+}
+
+/// Expands every decision on a defined control in `program` in place, but
+/// those that [`expansion`] keeps.
 pub fn expand(program: &Program) -> Result<Program, resolve::Error> {
+    expansion(program).map(|expansion| expansion.program)
+}
+
+/// Expands every decision on a defined control in `program` in place, and
+/// names the decisions it kept.
+pub fn expansion(program: &Program) -> Result<Expansion, resolve::Error> {
     // Ensure the input program is well-resolved before expanding.
     let _ = resolve::resolve(program)?;
 
@@ -37,13 +132,18 @@ pub fn expand(program: &Program) -> Result<Program, resolve::Error> {
             controls_by_name.insert(control.name.clone(), control.clone());
         }
     }
+    // A control that reaches itself is left out of the controls that are put
+    // in place, so the decisions that are expanded make no cycle, and each
+    // round below puts in place bodies with fewer decisions to expand.
+    let recursive = recursive_controls(&controls_by_name);
 
-    let mut next_id = 0usize;
+    let mut fresh = Fresh::for_program(program);
     // Expand defined controls iteratively until no defined control body contains
     // a decision on a defined control.
     let max_rounds = controls_by_name.len().max(1) + 1;
     for _ in 0..max_rounds {
-        let snapshot = controls_by_name.clone();
+        let mut snapshot = controls_by_name.clone();
+        snapshot.retain(|name, _| !recursive.contains(name));
         let mut any_expanded = false;
         for control in controls_by_name.values_mut() {
             if control.external {
@@ -54,7 +154,7 @@ pub fn expand(program: &Program) -> Result<Program, resolve::Error> {
                     &control.body,
                     &snapshot,
                     &program.declarations,
-                    &mut next_id,
+                    &mut fresh,
                     control.is_async,
                 );
                 any_expanded = true;
@@ -66,7 +166,8 @@ pub fn expand(program: &Program) -> Result<Program, resolve::Error> {
     }
 
     // Now also expand any defined control calls inside named boundaries.
-    let final_controls = controls_by_name.clone();
+    let mut final_controls = controls_by_name.clone();
+    final_controls.retain(|name, _| !recursive.contains(name));
     let mut declarations = Vec::new();
     for decl in &program.declarations {
         match decl {
@@ -82,7 +183,7 @@ pub fn expand(program: &Program) -> Result<Program, resolve::Error> {
                         &nb.body,
                         &final_controls,
                         &program.declarations,
-                        &mut next_id,
+                        &mut fresh,
                         false,
                     );
                 }
@@ -91,7 +192,7 @@ pub fn expand(program: &Program) -> Result<Program, resolve::Error> {
                         &nb.contingency,
                         &final_controls,
                         &program.declarations,
-                        &mut next_id,
+                        &mut fresh,
                         false,
                     );
                 }
@@ -100,7 +201,148 @@ pub fn expand(program: &Program) -> Result<Program, resolve::Error> {
             other => declarations.push(other.clone()),
         }
     }
-    Ok(Program { declarations })
+    let program = Program { declarations };
+    let mut kept = Vec::new();
+    for decl in &program.declarations {
+        match decl {
+            Declaration::Control(c) if !c.external => {
+                kept_decisions(
+                    &c.name,
+                    &c.body,
+                    c.is_async,
+                    &controls_by_name,
+                    &recursive,
+                    &mut kept,
+                );
+            }
+            Declaration::Boundary(b) => {
+                for body in [&b.body, &b.contingency] {
+                    kept_decisions(
+                        &b.name,
+                        body,
+                        false,
+                        &controls_by_name,
+                        &recursive,
+                        &mut kept,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(Expansion { program, kept })
+}
+
+/// The defined controls that reach themselves through the plain decisions
+/// that would be expanded.
+fn recursive_controls(controls: &HashMap<String, Control>) -> HashSet<String> {
+    let mut callees: HashMap<&str, Vec<String>> = HashMap::new();
+    for (name, control) in controls {
+        if control.external {
+            continue;
+        }
+        let mut out = Vec::new();
+        decided_controls(&control.body, controls, control.is_async, &mut out);
+        callees.insert(name.as_str(), out);
+    }
+    let mut recursive = HashSet::new();
+    for name in callees.keys() {
+        let mut seen = HashSet::new();
+        let mut stack: Vec<&str> = callees[name].iter().map(String::as_str).collect();
+        while let Some(at) = stack.pop() {
+            if at == *name {
+                recursive.insert(name.to_string());
+                break;
+            }
+            if seen.insert(at)
+                && let Some(next) = callees.get(at)
+            {
+                stack.extend(next.iter().map(String::as_str));
+            }
+        }
+    }
+    recursive
+}
+
+/// The callees of the plain decisions in `statements` that would be expanded.
+fn decided_controls(
+    statements: &[Statement],
+    controls: &HashMap<String, Control>,
+    into_async: bool,
+    out: &mut Vec<String>,
+) {
+    for stmt in statements {
+        match &stmt.command {
+            Command::Decide {
+                mode: CallMode::Sync,
+                operation,
+                ..
+            } if is_expandable_callee(controls, operation, into_async) => {
+                out.push(operation.clone());
+            }
+            Command::Loop { body, .. } => decided_controls(body, controls, into_async, out),
+            Command::Boundary {
+                body, contingency, ..
+            } => {
+                decided_controls(body, controls, into_async, out);
+                decided_controls(contingency, controls, into_async, out);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The plain decisions on defined controls left in `statements`, with the
+/// reason each was kept.
+fn kept_decisions(
+    holder: &str,
+    statements: &[Statement],
+    into_async: bool,
+    controls: &HashMap<String, Control>,
+    recursive: &HashSet<String>,
+    kept: &mut Vec<Kept>,
+) {
+    for stmt in statements {
+        match &stmt.command {
+            Command::Decide {
+                mode: CallMode::Sync,
+                operation,
+                ..
+            } => {
+                let Some(callee) = controls
+                    .get(operation)
+                    .filter(|c| !c.external && !c.is_async)
+                else {
+                    continue;
+                };
+                let reason = if recursive.contains(operation) {
+                    Reason::Recursive
+                } else if has_exit_in_boundary(&callee.body) {
+                    Reason::ExitInBoundary
+                } else if into_async && contains_run(&callee.body) {
+                    Reason::RunIntoAsync
+                } else {
+                    unreachable!("the decision on `{operation}` in `{holder}` is expanded")
+                };
+                kept.push(Kept {
+                    holder: holder.to_string(),
+                    line: stmt.line,
+                    callee: operation.clone(),
+                    reason,
+                });
+            }
+            Command::Loop { body, .. } => {
+                kept_decisions(holder, body, into_async, controls, recursive, kept);
+            }
+            Command::Boundary {
+                body, contingency, ..
+            } => {
+                kept_decisions(holder, body, into_async, controls, recursive, kept);
+                kept_decisions(holder, contingency, into_async, controls, recursive, kept);
+            }
+            _ => {}
+        }
+    }
 }
 
 fn has_exit_in_stmts(statements: &[Statement]) -> bool {
@@ -192,7 +434,7 @@ fn expand_body(
     statements: &[Statement],
     controls: &HashMap<String, Control>,
     decls: &[Declaration],
-    next_id: &mut usize,
+    fresh: &mut Fresh,
     into_async: bool,
 ) -> Vec<Statement> {
     let mut current: Vec<Statement> = statements
@@ -212,7 +454,7 @@ fn expand_body(
                     name: name.clone(),
                     parameters: parameters.clone(),
                     invariant: invariant.clone(),
-                    body: expand_body(body, controls, decls, next_id, into_async),
+                    body: expand_body(body, controls, decls, fresh, into_async),
                     arms: arms.clone(),
                 },
                 line: stmt.line,
@@ -227,10 +469,10 @@ fn expand_body(
                 selector: stmt.selector.clone(),
                 command: Command::Boundary {
                     site: site.clone(),
-                    body: expand_body(body, controls, decls, next_id, into_async),
+                    body: expand_body(body, controls, decls, fresh, into_async),
                     captures: captures.clone(),
                     message: message.clone(),
-                    contingency: expand_body(contingency, controls, decls, next_id, into_async),
+                    contingency: expand_body(contingency, controls, decls, fresh, into_async),
                 },
                 line: stmt.line,
             },
@@ -268,8 +510,6 @@ fn expand_body(
         };
 
         let callee = &controls[&operation];
-        let call_id = *next_id;
-        *next_id += 1;
 
         let (inlined_stmts, alt_selectors, dead_vars) = inline_callee(
             callee,
@@ -278,8 +518,7 @@ fn expand_body(
             &arguments,
             &caller_arms,
             decls,
-            call_id,
-            next_id,
+            fresh,
         );
 
         let mut count = inlined_stmts.len();
@@ -563,8 +802,7 @@ fn inline_callee(
     arguments: &[Expr],
     caller_arms: &[Arm],
     decls: &[Declaration],
-    call_id: usize,
-    next_id: &mut usize,
+    fresh: &mut Fresh,
 ) -> (
     Vec<Statement>,
     HashMap<String, Selector>,
@@ -572,7 +810,7 @@ fn inline_callee(
 ) {
     // 1. Lift any `Command::Exit` inside loops of `callee` to the top level of
     //    `callee.body`.
-    let lifted_body = lift_exits_in_body(&callee.body, &callee.contract, decls, next_id);
+    let lifted_body = lift_exits_in_body(&callee.body, &callee.contract, decls, fresh);
 
     // 2. Build injective renamings for all variables (including borrow and view
     //    parameters), sites, and loop names in `lifted_body` and
@@ -594,7 +832,8 @@ fn inline_callee(
         &mut loop_names,
     );
 
-    let prefix = format!("_exp{call_id}_");
+    let base = fresh.base();
+    let prefix = format!("{base}_");
     let var_map: HashMap<String, String> = var_names
         .into_iter()
         .map(|v| (v.clone(), format!("{prefix}{v}")))
@@ -631,7 +870,7 @@ fn inline_callee(
         if let Type::Ref(BorrowMode::Shared, inner_ty) = &param.ty
             && expr_to_place(arg_expr).is_none()
         {
-            let tmp_name = format!("{prefix}tmp_{}", param.name);
+            let tmp_name = format!("{base}t_{}", param.name);
             out.push(Statement {
                 selector: call_guard.clone(),
                 command: Command::Bind {
@@ -689,7 +928,7 @@ fn inline_callee(
                     selector: call_guard.clone(),
                     command: Command::Bind {
                         mutable: false,
-                        name: format!("{prefix}old_len_{}", param.name),
+                        name: format!("{base}l_{}", param.name),
                         ty: Some(Type::Int(IntType::Usize)),
                         value: Expr::Len(Box::new(Expr::Name(p_var.clone()))),
                     },
@@ -706,7 +945,7 @@ fn inline_callee(
                     selector: call_guard.clone(),
                     command: Command::Bind {
                         mutable: false,
-                        name: format!("{prefix}old_{}", param.name),
+                        name: format!("{base}o_{}", param.name),
                         ty: Some((**inner_ty).clone()),
                         value: snap_val,
                     },
@@ -736,6 +975,10 @@ fn inline_callee(
         alt_reach.insert(alt.name.clone(), Vec::new());
     }
 
+    let renamed_exclusive: HashSet<String> = exc_params
+        .iter()
+        .map(|param| var_map[param].clone())
+        .collect();
     for stmt in &lifted_body {
         let mut rel_sel = stmt.selector.clone();
         rename_selector(&mut rel_sel, &site_map);
@@ -816,11 +1059,7 @@ fn inline_callee(
                         cond_map.insert(field_param.name.clone(), clean);
                     }
                     let mut renamed_cond = cond.clone();
-                    subst_and_rename_expr(
-                        &mut renamed_cond,
-                        &cond_map,
-                        Some((&exc_params, &prefix)),
-                    );
+                    subst_and_rename_expr(&mut renamed_cond, &cond_map, Some((&exc_params, &base)));
                     out.push(Statement {
                         selector: active.clone(),
                         command: Command::Oblige(renamed_cond),
@@ -855,7 +1094,8 @@ fn inline_callee(
                 terminated.push(rel_sel);
             }
             other => {
-                let renamed_cmd = rename_command(other, &var_map, &site_map, &loop_map);
+                let mut renamed_cmd = rename_command(other, &var_map, &site_map, &loop_map);
+                reborrow_exclusive_operands(&mut renamed_cmd, &renamed_exclusive);
                 if let Command::Loop { arms, .. } = &renamed_cmd
                     && arms.is_empty()
                 {
@@ -896,6 +1136,45 @@ fn inline_callee(
     }
 
     (out, alt_selectors, dead_vars)
+}
+
+/// An operand of an operation that moves an exclusive borrow parameter of the
+/// callee becomes a reborrow of it. A run does not tell the two apart, and
+/// the parameter then stays available to the end of the body put in place,
+/// where the conditions of the contract read it, as they read the parameter
+/// of the callee's activation at its completion ([E-Exit]). Before, the
+/// obligation of such a condition read a moved name ([O2]).
+fn reborrow_exclusive_operands(command: &mut Command, names: &HashSet<String>) {
+    match command {
+        Command::Decide { arguments, .. } | Command::Capture { arguments, .. } => {
+            for argument in arguments {
+                let moved = match argument {
+                    Expr::Name(name) => Some(name.clone()),
+                    Expr::Move(inner) => match &**inner {
+                        Expr::Name(name) => Some(name.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(name) = moved.filter(|name| names.contains(name)) {
+                    *argument = Expr::Borrow(BorrowMode::Exclusive, Box::new(Expr::Name(name)));
+                }
+            }
+        }
+        Command::Loop { body, .. } => {
+            for stmt in body {
+                reborrow_exclusive_operands(&mut stmt.command, names);
+            }
+        }
+        Command::Boundary {
+            body, contingency, ..
+        } => {
+            for stmt in body.iter_mut().chain(contingency.iter_mut()) {
+                reborrow_exclusive_operands(&mut stmt.command, names);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn default_expr_for_decls(ty: &Type, decls: &[Declaration]) -> Option<Expr> {
@@ -1032,7 +1311,7 @@ fn lift_exits_in_body(
     statements: &[Statement],
     contract: &[Alternative],
     decls: &[Declaration],
-    next_id: &mut usize,
+    fresh: &mut Fresh,
 ) -> Vec<Statement> {
     let mut out = Vec::new();
     for stmt in statements {
@@ -1046,7 +1325,7 @@ fn lift_exits_in_body(
                 arms,
             } => {
                 // First lift exits inside any nested loops of `body`.
-                let inner_lifted = lift_exits_in_body(body, contract, decls, next_id);
+                let inner_lifted = lift_exits_in_body(body, contract, decls, fresh);
                 let mut new_loop_body = Vec::new();
                 let mut new_arms = arms.clone();
                 let mut post_exits: Vec<(String, String, Vec<String>)> = Vec::new();
@@ -1061,9 +1340,8 @@ fn lift_exits_in_body(
                             .iter()
                             .find(|a| a.name == alternative)
                             .expect("a contract alternative");
-                        let lift_id = *next_id;
-                        *next_id += 1;
-                        let lift_alt = format!("_lift_exit_{lift_id}");
+                        let lift = fresh.base();
+                        let lift_alt = format!("{lift}e");
 
                         let items: Vec<(usize, Expr, &crate::syntax::Parameter)> = payload
                             .into_iter()
@@ -1074,18 +1352,17 @@ fn lift_exits_in_body(
                         let mut leave_payload = Vec::with_capacity(items.len());
                         let mut arm_vars = Vec::with_capacity(items.len());
                         for (field_idx, _, _) in &items {
-                            leave_payload
-                                .push(Expr::Name(format!("_lift_val_{lift_id}_{field_idx}")));
-                            arm_vars.push(format!("_lift_out_{lift_id}_{field_idx}"));
+                            leave_payload.push(Expr::Name(format!("{lift}v_{field_idx}")));
+                            arm_vars.push(format!("{lift}u_{field_idx}"));
                         }
-                        // Bind `_lift_val_*` in `[E-Operands]` order (non-lending before lending).
+                        // Bind the lifted values in `[E-Operands]` order (non-lending before lending).
                         for &(field_idx, ref expr, field_param) in &items {
                             if !expr_lends_syntax(expr, decls) {
                                 new_loop_body.push(Statement {
                                     selector: inner_stmt.selector.clone(),
                                     command: Command::Bind {
                                         mutable: false,
-                                        name: format!("_lift_val_{lift_id}_{field_idx}"),
+                                        name: format!("{lift}v_{field_idx}"),
                                         ty: Some(field_param.ty.clone()),
                                         value: expr.clone(),
                                     },
@@ -1099,7 +1376,7 @@ fn lift_exits_in_body(
                                     selector: inner_stmt.selector.clone(),
                                     command: Command::Bind {
                                         mutable: false,
-                                        name: format!("_lift_val_{lift_id}_{field_idx}"),
+                                        name: format!("{lift}v_{field_idx}"),
                                         ty: Some(field_param.ty.clone()),
                                         value: expr,
                                     },
@@ -1160,10 +1437,10 @@ fn lift_exits_in_body(
                     selector: stmt.selector.clone(),
                     command: Command::Boundary {
                         site: site.clone(),
-                        body: lift_exits_in_body(body, contract, decls, next_id),
+                        body: lift_exits_in_body(body, contract, decls, fresh),
                         captures: captures.clone(),
                         message: message.clone(),
-                        contingency: lift_exits_in_body(contingency, contract, decls, next_id),
+                        contingency: lift_exits_in_body(contingency, contract, decls, fresh),
                     },
                     line: stmt.line,
                 });
@@ -1304,19 +1581,19 @@ fn subst_and_rename_expr(
         }
         Expr::Len(inner) => {
             if let Expr::Old(name) = &**inner
-                && let Some((exc_params, prefix)) = old_exc
+                && let Some((exc_params, base)) = old_exc
                 && exc_params.contains(name)
             {
-                *expr = Expr::Name(format!("{prefix}old_len_{name}"));
+                *expr = Expr::Name(format!("{base}l_{name}"));
                 return;
             }
             subst_and_rename_expr(inner, var_map, old_exc);
         }
         Expr::Old(name) => {
-            if let Some((exc_params, prefix)) = old_exc
+            if let Some((exc_params, base)) = old_exc
                 && exc_params.contains(name)
             {
-                *expr = Expr::Name(format!("{prefix}old_{name}"));
+                *expr = Expr::Name(format!("{base}o_{name}"));
                 return;
             }
             if let Some(new_name) = var_map.get(name) {

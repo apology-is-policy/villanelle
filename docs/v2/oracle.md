@@ -1223,6 +1223,34 @@ another hand writes from this description is not there.
   `d.a` in the rest of the caller's body. Every expanded program re-parses,
   resolves, passes `check::check` with kernel-validated certificates, and yields
   the same observations in the oracle, the erased interpreter and native code.
+  Since 2 December 2026 (finding RB8 of the [review](review.md)):
+  - Every name, site and loop that an expansion makes begins with a stem that
+    begins no word of the program: `_exp`, with `_` added until no word begins
+    with it. A call or a lifted exit takes the next number, so its names are
+    the stem, the number, then `_` and the callee's name, or a letter for the
+    names the call adds (`t` a temporary, `o` and `l` the snapshots of
+    `old(p)` and `len(old(p))`, `e`, `v` and `u` the alternative and the names
+    of an exit lifted out of a loop). No two are equal, and none is a name of
+    the program, which before could meet one ([O1]): a parameter called
+    `_exp0_x` was bound a second time.
+  - Three kinds of decision are kept as they are, and `expand::expansion`
+    names each one with its reason (`Expansion.kept`; `vn2 expand` writes
+    them as comments at the top of its output). A decision on a control that
+    reaches itself through decisions: no number of expansions removes it, and
+    before, the body was put in place once more in each round, as many rounds
+    as the program has controls, so that a program of nine controls gave no
+    answer in a minute. A decision on a control with an exit inside a
+    boundary: the caller's continuation cannot stand inside the callee's
+    boundary, where its faults would reach the callee's contingency. A
+    decision in an `async` control on a control whose body holds `run`
+    ([W10], Theorem 4).
+  - An operand of the body put in place that moves an exclusive borrow
+    parameter of the callee is a reborrow of it. A run does not tell the two
+    apart, and the obligation of an exit condition reads the parameter after
+    the body, as [E-Exit] reads it at completion; before, it read a moved
+    name ([O2]).
+
+  Tests: `v2/tests/expansion.rs`.
 - **Typed LLVM IR and C ABI emission (`codegen`, `vn2 emit-llvm FILE`, `vn2
   emit-c FILE`, [core.md](core.md) section 9, `[R1]` to `[R3]`).**
   - **[R1]** Every variable slot is a native scalar `alloca` (`i1`, `i8`, `i16`,
