@@ -1,0 +1,71 @@
+┄ An ordered map from owned string keys to u32 values: the four workloads of
+┄ `experiments/ordered_maps`, each a control over the built-in map of the
+┄ language, a sorted array of entries searched by bisection. `insert_all`
+┄ inserts a clone of each key with its index; `lookup_all` looks each probe
+┄ up and adds the values it finds; `scan` visits the entries in order and adds
+┄ their values and the lengths of their keys; `drain` removes the entry with
+┄ the smallest key until none is left, adding the values. The language has no
+┄ removal at a position, so `drain` removes a clone of the first key. A total
+┄ or an index that would pass the largest u32, or a count of bytes that
+┄ would pass a billion, ends with `overflow`, as the Rust baselines do.
+
+pub control insert_all(keys: &[string]) ■ built {entries: string ⇀ u32} │ overflow
+│ ~entries: string ⇀ u32 := ∅
+│ ↻ each(i: usize := 0, value: u32 := 0)
+│ ║ ⊢ i ≤ len(keys)
+│ ║ ? i = len(keys) → ■ built {entries}
+│ ║ ? value = 4294967295 → ■ overflow
+│ ║ Δ entries.insert(clone(keys[i]), value): inserted │ replaced
+│ ║ ↑ each(i + 1, value + 1)
+╵
+
+pub control lookup_all(entries: &string ⇀ u32, probes: &[string])
+    ■ counted {hits: usize, total: u32} │ overflow
+│ ↻ each(i: usize := 0, hits: usize := 0, total: u32 := 0)
+│ ║ ⊢ i ≤ len(probes) ∧ hits ≤ i
+│ ║ ? i = len(probes) → ■ counted {hits, total}
+│ ║ Δ entries.get(probes[i])
+│ ║ ├ found {value} →
+│ ║ │ ┆ ? total > 4294967295 - value → ■ overflow
+│ ║ │ ┆ ↑ each(i + 1, hits + 1, total + value)
+│ ║ └ missing
+│ ║ ↑ each(i + 1, hits, total)
+╵
+
+pub control scan(entries: &string ⇀ u32)
+    ■ scanned {count: usize, total: u32, bytes: usize}
+    ■ overflow
+│ ↻ each(position: usize := 0, total: u32 := 0, bytes: usize := 0)
+│ ║ ⊢ bytes ≤ 1000000000
+│ ║ Δ entry_at(entries, position)
+│ ║ ├ item {key, value, next}
+│ ║ └ finished → ■ scanned {position, total, bytes}
+│ ║ ? total > 4294967295 - value → ■ overflow
+│ ║ ? len(key) > 1000000000 - bytes → ■ overflow
+│ ║ ↑ each(next, total + value, bytes + len(key))
+╵
+
+pub control drain(entries: string ⇀ u32) ■ drained {count: usize, total: u32} │ overflow │ lost
+│ n: usize := len(entries)
+│ ~rest: string ⇀ u32 := entries
+│ ↻ each(count: usize := 0, total: u32 := 0)
+│ ║ ⊢ count + len(rest) = n
+│ ║ Δ entry_at(rest, 0)
+│ ║ ├ item {key, value, next}
+│ ║ └ finished → ■ drained {count, total}
+│ ║ first: string := clone(key)
+│ ║ Δ rest.remove(first): removed {previous} │ missing → ■ lost
+│ ║ ? total > 4294967295 - previous → ■ overflow
+│ ║ ↑ each(count + 1, total + previous)
+╵
+
+//! run insert_all(["b", "a", "c", "a"]) => done built {{"a" ↦ 3, "b" ↦ 0, "c" ↦ 2}}
+//! run insert_all([]) => done built {∅}
+//! run lookup_all({"a" ↦ 3, "b" ↦ 4}, ["a", "a~", "b", "c"]) => done counted {2, 7}
+//! run lookup_all({"a" ↦ 4294967295, "b" ↦ 1}, ["a", "b"]) => done overflow
+//! run lookup_all(∅, []) => done counted {0, 0}
+//! run scan({"bb" ↦ 2, "a" ↦ 3, "ccc" ↦ 4}) => done scanned {3, 9, 6}
+//! run scan(∅) => done scanned {0, 0, 0}
+//! run scan({"a" ↦ 4294967295, "b" ↦ 1}) => done overflow
+//! run drain({"bb" ↦ 2, "a" ↦ 3, "ccc" ↦ 4}) => done drained {3, 9}
+//! run drain(∅) => done drained {0, 0}

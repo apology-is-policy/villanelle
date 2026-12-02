@@ -70,6 +70,70 @@ The previous 0.287 release build took 50.58 ms end to end on the same 4,096-entr
 
 At 4,096 entries, whole-process allocation calls fell from 107,122 to 4,725. Rust's pooled consuming iterator made 4,911. Villanelle requested 4.54 MB cumulatively and peaked at 5.03 MiB resident, versus 2.82 MB and 3.73 MiB for Rust. At 16,384 entries Villanelle requested 17.80 MB versus 11.27 MB. The next map experiment should separate trace construction from destruction of the wider tagged values and owned keys at that size. Apple M2 arm64, Villanelle LLVM 22.1.8, Rust 1.97.1. The hot table uses 25 interleaved trials and the process table uses 13. Both validate every ordered message. [Hot samples](results/0.288-drain-trace.csv) · [Process samples](results/0.288-drain-process.csv) · [Previous release](results/0.288-drain-previous.csv) · [Memory samples](results/0.288-drain-memory.csv)
 
+### Villanelle v2: the typed backend (2 December 2026)
+
+The four workloads of the first table, written in Rails for the v2 crate over
+the language's built-in map and compiled by its LLVM backend, which has no
+runtime: [`v2/maps.rails`](v2/maps.rails) is checked by `vn2 check` (109
+validated certificates) and run in the oracle and the erased semantics (10
+runs). The map of the v2 crate is a sorted array of entries `{string, u32}`,
+32 bytes each, searched by bisection with `memcmp`: the representation of
+the flat binary layout above. [`v2/maps.rs`](v2/maps.rs) runs the same
+workloads over that layout (`flat`, from [`src/main.rs`](src/main.rs)) and
+over `BTreeMap` (`btree`), with the same overflow tests on the totals as the
+kernel. The keys are those of the first table (8 headers, 4,096 shuffled
+settings paths). `insert` builds a map from clones of the keys, `lookup`
+looks every key up with the odd ones made to miss, `scan` adds the values
+and key lengths in order, and `drain` empties the map from its smallest key;
+the language has no removal at a position, so the kernel's drain clones the
+first key and removes the clone, where Rust's `pop_first` moves the key out.
+[`v2/driver.c`](v2/driver.c) calls the compiled module through the C interface
+of `vn2 emit-c`. Each timing covers REPETITIONS calls (16 inserts or drains,
+64 lookups, 1,024 scans of 4,096 keys, 512 times as many of 8), each through a
+function pointer the compiler cannot see through; the maps a call reads or
+consumes are built before the timer starts, those it builds are read and
+freed after it, and every result of every trial is checked against the
+script's own map. Thirteen trials in a shuffled order, the first discarded;
+medians, here per entry. Apple M2, load average 3.5 to 3.7; vn2 built at
+`662acd5` (the crate is the same at `86a02a9`), clang 21 at `-O3 -flto`, Rust
+1.97.1 at `-C opt-level=3`; the harness is [`../v2_measure.py`](../v2_measure.py).
+
+```sh
+python3 -B experiments/ordered_maps/v2/measure.py PATH/TO/vn2 experiments/ordered_maps/results/v2
+```
+
+| Workload | Entries | Villanelle ns | Flat, binary ns | Ratio | B-tree ns | Ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Insert | 8 | 31.3 | 35.0 | 0.894 | 34.3 | 0.911 |
+| | 4,096 | 554.5 | 570.7 | 0.972 | 136.7 | **4.094** |
+| Lookup | 8 | 11.2 | 14.7 | 0.759 | 15.5 | 0.720 |
+| | 4,096 | 113.3 | 146.6 | 0.773 | 95.2 | 1.194 |
+| Scan | 8 | 0.64 | 0.90 | 0.708 | 1.83 | 0.344 |
+| | 4,096 | 0.55 | 0.48 | 1.135 | 1.85 | 0.299 |
+| Drain | 8 | 40.7 | 12.9 | **3.170** | 21.8 | **1.843** |
+| | 4,096 | 951.4 | 809.0 | 1.176 | 37.2 | **26.04** |
+
+The Villanelle map is timed beside each baseline; the table gives the median
+measured beside the flat layout, and the one beside the B-tree differs by at
+most 1.9%. [Every case](results/v2/summary.csv), [every trial](results/v2/trials.csv).
+
+Against the same representation in Rust the compiled map is within 1.2× on
+every workload but the drain of 8 keys, and faster on most: a lookup takes
+0.76 to 0.77 times as long. Its insert makes the same 4,107 allocations for
+4,096 keys as Rust's, and requests 4,096 bytes more, one for each key: the
+clone of a string in the v2 crate allocates a byte more than its length. Its
+drain allocates and frees a clone of each key (4,096 allocations where Rust
+makes none), and searches for it: 3.17 times as long with 8 keys, 1.18 times
+with 4,096, where both shift the rest of the array for each removal. Against
+`BTreeMap` the representation decides: inserting into a sorted array shifts
+4,173,894 entries for these keys (above) and draining it 8,386,560, so the
+insert takes 4.09 and the drain 26.0 times as long, while a scan of the array
+takes 0.30 to 0.34 times as long as one of the tree, and a lookup of 4,096
+keys 1.19 times. A removal at a position (the first entry) would take the
+clone out of the drain; a map that is not a sorted array is a question of
+representation for the crate. The gaps stay recorded until they are closed
+(review, RB6).
+
 ## Reproducing the experiment
 
 Run from the repository root with Rust, Python 3 and a native Villanelle 0.286 compiler.
