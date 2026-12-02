@@ -95,9 +95,10 @@ function pointer the compiler cannot see through; the maps a call reads or
 consumes are built before the timer starts, those it builds are read and
 freed after it, and every result of every trial is checked against the
 script's own map. Thirteen trials in a shuffled order, the first discarded;
-medians, here per entry. Apple M2, load average 6.8 to 6.3. vn2 was built
-from the crate of the commit that holds these results: `9a3a953`, which the
-environment file names, with the O(1) `pop_first` of that commit. Clang 21
+medians, here per entry. Apple M2, load average 3.5 to 3.4. vn2 was built
+from `d178e85`, which the environment file names, with the `pop_first` of the
+commit that holds these results, which copies a static map before its first
+entry (oracle section 16.21; no map here is static). Clang 21
 at `-O3 -flto`, Rust 1.97.1 at `-C opt-level=3`; the harness is
 [`../v2_measure.py`](../v2_measure.py).
 
@@ -107,21 +108,21 @@ python3 -B experiments/ordered_maps/v2/measure.py PATH/TO/vn2 experiments/ordere
 
 | Workload | Entries | Villanelle ns | Flat, binary ns | Ratio | B-tree ns | Ratio |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Insert | 8 | 30.9 | 34.4 | 0.897 | 34.1 | 0.891 |
-| | 4,096 | 540.8 | 567.0 | 0.954 | 137.2 | **3.950** |
-| Lookup | 8 | 11.3 | 14.9 | 0.760 | 15.6 | 0.715 |
-| | 4,096 | 113.6 | 144.6 | 0.786 | 94.9 | 1.189 |
-| Scan | 8 | 0.61 | 0.87 | 0.705 | 1.83 | 0.328 |
-| | 4,096 | 0.56 | 0.49 | 1.141 | 1.82 | 0.303 |
-| Drain | 8 | 9.36 | 12.9 | 0.725 | 22.5 | 0.432 |
-| | 4,096 | 11.6 | 819.5 | 0.014 | 35.7 | 0.300 |
+| Insert | 8 | 29.9 | 34.3 | 0.874 | 33.5 | 0.895 |
+| | 4,096 | 545.0 | 555.3 | 0.981 | 133.6 | **4.063** |
+| Lookup | 8 | 11.1 | 14.5 | 0.766 | 15.2 | 0.723 |
+| | 4,096 | 112.2 | 141.4 | 0.794 | 94.4 | 1.171 |
+| Scan | 8 | 0.62 | 0.88 | 0.704 | 1.82 | 0.344 |
+| | 4,096 | 0.54 | 0.47 | 1.149 | 1.82 | 0.297 |
+| Drain | 8 | 9.18 | 12.4 | 0.738 | 21.6 | 0.422 |
+| | 4,096 | 10.5 | 799.6 | 0.013 | 35.2 | 0.309 |
 
 The Villanelle map is timed beside each baseline; the table gives the median
 measured beside the flat layout, and the one beside the B-tree differs by at
-most 7.9% (the drain of 4,096 keys, 11.6 against 10.7 ns). [Every case](results/v2/summary.csv), [every trial](results/v2/trials.csv).
+most 3.5% (the drain of 4,096 keys, 10.5 against 10.9 ns). [Every case](results/v2/summary.csv), [every trial](results/v2/trials.csv).
 
 Against the same representation in Rust the compiled map is within 1.2× on
-every workload, and faster on most: a lookup takes 0.76 to 0.79 times as
+every workload, and faster on most: a lookup takes 0.77 to 0.79 times as
 long. Its insert makes the same 4,107 allocations for 4,096 keys as Rust's,
 and requests 4,096 bytes more, one for each key: the clone of a string in the
 v2 crate allocates a byte more than its length. Its drain moves each entry
@@ -129,15 +130,15 @@ out with `pop_first` and makes no allocation, as Rust's does, and shifts
 nothing: since 2 December 2026 the map that `pop_first` leaves is the rest of
 its buffer (oracle section 16.18), where the flat layout in Rust removes the
 first entry with `Vec::remove(0)` and shifts the rest. So the drain of 4,096
-keys takes 0.014 times the flat layout's time and 0.30 times `BTreeMap`'s.
+keys takes 0.013 times the flat layout's time and 0.31 times `BTreeMap`'s.
 Before, it shifted the 8,386,560 entries as the flat layout does: 1.00 and
 23.9 times as long, measured on `af8ce96` (`9a3a953`'s summary); and on
 `662acd5`, before the crate had `pop_first`, it also cloned and searched
 each first key, 3.17 times as long with 8 keys, with 4,096 allocations where
 Rust makes none. Against `BTreeMap` the representation still decides for
 insert: inserting into a sorted array shifts 4,173,894 entries for these
-keys (above), and takes 3.95 times as long. A scan of the array takes 0.30
-to 0.33 times as long as one of the tree, and a lookup of 4,096 keys 1.19
+keys (above), and takes 4.06 times as long. A scan of the array takes 0.30
+to 0.34 times as long as one of the tree, and a lookup of 4,096 keys 1.17
 times. A map that is not a sorted array is a question of representation for
 the crate. The gap stays recorded until it is closed (review, RB6).
 

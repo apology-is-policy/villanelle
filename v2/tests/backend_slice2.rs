@@ -1505,8 +1505,9 @@ fn main() {
 /// `pop_first` leaves a map so, a tail that grows moves to the front of its
 /// storage and owns it (`own`, with its capacity: the elements taken and
 /// those left, then twice that, or the length needed where that is more,
-/// where it needs more room), and the host has freed every vector and map
-/// by its storage (`live 0`).
+/// where it needs more room), a static vector or map comes back as a tail of
+/// a copy while its static storage is as it was (`fixed`), and the host has
+/// freed every vector and map by its storage (`live 0`).
 const TAILS_SEEN_BY_THE_HOST: &str = "\
 rest 0: 1 0 
 rest 1: 0 1 [] tail
@@ -1530,6 +1531,13 @@ least 3: 0 1 10 {2: 20, 3: 30} tail
 refill 3 9: 0 1 {2: 20, 3: 30, 9: 10} own 3
 refill 3 2: 1 1 20 {2: 10, 3: 30} tail
 refill 1 5: 0 1 {5: 10} own 1
+rest static 1: 0 1 [] tail
+rest static 2: 0 1 [2] tail
+rest static 3: 0 1 [2, 3] tail
+least static 1: 0 1 10 {} tail
+least static 2: 0 1 10 {2: 20} tail
+least static 3: 0 1 10 {2: 20, 3: 30} tail
+fixed 1 2 3 1 20 30
 live 0
 ";
 
@@ -1540,7 +1548,10 @@ live 0
 /// `vn2_map_storage`). The host's allocator checks every request of the
 /// module: a free of a pointer that starts no block (a tail freed at its
 /// data), a write past the end of a block (a tail taken to have room) and a
-/// block left live all fail the run.
+/// block left live all fail the run. A static vector or map that the host
+/// gives (capacity 0) is copied into a buffer of its own on its first `take`
+/// or `pop_first`, so the host frees what comes back as any other tail and
+/// finds its static storage as it was (oracle section 16.21).
 #[test]
 fn a_host_frees_the_tails_that_compiled_code_gives_it_by_their_storage_rb15() {
     let source = include_str!("slice2_surface/tails_to_a_host.rails");

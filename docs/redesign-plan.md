@@ -228,7 +228,12 @@ day the author accepted seeds 1 to 10,000 of each slice (`vn2 fuzz --slice N
 
 Exit: compiled code agrees with the oracle on the corpus and on generated
 programs; every kernel under `experiments/` is within 1.2× of optimized Rust for
-time, allocations and peak memory, measured as `AGENTS.md` prescribes.
+time, allocations and peak memory, measured as `AGENTS.md` prescribes. On
+2 December 2026 the author chose, for `sequence_storage`, that the kernel meets
+the exit by the rotation that splits with `split_off` and joins with `append`,
+as Rust's baseline does, and that the corpus library keeps its rotation by
+`take` as written; the library's shape is measured beside it, and its gap to the
+same algorithm written in Rust stays recorded as a gap of the compiler.
 
 ### Phase 5. Language breadth
 

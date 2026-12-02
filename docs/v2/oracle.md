@@ -2642,6 +2642,70 @@ tests (the move to `data`, a capacity of the offset alone, the storage after
 checking room in the old capacity, map insert copying after the move;
 scratchpad of the session, `front/breaks.py`).
 
+### 16.21 A static vector or map is copied on its first take, 2 December 2026
+
+`take` gave what it leaves a capacity by two selects on the capacity it was
+given (section 16.17): `cap + 1` for a tail, the first tail `TAIL | 1` for a
+vector of its own, and 0 again for a static vector (capacity 0, which only a
+host gives: storage that the host keeps), whose tail stayed static. A loop
+that consumes a vector by `take` carries the capacity from step to step, and
+on Apple M2 the two selects made a chain of three cycles in each step (`cmp`,
+`csinc`, `csel`), longer than the rest of a step of the rotation of the
+corpus library. Since this day `take` copies a static vector into a buffer
+of its own before it moves the first element out, in a branch that a loop
+takes at most once, and the capacity it leaves is one select, `cap + 1` for
+a tail and `TAIL | 1` for anything else, which the backend lowers to one
+`csinc`. `pop_first` copies a static map the same way. A host that gives a
+static vector or map gets back a tail of the copy, which it frees by its
+storage as any other, and finds its own storage as it was. The rotation of
+the corpus library (`experiments/sequence_storage`, the shape `rotate`) took
+3,170 and 3,225 ns for 4,096 values with the vn2 of `d178e85`, and takes
+2,601 and 2,515 with this change, in two pairs of runs of the experiment's
+harness (45,305 and 45,664 ns against 34,060 and 33,220 for 65,536 values).
+In the measurement of the experiment it takes 1.229 times the time of the
+same algorithm written in Rust, which makes the same 10 allocations, where
+it took 1.55 times.
+
+The copy is a function of its own, `@vn2_vec_own(data, len, stride)`,
+`cold`, `noinline` and of the calling convention `preserve_mostcc`. Three
+other lowerings were measured on `experiments/partition`, whose library
+shape consumes a vector by `take` and pushes each value onto one of two
+vectors, each in three pairs of runs against the vn2 of `d178e85`
+([`static-copy-lowerings.csv`](../../experiments/partition/results/v2/static-copy-lowerings.csv),
+medians of three, a complete partition of 4,096 values):
+
+- the copy written into the step (`malloc` and `memcpy`): 6,794 ns where
+  `d178e85` took 5,941, since LLVM kept the count of bytes of the copy as a
+  value of the loop and moved the pointers of the two vectors to the stack;
+- one branch for the empty and the static vector together: 7,682 where
+  `d178e85` took 6,158;
+- the copy out of line, of the calling convention `fastcc`: 6,032 against
+  5,941, but 17,087 against 16,429 on random values (4.0% more), since the
+  call took the registers in which the step kept the limit and a constant;
+- out of line and `preserve_mostcc` (the callee saves those registers, and
+  the step keeps both): 6,007 against 5,909, 6,073 against 5,867 on a stop
+  at the last value and 16,376 against 16,083 on random values, 1.7 to 3.5%
+  more. That is the cost of the branch left in each step, and the lowering
+  of this day; the shape stays within 1.2× of Rust on every input.
+
+A capacity of a tail that holds the number of elements of its storage,
+`TAIL | (offset + len)`, was tried too, by editing the IR of the rotation by
+hand: `take` leaves such a capacity as it is. The rotation of 4,096 values
+took 2,487 ns with it and 2,427 with the one select (3,161 with the two
+selects, 2,064 in Rust; medians of 12 interleaved runs). It was rejected
+since `pop`, `split_off` and `remove` change the length of a vector, so they
+would have to change the capacity of a tail too (a select in every `pop`),
+and `vn2_vec_storage` of the C interface would need the length.
+
+Tests: `a_host_frees_the_tails_that_compiled_code_gives_it_by_their_storage_rb15`
+(`v2/tests/backend_slice2.rs`): `tests/tails_host.c` gives `rest` static
+vectors of one, two and three elements and `least` static maps, prints what
+comes back (a tail, freed by its storage) and its own static storage after
+them. Six breaks each fail it (the take using the static storage, the map
+left on it, a copy of one element, a vector or map of its own copied too,
+the tail of the copy static as before; scratchpad of the session,
+`static/br/breaks.py`).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

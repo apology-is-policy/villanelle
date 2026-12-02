@@ -2004,6 +2004,24 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let _ = writeln!(out, "  store {u} %held, ptr %cp");
         let _ = writeln!(out, "  ret void");
         let _ = writeln!(out, "}}\n");
+
+        // @vn2_vec_own(ptr %data, usize %len, i64 %stride): a buffer of its
+        // own with a copy of the `len` elements at `data`, for a static
+        // vector or map that `take` or `pop_first` is given. Out of line and
+        // cold, so that a loop that consumes a vector keeps no count of bytes
+        // and no registers for the copy that it makes at most once.
+        let _ = writeln!(
+            out,
+            "define internal preserve_mostcc ptr @vn2_vec_own(ptr %data, {u} %len, i64 %stride) cold noinline nounwind {{"
+        );
+        let _ = writeln!(out, "entry:");
+        let mut olen_tmp = "%olen64".to_string();
+        let olen64 = zext_u_to_64("%len", &mut olen_tmp, out);
+        let _ = writeln!(out, "  %bytes = mul i64 {olen64}, %stride");
+        let _ = writeln!(out, "  %copy = call ptr @malloc(i64 %bytes)");
+        let _ = writeln!(out, "  call ptr @memcpy(ptr %copy, ptr %data, i64 %bytes)");
+        let _ = writeln!(out, "  ret ptr %copy");
+        let _ = writeln!(out, "}}\n");
     }
 
     // Iterate registered type helpers cleanly. Notice we collect snapshots in
@@ -5757,10 +5775,11 @@ fn vector_tail_bit(usize_bits: u32) -> String {
 /// the core): the head is moved out and the tail is the rest of the same
 /// buffer, in O(1) (review finding RB15): its `data` one element on, its
 /// capacity a tail's ([`vector_tail_bit`]) one element further from the
-/// storage, or 0 where the vector was static. The tail of the last element
-/// keeps the storage, as `pop` does, and the empty vector that `take` is
-/// given is released: one test of the length for each element, as Rust's
-/// `IntoIter` has.
+/// storage. A static vector (capacity 0) is copied into a buffer of its own
+/// on its first `take` (`@vn2_vec_own`), so the capacity is one select. The
+/// tail of the last element keeps the storage, as `pop` does, and the empty
+/// vector that `take` is given is released: one test of the length for each
+/// element, as Rust's `IntoIter` has.
 fn emit_take(
     em: &mut IrEmitter<'_, '_>,
     body: &ControlBody,
@@ -5778,12 +5797,13 @@ fn emit_take(
         unreachable!();
     };
     let e_ll = em.llvm_ty(&elem_ty);
-    let data = em.fresh_reg();
+    let data_in = em.fresh_reg();
     let len = em.fresh_reg();
-    let cap = em.fresh_reg();
-    let _ = writeln!(em.code, "  {data} = extractvalue %vn2.vec {vec_val}, 0");
+    let cap_in = em.fresh_reg();
+    let _ = writeln!(em.code, "  {data_in} = extractvalue %vn2.vec {vec_val}, 0");
     let _ = writeln!(em.code, "  {len} = extractvalue %vn2.vec {vec_val}, 1");
-    let _ = writeln!(em.code, "  {cap} = extractvalue %vn2.vec {vec_val}, 2");
+    let _ = writeln!(em.code, "  {cap_in} = extractvalue %vn2.vec {vec_val}, 2");
+    let data = em.fresh_reg();
     let stride = emit_stride(em, &e_ll);
     let is_z = em.fresh_reg();
     let _ = writeln!(em.code, "  {is_z} = icmp eq {u} {len}, 0");
@@ -5798,12 +5818,38 @@ fn emit_take(
     let _ = writeln!(em.code, "{emp_lbl}:");
     let _ = writeln!(
         em.code,
-        "  call fastcc void @vn2_vec_release(ptr {data}, {u} {cap}, i64 {stride})"
+        "  call fastcc void @vn2_vec_release(ptr {data_in}, {u} {cap_in}, i64 {stride})"
     );
     let _ = writeln!(em.code, "  store i32 1, ptr {tag_slot}");
     let _ = writeln!(em.code, "  br label %{done_lbl}");
 
     let _ = writeln!(em.code, "{item_lbl}:");
+    // A static vector (capacity 0, which only a host gives) is copied into a
+    // buffer of its own first, once, so that the capacity of what `take`
+    // leaves is one select on a value that a loop carries (oracle section
+    // 16.21). The copy has the capacity 0 of the static vector in this
+    // step, which makes it a tail one element from its storage below as a
+    // vector of its own is made.
+    let own_lbl = em.fresh_label("take_own");
+    let go_lbl = em.fresh_label("take_go");
+    let is_static = em.fresh_reg();
+    let _ = writeln!(em.code, "  {is_static} = icmp eq {u} {cap_in}, 0");
+    let _ = writeln!(
+        em.code,
+        "  br i1 {is_static}, label %{own_lbl}, label %{go_lbl}"
+    );
+    let _ = writeln!(em.code, "{own_lbl}:");
+    let copy = em.fresh_reg();
+    let _ = writeln!(
+        em.code,
+        "  {copy} = call preserve_mostcc ptr @vn2_vec_own(ptr {data_in}, {u} {len}, i64 {stride})"
+    );
+    let _ = writeln!(em.code, "  br label %{go_lbl}");
+    let _ = writeln!(em.code, "{go_lbl}:");
+    let _ = writeln!(
+        em.code,
+        "  {data} = phi ptr [ {data_in}, %{item_lbl} ], [ {copy}, %{own_lbl} ]"
+    );
     let head = em.fresh_reg();
     let _ = writeln!(em.code, "  {head} = load {e_ll}, ptr {data}");
     let head_out = out_slots[0][0].clone();
@@ -5812,23 +5858,16 @@ fn emit_take(
     let rem = em.fresh_reg();
     let _ = writeln!(em.code, "  {rem} = sub {u} {len}, 1");
     // The rest of the buffer is the tail, of no element where the head was
-    // the last: its storage goes when it is dropped or taken again.
-    let is_static = em.fresh_reg();
+    // the last: its storage goes when it is dropped or taken again. A vector
+    // of its own becomes a tail one element from its storage.
     let is_tail = em.fresh_reg();
     let further = em.fresh_reg();
-    let as_tail = em.fresh_reg();
     let ncap = em.fresh_reg();
-    let _ = writeln!(em.code, "  {is_static} = icmp eq {u} {cap}, 0");
-    let _ = writeln!(em.code, "  {is_tail} = icmp slt {u} {cap}, 0");
-    let _ = writeln!(em.code, "  {further} = add {u} {cap}, 1");
-    // A vector of its own becomes a tail one element from its storage.
+    let _ = writeln!(em.code, "  {is_tail} = icmp slt {u} {cap_in}, 0");
+    let _ = writeln!(em.code, "  {further} = add {u} {cap_in}, 1");
     let _ = writeln!(
         em.code,
-        "  {as_tail} = select i1 {is_tail}, {u} {further}, {u} {first_tail}"
-    );
-    let _ = writeln!(
-        em.code,
-        "  {ncap} = select i1 {is_static}, {u} 0, {u} {as_tail}"
+        "  {ncap} = select i1 {is_tail}, {u} {further}, {u} {first_tail}"
     );
     let next = em.fresh_reg();
     let _ = writeln!(
@@ -6182,8 +6221,10 @@ fn emit_append(
 /// of the core): the map is a sorted array of entries, so the first entry
 /// is moved out and the map is the rest of its buffer, in O(1): its `data`
 /// one entry on and its capacity a tail's ([`vector_tail_bit`]), as `take`
-/// leaves a vector. Map insert moves a tail to the front of its storage
-/// before it adds an entry, and the drop of a map releases its storage.
+/// leaves a vector, and a static map is copied into a buffer of its own
+/// first, as `take` copies a static vector. Map insert moves a tail to the
+/// front of its storage before it adds an entry, and the drop of a map
+/// releases its storage.
 fn emit_pop_first(
     em: &mut IrEmitter<'_, '_>,
     body: &ControlBody,
@@ -6192,6 +6233,7 @@ fn emit_pop_first(
     on_done: impl FnOnce(&mut IrEmitter<'_, '_>, &str, &[Vec<String>], Vec<ReadOperand>),
 ) {
     em.reg.needed_libc = true;
+    em.reg.needed_vec_release = true;
     let u = em.usize_ty();
     let m_op = em.emit_read_operand(&arguments[0], &VarAccess::ControlSlots(body));
     let m_ptr = em.read_operand_ptr(&m_op).to_string();
@@ -6236,6 +6278,31 @@ fn emit_pop_first(
     let _ = writeln!(em.code, "  br label %{done_lbl}");
 
     let _ = writeln!(em.code, "{item_lbl}:");
+    // A static map (capacity 0, which only a host gives) is copied into a
+    // buffer of its own first, once, as `take` copies a static vector.
+    let cap0 = em.fresh_reg();
+    let is_static = em.fresh_reg();
+    let own_lbl = em.fresh_label("pop_first_own");
+    let go_lbl = em.fresh_label("pop_first_go");
+    let _ = writeln!(em.code, "  {cap0} = load {u}, ptr {cp}");
+    let _ = writeln!(em.code, "  {is_static} = icmp eq {u} {cap0}, 0");
+    let _ = writeln!(
+        em.code,
+        "  br i1 {is_static}, label %{own_lbl}, label %{go_lbl}"
+    );
+    let _ = writeln!(em.code, "{own_lbl}:");
+    let estride = emit_stride(em, &entry_ty);
+    let shared = em.fresh_reg();
+    let copy = em.fresh_reg();
+    let _ = writeln!(em.code, "  {shared} = load ptr, ptr {dp}");
+    let _ = writeln!(
+        em.code,
+        "  {copy} = call preserve_mostcc ptr @vn2_vec_own(ptr {shared}, {u} {len}, i64 {estride})"
+    );
+    let _ = writeln!(em.code, "  store ptr {copy}, ptr {dp}");
+    let _ = writeln!(em.code, "  store {u} {len}, ptr {cp}");
+    let _ = writeln!(em.code, "  br label %{go_lbl}");
+    let _ = writeln!(em.code, "{go_lbl}:");
     let data = em.fresh_reg();
     let _ = writeln!(em.code, "  {data} = load ptr, ptr {dp}");
     let kp = em.fresh_reg();
@@ -6259,22 +6326,15 @@ fn emit_pop_first(
     // The other entries stay where they are: the map is the rest of its
     // buffer, a tail as `take` makes one of a vector.
     let cap = em.fresh_reg();
-    let is_static = em.fresh_reg();
     let is_tail = em.fresh_reg();
     let further = em.fresh_reg();
-    let as_tail = em.fresh_reg();
     let ncap = em.fresh_reg();
     let _ = writeln!(em.code, "  {cap} = load {u}, ptr {cp}");
-    let _ = writeln!(em.code, "  {is_static} = icmp eq {u} {cap}, 0");
     let _ = writeln!(em.code, "  {is_tail} = icmp slt {u} {cap}, 0");
     let _ = writeln!(em.code, "  {further} = add {u} {cap}, 1");
     let _ = writeln!(
         em.code,
-        "  {as_tail} = select i1 {is_tail}, {u} {further}, {u} {first_tail}"
-    );
-    let _ = writeln!(
-        em.code,
-        "  {ncap} = select i1 {is_static}, {u} 0, {u} {as_tail}"
+        "  {ncap} = select i1 {is_tail}, {u} {further}, {u} {first_tail}"
     );
     let next = em.fresh_reg();
     let _ = writeln!(

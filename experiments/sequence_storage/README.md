@@ -243,16 +243,18 @@ semantics (15 runs, the empty, boundary and invalid splits among them).
 `split_off` and joins with `append`, the bulk operations that the author
 added to the core on 2 December 2026 (core, section 6.6), as the baseline
 does with Rust's `split_off` and `extend`. [`v2/rotate.rs`](v2/rotate.rs) is
-the flat baseline above. [`v2/driver.c`](v2/driver.c) calls the compiled
+the flat baseline above (`flat`), and the algorithm of `rotate` written in
+Rust (`same`: the split takes the prefix from the front of the source's
+buffer and keeps the rest in place, as `take` does, and the join pushes onto
+the suffix). [`v2/driver.c`](v2/driver.c) calls the compiled
 module through the C interface of `vn2 emit-c`. The inputs are 0..n for the
-n above, and none and 65,536 values too (65,536 for the indexed and bulk
-shapes). Each timing is 256 rotations for 4,096 values (scaled to the
+n above, and none and 65,536 values too. Each timing is 256 rotations for 4,096 values (scaled to the
 length), each a call through a function pointer the compiler cannot see
 through, consuming an input made before the timer starts; every result of
 every trial is checked against the script's own rotation. Thirteen trials in
-a shuffled order, the first discarded; medians. Apple M2, load average 9.1.
-vn2 was built from the crate of the commit that holds these results:
-`af8ce96`, which the environment file names, with the `take` of that commit.
+a shuffled order, the first discarded; medians. Apple M2, load average 3.7
+to 3.6. vn2 was built from `d178e85`, which the environment file names, with
+the `take` of the commit that holds these results (oracle section 16.21).
 Clang 21 at `-O3 -flto`, Rust 1.97.1 at `-C opt-level=3`; the harness is
 [`../v2_measure.py`](../v2_measure.py).
 
@@ -262,30 +264,57 @@ python3 -B experiments/sequence_storage/v2/measure.py PATH/TO/vn2 experiments/se
 
 | Values | `rotate` (`take`) ns | `indexed` ns | `bulk` ns | Rust flat ns | Ratios | Allocations (`take` / `indexed` / `bulk` / Rust) |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | 5.65 | 5.81 | 5.60 | 5.41 to 5.78 | 0.977 / 1.053 / 1.036 | 0 / 0 / 0 / 0 |
-| 128 | 330.3 | 474.5 | 142.8 | 138.7 to 141.8 | **2.330** / **3.389** / 1.030 | 6 / 11 / 2 / 2 |
-| 4,096 | 5,065 | 3,311 | 2,248 | 2,307 to 2,359 | **2.184** / **1.435** / 0.953 | 11 / 21 / 2 / 2 |
-| 65,536 | | 37,737 | 23,383 | 21,927 to 22,072 | **1.721** / 1.059 | 29 / 2 / 2 |
+| 0 | 5.40 | 5.27 | 5.11 | 5.14 to 5.31 | 1.025 / 1.026 / 0.961 | 0 / 0 / 0 / 0 |
+| 128 | 233.9 | 487.8 | 131.2 | 131.8 to 133.1 | **1.774** / **3.666** / 0.995 | 5 / 11 / 2 / 2 |
+| 4,096 | 2,471 | 4,223 | 1,986 | 1,981 to 2,058 | **1.247** / **2.052** / 0.982 | 10 / 21 / 2 / 2 |
+| 65,536 | 33,633 | 35,987 | 18,411 | 18,785 to 19,318 | **1.741** / **1.897** / 0.980 | 14 / 29 / 2 / 2 |
+
+The shape of the library against the same algorithm in Rust (`same`), which
+makes the same allocations and requests the same bytes:
+
+| Values | `rotate` ns | Rust, the same algorithm ns | Ratio | Allocations (each) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 5.45 | 4.74 | 1.149 | 0 |
+| 128 | 233.4 | 232.0 | 1.006 | 5 |
+| 4,096 | 2,515 | 2,046 | **1.229** | 10 |
+| 65,536 | 33,122 | 26,409 | **1.254** | 14 |
 
 [Every case](results/v2/summary.csv), [every trial](results/v2/trials.csv).
 The `bulk` shape is within 1.2× of Rust on every input, with the same work:
 2 allocations and 32,772 requested bytes for 4,096 values, as Rust's
 `split_off` and `extend` make, each part copied once with `memcpy`. The
-shape of the library and the indexed shape copy one value at a time. The
-library's shape took 126 times Rust's time on 4,096 values while each `take`
-moved the rest of the vector (review, RB15; measured on `662acd5`, in the
-summary of `48c9eb9`). With the O(1) `take` its split leaves the suffix in
-place as a tail and takes only the n / 3 values of the prefix. Its join
-pushes onto the suffix, which moves it into a buffer of its own first, and
-then takes and pushes the prefix value by value. That is 11 allocations and
-38,216 requested bytes, and 2.18 times Rust's time at 4,096 values (2.33 at
-128). The indexed shape pushes every value, growing each vector from 4 by
-doubling (21 allocations and 49,120 requested bytes for 4,096 values): 1.44
-times Rust's time at 4,096 values and 3.39 at 128, where the growth
-dominates (1.59 and 3.37 under a load of 2.9, on `662acd5`). The copies one
-value at a time are of those two shapes; the language has the operations
-that make the rotation as Rust makes it. The library's rotation can be
-written with them (review, RB6).
+shape of the library took 126 times Rust's time on 4,096 values while each
+`take` moved the rest of the vector (review, RB15; measured on `662acd5`, in
+the summary of `48c9eb9`), and 2.18 times with the O(1) `take` (`af8ce96`).
+Its split leaves the suffix in place as a tail and takes only the n / 3
+values of the prefix; its join pushes onto the suffix, then takes and pushes
+the prefix value by value. Timed against the same algorithm written in Rust,
+it took 2.32 times as long at 4,096 values, so most of that was the code the
+compiler made, not the algorithm, and two causes were found. The tail that
+the join pushes onto was copied into a new buffer, written for the first
+time in each rotation; since `d178e85` it moves to the front of the storage
+it holds (oracle section 16.20). The capacity of what `take` leaves was two
+selects on the one it was given, a chain of three cycles in each step; since
+the commit that holds these results a static vector is copied on its first
+`take`, and the capacity is one select (section 16.21). Paired with the vn2
+of `d178e85` in the harness, the rotation of 4,096 values took 3,170 and
+3,225 ns, and takes 2,601 and 2,515. It takes 1.23 times the same algorithm
+in Rust at 4,096 values and 1.25 at 65,536, and 1.01 at 128; the 1.25 to
+1.77 times Rust's flat rotation beyond that is the algorithm's, which copies
+the prefix one value at a time and grows the suffix by doubling (10 requests
+and 16,368 bytes for 4,096 values, against 2 requests). The indexed shape
+pushes every value, growing each vector from 4 by doubling (21 allocations
+and 49,120 requested bytes for 4,096 values): 1.90 to 3.67 times Rust's
+time. Its time at 4,096 values depends on where the linker places its
+code: the same instructions took 3,283 ns or 4,209 in one module, with only
+the place of an unrelated function moved, and 3,305 and 3,328 against 4,463
+and 4,284 in the pairs above ([placement](results/v2/placement.csv); with
+loops aligned to 64 bytes it stayed so). The language has the operations
+that make the rotation as Rust makes it. The author chose on 2 December 2026
+that the kernel meets the exit of phase 4 by the `bulk` shape, and that the
+corpus library keeps its rotation by `take`; the library's shape stays
+measured here, and its gap to the same algorithm in Rust is the compiler's
+(review, RB6).
 
 ## Reproduce
 

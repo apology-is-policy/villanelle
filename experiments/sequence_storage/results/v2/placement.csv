@@ -1,0 +1,19 @@
+flags,case,module,median_ns
+-O3 -flto,indexed 4096,d178e85,4360.2
+-O3 -flto,indexed 4096,static copy,4208.5
+-O3 -flto,indexed 4096,static copy with @vn2_vec_own last,3282.8
+-O3 -flto,rotate 4096,d178e85,3238.1
+-O3 -flto,rotate 4096,static copy,2603.8
+-O3 -flto,rotate 4096,static copy with @vn2_vec_own last,2535.7
+-O3 -flto,indexed 128,d178e85,506.4
+-O3 -flto,indexed 128,static copy,482.7
+-O3 -flto,indexed 128,static copy with @vn2_vec_own last,467.1
+-O3 -flto -Wl -mllvm -align-loops=64,indexed 4096,d178e85,4757.7
+-O3 -flto -Wl -mllvm -align-loops=64,indexed 4096,static copy,4342.8
+-O3 -flto -Wl -mllvm -align-loops=64,indexed 4096,static copy with @vn2_vec_own last,3435.5
+-O3 -flto -Wl -mllvm -align-loops=64,rotate 4096,d178e85,3371.6
+-O3 -flto -Wl -mllvm -align-loops=64,rotate 4096,static copy,2602.3
+-O3 -flto -Wl -mllvm -align-loops=64,rotate 4096,static copy with @vn2_vec_own last,2575.1
+-O3 -flto -Wl -mllvm -align-loops=64,indexed 128,d178e85,530.8
+-O3 -flto -Wl -mllvm -align-loops=64,indexed 128,static copy,507.6
+-O3 -flto -Wl -mllvm -align-loops=64,indexed 128,static copy with @vn2_vec_own last,468.6

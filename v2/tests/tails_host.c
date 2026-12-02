@@ -160,6 +160,28 @@ int main(void) {
             show_map(&replaced);
         }
     }
+    /* A static vector and a static map (capacity 0: storage the host keeps)
+     * are copied into a buffer of their own on their first take and
+     * pop_first, so what the module gives back is a tail of that copy, which
+     * the host frees, and the static storage is as it was. */
+    static uint32_t fixed[3] = {1, 2, 3};
+    static entry fixed_entries[3] = {{1, 10}, {2, 20}, {3, 30}};
+    for (uint32_t n = 1; n <= 3; n++) {
+        vn2_vec v = {fixed, n, 0}, tail = {0};
+        uint32_t head = 0;
+        int32_t tag = vn2_call_rest(&v, &head, &tail);
+        printf("rest static %u: %d %u ", n, tag, head);
+        show(&tail);
+    }
+    for (uint32_t n = 1; n <= 3; n++) {
+        vn2_map m = {fixed_entries, n, 0}, rest = {0};
+        uint32_t key = 0, value = 0;
+        int32_t tag = vn2_call_least(&m, &key, &value, &rest);
+        printf("least static %u: %d %u %u ", n, tag, key, value);
+        show_map(&rest);
+    }
+    printf("fixed %u %u %u %u %u %u\n", fixed[0], fixed[1], fixed[2], fixed_entries[0].key,
+           fixed_entries[1].value, fixed_entries[2].value);
     printf("live %d\n", live);
     return 0;
 }

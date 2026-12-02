@@ -83,9 +83,9 @@ after it; every result of every trial is checked against the script's own
 partition. The allocations are counted on one more partition by separate
 counting binaries, which keep the requested size of every live block on both
 sides. Thirteen trials in a shuffled order, the first discarded; medians.
-Apple M2, load average 9.6 to 9.1. vn2 was built from the crate of the
-commit that holds these results: `af8ce96`, which the environment file
-names, with the `take` of that commit. Clang 21 at `-O3 -flto`, Rust 1.97.1
+Apple M2, load average 3.6 to 3.5. vn2 was built from `d178e85`, which the
+environment file names, with the `take` of the commit that holds these
+results (oracle section 16.21). Clang 21 at `-O3 -flto`, Rust 1.97.1
 at `-C opt-level=3`; the harness is [`../v2_measure.py`](../v2_measure.py).
 
 ```sh
@@ -94,13 +94,13 @@ python3 -B experiments/partition/v2/measure.py PATH/TO/vn2 experiments/partition
 
 | Input | `partition` (`take`) ns | `indexed` ns | `bulk` ns | Rust ns | Ratios | Allocations (`take` / `indexed` / `bulk` / Rust) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Empty | 11.7 | 12.0 | 11.4 | 11.0 to 11.2 | 1.068 / 1.070 / 1.033 | 0 / 0 / 0 / 0 |
-| Full, 128 | 515.1 | 524.2 | 508.4 | 514 to 518 | 0.994 / 1.012 / 0.990 | 10 / 10 / 10 / 10 |
-| Full, 4,096 | 6,240 | 6,041 | 5,874 | 5,526 to 5,628 | 1.129 / 1.090 / 1.044 | 20 / 20 / 20 / 20 |
-| Stop on first | 22.3 | 4,095 | 1,448 | 322 to 329 | 0.068 / **12.64** / **4.502** | 0 / 11 / 1 / 0 |
-| Stop at index 2,048 | 3,195 | 5,343 | 3,965 | 3,323 to 3,410 | 0.961 / **1.567** / 1.174 | 10 / 20 / 11 / 11 |
-| Stop on last | 6,220 | 5,930 | 5,838 | 5,521 to 5,706 | 1.090 / 1.063 / 1.058 | 20 / 20 / 20 / 20 |
-| Random, 4,096 | 18,444 | 18,113 | 18,428 | 17,557 to 17,798 | 1.051 / 1.030 / 1.035 | 21 / 21 / 21 / 21 |
+| Empty | 10.6 | 11.8 | 11.3 | 10.5 to 10.7 | 1.006 / 1.108 / 1.071 | 0 / 0 / 0 / 0 |
+| Full, 128 | 508.9 | 485.2 | 496.8 | 501 to 505 | 1.008 / 0.969 / 0.990 | 10 / 10 / 10 / 10 |
+| Full, 4,096 | 5,929 | 5,676 | 5,690 | 5,306 to 5,332 | 1.112 / 1.069 / 1.072 | 20 / 20 / 20 / 20 |
+| Stop on first | 19.5 | 4,331 | 1,456 | 298 to 304 | 0.066 / **14.25** / **4.882** | 0 / 11 / 1 / 0 |
+| Stop at index 2,048 | 2,942 | 5,109 | 3,752 | 3,219 to 3,255 | 0.914 / **1.570** / 1.160 | 10 / 20 / 11 / 11 |
+| Stop on last | 5,975 | 5,671 | 5,827 | 5,307 to 5,337 | 1.126 / 1.062 / 1.094 | 20 / 20 / 20 / 20 |
+| Random, 4,096 | 16,452 | 17,685 | 17,196 | 16,852 to 17,087 | 0.976 / 1.035 / 1.014 | 21 / 21 / 21 / 21 |
 
 The Rust baseline is timed beside each shape, so each input has three
 medians of it; the ratios are against the one measured beside the shape.
@@ -120,21 +120,33 @@ buffer, and a loop that consumes a vector by `take` does what Rust's
 `IntoIter` does: one test of the length for each value, and no element
 moved. On a stop at the first value it returns the 4,095 values left as the
 tail of the source without touching them, where Rust's in-place `collect`
-moves them to the front of their buffer: 0.068 times Rust's time there. A
+moves them to the front of their buffer: 0.066 times Rust's time there. A
 first lowering of the O(1) `take` released the storage as soon as the last
 element was taken, with a test of its own in every step; it took 1.267 times
 Rust's time on a complete partition of 4,096 values and 1.222 on a stop at
 the last (load average 6.1 to 5.7). It was rejected for the lowering that
 leaves the storage with the empty tail: 1.138 and 1.128 in a run under a
-load of 6.4 to 6.1, and 1.129 and 1.090 in the table ([both
-lowerings](results/v2/take-lowerings.csv), the shape of the library only).
+load of 6.4 to 6.1, and 1.129 and 1.090 in the measurement of `9a3a953`
+([both lowerings](results/v2/take-lowerings.csv), the shape of the library
+only). Since the
+commit that holds these results `take` copies a static vector into a buffer
+of its own before its first element, so that the capacity it leaves is one
+select (oracle section 16.21). No input here is static, so the copy is never
+made, but each step tests for it: in three pairs of runs against the vn2 of
+`d178e85` the shape of the library took 1.7 to 3.5% longer (medians of three:
+6,007 against 5,909 ns on a complete partition of 4,096 values, 16,376
+against 16,083 on random values). Three other lowerings of the copy were
+measured and rejected, the copy written into the step (6,794 against 5,941),
+one branch for the empty and the static vector (7,682 against 6,158) and the
+copy out of line of the calling convention `fastcc` (17,087 against 16,429
+on random values) ([every pair](results/v2/static-copy-lowerings.csv)).
 
-The indexed shape is within 1.2× wherever it partitions every value (1.01
-to 1.09). After a stop it copies the rest one `push` at a time, growing from
-4 by doubling, where Rust collects the rest in place: 12.6 and 1.57 times as
+The indexed shape is within 1.2× wherever it partitions every value (0.97
+to 1.11). After a stop it copies the rest one `push` at a time, growing from
+4 by doubling, where Rust collects the rest in place: 14.3 and 1.57 times as
 long (7.9 and 1.46 under a load of 8.5, on `662acd5`). The `bulk` shape takes
 the rest with `split_off`, one request and one `memcpy`. It is within 1.2×
-on every input but a stop at the first value (4.50), where `split_off`
+on every input but a stop at the first value (4.88), where `split_off`
 copies the 4,095 values into a new buffer of their size and Rust keeps them
 in the one they are in. That gap is of the shape: the shape of the library
 has none. The table stays as the record of RB6 (review).
