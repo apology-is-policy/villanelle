@@ -97,6 +97,28 @@ fn pieces(text: &str) -> Result<Vec<Piece>, String> {
                 characters[index]
             ));
         }
+        // The name of an instance, `pair⟨u32, u8⟩`, is one word with its
+        // types, as the core text writes it (oracle section 3).
+        if characters.get(index) == Some(&'⟨') {
+            let mut depth = 0usize;
+            loop {
+                match characters.get(index) {
+                    Some('⟨') => depth += 1,
+                    Some('⟩') => depth -= 1,
+                    Some(_) => {}
+                    None => {
+                        return Err(format!(
+                            "the types of `{}` are not closed with `⟩`",
+                            characters[start..].iter().collect::<String>()
+                        ));
+                    }
+                }
+                index += 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+        }
         out.push(Piece::Word(characters[start..index].iter().collect()));
     }
     Ok(out)

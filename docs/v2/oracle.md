@@ -294,6 +294,10 @@ to: `&x` or `&~x`, with `x` a parameter of the control that is answered,
 followed by any number of `.field` and `[value]` steps, where `[n]` is an
 element of a vector and `[key]` the value at a key of a map.
 
+A name in a directive may be that of an instance with its types, as the core
+text writes it (section 3): `use⟨u8⟩(3)`, `probe⟨u8⟩ -> ok {5}`, `pair⟨u32⟩
+{5, 3}`, `choice⟨u8⟩.some {7}` (since 2 December 2026, section 16.19).
+
 Every `run` that ends in `done`, `faulted`, `terminated`, `exhausted` or `fuel` is also carried out under the erased
 semantics with the host's answers replayed, and the two observations must agree
 (Theorem 3). `erased` in the place of `run` states a run of the erased
@@ -2549,6 +2553,56 @@ the maps that `least` and `refill` of `tails_to_a_host.rails` give it by
 `vn2_map_storage`, and sees an insert grow a tail into a buffer of its own.
 Seven breaks each fail one of these tests (scratchpad of the session,
 `rb15/breaks_maps.py`).
+
+### 16.19 The names of instances in compiled code, 2 December 2026
+
+The name of an instance has the types it is made at, `f⟨u8, string⟩`, and
+the control of an implementation is `t⟨τ⟩.m` (sections 16.11 and 16.12).
+`codegen.rs` wrote such a name into the symbols of the module and of its C
+interface as it was (`@vn2_call_search__predicate⟨at_least⟩.test`), which is
+neither valid LLVM IR nor an identifier of C, so no program with a generic
+declaration compiled. Since this day a name enters a symbol through
+`codegen::symbol_name`: a letter, a digit or `_` of ASCII stays as it is,
+and any other character is written `_`, its code point in lowercase
+hexadecimal, and `_`. `pair⟨u32⟩` is so `pair_27e8_u32_27e9_`, and
+`ordering__comparator⟨ascending⟩.compare` is
+`ordering__comparator_27e8_ascending_27e9__2e_compare`; a name of the core
+text is itself, so no symbol of an existing program changes. LLVM would take
+the names in quotes (`@"…"`), but a host's C code calls the same symbols,
+and C has no such form. The rule covers every symbol that a name enters: the
+entry `vn2_call_<name>`, the host control `vn2_ext_<name>` with
+`vn2_start_`, `vn2_complete_`, `vn2_withdraw_` and `struct vn2_wait_` of a
+host await, `vn2_release_<name>` of a resource, `vn2_struct_`,
+`vn2_variant_` and `vn2_outcome_<name>`, and the tag constants
+`VN2_<NAME>_<ALTERNATIVE>`, which take the symbol name in capitals. Since
+another name could be written as the text that the rule makes of one,
+`codegen::check_symbol_names` refuses a program in which two controls,
+structs, variants, outcome types or resources would have one symbol name;
+`emit_llvm`, the native harness and `vn2 emit-c` ask it first. The names of
+resources and of host controls of a program are never those of instances
+today, so their part of the rule is reached only by core text.
+
+The native harness prints the end of each compiled run and reads it back as
+a directive, and the reader of directives took no name with `⟨`, so a run
+that ends with a value of a generic struct or variant could not be compared
+either. It takes the name of an instance as one word now (section 6).
+
+Tests: `the_library_runs_natively_as_the_oracle_does_phase_4`
+(`v2/tests/corpus.rs`): the six files of `v2/tests/generics/` that run the
+instances of the eight library files, 29 runs, compiled at both widths of
+`usize` and at `-O0` and `-O2`, end each run as the oracle and the erased
+semantics end it; `the_c_interface_of_the_library_names_each_instance_as_a_c_identifier`:
+the header of each, at both widths, compiles with `-Wall -Wextra -Werror`
+and declares the entries of an instance and of an implementation's control
+by their symbol names; and
+`a_name_enters_a_symbol_as_an_identifier_of_c_and_two_alike_are_refused`
+(`v2/tests/backend.rs`): the rule on four names, a control named as an
+instance beside one whose name only begins as its symbol does, the refusal
+of two controls with one symbol name by `emit_llvm` and the native harness,
+and a struct, a variant, a host control and two outcome types named as
+instances, whose module and header compile and whose two compiled runs end
+as the oracle's. Fifteen breaks each fail one of them (scratchpad of the
+session, `names/breaks.py`).
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

@@ -10,7 +10,7 @@ use villanelle_v2::host::{Arithmetic, Scheduled, Script};
 use villanelle_v2::int::Int;
 use villanelle_v2::oracle::{Config, Value, run};
 use villanelle_v2::typed::Program;
-use villanelle_v2::{check, script, surface};
+use villanelle_v2::{check, codegen, script, surface};
 
 const CORPUS: &str = "../docs/v2/corpus";
 
@@ -249,8 +249,13 @@ fn runs_in_core(runs: &str, renamed: &std::collections::HashMap<String, String>)
 /// `-O2`; `runs` are written as for [`script::check_surface_file`], and each
 /// must end (`count` of them).
 fn compiled_as_the_oracle_runs(file: &str, runs: &str, count: usize) {
-    let path = format!("{CORPUS}/{file}");
-    let elaborated = surface::elaborate_file(&path).unwrap_or_else(|error| panic!("{error}"));
+    compiled_at(&format!("{CORPUS}/{file}"), file, runs, count);
+}
+
+/// [`compiled_as_the_oracle_runs`] for the program at `path`, named `file` in
+/// a failure.
+fn compiled_at(path: &str, file: &str, runs: &str, count: usize) {
+    let elaborated = surface::elaborate_file(path).unwrap_or_else(|error| panic!("{error}"));
     let tree = elaborated
         .closed_program()
         .unwrap_or_else(|error| panic!("{error}"));
@@ -282,6 +287,89 @@ fn the_settings_application_runs_natively_as_the_oracle_does_phase_4() {
         );
     }
     compiled_as_the_oracle_runs("settings/main.txt", SETTINGS_RUNS, 9);
+}
+
+/// The files that run the instances of the eight library files, each with
+/// implementations of the traits that its library file asks for, and the
+/// number of their runs (`v2/tests/generics/`).
+const LIBRARY_DRIVERS: [(&str, usize); 6] = [
+    ("corpus_traversal.rails", 2),
+    ("corpus_batches.rails", 9),
+    ("corpus_search.rails", 5),
+    ("corpus_ordering.rails", 7),
+    ("corpus_reduction.rails", 3),
+    ("corpus_partition.rails", 3),
+];
+
+/// The library part of the corpus in compiled code (phase 4): the instances
+/// of the eight library files, whose controls are named `f⟨τ̄⟩` and
+/// `t⟨τ⟩.m`, compile, and end each run of their drivers as the oracle and the
+/// erased semantics end it. A name enters a symbol by
+/// `codegen::symbol_name` (oracle section 16.19); before, it entered as it
+/// was, and clang refused the module.
+#[test]
+fn the_library_runs_natively_as_the_oracle_does_phase_4() {
+    for (driver, count) in LIBRARY_DRIVERS {
+        let path = format!("tests/generics/{driver}");
+        let source = std::fs::read_to_string(&path).expect("a driver");
+        let runs: String = source
+            .lines()
+            .filter(|line| line.starts_with("//! run "))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        compiled_at(&path, driver, &runs, count);
+    }
+}
+
+/// The C interface of the library's instances names each as an identifier of
+/// C (`codegen::symbol_name`): the header of every driver, at both widths of
+/// `usize`, compiles with every warning an error, and declares the entry of
+/// `ordering__sort⟨ascending⟩` and of the control `compare` of the
+/// implementation `ordering__comparator⟨ascending⟩` under their symbol names.
+#[test]
+fn the_c_interface_of_the_library_names_each_instance_as_a_c_identifier() {
+    let directory = std::env::temp_dir().join(format!("vn2-library-header-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory");
+    std::fs::write(
+        directory.join("main.c"),
+        "#include \"module.h\"\nint main(void) { return 0; }\n",
+    )
+    .expect("written");
+    let mut headers = String::new();
+    for (driver, _) in LIBRARY_DRIVERS {
+        let path = format!("tests/generics/{driver}");
+        let program =
+            villanelle_v2::load_surface_file(&path).unwrap_or_else(|error| panic!("{error}"));
+        for bits in [32, 64] {
+            let header = codegen::emit_c_header(&program, bits);
+            std::fs::write(directory.join("module.h"), &header).expect("written");
+            let output = std::process::Command::new("clang")
+                .args([
+                    "-std=c11",
+                    "-fsyntax-only",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "main.c",
+                ])
+                .current_dir(&directory)
+                .output()
+                .expect("clang runs");
+            assert!(
+                output.status.success(),
+                "{driver} at {bits} bits:\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            headers.push_str(&header);
+        }
+    }
+    std::fs::remove_dir_all(&directory).expect("removed");
+    for declared in [
+        "int32_t vn2_call_ordering__sort_27e8_ascending_27e9_(",
+        "int32_t vn2_call_ordering__comparator_27e8_ascending_27e9__2e_compare(",
+    ] {
+        assert!(headers.contains(declared), "{declared}");
+    }
 }
 
 /// Runs of the retry client (`programs/retry_client.txt`), a program with

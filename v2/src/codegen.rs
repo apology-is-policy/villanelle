@@ -43,6 +43,56 @@ use std::fmt::Write as _;
 use std::process::Command as ProcessCommand;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// The identifier that the name of a declaration has in the symbols of the
+/// module and of its C interface (`vn2_call_<name>`, `vn2_struct_<name>`, ...):
+/// a letter, a digit or `_` of ASCII stays as it is, and any other character
+/// is written `_`, its code point in lowercase hexadecimal, and `_`. The name
+/// of an instance, `pair⟨u32⟩`, is so `pair_27e8_u32_27e9_` (oracle section
+/// 16.19); a name of the core text is itself.
+pub fn symbol_name(name: &str) -> std::borrow::Cow<'_, str> {
+    if name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return std::borrow::Cow::Borrowed(name);
+    }
+    let mut out = String::with_capacity(name.len() + 8);
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() || c == '_' {
+            out.push(c);
+        } else {
+            let _ = write!(out, "_{:x}_", u32::from(c));
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+/// Refuses a program in which two controls, structs, variants, outcome types
+/// or resources would have one identifier by [`symbol_name`], since their
+/// symbols would be one symbol.
+pub fn check_symbol_names(program: &Program) -> Result<(), String> {
+    fn distinct<'a>(kind: &str, names: impl Iterator<Item = &'a str>) -> Result<(), String> {
+        let mut seen: HashMap<String, &str> = HashMap::new();
+        for name in names {
+            let symbol = symbol_name(name).into_owned();
+            if let Some(other) = seen.insert(symbol.clone(), name) {
+                return Err(format!(
+                    "the {kind} `{other}` and `{name}` have one symbol name, `{symbol}`"
+                ));
+            }
+        }
+        Ok(())
+    }
+    distinct("controls", program.controls.iter().map(|c| c.name.as_str()))?;
+    distinct("structs", program.structs.iter().map(|s| s.name.as_str()))?;
+    distinct("variants", program.variants.iter().map(|v| v.name.as_str()))?;
+    distinct(
+        "outcome types",
+        program.outcomes.iter().map(|o| o.name.as_str()),
+    )?;
+    distinct(
+        "resources",
+        program.resources.iter().map(|r| r.name.as_str()),
+    )
+}
+
 /// A single native test run specification for [`run_native_batch`].
 #[derive(Clone, Debug)]
 pub struct NativeRunSpec {
@@ -571,19 +621,28 @@ fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
             if let Type::Variant(vid, _) = ty
                 && !is_unit_variant(program, *vid)
             {
-                return format!("struct vn2_variant_{}", program.variants[*vid].name);
+                return format!(
+                    "struct vn2_variant_{}",
+                    symbol_name(&program.variants[*vid].name)
+                );
             }
             if let Type::Outcome(oid, _) = ty
                 && !is_unit_outcome(program, *oid)
             {
-                return format!("struct vn2_outcome_{}", program.outcomes[*oid].name);
+                return format!(
+                    "struct vn2_outcome_{}",
+                    symbol_name(&program.outcomes[*oid].name)
+                );
             }
             c_header_scalar_ty(ty, usize_bits).to_string()
         }
         Type::String => "struct vn2_string".to_string(),
         Type::Vector(_) => "struct vn2_vec".to_string(),
         Type::Map(_, _) => "struct vn2_map".to_string(),
-        Type::Struct(sid, _) => format!("struct vn2_struct_{}", program.structs[*sid].name),
+        Type::Struct(sid, _) => format!(
+            "struct vn2_struct_{}",
+            symbol_name(&program.structs[*sid].name)
+        ),
         Type::Ref(BorrowMode::Shared, inner) => {
             if **inner == Type::Bool {
                 "const uint8_t *".to_string()
@@ -934,7 +993,11 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         }
         for sid in struct_order {
             let s = &program.structs[sid];
-            let _ = write!(out, "typedef struct vn2_struct_{} {{ ", s.name);
+            let _ = write!(
+                out,
+                "typedef struct vn2_struct_{} {{ ",
+                symbol_name(&s.name)
+            );
             if s.fields.is_empty() {
                 let _ = write!(out, "uint8_t _empty; ");
             } else {
@@ -947,15 +1010,15 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
                     }
                 }
             }
-            let _ = writeln!(out, "}} vn2_struct_{};", s.name);
+            let _ = writeln!(out, "}} vn2_struct_{};", symbol_name(&s.name));
         }
         for (vid, v) in program.variants.iter().enumerate() {
             if !is_unit_variant(program, vid) {
                 let words = variant_payload_words(program, vid, usize_bits);
                 let _ = writeln!(
                     out,
-                    "typedef struct vn2_variant_{} {{ int32_t tag; uint64_t payload[{words}]; }} vn2_variant_{};",
-                    v.name, v.name
+                    "typedef struct vn2_variant_{name} {{ int32_t tag; uint64_t payload[{words}]; }} vn2_variant_{name};",
+                    name = symbol_name(&v.name)
                 );
             }
         }
@@ -964,14 +1027,18 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
                 let words = outcome_payload_words(program, oid, usize_bits);
                 let _ = writeln!(
                     out,
-                    "typedef struct vn2_outcome_{} {{ int32_t tag; uint64_t payload[{words}]; }} vn2_outcome_{};",
-                    o.name, o.name
+                    "typedef struct vn2_outcome_{name} {{ int32_t tag; uint64_t payload[{words}]; }} vn2_outcome_{name};",
+                    name = symbol_name(&o.name)
                 );
             }
         }
         for r in &program.resources {
             if r.on_fault_release {
-                let _ = writeln!(out, "void vn2_release_{}(void *handle);", r.name);
+                let _ = writeln!(
+                    out,
+                    "void vn2_release_{}(void *handle);",
+                    symbol_name(&r.name)
+                );
             }
         }
         if has_emit_builtin(program) {
@@ -982,7 +1049,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
 
     let term_tys = compute_control_terminate_tys(program);
     for (cid, control) in program.controls.iter().enumerate() {
-        let upper_ctrl = control.name.to_ascii_uppercase();
+        let upper_ctrl = symbol_name(&control.name).to_ascii_uppercase();
         for (alt_idx, alt) in control.contract.iter().enumerate() {
             let upper_alt = alt.name.to_ascii_uppercase();
             let _ = writeln!(out, "#define VN2_{upper_ctrl}_{upper_alt} {alt_idx}");
@@ -1035,7 +1102,11 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         } else {
             "vn2_call"
         };
-        let _ = writeln!(out, "int32_t {prefix}_{}({param_list});", control.name);
+        let _ = writeln!(
+            out,
+            "int32_t {prefix}_{}({param_list});",
+            symbol_name(&control.name)
+        );
         let _ = writeln!(out);
     }
     out
@@ -2541,8 +2612,9 @@ fn emit_type_cleanup(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize, is
     }
     match ty {
         Type::Tasks(id, _) => tasks::release_set(out, reg, *id),
-        Type::Resource(rid, rname) => {
+        Type::Resource(rid, _) => {
             if is_release && program.resources[*rid].on_fault_release {
+                let rname = symbol_name(&program.resources[*rid].name);
                 let _ = writeln!(out, "  %h = load ptr, ptr %p");
                 let _ = writeln!(out, "  call void @vn2_release_{rname}(ptr %h)");
             }
@@ -5147,7 +5219,7 @@ fn emit_operation_call(
                 let _ = writeln!(
                     em.code,
                     "  {tag_reg} = call i32 @vn2_ext_{}({})",
-                    callee.name,
+                    symbol_name(&callee.name),
                     call_args.join(", ")
                 );
             } else {
@@ -6153,6 +6225,7 @@ fn emit_pop_first(
 /// Emits the textual LLVM IR module for all functions, boundaries, and controls
 /// of `program`.
 pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
+    check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     let term_tys = compute_control_terminate_tys(program);
 
@@ -6166,14 +6239,18 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
             let _ = writeln!(
                 decls_out,
                 "declare i32 @vn2_ext_{}({})",
-                control.name,
+                symbol_name(&control.name),
                 sig.join(", ")
             );
         }
     }
     for res in &program.resources {
         if res.on_fault_release {
-            let _ = writeln!(decls_out, "declare void @vn2_release_{}(ptr)", res.name);
+            let _ = writeln!(
+                decls_out,
+                "declare void @vn2_release_{}(ptr)",
+                symbol_name(&res.name)
+            );
         }
     }
     if has_emit_builtin(program) {
@@ -6484,7 +6561,7 @@ fn emit_control_c_wrapper(
     let _ = writeln!(
         out,
         "define i32 @vn2_call_{}({}) nounwind {{",
-        control.name,
+        symbol_name(&control.name),
         c_params.join(", ")
     );
     let _ = writeln!(out, "entry:");
@@ -7501,6 +7578,7 @@ pub fn emit_native_harness_llvm(
     specs: &[NativeRunSpec],
     usize_bits: u32,
 ) -> Result<String, String> {
+    check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     let term_tys = compute_control_terminate_tys(program);
     let mut body_out = String::new();
@@ -7612,7 +7690,7 @@ scripted:
             let _ = writeln!(
                 ext_code,
                 "define void @vn2_release_{}(ptr %h) nounwind {{",
-                res.name
+                symbol_name(&res.name)
             );
             let _ = writeln!(ext_code, "entry:");
             let _ = writeln!(ext_code, "  %id = ptrtoint ptr %h to i64");
@@ -7665,7 +7743,7 @@ scripted:
         let _ = writeln!(
             ext_code,
             "define i32 @vn2_ext_{}({}) nounwind {{",
-            control.name,
+            symbol_name(&control.name),
             params.join(", ")
         );
         let _ = writeln!(ext_code, "entry:");

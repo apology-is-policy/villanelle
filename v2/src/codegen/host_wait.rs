@@ -22,7 +22,8 @@ pub(super) fn emit_header(
     outputs: &[String],
     stopped: bool,
 ) {
-    let request = format!("struct vn2_wait_{}", control.name);
+    let name = symbol_name(&control.name);
+    let request = format!("struct vn2_wait_{name}");
     let _ = writeln!(out, "{request} {{\n    void *host_state;");
     for param in &control.parameters {
         let ty = c_header_param_ty(program, &param.ty, bits);
@@ -33,18 +34,10 @@ pub(super) fn emit_header(
     }
     let _ = writeln!(out, "}};");
     if control.is_cancellable() || stopped {
-        let _ = writeln!(
-            out,
-            "void vn2_withdraw_{}({request} *request);",
-            control.name
-        );
+        let _ = writeln!(out, "void vn2_withdraw_{name}({request} *request);");
     }
-    let _ = writeln!(out, "void vn2_start_{}({request} *request);", control.name);
-    let _ = writeln!(
-        out,
-        "int32_t vn2_complete_{}({request} *request);",
-        control.name
-    );
+    let _ = writeln!(out, "void vn2_start_{name}({request} *request);");
+    let _ = writeln!(out, "int32_t vn2_complete_{name}({request} *request);");
 }
 
 // The request and all its input and result slots outlive the pending operation.
@@ -69,7 +62,7 @@ pub(super) fn emit_request(
         );
     }
     let cancellable = em.program.controls[id].is_cancellable();
-    let name = &em.program.controls[id].name;
+    let name = symbol_name(&em.program.controls[id].name);
     if awaits && em.resume_points.is_some() {
         let wait = em.alloc_temp("%vn2.pending");
         let points = em.resume_points.as_mut().unwrap();
@@ -192,7 +185,7 @@ pub(super) fn emit_support(
     }
     for &id in ids {
         let control = &program.controls[id];
-        let name = &control.name;
+        let name = symbol_name(&control.name);
         let ty = format!("%vn2.wait.{id}");
         let fields = c_abi_signature_types(program, control, bits);
         let mut layout = vec!["ptr".to_owned()];

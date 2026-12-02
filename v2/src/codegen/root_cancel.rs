@@ -95,7 +95,7 @@ fn emit_cancel(out: &mut String, reg: &mut RuntimeRegistry<'_>, id: ControlId) {
         .iter()
         .position(|a| a.name == "cancelled")
         .unwrap();
-    let name = &control.name;
+    let name = symbol_name(&control.name);
     let _ = writeln!(
         out,
         "define internal fastcc i32 @vn2_cancel_host_{id}(ptr %request, i1 %issued) {{
@@ -115,7 +115,7 @@ release:"
 /// Wait in a root activation or finish a direct run of the host operation.
 fn emit_request(out: &mut String, reg: &RuntimeRegistry<'_>, id: ControlId, awaits: bool) {
     let kind = if awaits { "await" } else { "run" };
-    let name = &reg.program.controls[id].name;
+    let name = symbol_name(&reg.program.controls[id].name);
     let scheduled = awaits && reg.has_task_sets;
     let scheduler_arg = if scheduled { ", ptr %scheduler" } else { "" };
     let wait = if scheduled {

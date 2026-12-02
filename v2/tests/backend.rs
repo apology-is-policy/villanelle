@@ -178,6 +178,153 @@ fn phase_4_emission_erases_obligations_and_unused_history_bits() {
     assert!(header.contains("int32_t vn2_call_spend("));
 }
 
+/// A name enters a symbol of the module and of its C interface as an
+/// identifier of C (oracle section 16.19), and the backend refuses a program
+/// in which two controls would have one symbol name. Each name is a control of
+/// the core text: the first that of an instance, the second the text that the
+/// first is written as.
+#[test]
+fn a_name_enters_a_symbol_as_an_identifier_of_c_and_two_alike_are_refused() {
+    use villanelle_v2::codegen::{check_symbol_names, symbol_name};
+    assert_eq!(symbol_name("spend"), "spend");
+    assert_eq!(symbol_name("a__b_1"), "a__b_1");
+    assert_eq!(
+        symbol_name("pair⟨u32, u8⟩"),
+        "pair_27e8_u32_2c__20_u8_27e9_"
+    );
+    assert_eq!(symbol_name("t⟨[u8]⟩.m"), "t_27e8__5b_u8_5d__27e9__2e_m");
+    let control = |name: &str| {
+        format!("control {name}(a : u32) ■ {{ value {{v : u32}} }}\n⊤ ▷ ■ value {{a}}\n\n")
+    };
+    let one = format!("{}{}", control("pair⟨u32⟩"), control("pair_27e8_u32"));
+    let program = villanelle_v2::load(&one).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(check_symbol_names(&program), Ok(()));
+    let ir = emit_llvm(&program, 64).unwrap_or_else(|error| panic!("{error}"));
+    assert!(
+        ir.contains("define i32 @vn2_call_pair_27e8_u32_27e9_("),
+        "{ir}"
+    );
+    let header = emit_c_header(&program, 64);
+    assert!(
+        header.contains("int32_t vn2_call_pair_27e8_u32_27e9_("),
+        "{header}"
+    );
+    assert!(
+        header.contains("#define VN2_PAIR_27E8_U32_27E9__VALUE 0"),
+        "{header}"
+    );
+    let two = format!("{}{}", control("pair⟨u32⟩"), control("pair_27e8_u32_27e9_"));
+    let program = villanelle_v2::load(&two).unwrap_or_else(|error| panic!("{error}"));
+    let error = emit_llvm(&program, 64).expect_err("one symbol name");
+    assert_eq!(
+        error,
+        "the controls `pair⟨u32⟩` and `pair_27e8_u32_27e9_` have one symbol name, `pair_27e8_u32_27e9_`"
+    );
+    assert_eq!(check_symbol_names(&program), Err(error));
+    let specs = [NativeRunSpec {
+        entry: "pair_27e8_u32_27e9_".into(),
+        arguments: vec![Value::Int(Int::from_u64(1))],
+        arithmetic: false,
+        turns: Vec::new(),
+        waiting: Vec::new(),
+        cancel_at_turn: None,
+        answers: Vec::new(),
+    }];
+    let error = run_native_batch(&program, &specs, 64, 0).expect_err("one symbol name");
+    assert!(error.contains("have one symbol name"), "{error}");
+
+    // A struct, a variant, a host control and the outcome types of two
+    // controls, each named as an instance: the module and the C interface
+    // compile, and the compiled runs end as the oracle's.
+    let named = "struct pair⟨u32⟩ {a : u32, b : u32}
+variant choice⟨u8⟩ {none {} │ some {x : u8}}
+extern control probe⟨u8⟩(id : u32)
+    ■ { ok {value : u32} │ failed {code : u32} }
+
+control use⟨u8⟩(id : u32)
+    ■ { got {p : pair⟨u32⟩, c : choice⟨u8⟩} │ err {code : u32} }
+⊤ ▷ d : Δ probe⟨u8⟩(id) ▸ ok {v} │ failed {code}
+d.ok ▷ ■ got {pair⟨u32⟩ {v, id}, choice⟨u8⟩.some {7}}
+⊤ ▷ ■ err {code}
+";
+    let program = villanelle_v2::load(named).unwrap_or_else(|error| panic!("{error}"));
+    let directory = std::env::temp_dir().join(format!("vn2-symbol-names-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory");
+    for bits in [32, 64] {
+        let ir = emit_llvm(&program, bits).unwrap_or_else(|error| panic!("{error}"));
+        std::fs::write(directory.join("module.ll"), ir).expect("written");
+        let header = emit_c_header(&program, bits);
+        for symbol in [
+            "struct vn2_struct_pair_27e8_u32_27e9_",
+            "struct vn2_variant_choice_27e8_u8_27e9_",
+            "struct vn2_outcome_probe_27e8_u8_27e9_",
+            "int32_t vn2_ext_probe_27e8_u8_27e9_(",
+            "int32_t vn2_call_use_27e8_u8_27e9_(",
+        ] {
+            assert!(header.contains(symbol), "{symbol}:\n{header}");
+        }
+        std::fs::write(directory.join("module.h"), header).expect("written");
+        std::fs::write(
+            directory.join("main.c"),
+            "#include \"module.h\"\nint main(void) { return 0; }\n",
+        )
+        .expect("written");
+        for arguments in [
+            &[
+                "-c",
+                "-x",
+                "ir",
+                "module.ll",
+                "-o",
+                "module.o",
+                "-Wno-override-module",
+            ][..],
+            &[
+                "-std=c11",
+                "-fsyntax-only",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "main.c",
+            ][..],
+        ] {
+            let output = ProcessCommand::new("clang")
+                .args(arguments)
+                .current_dir(&directory)
+                .output()
+                .expect("clang runs");
+            assert!(
+                output.status.success(),
+                "{arguments:?} at {bits} bits:\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+    std::fs::remove_dir_all(&directory).expect("removed");
+    let run = |answer: Answer| NativeRunSpec {
+        entry: "use⟨u8⟩".into(),
+        arguments: vec![Value::Int(Int::from_u64(3))],
+        arithmetic: false,
+        turns: Vec::new(),
+        waiting: Vec::new(),
+        cancel_at_turn: None,
+        answers: vec![("probe⟨u8⟩".into(), answer)],
+    };
+    let specs = [
+        run(Answer::returned(
+            "ok".into(),
+            vec![Value::Int(Int::from_u64(5))],
+        )),
+        run(Answer::returned(
+            "failed".into(),
+            vec![Value::Int(Int::from_u64(9))],
+        )),
+    ];
+    for bits in [32, 64] {
+        verify_native_specs(&program, &specs, bits);
+    }
+}
+
 #[test]
 fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
     // 1. `spend.rails` with checked arithmetic host.

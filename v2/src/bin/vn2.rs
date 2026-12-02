@@ -456,6 +456,7 @@ fn command() -> ExitCode {
                 } else {
                     load_surface_file(path)?
                 };
+                codegen::check_symbol_names(&program)?;
                 print!("{}", codegen::emit_c_header(&program, usize_bits));
                 Ok(true)
             })
