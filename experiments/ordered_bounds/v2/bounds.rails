@@ -1,0 +1,75 @@
+┄ Ordered queries on a sorted vector of u32: the kernel of
+┄ `experiments/ordered_bounds`, for one element type and the natural order.
+┄ `lower_bound` and `upper_bound` search as Rust's `partition_point` does:
+┄ the size of the range shrinks by the same amount whichever way the
+┄ comparison goes, and only its start is chosen by it. `library_lower_bound`
+┄ is the search of `library/ordered_search.txt` at u32, which chooses both
+┄ the start and the count, to measure what that shape costs.
+
+┄ The first position whose value is not below `needle`.
+pub control lower_bound(source: &[u32], needle: u32) ■ position {index: usize} ⇐ index ≤ len(source)
+│ ? len(source) = 0 → ■ position {0}
+│ ↻ search(base: usize := 0, size: usize := len(source))
+│ ║ ⊢ size ≥ 1 ∧ base + size ≤ len(source)
+│ ║ ? size = 1 ∧ source[base] < needle → ■ position {base + 1}
+│ ║ ? size = 1 → ■ position {base}
+│ ║
+│ ║ half: usize := size ÷ 2
+│ ║ middle: usize := base + half
+│ ║ ~next: usize := base
+│ ║ ? source[middle] < needle → next ← middle
+│ ║ ↑ search(next, size - half)
+╵
+
+┄ The first position whose value is above `needle`.
+pub control upper_bound(source: &[u32], needle: u32) ■ position {index: usize} ⇐ index ≤ len(source)
+│ ? len(source) = 0 → ■ position {0}
+│ ↻ search(base: usize := 0, size: usize := len(source))
+│ ║ ⊢ size ≥ 1 ∧ base + size ≤ len(source)
+│ ║ ? size = 1 ∧ source[base] ≤ needle → ■ position {base + 1}
+│ ║ ? size = 1 → ■ position {base}
+│ ║
+│ ║ half: usize := size ÷ 2
+│ ║ middle: usize := base + half
+│ ║ ~next: usize := base
+│ ║ ? source[middle] ≤ needle → next ← middle
+│ ║ ↑ search(next, size - half)
+╵
+
+┄ The first element equal to `needle`, or its insertion position on a miss.
+pub control first_equal(source: &[u32], needle: u32)
+    ■ found {index: usize, value: &u32 ∈ source} │ missing {insertion: usize}
+│ Δ lower_bound(source, needle): position {index}
+│ ? index = len(source) → ■ missing {index}
+│ ? source[index] = needle → ■ found {index, source[index]}
+│ ■ missing {index}
+╵
+
+┄ The search of `library/ordered_search.txt`, at u32 with the natural order.
+pub control library_lower_bound(source: &[u32], needle: u32)
+    ■ position {index: usize} ⇐ index ≤ len(source)
+│ ↻ search(start: usize := 0, count: usize := len(source))
+│ ║ ⊢ start + count ≤ len(source)
+│ ║ ? count = 0 → ■ position {start}
+│ ║
+│ ║ half: usize := count ÷ 2
+│ ║ middle: usize := start + half
+│ ║ ? source[middle] < needle → ↑ search(middle + 1, count - half - 1)
+│ ║ ↑ search(start, half)
+╵
+
+//! run lower_bound([0, 0, 0, 1, 1, 1, 2], 1) => done position {3}
+//! run lower_bound([0, 0, 0, 1, 1, 1, 2], 0) => done position {0}
+//! run lower_bound([0, 0, 0, 1, 1, 1, 2], 3) => done position {7}
+//! run lower_bound([], 7) => done position {0}
+//! run lower_bound([5], 5) => done position {0}
+//! run lower_bound([5], 6) => done position {1}
+//! run upper_bound([0, 0, 0, 1, 1, 1, 2], 1) => done position {6}
+//! run upper_bound([0, 0, 0, 1, 1, 1, 2], 9) => done position {7}
+//! run upper_bound([5], 4) => done position {0}
+//! run upper_bound([], 0) => done position {0}
+//! run first_equal([0, 0, 0, 1, 1, 1, 2], 2) => done found {6, 2}
+//! run first_equal([0, 0, 0, 2, 2, 2], 1) => done missing {3}
+//! run first_equal([0, 0, 0, 1], 5) => done missing {4}
+//! run library_lower_bound([0, 0, 0, 1, 1, 1, 2], 1) => done position {3}
+//! run library_lower_bound([], 7) => done position {0}

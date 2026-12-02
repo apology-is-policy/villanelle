@@ -121,3 +121,76 @@ Reproduce a paired run with `--previous-vnc /path/to/vnc-0.305` added to the com
 above. Keep timing runs separate from compiler/test jobs. The remaining transport
 and wide-payload gaps stay documented as the supported source-library adoption
 checkpoint proceeds.
+
+## Villanelle v2: the typed backend (2 December 2026)
+
+The same queries, written in Rails for the v2 crate and compiled by its LLVM
+backend, which has no runtime: [`v2/bounds.rails`](v2/bounds.rails) is
+checked by `vn2 check` (129 validated certificates, no index check left in the
+code) and its 15 runs agree in the oracle and the erased semantics (`vn2
+test`). `vn2 emit-llvm` and `vn2 emit-c` give the module and its C interface,
+which [`v2/driver.c`](v2/driver.c) calls; [`v2/bounds.rs`](v2/bounds.rs) is the
+Rust baseline, the queries of `bounds.rs` above. Each case is an operation, a
+length of the sorted vector `i / 3`, and the needles: one of the four needles
+of the v1 cases in every query, or a pseudorandom sequence of needles in
+`0..=n/3+1`, the same in both programs, so that the branches of a search are
+not learnt from one repeated needle. Each timing is 200,000 queries, each a
+call through a function pointer the compiler cannot see through (the
+module's exported control in C, the Rust query function, which inlines
+`partition_point`); the needles and the vector are made before the timer
+starts. Every result of every trial is checked against Python's `bisect`: the
+first query's index and value, and a sum over all queries. Thirteen trials
+in a shuffled order, the first discarded; the cells are medians. Apple M2,
+load average 3.5 to 3.8; vn2 at `662acd5`, the module and the driver compiled
+together by Apple clang 21 at `-O3 -flto`, Rust 1.97.1 at `-C opt-level=3`.
+
+```sh
+python3 -B experiments/ordered_bounds/v2/measure.py PATH/TO/vn2 experiments/ordered_bounds/results/v2
+```
+
+`lower_bound` and `upper_bound` search as `partition_point` does: the size of
+the range shrinks by the same amount whichever way the comparison goes, and
+only the start is chosen by it, which LLVM compiles to a conditional select
+(`csel`) in both languages. `library_lower_bound` is the search of
+`library/ordered_search.txt` in the corpus, at u32: it chooses both the start
+and the count, and compiles to a branch.
+
+| Operation | Cases | Worst ratio (Villanelle / Rust) | Geometric mean | Above 1.2 |
+| --- | ---: | ---: | ---: | ---: |
+| `lower_bound` | 25 | 1.128 (1,048,576, random) | 0.941 | 0 |
+| `upper_bound` | 25 | 1.082 (8, middle) | 0.934 | 0 |
+| `first_equal` | 25 | 1.120 (8, middle) | 0.921 | 0 |
+| `library_lower_bound` | 25 | 5.725 (4,096, random) | 1.098 | 6 |
+
+Nanoseconds per query, Villanelle / Rust (ratio), for some of the cases;
+[every case](results/v2/summary.csv), [every trial](results/v2/trials.csv):
+
+| Length, needles | `lower_bound` | `upper_bound` | `first_equal` | `library_lower_bound` |
+| --- | ---: | ---: | ---: | ---: |
+| 128, middle | 4.40 / 4.23 (1.04) | 4.40 / 4.31 (1.02) | 4.81 / 4.66 (1.03) | 4.57 / 4.13 (1.11) |
+| 128, random | 4.45 / 4.20 (1.06) | 4.52 / 4.25 (1.06) | 5.51 / 5.89 (0.94) | 22.09 / 4.24 (5.21) |
+| 4,096, middle | 7.14 / 7.51 (0.95) | 7.18 / 7.80 (0.92) | 7.92 / 8.31 (0.95) | 5.94 / 7.63 (0.78) |
+| 4,096, random | 7.38 / 7.78 (0.95) | 7.27 / 7.77 (0.94) | 8.31 / 9.55 (0.87) | 45.98 / 8.03 (5.72) |
+| 1,048,576, middle | 14.78 / 15.49 (0.95) | 15.46 / 15.92 (0.97) | 15.95 / 15.90 (1.00) | 11.55 / 15.43 (0.75) |
+| 1,048,576, random | 43.45 / 38.53 (1.13) | 39.04 / 39.86 (0.98) | 40.73 / 41.70 (0.98) | 118.23 / 39.29 (3.01) |
+
+Neither program allocates in a query: zero allocations, zero requested and
+zero peak extra bytes in every case, counted on one query outside the timer
+(the module's `malloc`, `realloc` and `free` are renamed to counting
+functions of the driver; Rust uses the counting allocator of
+`ordered_maps`). So the three queries in the shape of `partition_point` are
+within 1.2× of Rust in time, allocations and peak memory on every case
+measured. The shape of the corpus library is not: with one needle repeated
+its branch is learnt and it is as fast or faster, and with random needles it
+takes 3 to 5.7 times as long, by the mispredicted branch of each step. That
+is the library's choice, not the compiler's: written as `partition_point`
+is, the same compiler gives the select.
+
+A first version of the driver read two pointers for each query and tested
+one, where the Rust loop reads one; with it `first_equal` on 8 elements and a
+missing needle took 1.27 times as long as Rust's (3.41 against 2.68 ns, stable
+over the trials). The driver now has one loop for each kind of query.
+Seen in the code and not measured apart: the backend gives the vector
+parameter no `dereferenceable` or `nonnull`, so in `library_lower_bound` the
+load of the data pointer stays in the loop; in the other shape a read before
+the loop lets LLVM hoist it.
