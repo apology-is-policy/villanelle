@@ -4,11 +4,11 @@
     "system": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
     "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
     "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
-    "commit": "48c9eb9",
+    "commit": "af8ce96",
     "load": [
-      2.88134765625,
-      3.705078125,
-      4.3017578125
+      9.0625,
+      6.62841796875,
+      5.56494140625
     ]
   },
   "after": {
@@ -16,16 +16,16 @@
     "system": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
     "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
     "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
-    "commit": "48c9eb9",
+    "commit": "af8ce96",
     "load": [
-      2.88134765625,
-      3.705078125,
-      4.3017578125
+      9.0625,
+      6.62841796875,
+      5.56494140625
     ]
   },
   "trials": 13,
   "repetitions": 256,
-  "check": "1 files checked, 119 certificates validated, 0 failures",
-  "test": "1 files, 10 runs, 10 of them compared with the erased semantics, 0 failures",
+  "check": "1 files checked, 131 certificates validated, 0 failures",
+  "test": "1 files, 15 runs, 15 of them compared with the erased semantics, 0 failures",
   "aggregate_types_added_rb14": false
 }

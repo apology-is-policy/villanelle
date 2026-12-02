@@ -3,7 +3,10 @@
 ┄ joins the suffix and the prefix. An index past the end returns the values
 ┄ to their owner. `rotate` splits and joins as `library/sequence_batches.txt`
 ┄ does, by `take`; `rotate_indexed` copies the values of each part by index,
-┄ to measure what each costs.
+┄ to measure what each costs; `rotate_bulk` splits by `split_off` and joins
+┄ by `append`, the bulk operations of the core (section 6.6, the author's
+┄ choice of 2 December 2026), as Rust's baseline does with `split_off` and
+┄ `extend`.
 
 pub control split_at(source: [u32], index: usize)
     ■ split {prefix: [u32], suffix: [u32]} │ out_of_bounds {original: [u32]}
@@ -80,6 +83,15 @@ pub control rotate_indexed(source: [u32], index: usize)
 │ ■ rotated {values}
 ╵
 
+pub control rotate_bulk(source: [u32], index: usize)
+    ■ rotated {values: [u32]} │ out_of_bounds {original: [u32]}
+│ ~head: [u32] := source
+│ Δ head.split_off(index): split {tail} │ out_of_bounds → ■ out_of_bounds {head}
+│ ~whole: [u32] := tail
+│ whole.append(head)
+│ ■ rotated {whole}
+╵
+
 //! run rotate([], 0) => done rotated {[]}
 //! run rotate([1, 2, 3, 4, 5], 2) => done rotated {[3, 4, 5, 1, 2]}
 //! run rotate([1, 2, 3], 0) => done rotated {[1, 2, 3]}
@@ -90,3 +102,8 @@ pub control rotate_indexed(source: [u32], index: usize)
 //! run rotate_indexed([1, 2, 3], 0) => done rotated {[1, 2, 3]}
 //! run rotate_indexed([1, 2, 3], 3) => done rotated {[1, 2, 3]}
 //! run rotate_indexed([1, 2, 3], 4) => done out_of_bounds {[1, 2, 3]}
+//! run rotate_bulk([], 0) => done rotated {[]}
+//! run rotate_bulk([1, 2, 3, 4, 5], 2) => done rotated {[3, 4, 5, 1, 2]}
+//! run rotate_bulk([1, 2, 3], 0) => done rotated {[1, 2, 3]}
+//! run rotate_bulk([1, 2, 3], 3) => done rotated {[1, 2, 3]}
+//! run rotate_bulk([1, 2, 3], 4) => done out_of_bounds {[1, 2, 3]}

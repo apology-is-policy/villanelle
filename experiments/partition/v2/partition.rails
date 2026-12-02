@@ -5,7 +5,9 @@
 ┄ prefixes, the zero, and the values after it. `partition` consumes the
 ┄ source as `library/partition.txt` does, by `take`; `partition_indexed`
 ┄ reads it by index and copies the values after a zero into a new vector, to
-┄ measure what each costs.
+┄ measure what each costs; `partition_bulk` reads it by index too, and takes
+┄ the values after a zero with `split_off`, a bulk operation of the core
+┄ (section 6.6, the author's choice of 2 December 2026).
 
 pub control partition(source: [u32], limit: u32)
     ■ split {left: [u32], right: [u32]}
@@ -42,6 +44,23 @@ pub control partition_indexed(source: [u32], limit: u32)
 │ ║ ↑ each(index + 1)
 ╵
 
+pub control partition_bulk(source: [u32], limit: u32)
+    ■ split {left: [u32], right: [u32]}
+    ■ stopped {left: [u32], right: [u32], current: u32, remaining: [u32]}
+│ ~values: [u32] := source
+│ ~left: [u32] := []
+│ ~right: [u32] := []
+│ ↻ each(index: usize := 0)
+│ ║ ⊢ index ≤ len(values)
+│ ║ ? index = len(values) → ■ split {left, right}
+│ ║ ? values[index] = 0 →
+│ ║ ┆ Δ values.split_off(index + 1): split {remaining} │ out_of_bounds → ⊥
+│ ║ ┆ ■ stopped {left, right, 0, remaining}
+│ ║ ? values[index] < limit → left.push(values[index])
+│ ║ ? values[index] ≥ limit → right.push(values[index])
+│ ║ ↑ each(index + 1)
+╵
+
 //! run partition([], 3) => done split {[], []}
 //! run partition([1, 5, 2, 6, 3], 3) => done split {[1, 2], [5, 6, 3]}
 //! run partition([1, 5, 0, 2, 6], 3) => done stopped {[1], [5], 0, [2, 6]}
@@ -52,3 +71,8 @@ pub control partition_indexed(source: [u32], limit: u32)
 //! run partition_indexed([1, 5, 0, 2, 6], 3) => done stopped {[1], [5], 0, [2, 6]}
 //! run partition_indexed([0, 1, 2], 3) => done stopped {[], [], 0, [1, 2]}
 //! run partition_indexed([4, 1, 0], 3) => done stopped {[1], [4], 0, []}
+//! run partition_bulk([], 3) => done split {[], []}
+//! run partition_bulk([1, 5, 2, 6, 3], 3) => done split {[1, 2], [5, 6, 3]}
+//! run partition_bulk([1, 5, 0, 2, 6], 3) => done stopped {[1], [5], 0, [2, 6]}
+//! run partition_bulk([0, 1, 2], 3) => done stopped {[], [], 0, [1, 2]}
+//! run partition_bulk([4, 1, 0], 3) => done stopped {[1], [4], 0, []}

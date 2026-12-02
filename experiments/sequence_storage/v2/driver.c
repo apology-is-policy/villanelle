@@ -2,7 +2,8 @@
  * (rotate.rails).
  *
  * Usage: driver OPERATION N REPETITIONS
- * OPERATION is `rotate` (split and join by `take`) or `indexed` (by index).
+ * OPERATION is `rotate` (split and join by `take`), `indexed` (by index) or
+ * `bulk` (by `split_off` and `append`).
  * An input holds the N values 0..N; it is split before N / 3 and the suffix
  * joined with the prefix. REPETITIONS equal inputs are made before the timer
  * starts. The timer surrounds REPETITIONS rotations, each a call of the
@@ -137,6 +138,8 @@ int main(int argc, char **argv) {
         chosen = vn2_call_rotate;
     } else if (strcmp(argv[1], "indexed") == 0) {
         chosen = vn2_call_rotate_indexed;
+    } else if (strcmp(argv[1], "bulk") == 0) {
+        chosen = vn2_call_rotate_bulk;
     } else {
         return 2;
     }

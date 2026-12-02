@@ -2483,8 +2483,14 @@ it into a buffer of the length it needs or of twice its own. Both release
 the old storage through `@vn2_vec_release(data, cap, stride)`. That helper
 frees nothing for capacity 0, `data` for a buffer of its own, and for a tail
 the storage `cap & ~tail` elements before `data`. The drop of a vector, a
-`take` that empties one, and the storage of `other` after `append` go
-through it too. `split_off` and `pop` keep the capacity they find, since
+`take` of an empty one, and the storage of `other` after `append` go through
+it too. The tail of the last element is a tail of no element that keeps the
+storage, as `pop` leaves it, so a loop that consumes a vector by `take`
+tests its length once for each element, as Rust's `IntoIter` does. A first
+lowering released the storage as soon as the last element was taken, with a
+test of its own in each step, and was rejected by the measurement of
+`experiments/partition` (1.267 times Rust's time on a complete partition of
+4,096 values, against 1.138). `split_off` and `pop` keep the capacity they find, since
 they keep the storage. A tail is copied by the same code that copies a
 vector of capacity 0 before it grows (section 16.16), so that path is now
 taken.

@@ -4,8 +4,10 @@
 ┄ inserts a clone of each key with its index; `lookup_all` looks each probe
 ┄ up and adds the values it finds; `scan` visits the entries in order and adds
 ┄ their values and the lengths of their keys; `drain` removes the entry with
-┄ the smallest key until none is left, adding the values. The language has no
-┄ removal at a position, so `drain` removes a clone of the first key. A total
+┄ the smallest key until none is left, adding the values, with `pop_first`,
+┄ a bulk operation of the core (section 6.6, the author's choice of
+┄ 2 December 2026); before the core had it, `drain` removed a clone of the
+┄ first key, found by `entry_at`. A total
 ┄ or an index that would pass the largest u32, or a count of bytes that
 ┄ would pass a billion, ends with `overflow`, as the Rust baselines do.
 
@@ -45,18 +47,14 @@ pub control scan(entries: &string ⇀ u32)
 │ ║ ↑ each(next, total + value, bytes + len(key))
 ╵
 
-pub control drain(entries: string ⇀ u32) ■ drained {count: usize, total: u32} │ overflow │ lost
+pub control drain(entries: string ⇀ u32) ■ drained {count: usize, total: u32} │ overflow
 │ n: usize := len(entries)
 │ ~rest: string ⇀ u32 := entries
 │ ↻ each(count: usize := 0, total: u32 := 0)
 │ ║ ⊢ count + len(rest) = n
-│ ║ Δ entry_at(rest, 0)
-│ ║ ├ item {key, value, next}
-│ ║ └ finished → ■ drained {count, total}
-│ ║ first: string := clone(key)
-│ ║ Δ rest.remove(first): removed {previous} │ missing → ■ lost
-│ ║ ? total > 4294967295 - previous → ■ overflow
-│ ║ ↑ each(count + 1, total + previous)
+│ ║ Δ rest.pop_first(): item {key, value} │ empty → ■ drained {count, total}
+│ ║ ? total > 4294967295 - value → ■ overflow
+│ ║ ↑ each(count + 1, total + value)
 ╵
 
 //! run insert_all(["b", "a", "c", "a"]) => done built {{"a" ↦ 3, "b" ↦ 0, "c" ↦ 2}}
@@ -69,3 +67,4 @@ pub control drain(entries: string ⇀ u32) ■ drained {count: usize, total: u32
 //! run scan({"a" ↦ 4294967295, "b" ↦ 1}) => done overflow
 //! run drain({"bb" ↦ 2, "a" ↦ 3, "ccc" ↦ 4}) => done drained {3, 9}
 //! run drain(∅) => done drained {0, 0}
+//! run drain({"a" ↦ 4294967295, "b" ↦ 1}) => done overflow

@@ -4,10 +4,11 @@ prefix), compiled Villanelle v2 kernel versus Rust's flat `split_off` and
 
 The kernel is `rotate.rails`, the driver `driver.c` and the Rust baseline
 `rotate.rs`. The inputs are the values 0..n for the n of `../README.md`
-(128 and 4,096), and none and 65,536 values too; 65,536 only for the
-indexed shape, since the shape by `take` is quadratic. Each input is rotated
-by both shapes of the kernel: `rotate` splits and joins by `take`, as the
-corpus library does, and `indexed` copies by index. Both binaries time
+(128 and 4,096), and none and 65,536 values too; 65,536 not for the shape
+by `take`, which is quadratic. Each input is rotated by the three shapes of
+the kernel: `rotate` splits and joins by `take`, as the corpus library does,
+`indexed` copies by index, and `bulk` splits by `split_off` and joins by
+`append`, as Rust does with `split_off` and `extend`. Both binaries time
 REPETITIONS rotations (scaled to the length of the input), each a call
 through a function pointer the compiler cannot see through, consuming an
 input made before the timer starts; the results are read and freed after it.
@@ -29,7 +30,8 @@ sys.path.insert(0, str(HERE.parent.parent))
 import v2_measure  # noqa: E402
 
 MASK = (1 << 64) - 1
-SIZES = {"rotate": (0, 128, 4096), "indexed": (0, 128, 4096, 65536)}
+SIZES = {"rotate": (0, 128, 4096), "indexed": (0, 128, 4096, 65536),
+         "bulk": (0, 128, 4096, 65536)}
 CASES = {f"{operation} {n}": (operation, n)
          for operation, sizes in SIZES.items() for n in sizes}
 

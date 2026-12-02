@@ -7,9 +7,10 @@ one with a zero at the stopping index; empty, 128 values with no stop, 4,096
 values with no stop, a stop at the first, the middle and the last value),
 and 4,096 pseudorandom values in 1..=4096 with no stop, which the driver,
 the baseline and this script draw alike, a new input for each partition.
-The limit is n / 2 + 1. Each input is partitioned by both shapes of the
-kernel: `partition` consumes the source by `take`, as the corpus library
-does, and `indexed` reads it by index. Both binaries time REPETITIONS
+The limit is n / 2 + 1. Each input is partitioned by the three shapes of
+the kernel: `partition` consumes the source by `take`, as the corpus library
+does, `indexed` reads it by index and copies the rest after a stop one value
+at a time, and `bulk` reads it by index and takes the rest by `split_off`. Both binaries time REPETITIONS
 partitions (scaled up for short inputs), each a call through a function
 pointer the compiler cannot see through, consuming an input made before the
 timer starts; the results are read and freed after it. Every result of every
@@ -40,7 +41,7 @@ INPUTS = {
     "stop-last/4096": (4096, 4095, "ascending"),
     "random/4096": (4096, 4096, "random"),
 }
-OPERATIONS = ("partition", "indexed")
+OPERATIONS = ("partition", "indexed", "bulk")
 CASES = {f"{operation} {name}": (operation, *shape)
          for operation in OPERATIONS for name, shape in INPUTS.items()}
 

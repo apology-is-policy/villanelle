@@ -234,50 +234,58 @@ storage width, buffer movement and split transport are measured performance work
 The complete rotation above (split before n / 3, join the suffix and the
 prefix), written in Rails for the v2 crate and compiled by its LLVM backend,
 which has no runtime and no generic value: elements are u32 in the vectors.
-[`v2/rotate.rails`](v2/rotate.rails) has two shapes of it, both checked by
-`vn2 check` (119 validated certificates) and run in the oracle and the erased
-semantics (10 runs, the empty, boundary and invalid splits among them):
+[`v2/rotate.rails`](v2/rotate.rails) has three shapes of it, all checked by
+`vn2 check` (131 validated certificates) and run in the oracle and the erased
+semantics (15 runs, the empty, boundary and invalid splits among them).
 `rotate` splits and joins by `take`, as the corpus library
-(`docs/v2/corpus/library/sequence_batches.txt`, generic there) does, and
-`indexed` copies each part by index with `push`. [`v2/rotate.rs`](v2/rotate.rs)
-is the flat baseline above (`split_off` and `extend`). [`v2/driver.c`](v2/driver.c)
-calls the compiled module through the C interface of `vn2 emit-c`. The inputs
-are 0..n for the n above, and none and 65,536 values too (65,536 only for the
-indexed shape). Each timing is 256 rotations for 4,096 values (scaled to the
+(`docs/v2/corpus/library/sequence_batches.txt`, generic there) does.
+`indexed` copies each part by index with `push`. `bulk` splits with
+`split_off` and joins with `append`, the bulk operations that the author
+added to the core on 2 December 2026 (core, section 6.6), as the baseline
+does with Rust's `split_off` and `extend`. [`v2/rotate.rs`](v2/rotate.rs) is
+the flat baseline above. [`v2/driver.c`](v2/driver.c) calls the compiled
+module through the C interface of `vn2 emit-c`. The inputs are 0..n for the
+n above, and none and 65,536 values too (65,536 for the indexed and bulk
+shapes). Each timing is 256 rotations for 4,096 values (scaled to the
 length), each a call through a function pointer the compiler cannot see
 through, consuming an input made before the timer starts; every result of
 every trial is checked against the script's own rotation. Thirteen trials in
-a shuffled order, the first discarded; medians. Apple M2, load average 2.9;
-vn2 built at `662acd5` (the crate is the same at `48c9eb9`), clang 21 at `-O3
--flto`, Rust 1.97.1 at `-C opt-level=3`; the harness is
+a shuffled order, the first discarded; medians. Apple M2, load average 9.1.
+vn2 was built from the crate of the commit that holds these results:
+`af8ce96`, which the environment file names, with the `take` of that commit.
+Clang 21 at `-O3 -flto`, Rust 1.97.1 at `-C opt-level=3`; the harness is
 [`../v2_measure.py`](../v2_measure.py).
 
 ```sh
 python3 -B experiments/sequence_storage/v2/measure.py PATH/TO/vn2 experiments/sequence_storage/results/v2
 ```
 
-| Values | `rotate` (`take`) ns | `indexed` ns | Rust flat ns | Ratios | Allocations (`take` / `indexed` / Rust) |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | 5.39 | 5.08 | 5.21 to 5.22 | 1.033 / 0.972 | 0 / 0 / 0 |
-| 128 | 627.2 | 465.4 | 133.7 to 138.0 | **4.692** / **3.373** | 5 / 11 / 2 |
-| 4,096 | 271,289 | 3,306 | 2,077 to 2,149 | **126.3** / **1.592** | 10 / 21 / 2 |
-| 65,536 | | 35,603 | 19,951 | **1.785** | 29 / 2 |
+| Values | `rotate` (`take`) ns | `indexed` ns | `bulk` ns | Rust flat ns | Ratios | Allocations (`take` / `indexed` / `bulk` / Rust) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 5.65 | 5.81 | 5.60 | 5.41 to 5.78 | 0.977 / 1.053 / 1.036 | 0 / 0 / 0 / 0 |
+| 128 | 330.3 | 474.5 | 142.8 | 138.7 to 141.8 | **2.330** / **3.389** / 1.030 | 6 / 11 / 2 / 2 |
+| 4,096 | 5,065 | 3,311 | 2,248 | 2,307 to 2,359 | **2.184** / **1.435** / 0.953 | 11 / 21 / 2 / 2 |
+| 65,536 | | 37,737 | 23,383 | 21,927 to 22,072 | **1.721** / 1.059 | 29 / 2 / 2 |
 
 [Every case](results/v2/summary.csv), [every trial](results/v2/trials.csv).
-Neither shape is within 1.2× of Rust but on the empty input. The shape of the
-library pays RB15 twice: `split_prefix` takes the n / 3 values of the prefix
-one at a time, each `take` moving the rest of the vector, and `join` takes
-the values of its right part the same way, so 4,096 values move some 5.6
-million u32 (126×). The indexed shape moves each value once, but one `push`
-at a time, with a test of the capacity each, growing every vector from 4 by
-doubling (21 allocations and 49,120 requested bytes for 4,096 values), where
-Rust's `split_off` and `extend` make one request each and copy with
-`memcpy` (2 allocations, 32,772 bytes): 1.59× at 4,096 values and 3.37× at
-128, where the growth dominates. The language has no operation that splits a
-vector, appends one to another or reserves capacity, which is what Rust's
-two calls are; an O(1) `take` (review, RB15) would let the library's split
-keep the suffix in place, and leave the copies of the prefix. The gap stays
-recorded until it is closed (review, RB6).
+The `bulk` shape is within 1.2× of Rust on every input, with the same work:
+2 allocations and 32,772 requested bytes for 4,096 values, as Rust's
+`split_off` and `extend` make, each part copied once with `memcpy`. The
+shape of the library and the indexed shape copy one value at a time. The
+library's shape took 126 times Rust's time on 4,096 values while each `take`
+moved the rest of the vector (review, RB15; measured on `662acd5`, in the
+summary of `48c9eb9`). With the O(1) `take` its split leaves the suffix in
+place as a tail and takes only the n / 3 values of the prefix. Its join
+pushes onto the suffix, which moves it into a buffer of its own first, and
+then takes and pushes the prefix value by value. That is 11 allocations and
+38,216 requested bytes, and 2.18 times Rust's time at 4,096 values (2.33 at
+128). The indexed shape pushes every value, growing each vector from 4 by
+doubling (21 allocations and 49,120 requested bytes for 4,096 values): 1.44
+times Rust's time at 4,096 values and 3.39 at 128, where the growth
+dominates (1.59 and 3.37 under a load of 2.9, on `662acd5`). The copies one
+value at a time are of those two shapes; the language has the operations
+that make the rotation as Rust makes it. The library's rotation can be
+written with them (review, RB6).
 
 ## Reproduce
 

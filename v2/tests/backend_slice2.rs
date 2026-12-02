@@ -1494,16 +1494,16 @@ fn main() {
 }
 
 /// What `tests/tails_host.c` prints: `take` gives the rest of the same
-/// buffer (`tail`), a tail grows into a buffer of its own (`own`, with its
+/// buffer (`tail`, of no element too, which keeps the storage), a tail grows into a buffer of its own (`own`, with its
 /// capacity: twice the length of the tail, or the length needed where that
 /// is more), and the host has freed every vector by its storage (`live 0`).
 const TAILS_SEEN_BY_THE_HOST: &str = "\
 rest 0: 1 0 
-rest 1: 0 1 [] none
+rest 1: 0 1 [] tail
 rest 2: 0 1 [2] tail
 rest 3: 0 1 [2, 3] tail
 rest 4: 0 1 [2, 3, 4] tail
-rest_twice 2: 0 1 2 [] none
+rest_twice 2: 0 1 2 [] tail
 rest_twice 3: 0 1 2 [3] tail
 rest_twice 4: 0 1 2 [3, 4] tail
 grow 1: 0 1 [9, 9] own 4

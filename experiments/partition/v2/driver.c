@@ -2,8 +2,9 @@
  * (partition.rails).
  *
  * Usage: driver OPERATION N STOP VALUES REPETITIONS
- * OPERATION is `partition` (the source consumed by `take`) or `indexed` (read
- * by index). An input holds N values: 1..=N in order where VALUES is
+ * OPERATION is `partition` (the source consumed by `take`), `indexed` (read
+ * by index) or `bulk` (read by index, the rest after a stop taken by
+ * `split_off`). An input holds N values: 1..=N in order where VALUES is
  * `ascending`, or values in 1..=N drawn by the generator that partition.rs
  * and measure.py use too where it is `random`; the value at STOP is 0 where
  * STOP < N. The limit is N / 2 + 1. REPETITIONS inputs are made before the
@@ -181,6 +182,8 @@ int main(int argc, char **argv) {
         chosen = vn2_call_partition;
     } else if (strcmp(argv[1], "indexed") == 0) {
         chosen = vn2_call_partition_indexed;
+    } else if (strcmp(argv[1], "bulk") == 0) {
+        chosen = vn2_call_partition_bulk;
     } else {
         return 2;
     }

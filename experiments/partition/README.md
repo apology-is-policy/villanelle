@@ -59,69 +59,82 @@ The next library step is the prepared nonrecursive stable merge-sort prototype, 
 
 The same partition, written in Rails for the v2 crate and compiled by its
 LLVM backend, which has no runtime and no generic value: elements are u32 in
-the vectors. [`v2/partition.rails`](v2/partition.rails) has two shapes of it,
-both checked by `vn2 check` (86 validated certificates) and run in the oracle
-and the erased semantics (10 runs): `partition` consumes the source by
+the vectors. [`v2/partition.rails`](v2/partition.rails) has three shapes of
+it, all checked by `vn2 check` (132 validated certificates) and run in the
+oracle and the erased semantics (15 runs). `partition` consumes the source by
 `take`, as the generic partition of the corpus library
-(`docs/v2/corpus/library/partition.txt`) does, and `indexed` reads it by
-index and copies the values after a zero into a new vector. The classifier of
-the baseline (below the limit to the left, a zero stops) is written in place,
-since the generic library does not compile yet (review, RS1).
-[`v2/partition.rs`](v2/partition.rs) is the baseline above, consuming a
-`Vec<u32>` through its `IntoIter`. [`v2/driver.c`](v2/driver.c) calls the
-compiled module through the C interface of `vn2 emit-c`, which takes the
-source by value: the callee owns it from the call on. The inputs are those of
-the tables above, and 4,096 pseudorandom values in `1..=4096` with no stop,
-a new input for each partition, drawn alike by both programs and the script.
-Each timing is 256 partitions for 4,096 values (more for shorter inputs),
-each a call through a function pointer the compiler cannot see through,
-consuming an input made before the timer starts and keeping its results,
-which are read and freed after it; every result of every trial is checked
-against the script's own partition. The allocations are counted on one more
-partition by separate counting binaries, which keep the requested size of
-every live block on both sides. Thirteen trials in a shuffled order, the
-first discarded; medians. Apple M2, load average 8.5 to 8.4; vn2 built at
-`662acd5` (the crate is the same at `e7a1405`), clang 21 at `-O3 -flto`, Rust
-1.97.1 at `-C opt-level=3`; the harness is [`../v2_measure.py`](../v2_measure.py).
+(`docs/v2/corpus/library/partition.txt`) does. `indexed` reads it by index
+and copies the values after a zero into a new vector. `bulk` reads it by
+index too, and takes the values after a zero with `split_off`, a bulk
+operation that the author added to the core on 2 December 2026 (core,
+section 6.6). The classifier of the baseline (below the limit to the left, a
+zero stops) is written in place, since the generic library does not compile
+yet (review, RS1). [`v2/partition.rs`](v2/partition.rs) is the baseline
+above, consuming a `Vec<u32>` through its `IntoIter`.
+[`v2/driver.c`](v2/driver.c) calls the compiled module through the C
+interface of `vn2 emit-c`, which takes the source by value: the callee owns
+it from the call on. The inputs are those of the tables above, and 4,096
+pseudorandom values in `1..=4096` with no stop, a new input for each
+partition, drawn alike by both programs and the script. Each timing is 256
+partitions for 4,096 values (more for shorter inputs), each a call through a
+function pointer the compiler cannot see through, consuming an input made
+before the timer starts and keeping its results, which are read and freed
+after it; every result of every trial is checked against the script's own
+partition. The allocations are counted on one more partition by separate
+counting binaries, which keep the requested size of every live block on both
+sides. Thirteen trials in a shuffled order, the first discarded; medians.
+Apple M2, load average 9.6 to 9.1. vn2 was built from the crate of the
+commit that holds these results: `af8ce96`, which the environment file
+names, with the `take` of that commit. Clang 21 at `-O3 -flto`, Rust 1.97.1
+at `-C opt-level=3`; the harness is [`../v2_measure.py`](../v2_measure.py).
 
 ```sh
 python3 -B experiments/partition/v2/measure.py PATH/TO/vn2 experiments/partition/results/v2
 ```
 
-| Input | `partition` (`take`) ns | `indexed` ns | Rust ns | Ratios | Allocations (`take` / `indexed` / Rust) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Empty | 11.8 | 11.9 | 11.0 to 11.4 | 1.042 / 1.084 | 0 / 0 / 0 |
-| Full, 128 | 1,144 | 500.5 | 508 to 531 | **2.252** / 0.943 | 10 / 10 / 10 |
-| Full, 4,096 | 423,961 | 6,121 | 5,474 to 5,524 | **77.45** / 1.108 | 20 / 20 / 20 |
-| Stop on first | 320.2 | 2,384 | 304 to 321 | 0.998 / **7.851** | 0 / 11 / 0 |
-| Stop at index 2,048 | 309,671 | 5,010 | 3,371 to 3,427 | **91.85** / **1.462** | 10 / 20 / 11 |
-| Stop on last | 420,160 | 6,035 | 5,337 to 5,397 | **78.73** / 1.118 | 20 / 20 / 20 |
-| Random, 4,096 | 416,499 | 17,760 | 17,229 to 17,482 | **23.82** / 1.031 | 21 / 21 / 21 |
+| Input | `partition` (`take`) ns | `indexed` ns | `bulk` ns | Rust ns | Ratios | Allocations (`take` / `indexed` / `bulk` / Rust) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Empty | 11.7 | 12.0 | 11.4 | 11.0 to 11.2 | 1.068 / 1.070 / 1.033 | 0 / 0 / 0 / 0 |
+| Full, 128 | 515.1 | 524.2 | 508.4 | 514 to 518 | 0.994 / 1.012 / 0.990 | 10 / 10 / 10 / 10 |
+| Full, 4,096 | 6,240 | 6,041 | 5,874 | 5,526 to 5,628 | 1.129 / 1.090 / 1.044 | 20 / 20 / 20 / 20 |
+| Stop on first | 22.3 | 4,095 | 1,448 | 322 to 329 | 0.068 / **12.64** / **4.502** | 0 / 11 / 1 / 0 |
+| Stop at index 2,048 | 3,195 | 5,343 | 3,965 | 3,323 to 3,410 | 0.961 / **1.567** / 1.174 | 10 / 20 / 11 / 11 |
+| Stop on last | 6,220 | 5,930 | 5,838 | 5,521 to 5,706 | 1.090 / 1.063 / 1.058 | 20 / 20 / 20 / 20 |
+| Random, 4,096 | 18,444 | 18,113 | 18,428 | 17,557 to 17,798 | 1.051 / 1.030 / 1.035 | 21 / 21 / 21 / 21 |
 
-The Rust baseline is timed beside each shape, so each input has two medians
-of it; the ratios are against the one measured beside the shape.
+The Rust baseline is timed beside each shape, so each input has three
+medians of it; the ratios are against the one measured beside the shape.
 [Every case](results/v2/summary.csv), [every trial](results/v2/trials.csv).
 Where both programs do the same work they make the same requests: 20
 allocations and 32,736 requested bytes for a complete partition of 4,096
 values, 16,384 bytes of peak extra live storage, against 106,517 allocations
 in 0.297 and 21 in 0.298 above.
 
-Neither shape is within 1.2× of Rust on every input, for two reasons, both
-seen in the code:
+The shape of the corpus library is within 1.2× of Rust on every input. Until
+2 December 2026 each `take` moved the remaining elements to the front of the
+buffer, so consuming 4,096 values moved 8.4 million u32. A complete
+partition took 77 times Rust's time then, a stop at index 2,048 92 times,
+and random values 24 times (review, RB15; measured on `662acd5`, in the
+summary of `e7a1405`). Since then the tail of `take` is the rest of the same
+buffer, and a loop that consumes a vector by `take` does what Rust's
+`IntoIter` does: one test of the length for each value, and no element
+moved. On a stop at the first value it returns the 4,095 values left as the
+tail of the source without touching them, where Rust's in-place `collect`
+moves them to the front of their buffer: 0.068 times Rust's time there. A
+first lowering of the O(1) `take` released the storage as soon as the last
+element was taken, with a test of its own in every step; it took 1.267 times
+Rust's time on a complete partition of 4,096 values and 1.222 on a stop at
+the last (load average 6.1 to 5.7). It was rejected for the lowering that
+leaves the storage with the empty tail: 1.138 and 1.128 in a run under a
+load of 6.4 to 6.1, and 1.129 and 1.090 in the table ([both
+lowerings](results/v2/take-lowerings.csv), the shape of the library only).
 
-- `take` gives its tail in the buffer of its operand, and moves the remaining
-  elements to the front of it (a `memmove` in `codegen.rs`), so consuming n
-  values by `take` moves n²/2 of them: 8.4 million u32 for 4,096 values. That
-  is the 78× of a complete partition, and 2.3× already at 128 values; on a
-  stop at the first value it is one move, as Rust's in-place `collect` does,
-  and on par (review, RB15). Rust's `IntoIter` advances a cursor.
-- The indexed shape has no such cost, and is within 1.2× wherever it
-  partitions every value (0.94 to 1.12). After a stop it copies the rest one
-  `push` at a time, growing from 4 by doubling, since the language has no
-  operation that copies a range or reserves capacity; Rust collects the rest
-  in place (no request at all on a stop at the first value, where 4,095
-  values are left) or with one exact request. That is the 7.9× and 1.46×.
-
-An O(1) `take` (RB15) would make the corpus's shape do what Rust's does on
-every input, the rest after a stop included, with no new operation in the
-language. The gap stays recorded until it is closed (review, RB6).
+The indexed shape is within 1.2× wherever it partitions every value (1.01
+to 1.09). After a stop it copies the rest one `push` at a time, growing from
+4 by doubling, where Rust collects the rest in place: 12.6 and 1.57 times as
+long (7.9 and 1.46 under a load of 8.5, on `662acd5`). The `bulk` shape takes
+the rest with `split_off`, one request and one `memcpy`. It is within 1.2×
+on every input but a stop at the first value (4.50), where `split_off`
+copies the 4,095 values into a new buffer of their size and Rust keeps them
+in the one they are in. That gap is of the shape: the shape of the library
+has none. The table stays as the record of RB6 (review).

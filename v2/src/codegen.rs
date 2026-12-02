@@ -5590,8 +5590,10 @@ fn vector_tail_bit(usize_bits: u32) -> String {
 /// the core): the head is moved out and the tail is the rest of the same
 /// buffer, in O(1) (review finding RB15): its `data` one element on, its
 /// capacity a tail's ([`vector_tail_bit`]) one element further from the
-/// storage, or 0 where the vector was static. A vector that `take` leaves
-/// empty, and the empty vector it is given, are released.
+/// storage, or 0 where the vector was static. The tail of the last element
+/// keeps the storage, as `pop` does, and the empty vector that `take` is
+/// given is released: one test of the length for each element, as Rust's
+/// `IntoIter` has.
 fn emit_take(
     em: &mut IrEmitter<'_, '_>,
     body: &ControlBody,
@@ -5620,8 +5622,6 @@ fn emit_take(
     let _ = writeln!(em.code, "  {is_z} = icmp eq {u} {len}, 0");
     let emp_lbl = em.fresh_label("take_empty");
     let item_lbl = em.fresh_label("take_item");
-    let last_lbl = em.fresh_label("take_last");
-    let rest_lbl = em.fresh_label("take_rest");
     let done_lbl = em.fresh_label("take_done");
     let tag_slot = em.alloc_temp("i32");
     let _ = writeln!(
@@ -5644,24 +5644,8 @@ fn emit_take(
     let _ = writeln!(em.code, "  store {e_ll} {head}, ptr {head_out}");
     let rem = em.fresh_reg();
     let _ = writeln!(em.code, "  {rem} = sub {u} {len}, 1");
-    let rem_z = em.fresh_reg();
-    let _ = writeln!(em.code, "  {rem_z} = icmp eq {u} {rem}, 0");
-    let _ = writeln!(
-        em.code,
-        "  br i1 {rem_z}, label %{last_lbl}, label %{rest_lbl}"
-    );
-    // The head was the last element: the storage goes.
-    let _ = writeln!(em.code, "{last_lbl}:");
-    let _ = writeln!(
-        em.code,
-        "  call fastcc void @vn2_vec_release(ptr {data}, {u} {cap}, i64 {stride})"
-    );
-    let _ = writeln!(em.code, "  store %vn2.vec zeroinitializer, ptr {tail_out}");
-    let _ = writeln!(em.code, "  store i32 0, ptr {tag_slot}");
-    let _ = writeln!(em.code, "  br label %{done_lbl}");
-
-    // The rest of the buffer is the tail.
-    let _ = writeln!(em.code, "{rest_lbl}:");
+    // The rest of the buffer is the tail, of no element where the head was
+    // the last: its storage goes when it is dropped or taken again.
     let is_static = em.fresh_reg();
     let is_tail = em.fresh_reg();
     let further = em.fresh_reg();
