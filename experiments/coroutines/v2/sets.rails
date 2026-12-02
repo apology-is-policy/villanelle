@@ -1,0 +1,35 @@
+┄ Three members tick concurrently; the first completion cancels the rest,
+┄ and every member is still delivered, in the order the members are done:
+┄ the specimen `../sets.vn`, written in Rails.
+
+extern async control tick(label: string) ■ ticked {result: string} │ cancelled uses io.net
+
+async control worker(label: string) ■ done {label: string} │ stopped uses io.net
+│ ■ Δ await tick(label)
+│ ├ ticked {result} → done {result}
+│ └ cancelled       → stopped
+╵
+
+pub async control gather() ■ done uses io.net, console.write
+│ ~members: tasks<worker> := tasks()
+│ spawn worker("a") into members
+│ spawn worker("b") into members
+│ spawn worker("c") into members
+│ stopped: string := "stopped"
+│ ↻ drain(first: bool := true)
+│ ║ Δ await next members
+│ ║ ├ done {label} →
+│ ║ │ ┆ emit(&label)
+│ ║ ├ stopped →
+│ ║ │ ┆ emit(&stopped)
+│ ║ └ empty → □
+│ ║ ? first →
+│ ║ ┆ cancel members
+│ ║ ┆ ↑ drain(false)
+│ ║ ↑ drain(false)
+│ ■ done
+╵
+
+//! run gather() with [tick -> ticked {"a!"}] waiting [0] => done done trace [tick("a") -> ticked {"a!"}; emit("a!") -> done {}; emit("stopped") -> done {}; emit("stopped") -> done {}]
+//! run gather() with [tick -> ticked {"b!"}] waiting [1] => done done trace [tick("b") -> ticked {"b!"}; emit("b!") -> done {}; emit("stopped") -> done {}; emit("stopped") -> done {}]
+//! run gather() with [tick -> ticked {"c!"}] waiting [2] => done done trace [tick("c") -> ticked {"c!"}; emit("c!") -> done {}; emit("stopped") -> done {}; emit("stopped") -> done {}]

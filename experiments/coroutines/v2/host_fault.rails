@@ -1,0 +1,31 @@
+┄ A fault reaches the owner of a task set while the operation of its member
+┄ is pending: the member is stopped, its operation is withdrawn and leaves
+┄ no event, and the fault reaches the caller. This is the fault of
+┄ `fault.rails` in the form the native backend compiles, which refuses a
+┄ member that faults and a faulting call in the owner of a set: the host
+┄ completes the owner's `pause` with a fault, where `fault.rails` has a
+┄ member fault after it.
+
+extern async control tick(label: string) ■ ticked {result: string} uses io.net
+extern async control pause() ■ resumed faults uses io.net
+
+async control step(label: string) ■ done uses io.net, console.write
+│ Δ await tick(label): ticked {result}
+│ emit(&result)
+│ ■ done
+╵
+
+pub async control startup() ■ done faults uses io.net, console.write
+│ ~steps: tasks<step> := tasks()
+│ spawn step("one") into steps
+│ text: string := "failing"
+│ emit(&text)
+│ Δ await pause(): resumed
+│ ↻ drain_steps
+│ ║ Δ await next steps: done │ empty → □
+│ ║ ↑ drain_steps
+│ ■ done
+╵
+
+//! run startup() with [pause -> fault "sibling failed"] waiting [0] => faulted "sibling failed" trace [emit("failing") -> done {}; pause() -> fault "sibling failed"]
+//! run startup() with [tick -> ticked {"one!"}; pause -> fault "sibling failed"] waiting [1, 0] => faulted "sibling failed" trace [emit("failing") -> done {}; tick("one") -> ticked {"one!"}; emit("one!") -> done {}; pause() -> fault "sibling failed"]

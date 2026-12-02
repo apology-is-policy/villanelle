@@ -1,0 +1,43 @@
+┄ A sibling fault stops a pending host operation, which leaves no event, and
+┄ ends every suspended task before the fault reaches the caller: the specimen
+┄ `../fault.vn`, written in Rails. A task gives up its turn only at an await,
+┄ and the host completes an operation only when no task is ready, so the
+┄ three `yield`s of the v1 specimen are one host operation, `pause`, here: the
+┄ host decides whether the tick of `step` or the pause of `failing` completes
+┄ first. The native backend refuses a member of a task set that faults
+┄ ("needs a nonfaulting task-set producer"), so this specimen runs in the
+┄ oracle and the checker only; `host_fault.rails` is the fault that it
+┄ compiles.
+
+extern async control tick(label: string) ■ ticked {result: string} uses io.net
+extern async control pause() ■ resumed uses io.net
+
+async control step(label: string) ■ done uses io.net, console.write
+│ Δ await tick(label): ticked {result}
+│ emit(&result)
+│ ■ done
+╵
+
+async control failing() ■ done faults uses io.net, console.write
+│ text: string := "failing"
+│ emit(&text)
+│ Δ await pause(): resumed
+│ fault "sibling failed"
+╵
+
+pub async control startup() ■ done faults uses io.net, console.write
+│ ~steps: tasks<step> := tasks()
+│ ~failures: tasks<failing> := tasks()
+│ spawn step("one") into steps
+│ spawn failing() into failures
+│ ↻ drain_steps
+│ ║ Δ await next steps: done │ empty → □
+│ ║ ↑ drain_steps
+│ ↻ drain_failures
+│ ║ Δ await next failures: done │ empty → □
+│ ║ ↑ drain_failures
+│ ■ done
+╵
+
+//! run startup() with [tick -> ticked {"one!"}; pause -> resumed] waiting [0] => faulted "sibling failed" trace [emit("failing") -> done {}; tick("one") -> ticked {"one!"}; emit("one!") -> done {}; pause() -> resumed {}]
+//! run startup() with [pause -> resumed] waiting [1] => faulted "sibling failed" trace [emit("failing") -> done {}; pause() -> resumed {}]

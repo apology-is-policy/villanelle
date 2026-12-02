@@ -1,0 +1,287 @@
+trial,case,language,nanoseconds_per_call
+0,primary closed,villanelle,214.72
+0,first close fails,villanelle,210.525
+0,invalid text,rust,287.938
+0,primary closed,rust,329.526
+0,primary answers,rust,296.931
+0,invalid text,villanelle,126.56
+0,"backup denied, close fails",rust,17.121
+0,first close fails,rust,339.833
+0,"backup denied, close fails",villanelle,15.14
+0,neither answers,villanelle,137.195
+0,second close fails,villanelle,131.705
+0,backup missing,villanelle,13.19
+0,both closes fail,villanelle,129.115
+0,backup answers late,villanelle,142.23
+0,second close fails,rust,286.497
+0,primary answers,villanelle,126.145
+0,primary denied,rust,9.249
+0,backup answers late,rust,285.795
+0,backup missing,rust,15.01
+0,both closes fail,rust,290.253
+0,primary denied,villanelle,8.165
+0,neither answers,rust,298.93
+1,primary closed,rust,305.194
+1,second close fails,villanelle,124.265
+1,"backup denied, close fails",villanelle,14.155
+1,primary denied,rust,8.643
+1,backup missing,rust,16.065
+1,primary answers,rust,298.412
+1,both closes fail,villanelle,123.03
+1,neither answers,villanelle,134.94
+1,backup answers late,rust,295.017
+1,backup answers late,villanelle,135.365
+1,invalid text,rust,333.74
+1,invalid text,villanelle,126.415
+1,first close fails,rust,293.155
+1,primary closed,villanelle,137.52
+1,primary answers,villanelle,126.725
+1,both closes fail,rust,287.915
+1,backup missing,villanelle,12.955
+1,primary denied,villanelle,8.41
+1,"backup denied, close fails",rust,17.002
+1,second close fails,rust,314.051
+1,neither answers,rust,303.831
+1,first close fails,villanelle,124.105
+2,primary answers,villanelle,126.15
+2,backup answers late,rust,285.464
+2,primary denied,rust,8.681
+2,primary closed,rust,329.176
+2,"backup denied, close fails",villanelle,13.89
+2,"backup denied, close fails",rust,17.026
+2,primary answers,rust,291.5
+2,first close fails,villanelle,124.86
+2,backup missing,villanelle,12.825
+2,first close fails,rust,292.008
+2,primary closed,villanelle,142.425
+2,invalid text,rust,288.913
+2,second close fails,villanelle,125.485
+2,backup missing,rust,15.295
+2,backup answers late,villanelle,135.02
+2,second close fails,rust,298.787
+2,primary denied,villanelle,8.415
+2,both closes fail,rust,290.596
+2,invalid text,villanelle,126.195
+2,neither answers,villanelle,130.79
+2,both closes fail,villanelle,123.4
+2,neither answers,rust,305.773
+3,both closes fail,rust,309.009
+3,primary answers,rust,299.48
+3,primary denied,villanelle,8.215
+3,backup answers late,rust,288.599
+3,neither answers,rust,298.392
+3,"backup denied, close fails",rust,16.876
+3,second close fails,villanelle,123.765
+3,"backup denied, close fails",villanelle,14.065
+3,first close fails,rust,298.591
+3,primary closed,rust,315.264
+3,primary answers,villanelle,131.78
+3,backup missing,villanelle,13.655
+3,both closes fail,villanelle,129.985
+3,invalid text,villanelle,129.295
+3,primary closed,villanelle,138.375
+3,neither answers,villanelle,140.47
+3,backup answers late,villanelle,138.81
+3,invalid text,rust,308.562
+3,first close fails,villanelle,131.365
+3,primary denied,rust,9.339
+3,backup missing,rust,16.068
+3,second close fails,rust,317.95
+4,"backup denied, close fails",rust,19.065
+4,first close fails,villanelle,132.74
+4,both closes fail,villanelle,129.11
+4,invalid text,rust,309.17
+4,backup answers late,rust,299.515
+4,primary closed,rust,311.969
+4,backup missing,rust,15.825
+4,first close fails,rust,294.344
+4,primary denied,villanelle,8.415
+4,primary denied,rust,8.98
+4,invalid text,villanelle,127.96
+4,backup answers late,villanelle,136.245
+4,second close fails,villanelle,126.56
+4,"backup denied, close fails",villanelle,14.26
+4,neither answers,rust,303.382
+4,both closes fail,rust,294.832
+4,backup missing,villanelle,12.92
+4,primary answers,rust,300.002
+4,primary answers,villanelle,129.495
+4,primary closed,villanelle,136.71
+4,neither answers,villanelle,132.83
+4,second close fails,rust,295.66
+5,backup answers late,rust,295.223
+5,primary denied,rust,9.101
+5,primary answers,villanelle,129.015
+5,first close fails,villanelle,127.115
+5,backup answers late,villanelle,136.56
+5,backup missing,rust,15.412
+5,second close fails,rust,295.975
+5,"backup denied, close fails",villanelle,14.71
+5,"backup denied, close fails",rust,17.255
+5,backup missing,villanelle,13.25
+5,neither answers,rust,308.652
+5,primary closed,rust,308.911
+5,primary closed,villanelle,136.315
+5,both closes fail,rust,297.085
+5,neither answers,villanelle,136.985
+5,second close fails,villanelle,129.04
+5,primary answers,rust,296.231
+5,invalid text,rust,297.453
+5,primary denied,villanelle,8.44
+5,invalid text,villanelle,128.745
+5,both closes fail,villanelle,126.03
+5,first close fails,rust,305.582
+6,primary closed,rust,324.57
+6,backup answers late,rust,305.438
+6,invalid text,rust,298.299
+6,backup answers late,villanelle,139.095
+6,backup missing,rust,16.023
+6,first close fails,rust,301.623
+6,primary denied,villanelle,8.385
+6,both closes fail,villanelle,126.345
+6,primary denied,rust,9.213
+6,primary closed,villanelle,137.825
+6,second close fails,rust,300.911
+6,primary answers,rust,298.203
+6,second close fails,villanelle,127.38
+6,"backup denied, close fails",rust,17.33
+6,neither answers,villanelle,134.13
+6,primary answers,villanelle,130.165
+6,neither answers,rust,305.574
+6,both closes fail,rust,344.842
+6,"backup denied, close fails",villanelle,14.735
+6,backup missing,villanelle,14.355
+6,first close fails,villanelle,130.09
+6,invalid text,villanelle,129.36
+7,both closes fail,rust,291.656
+7,primary answers,villanelle,126.87
+7,primary answers,rust,294.2
+7,primary closed,rust,319.121
+7,neither answers,rust,299.225
+7,first close fails,villanelle,123.625
+7,primary closed,villanelle,134.0
+7,first close fails,rust,293.529
+7,neither answers,villanelle,130.33
+7,backup answers late,villanelle,133.725
+7,backup answers late,rust,284.925
+7,both closes fail,villanelle,122.845
+7,backup missing,villanelle,12.915
+7,invalid text,rust,293.12
+7,primary denied,villanelle,8.205
+7,primary denied,rust,21.613
+7,"backup denied, close fails",villanelle,39.23
+7,second close fails,rust,549.204
+7,backup missing,rust,15.607
+7,"backup denied, close fails",rust,17.286
+7,second close fails,villanelle,129.26
+7,invalid text,villanelle,128.77
+8,backup answers late,rust,285.86
+8,primary denied,rust,8.722
+8,invalid text,rust,293.079
+8,invalid text,villanelle,126.1
+8,primary answers,villanelle,125.9
+8,second close fails,rust,286.911
+8,primary closed,rust,296.834
+8,both closes fail,villanelle,123.525
+8,both closes fail,rust,296.97
+8,backup missing,villanelle,13.3
+8,primary answers,rust,295.939
+8,primary denied,villanelle,8.315
+8,first close fails,rust,293.427
+8,backup answers late,villanelle,135.23
+8,"backup denied, close fails",villanelle,13.9
+8,second close fails,villanelle,125.03
+8,primary closed,villanelle,135.825
+8,neither answers,villanelle,130.84
+8,first close fails,villanelle,125.24
+8,backup missing,rust,15.316
+8,"backup denied, close fails",rust,17.135
+8,neither answers,rust,302.991
+9,backup missing,villanelle,12.79
+9,both closes fail,villanelle,121.19
+9,primary answers,villanelle,127.845
+9,primary denied,rust,8.825
+9,second close fails,rust,292.175
+9,primary closed,villanelle,138.89
+9,primary answers,rust,290.126
+9,"backup denied, close fails",villanelle,13.945
+9,primary denied,villanelle,8.165
+9,"backup denied, close fails",rust,17.096
+9,second close fails,villanelle,125.645
+9,both closes fail,rust,294.927
+9,backup answers late,rust,289.469
+9,first close fails,rust,287.218
+9,neither answers,villanelle,131.285
+9,invalid text,rust,288.268
+9,primary closed,rust,304.952
+9,neither answers,rust,317.928
+9,first close fails,villanelle,128.065
+9,invalid text,villanelle,129.05
+9,backup answers late,villanelle,155.955
+9,backup missing,rust,19.816
+10,first close fails,rust,296.59
+10,invalid text,villanelle,126.7
+10,primary denied,villanelle,8.31
+10,neither answers,villanelle,131.11
+10,primary answers,villanelle,126.165
+10,neither answers,rust,301.824
+10,backup answers late,rust,287.898
+10,both closes fail,rust,286.382
+10,backup missing,villanelle,12.905
+10,primary answers,rust,297.63
+10,"backup denied, close fails",villanelle,14.58
+10,"backup denied, close fails",rust,17.919
+10,primary closed,villanelle,134.095
+10,second close fails,rust,358.009
+10,primary denied,rust,19.101
+10,second close fails,villanelle,208.675
+10,backup answers late,villanelle,180.91
+10,invalid text,rust,355.266
+10,backup missing,rust,15.766
+10,primary closed,rust,301.814
+10,first close fails,villanelle,123.8
+10,both closes fail,villanelle,125.04
+11,second close fails,rust,290.54
+11,backup answers late,rust,288.351
+11,second close fails,villanelle,130.95
+11,first close fails,villanelle,127.865
+11,backup answers late,villanelle,143.13
+11,primary closed,rust,302.667
+11,primary closed,villanelle,137.02
+11,primary denied,villanelle,8.43
+11,backup missing,rust,17.054
+11,both closes fail,rust,303.257
+11,backup missing,villanelle,13.225
+11,neither answers,rust,304.606
+11,first close fails,rust,290.615
+11,both closes fail,villanelle,123.68
+11,"backup denied, close fails",villanelle,13.875
+11,primary answers,rust,295.852
+11,primary denied,rust,9.155
+11,invalid text,villanelle,127.38
+11,"backup denied, close fails",rust,16.969
+11,neither answers,villanelle,130.97
+11,invalid text,rust,302.672
+11,primary answers,villanelle,131.85
+12,invalid text,rust,294.098
+12,invalid text,villanelle,125.205
+12,backup answers late,rust,287.59
+12,neither answers,villanelle,131.155
+12,first close fails,villanelle,122.765
+12,primary denied,rust,8.819
+12,backup missing,rust,15.04
+12,backup missing,villanelle,12.9
+12,both closes fail,rust,290.155
+12,first close fails,rust,291.679
+12,primary answers,villanelle,128.485
+12,both closes fail,villanelle,124.06
+12,"backup denied, close fails",rust,17.148
+12,neither answers,rust,299.961
+12,second close fails,rust,291.574
+12,backup answers late,villanelle,134.48
+12,primary denied,villanelle,8.26
+12,"backup denied, close fails",villanelle,14.64
+12,second close fails,villanelle,125.84
+12,primary closed,rust,295.64
+12,primary answers,rust,292.159
+12,primary closed,villanelle,135.125

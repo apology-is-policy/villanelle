@@ -123,12 +123,15 @@ def build(vn2, here, kernel, driver, rust, into):
     return checked.strip().splitlines()[-1], tested.strip().splitlines()[-1], added
 
 
-def main(description, here, kernel, driver, rust, cases, arguments, check, repetitions):
+def main(description, here, kernel, driver, rust, cases, arguments, check, repetitions,
+         part=None):
     """Measures `cases` (names, in order). `arguments(case, repetitions)` gives
     the command-line arguments of a run after the binary, or `arguments` maps
     `villanelle` and `rust` to such a function each, where the driver and the
     baseline take different arguments; `check(case, repetitions, fields)`
-    asserts the kernel's own fields of its output."""
+    asserts the kernel's own fields of its output. A kernel of several
+    programs measures each in a call of its own, naming it as `part`, whose
+    results go to that subdirectory of the results."""
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("vn2", type=Path)
     parser.add_argument("results", type=Path)
@@ -137,7 +140,7 @@ def main(description, here, kernel, driver, rust, cases, arguments, check, repet
     args = parser.parse_args()
     assert args.trials > 1
     vn2 = args.vn2.resolve()
-    results = args.results.resolve()
+    results = args.results.resolve() / (part or "")
     results.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="vn2-kernel-") as scratch:

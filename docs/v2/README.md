@@ -102,8 +102,8 @@ Items 9 to 16 were written on 21 and 22 November. The [review](review.md) of
     ABI backend under the erased semantics ([R1] to [R3]), verified against the
     oracle and the erased interpreter at `-O0` and `-O2` (original and expanded)
     and measured against optimized Rust on one synthetic scalar kernel
-    (draft; of the kernels under `experiments/`, seven are measured since
-    2 December 2026: `ordered_bounds` and `first_match` within 1.2× of Rust,
+    (draft; of the directories under `experiments/`, eight are measured since
+    2 December 2026, and `reference_layout` has no kernel: `ordered_bounds` and `first_match` within 1.2× of Rust,
     `owned_fold` within it on 9 of 10 cases, `partition` within it only where
     it partitions every value and is read by index, since `take` moves the
     rest of the vector (RB15), `stable_ordering` at parity with the same
@@ -111,8 +111,9 @@ Items 9 to 16 were written on 21 and 22 November. The [review](review.md) of
     reversed and random inputs, `sequence_storage` 1.59 to 3.37 times
     Rust's rotation by index and 126 times by `take`, `ordered_maps` within
     1.2× of the same sorted array in Rust on 7 of 8 cases and 4.09 to 26.0
-    times `BTreeMap` to insert and drain 4,096 keys; the other two are not;
-    review, RB6).
+    times `BTreeMap` to insert and drain 4,096 keys, `coroutines` at 0.25 to
+    0.92 of Rust `async fn`s on a minimal executor for the three specimens
+    the backend compiles, which refuses members that fault; review, RB6).
 12. Phases 2, 3 and 4 for slice 2: structs, variants, vectors, maps, strings,
     usage kinds `copy < drop < must`, moves `▾`, `extern resource`
     (`on fault release`), captured outcomes, faults, lexical and named

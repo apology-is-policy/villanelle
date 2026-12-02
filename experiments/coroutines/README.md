@@ -200,3 +200,105 @@ Proceed with the accepted frontend model and private async ABI. Measure the even
 generated lowering again: these results include this C scheduler and its exact
 lifetime instrumentation, not the production Rust runtime. Keep the whole-language
 parity gate before changing the default backend.
+
+## Villanelle v2: the typed backend (2 December 2026)
+
+The four specimens above, written in Rails for the v2 crate and compiled by
+its LLVM backend, against Rust `async fn`s on a minimal single-threaded
+executor (the author's choice of 2 December 2026). v2 has no `yield`, and a
+task gives up its turn only at an await, so the `yield`s of the v1 specimens
+are a host operation, `pause`, whose completion the host orders against the
+others. A spawned task is a member of a task set, so each reader of the
+cancellation specimen has a set of its own.
+
+- [`v2/sets.rails`](v2/sets.rails): three members tick, and the first done
+  cancels the others (3 schedules, 23 validated certificates).
+- [`v2/cancellation.rails`](v2/cancellation.rails): two receives on borrowed
+  handles, the cancellation of one, both handles closed after the readers
+  are delivered (11 schedules, 121 certificates). A failure to close is one
+  alternative, without the pair of errors of the v1 specimen.
+- [`v2/fault.rails`](v2/fault.rails) and
+  [`v2/nested-fault.rails`](v2/nested-fault.rails): a member faults, directly
+  or in a control it awaits, while another member's operation is pending
+  (2 schedules each, 24 and 25 certificates). The native backend refuses
+  both ("needs a nonfaulting task-set producer"), and also a faulting call
+  in the owner of a set, so they run in the oracle and the checker only.
+- [`v2/host_fault.rails`](v2/host_fault.rails): the fault the native backend
+  compiles. The host completes the owner's `pause` with a fault while its
+  member's tick is pending (2 schedules, 15 certificates).
+
+Each schedule is a `//! run` directive, which the oracle and the erased
+semantics run with the host's answers, its choice of the operation that
+completes, and the trace of events. The C hosts
+([`v2/driver_sets.c`](v2/driver_sets.c),
+[`v2/driver_host_fault.c`](v2/driver_host_fault.c),
+[`v2/driver_cancellation.c`](v2/driver_cancellation.c)) play those
+schedules through the task interface of `vn2 emit-c`.
+[`v2/coroutines.rs`](v2/coroutines.rs) plays them too, under these rules:
+
+- The executor keeps the ready tasks in a FIFO queue.
+- An operation completes only when no task is ready, as [E-Turn] of the core
+  says.
+- A set owns its members: dropping the set drops its members, and a dropped
+  operation is withdrawn, with no event.
+- `cancel` withdraws a member's cancellable operation, which answers
+  `Cancelled`.
+
+The host's strings and bytes are static on both sides. A Rust reader gets
+the number of its handle, since spawned futures are `'static`; the Rails
+reader borrows the handle.
+
+Both binaries hash each event as it happens (its operation and alternative,
+and a word for each value). On every run of either binary,
+[`v2/measure.py`](v2/measure.py) checks four things against the oracle's
+trace of the directive: the end, the number of events, the digest of the
+counted run, and the sum of the digests of all runs. Eight breaks of the
+check are each caught: a wrong event code, a wrong choice and a wrong value
+in the C hosts; no withdrawal on `cancel`, a LIFO ready queue and a wrong
+text in the Rust baseline; a trace of the oracle shortened; and the script's
+own digest changed.
+
+Each timing is 200,000 runs of a schedule, each run a call of the root
+through a function pointer the compiler cannot see through. A run counts
+allocations after a first run, so that the executor's tables are grown.
+Thirteen trials in a shuffled order, the first discarded; medians. Apple M2,
+load average 3.0; vn2 built at `662acd5` (the crate is the same at
+`9aa8713`), clang 21 at `-O3 -flto`, Rust 1.97.1 at `-C opt-level=3`; the
+harness is [`../v2_measure.py`](../v2_measure.py).
+
+```sh
+python3 -B experiments/coroutines/v2/measure.py PATH/TO/vn2 experiments/coroutines/results/v2
+```
+
+| Specimen | Schedules | Villanelle ns | Rust ns | Ratios | Allocations, bytes (V / R) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `sets` | 3 | 143.9 to 146.5 | 278.3 to 283.7 | 0.510 to 0.525 | 1, 48 / 6, 672 |
+| `host_fault` | 2 | 29.9 and 38.1 | 118.8 and 134.7 | 0.252 and 0.283 | 1, 32 / 3, 288 |
+| `cancellation`, both handles open | 8 | 123.9 to 136.9 | 288.5 to 307.1 | 0.420 to 0.473 | 1, 32 / 8, 704 |
+| `cancellation`, an open fails | 3 | 8.35 to 14.21 | 9.04 to 17.14 | 0.819 to 0.924 | 0 / 0 |
+
+The results of every case and every trial are in
+[`results/v2/`](results/v2/), one directory for each specimen.
+
+The compiled specimens are within 1.2× of the Rust baseline on all 16
+schedules, at 0.25 to 0.92 of its time.
+
+- **Frames.** The module keeps a member's frame in its owner's frame: each
+  spawn site is a stack slot of a static layout (`%vn2.member.N`). A spawn
+  that repeats takes a heap frame instead (`vn2_take_frame`), which no
+  specimen here does. The one allocation of a run is the array of host
+  handles that the module gives `vn2_pick_waiting` when more than one
+  operation is pending.
+- **The Rust baseline.** The executor boxes every spawned future. Each set is
+  an `Rc<RefCell<…>>` with a vector of members and a queue of results. Every
+  step reaches the executor and the host through thread-locals.
+- **No task.** Where no task is spawned (an open fails), the work is three
+  host calls or fewer, and the difference is the thread-local's.
+
+What is not measured:
+
+- A Rust program that polls its members in place (`join!` or `select!`, or a
+  combinator written by hand) would allocate no frame. That is not a task
+  set, with its own cancellation and delivery order.
+- The member faults of `fault` and `nested-fault`, which the native backend
+  does not compile.

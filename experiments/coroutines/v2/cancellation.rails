@@ -1,0 +1,126 @@
+┄ Two concurrent receives, the cancellation of one, borrowed handles held
+┄ across suspension, and a failure to close that stays visible: the specimen
+┄ `../../../playground/cancellation.vn`, written in Rails. A task set holds
+┄ each reader, since a spawned task is a member of a set; a failure to close
+┄ is one alternative without the pair of errors of the v1 specimen.
+
+extern resource handle on fault release
+extern control open(name: string) ■ opened {h: handle} │ not_found │ denied uses io.file
+extern control close(h: handle) ■ closed │ failed {error: u32} uses io.file
+extern control decode_utf8(data: [u8]) ■ text {text: string} │ invalid
+extern async control receive(input: &handle)
+    ■ data {bytes: [u8]}
+    ■ closed
+    ■ failed {error: u32}
+    ■ cancelled
+    uses io.net
+
+┄ A reader reports cancellation through its own declared outcome.
+async control reader(input: &handle) ■ chunk {data: [u8]} │ ended │ stopped uses io.net
+│ ■ Δ await receive(input)
+│ ├ data {bytes}   → chunk {bytes}
+│ ├ closed         → ended
+│ ├ failed {error} → ended
+│ └ cancelled      → stopped
+╵
+
+┄ Both readers borrow their handle until they are delivered. The first answer
+┄ wins; the other reader is cancelled and still delivered. If it had already
+┄ completed, its ordinary outcome is delivered instead.
+async control first_answer(primary: &handle, backup: &handle)
+    ■ answered {data: [u8]}
+    ■ unanswered
+    uses io.net, console.write
+│ ~first: tasks<reader> := tasks()
+│ ~second: tasks<reader> := tasks()
+│ spawn reader(primary) into first
+│ spawn reader(backup) into second
+│ Δ await next first
+│ ├ chunk {data} →
+│ │ ┆ cancel second
+│ │ ┆ late_text: string := "The backup answered before its cancellation was observed."
+│ │ ┆ stopped_text: string := "The backup stopped."
+│ │ ┆ Δ await next second
+│ │ ┆ ├ chunk {late} → emit(&late_text)
+│ │ ┆ ├ ended
+│ │ ┆ ├ stopped      → emit(&stopped_text)
+│ │ ┆ └ empty        → ⊥
+│ │ ┆ Δ await next first: chunk │ ended │ stopped → ⊥ │ empty
+│ │ ┆ Δ await next second: chunk │ ended │ stopped → ⊥ │ empty
+│ │ ┆ ■ answered {data}
+│ ├ ended
+│ ├ stopped
+│ └ empty → ⊥
+│ Δ await next first: chunk │ ended │ stopped → ⊥ │ empty
+│ Δ await next second
+│ ├ chunk {backup_data} →
+│ │ ┆ Δ await next second: chunk │ ended │ stopped → ⊥ │ empty
+│ │ ┆ ■ answered {backup_data}
+│ ├ ended
+│ ├ stopped
+│ └ empty → ⊥
+│ Δ await next second: chunk │ ended │ stopped → ⊥ │ empty
+│ ■ unanswered
+╵
+
+┄ The loans end when the readers are delivered, so both handles are closed
+┄ afterwards. Both closes are attempted, and a failure is reported.
+async control fetch(primary: handle, backup: handle)
+    ■ fetched {data: [u8]}
+    ■ unanswered
+    ■ cleanup_failed
+    uses io.net, io.file, console.write
+│ answer := capture await first_answer(&primary, &backup)
+│ Δ close(▾primary)
+│ ├ closed
+│ └ failed {error} →
+│   ┆ Δ close(▾backup): closed │ failed {backup_error}
+│   ┆ Δ ▾answer: answered {data} → ■ cleanup_failed │ unanswered → ■ cleanup_failed
+│ Δ close(▾backup)
+│ ├ closed
+│ └ failed {backup_error} →
+│   ┆ Δ ▾answer: answered {data} → ■ cleanup_failed │ unanswered → ■ cleanup_failed
+│ ■ Δ ▾answer: answered {data} → fetched {data} │ unanswered → unanswered
+╵
+
+pub control main() ■ answered │ unanswered │ unavailable │ cleanup_failed
+    uses io.net, io.file, console.write
+│ failure: string := "Closing a handle failed."
+│ Δ open("primary.txt")
+│ ├ opened {primary}
+│ ├ not_found → ■ unavailable
+│ └ denied    → ■ unavailable
+│ Δ open("backup.txt")
+│ ├ opened {backup}
+│ ├ not_found →
+│ │ ┆ Δ close(▾primary): closed → ■ unavailable │ failed {error}
+│ │ ┆ emit(&failure)
+│ │ ┆ ■ cleanup_failed
+│ └ denied →
+│   ┆ Δ close(▾primary): closed → ■ unavailable │ failed {error}
+│   ┆ emit(&failure)
+│   ┆ ■ cleanup_failed
+│ Δ run fetch(▾primary, ▾backup)
+│ ├ fetched {data}
+│ ├ unanswered → ■ unanswered
+│ └ cleanup_failed →
+│   ┆ emit(&failure)
+│   ┆ ■ cleanup_failed
+│ Δ decode_utf8(data)
+│ ├ text {text}
+│ └ invalid → ■ unanswered
+│ emit(&text)
+│ ■ answered
+╵
+
+//! run main() with [open -> opened {handle#1}; open -> opened {handle#2}; receive -> data {[104, 105]}; close -> closed; close -> closed; decode_utf8 -> text {"hi"}] waiting [0] => done answered trace [open("primary.txt") -> opened {handle#1}; open("backup.txt") -> opened {handle#2}; receive(handle#1) -> data {[104, 105]}; emit("The backup stopped.") -> done {}; close(handle#1) -> closed {}; close(handle#2) -> closed {}; emit("hi") -> done {}]
+//! run main() with [open -> opened {handle#1}; open -> opened {handle#2}; receive -> data {[98]}; receive -> data {[104, 105]}; close -> closed; close -> closed; decode_utf8 -> text {"hi"}] waiting [1, 0] => done answered trace [open("primary.txt") -> opened {handle#1}; open("backup.txt") -> opened {handle#2}; receive(handle#2) -> data {[98]}; receive(handle#1) -> data {[104, 105]}; emit("The backup answered before its cancellation was observed.") -> done {}; close(handle#1) -> closed {}; close(handle#2) -> closed {}; emit("hi") -> done {}]
+//! run main() with [open -> opened {handle#1}; open -> opened {handle#2}; receive -> closed; receive -> data {[98]}; close -> closed; close -> closed; decode_utf8 -> text {"b"}] waiting [0, 0] => done answered trace [open("primary.txt") -> opened {handle#1}; open("backup.txt") -> opened {handle#2}; receive(handle#1) -> closed {}; receive(handle#2) -> data {[98]}; close(handle#1) -> closed {}; close(handle#2) -> closed {}; emit("b") -> done {}]
+//! run main() with [open -> opened {handle#1}; open -> opened {handle#2}; receive -> failed {5}; receive -> closed; close -> closed; close -> closed] waiting [0, 0] => done unanswered trace [open("primary.txt") -> opened {handle#1}; open("backup.txt") -> opened {handle#2}; receive(handle#1) -> failed {5}; receive(handle#2) -> closed {}; close(handle#1) -> closed {}; close(handle#2) -> closed {}]
+//! run main() with [open -> opened {handle#1}; open -> opened {handle#2}; receive -> data {[255]}; close -> closed; close -> closed; decode_utf8 -> invalid] waiting [0] => done unanswered trace [open("primary.txt") -> opened {handle#1}; open("backup.txt") -> opened {handle#2}; receive(handle#1) -> data {[255]}; emit("The backup stopped.") -> done {}; close(handle#1) -> closed {}; close(handle#2) -> closed {}]
+//! run main() with [open -> opened {handle#1}; open -> opened {handle#2}; receive -> data {[104, 105]}; close -> failed {9}; close -> closed] waiting [0] => done cleanup_failed trace [open("primary.txt") -> opened {handle#1}; open("backup.txt") -> opened {handle#2}; receive(handle#1) -> data {[104, 105]}; emit("The backup stopped.") -> done {}; close(handle#1) -> failed {9}; close(handle#2) -> closed {}; emit("Closing a handle failed.") -> done {}]
+//! run main() with [open -> opened {handle#1}; open -> opened {handle#2}; receive -> data {[104, 105]}; close -> closed; close -> failed {9}] waiting [0] => done cleanup_failed trace [open("primary.txt") -> opened {handle#1}; open("backup.txt") -> opened {handle#2}; receive(handle#1) -> data {[104, 105]}; emit("The backup stopped.") -> done {}; close(handle#1) -> closed {}; close(handle#2) -> failed {9}; emit("Closing a handle failed.") -> done {}]
+//! run main() with [open -> opened {handle#1}; open -> opened {handle#2}; receive -> data {[104, 105]}; close -> failed {8}; close -> failed {9}] waiting [0] => done cleanup_failed trace [open("primary.txt") -> opened {handle#1}; open("backup.txt") -> opened {handle#2}; receive(handle#1) -> data {[104, 105]}; emit("The backup stopped.") -> done {}; close(handle#1) -> failed {8}; close(handle#2) -> failed {9}; emit("Closing a handle failed.") -> done {}]
+//! run main() with [open -> opened {handle#1}; open -> not_found; close -> closed] => done unavailable trace [open("primary.txt") -> opened {handle#1}; open("backup.txt") -> not_found {}; close(handle#1) -> closed {}]
+//! run main() with [open -> opened {handle#1}; open -> denied; close -> failed {7}] => done cleanup_failed trace [open("primary.txt") -> opened {handle#1}; open("backup.txt") -> denied {}; close(handle#1) -> failed {7}; emit("Closing a handle failed.") -> done {}]
+//! run main() with [open -> denied] => done unavailable trace [open("primary.txt") -> denied {}]

@@ -1,0 +1,12 @@
+case,villanelle_ns,rust_ns,ratio,villanelle_allocations,villanelle_peak_bytes,villanelle_requested_bytes,rust_allocations,rust_peak_bytes,rust_requested_bytes
+primary answers,128.165,296.085,0.433,1,32,32,8,608,704
+backup answers late,136.403,288.475,0.473,1,32,32,8,608,704
+primary closed,136.865,307.053,0.446,1,32,32,8,608,704
+neither answers,131.220,303.606,0.432,1,32,32,8,608,704
+invalid text,127.670,297.876,0.429,1,32,32,8,608,704
+first close fails,126.177,293.478,0.430,1,32,32,8,608,704
+second close fails,126.200,297.381,0.424,1,32,32,8,608,704
+both closes fail,123.870,294.880,0.420,1,32,32,8,608,704
+backup missing,12.938,15.796,0.819,0,0,0,0,0,0
+"backup denied, close fails",14.207,17.142,0.829,0,0,0,0,0,0
+primary denied,8.350,9.041,0.924,0,0,0,0,0,0
