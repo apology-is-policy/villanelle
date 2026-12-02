@@ -1,0 +1,166 @@
+┄ A stable sort of records by key: the kernel of `experiments/stable_ordering`,
+┄ for one record type and the natural order of its key. A natural merge sort:
+┄ `prepare` reverses each strictly descending run in place and extends each
+┄ run shorter than 16 records by insertion; then each pass merges the
+┄ adjacent non-descending runs of one vector into the other, until one run is
+┄ left. Equal keys keep their order: a reversed run descends strictly,
+┄ insertion moves a record only past greater keys, and a merge takes the left
+┄ record unless the right key is less. The baseline is Rust's
+┄ `sort_by_key`, and the same algorithm written in Rust (`sort.rs`).
+
+copy struct record {key: u32, identity: u32}
+
+┄ The end of the non-descending run that starts at `low`.
+control ascending_end(values: &[record], low: usize) ⊢ low < len(values)
+    ■ ended {end: usize} ⇐ low < end ∧ end ≤ len(values)
+│ ↻ scan(end: usize := low + 1)
+│ ║ ⊢ low < end ∧ end ≤ len(values)
+│ ║ ? end = len(values) → ■ ended {end}
+│ ║ ? values[end].key < values[end - 1].key → ■ ended {end}
+│ ║ ↑ scan(end + 1)
+╵
+
+┄ The end of the strictly descending run that starts at `low`.
+control descending_end(values: &[record], low: usize) ⊢ low < len(values)
+    ■ ended {end: usize} ⇐ low < end ∧ end ≤ len(values)
+│ ↻ scan(end: usize := low + 1)
+│ ║ ⊢ low < end ∧ end ≤ len(values)
+│ ║ ? end = len(values) → ■ ended {end}
+│ ║ ? values[end].key ≥ values[end - 1].key → ■ ended {end}
+│ ║ ↑ scan(end + 1)
+╵
+
+┄ Reverses `values[low..high]` in place.
+control reverse(values: &~[record], low: usize, high: usize) ⊢ low ≤ high ∧ high ≤ len(values)
+    ■ done ⇐ len(values) = len(old(values))
+│ n: usize := len(values)
+│ ↻ swap(i: usize := low, j: usize := high)
+│ ║ ⊢ low ≤ i ∧ i ≤ j ∧ j ≤ high ∧ high ≤ n ∧ len(values) = n
+│ ║ ? j - i ≤ 1 → ■ done
+│ ║ first: record := values[i]
+│ ║ values[i] ← values[j - 1]
+│ ║ values[j - 1] ← first
+│ ║ ↑ swap(i + 1, j - 1)
+╵
+
+┄ Sorts `values[low..high]` by insertion, where `values[low..sorted]` is
+┄ sorted.
+control insert(values: &~[record], low: usize, sorted: usize, high: usize)
+    ⊢ low < sorted ∧ sorted ≤ high ∧ high ≤ len(values)
+    ■ done ⇐ len(values) = len(old(values))
+│ n: usize := len(values)
+│ ↻ next(p: usize := sorted)
+│ ║ ⊢ low < p ∧ p ≤ high ∧ high ≤ n ∧ len(values) = n
+│ ║ ? p = high → ■ done
+│ ║ moving: record := values[p]
+│ ║ ↻ shift(q: usize := p)
+│ ║ ║ ⊢ low ≤ q ∧ q ≤ p ∧ p < high ∧ high ≤ n ∧ len(values) = n
+│ ║ ║ ? q = low →
+│ ║ ║ ┆ values[q] ← moving
+│ ║ ║ ┆ ↑ next(p + 1)
+│ ║ ║ ? values[q - 1].key ≤ moving.key →
+│ ║ ║ ┆ values[q] ← moving
+│ ║ ║ ┆ ↑ next(p + 1)
+│ ║ ║ values[q] ← values[q - 1]
+│ ║ ║ ↑ shift(q - 1)
+╵
+
+┄ Extends the sorted run `values[low..end]` by insertion to 16 records, or to
+┄ the end of the values; its end after.
+control extend(values: &~[record], low: usize, end: usize) ⊢ low < end ∧ end ≤ len(values)
+    ■ extended {next: usize} ⇐ end ≤ next ∧ next ≤ len(values) ∧ len(values) = len(old(values))
+│ ? end - low ≥ 16 → ■ extended {end}
+│ ~high: usize := len(values)
+│ ? len(values) - low > 16 → high ← low + 16
+│ ? high = end → ■ extended {end}
+│ insert(~values, low, end, high)
+│ ■ extended {high}
+╵
+
+┄ Makes the runs of the first pass; their number.
+control prepare(values: &~[record]) ■ done {runs: usize} ⇐ len(values) = len(old(values))
+│ n: usize := len(values)
+│ ↻ each(low: usize := 0, runs: usize := 0)
+│ ║ ⊢ low ≤ n ∧ runs ≤ low ∧ len(values) = n
+│ ║ ? n - low ≤ 1 → ■ done {runs + (n - low)}
+│ ║ ? values[low + 1].key < values[low].key →
+│ ║ ┆ Δ descending_end(values, low): ended {descending}
+│ ║ ┆ reverse(~values, low, descending)
+│ ║ ┆ Δ extend(~values, low, descending): extended {after_descending}
+│ ║ ┆ ↑ each(after_descending, runs + 1)
+│ ║ Δ ascending_end(values, low): ended {ascending}
+│ ║ Δ extend(~values, low, ascending): extended {after_ascending}
+│ ║ ↑ each(after_ascending, runs + 1)
+╵
+
+┄ Copies `source[from..from + count]` to `target[to..to + count]`.
+control copy_range(source: &[record], target: &~[record], from: usize, to: usize, count: usize)
+    ⊢ from + count ≤ len(source) ∧ to + count ≤ len(target)
+    ■ done ⇐ len(target) = len(old(target))
+│ n: usize := len(target)
+│ ↻ each(done: usize := 0)
+│ ║ ⊢ done ≤ count ∧ from + count ≤ len(source) ∧ to + count ≤ n ∧ len(target) = n
+│ ║ ? done = count → ■ done
+│ ║ target[to + done] ← source[from + done]
+│ ║ ↑ each(done + 1)
+╵
+
+┄ Merges `source[low..middle]` and `source[middle..high]` into
+┄ `target[low..high]`.
+control merge(source: &[record], target: &~[record], low: usize, middle: usize, high: usize)
+    ⊢ low ≤ middle ∧ middle ≤ high ∧ high ≤ len(source) ∧ len(source) = len(target)
+    ■ done ⇐ len(target) = len(old(target))
+│ n: usize := len(target)
+│ ↻ step(i: usize := low, j: usize := middle)
+│ ║ ⊢ low ≤ i ∧ i ≤ middle ∧ middle ≤ j ∧ j ≤ high ∧ high ≤ n ∧ len(source) = n ∧ len(target) = n
+│ ║ ? i = middle →
+│ ║ ┆ copy_range(source, ~target, j, j, high - j)
+│ ║ ┆ ■ done
+│ ║ ? j = high →
+│ ║ ┆ copy_range(source, ~target, i, i + (high - middle), middle - i)
+│ ║ ┆ ■ done
+│ ║ ? source[j].key < source[i].key →
+│ ║ ┆ target[i + (j - middle)] ← source[j]
+│ ║ ┆ ↑ step(i, j + 1)
+│ ║ target[i + (j - middle)] ← source[i]
+│ ║ ↑ step(i + 1, j)
+╵
+
+┄ Merges each two adjacent runs of `source` into `target`; the number of
+┄ runs in `target` after.
+control merge_pass(source: &[record], target: &~[record]) ⊢ len(source) = len(target)
+    ■ merged {runs: usize} ⇐ len(target) = len(old(target))
+│ n: usize := len(source)
+│ ↻ pairs(low: usize := 0, runs: usize := 0)
+│ ║ ⊢ low ≤ n ∧ runs ≤ low ∧ len(target) = n
+│ ║ ? low = n → ■ merged {runs}
+│ ║ Δ ascending_end(source, low): ended {middle}
+│ ║ ? middle = n →
+│ ║ ┆ merge(source, ~target, low, middle, middle)
+│ ║ ┆ ■ merged {runs + 1}
+│ ║ Δ ascending_end(source, middle): ended {high}
+│ ║ merge(source, ~target, low, middle, high)
+│ ║ ↑ pairs(high, runs + 1)
+╵
+
+pub control sort(source: [record]) ■ sorted {values: [record]}
+│ ~values: [record] := source
+│ Δ prepare(~values): done {runs}
+│ ? runs ≤ 1 → ■ sorted {values}
+│ scratch: [record] := clone(values)
+│ ↻ passes(from: [record] := values, into: [record] := scratch)
+│ ║ ⊢ len(from) = len(into)
+│ ║ ~merged: [record] := into
+│ ║ Δ merge_pass(from, ~merged): merged {merged_runs}
+│ ║ ? merged_runs ≤ 1 → ■ sorted {merged}
+│ ║ ↑ passes(merged, from)
+╵
+
+//! run sort([]) => done sorted {[]}
+//! run sort([record {5, 0}]) => done sorted {[record {5, 0}]}
+//! run sort([record {2, 0}, record {1, 1}]) => done sorted {[record {1, 1}, record {2, 0}]}
+//! run sort([record {1, 0}, record {1, 1}, record {1, 2}]) => done sorted {[record {1, 0}, record {1, 1}, record {1, 2}]}
+//! run sort([record {3, 0}, record {2, 1}, record {1, 2}, record {1, 3}]) => done sorted {[record {1, 2}, record {1, 3}, record {2, 1}, record {3, 0}]}
+//! run sort([record {3, 0}, record {0, 1}, record {2, 2}, record {4, 3}, record {1, 4}, record {3, 5}, record {0, 6}, record {2, 7}, record {4, 8}, record {1, 9}, record {3, 10}, record {0, 11}, record {2, 12}, record {4, 13}, record {1, 14}, record {3, 15}, record {0, 16}, record {2, 17}, record {4, 18}, record {1, 19}, record {3, 20}, record {0, 21}, record {2, 22}, record {4, 23}, record {1, 24}, record {3, 25}, record {0, 26}, record {2, 27}, record {4, 28}, record {1, 29}, record {3, 30}, record {0, 31}, record {2, 32}, record {4, 33}, record {1, 34}, record {3, 35}, record {0, 36}, record {2, 37}, record {4, 38}, record {1, 39}]) => done sorted {[record {0, 1}, record {0, 6}, record {0, 11}, record {0, 16}, record {0, 21}, record {0, 26}, record {0, 31}, record {0, 36}, record {1, 4}, record {1, 9}, record {1, 14}, record {1, 19}, record {1, 24}, record {1, 29}, record {1, 34}, record {1, 39}, record {2, 2}, record {2, 7}, record {2, 12}, record {2, 17}, record {2, 22}, record {2, 27}, record {2, 32}, record {2, 37}, record {3, 0}, record {3, 5}, record {3, 10}, record {3, 15}, record {3, 20}, record {3, 25}, record {3, 30}, record {3, 35}, record {4, 3}, record {4, 8}, record {4, 13}, record {4, 18}, record {4, 23}, record {4, 28}, record {4, 33}, record {4, 38}]}
+//! run sort([record {40, 0}, record {39, 1}, record {38, 2}, record {37, 3}, record {36, 4}, record {35, 5}, record {34, 6}, record {33, 7}, record {32, 8}, record {31, 9}, record {30, 10}, record {29, 11}, record {28, 12}, record {27, 13}, record {26, 14}, record {25, 15}, record {24, 16}, record {23, 17}, record {22, 18}, record {21, 19}, record {3, 20}, record {3, 21}, record {3, 22}, record {3, 23}, record {3, 24}, record {11, 25}, record {17, 26}, record {23, 27}, record {29, 28}, record {4, 29}, record {10, 30}, record {16, 31}, record {22, 32}, record {28, 33}, record {3, 34}, record {9, 35}, record {15, 36}, record {21, 37}, record {27, 38}, record {2, 39}, record {8, 40}, record {14, 41}, record {20, 42}, record {26, 43}, record {1, 44}]) => done sorted {[record {1, 44}, record {2, 39}, record {3, 20}, record {3, 21}, record {3, 22}, record {3, 23}, record {3, 24}, record {3, 34}, record {4, 29}, record {8, 40}, record {9, 35}, record {10, 30}, record {11, 25}, record {14, 41}, record {15, 36}, record {16, 31}, record {17, 26}, record {20, 42}, record {21, 19}, record {21, 37}, record {22, 18}, record {22, 32}, record {23, 17}, record {23, 27}, record {24, 16}, record {25, 15}, record {26, 14}, record {26, 43}, record {27, 13}, record {27, 38}, record {28, 12}, record {28, 33}, record {29, 11}, record {29, 28}, record {30, 10}, record {31, 9}, record {32, 8}, record {33, 7}, record {34, 6}, record {35, 5}, record {36, 4}, record {37, 3}, record {38, 2}, record {39, 1}, record {40, 0}]}
+//! run sort([record {13, 0}, record {12, 1}, record {12, 2}, record {12, 3}, record {11, 4}, record {11, 5}, record {11, 6}, record {10, 7}, record {10, 8}, record {10, 9}, record {9, 10}, record {9, 11}, record {9, 12}, record {8, 13}, record {8, 14}, record {8, 15}, record {7, 16}, record {7, 17}, record {7, 18}, record {6, 19}, record {6, 20}, record {6, 21}, record {5, 22}, record {5, 23}, record {5, 24}, record {4, 25}, record {4, 26}, record {4, 27}, record {3, 28}, record {3, 29}, record {3, 30}, record {2, 31}, record {2, 32}, record {2, 33}, record {1, 34}, record {1, 35}, record {1, 36}, record {0, 37}, record {0, 38}]) => done sorted {[record {0, 37}, record {0, 38}, record {1, 34}, record {1, 35}, record {1, 36}, record {2, 31}, record {2, 32}, record {2, 33}, record {3, 28}, record {3, 29}, record {3, 30}, record {4, 25}, record {4, 26}, record {4, 27}, record {5, 22}, record {5, 23}, record {5, 24}, record {6, 19}, record {6, 20}, record {6, 21}, record {7, 16}, record {7, 17}, record {7, 18}, record {8, 13}, record {8, 14}, record {8, 15}, record {9, 10}, record {9, 11}, record {9, 12}, record {10, 7}, record {10, 8}, record {10, 9}, record {11, 4}, record {11, 5}, record {11, 6}, record {12, 1}, record {12, 2}, record {12, 3}, record {13, 0}]}

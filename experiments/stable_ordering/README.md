@@ -487,3 +487,72 @@ bounds and fresh-project supported-library adoption.
 [Pre-reversal timings](results/0.305-prior-source-timings.csv) ·
 [Pre-reversal allocations](results/0.305-prior-source-allocations.csv) ·
 [Pre-reversal environment](results/0.305-prior-source-environment.json)
+
+## Villanelle v2: the typed backend (2 December 2026)
+
+A stable sort of the same records, written in Rails for the v2 crate and
+compiled by its LLVM backend, which has no runtime and no generic value: a
+record is two u32 in the vector, as in Rust. The corpus library's sort
+(`docs/v2/corpus/library/ordering.txt`) is generic, which the backend does
+not compile yet (review, RS1), and consumes its runs by `take`, which is
+quadratic (RB15); [`v2/sort.rails`](v2/sort.rails) is a natural merge sort at
+one record type instead, checked by `vn2 check` (401 validated certificates:
+no index check is left) and run in the oracle and the erased semantics (8
+runs, ties across merges among them). `prepare` reverses each strictly
+descending run in place and extends each run shorter than 16 records by
+insertion, and counts the runs; while there is more than one, each pass
+merges the adjacent non-descending runs of one vector into the other, a
+clone of the input made once. [`v2/sort.rs`](v2/sort.rs) has two baselines:
+`std` is `sort_by_key`, the baseline above, and `same` is the algorithm of
+the kernel written in Rust function for function, with safe indexing, to
+tell the compiler from the algorithm. [`v2/driver.c`](v2/driver.c) calls the
+compiled module through the C interface of `vn2 emit-c`. The inputs are those
+of the tables above, and pseudorandom keys in `0..n` for 1,024 and 16,384
+records, a new input for each sort, drawn alike by every program and the
+script. Each timing is 256 sorts for 1,024 records (scaled to the length),
+each a call through a function pointer the compiler cannot see through,
+consuming an input made before the timer starts; every result of every trial
+is checked against the script's own stable sort, whose identities check the
+order of equal keys. Thirteen trials in a shuffled order, the first
+discarded; medians. Apple M2, load average 3.6 to 3.5; vn2 built at
+`662acd5` (the crate is the same at `b575dbd`), clang 21 at `-O3 -flto`, Rust
+1.97.1 at `-C opt-level=3`; the harness is [`../v2_measure.py`](../v2_measure.py).
+
+```sh
+python3 -B experiments/stable_ordering/v2/measure.py PATH/TO/vn2 experiments/stable_ordering/results/v2
+```
+
+| Input | Villanelle ns | `sort_by_key` ns | Ratio | Same algorithm in Rust ns | Ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Empty | 3.30 | 4.29 | 0.770 | 4.72 | 0.723 |
+| Single record | 3.37 | 4.27 | 0.788 | 4.70 | 0.714 |
+| 128 mixed | 860.3 | 591.4 | **1.455** | 981.9 | 0.890 |
+| 1,024 mixed | 10,577 | 3,874 | **2.730** | 12,467 | 0.837 |
+| 1,024 sorted | 329.4 | 363.1 | 0.907 | 333.7 | 0.995 |
+| 1,024 reversed | 8,467 | 6,555 | **1.292** | 10,742 | 0.789 |
+| 1,024 equal keys | 331.6 | 361.7 | 0.917 | 334.1 | 0.985 |
+| 1,024 random | 33,852 | 10,657 | **3.177** | 35,412 | 0.954 |
+| 16,384 random | 803,016 | 198,917 | **4.037** | 855,663 | 0.940 |
+
+The Villanelle sort is timed beside each baseline; the table gives the median
+measured beside `sort_by_key`, and the one beside the same algorithm differs
+by 3.4% on the empty input and at most 1.6% on the others. [Every case](results/v2/summary.csv),
+[every trial](results/v2/trials.csv).
+
+The compiled sort takes 0.71 to 1.00 times the time of the same algorithm in
+Rust on every input: the compiler is not what separates it from Rust's sort,
+and its indexing carries no bounds check, since the checker proved every
+index. Against `sort_by_key` it is within 1.2× on the empty, single, sorted
+and equal inputs, and not on the others: 1.29 to 4.04 times as long. That gap
+is the algorithm's. Rust's driftsort merges branchlessly from both ends of a
+run at once, sorts short runs with sorting networks, and sorts runs of few
+distinct keys by partitioning; this sort merges with one branch for each
+record. A merge that chooses by assignments, which LLVM makes selects, was
+tried and not kept (three trials only): faster on random keys (2.49× and
+2.93×) and slower on the mixed and reversed inputs (5.18×, 2.13×, and 2.66×
+at 128), whose branches the predictor learns, since each step's loads then
+wait for the comparison before. The allocations are the same where both sort
+in a second buffer (one of 8,192 bytes for 1,024 records); Rust's sort sorts
+128 records in a buffer on its stack, and this sort allocates none for an
+input that is one run, where Rust's allocates its buffer before it looks.
+The gap stays recorded until a sort in Rails closes it (review, RB6).
