@@ -1178,13 +1178,14 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
             "checked_bulk.core",
             "checked_faults_and_boundaries.core",
             "checked_nested_boundaries.core",
+            "checked_pop_first.core",
             "checked_release_order.core",
             "checked_skipped_bodies.core",
             "checked_take.core",
             "erased_nested_ownership.core"
         ]
     );
-    assert_eq!(runs, 123);
+    assert_eq!(runs, 146);
 }
 
 /// `ir` with no string freed by the program: the calls that release a
@@ -1239,9 +1240,12 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
             }
         }
     }
-    assert_eq!((runs, seen), (246, 40));
-    // The allocations of the seven files, at `-O0` and at `-O2`.
-    assert_eq!(made, [34, 34, 21, 21, 50, 50, 2, 2, 7, 7, 40, 40, 0, 0]);
+    assert_eq!((runs, seen), (292, 40));
+    // The allocations of the eight files, at `-O0` and at `-O2`.
+    assert_eq!(
+        made,
+        [34, 34, 21, 21, 50, 50, 25, 25, 2, 2, 7, 7, 40, 40, 0, 0]
+    );
 }
 
 #[test]
@@ -1494,9 +1498,11 @@ fn main() {
 }
 
 /// What `tests/tails_host.c` prints: `take` gives the rest of the same
-/// buffer (`tail`, of no element too, which keeps the storage), a tail grows into a buffer of its own (`own`, with its
-/// capacity: twice the length of the tail, or the length needed where that
-/// is more), and the host has freed every vector by its storage (`live 0`).
+/// buffer (`tail`, of no element too, which keeps the storage) and
+/// `pop_first` leaves a map so, a tail grows into a buffer of its own
+/// (`own`, with its capacity: twice the length of the tail, or the length
+/// needed where that is more), and the host has freed every vector and map
+/// by its storage (`live 0`).
 const TAILS_SEEN_BY_THE_HOST: &str = "\
 rest 0: 1 0 
 rest 1: 0 1 [] tail
@@ -1513,13 +1519,21 @@ join 1: 0 1 [7, 8] own 2
 join 2: 0 1 [2, 7, 8] own 3
 join 3: 0 1 [2, 3, 7, 8] own 4
 join 4: 0 1 [2, 3, 4, 7, 8] own 6
+least 0: 1 0 0 
+least 1: 0 1 10 {} tail
+least 2: 0 1 10 {2: 20} tail
+least 3: 0 1 10 {2: 20, 3: 30} tail
+refill 3 9: 0 1 {2: 20, 3: 30, 9: 10} own 4
+refill 3 2: 1 1 20 {2: 10, 3: 30} tail
+refill 1 5: 0 1 {5: 10} own 4
 live 0
 ";
 
-/// Review finding RB15: `take` is O(1) in compiled code. Its tail is the
-/// rest of the same buffer, marked by the top bit of its capacity, and the
-/// C interface says how a host frees one (`VN2_VEC_TAIL`,
-/// `vn2_vec_storage`). The host's allocator checks every request of the
+/// Review finding RB15: `take` and `pop_first` are O(1) in compiled code.
+/// The tail of a vector, and the map that `pop_first` leaves, is the rest of
+/// the same buffer, marked by the top bit of its capacity, and the C
+/// interface says how a host frees one (`VN2_VEC_TAIL`, `vn2_vec_storage`,
+/// `vn2_map_storage`). The host's allocator checks every request of the
 /// module: a free of a pointer that starts no block (a tail freed at its
 /// data), a write past the end of a block (a tail taken to have room) and a
 /// block left live all fail the run.

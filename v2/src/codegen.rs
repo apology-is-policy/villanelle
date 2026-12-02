@@ -887,12 +887,12 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
             "typedef struct vn2_map {{ void *data; {usize_c} len; {usize_c} cap; }} vn2_map;"
         );
         let _ = writeln!(out, "#endif");
-        // A host that frees a vector the module gave it frees its storage,
-        // which is not `data` for a tail (review finding RB15).
+        // A host that frees a vector or a map the module gave it frees its
+        // storage, which is not `data` for a tail (review finding RB15).
         let _ = writeln!(out, "#ifndef VN2_VEC_TAIL");
         let _ = writeln!(
             out,
-            "/* A vector whose cap has this bit is a tail, the rest of a buffer that `take`\n   consumed from the front: its storage begins cap & ~VN2_VEC_TAIL elements\n   before data. vn2_vec_storage gives the pointer to free (NULL for none). */"
+            "/* A vector whose cap has this bit is a tail, the rest of a buffer that `take`\n   consumed from the front: its storage begins cap & ~VN2_VEC_TAIL elements\n   before data. vn2_vec_storage gives the pointer to free (NULL for none), and\n   vn2_map_storage that of a map that `pop_first` left, counted in entries. */"
         );
         let _ = writeln!(
             out,
@@ -902,6 +902,12 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         let _ = writeln!(
             out,
             "static inline void *vn2_vec_storage(const vn2_vec *v, size_t element) {{\n    if (v->cap & VN2_VEC_TAIL) {{\n        return (char *)v->data - (size_t)(v->cap & ~VN2_VEC_TAIL) * element;\n    }}\n    return v->cap != 0 ? v->data : NULL;\n}}"
+        );
+        // A map that `pop_first` left is a tail in the same way, counted in
+        // entries.
+        let _ = writeln!(
+            out,
+            "static inline void *vn2_map_storage(const vn2_map *m, size_t entry) {{\n    return vn2_vec_storage((const vn2_vec *)m, entry);\n}}"
         );
         let _ = writeln!(out, "#endif");
         let mut visited = vec![false; program.structs.len()];
@@ -1153,6 +1159,9 @@ impl<'a> RuntimeRegistry<'a> {
         }
         let kt = self.intern_type(k);
         self.require_cmp(kt);
+        // A map that `pop_first` leaves is a tail ([`vector_tail_bit`]):
+        // insert and drop release its storage through `@vn2_vec_release`.
+        self.needed_vec_release = true;
         let id = self.registered_maps.len();
         self.registered_maps.push(key.clone());
         self.map_ids.insert(key, id);
@@ -2611,12 +2620,13 @@ fn emit_type_cleanup(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize, is
                 let _ = writeln!(out, "  br label %d_loop");
                 let _ = writeln!(out, "d_free:");
             }
-            let _ = writeln!(out, "  %has_cap = icmp ne {u} %cap, 0");
-            let _ = writeln!(out, "  br i1 %has_cap, label %do_free, label %done");
-            let _ = writeln!(out, "do_free:");
-            let _ = writeln!(out, "  call void @free(ptr %data)");
-            let _ = writeln!(out, "  br label %done");
-            let _ = writeln!(out, "done:");
+            // The storage, of a tail too (`pop_first`).
+            let _ = writeln!(out, "  %esp = getelementptr {entry_ty}, ptr null, i32 1");
+            let _ = writeln!(out, "  %stride = ptrtoint ptr %esp to i64");
+            let _ = writeln!(
+                out,
+                "  call fastcc void @vn2_vec_release(ptr %data, {u} %cap, i64 %stride)"
+            );
             let _ = writeln!(out, "  ret void");
         }
         Type::Struct(sid, _) => {
@@ -2849,21 +2859,47 @@ fn emit_map_ops(
     let _ = writeln!(out, "  %cp = getelementptr %vn2.map, ptr %m, i32 0, i32 2");
     let _ = writeln!(out, "  %len = load {u}, ptr %lp");
     let _ = writeln!(out, "  %cap = load {u}, ptr %cp");
-    let _ = writeln!(out, "  %full = icmp eq {u} %len, %cap");
+    // Signed: a tail that `pop_first` left has a negative capacity
+    // ([`vector_tail_bit`]), and a tail, like a static map, has no room of
+    // its own.
+    let _ = writeln!(out, "  %full = icmp sge {u} %len, %cap");
     let _ = writeln!(out, "  br i1 %full, label %grow, label %shift");
     let _ = writeln!(out, "grow:");
     let _ = writeln!(out, "  %dp1 = getelementptr %vn2.map, ptr %m, i32 0, i32 0");
     let _ = writeln!(out, "  %d1 = load ptr, ptr %dp1");
-    let _ = writeln!(out, "  %is_z = icmp eq {u} %cap, 0");
-    let _ = writeln!(out, "  %dbl = mul {u} %cap, 2");
-    let _ = writeln!(out, "  %ncap = select i1 %is_z, {u} 4, {u} %dbl");
     let _ = writeln!(out, "  %esp0 = getelementptr {entry_ty}, ptr null, i32 1");
     let _ = writeln!(out, "  %estr0 = ptrtoint ptr %esp0 to i64");
-    let mut ncp_tmp = "%ncp64".to_string();
-    let ncp64 = zext_u_to_64("%ncap", &mut ncp_tmp, out);
-    let _ = writeln!(out, "  %gbytes = mul i64 {ncp64}, %estr0");
+    let _ = writeln!(out, "  %own = icmp sgt {u} %cap, 0");
+    let _ = writeln!(out, "  br i1 %own, label %double, label %fresh");
+    // A map with a buffer of its own doubles it in place.
+    let _ = writeln!(out, "double:");
+    let _ = writeln!(out, "  %dbl = shl {u} %cap, 1");
+    let mut dbl_tmp = "%dbl64".to_string();
+    let dbl64 = zext_u_to_64("%dbl", &mut dbl_tmp, out);
+    let _ = writeln!(out, "  %gbytes = mul i64 {dbl64}, %estr0");
     let _ = writeln!(out, "  %nd = call ptr @realloc(ptr %d1, i64 %gbytes)");
     let _ = writeln!(out, "  store ptr %nd, ptr %dp1");
+    let _ = writeln!(out, "  store {u} %dbl, ptr %cp");
+    let _ = writeln!(out, "  br label %shift");
+    // Any other moves its entries into a buffer of twice its length, or of
+    // four entries, and releases what it had.
+    let _ = writeln!(out, "fresh:");
+    let _ = writeln!(out, "  %is_z = icmp eq {u} %len, 0");
+    let _ = writeln!(out, "  %twice = shl {u} %len, 1");
+    let _ = writeln!(out, "  %ncap = select i1 %is_z, {u} 4, {u} %twice");
+    let mut ncp_tmp = "%ncp64".to_string();
+    let ncp64 = zext_u_to_64("%ncap", &mut ncp_tmp, out);
+    let _ = writeln!(out, "  %fbytes = mul i64 {ncp64}, %estr0");
+    let _ = writeln!(out, "  %fd = call ptr @malloc(i64 %fbytes)");
+    let mut len_tmp = "%len64".to_string();
+    let len64 = zext_u_to_64("%len", &mut len_tmp, out);
+    let _ = writeln!(out, "  %lbytes = mul i64 {len64}, %estr0");
+    let _ = writeln!(out, "  call ptr @memcpy(ptr %fd, ptr %d1, i64 %lbytes)");
+    let _ = writeln!(
+        out,
+        "  call fastcc void @vn2_vec_release(ptr %d1, {u} %cap, i64 %estr0)"
+    );
+    let _ = writeln!(out, "  store ptr %fd, ptr %dp1");
     let _ = writeln!(out, "  store {u} %ncap, ptr %cp");
     let _ = writeln!(out, "  br label %shift");
     let _ = writeln!(out, "shift:");
@@ -5995,7 +6031,10 @@ fn emit_append(
 
 /// `pop_first(map: &~k ⇀ v) ■ item {key: k, value: v} │ empty` (section 6.6
 /// of the core): the map is a sorted array of entries, so the first entry
-/// is moved out and the others move down by one.
+/// is moved out and the map is the rest of its buffer, in O(1): its `data`
+/// one entry on and its capacity a tail's ([`vector_tail_bit`]), as `take`
+/// leaves a vector. Map insert moves a tail into a buffer of its own before
+/// it adds an entry, and the drop of a map releases its storage.
 fn emit_pop_first(
     em: &mut IrEmitter<'_, '_>,
     body: &ControlBody,
@@ -6014,8 +6053,11 @@ fn emit_pop_first(
     let v_ll = em.llvm_ty(&v_ty);
     let mid = em.reg.intern_map(&k_ty, &v_ty);
     let entry_ty = format!("%vn2.map_entry.{mid}");
+    // The tail bit with an offset of one entry.
+    let first_tail = format!("-{}", (1u64 << (em.reg.usize_bits - 1)) - 1);
     let lp = em.fresh_reg();
     let dp = em.fresh_reg();
+    let cp = em.fresh_reg();
     let _ = writeln!(
         em.code,
         "  {lp} = getelementptr %vn2.map, ptr {m_ptr}, i32 0, i32 1"
@@ -6023,6 +6065,10 @@ fn emit_pop_first(
     let _ = writeln!(
         em.code,
         "  {dp} = getelementptr %vn2.map, ptr {m_ptr}, i32 0, i32 0"
+    );
+    let _ = writeln!(
+        em.code,
+        "  {cp} = getelementptr %vn2.map, ptr {m_ptr}, i32 0, i32 2"
     );
     let len = em.fresh_reg();
     let _ = writeln!(em.code, "  {len} = load {u}, ptr {lp}");
@@ -6061,18 +6107,34 @@ fn emit_pop_first(
     let _ = writeln!(em.code, "  store {v_ll} {value}, ptr {}", out_slots[0][1]);
     let nlen = em.fresh_reg();
     let _ = writeln!(em.code, "  {nlen} = sub {u} {len}, 1");
-    let stride = emit_stride(em, &entry_ty);
-    let bytes = emit_bytes(em, &nlen, &stride);
-    let src = em.fresh_reg();
+    // The other entries stay where they are: the map is the rest of its
+    // buffer, a tail as `take` makes one of a vector.
+    let cap = em.fresh_reg();
+    let is_static = em.fresh_reg();
+    let is_tail = em.fresh_reg();
+    let further = em.fresh_reg();
+    let as_tail = em.fresh_reg();
+    let ncap = em.fresh_reg();
+    let _ = writeln!(em.code, "  {cap} = load {u}, ptr {cp}");
+    let _ = writeln!(em.code, "  {is_static} = icmp eq {u} {cap}, 0");
+    let _ = writeln!(em.code, "  {is_tail} = icmp slt {u} {cap}, 0");
+    let _ = writeln!(em.code, "  {further} = add {u} {cap}, 1");
     let _ = writeln!(
         em.code,
-        "  {src} = getelementptr {entry_ty}, ptr {data}, i64 1"
+        "  {as_tail} = select i1 {is_tail}, {u} {further}, {u} {first_tail}"
     );
     let _ = writeln!(
         em.code,
-        "  call ptr @memmove(ptr {data}, ptr {src}, i64 {bytes})"
+        "  {ncap} = select i1 {is_static}, {u} 0, {u} {as_tail}"
     );
+    let next = em.fresh_reg();
+    let _ = writeln!(
+        em.code,
+        "  {next} = getelementptr {entry_ty}, ptr {data}, i64 1"
+    );
+    let _ = writeln!(em.code, "  store ptr {next}, ptr {dp}");
     let _ = writeln!(em.code, "  store {u} {nlen}, ptr {lp}");
+    let _ = writeln!(em.code, "  store {u} {ncap}, ptr {cp}");
     let _ = writeln!(em.code, "  store i32 0, ptr {tag_slot}");
     let _ = writeln!(em.code, "  br label %{done_lbl}");
 

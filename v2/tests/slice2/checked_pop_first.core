@@ -1,0 +1,98 @@
+// `pop_first` in a file that the checker accepts whole, so that its runs go
+// to compiled code too. Compiled code leaves the map as the rest of its
+// buffer, a tail as `take` leaves a vector (review finding RB15, oracle
+// section 16.17), so each path here starts from a tail: popped again, read
+// by `get` and `entry_at`, changed by `remove` and by `insert` of a key it
+// has, grown by `insert` of a new key, emptied and then filled, and returned
+// to the caller, which frees it. The harness counts the allocations live
+// after each run, so a buffer released from the wrong address, or not
+// released, makes a run differ.
+
+struct label {name : string, count : u32}
+
+// The tail goes back to the caller as it is.
+control pops(m0 : string ⇀ label)
+    ■ { item {k : string, x : label, m : string ⇀ label} │ empty {} }
+    ⊤ ▷ ~m : string ⇀ label := m0
+    ⊤ ▷ p : Δ pop_first(&~m) ▸ item {key, value} │ empty {}
+    p.item ▷ ■ item {key, value, m}
+    ⊤ ▷ ■ empty {}
+
+// Two pops: a tail of a tail.
+control pops_twice(m0 : string ⇀ label)
+    ■ { two {first : string, second : string, m : string ⇀ label} │ short {} }
+    ⊤ ▷ ~m : string ⇀ label := m0
+    ⊤ ▷ p : Δ pop_first(&~m) ▸ item {key, value} │ empty {}
+    p.empty ▷ ■ short {}
+    ⊤ ▷ q : Δ pop_first(&~m) ▸ item {next, more} │ empty {}
+    q.item ▷ ■ two {key, next, m}
+    ⊤ ▷ ■ short {}
+
+// A tail has no room of its own: `insert` of a new key moves it into a
+// buffer first; the new key may go before, among or after the others.
+control pops_then_inserts(m0 : string ⇀ label, k : string, x : label)
+    ■ { ok {first : string, m : string ⇀ label} │ replaced {first : string, was : label, m : string ⇀ label} │ empty {x : label} }
+    ⊤ ▷ ~m : string ⇀ label := m0
+    ⊤ ▷ p : Δ pop_first(&~m) ▸ item {key, value} │ empty {}
+    p.empty ▷ ■ empty {x}
+    ⊤ ▷ i : Δ insert(&~m, k, x) ▸ inserted {} │ replaced {was}
+    i.replaced ▷ ■ replaced {key, was, m}
+    ⊤ ▷ ■ ok {key, m}
+
+// A tail emptied by `pop_first` keeps its storage until `insert` moves it.
+control empties_then_inserts(m0 : u32 ⇀ u32, k : u32)
+    ■ { ok {m : u32 ⇀ u32} }
+    ⊤ ▷ ~m : u32 ⇀ u32 := m0
+    ⊤ ▷ lp : ↻ drain(n : usize := 0) {
+        ⊤ ▷ p : Δ pop_first(&~m) ▸ item {key, value} │ empty {}
+        p.empty ▷ □ done {}
+        ⊤ ▷ ↑ drain(0)
+    } ▸ done {}
+    ⊤ ▷ i : Δ insert(&~m, k, 7) ▸ inserted {} │ replaced {was}
+    ⊤ ▷ ■ ok {m}
+
+// `remove` in a tail.
+control pops_then_removes(m0 : string ⇀ label, k : string)
+    ■ { removed {was : label, m : string ⇀ label} │ missing {m : string ⇀ label} │ empty {} }
+    ⊤ ▷ ~m : string ⇀ label := m0
+    ⊤ ▷ p : Δ pop_first(&~m) ▸ item {key, value} │ empty {}
+    p.empty ▷ ■ empty {}
+    ⊤ ▷ r : Δ remove(&~m, &k) ▸ removed {was} │ missing {}
+    r.removed ▷ ■ removed {was, m}
+    ⊤ ▷ ■ missing {m}
+
+// `get` and `entry_at` read a tail.
+control pops_then_reads(m0 : u32 ⇀ u32, k : u32)
+    ■ { found {v : u32, first : u32, n : usize} │ missing {n : usize} │ empty {} }
+    ⊤ ▷ ~m : u32 ⇀ u32 := m0
+    ⊤ ▷ p : Δ pop_first(&~m) ▸ item {key, value} │ empty {}
+    p.empty ▷ ■ empty {}
+    ⊤ ▷ g : Δ get(&m, &k) ▸ found {v} │ missing {}
+    g.missing ▷ ■ missing {len(m)}
+    ⊤ ▷ e : Δ entry_at(&m, 0) ▸ item {at, w, next} │ finished {}
+    e.item ▷ ■ found {v, at, len(m)}
+    ⊤ ▷ ⊥
+
+//! run pops({"b" ↦ label {"y", 2}, "a" ↦ label {"x", 1}, "c" ↦ label {"z", 3}}) => done item {"a", label {"x", 1}, {"b" ↦ label {"y", 2}, "c" ↦ label {"z", 3}}}
+//! run pops({"a" ↦ label {"x", 1}}) => done item {"a", label {"x", 1}, ∅}
+//! run pops(∅) => done empty
+//! run pops_twice({"a" ↦ label {"x", 1}, "b" ↦ label {"y", 2}, "c" ↦ label {"z", 3}}) => done two {"a", "b", {"c" ↦ label {"z", 3}}}
+//! run pops_twice({"a" ↦ label {"x", 1}, "b" ↦ label {"y", 2}}) => done two {"a", "b", ∅}
+//! run pops_twice({"a" ↦ label {"x", 1}}) => done short
+//! run pops_then_inserts({"a" ↦ label {"x", 1}, "c" ↦ label {"z", 3}, "e" ↦ label {"v", 5}}, "b", label {"n", 9}) => done ok {"a", {"b" ↦ label {"n", 9}, "c" ↦ label {"z", 3}, "e" ↦ label {"v", 5}}}
+//! run pops_then_inserts({"a" ↦ label {"x", 1}, "c" ↦ label {"z", 3}, "e" ↦ label {"v", 5}}, "d", label {"n", 9}) => done ok {"a", {"c" ↦ label {"z", 3}, "d" ↦ label {"n", 9}, "e" ↦ label {"v", 5}}}
+//! run pops_then_inserts({"a" ↦ label {"x", 1}, "c" ↦ label {"z", 3}}, "f", label {"n", 9}) => done ok {"a", {"c" ↦ label {"z", 3}, "f" ↦ label {"n", 9}}}
+//! run pops_then_inserts({"a" ↦ label {"x", 1}, "c" ↦ label {"z", 3}}, "c", label {"n", 9}) => done replaced {"a", label {"z", 3}, {"c" ↦ label {"n", 9}}}
+//! run pops_then_inserts({"a" ↦ label {"x", 1}}, "a", label {"n", 9}) => done ok {"a", {"a" ↦ label {"n", 9}}}
+//! run pops_then_inserts(∅, "a", label {"n", 9}) => done empty {label {"n", 9}}
+//! run empties_then_inserts({1 ↦ 10, 2 ↦ 20, 3 ↦ 30}, 5) => done ok {{5 ↦ 7}}
+//! run empties_then_inserts({1 ↦ 10}, 5) => done ok {{5 ↦ 7}}
+//! run empties_then_inserts(∅, 5) => done ok {{5 ↦ 7}}
+//! run pops_then_removes({"a" ↦ label {"x", 1}, "b" ↦ label {"y", 2}, "c" ↦ label {"z", 3}}, "c") => done removed {label {"z", 3}, {"b" ↦ label {"y", 2}}}
+//! run pops_then_removes({"a" ↦ label {"x", 1}, "b" ↦ label {"y", 2}, "c" ↦ label {"z", 3}}, "b") => done removed {label {"y", 2}, {"c" ↦ label {"z", 3}}}
+//! run pops_then_removes({"a" ↦ label {"x", 1}, "b" ↦ label {"y", 2}}, "a") => done missing {{"b" ↦ label {"y", 2}}}
+//! run pops_then_removes(∅, "a") => done empty
+//! run pops_then_reads({1 ↦ 10, 2 ↦ 20, 3 ↦ 30}, 3) => done found {30, 2, 2}
+//! run pops_then_reads({1 ↦ 10, 2 ↦ 20, 3 ↦ 30}, 1) => done missing {2}
+//! run pops_then_reads({1 ↦ 10}, 1) => done missing {0}
+//! run pops_then_reads(∅, 1) => done empty

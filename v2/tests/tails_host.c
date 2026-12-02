@@ -1,8 +1,8 @@
 /* A C host of `slice2_surface/tails_to_a_host.rails` (review finding RB15).
  * The module's requests go to a checking allocator: each block has guard
  * bytes after it, a free must name the start of a live block, and nothing is
- * live at the end. The host frees each vector the module gives it by its
- * storage, which for a tail is not its data. */
+ * live at the end. The host frees each vector and map the module gives it by
+ * its storage, which for a tail is not its data. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -84,6 +84,31 @@ static void show(const vn2_vec *v) {
     t_free(vn2_vec_storage(v, sizeof(uint32_t)));
 }
 
+/* An entry of a map u32 ⇀ u32: the key, then the value. */
+typedef struct { uint32_t key, value; } entry;
+
+/* A map of the keys 1..n, each with ten times its key as its value. */
+static vn2_map make_map(uint32_t n) {
+    if (n == 0) return (vn2_map){NULL, 0, 0};
+    entry *e = t_malloc(n * sizeof(entry));
+    for (uint32_t i = 0; i < n; i++) e[i] = (entry){i + 1, 10 * (i + 1)};
+    return (vn2_map){e, n, n};
+}
+/* Prints a map the module gave, says what its storage is, and frees it. */
+static void show_map(const vn2_map *m) {
+    const entry *e = m->data;
+    printf("{");
+    for (uint64_t i = 0; i < m->len; i++) printf(i ? ", %u: %u" : "%u: %u", e[i].key, e[i].value);
+    if (m->cap & VN2_VEC_TAIL) {
+        printf("} tail\n");
+    } else if (m->cap != 0) {
+        printf("} own %llu\n", (unsigned long long)m->cap);
+    } else {
+        printf("} none\n");
+    }
+    t_free(vn2_map_storage(m, sizeof(entry)));
+}
+
 int main(void) {
     for (uint32_t n = 0; n <= 4; n++) {
         vn2_vec v = make(n, 1), tail = {0};
@@ -112,6 +137,28 @@ int main(void) {
         int32_t tag = vn2_call_join(&v, &other, &head, &tail);
         printf("join %u: %d %u ", n, tag, head);
         show(&tail);
+    }
+    for (uint32_t n = 0; n <= 3; n++) {
+        vn2_map m = make_map(n), rest = {0};
+        uint32_t key = 0, value = 0;
+        int32_t tag = vn2_call_least(&m, &key, &value, &rest);
+        printf("least %u: %d %u %u ", n, tag, key, value);
+        if (tag == VN2_LEAST_ITEM) show_map(&rest); else printf("\n");
+    }
+    uint32_t keys[] = {9, 2, 5};
+    uint32_t sizes[] = {3, 3, 1};
+    for (int c = 0; c < 3; c++) {
+        vn2_map m = make_map(sizes[c]), filled = {0}, replaced = {0};
+        uint32_t first = 0, rfirst = 0, previous = 0;
+        int32_t tag = vn2_call_refill(&m, keys[c], &first, &filled, &rfirst, &previous, &replaced);
+        printf("refill %u %u: %d ", sizes[c], keys[c], tag);
+        if (tag == VN2_REFILL_FILLED) {
+            printf("%u ", first);
+            show_map(&filled);
+        } else {
+            printf("%u %u ", rfirst, previous);
+            show_map(&replaced);
+        }
     }
     printf("live %d\n", live);
     return 0;

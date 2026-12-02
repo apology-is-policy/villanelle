@@ -1,7 +1,8 @@
 ┄ Slice 2 Rails: tails that compiled code gives a C host (review finding
-┄ RB15). `take` gives the rest of the same buffer, so the host frees a tail
-┄ by its storage (`vn2_vec_storage`), and a tail grows into a buffer of its
-┄ own (`backend_slice2.rs`, `tests/tails_host.c`).
+┄ RB15). `take` gives the rest of the same buffer, and `pop_first` leaves a
+┄ map so, so the host frees a tail by its storage (`vn2_vec_storage`,
+┄ `vn2_map_storage`), and a tail grows into a buffer of its own
+┄ (`backend_slice2.rs`, `tests/tails_host.c`).
 
 control rest(values: [u32]) ■ item {head: u32, tail: [u32]} │ empty
 │ ■ Δ take(values): item {head, tail} → item {head, tail} │ empty → empty
@@ -27,9 +28,28 @@ control join(values: [u32], other: [u32]) ■ joined {head: u32, tail: [u32]} �
 │ ■ joined {head, more}
 ╵
 
+control least(entries: u32 ⇀ u32) ■ item {key: u32, value: u32, rest: u32 ⇀ u32} │ empty
+│ ~rest: u32 ⇀ u32 := entries
+│ ■ Δ rest.pop_first(): item {key, value} → item {key, value, rest} │ empty → empty
+╵
+
+control refill(entries: u32 ⇀ u32, k: u32)
+    ■ filled {first: u32, rest: u32 ⇀ u32}
+    ■ replaced {first: u32, previous: u32, rest: u32 ⇀ u32}
+    ■ empty
+│ ~rest: u32 ⇀ u32 := entries
+│ Δ rest.pop_first(): item {key, value} │ empty → ■ empty
+│ Δ rest.insert(k, value): inserted │ replaced {previous} → ■ replaced {key, previous, rest}
+│ ■ filled {key, rest}
+╵
+
 //! check
 //! run rest([1, 2, 3]) => done item {1, [2, 3]}
 //! run rest([]) => done empty
 //! run rest_twice([1, 2, 3]) => done item {1, 2, [3]}
 //! run grow([1, 2], 9) => done grown {1, [2, 9, 9]}
 //! run join([1, 2], [7, 8]) => done joined {1, [2, 7, 8]}
+//! run least({2 ↦ 20, 1 ↦ 10}) => done item {1, 10, {2 ↦ 20}}
+//! run least(∅) => done empty
+//! run refill({1 ↦ 10, 2 ↦ 20}, 9) => done filled {1, {2 ↦ 20, 9 ↦ 10}}
+//! run refill({1 ↦ 10, 2 ↦ 20}, 2) => done replaced {1, 20, {2 ↦ 10}}

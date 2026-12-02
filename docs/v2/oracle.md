@@ -2520,6 +2520,36 @@ prints each vector it is given with what its storage is (`tail`, `own`,
 `none`) and frees it by `vn2_vec_storage`. Fourteen breaks each fail one of
 these tests (scratchpad of the session, `rb15/breaks.py`).
 
+### 16.18 An O(1) `pop_first` in compiled code, 2 December 2026
+
+A map of the crate is a sorted array of entries, and `pop_first` moved the
+other entries down by one with `memmove` (section 16.16), so a drain from
+the front moved n(n − 1)/2 entries: 23.9 times the time of a drain of
+Rust's `BTreeMap` for 4,096 keys (`experiments/ordered_maps`). Since this day
+the map that `pop_first` leaves is the rest of its buffer, a tail as `take`
+leaves a vector (section 16.17), with the offset counted in entries. Map
+insert finds a tail full (`len ≥ cap`, signed) and moves it into a buffer of
+twice its length, or of four entries, before it adds an entry. A map of
+capacity 0 that holds entries, which only a host can give, is copied the
+same way; before, insert called `realloc` on its data. The drop of a map
+releases its storage through `@vn2_vec_release` with the stride of an
+entry. `get`, `entry_at` and `remove` read and move entries within
+`data` and need no change. The C header has `vn2_map_storage(m, entry)`,
+which gives the pointer a host frees, and the driver of
+`experiments/ordered_maps` frees so.
+
+`v2/tests/slice2/checked_pop_first.core` (6 controls, 23 runs, accepted
+whole) starts each path from a tail. It pops a tail of a tail, reads one by
+`get` and `entry_at`, and removes from one. It inserts a key a tail has, and
+inserts new keys before, among and after the others. It empties a map and
+fills it again, and returns a tail to the caller. Its runs are compiled in
+`checked_core_programs_of_slice_two_run_natively_as_the_oracle_does`
+(25 allocations at `-O0` and at `-O2`). The C host of section 16.17 frees
+the maps that `least` and `refill` of `tails_to_a_host.rails` give it by
+`vn2_map_storage`, and sees an insert grow a tail into a buffer of its own.
+Seven breaks each fail one of these tests (scratchpad of the session,
+`rb15/breaks_maps.py`).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

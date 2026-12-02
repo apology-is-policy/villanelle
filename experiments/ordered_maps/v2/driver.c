@@ -151,9 +151,7 @@ static void release_map(vn2_map *map) {
             free((void *)entries[i].key.data);
         }
     }
-    if (map->cap != 0) {
-        free(map->data);
-    }
+    free(vn2_map_storage(map, sizeof(entry)));
 }
 
 static vn2_string text(const char *s, const char *suffix) {
