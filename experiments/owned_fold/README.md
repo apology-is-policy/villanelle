@@ -109,3 +109,52 @@ A separate 180,000-fold CPU profile captures only 30 samples inside the now-shor
 Regressions compare original and expanded controls across optimized LLVM, unoptimized LLVM and Rust. They exercise projected owners, empty/first/last/full scans, sentinel failure, arithmetic overflow, advancing and terminal effects, terminal faults with preserved activation identity, 45 fuel budgets and a scripted sum override. ABI tests additionally cover nonzero state/index, index exhaustion, invalid speculative projections, changed contracts and unchanged owners. Existing must-complete resource folds retain their checked path. The runnable caller remains `./bin/vnc exec examples/batch_fold/main.vn -- 20 0`.
 
 For a paired rerun, use the command above with `--previous-vnc /path/to/0.296/vnc`.
+
+## Villanelle v2: the typed backend (2 December 2026)
+
+The same fold, written in Rails for the v2 crate and compiled by its LLVM
+backend, which has no runtime: [`v2/fold.rails`](v2/fold.rails) is checked by
+`vn2 check` (31 validated certificates: no index check and no overflow check
+is left but the test that the fold itself makes) and its 7 runs agree in the
+oracle and the erased semantics. An addition that would pass the largest u32
+is the test `weights[index] > 4294967295 - total`, so the kernel needs no
+checked arithmetic. The four ends are four alternatives;
+[`v2/fold.rs`](v2/fold.rs), the Rust baseline, is `fold.rs` above returning an
+enum of the four ends in place of a static reason. [`v2/driver.c`](v2/driver.c)
+calls the compiled module through the C interface of `vn2 emit-c`. The cases
+are those of the table above at 256 readings, the last and the exhausted ones
+at 4,096 too, and pseudorandom targets in `1..=n+1` drawn alike by both
+programs and the script. Each timing is 200,000 folds, each a call through a
+function pointer the compiler cannot see through; every result of every trial
+is checked against the script's own fold. Thirteen trials in a shuffled
+order, the first discarded; medians. Apple M2, load average 4.5 to 5.3; vn2
+built at `662acd5` (the crate is the same at `06176cd`), clang 21 at `-O3
+-flto`, Rust 1.97.1 at `-C opt-level=3`; the harness is
+[`../v2_measure.py`](../v2_measure.py).
+
+```sh
+python3 -B experiments/owned_fold/v2/measure.py PATH/TO/vn2 experiments/owned_fold/results/v2
+```
+
+| Case | Villanelle ns | Rust ns | Ratio |
+| --- | ---: | ---: | ---: |
+| Empty | 1.252 | 1.224 | 1.022 |
+| Target on first, 256 | 1.550 | 1.244 | **1.246** |
+| Target on last, 256 | 162.9 | 164.5 | 0.991 |
+| Exhausted, 256 | 167.2 | 163.5 | 1.023 |
+| Offline at 128, 256 | 83.5 | 86.8 | 0.962 |
+| Overflow at 2, 256 | 1.845 | 1.877 | 0.983 |
+| Random targets, 256 | 89.0 | 86.5 | 1.029 |
+| Target on last, 4,096 | 2,519 | 2,496 | 1.009 |
+| Exhausted, 4,096 | 2,516 | 2,499 | 1.007 |
+| Random targets, 4,096 | 1,271 | 1,269 | 1.002 |
+
+[Every case](results/v2/summary.csv), [every trial](results/v2/trials.csv).
+Neither program allocates in a fold. Nine of the ten cases are within 1.2× of
+Rust; the fold that ends at its first reading is not, by 0.3 ns (1.47 to 2.69
+ns against 1.17 to 1.27 over the trials). Seen in the code and not measured
+apart: the C interface of the module returns the total through the slot of
+the alternative it takes, which the caller then reads, where Rust returns its
+enum in registers; on a call that does one addition that is the difference
+left. The gap stays recorded until it is closed or explained by a
+measurement (review, RB6).

@@ -1,0 +1,11 @@
+case,villanelle_ns,rust_ns,ratio,villanelle_allocations,villanelle_peak_bytes,villanelle_requested_bytes,rust_allocations,rust_peak_bytes,rust_requested_bytes
+empty,1.252,1.224,1.022,0,0,0,0,0,0
+target-first/256,1.550,1.244,1.246,0,0,0,0,0,0
+target-last/256,162.940,164.473,0.991,0,0,0,0,0,0
+exhausted/256,167.157,163.452,1.023,0,0,0,0,0,0
+offline-128/256,83.494,86.827,0.962,0,0,0,0,0,0
+overflow-2/256,1.845,1.877,0.983,0,0,0,0,0,0
+random/256,89.030,86.519,1.029,0,0,0,0,0,0
+target-last/4096,2519.233,2496.151,1.009,0,0,0,0,0,0
+exhausted/4096,2516.164,2498.599,1.007,0,0,0,0,0,0
+random/4096,1271.372,1268.863,1.002,0,0,0,0,0,0
