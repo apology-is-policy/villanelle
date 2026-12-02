@@ -9,6 +9,12 @@
 //! A draw is uniform over the mutants of the campaign's programs (seeds 1 to
 //! `seeds` of the slice), and keeps a mutant that `resolve` reads and the
 //! checker accepts; so the mutants kept are uniform over the accepted ones.
+//! It goes through the mutants in the order of a key of each, drawn from the
+//! draw, the seed, the mutant's index and the text of its program, so a
+//! change to the generator that changes some programs changes only the
+//! mutants of those in the sample, and those that theirs put after its end;
+//! and a draw over the first seeds of another goes through the mutants of
+//! those seeds in the other's order.
 //! Each kept mutant is run harder than the campaign runs it: more entries,
 //! more hosts and more fuel. A stuck run of an accepted mutant is a gap of
 //! the checker, and is reported as one, not kept.
@@ -73,28 +79,39 @@ pub struct Drawn {
     pub gaps: Vec<String>,
 }
 
+/// A number for the text of a program (FNV-1a), so that the key of a mutant
+/// changes with its program.
+fn text_key(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+/// The mutants of the programs of seeds 1 to `seeds` of `slice`, each as
+/// its seed and its index among the mutants of its program, in the order in
+/// which the draw `draw` tries them: that of a key of each, drawn from the
+/// draw, the seed, the index and the text of the program.
+pub fn order(slice: u8, seeds: u64, draw: u64) -> Vec<(u64, usize)> {
+    let mut keyed: Vec<(u64, u64, usize)> = Vec::new();
+    for seed in 1..=seeds {
+        let tree = fuzz::program_in(seed, slice);
+        let text = text_key(&tree.print());
+        for at in 0..mutate(&tree).len() {
+            let key = mix(&[draw, u64::from(slice), seed, at as u64, text, 0x61756469]);
+            keyed.push((key, seed, at));
+        }
+    }
+    keyed.sort_unstable();
+    keyed.into_iter().map(|(_, seed, at)| (seed, at)).collect()
+}
+
 /// Draws `count` accepted mutants of the programs of seeds 1 to `seeds` of
 /// `slice`, with the random source of `draw`.
 pub fn sample(slice: u8, seeds: u64, count: usize, draw: u64, effort: Effort) -> Drawn {
-    let sizes: Vec<usize> = (1..=seeds)
-        .map(|seed| mutate(&fuzz::program_in(seed, slice)).len())
-        .collect();
-    let total: usize = sizes.iter().sum();
-    let mut rng = Rng::new(mix(&[draw, u64::from(slice), 0x61756469]));
     let mut drawn = Drawn::default();
-    let mut tried = std::collections::BTreeSet::new();
-    while drawn.sample.len() < count && tried.len() < total {
-        let mut at = rng.below(total as u64) as usize;
-        if !tried.insert(at) {
-            continue;
-        }
-        let mut seed = 1;
-        for size in &sizes {
-            if at < *size {
-                break;
-            }
-            at -= size;
-            seed += 1;
+    for (seed, at) in order(slice, seeds, draw) {
+        if drawn.sample.len() >= count {
+            break;
         }
         let tree = fuzz::program_in(seed, slice);
         let program = tree.print();

@@ -109,7 +109,7 @@ const ENTRY_RESOURCES: u64 = 1_000_000;
 
 /// The constructs that slice 2 adds: the data, its operations, resources,
 /// captured outcomes, faults and boundaries.
-pub const DATA_CONSTRUCTS: [&str; 56] = [
+pub const DATA_CONSTRUCTS: [&str; 59] = [
     "struct",
     "copy-struct",
     "variant",
@@ -136,6 +136,9 @@ pub const DATA_CONSTRUCTS: [&str; 56] = [
     "push",
     "pop",
     "take",
+    "split-off",
+    "append",
+    "pop-first",
     "get",
     "insert",
     "remove",
@@ -406,6 +409,9 @@ impl Coverage {
                         "push" => "push",
                         "pop" => "pop",
                         "take" => "take",
+                        "split_off" => "split-off",
+                        "append" => "append",
+                        "pop_first" => "pop-first",
                         "get" => "get",
                         "insert" => "insert",
                         "remove" => "remove",

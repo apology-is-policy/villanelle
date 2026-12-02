@@ -474,15 +474,23 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   What it writes: binds of constructors, clones and moves; `S {x̄} := e`;
   assignments to names, fields and elements; decisions on variants, with
   `⊥` on a constructor that the value cannot be; `push`, `pop`, `take`,
-  `get`, `entry_at`, `insert`, `remove` and `emit`, with `⊥` on an
-  alternative that the length excludes; fields, elements at an index known
+  `split_off`, `append`, `get`, `entry_at`, `insert`, `remove`,
+  `pop_first` and `emit`, with `⊥` on an alternative that the length
+  excludes; fields, elements at an index known
   to be in range, and lengths, inside any integer expression;
   `t : ? i < len(v)` followed by `v[i]`, where the test alone puts the
   index in range; preconditions on the length of a vector; and `&τ` and
   `&~τ` parameters of extern controls. A program of slice 1 is unchanged by
   this: the generator draws nothing more for it, and the programs of 600
   seeds were compared text for text. `generate::DATA_CONSTRUCTS` lists the
-  56 constructs of the slice, and a campaign names those it did not reach.
+  59 constructs of the slice, and a campaign names those it did not reach.
+  The bulk operations of 2 December 2026 are written since that day (review
+  finding RG15): one time in two, `append` takes the place of a `push`,
+  `split_off` that of a `pop`, and `pop_first` that of an operation on a map
+  that may be written, by a draw from a source of randomness of its own
+  (`Generator.bulk`), so that a program with none is the program it was
+  before. Of seeds 1 to 10,000, 479 programs of slice 2 have one, 636 of
+  slice 3 and 896 of slice 4, and the others are unchanged, text for text.
   `v2/tests/harness.rs` runs 240 seeds in the two semantics and asks the
   checker about 30; over 900 seeds `vn2 fuzz --slice 2` gives
   36,348 runs with no stuck run and no difference, of which 3,732 end in a
@@ -840,9 +848,14 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
 phase 3, as the author set it, asks that 100 accepted mutants of each slice,
 drawn at random, be explained one by one (review, section 3). `vn2 audit
 [--slice N] [--seeds N] [--count N] [--draw N] [--out DIR]` draws them
-(`audit::sample`): a draw picks one mutant of the campaign's programs
-uniformly (seeds 1 to 25 of slice 1, 1 to 40 of the others), and keeps it
-where `resolve` reads it and the checker accepts it in ten seconds; it then
+(`audit::sample`): a draw goes through the mutants of the campaign's
+programs (seeds 1 to 25 of slice 1, 1 to 40 of the others) in a random
+order, and keeps a mutant where `resolve` reads it and the checker accepts
+it in ten seconds. Since 2 December 2026 the order is that of a key of each
+mutant, drawn from the draw, the seed, the mutant's index and the text of
+its program (`audit::order`): a change to the generator that changes some
+programs changes only the mutants of those in the sample, and the last ones
+that theirs put after its end, where before it moved every draw. It then
 runs the mutant and the program on the same entries and hosts, at both
 widths of `usize`, with 24 entries for each width, 8 hosts for each entry
 and 200,000 steps of fuel (`audit::Effort`), and counts the runs whose end
@@ -850,7 +863,9 @@ or trace differ. A stuck run of an accepted mutant is a gap and is
 reported, not kept. It prints each kept mutant with its change and the
 declaration it changes, and with `--out` writes the program and the mutant
 as core text. `v2/tests/audit/sliceN.txt` explains each mutant of the draw
-of slice N (`v2/tests/audit.rs`).
+of slice N (`v2/tests/audit.rs`, which holds each line to the mutant it
+names and to the mutants that the draw tried, as many as the head of the
+file says it drew).
 
 ## 9. The Rails surface reader and elaborator
 

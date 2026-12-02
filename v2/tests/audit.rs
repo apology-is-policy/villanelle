@@ -13,9 +13,10 @@
 //! seed 6, mutant 41, DropGuard in `c0`: equivalent. The reason …
 //! ```
 //!
-//! This test holds each line to the mutant it names, so that a change to the
-//! generator or to the mutations, which gives other mutants, asks for the
-//! audit to be made again.
+//! This test holds each line to the mutant it names, and to the mutants that
+//! the draw tried, so that a change to the generator or to the mutations,
+//! which gives other mutants, asks for the audit to be made again where it
+//! changes them.
 
 use villanelle_v2::{fuzz, mutate};
 
@@ -135,5 +136,61 @@ fn the_explained_mutants_are_those_the_audit_draws() {
             sampled.seed,
             sampled.index
         );
+    }
+}
+
+/// The seeds and the number of draws that the head of the sample of `slice`
+/// gives: "(seeds 1 to S, draw 1): D draws".
+fn drawn_from(slice: u8) -> (u64, usize) {
+    let path = format!("tests/audit/slice{slice}.txt");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    let head: String = text
+        .lines()
+        .take_while(|line| line.starts_with('┄'))
+        .map(|line| line.trim_start_matches('┄').trim())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let number = |after: &str, before: &str| -> u64 {
+        let start = head
+            .find(after)
+            .unwrap_or_else(|| panic!("{path}: no `{after}`"))
+            + after.len();
+        let end = start
+            + head[start..]
+                .find(before)
+                .unwrap_or_else(|| panic!("{path}: no `{before}`"));
+        head[start..end]
+            .replace(',', "")
+            .parse()
+            .unwrap_or_else(|_| panic!("{path}: `{}`", &head[start..end]))
+    };
+    (
+        number("(seeds 1 to ", ","),
+        number("draw 1): ", " draws") as usize,
+    )
+}
+
+/// Each explained mutant is among the mutants that its draw tried, the first
+/// of its order as many as the head says it drew; so a change to the
+/// generator that changes the program of an explained mutant, whose key then
+/// changes, or that puts other mutants before it, asks for that part of the
+/// audit to be made again.
+#[test]
+fn each_explained_mutant_is_among_those_its_draw_tried() {
+    for slice in 1..=4u8 {
+        let (seeds, draws) = drawn_from(slice);
+        let tried: std::collections::BTreeSet<(u64, usize)> =
+            villanelle_v2::audit::order(slice, seeds, 1)
+                .into_iter()
+                .take(draws)
+                .collect();
+        for entry in audited(slice) {
+            assert!(
+                tried.contains(&(entry.seed, entry.index)),
+                "slice {slice}, seed {}, mutant {}: not among the {draws} mutants that the draw tried",
+                entry.seed,
+                entry.index
+            );
+        }
     }
 }

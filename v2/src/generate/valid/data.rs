@@ -32,7 +32,7 @@ use super::tasks::Mode;
 use super::{
     AltSig, Arm, BTreeSet, BorrowMode, CallMode, Command, Control, Declaration, Env, Expr,
     Generator, IntType, Know, POS, ParamInfo, Path, Range, Selector, Sig, SiteInfo, Slot, Tri,
-    Type, Val, add, and_selector, bin, int, name, subtract,
+    Type, Val, add, and_selector, below, bin, int, name, subtract,
 };
 use crate::syntax::{
     Binary, Parameter, Place, PlaceStep, ResourceDecl, StructDecl, VariantConstructor, VariantDecl,
@@ -1494,6 +1494,9 @@ impl Generator<'_> {
             return false;
         };
         ctx.lent.insert(spot.root.clone());
+        if self.bulk.chance(1, 2) {
+            return self.append_op(selector, running, ctx, &spot);
+        }
         let Some((value, _)) = self.value(&mut ctx, item, 2) else {
             return false;
         };
@@ -1514,6 +1517,150 @@ impl Generator<'_> {
         true
     }
 
+    /// `Δ append(&~v, w)`: the vector `w` is consumed and the vector is as
+    /// much longer as `w` was long (RG15).
+    fn append_op(
+        &mut self,
+        selector: &Selector,
+        running: &[usize],
+        mut ctx: Ctx,
+        spot: &Spot,
+    ) -> bool {
+        let Some((other, know)) = self.value(&mut ctx, &spot.ty, 2) else {
+            return false;
+        };
+        let added = match know {
+            Know::Sized(length) => length,
+            _ => Range::new(0, POS),
+        };
+        let lent = Expr::Borrow(BorrowMode::Exclusive, Box::new(spot.expr.clone()));
+        let site = self.operation(
+            selector,
+            "append",
+            vec![lent, other],
+            vec![arm("done", &[])],
+        );
+        self.apply(running, &ctx);
+        self.written_through(running, &spot.root);
+        let outcomes = running
+            .iter()
+            .map(|&index| {
+                let mut env = self.scope().live[index].env.clone();
+                let longer = add(spot.length(&env), added);
+                spot.set(&mut env, Know::Sized(longer));
+                vec![Some(env)]
+            })
+            .collect();
+        self.split(selector, running, &site, &["done"], outcomes);
+        true
+    }
+
+    /// `Δ split_off(&~v, i)`: the vector keeps its first `i` elements and
+    /// the others are the new vector `tail`, or `i` is beyond its end and it
+    /// is as it was (RG15).
+    fn split_off_op(
+        &mut self,
+        selector: &Selector,
+        running: &[usize],
+        mut ctx: Ctx,
+        spot: &Spot,
+    ) -> bool {
+        let usize_ty = Type::Int(IntType::Usize);
+        let Some((at, know)) = self.value(&mut ctx, &usize_ty, 1) else {
+            return false;
+        };
+        let at_range = match know {
+            Know::Int(val) => val.flow.meet(Range::new(0, POS)),
+            _ => Range::new(0, POS),
+        };
+        let tail = self.fresh("v");
+        let lent = Expr::Borrow(BorrowMode::Exclusive, Box::new(spot.expr.clone()));
+        let arms = vec![arm("split", &[&tail]), arm("out_of_bounds", &[])];
+        let site = self.operation(selector, "split_off", vec![lent, at], arms);
+        self.apply(running, &ctx);
+        self.written_through(running, &spot.root);
+        let outcomes = running
+            .iter()
+            .map(|&index| {
+                let env = &self.scope().live[index].env;
+                let length = spot.length(env);
+                // `len(v) = i` and `len(v) + len(tail) = len(old(v))`.
+                let split_env = (at_range.lo <= length.hi).then(|| {
+                    let mut env = env.clone();
+                    let kept = Range::new(at_range.lo, at_range.hi.min(length.hi));
+                    spot.set(&mut env, Know::Sized(kept));
+                    let rest = subtract(length, at_range).meet(Range::new(0, POS));
+                    env.insert(tail.clone(), self.slot(&spot.ty, false, Know::Sized(rest)));
+                    env
+                });
+                // `len(old(v)) < i`, and the length is as it was.
+                let beyond_env = (length.lo < at_range.hi).then(|| {
+                    let mut env = env.clone();
+                    let stays = Range::new(length.lo, length.hi.min(below(at_range.hi)));
+                    spot.set(&mut env, Know::Sized(stays));
+                    env
+                });
+                vec![split_env, beyond_env]
+            })
+            .collect();
+        self.split(
+            selector,
+            running,
+            &site,
+            &["split", "out_of_bounds"],
+            outcomes,
+        );
+        true
+    }
+
+    /// `Δ pop_first(&~m)`: the entry of the least key leaves the map, or it
+    /// is empty (RG15).
+    fn pop_first_op(
+        &mut self,
+        selector: &Selector,
+        running: &[usize],
+        ctx: Ctx,
+        spot: &Spot,
+    ) -> bool {
+        let Type::Map(key_ty, value_ty) = &spot.ty else {
+            return false;
+        };
+        let (key, value) = (self.fresh("v"), self.fresh("v"));
+        let lent = Expr::Borrow(BorrowMode::Exclusive, Box::new(spot.expr.clone()));
+        let arms = vec![arm("item", &[&key, &value]), arm("empty", &[])];
+        let site = self.operation(selector, "pop_first", vec![lent], arms);
+        self.apply(running, &ctx);
+        self.written_through(running, &spot.root);
+        let outcomes = running
+            .iter()
+            .map(|&index| {
+                let env = &self.scope().live[index].env;
+                let length = spot.length(env);
+                let item_env = (length.hi >= 1).then(|| {
+                    let mut env = env.clone();
+                    let shorter =
+                        subtract(Range::new(length.lo.max(1), length.hi), Range::point(1));
+                    spot.set(&mut env, Know::Sized(shorter));
+                    env.insert(
+                        key.clone(),
+                        self.slot(key_ty, false, self.types.top(key_ty)),
+                    );
+                    let slot = self.slot(value_ty, false, self.types.top(value_ty));
+                    env.insert(value.clone(), slot);
+                    env
+                });
+                let empty_env = (length.lo <= 0).then(|| {
+                    let mut env = env.clone();
+                    spot.set(&mut env, Know::Sized(Range::point(0)));
+                    env
+                });
+                vec![item_env, empty_env]
+            })
+            .collect();
+        self.split(selector, running, &site, &["item", "empty"], outcomes);
+        true
+    }
+
     /// `Δ pop(&~v)` or `Δ take(v)`: an element leaves the vector, or it is
     /// empty.
     fn shrink_op(&mut self, selector: &Selector, running: &[usize]) -> bool {
@@ -1529,6 +1676,10 @@ impl Generator<'_> {
             let Type::Vector(item) = &spot.ty else {
                 return false;
             };
+            if self.bulk.chance(1, 2) {
+                ctx.lent.insert(spot.root.clone());
+                return self.split_off_op(selector, running, ctx, &spot);
+            }
             let last = self.fresh("v");
             let lent = Expr::Borrow(BorrowMode::Exclusive, Box::new(spot.expr.clone()));
             let arms = vec![arm("item", &[&last]), arm("empty", &[])];
@@ -1671,6 +1822,9 @@ impl Generator<'_> {
             return false;
         };
         ctx.lent.insert(spot.root.clone());
+        if spot.mutable && self.bulk.chance(1, 2) {
+            return self.pop_first_op(selector, running, ctx, &spot);
+        }
         let lend = |mode: BorrowMode| Expr::Borrow(mode, Box::new(spot.expr.clone()));
         let envs = |generator: &Self| -> Vec<Env> {
             running

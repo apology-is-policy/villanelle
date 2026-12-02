@@ -1042,6 +1042,11 @@ struct Generator<'r> {
     /// `run` in place of a decision on it, so that a program with none is
     /// the program it was before such captures were written.
     captures: Rng,
+    /// A source of its own for the choice of a bulk operation, `split_off`,
+    /// `append` or `pop_first`, in place of `pop`, `push` or an operation on
+    /// a map (RG15), so that a program with none is the program it was
+    /// before such operations were written.
+    bulk: Rng,
     /// For each payload field of the contract being written, the parameter
     /// that a borrow in it is derived from ([W9]).
     derived: Vec<Vec<Option<usize>>>,
@@ -3671,6 +3676,7 @@ pub fn valid(rng: &mut Rng) -> Program {
         gives: Rng::new(0),
         named: Rng::new(0),
         captures: Rng::new(0),
+        bulk: Rng::new(0),
         derived: Vec::new(),
     };
     let mut declarations = Vec::new();
@@ -3718,6 +3724,7 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool) -> Program {
     let gives = Rng::new(mix(&[rng.clone().word(), 0x67697665]));
     let named = Rng::new(mix(&[rng.clone().word(), 0x6e616d6564]));
     let captures = Rng::new(mix(&[rng.clone().word(), 0x63617074]));
+    let bulk = Rng::new(mix(&[rng.clone().word(), 0x62756c6b]));
     let mut generator = Generator {
         rng,
         functions: Vec::new(),
@@ -3750,6 +3757,7 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool) -> Program {
         gives,
         named,
         captures,
+        bulk,
         derived: Vec::new(),
     };
     let mut declarations = generator.declare_types();
