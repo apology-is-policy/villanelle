@@ -317,6 +317,16 @@ it stands: a member is cancelled when the task that owns its set is
 ([E-Cancel]), and `serve` reaches the statement only when it is cancelled
 itself. The preparation of the reading test found this, not the review.
 
+The mechanical check came with the crate (`v2/tests/corpus.rs`; the review,
+finding RS1). On 2 December 2026, 15 of the 17 files read; the parser and the
+interpreter wait for `box` (phase 5). The checker accepts the settings
+application whole, and the oracle runs its entries. Each of the eight library
+files checks, each generic declaration once against its bounds, and each of
+the three arms `→ ⊥` of section 3.3 and each proof line that one rests on is
+needed: with it taken out or weakened the checker refuses the control. The
+retry client checks too (`vn2 check`, 86 certificates), with no test that
+holds it yet.
+
 ## 9. Changes after acceptance
 
 | Date | Change | Asked for by |

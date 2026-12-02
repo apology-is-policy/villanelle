@@ -68,6 +68,127 @@ fn the_files_of_the_corpus_that_read_and_those_that_do_not_yet_rs1() {
     );
 }
 
+/// The eight files of the rewritten library. The exit of phase 3 asks that
+/// they check with no filler arm (an arm for an alternative that cannot occur,
+/// written only to be complete): section 3.3 of the corpus counts none, and
+/// lists the three arms `→ ⊥` and the proof lines that stand where v1 had
+/// thirteen.
+const LIBRARY: &[&str] = &[
+    "membership",
+    "search",
+    "reduction",
+    "partition",
+    "sequence_batches",
+    "traversal",
+    "ordering",
+    "ordered_search",
+];
+
+/// What each `⊥` of the library and each proof line rests on, taken out or
+/// weakened, and the refusal of the checker then: the file, the text and what
+/// stands in its place, the control refused (in its abstract instance) and
+/// the clause.
+const LOAD_BEARING: &[(&str, &str, &str, &str, &str)] = &[
+    // The test of the two lengths, on which both `empty → ⊥` of `merge` and
+    // the reads `a[0]`, `b[0]` rest.
+    (
+        "ordering",
+        "│ ║ ? len(a) = 0 ∨ len(b) = 0 →",
+        "│ ║ ? len(a) = 0 →",
+        "merge",
+        "P5",
+    ),
+    // The precondition and the invariant on which `empty → ⊥` of
+    // `split_prefix` rests.
+    (
+        "sequence_batches",
+        "index: usize) ⊢ index < len(source)",
+        "index: usize)",
+        "split_prefix",
+        "P6",
+    ),
+    (
+        "sequence_batches",
+        "│ ║ ⊢ len(taken) ≤ index ∧ len(taken) + len(rest) = total\n",
+        "",
+        "split_prefix",
+        "P6",
+    ),
+    // The invariant of the binary search, where v1 had six filler arms.
+    (
+        "ordered_search",
+        "│ ║ ⊢ start + count ≤ len(source)\n",
+        "",
+        "bound",
+        "P4",
+    ),
+    // The precondition by which `get` reads within its window.
+    (
+        "traversal",
+        "offset: usize) ⊢ bounded(view)",
+        "offset: usize)",
+        "get",
+        "P5",
+    ),
+];
+
+/// Checks the library file at `path` (with the files it imports), each
+/// generic declaration once against its bounds.
+fn check_library_file(path: &str) -> Result<usize, String> {
+    let (program, templates) = villanelle_v2::load_surface_file_with_templates(path)?;
+    let checked =
+        villanelle_v2::check_with_templates(&program, templates.as_ref()).map_err(|error| {
+            format!(
+                "{} [{}] in `{}`",
+                error.message, error.clause, error.control
+            )
+        })?;
+    Ok(checked.iter().map(|one| one.certificates.len()).sum())
+}
+
+/// The first part of the exit of phase 3: the rewritten library checks, and
+/// with no filler arm, since each of its three arms `→ ⊥` and each proof line
+/// is needed: with what it rests on taken out, the checker refuses the
+/// control, so none is an arm written only to be complete.
+#[test]
+fn the_rewritten_library_checks_and_each_impossible_arm_rests_on_a_proof_phase_3() {
+    let mut certificates = 0;
+    let mut impossible = 0;
+    for file in LIBRARY {
+        let path = format!("{CORPUS}/library/{file}.txt");
+        certificates += check_library_file(&path).unwrap_or_else(|error| panic!("{file}: {error}"));
+        let text = std::fs::read_to_string(&path).expect("a library file");
+        impossible += text.matches('⊥').count();
+    }
+    assert!(certificates >= 1_500, "{certificates} certificates");
+    assert_eq!(impossible, 3, "the arms `→ ⊥` of section 3.1");
+    for (index, (file, text, replacement, control, clause)) in LOAD_BEARING.iter().enumerate() {
+        let directory =
+            std::env::temp_dir().join(format!("vn2-library-{}-{index}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("a directory");
+        for each in LIBRARY {
+            let source = std::fs::read_to_string(format!("{CORPUS}/library/{each}.txt"))
+                .expect("a library file");
+            let source = if each == file {
+                assert_eq!(source.matches(text).count(), 1, "{file}: {text}");
+                source.replace(text, replacement)
+            } else {
+                source
+            };
+            std::fs::write(directory.join(format!("{each}.txt")), source).expect("written");
+        }
+        let path = directory.join(format!("{file}.txt"));
+        let result = check_library_file(path.to_str().expect("a path"));
+        std::fs::remove_dir_all(&directory).expect("removed");
+        let error = result.expect_err(&format!("{file} without `{}`", text.trim()));
+        assert!(
+            error.contains(&format!("[{clause}] in `")) && error.contains(&format!("{control}⟨")),
+            "{file} without `{}`: {error}",
+            text.trim()
+        );
+    }
+}
+
 /// Runs of the entries of `settings/main.txt`, whose host answers for the
 /// two library modules ([U23]).
 const SETTINGS_RUNS: &str = r#"

@@ -135,11 +135,23 @@ the generator or the mutations asks for the audit to be made again, and
 slice 1 again and finds them explained and accepted; three mutants of the
 audit and the mutations each fail them.
 
-Two exits concern the whole language and are not met: 15 of the 17 files of
-the paper corpus read (RS1: since 1 December the settings application, which
-the checker accepts whole, the retry client, and the eight library files of
-generic controls and traits, whose instances run; the parser and the
-interpreter wait for `box`), and the rewritten library has not been checked.
+Two exits concern the whole language. The oracle does not yet run the whole
+paper corpus (phase 2): 15 of the 17 files read (RS1: since 1 December the
+settings application, which the checker accepts whole, the retry client, and
+the eight library files of generic controls and traits, whose instances run;
+the parser and the interpreter wait for `box`). The rewritten library checks
+with no filler arm (phase 3) since 2 December 2026. Each of its eight files
+checks, each generic declaration once against its bounds (`vn2 check` gives
+1,951 validated certificates for the eight). Each of its three arms `→ ⊥` and
+each proof line is needed: five mutants that take out or weaken what one of
+them rests on (the test of two lengths in `merge`, the precondition and the
+invariant of `split_prefix`, the invariant of the binary search, the
+precondition of `get`) are each refused, in the control and by the clause the
+test names (`the_rewritten_library_checks_and_each_impossible_arm_rests_on_a_proof_phase_3`,
+`v2/tests/corpus.rs`; with one mutant left as written the test fails). That
+no other arm is filler is judged by reading, as section 3.3 of the corpus
+judges it: the library has no arm for an alternative that cannot occur but
+these three.
 
 ## 4. The generator and what rests on it
 
