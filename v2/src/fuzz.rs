@@ -129,6 +129,9 @@ pub struct Report {
     /// host's choices.
     pub native_turn_dependent: u64,
     pub native_waiting_dependent: u64,
+    /// Of the compiled runs that end as the oracle's, those that end
+    /// `exhausted` ([E-Exhaust]).
+    pub native_exhausted: u64,
     pub mutants: u64,
     /// Mutants that `resolve` refuses.
     pub refused: u64,
@@ -382,16 +385,17 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
                     "`{entry}({})`, usize of {bits} bits, host {host_seed}{capacity_note}",
                     show(&arguments)
                 );
-                // A run that ended is one for the compiled program too, where
-                // it has no capacity: compiled code has none.
+                // A run that ended is one for the compiled program too, with
+                // its capacity: the harness has the instrumented profile.
                 let keep = |ended: &mut Vec<Ended>, end: erased::End| {
-                    if options.native && capacity.is_none() {
+                    if options.native {
                         ended.push((
                             bits,
                             NativeRunSpec {
                                 turns: outcome.turns.clone(),
                                 waiting: outcome.waiting.clone(),
                                 cancel_at_turn: outcome.cancel_at_turn,
+                                capacity,
                                 entry: entry.clone(),
                                 arguments: arguments.clone(),
                                 arithmetic: false,
@@ -447,6 +451,8 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
                         report.exhausted += 1;
                         if let Verdict::Differ(difference) = &outcome.verdict {
                             find(report, "erased", format!("{run}: {difference}"), &printed);
+                        } else {
+                            keep(&mut ended, erased::End::Exhausted);
                         }
                         continue;
                     }
@@ -554,6 +560,8 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
                         report.native_runs += 1;
                         report.native_turn_dependent += u64::from(order.turns);
                         report.native_waiting_dependent += u64::from(order.waiting);
+                        report.native_exhausted +=
+                            u64::from(matches!(native_end, erased::End::Exhausted));
                     }
                 }
             }
@@ -747,6 +755,12 @@ impl Report {
                 out.push_str(&format!(
                     "of the compiled runs, {} depend on the ready task of a turn and {} on the waiting operation\n",
                     self.native_turn_dependent, self.native_waiting_dependent
+                ));
+            }
+            if self.native_exhausted > 0 {
+                out.push_str(&format!(
+                    "{} of the compiled runs end `exhausted`\n",
+                    self.native_exhausted
                 ));
             }
         }

@@ -31,7 +31,7 @@ mod tasks;
 use crate::erased;
 use crate::host::{Answer, Completion};
 use crate::int::Int;
-use crate::oracle::{Event, HOST_SCOPE, RuntimePlace, RuntimeStep, Value};
+use crate::oracle::{Config, Event, HOST_SCOPE, RuntimePlace, RuntimeStep, Value};
 use crate::script;
 use crate::typed::{
     Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Command, Comparison, Control,
@@ -262,7 +262,22 @@ pub struct NativeRunSpec {
     pub waiting: Vec<usize>,
     /// First scheduling turn at which the host requests cancellation of the active root.
     pub cancel_at_turn: Option<u64>,
+    /// The largest length of a collection and count of a set that a step
+    /// may make in the run, where the script gives one; `usize.max`
+    /// otherwise ([E-Exhaust], `Config::capacity`).
+    pub capacity: Option<u64>,
     pub answers: Vec<(String, Answer)>,
+}
+
+impl NativeRunSpec {
+    /// The configuration of the oracle for this run at `usize_bits`: the
+    /// greatest `usize` of the width and the capacity of the run.
+    pub fn config(&self, usize_bits: u32) -> Config {
+        Config {
+            capacity: self.capacity.map(Int::from_u64),
+            ..Config::with_usize_bits(usize_bits)
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1288,6 +1303,12 @@ struct RuntimeRegistry<'a> {
     has_task_sets: bool,
     stop: tasks::StopTargets,
     has_root_cancel: bool,
+    /// The instrumented profile of the native harness: a step that makes a
+    /// length or a count asks the capacity of the run ([E-Exhaust]).
+    instrumented: bool,
+    /// `@vn2_exhaust` and the capacity of the run, which the checks of the
+    /// instrumented profile use.
+    needed_exhaust: bool,
     needed_libc: bool,
     needed_str: bool,
     needed_vec_grow: bool,
@@ -1317,6 +1338,8 @@ impl<'a> RuntimeRegistry<'a> {
             has_task_sets: tasks::uses_sets(program),
             stop: tasks::StopTargets::new(program),
             has_root_cancel: root_cancel::needed(program),
+            instrumented: false,
+            needed_exhaust: false,
             needed_libc: false,
             needed_str: false,
             needed_vec_grow: false,
@@ -3154,6 +3177,18 @@ fn emit_map_ops(
     let _ = writeln!(out, "  %lp = getelementptr %vn2.map, ptr %m, i32 0, i32 1");
     let _ = writeln!(out, "  %cp = getelementptr %vn2.map, ptr %m, i32 0, i32 2");
     let _ = writeln!(out, "  %len = load {u}, ptr %lp");
+    // In the instrumented profile, a key that is not there is not inserted
+    // into a map at the capacity of the run ([E-Exhaust],
+    // `IrEmitter::exhaust_past_capacity`). The helper is emitted for every
+    // map type, and the harness defines the capacity only where some step
+    // asks it, as an `insert` does (`needed_exhaust`); no other code calls
+    // the helper.
+    if reg.needed_exhaust {
+        let _ = writeln!(
+            out,
+            "  %wide_len = zext {u} %len to i128\n  %need = add i128 %wide_len, 1\n  %capacity = load i64, ptr @vn2_capacity\n  %wide_capacity = zext i64 %capacity to i128\n  %over = icmp ugt i128 %need, %wide_capacity\n  br i1 %over, label %exhausted, label %room\nexhausted:\n  call void @vn2_exhaust()\n  unreachable\nroom:"
+        );
+    }
     let _ = writeln!(out, "  %cap = load {u}, ptr %cp");
     // Signed: a tail that `pop_first` left has a negative capacity
     // ([`vector_tail_bit`]), and a tail, like a static map, has no room of
@@ -3436,6 +3471,47 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
 
     fn usize_ty(&self) -> &'static str {
         self.reg.usize_ty
+    }
+
+    /// In the instrumented profile of the harness, a step that would make a
+    /// length or a count of `len + extra` (`extra` is one where `None`)
+    /// greater than the capacity of the run ends the execution `exhausted`
+    /// before it changes anything ([E-Exhaust]): no scope ends and nothing
+    /// is released, and the harness takes back what the run holds. Outside
+    /// the harness the capacity is `usize.max`, and compiled code asks
+    /// nothing here.
+    fn exhaust_past_capacity(&mut self, len: (&str, &str), extra: Option<(&str, &str)>) {
+        if !self.reg.instrumented {
+            return;
+        }
+        self.reg.needed_exhaust = true;
+        let wide = self.fresh_reg();
+        let _ = writeln!(self.code, "  {wide} = zext {} {} to i128", len.0, len.1);
+        let added = match extra {
+            Some((ty, value)) => {
+                let wide_extra = self.fresh_reg();
+                let _ = writeln!(self.code, "  {wide_extra} = zext {ty} {value} to i128");
+                wide_extra
+            }
+            None => "1".to_string(),
+        };
+        let need = self.fresh_reg();
+        let _ = writeln!(self.code, "  {need} = add i128 {wide}, {added}");
+        let capacity = self.fresh_reg();
+        let _ = writeln!(self.code, "  {capacity} = load i64, ptr @vn2_capacity");
+        let wide_capacity = self.fresh_reg();
+        let _ = writeln!(self.code, "  {wide_capacity} = zext i64 {capacity} to i128");
+        let over = self.fresh_reg();
+        let _ = writeln!(
+            self.code,
+            "  {over} = icmp ugt i128 {need}, {wide_capacity}"
+        );
+        let exhausted = self.fresh_label("exhausted");
+        let room = self.fresh_label("room");
+        let _ = writeln!(
+            self.code,
+            "  br i1 {over}, label %{exhausted}, label %{room}\n{exhausted}:\n  call void @vn2_exhaust()\n  unreachable\n{room}:"
+        );
     }
 
     fn emit_zext_usize_to_i64(&mut self, val: &str) -> String {
@@ -5816,6 +5892,7 @@ fn emit_builtin_call(
             let len = em.fresh_reg();
             let cap = em.fresh_reg();
             let _ = writeln!(em.code, "  {len} = load {u}, ptr {lp}");
+            em.exhaust_past_capacity((u, &len), None);
             let _ = writeln!(em.code, "  {cap} = load {u}, ptr {cp}");
             // Signed: a tail's capacity is negative ([`vector_tail_bit`]), and
             // a tail, like a static vector, is full until `@vn2_vec_grow`
@@ -5953,6 +6030,8 @@ fn emit_builtin_call(
                 let ktid = em.reg.intern_type(&k_ty);
                 em.reg.require_drop(ktid);
             }
+            // `@vn2_map_insert_<mid>` asks the capacity of the run.
+            em.reg.needed_exhaust |= em.reg.instrumented;
             let out_p = &out_slots[1][0];
             let tag_reg = em.fresh_reg();
             let _ = writeln!(
@@ -6374,6 +6453,7 @@ fn emit_append(
     let len = em.fresh_reg();
     let cap_v = em.fresh_reg();
     let _ = writeln!(em.code, "  {len} = load {u}, ptr {lp}");
+    em.exhaust_past_capacity((u, &len), Some((u, &olen)));
     let _ = writeln!(em.code, "  {cap_v} = load {u}, ptr {cp}");
     let more_lbl = em.fresh_label("append_more");
     let steal_lbl = em.fresh_label("append_steal");
@@ -8016,6 +8096,7 @@ pub fn emit_native_harness_llvm(
 ) -> Result<String, String> {
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
+    reg.instrumented = true;
     let term_tys = compute_control_terminate_tys(program);
     let mut body_out = String::new();
 
@@ -8520,6 +8601,17 @@ scripted:
         if !host_waits.is_empty() {
             emit_run_choices(&mut ext_code, &mut main_out, "wait", run_idx, &spec.waiting);
         }
+        if reg.needed_exhaust {
+            // The capacity of the run: what its script gives, and never more
+            // than `usize.max` ([E-Exhaust]).
+            let usize_max = if usize_bits == 32 {
+                u64::from(u32::MAX)
+            } else {
+                u64::MAX
+            };
+            let capacity = spec.capacity.unwrap_or(usize_max).min(usize_max);
+            let _ = writeln!(main_out, "  store i64 {capacity}, ptr @vn2_capacity");
+        }
         let (start, end) = run_offsets[run_idx];
         let _ = writeln!(main_out, "  store i64 {start}, ptr @script_pos");
         let _ = writeln!(main_out, "  store i64 {end}, ptr @script_end");
@@ -8628,6 +8720,16 @@ scripted:
 
         if control.is_async {
             call_args.push("ptr null".into());
+        }
+        if reg.needed_exhaust {
+            // A run that ends `exhausted` comes back here from
+            // `@vn2_exhaust` and goes on with the next run. What it holds is
+            // the harness's now: nothing is released and nothing is counted
+            // live ([E-Exhaust]).
+            let _ = writeln!(
+                main_out,
+                "  %r{run_idx}_jumped = call i32 @_setjmp(ptr @vn2_h_jmp) returns_twice\n  %r{run_idx}_back = icmp ne i32 %r{run_idx}_jumped, 0\n  br i1 %r{run_idx}_back, label %r{run_idx}_exh, label %r{run_idx}_call\nr{run_idx}_exh:\n  call i32 (ptr, ...) @printf(ptr @h_fmt_exhausted, i32 {run_idx})\n  store i64 0, ptr @vn2_h_live\n  br label %r{run_idx}_next\nr{run_idx}_call:"
+            );
         }
         let tag = format!("%r{run_idx}_tag");
         let _ = writeln!(
@@ -8766,6 +8868,25 @@ scripted:
     let _ = writeln!(harness_globals, "@script_pos = internal global i64 0");
     let _ = writeln!(harness_globals, "@script_end = internal global i64 0");
     let _ = writeln!(harness_globals, "@use_arith = internal global i1 false");
+    if reg.needed_exhaust {
+        // The instrumented profile ([E-Exhaust]): the capacity of the run,
+        // and the place in `@main` where a run that ends `exhausted` comes
+        // back to. A buffer of 512 bytes holds a `jmp_buf` of every target
+        // the backend is tested on.
+        harness_globals.push_str(
+            "@vn2_capacity = internal global i64 -1
+@vn2_h_jmp = internal global [64 x i64] zeroinitializer, align 16
+@h_fmt_exhausted = private unnamed_addr constant [19 x i8] c\"DONE %d exhausted\\0A\\00\"
+declare i32 @_setjmp(ptr) returns_twice
+declare void @_longjmp(ptr, i32) noreturn
+
+define internal void @vn2_exhaust() cold noreturn nounwind {
+  call void @_longjmp(ptr @vn2_h_jmp, i32 1)
+  unreachable
+}
+",
+        );
+    }
     let _ = writeln!(
         harness_globals,
         "@h_fmt_ev_hdr = private unnamed_addr constant [10 x i8] c\"EVENT %s(\\00\""

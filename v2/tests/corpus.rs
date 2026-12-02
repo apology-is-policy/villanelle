@@ -444,7 +444,7 @@ fn verify_native_specs(label: &str, program: &Program, specs: &[NativeRunSpec], 
             &spec.entry,
             spec.arguments.clone(),
             &mut host,
-            &Config::with_usize_bits(usize_bits),
+            &spec.config(usize_bits),
         );
         assert_eq!(
             comparison.verdict,

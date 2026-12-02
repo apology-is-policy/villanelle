@@ -1,0 +1,133 @@
+// [E-Exhaust] in compiled code. The native harness is the instrumented
+// profile: a run's capacity bounds the length that `push`, `insert` and
+// `append` make and the count that `spawn` makes. A step past it ends the
+// execution `exhausted` before it changes anything: no scope ends, nothing
+// is released and no contingency runs. What the run holds is the host's,
+// and the next run of the batch starts afresh.
+
+extern resource lease on fault release
+extern control open_lease(id : u32) ■ { ok {l : lease} } uses io.res
+extern control close_lease(l : lease) ■ { ok {} } uses io.res
+
+struct label {name : string, count : u32}
+
+// `push` onto a vector of structs that own strings, with a lease held.
+control pushes(n : u32) ■ { done {length : usize} } uses io.res
+    1 ⊤ ▷ o : Δ open_lease(n) ▸ ok {l}
+    2 ⊤ ▷ ~v : [label] := []
+    3 ⊤ ▷ s : ↻ more(i : u32 := 0) {
+          1 ⊤ ▷ t : ? i < n
+          2 t.true ▷ p : Δ push(&~v, label {"item", i}) ▸ done {}
+          3 t.true ▷ ↑ more(i + 1)
+          4 t.false ▷ □ filled {}
+        } ▸ filled {}
+    4 ⊤ ▷ c : Δ close_lease(l) ▸ ok {}
+    5 ⊤ ▷ ■ done {len(v)}
+
+//! run pushes(3) with [open_lease -> ok {lease#1}; close_lease -> ok] capacity 3 => done done {3} trace [open_lease(3) -> ok {lease#1}; close_lease(lease#1) -> ok]
+//! run pushes(4) with [open_lease -> ok {lease#1}] capacity 3 => exhausted trace [open_lease(4) -> ok {lease#1}]
+//! run pushes(1) with [open_lease -> ok {lease#1}] capacity 0 => exhausted trace [open_lease(1) -> ok {lease#1}]
+//! run pushes(0) with [open_lease -> ok {lease#1}; close_lease -> ok] capacity 0 => done done {0} trace [open_lease(0) -> ok {lease#1}; close_lease(lease#1) -> ok]
+//! run pushes(5) with [open_lease -> ok {lease#1}; close_lease -> ok] => done done {5} trace [open_lease(5) -> ok {lease#1}; close_lease(lease#1) -> ok]
+
+// `insert` of a key that is not there, at the capacity; of a key that is
+// there, which makes no entry, not.
+control inserts(k : u32) ■ { done {length : usize} }
+    1 ⊤ ▷ ~m : u32 ⇀ string := ∅
+    2 ⊤ ▷ a : Δ insert(&~m, 1, "one") ▸ inserted {} │ replaced {old}
+    3 ⊤ ▷ b : Δ insert(&~m, k, "two") ▸ inserted {} │ replaced {old2}
+    4 ⊤ ▷ ■ done {len(m)}
+
+//! run inserts(1) capacity 1 => done done {1}
+//! run inserts(2) capacity 1 => exhausted
+//! run inserts(2) capacity 0 => exhausted
+//! run inserts(2) => done done {2}
+
+// `append` of vectors whose lengths add up to more than the capacity, even
+// where the second is empty.
+control appends(v0 : [label], w : [label]) ■ { ok {v : [label], n : usize} }
+    1 ⊤ ▷ ~v : [label] := v0
+    2 ⊤ ▷ a : Δ append(&~v, w) ▸ done {}
+    3 ⊤ ▷ n : usize := len(v)
+    4 ⊤ ▷ ■ ok {v, n}
+
+//! run appends([label {"a", 1}], [label {"b", 2}, label {"c", 3}]) capacity 3 => done ok {[label {"a", 1}, label {"b", 2}, label {"c", 3}], 3}
+//! run appends([label {"a", 1}], [label {"b", 2}, label {"c", 3}]) capacity 2 => exhausted
+//! run appends([label {"a", 1}, label {"b", 2}, label {"c", 3}], []) capacity 2 => exhausted
+//! run appends([label {"a", 1}, label {"b", 2}], []) capacity 2 => done ok {[label {"a", 1}, label {"b", 2}], 2}
+//! run appends([], [label {"b", 2}]) capacity 0 => exhausted
+
+// A boundary whose work reaches the capacity: its contingency does not run
+// and the lease it holds is not released. A fault of the work runs both.
+control guarded(n : u32) ■ { ok {} } faults uses io.res, console.write
+    1 ⊤ ▷ b : boundary {
+          1 ⊤ ▷ o : Δ open_lease(n) ▸ ok {l}
+          2 ⊤ ▷ ~v : [u32] := [n]
+          3 ⊤ ▷ p : Δ push(&~v, n) ▸ done {}
+          4 ⊤ ▷ t : ? n < 50
+          5 t.false ▷ fault "large"
+          6 t.true ▷ c : Δ close_lease(l) ▸ ok {}
+      } contingency (m : string) {
+          1 ⊤ ▷ e : Δ emit(&m) ▸ done {}
+          2 ⊤ ▷ fault "guarded"
+      }
+    2 b.done ▷ ■ ok {}
+
+//! run guarded(7) with [open_lease -> ok {lease#1}] capacity 1 => exhausted trace [open_lease(7) -> ok {lease#1}]
+//! run guarded(70) with [open_lease -> ok {lease#1}] capacity 2 => faulted "guarded" trace [open_lease(70) -> ok {lease#1}; lease.release(lease#1) -> released; emit("large") -> done]
+//! run guarded(7) with [open_lease -> ok {lease#1}; close_lease -> ok] capacity 2 => done ok {} trace [open_lease(7) -> ok {lease#1}; close_lease(lease#1) -> ok]
+
+// `spawn` into a set at the capacity, in the root task and in a member task
+// that owns a set while the root waits for it. The members left in the sets
+// are not stopped.
+async control idle() ■ { ok {} }
+    1 ⊤ ▷ ■ ok {}
+
+async control fills(n : u32) ■ { ok {count : usize} }
+    1 ⊤ ▷ ~pool : tasks⟨idle⟩ := tasks⟨idle⟩()
+    2 ⊤ ▷ s : ↻ more(i : u32 := 0) {
+          1 ⊤ ▷ t : ? i < n
+          2 t.true ▷ spawn idle() into pool
+          3 t.true ▷ ↑ more(i + 1)
+          4 t.false ▷ □ filled {}
+        } ▸ filled {}
+    3 ⊤ ▷ c : usize := count(pool)
+    4 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ x : Δ await next(pool) ▸ ok {} │ empty {}
+          2 x.ok ▷ ↑ drain()
+          3 x.empty ▷ □ drained {}
+        } ▸ drained {}
+    5 ⊤ ▷ ■ ok {c}
+
+control runs_fills(n : u32) ■ { ok {count : usize} }
+    1 ⊤ ▷ d : Δ run fills(n) ▸ ok {c}
+    2 d.ok ▷ ■ ok {c}
+
+//! run runs_fills(2) capacity 2 => done ok {2}
+//! run runs_fills(3) capacity 2 => exhausted
+//! run runs_fills(1) capacity 0 => exhausted
+//! run runs_fills(3) => done ok {3}
+
+async control outer(n : u32) ■ { done {first : usize} │ none {} }
+    1 ⊤ ▷ ~inner : tasks⟨fills⟩ := tasks⟨fills⟩()
+    2 ⊤ ▷ spawn fills(1) into inner
+    3 ⊤ ▷ spawn fills(n) into inner
+    4 ⊤ ▷ x : Δ await next(inner) ▸ ok {c} │ empty {}
+    5 x.ok ▷ lp : ↻ drain() {
+          1 ⊤ ▷ y : Δ await next(inner) ▸ ok {d} │ empty {}
+          2 y.ok ▷ ↑ drain()
+          3 y.empty ▷ □ drained {}
+        } ▸ drained {}
+    6 x.ok ▷ ■ done {c}
+    7 x.empty ▷ ■ none {}
+
+control runs_outer(n : u32) ■ { done {first : usize} │ none {} }
+    1 ⊤ ▷ r : Δ run outer(n) ▸ done {c} │ none {}
+    2 r.done ▷ ■ done {c}
+    3 r.none ▷ ■ none {}
+
+//! run runs_outer(2) capacity 2 => done done {1}
+//! run runs_outer(3) capacity 2 => exhausted
+//! run runs_outer(3) capacity 2 turns [1] => exhausted
+//! run runs_outer(2) capacity 2 turns [1] => done done {2}
+//! run runs_outer(4) => done done {1}

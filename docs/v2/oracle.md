@@ -4356,6 +4356,82 @@ cargo test --test backend_slice4
 vn2 fuzz --slice 4 --seed 1 --count 300 --native --seconds 10
 ```
 
+### 18.41 Capacity in compiled code, 3 December 2026
+
+[E-Exhaust] ends an execution `exhausted` where a step would make a length
+or a count greater than `usize.max`, and the instrumented profile lets a
+script give a smaller capacity (`capacity N`). Compiled code had no
+capacity: `script::native_runs` and `vn2 fuzz --native` left out every run
+with one, and a run that the oracle ends `exhausted` was never compiled.
+
+The native harness is the instrumented profile now
+(`RuntimeRegistry.instrumented`, set by `emit_native_harness_llvm` alone).
+`NativeRunSpec.capacity` is the capacity of a run, which `@main` stores in
+`@vn2_capacity` before the run (`usize.max` of the width where the script
+gives none), and `NativeRunSpec::config` is the oracle's configuration for
+the run. `IrEmitter::exhaust_past_capacity` asks it before a step changes
+anything: `push` with the length, `append` with the sum of the two lengths
+(an empty second vector too, as the rule says), `spawn` with the count of
+the set, and `@vn2_map_insert_<mid>` where the key is not there. The sum is
+taken in 128 bits, so no width wraps. Past the capacity the step calls
+`@vn2_exhaust`, which returns to `@main` by `_longjmp` to the `_setjmp` made
+before the run; `@main` writes `DONE n exhausted`, forgets what the run
+holds (`@vn2_h_live` is set to 0: [E-Exhaust] releases nothing and leaves
+what the run holds to the host) and goes on with the next run, whose
+prologue sets the scheduling, cancellation and script state afresh. Outside
+the harness nothing is asked, so compiled code pays nothing for it; there
+the capacity is `usize.max`, which `@vn2_spawn` guards with a trap; a
+length of elements that take room cannot reach it before the storage runs
+out, and a refusal of storage is not asked for (review, RB17).
+
+`v2/tests/slice4/checked_exhaust.core` validates 94 certificates, and its
+26 runs agree in the oracle and the erased semantics: `push` onto a vector
+of structs with a lease held, `insert` of a new key and of a key that is
+there, `append` (a second vector that is empty among them), capacities of
+0, a boundary whose work reaches the capacity (no contingency runs and the
+lease is not released, beside a run in which the work faults and both
+happen), and `spawn` in the root task and in a member task that owns a set
+while the root waits for it, under both orders of the first turn.
+`a_step_past_the_capacity_of_a_run_ends_it_exhausted_in_compiled_code`
+(`v2/tests/backend_slice4.rs`) compares them natively at both widths and
+at `-O0` and `-O2`, with the oracle's end, trace and 39 allocations;
+`[E-Exhaust]` is counted once in each run that ends `exhausted` and in no
+other. The same test compiles a program with a map that it never inserts
+into, whose two runs (one with a capacity of 0) make the 2 allocations of
+the maps that the harness gives. Twelve breaks each fail it: no check at
+`push`, `insert` or `spawn`, `append` by the first length alone, the check
+of `insert` before the key is looked up, a step at the capacity
+exhausting, an exhausted run's allocations counted live, one capacity for
+every run, `@vn2_exhaust` ending the process, the end `exhausted` neither
+read nor kept by `script::native_runs`, and the insert helper asking the
+capacity where no step does (the defect below).
+
+`vn2 fuzz --native` compiles the runs that have a capacity now
+(`fuzz::Report.native_exhausted` counts those that end `exhausted`). Its
+first campaign found a defect of the draft: `@vn2_map_insert_<mid>`,
+which is emitted for every map type, asked the capacity in programs that
+never insert, where the harness defines none, and clang refused the module
+of most programs. The helper asks it now only where an `insert` does
+(`needed_exhaust`). Seeds
+1 to 300 of slice 4 (`vn2 fuzz --slice 4 --seed 1 --count 300 --native
+--seconds 10`) give 69,804 compiled runs that end as the oracle's,
+against 46,536 before: every run of the oracle, at both widths and at
+`-O0` and `-O2`, the 11,634 runs with a capacity among them, and 1,658 of
+them end `exhausted`. They make 98,558 allocations and release each but
+those of the exhausted runs, which the harness takes back; 166 depend on
+the ready task of a turn and 1,038 on the waiting operation. The test of
+seed 31 (`compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices`)
+counts 288 compiled runs where it counted 192, 12 of them `exhausted`.
+
+From the v2 directory run the following commands.
+
+```sh
+vn2 check tests/slice4/checked_exhaust.core
+vn2 test tests/slice4/checked_exhaust.core
+cargo test --test backend_slice4
+vn2 fuzz --slice 4 --seed 1 --count 300 --native --seconds 10
+```
+
 ## 19. What is open
 
 - **Requalification.** No slice meets its exit. The [review](review.md)
@@ -4367,8 +4443,10 @@ vn2 fuzz --slice 4 --seed 1 --count 300 --native --seconds 10
   checker in slices 2 and 3, the double free in compiled code, a reader that
   reads the corpus, and a formatter that keeps comments. The work follows
   section 10 of the review, slice 1 first.
-- **Later work.** Slice 4 still needs capacity in compiled code (review,
-  RB9).
+- **Later work.** The backend of slice 4 keeps refusals that no test and
+  no program of seeds 1 to 300 reaches (review, RB9), and compiled code
+  outside the harness does not end an execution `exhausted` where the host
+  refuses storage (review, RB17).
 - **This document.** Sections 3, 4 and 7 describe slice 1 only, and the list
   of choices below was not extended for slices 2 to 4 (review, RO9, RD3).
   Each is brought up to date when its slice is requalified.

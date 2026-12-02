@@ -1234,12 +1234,15 @@ fn mutations_of_the_loans_of_a_set_are_stuck_and_rejected() {
 /// without either replayed, some of its compiled runs end otherwise than the
 /// oracle's (with the waiting operations left out, a batch of 48 runs gives
 /// 13 answers, and with the cancellation left out 5). With them, each of its
-/// 192 compiled runs, at both widths of `usize` and at `-O0` and `-O2`,
-/// ends as the oracle's with its trace and releases every allocation. Six
-/// of them depend on the ready task of a turn, a member that calls a host
-/// with an effect while its owner waits, and with the ready tasks left out
-/// those six give another trace; 20 depend on the waiting operation. Needs
-/// `clang`.
+/// 192 compiled runs without a capacity, at both widths of `usize` and at
+/// `-O0` and `-O2`, ended as the oracle's with its trace and released every
+/// allocation. Six of them depended on the ready task of a turn, a member
+/// that calls a host with an effect while its owner waits, and with the
+/// ready tasks left out those six gave another trace; 20 depended on the
+/// waiting operation. Since 3 December 2026 the 48 runs with a capacity
+/// are compiled too ([E-Exhaust]), and 12 of the compiled runs end
+/// `exhausted`: 288 compiled runs, 568 allocations, 10 that depend on the
+/// ready task of a turn and 24 on the waiting operation. Needs `clang`.
 #[test]
 fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
     let options = fuzz::Options {
@@ -1252,8 +1255,9 @@ fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
     assert!(report.findings.is_empty(), "{:#?}", report.findings);
     assert_eq!(report.accepted, 1);
     assert!(report.cancelled_roots > 0, "the host cancelled no root");
-    assert_eq!(report.native_runs, 192);
-    assert_eq!(report.native_allocations, 402);
-    assert_eq!(report.native_turn_dependent, 6);
-    assert_eq!(report.native_waiting_dependent, 20);
+    assert_eq!(report.native_runs, 288);
+    assert_eq!(report.native_allocations, 568);
+    assert_eq!(report.native_turn_dependent, 10);
+    assert_eq!(report.native_waiting_dependent, 24);
+    assert_eq!(report.native_exhausted, 12);
 }

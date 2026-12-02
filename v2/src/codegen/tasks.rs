@@ -761,6 +761,14 @@ pub(super) fn spawn(
     let ty = format!("%vn2.member.{id}");
     let values = em.emit_exprs_ordered(args, &VarAccess::ControlSlots(body));
     let ptr = pool(em, set);
+    // In the instrumented profile, a set at the capacity of the run takes
+    // no member ([E-Exhaust]); elsewhere `@vn2_spawn` asks for `usize.max`.
+    if em.reg.instrumented {
+        let slot = field(em, "%vn2.pool", &ptr, 1);
+        let total = em.fresh_reg();
+        let _ = writeln!(em.code, "  {total} = load i64, ptr {slot}");
+        em.exhaust_past_capacity(("i64", &total), None);
+    }
     // A member frame can contain a leaf child inline. Give a nested owner
     // separate storage so even recursive spawns have finite frame layouts.
     let child = &em.program.controls[id];

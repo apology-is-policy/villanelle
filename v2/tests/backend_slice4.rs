@@ -62,7 +62,7 @@ fn compare_native_runs(source: &str, rules: &[&str], counts: &[u64], allocations
                 &spec.entry,
                 spec.arguments.clone(),
                 &mut host,
-                &Config::with_usize_bits(bits),
+                &spec.config(bits),
             );
             assert_eq!(comparison.verdict, Verdict::Same, "{}", spec.entry);
             for &rule in rules {
@@ -2949,5 +2949,45 @@ fn the_linked_host_sees_each_capture_in_its_written_position() {
             include_str!("stop_boundary.c")
         ),
         true,
+    );
+}
+
+#[test]
+fn a_step_past_the_capacity_of_a_run_ends_it_exhausted_in_compiled_code() {
+    // [E-Exhaust] in the instrumented profile of the native harness: `push`,
+    // `insert` of a key that is not there, `append` (by the sum of the two
+    // lengths, an empty second one too) and `spawn` past the capacity of the
+    // run, a capacity of 0 among them; in a boundary, whose contingency does
+    // not run and whose lease is not released; in a member task that owns a
+    // set while the root waits for it, under both orders of turns. Each run
+    // that ends `exhausted` is followed by others in the same process, which
+    // start afresh: what an exhausted run holds is neither released nor
+    // counted live. The count is of the allocations of every run.
+    compare_native_runs(
+        include_str!("slice4/checked_exhaust.core"),
+        &["E-Exhaust"],
+        &[
+            0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0,
+        ],
+        39,
+    );
+    // A program with a map that it never inserts into asks no capacity, and
+    // the harness defines none: the insert helper of its map type, which is
+    // emitted for every map type, asks none either. The two allocations are
+    // the maps that the harness gives.
+    compare_native_runs(
+        r#"
+control gets(m : string ⇀ u32, k : string)
+    ■ { found {v : u32, n : usize} │ missing {n : usize} }
+    ⊤ ▷ g : Δ get(&m, &k) ▸ found {value} │ missing {}
+    g.found ▷ ■ found {value, len(m)}
+    ⊤ ▷ ■ missing {len(m)}
+
+//! run gets({"a" ↦ 1, "b" ↦ 2}, "b") capacity 0 => done found {2, 2}
+//! run gets({"a" ↦ 1, "b" ↦ 2}, "c") => done missing {2}
+"#,
+        &["E-Exhaust"],
+        &[0, 0],
+        2,
     );
 }

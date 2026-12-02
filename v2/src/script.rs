@@ -563,6 +563,7 @@ pub(crate) fn parse_native_end(
             }
             Ok(erased::End::Terminated(status))
         }
+        "exhausted" if reader.at == reader.pieces.len() => Ok(erased::End::Exhausted),
         other => Err(format!("unexpected native end kind `{other}`")),
     }
 }
@@ -1133,16 +1134,27 @@ pub fn native_runs(source: &str) -> Result<(Program, Vec<NativeRunSpec>), String
         let Directive::Run(raw_spec) = directive else {
             continue;
         };
+        // A run that ends is one for compiled code, `exhausted` among them:
+        // the harness has the capacity that a script gives ([E-Exhaust]).
         let ends = matches!(
             raw_spec.expect,
-            RawExpect::Done { .. } | RawExpect::Faulted(_) | RawExpect::Terminated(_)
+            RawExpect::Done { .. }
+                | RawExpect::Faulted(_)
+                | RawExpect::Terminated(_)
+                | RawExpect::Other("exhausted")
         );
-        if !ends
-            || raw_spec.config.usize_max != Config::default().usize_max
-            || raw_spec.config.capacity.is_some()
-        {
+        if !ends || raw_spec.config.usize_max != Config::default().usize_max {
             continue;
         }
+        let capacity = match &raw_spec.config.capacity {
+            Some(capacity) => Some(
+                capacity
+                    .to_i128()
+                    .and_then(|capacity| u64::try_from(capacity).ok())
+                    .ok_or_else(|| format!("line {}: a capacity past 2^64", raw_spec.line))?,
+            ),
+            None => None,
+        };
         let (arguments, answers) =
             call_of(&program, raw_spec).map_err(|err| format!("line {}: {err}", raw_spec.line))?;
         specs.push(NativeRunSpec {
@@ -1152,6 +1164,7 @@ pub fn native_runs(source: &str) -> Result<(Program, Vec<NativeRunSpec>), String
             turns: raw_spec.turns.clone(),
             waiting: raw_spec.waiting.clone(),
             cancel_at_turn: raw_spec.cancel_at_turn,
+            capacity,
             answers,
         });
     }
