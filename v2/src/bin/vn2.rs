@@ -23,6 +23,8 @@ vn2 emit-c FILE [--usize 32|64]           emit Phase 4 typed C ABI header for a 
 vn2 run FILE ENTRY [VALUE...] [OPTIONS]   run one control in the oracle
 vn2 print FILE                            print a core or Rails program in the core glyph form
 vn2 fuzz [OPTIONS]                        try generated programs in reader, oracle and checker
+vn2 audit [--slice N] [--seeds N] [--count N] [--draw N] [--out DIR]
+                                          draw accepted mutants at random for the audit
 
 Options of `run`:
   --arithmetic   the host computes the checked arithmetic of the prelude
@@ -287,6 +289,58 @@ fn parse_emit_args(arguments: &[String]) -> Result<(&str, u32), String> {
     }
 }
 
+/// `vn2 audit [--slice N] [--seeds N] [--count N] [--draw N]`: draws `count`
+/// accepted mutants (100) of the programs of seeds 1 to `seeds` (25 for slice
+/// 1, 40 for the others, as the standing campaigns) and prints each with its
+/// change, after running it harder than a campaign does.
+fn audit_command(arguments: &[String]) -> Result<bool, String> {
+    let mut slice = 1u8;
+    let mut seeds: Option<u64> = None;
+    let mut count = 100usize;
+    let mut draw = 1u64;
+    let mut out: Option<String> = None;
+    let mut rest = arguments.iter();
+    while let Some(argument) = rest.next() {
+        let mut number = |what: &str| -> Result<u64, String> {
+            rest.next()
+                .and_then(|text| text.parse().ok())
+                .ok_or_else(|| format!("`{what}` takes a number"))
+        };
+        match argument.as_str() {
+            "--slice" => slice = number("--slice")? as u8,
+            "--seeds" => seeds = Some(number("--seeds")?),
+            "--count" => count = number("--count")? as usize,
+            "--draw" => draw = number("--draw")?,
+            "--out" => out = Some(rest.next().ok_or("`--out` takes a directory")?.clone()),
+            _ => return Err(USAGE.to_string()),
+        }
+    }
+    let seeds = seeds.unwrap_or(if slice == 1 { 25 } else { 40 });
+    std::panic::set_hook(Box::new(|_| {}));
+    let drawn = villanelle_v2::audit::sample(slice, seeds, count, draw, Default::default());
+    for sampled in &drawn.sample {
+        println!("{}", sampled.show());
+        if let Some(dir) = &out {
+            let name = format!("{dir}/seed{}-mutant{}", sampled.seed, sampled.index);
+            std::fs::write(format!("{name}.program.core"), &sampled.program)
+                .and_then(|()| std::fs::write(format!("{name}.mutant.core"), &sampled.mutant))
+                .map_err(|error| format!("{dir}: {error}"))?;
+        }
+    }
+    println!(
+        "slice {slice}, seeds 1 to {seeds}, draw {draw}: {} accepted mutants kept; {} refused by resolve, {} rejected, {} not answered in time; {} gaps",
+        drawn.sample.len(),
+        drawn.refused,
+        drawn.rejected,
+        drawn.timed_out,
+        drawn.gaps.len()
+    );
+    for gap in &drawn.gaps {
+        println!("GAP: {gap}");
+    }
+    Ok(drawn.gaps.is_empty())
+}
+
 /// `vn2 fuzz [--seed N] [--count N] [--slice N] [--mutants] [--show] [--out DIR]`.
 fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
     let mut first = 1u64;
@@ -361,6 +415,7 @@ fn command() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let result = match arguments.split_first() {
         Some((command, rest)) if command == "fuzz" => fuzz_command(rest),
+        Some((command, rest)) if command == "audit" => audit_command(rest),
         Some((command, rest)) if command == "test" && !rest.is_empty() => test(rest),
         Some((command, rest)) if command == "check" && !rest.is_empty() => check_files(rest),
         Some((command, rest)) if command == "validate" && !rest.is_empty() => validate_files(rest),

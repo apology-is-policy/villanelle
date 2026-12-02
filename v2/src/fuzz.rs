@@ -245,7 +245,8 @@ fn show(arguments: &[oracle::Value]) -> String {
     shown.join(", ")
 }
 
-fn configs(fuel: u64) -> [(u32, Config); 2] {
+/// The two widths of `usize` that a mutant runs at, with `fuel` steps.
+pub fn configs(fuel: u64) -> [(u32, Config); 2] {
     [
         (
             64,
@@ -642,7 +643,7 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
 /// The host of the runs of a program of `slice`. From slice 3 on it writes
 /// behind the arguments lent exclusively too, and from slice 4 on it
 /// cancels the root of a run now and then.
-fn host_of(program: &crate::typed::Program, seed: u64, slice: u8) -> Seeded<'_> {
+pub fn host_of(program: &crate::typed::Program, seed: u64, slice: u8) -> Seeded<'_> {
     if slice >= 4 {
         Seeded::tasking(program, seed)
     } else if slice >= 3 {

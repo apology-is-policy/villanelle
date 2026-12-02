@@ -25,7 +25,9 @@
 //! | `generate` | Random core programs and construct coverage |
 //! | `fuzz` | Generated programs and their mutants against reader, semantics and checker |
 //! | `mutate` | Single-step mutations of valid programs, classified by the oracle |
+//! | `audit` | A random sample of the accepted mutants of a slice, run harder, for the audit of the phase 3 exit |
 
+pub mod audit;
 pub mod bdd;
 pub mod certificate;
 pub mod check;

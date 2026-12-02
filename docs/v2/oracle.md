@@ -832,6 +832,22 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   with the limit of 20 seconds. `the_checker_accepts_generated_valid_programs`
   (`v2/tests/harness.rs`) holds the first part for 40 seeds.
 
+**The audit of accepted mutants (2 December 2026).** The rate of the exit of
+phase 3, as the author set it, asks that 100 accepted mutants of each slice,
+drawn at random, be explained one by one (review, section 3). `vn2 audit
+[--slice N] [--seeds N] [--count N] [--draw N] [--out DIR]` draws them
+(`audit::sample`): a draw picks one mutant of the campaign's programs
+uniformly (seeds 1 to 25 of slice 1, 1 to 40 of the others), and keeps it
+where `resolve` reads it and the checker accepts it in ten seconds; it then
+runs the mutant and the program on the same entries and hosts, at both
+widths of `usize`, with 24 entries for each width, 8 hosts for each entry
+and 200,000 steps of fuel (`audit::Effort`), and counts the runs whose end
+or trace differ. A stuck run of an accepted mutant is a gap and is
+reported, not kept. It prints each kept mutant with its change and the
+declaration it changes, and with `--out` writes the program and the mutant
+as core text. `v2/tests/audit/sliceN.txt` explains each mutant of the draw
+of slice N (`v2/tests/audit.rs`).
+
 ## 9. The Rails surface reader and elaborator
 
 `surface::elaborate` reads a program in the Rails surface syntax (or the plain

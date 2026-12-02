@@ -142,7 +142,7 @@ minutes:
 ```
 
 `vn2` with no arguments lists its commands (`test`, `check`, `validate`,
-`format`, `expand`, `emit-llvm`, `emit-c`, `run`, `print`, `fuzz`). `check
+`format`, `expand`, `emit-llvm`, `emit-c`, `run`, `print`, `fuzz`, `audit`). `check
 --certificates` prints the certificate text, and `validate` reads one and
 validates it in the kernel. `check --counts` prints the work of the search
 as counts (theory checks, nodes of diagrams, exchanges, entries written);
