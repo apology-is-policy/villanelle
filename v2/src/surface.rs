@@ -1392,6 +1392,7 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
         }
         if ch == '"' {
             index += 1;
+            let opened = index;
             let mut value = String::new();
             let mut closed = false;
             while index < characters.len() {
@@ -1422,6 +1423,12 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
             if !closed {
                 return fail(line, "G8", "unterminated string literal");
             }
+            let written: String = characters[opened..index - 1].iter().collect();
+            WRITTEN_STRINGS.with(|strings| {
+                if let Some(strings) = strings.borrow_mut().as_mut() {
+                    strings.push((value.clone(), written));
+                }
+            });
             tokens.push(Token {
                 tok: Tok::StringLit(value),
                 line,
@@ -9909,8 +9916,48 @@ pub fn format_file(path: &str) -> Result<String, Error> {
     on_stack(|| format_checked(&source))
 }
 
+thread_local! {
+    /// While a file is formatted, the value of each string literal that its
+    /// lexer reads and the text its author wrote between the quotes.
+    static WRITTEN_STRINGS: std::cell::RefCell<Option<Vec<(String, String)>>> =
+        const { std::cell::RefCell::new(None) };
+    /// The text to write for a string's value, where its author wrote it
+    /// otherwise than [`syntax::escape_string`] would, and wrote it so each
+    /// time: `\{` and `\}` keep a brace from the interpolation that comes
+    /// with the library (section 11), and the formatter keeps them (RS3,
+    /// section 3).
+    static KEEP_STRINGS: std::cell::RefCell<HashMap<String, Option<String>>> =
+        std::cell::RefCell::new(HashMap::new());
+}
+
+/// The literal of a string as the formatter writes it: as its author wrote
+/// it where [`KEEP_STRINGS`] has it, and escaped as the core text is
+/// otherwise.
+fn string_literal(value: &str) -> String {
+    KEEP_STRINGS.with(|keep| match keep.borrow().get(value) {
+        Some(Some(written)) => format!("\"{written}\""),
+        _ => format!("\"{}\"", crate::syntax::escape_string(value)),
+    })
+}
+
 fn format_checked(source: &str) -> Result<String, Error> {
-    let top_decls = parse_surface_file(source)?;
+    WRITTEN_STRINGS.with(|strings| *strings.borrow_mut() = Some(Vec::new()));
+    let parsed = parse_surface_file(source);
+    let written = WRITTEN_STRINGS.with(|strings| strings.borrow_mut().take().unwrap_or_default());
+    let mut keep: HashMap<String, Option<String>> = HashMap::new();
+    for (value, text) in written {
+        let entry = keep.entry(value).or_insert_with(|| Some(text.clone()));
+        if entry.as_deref() != Some(text.as_str()) {
+            *entry = None;
+        }
+    }
+    KEEP_STRINGS.with(|strings| *strings.borrow_mut() = keep);
+    let formatted = format_parsed(source, parsed?);
+    KEEP_STRINGS.with(|strings| strings.borrow_mut().clear());
+    formatted
+}
+
+fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error> {
     let mut lines = FormatLines::default();
 
     for decl in &top_decls {
@@ -10862,6 +10909,7 @@ fn format_surface_expr_prec(out: &mut String, expr: &Expr, minimum: u8) {
             out.push_str(name);
             out.push_str(".count()");
         }
+        Expr::String(value) => out.push_str(&string_literal(value)),
         other => out.push_str(&other.to_string()),
     }
     if level < minimum {

@@ -1448,8 +1448,8 @@ fn g13_limits_the_depth_of_blocks_and_expressions_rs10() {
 
 /// The files of the paper corpus whose layout the formatter keeps as their
 /// author wrote it (review finding RS14): the corpus is the layout that the
-/// formatter is held to. The other files that read differ from the
-/// formatter in what RS14 still lists.
+/// formatter is held to. Since 2 December 2026 that is every file that reads;
+/// `settings/http.txt` was the last, kept apart by its escapes `\{` (RS3).
 #[test]
 fn the_formatter_keeps_the_corpus_files_as_they_are_written_g10() {
     for file in [
@@ -1464,6 +1464,7 @@ fn the_formatter_keeps_the_corpus_files_as_they_are_written_g10() {
         "programs/retry_client.txt",
         "settings/json_file.txt",
         "settings/loopback_http.txt",
+        "settings/http.txt",
         "settings/main.txt",
         "settings/server.txt",
         "settings/settings.txt",
@@ -1474,6 +1475,38 @@ fn the_formatter_keeps_the_corpus_files_as_they_are_written_g10() {
             surface::format_file(&path).unwrap_or_else(|error| panic!("{file}: {error}"));
         assert!(formatted == source, "{file} is not kept:\n{formatted}");
     }
+}
+
+/// A string literal is written as its author wrote it (section 3 of the
+/// surface; review findings RS3 and RS14): `\{` and `\}` keep a brace from
+/// the interpolation that comes with the library, and a brace written
+/// without one is kept so too, as is an escape the core text does not write.
+/// A value that the file writes in two ways is written as the core text
+/// writes it. The program the formatter writes reads as the one it was
+/// given.
+#[test]
+fn g10_writes_a_string_literal_as_its_author_wrote_it_rs3() {
+    let source = r#"control show(name: string) ■ done uses console.write
+│ emit("\{\"saved\":true\}")
+│ emit("http://{name}")
+│ emit("a\qb\tc")
+│ emit("{x}")
+│ emit("\{x\}")
+│ emit("\{y\}")
+│ emit("{y}")
+│ ■ done
+╵
+"#;
+    let formatted = surface::format(source).expect("it formats");
+    let expected = source
+        .replace(r#"emit("\{x\}")"#, r#"emit("{x}")"#)
+        .replace(r#"emit("\{y\}")"#, r#"emit("{y}")"#);
+    assert_eq!(formatted, expected);
+    assert_eq!(surface::format(&formatted).expect("again"), formatted);
+    let before = surface::elaborate(source).expect("it reads").print();
+    let after = surface::elaborate(&formatted).expect("it reads").print();
+    assert_eq!(before, after);
+    assert!(before.contains(r#":= "{\"saved\":true}""#), "{before}");
 }
 
 /// Section 4 of the surface, as the author decided on 1 December 2026

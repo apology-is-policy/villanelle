@@ -224,7 +224,12 @@ any other, as a test's body does. An arm of an adapter opens no block
 ([U13]) and is not wrapped, nor is an arm that names a path or ends at its
 payload, nor a loop's head, which is one line ([Y4]), nor an expression
 without a list, such as a chain of operators outside a test; a list that
-its author wrapped is joined where it fits (review finding RS14).
+its author wrapped is joined where it fits (review finding RS14). A string
+literal is written as its author wrote it, escapes included: `\{` and `\}`
+keep a brace from the interpolation that comes with the library (section
+11), so the formatter does not take them out. Where a file writes one value
+in two ways, both are written with the escapes of the core text (`\"`,
+`\\`, `\n`, `\r`, `\t` and nothing else).
 
 ## 4. Grammar
 
@@ -963,3 +968,4 @@ and what asked for it:
 | 1 December 2026 | [U25] lets a control of a trait write a precondition and conditions, and asks each implementation for the same ones, its own names for the parameters and the fields of the payloads aside. | The reader refused them in a trait, and an implementation could write conditions that no generic declaration could use. The author chose equality over entailment and over none: it needs no proof of its own, compares them as [U25] compares the rest of the signature, and can be relaxed later without refusing any program that it accepts. |
 | 1 December 2026 | Section 3 says that an arm whose statement does not fit after it has the statement in its block, and which arms keep their line. | Review finding RS14: the formatter wrote each arm on its line, however long, and [Y7] does not continue an arm's line. A block is what an arm that ends in `→` opens already, as a test's body goes below its condition; an adapter's arm opens none ([U13]). |
 | 2 December 2026 | [G13] (section 4.4) limits the depth of blocks to 64 and of an expression to 256, and its nested brackets and prefix operators to 1,024, and says on what stack the reader, the formatter and `vn2` run. | Review finding RS10: the reader recursed without bound, so a deep enough program overflowed the stack of whoever read it (in a debug build an operator chain 256 deep, 512 nested calls and 256 nested tests each did, on the 8 MiB of a main thread). The limits are those of the design that Astra wrote down on 23 November (Yip 0001), counted on the tree, operator chains included, and checked against the code of now. |
+| 2 December 2026 | Section 3 says that a string literal is written as its author wrote it, escapes included. | Review findings RS3 and RS14: the formatter wrote every string with the escapes of the core text, so `\{` and `\}`, which keep a brace from interpolation, were taken out, and `settings/http.txt` was not kept as written. |
