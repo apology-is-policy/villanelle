@@ -200,7 +200,11 @@ construct of the current slice.
 Exit: the rewritten library checks with zero filler arms; no generated well-typed
 program traps in the oracle across a long fuzzing campaign; mutation tests are
 rejected at a rate the author sets in advance (proposed: 95% or better, with every
-survivor explained).
+survivor explained). The author set it on 2 December 2026: every mutant for which
+a run of the oracle is stuck is rejected, without exception, on the standing
+campaigns and on the programs written for each kind of mutation; and 100 accepted
+mutants of each slice, drawn at random, are each explained as still valid, as
+equivalent, or as a gap of the checker, which becomes a finding.
 
 ### Phase 4. Typed backend
 

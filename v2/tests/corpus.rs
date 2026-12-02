@@ -98,8 +98,8 @@ fn the_settings_application_reads_checks_and_runs_rs1() {
     assert_eq!(report.compared, 9);
 }
 
-/// The built-in operations of the core (section 6.6), which the prelude
-/// lists first with their contracts.
+/// The built-in operations of the core (section 6.6) that the crate
+/// provides, which the prelude lists first with their contracts.
 const OPERATIONS: &[&str] = &[
     "push", "pop", "take", "get", "insert", "remove", "entry_at", "emit",
 ];
@@ -174,8 +174,8 @@ fn name_and_operands(entry: &str) -> (String, String) {
 /// (`forward`, or the function's result). The checker must prove each
 /// condition of the prelude from what it knows of the operation, and the
 /// oracle holds the condition of the alternative at each exit. An entry of
-/// checked arithmetic, which the core does not list (section 6.6), is
-/// declared to the host with its signature as well.
+/// checked arithmetic, which the crate does not provide yet (section 6.6 of
+/// the core), is declared to the host with its signature as well.
 fn prelude_program(entries: &[String]) -> String {
     let mut program = String::new();
     for entry in entries {

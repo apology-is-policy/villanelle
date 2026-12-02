@@ -2364,7 +2364,8 @@ checker knows through its own facts (`apply_builtin_facts`, `shape_facts`).
 entry `f`, a control `the_f` with the entry's signature at `u8`, `u16` and
 `u32` for its types `t`, `k` and `v`, whose body is `forward f(…)` (a
 function `the_trim` whose result is `trim(text)`); an entry of checked
-arithmetic is declared to the host with its signature too. The checker
+arithmetic, which the crate does not provide yet (core, section 6.6), is
+declared to the host with its signature too. The checker
 accepts the program, so each condition of the prelude follows from what it
 knows of the operation, and 19 runs through controls that own what the
 operations borrow take every alternative of every operation, at each of

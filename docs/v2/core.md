@@ -201,8 +201,8 @@ Expression    e ::= n | true | false | "…" | x | e.x | S {ē} | V.c {ē} | [ē
 Place         p ::= x | p.x | p[e]
 ```
 
-`op` ranges over the built-in operations on vectors, maps and strings that have
-several outcomes or an effect. `outcome` decides a captured outcome value and `V`
+`op` ranges over the built-in operations on vectors, maps, strings and integers
+that have several outcomes or an effect. `outcome` decides a captured outcome value and `V`
 decides which constructor a variant has, given the variant or a borrow of it.
 `⊕` ranges over arithmetic, comparison and Boolean operators. `[ē]` is a vector
 of the given elements and `∅` the empty map. `p[e]` indexes a
@@ -624,9 +624,11 @@ admits `(W′, fault(message), ū)`.
 
 Built-in operations `op` behave as extern controls with fixed contracts and no
 host state, except for the collection shapes they change by [B5]. They are
-`push`, `pop`, `take`, `get`, `insert`, `remove`, `entry_at` and `emit`, with
-the contracts of the corpus prelude
-([`prelude.txt`](corpus/prelude.txt)). An operand of one is an operand for a
+`push`, `pop`, `take`, `get`, `insert`, `remove`, `entry_at` and `emit`, and
+`checked_add`, `checked_sub`, `checked_mul` and `checked_div` for each integer
+type, with the contracts of the corpus prelude
+([`prelude.txt`](corpus/prelude.txt)), which writes those of checked
+arithmetic at `i64`. An operand of one is an operand for a
 parameter of the type its contract gives, as for any control: a collection
 that the contract takes as `&~` is written `&~p` or is a name of that borrow
 type, which passes the borrow itself ([W8]). `trim` of the prelude is a
@@ -1726,3 +1728,4 @@ and what asked for it:
 | 1 December 2026 | [W7] says that a payload field may have the name of a parameter, where the condition of its alternative does not mention it. | The reader of the corpus (review finding RS12): `route` in `settings/http.txt` has a parameter `body` and a contract whose alternatives have a field `body`, and the reader refused it by [W7], which did not say so. |
 | 1 December 2026 | [T1] says that a struct, a variant or an outcome type contains itself only inside a vector or a map. | Review finding RO13. The reader refused a struct or a variant that contains itself by value by [T1], which did not say so, and a declared outcome whose payload holds that outcome was accepted. Once `outcome⟨f⟩` may stand in a field, a struct can hold itself through the outcome of a control as well. |
 | 1 December 2026 | [TK4] says how the payload of an awaited `extern async control` can reach a task that is stopped. | Review finding RC32 proposed to drop that condition, as for `run`, on the ground that no schedule stops a task that holds such a payload. A run of the oracle shows one: the host completes the member's operation, cancels the root's cancellable wait on the next turn, the root faults, and the member is stopped with a lock (`a_stopped_member_can_hold_the_payload_of_its_awaited_extern_control_rc32`). The condition stays. |
+| 2 December 2026 | Section 6.6 lists checked arithmetic (`checked_add`, `checked_sub`, `checked_mul`, `checked_div`, for each integer type) among the built-in operations, with the contracts of the prelude. | The author's choice of 2 December 2026 (review finding RS12): the prelude listed checked arithmetic with the built-in operations and the corpus calls it without declaring it, as v1 had it, while this section did not list it. The crate does not provide it yet; a program of the crate declares each one it calls as an `extern control`, which takes the built-in operation's place. |
