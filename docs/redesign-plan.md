@@ -239,8 +239,8 @@ code is within 1.2× of the same algorithm and representation written in Rust:
 the gaps of `stable_ordering` to `sort_by_key` and of the insertions of
 `ordered_maps` to `BTreeMap` stay recorded as gaps of the algorithm and the
 representation, for the rewrite of the library in phase 5, and a gap of the
-compiler's own making, such as the interface of an exported control in
-`owned_fold`, is still the compiler's to close.
+compiler's own making, such as the layout of the loop in `owned_fold`, is
+still the compiler's to close.
 
 ### Phase 5. Language breadth
 

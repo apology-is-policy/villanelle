@@ -169,3 +169,44 @@ the carry with a `cmn` before its `add` and Rust's `adds` does both; the other
 0.11 ns of the gap is not measured apart. The gap stays recorded until the C
 interface of an exported control passes a borrowed vector and a small payload
 in registers, which is the backend's (review, RB6).
+
+**Corrected on 3 December 2026: the gap is the layout of the loop, not the
+interface.** The column "Rust through the C interface" times Rust's fold in a
+second loop of `fold.rs`, which costs more than its first; it does not
+separate the interface from the loop around the call.
+[`v2/layout.py`](v2/layout.py) does: one driver, `driver.c`, linked with four
+callees behind the one interface of `vn2 emit-c`, the compiled module, the
+module with LLVM's loop rotation held off (`-rotation-max-header-size=0`),
+the fold written in C ([`v2/c_fold.c`](v2/c_fold.c)) and Rust's fold
+exported under that interface ([`v2/rust_fold.rs`](v2/rust_fold.rs)), beside
+`fold.rs` in its own loop. Eleven rounds in alternating orders, medians, every
+end, total and sum checked alike; Apple M2, load average 4.5 to 5.4, vn2 at
+`9366d62`:
+
+```sh
+python3 -B experiments/owned_fold/v2/layout.py PATH/TO/vn2
+```
+
+| Case | Villanelle | Villanelle, unrotated | C | Rust behind the interface | Rust |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Empty | 1.254 (0.996) | 1.249 (0.992) | 1.250 (0.993) | 1.250 (0.993) | 1.259 |
+| Target on first, 256 | 1.562 (**1.243**) | 1.296 (1.031) | 1.564 (1.244) | 1.302 (1.036) | 1.257 |
+| Target on last, 256 | 169.1 (1.016) | 171.2 (1.028) | 170.1 (1.021) | 166.0 (0.997) | 166.5 |
+| Random targets, 256 | 88.05 (0.983) | 89.22 (0.996) | 87.79 (0.980) | 87.13 (0.972) | 89.59 |
+| Exhausted, 4,096 | 2,527 (0.981) | 2,576 (1.000) | 2,605 (1.011) | 2,576 (0.999) | 2,577 |
+
+Times in ns, ratios to Rust in its own loop ([results](results/v2/layout.csv)).
+Behind the interface Rust's fold costs 0.045 ns more than in its own loop, not
+0.18; a result returned by value and a slice passed in registers, each tried by
+hand around the compiled control, changed nothing. What differs is the code of
+the loop. LLVM rotates the loop that `vn2 emit-llvm` writes, because its latch,
+the block of `↑ more(…)` that computes `position + 1`, does not exit: the test
+of the length moves to the bottom, and the end at the first reading is a taken
+branch (`b.hs` to `reached`). Rust's iterator loop exits at its latch (`cmp`,
+`b.lo` back to the head), so LLVM leaves it as it is and `reached` falls
+through. Clang rotates the loop in C as it rotates ours, and gives it the same
+time. With the rotation held off the compiled kernel is within 1.04 on every
+case, the long ones included. The fix is the backend's: a latch that exits, by
+computing the cheap operands of an `↑` that follows a test before the test's
+branch; it changes the layout of most loops, so it waits for a measurement of
+every kernel it reaches (review, RB6).
