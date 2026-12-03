@@ -3168,6 +3168,51 @@ at first, since Apple clang 21 declares an intrinsic that it meets and an
 older clang refuses the IR; the native test reads the IR for the
 declaration of each intrinsic it calls now.
 
+### 16.33 The parser and the interpreter of the corpus run, 3 December 2026
+
+`programs/parser.txt` and `programs/interpreter.txt` were the last programs
+of the corpus without runs. `tests/corpus.rs` gives them runs as it gives the
+settings application and the retry client: `PARSER_RUNS` (23) on the parser,
+whose entry `parse` takes a vector of tokens, and `INTERPRETER_RUNS` (21) on
+the interpreter, whose entry `compute` takes a tree of the parser's type. The
+interpreter imports the parser as `syntax`, so its types are `parser__expr`
+and `parser__op` in the core program ([U22]: a file that another imports
+names its declarations `stem__name`), and its runs name them so. The
+expected ends were derived by hand from the grammar and the rules before
+they were run; the oracle and the erased semantics gave each.
+
+The parser's runs take each rule of its grammar, the precedence of `*` and
+`/` over `+` and `-`, their grouping to the left, a negation of a
+parenthesized sum, a `let`, and every way it ends: `trailing` with the
+position of the first token left over, and `unexpected`, `unclosed` and
+`ended` from each place that gives them (an operator or a mark where a
+factor belongs, a `let` without a name, `=` or `in`, a group not closed by
+`)` or closed by another mark, input that stops after an operator or a
+`let`). The interpreter's runs take each operator, checked arithmetic at the
+limits of `i64` (a sum, a difference, a product and `min / -1` that
+overflow, a product that just fits, a quotient truncated toward zero), a
+negation of `i64.min`, a division by zero, a name that no `let` binds, a
+`let` within the bound value of another, a name shadowed and the outer
+binding given back after the body, a name that a `let` bound and removed
+again, and an error in a bound value and in a body.
+
+The checker accepts both whole (the parser with at least 250 certificates,
+the interpreter with at least 350), and
+`the_parser_and_the_interpreter_read_check_and_run_rs1` asks that the runs
+end in the oracle as written and in the erased semantics alike.
+`the_parser_and_the_interpreter_run_natively_as_the_oracle_does_phase_4`
+compiles both programs as `compiled_as_the_oracle_runs` compiles the
+others, at both widths of `usize` and at `-O0` and `-O2`, and asks that each
+run ends as in the oracle and the erased semantics with every allocation
+released: the boxes of a tree, the strings of its names and the map of the
+interpreter's scope. No construct of the two programs needed a change to the
+crate. Five breaks each fail one of the two tests: unit variants compared
+by `sle` in compiled code (the parser's `is_mark`), `remove` on a map that
+removes nothing (the interpreter's run with a name bound and removed again),
+a signed quotient without its test of `min / -1`, a box whose storage is not
+given back (a run that leaves an allocation live), and the oracle's
+difference reversed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

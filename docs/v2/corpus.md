@@ -322,7 +322,8 @@ finding RS1). On 2 December 2026, 15 of the 17 files read; the parser and the
 interpreter waited for `box` (phase 5). On 3 December 2026 the parser reads,
 and the interpreter with it once the crate gave the checked arithmetic of
 the prelude, so all 17 files read; the checker accepts both whole, and
-neither has runs yet. The checker accepts the settings
+both run, in the oracle and in compiled code (23 runs of the parser and 21
+of the interpreter): every program of the corpus runs. The checker accepts the settings
 application whole, and the oracle runs its entries. Each of the eight library
 files checks, each generic declaration once against its bounds, and each of
 the three arms `→ ⊥` of section 3.3 and each proof line that one rests on is

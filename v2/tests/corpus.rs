@@ -1,8 +1,9 @@
 //! The paper corpus (`docs/v2/corpus/`) in the reader, the checker, the
 //! oracle and compiled code: the files that read (review finding RS1), the
 //! library and what its impossible arms rest on
-//! (phase 3), the prelude, and the settings application and the retry client,
-//! which read, check and run, in the oracle and compiled (phase 4).
+//! (phase 3), the prelude, and the settings application, the retry client,
+//! the parser and the interpreter, which read, check and run, in the oracle
+//! (phase 2) and compiled (phase 4).
 
 use villanelle_v2::codegen::{NativeRunSpec, run_native_batch};
 use villanelle_v2::differential::{Verdict, compare};
@@ -395,6 +396,102 @@ fn the_retry_client_reads_checks_and_runs_rs1() {
 #[test]
 fn the_retry_client_runs_natively_as_the_oracle_does_phase_4() {
     compiled_as_the_oracle_runs("programs/retry_client.txt", RETRY_RUNS, 12);
+}
+
+/// Runs of `programs/parser.txt`: each rule of its grammar, the precedence
+/// and the grouping of its operators, a tree whose fields are boxes, and every
+/// way in which it ends, `trailing` and each alternative of `syntax_error`,
+/// with the position each names.
+const PARSER_RUNS: &str = r#"
+//! run parse([token.number {1}, token.operator {op.add}, token.number {2}, token.operator {op.multiply}, token.number {3}]) => done parsed {expr.binary {op.add, expr.literal {1}, expr.binary {op.multiply, expr.literal {2}, expr.literal {3}}}}
+//! run parse([token.number {1}, token.operator {op.subtract}, token.number {2}, token.operator {op.subtract}, token.number {3}]) => done parsed {expr.binary {op.subtract, expr.binary {op.subtract, expr.literal {1}, expr.literal {2}}, expr.literal {3}}}
+//! run parse([token.number {8}, token.operator {op.divide}, token.number {2}, token.operator {op.multiply}, token.name {"k"}]) => done parsed {expr.binary {op.multiply, expr.binary {op.divide, expr.literal {8}, expr.literal {2}}, expr.variable {"k"}}}
+//! run parse([token.operator {op.subtract}, token.mark {punctuation.open}, token.number {1}, token.operator {op.add}, token.name {"x"}, token.mark {punctuation.close}]) => done parsed {expr.negate {expr.binary {op.add, expr.literal {1}, expr.variable {"x"}}}}
+//! run parse([token.mark {punctuation.let_word}, token.name {"x"}, token.mark {punctuation.equals}, token.number {2}, token.mark {punctuation.in_word}, token.name {"x"}, token.operator {op.multiply}, token.name {"x"}]) => done parsed {expr.bind {"x", expr.literal {2}, expr.binary {op.multiply, expr.variable {"x"}, expr.variable {"x"}}}}
+//! run parse([token.name {"x"}]) => done parsed {expr.variable {"x"}}
+//! run parse([token.number {1}, token.number {2}]) => done trailing {1}
+//! run parse([token.number {1}, token.operator {op.add}, token.number {2}, token.mark {punctuation.close}]) => done trailing {3}
+//! run parse([]) => done ended
+//! run parse([token.mark {punctuation.open}, token.number {1}]) => done unclosed {0}
+//! run parse([token.number {5}, token.operator {op.add}, token.mark {punctuation.open}, token.number {1}, token.number {2}]) => done unclosed {2}
+//! run parse([token.operator {op.multiply}, token.number {1}]) => done unexpected {0}
+//! run parse([token.mark {punctuation.close}]) => done unexpected {0}
+//! run parse([token.mark {punctuation.let_word}, token.number {1}]) => done unexpected {1}
+//! run parse([token.mark {punctuation.let_word}]) => done ended
+//! run parse([token.mark {punctuation.let_word}, token.name {"x"}, token.number {1}]) => done unexpected {2}
+//! run parse([token.mark {punctuation.let_word}, token.name {"x"}, token.mark {punctuation.in_word}, token.number {1}]) => done unexpected {2}
+//! run parse([token.mark {punctuation.open}, token.number {1}, token.mark {punctuation.equals}]) => done unclosed {0}
+//! run parse([token.mark {punctuation.let_word}, token.name {"x"}, token.mark {punctuation.equals}, token.number {1}, token.name {"x"}]) => done unexpected {4}
+//! run parse([token.mark {punctuation.let_word}, token.name {"x"}, token.mark {punctuation.equals}, token.number {1}, token.mark {punctuation.in_word}]) => done ended
+//! run parse([token.number {1}, token.operator {op.add}]) => done ended
+//! run parse([token.operator {op.subtract}]) => done ended
+//! run parse([token.number {1}, token.operator {op.multiply}, token.operator {op.add}]) => done unexpected {2}
+"#;
+
+/// Runs of `programs/interpreter.txt`, whose trees are of the type that the
+/// parser declares (`parser__expr` in the core program, [U22]): each
+/// operator, checked arithmetic at the limits of `i64` with a quotient
+/// truncated toward zero, a name bound, shadowed and given back, a name that
+/// no `let` binds, and an error in a bound value and in a body.
+const INTERPRETER_RUNS: &str = r#"
+//! run compute(parser__expr.literal {3}) => done value {3}
+//! run compute(parser__expr.binary {parser__op.add, parser__expr.literal {1}, parser__expr.literal {2}}) => done value {3}
+//! run compute(parser__expr.binary {parser__op.subtract, parser__expr.literal {2}, parser__expr.literal {5}}) => done value {-3}
+//! run compute(parser__expr.binary {parser__op.multiply, parser__expr.literal {6}, parser__expr.literal {7}}) => done value {42}
+//! run compute(parser__expr.binary {parser__op.divide, parser__expr.literal {-7}, parser__expr.literal {2}}) => done value {-3}
+//! run compute(parser__expr.binary {parser__op.divide, parser__expr.literal {1}, parser__expr.literal {0}}) => done division_by_zero
+//! run compute(parser__expr.binary {parser__op.divide, parser__expr.literal {-9223372036854775808}, parser__expr.literal {-1}}) => done overflow
+//! run compute(parser__expr.binary {parser__op.add, parser__expr.literal {9223372036854775807}, parser__expr.literal {1}}) => done overflow
+//! run compute(parser__expr.binary {parser__op.subtract, parser__expr.literal {-9223372036854775808}, parser__expr.literal {1}}) => done overflow
+//! run compute(parser__expr.binary {parser__op.multiply, parser__expr.literal {4611686018427387904}, parser__expr.literal {2}}) => done overflow
+//! run compute(parser__expr.binary {parser__op.multiply, parser__expr.literal {-4611686018427387904}, parser__expr.literal {2}}) => done value {-9223372036854775808}
+//! run compute(parser__expr.negate {parser__expr.literal {5}}) => done value {-5}
+//! run compute(parser__expr.negate {parser__expr.literal {-9223372036854775808}}) => done overflow
+//! run compute(parser__expr.negate {parser__expr.negate {parser__expr.literal {9223372036854775807}}}) => done value {9223372036854775807}
+//! run compute(parser__expr.variable {"x"}) => done unbound {"x"}
+//! run compute(parser__expr.bind {"x", parser__expr.literal {4}, parser__expr.binary {parser__op.multiply, parser__expr.variable {"x"}, parser__expr.variable {"x"}}}) => done value {16}
+//! run compute(parser__expr.bind {"x", parser__expr.literal {1}, parser__expr.binary {parser__op.add, parser__expr.bind {"x", parser__expr.literal {2}, parser__expr.variable {"x"}}, parser__expr.variable {"x"}}}) => done value {3}
+//! run compute(parser__expr.binary {parser__op.add, parser__expr.bind {"y", parser__expr.literal {1}, parser__expr.variable {"y"}}, parser__expr.variable {"y"}}) => done unbound {"y"}
+//! run compute(parser__expr.bind {"x", parser__expr.variable {"z"}, parser__expr.literal {1}}) => done unbound {"z"}
+//! run compute(parser__expr.bind {"x", parser__expr.literal {1}, parser__expr.binary {parser__op.add, parser__expr.bind {"x", parser__expr.literal {2}, parser__expr.binary {parser__op.divide, parser__expr.variable {"x"}, parser__expr.literal {0}}}, parser__expr.variable {"x"}}}) => done division_by_zero
+//! run compute(parser__expr.bind {"a", parser__expr.bind {"b", parser__expr.literal {2}, parser__expr.binary {parser__op.multiply, parser__expr.variable {"b"}, parser__expr.variable {"b"}}}, parser__expr.binary {parser__op.subtract, parser__expr.variable {"a"}, parser__expr.literal {1}}}) => done value {3}
+"#;
+
+/// The last two programs of the corpus, the parser and the interpreter of
+/// expressions, read, check and run in the oracle, as the erased semantics
+/// runs them: with them the oracle runs the whole paper corpus (the exit of
+/// phase 2). They are written with recursion, `box⟨τ⟩`, equality on a variant,
+/// the limits of a type and checked arithmetic (core section 10, the forms
+/// with which phase 5 began on 3 December 2026).
+#[test]
+fn the_parser_and_the_interpreter_read_check_and_run_rs1() {
+    for (file, runs, count, least) in [
+        ("programs/parser.txt", PARSER_RUNS, 23, 250),
+        ("programs/interpreter.txt", INTERPRETER_RUNS, 21, 350),
+    ] {
+        let path = format!("{CORPUS}/{file}");
+        let program = villanelle_v2::load_surface_file(&path).expect("the program reads");
+        let checked = check::check(&program).unwrap_or_else(|error| panic!("{file}: {error}"));
+        assert!(
+            checked.certificates.len() >= least,
+            "{file}: {}",
+            checked.certificates.len()
+        );
+        let report = script::check_surface_file(&path, runs);
+        assert!(report.failures.is_empty(), "{file}: {:#?}", report.failures);
+        assert_eq!(report.runs, count, "{file}");
+        assert_eq!(report.compared, count, "{file}");
+    }
+}
+
+/// The parser and the interpreter compiled to native code end each of their
+/// runs as the oracle does, with no allocation left live: the boxes of a
+/// tree, the strings of its names and the map of the interpreter's scope
+/// (the corpus part of the exit of phase 4).
+#[test]
+fn the_parser_and_the_interpreter_run_natively_as_the_oracle_does_phase_4() {
+    compiled_as_the_oracle_runs("programs/parser.txt", PARSER_RUNS, 23);
+    compiled_as_the_oracle_runs("programs/interpreter.txt", INTERPRETER_RUNS, 21);
 }
 
 /// Runs `specs` in the oracle and the erased semantics, with the host's
