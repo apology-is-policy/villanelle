@@ -1184,6 +1184,23 @@ none of these changes controls that. The next attempt should start there:
 the order of the variables of the diagram, or lemmas that exclude more
 than one candidate.
 
+**RC40.** The phase 5 generator draft exposed a false refusal by [L3] on
+3 December 2026 (seed 687). One alternative ran a loop that read a vector
+and could restart from a contingency. Only the alternative that skipped
+the loop used the exclusive borrow of its element afterwards. The loop
+considered a later use feasible even on the bypass. The loan checker now
+intersects each use after the loop with the history of the loop statement
+before it computes what can stay live across iterations ([L2], [L2a]).
+
+The regression in `v2/tests/checker_slice3.rs`,
+`a_restart_keeps_the_history_that_entered_its_loop_rc40`, exercises both
+alternatives in the oracle. The previous checker refused a write on the
+path that bypassed the later use. Moving the use onto the path of the
+write gives a stuck run (X4 B1) and a refusal by [L3]. A restart of an
+outer loop can take a different alternative on its next iteration. The
+test also retains the refusal when that next iteration uses the borrow.
+The checker validates 321 certificates on the original generated program.
+
 **RC36.** Found on 30 November by the mutants of slice 4, and closed on
 1 December: the checker accepted a program that is stuck. `vn2 fuzz --slice 4 --seed 18
 --count 1 --mutants` gives four `ExtendBorrow` mutants of `g0` that borrow
@@ -3227,6 +3244,7 @@ A finding is closed here with the date and the test that holds it.
 | RC35 | Closed on 3 December 2026. Nested calls of a function with `mod` in an operand reached the limit of [J6] on an overflow question (section 5). Since [A7] has one row for its case, seed 376 of slice 4 is accepted and `the_quotients_of_one_name_keep_the_diagram_small_rc35` holds the diagram; since the search adds the instances of the terms of a candidate before it checks it, the reproducer (`v2/tests/kernels/nested_quotients.core`) is accepted and a mutant that took 9.5 minutes is rejected in a second: `the_nested_quotients_of_rc35_are_decided`, `a_product_of_remainders_is_bounded_before_it_is_checked_rc35` |
 | RC38 | Found and closed on 3 December 2026. After RC35 a candidate held the band of a quotient that its contradiction does not need, and the Omega test, choosing the removal with the fewest splinters however many rows it added, reached the limit of [J6] on seed 9890 of slice 4 (section 5). The test weighs the rows that a removal adds before its splinters: `v2/tests/kernels/nested_functions.core` is accepted, `the_nested_functions_of_rc38_are_decided`, `the_rows_that_a_removal_adds_are_weighed_before_its_splinters_rc38` |
 | RC39 | Open since 3 December 2026. Seeds 2929 (since `e1440a4`), 4677 and 9950 (since `abfa676`) of slice 1 reach the limit of [J6], where the search before the work on RC35 accepted them (section 5). Reproducers in `v2/tests/open/` |
+| RC40 | Closed 3 December 2026. A use on the path that bypasses a loop kept a loan live across a restart in the loop. The checker now accounts for the loop entry (section 5). Test `a_restart_keeps_the_history_that_entered_its_loop_rc40` in `v2/tests/checker_slice3.rs`. |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |

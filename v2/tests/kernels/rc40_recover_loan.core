@@ -1,0 +1,24 @@
+// Reduced from phase 5 seed 687. The loan is used only when the loop is bypassed.
+extern control q0() ■ { left {r0 : u64} │ right {} }
+
+control c0() ■ { none {} │ done {r0 : u64} }
+⊤ ▷ ~v1 : [u64] := [2, 2]
+⊤ ▷ r3 : &~u64 := &~v1[1]
+⊤ ▷ d4 : Δ q0() ▸ left {v6} │ right {}
+d4.right ▷ s8 : ↻ l9(~i10 : u32 := 0) {
+    ⊢ i10 ≤ 4
+    ⊤ ▷ t12 : ? i10 < 4
+    t12.true ▷ i10 ← i10 + 1
+    t12.true ▷ b28 : boundary {
+        ⊤ ▷ t26 : ? len(v1) > 5
+        t26.false ▷ fault "limit"
+    } contingency {
+        ⊤ ▷ recover ↑ l9
+    }
+    ⊤ ▷ □ low {}
+} ▸ low {}
+d4.right ▷ ■ none {}
+d4.left ▷ ■ done {r3}
+
+//! run c0() with [q0 -> left {7}] => done done {2}
+//! run c0() with [q0 -> right {}] => done none {}

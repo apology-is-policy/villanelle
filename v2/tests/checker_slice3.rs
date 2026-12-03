@@ -2695,3 +2695,58 @@ fn a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37() {
         stuck_and_rejected("L3", source);
     }
 }
+
+/// RC40. The loan is used on the bypass of a loop. Changing that single
+/// selector to the loop's entry makes the use follow a write to its lender.
+#[test]
+fn a_restart_keeps_the_history_that_entered_its_loop_rc40() {
+    done_and_accepted("L3", include_str!("kernels/rc40_recover_loan.core"));
+    let source = r#"
+control f(enter : bool) ■ { ok {} }
+    ⊤ ▷ ~v : string := "before"
+    ⊤ ▷ r : &string := &v
+    ⊤ ▷ d : ? enter
+    d.true ▷ s : ↻ l(~i : usize := 0) {
+        ⊤ ▷ t : ? i < 1
+        t.true ▷ i ← i + 1
+        t.true ▷ b : boundary {
+            ⊤ ▷ v ← "after"
+            ⊤ ▷ fault ""
+        } contingency (m : string) {
+            ⊤ ▷ recover ↑ l
+        }
+        ⊤ ▷ □ more {}
+    } ▸ more {}
+    d.false ▷ z := &r
+    ⊤ ▷ ■ ok {}
+
+//! run f(true) => done ok {}
+//! run f(false) => done ok {}
+"#;
+    let conflicting = source
+        .replace("d.false ▷ z", "d.true ▷ z")
+        .replace("f(true) => done ok {}", "f(true) => stuck X4 B1");
+    stuck_and_rejected("L3", &conflicting);
+    done_and_accepted("L3", source);
+
+    // An outer restart can take the other path on its next iteration.
+    // The branch that skips the inner loop then uses the invalidated loan.
+    let outer = r#"
+control f() ■ { ok {} }
+    ⊤ ▷ ~v : string := "before"
+    ⊤ ▷ r : &string := &v
+    ⊤ ▷ s : ↻ outer(i : usize := 0) {
+        ⊤ ▷ d : ? i = 0
+        d.true ▷ h : ↻ inner() {
+            ⊤ ▷ v ← "after"
+            ⊤ ▷ ↑ outer(1)
+        }
+        d.false ▷ z := &r
+        d.false ▷ □ more {}
+    } ▸ more {}
+    ⊤ ▷ ■ ok {}
+
+//! run f() => stuck X4 B1
+"#;
+    stuck_and_rejected("L3", outer);
+}

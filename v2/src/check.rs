@@ -7242,9 +7242,19 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     if self.bc.body.bodies[body_id].head.is_some() {
                         next_loop_anc.push(body_id);
                     }
+                    // A use after the loop can follow one of its restarts only
+                    // on a history that entered this invocation. Decisions in
+                    // the body may change between iterations; its entry cannot.
+                    let mut after_loop = BTreeMap::new();
+                    for (&var, &guard) in &running {
+                        let after_entry = self.bc.solver.bdd.and(r_i, guard);
+                        if after_entry != bdd::FALSE {
+                            after_loop.insert(var, after_entry);
+                        }
+                    }
                     self.compute_body_liveness(
                         *inner,
-                        &running,
+                        &after_loop,
                         fault_live,
                         &next_anc,
                         &next_loop_anc,
