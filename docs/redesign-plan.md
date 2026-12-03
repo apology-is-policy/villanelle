@@ -233,7 +233,14 @@ time, allocations and peak memory, measured as `AGENTS.md` prescribes. On
 the exit by the rotation that splits with `split_off` and joins with `append`,
 as Rust's baseline does, and that the corpus library keeps its rotation by
 `take` as written; the library's shape is measured beside it, and its gap to the
-same algorithm written in Rust stays recorded as a gap of the compiler.
+same algorithm written in Rust stays recorded as a gap of the compiler. On
+3 December 2026 the author chose that a kernel meets the exit when its compiled
+code is within 1.2× of the same algorithm and representation written in Rust:
+the gaps of `stable_ordering` to `sort_by_key` and of the insertions of
+`ordered_maps` to `BTreeMap` stay recorded as gaps of the algorithm and the
+representation, for the rewrite of the library in phase 5, and a gap of the
+compiler's own making, such as the interface of an exported control in
+`owned_fold`, is still the compiler's to close.
 
 ### Phase 5. Language breadth
 
@@ -260,6 +267,14 @@ precisely phase 6 can analyze it.
 
 Exit: the collection library is rewritten idiomatically (stable merge sort in
 about 40 lines); the phase 8 application compiles.
+
+On 3 December 2026 the author let this phase begin with the forms that the
+corpus programs of the parser and the interpreter use: recursion, `box<τ>`,
+equality on variants and structs, and the limits of a type (corpus limit O13).
+The exit of phase 2 (the oracle runs the whole paper corpus) and the corpus part
+of the exit of phase 4 wait for them. Each goes through the specification, the
+oracle, the checker and the backend in the order of the slices; the rest of the
+phase follows.
 
 ### Phase 6. Algebra at compile time
 

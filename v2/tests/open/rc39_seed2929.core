@@ -1,0 +1,39 @@
+// Review finding RC39 of docs/v2/review.md, open. Seed 2929 of slice 1 (`vn2
+// fuzz --seed 2929 --count 1 --show`): the checker reaches the limit of [J6]
+// on it since `e1440a4` (one row for the case of a quotient); `02fe251`
+// accepts it with 7,097 splits. The program is valid: every run of it in the
+// campaign ends in the oracle.
+function f0(a0 : bool, a1 : u8, a2 : i16) ⊢ a1 ≥ 47 : bool := a2 ÷ 8 mod 3 * ((8 + a2 mod 7) mod 2) = a2 mod 2 * ((a2 mod 8 - a2 ÷ 16) mod 7)
+
+extern control e0(p0 : u16) ■ { more {r0 : bool, r1 : i8} ⇐ p0 < 65535 │ high {} ⇐ p0 ≥ 65535 │ ok {r0 : bool, r1 : u8} } uses io
+
+control c0(p0 : i16, p1 : i16, p2 : usize) ⊢ p0 ≤ 20 ∧ -32767 ≥ p1 ∧ p0 ≤ p1 ■ { none {r0 : u8, r1 : bool} ⇐ r0 ≤ 0 } uses io
+⊤ ▷ t1 : ? p2 ≠ 1 ∨ p0 mod p1 ≠ -32768
+t1.false ▷ ⊥
+⊤ ▷ v2 : u8 := 1 ÷ 7 mod 5 * ((8 + 5) mod 7) + 9
+⊤ ▷ v3 : usize := p2
+t1.true ▷ v4 := f0(v3 > v3, v2 mod 10 + 47, p0 mod -3 ÷ 7) ∧ f0(v2 ≥ 9, v2 mod 7 + 47, -9 + p0 ÷ 2 + p0 mod p1 ÷ 16)
+⊤ ▷ ⊢ v3 mod 1 * 4 ≤ p2
+t1.true ▷ t5 : ? p2 ≥ 6 * 1
+t1.true ∨ t1.true ▷ s6 : ↻ l7(i8 : u8 := 3, ~x9 : usize := v3 mod 6 ÷ 9, x10 : u8 := v2 ÷ v2) {
+    ⊢ i8 ≤ 3
+    ⊤ ▷ t11 : ? i8 = 0
+    t11.false ▷ ~v12 : i16 := p1 mod 4 * (-32768 mod 3) ÷ 4 mod 5
+    t11.false ▷ d13 : Δ e0(3) ▸ more {v14, v15} │ high {} │ ok {v16, v17}
+    t11.false ∧ d13.high ▷ ⊥
+    t11.false ▷ s18 : ↻ l19(i20 : u16 := 0, x21 : usize := 17, x22 : usize := 5 mod 9 * (x9 mod 5)) {
+        ⊢ x21 ≤ 17 ∧ x21 ≥ 17 ∧ 45 ≥ x22
+        ⊤ ▷ t23 : ? i20 ≥ 3
+        ¬t23.false ▷ t24 : ? 5 mod 4 * (x10 mod 4) mod 8 * (v2 mod 4) ≥ v2 + i8 + v2 mod 2
+        ¬t23.false ∧ t24.true ▷ ⊥
+        ¬t23.true ∧ t11.false ▷ ↑ l19(i20 + 1, x21, 2 ÷ 6)
+        ⊤ ▷ □ ok {x22 ≥ 0, x22 ÷ 8 + p2 mod 4}
+    } ▸ ok {v25, v26}
+    t11.false ▷ ⊢ v2 ≥ 9 ∧ v2 ≤ 9 ∧ v3 ≤ 18446744073709551615 ∨ 4294967295 = 6 ÷ 9
+    t11.false ▷ ↑ l7(i8 - 1, 7 + x9 mod 4 + v26, v2 mod 9)
+    ⊤ ▷ □ done {(i8 + v2) mod 8 * ((2 - i8) mod 3), p1 mod 5 * (p1 mod 9)}
+} ▸ done {v27, v28}
+t1.true ∨ t1.true ▷ t29 : ? f0(f0(0 mod 9 * (3 mod 3) ≤ 0 + 6, v2 mod 8 + 47, -3 * v28), v27 mod 8 + 47, v28)
+t1.true ∨ t1.true ▷ v30 : usize := 5 * 5
+⊤ ▷ ■ none {v2 - v2, v27 * 0 = 1 ∨ v30 - v30 ≤ 0}
+

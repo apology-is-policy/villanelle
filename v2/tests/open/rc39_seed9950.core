@@ -1,0 +1,99 @@
+// Review finding RC39 of docs/v2/review.md, open. Seed 9950 of slice 1 (`vn2
+// fuzz --seed 9950 --count 1 --show`): the checker reaches the limit of [J6]
+// on it since `abfa676` (the instances of a candidate's terms added first);
+// `e1440a4` accepts it with 12,444 splits. The program is valid: every run of
+// it in the campaign ends in the oracle.
+function f0(a0 : i32, a1 : i16) ⊢ 2147483640 ≤ a0 ∧ a1 ≤ -32766 : i32 := 3
+
+extern control e0(p0 : bool, p1 : i32) ⊢ p1 ≤ -2147483646 ■ { ok {r0 : bool} ⇐ p1 < -2147483646 │ stop {r0 : i16} ⇐ p1 ≥ -2147483646 │ none {r0 : u64} ⇐ 7 ≤ r0 ∧ 37 ≥ r0 }
+
+control c0(p0 : i16, p1 : u16) ⊢ 9 ≤ p1 ■ { stop {r0 : i64, r1 : bool} ⇐ r0 ≥ -7 ∧ r0 ≤ 1 │ some {r0 : i16, r1 : i32} ⇐ 32766 ≤ r0 ∧ 32766 ≥ r0 ∧ -16 ≤ r1 ∧ r1 ≤ -16 }
+⊤ ▷ d1 : Δ e0(p1 ÷ 16 + p1 mod 4 ≤ 4 * 7, -2147483647) ▸ ok {v2} │ stop {v3} │ none {v4}
+⊤ ▷ v5 : i32 := (-2147483648 + f0(2147483647, -32767)) mod 9
+⊤ ▷ v6 := p0 mod 4
+⊤ ▷ t7 : ? p0 ÷ 16 * 3 mod 3 - p0 mod 2 * (v6 mod 5) < -7 mod 6 * (p0 mod 4) mod 2 * ((v6 - v6) mod 3)
+⊤ ▷ s8 : ↻ l9(i10 : i8 := 1) {
+    ⊢ ¬(i10 < 0) ∧ i10 ≤ 1
+    ⊤ ▷ t11 : ? i10 ≠ 0
+    ⊤ ▷ t12 : ? p1 mod 8 < p1
+    t12.false ▷ ⊥
+    ⊤ ▷ ~v13 := v5 * 4 - 3 mod (4 * v5)
+    ⊤ ▷ d14 : Δ e0(126 mod 7 * (i10 mod 9) < i10 - i10, -2147483646) ▸ ok {v15} │ stop {v16} │ none {v17}
+    d14.ok ▷ ⊥
+    t12.true ▷ v18 := (--4 - v6 mod -2) mod 2
+    t12.true ▷ ⊢ v6 ≥ -3 ∧ v6 ≤ 3
+    t12.true ▷ t19 : ? i10 mod 9 * ((i10 - i10) mod 8) > i10 mod 3
+    ⊤ ▷ □ stop {p1 mod 2 + p1 mod 2 * 5}
+} ▸ stop {v20}
+⊤ ▷ d21 : Δ e0(¬(-32757 ≠ p0), -2147483646) ▸ ok {v22} │ stop {v23} │ none {v24}
+d21.ok ▷ ⊥
+⊤ ▷ t25 : ? (v6 - v6) mod 7 * (v6 mod 3) = v6 ÷ 6
+⊤ ▷ t26 : ? v6 ÷ 2 - v6 ≤ -(v6 mod 2 * (p0 mod 9))
+⊤ ▷ ~v27 : i64 := 1
+t25.true ∧ t26.true ▷ ■ some {32766, v5 + v5}
+t7.false ▷ ■ stop {v27 mod 9, p0 > v6 + (v6 + v6)}
+t26.true ▷ ■ stop {-7, ¬(v27 < 1)}
+t26.false ∧ d1.none ∨ d1.none ▷ ■ stop {v27 mod 6, 9 > v4}
+⊤ ▷ ■ stop {v27, 4294967295 - 5 ≠ 7}
+
+control c1(p0 : i16, p1 : usize, p2 : u16) ⊢ 0 ≤ p0 ∧ 0 ≥ p0 ∧ p1 ≤ 4 ∧ p2 ≤ 15 ■ { high {} }
+⊤ ▷ v1 : i32 := (3 + -2) mod 9 * (-7 mod 5) - (4 - 6 - -2)
+⊤ ▷ s2 : ↻ l3(i4 : i64 := 0, x5 : i32 := -4) {
+    ⊢ 0 ≤ i4 ∧ i4 ≤ 4
+    ⊤ ▷ t6 : ? i4 = 4
+    t6.false ∨ t6.false ▷ s7 : ↻ l8(i9 : i64 := 2) {
+        ⊤ ▷ t10 : ? i9 > 0
+        t10.true ∨ t10.false ▷ ~v11 : bool := p2 > 16 ∧ v1 > x5 ∧ (p2 < p2 ∧ p0 < -1)
+        t10.true ∨ t10.false ▷ ⊢ p2 ≥ 0 ∧ p2 ≤ 15
+        t10.true ▷ v12 := 4 * (p0 mod 2 * (p0 mod 4) + p0)
+        t10.false ∨ t10.false ▷ ⊢ p2 ≤ 15
+        t10.false ∨ t10.false ▷ v13 : u16 := p2 mod 8 mod 8 * (p2 mod 6) + 4
+        t10.true ▷ ↑ l8(i9 - 1)
+        ⊤ ▷ ↑ l3(i4 + 1, v1 ÷ 7)
+    }
+    ⊤ ▷ t14 : ? p2 > p2 ÷ 2 ∨ -9 > x5 ∧ 0 ≠ p1
+    ⊤ ▷ t15 : ? i4 - -i4 ≥ i4
+    t15.false ▷ ⊥
+    ⊤ ▷ □ right {7 + 5 > 7 + (9 - 9)}
+} ▸ right {v16}
+⊤ ▷ d17 : Δ c0(p0 - p0 - 5, p2 mod 9 + 9) ▸ stop {v18, v19} │ some {v20, v21}
+⊤ ▷ d22 : Δ c0(p0, 65535) ▸ stop {v23, v24} │ some {v25, v26}
+s2.right ▷ ~v27 : i16 := -9 ÷ 4
+s2.right ▷ ~v28 : u16 := p2 mod 7
+s2.right ∧ d17.stop ▷ ⊢ ¬¬(v1 ≤ v1)
+¬d22.some ▷ ~v29 : i16 := 8
+⊤ ▷ v28 ← 0
+⊤ ▷ ⊢ (v1 + v1) ÷ 3 ≤ f0(2147483646, -32768)
+⊤ ▷ d30 : Δ c0(p0 * 1 ÷ -6, v28 mod 2 + 9) ▸ stop {v31, v32} │ some {v33, v34}
+d22.some ∧ d30.stop ∨ d17.some ▷ s35 : ↻ l36(i37 : i32 := 0, x38 : bool := p0 ≥ 0 ∧ v1 ≠ -1, x39 : i16 := p0 mod 3 * (p0 mod 6 mod 6)) {
+    ⊢ x39 ≤ 98
+    ⊤ ▷ t40 : ? i37 < 2
+    s2.right ▷ v28 ← v28
+    s2.right ▷ d41 : Δ e0(p0 * 2 < p0 - 32767, -2147483648) ▸ ok {v42} │ stop {v43} │ none {v44}
+    s2.right ∧ d41.stop ▷ ⊥
+    s2.right ▷ d45 : Δ e0(p2 ÷ 5 ≤ 3, -2147483648) ▸ ok {v46} │ stop {v47} │ none {v48}
+    s2.right ∧ d45.stop ▷ ⊥
+    d45.ok ▷ d49 : Δ e0(v16, -2147483647) ▸ ok {v50} │ stop {v51} │ none {v52}
+    d45.ok ▷ ⊢ p2 < 5 ∨ ¬(p2 < 5)
+    d45.ok ▷ ⊢ p1 ≥ 0 ∧ p1 ≤ 4
+    t40.false ▷ □ hit {}
+    d49.ok ▷ v53 : i32 := -(2 - -4)
+    d49.ok ▷ □ none {v53, i37 ≤ v1}
+    ⊤ ▷ □ hit {}
+} ▸ none {v54, v55} │ hit {}
+d30.some ▷ ■ high {}
+d22.stop ▷ ■ high {}
+s35.hit ▷ ■ high {}
+⊤ ▷ ■ high {}
+
+pub control c2() ■ { stop {} }
+⊤ ▷ d1 : Δ c0(-1 + -32768 mod 3, 5 * 5) ▸ stop {v2, v3} │ some {v4, v5}
+⊤ ▷ d6 : Δ c1(4 ÷ -8 mod -4, 1 ÷ 7 mod 3, 6 + 1) ▸ high {}
+d1.stop ▷ ~v7 : bool := v2 < -4
+d6.high ▷ d8 : Δ e0(8 > 4, -2147483648) ▸ ok {v9} │ stop {v10} │ none {v11}
+d6.high ∧ d8.stop ▷ ⊥
+d8.none ∧ d1.some ▷ ■ stop {}
+d1.some ∧ d6.high ▷ t12 : ? -33 ≠ v5 + v5
+⊤ ▷ ⊢ 5 ≥ 4
+⊤ ▷ ■ stop {}
+

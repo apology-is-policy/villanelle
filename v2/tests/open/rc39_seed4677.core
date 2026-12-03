@@ -1,0 +1,89 @@
+// Review finding RC39 of docs/v2/review.md, open. Seed 4677 of slice 1 (`vn2
+// fuzz --seed 4677 --count 1 --show`): the checker reaches the limit of [J6]
+// on it since `abfa676` (the instances of a candidate's terms added first);
+// `e1440a4` accepts it with 82 splits. One question refutes about 150
+// candidates one by one and the diagram passes 2,000,000 nodes. The program
+// is valid: every run of it in the campaign ends in the oracle.
+function f0(a0 : i8) ⊢ a0 ≥ 9 ∧ 38 ≥ a0 : bool := -3 < -(a0 mod 5 * (127 mod 7))
+
+function f1(a0 : i16, a1 : usize) ⊢ a0 ≤ 11 ∧ a1 ≤ 13 : i16 := a0
+
+extern control e0(p0 : i16, p1 : i16) ⊢ p0 < 32 ∧ ¬(p1 < 0) ∧ p1 ≤ 2 ■ { more {r0 : i16, r1 : i16} ⇐ 63 ≥ r0 ∧ r1 ≥ 21 } uses log
+
+pub control c0(p0 : i16, p1 : i16, p2 : i16, p3 : i16) ⊢ p0 ≤ 7 ∧ 0 ≤ p0 ∧ p2 ≥ 0 ∧ p2 ≤ 4 ∧ p3 < 79 ■ { ok {r0 : bool, r1 : i8} ⇐ r1 ≥ -3 ∧ -1 ≥ r1 }
+⊤ ▷ ⊢ p0 ≥ 0
+⊤ ▷ v1 := p0 ÷ 6 + (-6 - 6) + -5 ÷ -1
+⊤ ▷ v2 : u64 := 0 mod 4 - 0 mod 8 * (1 mod 2) mod 4
+⊤ ▷ ⊢ v2 = 0 mod 4 - 0 mod 8 * (1 mod 2) mod 4
+⊤ ▷ ■ ok {-f1(p2, 7) ≤ v1 ÷ -1, 1 * (-1 + 0)}
+
+pub control c1(p0 : i8, p1 : usize, p2 : usize, p3 : i16) ⊢ p2 ≥ 25 ∧ p1 ≤ p2 ■ { done {r0 : i16, r1 : i16} │ more {r0 : i16} ⇐ r0 ≥ -6 ∧ r0 ≤ -4 }
+⊤ ▷ s1 : ↻ l2(i3 : i16 := 3) {
+    ⊢ i3 ≤ 3 ∧ i3 ≥ 0
+    ⊤ ▷ t4 : ? i3 = 0
+    t4.false ∨ ¬t4.false ▷ v5 : i16 := 4 * i3
+    t4.false ∨ ¬t4.false ▷ t6 : ? f0(38)
+    t6.false ▷ v7 : i16 := -32768 ÷ 7
+    ⊤ ▷ □ more {p2, v7 - 3 mod 6}
+} ▸ more {v8, v9}
+⊤ ▷ s10 : ↻ l11(i12 : i32 := 0, x13 : i16 := 2) {
+    ⊢ 0 ≤ i12 ∧ i12 ≤ 1 ∧ x13 ≥ 0 ∧ x13 < 4
+    ⊤ ▷ t14 : ? i12 < 1
+    t14.true ▷ ~v15 : usize := (p1 mod 5 + v8 mod 3) mod 8 * ((1 + p2 mod 5 + 0 * 5) mod 9)
+    t14.true ▷ ⊢ v15 = (p1 mod 5 + v8 mod 3) mod 8 * ((1 + p2 mod 5 + 0 * 5) mod 9)
+    t14.true ▷ d16 : Δ c0(x13, (v9 - v9) mod 3 * (-(p3 ÷ 1000) mod 2), x13, 8) ▸ ok {v17, v18}
+    ⊤ ▷ □ none {3 - x13 ÷ 3}
+} ▸ none {v19}
+s10.none ∧ s1.more ▷ t20 : ? p2 mod 5 = p1 mod 7
+s10.none ∧ ¬t20.true ▷ t21 : ? 7 < 4 ÷ 1
+s10.none ∧ ¬t20.true ∧ t21.true ▷ ⊥
+s10.none ∧ ¬t20.true ▷ s22 : ↻ l23(i24 : usize := 0) {
+    ⊤ ▷ t25 : ? i24 < 2
+    t25.true ▷ d26 : Δ c0(7, -7 + 4 - -2, (v19 - 1) * 0, v9) ▸ ok {v27, v28}
+    t25.true ▷ ⊢ p2 ≤ 18446744073709551615
+    t25.false ∨ t25.true ▷ v29 : usize := 7
+    t25.false ∨ t25.true ▷ t30 : ? 8 > 1 * 9 ∨ p3 mod 7 - v9 ≤ 4679
+    ⊤ ▷ v31 := p1 mod 7 + (v29 - v29 + i24 mod 5)
+    ⊤ ▷ ⊢ p1 ≥ 0 ∧ p1 ≤ 18446744073709551615
+    ⊤ ▷ □ left {v19 ÷ 6, (v9 - v9) ÷ -5}
+} ▸ left {v32, v33}
+⊤ ▷ ■ more {-6}
+
+control c2(p0 : bool, p1 : i16, p2 : i32, p3 : bool) ⊢ 0 ≤ p1 ∧ p1 ≤ 4 ∧ p2 ≤ 7 ■ { done {r0 : i16} } uses net
+⊤ ▷ v1 : i16 := p1 ÷ 5 mod 9 * (p1 mod 8) + p1
+⊤ ▷ v2 : i16 := p1
+⊤ ▷ ~v3 : i16 := 4 * (v1 mod 5) mod 4
+⊤ ▷ ⊢ v3 = 4 * (v1 mod 5) mod 4
+⊤ ▷ t4 : ? -4 ≥ v2 ∨ p2 mod 2 * (-3 mod 5) ≤ -3
+⊤ ▷ ~v5 := v2 mod 3 * (-v3 * -1 mod 7)
+t4.true ▷ v6 : u16 := 65535
+t4.true ▷ d7 : Δ c0(v2, v2 mod 9 * (v3 mod 8) mod 9 * (v2 mod 5 * (v5 mod 5) mod 4), 3, -6) ▸ ok {v8, v9}
+d7.ok ▷ t10 : ? v8 ∧ v1 mod 3 - v1 < p1 - v5
+t4.false ∨ t10.true ∧ t4.true ▷ ~v11 : i16 := v5 mod 2 mod 9 * (-(v1 mod 5) mod 5) ÷ 1
+t10.false ▷ t12 : ? -v5 + (v5 - v2) > 34
+⊤ ▷ ⊢ p1 ≥ 0 ∧ p1 ≤ 4
+d7.ok ▷ s13 : ↻ l14(i15 : u16 := 3, x16 : i16 := 5 - (p1 + v2), x17 : i16 := p1 mod 4 + 12) {
+    ⊢ ¬(x17 < 12)
+    ⊤ ▷ t18 : ? i15 > 0
+    t18.true ∨ t18.true ▷ d19 : Δ c0(v2, -((v3 + x16 ÷ 100) ÷ 16), p1, f1(v1 ÷ 6, 5)) ▸ ok {v20, v21}
+    t18.true ∨ t18.true ▷ ⊢ v21 ≤ 2
+    t18.true ∨ t18.true ▷ v22 : usize := 0
+    t18.true ∨ t18.true ▷ □ done {v22}
+    t18.false ∧ t4.true ▷ s23 : ↻ l24(i25 : i32 := 0, x26 : i16 := 6) {
+        ⊤ ▷ t27 : ? i25 < 3
+        t27.false ▷ t28 : ? 1 ≤ i15 mod 7
+        t27.false ▷ d29 : Δ c1((v9 + v9) mod 6, 4 ÷ 3 mod 3 * (4 mod 4 * (1 mod 9) mod 3), 8 * 4 - (0 + 7), f1(f1(f1(f1(v3, 0) + (x17 - 5) mod 6, 7 mod 4 * (0 mod 3)) mod 4 * (x17 mod -1 mod 7), 7) + (-1 + v2), 3 mod 8)) ▸ done {v30, v31} │ more {v32}
+        ⊤ ▷ v33 : usize := 4294967295 + 6 mod 8 * (6 mod 2) - 7
+        ⊤ ▷ v5 ← f1(v3, v33 mod 8) + x17 mod 3
+        t27.false ▷ t34 : ? p0 ∧ (p1 < v5 ∨ v33 > 4294967288)
+        ⊤ ▷ v5 ← 4
+        (t28.false ∨ t27.true) ∧ t4.true ▷ □ more {}
+    } ▸ more {}
+    ⊤ ▷ v35 : usize := 3
+    ⊤ ▷ □ done {v35}
+} ▸ done {v36}
+t4.false ▷ ■ done {-4 ÷ 7}
+t10.true ∧ s13.done ▷ ■ done {v5 mod 9 * ((9 - v3) mod 9)}
+t12.false ▷ ■ done {v5}
+⊤ ▷ ■ done {v2}
+
