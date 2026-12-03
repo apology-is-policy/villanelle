@@ -669,7 +669,12 @@ host state, except for the collection shapes they change by [B5]. They are
 `checked_add`, `checked_sub`, `checked_mul` and `checked_div` for each integer
 type, with the contracts of the corpus prelude
 ([`prelude.txt`](corpus/prelude.txt)), which writes those of checked
-arithmetic at `i64`. The contracts give lengths; what the three bulk
+arithmetic at `i64`. An operation of checked arithmetic takes two operands of
+one integer type ([C1]) and computes their sum, difference, product or
+quotient, the quotient truncated toward zero as `/` is ([E-Arith]); it selects
+its first alternative, with that number as `value`, where the number is a
+value of the type, and `overflow` where it is not. `checked_div` requires a
+divisor that is not zero. The contracts of the collections give lengths; what the three bulk
 operations do with the elements is this (the author's choice of 2 December
 2026). `split_off(values, at)` with `at ≤ len(values)` leaves the first `at`
 elements in `values` and gives the others, in their order, as a new vector
@@ -1102,7 +1107,10 @@ causes an error, and every reported error comes with a feasible history.
   decision through a borrow lends a payload field of type `box⟨τ⟩` as `&τ`
   or `&~τ`. Elsewhere a box is a value of its own type: it is consumed where
   `box⟨τ⟩` is expected and not where `τ` is, and a value of `τ` is not
-  one of `box⟨τ⟩`. The other comparisons take integers. An operand is given by value, as `&p` or as `&~p`, as the type
+  one of `box⟨τ⟩`. The other comparisons take integers. The two operands of
+`checked_add`, `checked_sub`, `checked_mul` and `checked_div` have one
+integer type, as those of an arithmetic operator, and the contract is the
+prelude's at that type (section 6.6). An operand is given by value, as `&p` or as `&~p`, as the type
   expected there says ([W8]). Where a borrow type is expected (a parameter
   of an operation, a payload field, a loop parameter, a field of a view, a
   bind with a written borrow type), the operand is `&p` or `&~p` in the
@@ -1812,4 +1820,5 @@ and what asked for it:
 | 3 December 2026 | Section 6.6 says that a control may invoke itself, directly or through others, that each call makes an activation of its own and is held to the contract at every depth, and that nothing proves that a recursion ends; section 10 says that recursion is in the core. | The author's choice of 3 December 2026 that phase 5 begins with the forms the corpus parser and interpreter use (corpus, section 5). No rule changes: the core never forbade a control to reach itself, and the crate ran, checked and compiled such programs, but the text did not say what a recursion is or that its end is not proved. |
 | 3 December 2026 | [E-Compare] says when two values are equal, and [C1] which types `=` and `≠` compare: `bool`, the integers, `string`, structs that are not views and variants whose fields all compare, and a borrow of one as what it refers to. | The author's choice of 3 December 2026 that phase 5 begins with the forms the corpus parser uses (corpus, section 5: equality on variants and structs). The crate compared such values already, and refused vectors, maps, resources, outcomes and views, but the core gave no rule for the value of a comparison of data and did not say which types compare. |
 | 3 December 2026 | The grammar has `box⟨τ⟩` and `box(e)`. [E-Box] says that a box is the value it holds, kept in storage of its own, and that it is read, lent and decided as that value; section 6.1 that no step of a path goes into a box; [T1] that a box has the kind of what it holds and is never `copy`, and that a struct, a variant or an outcome type may contain itself inside a box; [T3] that a box is fault-releasable as what it holds; [W6] and [W13] that a box holds no borrow and that no borrow refers to a box; [C1] where a box stands for what it holds and where it does not. Section 11 lists the choices the corpus leaves open. | The author's choice of 3 December 2026 that phase 5 begins with the forms the corpus parser and interpreter use (corpus, section 5: a box owns one `τ`, `box(e)` makes one, a place of type `box⟨τ⟩` is read, lent and decided as the `τ` inside, and a variant may contain a box of itself). The crate reads, resolves, runs and checks boxes; compiled code refuses a program that names one. |
+| 3 December 2026 | Section 6.6 says what checked arithmetic computes, that a quotient is truncated toward zero, and that `checked_div` requires a divisor that is not zero; [C1] says that its two operands have one integer type. | The crate provides checked arithmetic as built-in operations since this day (review finding RS12; oracle section 16.32), which the corpus interpreter calls without declaring it. The contracts of the prelude said what each alternative gives, and not how the operands are typed or how a quotient is rounded; `/` truncates toward zero ([E-Arith]), and so does `checked_div`, as the hosts of the crate did. |
 | 2 December 2026 | Section 6.6 lists the bulk operations `split_off`, `append` and `pop_first` among the built-in operations, says what each does with the elements, and [E-Exhaust] names `append` among the steps that could pass `usize.max`. | The author's choice of 2 December 2026 (review finding RB6): measured in compiled code, the kernels `partition` and `sequence_storage` copy a range one `push` at a time and `ordered_maps` drains a map by a clone and a search of each first key, since the language had no operation that splits a vector, appends one to another or removes the first entry of a map; Rust's `split_off`, `extend` and `pop_first` each do it in one step. The contracts are in the prelude. The crate does not provide the operations yet; a program of the crate declares each one it calls as an `extern control`, which takes the built-in operation's place. |

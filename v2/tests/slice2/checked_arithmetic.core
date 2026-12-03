@@ -1,0 +1,259 @@
+// Checked arithmetic in compiled code (section 6.6): each operation at
+// each integer type, at the edges of the type. The checker accepts the
+// file whole, so it runs natively too; a flag of `over` is set for each
+// operation whose result does not fit (1 the sum, 2 the difference, 4 the
+// product, 8 the quotient), and its value is then 0.
+
+control at_u8(a : u8, b : u8) ⊢ b ≠ 0
+    ■ { results {s : u8, d : u8, p : u8, q : u8, over : u8} }
+    ⊤ ▷ ~s : u8 := 0
+    ⊤ ▷ ~d : u8 := 0
+    ⊤ ▷ ~p : u8 := 0
+    ⊤ ▷ ~q : u8 := 0
+    ⊤ ▷ ~over : u8 := 0
+    ⊤ ▷ x : Δ checked_add(a, b) ▸ sum {v} │ overflow {}
+    x.sum ▷ s ← v
+    x.overflow ▷ over ← over + 1
+    ⊤ ▷ y : Δ checked_sub(a, b) ▸ difference {w} │ overflow {}
+    y.difference ▷ d ← w
+    y.overflow ▷ over ← over + 2
+    ⊤ ▷ z : Δ checked_mul(a, b) ▸ product {u} │ overflow {}
+    z.product ▷ p ← u
+    z.overflow ▷ over ← over + 4
+    ⊤ ▷ k : Δ checked_div(a, b) ▸ quotient {r} │ overflow {}
+    k.quotient ▷ q ← r
+    k.overflow ▷ over ← over + 8
+    ⊤ ▷ ■ results {s, d, p, q, over}
+
+control at_u16(a : u16, b : u16) ⊢ b ≠ 0
+    ■ { results {s : u16, d : u16, p : u16, q : u16, over : u8} }
+    ⊤ ▷ ~s : u16 := 0
+    ⊤ ▷ ~d : u16 := 0
+    ⊤ ▷ ~p : u16 := 0
+    ⊤ ▷ ~q : u16 := 0
+    ⊤ ▷ ~over : u8 := 0
+    ⊤ ▷ x : Δ checked_add(a, b) ▸ sum {v} │ overflow {}
+    x.sum ▷ s ← v
+    x.overflow ▷ over ← over + 1
+    ⊤ ▷ y : Δ checked_sub(a, b) ▸ difference {w} │ overflow {}
+    y.difference ▷ d ← w
+    y.overflow ▷ over ← over + 2
+    ⊤ ▷ z : Δ checked_mul(a, b) ▸ product {u} │ overflow {}
+    z.product ▷ p ← u
+    z.overflow ▷ over ← over + 4
+    ⊤ ▷ k : Δ checked_div(a, b) ▸ quotient {r} │ overflow {}
+    k.quotient ▷ q ← r
+    k.overflow ▷ over ← over + 8
+    ⊤ ▷ ■ results {s, d, p, q, over}
+
+control at_u32(a : u32, b : u32) ⊢ b ≠ 0
+    ■ { results {s : u32, d : u32, p : u32, q : u32, over : u8} }
+    ⊤ ▷ ~s : u32 := 0
+    ⊤ ▷ ~d : u32 := 0
+    ⊤ ▷ ~p : u32 := 0
+    ⊤ ▷ ~q : u32 := 0
+    ⊤ ▷ ~over : u8 := 0
+    ⊤ ▷ x : Δ checked_add(a, b) ▸ sum {v} │ overflow {}
+    x.sum ▷ s ← v
+    x.overflow ▷ over ← over + 1
+    ⊤ ▷ y : Δ checked_sub(a, b) ▸ difference {w} │ overflow {}
+    y.difference ▷ d ← w
+    y.overflow ▷ over ← over + 2
+    ⊤ ▷ z : Δ checked_mul(a, b) ▸ product {u} │ overflow {}
+    z.product ▷ p ← u
+    z.overflow ▷ over ← over + 4
+    ⊤ ▷ k : Δ checked_div(a, b) ▸ quotient {r} │ overflow {}
+    k.quotient ▷ q ← r
+    k.overflow ▷ over ← over + 8
+    ⊤ ▷ ■ results {s, d, p, q, over}
+
+control at_u64(a : u64, b : u64) ⊢ b ≠ 0
+    ■ { results {s : u64, d : u64, p : u64, q : u64, over : u8} }
+    ⊤ ▷ ~s : u64 := 0
+    ⊤ ▷ ~d : u64 := 0
+    ⊤ ▷ ~p : u64 := 0
+    ⊤ ▷ ~q : u64 := 0
+    ⊤ ▷ ~over : u8 := 0
+    ⊤ ▷ x : Δ checked_add(a, b) ▸ sum {v} │ overflow {}
+    x.sum ▷ s ← v
+    x.overflow ▷ over ← over + 1
+    ⊤ ▷ y : Δ checked_sub(a, b) ▸ difference {w} │ overflow {}
+    y.difference ▷ d ← w
+    y.overflow ▷ over ← over + 2
+    ⊤ ▷ z : Δ checked_mul(a, b) ▸ product {u} │ overflow {}
+    z.product ▷ p ← u
+    z.overflow ▷ over ← over + 4
+    ⊤ ▷ k : Δ checked_div(a, b) ▸ quotient {r} │ overflow {}
+    k.quotient ▷ q ← r
+    k.overflow ▷ over ← over + 8
+    ⊤ ▷ ■ results {s, d, p, q, over}
+
+control at_i8(a : i8, b : i8) ⊢ b ≠ 0
+    ■ { results {s : i8, d : i8, p : i8, q : i8, over : u8} }
+    ⊤ ▷ ~s : i8 := 0
+    ⊤ ▷ ~d : i8 := 0
+    ⊤ ▷ ~p : i8 := 0
+    ⊤ ▷ ~q : i8 := 0
+    ⊤ ▷ ~over : u8 := 0
+    ⊤ ▷ x : Δ checked_add(a, b) ▸ sum {v} │ overflow {}
+    x.sum ▷ s ← v
+    x.overflow ▷ over ← over + 1
+    ⊤ ▷ y : Δ checked_sub(a, b) ▸ difference {w} │ overflow {}
+    y.difference ▷ d ← w
+    y.overflow ▷ over ← over + 2
+    ⊤ ▷ z : Δ checked_mul(a, b) ▸ product {u} │ overflow {}
+    z.product ▷ p ← u
+    z.overflow ▷ over ← over + 4
+    ⊤ ▷ k : Δ checked_div(a, b) ▸ quotient {r} │ overflow {}
+    k.quotient ▷ q ← r
+    k.overflow ▷ over ← over + 8
+    ⊤ ▷ ■ results {s, d, p, q, over}
+
+control at_i16(a : i16, b : i16) ⊢ b ≠ 0
+    ■ { results {s : i16, d : i16, p : i16, q : i16, over : u8} }
+    ⊤ ▷ ~s : i16 := 0
+    ⊤ ▷ ~d : i16 := 0
+    ⊤ ▷ ~p : i16 := 0
+    ⊤ ▷ ~q : i16 := 0
+    ⊤ ▷ ~over : u8 := 0
+    ⊤ ▷ x : Δ checked_add(a, b) ▸ sum {v} │ overflow {}
+    x.sum ▷ s ← v
+    x.overflow ▷ over ← over + 1
+    ⊤ ▷ y : Δ checked_sub(a, b) ▸ difference {w} │ overflow {}
+    y.difference ▷ d ← w
+    y.overflow ▷ over ← over + 2
+    ⊤ ▷ z : Δ checked_mul(a, b) ▸ product {u} │ overflow {}
+    z.product ▷ p ← u
+    z.overflow ▷ over ← over + 4
+    ⊤ ▷ k : Δ checked_div(a, b) ▸ quotient {r} │ overflow {}
+    k.quotient ▷ q ← r
+    k.overflow ▷ over ← over + 8
+    ⊤ ▷ ■ results {s, d, p, q, over}
+
+control at_i32(a : i32, b : i32) ⊢ b ≠ 0
+    ■ { results {s : i32, d : i32, p : i32, q : i32, over : u8} }
+    ⊤ ▷ ~s : i32 := 0
+    ⊤ ▷ ~d : i32 := 0
+    ⊤ ▷ ~p : i32 := 0
+    ⊤ ▷ ~q : i32 := 0
+    ⊤ ▷ ~over : u8 := 0
+    ⊤ ▷ x : Δ checked_add(a, b) ▸ sum {v} │ overflow {}
+    x.sum ▷ s ← v
+    x.overflow ▷ over ← over + 1
+    ⊤ ▷ y : Δ checked_sub(a, b) ▸ difference {w} │ overflow {}
+    y.difference ▷ d ← w
+    y.overflow ▷ over ← over + 2
+    ⊤ ▷ z : Δ checked_mul(a, b) ▸ product {u} │ overflow {}
+    z.product ▷ p ← u
+    z.overflow ▷ over ← over + 4
+    ⊤ ▷ k : Δ checked_div(a, b) ▸ quotient {r} │ overflow {}
+    k.quotient ▷ q ← r
+    k.overflow ▷ over ← over + 8
+    ⊤ ▷ ■ results {s, d, p, q, over}
+
+control at_i64(a : i64, b : i64) ⊢ b ≠ 0
+    ■ { results {s : i64, d : i64, p : i64, q : i64, over : u8} }
+    ⊤ ▷ ~s : i64 := 0
+    ⊤ ▷ ~d : i64 := 0
+    ⊤ ▷ ~p : i64 := 0
+    ⊤ ▷ ~q : i64 := 0
+    ⊤ ▷ ~over : u8 := 0
+    ⊤ ▷ x : Δ checked_add(a, b) ▸ sum {v} │ overflow {}
+    x.sum ▷ s ← v
+    x.overflow ▷ over ← over + 1
+    ⊤ ▷ y : Δ checked_sub(a, b) ▸ difference {w} │ overflow {}
+    y.difference ▷ d ← w
+    y.overflow ▷ over ← over + 2
+    ⊤ ▷ z : Δ checked_mul(a, b) ▸ product {u} │ overflow {}
+    z.product ▷ p ← u
+    z.overflow ▷ over ← over + 4
+    ⊤ ▷ k : Δ checked_div(a, b) ▸ quotient {r} │ overflow {}
+    k.quotient ▷ q ← r
+    k.overflow ▷ over ← over + 8
+    ⊤ ▷ ■ results {s, d, p, q, over}
+
+// `usize` at the width of the target: the native test runs these at 32 and
+// at 64 bits, with the largest `usize` of each, and they differ.
+control at_usize(a : usize, b : usize) ⊢ b ≠ 0
+    ■ { results {s : usize, d : usize, p : usize, q : usize, over : u8} }
+    ⊤ ▷ ~s : usize := 0
+    ⊤ ▷ ~d : usize := 0
+    ⊤ ▷ ~p : usize := 0
+    ⊤ ▷ ~q : usize := 0
+    ⊤ ▷ ~over : u8 := 0
+    ⊤ ▷ x : Δ checked_add(a, b) ▸ sum {v} │ overflow {}
+    x.sum ▷ s ← v
+    x.overflow ▷ over ← over + 1
+    ⊤ ▷ y : Δ checked_sub(a, b) ▸ difference {w} │ overflow {}
+    y.difference ▷ d ← w
+    y.overflow ▷ over ← over + 2
+    ⊤ ▷ z : Δ checked_mul(a, b) ▸ product {u} │ overflow {}
+    z.product ▷ p ← u
+    z.overflow ▷ over ← over + 4
+    ⊤ ▷ k : Δ checked_div(a, b) ▸ quotient {r} │ overflow {}
+    k.quotient ▷ q ← r
+    k.overflow ▷ over ← over + 8
+    ⊤ ▷ ■ results {s, d, p, q, over}
+
+// A product said in words: the string that `trim` made and the overflow
+// does not give is released.
+control describe(a : i16, b : i16)
+    ■ { said {text : string} }
+    ⊤ ▷ fits : string := trim(" fits ")
+    ⊤ ▷ x : Δ checked_mul(a, b) ▸ product {v} │ overflow {}
+    x.product ▷ ■ said {fits}
+    ⊤ ▷ ■ said {trim(" overflow ")}
+
+// One operation captured at two types ([C4]; RO20), decided later.
+control captures(a : u8, b : u8, c : i64, d : i64)
+    ■ { ok {x : u8, y : i64} │ over {} }
+    ⊤ ▷ r := capture checked_add(a, b)
+    ⊤ ▷ t := capture checked_add(c, d)
+    ⊤ ▷ e : Δ outcome(▾r) ▸ sum {x} │ overflow {}
+    ⊤ ▷ f : Δ outcome(▾t) ▸ sum {y} │ overflow {}
+    e.sum ∧ f.sum ▷ ■ ok {x, y}
+    ⊤ ▷ ■ over {}
+
+//! run at_u8(200, 56) => done results {0, 144, 0, 3, 5}
+//! run at_u8(255, 1) => done results {0, 254, 255, 255, 1}
+//! run at_u8(3, 5) => done results {8, 0, 15, 0, 2}
+//! run at_u8(16, 16) => done results {32, 0, 0, 1, 4}
+//! run at_u8(0, 7) => done results {7, 0, 0, 0, 2}
+//! run at_u16(65535, 1) => done results {0, 65534, 65535, 65535, 1}
+//! run at_u16(256, 256) => done results {512, 0, 0, 1, 4}
+//! run at_u16(256, 255) => done results {511, 1, 65280, 1, 0}
+//! run at_u16(1, 2) => done results {3, 0, 2, 0, 2}
+//! run at_u32(4294967295, 1) => done results {0, 4294967294, 4294967295, 4294967295, 1}
+//! run at_u32(65536, 65536) => done results {131072, 0, 0, 1, 4}
+//! run at_u32(65535, 65537) => done results {131072, 0, 4294967295, 0, 2}
+//! run at_u32(7, 2) => done results {9, 5, 14, 3, 0}
+//! run at_u64(18446744073709551615, 2) => done results {0, 18446744073709551613, 0, 9223372036854775807, 5}
+//! run at_u64(4294967296, 4294967296) => done results {8589934592, 0, 0, 1, 4}
+//! run at_u64(4294967296, 4294967295) => done results {8589934591, 1, 18446744069414584320, 1, 0}
+//! run at_u64(5, 9) => done results {14, 0, 45, 0, 2}
+//! run at_i8(-128, -1) => done results {0, -127, 0, 0, 13}
+//! run at_i8(127, 1) => done results {0, 126, 127, 127, 1}
+//! run at_i8(-128, 1) => done results {-127, 0, -128, -128, 2}
+//! run at_i8(-7, 2) => done results {-5, -9, -14, -3, 0}
+//! run at_i8(-64, 2) => done results {-62, -66, -128, -32, 0}
+//! run at_i16(-32768, -1) => done results {0, -32767, 0, 0, 13}
+//! run at_i16(32767, -1) => done results {32766, 0, -32767, -32767, 2}
+//! run at_i16(-181, 181) => done results {0, -362, -32761, -1, 0}
+//! run at_i16(100, -3) => done results {97, 103, -300, -33, 0}
+//! run at_i32(-2147483648, -1) => done results {0, -2147483647, 0, 0, 13}
+//! run at_i32(2147483647, 2147483647) => done results {0, 0, 0, 1, 5}
+//! run at_i32(-46341, 46341) => done results {0, -92682, 0, -1, 4}
+//! run at_i32(-46340, 46340) => done results {0, -92680, -2147395600, -1, 0}
+//! run at_i32(-9, 4) => done results {-5, -13, -36, -2, 0}
+//! run at_i64(-9223372036854775808, -1) => done results {0, -9223372036854775807, 0, 0, 13}
+//! run at_i64(9223372036854775807, -9223372036854775807) => done results {0, 0, 0, -1, 6}
+//! run at_i64(-3037000500, 3037000500) => done results {0, -6074001000, 0, -1, 4}
+//! run at_i64(-9223372036854775808, 2) => done results {-9223372036854775806, 0, 0, -4611686018427387904, 6}
+//! run at_i64(9, -4) => done results {5, 13, -36, -2, 0}
+//! run at_usize(1, 2) => done results {3, 0, 2, 0, 2}
+//! run at_usize(4294967295, 4294967295) => done results {8589934590, 0, 18446744065119617025, 1, 0}
+//! run describe(181, 181) => done said {"fits"}
+//! run describe(182, 181) => done said {"overflow"}
+//! run captures(200, 55, 9223372036854775806, 1) => done ok {255, 9223372036854775807}
+//! run captures(200, 56, 1, 1) => done over
+//! run captures(1, 1, 9223372036854775807, 1) => done over

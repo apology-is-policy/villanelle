@@ -772,7 +772,7 @@ fn slice_two_surface_files_and_core_stuck_controls_conform() {
             surface_count += 1;
         }
     }
-    assert_eq!(surface_count, 9);
+    assert_eq!(surface_count, 10);
     assert!(total_certs >= 100);
 
     // Check individual stuck controls extracted from `tests/slice2/*.core` against
@@ -2494,7 +2494,7 @@ control c(p : u32)
 
 /// The files of the suite that hold a rule of the data each, with the runs
 /// that apply it and the runs that are stuck by it.
-const RULE_FILES: [&str; 17] = [
+const RULE_FILES: [&str; 18] = [
     "e_var",
     "e_equality",
     "e_box",
@@ -2510,6 +2510,7 @@ const RULE_FILES: [&str; 17] = [
     "op_vectors",
     "op_maps",
     "op_bulk",
+    "op_checked",
     "op_text",
     "checked_release_order",
 ];
@@ -2615,7 +2616,7 @@ fn held_against_the_oracle(
 #[test]
 fn the_rule_files_of_the_data_are_rejected_exactly_where_a_run_is_stuck() {
     let counts = held_against_the_oracle(&RULE_FILES, &ASKS_MORE, &STUCK_BY_ANOTHER);
-    assert_eq!(counts, (72, 83));
+    assert_eq!(counts, (76, 91));
 }
 
 /// The statements of `facts_data.core` that are true of every run and that

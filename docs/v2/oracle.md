@@ -81,7 +81,9 @@ $ vn2 run tests/slice1/e-arith.core add 250 6
 stuck X7 E-Arith at add:5: 250 + 6 = 256 is not a value of u8
 ```
 
-`--arithmetic` gives the run a host that computes checked arithmetic,
+`--arithmetic` gives the run a host that computes checked arithmetic for a
+program that declares it as `extern control`s (section 16.32 makes it built
+in),
 `--usize 32` makes the greatest `usize` `2³² - 1`, `--fuel N` bounds the
 steps, and `--erased` runs the program under the erased semantics.
 
@@ -236,8 +238,9 @@ exclusively, a value of another type, and a change to a value of kind
 
 Three hosts exist. `Script` answers from a list, in order, and a run whose list
 is exhausted or names another control ends in `host-failed`: a defect of the
-test. `Arithmetic` computes the checked arithmetic of the prelude: a control
-whose name begins with `checked_add`, `checked_sub`, `checked_mul`,
+test. `Arithmetic` computes the checked arithmetic of the prelude where a
+program declares it, as an `extern control` that takes the place of the
+built-in operation of section 16.32 ([U23]): a control whose name begins with `checked_add`, `checked_sub`, `checked_mul`,
 `checked_div` or `checked_rem`, with two alternatives of which the first
 carries the result, and passes every other call on. `Seeded` draws answers from
 a seeded generator and checks each candidate against the alternative's
@@ -2427,15 +2430,16 @@ checker knows through its own facts (`apply_builtin_facts`, `shape_facts`).
 entry `f`, a control `the_f` with the entry's signature at `u8`, `u16` and
 `u32` for its types `t`, `k` and `v`, whose body is `forward f(…)` (a
 function `the_trim` whose result is `trim(text)`); an entry of checked
-arithmetic, which the crate does not provide yet (core, section 6.6), is
-declared to the host with its signature too. The checker
+arithmetic, which the crate did not provide yet (core, section 6.6), was
+declared to the host with its signature too, until section 16.32. The checker
 accepts the program, so each condition of the prelude follows from what it
 knows of the operation, and 19 runs (26 since the bulk operations of
 section 16.16) through controls that own what the
 operations borrow take every alternative of every operation, at each of
 whose exits the oracle holds the condition of the prelude. The four entries
-of checked arithmetic run eight times through `oracle::run` with
-`host::Arithmetic`, which `script` does not use. The prelude did not state
+of checked arithmetic ran eight times through `oracle::run` with
+`host::Arithmetic`, which `script` does not use; since section 16.32 they
+are built in, and the eight runs are directives of the program (34 runs). The prelude did not state
 the conditions that the checker gives `get`, `remove` and `entry_at`; it
 does now (review RS12, corpus section 9). Nine mutants each fail the test.
 
@@ -3027,10 +3031,10 @@ variant that does not stop at itself (the stack overflows). The ninth is not
 caught: the Rails reader recording a boxed payload of a borrowed decision as
 `&box⟨τ⟩`, since `resolve` gives the payload its type whatever the reader
 records. With boxes the corpus parser (`programs/parser.txt`) reads, and
-the checker accepts it whole (265 certificates); the interpreter stops at
+the checker accepts it whole (265 certificates); the interpreter stopped at
 `checked_add`, the checked arithmetic of the prelude (`NOT_YET` of
-`tests/corpus.rs`). Not done: compiled code (section 16.31 does it), the
-generator, runs of the corpus parser in the oracle, and the interpreter.
+`tests/corpus.rs`), until section 16.32. Not done: compiled code (section
+16.31 does it), the generator, and runs of the corpus parser in the oracle.
 
 ### 16.31 `box⟨τ⟩` in compiled code, 3 December 2026
 
@@ -3084,6 +3088,85 @@ lent as the box, `box(e)` without the check of its storage, a box of the
 harness left null, a box printed as nothing, the temporary struct and the
 temporary box left live, a host's place that does not follow a box or stops
 at one, and the script that does not read a place through a box.
+
+
+### 16.32 Checked arithmetic, built in, 3 December 2026
+
+`checked_add`, `checked_sub`, `checked_mul` and `checked_div` are built-in
+operations of the crate (`BuiltinOp::CheckedAdd` and the others), as
+section 6.6 of the core lists them since the author's choice of 2 December
+2026. `resolve` types the two operands as those of an arithmetic operator
+([C1]: the type of either, `u32` where both are literals, integers only)
+and gives the contract of the prelude at that type: `sum`, `difference`,
+`product` or `quotient` with a field `value` of that type, and `overflow`.
+The Rails elaborator takes them as calls and in the method form
+(`high.checked_sub(low)`), and `modules.rs` renames a defined control with
+one of their names, as it does for the other built-in operations. A program
+that declares one as an `extern control` keeps that control ([U23]), which
+`host::Arithmetic` answers.
+
+The oracle computes on mathematical integers and selects the first
+alternative where the number is a value of the type (`Config::fits`); a
+divisor of zero is stuck by the precondition (`X7 E-Extern`). The erased
+semantics computes on the words of the machine: it reads the two words as
+numbers of the type and tests the result against the range of the type.
+The checker knows `value = a + b` on `sum` and `value = a - b` on
+`difference`, the conditions of the prelude, after a decision and after a
+capture ([I12]); it requires `b ≠ 0` at `checked_div`, at a decision and at
+a capture ([P3]), and knows it afterwards. `product` and `quotient` give
+only the range of their type, as the prelude gives them no condition.
+Compiled code calls `llvm.{s,u}{add,sub,mul}.with.overflow`, declared where
+a program uses one (`RuntimeRegistry.needed_intrinsics`); a quotient of a
+signed type overflows only as `min / -1`, which it tests, dividing by 1
+there so that no `sdiv` overflows, and the checker has proved that the
+divisor is not zero. The IR of a program without checked arithmetic is as
+before: 200 emissions, of the kernels of `experiments/` and of the checked
+and surface files of the suites at both widths, are byte for byte those of
+the vn2 of `0bacd3d`.
+
+Found on the way: RO20 (review). `resolve` named the outcome type of a
+captured operation by the operation, so `checked_mul` captured at `u8` and
+at `usize` gave both captures the type of the first, and the program was
+refused by [C1]; the same held for any built-in operation captured at two
+types. The outcome type of a contract is the one with that contract now
+([C4]), and a second one for an operation is named with its payload types
+(`checked_mul⟨usize⟩`).
+
+With checked arithmetic the corpus interpreter reads, and the checker
+accepts it whole (375 certificates): every one of the 17 files of the corpus
+reads (`the_files_of_the_corpus_read_rs1`, where `NOT_YET` named the
+interpreter).
+
+Tests: `tests/slice2/op_checked.core` (40 runs: each operation at several
+types, both alternatives, the edges of the types, the truncation of a
+quotient, `min / -1`, a divisor of zero at a decision and at a capture
+(stuck `X7 E-Extern`), a wrong statement on `sum` and on `overflow` (stuck
+`X7 E-Oblige`), literals alone at `u32`, and one operation captured at two
+types), among the rule files of `checker_slice2.rs` (four controls refused
+where a run is stuck, eight accepted); `reject_c1_checked_types.core` and
+`reject_c1_checked_text.core`; `checked_arithmetic.core` (43 runs, 417
+certificates, accepted whole: the four operations at each of the nine
+integer types, at the edges of each, `usize` at the width of the target, a
+string that `trim` made released, and a capture at two types) in
+`checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (3
+allocations at each level) and in
+`checked_arithmetic_runs_in_compiled_code_as_the_oracle_runs_it`
+(`tests/backend_slice2.rs`: its 43 runs and the 36 of `op_checked.core`
+that end, at both widths and at `-O0` and `-O2`, against the oracle and the
+erased semantics); `slice2_surface/checked_arithmetic.rails` (8 runs, calls
+and method forms, 25 certificates); and the prelude test, whose checker
+proves the conditions of `sum` and `difference` and the precondition of
+`checked_div` through the declarations of the prelude (34 runs).
+Fifteen breaks each fail one of these tests: the oracle's test of the range
+inverted, the erased semantics' range one short and its sum a difference,
+the checker without the fact of `sum`, with `a - b` for it, and without
+[P3] at a decision and at a capture, the prelude's `difference` given
+`a + b`, a signed sum as an unsigned one, a quotient without its test of
+`min / -1`, the alternative inverted, RO20 undone, literals alone at `i64`,
+the method form gone, and the intrinsics left undeclared. The last passed
+at first, since Apple clang 21 declares an intrinsic that it meets and an
+older clang refuses the IR; the native test reads the IR for the
+declaration of each intrinsic it calls now.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

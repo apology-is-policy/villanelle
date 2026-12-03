@@ -2528,6 +2528,53 @@ impl<'a> Machine<'a> {
                 });
                 Ok((0, Vec::new()))
             }
+            BuiltinOp::CheckedAdd
+            | BuiltinOp::CheckedSub
+            | BuiltinOp::CheckedMul
+            | BuiltinOp::CheckedDiv => {
+                // Section 6.6, on the words of the machine: the result
+                // where it fits the type of the operands, `overflow`
+                // where it does not.
+                let Type::Int(ty) = arguments[0].ty().deref_type().clone() else {
+                    return Err(format!("`{}` of a value that is no integer", op.name()));
+                };
+                let shape = self.arith.shape(ty);
+                let left = self.arith.word(&vals[0], ty);
+                let right = self.arith.word(&vals[1], ty);
+                let number = |word: u64| -> i128 {
+                    if shape.signed {
+                        i128::from(shape.number(word))
+                    } else {
+                        i128::from(shape.wrap(word))
+                    }
+                };
+                let (a, b) = (number(left), number(right));
+                let result = match op {
+                    BuiltinOp::CheckedAdd => a.checked_add(b),
+                    BuiltinOp::CheckedSub => a.checked_sub(b),
+                    BuiltinOp::CheckedMul => a.checked_mul(b),
+                    _ => {
+                        if b == 0 {
+                            return Err("a division by zero".to_string());
+                        }
+                        a.checked_div(b)
+                    }
+                };
+                let (least, greatest) = if shape.signed {
+                    (
+                        -(1i128 << (shape.bits - 1)),
+                        (1i128 << (shape.bits - 1)) - 1,
+                    )
+                } else {
+                    (0, (1i128 << shape.bits) - 1)
+                };
+                match result {
+                    Some(value) if (least..=greatest).contains(&value) => {
+                        Ok((0, vec![self.arith.int_value(shape.wrap(value as u64), ty)]))
+                    }
+                    _ => Ok((1, Vec::new())),
+                }
+            }
         }
     }
 

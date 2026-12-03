@@ -43,7 +43,7 @@ pub const BORROW_CONSTRUCTS: [&str; 23] = [
     "control-payload-borrow-name",
 ];
 
-const BUILT_IN: [&str; 11] = [
+const BUILT_IN: [&str; 15] = [
     "push",
     "pop",
     "take",
@@ -55,6 +55,10 @@ const BUILT_IN: [&str; 11] = [
     "entry_at",
     "pop_first",
     "emit",
+    "checked_add",
+    "checked_sub",
+    "checked_mul",
+    "checked_div",
 ];
 
 /// The names that hold borrows in the control being observed, and the

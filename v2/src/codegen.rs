@@ -1338,6 +1338,8 @@ struct RuntimeRegistry<'a> {
     needed_clone: BTreeSet<usize>,
     needed_drop: BTreeSet<usize>,
     needed_release: BTreeSet<usize>,
+    /// The declarations of the intrinsics of LLVM that the code calls.
+    needed_intrinsics: BTreeSet<String>,
 }
 
 impl<'a> RuntimeRegistry<'a> {
@@ -1366,6 +1368,7 @@ impl<'a> RuntimeRegistry<'a> {
             needed_clone: BTreeSet::new(),
             needed_drop: BTreeSet::new(),
             needed_release: BTreeSet::new(),
+            needed_intrinsics: BTreeSet::new(),
         }
     }
 
@@ -1898,6 +1901,13 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
     let program = reg.program;
     let u = reg.usize_ty;
     let ub = reg.usize_bits;
+
+    for declaration in &reg.needed_intrinsics {
+        let _ = writeln!(out, "{declaration}");
+    }
+    if !reg.needed_intrinsics.is_empty() {
+        let _ = writeln!(out);
+    }
 
     if !reg.instrumented {
         // [E-Exhaust] in a program: storage that the host refuses ends the
@@ -6280,6 +6290,12 @@ fn emit_builtin_call(
         BuiltinOp::SplitOff => emit_split_off(em, body, arguments, out_slots, on_done),
         BuiltinOp::Append => emit_append(em, body, arguments, out_slots, on_done),
         BuiltinOp::PopFirst => emit_pop_first(em, body, arguments, out_slots, on_done),
+        BuiltinOp::CheckedAdd
+        | BuiltinOp::CheckedSub
+        | BuiltinOp::CheckedMul
+        | BuiltinOp::CheckedDiv => {
+            emit_checked_arithmetic(em, body, op, arguments, out_slots, on_done)
+        }
         BuiltinOp::Get => {
             em.reg.needed_libc = true;
             let k_op = em.emit_read_operand(&arguments[1], &VarAccess::ControlSlots(body));
@@ -6446,6 +6462,76 @@ fn vector_tail_bit(usize_bits: u32) -> String {
 /// tail of the last element keeps the storage, as `pop` does, and the empty
 /// vector that `take` is given is released: one test of the length for each
 /// element, as Rust's `IntoIter` has.
+/// Checked arithmetic (section 6.6): the result goes to the slot of `value`
+/// and the alternative is `overflow` (1) where it does not fit the type.
+/// Sums, differences and products by the intrinsics of LLVM; a quotient
+/// overflows only as `min / -1` of a signed type, and the divisor is never
+/// zero, since the checker requires it ([P3]).
+fn emit_checked_arithmetic(
+    em: &mut IrEmitter<'_, '_>,
+    body: &ControlBody,
+    op: BuiltinOp,
+    arguments: &[Expr],
+    out_slots: &[Vec<String>],
+    on_done: impl FnOnce(&mut IrEmitter<'_, '_>, &str, &[Vec<String>], Vec<ReadOperand>),
+) {
+    let Type::Int(int_ty) = arguments[0].ty().deref_type().clone() else {
+        unreachable!("checked arithmetic of a value that is no integer");
+    };
+    let ll = llvm_int_ty(int_ty, em.reg.usize_bits);
+    let left = em.emit_expr(&arguments[0], &VarAccess::ControlSlots(body));
+    let right = em.emit_expr(&arguments[1], &VarAccess::ControlSlots(body));
+    let signed = int_ty.is_signed();
+    let (value, overflow) = if op == BuiltinOp::CheckedDiv {
+        let (value, overflow) = (em.fresh_reg(), em.fresh_reg());
+        if signed {
+            let bits: u32 = ll[1..].parse().expect("an integer type of LLVM");
+            let least = format!("-{}", 1u128 << (bits - 1));
+            let (at_least, minus_one, divisor) = (em.fresh_reg(), em.fresh_reg(), em.fresh_reg());
+            let _ = writeln!(em.code, "  {at_least} = icmp eq {ll} {left}, {least}");
+            let _ = writeln!(em.code, "  {minus_one} = icmp eq {ll} {right}, -1");
+            let _ = writeln!(em.code, "  {overflow} = and i1 {at_least}, {minus_one}");
+            let _ = writeln!(
+                em.code,
+                "  {divisor} = select i1 {overflow}, {ll} 1, {ll} {right}"
+            );
+            let _ = writeln!(em.code, "  {value} = sdiv {ll} {left}, {divisor}");
+        } else {
+            let _ = writeln!(em.code, "  {value} = udiv {ll} {left}, {right}");
+            let _ = writeln!(em.code, "  {overflow} = add i1 0, 0");
+        }
+        (value, overflow)
+    } else {
+        let name = match (op, signed) {
+            (BuiltinOp::CheckedAdd, true) => "sadd",
+            (BuiltinOp::CheckedAdd, false) => "uadd",
+            (BuiltinOp::CheckedSub, true) => "ssub",
+            (BuiltinOp::CheckedSub, false) => "usub",
+            (_, true) => "smul",
+            (_, false) => "umul",
+        };
+        let intrinsic = format!("@llvm.{name}.with.overflow.{ll}");
+        em.reg
+            .needed_intrinsics
+            .insert(format!("declare {{{ll}, i1}} {intrinsic}({ll}, {ll})"));
+        let (pair, value, overflow) = (em.fresh_reg(), em.fresh_reg(), em.fresh_reg());
+        let _ = writeln!(
+            em.code,
+            "  {pair} = call {{{ll}, i1}} {intrinsic}({ll} {left}, {ll} {right})"
+        );
+        let _ = writeln!(em.code, "  {value} = extractvalue {{{ll}, i1}} {pair}, 0");
+        let _ = writeln!(
+            em.code,
+            "  {overflow} = extractvalue {{{ll}, i1}} {pair}, 1"
+        );
+        (value, overflow)
+    };
+    let _ = writeln!(em.code, "  store {ll} {value}, ptr {}", out_slots[0][0]);
+    let tag = em.fresh_reg();
+    let _ = writeln!(em.code, "  {tag} = zext i1 {overflow} to i32");
+    on_done(em, &tag, out_slots, Vec::new());
+}
+
 fn emit_take(
     em: &mut IrEmitter<'_, '_>,
     body: &ControlBody,

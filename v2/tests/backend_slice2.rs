@@ -1284,6 +1284,7 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
     assert_eq!(
         names,
         [
+            "checked_arithmetic.core",
             "checked_box.core",
             "checked_bulk.core",
             "checked_equality.core",
@@ -1296,7 +1297,7 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
             "erased_nested_ownership.core"
         ]
     );
-    assert_eq!(runs, 192);
+    assert_eq!(runs, 235);
 }
 
 /// `ir` with no string freed by the program: the calls that release a
@@ -1352,10 +1353,12 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
         }
     }
     // Of `checked_box.core` only `temporaries` allocates strings (`trim`);
-    // the others are literals, which own no storage.
-    assert_eq!((runs, seen), (384, 46));
-    // The allocations of the ten files, at `-O0` and at `-O2`
-    // (`checked_box.core` makes 69: one for each box that a run or its host
+    // the others are literals, which own no storage. Of
+    // `checked_arithmetic.core` only `describe` does, in both its runs.
+    assert_eq!((runs, seen), (470, 50));
+    // The allocations of the eleven files, at `-O0` and at `-O2`
+    // (`checked_arithmetic.core` makes 3, the strings of `trim` in
+    // `describe`; `checked_box.core` makes 69: one for each box that a run or its host
     // builds, a clone of one included, its three vector literals, the
     // storage of a map and the three strings of `trim`;
     // `checked_equality.core` makes 4: the strings that `trim` builds for
@@ -1366,7 +1369,7 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     assert_eq!(
         made,
         [
-            69, 69, 34, 34, 4, 4, 21, 21, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0, 0
+            3, 3, 69, 69, 34, 34, 4, 4, 21, 21, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0, 0
         ]
     );
 }
@@ -1944,6 +1947,57 @@ fn a_loop_that_pushes_keeps_its_vector_in_registers_and_grows_out_of_line_rb6() 
         assert!(body.contains("@vn2_vec_grown("), "{bits} bits:\n{body}");
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Checked arithmetic (section 6.6) runs in compiled code as the oracle and
+/// the erased semantics run it: each operation at each integer type, at the
+/// edges of the type, at 32 and at 64 bits, where `usize` differs, and one
+/// operation captured at two types (RO20). The divisor is never zero, since
+/// the checker requires it ([P3]), and the rule file runs the stuck case.
+#[test]
+fn checked_arithmetic_runs_in_compiled_code_as_the_oracle_runs_it() {
+    let files = [
+        (
+            "checked_arithmetic.core",
+            include_str!("slice2/checked_arithmetic.core"),
+            43,
+        ),
+        (
+            "op_checked.core",
+            include_str!("slice2/op_checked.core"),
+            36,
+        ),
+    ];
+    for (label, source, count) in files {
+        let (program, specs) = script::native_runs(source).expect("the file reads");
+        assert_eq!(specs.len(), count, "{label}");
+        for bits in [32, 64] {
+            // Each intrinsic that the code calls is declared: a clang that
+            // declares one it meets (Apple clang 21 does) cannot tell.
+            let ir = emit_llvm(&program, bits).unwrap_or_else(|e| panic!("{label}: {e}"));
+            let called: HashSet<&str> = ir
+                .lines()
+                .filter(|line| line.contains(" = call "))
+                .filter_map(|line| {
+                    let name = &line[line.find("@llvm.")?..];
+                    Some(&name[..name.find('(')?])
+                })
+                .collect();
+            assert!(
+                called.iter().any(|name| name.contains("with.overflow")),
+                "{label}, {bits} bits: {called:?}"
+            );
+            for name in called {
+                assert!(
+                    ir.lines()
+                        .any(|line| line.starts_with("declare")
+                            && line.contains(&format!("{name}("))),
+                    "{label}, {bits} bits: {name} is called and not declared"
+                );
+            }
+            verify_native_specs(label, &program, &specs, bits);
+        }
+    }
 }
 
 /// [E-Box] in compiled code: a box asks the host for storage of its own; a

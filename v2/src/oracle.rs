@@ -3961,6 +3961,41 @@ impl<'a> Machine<'a> {
                 self.count("E-Extern");
                 Ok((0, Vec::new()))
             }
+            BuiltinOp::CheckedAdd
+            | BuiltinOp::CheckedSub
+            | BuiltinOp::CheckedMul
+            | BuiltinOp::CheckedDiv => {
+                // Section 6.6: the result where it fits the type of the
+                // operands, `overflow` where it does not; a divisor of zero
+                // fails the precondition of `checked_div`.
+                let ty = arguments[0].ty();
+                let right = integer(vals.remove(1))?;
+                let left = integer(vals.remove(0))?;
+                let result = match op {
+                    BuiltinOp::CheckedAdd => left.plus(&right),
+                    BuiltinOp::CheckedSub => left.minus(&right),
+                    BuiltinOp::CheckedMul => left.times(&right),
+                    _ => match left.divide(&right) {
+                        Some((quotient, _)) => quotient,
+                        None => {
+                            return fail(
+                                7,
+                                "E-Extern",
+                                format!(
+                                    "the precondition of `checked_div` is false for ({left}, {right})"
+                                ),
+                            );
+                        }
+                    },
+                };
+                self.count("E-Extern");
+                let result = Value::Int(result);
+                if self.config.fits(&result, &ty) {
+                    Ok((0, vec![result]))
+                } else {
+                    Ok((1, Vec::new()))
+                }
+            }
         }
     }
 

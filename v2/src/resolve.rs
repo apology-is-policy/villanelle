@@ -2667,18 +2667,80 @@ impl<'g, 'a> Builder<'g, 'a> {
                     contract,
                 ))
             }
+            "checked_add" | "checked_sub" | "checked_mul" | "checked_div" => {
+                if arguments.len() != 2 {
+                    return fail(line, "C1", format!("`{operation}` takes 2 arguments"));
+                }
+                // [C1]: the operands have one integer type, as those of an
+                // arithmetic operator, and the contract is the one of that
+                // type (section 6.6).
+                let ty = match (typer.kind(&arguments[0])?, typer.kind(&arguments[1])?) {
+                    (Some(a), Some(b)) if a != b => {
+                        return fail(
+                            line,
+                            "C1",
+                            format!("the operands of `{operation}` have the types {a} and {b}"),
+                        );
+                    }
+                    (Some(a), _) | (_, Some(a)) => a,
+                    (None, None) => DEFAULT_INTEGER,
+                };
+                if !matches!(ty, Type::Int(_)) {
+                    return fail(
+                        line,
+                        "C1",
+                        format!(
+                            "`{operation}` takes integers, and its operands have the type {ty}"
+                        ),
+                    );
+                }
+                let left = typer.build(&arguments[0], &ty)?;
+                let right = typer.build(&arguments[1], &ty)?;
+                let (op, fits) = match operation {
+                    "checked_add" => (BuiltinOp::CheckedAdd, "sum"),
+                    "checked_sub" => (BuiltinOp::CheckedSub, "difference"),
+                    "checked_mul" => (BuiltinOp::CheckedMul, "product"),
+                    _ => (BuiltinOp::CheckedDiv, "quotient"),
+                };
+                let contract = vec![
+                    Alternative {
+                        name: fits.to_string(),
+                        fields: vec![Parameter {
+                            name: "value".to_string(),
+                            ty,
+                            origins: Vec::new(),
+                        }],
+                        condition: None,
+                    },
+                    Alternative {
+                        name: "overflow".to_string(),
+                        fields: Vec::new(),
+                        condition: None,
+                    },
+                ];
+                Ok((
+                    0,
+                    Operation::Builtin {
+                        op,
+                        target: None,
+                        contract: contract.clone(),
+                    },
+                    vec![left, right],
+                    contract,
+                ))
+            }
             _ => fail(line, "C1", format!("`{operation}` is not a control")),
         }
     }
 
+    /// [C4]: the outcome type of the contract `K` of a captured operation.
+    /// The type is that of the contract, so a built-in captured at two
+    /// types gives two outcome types, the second with the types in its name
+    /// (RO20: both had the type of the first).
     fn intern_outcome_for_contract(&mut self, name: &str, contract: &[Alternative]) -> OutcomeId {
-        if let Some(&id) = self.globals.outcome_ids.get(name) {
-            return id;
-        }
-        // Check if an existing outcome has the exact same alternative names and field types.
-        for (id, existing) in self.globals.outcomes.iter().enumerate() {
-            if existing.alternatives.len() == contract.len()
-                && existing.alternatives.iter().zip(contract).all(|(a, b)| {
+        let same = |existing: &[Alternative]| {
+            existing.len() == contract.len()
+                && existing.iter().zip(contract).all(|(a, b)| {
                     a.name == b.name
                         && a.fields.len() == b.fields.len()
                         && a.fields
@@ -2686,10 +2748,33 @@ impl<'g, 'a> Builder<'g, 'a> {
                             .zip(&b.fields)
                             .all(|(fa, fb)| fa.ty == fb.ty)
                 })
-            {
+        };
+        if let Some(&id) = self.globals.outcome_ids.get(name)
+            && same(&self.globals.outcomes[id].alternatives)
+        {
+            return id;
+        }
+        // Check if an existing outcome has the exact same alternative names and field types.
+        for (id, existing) in self.globals.outcomes.iter().enumerate() {
+            if same(&existing.alternatives) {
                 return id;
             }
         }
+        let mut name = name.to_string();
+        if self.globals.outcome_ids.contains_key(&name) {
+            let types: Vec<String> = contract
+                .iter()
+                .flat_map(|alt| alt.fields.iter().map(|f| f.ty.to_string()))
+                .collect();
+            name = format!("{name}⟨{}⟩", types.join(", "));
+            let stem = name.clone();
+            let mut n = 2;
+            while self.globals.outcome_ids.contains_key(&name) {
+                name = format!("{stem}{n}");
+                n += 1;
+            }
+        }
+        let name = name.as_str();
         let fault_releasable = contract.iter().all(|alt| {
             alt.fields
                 .iter()

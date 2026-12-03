@@ -1992,7 +1992,14 @@ fn changes_shape(op: BuiltinOp, alt_pos: usize) -> bool {
         | BuiltinOp::SplitOff
         | BuiltinOp::PopFirst => alt_pos == 0,
         BuiltinOp::Insert | BuiltinOp::Append => true,
-        BuiltinOp::Take | BuiltinOp::Get | BuiltinOp::EntryAt | BuiltinOp::Emit => false,
+        BuiltinOp::Take
+        | BuiltinOp::Get
+        | BuiltinOp::EntryAt
+        | BuiltinOp::Emit
+        | BuiltinOp::CheckedAdd
+        | BuiltinOp::CheckedSub
+        | BuiltinOp::CheckedMul
+        | BuiltinOp::CheckedDiv => false,
     }
 }
 
@@ -3712,9 +3719,20 @@ impl<'a> BodyChecker<'a> {
                 let same = self.solver.eq(new, old);
                 self.solver.bdd.and(beyond, same)
             }
-            // `push` has one alternative.
+            // `push` has one alternative, and the others change no
+            // collection.
             (BuiltinOp::Push, _)
-            | (BuiltinOp::Take | BuiltinOp::Get | BuiltinOp::EntryAt | BuiltinOp::Emit, _) => {
+            | (
+                BuiltinOp::Take
+                | BuiltinOp::Get
+                | BuiltinOp::EntryAt
+                | BuiltinOp::Emit
+                | BuiltinOp::CheckedAdd
+                | BuiltinOp::CheckedSub
+                | BuiltinOp::CheckedMul
+                | BuiltinOp::CheckedDiv,
+                _,
+            ) => {
                 return;
             }
         };
@@ -3805,8 +3823,49 @@ impl<'a> BodyChecker<'a> {
                     }
                 }
             }
-            BuiltinOp::Emit => {}
+            BuiltinOp::CheckedAdd | BuiltinOp::CheckedSub => {
+                // The contracts of the prelude: `value = a + b` on `sum`,
+                // `value = a - b` on `difference`. The type of `value`
+                // bounds it, so the alternative says that the result fits.
+                if alt_pos == 0
+                    && let (Some(a), Some(b), Some(value)) =
+                        (arg_terms.first(), arg_terms.get(1), field_terms.first())
+                {
+                    let result = if op == BuiltinOp::CheckedAdd {
+                        a.add(b)
+                    } else {
+                        a.sub(b)
+                    };
+                    let eq = self.solver.eq(value, &result);
+                    self.solver.add_fact(atom, eq);
+                }
+            }
+            BuiltinOp::CheckedMul | BuiltinOp::CheckedDiv | BuiltinOp::Emit => {}
         }
+    }
+
+    /// [P3]: the precondition of a built-in operation, which only
+    /// `checked_div` has: `b ≠ 0` (section 6.6). `old` has the terms of the
+    /// operands; the precondition is known afterwards.
+    fn check_builtin_precondition(
+        &mut self,
+        at: &Point,
+        op: BuiltinOp,
+        old: &[LinearTerm],
+    ) -> Result<(), Error> {
+        if op == BuiltinOp::CheckedDiv
+            && let Some(divisor) = old.get(1)
+        {
+            let nonzero = self.solver.ne(divisor, &LinearTerm::from_i128(0));
+            self.require(
+                at,
+                nonzero,
+                "P3",
+                "precondition of `checked_div` may not hold",
+            )?;
+            self.solver.add_fact(at.reach, nonzero);
+        }
+        Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -4840,6 +4899,9 @@ impl<'a> BodyChecker<'a> {
                 let uses = vec!["console.write".to_string()];
                 self.check_effects(&uses, "emit", at.reach, at.line, &at.visible, at.in_loop)?;
             }
+            Operation::Builtin { op, .. } if op.is_checked_arithmetic() => {
+                self.check_builtin_precondition(at, *op, &old_args)?;
+            }
             Operation::Builtin {
                 target: Some(place),
                 ..
@@ -4984,7 +5046,9 @@ impl<'a> BodyChecker<'a> {
                         | BuiltinOp::Remove
                         | BuiltinOp::Get
                         | BuiltinOp::EntryAt
-                        | BuiltinOp::PopFirst,
+                        | BuiltinOp::PopFirst
+                        | BuiltinOp::CheckedAdd
+                        | BuiltinOp::CheckedSub,
                     ..
                 }
             );
@@ -5087,6 +5151,7 @@ impl<'a> BodyChecker<'a> {
                     let uses = vec!["console.write".to_string()];
                     self.check_effects(&uses, "emit", at.reach, at.line, &at.visible, at.in_loop)?;
                 }
+                self.check_builtin_precondition(at, *op, old)?;
             }
             Operation::Outcome(_) => {
                 self.check_operands_o0(

@@ -74,7 +74,7 @@ const SLICE2_RULES: [&str; 22] = [
 
 /// The ways of being stuck that the suite of slice 2 reaches, as the row of
 /// the table of section 6.10 and the clause without a successor.
-const SLICE2_STUCK: [&str; 18] = [
+const SLICE2_STUCK: [&str; 19] = [
     "X1 E-End",
     "X2 E-Var",
     "X2 E-Field",
@@ -89,6 +89,7 @@ const SLICE2_STUCK: [&str; 18] = [
     "X7 E-Index",
     "X7 E-Arith",
     "X7 E-Call",
+    "X7 E-Extern",
     "X7 E-Again",
     "X8 E-Fault",
     "X8 E-Unwind",

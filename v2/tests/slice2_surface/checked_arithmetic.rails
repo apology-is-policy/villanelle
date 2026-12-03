@@ -1,0 +1,30 @@
+┄ Slice 2 Rails: checked arithmetic of the core (section 6.6, the author's
+┄ choice of 2 December 2026), as calls and in the method form ([U12]).
+
+control total(a: u8, b: u8) ■ sum {value: u8} │ overflow
+│ ■ Δ checked_add(a, b): sum {value} → sum {value} │ overflow → overflow
+╵
+
+control spread(high: i32, low: i32) ■ spread {value: i32} │ overflow
+│ Δ high.checked_sub(low): difference {value} │ overflow → ■ overflow
+│ ⊢ value = high - low
+│ ■ spread {value}
+╵
+
+control area(width: u16, height: u16) ■ area {value: u16} │ overflow
+│ ■ Δ width.checked_mul(height): product {value} → area {value} │ overflow → overflow
+╵
+
+control share(amount: i64, parts: i64) ⊢ parts ≠ 0 ■ share {value: i64} │ overflow
+│ ■ Δ checked_div(amount, parts): quotient {value} → share {value} │ overflow → overflow
+╵
+
+//! check
+//! run total(200, 55) => done sum {255}
+//! run total(200, 56) => done overflow
+//! run spread(5, -3) => done spread {8}
+//! run spread(-2147483648, 1) => done overflow
+//! run area(256, 255) => done area {65280}
+//! run area(256, 256) => done overflow
+//! run share(-7, 2) => done share {-3}
+//! run share(-9223372036854775808, -1) => done overflow

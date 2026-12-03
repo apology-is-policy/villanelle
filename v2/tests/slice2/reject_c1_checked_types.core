@@ -1,0 +1,9 @@
+// [C1]: both operands of checked arithmetic have one integer type, as those
+// of an arithmetic operator (section 6.6).
+control c(a : u8, b : u16)
+    ■ { sum {value : u16} │ over {} }
+    ⊤ ▷ s : Δ checked_add(a, b) ▸ sum {value} │ overflow {}
+    s.sum ▷ ■ sum {value}
+    ⊤ ▷ ■ over {}
+
+//! reject C1

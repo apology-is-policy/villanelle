@@ -588,9 +588,27 @@ pub enum BuiltinOp {
     EntryAt,
     PopFirst,
     Emit,
+    /// Checked arithmetic at the integer type of its operands (section 6.6,
+    /// the author's choice of 2 December 2026): the first alternative gives
+    /// the result where it fits the type, the second says it does not.
+    CheckedAdd,
+    CheckedSub,
+    CheckedMul,
+    CheckedDiv,
 }
 
 impl BuiltinOp {
+    /// Whether it is one of the operations of checked arithmetic.
+    pub fn is_checked_arithmetic(self) -> bool {
+        matches!(
+            self,
+            BuiltinOp::CheckedAdd
+                | BuiltinOp::CheckedSub
+                | BuiltinOp::CheckedMul
+                | BuiltinOp::CheckedDiv
+        )
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             BuiltinOp::Push => "push",
@@ -604,6 +622,10 @@ impl BuiltinOp {
             BuiltinOp::EntryAt => "entry_at",
             BuiltinOp::PopFirst => "pop_first",
             BuiltinOp::Emit => "emit",
+            BuiltinOp::CheckedAdd => "checked_add",
+            BuiltinOp::CheckedSub => "checked_sub",
+            BuiltinOp::CheckedMul => "checked_mul",
+            BuiltinOp::CheckedDiv => "checked_div",
         }
     }
 
@@ -612,7 +634,11 @@ impl BuiltinOp {
     pub fn consumes(self, index: usize) -> bool {
         match self {
             BuiltinOp::Push | BuiltinOp::Append => index == 1,
-            BuiltinOp::Take => true,
+            BuiltinOp::Take
+            | BuiltinOp::CheckedAdd
+            | BuiltinOp::CheckedSub
+            | BuiltinOp::CheckedMul
+            | BuiltinOp::CheckedDiv => true,
             BuiltinOp::Insert => index == 1 || index == 2,
             BuiltinOp::SplitOff
             | BuiltinOp::Pop

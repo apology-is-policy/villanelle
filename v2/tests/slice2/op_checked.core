@@ -1,0 +1,153 @@
+// Checked arithmetic of section 6.6 (the author's choice of 2 December
+// 2026), for each integer type, with the contracts of the corpus prelude:
+//   checked_add(a : τ, b : τ) ■ sum {value : τ} ⇐ value = a + b │ overflow
+//   checked_sub(a : τ, b : τ) ■ difference {value : τ} ⇐ value = a - b │ overflow
+//   checked_mul(a : τ, b : τ) ■ product {value : τ} │ overflow
+//   checked_div(a : τ, b : τ) ⊢ b ≠ 0 ■ quotient {value : τ} │ overflow
+// The first alternative gives the result where it fits τ, and `overflow`
+// says that it does not. Both operands have one integer type ([C1]), and a
+// quotient is truncated toward zero, as `/` is ([E-Arith]).
+
+// The sum of two i64, and the fact its alternative gives.
+control adds(a : i64, b : i64)
+    ■ { sum {value : i64} │ over {} }
+    ⊤ ▷ s : Δ checked_add(a, b) ▸ sum {value} │ overflow {}
+    s.sum ▷ ⊢ value = a + b
+    s.sum ▷ ■ sum {value}
+    ⊤ ▷ ■ over {}
+
+// At u8 the sum fits up to 255.
+control adds_u8(a : u8, b : u8)
+    ■ { sum {value : u8} │ over {} }
+    ⊤ ▷ s : Δ checked_add(a, b) ▸ sum {value} │ overflow {}
+    s.sum ▷ ■ sum {value}
+    ⊤ ▷ ■ over {}
+
+// A difference that falls below the least value of the type overflows.
+control subtracts(a : u8, b : u8, c : i8, d : i8)
+    ■ { both {x : u8, y : i8} │ first {x : u8} │ second {y : i8} │ neither {} }
+    ⊤ ▷ s : Δ checked_sub(a, b) ▸ difference {x} │ overflow {}
+    ⊤ ▷ t : Δ checked_sub(c, d) ▸ difference {y} │ overflow {}
+    s.difference ▷ ⊢ x = a - b
+    t.difference ▷ ⊢ y = c - d
+    s.difference ∧ t.difference ▷ ■ both {x, y}
+    s.difference ▷ ■ first {x}
+    t.difference ▷ ■ second {y}
+    ⊤ ▷ ■ neither {}
+
+// Products at u16 and at i8.
+control multiplies(a : u16, b : u16, c : i8, d : i8)
+    ■ { both {x : u16, y : i8} │ first {x : u16} │ second {y : i8} │ neither {} }
+    ⊤ ▷ s : Δ checked_mul(a, b) ▸ product {x} │ overflow {}
+    ⊤ ▷ t : Δ checked_mul(c, d) ▸ product {y} │ overflow {}
+    s.product ∧ t.product ▷ ■ both {x, y}
+    s.product ▷ ■ first {x}
+    t.product ▷ ■ second {y}
+    ⊤ ▷ ■ neither {}
+
+// A quotient at i32: truncated toward zero, and `min / -1` overflows.
+control divides(a : i32, b : i32) ⊢ b ≠ 0
+    ■ { quotient {value : i32} │ over {} }
+    ⊤ ▷ q : Δ checked_div(a, b) ▸ quotient {value} │ overflow {}
+    q.quotient ▷ ■ quotient {value}
+    ⊤ ▷ ■ over {}
+
+// An unsigned quotient never overflows.
+control divides_u64(a : u64, b : u64) ⊢ b > 0
+    ■ { quotient {value : u64} │ over {} }
+    ⊤ ▷ q : Δ checked_div(a, b) ▸ quotient {value} │ overflow {}
+    q.quotient ▷ ■ quotient {value}
+    ⊤ ▷ ■ over {}
+
+// X7 E-Extern: the precondition `b ≠ 0` of `checked_div` is false.
+control divides_by_any(a : u32, b : u32)
+    ■ { quotient {value : u32} │ over {} }
+    ⊤ ▷ q : Δ checked_div(a, b) ▸ quotient {value} │ overflow {}
+    q.quotient ▷ ■ quotient {value}
+    ⊤ ▷ ■ over {}
+
+// X7 E-Oblige: `sum` gives `a + b`, and not `a - b`.
+control adds_wrong(a : i64, b : i64)
+    ■ { ok {} }
+    ⊤ ▷ s : Δ checked_add(a, b) ▸ sum {value} │ overflow {}
+    s.sum ▷ ⊢ value = a - b
+    ⊤ ▷ ■ ok {}
+
+// X7 E-Oblige: `overflow` does not say that the result fits.
+control overflow_fits(a : u8, b : u8)
+    ■ { ok {} }
+    ⊤ ▷ s : Δ checked_add(a, b) ▸ sum {value} │ overflow {}
+    s.overflow ▷ ⊢ a ≤ 255 - b
+    ⊤ ▷ ■ ok {}
+
+// Literals alone are of the type `u32` ([C1]).
+control literals()
+    ■ { results {small : u32, large : bool} }
+    ⊤ ▷ s : Δ checked_add(3, 4) ▸ sum {small} │ overflow {}
+    s.overflow ▷ ■ results {0, true}
+    ⊤ ▷ t : Δ checked_mul(65536, 65536) ▸ product {big} │ overflow {}
+    t.product ▷ ■ results {small, false}
+    ⊤ ▷ ■ results {small, true}
+
+// One checked operation captured at two types, decided by `outcome`: each
+// capture has the outcome type of its own contract ([C4]; RO20).
+control captures(a : u8, b : u8, c : usize, d : usize)
+    ■ { ok {x : u8, y : usize, z : usize} │ over {} }
+    ⊤ ▷ r := capture checked_mul(a, b)
+    ⊤ ▷ t := capture checked_mul(c, d)
+    ⊤ ▷ u := capture checked_sub(c, d)
+    ⊤ ▷ e : Δ outcome(▾r) ▸ product {x} │ overflow {}
+    ⊤ ▷ f : Δ outcome(▾t) ▸ product {y} │ overflow {}
+    ⊤ ▷ g : Δ outcome(▾u) ▸ difference {z} │ overflow {}
+    g.difference ▷ ⊢ z = c - d
+    e.product ∧ f.product ∧ g.difference ▷ ■ ok {x, y, z}
+    ⊤ ▷ ■ over {}
+
+// X7 E-Extern: a captured `checked_div` runs at the capture, and its
+// precondition is asked there.
+control captures_any_divisor(a : u32, b : u32)
+    ■ { ok {} }
+    ⊤ ▷ r := capture checked_div(a, b)
+    ⊤ ▷ e : Δ outcome(▾r) ▸ quotient {x} │ overflow {}
+    ⊤ ▷ ■ ok {}
+
+//! run adds(1, 2) => done sum {3}
+//! run adds(-5, 3) => done sum {-2}
+//! run adds(9223372036854775807, 0) => done sum {9223372036854775807}
+//! run adds(9223372036854775807, 1) => done over
+//! run adds(-9223372036854775808, -1) => done over
+//! run adds(-9223372036854775808, 9223372036854775807) => done sum {-1}
+//! run adds_u8(200, 55) => done sum {255}
+//! run adds_u8(200, 56) => done over
+//! run adds_u8(0, 0) => done sum {0}
+//! run subtracts(5, 3, -127, 1) => done both {2, -128}
+//! run subtracts(3, 5, -128, 1) => done neither
+//! run subtracts(0, 0, 127, -1) => done first {0}
+//! run subtracts(0, 1, -1, 127) => done second {-128}
+//! run multiplies(256, 255, -64, 2) => done both {65280, -128}
+//! run multiplies(256, 256, -128, -1) => done neither
+//! run multiplies(0, 65535, 127, -1) => done both {0, -127}
+//! run multiplies(65535, 2, 16, 8) => done neither
+//! run multiplies(65535, 1, 16, 8) => done first {65535}
+//! run divides(7, 2) => done quotient {3}
+//! run divides(-7, 2) => done quotient {-3}
+//! run divides(7, -2) => done quotient {-3}
+//! run divides(-2147483648, -1) => done over
+//! run divides(-2147483648, 1) => done quotient {-2147483648}
+//! run divides(2147483647, -1) => done quotient {-2147483647}
+//! run divides_u64(18446744073709551615, 1) => done quotient {18446744073709551615}
+//! run divides_u64(5, 7) => done quotient {0}
+//! run divides_by_any(7, 0) => stuck X7 E-Extern
+//! run divides_by_any(7, 7) => done quotient {1}
+//! run adds_wrong(1, 2) => stuck X7 E-Oblige
+//! run adds_wrong(1, 0) => done ok
+//! run overflow_fits(200, 56) => stuck X7 E-Oblige
+//! run overflow_fits(1, 2) => done ok
+//! run literals() => done results {7, true}
+//! run captures(16, 15, 9, 4) => done ok {240, 36, 5}
+//! run captures(16, 16, 9, 4) => done over
+//! run captures(1, 1, 4, 9) => done over
+//! run captures(1, 1, 4294967295, 4294967295) => done ok {1, 18446744065119617025, 0}
+//! run captures(0, 200, 0, 0) => done ok {0, 0, 0}
+//! run captures_any_divisor(7, 0) => stuck X7 E-Extern
+//! run captures_any_divisor(7, 7) => done ok

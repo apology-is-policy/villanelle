@@ -1,14 +1,12 @@
 //! The paper corpus (`docs/v2/corpus/`) in the reader, the checker, the
-//! oracle and compiled code: the files that read, those that do not yet and
-//! why (review finding RS1), the library and what its impossible arms rest on
+//! oracle and compiled code: the files that read (review finding RS1), the
+//! library and what its impossible arms rest on
 //! (phase 3), the prelude, and the settings application and the retry client,
 //! which read, check and run, in the oracle and compiled (phase 4).
 
 use villanelle_v2::codegen::{NativeRunSpec, run_native_batch};
 use villanelle_v2::differential::{Verdict, compare};
-use villanelle_v2::host::{Arithmetic, Scheduled, Script};
-use villanelle_v2::int::Int;
-use villanelle_v2::oracle::{Config, Value, run};
+use villanelle_v2::host::{Scheduled, Script};
 use villanelle_v2::typed::Program;
 use villanelle_v2::{check, codegen, script, surface};
 
@@ -30,6 +28,7 @@ const READS: &[&str] = &[
     "settings/main.txt",
     "programs/retry_client.txt",
     "programs/parser.txt",
+    "programs/interpreter.txt",
     "library/membership.txt",
     "library/sequence_batches.txt",
     "library/traversal.txt",
@@ -40,32 +39,15 @@ const READS: &[&str] = &[
     "library/ordered_search.txt",
 ];
 
-/// The files that do not read yet, the clause that stops them and a part of
-/// the message: the checked arithmetic of the prelude, which the crate does
-/// not provide yet (core section 6.6).
-const NOT_YET: &[(&str, &str, &str)] = &[(
-    "programs/interpreter.txt",
-    "C1",
-    "`checked_add` is not a control",
-)];
-
+/// Every file of the corpus reads: the last, the interpreter, since the
+/// crate gives the checked arithmetic of the prelude (core section 6.6).
 #[test]
-fn the_files_of_the_corpus_that_read_and_those_that_do_not_yet_rs1() {
+fn the_files_of_the_corpus_read_rs1() {
     for file in READS {
         let path = format!("{CORPUS}/{file}");
         villanelle_v2::load_surface_file(&path).unwrap_or_else(|error| panic!("{file}: {error}"));
     }
-    for (file, clause, part) in NOT_YET {
-        let path = format!("{CORPUS}/{file}");
-        let error = surface::elaborate_file(&path).expect_err(file);
-        assert_eq!(error.clause, *clause, "{file}: {error}");
-        assert!(error.to_string().contains(part), "{file}: {error}");
-    }
-    assert_eq!(
-        READS.len() + NOT_YET.len(),
-        17,
-        "the 17 files of the corpus"
-    );
+    assert_eq!(READS.len(), 17, "the 17 files of the corpus");
 }
 
 /// The eight files of the rewritten library. The exit of phase 3 asks that
@@ -473,10 +455,10 @@ fn verify_native_specs(label: &str, program: &Program, specs: &[NativeRunSpec], 
     }
 }
 
-/// The built-in operations of the core (section 6.6) that the crate
-/// provides, which the prelude lists with their contracts: the bulk
-/// operations `split_off`, `append` and `pop_first` among them, which the
-/// author added on 2 December 2026.
+/// The built-in operations of the core (section 6.6), which the prelude
+/// lists with their contracts: the bulk operations `split_off`, `append` and
+/// `pop_first` and checked arithmetic among them, which the author added on
+/// 2 December 2026.
 const OPERATIONS: &[&str] = &[
     "push",
     "pop",
@@ -489,6 +471,10 @@ const OPERATIONS: &[&str] = &[
     "entry_at",
     "pop_first",
     "emit",
+    "checked_add",
+    "checked_sub",
+    "checked_mul",
+    "checked_div",
 ];
 
 /// The types put for the prelude's `t`, `k` and `v`, each another, so that
@@ -560,9 +546,7 @@ fn name_and_operands(entry: &str) -> (String, String) {
 /// the entry's signature at the types of `STAND_INS`, which passes `f` on
 /// (`forward`, or the function's result). The checker must prove each
 /// condition of the prelude from what it knows of the operation, and the
-/// oracle holds the condition of the alternative at each exit. An entry of
-/// checked arithmetic, which the crate does not provide yet (section 6.6 of
-/// the core), is declared to the host with its signature as well.
+/// oracle holds the condition of the alternative at each exit.
 fn prelude_program(entries: &[String]) -> String {
     let mut program = String::new();
     for entry in entries {
@@ -571,9 +555,6 @@ fn prelude_program(entries: &[String]) -> String {
         if let Some(head) = signature.strip_prefix("function ") {
             program.push_str(&format!("function the_{head} := {name}({operands})\n\n"));
             continue;
-        }
-        if !OPERATIONS.contains(&name.as_str()) {
-            program.push_str(&format!("extern control {signature}\n\n"));
         }
         program.push_str(&format!(
             "control the_{signature}\n│ forward {name}({operands})\n╵\n\n"
@@ -680,21 +661,16 @@ control trim_of(text: string) ■ done {trimmed: string}
 //! run pop_first_of(∅) => done empty {∅}
 //! run emit_of("hi") => done done trace [emit("hi") -> done]
 //! run trim_of("  a b ") => done done {"a b"}
+//! run the_checked_add(40, 2) => done sum {42}
+//! run the_checked_add(9223372036854775807, 1) => done overflow
+//! run the_checked_sub(2, 44) => done difference {-42}
+//! run the_checked_sub(-9223372036854775808, 1) => done overflow
+//! run the_checked_mul(-6, 7) => done product {-42}
+//! run the_checked_mul(9223372036854775807, 2) => done overflow
+//! run the_checked_div(85, 2) => done quotient {42}
+//! run the_checked_div(-9223372036854775808, -1) => done overflow
 //! check
 "#;
-
-/// Checked arithmetic in the oracle, whose host computes it: each entry with
-/// a run that fits and one that does not.
-const ARITHMETIC_RUNS: &[(&str, i128, i128, &str)] = &[
-    ("the_checked_add", 40, 2, "done sum {42}"),
-    ("the_checked_add", i64::MAX as i128, 1, "done overflow {}"),
-    ("the_checked_sub", 2, 44, "done difference {-42}"),
-    ("the_checked_sub", i64::MIN as i128, 1, "done overflow {}"),
-    ("the_checked_mul", -6, 7, "done product {-42}"),
-    ("the_checked_mul", i64::MAX as i128, 2, "done overflow {}"),
-    ("the_checked_div", 85, 2, "done quotient {42}"),
-    ("the_checked_div", i64::MIN as i128, -1, "done overflow {}"),
-];
 
 /// The prelude reads as the signatures of controls, the checker proves each
 /// of its conditions from what it knows of the operation, and the oracle
@@ -708,7 +684,7 @@ fn each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle
     }
     for name in &names {
         assert!(
-            OPERATIONS.contains(&name.as_str()) || name == "trim" || name.starts_with("checked_"),
+            OPERATIONS.contains(&name.as_str()) || name == "trim",
             "{name} is no operation of the core"
         );
     }
@@ -720,17 +696,5 @@ fn each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle
         "{:?}\n{program}",
         report.failures
     );
-    assert_eq!(report.runs, 26);
-    let typed = villanelle_v2::load_surface(&program).expect("the prelude reads");
-    for (entry, a, b, end) in ARITHMETIC_RUNS {
-        let arguments = vec![
-            Value::Int(Int::from_i128(*a)),
-            Value::Int(Int::from_i128(*b)),
-        ];
-        let mut host = Arithmetic(Script {
-            answers: Default::default(),
-        });
-        let out = run(&typed, entry, arguments, &mut host, &Config::default());
-        assert_eq!(out.end.to_string(), *end, "{entry}({a}, {b})");
-    }
+    assert_eq!(report.runs, 34);
 }

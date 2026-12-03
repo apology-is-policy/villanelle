@@ -1,0 +1,7 @@
+// [C1]: checked arithmetic takes integers (section 6.6).
+control c(a : string, b : string)
+    ■ { ok {} }
+    ⊤ ▷ s : Δ checked_add(a, b) ▸ sum {value} │ overflow {}
+    ⊤ ▷ ■ ok {}
+
+//! reject C1

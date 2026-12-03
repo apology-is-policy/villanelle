@@ -6111,6 +6111,27 @@ impl Elaborator {
                             ),
                         )))
                     }
+                    (
+                        "checked_add" | "checked_sub" | "checked_mul" | "checked_div",
+                        Some(ty @ Type::Int(_)),
+                    ) => {
+                        if arguments.len() != 1 {
+                            return fail(line, "C1", format!("`{method}` takes 1 argument"));
+                        }
+                        let b =
+                            self.check_arg_into(&arguments[0], &ty, selection, ctx, out, line)?;
+                        let fits = match method.as_str() {
+                            "checked_add" => "sum",
+                            "checked_sub" => "difference",
+                            "checked_mul" => "product",
+                            _ => "quotient",
+                        };
+                        Ok(Some((
+                            method.clone(),
+                            vec![receiver.clone(), b],
+                            two_alts((fits, vec![p("value", ty)]), ("overflow", Vec::new())),
+                        )))
+                    }
                     (_, other) => fail(
                         line,
                         "U12",
@@ -6453,6 +6474,56 @@ impl Elaborator {
                                 ),
                                 ("finished", Vec::new()),
                             ),
+                        )))
+                    }
+                    "checked_add" | "checked_sub" | "checked_mul" | "checked_div" => {
+                        if arguments.len() != 2 {
+                            return fail(line, "C1", format!("`{operation}` takes 2 arguments"));
+                        }
+                        // [C1]: one integer type for both operands, as for
+                        // an arithmetic operator; `u32` for literals alone.
+                        let left = self
+                            .expr_type(&arguments[0], &ctx.scopes)
+                            .map(|t| t.deref_type().clone());
+                        let right = self
+                            .expr_type(&arguments[1], &ctx.scopes)
+                            .map(|t| t.deref_type().clone());
+                        let ty = match (left, right) {
+                            (Some(a), Some(b)) if a != b => {
+                                return fail(
+                                    line,
+                                    "C1",
+                                    format!(
+                                        "the operands of `{operation}` have the types {a} and {b}"
+                                    ),
+                                );
+                            }
+                            (Some(a), _) | (_, Some(a)) => a,
+                            (None, None) => Type::Int(IntType::U32),
+                        };
+                        if !matches!(ty, Type::Int(_)) {
+                            return fail(
+                                line,
+                                "C1",
+                                format!(
+                                    "`{operation}` takes integers, and its operands have the type {ty}"
+                                ),
+                            );
+                        }
+                        let a =
+                            self.check_arg_into(&arguments[0], &ty, selection, ctx, out, line)?;
+                        let b =
+                            self.check_arg_into(&arguments[1], &ty, selection, ctx, out, line)?;
+                        let fits = match operation.as_str() {
+                            "checked_add" => "sum",
+                            "checked_sub" => "difference",
+                            "checked_mul" => "product",
+                            _ => "quotient",
+                        };
+                        Ok(Some((
+                            operation.clone(),
+                            vec![a, b],
+                            two_alts((fits, vec![p("value", ty)]), ("overflow", Vec::new())),
                         )))
                     }
                     _ => Ok(None),
