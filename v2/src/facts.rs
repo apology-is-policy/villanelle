@@ -182,6 +182,9 @@ pub struct Solver {
     pub definitions: Vec<(Formula, TermId, DefRhs)>,
     /// Axiom instances instantiated so far ([J3]).
     pub instances: Vec<AxiomInstance>,
+    /// The index in `instances` of the instance of each term that has one
+    /// ([`Instance::Term`]).
+    term_instances: HashMap<TermId, usize>,
     instantiated_terms: HashSet<TermId>,
     instantiated_pairs: HashSet<(TermId, TermId)>,
     instantiated_ext: HashSet<(TermId, TermId)>,
@@ -217,6 +220,7 @@ impl Solver {
             facts: Vec::new(),
             definitions: Vec::new(),
             instances: Vec::new(),
+            term_instances: HashMap::new(),
             instantiated_terms: HashSet::new(),
             instantiated_pairs: HashSet::new(),
             instantiated_ext: HashSet::new(),
@@ -446,6 +450,7 @@ impl Solver {
                 if (self.given[idx] || !rests_on_checker) && self.instantiated_terms.insert(idx) {
                     let term = self.terms[idx].clone();
                     if let Some(formula) = self.instantiate_term(idx, term) {
+                        self.term_instances.insert(idx, self.instances.len());
                         self.instances.push(AxiomInstance {
                             name: Instance::Term(idx),
                             formula,
@@ -1321,6 +1326,36 @@ impl Solver {
                     }
                 })
                 .collect();
+            // The instance of every term that the rows mention is added
+            // before they are checked: its range, the band of a quotient,
+            // the planes of a product. Without them the rows of a candidate
+            // can leave a term unbounded, and the theory check can spend
+            // the steps of the question looking for an integer point that
+            // the next instance would have excluded or bounded at once
+            // (RC35). They are true, and a model fails most of them anyway.
+            let mut mentioned = Vec::new();
+            for row in &rows {
+                for term in row.coeffs.keys() {
+                    if let Some(&idx) = self.term_instances.get(term)
+                        && let Some(added @ false) = added_instances.get_mut(idx)
+                    {
+                        *added = true;
+                        mentioned.push(idx);
+                    }
+                }
+            }
+            if !mentioned.is_empty() {
+                counts::count(|counts| counts.premises += mentioned.len() as u64);
+                for idx in mentioned {
+                    parts.push(Part::Instance(self.instances[idx].name.clone()));
+                    let formula = self.instances[idx].formula;
+                    let Some(both) = self.conjoin(working, formula, &mut budget) else {
+                        return limit;
+                    };
+                    working = both;
+                }
+                continue 'search;
+            }
             counts::count(|counts| {
                 counts.theory_checks += 1;
                 counts.rows += rows.len() as u64;

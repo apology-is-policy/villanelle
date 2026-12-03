@@ -1,0 +1,113 @@
+// Review finding RC35 of docs/v2/review.md. A mutant of a program of the
+// generator of slice 4 (`vn2 fuzz --slice 4 --seed 39 --mutants`: in `c0` the
+// literal `7` of `mod 7` shifted to `6`, expression 41), so that `v10` is no
+// longer what the obligation below it says. Once an instance of [A7] had one
+// row for its case, the checker took 9.5 minutes to reject it (126,550
+// splits, 46 million entries written; seconds before): the rows of its
+// costliest candidate had the planes of the product `(x7.m1 mod 9) *
+// (x7.m1 mod 8)` without the bands of the two quotients, so nothing bounded
+// them, and the Omega test and the splits looked for an integer point among
+// unbounded rows. The search adds the instance of every term that the rows
+// of a candidate mention before it checks them. The run below is stuck at
+// the obligation.
+struct st0 {m0 : bool, m1 : u8, m2 : bool}
+
+struct st1 {m0 : u32, m1 : [u64], m2 : u8}
+
+copy struct st2 {m0 : u64, m1 : u64}
+
+variant vt0 { right {} │ hit {m0 : u8} │ done {} }
+
+copy variant vt1 { miss {} │ more {m0 : usize, m1 : u32} │ none {m0 : st2, m1 : u64} }
+
+function f0(a0 : u64) : u64 := ((a0 ÷ 16 + 4) mod 7 + a0 ÷ 2 ÷ 2) mod 3 * (6 mod 4)
+
+contingent extern control e0(p0 : u32, p1 : &~string, p2 : &string) ■ { hit {} ⇐ 2 ≥ p0 │ some {} ⇐ p0 ≥ 3 │ right {r0 : bool, r1 : u64} } uses log
+
+contingent extern control e1(p0 : bool) ■ { hit {r0 : u64, r1 : bool} ⇐ r0 ≥ 10 ∧ 29 ≥ r0 │ done {} } uses io
+
+extern control e2(p0 : &~string ⇀ usize) ■ { stop {r0 : string, r1 : string, r2 : &~string ⇀ usize ∈ p0} │ high {} │ miss {r0 : u32, r1 : u32, r2 : &~usize ∈ p0} } uses io
+
+extern async control q0(p0 : u32) ■ { none {r0 : u8, r1 : u32} ⇐ 1 ≥ r1 }
+
+async control g0(p0 : u64, p1 : usize, p2 : vt1, p3 : bool) ⊢ 7 ≤ p1 ∧ p1 ≤ 35 ■ { none {r0 : st2, r1 : bool} │ low {} │ done {} } uses io
+⊤ ▷ v1 : u8 := 9 ÷ 4 ÷ 1
+⊤ ▷ v2 : u32 := 2 * 4
+⊤ ▷ ⊢ v2 = 2 * 4
+⊤ ▷ v3 := capture e1(p0 ≠ p0 ∧ p3)
+⊤ ▷ ⊢ p1 ≥ p1 mod 1 mod 6 * ((p1 + p1) mod 6) ∧ (v1 ≤ 2 ∧ 0 ≤ v1)
+⊤ ▷ v4 := f0(f0(p0 ÷ 5) mod 3) + 4 ÷ 4 + f0(p0 mod 9 * (1 mod 7) mod 4)
+⊤ ▷ d7 : Δ outcome(v3) ▸ hit {v5, v6} │ done {}
+⊤ ▷ ■ done {}
+
+pub async control g1(p0 : u32) ■ { right {r0 : u32, r1 : u32} │ ok {} } faults uses console.write, io
+⊤ ▷ v1 : u8 := 2 mod 3 * (8 mod 5)
+⊤ ▷ h1 : string := "ok"
+⊤ ▷ d2 : Δ emit(&h1) ▸ done {}
+⊤ ▷ ⊢ v1 ≥ 3
+⊤ ▷ ~v3 := capture e1(4 mod 4 > 9 ∧ p0 ≥ p0)
+⊤ ▷ ⊢ p0 ≥ -2 ∧ p0 ≤ 4294967297
+d2.done ▷ ~v4 := 8 + p0 mod 3
+d2.done ▷ ⊢ v4 = 8 + p0 mod 3
+d2.done ▷ v5 := 7 + v1 * 0
+⊤ ▷ v6 := vt0.done {}
+⊤ ▷ ~h2 : string ⇀ usize := ∅
+⊤ ▷ d7 : Δ e2(&~h2) ▸ stop {v8, v9, v10} │ high {} │ miss {v11, v12, v13}
+⊤ ▷ ~h3 : string ⇀ usize := ∅
+⊤ ▷ d14 : Δ e2(&~h3) ▸ stop {v15, v16, v17} │ high {} │ miss {v18, v19, v20}
+d14.stop ∧ d2.done ▷ t21 : ? 2 < (p0 ÷ 100 + v4) mod 3 * (4 * (p0 mod 4) mod 7)
+⊤ ▷ d24 : Δ outcome(▾v3) ▸ hit {v22, v23} │ done {}
+⊤ ▷ ■ ok {}
+
+contingent control c0() ■ { left {r0 : u8, r1 : u8} ⇐ r0 ≥ 4 ∧ r1 ≥ 8 } uses io
+⊤ ▷ d1 : Δ run q0(8) ▸ none {v2, v3}
+⊤ ▷ s4 : ↻ l5(i6 : usize := 0, x7 : st0 := st0 {v3 ≤ 2, v2, v2 ÷ 3 = v2 mod 9 + v2 mod 4}) {
+    ⊤ ▷ t8 : ? i6 < 4
+    t8.true ▷ v9 : usize := i6
+    t8.true ▷ v10 := x7.m1 mod 9 * (x7.m1 mod 8) mod 6 * (v2 mod 6 * (x7.m1 mod 6) mod 3) mod 8
+    t8.true ▷ ⊢ v10 = x7.m1 mod 9 * (x7.m1 mod 8) mod 7 * (v2 mod 6 * (x7.m1 mod 6) mod 3) mod 8
+    t8.true ▷ ~v11 := x7.m1
+    t8.true ▷ r12 : &bool := &x7.m0
+    t8.false ▷ v13 : string := "b"
+    t8.true ▷ ~h4 : string ⇀ usize := ∅
+    t8.true ▷ d14 : Δ e2(&~h4) ▸ stop {v15, v16, v17} │ high {} │ miss {v18, v19, v20}
+    ⊤ ▷ v21 : string ⇀ bool := ∅
+    ⊤ ▷ □ stop {v2 ≠ 1, v21}
+} ▸ stop {v22, v23}
+⊤ ▷ ⊢ v3 ≥ -2 ∧ v3 ≤ 3
+⊤ ▷ t24 : ? v22 ∨ (false ∨ v2 ≤ 1)
+s4.stop ∨ s4.stop ∧ t24.true ▷ v25 : u8 := v2
+s4.stop ∨ s4.stop ∧ t24.true ▷ v26 : u32 := (0 + v3 * 0) ÷ 2
+d1.none ▷ h5 : string := ""
+d1.none ▷ d28 : Δ get(&v23, &h5) ▸ found {v27} │ missing {}
+d1.none ∧ d28.found ▷ v29 : bool := v27
+d1.none ▷ v30 : string ⇀ string := ∅
+d28.missing ∨ t24.true ∧ d28.found ▷ t31 : ? v2 mod 4 ≤ 0 ∧ 9 - v26 < 2 - v3
+d28.missing ∨ t24.true ∧ d28.found ▷ ~v32 := capture e1(1 ≠ v25 mod 6 + v2 mod 4)
+t31.false ▷ d35 : Δ outcome(▾v32) ▸ hit {v33, v34} │ done {}
+⊤ ▷ b37 : boundary {
+    s4.stop ▷ v36 : u64 ⇀ string := ∅
+    ⊤ ▷ ■ left {4, 3 + (5 + v2 mod 8)}
+} contingency [v25] (m38 : string) {
+    ⊤ ▷ ⊥
+}
+b37.done ▷ ⊥
+
+control c1() ■ { miss {r0 : u32} │ none {} │ more {} } uses io, log
+⊤ ▷ v1 : u16 := (5 - 2) mod 7 * ((4 - 1) mod 3)
+⊤ ▷ ⊢ v1 = (5 - 2) mod 7 * ((4 - 1) mod 3)
+⊤ ▷ v2 : u64 := 9 mod 6
+⊤ ▷ ~v3 : u8 := 3 * (6 + 4)
+⊤ ▷ r4 : &u64 := &v2
+⊤ ▷ ~h6 : string := "hello"
+⊤ ▷ h7 : string := "b"
+⊤ ▷ d5 : Δ e0(8, &~h6, &h7) ▸ hit {} │ some {} │ right {v6, v7}
+d5.right ▷ v8 : string := "hello"
+d5.some ∨ d5.right ▷ v3 ← v3
+d5.some ∨ d5.right ▷ ~h8 : string ⇀ usize := ∅
+d5.some ∨ d5.right ▷ d9 : Δ e2(&~h8) ▸ stop {v10, v11, v12} │ high {} │ miss {v13, v14, v15}
+⊤ ▷ d16 : Δ c0() ▸ left {v17, v18}
+⊤ ▷ v19 : string := "key"
+⊤ ▷ ■ none {}
+
+//! run c0() with [q0 -> none {5, 0}] => stuck X7 E-Oblige

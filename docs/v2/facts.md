@@ -589,7 +589,15 @@ counterexample of [M1]. Nothing that [J2] and [J3] ask for is left out by
 this: a yes is a diagram that is false, and it is false with every premise
 if it is false with some; a no is a model of them all. A node that the
 diagram grows by in a question is a step of [J6], so the memory of a
-question is bounded as its candidates are.
+question is bounded as its candidates are. Before the rows of a candidate
+are checked, the instance of every term that they mention is conjoined:
+the range of a name, the band of a quotient ([A7]), the planes of a product
+([A9]). Without them a candidate can name a quotient or a product with
+nothing that bounds it, and the theory check looks among unbounded rows
+for an integer point that the instance would have bounded or excluded at
+once: a candidate of 189 rows was decided neither by the Omega test nor by
+the splits in 40 million steps (finding RC35 of the review). An instance
+is true, so this changes no answer, only the candidates.
 
 What the search adds depends on the model, so the completion
 (`facts/completion.rs`) makes the model as values are. A quotient, a
@@ -1148,3 +1156,9 @@ it.
    slice 4 reached the limit of [J6] that way (finding RC35 of the review).
    The second case says `t < 0` now, the complement of the first row. It
    is the same axiom: each case is true of `t ÷ k` for every integer `t`.
+19. **3 December 2026, section 7: the instances of the terms of a
+   candidate.** The note on the search of the crate now says that the
+   instance of every term that the rows of a candidate mention is conjoined
+   before the rows are checked. The crate added an instance only when a
+   model failed it, and the rows of a candidate could leave a quotient or a
+   product unbounded (finding RC35 of the review). No clause changed.

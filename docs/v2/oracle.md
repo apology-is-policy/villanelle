@@ -2780,9 +2780,41 @@ checker, in the kernel or in both (scratchpad of the session,
 25 --mutants`) every verdict is as before, with 11% fewer candidates and 8%
 fewer nodes, and so in every campaign of the full gate but one: one mutant
 of seed 39 of slice 4 that the checker rejected in seconds takes 9.5 minutes
-now, and is still rejected (review, RC35). The reproducer of RC35 (`v2/tests/open/rc35_nested_calls.core`)
-still reaches the limit, on one candidate of 189 rows that neither the Omega
-test nor the splits decide (review, RC35).
+now, and is still rejected (review, RC35). The reproducer of RC35 (then
+`v2/tests/open/rc35_nested_calls.core`) still reached the limit, on one
+candidate of 189 rows that neither the Omega test nor the splits decided
+(review, RC35). Both are decided since 16.24.
+
+### 16.24 The instances of the terms of a candidate, 3 December 2026
+
+`Solver::search` (`v2/src/facts.rs`) conjoins, before the rows of a
+candidate go to `lia::solve`, the instance of every term that they mention
+and that the question has not added yet (`Solver.term_instances` maps a
+term to its `Instance::Term`), and takes the next candidate. Before, an
+instance was added only when a model failed it, and a candidate could name
+a quotient or a product with nothing that bounded it: the theory check
+spent its steps on unbounded rows (review, RC35; facts.md section 7, change
+entry 19). The certificate names each such instance as it names those that
+a model failed, so the kernel is unchanged.
+
+The reproducer of RC35, now `v2/tests/kernels/nested_quotients.core`, is
+accepted with no split, 229 theory checks and 507 certificates; the mutant
+of seed 39 of slice 4 that took 9.5 minutes, now
+`v2/tests/kernels/products_of_remainders.core` with a run stuck at its
+obligation, is rejected by [P1] in 0.2 seconds. Tests:
+`the_nested_quotients_of_rc35_are_decided` and
+`a_product_of_remainders_is_bounded_before_it_is_checked_rc35`
+(`v2/tests/checker.rs`). Five breaks, each caught: no instance added (the
+search before), the instances of quotients and products alone, of ranges
+alone, the instances marked added without being conjoined, and conjoined
+with the candidate checked anyway. The full gate gave every verdict of the
+one before but four: three mutants of seed 39 of slice 4 that timed out
+are rejected with a stuck run, and a mutant of seed 21 of slice 2 that
+was refused at the limit of [J6] is accepted; in every campaign the
+theory checks are 24 to 28% fewer, and no Omega test is asked. The kernel
+of RC22 (`v2/tests/kernels/exchanges.core`) needs no Omega test now, and
+its test is `rows_that_kept_the_splits_are_decided_rc22`; the Omega test is
+held by `a_condition_without_a_bound_is_decided_by_the_omega_test`.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

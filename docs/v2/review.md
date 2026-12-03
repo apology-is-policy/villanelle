@@ -932,7 +932,7 @@ take 1,574,873 nodes, and without the numbering or the sort twelve take
 accepted. Note on facts.md section 7 and its change entry 16; oracle.md
 section 16.8.
 
-**RC35.** Found on 30 November by the generator of slice 4, open, and closed in part on 3 December. An
+**RC35.** Found on 30 November by the generator of slice 4, and closed on 3 December 2026. An
 operand of an `await` built of nested calls of a function with `mod`
 (`f1(a0, a1, a2) := a1 mod 6 + a2 mod 2 * (4294967295 mod 9) mod 4`) takes
 the search to 4,545 splits and 1.3 million nodes of diagrams, and the
@@ -1012,9 +1012,62 @@ rejected with a stuck run time out at ten seconds, and the one that timed
 out before is rejected. Alone, with 60 seconds, two of the three are
 decided, and the third (`7` to `6`, expression 41) is not: the checker
 rejects it by [P1] with a counterexample after 9.5 minutes, 126,550 splits
-and 46 million entries written, where it took seconds before. That is a cost
-of this change, open with RC35: a mutant that the checker took seconds to
-reject now takes minutes, and nothing is accepted that was refused.
+and 46 million entries written, where it took seconds before. That was a
+cost of this change, and the next one removed it.
+Closed on 3 December 2026. The rows of a candidate named quotients and
+products whose instances the search had not added, since it added an
+instance only when a model failed it. Nothing bounded such a term, and the
+theory check looked among unbounded rows for an integer point that the
+instance would have bounded or excluded at once. The costliest candidate of
+the slow mutant had the planes of [A9] for `(x7.m1 mod 9) * (x7.m1 mod 8)`
+without the bands of [A7] for the two quotients, and the Omega test spent
+938,000 steps on it before the splits found its model. The search now
+conjoins the instance of every term that the rows of a candidate mention
+before it checks them: the range of a name, the band of a quotient, the
+planes of a product (facts.md section 7, change entry 19). An instance is
+true, so no answer changes, only the candidates. The reproducer is accepted
+with no split (229 theory checks, 507 certificates validated; it is
+`v2/tests/kernels/nested_quotients.core` now, and `v2/tests/open/` is
+gone), and the mutant is rejected by [P1] with a counterexample after 83
+theory checks and 13,446 splits (`v2/tests/kernels/products_of_remainders.core`,
+with a run that is stuck at the obligation). The tests are
+`the_nested_quotients_of_rc35_are_decided` and
+`a_product_of_remainders_is_bounded_before_it_is_checked_rc35`
+(`v2/tests/checker.rs`); the second asks for the answer within 200,000
+steps of a question, a tenth of what [J6] allows. Without the change both
+fail; with the instances of quotients and products alone, or of ranges
+alone, the first fails, and so do both where the instances are added and
+the candidate is checked anyway; where they are marked as added and not
+conjoined, all three tests of RC35 fail (five breaks, in the scratchpad of
+the session). The instances of quotients and products alone made the
+reproducer slower (it reached the limit after 22 seconds), so the ranges
+are part of the repair. On the mutants of slice 1 every verdict is as
+before, with 27% fewer theory checks, 21% fewer premises, 18% fewer nodes
+of diagrams, 49% fewer tableaus and 19% more candidates, and no Omega test
+(three before). The kernel of RC22 (`v2/tests/kernels/exchanges.core`) had
+the candidate that the Omega test refuted after the splits had written 81
+million entries, and the test that reads it asked for an Omega test. That
+candidate does not arise now: the program is decided in 72 theory checks,
+704 splits and 42,434 entries (8.8 million before), with no Omega test. The
+expectation of an Omega test no longer applies, so the test is
+`rows_that_kept_the_splits_are_decided_rc22` now, with tighter bounds on
+theory checks and entries in its place; the Omega test stays held by
+`a_condition_without_a_bound_is_decided_by_the_omega_test`, which validates
+its proof in the kernel, and by the unit tests of `v2/src/lia/omega.rs`.
+The full gate at this change gave every program file of the one before
+byte for byte (the 600 programs of slice 1; seeds 1 to 900 of slices 2
+to 4 all accepted with no stuck run; the native campaigns of the four
+slices as before), and every verdict but four. The three mutants of seed
+39 of slice 4 that timed out at ten seconds are rejected with a stuck run,
+so the mutants of slice 4 give no finding (three before). One
+`ShiftLiteral` mutant of seed 21 of slice 2 (`9` to `8` in `c2`), which the
+checker refused at the limit of [J6] on a question of overflow, is
+accepted with 476 certificates, and no tried run of it is stuck. In
+every campaign the theory checks are 24 to 28% fewer, the entries written
+9 to 81% fewer (as many on the mutants of slice 4, where the three that
+timed out are decided now), the candidates 19 to 31% more, and no Omega
+test is asked. The certificates of the surface files are other proofs,
+and all 630 validate.
 
 **RC36.** Found on 30 November by the mutants of slice 4, and closed on
 1 December: the checker accepted a program that is stuck. `vn2 fuzz --slice 4 --seed 18
@@ -2942,7 +2995,7 @@ A finding is closed here with the date and the test that holds it.
 | RC8 | Closed 23 November 2026. A component has the declared interval of its type only as a component of a value term, as [A9] of the [fact logic](facts.md) has it; read out of a constructor at any depth it is the term written there and has none. `a_component_read_out_of_a_constructor_has_no_declared_interval_a9`: a formula that holds for every `u32` and fails for `a + 1` at the end of the range is stuck in the oracle and refused, and the same formula of a component of a name is accepted |
 | RC20 | Closed 23 November 2026. The effects of a named boundary include those of the boundaries its `B₁` supervises (`resolve.rs`), as [F6] says of what supervises. `the_effects_of_a_supervised_boundary_count_toward_what_supervises_f3_f6`: a boundary that supervises one that writes is accepted, and the control that supervises it must allow the effect |
 | RC21 | Closed 23 November 2026. The statements of `B₂` have the histories of the statements of `B₁` that may fault: for a lexical boundary the disjunction of their reach, and for a named boundary, whose `B₂` is checked in a diagram of its own, all or none by whether one of them can happen. [F5] of the [core](core.md) says so now (section 12). `a_contingency_runs_on_the_histories_that_fault_f5_f6_p6` (`v2/tests/checker_slice2.rs`): five programs, each run in the oracle as well. |
-| RC22 | Closed 24 November 2026. A model of a candidate gives a content one number (`v2/src/facts/completion.rs`), the theory check asks the Omega test before its splits take turns and looks for a model after every round of rounded sums, and a node of a diagram is a step of [J6] and a count. The five programs are in `v2/tests/kernels/`. Tests: `the_diagram_stays_small_on_programs_with_constructor_terms` (four programs: at most 500 theory checks and 150,000 nodes each, where one question had passed 540,000 nodes), `rows_that_keep_the_splits_are_decided_by_the_omega_test` (8.8 million entries where there were 81.8 million) and `the_nodes_of_a_diagram_are_steps_j6` in `v2/tests/checker.rs`; `constructor_terms_are_one_value_exactly_where_their_contents_are_a4_m1` in `v2/tests/checker_slice2.rs` (one program accepted, two stuck and rejected). All 900 generated programs of slice 2 are answered, and both mutant campaigns give the answers they gave before, mutant for mutant: 6,851 mutants of 25 programs of slice 1 and 13,073 of 40 of slice 2 |
+| RC22 | Closed 24 November 2026. A model of a candidate gives a content one number (`v2/src/facts/completion.rs`), the theory check asks the Omega test before its splits take turns and looks for a model after every round of rounded sums, and a node of a diagram is a step of [J6] and a count. The five programs are in `v2/tests/kernels/`. Tests: `the_diagram_stays_small_on_programs_with_constructor_terms` (four programs: at most 500 theory checks and 150,000 nodes each, where one question had passed 540,000 nodes), `rows_that_keep_the_splits_are_decided_by_the_omega_test` (8.8 million entries where there were 81.8 million; since 3 December `rows_that_kept_the_splits_are_decided_rc22`, at most a million entries and no Omega test, see RC35) and `the_nodes_of_a_diagram_are_steps_j6` in `v2/tests/checker.rs`; `constructor_terms_are_one_value_exactly_where_their_contents_are_a4_m1` in `v2/tests/checker_slice2.rs` (one program accepted, two stuck and rejected). All 900 generated programs of slice 2 are answered, and both mutant campaigns give the answers they gave before, mutant for mutant: 6,851 mutants of 25 programs of slice 1 and 13,073 of 40 of slice 2 |
 | RC23 | Closed 23 November 2026. On the histories that did not see the capture, a decision on a captured outcome adds the conditions of the captured operation over fresh names, each of the type of its parameter; `old(p)` is another name than `p` for an `&~` parameter alone ([I12], section 14 of the [fact logic](facts.md)). `a_captured_outcome_keeps_its_conditions_where_the_capture_is_not_visible_i12` (`v2/tests/checker_slice2.rs`): through the payload of a loop, as the parameter of a loop, with one fresh name in two conjuncts of a condition; a condition that says less than the exit claims is stuck in the oracle and refused, and what a condition says of an argument is not known of the name that was the argument |
 | RC24 | Closed 24 November 2026. A name in the care of a boundary is, in the contingency, the constant expression that it was ([I3]). Test: `a_name_in_the_care_of_a_boundary_is_the_constant_it_was_i3` in `v2/tests/checker_slice2.rs` (a program that was refused, and one that is stuck and rejected); seed 781 of `vn2 fuzz --slice 2` |
 | RC25 | Closed 24 November 2026. A counterexample gives no number for a name of a data type, and its length where the model has one ([M2]). `a_counterexample_gives_no_number_for_a_name_of_a_data_type_m2` (`v2/tests/checker_slice2.rs`) |
@@ -2954,7 +3007,7 @@ A finding is closed here with the date and the test that holds it.
 | RC32 | Closed 1 December 2026: the condition stays. The finding said that it makes no checked program safer, and the author chose to drop it on that ground; a run of the oracle showed the ground false before the rule changed. The host completes a member's awaited operation, cancels the root's cancellable wait on the turn where the member is ready, the root takes the turn and faults, and the member is stopped with a lock that is not fault-releasable (stuck X8 E-Stop). Without the condition the checker accepts that program; with it the member is refused by [TK4]. `a_stopped_member_can_hold_the_payload_of_its_awaited_extern_control_rc32` (`v2/tests/checker_slice4.rs`, program `ROOT_CANCEL_PAYLOAD`); [TK4] of the core says how the payload reaches a stopped task (section 12) |
 | RC33 | Closed on 25 November 2026. `exclusive_call_operands_update_the_same_record_rc33` and `a_capture_keeps_both_exclusive_postconditions_rc33` in `v2/tests/checker_slice3.rs` hold the caller’s field values against the oracle. See section 5 |
 | RC34 | Closed on 1 December 2026. A set had a name for each alternative of `await next`, and the model gave every name of a sort without arithmetic that no row speaks of one number, with task sets of no sort: one name for the producer's alternatives, a number of its own for such a name, `SortTag::Tasks`. `the_count_facts_of_a_set_keep_the_diagram_small_rc34` (`v2/tests/checker_slice4.rs`) fails without each (section 5) |
-| RC35 | Open since 30 November 2026, closed in part on 3 December 2026. Nested calls of a function with `mod` in an operand reach the limit of [J6] on an overflow question: `v2/tests/open/rc35_nested_calls.core` (section 5). Since [A7] has one row for its case, seed 376 of slice 4 is accepted and `the_quotients_of_one_name_keep_the_diagram_small_rc35` holds the diagram; the reproducer still reaches the limit on one candidate of 189 rows that neither the Omega test nor the splits decide in 40 million steps |
+| RC35 | Closed on 3 December 2026. Nested calls of a function with `mod` in an operand reached the limit of [J6] on an overflow question (section 5). Since [A7] has one row for its case, seed 376 of slice 4 is accepted and `the_quotients_of_one_name_keep_the_diagram_small_rc35` holds the diagram; since the search adds the instances of the terms of a candidate before it checks it, the reproducer (`v2/tests/kernels/nested_quotients.core`) is accepted and a mutant that took 9.5 minutes is rejected in a second: `the_nested_quotients_of_rc35_are_decided`, `a_product_of_remainders_is_bounded_before_it_is_checked_rc35` |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |

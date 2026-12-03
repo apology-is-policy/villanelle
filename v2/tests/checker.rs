@@ -1460,7 +1460,7 @@ fn the_search_stays_small_on_the_kernel_program_of_slice_two() {
 /// Omega test refuted that candidate. Since an instance of [A7] has one row
 /// for its case (review finding RC35) the candidates have no row `t ≤ 0`
 /// beside `0 ≤ t`, that candidate does not arise, and the splits decide
-/// every one; `rows_that_keep_the_splits_are_decided_by_the_omega_test`
+/// every one; `a_condition_without_a_bound_is_decided_by_the_omega_test`
 /// holds the Omega test.
 #[test]
 fn a_condition_on_remainders_and_products_is_decided() {
@@ -1526,6 +1526,56 @@ fn the_quotients_of_one_name_keep_the_diagram_small_rc35() {
     assert!(done.entries <= 8_000_000, "{done}");
 }
 
+/// Review finding RC35, the rest. The rows of a candidate could name a
+/// quotient or a product without its instance, which the search added only
+/// when a model failed it. Then nothing bounded the term, and the theory
+/// check looked among unbounded rows for an integer point that the instance
+/// would have bounded or excluded at once: one candidate of 189 rows of the
+/// program below was decided neither by the Omega test nor by the splits in
+/// 40 million steps, and the question reached the limit of [J6]. The search
+/// adds the instance of every term that the rows mention before it checks
+/// them, and the program is accepted with no split.
+#[test]
+fn the_nested_quotients_of_rc35_are_decided() {
+    let source = include_str!("kernels/nested_quotients.core");
+    let report = villanelle_v2::script::check(source);
+    assert!(
+        report.failures.is_empty() && report.runs == 1 && report.stuck.is_empty(),
+        "{:?}",
+        report.failures
+    );
+    let before = counts::now();
+    let checked = accept_core("RC35", source);
+    let done = counts::now().since(&before);
+    assert!(checked.certificates.len() >= 500, "{done}");
+    assert!(done.splits <= 1_000, "{done}");
+    assert!(done.theory_checks <= 600, "{done}");
+    assert!(done.entries <= 1_000_000, "{done}");
+}
+
+/// Review finding RC35, a mutant that it made slow. The product of two
+/// remainders of one name has the planes of [A9], and the candidate that
+/// cost the most had them without the bands of the two quotients: the Omega
+/// test spent half of a million steps on it and the splits found its model
+/// after that, and the mutant was rejected after 9.5 minutes. Each question
+/// is decided now in a tenth of the steps that [J6] allows.
+#[test]
+fn a_product_of_remainders_is_bounded_before_it_is_checked_rc35() {
+    let source = include_str!("kernels/products_of_remainders.core");
+    let report = villanelle_v2::script::check(source);
+    assert!(
+        report.failures.is_empty() && report.runs == 1 && report.stuck.len() == 1,
+        "{:?}",
+        report.failures
+    );
+    let before = counts::now();
+    let error = facts::with_step_limit(200_000, || check_core(source)).expect_err("rejected");
+    let done = counts::now().since(&before);
+    assert_eq!(error.clause, "P1", "{error}");
+    assert!(error.counterexample.is_some(), "{error}");
+    assert!(done.entries <= 10_000_000, "{done}");
+}
+
 /// Review finding RC22, held by counts. Four programs of the generator of
 /// slice 2 with structs, vectors and strings, on which the checker gave no
 /// answer in two minutes or answered after a minute with more than a
@@ -1571,23 +1621,26 @@ fn the_diagram_stays_small_on_programs_with_constructor_terms() {
 }
 
 /// Review finding RC22, the part of the theory check. One candidate of this
-/// program has no model: a product of two remainders is at least 12, with
+/// program had no model: a product of two remainders is at least 12, with
 /// the four rows that [A9] gives a product and the rows of eight quotients.
 /// The splits went on with it for 26,213 tableaus, in which the exchanges
 /// wrote 81 million entries, before the Omega test refuted it in seven
-/// splinters. The test is now asked as soon as a search without a turn has
-/// found nothing.
+/// splinters; the test was then asked as soon as a search without a turn
+/// had found nothing, and this program needed it. Since the search adds the
+/// instances of the terms of a candidate before it checks the rows (review
+/// finding RC35), that candidate does not arise: the splits decide every
+/// one, in a few thousand entries. The Omega test is held by
+/// `a_condition_without_a_bound_is_decided_by_the_omega_test`.
 #[test]
-fn rows_that_keep_the_splits_are_decided_by_the_omega_test() {
+fn rows_that_kept_the_splits_are_decided_rc22() {
     let program = load(include_str!("kernels/exchanges.core")).expect("resolved");
     let before = counts::now();
     let report = check::check(&program).unwrap_or_else(|error| panic!("{error}"));
     let done = counts::now().since(&before);
     report.revalidate().expect("the kernel validates again");
     assert!(report.certificates.len() >= 100);
-    assert!(done.omega_tests >= 1, "{done}");
-    assert!(done.theory_checks <= 300, "{done}");
-    assert!(done.entries <= 20_000_000, "{done}");
+    assert!(done.theory_checks <= 150, "{done}");
+    assert!(done.entries <= 1_000_000, "{done}");
 }
 
 /// A node that a diagram grows by in a question is a step of [J6]. The
