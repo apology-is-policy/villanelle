@@ -2706,8 +2706,7 @@ so the constants are refused where they meet. Test:
 programs hold; ten breaks each fail it.
 
 **RB17. Compiled code does not end an execution `exhausted` where the host
-refuses storage. Open: the refusal is closed, a capacity past `isize.max`
-is not.** Found on 3 December 2026 while the harness got capacities (RB9,
+refuses storage. Closed on 3 December 2026.** Found on 3 December 2026 while the harness got capacities (RB9,
 oracle section 18.41). [E-Exhaust] ends an execution `exhausted` where a
 step would make a length or a count greater than `usize.max`, and the host
 may refuse storage. Outside the harness, compiled code asked neither for
@@ -2735,16 +2734,22 @@ trace) and `a_program_that_is_refused_storage_traps_rb17`
 (`v2/tests/backend_slice2.rs`: a C host refuses each request of a program
 in turn, and it traps); each of twenty-one breaks fails one of them.
 
-Still open: a capacity can pass `isize.max`, whose bit marks a tail
-(`codegen::vector_tail_bit`). At 32 bits a vector or a map of 2^30 elements that
-grows doubles its capacity into that bit (`shl`), and is taken for a tail
-from then on, whose storage is freed at the wrong address; a vector of
-bytes reaches it with 1 GiB, which a 32-bit target can give. The sum of
-`append` and the size in bytes of a capacity can wrap too. A repair grows a
-capacity to `isize.max` at most and ends the execution `exhausted` past it
-(the host's choice, as Rust's `Vec` stops at `isize::MAX` bytes), and asks
-the multiplication of the size in bytes for an overflow; all on the slow
-paths.
+A capacity could pass `isize.max`, whose bit marks a tail
+(`codegen::vector_tail_bit`). At 32 bits a vector or a map of 2^30 elements
+that grew doubled its capacity into that bit (`shl`), and was taken for a
+tail from then on, whose storage is freed at the wrong address; a vector of
+bytes reaches it with 1 GiB, which a 32-bit target can give. At 64 bits the
+size in bytes of the doubled capacity wrapped to 0, and `realloc` freed the
+buffer. Closed on 3 December 2026 too (oracle section 18.44):
+`codegen::emit_grown_capacity` grows a capacity to twice what it was, or to
+what is needed, but never past `isize.max`, and ends the execution
+`exhausted` where more is needed or the size in bytes would wrap, at the
+host's choice, as Rust's `Vec` stops at `isize::MAX` bytes; `@vn2_vec_grow`,
+`@vn2_map_insert_<mid>` and `append` grow through it, on their slow paths.
+Test: `a_capacity_never_passes_isize_max_rb17` (`v2/tests/backend_slice2.rs`,
+the C host `v2/tests/capacity_host.c` gives vectors and maps longer than
+the storage it has); eight breaks each fail it, among them the old
+formula at each of the five places.
 
 Held up: every construct of slices 1 to 3 lowers to typed IR with no
 fallback to an interpreter; no `nsw`, `nuw`, `exact` or `inbounds` is
@@ -2928,7 +2933,7 @@ A finding is closed here with the date and the test that holds it.
 | RB15 | Closed on 2 December 2026. `take` moved the remaining elements of its operand to the front of the buffer, so consuming a vector by `take` was quadratic (78 times Rust's time for 4,096 values in `experiments/partition`). Its tail is the rest of the same buffer now, marked by the top bit of the capacity, and the C interface says how a host frees one; held by `v2/tests/slice2/checked_take.core` (compiled) and `a_host_frees_the_tails_that_compiled_code_gives_it_by_their_storage_rb15` (section 7) |
 | RB9 | Closed 3 December 2026. The backend of slice 4 compiles every construct that the checker accepts: defined roots and awaits, task sets in roots, members and awaited controls, host waits and runs, cancellation, the stop of members and of the sets they own, member faults delivered in root and member tasks, host faults in members, and capacities in the harness ([E-Exhaust]). `checked_core_programs_of_slice_four_run_natively_as_the_oracle_does` (`v2/tests/backend_slice4.rs`) runs every core file of `v2/tests/slice4` that the checker accepts whole (61 files, 382 runs since RB17) in compiled code to the oracle's end and trace, and the other tests of that file compare each at both widths and at `-O0` and `-O2` with its allocations (section 7) |
 | RB16 | Closed on 2 December 2026. A field or parameter named by a word of C, a name that begins with `_` or a name in capitals is renamed in the C header by `codegen::c_name`, and `codegen::check_c_names` (asked by `vn2 emit-c`) refuses names that still meet, tag constants among them; test `a_field_or_parameter_that_is_no_name_of_c_is_renamed_and_two_alike_are_refused_rb16` (section 7) |
-| RB17 | Open, found 3 December 2026. Closed for a refusal of storage on 3 December 2026: every request of compiled code asks whether it was given storage, and a refusal ends the execution `exhausted` (a trap in a program, the next run in the harness, which can refuse any request of a run); tests `a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17` and `a_program_that_is_refused_storage_traps_rb17`. Open: a capacity that grows past `isize.max` takes the bit of a tail (at 32 bits from 2^30 elements), and a size in bytes can wrap (section 7) |
+| RB17 | Closed 3 December 2026. Every request of compiled code asks whether it was given storage, and a refusal ends the execution `exhausted` (a trap in a program, the next run in the harness, which can refuse any request of a run); tests `a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17` and `a_program_that_is_refused_storage_traps_rb17`. A capacity grows to `isize.max` at most, whose bit marks a tail, and the execution ends `exhausted` past it or where a size in bytes would wrap; test `a_capacity_never_passes_isize_max_rb17` (section 7) |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |
 | RS2 | Closed 23 November 2026. The renaming of [U9] reaches the name of a capture, the names of an unpacking, the root and the indexes of an assigned place, the parameters of an inner loop, the set of `await next`, and what a boundary captures. `u9_renames_inner_binders_and_the_places_that_use_them` (`v2/tests/surface.rs`) runs the three files of `v2/tests/loop_names/` in both semantics and refuses a free name that is spelled like a renamed one |
 | RS4 | Closed 23 November 2026. The formatter prints from a tree that holds no comment at the end of a line, so it now notes the source line of each thing it prints and puts the comments of the source back between those lines (`FormatLines` in `surface.rs`); a comment between the two bodies of a named boundary in the plain form goes to the end of the first, since [Y12] makes the bodies touch. `g10_keeps_comments_in_order_through_layout_changes` (the 24 comments of `v2/tests/format/comments.rails` and the 9 of `plain_comments.rails`, which changes from braces to rails), `g10_keeps_comments_on_folded_lines_and_delimiters`, `g10_keeps_plain_boundary_comments_next_to_the_work_body`, and `g10_keeps_a_comment_in_every_position`, which puts a comment after every line and before every line of every Rails file of the suite, one at a time, and requires that the text is refused or every comment is kept in order by a formatter that is the identity on its output |

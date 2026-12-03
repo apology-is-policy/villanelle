@@ -1676,7 +1676,7 @@ fn a_host_frees_the_tails_that_compiled_code_gives_it_by_their_storage_rb15() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The program of `tests/refusing_host.c`.
+/// The program of `tests/refusing_host.c` and `tests/capacity_host.c`.
 const REFUSED: &str = "control grow(values: [u32], extra: u32) ■ grown {more: [u32]}
 │ ~more: [u32] := values
 │ more.push(extra)
@@ -1691,6 +1691,12 @@ control extend(values: [u32], other: [u32]) ■ extended {more: [u32]}
 
 control rest(values: [u32]) ■ item {head: u32, tail: [u32]} │ empty
 │ ■ Δ take(values): item {head, tail} → item {head, tail} │ empty → empty
+╵
+
+control put(entries: u32 ⇀ u32, k: u32) ■ put {more: u32 ⇀ u32} │ replaced {previous: u32}
+│ ~more: u32 ⇀ u32 := entries
+│ Δ more.insert(k, 1): inserted │ replaced {previous} → ■ replaced {previous}
+│ ■ put {more}
 ╵
 ";
 
@@ -1772,6 +1778,79 @@ fn a_program_that_is_refused_storage_traps_rb17() {
             }
             // The lines printed before each refusal: each call asks once.
             assert_eq!(said, [0, 1, 2, 3, 4, 5], "{bits} bits {level}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_capacity_never_passes_isize_max_rb17() {
+    // The top bit of a capacity marks a tail, so a vector or a map grows to
+    // `isize.max` at most, and the execution ends `exhausted` where it
+    // needs more or where the size in bytes would wrap ([E-Exhaust], at the
+    // host's choice, as Rust's `Vec` stops at `isize::MAX` bytes): a trap
+    // in a program, before anything changes. The host of
+    // `tests/capacity_host.c` gives lengths that no storage of its holds:
+    // `push` onto a vector, with a buffer of its own or static, whose
+    // doubled length would take the bit (it asks for `isize.max` elements at
+    // 32 bits; their size wraps at 64), onto a vector of `isize.max`
+    // elements, `append` of two lengths that add up to more, and `insert`
+    // into such maps (at 32 bits; it reads only the entries that its search
+    // reads). Before, the capacity took the bit, and was a tail's.
+    let program = villanelle_v2::load_surface(REFUSED).unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let dir = std::env::temp_dir().join(format!("vn2_rb17_capacity_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("host.c"), include_str!("capacity_host.c")).unwrap();
+    for bits in [64, 32] {
+        let ir = emit_llvm(&program, bits)
+            .unwrap()
+            .replace("@malloc(", "@t_malloc(")
+            .replace("@realloc(", "@t_realloc(")
+            .replace("@free(", "@t_free(");
+        std::fs::write(dir.join("capacity.ll"), ir).unwrap();
+        std::fs::write(dir.join("capacity.h"), emit_c_header(&program, bits)).unwrap();
+        let cases: &[(&str, &str)] = if bits == 32 {
+            &[
+                ("push-half", "realloc 8589934588\ntrapped\n"),
+                ("push-static-half", "malloc 8589934588\ntrapped\n"),
+                ("push-full", "trapped\n"),
+                ("append-past", "trapped\n"),
+                ("insert-half", "realloc 17179869176\ntrapped\n"),
+                ("insert-static-half", "malloc 17179869176\ntrapped\n"),
+                ("insert-full", "trapped\n"),
+            ]
+        } else {
+            &[
+                ("push-half", "trapped\n"),
+                ("push-static-half", "trapped\n"),
+                ("push-full", "trapped\n"),
+                ("append-past", "trapped\n"),
+            ]
+        };
+        for level in ["-O0", "-O2"] {
+            let binary = dir.join(format!("capacity_{bits}{level}"));
+            let build = ProcessCommand::new("clang")
+                .current_dir(&dir)
+                .args([level, "-Wno-override-module", "-x", "ir", "capacity.ll"])
+                .args(["-x", "c", "host.c", "-I.", "-o"])
+                .arg(&binary)
+                .output()
+                .unwrap();
+            assert!(
+                build.status.success(),
+                "{bits} bits {level}: {}",
+                String::from_utf8_lossy(&build.stderr)
+            );
+            for (case, expected) in cases {
+                let run = ProcessCommand::new(&binary).arg(case).output().unwrap();
+                let printed = String::from_utf8_lossy(&run.stdout);
+                assert_eq!(
+                    (run.status.code(), printed.as_ref()),
+                    (Some(86), *expected),
+                    "{bits} bits {level}, {case}"
+                );
+            }
         }
     }
     let _ = std::fs::remove_dir_all(&dir);

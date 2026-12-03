@@ -1836,6 +1836,35 @@ fn emit_storage_check(out: &mut String, ptr: &str, bytes: &str, label: &str) {
     );
 }
 
+/// The capacity that a vector or a map of `u` lengths grows to, and its size
+/// in bytes for elements of `stride` bytes (RB17, [E-Exhaust]): twice `held`,
+/// or `need` where that is more, but never past `isize.max`, whose bit marks
+/// a tail ([`vector_tail_bit`]). Where `need` passes `isize.max`, or the size
+/// passes what an `i64` holds, the execution ends `exhausted`, at the host's
+/// choice, before anything changes. Gives the registers of the capacity and
+/// of the size; `label` names the registers and blocks, and the code goes
+/// on in the block `{label}_sized`.
+fn emit_grown_capacity(
+    out: &mut String,
+    u: &str,
+    held: &str,
+    need: &str,
+    stride: &str,
+    label: &str,
+) -> (String, String) {
+    let max = if u == "i64" {
+        i64::MAX.to_string()
+    } else {
+        i32::MAX.to_string()
+    };
+    let _ = writeln!(
+        out,
+        "  %{label}_twice = shl {u} {held}, 1\n  %{label}_wide = icmp ugt {u} {need}, %{label}_twice\n  %{label}_want = select i1 %{label}_wide, {u} {need}, {u} %{label}_twice\n  %{label}_past = icmp slt {u} %{label}_want, 0\n  %{label}_cap = select i1 %{label}_past, {u} {max}, {u} %{label}_want\n  %{label}_short = icmp slt {u} {need}, 0\n  %{label}_cap128 = zext {u} %{label}_cap to i128\n  %{label}_stride128 = zext i64 {stride} to i128\n  %{label}_wbytes = mul i128 %{label}_cap128, %{label}_stride128\n  %{label}_huge = icmp ugt i128 %{label}_wbytes, {}\n  %{label}_fail = or i1 %{label}_short, %{label}_huge\n  br i1 %{label}_fail, label %{label}_exhausted, label %{label}_sized\n{label}_exhausted:\n  call void @vn2_exhaust()\n  unreachable\n{label}_sized:\n  %{label}_bytes = trunc i128 %{label}_wbytes to i64",
+        u64::MAX
+    );
+    (format!("%{label}_cap"), format!("%{label}_bytes"))
+}
+
 fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
     let program = reg.program;
     let u = reg.usize_ty;
@@ -2120,7 +2149,8 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         // `offset + len` of them, and owns it then, with room for `offset`
         // more (at least one). Any other (empty, or static) moves its
         // elements into a new buffer of twice its length, or of four
-        // elements, and releases what it had.
+        // elements, and releases what it had. No capacity passes
+        // `isize.max` (`emit_grown_capacity`).
         let _ = writeln!(
             out,
             "define internal fastcc void @vn2_vec_grow(ptr %v, i64 %stride) nounwind {{"
@@ -2144,24 +2174,21 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         );
         let _ = writeln!(out, "  ret void");
         let _ = writeln!(out, "double:");
-        let _ = writeln!(out, "  %dbl = shl {u} %cap, 1");
-        let mut dbl_tmp = "%dbl64".to_string();
-        let dbl64 = zext_u_to_64("%dbl", &mut dbl_tmp, out);
-        let _ = writeln!(out, "  %bytes = mul i64 {dbl64}, %stride");
-        let _ = writeln!(out, "  %nd = call ptr @realloc(ptr %data, i64 %bytes)");
-        emit_storage_check(out, "%nd", "%bytes", "nd");
+        let _ = writeln!(out, "  %dneed = add {u} %len, 1");
+        let (dcap, dbytes) = emit_grown_capacity(out, u, "%cap", "%dneed", "%stride", "vec_double");
+        let _ = writeln!(out, "  %nd = call ptr @realloc(ptr %data, i64 {dbytes})");
+        emit_storage_check(out, "%nd", &dbytes, "nd");
         let _ = writeln!(out, "  store ptr %nd, ptr %dp");
-        let _ = writeln!(out, "  store {u} %dbl, ptr %cp");
+        let _ = writeln!(out, "  store {u} {dcap}, ptr %cp");
         let _ = writeln!(out, "  ret void");
         let _ = writeln!(out, "fresh:");
         let _ = writeln!(out, "  %is_z = icmp eq {u} %len, 0");
-        let _ = writeln!(out, "  %twice = shl {u} %len, 1");
-        let _ = writeln!(out, "  %ncap = select i1 %is_z, {u} 4, {u} %twice");
-        let mut ncap_tmp = "%ncap64".to_string();
-        let ncap64 = zext_u_to_64("%ncap", &mut ncap_tmp, out);
-        let _ = writeln!(out, "  %fbytes = mul i64 {ncap64}, %stride");
-        let _ = writeln!(out, "  %fresh_data = call ptr @malloc(i64 %fbytes)");
-        emit_storage_check(out, "%fresh_data", "%fbytes", "fresh_data");
+        let _ = writeln!(out, "  %fheld = select i1 %is_z, {u} 2, {u} %len");
+        let _ = writeln!(out, "  %fneed = add {u} %len, 1");
+        let (ncap, fbytes) =
+            emit_grown_capacity(out, u, "%fheld", "%fneed", "%stride", "vec_fresh");
+        let _ = writeln!(out, "  %fresh_data = call ptr @malloc(i64 {fbytes})");
+        emit_storage_check(out, "%fresh_data", &fbytes, "fresh_data");
         let _ = writeln!(out, "  br i1 %is_z, label %moved, label %copy");
         let _ = writeln!(out, "copy:");
         let mut len_tmp = "%len64".to_string();
@@ -2178,7 +2205,7 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
             "  call fastcc void @vn2_vec_release(ptr %data, {u} %cap, i64 %stride)"
         );
         let _ = writeln!(out, "  store ptr %fresh_data, ptr %dp");
-        let _ = writeln!(out, "  store {u} %ncap, ptr %cp");
+        let _ = writeln!(out, "  store {u} {ncap}, ptr %cp");
         let _ = writeln!(out, "  ret void");
         let _ = writeln!(out, "}}\n");
 
@@ -3243,26 +3270,22 @@ fn emit_map_ops(
     let _ = writeln!(out, "  br label %shift");
     // A map with a buffer of its own doubles it in place.
     let _ = writeln!(out, "double:");
-    let _ = writeln!(out, "  %dbl = shl {u} %cap, 1");
-    let mut dbl_tmp = "%dbl64".to_string();
-    let dbl64 = zext_u_to_64("%dbl", &mut dbl_tmp, out);
-    let _ = writeln!(out, "  %gbytes = mul i64 {dbl64}, %estr0");
-    let _ = writeln!(out, "  %nd = call ptr @realloc(ptr %d1, i64 %gbytes)");
-    emit_storage_check(out, "%nd", "%gbytes", "nd");
+    let _ = writeln!(out, "  %dneed = add {u} %len, 1");
+    let (dcap, gbytes) = emit_grown_capacity(out, u, "%cap", "%dneed", "%estr0", "map_double");
+    let _ = writeln!(out, "  %nd = call ptr @realloc(ptr %d1, i64 {gbytes})");
+    emit_storage_check(out, "%nd", &gbytes, "nd");
     let _ = writeln!(out, "  store ptr %nd, ptr %dp1");
-    let _ = writeln!(out, "  store {u} %dbl, ptr %cp");
+    let _ = writeln!(out, "  store {u} {dcap}, ptr %cp");
     let _ = writeln!(out, "  br label %shift");
     // A static map (capacity 0) moves its entries into a buffer of twice
     // its length, or of four entries, and releases what it had (nothing).
     let _ = writeln!(out, "fresh:");
     let _ = writeln!(out, "  %is_z = icmp eq {u} %len, 0");
-    let _ = writeln!(out, "  %twice = shl {u} %len, 1");
-    let _ = writeln!(out, "  %ncap = select i1 %is_z, {u} 4, {u} %twice");
-    let mut ncp_tmp = "%ncp64".to_string();
-    let ncp64 = zext_u_to_64("%ncap", &mut ncp_tmp, out);
-    let _ = writeln!(out, "  %fbytes = mul i64 {ncp64}, %estr0");
-    let _ = writeln!(out, "  %fd = call ptr @malloc(i64 %fbytes)");
-    emit_storage_check(out, "%fd", "%fbytes", "fd");
+    let _ = writeln!(out, "  %fheld = select i1 %is_z, {u} 2, {u} %len");
+    let _ = writeln!(out, "  %fneed = add {u} %len, 1");
+    let (ncap, fbytes) = emit_grown_capacity(out, u, "%fheld", "%fneed", "%estr0", "map_fresh");
+    let _ = writeln!(out, "  %fd = call ptr @malloc(i64 {fbytes})");
+    emit_storage_check(out, "%fd", &fbytes, "fd");
     let mut len_tmp = "%len64".to_string();
     let len64 = zext_u_to_64("%len", &mut len_tmp, out);
     let _ = writeln!(out, "  %lbytes = mul i64 {len64}, %estr0");
@@ -3272,7 +3295,7 @@ fn emit_map_ops(
         "  call fastcc void @vn2_vec_release(ptr %d1, {u} %cap, i64 %estr0)"
     );
     let _ = writeln!(out, "  store ptr %fd, ptr %dp1");
-    let _ = writeln!(out, "  store {u} %ncap, ptr %cp");
+    let _ = writeln!(out, "  store {u} {ncap}, ptr %cp");
     let _ = writeln!(out, "  br label %shift");
     let _ = writeln!(out, "shift:");
     let _ = writeln!(out, "  %dp2 = getelementptr %vn2.map, ptr %m, i32 0, i32 0");
@@ -6560,17 +6583,10 @@ fn emit_append(
     );
     let _ = writeln!(em.code, "{grow_lbl}:");
     let held = em.fresh_reg();
-    let dbl = em.fresh_reg();
-    let wider = em.fresh_reg();
-    let ncap = em.fresh_reg();
     let _ = writeln!(em.code, "  {held} = select i1 {own}, {u} {cap}, {u} {len}");
-    let _ = writeln!(em.code, "  {dbl} = shl {u} {held}, 1");
-    let _ = writeln!(em.code, "  {wider} = icmp ugt {u} {need}, {dbl}");
-    let _ = writeln!(
-        em.code,
-        "  {ncap} = select i1 {wider}, {u} {need}, {u} {dbl}"
-    );
-    let nbytes = emit_bytes(em, &ncap, &stride);
+    // Two lengths of at most `isize.max` add up to less than `usize.max`.
+    let growth = em.fresh_label("append_grow");
+    let (ncap, nbytes) = emit_grown_capacity(&mut em.code, u, &held, &need, &stride, &growth);
     let data_g = em.fresh_reg();
     let _ = writeln!(em.code, "  {data_g} = load ptr, ptr {dp}");
     let _ = writeln!(

@@ -4557,8 +4557,8 @@ only for no bytes, a harness that refuses nothing or no `realloc`, a
 refusal left in place after its run, and a `@vn2_exhaust` that returns in
 a program.
 
-Still open (review, RB17): a capacity can grow past `isize.max`, whose bit
-marks a tail, and a size in bytes can wrap.
+A capacity could still grow past `isize.max`, whose bit marks a tail, and
+a size in bytes could wrap; section 18.44 closes it.
 
 From the v2 directory run the following commands.
 
@@ -4567,6 +4567,57 @@ vn2 check tests/slice4/checked_refused_storage.core
 vn2 test tests/slice4/checked_refused_storage.core
 cargo test --test backend_slice4 a_refusal_of_storage
 cargo test --test backend_slice2 a_program_that_is_refused_storage
+```
+
+### 18.44 No capacity past isize.max, 3 December 2026
+
+The top bit of the capacity of a vector or a map marks a tail
+(`codegen::vector_tail_bit`), so a capacity of its own is at most
+`isize.max`. Compiled code doubled a capacity with `shl` and never asked:
+at 32 bits a vector or a map of 2^30 elements that grew took the bit and
+was a tail from then on, with an offset that frees its storage at the wrong
+address, and a static one of 2^30 elements did the same in its first
+buffer; at 64 bits, where 2^62 elements cannot be had, the size in bytes of
+the doubled capacity wrapped (to 0 for elements of 4 bytes, and
+`realloc(p, 0)` freed the buffer). The sum of `append` had the same fault.
+Review, RB17.
+
+`codegen::emit_grown_capacity` gives the capacity that a vector or a map
+grows to: twice what it held (four for an empty one), or what it needs
+where that is more, and never past `isize.max`. Where it needs more than
+`isize.max`, or where the size in bytes of the capacity would pass what an
+`i64` holds (taken in 128 bits), the execution ends `exhausted` in
+`@vn2_exhaust` before anything changes, at the host's choice ([E-Exhaust]):
+a vector holds `isize.max` elements at most, as Rust's `Vec` holds
+`isize::MAX` bytes. `@vn2_vec_grow` (in place, and into a buffer of its
+own), the grow path of `@vn2_map_insert_<mid>` (both ways) and `append` use
+it. Two lengths of at most `isize.max` add up to less than `usize.max`, so
+the sum of `append` cannot wrap. Each check is on a path that calls the
+allocator; the fast paths are as they were, and no kernel was measured
+again.
+
+`a_capacity_never_passes_isize_max_rb17` (`v2/tests/backend_slice2.rs`)
+links a program of `push`, `append` and `insert` with the C host
+`v2/tests/capacity_host.c`, which gives vectors and maps whose lengths no
+storage of its holds (the entries of a map are pages of zeros that are
+read and never written, and only those that the search reads are read);
+its allocator prints each request and refuses those of more than 1 GiB. At
+32 bits a vector of 2^30 elements, with a buffer of its own or static, asks
+for `isize.max` elements (8,589,934,588 bytes) where it asked for 2^31, and
+a map of 2^30 entries for `isize.max` entries; at 64 bits the size of
+`isize.max` elements wraps and nothing is asked. A vector of `isize.max`
+elements, a map of `isize.max` entries and two vectors whose lengths add
+up to more end the program before they ask. Each case ends by the trap,
+which the host takes, at `-O0` and `-O2`. Eight breaks each fail the test:
+the old formula at each of the five places (at 64 bits the old code
+asked `realloc` for 0 bytes and returned a vector whose capacity was a
+tail's), no capacity capped, a need past `isize.max` let through, and a
+size that wraps let through.
+
+From the v2 directory run the following command.
+
+```sh
+cargo test --test backend_slice2 a_capacity_never_passes
 ```
 
 ## 19. What is open
@@ -4580,8 +4631,6 @@ cargo test --test backend_slice2 a_program_that_is_refused_storage
   checker in slices 2 and 3, the double free in compiled code, a reader that
   reads the corpus, and a formatter that keeps comments. The work follows
   section 10 of the review, slice 1 first.
-- **Later work.** A capacity of compiled code can grow past `isize.max`,
-  whose bit marks a tail, and a size in bytes can wrap (review, RB17).
 - **This document.** Sections 3, 4 and 7 describe slice 1 only, and the list
   of choices below was not extended for slices 2 to 4 (review, RO9, RD3).
   Each is brought up to date when its slice is requalified.
