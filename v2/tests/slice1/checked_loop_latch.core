@@ -1,0 +1,76 @@
+┄ Loops whose `↑` computes its operands from the loop's own parameters.
+┄ Compiled code computes such an operand at the entry of the loop's body
+┄ when no statement can change what it reads (a parameter that is not `~`)
+┄ and it can neither trap nor allocate, so that the block of the `↑` holds
+┄ only the stores of the parameters and LLVM leaves the loop as written
+┄ (review RB6, `owned_fold`). Every control is accepted by the checker, so
+┄ the file runs in compiled code as in the oracle.
+
+┄ The fold of `experiments/owned_fold`: `i + 1` is computed at the entry.
+control fold(xs : &[u32], target : u32) ■ { exhausted {total : u32} │ reached {total : u32} │ over {total : u32} }
+⊤ ▷ s : ↻ more(i : usize := 0, total : u32 := 0) {
+    ⊢ i ≤ len(xs)
+    ⊤ ▷ e : ? i = len(xs)
+    e.true ▷ ■ exhausted {total}
+    ⊤ ▷ o : ? xs[i] > 4294967295 - total
+    o.true ▷ ■ over {total}
+    ⊤ ▷ next : u32 := total + xs[i]
+    ⊤ ▷ r : ? next ≥ target
+    r.true ▷ ■ reached {next}
+    ⊤ ▷ ↑ more(i + 1, next)
+}
+
+┄ `i` is `~` and the body assigns it: `i + 1` is computed at the `↑`, from
+┄ the value the assignment left.
+control assigned(n : u32) ⊢ n ≤ 1000 ■ { done {steps : u32} }
+⊤ ▷ s : ↻ walk(~i : u32 := 0, steps : u32 := 0) {
+    ⊢ i ≤ n + 1 ∧ steps ≤ i
+    ⊤ ▷ e : ? i ≥ n
+    e.true ▷ □ out {steps}
+    ⊤ ▷ i ← i + 1
+    ⊤ ▷ ↑ walk(i + 1, steps + 1)
+} ▸ out {count}
+⊤ ▷ ■ done {count}
+
+┄ An `↑` of the outer loop from within the inner one: `i + 1` is computed at
+┄ the entry of the outer loop's body, `j + 1` and `row + 1` at that of the
+┄ inner one's.
+control nested(n : u32, m : u32) ⊢ n ≤ 100 ∧ m ≤ 100 ■ { total {value : u32} }
+⊤ ▷ o : ↻ rows(i : u32 := 0, acc : u32 := 0) {
+    ⊢ i ≤ n ∧ acc ≤ 100 * i
+    ⊤ ▷ last : ? i = n
+    last.true ▷ □ finished {acc}
+    ⊤ ▷ c : ↻ cells(j : u32 := 0, row : u32 := acc) {
+        ⊢ j ≤ m ∧ row ≤ acc + j
+        ⊤ ▷ full : ? j = m
+        full.true ▷ ↑ rows(i + 1, row)
+        ⊤ ▷ ↑ cells(j + 1, row + 1)
+    }
+} ▸ finished {value}
+⊤ ▷ ■ total {value}
+
+┄ A quotient stays at the `↑`; `steps + 1` is computed at the entry.
+control halving(n : u32) ⊢ n ≤ 1000 ■ { steps {count : u32} }
+⊤ ▷ s : ↻ halve(k : u32 := n, steps : u32 := 0) {
+    ⊢ k ≤ 1000 ∧ steps + k ≤ 1000
+    ⊤ ▷ z : ? k = 0
+    z.true ▷ □ out {steps}
+    ⊤ ▷ ↑ halve(k / 2, steps + 1)
+} ▸ out {count}
+⊤ ▷ ■ steps {count}
+
+//! run fold([5, 1, 1], 1) => done reached {5}
+//! run fold([], 3) => done exhausted {0}
+//! run fold([1, 2, 3], 100) => done exhausted {6}
+//! run fold([0, 7], 5) => done reached {7}
+//! run fold([4294967295, 1], 4294967295) => done reached {4294967295}
+//! run fold([4294967290, 10], 4294967295) => done over {4294967290}
+//! run assigned(5) => done done {3}
+//! run assigned(0) => done done {0}
+//! run assigned(1000) => done done {500}
+//! run nested(3, 4) => done total {12}
+//! run nested(0, 9) => done total {0}
+//! run nested(5, 0) => done total {0}
+//! run halving(1000) => done steps {10}
+//! run halving(1) => done steps {1}
+//! run halving(0) => done steps {0}

@@ -1,0 +1,5 @@
+case,1a618b2 ns,latch-and-attributes ns,ratio,1a618b2 aligned ns,latch-and-attributes aligned ns,aligned ratio
+lower_bound/4096/random,7.541,8.049,1.067,7.901,8.060,1.020
+upper_bound/4096/random,7.743,8.121,1.049,8.182,8.032,0.982
+lower_bound/4096/682,7.525,7.782,1.034,7.880,7.789,0.988
+upper_bound/128/random,4.759,4.755,0.999,6.053,6.045,0.999

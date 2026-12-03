@@ -3213,6 +3213,82 @@ a signed quotient without its test of `min / -1`, a box whose storage is not
 given back (a run that leaves an allocation live), and the oracle's
 difference reversed.
 
+### 16.34 A loop whose latch exits, 3 December 2026
+
+`owned_fold`'s one case past 1.2× was the layout of its loop (section 7 of
+the review, RB6): the block of `↑ more(i + 1, next)` computed `i + 1`, so the
+latch of the loop did not exit, and LLVM rotated the loop, moving the test of
+the length to the bottom and making the end at the first reading a taken
+branch. `codegen.rs` now computes such an operand at the entry of the loop's
+body (`loop_invariant_operands`, `computes`, `cheap`): an operand of an `↑ ℓ`
+that computes (it is more than a name or a literal) from parameters of ℓ
+that are not `~` and from literals, by negation, `¬`, `+`, `-`, `*`, a
+comparison of scalars, `∧` and `∨`. A parameter that is not `~` keeps its
+value through the body ([W8]), so the value at the entry is the value at
+the `↑`, and none of those operations traps or calls, so computing it on a
+path that does not reach the `↑` changes nothing. A division or a remainder
+stays at the `↑`, since its divisor may be zero on such a path. The block of
+the `↑` then only loads and stores the parameters, LLVM folds it into the
+block before, the latch exits, and the loop stays as written, as Rust's
+iterator loops do. Computing the operands before the branch of the test that
+precedes the `↑` was tried first and did nothing: InstCombine sinks an
+instruction into the block of its one use when that block's only
+predecessor is the instruction's own block, so the addition went back into
+the `↑`. A unit with a frame of its own (a task member, or an activation that
+a member awaits) returns at each await and comes back through a resume label
+inside the body, which the entry of the body does not dominate, so such a
+unit computes every operand at its `↑`.
+
+`tests/slice1/checked_loop_latch.core` has four loops, each accepted by the
+checker: the fold of `owned_fold`, a loop that assigns its `~` counter
+before `↑ walk(i + 1, steps + 1)` (so `i + 1` stays and `steps + 1` moves),
+an `↑` of an outer loop from within an inner one, and `↑ halve(k / 2,
+steps + 1)`. `the_operands_of_an_again_are_computed_at_the_entry_of_its_loop_rb6`
+(`tests/backend.rs`) runs its 15 runs in compiled code as in the oracle at
+both widths and both levels, and asks of the emitted IR that every block
+that branches back to a loop's entry only loads and stores in the fold and
+the nested loops, that the assigning loop keeps one addition there and the
+halving loop its `udiv` and no addition. Four breaks each fail a test: no
+operand computed at the entry (the IR of the fold), a `~` parameter taken
+for fixed (the runs of the assigning loop), a division taken for cheap (the
+IR of the halving loop), and operands computed at the entry in a unit with a
+frame of its own (`checked_member_await.core`, whose member loops over an
+await, in the whole-file test of slice 4, where clang refuses the IR).
+
+With the latch alone, `find_valid` of `first_match` took up to 1.056 times as
+long as before: unrotated, the load of the data pointer of the borrowed
+vector stayed in the loop, since LLVM moves a load ahead of a test only from
+memory that it knows it may read. A parameter of a control that borrows a
+scalar, a string, a vector or a map carries the `align` and the
+`dereferenceable` of what it borrows since then (`borrow_attributes`), in the
+control and in its C entry: what it borrows is a place that outlives the
+call, and nothing that the call does frees it, since the callee reaches it
+only through the borrow ([B1]), and a write or a push changes it in place.
+Both loads of the vector then leave the loop. A borrow of a struct, a variant
+or an outcome carries none yet.
+`a_borrowed_parameter_is_aligned_and_dereferenceable_for_the_call_rb6`
+asks for the attributes of seven
+parameters at both widths, in the control and its entry; four breaks each
+fail it (no attributes, maps left out, none in the C entry, a vector given the
+size of a pointer). `slice_three_phase_4_ir_and_c_abi_erasure`
+(`tests/backend_slice3.rs`) asked for the text `ptr noalias %p0` of an `&~u32`
+parameter; it asks for `ptr noalias align 4 dereferenceable(4) %p0` now, the
+`noalias` it held and the attributes beside it.
+
+Measured against the build before them, four rounds of each kernel's
+`measure.py` with the two compilers alternating
+(`experiments/owned_fold/results/v2/latch-pairs.csv`): the fold of
+`owned_fold` that ends at its first reading takes 1.243 ns where it took
+1.555, 1.010 times Rust's time where it took 1.247, and the other kernels are
+within 0.91 to 1.04 of before but for a partition that stops at its first
+value (21.7 to 23.7 ns, 0.075 times Rust) and `lower_bound` and
+`upper_bound` of `ordered_bounds` at 4,096 values (1.04 to 1.09), whose loop
+is the same instruction for instruction at another address: with every block
+aligned to 64 bytes in both builds they are within 0.98 to 1.02
+(`experiments/ordered_bounds/results/v2/placement-latch.csv`). The four
+native campaigns of the full gate give their files of the last full gate
+byte for byte, before the attributes and after.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -210,3 +210,49 @@ case, the long ones included. The fix is the backend's: a latch that exits, by
 computing the cheap operands of an `↑` that follows a test before the test's
 branch; it changes the layout of most loops, so it waits for a measurement of
 every kernel it reaches (review, RB6).
+
+**The latch that exits, 3 December 2026.** Computing the operands before the
+test's branch did nothing: InstCombine sinks an instruction into the block of
+its one use when that block's only predecessor is the instruction's own
+block, so `position + 1` went back into the block of the `↑`. The backend now
+computes such an operand at the entry of the loop's body, where it has the
+same value, since the parameters it reads are not `~` and no statement
+changes them (oracle section 16.34). The block of the `↑` then only loads and
+stores, LLVM folds it into the block before it, the latch exits, and the loop
+stays as written. With that alone `find_valid` of `first_match` took 1.005
+to 1.056 times as long: unrotated, the load of the data pointer of the
+borrowed vector stayed in the loop, since LLVM moves a load ahead of a test
+only from memory it knows it may read. A parameter that borrows a scalar, a
+string, a vector or a map carries `align` and `dereferenceable` of what it
+borrows since then, and both loads leave the loop. `layout.py` with the two
+changes (vn2 built from the checkpoint, eleven rounds, load 3.2 to 4.3):
+
+| Case | Villanelle | Villanelle, unrotated | C | Rust behind the interface | Rust |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Empty | 1.249 (1.000) | 1.250 (1.001) | 1.249 (1.000) | 1.249 (1.000) | 1.249 |
+| Target on first, 256 | 1.257 (**1.035**) | 1.256 (1.035) | 1.561 (1.286) | 1.283 (1.057) | 1.214 |
+| Target on last, 256 | 165.9 (1.010) | 166.2 (1.012) | 166.3 (1.012) | 166.5 (1.013) | 164.2 |
+| Random targets, 256 | 86.30 (0.966) | 85.52 (0.957) | 88.14 (0.987) | 88.39 (0.989) | 89.34 |
+| Exhausted, 4,096 | 2,544 (0.998) | 2,549 (1.000) | 2,542 (0.997) | 2,539 (0.996) | 2,549 |
+
+([results](results/v2/layout-latch.csv)). The compiled loop is now the loop
+that the rotation held off gave, and the fold in C, which clang rotates, is
+the slowest. The change reaches the loops of six kernels and the parameters
+of all eight, so every kernel was measured against the build before it, four
+rounds of its `measure.py --trials 7` with the two compilers alternating
+([`latch-pairs.csv`](results/v2/latch-pairs.csv); the rounds of the latch
+alone are in [`latch-only-pairs.csv`](results/v2/latch-only-pairs.csv)). The
+fold that ends at its first reading takes 1.243 ns where it took 1.555, 1.010
+times Rust's time where it took 1.247, and all ten cases are within 1.2×
+(worst 1.010). Elsewhere: `first_match` 0.909 to 1.015 of the build before;
+`partition`, `sequence_storage`, `stable_ordering`, `ordered_maps` and
+`coroutines` 0.91 to 1.03, but for a partition that stops at its first value
+(21.7 to 23.7 ns, 0.075 times Rust); and `ordered_bounds`, whose IR differs
+only by the attributes, 0.91 to 1.04 but for `lower_bound` and `upper_bound`
+at 4,096 values, 1.04 to 1.09. Their loop is the same instruction for
+instruction, at another address: built with every block aligned to 64 bytes,
+so that both loops start at the same address, the two compilers are within
+0.98 to 1.02 of each other on those cases
+([`placement-latch.csv`](../ordered_bounds/results/v2/placement-latch.csv)).
+The search in the shape of `partition_point` stays within 1.2× of Rust on
+every case (worst 1.104). The gap of this kernel is closed (review, RB6).

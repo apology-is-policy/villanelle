@@ -1,0 +1,1817 @@
+kernel,part,case,compiler,round,villanelle_ns,rust_ns,villanelle_allocations,load
+owned_fold,.,empty,1a618b2,0,1.204,1.244,0,4.62
+owned_fold,.,target-first/256,1a618b2,0,1.548,1.217,0,4.62
+owned_fold,.,target-last/256,1a618b2,0,162.432,166.322,0,4.62
+owned_fold,.,exhausted/256,1a618b2,0,164.81,164.219,0,4.62
+owned_fold,.,offline-128/256,1a618b2,0,85.68,88.379,0,4.62
+owned_fold,.,overflow-2/256,1a618b2,0,1.812,1.867,0,4.62
+owned_fold,.,random/256,1a618b2,0,88.392,88.508,0,4.62
+owned_fold,.,target-last/4096,1a618b2,0,2495.216,2642.351,0,4.62
+owned_fold,.,exhausted/4096,1a618b2,0,2536.811,2500.417,0,4.62
+owned_fold,.,random/4096,1a618b2,0,1252.725,1269.88,0,4.62
+owned_fold,.,empty (Rust through the C interface),1a618b2,0,1.229,1.244,0,4.62
+owned_fold,.,target-first/256 (Rust through the C interface),1a618b2,0,1.567,1.41,0,4.62
+owned_fold,.,target-last/256 (Rust through the C interface),1a618b2,0,165.542,170.99,0,4.62
+owned_fold,.,exhausted/256 (Rust through the C interface),1a618b2,0,160.916,159.209,0,4.62
+owned_fold,.,offline-128/256 (Rust through the C interface),1a618b2,0,83.601,89.987,0,4.62
+owned_fold,.,overflow-2/256 (Rust through the C interface),1a618b2,0,1.929,1.885,0,4.62
+owned_fold,.,random/256 (Rust through the C interface),1a618b2,0,90.614,89.245,0,4.62
+owned_fold,.,target-last/4096 (Rust through the C interface),1a618b2,0,2493.707,2506.684,0,4.62
+owned_fold,.,exhausted/4096 (Rust through the C interface),1a618b2,0,2539.564,2552.189,0,4.62
+owned_fold,.,random/4096 (Rust through the C interface),1a618b2,0,1255.91,1282.325,0,4.62
+owned_fold,.,empty,latch-and-attributes,0,1.252,1.252,0,5.03
+owned_fold,.,target-first/256,latch-and-attributes,0,1.252,1.253,0,5.03
+owned_fold,.,target-last/256,latch-and-attributes,0,167.051,167.524,0,5.03
+owned_fold,.,exhausted/256,latch-and-attributes,0,166.438,169.506,0,5.03
+owned_fold,.,offline-128/256,latch-and-attributes,0,90.359,89.605,0,5.03
+owned_fold,.,overflow-2/256,latch-and-attributes,0,1.82,1.818,0,5.03
+owned_fold,.,random/256,latch-and-attributes,0,87.043,90.416,0,5.03
+owned_fold,.,target-last/4096,latch-and-attributes,0,2595.218,2573.925,0,5.03
+owned_fold,.,exhausted/4096,latch-and-attributes,0,2570.182,2573.758,0,5.03
+owned_fold,.,random/4096,latch-and-attributes,0,1294.902,1286.839,0,5.03
+owned_fold,.,empty (Rust through the C interface),latch-and-attributes,0,1.23,1.276,0,5.03
+owned_fold,.,target-first/256 (Rust through the C interface),latch-and-attributes,0,1.256,1.449,0,5.03
+owned_fold,.,target-last/256 (Rust through the C interface),latch-and-attributes,0,165.923,169.231,0,5.03
+owned_fold,.,exhausted/256 (Rust through the C interface),latch-and-attributes,0,166.683,169.303,0,5.03
+owned_fold,.,offline-128/256 (Rust through the C interface),latch-and-attributes,0,88.007,85.981,0,5.03
+owned_fold,.,overflow-2/256 (Rust through the C interface),latch-and-attributes,0,1.889,1.881,0,5.03
+owned_fold,.,random/256 (Rust through the C interface),latch-and-attributes,0,88.203,90.172,0,5.03
+owned_fold,.,target-last/4096 (Rust through the C interface),latch-and-attributes,0,2593.065,2597.39,0,5.03
+owned_fold,.,exhausted/4096 (Rust through the C interface),latch-and-attributes,0,2585.384,2578.552,0,5.03
+owned_fold,.,random/4096 (Rust through the C interface),latch-and-attributes,0,1327.45,1288.591,0,5.03
+owned_fold,.,empty,latch-and-attributes,1,1.225,1.204,0,4.55
+owned_fold,.,target-first/256,latch-and-attributes,1,1.199,1.212,0,4.55
+owned_fold,.,target-last/256,latch-and-attributes,1,158.391,164.582,0,4.55
+owned_fold,.,exhausted/256,latch-and-attributes,1,164.682,163.076,0,4.55
+owned_fold,.,offline-128/256,latch-and-attributes,1,83.487,84.354,0,4.55
+owned_fold,.,overflow-2/256,latch-and-attributes,1,1.869,1.843,0,4.55
+owned_fold,.,random/256,latch-and-attributes,1,83.526,86.108,0,4.55
+owned_fold,.,target-last/4096,latch-and-attributes,1,2484.746,2485.386,0,4.55
+owned_fold,.,exhausted/4096,latch-and-attributes,1,2509.52,2499.76,0,4.55
+owned_fold,.,random/4096,latch-and-attributes,1,1253.219,1259.094,0,4.55
+owned_fold,.,empty (Rust through the C interface),latch-and-attributes,1,1.211,1.175,0,4.55
+owned_fold,.,target-first/256 (Rust through the C interface),latch-and-attributes,1,1.204,1.363,0,4.55
+owned_fold,.,target-last/256 (Rust through the C interface),latch-and-attributes,1,161.416,164.659,0,4.55
+owned_fold,.,exhausted/256 (Rust through the C interface),latch-and-attributes,1,161.175,161.589,0,4.55
+owned_fold,.,offline-128/256 (Rust through the C interface),latch-and-attributes,1,85.375,87.398,0,4.55
+owned_fold,.,overflow-2/256 (Rust through the C interface),latch-and-attributes,1,1.778,1.786,0,4.55
+owned_fold,.,random/256 (Rust through the C interface),latch-and-attributes,1,87.128,85.35,0,4.55
+owned_fold,.,target-last/4096 (Rust through the C interface),latch-and-attributes,1,2494.872,2480.551,0,4.55
+owned_fold,.,exhausted/4096 (Rust through the C interface),latch-and-attributes,1,2485.811,2484.837,0,4.55
+owned_fold,.,random/4096 (Rust through the C interface),latch-and-attributes,1,1265.342,1261.115,0,4.55
+owned_fold,.,empty,1a618b2,1,1.23,1.316,0,5.01
+owned_fold,.,target-first/256,1a618b2,1,1.563,1.253,0,5.01
+owned_fold,.,target-last/256,1a618b2,1,165.782,171.179,0,5.01
+owned_fold,.,exhausted/256,1a618b2,1,168.106,166.637,0,5.01
+owned_fold,.,offline-128/256,1a618b2,1,87.236,87.984,0,5.01
+owned_fold,.,overflow-2/256,1a618b2,1,1.872,1.876,0,5.01
+owned_fold,.,random/256,1a618b2,1,89.409,90.069,0,5.01
+owned_fold,.,target-last/4096,1a618b2,1,2563.573,2568.592,0,5.01
+owned_fold,.,exhausted/4096,1a618b2,1,2602.223,2566.981,0,5.01
+owned_fold,.,random/4096,1a618b2,1,1304.443,1281.092,0,5.01
+owned_fold,.,empty (Rust through the C interface),1a618b2,1,1.246,1.25,0,5.01
+owned_fold,.,target-first/256 (Rust through the C interface),1a618b2,1,1.565,1.465,0,5.01
+owned_fold,.,target-last/256 (Rust through the C interface),1a618b2,1,169.286,170.029,0,5.01
+owned_fold,.,exhausted/256 (Rust through the C interface),1a618b2,1,166.652,168.847,0,5.01
+owned_fold,.,offline-128/256 (Rust through the C interface),1a618b2,1,84.312,91.12,0,5.01
+owned_fold,.,overflow-2/256 (Rust through the C interface),1a618b2,1,1.88,1.823,0,5.01
+owned_fold,.,random/256 (Rust through the C interface),1a618b2,1,89.546,86.4,0,5.01
+owned_fold,.,target-last/4096 (Rust through the C interface),1a618b2,1,2573.943,2622.762,0,5.01
+owned_fold,.,exhausted/4096 (Rust through the C interface),1a618b2,1,2560.788,2597.018,0,5.01
+owned_fold,.,random/4096 (Rust through the C interface),1a618b2,1,1289.807,1312.562,0,5.01
+owned_fold,.,empty,1a618b2,2,1.266,1.255,0,4.51
+owned_fold,.,target-first/256,1a618b2,2,1.566,1.261,0,4.51
+owned_fold,.,target-last/256,1a618b2,2,166.533,168.603,0,4.51
+owned_fold,.,exhausted/256,1a618b2,2,164.524,163.519,0,4.51
+owned_fold,.,offline-128/256,1a618b2,2,85.245,87.802,0,4.51
+owned_fold,.,overflow-2/256,1a618b2,2,1.845,1.877,0,4.51
+owned_fold,.,random/256,1a618b2,2,87.4,90.462,0,4.51
+owned_fold,.,target-last/4096,1a618b2,2,2546.47,2545.729,0,4.51
+owned_fold,.,exhausted/4096,1a618b2,2,2546.511,2548.32,0,4.51
+owned_fold,.,random/4096,1a618b2,2,1272.923,1303.726,0,4.51
+owned_fold,.,empty (Rust through the C interface),1a618b2,2,1.25,1.24,0,4.51
+owned_fold,.,target-first/256 (Rust through the C interface),1a618b2,2,1.506,1.446,0,4.51
+owned_fold,.,target-last/256 (Rust through the C interface),1a618b2,2,164.374,169.392,0,4.51
+owned_fold,.,exhausted/256 (Rust through the C interface),1a618b2,2,164.513,168.336,0,4.51
+owned_fold,.,offline-128/256 (Rust through the C interface),1a618b2,2,87.502,88.069,0,4.51
+owned_fold,.,overflow-2/256 (Rust through the C interface),1a618b2,2,1.829,1.875,0,4.51
+owned_fold,.,random/256 (Rust through the C interface),1a618b2,2,89.869,89.672,0,4.51
+owned_fold,.,target-last/4096 (Rust through the C interface),1a618b2,2,2544.684,2555.269,0,4.51
+owned_fold,.,exhausted/4096 (Rust through the C interface),1a618b2,2,2574.83,2588.537,0,4.51
+owned_fold,.,random/4096 (Rust through the C interface),1a618b2,2,1282.74,1288.729,0,4.51
+owned_fold,.,empty,latch-and-attributes,2,1.206,1.227,0,4.08
+owned_fold,.,target-first/256,latch-and-attributes,2,1.234,1.208,0,4.08
+owned_fold,.,target-last/256,latch-and-attributes,2,167.977,166.678,0,4.08
+owned_fold,.,exhausted/256,latch-and-attributes,2,168.065,167.102,0,4.08
+owned_fold,.,offline-128/256,latch-and-attributes,2,87.85,88.765,0,4.08
+owned_fold,.,overflow-2/256,latch-and-attributes,2,1.886,1.875,0,4.08
+owned_fold,.,random/256,latch-and-attributes,2,87.3,89.541,0,4.08
+owned_fold,.,target-last/4096,latch-and-attributes,2,2545.734,2564.632,0,4.08
+owned_fold,.,exhausted/4096,latch-and-attributes,2,2552.822,2535.242,0,4.08
+owned_fold,.,random/4096,latch-and-attributes,2,1281.66,1273.268,0,4.08
+owned_fold,.,empty (Rust through the C interface),latch-and-attributes,2,1.228,1.204,0,4.08
+owned_fold,.,target-first/256 (Rust through the C interface),latch-and-attributes,2,1.231,1.462,0,4.08
+owned_fold,.,target-last/256 (Rust through the C interface),latch-and-attributes,2,167.062,166.475,0,4.08
+owned_fold,.,exhausted/256 (Rust through the C interface),latch-and-attributes,2,166.329,165.415,0,4.08
+owned_fold,.,offline-128/256 (Rust through the C interface),latch-and-attributes,2,87.038,86.977,0,4.08
+owned_fold,.,overflow-2/256 (Rust through the C interface),latch-and-attributes,2,1.917,1.878,0,4.08
+owned_fold,.,random/256 (Rust through the C interface),latch-and-attributes,2,86.966,88.176,0,4.08
+owned_fold,.,target-last/4096 (Rust through the C interface),latch-and-attributes,2,2552.43,2557.296,0,4.08
+owned_fold,.,exhausted/4096 (Rust through the C interface),latch-and-attributes,2,2561.222,2549.141,0,4.08
+owned_fold,.,random/4096 (Rust through the C interface),latch-and-attributes,2,1276.951,1268.804,0,4.08
+owned_fold,.,empty,latch-and-attributes,3,1.252,1.21,0,3.71
+owned_fold,.,target-first/256,latch-and-attributes,3,1.267,1.229,0,3.71
+owned_fold,.,target-last/256,latch-and-attributes,3,166.411,168.69,0,3.71
+owned_fold,.,exhausted/256,latch-and-attributes,3,168.061,166.565,0,3.71
+owned_fold,.,offline-128/256,latch-and-attributes,3,86.947,86.393,0,3.71
+owned_fold,.,overflow-2/256,latch-and-attributes,3,1.835,1.786,0,3.71
+owned_fold,.,random/256,latch-and-attributes,3,85.691,91.422,0,3.71
+owned_fold,.,target-last/4096,latch-and-attributes,3,2530.313,2541.643,0,3.71
+owned_fold,.,exhausted/4096,latch-and-attributes,3,2519.383,2547.693,0,3.71
+owned_fold,.,random/4096,latch-and-attributes,3,1277.055,1286.792,0,3.71
+owned_fold,.,empty (Rust through the C interface),latch-and-attributes,3,1.204,1.228,0,3.71
+owned_fold,.,target-first/256 (Rust through the C interface),latch-and-attributes,3,1.22,1.43,0,3.71
+owned_fold,.,target-last/256 (Rust through the C interface),latch-and-attributes,3,163.586,165.999,0,3.71
+owned_fold,.,exhausted/256 (Rust through the C interface),latch-and-attributes,3,168.282,161.044,0,3.71
+owned_fold,.,offline-128/256 (Rust through the C interface),latch-and-attributes,3,85.531,87.608,0,3.71
+owned_fold,.,overflow-2/256 (Rust through the C interface),latch-and-attributes,3,1.808,1.808,0,3.71
+owned_fold,.,random/256 (Rust through the C interface),latch-and-attributes,3,85.961,85.505,0,3.71
+owned_fold,.,target-last/4096 (Rust through the C interface),latch-and-attributes,3,2544.256,2531.322,0,3.71
+owned_fold,.,exhausted/4096 (Rust through the C interface),latch-and-attributes,3,2572.394,2525.735,0,3.71
+owned_fold,.,random/4096 (Rust through the C interface),latch-and-attributes,3,1281.067,1286.824,0,3.71
+owned_fold,.,empty,1a618b2,3,1.252,1.251,0,4.21
+owned_fold,.,target-first/256,1a618b2,3,1.534,1.231,0,4.21
+owned_fold,.,target-last/256,1a618b2,3,167.551,168.793,0,4.21
+owned_fold,.,exhausted/256,1a618b2,3,167.503,165.706,0,4.21
+owned_fold,.,offline-128/256,1a618b2,3,85.865,87.964,0,4.21
+owned_fold,.,overflow-2/256,1a618b2,3,1.809,1.865,0,4.21
+owned_fold,.,random/256,1a618b2,3,90.146,88.703,0,4.21
+owned_fold,.,target-last/4096,1a618b2,3,2527.311,2578.168,0,4.21
+owned_fold,.,exhausted/4096,1a618b2,3,2546.526,2532.745,0,4.21
+owned_fold,.,random/4096,1a618b2,3,1277.16,1296.504,0,4.21
+owned_fold,.,empty (Rust through the C interface),1a618b2,3,1.204,1.254,0,4.21
+owned_fold,.,target-first/256 (Rust through the C interface),1a618b2,3,1.506,1.478,0,4.21
+owned_fold,.,target-last/256 (Rust through the C interface),1a618b2,3,164.639,166.255,0,4.21
+owned_fold,.,exhausted/256 (Rust through the C interface),1a618b2,3,166.717,164.403,0,4.21
+owned_fold,.,offline-128/256 (Rust through the C interface),1a618b2,3,85.099,88.109,0,4.21
+owned_fold,.,overflow-2/256 (Rust through the C interface),1a618b2,3,1.871,1.886,0,4.21
+owned_fold,.,random/256 (Rust through the C interface),1a618b2,3,89.024,89.237,0,4.21
+owned_fold,.,target-last/4096 (Rust through the C interface),1a618b2,3,2568.471,2572.396,0,4.21
+owned_fold,.,exhausted/4096 (Rust through the C interface),1a618b2,3,2575.712,2579.731,0,4.21
+owned_fold,.,random/4096 (Rust through the C interface),1a618b2,3,1288.555,1288.3,0,4.21
+first_match,.,find/256-first,1a618b2,0,1.339,1.548,0,4.16
+first_match,.,find/256-last,1a618b2,0,96.907,93.501,0,4.16
+first_match,.,find/256-miss,1a618b2,0,89.153,94.689,0,4.16
+first_match,.,find/256-random,1a618b2,0,51.586,51.877,0,4.16
+first_match,.,find/4096-first,1a618b2,0,1.285,1.486,0,4.16
+first_match,.,find/4096-last,1a618b2,0,1283.571,1285.414,0,4.16
+first_match,.,find/4096-miss,1a618b2,0,1273.704,1279.289,0,4.16
+first_match,.,find/4096-random,1a618b2,0,653.398,652.684,0,4.16
+first_match,.,find_valid/256-first,1a618b2,0,1.565,1.8,0,4.16
+first_match,.,find_valid/256-last,1a618b2,0,67.258,64.793,0,4.16
+first_match,.,find_valid/256-miss,1a618b2,0,66.45,65.697,0,4.16
+first_match,.,find_valid/256-random,1a618b2,0,52.929,51.508,0,4.16
+first_match,.,find_valid/4096-first,1a618b2,0,1.566,1.733,0,4.16
+first_match,.,find_valid/4096-last,1a618b2,0,65.816,65.087,0,4.16
+first_match,.,find_valid/4096-miss,1a618b2,0,67.153,65.475,0,4.16
+first_match,.,find_valid/4096-random,1a618b2,0,66.425,65.566,0,4.16
+first_match,.,find/256-first,latch-and-attributes,0,1.183,1.548,0,3.96
+first_match,.,find/256-last,latch-and-attributes,0,88.791,94.054,0,3.96
+first_match,.,find/256-miss,latch-and-attributes,0,89.886,94.269,0,3.96
+first_match,.,find/256-random,latch-and-attributes,0,52.353,53.203,0,3.96
+first_match,.,find/4096-first,latch-and-attributes,0,1.197,1.495,0,3.96
+first_match,.,find/4096-last,latch-and-attributes,0,1264.398,1265.662,0,3.96
+first_match,.,find/4096-miss,latch-and-attributes,0,1261.589,1278.082,0,3.96
+first_match,.,find/4096-random,latch-and-attributes,0,643.785,648.38,0,3.96
+first_match,.,find_valid/256-first,latch-and-attributes,0,1.627,1.742,0,3.96
+first_match,.,find_valid/256-last,latch-and-attributes,0,66.49,64.511,0,3.96
+first_match,.,find_valid/256-miss,latch-and-attributes,0,66.99,65.194,0,3.96
+first_match,.,find_valid/256-random,latch-and-attributes,0,53.026,50.928,0,3.96
+first_match,.,find_valid/4096-first,latch-and-attributes,0,1.578,1.774,0,3.96
+first_match,.,find_valid/4096-last,latch-and-attributes,0,66.453,65.009,0,3.96
+first_match,.,find_valid/4096-miss,latch-and-attributes,0,67.289,63.659,0,3.96
+first_match,.,find_valid/4096-random,latch-and-attributes,0,65.483,64.267,0,3.96
+first_match,.,find/256-first,latch-and-attributes,1,1.155,1.498,0,4.12
+first_match,.,find/256-last,latch-and-attributes,1,89.239,93.809,0,4.12
+first_match,.,find/256-miss,latch-and-attributes,1,91.457,92.858,0,4.12
+first_match,.,find/256-random,latch-and-attributes,1,51.727,51.114,0,4.12
+first_match,.,find/4096-first,latch-and-attributes,1,1.183,1.498,0,4.12
+first_match,.,find/4096-last,latch-and-attributes,1,1268.173,1305.238,0,4.12
+first_match,.,find/4096-miss,latch-and-attributes,1,1261.275,1267.912,0,4.12
+first_match,.,find/4096-random,latch-and-attributes,1,633.544,653.399,0,4.12
+first_match,.,find_valid/256-first,latch-and-attributes,1,1.569,1.696,0,4.12
+first_match,.,find_valid/256-last,latch-and-attributes,1,65.833,65.493,0,4.12
+first_match,.,find_valid/256-miss,latch-and-attributes,1,66.773,64.513,0,4.12
+first_match,.,find_valid/256-random,latch-and-attributes,1,53.209,52.597,0,4.12
+first_match,.,find_valid/4096-first,latch-and-attributes,1,1.615,1.743,0,4.12
+first_match,.,find_valid/4096-last,latch-and-attributes,1,65.998,64.243,0,4.12
+first_match,.,find_valid/4096-miss,latch-and-attributes,1,65.198,66.306,0,4.12
+first_match,.,find_valid/4096-random,latch-and-attributes,1,65.166,63.465,0,4.12
+first_match,.,find/256-first,1a618b2,1,1.28,1.532,0,4.17
+first_match,.,find/256-last,1a618b2,1,96.462,93.463,0,4.17
+first_match,.,find/256-miss,1a618b2,1,89.013,94.441,0,4.17
+first_match,.,find/256-random,1a618b2,1,53.319,52.082,0,4.17
+first_match,.,find/4096-first,1a618b2,1,1.337,1.529,0,4.17
+first_match,.,find/4096-last,1a618b2,1,1275.003,1282.354,0,4.17
+first_match,.,find/4096-miss,1a618b2,1,1269.656,1278.351,0,4.17
+first_match,.,find/4096-random,1a618b2,1,639.972,654.418,0,4.17
+first_match,.,find_valid/256-first,1a618b2,1,1.566,1.713,0,4.17
+first_match,.,find_valid/256-last,1a618b2,1,67.684,65.666,0,4.17
+first_match,.,find_valid/256-miss,1a618b2,1,65.55,65.246,0,4.17
+first_match,.,find_valid/256-random,1a618b2,1,53.897,51.675,0,4.17
+first_match,.,find_valid/4096-first,1a618b2,1,1.631,1.776,0,4.17
+first_match,.,find_valid/4096-last,1a618b2,1,67.189,65.817,0,4.17
+first_match,.,find_valid/4096-miss,1a618b2,1,67.043,65.373,0,4.17
+first_match,.,find_valid/4096-random,1a618b2,1,65.183,65.588,0,4.17
+first_match,.,find/256-first,1a618b2,2,1.335,1.472,0,4.06
+first_match,.,find/256-last,1a618b2,2,94.61,92.284,0,4.06
+first_match,.,find/256-miss,1a618b2,2,90.054,92.748,0,4.06
+first_match,.,find/256-random,1a618b2,2,51.557,52.221,0,4.06
+first_match,.,find/4096-first,1a618b2,2,1.292,1.567,0,4.06
+first_match,.,find/4096-last,1a618b2,2,1268.637,1266.072,0,4.06
+first_match,.,find/4096-miss,1a618b2,2,1265.568,1261.066,0,4.06
+first_match,.,find/4096-random,1a618b2,2,646.558,647.93,0,4.06
+first_match,.,find_valid/256-first,1a618b2,2,1.596,1.723,0,4.06
+first_match,.,find_valid/256-last,1a618b2,2,67.836,66.298,0,4.06
+first_match,.,find_valid/256-miss,1a618b2,2,65.953,64.103,0,4.06
+first_match,.,find_valid/256-random,1a618b2,2,53.367,51.987,0,4.06
+first_match,.,find_valid/4096-first,1a618b2,2,1.579,1.785,0,4.06
+first_match,.,find_valid/4096-last,1a618b2,2,67.179,65.319,0,4.06
+first_match,.,find_valid/4096-miss,1a618b2,2,66.031,63.746,0,4.06
+first_match,.,find_valid/4096-random,1a618b2,2,64.739,64.422,0,4.06
+first_match,.,find/256-first,latch-and-attributes,2,1.228,1.518,0,4.42
+first_match,.,find/256-last,latch-and-attributes,2,87.634,93.572,0,4.42
+first_match,.,find/256-miss,latch-and-attributes,2,89.072,92.776,0,4.42
+first_match,.,find/256-random,latch-and-attributes,2,52.386,52.942,0,4.42
+first_match,.,find/4096-first,latch-and-attributes,2,1.212,1.472,0,4.42
+first_match,.,find/4096-last,latch-and-attributes,2,1265.053,1267.098,0,4.42
+first_match,.,find/4096-miss,latch-and-attributes,2,1253.052,1281.106,0,4.42
+first_match,.,find/4096-random,latch-and-attributes,2,633.871,647.485,0,4.42
+first_match,.,find_valid/256-first,latch-and-attributes,2,1.579,1.786,0,4.42
+first_match,.,find_valid/256-last,latch-and-attributes,2,65.679,65.407,0,4.42
+first_match,.,find_valid/256-miss,latch-and-attributes,2,66.358,64.822,0,4.42
+first_match,.,find_valid/256-random,latch-and-attributes,2,52.392,50.784,0,4.42
+first_match,.,find_valid/4096-first,latch-and-attributes,2,1.59,1.698,0,4.42
+first_match,.,find_valid/4096-last,latch-and-attributes,2,67.197,64.488,0,4.42
+first_match,.,find_valid/4096-miss,latch-and-attributes,2,67.178,65.35,0,4.42
+first_match,.,find_valid/4096-random,latch-and-attributes,2,65.51,63.725,0,4.42
+first_match,.,find/256-first,latch-and-attributes,3,1.199,1.479,0,4.47
+first_match,.,find/256-last,latch-and-attributes,3,88.599,94.058,0,4.47
+first_match,.,find/256-miss,latch-and-attributes,3,92.732,95.258,0,4.47
+first_match,.,find/256-random,latch-and-attributes,3,52.855,52.141,0,4.47
+first_match,.,find/4096-first,latch-and-attributes,3,1.23,1.492,0,4.47
+first_match,.,find/4096-last,latch-and-attributes,3,1273.249,1285.195,0,4.47
+first_match,.,find/4096-miss,latch-and-attributes,3,1253.639,1264.194,0,4.47
+first_match,.,find/4096-random,latch-and-attributes,3,641.322,641.602,0,4.47
+first_match,.,find_valid/256-first,latch-and-attributes,3,1.559,1.717,0,4.47
+first_match,.,find_valid/256-last,latch-and-attributes,3,65.234,64.556,0,4.47
+first_match,.,find_valid/256-miss,latch-and-attributes,3,66.188,66.233,0,4.47
+first_match,.,find_valid/256-random,latch-and-attributes,3,52.647,51.667,0,4.47
+first_match,.,find_valid/4096-first,latch-and-attributes,3,1.541,1.755,0,4.47
+first_match,.,find_valid/4096-last,latch-and-attributes,3,65.879,64.766,0,4.47
+first_match,.,find_valid/4096-miss,latch-and-attributes,3,66.367,64.62,0,4.47
+first_match,.,find_valid/4096-random,latch-and-attributes,3,64.374,63.52,0,4.47
+first_match,.,find/256-first,1a618b2,3,1.285,1.514,0,4.75
+first_match,.,find/256-last,1a618b2,3,95.419,94.868,0,4.75
+first_match,.,find/256-miss,1a618b2,3,90.292,92.826,0,4.75
+first_match,.,find/256-random,1a618b2,3,51.2,51.391,0,4.75
+first_match,.,find/4096-first,1a618b2,3,1.269,1.51,0,4.75
+first_match,.,find/4096-last,1a618b2,3,1264.003,1284.408,0,4.75
+first_match,.,find/4096-miss,1a618b2,3,1251.215,1286.666,0,4.75
+first_match,.,find/4096-random,1a618b2,3,643.079,644.485,0,4.75
+first_match,.,find_valid/256-first,1a618b2,3,1.614,1.687,0,4.75
+first_match,.,find_valid/256-last,1a618b2,3,66.417,65.349,0,4.75
+first_match,.,find_valid/256-miss,1a618b2,3,65.782,64.74,0,4.75
+first_match,.,find_valid/256-random,1a618b2,3,52.934,50.977,0,4.75
+first_match,.,find_valid/4096-first,1a618b2,3,1.614,1.768,0,4.75
+first_match,.,find_valid/4096-last,1a618b2,3,68.051,64.328,0,4.75
+first_match,.,find_valid/4096-miss,1a618b2,3,65.458,64.468,0,4.75
+first_match,.,find_valid/4096-random,1a618b2,3,65.391,64.851,0,4.75
+ordered_bounds,.,lower_bound/0-early,1a618b2,0,1.286,2.102,0,4.80
+ordered_bounds,.,upper_bound/0-early,1a618b2,0,1.247,1.639,0,4.80
+ordered_bounds,.,first_equal/0-early,1a618b2,0,1.258,1.905,0,4.80
+ordered_bounds,.,library_lower_bound/0-early,1a618b2,0,1.294,2.03,0,4.80
+ordered_bounds,.,lower_bound/0-middle,1a618b2,0,1.27,1.842,0,4.80
+ordered_bounds,.,upper_bound/0-middle,1a618b2,0,1.262,1.51,0,4.80
+ordered_bounds,.,first_equal/0-middle,1a618b2,0,1.19,1.906,0,4.80
+ordered_bounds,.,library_lower_bound/0-middle,1a618b2,0,1.249,2.399,0,4.80
+ordered_bounds,.,lower_bound/0-last,1a618b2,0,1.287,1.702,0,4.80
+ordered_bounds,.,upper_bound/0-last,1a618b2,0,1.24,1.6,0,4.80
+ordered_bounds,.,first_equal/0-last,1a618b2,0,1.241,1.925,0,4.80
+ordered_bounds,.,library_lower_bound/0-last,1a618b2,0,1.268,2.4,0,4.80
+ordered_bounds,.,lower_bound/0-missing,1a618b2,0,1.239,1.204,0,4.80
+ordered_bounds,.,upper_bound/0-missing,1a618b2,0,1.256,1.22,0,4.80
+ordered_bounds,.,first_equal/0-missing,1a618b2,0,1.204,1.724,0,4.80
+ordered_bounds,.,library_lower_bound/0-missing,1a618b2,0,1.25,1.503,0,4.80
+ordered_bounds,.,lower_bound/0-random,1a618b2,0,1.246,1.248,0,4.80
+ordered_bounds,.,upper_bound/0-random,1a618b2,0,1.277,1.19,0,4.80
+ordered_bounds,.,first_equal/0-random,1a618b2,0,1.175,1.692,0,4.80
+ordered_bounds,.,library_lower_bound/0-random,1a618b2,0,1.214,1.205,0,4.80
+ordered_bounds,.,lower_bound/8-early,1a618b2,0,3.17,3.231,0,4.80
+ordered_bounds,.,upper_bound/8-early,1a618b2,0,3.187,3.215,0,4.80
+ordered_bounds,.,first_equal/8-early,1a618b2,0,2.944,2.978,0,4.80
+ordered_bounds,.,library_lower_bound/8-early,1a618b2,0,3.313,3.155,0,4.80
+ordered_bounds,.,lower_bound/8-middle,1a618b2,0,3.248,2.989,0,4.80
+ordered_bounds,.,upper_bound/8-middle,1a618b2,0,3.054,2.952,0,4.80
+ordered_bounds,.,first_equal/8-middle,1a618b2,0,2.899,2.744,0,4.80
+ordered_bounds,.,library_lower_bound/8-middle,1a618b2,0,4.018,3.101,0,4.80
+ordered_bounds,.,lower_bound/8-last,1a618b2,0,3.227,3.022,0,4.80
+ordered_bounds,.,upper_bound/8-last,1a618b2,0,3.211,3.104,0,4.80
+ordered_bounds,.,first_equal/8-last,1a618b2,0,2.945,2.668,0,4.80
+ordered_bounds,.,library_lower_bound/8-last,1a618b2,0,4.064,2.989,0,4.80
+ordered_bounds,.,lower_bound/8-missing,1a618b2,0,3.195,2.952,0,4.80
+ordered_bounds,.,upper_bound/8-missing,1a618b2,0,3.138,3.08,0,4.80
+ordered_bounds,.,first_equal/8-missing,1a618b2,0,2.966,2.791,0,4.80
+ordered_bounds,.,library_lower_bound/8-missing,1a618b2,0,2.853,3.041,0,4.80
+ordered_bounds,.,lower_bound/8-random,1a618b2,0,3.066,3.007,0,4.80
+ordered_bounds,.,upper_bound/8-random,1a618b2,0,3.142,3.059,0,4.80
+ordered_bounds,.,first_equal/8-random,1a618b2,0,6.626,6.291,0,4.80
+ordered_bounds,.,library_lower_bound/8-random,1a618b2,0,10.388,3.025,0,4.80
+ordered_bounds,.,lower_bound/128-early,1a618b2,0,4.452,4.472,0,4.80
+ordered_bounds,.,upper_bound/128-early,1a618b2,0,4.442,4.444,0,4.80
+ordered_bounds,.,first_equal/128-early,1a618b2,0,4.843,4.863,0,4.80
+ordered_bounds,.,library_lower_bound/128-early,1a618b2,0,4.34,4.461,0,4.80
+ordered_bounds,.,lower_bound/128-middle,1a618b2,0,4.549,4.247,0,4.80
+ordered_bounds,.,upper_bound/128-middle,1a618b2,0,4.574,4.324,0,4.80
+ordered_bounds,.,first_equal/128-middle,1a618b2,0,4.812,4.675,0,4.80
+ordered_bounds,.,library_lower_bound/128-middle,1a618b2,0,4.515,4.255,0,4.80
+ordered_bounds,.,lower_bound/128-last,1a618b2,0,4.676,4.248,0,4.80
+ordered_bounds,.,upper_bound/128-last,1a618b2,0,4.506,4.279,0,4.80
+ordered_bounds,.,first_equal/128-last,1a618b2,0,4.656,4.649,0,4.80
+ordered_bounds,.,library_lower_bound/128-last,1a618b2,0,4.585,4.225,0,4.80
+ordered_bounds,.,lower_bound/128-missing,1a618b2,0,4.569,4.226,0,4.80
+ordered_bounds,.,upper_bound/128-missing,1a618b2,0,4.5,4.331,0,4.80
+ordered_bounds,.,first_equal/128-missing,1a618b2,0,4.249,4.466,0,4.80
+ordered_bounds,.,library_lower_bound/128-missing,1a618b2,0,4.059,4.222,0,4.80
+ordered_bounds,.,lower_bound/128-random,1a618b2,0,4.69,4.236,0,4.80
+ordered_bounds,.,upper_bound/128-random,1a618b2,0,4.492,4.332,0,4.80
+ordered_bounds,.,first_equal/128-random,1a618b2,0,5.536,5.859,0,4.80
+ordered_bounds,.,library_lower_bound/128-random,1a618b2,0,22.392,4.378,0,4.80
+ordered_bounds,.,lower_bound/4096-early,1a618b2,0,7.392,7.938,0,4.80
+ordered_bounds,.,upper_bound/4096-early,1a618b2,0,7.452,8.169,0,4.80
+ordered_bounds,.,first_equal/4096-early,1a618b2,0,8.26,9.001,0,4.80
+ordered_bounds,.,library_lower_bound/4096-early,1a618b2,0,5.937,8.012,0,4.80
+ordered_bounds,.,lower_bound/4096-middle,1a618b2,0,7.332,7.465,0,4.80
+ordered_bounds,.,upper_bound/4096-middle,1a618b2,0,7.284,7.854,0,4.80
+ordered_bounds,.,first_equal/4096-middle,1a618b2,0,8.005,8.215,0,4.80
+ordered_bounds,.,library_lower_bound/4096-middle,1a618b2,0,6.124,7.691,0,4.80
+ordered_bounds,.,lower_bound/4096-last,1a618b2,0,7.056,7.665,0,4.80
+ordered_bounds,.,upper_bound/4096-last,1a618b2,0,7.28,7.662,0,4.80
+ordered_bounds,.,first_equal/4096-last,1a618b2,0,8.009,8.269,0,4.80
+ordered_bounds,.,library_lower_bound/4096-last,1a618b2,0,6.2,7.803,0,4.80
+ordered_bounds,.,lower_bound/4096-missing,1a618b2,0,7.34,7.646,0,4.80
+ordered_bounds,.,upper_bound/4096-missing,1a618b2,0,7.139,7.593,0,4.80
+ordered_bounds,.,first_equal/4096-missing,1a618b2,0,7.731,7.971,0,4.80
+ordered_bounds,.,library_lower_bound/4096-missing,1a618b2,0,6.631,7.596,0,4.80
+ordered_bounds,.,lower_bound/4096-random,1a618b2,0,7.328,7.949,0,4.80
+ordered_bounds,.,upper_bound/4096-random,1a618b2,0,7.482,7.907,0,4.80
+ordered_bounds,.,first_equal/4096-random,1a618b2,0,8.704,9.706,0,4.80
+ordered_bounds,.,library_lower_bound/4096-random,1a618b2,0,46.409,8.03,0,4.80
+ordered_bounds,.,lower_bound/1048576-early,1a618b2,0,20.224,21.079,0,4.80
+ordered_bounds,.,upper_bound/1048576-early,1a618b2,0,59.953,58.091,0,4.80
+ordered_bounds,.,first_equal/1048576-early,1a618b2,0,66.543,66.679,0,4.80
+ordered_bounds,.,library_lower_bound/1048576-early,1a618b2,0,8.274,22.536,0,4.80
+ordered_bounds,.,lower_bound/1048576-middle,1a618b2,0,14.988,15.747,0,4.80
+ordered_bounds,.,upper_bound/1048576-middle,1a618b2,0,15.261,16.068,0,4.80
+ordered_bounds,.,first_equal/1048576-middle,1a618b2,0,16.508,16.242,0,4.80
+ordered_bounds,.,library_lower_bound/1048576-middle,1a618b2,0,12.055,15.678,0,4.80
+ordered_bounds,.,lower_bound/1048576-last,1a618b2,0,15.459,15.565,0,4.80
+ordered_bounds,.,upper_bound/1048576-last,1a618b2,0,15.351,15.874,0,4.80
+ordered_bounds,.,first_equal/1048576-last,1a618b2,0,16.38,16.294,0,4.80
+ordered_bounds,.,library_lower_bound/1048576-last,1a618b2,0,11.522,15.546,0,4.80
+ordered_bounds,.,lower_bound/1048576-missing,1a618b2,0,14.919,15.609,0,4.80
+ordered_bounds,.,upper_bound/1048576-missing,1a618b2,0,15.459,16.099,0,4.80
+ordered_bounds,.,first_equal/1048576-missing,1a618b2,0,15.884,15.679,0,4.80
+ordered_bounds,.,library_lower_bound/1048576-missing,1a618b2,0,13.051,15.55,0,4.80
+ordered_bounds,.,lower_bound/1048576-random,1a618b2,0,38.603,37.738,0,4.80
+ordered_bounds,.,upper_bound/1048576-random,1a618b2,0,38.87,38.501,0,4.80
+ordered_bounds,.,first_equal/1048576-random,1a618b2,0,39.645,41.177,0,4.80
+ordered_bounds,.,library_lower_bound/1048576-random,1a618b2,0,121.113,35.923,0,4.80
+ordered_bounds,.,lower_bound/0-early,latch-and-attributes,0,1.247,2.09,0,5.00
+ordered_bounds,.,upper_bound/0-early,latch-and-attributes,0,1.286,1.861,0,5.00
+ordered_bounds,.,first_equal/0-early,latch-and-attributes,0,1.179,1.909,0,5.00
+ordered_bounds,.,library_lower_bound/0-early,latch-and-attributes,0,1.259,2.424,0,5.00
+ordered_bounds,.,lower_bound/0-middle,latch-and-attributes,0,1.263,1.893,0,5.00
+ordered_bounds,.,upper_bound/0-middle,latch-and-attributes,0,1.239,2.111,0,5.00
+ordered_bounds,.,first_equal/0-middle,latch-and-attributes,0,1.204,1.895,0,5.00
+ordered_bounds,.,library_lower_bound/0-middle,latch-and-attributes,0,1.275,1.649,0,5.00
+ordered_bounds,.,lower_bound/0-last,latch-and-attributes,0,1.24,1.978,0,5.00
+ordered_bounds,.,upper_bound/0-last,latch-and-attributes,0,1.215,1.897,0,5.00
+ordered_bounds,.,first_equal/0-last,latch-and-attributes,0,1.25,1.893,0,5.00
+ordered_bounds,.,library_lower_bound/0-last,latch-and-attributes,0,1.293,1.498,0,5.00
+ordered_bounds,.,lower_bound/0-missing,latch-and-attributes,0,1.263,1.242,0,5.00
+ordered_bounds,.,upper_bound/0-missing,latch-and-attributes,0,1.224,1.25,0,5.00
+ordered_bounds,.,first_equal/0-missing,latch-and-attributes,0,1.204,1.711,0,5.00
+ordered_bounds,.,library_lower_bound/0-missing,latch-and-attributes,0,1.292,1.27,0,5.00
+ordered_bounds,.,lower_bound/0-random,latch-and-attributes,0,1.239,1.204,0,5.00
+ordered_bounds,.,upper_bound/0-random,latch-and-attributes,0,1.243,1.204,0,5.00
+ordered_bounds,.,first_equal/0-random,latch-and-attributes,0,1.206,1.664,0,5.00
+ordered_bounds,.,library_lower_bound/0-random,latch-and-attributes,0,1.261,1.233,0,5.00
+ordered_bounds,.,lower_bound/8-early,latch-and-attributes,0,3.176,3.133,0,5.00
+ordered_bounds,.,upper_bound/8-early,latch-and-attributes,0,3.127,3.218,0,5.00
+ordered_bounds,.,first_equal/8-early,latch-and-attributes,0,2.899,2.936,0,5.00
+ordered_bounds,.,library_lower_bound/8-early,latch-and-attributes,0,3.176,3.189,0,5.00
+ordered_bounds,.,lower_bound/8-middle,latch-and-attributes,0,3.22,2.995,0,5.00
+ordered_bounds,.,upper_bound/8-middle,latch-and-attributes,0,3.122,2.989,0,5.00
+ordered_bounds,.,first_equal/8-middle,latch-and-attributes,0,2.968,2.676,0,5.00
+ordered_bounds,.,library_lower_bound/8-middle,latch-and-attributes,0,4.109,2.916,0,5.00
+ordered_bounds,.,lower_bound/8-last,latch-and-attributes,0,3.12,2.989,0,5.00
+ordered_bounds,.,upper_bound/8-last,latch-and-attributes,0,3.14,3.0,0,5.00
+ordered_bounds,.,first_equal/8-last,latch-and-attributes,0,3.026,2.762,0,5.00
+ordered_bounds,.,library_lower_bound/8-last,latch-and-attributes,0,4.157,3.03,0,5.00
+ordered_bounds,.,lower_bound/8-missing,latch-and-attributes,0,3.192,2.915,0,5.00
+ordered_bounds,.,upper_bound/8-missing,latch-and-attributes,0,3.136,3.039,0,5.00
+ordered_bounds,.,first_equal/8-missing,latch-and-attributes,0,2.75,2.776,0,5.00
+ordered_bounds,.,library_lower_bound/8-missing,latch-and-attributes,0,2.877,3.078,0,5.00
+ordered_bounds,.,lower_bound/8-random,latch-and-attributes,0,3.135,3.002,0,5.00
+ordered_bounds,.,upper_bound/8-random,latch-and-attributes,0,3.096,3.011,0,5.00
+ordered_bounds,.,first_equal/8-random,latch-and-attributes,0,6.581,6.156,0,5.00
+ordered_bounds,.,library_lower_bound/8-random,latch-and-attributes,0,10.459,3.024,0,5.00
+ordered_bounds,.,lower_bound/128-early,latch-and-attributes,0,4.667,4.486,0,5.00
+ordered_bounds,.,upper_bound/128-early,latch-and-attributes,0,4.533,4.494,0,5.00
+ordered_bounds,.,first_equal/128-early,latch-and-attributes,0,4.696,4.918,0,5.00
+ordered_bounds,.,library_lower_bound/128-early,latch-and-attributes,0,4.214,4.431,0,5.00
+ordered_bounds,.,lower_bound/128-middle,latch-and-attributes,0,4.638,4.203,0,5.00
+ordered_bounds,.,upper_bound/128-middle,latch-and-attributes,0,4.527,4.328,0,5.00
+ordered_bounds,.,first_equal/128-middle,latch-and-attributes,0,4.624,4.513,0,5.00
+ordered_bounds,.,library_lower_bound/128-middle,latch-and-attributes,0,4.516,4.227,0,5.00
+ordered_bounds,.,lower_bound/128-last,latch-and-attributes,0,4.588,4.228,0,5.00
+ordered_bounds,.,upper_bound/128-last,latch-and-attributes,0,4.495,4.285,0,5.00
+ordered_bounds,.,first_equal/128-last,latch-and-attributes,0,4.71,4.49,0,5.00
+ordered_bounds,.,library_lower_bound/128-last,latch-and-attributes,0,4.685,4.285,0,5.00
+ordered_bounds,.,lower_bound/128-missing,latch-and-attributes,0,4.511,4.248,0,5.00
+ordered_bounds,.,upper_bound/128-missing,latch-and-attributes,0,4.496,4.22,0,5.00
+ordered_bounds,.,first_equal/128-missing,latch-and-attributes,0,4.131,4.39,0,5.00
+ordered_bounds,.,library_lower_bound/128-missing,latch-and-attributes,0,3.913,4.269,0,5.00
+ordered_bounds,.,lower_bound/128-random,latch-and-attributes,0,4.535,4.186,0,5.00
+ordered_bounds,.,upper_bound/128-random,latch-and-attributes,0,4.578,4.179,0,5.00
+ordered_bounds,.,first_equal/128-random,latch-and-attributes,0,5.379,5.913,0,5.00
+ordered_bounds,.,library_lower_bound/128-random,latch-and-attributes,0,22.864,4.265,0,5.00
+ordered_bounds,.,lower_bound/4096-early,latch-and-attributes,0,8.045,7.929,0,5.00
+ordered_bounds,.,upper_bound/4096-early,latch-and-attributes,0,7.538,7.915,0,5.00
+ordered_bounds,.,first_equal/4096-early,latch-and-attributes,0,8.02,8.834,0,5.00
+ordered_bounds,.,library_lower_bound/4096-early,latch-and-attributes,0,5.755,8.018,0,5.00
+ordered_bounds,.,lower_bound/4096-middle,latch-and-attributes,0,7.507,7.659,0,5.00
+ordered_bounds,.,upper_bound/4096-middle,latch-and-attributes,0,7.763,7.71,0,5.00
+ordered_bounds,.,first_equal/4096-middle,latch-and-attributes,0,7.88,8.259,0,5.00
+ordered_bounds,.,library_lower_bound/4096-middle,latch-and-attributes,0,6.103,7.764,0,5.00
+ordered_bounds,.,lower_bound/4096-last,latch-and-attributes,0,7.444,7.825,0,5.00
+ordered_bounds,.,upper_bound/4096-last,latch-and-attributes,0,7.549,7.633,0,5.00
+ordered_bounds,.,first_equal/4096-last,latch-and-attributes,0,8.076,8.143,0,5.00
+ordered_bounds,.,library_lower_bound/4096-last,latch-and-attributes,0,6.161,7.579,0,5.00
+ordered_bounds,.,lower_bound/4096-missing,latch-and-attributes,0,7.51,7.661,0,5.00
+ordered_bounds,.,upper_bound/4096-missing,latch-and-attributes,0,7.753,7.735,0,5.00
+ordered_bounds,.,first_equal/4096-missing,latch-and-attributes,0,7.766,7.899,0,5.00
+ordered_bounds,.,library_lower_bound/4096-missing,latch-and-attributes,0,6.429,7.593,0,5.00
+ordered_bounds,.,lower_bound/4096-random,latch-and-attributes,0,7.675,8.003,0,5.00
+ordered_bounds,.,upper_bound/4096-random,latch-and-attributes,0,7.806,7.901,0,5.00
+ordered_bounds,.,first_equal/4096-random,latch-and-attributes,0,8.349,9.585,0,5.00
+ordered_bounds,.,library_lower_bound/4096-random,latch-and-attributes,0,45.886,7.986,0,5.00
+ordered_bounds,.,lower_bound/1048576-early,latch-and-attributes,0,20.62,20.986,0,5.00
+ordered_bounds,.,upper_bound/1048576-early,latch-and-attributes,0,58.455,57.658,0,5.00
+ordered_bounds,.,first_equal/1048576-early,latch-and-attributes,0,68.362,66.388,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-early,latch-and-attributes,0,8.16,20.853,0,5.00
+ordered_bounds,.,lower_bound/1048576-middle,latch-and-attributes,0,15.618,15.767,0,5.00
+ordered_bounds,.,upper_bound/1048576-middle,latch-and-attributes,0,15.465,15.566,0,5.00
+ordered_bounds,.,first_equal/1048576-middle,latch-and-attributes,0,15.867,16.444,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-middle,latch-and-attributes,0,11.544,15.934,0,5.00
+ordered_bounds,.,lower_bound/1048576-last,latch-and-attributes,0,14.719,15.7,0,5.00
+ordered_bounds,.,upper_bound/1048576-last,latch-and-attributes,0,15.063,15.68,0,5.00
+ordered_bounds,.,first_equal/1048576-last,latch-and-attributes,0,16.355,16.186,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-last,latch-and-attributes,0,12.066,15.456,0,5.00
+ordered_bounds,.,lower_bound/1048576-missing,latch-and-attributes,0,14.834,16.079,0,5.00
+ordered_bounds,.,upper_bound/1048576-missing,latch-and-attributes,0,15.144,16.108,0,5.00
+ordered_bounds,.,first_equal/1048576-missing,latch-and-attributes,0,15.393,15.832,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-missing,latch-and-attributes,0,12.814,15.445,0,5.00
+ordered_bounds,.,lower_bound/1048576-random,latch-and-attributes,0,37.471,38.617,0,5.00
+ordered_bounds,.,upper_bound/1048576-random,latch-and-attributes,0,39.562,37.547,0,5.00
+ordered_bounds,.,first_equal/1048576-random,latch-and-attributes,0,41.915,42.043,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-random,latch-and-attributes,0,119.24,38.188,0,5.00
+ordered_bounds,.,lower_bound/0-early,latch-and-attributes,1,1.24,1.607,0,5.00
+ordered_bounds,.,upper_bound/0-early,latch-and-attributes,1,1.263,2.221,0,5.00
+ordered_bounds,.,first_equal/0-early,latch-and-attributes,1,1.204,1.875,0,5.00
+ordered_bounds,.,library_lower_bound/0-early,latch-and-attributes,1,1.229,2.004,0,5.00
+ordered_bounds,.,lower_bound/0-middle,latch-and-attributes,1,1.241,2.188,0,5.00
+ordered_bounds,.,upper_bound/0-middle,latch-and-attributes,1,1.265,2.143,0,5.00
+ordered_bounds,.,first_equal/0-middle,latch-and-attributes,1,1.204,1.881,0,5.00
+ordered_bounds,.,library_lower_bound/0-middle,latch-and-attributes,1,1.27,2.349,0,5.00
+ordered_bounds,.,lower_bound/0-last,latch-and-attributes,1,1.264,2.283,0,5.00
+ordered_bounds,.,upper_bound/0-last,latch-and-attributes,1,1.239,1.835,0,5.00
+ordered_bounds,.,first_equal/0-last,latch-and-attributes,1,1.181,1.915,0,5.00
+ordered_bounds,.,library_lower_bound/0-last,latch-and-attributes,1,1.229,1.948,0,5.00
+ordered_bounds,.,lower_bound/0-missing,latch-and-attributes,1,1.239,1.227,0,5.00
+ordered_bounds,.,upper_bound/0-missing,latch-and-attributes,1,1.24,1.204,0,5.00
+ordered_bounds,.,first_equal/0-missing,latch-and-attributes,1,1.204,1.66,0,5.00
+ordered_bounds,.,library_lower_bound/0-missing,latch-and-attributes,1,1.229,1.242,0,5.00
+ordered_bounds,.,lower_bound/0-random,latch-and-attributes,1,1.224,1.259,0,5.00
+ordered_bounds,.,upper_bound/0-random,latch-and-attributes,1,1.239,1.218,0,5.00
+ordered_bounds,.,first_equal/0-random,latch-and-attributes,1,1.189,1.688,0,5.00
+ordered_bounds,.,library_lower_bound/0-random,latch-and-attributes,1,1.244,1.204,0,5.00
+ordered_bounds,.,lower_bound/8-early,latch-and-attributes,1,3.119,3.261,0,5.00
+ordered_bounds,.,upper_bound/8-early,latch-and-attributes,1,3.127,3.264,0,5.00
+ordered_bounds,.,first_equal/8-early,latch-and-attributes,1,3.031,2.946,0,5.00
+ordered_bounds,.,library_lower_bound/8-early,latch-and-attributes,1,3.197,3.138,0,5.00
+ordered_bounds,.,lower_bound/8-middle,latch-and-attributes,1,3.206,3.014,0,5.00
+ordered_bounds,.,upper_bound/8-middle,latch-and-attributes,1,3.13,3.101,0,5.00
+ordered_bounds,.,first_equal/8-middle,latch-and-attributes,1,2.882,2.812,0,5.00
+ordered_bounds,.,library_lower_bound/8-middle,latch-and-attributes,1,4.011,2.978,0,5.00
+ordered_bounds,.,lower_bound/8-last,latch-and-attributes,1,3.181,3.034,0,5.00
+ordered_bounds,.,upper_bound/8-last,latch-and-attributes,1,3.119,2.99,0,5.00
+ordered_bounds,.,first_equal/8-last,latch-and-attributes,1,2.942,2.708,0,5.00
+ordered_bounds,.,library_lower_bound/8-last,latch-and-attributes,1,4.08,2.993,0,5.00
+ordered_bounds,.,lower_bound/8-missing,latch-and-attributes,1,3.127,2.989,0,5.00
+ordered_bounds,.,upper_bound/8-missing,latch-and-attributes,1,3.107,3.016,0,5.00
+ordered_bounds,.,first_equal/8-missing,latch-and-attributes,1,2.675,2.813,0,5.00
+ordered_bounds,.,library_lower_bound/8-missing,latch-and-attributes,1,2.833,2.92,0,5.00
+ordered_bounds,.,lower_bound/8-random,latch-and-attributes,1,3.119,3.03,0,5.00
+ordered_bounds,.,upper_bound/8-random,latch-and-attributes,1,3.095,2.928,0,5.00
+ordered_bounds,.,first_equal/8-random,latch-and-attributes,1,6.422,6.262,0,5.00
+ordered_bounds,.,library_lower_bound/8-random,latch-and-attributes,1,10.206,3.005,0,5.00
+ordered_bounds,.,lower_bound/128-early,latch-and-attributes,1,4.611,4.575,0,5.00
+ordered_bounds,.,upper_bound/128-early,latch-and-attributes,1,4.639,4.365,0,5.00
+ordered_bounds,.,first_equal/128-early,latch-and-attributes,1,4.689,5.13,0,5.00
+ordered_bounds,.,library_lower_bound/128-early,latch-and-attributes,1,4.296,4.472,0,5.00
+ordered_bounds,.,lower_bound/128-middle,latch-and-attributes,1,4.624,4.309,0,5.00
+ordered_bounds,.,upper_bound/128-middle,latch-and-attributes,1,4.495,4.239,0,5.00
+ordered_bounds,.,first_equal/128-middle,latch-and-attributes,1,4.622,4.571,0,5.00
+ordered_bounds,.,library_lower_bound/128-middle,latch-and-attributes,1,4.545,4.202,0,5.00
+ordered_bounds,.,lower_bound/128-last,latch-and-attributes,1,4.523,4.219,0,5.00
+ordered_bounds,.,upper_bound/128-last,latch-and-attributes,1,4.595,4.377,0,5.00
+ordered_bounds,.,first_equal/128-last,latch-and-attributes,1,4.607,4.615,0,5.00
+ordered_bounds,.,library_lower_bound/128-last,latch-and-attributes,1,4.466,4.374,0,5.00
+ordered_bounds,.,lower_bound/128-missing,latch-and-attributes,1,4.552,4.365,0,5.00
+ordered_bounds,.,upper_bound/128-missing,latch-and-attributes,1,4.662,4.244,0,5.00
+ordered_bounds,.,first_equal/128-missing,latch-and-attributes,1,4.056,4.277,0,5.00
+ordered_bounds,.,library_lower_bound/128-missing,latch-and-attributes,1,3.912,4.227,0,5.00
+ordered_bounds,.,lower_bound/128-random,latch-and-attributes,1,4.596,4.248,0,5.00
+ordered_bounds,.,upper_bound/128-random,latch-and-attributes,1,4.53,4.273,0,5.00
+ordered_bounds,.,first_equal/128-random,latch-and-attributes,1,5.372,5.793,0,5.00
+ordered_bounds,.,library_lower_bound/128-random,latch-and-attributes,1,22.799,4.387,0,5.00
+ordered_bounds,.,lower_bound/4096-early,latch-and-attributes,1,7.804,7.903,0,5.00
+ordered_bounds,.,upper_bound/4096-early,latch-and-attributes,1,7.71,7.995,0,5.00
+ordered_bounds,.,first_equal/4096-early,latch-and-attributes,1,8.165,8.995,0,5.00
+ordered_bounds,.,library_lower_bound/4096-early,latch-and-attributes,1,5.649,7.968,0,5.00
+ordered_bounds,.,lower_bound/4096-middle,latch-and-attributes,1,7.494,7.6,0,5.00
+ordered_bounds,.,upper_bound/4096-middle,latch-and-attributes,1,7.764,7.77,0,5.00
+ordered_bounds,.,first_equal/4096-middle,latch-and-attributes,1,7.905,8.158,0,5.00
+ordered_bounds,.,library_lower_bound/4096-middle,latch-and-attributes,1,6.265,7.589,0,5.00
+ordered_bounds,.,lower_bound/4096-last,latch-and-attributes,1,7.598,7.591,0,5.00
+ordered_bounds,.,upper_bound/4096-last,latch-and-attributes,1,7.696,7.551,0,5.00
+ordered_bounds,.,first_equal/4096-last,latch-and-attributes,1,7.777,8.032,0,5.00
+ordered_bounds,.,library_lower_bound/4096-last,latch-and-attributes,1,6.13,7.561,0,5.00
+ordered_bounds,.,lower_bound/4096-missing,latch-and-attributes,1,7.38,7.684,0,5.00
+ordered_bounds,.,upper_bound/4096-missing,latch-and-attributes,1,7.54,7.778,0,5.00
+ordered_bounds,.,first_equal/4096-missing,latch-and-attributes,1,7.579,7.9,0,5.00
+ordered_bounds,.,library_lower_bound/4096-missing,latch-and-attributes,1,6.376,7.637,0,5.00
+ordered_bounds,.,lower_bound/4096-random,latch-and-attributes,1,7.901,7.899,0,5.00
+ordered_bounds,.,upper_bound/4096-random,latch-and-attributes,1,8.081,7.872,0,5.00
+ordered_bounds,.,first_equal/4096-random,latch-and-attributes,1,8.069,9.728,0,5.00
+ordered_bounds,.,library_lower_bound/4096-random,latch-and-attributes,1,45.427,7.86,0,5.00
+ordered_bounds,.,lower_bound/1048576-early,latch-and-attributes,1,20.199,20.849,0,5.00
+ordered_bounds,.,upper_bound/1048576-early,latch-and-attributes,1,58.745,57.727,0,5.00
+ordered_bounds,.,first_equal/1048576-early,latch-and-attributes,1,66.209,67.328,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-early,latch-and-attributes,1,8.239,20.884,0,5.00
+ordered_bounds,.,lower_bound/1048576-middle,latch-and-attributes,1,15.049,15.614,0,5.00
+ordered_bounds,.,upper_bound/1048576-middle,latch-and-attributes,1,15.16,15.563,0,5.00
+ordered_bounds,.,first_equal/1048576-middle,latch-and-attributes,1,15.933,16.282,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-middle,latch-and-attributes,1,11.633,16.431,0,5.00
+ordered_bounds,.,lower_bound/1048576-last,latch-and-attributes,1,15.579,15.908,0,5.00
+ordered_bounds,.,upper_bound/1048576-last,latch-and-attributes,1,15.062,16.149,0,5.00
+ordered_bounds,.,first_equal/1048576-last,latch-and-attributes,1,16.099,16.375,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-last,latch-and-attributes,1,12.308,15.672,0,5.00
+ordered_bounds,.,lower_bound/1048576-missing,latch-and-attributes,1,15.016,15.494,0,5.00
+ordered_bounds,.,upper_bound/1048576-missing,latch-and-attributes,1,14.918,15.808,0,5.00
+ordered_bounds,.,first_equal/1048576-missing,latch-and-attributes,1,15.761,16.35,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-missing,latch-and-attributes,1,12.823,15.805,0,5.00
+ordered_bounds,.,lower_bound/1048576-random,latch-and-attributes,1,39.424,37.522,0,5.00
+ordered_bounds,.,upper_bound/1048576-random,latch-and-attributes,1,37.743,38.456,0,5.00
+ordered_bounds,.,first_equal/1048576-random,latch-and-attributes,1,39.174,44.616,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-random,latch-and-attributes,1,119.539,38.272,0,5.00
+ordered_bounds,.,lower_bound/0-early,1a618b2,1,1.239,1.81,0,5.00
+ordered_bounds,.,upper_bound/0-early,1a618b2,1,1.24,2.058,0,5.00
+ordered_bounds,.,first_equal/0-early,1a618b2,1,1.204,1.908,0,5.00
+ordered_bounds,.,library_lower_bound/0-early,1a618b2,1,1.228,2.133,0,5.00
+ordered_bounds,.,lower_bound/0-middle,1a618b2,1,1.262,1.83,0,5.00
+ordered_bounds,.,upper_bound/0-middle,1a618b2,1,1.286,1.418,0,5.00
+ordered_bounds,.,first_equal/0-middle,1a618b2,1,1.232,1.939,0,5.00
+ordered_bounds,.,library_lower_bound/0-middle,1a618b2,1,1.23,2.236,0,5.00
+ordered_bounds,.,lower_bound/0-last,1a618b2,1,1.262,2.044,0,5.00
+ordered_bounds,.,upper_bound/0-last,1a618b2,1,1.266,1.865,0,5.00
+ordered_bounds,.,first_equal/0-last,1a618b2,1,1.189,1.873,0,5.00
+ordered_bounds,.,library_lower_bound/0-last,1a618b2,1,1.281,2.405,0,5.00
+ordered_bounds,.,lower_bound/0-missing,1a618b2,1,1.284,1.206,0,5.00
+ordered_bounds,.,upper_bound/0-missing,1a618b2,1,1.239,1.236,0,5.00
+ordered_bounds,.,first_equal/0-missing,1a618b2,1,1.243,1.641,0,5.00
+ordered_bounds,.,library_lower_bound/0-missing,1a618b2,1,1.268,1.228,0,5.00
+ordered_bounds,.,lower_bound/0-random,1a618b2,1,1.263,1.227,0,5.00
+ordered_bounds,.,upper_bound/0-random,1a618b2,1,1.241,1.25,0,5.00
+ordered_bounds,.,first_equal/0-random,1a618b2,1,1.227,1.694,0,5.00
+ordered_bounds,.,library_lower_bound/0-random,1a618b2,1,1.258,1.25,0,5.00
+ordered_bounds,.,lower_bound/8-early,1a618b2,1,3.199,3.215,0,5.00
+ordered_bounds,.,upper_bound/8-early,1a618b2,1,3.249,3.26,0,5.00
+ordered_bounds,.,first_equal/8-early,1a618b2,1,2.99,3.033,0,5.00
+ordered_bounds,.,library_lower_bound/8-early,1a618b2,1,3.201,3.255,0,5.00
+ordered_bounds,.,lower_bound/8-middle,1a618b2,1,3.13,2.984,0,5.00
+ordered_bounds,.,upper_bound/8-middle,1a618b2,1,3.248,3.012,0,5.00
+ordered_bounds,.,first_equal/8-middle,1a618b2,1,3.067,2.711,0,5.00
+ordered_bounds,.,library_lower_bound/8-middle,1a618b2,1,4.054,3.055,0,5.00
+ordered_bounds,.,lower_bound/8-last,1a618b2,1,3.189,3.045,0,5.00
+ordered_bounds,.,upper_bound/8-last,1a618b2,1,3.133,3.084,0,5.00
+ordered_bounds,.,first_equal/8-last,1a618b2,1,2.962,2.812,0,5.00
+ordered_bounds,.,library_lower_bound/8-last,1a618b2,1,4.019,3.072,0,5.00
+ordered_bounds,.,lower_bound/8-missing,1a618b2,1,3.096,2.974,0,5.00
+ordered_bounds,.,upper_bound/8-missing,1a618b2,1,3.165,3.069,0,5.00
+ordered_bounds,.,first_equal/8-missing,1a618b2,1,3.021,2.718,0,5.00
+ordered_bounds,.,library_lower_bound/8-missing,1a618b2,1,2.966,2.989,0,5.00
+ordered_bounds,.,lower_bound/8-random,1a618b2,1,3.267,3.087,0,5.00
+ordered_bounds,.,upper_bound/8-random,1a618b2,1,3.144,3.056,0,5.00
+ordered_bounds,.,first_equal/8-random,1a618b2,1,6.513,6.291,0,5.00
+ordered_bounds,.,library_lower_bound/8-random,1a618b2,1,10.7,3.137,0,5.00
+ordered_bounds,.,lower_bound/128-early,1a618b2,1,4.528,4.468,0,5.00
+ordered_bounds,.,upper_bound/128-early,1a618b2,1,4.508,4.539,0,5.00
+ordered_bounds,.,first_equal/128-early,1a618b2,1,4.799,4.959,0,5.00
+ordered_bounds,.,library_lower_bound/128-early,1a618b2,1,4.373,4.493,0,5.00
+ordered_bounds,.,lower_bound/128-middle,1a618b2,1,4.504,4.371,0,5.00
+ordered_bounds,.,upper_bound/128-middle,1a618b2,1,4.642,4.226,0,5.00
+ordered_bounds,.,first_equal/128-middle,1a618b2,1,4.665,4.515,0,5.00
+ordered_bounds,.,library_lower_bound/128-middle,1a618b2,1,4.519,4.229,0,5.00
+ordered_bounds,.,lower_bound/128-last,1a618b2,1,4.55,4.284,0,5.00
+ordered_bounds,.,upper_bound/128-last,1a618b2,1,4.555,4.24,0,5.00
+ordered_bounds,.,first_equal/128-last,1a618b2,1,4.779,4.591,0,5.00
+ordered_bounds,.,library_lower_bound/128-last,1a618b2,1,4.635,4.235,0,5.00
+ordered_bounds,.,lower_bound/128-missing,1a618b2,1,4.514,4.259,0,5.00
+ordered_bounds,.,upper_bound/128-missing,1a618b2,1,4.612,4.284,0,5.00
+ordered_bounds,.,first_equal/128-missing,1a618b2,1,4.383,4.297,0,5.00
+ordered_bounds,.,library_lower_bound/128-missing,1a618b2,1,3.92,4.274,0,5.00
+ordered_bounds,.,lower_bound/128-random,1a618b2,1,4.602,4.258,0,5.00
+ordered_bounds,.,upper_bound/128-random,1a618b2,1,4.665,4.315,0,5.00
+ordered_bounds,.,first_equal/128-random,1a618b2,1,5.5,6.101,0,5.00
+ordered_bounds,.,library_lower_bound/128-random,1a618b2,1,23.096,4.284,0,5.00
+ordered_bounds,.,lower_bound/4096-early,1a618b2,1,7.22,7.929,0,5.00
+ordered_bounds,.,upper_bound/4096-early,1a618b2,1,7.202,7.941,0,5.00
+ordered_bounds,.,first_equal/4096-early,1a618b2,1,8.03,8.898,0,5.00
+ordered_bounds,.,library_lower_bound/4096-early,1a618b2,1,5.925,8.035,0,5.00
+ordered_bounds,.,lower_bound/4096-middle,1a618b2,1,7.253,7.805,0,5.00
+ordered_bounds,.,upper_bound/4096-middle,1a618b2,1,7.431,7.852,0,5.00
+ordered_bounds,.,first_equal/4096-middle,1a618b2,1,7.897,8.139,0,5.00
+ordered_bounds,.,library_lower_bound/4096-middle,1a618b2,1,6.186,7.733,0,5.00
+ordered_bounds,.,lower_bound/4096-last,1a618b2,1,7.399,7.732,0,5.00
+ordered_bounds,.,upper_bound/4096-last,1a618b2,1,7.184,7.652,0,5.00
+ordered_bounds,.,first_equal/4096-last,1a618b2,1,8.014,8.187,0,5.00
+ordered_bounds,.,library_lower_bound/4096-last,1a618b2,1,6.055,7.611,0,5.00
+ordered_bounds,.,lower_bound/4096-missing,1a618b2,1,7.181,7.87,0,5.00
+ordered_bounds,.,upper_bound/4096-missing,1a618b2,1,7.216,7.686,0,5.00
+ordered_bounds,.,first_equal/4096-missing,1a618b2,1,7.708,8.049,0,5.00
+ordered_bounds,.,library_lower_bound/4096-missing,1a618b2,1,6.65,7.728,0,5.00
+ordered_bounds,.,lower_bound/4096-random,1a618b2,1,7.388,7.813,0,5.00
+ordered_bounds,.,upper_bound/4096-random,1a618b2,1,7.365,7.868,0,5.00
+ordered_bounds,.,first_equal/4096-random,1a618b2,1,8.412,9.791,0,5.00
+ordered_bounds,.,library_lower_bound/4096-random,1a618b2,1,46.675,8.192,0,5.00
+ordered_bounds,.,lower_bound/1048576-early,1a618b2,1,20.073,21.251,0,5.00
+ordered_bounds,.,upper_bound/1048576-early,1a618b2,1,60.023,58.59,0,5.00
+ordered_bounds,.,first_equal/1048576-early,1a618b2,1,67.253,67.306,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-early,1a618b2,1,8.325,21.287,0,5.00
+ordered_bounds,.,lower_bound/1048576-middle,1a618b2,1,14.838,15.801,0,5.00
+ordered_bounds,.,upper_bound/1048576-middle,1a618b2,1,15.2,15.869,0,5.00
+ordered_bounds,.,first_equal/1048576-middle,1a618b2,1,16.47,16.574,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-middle,1a618b2,1,11.857,15.745,0,5.00
+ordered_bounds,.,lower_bound/1048576-last,1a618b2,1,15.114,15.538,0,5.00
+ordered_bounds,.,upper_bound/1048576-last,1a618b2,1,15.03,15.515,0,5.00
+ordered_bounds,.,first_equal/1048576-last,1a618b2,1,16.129,16.493,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-last,1a618b2,1,12.007,15.838,0,5.00
+ordered_bounds,.,lower_bound/1048576-missing,1a618b2,1,15.503,15.633,0,5.00
+ordered_bounds,.,upper_bound/1048576-missing,1a618b2,1,15.073,15.579,0,5.00
+ordered_bounds,.,first_equal/1048576-missing,1a618b2,1,15.742,16.061,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-missing,1a618b2,1,12.732,16.136,0,5.00
+ordered_bounds,.,lower_bound/1048576-random,1a618b2,1,37.248,38.755,0,5.00
+ordered_bounds,.,upper_bound/1048576-random,1a618b2,1,39.641,37.448,0,5.00
+ordered_bounds,.,first_equal/1048576-random,1a618b2,1,40.041,42.121,0,5.00
+ordered_bounds,.,library_lower_bound/1048576-random,1a618b2,1,118.441,39.63,0,5.00
+ordered_bounds,.,lower_bound/0-early,1a618b2,2,1.285,2.663,0,5.24
+ordered_bounds,.,upper_bound/0-early,1a618b2,2,1.285,2.33,0,5.24
+ordered_bounds,.,first_equal/0-early,1a618b2,2,1.2,1.878,0,5.24
+ordered_bounds,.,library_lower_bound/0-early,1a618b2,2,1.244,1.955,0,5.24
+ordered_bounds,.,lower_bound/0-middle,1a618b2,2,1.24,1.733,0,5.24
+ordered_bounds,.,upper_bound/0-middle,1a618b2,2,1.279,2.433,0,5.24
+ordered_bounds,.,first_equal/0-middle,1a618b2,2,1.228,1.918,0,5.24
+ordered_bounds,.,library_lower_bound/0-middle,1a618b2,2,1.29,2.7,0,5.24
+ordered_bounds,.,lower_bound/0-last,1a618b2,2,1.245,2.252,0,5.24
+ordered_bounds,.,upper_bound/0-last,1a618b2,2,1.264,1.53,0,5.24
+ordered_bounds,.,first_equal/0-last,1a618b2,2,1.236,1.946,0,5.24
+ordered_bounds,.,library_lower_bound/0-last,1a618b2,2,1.244,1.747,0,5.24
+ordered_bounds,.,lower_bound/0-missing,1a618b2,2,1.224,1.25,0,5.24
+ordered_bounds,.,upper_bound/0-missing,1a618b2,2,1.249,1.228,0,5.24
+ordered_bounds,.,first_equal/0-missing,1a618b2,2,1.19,1.685,0,5.24
+ordered_bounds,.,library_lower_bound/0-missing,1a618b2,2,1.244,1.216,0,5.24
+ordered_bounds,.,lower_bound/0-random,1a618b2,2,1.239,1.249,0,5.24
+ordered_bounds,.,upper_bound/0-random,1a618b2,2,1.283,1.204,0,5.24
+ordered_bounds,.,first_equal/0-random,1a618b2,2,1.204,1.703,0,5.24
+ordered_bounds,.,library_lower_bound/0-random,1a618b2,2,1.244,1.204,0,5.24
+ordered_bounds,.,lower_bound/8-early,1a618b2,2,3.157,3.213,0,5.24
+ordered_bounds,.,upper_bound/8-early,1a618b2,2,3.189,3.219,0,5.24
+ordered_bounds,.,first_equal/8-early,1a618b2,2,2.921,2.962,0,5.24
+ordered_bounds,.,library_lower_bound/8-early,1a618b2,2,3.224,3.245,0,5.24
+ordered_bounds,.,lower_bound/8-middle,1a618b2,2,3.2,3.021,0,5.24
+ordered_bounds,.,upper_bound/8-middle,1a618b2,2,3.248,3.064,0,5.24
+ordered_bounds,.,first_equal/8-middle,1a618b2,2,2.935,2.757,0,5.24
+ordered_bounds,.,library_lower_bound/8-middle,1a618b2,2,4.11,3.107,0,5.24
+ordered_bounds,.,lower_bound/8-last,1a618b2,2,3.221,2.994,0,5.24
+ordered_bounds,.,upper_bound/8-last,1a618b2,2,3.244,2.989,0,5.24
+ordered_bounds,.,first_equal/8-last,1a618b2,2,2.935,2.795,0,5.24
+ordered_bounds,.,library_lower_bound/8-last,1a618b2,2,4.099,2.989,0,5.24
+ordered_bounds,.,lower_bound/8-missing,1a618b2,2,3.239,3.019,0,5.24
+ordered_bounds,.,upper_bound/8-missing,1a618b2,2,3.189,3.08,0,5.24
+ordered_bounds,.,first_equal/8-missing,1a618b2,2,3.002,2.76,0,5.24
+ordered_bounds,.,library_lower_bound/8-missing,1a618b2,2,2.905,2.989,0,5.24
+ordered_bounds,.,lower_bound/8-random,1a618b2,2,3.157,3.05,0,5.24
+ordered_bounds,.,upper_bound/8-random,1a618b2,2,3.179,3.035,0,5.24
+ordered_bounds,.,first_equal/8-random,1a618b2,2,6.438,6.258,0,5.24
+ordered_bounds,.,library_lower_bound/8-random,1a618b2,2,10.443,2.994,0,5.24
+ordered_bounds,.,lower_bound/128-early,1a618b2,2,4.642,4.412,0,5.24
+ordered_bounds,.,upper_bound/128-early,1a618b2,2,4.604,4.588,0,5.24
+ordered_bounds,.,first_equal/128-early,1a618b2,2,4.815,5.018,0,5.24
+ordered_bounds,.,library_lower_bound/128-early,1a618b2,2,4.22,4.492,0,5.24
+ordered_bounds,.,lower_bound/128-middle,1a618b2,2,4.538,4.253,0,5.24
+ordered_bounds,.,upper_bound/128-middle,1a618b2,2,4.677,4.194,0,5.24
+ordered_bounds,.,first_equal/128-middle,1a618b2,2,4.611,4.59,0,5.24
+ordered_bounds,.,library_lower_bound/128-middle,1a618b2,2,4.673,4.245,0,5.24
+ordered_bounds,.,lower_bound/128-last,1a618b2,2,4.518,4.204,0,5.24
+ordered_bounds,.,upper_bound/128-last,1a618b2,2,4.49,4.266,0,5.24
+ordered_bounds,.,first_equal/128-last,1a618b2,2,4.848,4.691,0,5.24
+ordered_bounds,.,library_lower_bound/128-last,1a618b2,2,4.572,4.284,0,5.24
+ordered_bounds,.,lower_bound/128-missing,1a618b2,2,4.639,4.251,0,5.24
+ordered_bounds,.,upper_bound/128-missing,1a618b2,2,4.593,4.294,0,5.24
+ordered_bounds,.,first_equal/128-missing,1a618b2,2,4.262,4.29,0,5.24
+ordered_bounds,.,library_lower_bound/128-missing,1a618b2,2,3.97,4.386,0,5.24
+ordered_bounds,.,lower_bound/128-random,1a618b2,2,4.554,4.258,0,5.24
+ordered_bounds,.,upper_bound/128-random,1a618b2,2,4.534,4.252,0,5.24
+ordered_bounds,.,first_equal/128-random,1a618b2,2,5.48,5.814,0,5.24
+ordered_bounds,.,library_lower_bound/128-random,1a618b2,2,22.659,4.238,0,5.24
+ordered_bounds,.,lower_bound/4096-early,1a618b2,2,7.363,8.021,0,5.24
+ordered_bounds,.,upper_bound/4096-early,1a618b2,2,7.309,7.953,0,5.24
+ordered_bounds,.,first_equal/4096-early,1a618b2,2,8.081,8.966,0,5.24
+ordered_bounds,.,library_lower_bound/4096-early,1a618b2,2,5.745,8.162,0,5.24
+ordered_bounds,.,lower_bound/4096-middle,1a618b2,2,7.378,7.965,0,5.24
+ordered_bounds,.,upper_bound/4096-middle,1a618b2,2,7.088,7.671,0,5.24
+ordered_bounds,.,first_equal/4096-middle,1a618b2,2,7.966,8.184,0,5.24
+ordered_bounds,.,library_lower_bound/4096-middle,1a618b2,2,6.075,7.592,0,5.24
+ordered_bounds,.,lower_bound/4096-last,1a618b2,2,7.067,7.655,0,5.24
+ordered_bounds,.,upper_bound/4096-last,1a618b2,2,7.059,7.838,0,5.24
+ordered_bounds,.,first_equal/4096-last,1a618b2,2,7.883,8.094,0,5.24
+ordered_bounds,.,library_lower_bound/4096-last,1a618b2,2,6.08,7.856,0,5.24
+ordered_bounds,.,lower_bound/4096-missing,1a618b2,2,7.128,7.889,0,5.24
+ordered_bounds,.,upper_bound/4096-missing,1a618b2,2,7.198,7.75,0,5.24
+ordered_bounds,.,first_equal/4096-missing,1a618b2,2,7.851,7.841,0,5.24
+ordered_bounds,.,library_lower_bound/4096-missing,1a618b2,2,6.786,7.722,0,5.24
+ordered_bounds,.,lower_bound/4096-random,1a618b2,2,7.569,7.974,0,5.24
+ordered_bounds,.,upper_bound/4096-random,1a618b2,2,7.483,7.896,0,5.24
+ordered_bounds,.,first_equal/4096-random,1a618b2,2,8.622,9.799,0,5.24
+ordered_bounds,.,library_lower_bound/4096-random,1a618b2,2,47.257,7.84,0,5.24
+ordered_bounds,.,lower_bound/1048576-early,1a618b2,2,20.294,20.959,0,5.24
+ordered_bounds,.,upper_bound/1048576-early,1a618b2,2,59.953,57.883,0,5.24
+ordered_bounds,.,first_equal/1048576-early,1a618b2,2,67.117,67.773,0,5.24
+ordered_bounds,.,library_lower_bound/1048576-early,1a618b2,2,8.359,20.971,0,5.24
+ordered_bounds,.,lower_bound/1048576-middle,1a618b2,2,15.096,15.526,0,5.24
+ordered_bounds,.,upper_bound/1048576-middle,1a618b2,2,14.954,15.537,0,5.24
+ordered_bounds,.,first_equal/1048576-middle,1a618b2,2,15.999,16.259,0,5.24
+ordered_bounds,.,library_lower_bound/1048576-middle,1a618b2,2,11.676,15.79,0,5.24
+ordered_bounds,.,lower_bound/1048576-last,1a618b2,2,14.803,15.738,0,5.24
+ordered_bounds,.,upper_bound/1048576-last,1a618b2,2,15.432,16.085,0,5.24
+ordered_bounds,.,first_equal/1048576-last,1a618b2,2,16.188,16.246,0,5.24
+ordered_bounds,.,library_lower_bound/1048576-last,1a618b2,2,12.162,15.62,0,5.24
+ordered_bounds,.,lower_bound/1048576-missing,1a618b2,2,15.104,15.21,0,5.24
+ordered_bounds,.,upper_bound/1048576-missing,1a618b2,2,15.178,16.025,0,5.24
+ordered_bounds,.,first_equal/1048576-missing,1a618b2,2,15.904,15.672,0,5.24
+ordered_bounds,.,library_lower_bound/1048576-missing,1a618b2,2,12.714,15.785,0,5.24
+ordered_bounds,.,lower_bound/1048576-random,1a618b2,2,37.213,39.481,0,5.24
+ordered_bounds,.,upper_bound/1048576-random,1a618b2,2,37.273,37.342,0,5.24
+ordered_bounds,.,first_equal/1048576-random,1a618b2,2,40.555,41.168,0,5.24
+ordered_bounds,.,library_lower_bound/1048576-random,1a618b2,2,118.787,38.753,0,5.24
+ordered_bounds,.,lower_bound/0-early,latch-and-attributes,2,1.239,2.232,0,5.19
+ordered_bounds,.,upper_bound/0-early,latch-and-attributes,2,1.287,2.338,0,5.19
+ordered_bounds,.,first_equal/0-early,latch-and-attributes,2,1.204,2.018,0,5.19
+ordered_bounds,.,library_lower_bound/0-early,latch-and-attributes,2,1.293,2.026,0,5.19
+ordered_bounds,.,lower_bound/0-middle,latch-and-attributes,2,1.266,2.075,0,5.19
+ordered_bounds,.,upper_bound/0-middle,latch-and-attributes,2,1.301,2.446,0,5.19
+ordered_bounds,.,first_equal/0-middle,latch-and-attributes,2,1.228,1.973,0,5.19
+ordered_bounds,.,library_lower_bound/0-middle,latch-and-attributes,2,1.276,2.141,0,5.19
+ordered_bounds,.,lower_bound/0-last,latch-and-attributes,2,1.255,2.325,0,5.19
+ordered_bounds,.,upper_bound/0-last,latch-and-attributes,2,1.239,2.474,0,5.19
+ordered_bounds,.,first_equal/0-last,latch-and-attributes,2,1.251,1.992,0,5.19
+ordered_bounds,.,library_lower_bound/0-last,latch-and-attributes,2,1.269,2.274,0,5.19
+ordered_bounds,.,lower_bound/0-missing,latch-and-attributes,2,1.288,1.288,0,5.19
+ordered_bounds,.,upper_bound/0-missing,latch-and-attributes,2,1.24,1.228,0,5.19
+ordered_bounds,.,first_equal/0-missing,latch-and-attributes,2,1.228,1.663,0,5.19
+ordered_bounds,.,library_lower_bound/0-missing,latch-and-attributes,2,1.269,1.289,0,5.19
+ordered_bounds,.,lower_bound/0-random,latch-and-attributes,2,1.264,1.265,0,5.19
+ordered_bounds,.,upper_bound/0-random,latch-and-attributes,2,1.286,1.207,0,5.19
+ordered_bounds,.,first_equal/0-random,latch-and-attributes,2,1.23,1.696,0,5.19
+ordered_bounds,.,library_lower_bound/0-random,latch-and-attributes,2,1.253,1.291,0,5.19
+ordered_bounds,.,lower_bound/8-early,latch-and-attributes,2,3.168,3.228,0,5.19
+ordered_bounds,.,upper_bound/8-early,latch-and-attributes,2,3.185,3.266,0,5.19
+ordered_bounds,.,first_equal/8-early,latch-and-attributes,2,3.029,3.087,0,5.19
+ordered_bounds,.,library_lower_bound/8-early,latch-and-attributes,2,3.598,3.26,0,5.19
+ordered_bounds,.,lower_bound/8-middle,latch-and-attributes,2,3.194,3.074,0,5.19
+ordered_bounds,.,upper_bound/8-middle,latch-and-attributes,2,3.243,3.0,0,5.19
+ordered_bounds,.,first_equal/8-middle,latch-and-attributes,2,2.979,2.821,0,5.19
+ordered_bounds,.,library_lower_bound/8-middle,latch-and-attributes,2,4.183,3.182,0,5.19
+ordered_bounds,.,lower_bound/8-last,latch-and-attributes,2,3.2,3.09,0,5.19
+ordered_bounds,.,upper_bound/8-last,latch-and-attributes,2,3.257,3.141,0,5.19
+ordered_bounds,.,first_equal/8-last,latch-and-attributes,2,3.034,2.76,0,5.19
+ordered_bounds,.,library_lower_bound/8-last,latch-and-attributes,2,4.139,3.026,0,5.19
+ordered_bounds,.,lower_bound/8-missing,latch-and-attributes,2,3.438,2.993,0,5.19
+ordered_bounds,.,upper_bound/8-missing,latch-and-attributes,2,3.237,3.073,0,5.19
+ordered_bounds,.,first_equal/8-missing,latch-and-attributes,2,2.777,2.711,0,5.19
+ordered_bounds,.,library_lower_bound/8-missing,latch-and-attributes,2,2.889,3.071,0,5.19
+ordered_bounds,.,lower_bound/8-random,latch-and-attributes,2,3.21,3.146,0,5.19
+ordered_bounds,.,upper_bound/8-random,latch-and-attributes,2,3.249,3.13,0,5.19
+ordered_bounds,.,first_equal/8-random,latch-and-attributes,2,6.686,6.18,0,5.19
+ordered_bounds,.,library_lower_bound/8-random,latch-and-attributes,2,10.518,3.085,0,5.19
+ordered_bounds,.,lower_bound/128-early,latch-and-attributes,2,4.653,4.638,0,5.19
+ordered_bounds,.,upper_bound/128-early,latch-and-attributes,2,4.567,4.558,0,5.19
+ordered_bounds,.,first_equal/128-early,latch-and-attributes,2,4.846,5.118,0,5.19
+ordered_bounds,.,library_lower_bound/128-early,latch-and-attributes,2,4.377,4.606,0,5.19
+ordered_bounds,.,lower_bound/128-middle,latch-and-attributes,2,4.594,4.407,0,5.19
+ordered_bounds,.,upper_bound/128-middle,latch-and-attributes,2,4.501,4.412,0,5.19
+ordered_bounds,.,first_equal/128-middle,latch-and-attributes,2,4.81,4.781,0,5.19
+ordered_bounds,.,library_lower_bound/128-middle,latch-and-attributes,2,4.818,4.308,0,5.19
+ordered_bounds,.,lower_bound/128-last,latch-and-attributes,2,4.522,4.341,0,5.19
+ordered_bounds,.,upper_bound/128-last,latch-and-attributes,2,4.831,4.438,0,5.19
+ordered_bounds,.,first_equal/128-last,latch-and-attributes,2,4.739,4.608,0,5.19
+ordered_bounds,.,library_lower_bound/128-last,latch-and-attributes,2,4.694,4.309,0,5.19
+ordered_bounds,.,lower_bound/128-missing,latch-and-attributes,2,4.595,4.519,0,5.19
+ordered_bounds,.,upper_bound/128-missing,latch-and-attributes,2,4.642,4.393,0,5.19
+ordered_bounds,.,first_equal/128-missing,latch-and-attributes,2,4.156,4.53,0,5.19
+ordered_bounds,.,library_lower_bound/128-missing,latch-and-attributes,2,3.959,4.37,0,5.19
+ordered_bounds,.,lower_bound/128-random,latch-and-attributes,2,4.599,4.292,0,5.19
+ordered_bounds,.,upper_bound/128-random,latch-and-attributes,2,4.593,4.472,0,5.19
+ordered_bounds,.,first_equal/128-random,latch-and-attributes,2,5.44,5.977,0,5.19
+ordered_bounds,.,library_lower_bound/128-random,latch-and-attributes,2,23.313,4.422,0,5.19
+ordered_bounds,.,lower_bound/4096-early,latch-and-attributes,2,7.878,8.184,0,5.19
+ordered_bounds,.,upper_bound/4096-early,latch-and-attributes,2,7.761,8.371,0,5.19
+ordered_bounds,.,first_equal/4096-early,latch-and-attributes,2,8.229,9.072,0,5.19
+ordered_bounds,.,library_lower_bound/4096-early,latch-and-attributes,2,5.857,8.55,0,5.19
+ordered_bounds,.,lower_bound/4096-middle,latch-and-attributes,2,7.982,7.784,0,5.19
+ordered_bounds,.,upper_bound/4096-middle,latch-and-attributes,2,7.918,7.86,0,5.19
+ordered_bounds,.,first_equal/4096-middle,latch-and-attributes,2,8.12,8.471,0,5.19
+ordered_bounds,.,library_lower_bound/4096-middle,latch-and-attributes,2,6.072,7.987,0,5.19
+ordered_bounds,.,lower_bound/4096-last,latch-and-attributes,2,7.453,7.938,0,5.19
+ordered_bounds,.,upper_bound/4096-last,latch-and-attributes,2,7.556,7.898,0,5.19
+ordered_bounds,.,first_equal/4096-last,latch-and-attributes,2,7.993,8.427,0,5.19
+ordered_bounds,.,library_lower_bound/4096-last,latch-and-attributes,2,6.575,7.862,0,5.19
+ordered_bounds,.,lower_bound/4096-missing,latch-and-attributes,2,8.029,7.942,0,5.19
+ordered_bounds,.,upper_bound/4096-missing,latch-and-attributes,2,7.788,7.687,0,5.19
+ordered_bounds,.,first_equal/4096-missing,latch-and-attributes,2,7.874,8.116,0,5.19
+ordered_bounds,.,library_lower_bound/4096-missing,latch-and-attributes,2,6.617,7.9,0,5.19
+ordered_bounds,.,lower_bound/4096-random,latch-and-attributes,2,7.864,8.195,0,5.19
+ordered_bounds,.,upper_bound/4096-random,latch-and-attributes,2,8.284,8.152,0,5.19
+ordered_bounds,.,first_equal/4096-random,latch-and-attributes,2,8.169,10.017,0,5.19
+ordered_bounds,.,library_lower_bound/4096-random,latch-and-attributes,2,47.12,8.265,0,5.19
+ordered_bounds,.,lower_bound/1048576-early,latch-and-attributes,2,20.974,22.044,0,5.19
+ordered_bounds,.,upper_bound/1048576-early,latch-and-attributes,2,60.477,58.741,0,5.19
+ordered_bounds,.,first_equal/1048576-early,latch-and-attributes,2,71.294,68.929,0,5.19
+ordered_bounds,.,library_lower_bound/1048576-early,latch-and-attributes,2,8.436,22.106,0,5.19
+ordered_bounds,.,lower_bound/1048576-middle,latch-and-attributes,2,15.659,15.905,0,5.19
+ordered_bounds,.,upper_bound/1048576-middle,latch-and-attributes,2,15.506,16.062,0,5.19
+ordered_bounds,.,first_equal/1048576-middle,latch-and-attributes,2,16.16,16.787,0,5.19
+ordered_bounds,.,library_lower_bound/1048576-middle,latch-and-attributes,2,11.835,16.474,0,5.19
+ordered_bounds,.,lower_bound/1048576-last,latch-and-attributes,2,15.803,16.056,0,5.19
+ordered_bounds,.,upper_bound/1048576-last,latch-and-attributes,2,15.887,16.066,0,5.19
+ordered_bounds,.,first_equal/1048576-last,latch-and-attributes,2,16.365,16.41,0,5.19
+ordered_bounds,.,library_lower_bound/1048576-last,latch-and-attributes,2,12.483,16.124,0,5.19
+ordered_bounds,.,lower_bound/1048576-missing,latch-and-attributes,2,15.329,16.291,0,5.19
+ordered_bounds,.,upper_bound/1048576-missing,latch-and-attributes,2,15.695,15.965,0,5.19
+ordered_bounds,.,first_equal/1048576-missing,latch-and-attributes,2,16.313,16.236,0,5.19
+ordered_bounds,.,library_lower_bound/1048576-missing,latch-and-attributes,2,12.625,16.105,0,5.19
+ordered_bounds,.,lower_bound/1048576-random,latch-and-attributes,2,41.481,39.46,0,5.19
+ordered_bounds,.,upper_bound/1048576-random,latch-and-attributes,2,40.541,39.671,0,5.19
+ordered_bounds,.,first_equal/1048576-random,latch-and-attributes,2,41.688,44.648,0,5.19
+ordered_bounds,.,library_lower_bound/1048576-random,latch-and-attributes,2,123.149,41.712,0,5.19
+ordered_bounds,.,lower_bound/0-early,latch-and-attributes,3,1.264,1.891,0,4.78
+ordered_bounds,.,upper_bound/0-early,latch-and-attributes,3,1.264,1.815,0,4.78
+ordered_bounds,.,first_equal/0-early,latch-and-attributes,3,1.206,1.978,0,4.78
+ordered_bounds,.,library_lower_bound/0-early,latch-and-attributes,3,1.292,1.865,0,4.78
+ordered_bounds,.,lower_bound/0-middle,latch-and-attributes,3,1.224,2.383,0,4.78
+ordered_bounds,.,upper_bound/0-middle,latch-and-attributes,3,1.288,1.964,0,4.78
+ordered_bounds,.,first_equal/0-middle,latch-and-attributes,3,1.255,1.917,0,4.78
+ordered_bounds,.,library_lower_bound/0-middle,latch-and-attributes,3,1.266,1.958,0,4.78
+ordered_bounds,.,lower_bound/0-last,latch-and-attributes,3,1.291,2.192,0,4.78
+ordered_bounds,.,upper_bound/0-last,latch-and-attributes,3,1.264,2.47,0,4.78
+ordered_bounds,.,first_equal/0-last,latch-and-attributes,3,1.25,1.944,0,4.78
+ordered_bounds,.,library_lower_bound/0-last,latch-and-attributes,3,1.292,2.439,0,4.78
+ordered_bounds,.,lower_bound/0-missing,latch-and-attributes,3,1.264,1.206,0,4.78
+ordered_bounds,.,upper_bound/0-missing,latch-and-attributes,3,1.266,1.231,0,4.78
+ordered_bounds,.,first_equal/0-missing,latch-and-attributes,3,1.228,1.693,0,4.78
+ordered_bounds,.,library_lower_bound/0-missing,latch-and-attributes,3,1.247,1.36,0,4.78
+ordered_bounds,.,lower_bound/0-random,latch-and-attributes,3,1.288,1.205,0,4.78
+ordered_bounds,.,upper_bound/0-random,latch-and-attributes,3,1.273,1.204,0,4.78
+ordered_bounds,.,first_equal/0-random,latch-and-attributes,3,1.25,1.728,0,4.78
+ordered_bounds,.,library_lower_bound/0-random,latch-and-attributes,3,1.291,1.227,0,4.78
+ordered_bounds,.,lower_bound/8-early,latch-and-attributes,3,3.183,3.391,0,4.78
+ordered_bounds,.,upper_bound/8-early,latch-and-attributes,3,3.24,3.268,0,4.78
+ordered_bounds,.,first_equal/8-early,latch-and-attributes,3,3.032,3.063,0,4.78
+ordered_bounds,.,library_lower_bound/8-early,latch-and-attributes,3,3.328,3.312,0,4.78
+ordered_bounds,.,lower_bound/8-middle,latch-and-attributes,3,3.177,3.011,0,4.78
+ordered_bounds,.,upper_bound/8-middle,latch-and-attributes,3,3.181,3.156,0,4.78
+ordered_bounds,.,first_equal/8-middle,latch-and-attributes,3,3.04,2.83,0,4.78
+ordered_bounds,.,library_lower_bound/8-middle,latch-and-attributes,3,4.195,3.101,0,4.78
+ordered_bounds,.,lower_bound/8-last,latch-and-attributes,3,3.175,2.99,0,4.78
+ordered_bounds,.,upper_bound/8-last,latch-and-attributes,3,3.239,3.118,0,4.78
+ordered_bounds,.,first_equal/8-last,latch-and-attributes,3,2.993,2.749,0,4.78
+ordered_bounds,.,library_lower_bound/8-last,latch-and-attributes,3,4.17,2.952,0,4.78
+ordered_bounds,.,lower_bound/8-missing,latch-and-attributes,3,3.355,3.014,0,4.78
+ordered_bounds,.,upper_bound/8-missing,latch-and-attributes,3,3.143,3.047,0,4.78
+ordered_bounds,.,first_equal/8-missing,latch-and-attributes,3,2.724,2.804,0,4.78
+ordered_bounds,.,library_lower_bound/8-missing,latch-and-attributes,3,2.873,2.99,0,4.78
+ordered_bounds,.,lower_bound/8-random,latch-and-attributes,3,3.223,3.037,0,4.78
+ordered_bounds,.,upper_bound/8-random,latch-and-attributes,3,3.194,3.011,0,4.78
+ordered_bounds,.,first_equal/8-random,latch-and-attributes,3,6.692,6.325,0,4.78
+ordered_bounds,.,library_lower_bound/8-random,latch-and-attributes,3,10.352,3.1,0,4.78
+ordered_bounds,.,lower_bound/128-early,latch-and-attributes,3,4.674,4.612,0,4.78
+ordered_bounds,.,upper_bound/128-early,latch-and-attributes,3,4.584,4.492,0,4.78
+ordered_bounds,.,first_equal/128-early,latch-and-attributes,3,4.679,5.13,0,4.78
+ordered_bounds,.,library_lower_bound/128-early,latch-and-attributes,3,4.218,4.626,0,4.78
+ordered_bounds,.,lower_bound/128-middle,latch-and-attributes,3,4.623,4.28,0,4.78
+ordered_bounds,.,upper_bound/128-middle,latch-and-attributes,3,4.54,4.264,0,4.78
+ordered_bounds,.,first_equal/128-middle,latch-and-attributes,3,4.699,4.533,0,4.78
+ordered_bounds,.,library_lower_bound/128-middle,latch-and-attributes,3,4.696,4.39,0,4.78
+ordered_bounds,.,lower_bound/128-last,latch-and-attributes,3,4.633,4.301,0,4.78
+ordered_bounds,.,upper_bound/128-last,latch-and-attributes,3,4.662,4.389,0,4.78
+ordered_bounds,.,first_equal/128-last,latch-and-attributes,3,4.819,4.711,0,4.78
+ordered_bounds,.,library_lower_bound/128-last,latch-and-attributes,3,4.602,4.333,0,4.78
+ordered_bounds,.,lower_bound/128-missing,latch-and-attributes,3,4.603,4.3,0,4.78
+ordered_bounds,.,upper_bound/128-missing,latch-and-attributes,3,4.571,4.321,0,4.78
+ordered_bounds,.,first_equal/128-missing,latch-and-attributes,3,4.167,4.355,0,4.78
+ordered_bounds,.,library_lower_bound/128-missing,latch-and-attributes,3,3.992,4.394,0,4.78
+ordered_bounds,.,lower_bound/128-random,latch-and-attributes,3,4.684,4.441,0,4.78
+ordered_bounds,.,upper_bound/128-random,latch-and-attributes,3,4.684,4.474,0,4.78
+ordered_bounds,.,first_equal/128-random,latch-and-attributes,3,5.417,6.136,0,4.78
+ordered_bounds,.,library_lower_bound/128-random,latch-and-attributes,3,23.023,4.459,0,4.78
+ordered_bounds,.,lower_bound/4096-early,latch-and-attributes,3,8.003,8.001,0,4.78
+ordered_bounds,.,upper_bound/4096-early,latch-and-attributes,3,7.973,8.175,0,4.78
+ordered_bounds,.,first_equal/4096-early,latch-and-attributes,3,8.084,9.102,0,4.78
+ordered_bounds,.,library_lower_bound/4096-early,latch-and-attributes,3,5.885,8.024,0,4.78
+ordered_bounds,.,lower_bound/4096-middle,latch-and-attributes,3,7.696,7.893,0,4.78
+ordered_bounds,.,upper_bound/4096-middle,latch-and-attributes,3,7.688,8.018,0,4.78
+ordered_bounds,.,first_equal/4096-middle,latch-and-attributes,3,8.13,8.148,0,4.78
+ordered_bounds,.,library_lower_bound/4096-middle,latch-and-attributes,3,6.332,7.709,0,4.78
+ordered_bounds,.,lower_bound/4096-last,latch-and-attributes,3,7.779,7.66,0,4.78
+ordered_bounds,.,upper_bound/4096-last,latch-and-attributes,3,7.858,7.719,0,4.78
+ordered_bounds,.,first_equal/4096-last,latch-and-attributes,3,8.204,8.323,0,4.78
+ordered_bounds,.,library_lower_bound/4096-last,latch-and-attributes,3,6.351,7.905,0,4.78
+ordered_bounds,.,lower_bound/4096-missing,latch-and-attributes,3,7.569,7.925,0,4.78
+ordered_bounds,.,upper_bound/4096-missing,latch-and-attributes,3,7.883,7.825,0,4.78
+ordered_bounds,.,first_equal/4096-missing,latch-and-attributes,3,7.857,8.182,0,4.78
+ordered_bounds,.,library_lower_bound/4096-missing,latch-and-attributes,3,6.545,7.95,0,4.78
+ordered_bounds,.,lower_bound/4096-random,latch-and-attributes,3,7.962,8.172,0,4.78
+ordered_bounds,.,upper_bound/4096-random,latch-and-attributes,3,8.206,8.046,0,4.78
+ordered_bounds,.,first_equal/4096-random,latch-and-attributes,3,8.287,9.847,0,4.78
+ordered_bounds,.,library_lower_bound/4096-random,latch-and-attributes,3,46.314,8.192,0,4.78
+ordered_bounds,.,lower_bound/1048576-early,latch-and-attributes,3,20.89,21.087,0,4.78
+ordered_bounds,.,upper_bound/1048576-early,latch-and-attributes,3,59.248,58.124,0,4.78
+ordered_bounds,.,first_equal/1048576-early,latch-and-attributes,3,68.573,67.832,0,4.78
+ordered_bounds,.,library_lower_bound/1048576-early,latch-and-attributes,3,8.28,21.403,0,4.78
+ordered_bounds,.,lower_bound/1048576-middle,latch-and-attributes,3,15.602,16.183,0,4.78
+ordered_bounds,.,upper_bound/1048576-middle,latch-and-attributes,3,15.252,15.937,0,4.78
+ordered_bounds,.,first_equal/1048576-middle,latch-and-attributes,3,15.849,16.54,0,4.78
+ordered_bounds,.,library_lower_bound/1048576-middle,latch-and-attributes,3,12.004,15.855,0,4.78
+ordered_bounds,.,lower_bound/1048576-last,latch-and-attributes,3,15.33,16.115,0,4.78
+ordered_bounds,.,upper_bound/1048576-last,latch-and-attributes,3,15.562,15.574,0,4.78
+ordered_bounds,.,first_equal/1048576-last,latch-and-attributes,3,16.122,16.346,0,4.78
+ordered_bounds,.,library_lower_bound/1048576-last,latch-and-attributes,3,12.244,15.8,0,4.78
+ordered_bounds,.,lower_bound/1048576-missing,latch-and-attributes,3,15.361,16.294,0,4.78
+ordered_bounds,.,upper_bound/1048576-missing,latch-and-attributes,3,15.428,16.07,0,4.78
+ordered_bounds,.,first_equal/1048576-missing,latch-and-attributes,3,15.904,16.096,0,4.78
+ordered_bounds,.,library_lower_bound/1048576-missing,latch-and-attributes,3,12.817,16.467,0,4.78
+ordered_bounds,.,lower_bound/1048576-random,latch-and-attributes,3,38.778,39.094,0,4.78
+ordered_bounds,.,upper_bound/1048576-random,latch-and-attributes,3,41.98,42.053,0,4.78
+ordered_bounds,.,first_equal/1048576-random,latch-and-attributes,3,40.944,43.243,0,4.78
+ordered_bounds,.,library_lower_bound/1048576-random,latch-and-attributes,3,122.152,38.934,0,4.78
+ordered_bounds,.,lower_bound/0-early,1a618b2,3,1.272,2.171,0,4.40
+ordered_bounds,.,upper_bound/0-early,1a618b2,3,1.286,1.794,0,4.40
+ordered_bounds,.,first_equal/0-early,1a618b2,3,1.228,1.901,0,4.40
+ordered_bounds,.,library_lower_bound/0-early,1a618b2,3,1.244,2.018,0,4.40
+ordered_bounds,.,lower_bound/0-middle,1a618b2,3,1.288,2.375,0,4.40
+ordered_bounds,.,upper_bound/0-middle,1a618b2,3,1.268,2.513,0,4.40
+ordered_bounds,.,first_equal/0-middle,1a618b2,3,1.208,1.94,0,4.40
+ordered_bounds,.,library_lower_bound/0-middle,1a618b2,3,1.245,2.119,0,4.40
+ordered_bounds,.,lower_bound/0-last,1a618b2,3,1.286,1.639,0,4.40
+ordered_bounds,.,upper_bound/0-last,1a618b2,3,1.264,2.45,0,4.40
+ordered_bounds,.,first_equal/0-last,1a618b2,3,1.204,1.981,0,4.40
+ordered_bounds,.,library_lower_bound/0-last,1a618b2,3,1.268,1.868,0,4.40
+ordered_bounds,.,lower_bound/0-missing,1a618b2,3,1.258,1.252,0,4.40
+ordered_bounds,.,upper_bound/0-missing,1a618b2,3,1.267,1.236,0,4.40
+ordered_bounds,.,first_equal/0-missing,1a618b2,3,1.252,1.72,0,4.40
+ordered_bounds,.,library_lower_bound/0-missing,1a618b2,3,1.265,1.23,0,4.40
+ordered_bounds,.,lower_bound/0-random,1a618b2,3,1.282,1.232,0,4.40
+ordered_bounds,.,upper_bound/0-random,1a618b2,3,1.24,1.231,0,4.40
+ordered_bounds,.,first_equal/0-random,1a618b2,3,1.252,1.736,0,4.40
+ordered_bounds,.,library_lower_bound/0-random,1a618b2,3,1.292,1.344,0,4.40
+ordered_bounds,.,lower_bound/8-early,1a618b2,3,3.192,3.268,0,4.40
+ordered_bounds,.,upper_bound/8-early,1a618b2,3,3.211,3.296,0,4.40
+ordered_bounds,.,first_equal/8-early,1a618b2,3,3.06,2.963,0,4.40
+ordered_bounds,.,library_lower_bound/8-early,1a618b2,3,3.204,3.308,0,4.40
+ordered_bounds,.,lower_bound/8-middle,1a618b2,3,3.202,3.035,0,4.40
+ordered_bounds,.,upper_bound/8-middle,1a618b2,3,3.25,3.091,0,4.40
+ordered_bounds,.,first_equal/8-middle,1a618b2,3,3.002,2.795,0,4.40
+ordered_bounds,.,library_lower_bound/8-middle,1a618b2,3,4.181,3.127,0,4.40
+ordered_bounds,.,lower_bound/8-last,1a618b2,3,3.252,3.078,0,4.40
+ordered_bounds,.,upper_bound/8-last,1a618b2,3,3.22,3.011,0,4.40
+ordered_bounds,.,first_equal/8-last,1a618b2,3,2.967,2.732,0,4.40
+ordered_bounds,.,library_lower_bound/8-last,1a618b2,3,4.127,3.015,0,4.40
+ordered_bounds,.,lower_bound/8-missing,1a618b2,3,3.253,3.088,0,4.40
+ordered_bounds,.,upper_bound/8-missing,1a618b2,3,3.189,3.109,0,4.40
+ordered_bounds,.,first_equal/8-missing,1a618b2,3,3.124,2.785,0,4.40
+ordered_bounds,.,library_lower_bound/8-missing,1a618b2,3,2.986,3.097,0,4.40
+ordered_bounds,.,lower_bound/8-random,1a618b2,3,3.25,3.029,0,4.40
+ordered_bounds,.,upper_bound/8-random,1a618b2,3,3.176,3.058,0,4.40
+ordered_bounds,.,first_equal/8-random,1a618b2,3,6.688,6.29,0,4.40
+ordered_bounds,.,library_lower_bound/8-random,1a618b2,3,10.512,3.115,0,4.40
+ordered_bounds,.,lower_bound/128-early,1a618b2,3,4.595,4.538,0,4.40
+ordered_bounds,.,upper_bound/128-early,1a618b2,3,4.595,4.617,0,4.40
+ordered_bounds,.,first_equal/128-early,1a618b2,3,4.787,5.2,0,4.40
+ordered_bounds,.,library_lower_bound/128-early,1a618b2,3,4.351,4.622,0,4.40
+ordered_bounds,.,lower_bound/128-middle,1a618b2,3,4.569,4.323,0,4.40
+ordered_bounds,.,upper_bound/128-middle,1a618b2,3,4.72,4.446,0,4.40
+ordered_bounds,.,first_equal/128-middle,1a618b2,3,4.691,4.781,0,4.40
+ordered_bounds,.,library_lower_bound/128-middle,1a618b2,3,4.612,4.34,0,4.40
+ordered_bounds,.,lower_bound/128-last,1a618b2,3,4.55,4.393,0,4.40
+ordered_bounds,.,upper_bound/128-last,1a618b2,3,4.589,4.391,0,4.40
+ordered_bounds,.,first_equal/128-last,1a618b2,3,4.732,4.853,0,4.40
+ordered_bounds,.,library_lower_bound/128-last,1a618b2,3,4.678,4.319,0,4.40
+ordered_bounds,.,lower_bound/128-missing,1a618b2,3,4.63,4.306,0,4.40
+ordered_bounds,.,upper_bound/128-missing,1a618b2,3,4.682,4.258,0,4.40
+ordered_bounds,.,first_equal/128-missing,1a618b2,3,4.39,4.415,0,4.40
+ordered_bounds,.,library_lower_bound/128-missing,1a618b2,3,3.926,4.4,0,4.40
+ordered_bounds,.,lower_bound/128-random,1a618b2,3,4.527,4.413,0,4.40
+ordered_bounds,.,upper_bound/128-random,1a618b2,3,4.612,4.238,0,4.40
+ordered_bounds,.,first_equal/128-random,1a618b2,3,5.659,5.979,0,4.40
+ordered_bounds,.,library_lower_bound/128-random,1a618b2,3,23.292,4.329,0,4.40
+ordered_bounds,.,lower_bound/4096-early,1a618b2,3,7.437,8.251,0,4.40
+ordered_bounds,.,upper_bound/4096-early,1a618b2,3,7.554,8.044,0,4.40
+ordered_bounds,.,first_equal/4096-early,1a618b2,3,7.987,9.059,0,4.40
+ordered_bounds,.,library_lower_bound/4096-early,1a618b2,3,5.756,8.235,0,4.40
+ordered_bounds,.,lower_bound/4096-middle,1a618b2,3,7.223,7.946,0,4.40
+ordered_bounds,.,upper_bound/4096-middle,1a618b2,3,7.271,7.995,0,4.40
+ordered_bounds,.,first_equal/4096-middle,1a618b2,3,8.148,8.193,0,4.40
+ordered_bounds,.,library_lower_bound/4096-middle,1a618b2,3,6.274,7.869,0,4.40
+ordered_bounds,.,lower_bound/4096-last,1a618b2,3,7.28,7.831,0,4.40
+ordered_bounds,.,upper_bound/4096-last,1a618b2,3,7.472,7.665,0,4.40
+ordered_bounds,.,first_equal/4096-last,1a618b2,3,8.177,8.491,0,4.40
+ordered_bounds,.,library_lower_bound/4096-last,1a618b2,3,6.296,7.869,0,4.40
+ordered_bounds,.,lower_bound/4096-missing,1a618b2,3,7.21,7.768,0,4.40
+ordered_bounds,.,upper_bound/4096-missing,1a618b2,3,7.314,7.946,0,4.40
+ordered_bounds,.,first_equal/4096-missing,1a618b2,3,7.783,8.111,0,4.40
+ordered_bounds,.,library_lower_bound/4096-missing,1a618b2,3,6.81,7.795,0,4.40
+ordered_bounds,.,lower_bound/4096-random,1a618b2,3,7.717,8.099,0,4.40
+ordered_bounds,.,upper_bound/4096-random,1a618b2,3,7.656,8.108,0,4.40
+ordered_bounds,.,first_equal/4096-random,1a618b2,3,8.441,9.819,0,4.40
+ordered_bounds,.,library_lower_bound/4096-random,1a618b2,3,47.77,8.131,0,4.40
+ordered_bounds,.,lower_bound/1048576-early,1a618b2,3,20.799,21.452,0,4.40
+ordered_bounds,.,upper_bound/1048576-early,1a618b2,3,59.992,58.88,0,4.40
+ordered_bounds,.,first_equal/1048576-early,1a618b2,3,68.536,68.785,0,4.40
+ordered_bounds,.,library_lower_bound/1048576-early,1a618b2,3,8.236,21.822,0,4.40
+ordered_bounds,.,lower_bound/1048576-middle,1a618b2,3,15.381,16.197,0,4.40
+ordered_bounds,.,upper_bound/1048576-middle,1a618b2,3,15.365,15.815,0,4.40
+ordered_bounds,.,first_equal/1048576-middle,1a618b2,3,16.548,16.332,0,4.40
+ordered_bounds,.,library_lower_bound/1048576-middle,1a618b2,3,11.806,16.157,0,4.40
+ordered_bounds,.,lower_bound/1048576-last,1a618b2,3,15.472,16.095,0,4.40
+ordered_bounds,.,upper_bound/1048576-last,1a618b2,3,15.384,16.152,0,4.40
+ordered_bounds,.,first_equal/1048576-last,1a618b2,3,16.644,16.874,0,4.40
+ordered_bounds,.,library_lower_bound/1048576-last,1a618b2,3,11.861,15.67,0,4.40
+ordered_bounds,.,lower_bound/1048576-missing,1a618b2,3,15.377,16.071,0,4.40
+ordered_bounds,.,upper_bound/1048576-missing,1a618b2,3,15.192,16.117,0,4.40
+ordered_bounds,.,first_equal/1048576-missing,1a618b2,3,15.934,15.982,0,4.40
+ordered_bounds,.,library_lower_bound/1048576-missing,1a618b2,3,13.209,16.153,0,4.40
+ordered_bounds,.,lower_bound/1048576-random,1a618b2,3,38.671,40.019,0,4.40
+ordered_bounds,.,upper_bound/1048576-random,1a618b2,3,39.618,40.588,0,4.40
+ordered_bounds,.,first_equal/1048576-random,1a618b2,3,41.704,42.7,0,4.40
+ordered_bounds,.,library_lower_bound/1048576-random,1a618b2,3,126.11,40.643,0,4.40
+partition,.,partition empty,1a618b2,0,11.7,10.985,0,4.29
+partition,.,partition full/128,1a618b2,0,507.535,530.525,10,4.29
+partition,.,partition full/4096,1a618b2,0,6217.121,5716.717,20,4.29
+partition,.,partition stop-first/4096,1a618b2,0,20.834,315.348,0,4.29
+partition,.,partition stop-middle/4096,1a618b2,0,3177.732,3456.459,10,4.29
+partition,.,partition stop-last/4096,1a618b2,0,6234.783,5800.619,20,4.29
+partition,.,partition random/4096,1a618b2,0,17946.289,17469.645,21,4.29
+partition,.,indexed empty,1a618b2,0,12.001,11.058,0,4.29
+partition,.,indexed full/128,1a618b2,0,503.313,527.074,10,4.29
+partition,.,indexed full/4096,1a618b2,0,5563.475,5670.246,20,4.29
+partition,.,indexed stop-first/4096,1a618b2,0,3305.664,311.281,11,4.29
+partition,.,indexed stop-middle/4096,1a618b2,0,4716.715,3356.77,20,4.29
+partition,.,indexed stop-last/4096,1a618b2,0,5566.566,5595.135,20,4.29
+partition,.,indexed random/4096,1a618b2,0,18150.881,17877.28,21,4.29
+partition,.,bulk empty,1a618b2,0,12.238,11.066,0,4.29
+partition,.,bulk full/128,1a618b2,0,516.217,532.01,10,4.29
+partition,.,bulk full/4096,1a618b2,0,5635.416,5747.556,20,4.29
+partition,.,bulk stop-first/4096,1a618b2,0,1565.756,309.408,1,4.29
+partition,.,bulk stop-middle/4096,1a618b2,0,3628.907,3524.414,11,4.29
+partition,.,bulk stop-last/4096,1a618b2,0,5643.229,5678.631,20,4.29
+partition,.,bulk random/4096,1a618b2,0,18118.326,18333.905,21,4.29
+partition,.,partition empty,latch-and-attributes,0,11.77,11.479,0,4.18
+partition,.,partition full/128,latch-and-attributes,0,524.167,539.981,10,4.18
+partition,.,partition full/4096,latch-and-attributes,0,6387.043,5652.342,20,4.18
+partition,.,partition stop-first/4096,latch-and-attributes,0,22.543,318.275,0,4.18
+partition,.,partition stop-middle/4096,latch-and-attributes,0,3106.447,3338.787,10,4.18
+partition,.,partition stop-last/4096,latch-and-attributes,0,6177.328,5623.047,20,4.18
+partition,.,partition random/4096,latch-and-attributes,0,17576.823,18133.303,21,4.18
+partition,.,indexed empty,latch-and-attributes,0,11.95,11.339,0,4.18
+partition,.,indexed full/128,latch-and-attributes,0,516.259,546.804,10,4.18
+partition,.,indexed full/4096,latch-and-attributes,0,5647.055,5650.228,20,4.18
+partition,.,indexed stop-first/4096,latch-and-attributes,0,3469.239,317.627,11,4.18
+partition,.,indexed stop-middle/4096,latch-and-attributes,0,4725.995,3385.336,20,4.18
+partition,.,indexed stop-last/4096,latch-and-attributes,0,5700.846,5623.78,20,4.18
+partition,.,indexed random/4096,latch-and-attributes,0,18046.875,17943.603,21,4.18
+partition,.,bulk empty,latch-and-attributes,0,11.734,11.617,0,4.18
+partition,.,bulk full/128,latch-and-attributes,0,519.557,534.64,10,4.18
+partition,.,bulk full/4096,latch-and-attributes,0,5913.9,5758.141,20,4.18
+partition,.,bulk stop-first/4096,latch-and-attributes,0,1625.731,317.139,1,4.18
+partition,.,bulk stop-middle/4096,latch-and-attributes,0,3707.845,3414.711,11,4.18
+partition,.,bulk stop-last/4096,latch-and-attributes,0,5643.472,5668.213,20,4.18
+partition,.,bulk random/4096,latch-and-attributes,0,18030.6,17960.529,21,4.18
+partition,.,partition empty,latch-and-attributes,1,11.861,11.456,0,4.33
+partition,.,partition full/128,latch-and-attributes,1,524.861,532.954,10,4.33
+partition,.,partition full/4096,latch-and-attributes,1,6190.43,5637.778,20,4.33
+partition,.,partition stop-first/4096,latch-and-attributes,1,21.729,320.312,0,4.33
+partition,.,partition stop-middle/4096,latch-and-attributes,1,3202.39,3427.653,10,4.33
+partition,.,partition stop-last/4096,latch-and-attributes,1,6194.58,5641.44,20,4.33
+partition,.,partition random/4096,latch-and-attributes,1,17721.192,18151.53,21,4.33
+partition,.,indexed empty,latch-and-attributes,1,11.684,11.319,0,4.33
+partition,.,indexed full/128,latch-and-attributes,1,499.308,532.387,10,4.33
+partition,.,indexed full/4096,latch-and-attributes,1,5616.779,5688.72,20,4.33
+partition,.,indexed stop-first/4096,latch-and-attributes,1,3502.279,315.837,11,4.33
+partition,.,indexed stop-middle/4096,latch-and-attributes,1,4761.15,3385.253,20,4.33
+partition,.,indexed stop-last/4096,latch-and-attributes,1,5675.783,5617.188,20,4.33
+partition,.,indexed random/4096,latch-and-attributes,1,17834.391,18040.363,21,4.33
+partition,.,bulk empty,latch-and-attributes,1,11.477,11.296,0,4.33
+partition,.,bulk full/128,latch-and-attributes,1,508.436,529.455,10,4.33
+partition,.,bulk full/4096,latch-and-attributes,1,5587.158,5628.256,20,4.33
+partition,.,bulk stop-first/4096,latch-and-attributes,1,1520.182,319.337,1,4.33
+partition,.,bulk stop-middle/4096,latch-and-attributes,1,3719.726,3366.781,11,4.33
+partition,.,bulk stop-last/4096,latch-and-attributes,1,5649.331,5608.967,20,4.33
+partition,.,bulk random/4096,latch-and-attributes,1,17773.928,17980.713,21,4.33
+partition,.,partition empty,1a618b2,1,12.022,11.305,0,4.33
+partition,.,partition full/128,1a618b2,1,514.328,532.575,10,4.33
+partition,.,partition full/4096,1a618b2,1,6218.506,5669.597,20,4.33
+partition,.,partition stop-first/4096,1a618b2,1,21.89,316.162,0,4.33
+partition,.,partition stop-middle/4096,1a618b2,1,3185.385,3370.278,10,4.33
+partition,.,partition stop-last/4096,1a618b2,1,6226.806,5745.117,20,4.33
+partition,.,partition random/4096,1a618b2,1,17648.193,17990.48,21,4.33
+partition,.,indexed empty,1a618b2,1,12.172,11.434,0,4.33
+partition,.,indexed full/128,1a618b2,1,512.149,530.891,10,4.33
+partition,.,indexed full/4096,1a618b2,1,5584.471,5704.102,20,4.33
+partition,.,indexed stop-first/4096,1a618b2,1,3406.818,317.627,11,4.33
+partition,.,indexed stop-middle/4096,1a618b2,1,4733.4,3315.593,20,4.33
+partition,.,indexed stop-last/4096,1a618b2,1,5727.377,5703.451,20,4.33
+partition,.,indexed random/4096,1a618b2,1,18201.823,17881.429,21,4.33
+partition,.,bulk empty,1a618b2,1,11.486,11.496,0,4.33
+partition,.,bulk full/128,1a618b2,1,516.116,524.101,10,4.33
+partition,.,bulk full/4096,1a618b2,1,5657.309,5581.463,20,4.33
+partition,.,bulk stop-first/4096,1a618b2,1,1578.777,316.488,1,4.33
+partition,.,bulk stop-middle/4096,1a618b2,1,3665.69,3389.811,11,4.33
+partition,.,bulk stop-last/4096,1a618b2,1,5630.695,5760.66,20,4.33
+partition,.,bulk random/4096,1a618b2,1,18006.35,18187.256,21,4.33
+partition,.,partition empty,1a618b2,2,11.589,11.34,0,4.30
+partition,.,partition full/128,1a618b2,2,520.365,525.899,10,4.30
+partition,.,partition full/4096,1a618b2,2,6259.604,5672.363,20,4.30
+partition,.,partition stop-first/4096,1a618b2,2,21.484,319.904,0,4.30
+partition,.,partition stop-middle/4096,1a618b2,2,3157.471,3365.641,10,4.30
+partition,.,partition stop-last/4096,1a618b2,2,6247.72,5684.002,20,4.30
+partition,.,partition random/4096,1a618b2,2,17502.28,17957.844,21,4.30
+partition,.,indexed empty,1a618b2,2,11.943,11.491,0,4.30
+partition,.,indexed full/128,1a618b2,2,513.275,529.607,10,4.30
+partition,.,indexed full/4096,1a618b2,2,5633.385,5671.549,20,4.30
+partition,.,indexed stop-first/4096,1a618b2,2,3461.588,319.254,11,4.30
+partition,.,indexed stop-middle/4096,1a618b2,2,4749.267,3376.791,20,4.30
+partition,.,indexed stop-last/4096,1a618b2,2,5687.826,5663.41,20,4.30
+partition,.,indexed random/4096,1a618b2,2,18229.819,18099.285,21,4.30
+partition,.,bulk empty,1a618b2,2,11.602,11.367,0,4.30
+partition,.,bulk full/128,1a618b2,2,515.783,525.314,10,4.30
+partition,.,bulk full/4096,1a618b2,2,5639.895,5810.057,20,4.30
+partition,.,bulk stop-first/4096,1a618b2,2,1515.055,318.442,1,4.30
+partition,.,bulk stop-middle/4096,1a618b2,2,3762.855,3400.555,11,4.30
+partition,.,bulk stop-last/4096,1a618b2,2,5713.785,5733.236,20,4.30
+partition,.,bulk random/4096,1a618b2,2,17942.301,17935.629,21,4.30
+partition,.,partition empty,latch-and-attributes,2,11.898,11.227,0,4.44
+partition,.,partition full/128,latch-and-attributes,2,519.996,529.515,10,4.44
+partition,.,partition full/4096,latch-and-attributes,2,6226.805,5668.375,20,4.44
+partition,.,partition stop-first/4096,latch-and-attributes,2,24.902,316.894,0,4.44
+partition,.,partition stop-middle/4096,latch-and-attributes,2,3180.502,3431.481,10,4.44
+partition,.,partition stop-last/4096,latch-and-attributes,2,6258.953,5641.684,20,4.44
+partition,.,partition random/4096,latch-and-attributes,2,17753.336,18299.074,21,4.44
+partition,.,indexed empty,latch-and-attributes,2,11.773,11.585,0,4.44
+partition,.,indexed full/128,latch-and-attributes,2,513.947,528.743,10,4.44
+partition,.,indexed full/4096,latch-and-attributes,2,5610.434,5630.125,20,4.44
+partition,.,indexed stop-first/4096,latch-and-attributes,2,3377.035,318.85,11,4.44
+partition,.,indexed stop-middle/4096,latch-and-attributes,2,4719.157,3298.42,20,4.44
+partition,.,indexed stop-last/4096,latch-and-attributes,2,5633.137,5716.39,20,4.44
+partition,.,indexed random/4096,latch-and-attributes,2,17910.727,17877.685,21,4.44
+partition,.,bulk empty,latch-and-attributes,2,11.883,11.223,0,4.44
+partition,.,bulk full/128,latch-and-attributes,2,504.677,531.71,10,4.44
+partition,.,bulk full/4096,latch-and-attributes,2,5754.639,5695.232,20,4.44
+partition,.,bulk stop-first/4096,latch-and-attributes,2,1556.723,317.627,1,4.44
+partition,.,bulk stop-middle/4096,latch-and-attributes,2,3803.382,3388.916,11,4.44
+partition,.,bulk stop-last/4096,latch-and-attributes,2,5652.585,5718.668,20,4.44
+partition,.,bulk random/4096,latch-and-attributes,2,17915.039,18249.022,21,4.44
+partition,.,partition empty,latch-and-attributes,3,11.837,11.425,0,4.48
+partition,.,partition full/128,latch-and-attributes,3,523.529,530.639,10,4.48
+partition,.,partition full/4096,latch-and-attributes,3,6283.69,5654.215,20,4.48
+partition,.,partition stop-first/4096,latch-and-attributes,3,25.309,320.558,0,4.48
+partition,.,partition stop-middle/4096,latch-and-attributes,3,3135.5,3346.762,10,4.48
+partition,.,partition stop-last/4096,latch-and-attributes,3,6270.916,5714.68,20,4.48
+partition,.,partition random/4096,latch-and-attributes,3,17610.433,17936.035,21,4.48
+partition,.,indexed empty,latch-and-attributes,3,11.654,11.161,0,4.48
+partition,.,indexed full/128,latch-and-attributes,3,527.56,541.245,10,4.48
+partition,.,indexed full/4096,latch-and-attributes,3,5643.472,5659.182,20,4.48
+partition,.,indexed stop-first/4096,latch-and-attributes,3,3404.297,319.742,11,4.48
+partition,.,indexed stop-middle/4096,latch-and-attributes,3,4726.807,3516.195,20,4.48
+partition,.,indexed stop-last/4096,latch-and-attributes,3,5721.762,5659.588,20,4.48
+partition,.,indexed random/4096,latch-and-attributes,3,18103.516,17988.446,21,4.48
+partition,.,bulk empty,latch-and-attributes,3,11.747,11.334,0,4.48
+partition,.,bulk full/128,latch-and-attributes,3,504.519,529.017,10,4.48
+partition,.,bulk full/4096,latch-and-attributes,3,5746.255,5602.459,20,4.48
+partition,.,bulk stop-first/4096,latch-and-attributes,3,1539.144,318.683,1,4.48
+partition,.,bulk stop-middle/4096,latch-and-attributes,3,3682.047,3411.539,11,4.48
+partition,.,bulk stop-last/4096,latch-and-attributes,3,5628.338,5655.6,20,4.48
+partition,.,bulk random/4096,latch-and-attributes,3,17766.113,18018.147,21,4.48
+partition,.,partition empty,1a618b2,3,12.08,11.421,0,4.48
+partition,.,partition full/128,1a618b2,3,527.614,533.196,10,4.48
+partition,.,partition full/4096,1a618b2,3,6358.642,5642.74,20,4.48
+partition,.,partition stop-first/4096,1a618b2,3,23.684,317.709,0,4.48
+partition,.,partition stop-middle/4096,1a618b2,3,3119.302,3371.34,10,4.48
+partition,.,partition stop-last/4096,1a618b2,3,6298.094,5899.494,20,4.48
+partition,.,partition random/4096,1a618b2,3,17734.049,18235.27,21,4.48
+partition,.,indexed empty,1a618b2,3,12.19,11.617,0,4.48
+partition,.,indexed full/128,1a618b2,3,507.96,528.198,10,4.48
+partition,.,indexed full/4096,1a618b2,3,5739.504,5664.551,20,4.48
+partition,.,indexed stop-first/4096,1a618b2,3,3458.983,326.742,11,4.48
+partition,.,indexed stop-middle/4096,1a618b2,3,4716.959,3429.035,20,4.48
+partition,.,indexed stop-last/4096,1a618b2,3,5660.238,5751.463,20,4.48
+partition,.,indexed random/4096,1a618b2,3,18441.65,18447.021,21,4.48
+partition,.,bulk empty,1a618b2,3,12.149,12.197,0,4.48
+partition,.,bulk full/128,1a618b2,3,512.914,527.689,10,4.48
+partition,.,bulk full/4096,1a618b2,3,5674.155,5703.532,20,4.48
+partition,.,bulk stop-first/4096,1a618b2,3,1602.377,320.067,1,4.48
+partition,.,bulk stop-middle/4096,1a618b2,3,3763.754,3391.602,11,4.48
+partition,.,bulk stop-last/4096,1a618b2,3,5959.066,5808.512,20,4.48
+partition,.,bulk random/4096,1a618b2,3,18528.97,19084.637,21,4.48
+sequence_storage,.,rotate 0,1a618b2,0,5.694,5.549,0,4.60
+sequence_storage,.,rotate 128,1a618b2,0,261.747,144.823,5,4.60
+sequence_storage,.,rotate 4096,1a618b2,0,2733.073,2285.725,10,4.60
+sequence_storage,.,rotate 65536,1a618b2,0,37037.719,20611.969,14,4.60
+sequence_storage,.,indexed 0,1a618b2,0,5.589,5.676,0,4.60
+sequence_storage,.,indexed 128,1a618b2,0,536.379,142.692,11,4.60
+sequence_storage,.,indexed 4096,1a618b2,0,4424.478,2358.805,21,4.60
+sequence_storage,.,indexed 65536,1a618b2,0,40147.125,21873.687,29,4.60
+sequence_storage,.,bulk 0,1a618b2,0,5.571,5.807,0,4.60
+sequence_storage,.,bulk 128,1a618b2,0,137.667,141.927,2,4.60
+sequence_storage,.,bulk 4096,1a618b2,0,2267.334,2238.363,2,4.60
+sequence_storage,.,bulk 65536,1a618b2,0,21731.781,22173.187,2,4.60
+sequence_storage,.,rotate-same 0,1a618b2,0,5.644,5.239,0,4.60
+sequence_storage,.,rotate-same 128,1a618b2,0,265.727,259.067,5,4.60
+sequence_storage,.,rotate-same 4096,1a618b2,0,2737.793,2183.105,10,4.60
+sequence_storage,.,rotate-same 65536,1a618b2,0,37023.438,28032.531,14,4.60
+sequence_storage,.,rotate 0,latch-and-attributes,0,5.448,5.72,0,4.64
+sequence_storage,.,rotate 128,latch-and-attributes,0,260.958,143.923,5,4.64
+sequence_storage,.,rotate 4096,latch-and-attributes,0,2745.279,2490.722,10,4.64
+sequence_storage,.,rotate 65536,latch-and-attributes,0,37126.281,22309.906,14,4.64
+sequence_storage,.,indexed 0,latch-and-attributes,0,5.518,5.758,0,4.64
+sequence_storage,.,indexed 128,latch-and-attributes,0,527.478,145.577,11,4.64
+sequence_storage,.,indexed 4096,latch-and-attributes,0,4510.092,2332.438,21,4.64
+sequence_storage,.,indexed 65536,latch-and-attributes,0,40136.719,22681.0,29,4.64
+sequence_storage,.,bulk 0,latch-and-attributes,0,5.578,5.758,0,4.64
+sequence_storage,.,bulk 128,latch-and-attributes,0,137.899,143.641,2,4.64
+sequence_storage,.,bulk 4096,latch-and-attributes,0,2254.719,2340.494,2,4.64
+sequence_storage,.,bulk 65536,latch-and-attributes,0,21289.031,21763.0,2,4.64
+sequence_storage,.,rotate-same 0,latch-and-attributes,0,5.949,5.176,0,4.64
+sequence_storage,.,rotate-same 128,latch-and-attributes,0,262.036,253.591,5,4.64
+sequence_storage,.,rotate-same 4096,latch-and-attributes,0,2734.621,2174.398,10,4.64
+sequence_storage,.,rotate-same 65536,latch-and-attributes,0,37069.031,28044.25,14,4.64
+sequence_storage,.,rotate 0,latch-and-attributes,1,5.553,5.783,0,4.64
+sequence_storage,.,rotate 128,latch-and-attributes,1,258.636,142.683,5,4.64
+sequence_storage,.,rotate 4096,latch-and-attributes,1,2738.523,2357.34,10,4.64
+sequence_storage,.,rotate 65536,latch-and-attributes,1,37065.094,22385.406,14,4.64
+sequence_storage,.,indexed 0,latch-and-attributes,1,5.781,5.708,0,4.64
+sequence_storage,.,indexed 128,latch-and-attributes,1,535.106,141.744,11,4.64
+sequence_storage,.,indexed 4096,latch-and-attributes,1,4453.369,2314.941,21,4.64
+sequence_storage,.,indexed 65536,latch-and-attributes,1,40443.969,21363.25,29,4.64
+sequence_storage,.,bulk 0,latch-and-attributes,1,5.776,5.697,0,4.64
+sequence_storage,.,bulk 128,latch-and-attributes,1,145.704,145.894,2,4.64
+sequence_storage,.,bulk 4096,latch-and-attributes,1,2374.84,2427.653,2,4.64
+sequence_storage,.,bulk 65536,latch-and-attributes,1,22235.656,21458.312,2,4.64
+sequence_storage,.,rotate-same 0,latch-and-attributes,1,5.707,5.357,0,4.64
+sequence_storage,.,rotate-same 128,latch-and-attributes,1,263.939,254.962,5,4.64
+sequence_storage,.,rotate-same 4096,latch-and-attributes,1,2736.979,2210.123,10,4.64
+sequence_storage,.,rotate-same 65536,latch-and-attributes,1,37854.156,28292.969,14,4.64
+sequence_storage,.,rotate 0,1a618b2,1,5.55,5.808,0,4.66
+sequence_storage,.,rotate 128,1a618b2,1,258.987,141.251,5,4.66
+sequence_storage,.,rotate 4096,1a618b2,1,2741.781,2279.461,10,4.66
+sequence_storage,.,rotate 65536,1a618b2,1,37054.687,20964.844,14,4.66
+sequence_storage,.,indexed 0,1a618b2,1,5.524,5.639,0,4.66
+sequence_storage,.,indexed 128,1a618b2,1,529.877,140.508,11,4.66
+sequence_storage,.,indexed 4096,1a618b2,1,4399.985,2252.85,21,4.66
+sequence_storage,.,indexed 65536,1a618b2,1,40524.719,21751.281,29,4.66
+sequence_storage,.,bulk 0,1a618b2,1,5.39,5.731,0,4.66
+sequence_storage,.,bulk 128,1a618b2,1,135.899,140.495,2,4.66
+sequence_storage,.,bulk 4096,1a618b2,1,2283.203,2249.348,2,4.66
+sequence_storage,.,bulk 65536,1a618b2,1,21184.875,21644.563,2,4.66
+sequence_storage,.,rotate-same 0,1a618b2,1,5.604,5.257,0,4.66
+sequence_storage,.,rotate-same 128,1a618b2,1,262.471,256.978,5,4.66
+sequence_storage,.,rotate-same 4096,1a618b2,1,2743.408,2198.08,10,4.66
+sequence_storage,.,rotate-same 65536,1a618b2,1,36929.688,28046.875,14,4.66
+sequence_storage,.,rotate 0,1a618b2,2,5.763,5.583,0,4.66
+sequence_storage,.,rotate 128,1a618b2,2,264.298,144.363,5,4.66
+sequence_storage,.,rotate 4096,1a618b2,2,2746.094,2255.533,10,4.66
+sequence_storage,.,rotate 65536,1a618b2,2,37031.281,21358.094,14,4.66
+sequence_storage,.,indexed 0,1a618b2,2,5.694,5.782,0,4.66
+sequence_storage,.,indexed 128,1a618b2,2,521.734,143.669,11,4.66
+sequence_storage,.,indexed 4096,1a618b2,2,4440.916,2214.355,21,4.66
+sequence_storage,.,indexed 65536,1a618b2,2,40490.875,21895.844,29,4.66
+sequence_storage,.,bulk 0,1a618b2,2,5.661,5.782,0,4.66
+sequence_storage,.,bulk 128,1a618b2,2,139.353,144.615,2,4.66
+sequence_storage,.,bulk 4096,1a618b2,2,2377.439,2279.621,2,4.66
+sequence_storage,.,bulk 65536,1a618b2,2,21611.969,21921.875,2,4.66
+sequence_storage,.,rotate-same 0,1a618b2,2,5.46,5.248,0,4.66
+sequence_storage,.,rotate-same 128,1a618b2,2,259.87,251.762,5,4.66
+sequence_storage,.,rotate-same 4096,1a618b2,2,2738.199,2186.443,10,4.66
+sequence_storage,.,rotate-same 65536,1a618b2,2,37010.406,28069.031,14,4.66
+sequence_storage,.,rotate 0,latch-and-attributes,2,5.43,5.517,0,4.77
+sequence_storage,.,rotate 128,latch-and-attributes,2,261.668,145.307,5,4.77
+sequence_storage,.,rotate 4096,latch-and-attributes,2,2746.744,2304.281,10,4.77
+sequence_storage,.,rotate 65536,latch-and-attributes,2,37255.219,22404.969,14,4.77
+sequence_storage,.,indexed 0,latch-and-attributes,2,5.621,5.778,0,4.77
+sequence_storage,.,indexed 128,latch-and-attributes,2,527.72,154.167,11,4.77
+sequence_storage,.,indexed 4096,latch-and-attributes,2,4536.621,2372.07,21,4.77
+sequence_storage,.,indexed 65536,latch-and-attributes,2,40506.531,21308.594,29,4.77
+sequence_storage,.,bulk 0,latch-and-attributes,2,5.594,5.775,0,4.77
+sequence_storage,.,bulk 128,latch-and-attributes,2,137.678,143.414,2,4.77
+sequence_storage,.,bulk 4096,latch-and-attributes,2,2419.515,2379.882,2,4.77
+sequence_storage,.,bulk 65536,latch-and-attributes,2,21997.406,21942.719,2,4.77
+sequence_storage,.,rotate-same 0,latch-and-attributes,2,5.706,5.3,0,4.77
+sequence_storage,.,rotate-same 128,latch-and-attributes,2,266.482,254.163,5,4.77
+sequence_storage,.,rotate-same 4096,latch-and-attributes,2,2744.629,2211.1,10,4.77
+sequence_storage,.,rotate-same 65536,latch-and-attributes,2,37550.781,28348.969,14,4.77
+sequence_storage,.,rotate 0,latch-and-attributes,3,5.643,5.654,0,4.77
+sequence_storage,.,rotate 128,latch-and-attributes,3,260.455,141.21,5,4.77
+sequence_storage,.,rotate 4096,latch-and-attributes,3,2734.213,2289.389,10,4.77
+sequence_storage,.,rotate 65536,latch-and-attributes,3,37063.781,21998.687,14,4.77
+sequence_storage,.,indexed 0,latch-and-attributes,3,5.659,5.617,0,4.77
+sequence_storage,.,indexed 128,latch-and-attributes,3,526.426,145.512,11,4.77
+sequence_storage,.,indexed 4096,latch-and-attributes,3,4540.445,2313.967,21,4.77
+sequence_storage,.,indexed 65536,latch-and-attributes,3,40473.937,22023.438,29,4.77
+sequence_storage,.,bulk 0,latch-and-attributes,3,5.718,5.87,0,4.77
+sequence_storage,.,bulk 128,latch-and-attributes,3,137.301,141.048,2,4.77
+sequence_storage,.,bulk 4096,latch-and-attributes,3,2313.394,2225.098,2,4.77
+sequence_storage,.,bulk 65536,latch-and-attributes,3,22191.406,22109.375,2,4.77
+sequence_storage,.,rotate-same 0,latch-and-attributes,3,5.489,5.377,0,4.77
+sequence_storage,.,rotate-same 128,latch-and-attributes,3,265.673,247.95,5,4.77
+sequence_storage,.,rotate-same 4096,latch-and-attributes,3,2724.448,2188.883,10,4.77
+sequence_storage,.,rotate-same 65536,latch-and-attributes,3,37234.375,28026.031,14,4.77
+sequence_storage,.,rotate 0,1a618b2,3,5.462,5.543,0,4.79
+sequence_storage,.,rotate 128,1a618b2,3,266.5,140.992,5,4.79
+sequence_storage,.,rotate 4096,1a618b2,3,2750.244,2224.365,10,4.79
+sequence_storage,.,rotate 65536,1a618b2,3,36871.094,20346.375,14,4.79
+sequence_storage,.,indexed 0,1a618b2,3,5.462,5.377,0,4.79
+sequence_storage,.,indexed 128,1a618b2,3,525.172,140.236,11,4.79
+sequence_storage,.,indexed 4096,1a618b2,3,4377.441,2193.439,21,4.79
+sequence_storage,.,indexed 65536,1a618b2,3,39472.656,20201.844,29,4.79
+sequence_storage,.,bulk 0,1a618b2,3,5.582,5.694,0,4.79
+sequence_storage,.,bulk 128,1a618b2,3,136.149,145.467,2,4.79
+sequence_storage,.,bulk 4096,1a618b2,3,2304.361,2107.258,2,4.79
+sequence_storage,.,bulk 65536,1a618b2,3,20141.938,20934.875,2,4.79
+sequence_storage,.,rotate-same 0,1a618b2,3,5.539,5.162,0,4.79
+sequence_storage,.,rotate-same 128,1a618b2,3,258.245,248.752,5,4.79
+sequence_storage,.,rotate-same 4096,1a618b2,3,2720.133,2198.649,10,4.79
+sequence_storage,.,rotate-same 65536,1a618b2,3,36937.5,27752.594,14,4.79
+stable_ordering,.,std empty,1a618b2,0,3.598,4.662,0,4.65
+stable_ordering,.,std single,1a618b2,0,3.587,4.696,0,4.65
+stable_ordering,.,std mixed/128,1a618b2,0,931.498,625.173,1,4.65
+stable_ordering,.,std mixed/1024,1a618b2,0,10900.31,3985.189,1,4.65
+stable_ordering,.,std sorted/1024,1a618b2,0,339.68,372.883,0,4.65
+stable_ordering,.,std reverse/1024,1a618b2,0,8981.528,6713.541,1,4.65
+stable_ordering,.,std equal/1024,1a618b2,0,337.565,384.439,0,4.65
+stable_ordering,.,std random/1024,1a618b2,0,35949.705,10711.507,1,4.65
+stable_ordering,.,std random/16384,1a618b2,0,860420.562,205205.719,1,4.65
+stable_ordering,.,same empty,1a618b2,0,3.522,5.24,0,4.65
+stable_ordering,.,same single,1a618b2,0,3.505,4.909,0,4.65
+stable_ordering,.,same mixed/128,1a618b2,0,953.216,1042.969,1,4.65
+stable_ordering,.,same mixed/1024,1a618b2,0,11162.272,13349.039,1,4.65
+stable_ordering,.,same sorted/1024,1a618b2,0,338.053,352.294,0,4.65
+stable_ordering,.,same reverse/1024,1a618b2,0,8762.045,11382.406,1,4.65
+stable_ordering,.,same equal/1024,1a618b2,0,345.541,342.123,0,4.65
+stable_ordering,.,same random/1024,1a618b2,0,35630.291,37950.602,1,4.65
+stable_ordering,.,same random/16384,1a618b2,0,852239.562,911712.25,1,4.65
+stable_ordering,.,std empty,latch-and-attributes,0,3.458,4.62,0,4.65
+stable_ordering,.,std single,latch-and-attributes,0,3.465,4.581,0,4.65
+stable_ordering,.,std mixed/128,latch-and-attributes,0,948.171,608.103,1,4.65
+stable_ordering,.,std mixed/1024,latch-and-attributes,0,11212.646,3888.104,1,4.65
+stable_ordering,.,std sorted/1024,latch-and-attributes,0,342.692,371.258,0,4.65
+stable_ordering,.,std reverse/1024,latch-and-attributes,0,9145.51,6776.938,1,4.65
+stable_ordering,.,std equal/1024,latch-and-attributes,0,337.321,384.195,0,4.65
+stable_ordering,.,std random/1024,latch-and-attributes,0,36039.875,10789.387,1,4.65
+stable_ordering,.,std random/16384,latch-and-attributes,0,854911.438,205023.437,1,4.65
+stable_ordering,.,same empty,latch-and-attributes,0,3.46,4.986,0,4.65
+stable_ordering,.,same single,latch-and-attributes,0,3.67,4.974,0,4.65
+stable_ordering,.,same mixed/128,latch-and-attributes,0,947.276,1025.462,1,4.65
+stable_ordering,.,same mixed/1024,latch-and-attributes,0,11456.707,12740.558,1,4.65
+stable_ordering,.,same sorted/1024,latch-and-attributes,0,350.18,340.578,0,4.65
+stable_ordering,.,same reverse/1024,latch-and-attributes,0,9194.662,11497.315,1,4.65
+stable_ordering,.,same equal/1024,latch-and-attributes,0,339.356,341.879,0,4.65
+stable_ordering,.,same random/1024,latch-and-attributes,0,35564.861,37416.668,1,4.65
+stable_ordering,.,same random/16384,latch-and-attributes,0,846183.593,881308.593,1,4.65
+stable_ordering,.,std empty,latch-and-attributes,1,3.712,4.584,0,4.67
+stable_ordering,.,std single,latch-and-attributes,1,3.638,4.747,0,4.67
+stable_ordering,.,std mixed/128,latch-and-attributes,1,942.017,669.098,1,4.67
+stable_ordering,.,std mixed/1024,latch-and-attributes,1,11799.153,4060.874,1,4.67
+stable_ordering,.,std sorted/1024,latch-and-attributes,1,350.017,390.055,0,4.67
+stable_ordering,.,std reverse/1024,latch-and-attributes,1,9390.543,7041.342,1,4.67
+stable_ordering,.,std equal/1024,latch-and-attributes,1,350.75,389.893,0,4.67
+stable_ordering,.,std random/1024,latch-and-attributes,1,37292.156,11129.558,1,4.67
+stable_ordering,.,std random/16384,latch-and-attributes,1,878902.344,213682.281,1,4.67
+stable_ordering,.,same empty,latch-and-attributes,1,3.676,4.947,0,4.67
+stable_ordering,.,same single,latch-and-attributes,1,3.541,4.998,0,4.67
+stable_ordering,.,same mixed/128,latch-and-attributes,1,991.343,1054.178,1,4.67
+stable_ordering,.,same mixed/1024,latch-and-attributes,1,11640.219,13388.183,1,4.67
+stable_ordering,.,same sorted/1024,latch-and-attributes,1,355.062,358.154,0,4.67
+stable_ordering,.,same reverse/1024,latch-and-attributes,1,9321.695,11811.605,1,4.67
+stable_ordering,.,same equal/1024,latch-and-attributes,1,353.598,357.34,0,4.67
+stable_ordering,.,same random/1024,latch-and-attributes,1,37437.258,37924.885,1,4.67
+stable_ordering,.,same random/16384,latch-and-attributes,1,889453.125,903303.407,1,4.67
+stable_ordering,.,std empty,1a618b2,1,3.99,4.644,0,4.70
+stable_ordering,.,std single,1a618b2,1,3.609,4.776,0,4.70
+stable_ordering,.,std mixed/128,1a618b2,1,1015.279,627.869,1,4.70
+stable_ordering,.,std mixed/1024,1a618b2,1,11564.613,5131.672,1,4.70
+stable_ordering,.,std sorted/1024,1a618b2,1,356.772,386.962,0,4.70
+stable_ordering,.,std reverse/1024,1a618b2,1,9520.834,7285.48,1,4.70
+stable_ordering,.,std equal/1024,1a618b2,1,352.053,420.899,0,4.70
+stable_ordering,.,std random/1024,1a618b2,1,38670.002,11600.342,1,4.70
+stable_ordering,.,std random/16384,1a618b2,1,877882.812,226257.813,1,4.70
+stable_ordering,.,same empty,1a618b2,1,3.877,5.104,0,4.70
+stable_ordering,.,same single,1a618b2,1,4.046,5.357,0,4.70
+stable_ordering,.,same mixed/128,1a618b2,1,1033.417,1128.713,1,4.70
+stable_ordering,.,same mixed/1024,1a618b2,1,11851.236,15517.578,1,4.70
+stable_ordering,.,same sorted/1024,1a618b2,1,351.969,358.074,0,4.70
+stable_ordering,.,same reverse/1024,1a618b2,1,9068.358,11819.578,1,4.70
+stable_ordering,.,same equal/1024,1a618b2,1,352.781,358.969,0,4.70
+stable_ordering,.,same random/1024,1a618b2,1,37283.285,38398.928,1,4.70
+stable_ordering,.,same random/16384,1a618b2,1,894602.844,919063.782,1,4.70
+stable_ordering,.,std empty,1a618b2,2,3.918,4.817,0,4.72
+stable_ordering,.,std single,1a618b2,2,3.646,5.01,0,4.72
+stable_ordering,.,std mixed/128,1a618b2,2,931.061,619.741,1,4.72
+stable_ordering,.,std mixed/1024,1a618b2,2,11517.252,4039.307,1,4.72
+stable_ordering,.,std sorted/1024,1a618b2,2,335.287,384.683,0,4.72
+stable_ordering,.,std reverse/1024,1a618b2,2,9135.336,6953.125,1,4.72
+stable_ordering,.,std equal/1024,1a618b2,2,352.05,389.24,0,4.72
+stable_ordering,.,std random/1024,1a618b2,2,36100.342,11511.963,1,4.72
+stable_ordering,.,std random/16384,1a618b2,2,865037.781,207803.375,1,4.72
+stable_ordering,.,same empty,1a618b2,2,3.578,5.042,0,4.72
+stable_ordering,.,same single,1a618b2,2,3.627,5.268,0,4.72
+stable_ordering,.,same mixed/128,1a618b2,2,939.88,1051.26,1,4.72
+stable_ordering,.,same mixed/1024,1a618b2,2,11266.113,13079.917,1,4.72
+stable_ordering,.,same sorted/1024,1a618b2,2,359.781,351.481,0,4.72
+stable_ordering,.,same reverse/1024,1a618b2,2,9141.928,11468.506,1,4.72
+stable_ordering,.,same equal/1024,1a618b2,2,352.459,348.715,0,4.72
+stable_ordering,.,same random/1024,1a618b2,2,36251.385,37752.848,1,4.72
+stable_ordering,.,same random/16384,1a618b2,2,857406.219,905477.875,1,4.72
+stable_ordering,.,std empty,latch-and-attributes,2,3.612,4.499,0,4.91
+stable_ordering,.,std single,latch-and-attributes,2,3.502,4.494,0,4.91
+stable_ordering,.,std mixed/128,latch-and-attributes,2,928.039,627.451,1,4.91
+stable_ordering,.,std mixed/1024,latch-and-attributes,2,11503.907,3957.029,1,4.91
+stable_ordering,.,std sorted/1024,latch-and-attributes,2,352.783,383.625,0,4.91
+stable_ordering,.,std reverse/1024,latch-and-attributes,2,9301.514,6975.992,1,4.91
+stable_ordering,.,std equal/1024,latch-and-attributes,2,350.016,393.715,0,4.91
+stable_ordering,.,std random/1024,latch-and-attributes,2,37284.344,11087.565,1,4.91
+stable_ordering,.,std random/16384,latch-and-attributes,2,868674.5,210440.094,1,4.91
+stable_ordering,.,same empty,latch-and-attributes,2,3.449,5.099,0,4.91
+stable_ordering,.,same single,latch-and-attributes,2,3.859,4.774,0,4.91
+stable_ordering,.,same mixed/128,latch-and-attributes,2,969.757,1058.106,1,4.91
+stable_ordering,.,same mixed/1024,latch-and-attributes,2,11501.22,13096.762,1,4.91
+stable_ordering,.,same sorted/1024,latch-and-attributes,2,336.994,352.132,0,4.91
+stable_ordering,.,same reverse/1024,latch-and-attributes,2,9239.666,11423.26,1,4.91
+stable_ordering,.,same equal/1024,latch-and-attributes,2,343.097,349.203,0,4.91
+stable_ordering,.,same random/1024,latch-and-attributes,2,37120.685,37979.98,1,4.91
+stable_ordering,.,same random/16384,latch-and-attributes,2,868196.593,906264.312,1,4.91
+stable_ordering,.,std empty,latch-and-attributes,3,3.46,4.619,0,4.83
+stable_ordering,.,std single,latch-and-attributes,3,3.692,4.734,0,4.83
+stable_ordering,.,std mixed/128,latch-and-attributes,3,956.34,623.484,1,4.83
+stable_ordering,.,std mixed/1024,latch-and-attributes,3,11259.686,3967.61,1,4.83
+stable_ordering,.,std sorted/1024,latch-and-attributes,3,345.947,376.222,0,4.83
+stable_ordering,.,std reverse/1024,latch-and-attributes,3,9240.398,6952.472,1,4.83
+stable_ordering,.,std equal/1024,latch-and-attributes,3,338.217,390.95,0,4.83
+stable_ordering,.,std random/1024,latch-and-attributes,3,37639.89,11044.678,1,4.83
+stable_ordering,.,std random/16384,latch-and-attributes,3,892292.938,210628.906,1,4.83
+stable_ordering,.,same empty,latch-and-attributes,3,3.647,5.099,0,4.83
+stable_ordering,.,same single,latch-and-attributes,3,3.956,5.104,0,4.83
+stable_ordering,.,same mixed/128,latch-and-attributes,3,929.006,1061.707,1,4.83
+stable_ordering,.,same mixed/1024,latch-and-attributes,3,11538.005,13561.199,1,4.83
+stable_ordering,.,same sorted/1024,latch-and-attributes,3,342.935,359.131,0,4.83
+stable_ordering,.,same reverse/1024,latch-and-attributes,3,9095.865,11483.887,1,4.83
+stable_ordering,.,same equal/1024,latch-and-attributes,3,339.357,358.887,0,4.83
+stable_ordering,.,same random/1024,latch-and-attributes,3,37224.283,37424.723,1,4.83
+stable_ordering,.,same random/16384,latch-and-attributes,3,884480.438,910634.125,1,4.83
+stable_ordering,.,std empty,1a618b2,3,3.84,4.901,0,5.01
+stable_ordering,.,std single,1a618b2,3,3.651,4.833,0,5.01
+stable_ordering,.,std mixed/128,1a618b2,3,946.838,634.44,1,5.01
+stable_ordering,.,std mixed/1024,1a618b2,3,11208.172,4044.108,1,5.01
+stable_ordering,.,std sorted/1024,1a618b2,3,352.946,397.95,0,5.01
+stable_ordering,.,std reverse/1024,1a618b2,3,8953.94,7100.504,1,5.01
+stable_ordering,.,std equal/1024,1a618b2,3,350.424,379.801,0,5.01
+stable_ordering,.,std random/1024,1a618b2,3,36611.573,11125.57,1,5.01
+stable_ordering,.,std random/16384,1a618b2,3,864872.407,216403.656,1,5.01
+stable_ordering,.,same empty,1a618b2,3,3.586,5.057,0,5.01
+stable_ordering,.,same single,1a618b2,3,3.668,5.096,0,5.01
+stable_ordering,.,same mixed/128,1a618b2,3,947.673,1065.572,1,5.01
+stable_ordering,.,same mixed/1024,1a618b2,3,11140.625,13324.871,1,5.01
+stable_ordering,.,same sorted/1024,1a618b2,3,343.342,343.506,0,5.01
+stable_ordering,.,same reverse/1024,1a618b2,3,8939.535,11439.209,1,5.01
+stable_ordering,.,same equal/1024,1a618b2,3,351.238,357.668,0,5.01
+stable_ordering,.,same random/1024,1a618b2,3,36530.435,38571.777,1,5.01
+stable_ordering,.,same random/16384,1a618b2,3,856372.407,915471.343,1,5.01
+ordered_maps,.,insert 8 flat,1a618b2,0,259.87,290.51,10,4.93
+ordered_maps,.,insert 8 btree,1a618b2,0,258.601,284.172,10,4.93
+ordered_maps,.,insert 4096 flat,1a618b2,0,2371964.875,2400587.25,4107,4.93
+ordered_maps,.,insert 4096 btree,1a618b2,0,2373945.313,593143.219,4107,4.93
+ordered_maps,.,lookup 8 flat,1a618b2,0,92.518,121.414,0,4.93
+ordered_maps,.,lookup 8 btree,1a618b2,0,92.257,127.556,0,4.93
+ordered_maps,.,lookup 4096 flat,1a618b2,0,482740.554,618291.992,0,4.93
+ordered_maps,.,lookup 4096 btree,1a618b2,0,482601.243,413351.235,0,4.93
+ordered_maps,.,scan 8 flat,1a618b2,0,6.275,7.72,0,4.93
+ordered_maps,.,scan 8 btree,1a618b2,0,5.758,15.715,0,4.93
+ordered_maps,.,scan 4096 flat,1a618b2,0,2339.01,2077.23,0,4.93
+ordered_maps,.,scan 4096 btree,1a618b2,0,2333.211,8116.394,0,4.93
+ordered_maps,.,drain 8 flat,1a618b2,0,78.425,107.061,0,4.93
+ordered_maps,.,drain 8 btree,1a618b2,0,78.189,184.539,0,4.93
+ordered_maps,.,drain 4096 flat,1a618b2,0,62483.062,3519420.562,0,4.93
+ordered_maps,.,drain 4096 btree,1a618b2,0,67613.281,170886.688,0,4.93
+ordered_maps,.,insert 8 flat,latch-and-attributes,0,249.054,279.978,10,4.79
+ordered_maps,.,insert 8 btree,latch-and-attributes,0,255.483,280.009,10,4.79
+ordered_maps,.,insert 4096 flat,latch-and-attributes,0,2366503.907,2404394.5,4107,4.79
+ordered_maps,.,insert 4096 btree,latch-and-attributes,0,2349449.25,572356.75,4107,4.79
+ordered_maps,.,lookup 8 flat,latch-and-attributes,0,96.783,121.609,0,4.79
+ordered_maps,.,lookup 8 btree,latch-and-attributes,0,92.046,129.27,0,4.79
+ordered_maps,.,lookup 4096 flat,latch-and-attributes,0,486312.179,610469.735,0,4.79
+ordered_maps,.,lookup 4096 btree,latch-and-attributes,0,473710.938,403558.594,0,4.79
+ordered_maps,.,scan 8 flat,latch-and-attributes,0,5.473,7.482,0,4.79
+ordered_maps,.,scan 8 btree,latch-and-attributes,0,5.531,15.312,0,4.79
+ordered_maps,.,scan 4096 flat,latch-and-attributes,0,2334.778,2043.722,0,4.79
+ordered_maps,.,scan 4096 btree,latch-and-attributes,0,2331.624,7807.271,0,4.79
+ordered_maps,.,drain 8 flat,latch-and-attributes,0,80.388,105.571,0,4.79
+ordered_maps,.,drain 8 btree,latch-and-attributes,0,79.834,183.782,0,4.79
+ordered_maps,.,drain 4096 flat,latch-and-attributes,0,55036.469,3476559.906,0,4.79
+ordered_maps,.,drain 4096 btree,latch-and-attributes,0,57807.281,161403.625,0,4.79
+ordered_maps,.,insert 8 flat,latch-and-attributes,1,252.411,289.38,10,4.81
+ordered_maps,.,insert 8 btree,latch-and-attributes,1,253.944,279.963,10,4.81
+ordered_maps,.,insert 4096 flat,latch-and-attributes,1,2356734.375,2453431.0,4107,4.81
+ordered_maps,.,insert 4096 btree,latch-and-attributes,1,2383218.719,616014.312,4107,4.81
+ordered_maps,.,lookup 8 flat,latch-and-attributes,1,90.434,120.757,0,4.81
+ordered_maps,.,lookup 8 btree,latch-and-attributes,1,94.667,127.202,0,4.81
+ordered_maps,.,lookup 4096 flat,latch-and-attributes,1,484357.429,615429.36,0,4.81
+ordered_maps,.,lookup 4096 btree,latch-and-attributes,1,480021.156,406794.922,0,4.81
+ordered_maps,.,scan 8 flat,latch-and-attributes,1,6.285,7.402,0,4.81
+ordered_maps,.,scan 8 btree,latch-and-attributes,1,6.149,15.704,0,4.81
+ordered_maps,.,scan 4096 flat,latch-and-attributes,1,2315.124,2064.392,0,4.81
+ordered_maps,.,scan 4096 btree,latch-and-attributes,1,2294.189,7829.936,0,4.81
+ordered_maps,.,drain 8 flat,latch-and-attributes,1,81.184,106.91,0,4.81
+ordered_maps,.,drain 8 btree,latch-and-attributes,1,80.418,186.798,0,4.81
+ordered_maps,.,drain 4096 flat,latch-and-attributes,1,59634.125,3429473.938,0,4.81
+ordered_maps,.,drain 4096 btree,latch-and-attributes,1,55592.437,173287.75,0,4.81
+ordered_maps,.,insert 8 flat,1a618b2,1,255.137,287.585,10,5.06
+ordered_maps,.,insert 8 btree,1a618b2,1,257.759,273.987,10,5.06
+ordered_maps,.,insert 4096 flat,1a618b2,1,2347015.625,2406846.343,4107,5.06
+ordered_maps,.,insert 4096 btree,1a618b2,1,2335821.625,583980.437,4107,5.06
+ordered_maps,.,lookup 8 flat,1a618b2,1,91.049,121.941,0,5.06
+ordered_maps,.,lookup 8 btree,1a618b2,1,92.112,131.189,0,5.06
+ordered_maps,.,lookup 4096 flat,1a618b2,1,478121.093,627145.515,0,5.06
+ordered_maps,.,lookup 4096 btree,1a618b2,1,467513.351,410497.719,0,5.06
+ordered_maps,.,scan 8 flat,1a618b2,1,5.348,7.415,0,5.06
+ordered_maps,.,scan 8 btree,1a618b2,1,5.639,15.591,0,5.06
+ordered_maps,.,scan 4096 flat,1a618b2,1,2329.082,2058.329,0,5.06
+ordered_maps,.,scan 4096 btree,1a618b2,1,2314.494,7896.423,0,5.06
+ordered_maps,.,drain 8 flat,1a618b2,1,79.231,106.525,0,5.06
+ordered_maps,.,drain 8 btree,1a618b2,1,75.844,180.933,0,5.06
+ordered_maps,.,drain 4096 flat,1a618b2,1,61384.125,3422985.688,0,5.06
+ordered_maps,.,drain 4096 btree,1a618b2,1,56679.687,169019.562,0,5.06
+ordered_maps,.,insert 8 flat,1a618b2,2,253.731,286.13,10,5.05
+ordered_maps,.,insert 8 btree,1a618b2,2,256.343,278.463,10,5.05
+ordered_maps,.,insert 4096 flat,1a618b2,2,2364191.375,2410446.625,4107,5.05
+ordered_maps,.,insert 4096 btree,1a618b2,2,2371174.469,580901.031,4107,5.05
+ordered_maps,.,lookup 8 flat,1a618b2,2,92.161,121.055,0,5.05
+ordered_maps,.,lookup 8 btree,1a618b2,2,91.909,128.611,0,5.05
+ordered_maps,.,lookup 4096 flat,1a618b2,2,479605.149,618900.711,0,5.05
+ordered_maps,.,lookup 4096 btree,1a618b2,2,480810.555,412174.157,0,5.05
+ordered_maps,.,scan 8 flat,1a618b2,2,5.535,7.312,0,5.05
+ordered_maps,.,scan 8 btree,1a618b2,2,6.099,15.784,0,5.05
+ordered_maps,.,scan 4096 flat,1a618b2,2,2305.197,2079.732,0,5.05
+ordered_maps,.,scan 4096 btree,1a618b2,2,2304.667,7931.477,0,5.05
+ordered_maps,.,drain 8 flat,1a618b2,2,78.387,106.183,0,5.05
+ordered_maps,.,drain 8 btree,1a618b2,2,78.257,188.354,0,5.05
+ordered_maps,.,drain 4096 flat,1a618b2,2,51816.375,3431825.5,0,5.05
+ordered_maps,.,drain 4096 btree,1a618b2,2,50032.531,172960.906,0,5.05
+ordered_maps,.,insert 8 flat,latch-and-attributes,2,250.13,287.522,10,5.51
+ordered_maps,.,insert 8 btree,latch-and-attributes,2,251.32,283.325,10,5.51
+ordered_maps,.,insert 4096 flat,latch-and-attributes,2,2328169.25,2331453.125,4107,5.51
+ordered_maps,.,insert 4096 btree,latch-and-attributes,2,2332070.313,571226.562,4107,5.51
+ordered_maps,.,lookup 8 flat,latch-and-attributes,2,89.573,118.367,0,5.51
+ordered_maps,.,lookup 8 btree,latch-and-attributes,2,92.034,127.427,0,5.51
+ordered_maps,.,lookup 4096 flat,latch-and-attributes,2,477876.633,610216.469,0,5.51
+ordered_maps,.,lookup 4096 btree,latch-and-attributes,2,471047.531,402129.882,0,5.51
+ordered_maps,.,scan 8 flat,latch-and-attributes,2,5.267,7.319,0,5.51
+ordered_maps,.,scan 8 btree,latch-and-attributes,2,5.062,14.822,0,5.51
+ordered_maps,.,scan 4096 flat,latch-and-attributes,2,2339.213,2013.671,0,5.51
+ordered_maps,.,scan 4096 btree,latch-and-attributes,2,2290.406,7715.535,0,5.51
+ordered_maps,.,drain 8 flat,latch-and-attributes,2,79.086,103.65,0,5.51
+ordered_maps,.,drain 8 btree,latch-and-attributes,2,79.183,177.726,0,5.51
+ordered_maps,.,drain 4096 flat,latch-and-attributes,2,51194.031,3423023.438,0,5.51
+ordered_maps,.,drain 4096 btree,latch-and-attributes,2,54865.906,164144.531,0,5.51
+ordered_maps,.,insert 8 flat,latch-and-attributes,3,247.938,283.671,10,5.47
+ordered_maps,.,insert 8 btree,latch-and-attributes,3,257.728,281.2,10,5.47
+ordered_maps,.,insert 4096 flat,latch-and-attributes,3,2338484.343,2369691.406,4107,5.47
+ordered_maps,.,insert 4096 btree,latch-and-attributes,3,2341968.75,576287.75,4107,5.47
+ordered_maps,.,lookup 8 flat,latch-and-attributes,3,92.465,118.054,0,5.47
+ordered_maps,.,lookup 8 btree,latch-and-attributes,3,89.647,128.239,0,5.47
+ordered_maps,.,lookup 4096 flat,latch-and-attributes,3,468666.336,610041.024,0,5.47
+ordered_maps,.,lookup 4096 btree,latch-and-attributes,3,485968.422,391917.641,0,5.47
+ordered_maps,.,scan 8 flat,latch-and-attributes,3,5.304,7.838,0,5.47
+ordered_maps,.,scan 8 btree,latch-and-attributes,3,5.417,15.285,0,5.47
+ordered_maps,.,scan 4096 flat,latch-and-attributes,3,2315.104,2064.758,0,5.47
+ordered_maps,.,scan 4096 btree,latch-and-attributes,3,2262.35,7905.335,0,5.47
+ordered_maps,.,drain 8 flat,latch-and-attributes,3,77.897,104.533,0,5.47
+ordered_maps,.,drain 8 btree,latch-and-attributes,3,80.243,178.441,0,5.47
+ordered_maps,.,drain 4096 flat,latch-and-attributes,3,53042.969,3426973.968,0,5.47
+ordered_maps,.,drain 4096 btree,latch-and-attributes,3,53312.5,166272.156,0,5.47
+ordered_maps,.,insert 8 flat,1a618b2,3,255.289,288.356,10,5.19
+ordered_maps,.,insert 8 btree,1a618b2,3,257.535,277.168,10,5.19
+ordered_maps,.,insert 4096 flat,1a618b2,3,2299809.906,2376796.875,4107,5.19
+ordered_maps,.,insert 4096 btree,1a618b2,3,2334596.375,583674.468,4107,5.19
+ordered_maps,.,lookup 8 flat,1a618b2,3,93.317,121.267,0,5.19
+ordered_maps,.,lookup 8 btree,1a618b2,3,92.225,128.428,0,5.19
+ordered_maps,.,lookup 4096 flat,1a618b2,3,469355.797,615398.43,0,5.19
+ordered_maps,.,lookup 4096 btree,1a618b2,3,470422.851,401609.054,0,5.19
+ordered_maps,.,scan 8 flat,1a618b2,3,5.66,7.411,0,5.19
+ordered_maps,.,scan 8 btree,1a618b2,3,5.165,15.299,0,5.19
+ordered_maps,.,scan 4096 flat,1a618b2,3,2332.092,2027.08,0,5.19
+ordered_maps,.,scan 4096 btree,1a618b2,3,2313.212,7656.108,0,5.19
+ordered_maps,.,drain 8 flat,1a618b2,3,77.37,104.177,0,5.19
+ordered_maps,.,drain 8 btree,1a618b2,3,78.196,179.034,0,5.19
+ordered_maps,.,drain 4096 flat,1a618b2,3,54888.0,3418505.188,0,5.19
+ordered_maps,.,drain 4096 btree,1a618b2,3,53515.625,151283.875,0,5.19
+coroutines,cancellation,primary answers,1a618b2,0,137.248,305.094,1,5.27
+coroutines,cancellation,backup answers late,1a618b2,0,145.445,303.466,1,5.27
+coroutines,cancellation,primary closed,1a618b2,0,147.162,313.112,1,5.27
+coroutines,cancellation,neither answers,1a618b2,0,141.053,312.715,1,5.27
+coroutines,cancellation,invalid text,1a618b2,0,134.782,302.98,1,5.27
+coroutines,cancellation,first close fails,1a618b2,0,134.433,306.811,1,5.27
+coroutines,cancellation,second close fails,1a618b2,0,132.515,295.433,1,5.27
+coroutines,cancellation,both closes fail,1a618b2,0,129.8,304.154,1,5.27
+coroutines,cancellation,backup missing,1a618b2,0,13.13,16.116,0,5.27
+coroutines,cancellation,"backup denied, close fails",1a618b2,0,14.685,18.314,0,5.27
+coroutines,cancellation,primary denied,1a618b2,0,8.527,9.884,0,5.27
+coroutines,fault,tick first,1a618b2,0,66.61,253.457,1,5.27
+coroutines,fault,pause first,1a618b2,0,49.212,224.595,1,5.27
+coroutines,host_fault,pause first,1a618b2,0,32.252,119.81,1,5.27
+coroutines,host_fault,tick first,1a618b2,0,40.205,137.939,1,5.27
+coroutines,nested_fault,tick first,1a618b2,0,86.6,255.629,2,5.27
+coroutines,nested_fault,pause first,1a618b2,0,67.243,223.584,2,5.27
+coroutines,sets,a first,1a618b2,0,156.01,285.601,1,5.27
+coroutines,sets,b first,1a618b2,0,153.595,277.25,1,5.27
+coroutines,sets,c first,1a618b2,0,155.985,277.135,1,5.27
+coroutines,cancellation,primary answers,latch-and-attributes,0,137.028,306.423,1,4.55
+coroutines,cancellation,backup answers late,latch-and-attributes,0,146.36,297.689,1,4.55
+coroutines,cancellation,primary closed,latch-and-attributes,0,147.77,305.773,1,4.55
+coroutines,cancellation,neither answers,latch-and-attributes,0,142.877,320.629,1,4.55
+coroutines,cancellation,invalid text,latch-and-attributes,0,135.445,306.807,1,4.55
+coroutines,cancellation,first close fails,latch-and-attributes,0,135.755,304.797,1,4.55
+coroutines,cancellation,second close fails,latch-and-attributes,0,134.615,304.48,1,4.55
+coroutines,cancellation,both closes fail,latch-and-attributes,0,131.912,300.881,1,4.55
+coroutines,cancellation,backup missing,latch-and-attributes,0,13.502,15.967,0,4.55
+coroutines,cancellation,"backup denied, close fails",latch-and-attributes,0,14.748,17.717,0,4.55
+coroutines,cancellation,primary denied,latch-and-attributes,0,8.473,9.84,0,4.55
+coroutines,fault,tick first,latch-and-attributes,0,64.618,257.764,1,4.55
+coroutines,fault,pause first,latch-and-attributes,0,48.898,219.883,1,4.55
+coroutines,host_fault,pause first,latch-and-attributes,0,32.038,118.625,1,4.55
+coroutines,host_fault,tick first,latch-and-attributes,0,40.183,137.26,1,4.55
+coroutines,nested_fault,tick first,latch-and-attributes,0,85.155,254.207,2,4.55
+coroutines,nested_fault,pause first,latch-and-attributes,0,67.062,221.829,2,4.55
+coroutines,sets,a first,latch-and-attributes,0,156.05,281.483,1,4.55
+coroutines,sets,b first,latch-and-attributes,0,155.475,277.15,1,4.55
+coroutines,sets,c first,latch-and-attributes,0,156.5,281.518,1,4.55
+coroutines,cancellation,primary answers,latch-and-attributes,1,135.793,301.327,1,4.25
+coroutines,cancellation,backup answers late,latch-and-attributes,1,144.462,298.626,1,4.25
+coroutines,cancellation,primary closed,latch-and-attributes,1,145.115,311.981,1,4.25
+coroutines,cancellation,neither answers,latch-and-attributes,1,138.05,309.655,1,4.25
+coroutines,cancellation,invalid text,latch-and-attributes,1,136.752,298.673,1,4.25
+coroutines,cancellation,first close fails,latch-and-attributes,1,132.28,299.909,1,4.25
+coroutines,cancellation,second close fails,latch-and-attributes,1,133.153,299.847,1,4.25
+coroutines,cancellation,both closes fail,latch-and-attributes,1,133.5,298.986,1,4.25
+coroutines,cancellation,backup missing,latch-and-attributes,1,13.345,16.014,0,4.25
+coroutines,cancellation,"backup denied, close fails",latch-and-attributes,1,14.12,17.81,0,4.25
+coroutines,cancellation,primary denied,latch-and-attributes,1,8.78,9.526,0,4.25
+coroutines,fault,tick first,latch-and-attributes,1,65.648,256.755,1,4.25
+coroutines,fault,pause first,latch-and-attributes,1,49.535,220.32,1,4.25
+coroutines,host_fault,pause first,latch-and-attributes,1,32.468,119.363,1,4.25
+coroutines,host_fault,tick first,latch-and-attributes,1,39.5,139.594,1,4.25
+coroutines,nested_fault,tick first,latch-and-attributes,1,82.627,255.407,2,4.25
+coroutines,nested_fault,pause first,latch-and-attributes,1,65.362,220.138,2,4.25
+coroutines,sets,a first,latch-and-attributes,1,153.928,281.284,1,4.25
+coroutines,sets,b first,latch-and-attributes,1,153.41,280.504,1,4.25
+coroutines,sets,c first,latch-and-attributes,1,155.912,278.881,1,4.25
+coroutines,cancellation,primary answers,1a618b2,1,138.988,300.35,1,4.51
+coroutines,cancellation,backup answers late,1a618b2,1,140.49,297.282,1,4.51
+coroutines,cancellation,primary closed,1a618b2,1,144.647,306.969,1,4.51
+coroutines,cancellation,neither answers,1a618b2,1,142.502,313.77,1,4.51
+coroutines,cancellation,invalid text,1a618b2,1,137.197,300.249,1,4.51
+coroutines,cancellation,first close fails,1a618b2,1,134.76,298.483,1,4.51
+coroutines,cancellation,second close fails,1a618b2,1,134.062,302.326,1,4.51
+coroutines,cancellation,both closes fail,1a618b2,1,131.395,300.384,1,4.51
+coroutines,cancellation,backup missing,1a618b2,1,13.3,15.966,0,4.51
+coroutines,cancellation,"backup denied, close fails",1a618b2,1,14.47,17.897,0,4.51
+coroutines,cancellation,primary denied,1a618b2,1,8.788,10.043,0,4.51
+coroutines,fault,tick first,1a618b2,1,67.178,259.143,1,4.51
+coroutines,fault,pause first,1a618b2,1,49.04,220.691,1,4.51
+coroutines,host_fault,pause first,1a618b2,1,31.627,116.774,1,4.51
+coroutines,host_fault,tick first,1a618b2,1,40.31,138.18,1,4.51
+coroutines,nested_fault,tick first,1a618b2,1,88.495,273.251,2,4.51
+coroutines,nested_fault,pause first,1a618b2,1,69.808,236.755,2,4.51
+coroutines,sets,a first,1a618b2,1,156.415,283.475,1,4.51
+coroutines,sets,b first,1a618b2,1,154.235,284.091,1,4.51
+coroutines,sets,c first,1a618b2,1,154.317,275.14,1,4.51
+coroutines,cancellation,primary answers,1a618b2,2,156.36,348.904,1,4.55
+coroutines,cancellation,backup answers late,1a618b2,2,165.873,350.87,1,4.55
+coroutines,cancellation,primary closed,1a618b2,2,167.113,361.393,1,4.55
+coroutines,cancellation,neither answers,1a618b2,2,162.108,359.726,1,4.55
+coroutines,cancellation,invalid text,1a618b2,2,160.012,345.793,1,4.55
+coroutines,cancellation,first close fails,1a618b2,2,157.435,350.025,1,4.55
+coroutines,cancellation,second close fails,1a618b2,2,155.605,339.557,1,4.55
+coroutines,cancellation,both closes fail,1a618b2,2,156.688,339.847,1,4.55
+coroutines,cancellation,backup missing,1a618b2,2,15.453,18.727,0,4.55
+coroutines,cancellation,"backup denied, close fails",1a618b2,2,16.498,21.264,0,4.55
+coroutines,cancellation,primary denied,1a618b2,2,10.205,10.948,0,4.55
+coroutines,fault,tick first,1a618b2,2,73.032,285.904,1,4.55
+coroutines,fault,pause first,1a618b2,2,55.11,246.177,1,4.55
+coroutines,host_fault,pause first,1a618b2,2,31.91,118.007,1,4.55
+coroutines,host_fault,tick first,1a618b2,2,39.873,138.789,1,4.55
+coroutines,nested_fault,tick first,1a618b2,2,93.317,282.327,2,4.55
+coroutines,nested_fault,pause first,1a618b2,2,74.657,245.826,2,4.55
+coroutines,sets,a first,1a618b2,2,161.045,292.421,1,4.55
+coroutines,sets,b first,1a618b2,2,161.465,289.223,1,4.55
+coroutines,sets,c first,1a618b2,2,163.305,293.284,1,4.55
+coroutines,cancellation,primary answers,latch-and-attributes,2,144.892,330.22,1,4.27
+coroutines,cancellation,backup answers late,latch-and-attributes,2,152.46,322.541,1,4.27
+coroutines,cancellation,primary closed,latch-and-attributes,2,159.16,335.451,1,4.27
+coroutines,cancellation,neither answers,latch-and-attributes,2,149.305,343.911,1,4.27
+coroutines,cancellation,invalid text,latch-and-attributes,2,146.892,322.899,1,4.27
+coroutines,cancellation,first close fails,latch-and-attributes,2,143.795,323.689,1,4.27
+coroutines,cancellation,second close fails,latch-and-attributes,2,143.33,320.225,1,4.27
+coroutines,cancellation,both closes fail,latch-and-attributes,2,149.115,324.652,1,4.27
+coroutines,cancellation,backup missing,latch-and-attributes,2,14.402,17.215,0,4.27
+coroutines,cancellation,"backup denied, close fails",latch-and-attributes,2,16.125,19.608,0,4.27
+coroutines,cancellation,primary denied,latch-and-attributes,2,9.12,10.25,0,4.27
+coroutines,fault,tick first,latch-and-attributes,2,73.843,294.0,1,4.27
+coroutines,fault,pause first,latch-and-attributes,2,54.815,250.162,1,4.27
+coroutines,host_fault,pause first,latch-and-attributes,2,34.45,126.989,1,4.27
+coroutines,host_fault,tick first,latch-and-attributes,2,42.805,151.262,1,4.27
+coroutines,nested_fault,tick first,latch-and-attributes,2,87.66,265.3,2,4.27
+coroutines,nested_fault,pause first,latch-and-attributes,2,69.362,230.666,2,4.27
+coroutines,sets,a first,latch-and-attributes,2,176.817,317.355,1,4.27
+coroutines,sets,b first,latch-and-attributes,2,179.475,321.775,1,4.27
+coroutines,sets,c first,latch-and-attributes,2,184.407,314.388,1,4.27
+coroutines,cancellation,primary answers,latch-and-attributes,3,146.233,318.136,1,4.11
+coroutines,cancellation,backup answers late,latch-and-attributes,3,151.653,317.327,1,4.11
+coroutines,cancellation,primary closed,latch-and-attributes,3,151.812,336.93,1,4.11
+coroutines,cancellation,neither answers,latch-and-attributes,3,146.772,322.822,1,4.11
+coroutines,cancellation,invalid text,latch-and-attributes,3,144.012,331.202,1,4.11
+coroutines,cancellation,first close fails,latch-and-attributes,3,140.445,326.062,1,4.11
+coroutines,cancellation,second close fails,latch-and-attributes,3,143.84,322.343,1,4.11
+coroutines,cancellation,both closes fail,latch-and-attributes,3,143.255,317.291,1,4.11
+coroutines,cancellation,backup missing,latch-and-attributes,3,14.463,17.179,0,4.11
+coroutines,cancellation,"backup denied, close fails",latch-and-attributes,3,15.262,18.748,0,4.11
+coroutines,cancellation,primary denied,latch-and-attributes,3,9.188,10.459,0,4.11
+coroutines,fault,tick first,latch-and-attributes,3,70.102,272.613,1,4.11
+coroutines,fault,pause first,latch-and-attributes,3,50.855,231.61,1,4.11
+coroutines,host_fault,pause first,latch-and-attributes,3,31.957,120.481,1,4.11
+coroutines,host_fault,tick first,latch-and-attributes,3,40.445,139.412,1,4.11
+coroutines,nested_fault,tick first,latch-and-attributes,3,96.43,293.269,2,4.11
+coroutines,nested_fault,pause first,latch-and-attributes,3,75.028,245.459,2,4.11
+coroutines,sets,a first,latch-and-attributes,3,155.395,280.683,1,4.11
+coroutines,sets,b first,latch-and-attributes,3,156.7,279.231,1,4.11
+coroutines,sets,c first,latch-and-attributes,3,156.248,279.977,1,4.11
+coroutines,cancellation,primary answers,1a618b2,3,144.855,316.341,1,4.10
+coroutines,cancellation,backup answers late,1a618b2,3,150.023,315.333,1,4.10
+coroutines,cancellation,primary closed,1a618b2,3,150.61,321.73,1,4.10
+coroutines,cancellation,neither answers,1a618b2,3,148.815,328.837,1,4.10
+coroutines,cancellation,invalid text,1a618b2,3,144.368,320.95,1,4.10
+coroutines,cancellation,first close fails,1a618b2,3,140.67,316.995,1,4.10
+coroutines,cancellation,second close fails,1a618b2,3,142.037,315.863,1,4.10
+coroutines,cancellation,both closes fail,1a618b2,3,143.298,325.681,1,4.10
+coroutines,cancellation,backup missing,1a618b2,3,14.008,16.723,0,4.10
+coroutines,cancellation,"backup denied, close fails",1a618b2,3,15.47,19.364,0,4.10
+coroutines,cancellation,primary denied,1a618b2,3,9.185,9.843,0,4.10
+coroutines,fault,tick first,1a618b2,3,69.52,266.039,1,4.10
+coroutines,fault,pause first,1a618b2,3,50.207,229.531,1,4.10
+coroutines,host_fault,pause first,1a618b2,3,36.635,136.52,1,4.10
+coroutines,host_fault,tick first,1a618b2,3,46.08,159.998,1,4.10
+coroutines,nested_fault,tick first,1a618b2,3,87.762,266.693,2,4.10
+coroutines,nested_fault,pause first,1a618b2,3,69.08,229.848,2,4.10
+coroutines,sets,a first,1a618b2,3,158.787,290.675,1,4.10
+coroutines,sets,b first,1a618b2,3,161.873,291.153,1,4.10
+coroutines,sets,c first,1a618b2,3,162.017,289.994,1,4.10

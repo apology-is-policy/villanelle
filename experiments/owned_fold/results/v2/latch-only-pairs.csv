@@ -1,0 +1,643 @@
+kernel,part,case,compiler,round,villanelle_ns,rust_ns,villanelle_allocations,load
+owned_fold,.,empty,1a618b2,0,1.174,1.192,0,4.04
+owned_fold,.,target-first/256,1a618b2,0,1.488,1.252,0,4.04
+owned_fold,.,target-last/256,1a618b2,0,160.147,162.926,0,4.04
+owned_fold,.,exhausted/256,1a618b2,0,162.541,162.74,0,4.04
+owned_fold,.,offline-128/256,1a618b2,0,85.258,86.465,0,4.04
+owned_fold,.,overflow-2/256,1a618b2,0,1.808,1.809,0,4.04
+owned_fold,.,random/256,1a618b2,0,84.575,85.434,0,4.04
+owned_fold,.,target-last/4096,1a618b2,0,2472.543,2489.74,0,4.04
+owned_fold,.,exhausted/4096,1a618b2,0,2488.718,2482.289,0,4.04
+owned_fold,.,random/4096,1a618b2,0,1246.843,1249.195,0,4.04
+owned_fold,.,empty (Rust through the C interface),1a618b2,0,1.195,1.175,0,4.04
+owned_fold,.,target-first/256 (Rust through the C interface),1a618b2,0,1.535,1.376,0,4.04
+owned_fold,.,target-last/256 (Rust through the C interface),1a618b2,0,159.885,161.348,0,4.04
+owned_fold,.,exhausted/256 (Rust through the C interface),1a618b2,0,160.439,160.558,0,4.04
+owned_fold,.,offline-128/256 (Rust through the C interface),1a618b2,0,83.452,84.326,0,4.04
+owned_fold,.,overflow-2/256 (Rust through the C interface),1a618b2,0,1.825,1.809,0,4.04
+owned_fold,.,random/256 (Rust through the C interface),1a618b2,0,85.251,85.573,0,4.04
+owned_fold,.,target-last/4096 (Rust through the C interface),1a618b2,0,2487.542,2476.887,0,4.04
+owned_fold,.,exhausted/4096 (Rust through the C interface),1a618b2,0,2474.823,2479.006,0,4.04
+owned_fold,.,random/4096 (Rust through the C interface),1a618b2,0,1248.009,1235.726,0,4.04
+owned_fold,.,empty,latch-only,0,1.189,1.204,0,3.79
+owned_fold,.,target-first/256,latch-only,0,1.243,1.175,0,3.79
+owned_fold,.,target-last/256,latch-only,0,164.555,161.902,0,3.79
+owned_fold,.,exhausted/256,latch-only,0,159.399,159.179,0,3.79
+owned_fold,.,offline-128/256,latch-only,0,85.1,86.214,0,3.79
+owned_fold,.,overflow-2/256,latch-only,0,1.785,1.785,0,3.79
+owned_fold,.,random/256,latch-only,0,86.855,86.226,0,3.79
+owned_fold,.,target-last/4096,latch-only,0,2467.185,2504.583,0,3.79
+owned_fold,.,exhausted/4096,latch-only,0,2484.637,2494.635,0,3.79
+owned_fold,.,random/4096,latch-only,0,1238.279,1245.644,0,3.79
+owned_fold,.,empty (Rust through the C interface),latch-only,0,1.204,1.205,0,3.79
+owned_fold,.,target-first/256 (Rust through the C interface),latch-only,0,1.229,1.377,0,3.79
+owned_fold,.,target-last/256 (Rust through the C interface),latch-only,0,161.654,160.812,0,3.79
+owned_fold,.,exhausted/256 (Rust through the C interface),latch-only,0,161.136,161.63,0,3.79
+owned_fold,.,offline-128/256 (Rust through the C interface),latch-only,0,86.513,84.052,0,3.79
+owned_fold,.,overflow-2/256 (Rust through the C interface),latch-only,0,1.765,1.784,0,3.79
+owned_fold,.,random/256 (Rust through the C interface),latch-only,0,86.346,83.834,0,3.79
+owned_fold,.,target-last/4096 (Rust through the C interface),latch-only,0,2471.497,2473.2,0,3.79
+owned_fold,.,exhausted/4096 (Rust through the C interface),latch-only,0,2496.077,2468.917,0,3.79
+owned_fold,.,random/4096 (Rust through the C interface),latch-only,0,1236.019,1245.563,0,3.79
+owned_fold,.,empty,latch-only,1,1.204,1.236,0,9.30
+owned_fold,.,target-first/256,latch-only,1,1.228,1.251,0,9.30
+owned_fold,.,target-last/256,latch-only,1,165.49,162.854,0,9.30
+owned_fold,.,exhausted/256,latch-only,1,161.964,160.93,0,9.30
+owned_fold,.,offline-128/256,latch-only,1,86.813,86.852,0,9.30
+owned_fold,.,overflow-2/256,latch-only,1,1.846,1.784,0,9.30
+owned_fold,.,random/256,latch-only,1,86.27,87.333,0,9.30
+owned_fold,.,target-last/4096,latch-only,1,2596.522,2496.504,0,9.30
+owned_fold,.,exhausted/4096,latch-only,1,2495.726,2512.064,0,9.30
+owned_fold,.,random/4096,latch-only,1,1261.073,1266.907,0,9.30
+owned_fold,.,empty (Rust through the C interface),latch-only,1,1.205,1.205,0,9.30
+owned_fold,.,target-first/256 (Rust through the C interface),latch-only,1,1.304,1.476,0,9.30
+owned_fold,.,target-last/256 (Rust through the C interface),latch-only,1,167.895,166.05,0,9.30
+owned_fold,.,exhausted/256 (Rust through the C interface),latch-only,1,164.954,164.052,0,9.30
+owned_fold,.,offline-128/256 (Rust through the C interface),latch-only,1,86.982,83.228,0,9.30
+owned_fold,.,overflow-2/256 (Rust through the C interface),latch-only,1,1.869,1.854,0,9.30
+owned_fold,.,random/256 (Rust through the C interface),latch-only,1,89.544,85.143,0,9.30
+owned_fold,.,target-last/4096 (Rust through the C interface),latch-only,1,2516.502,2503.79,0,9.30
+owned_fold,.,exhausted/4096 (Rust through the C interface),latch-only,1,2595.058,2506.832,0,9.30
+owned_fold,.,random/4096 (Rust through the C interface),latch-only,1,1283.819,1239.351,0,9.30
+owned_fold,.,empty,1a618b2,1,1.192,1.258,0,8.27
+owned_fold,.,target-first/256,1a618b2,1,1.556,1.232,0,8.27
+owned_fold,.,target-last/256,1a618b2,1,163.149,163.728,0,8.27
+owned_fold,.,exhausted/256,1a618b2,1,166.231,157.502,0,8.27
+owned_fold,.,offline-128/256,1a618b2,1,83.333,86.415,0,8.27
+owned_fold,.,overflow-2/256,1a618b2,1,1.811,1.871,0,8.27
+owned_fold,.,random/256,1a618b2,1,87.264,88.885,0,8.27
+owned_fold,.,target-last/4096,1a618b2,1,2511.472,2539.422,0,8.27
+owned_fold,.,exhausted/4096,1a618b2,1,2525.644,2497.95,0,8.27
+owned_fold,.,random/4096,1a618b2,1,1264.137,1245.322,0,8.27
+owned_fold,.,empty (Rust through the C interface),1a618b2,1,1.19,1.228,0,8.27
+owned_fold,.,target-first/256 (Rust through the C interface),1a618b2,1,1.519,1.411,0,8.27
+owned_fold,.,target-last/256 (Rust through the C interface),1a618b2,1,162.1,162.065,0,8.27
+owned_fold,.,exhausted/256 (Rust through the C interface),1a618b2,1,162.914,161.07,0,8.27
+owned_fold,.,offline-128/256 (Rust through the C interface),1a618b2,1,85.472,86.011,0,8.27
+owned_fold,.,overflow-2/256 (Rust through the C interface),1a618b2,1,1.782,1.8,0,8.27
+owned_fold,.,random/256 (Rust through the C interface),1a618b2,1,87.668,86.249,0,8.27
+owned_fold,.,target-last/4096 (Rust through the C interface),1a618b2,1,2502.236,2480.114,0,8.27
+owned_fold,.,exhausted/4096 (Rust through the C interface),1a618b2,1,2531.799,2496.147,0,8.27
+owned_fold,.,random/4096 (Rust through the C interface),1a618b2,1,1247.776,1269.645,0,8.27
+owned_fold,.,empty,1a618b2,2,1.174,1.218,0,6.18
+owned_fold,.,target-first/256,1a618b2,2,1.489,1.224,0,6.18
+owned_fold,.,target-last/256,1a618b2,2,160.775,166.24,0,6.18
+owned_fold,.,exhausted/256,1a618b2,2,159.618,162.216,0,6.18
+owned_fold,.,offline-128/256,1a618b2,2,84.488,83.579,0,6.18
+owned_fold,.,overflow-2/256,1a618b2,2,1.788,1.763,0,6.18
+owned_fold,.,random/256,1a618b2,2,89.12,85.965,0,6.18
+owned_fold,.,target-last/4096,1a618b2,2,2496.876,2482.128,0,6.18
+owned_fold,.,exhausted/4096,1a618b2,2,2498.996,2493.699,0,6.18
+owned_fold,.,random/4096,1a618b2,2,1254.447,1250.202,0,6.18
+owned_fold,.,empty (Rust through the C interface),1a618b2,2,1.174,1.176,0,6.18
+owned_fold,.,target-first/256 (Rust through the C interface),1a618b2,2,1.469,1.423,0,6.18
+owned_fold,.,target-last/256 (Rust through the C interface),1a618b2,2,158.501,161.212,0,6.18
+owned_fold,.,exhausted/256 (Rust through the C interface),1a618b2,2,158.048,160.458,0,6.18
+owned_fold,.,offline-128/256 (Rust through the C interface),1a618b2,2,83.361,84.426,0,6.18
+owned_fold,.,overflow-2/256 (Rust through the C interface),1a618b2,2,1.763,1.805,0,6.18
+owned_fold,.,random/256 (Rust through the C interface),1a618b2,2,85.88,85.954,0,6.18
+owned_fold,.,target-last/4096 (Rust through the C interface),1a618b2,2,2486.751,2473.06,0,6.18
+owned_fold,.,exhausted/4096 (Rust through the C interface),1a618b2,2,2469.307,2492.494,0,6.18
+owned_fold,.,random/4096 (Rust through the C interface),1a618b2,2,1245.117,1240.258,0,6.18
+owned_fold,.,empty,latch-only,2,1.208,1.191,0,4.86
+owned_fold,.,target-first/256,latch-only,2,1.271,1.254,0,4.86
+owned_fold,.,target-last/256,latch-only,2,162.954,162.639,0,4.86
+owned_fold,.,exhausted/256,latch-only,2,164.45,161.257,0,4.86
+owned_fold,.,offline-128/256,latch-only,2,86.593,85.162,0,4.86
+owned_fold,.,overflow-2/256,latch-only,2,1.81,1.785,0,4.86
+owned_fold,.,random/256,latch-only,2,88.309,88.839,0,4.86
+owned_fold,.,target-last/4096,latch-only,2,2490.535,2491.854,0,4.86
+owned_fold,.,exhausted/4096,latch-only,2,2493.51,2495.166,0,4.86
+owned_fold,.,random/4096,latch-only,2,1251.67,1257.909,0,4.86
+owned_fold,.,empty (Rust through the C interface),latch-only,2,1.21,1.204,0,4.86
+owned_fold,.,target-first/256 (Rust through the C interface),latch-only,2,1.211,1.396,0,4.86
+owned_fold,.,target-last/256 (Rust through the C interface),latch-only,2,166.419,164.688,0,4.86
+owned_fold,.,exhausted/256 (Rust through the C interface),latch-only,2,159.998,162.375,0,4.86
+owned_fold,.,offline-128/256 (Rust through the C interface),latch-only,2,85.883,84.891,0,4.86
+owned_fold,.,overflow-2/256 (Rust through the C interface),latch-only,2,1.77,1.856,0,4.86
+owned_fold,.,random/256 (Rust through the C interface),latch-only,2,86.948,86.727,0,4.86
+owned_fold,.,target-last/4096 (Rust through the C interface),latch-only,2,2499.925,2548.692,0,4.86
+owned_fold,.,exhausted/4096 (Rust through the C interface),latch-only,2,2501.222,2478.989,0,4.86
+owned_fold,.,random/4096 (Rust through the C interface),latch-only,2,1252.227,1264.171,0,4.86
+first_match,.,find/256-first,1a618b2,0,1.285,1.515,0,4.59
+first_match,.,find/256-last,1a618b2,0,95.584,92.681,0,4.59
+first_match,.,find/256-miss,1a618b2,0,87.588,92.031,0,4.59
+first_match,.,find/256-random,1a618b2,0,50.898,51.93,0,4.59
+first_match,.,find/4096-first,1a618b2,0,1.267,1.543,0,4.59
+first_match,.,find/4096-last,1a618b2,0,1259.526,1258.832,0,4.59
+first_match,.,find/4096-miss,1a618b2,0,1238.979,1254.939,0,4.59
+first_match,.,find/4096-random,1a618b2,0,630.89,649.43,0,4.59
+first_match,.,find_valid/256-first,1a618b2,0,1.55,1.69,0,4.59
+first_match,.,find_valid/256-last,1a618b2,0,65.44,64.785,0,4.59
+first_match,.,find_valid/256-miss,1a618b2,0,65.226,64.011,0,4.59
+first_match,.,find_valid/256-random,1a618b2,0,52.04,50.967,0,4.59
+first_match,.,find_valid/4096-first,1a618b2,0,1.557,1.743,0,4.59
+first_match,.,find_valid/4096-last,1a618b2,0,64.576,64.799,0,4.59
+first_match,.,find_valid/4096-miss,1a618b2,0,66.173,64.102,0,4.59
+first_match,.,find_valid/4096-random,1a618b2,0,64.931,63.784,0,4.59
+first_match,.,find/256-first,latch-only,0,1.25,1.486,0,4.23
+first_match,.,find/256-last,latch-only,0,93.569,93.953,0,4.23
+first_match,.,find/256-miss,latch-only,0,91.943,94.017,0,4.23
+first_match,.,find/256-random,latch-only,0,52.833,51.424,0,4.23
+first_match,.,find/4096-first,latch-only,0,1.206,1.528,0,4.23
+first_match,.,find/4096-last,latch-only,0,1264.204,1251.47,0,4.23
+first_match,.,find/4096-miss,latch-only,0,1251.28,1261.82,0,4.23
+first_match,.,find/4096-random,latch-only,0,639.428,660.619,0,4.23
+first_match,.,find_valid/256-first,latch-only,0,1.608,1.842,0,4.23
+first_match,.,find_valid/256-last,latch-only,0,67.511,64.8,0,4.23
+first_match,.,find_valid/256-miss,latch-only,0,68.962,64.66,0,4.23
+first_match,.,find_valid/256-random,latch-only,0,55.862,50.742,0,4.23
+first_match,.,find_valid/4096-first,latch-only,0,1.589,1.725,0,4.23
+first_match,.,find_valid/4096-last,latch-only,0,68.881,64.612,0,4.23
+first_match,.,find_valid/4096-miss,latch-only,0,69.001,64.428,0,4.23
+first_match,.,find_valid/4096-random,latch-only,0,66.286,64.484,0,4.23
+first_match,.,find/256-first,latch-only,1,1.192,1.488,0,4.03
+first_match,.,find/256-last,latch-only,1,93.191,91.774,0,4.03
+first_match,.,find/256-miss,latch-only,1,90.282,92.146,0,4.03
+first_match,.,find/256-random,latch-only,1,53.014,52.314,0,4.03
+first_match,.,find/4096-first,latch-only,1,1.17,1.492,0,4.03
+first_match,.,find/4096-last,latch-only,1,1262.417,1265.989,0,4.03
+first_match,.,find/4096-miss,latch-only,1,1251.734,1267.843,0,4.03
+first_match,.,find/4096-random,latch-only,1,643.659,637.763,0,4.03
+first_match,.,find_valid/256-first,latch-only,1,1.569,1.712,0,4.03
+first_match,.,find_valid/256-last,latch-only,1,67.566,63.522,0,4.03
+first_match,.,find_valid/256-miss,latch-only,1,67.365,65.195,0,4.03
+first_match,.,find_valid/256-random,latch-only,1,54.532,50.875,0,4.03
+first_match,.,find_valid/4096-first,latch-only,1,1.565,1.748,0,4.03
+first_match,.,find_valid/4096-last,latch-only,1,68.221,63.664,0,4.03
+first_match,.,find_valid/4096-miss,latch-only,1,67.44,63.487,0,4.03
+first_match,.,find_valid/4096-random,latch-only,1,67.151,63.093,0,4.03
+first_match,.,find/256-first,1a618b2,1,1.255,1.473,0,3.72
+first_match,.,find/256-last,1a618b2,1,93.998,92.346,0,3.72
+first_match,.,find/256-miss,1a618b2,1,89.852,93.424,0,3.72
+first_match,.,find/256-random,1a618b2,1,52.438,51.291,0,3.72
+first_match,.,find/4096-first,1a618b2,1,1.337,1.548,0,3.72
+first_match,.,find/4096-last,1a618b2,1,1260.133,1269.552,0,3.72
+first_match,.,find/4096-miss,1a618b2,1,1257.213,1265.209,0,3.72
+first_match,.,find/4096-random,1a618b2,1,636.693,644.888,0,3.72
+first_match,.,find_valid/256-first,1a618b2,1,1.586,1.718,0,3.72
+first_match,.,find_valid/256-last,1a618b2,1,66.159,65.201,0,3.72
+first_match,.,find_valid/256-miss,1a618b2,1,66.053,64.898,0,3.72
+first_match,.,find_valid/256-random,1a618b2,1,52.325,52.64,0,3.72
+first_match,.,find_valid/4096-first,1a618b2,1,1.549,1.731,0,3.72
+first_match,.,find_valid/4096-last,1a618b2,1,66.014,65.059,0,3.72
+first_match,.,find_valid/4096-miss,1a618b2,1,67.058,63.859,0,3.72
+first_match,.,find_valid/4096-random,1a618b2,1,66.323,62.063,0,3.72
+first_match,.,find/256-first,1a618b2,2,1.28,1.484,0,3.94
+first_match,.,find/256-last,1a618b2,2,95.292,92.605,0,3.94
+first_match,.,find/256-miss,1a618b2,2,87.464,91.258,0,3.94
+first_match,.,find/256-random,1a618b2,2,51.02,50.757,0,3.94
+first_match,.,find/4096-first,1a618b2,2,1.286,1.469,0,3.94
+first_match,.,find/4096-last,1a618b2,2,1252.289,1258.778,0,3.94
+first_match,.,find/4096-miss,1a618b2,2,1242.499,1260.536,0,3.94
+first_match,.,find/4096-random,1a618b2,2,637.873,637.122,0,3.94
+first_match,.,find_valid/256-first,1a618b2,2,1.55,1.829,0,3.94
+first_match,.,find_valid/256-last,1a618b2,2,64.471,63.669,0,3.94
+first_match,.,find_valid/256-miss,1a618b2,2,65.841,64.922,0,3.94
+first_match,.,find_valid/256-random,1a618b2,2,52.74,49.698,0,3.94
+first_match,.,find_valid/4096-first,1a618b2,2,1.579,1.71,0,3.94
+first_match,.,find_valid/4096-last,1a618b2,2,64.295,63.3,0,3.94
+first_match,.,find_valid/4096-miss,1a618b2,2,66.019,64.434,0,3.94
+first_match,.,find_valid/4096-random,1a618b2,2,63.287,63.706,0,3.94
+first_match,.,find/256-first,latch-only,2,1.183,1.546,0,3.73
+first_match,.,find/256-last,latch-only,2,91.329,91.405,0,3.73
+first_match,.,find/256-miss,latch-only,2,93.097,93.108,0,3.73
+first_match,.,find/256-random,latch-only,2,53.217,52.347,0,3.73
+first_match,.,find/4096-first,latch-only,2,1.183,1.532,0,3.73
+first_match,.,find/4096-last,latch-only,2,1242.857,1260.028,0,3.73
+first_match,.,find/4096-miss,latch-only,2,1267.012,1280.428,0,3.73
+first_match,.,find/4096-random,latch-only,2,642.156,638.968,0,3.73
+first_match,.,find_valid/256-first,latch-only,2,1.595,1.691,0,3.73
+first_match,.,find_valid/256-last,latch-only,2,66.934,63.924,0,3.73
+first_match,.,find_valid/256-miss,latch-only,2,66.776,63.652,0,3.73
+first_match,.,find_valid/256-random,latch-only,2,54.401,52.665,0,3.73
+first_match,.,find_valid/4096-first,latch-only,2,1.555,1.728,0,3.73
+first_match,.,find_valid/4096-last,latch-only,2,67.624,63.379,0,3.73
+first_match,.,find_valid/4096-miss,latch-only,2,68.121,65.029,0,3.73
+first_match,.,find_valid/4096-random,latch-only,2,67.109,63.581,0,3.73
+partition,.,partition empty,1a618b2,0,11.069,10.759,0,3.59
+partition,.,partition full/128,1a618b2,0,502.663,497.353,10,3.59
+partition,.,partition full/4096,1a618b2,0,6116.456,5460.123,20,3.59
+partition,.,partition stop-first/4096,1a618b2,0,19.776,303.06,0,3.59
+partition,.,partition stop-middle/4096,1a618b2,0,2959.637,3268.312,10,3.59
+partition,.,partition stop-last/4096,1a618b2,0,5788.003,5523.925,20,3.59
+partition,.,partition random/4096,1a618b2,0,17108.317,17017.17,21,3.59
+partition,.,indexed empty,1a618b2,0,10.768,10.925,0,3.59
+partition,.,indexed full/128,1a618b2,0,486.13,517.711,10,3.59
+partition,.,indexed full/4096,1a618b2,0,5497.885,5453.86,20,3.59
+partition,.,indexed stop-first/4096,1a618b2,0,3106.363,314.129,11,3.59
+partition,.,indexed stop-middle/4096,1a618b2,0,4421.793,3197.427,20,3.59
+partition,.,indexed stop-last/4096,1a618b2,0,5413.168,5417.318,20,3.59
+partition,.,indexed random/4096,1a618b2,0,17657.552,17565.188,21,3.59
+partition,.,bulk empty,1a618b2,0,11.194,11.12,0,3.59
+partition,.,bulk full/128,1a618b2,0,480.703,506.239,10,3.59
+partition,.,bulk full/4096,1a618b2,0,5469.646,5392.334,20,3.59
+partition,.,bulk stop-first/4096,1a618b2,0,1425.049,301.107,1,3.59
+partition,.,bulk stop-middle/4096,1a618b2,0,3493.326,3224.041,11,3.59
+partition,.,bulk stop-last/4096,1a618b2,0,5403.972,5597.005,20,3.59
+partition,.,bulk random/4096,1a618b2,0,16886.149,17180.178,21,3.59
+partition,.,partition empty,latch-only,0,11.724,11.334,0,3.55
+partition,.,partition full/128,latch-only,0,507.497,529.503,10,3.55
+partition,.,partition full/4096,latch-only,0,6067.627,5697.754,20,3.55
+partition,.,partition stop-first/4096,latch-only,0,20.834,317.303,0,3.55
+partition,.,partition stop-middle/4096,latch-only,0,3244.711,3480.875,10,3.55
+partition,.,partition stop-last/4096,latch-only,0,6141.193,5452.799,20,3.55
+partition,.,partition random/4096,latch-only,0,17350.424,17364.176,21,3.55
+partition,.,indexed empty,latch-only,0,11.959,11.282,0,3.55
+partition,.,indexed full/128,latch-only,0,506.726,515.768,10,3.55
+partition,.,indexed full/4096,latch-only,0,5705.975,5720.051,20,3.55
+partition,.,indexed stop-first/4096,latch-only,0,3337.726,306.397,11,3.55
+partition,.,indexed stop-middle/4096,latch-only,0,4589.764,3349.365,20,3.55
+partition,.,indexed stop-last/4096,latch-only,0,5524.008,5484.049,20,3.55
+partition,.,indexed random/4096,latch-only,0,17053.221,17459.067,21,3.55
+partition,.,bulk empty,latch-only,0,11.072,10.881,0,3.55
+partition,.,bulk full/128,latch-only,0,510.702,532.737,10,3.55
+partition,.,bulk full/4096,latch-only,0,5524.986,5516.44,20,3.55
+partition,.,bulk stop-first/4096,latch-only,0,1544.189,311.197,1,3.55
+partition,.,bulk stop-middle/4096,latch-only,0,3496.826,3531.574,11,3.55
+partition,.,bulk stop-last/4096,latch-only,0,5481.447,5542.318,20,3.55
+partition,.,bulk random/4096,latch-only,0,17394.613,17789.551,21,3.55
+partition,.,partition empty,latch-only,1,11.147,10.741,0,3.50
+partition,.,partition full/128,latch-only,1,497.228,498.436,10,3.50
+partition,.,partition full/4096,latch-only,1,5971.028,5418.865,20,3.50
+partition,.,partition stop-first/4096,latch-only,1,21.322,301.432,0,3.50
+partition,.,partition stop-middle/4096,latch-only,1,3073.323,3215.983,10,3.50
+partition,.,partition stop-last/4096,latch-only,1,5982.666,5430.175,20,3.50
+partition,.,partition random/4096,latch-only,1,17062.824,17077.8,21,3.50
+partition,.,indexed empty,latch-only,1,10.646,10.864,0,3.50
+partition,.,indexed full/128,latch-only,1,492.569,495.763,10,3.50
+partition,.,indexed full/4096,latch-only,1,5337.405,5527.344,20,3.50
+partition,.,indexed stop-first/4096,latch-only,1,3233.399,313.639,11,3.50
+partition,.,indexed stop-middle/4096,latch-only,1,4658.935,3171.062,20,3.50
+partition,.,indexed stop-last/4096,latch-only,1,5516.683,5381.103,20,3.50
+partition,.,indexed random/4096,latch-only,1,17284.18,17035.643,21,3.50
+partition,.,bulk empty,latch-only,1,11.233,10.911,0,3.50
+partition,.,bulk full/128,latch-only,1,490.198,508.38,10,3.50
+partition,.,bulk full/4096,latch-only,1,5540.852,5502.277,20,3.50
+partition,.,bulk stop-first/4096,latch-only,1,1447.186,297.281,1,3.50
+partition,.,bulk stop-middle/4096,latch-only,1,3565.104,3294.274,11,3.50
+partition,.,bulk stop-last/4096,latch-only,1,5349.122,5414.389,20,3.50
+partition,.,bulk random/4096,latch-only,1,17377.77,17715.496,21,3.50
+partition,.,partition empty,1a618b2,1,11.974,11.13,0,3.70
+partition,.,partition full/128,1a618b2,1,513.446,507.894,10,3.70
+partition,.,partition full/4096,1a618b2,1,6309.488,5566.245,20,3.70
+partition,.,partition stop-first/4096,1a618b2,1,23.6,305.012,0,3.70
+partition,.,partition stop-middle/4096,1a618b2,1,3162.274,3394.452,10,3.70
+partition,.,partition stop-last/4096,1a618b2,1,5861.98,5415.69,20,3.70
+partition,.,partition random/4096,1a618b2,1,17111.573,17455.81,21,3.70
+partition,.,indexed empty,1a618b2,1,11.351,11.27,0,3.70
+partition,.,indexed full/128,1a618b2,1,501.078,507.774,10,3.70
+partition,.,indexed full/4096,1a618b2,1,5557.209,5366.861,20,3.70
+partition,.,indexed stop-first/4096,1a618b2,1,3214.111,313.722,11,3.70
+partition,.,indexed stop-middle/4096,1a618b2,1,4504.558,3306.561,20,3.70
+partition,.,indexed stop-last/4096,1a618b2,1,5594.565,5435.873,20,3.70
+partition,.,indexed random/4096,1a618b2,1,17433.675,17385.172,21,3.70
+partition,.,bulk empty,1a618b2,1,12.187,11.233,0,3.70
+partition,.,bulk full/128,1a618b2,1,490.079,530.838,10,3.70
+partition,.,bulk full/4096,1a618b2,1,5622.07,5693.44,20,3.70
+partition,.,bulk stop-first/4096,1a618b2,1,1501.791,296.713,1,3.70
+partition,.,bulk stop-middle/4096,1a618b2,1,3576.823,3404.621,11,3.70
+partition,.,bulk stop-last/4096,1a618b2,1,5502.035,5697.672,20,3.70
+partition,.,bulk random/4096,1a618b2,1,17427.326,17452.393,21,3.70
+partition,.,partition empty,1a618b2,2,10.915,10.829,0,3.70
+partition,.,partition full/128,1a618b2,2,502.284,504.393,10,3.70
+partition,.,partition full/4096,1a618b2,2,6004.233,5343.586,20,3.70
+partition,.,partition stop-first/4096,1a618b2,2,21.159,310.058,0,3.70
+partition,.,partition stop-middle/4096,1a618b2,2,3125.163,3378.824,10,3.70
+partition,.,partition stop-last/4096,1a618b2,2,6073.975,5478.353,20,3.70
+partition,.,partition random/4096,1a618b2,2,16857.748,17250.08,21,3.70
+partition,.,indexed empty,1a618b2,2,11.386,11.223,0,3.70
+partition,.,indexed full/128,1a618b2,2,497.325,526.931,10,3.70
+partition,.,indexed full/4096,1a618b2,2,5338.215,5722.98,20,3.70
+partition,.,indexed stop-first/4096,1a618b2,2,3209.31,302.328,11,3.70
+partition,.,indexed stop-middle/4096,1a618b2,2,4628.824,3249.92,20,3.70
+partition,.,indexed stop-last/4096,1a618b2,2,5472.738,5409.426,20,3.70
+partition,.,indexed random/4096,1a618b2,2,16356.933,17117.512,21,3.70
+partition,.,bulk empty,1a618b2,2,11.449,11.317,0,3.70
+partition,.,bulk full/128,1a618b2,2,491.114,510.793,10,3.70
+partition,.,bulk full/4096,1a618b2,2,5403.889,5455.078,20,3.70
+partition,.,bulk stop-first/4096,1a618b2,2,1493.735,301.596,1,3.70
+partition,.,bulk stop-middle/4096,1a618b2,2,3548.746,3289.795,11,3.70
+partition,.,bulk stop-last/4096,1a618b2,2,5355.713,5543.457,20,3.70
+partition,.,bulk random/4096,1a618b2,2,17083.823,17942.465,21,3.70
+partition,.,partition empty,latch-only,2,10.775,11.149,0,4.37
+partition,.,partition full/128,latch-only,2,510.392,532.679,10,4.37
+partition,.,partition full/4096,latch-only,2,5926.108,5537.272,20,4.37
+partition,.,partition stop-first/4096,latch-only,2,21.729,317.058,0,4.37
+partition,.,partition stop-middle/4096,latch-only,2,3150.47,3468.588,10,4.37
+partition,.,partition stop-last/4096,latch-only,2,6163.412,5533.123,20,4.37
+partition,.,partition random/4096,latch-only,2,17141.601,17433.35,21,4.37
+partition,.,indexed empty,latch-only,2,11.595,10.987,0,4.37
+partition,.,indexed full/128,latch-only,2,515.871,539.938,10,4.37
+partition,.,indexed full/4096,latch-only,2,5455.24,5695.961,20,4.37
+partition,.,indexed stop-first/4096,latch-only,2,3640.787,304.933,11,4.37
+partition,.,indexed stop-middle/4096,latch-only,2,4586.834,3274.74,20,4.37
+partition,.,indexed stop-last/4096,latch-only,2,5631.185,5503.012,20,4.37
+partition,.,indexed random/4096,latch-only,2,17304.931,18431.314,21,4.37
+partition,.,bulk empty,latch-only,2,11.216,11.309,0,4.37
+partition,.,bulk full/128,latch-only,2,507.377,554.332,10,4.37
+partition,.,bulk full/4096,latch-only,2,5444.336,5585.37,20,4.37
+partition,.,bulk stop-first/4096,latch-only,2,985.678,317.383,1,4.37
+partition,.,bulk stop-middle/4096,latch-only,2,3566.812,3378.908,11,4.37
+partition,.,bulk stop-last/4096,latch-only,2,5480.145,5483.725,20,4.37
+partition,.,bulk random/4096,latch-only,2,17442.545,17647.543,21,4.37
+sequence_storage,.,rotate 0,1a618b2,0,5.449,5.453,0,4.18
+sequence_storage,.,rotate 128,1a618b2,0,246.668,135.383,5,4.18
+sequence_storage,.,rotate 4096,1a618b2,0,2605.875,2118.979,10,4.18
+sequence_storage,.,rotate 65536,1a618b2,0,35791.688,20281.25,14,4.18
+sequence_storage,.,indexed 0,1a618b2,0,5.335,5.207,0,4.18
+sequence_storage,.,indexed 128,1a618b2,0,509.557,136.604,11,4.18
+sequence_storage,.,indexed 4096,1a618b2,0,4139.078,2037.922,21,4.18
+sequence_storage,.,indexed 65536,1a618b2,0,37078.125,19282.562,29,4.18
+sequence_storage,.,bulk 0,1a618b2,0,5.405,5.353,0,4.18
+sequence_storage,.,bulk 128,1a618b2,0,127.297,138.529,2,4.18
+sequence_storage,.,bulk 4096,1a618b2,0,2061.199,2102.619,2,4.18
+sequence_storage,.,bulk 65536,1a618b2,0,19197.938,19041.656,2,4.18
+sequence_storage,.,rotate-same 0,1a618b2,0,5.496,4.764,0,4.18
+sequence_storage,.,rotate-same 128,1a618b2,0,247.149,239.637,5,4.18
+sequence_storage,.,rotate-same 4096,1a618b2,0,2644.369,2070.312,10,4.18
+sequence_storage,.,rotate-same 65536,1a618b2,0,35296.875,26526.062,14,4.18
+sequence_storage,.,rotate 0,latch-only,0,5.571,5.673,0,4.18
+sequence_storage,.,rotate 128,latch-only,0,248.35,140.473,5,4.18
+sequence_storage,.,rotate 4096,latch-only,0,2645.181,2192.627,10,4.18
+sequence_storage,.,rotate 65536,latch-only,0,36013.0,19520.812,14,4.18
+sequence_storage,.,indexed 0,latch-only,0,5.425,5.626,0,4.18
+sequence_storage,.,indexed 128,latch-only,0,506.368,139.061,11,4.18
+sequence_storage,.,indexed 4096,latch-only,0,4416.83,2317.953,21,4.18
+sequence_storage,.,indexed 65536,latch-only,0,38197.906,21489.625,29,4.18
+sequence_storage,.,bulk 0,latch-only,0,5.566,5.711,0,4.18
+sequence_storage,.,bulk 128,latch-only,0,137.397,144.282,2,4.18
+sequence_storage,.,bulk 4096,latch-only,0,2240.236,2143.229,2,4.18
+sequence_storage,.,bulk 65536,latch-only,0,22240.875,19897.125,2,4.18
+sequence_storage,.,rotate-same 0,latch-only,0,5.473,5.205,0,4.18
+sequence_storage,.,rotate-same 128,latch-only,0,256.422,245.212,5,4.18
+sequence_storage,.,rotate-same 4096,latch-only,0,2706.705,2107.097,10,4.18
+sequence_storage,.,rotate-same 65536,latch-only,0,36356.781,27322.906,14,4.18
+sequence_storage,.,rotate 0,latch-only,1,5.364,5.457,0,4.00
+sequence_storage,.,rotate 128,latch-only,1,248.937,142.489,5,4.00
+sequence_storage,.,rotate 4096,latch-only,1,2708.657,2075.845,10,4.00
+sequence_storage,.,rotate 65536,latch-only,1,35863.281,19619.781,14,4.00
+sequence_storage,.,indexed 0,latch-only,1,5.305,5.263,0,4.00
+sequence_storage,.,indexed 128,latch-only,1,497.286,133.667,11,4.00
+sequence_storage,.,indexed 4096,latch-only,1,4259.93,2114.502,21,4.00
+sequence_storage,.,indexed 65536,latch-only,1,38444.0,20167.969,29,4.00
+sequence_storage,.,bulk 0,latch-only,1,5.319,5.382,0,4.00
+sequence_storage,.,bulk 128,latch-only,1,129.473,148.689,2,4.00
+sequence_storage,.,bulk 4096,latch-only,1,2244.061,2079.184,2,4.00
+sequence_storage,.,bulk 65536,latch-only,1,20050.781,19654.937,2,4.00
+sequence_storage,.,rotate-same 0,latch-only,1,5.245,4.986,0,4.00
+sequence_storage,.,rotate-same 128,latch-only,1,249.683,239.833,5,4.00
+sequence_storage,.,rotate-same 4096,latch-only,1,2585.205,2123.943,10,4.00
+sequence_storage,.,rotate-same 65536,latch-only,1,35552.062,27782.562,14,4.00
+sequence_storage,.,rotate 0,1a618b2,1,5.341,5.38,0,3.84
+sequence_storage,.,rotate 128,1a618b2,1,242.742,134.984,5,3.84
+sequence_storage,.,rotate 4096,1a618b2,1,2640.707,2115.721,10,3.84
+sequence_storage,.,rotate 65536,1a618b2,1,34964.844,19942.719,14,3.84
+sequence_storage,.,indexed 0,1a618b2,1,5.31,5.427,0,3.84
+sequence_storage,.,indexed 128,1a618b2,1,507.897,135.368,11,3.84
+sequence_storage,.,indexed 4096,1a618b2,1,4392.74,2093.507,21,3.84
+sequence_storage,.,indexed 65536,1a618b2,1,38479.156,20540.344,29,3.84
+sequence_storage,.,bulk 0,1a618b2,1,5.217,5.309,0,3.84
+sequence_storage,.,bulk 128,1a618b2,1,131.871,135.793,2,3.84
+sequence_storage,.,bulk 4096,1a618b2,1,2047.525,2080.402,2,3.84
+sequence_storage,.,bulk 65536,1a618b2,1,19885.375,20403.625,2,3.84
+sequence_storage,.,rotate-same 0,1a618b2,1,5.245,4.774,0,3.84
+sequence_storage,.,rotate-same 128,1a618b2,1,245.117,245.944,5,3.84
+sequence_storage,.,rotate-same 4096,1a618b2,1,2627.93,2092.448,10,3.84
+sequence_storage,.,rotate-same 65536,1a618b2,1,35039.062,26195.312,14,3.84
+sequence_storage,.,rotate 0,1a618b2,2,5.236,5.219,0,3.84
+sequence_storage,.,rotate 128,1a618b2,2,244.998,133.412,5,3.84
+sequence_storage,.,rotate 4096,1a618b2,2,2606.609,2161.703,10,3.84
+sequence_storage,.,rotate 65536,1a618b2,2,35328.156,19097.656,14,3.84
+sequence_storage,.,indexed 0,1a618b2,2,5.213,5.296,0,3.84
+sequence_storage,.,indexed 128,1a618b2,2,498.627,139.1,11,3.84
+sequence_storage,.,indexed 4096,1a618b2,2,4209.879,2164.877,21,3.84
+sequence_storage,.,indexed 65536,1a618b2,2,38486.969,19681.0,29,3.84
+sequence_storage,.,bulk 0,1a618b2,2,5.408,5.233,0,3.84
+sequence_storage,.,bulk 128,1a618b2,2,128.639,135.063,2,3.84
+sequence_storage,.,bulk 4096,1a618b2,2,2191.892,2074.463,2,3.84
+sequence_storage,.,bulk 65536,1a618b2,2,20233.062,19350.25,2,3.84
+sequence_storage,.,rotate-same 0,1a618b2,2,5.099,4.948,0,3.84
+sequence_storage,.,rotate-same 128,1a618b2,2,250.473,239.652,5,3.84
+sequence_storage,.,rotate-same 4096,1a618b2,2,2599.284,2120.037,10,3.84
+sequence_storage,.,rotate-same 65536,1a618b2,2,35127.594,26811.187,14,3.84
+sequence_storage,.,rotate 0,latch-only,2,5.169,5.29,0,3.69
+sequence_storage,.,rotate 128,latch-only,2,252.709,138.224,5,3.69
+sequence_storage,.,rotate 4096,latch-only,2,2604.98,2087.238,10,3.69
+sequence_storage,.,rotate 65536,latch-only,2,36334.625,18686.219,14,3.69
+sequence_storage,.,indexed 0,latch-only,2,5.191,5.428,0,3.69
+sequence_storage,.,indexed 128,latch-only,2,493.009,136.454,11,3.69
+sequence_storage,.,indexed 4096,latch-only,2,4187.012,2089.111,21,3.69
+sequence_storage,.,indexed 65536,latch-only,2,38255.188,19886.75,29,3.69
+sequence_storage,.,bulk 0,latch-only,2,5.3,5.382,0,3.69
+sequence_storage,.,bulk 128,latch-only,2,127.76,135.552,2,3.69
+sequence_storage,.,bulk 4096,latch-only,2,2192.791,2092.774,2,3.69
+sequence_storage,.,bulk 65536,latch-only,2,19714.875,19846.344,2,3.69
+sequence_storage,.,rotate-same 0,latch-only,2,5.294,5.043,0,3.69
+sequence_storage,.,rotate-same 128,latch-only,2,249.273,243.594,5,3.69
+sequence_storage,.,rotate-same 4096,latch-only,2,2635.254,2136.069,10,3.69
+sequence_storage,.,rotate-same 65536,latch-only,2,35385.406,26843.75,14,3.69
+stable_ordering,.,std empty,1a618b2,0,3.404,4.601,0,3.56
+stable_ordering,.,std single,1a618b2,0,3.473,4.386,0,3.56
+stable_ordering,.,std mixed/128,1a618b2,0,914.947,604.217,1,3.56
+stable_ordering,.,std mixed/1024,1a618b2,0,10714.844,3813.233,1,3.56
+stable_ordering,.,std sorted/1024,1a618b2,0,329.426,365.885,0,3.56
+stable_ordering,.,std reverse/1024,1a618b2,0,8715.006,6591.31,1,3.56
+stable_ordering,.,std equal/1024,1a618b2,0,330.484,368.732,0,3.56
+stable_ordering,.,std random/1024,1a618b2,0,34628.825,10686.85,1,3.56
+stable_ordering,.,std random/16384,1a618b2,0,803523.438,200119.812,1,3.56
+stable_ordering,.,same empty,1a618b2,0,3.458,4.781,0,3.56
+stable_ordering,.,same single,1a618b2,0,3.419,4.734,0,3.56
+stable_ordering,.,same mixed/128,1a618b2,0,923.32,1009.369,1,3.56
+stable_ordering,.,same mixed/1024,1a618b2,0,10561.606,12509.685,1,3.56
+stable_ordering,.,same sorted/1024,1a618b2,0,338.461,333.658,0,3.56
+stable_ordering,.,same reverse/1024,1a618b2,0,8490.234,10767.66,1,3.56
+stable_ordering,.,same equal/1024,1a618b2,0,335.773,337.078,0,3.56
+stable_ordering,.,same random/1024,1a618b2,0,34705.81,35742.432,1,3.56
+stable_ordering,.,same random/16384,1a618b2,0,827164.062,869286.469,1,3.56
+stable_ordering,.,std empty,latch-only,0,3.549,4.368,0,3.56
+stable_ordering,.,std single,latch-only,0,3.444,4.419,0,3.56
+stable_ordering,.,std mixed/128,latch-only,0,869.924,618.642,1,3.56
+stable_ordering,.,std mixed/1024,latch-only,0,10736.49,3871.664,1,3.56
+stable_ordering,.,std sorted/1024,latch-only,0,340.903,370.035,0,3.56
+stable_ordering,.,std reverse/1024,latch-only,0,8611.003,6774.008,1,3.56
+stable_ordering,.,std equal/1024,latch-only,0,338.541,371.338,0,3.56
+stable_ordering,.,std random/1024,latch-only,0,34150.635,10719.645,1,3.56
+stable_ordering,.,std random/16384,latch-only,0,835187.5,207665.344,1,3.56
+stable_ordering,.,same empty,latch-only,0,3.405,4.835,0,3.56
+stable_ordering,.,same single,latch-only,0,3.421,4.97,0,3.56
+stable_ordering,.,same mixed/128,latch-only,0,932.77,1030.141,1,3.56
+stable_ordering,.,same mixed/1024,latch-only,0,10702.392,12813.881,1,3.56
+stable_ordering,.,same sorted/1024,latch-only,0,336.996,341.877,0,3.56
+stable_ordering,.,same reverse/1024,latch-only,0,8561.115,11075.684,1,3.56
+stable_ordering,.,same equal/1024,latch-only,0,338.623,341.715,0,3.56
+stable_ordering,.,same random/1024,latch-only,0,34490.804,35875.488,1,3.56
+stable_ordering,.,same random/16384,latch-only,0,831798.187,878757.813,1,3.56
+stable_ordering,.,std empty,latch-only,1,3.405,4.41,0,3.43
+stable_ordering,.,std single,latch-only,1,3.377,4.29,0,3.43
+stable_ordering,.,std mixed/128,latch-only,1,905.67,610.351,1,3.43
+stable_ordering,.,std mixed/1024,latch-only,1,10787.84,3859.211,1,3.43
+stable_ordering,.,std sorted/1024,latch-only,1,340.25,369.303,0,3.43
+stable_ordering,.,std reverse/1024,latch-only,1,8661.297,6978.435,1,3.43
+stable_ordering,.,std equal/1024,latch-only,1,337.322,371.827,0,3.43
+stable_ordering,.,std random/1024,latch-only,1,33869.303,10450.93,1,3.43
+stable_ordering,.,std random/16384,latch-only,1,808269.531,202416.625,1,3.43
+stable_ordering,.,same empty,latch-only,1,3.36,4.928,0,3.43
+stable_ordering,.,same single,latch-only,1,3.442,4.829,0,3.43
+stable_ordering,.,same mixed/128,latch-only,1,909.913,1026.652,1,3.43
+stable_ordering,.,same mixed/1024,latch-only,1,11060.791,12581.055,1,3.43
+stable_ordering,.,same sorted/1024,latch-only,1,329.101,337.567,0,3.43
+stable_ordering,.,same reverse/1024,latch-only,1,8706.869,10946.533,1,3.43
+stable_ordering,.,same equal/1024,latch-only,1,333.904,341.961,0,3.43
+stable_ordering,.,same random/1024,latch-only,1,34833.578,36330.81,1,3.43
+stable_ordering,.,same random/16384,latch-only,1,824527.343,870634.093,1,3.43
+stable_ordering,.,std empty,1a618b2,1,3.523,4.43,0,3.40
+stable_ordering,.,std single,1a618b2,1,3.426,4.367,0,3.40
+stable_ordering,.,std mixed/128,1a618b2,1,917.013,599.284,1,3.40
+stable_ordering,.,std mixed/1024,1a618b2,1,10517.09,3844.319,1,3.40
+stable_ordering,.,std sorted/1024,1a618b2,1,337.158,364.99,0,3.40
+stable_ordering,.,std reverse/1024,1a618b2,1,8436.441,6679.445,1,3.40
+stable_ordering,.,std equal/1024,1a618b2,1,328.775,366.373,0,3.40
+stable_ordering,.,std random/1024,1a618b2,1,33822.998,10506.185,1,3.40
+stable_ordering,.,std random/16384,1a618b2,1,807361.968,200239.562,1,3.40
+stable_ordering,.,same empty,1a618b2,1,3.417,4.724,0,3.40
+stable_ordering,.,same single,1a618b2,1,3.462,4.756,0,3.40
+stable_ordering,.,same mixed/128,1a618b2,1,903.442,1018.646,1,3.40
+stable_ordering,.,same mixed/1024,1a618b2,1,10670.004,12577.31,1,3.40
+stable_ordering,.,same sorted/1024,1a618b2,1,334.228,337.971,0,3.40
+stable_ordering,.,same reverse/1024,1a618b2,1,8553.142,11120.197,1,3.40
+stable_ordering,.,same equal/1024,1a618b2,1,332.682,334.879,0,3.40
+stable_ordering,.,same random/1024,1a618b2,1,34155.926,35972.658,1,3.40
+stable_ordering,.,same random/16384,1a618b2,1,808272.125,872622.407,1,3.40
+stable_ordering,.,std empty,1a618b2,2,3.591,4.601,0,3.40
+stable_ordering,.,std single,1a618b2,2,3.61,4.431,0,3.40
+stable_ordering,.,std mixed/128,1a618b2,2,904.033,614.96,1,3.40
+stable_ordering,.,std mixed/1024,1a618b2,2,10749.592,3915.285,1,3.40
+stable_ordering,.,std sorted/1024,1a618b2,2,332.925,372.314,0,3.40
+stable_ordering,.,std reverse/1024,1a618b2,2,8650.879,6796.63,1,3.40
+stable_ordering,.,std equal/1024,1a618b2,2,359.863,375.244,0,3.40
+stable_ordering,.,std random/1024,1a618b2,2,34559.652,10823.567,1,3.40
+stable_ordering,.,std random/16384,1a618b2,2,814957.0,206687.531,1,3.40
+stable_ordering,.,same empty,1a618b2,2,3.694,5.005,0,3.40
+stable_ordering,.,same single,1a618b2,2,3.517,4.946,0,3.40
+stable_ordering,.,same mixed/128,1a618b2,2,925.872,1008.779,1,3.40
+stable_ordering,.,same mixed/1024,1a618b2,2,10967.935,13082.275,1,3.40
+stable_ordering,.,same sorted/1024,1a618b2,2,340.334,333.904,0,3.40
+stable_ordering,.,same reverse/1024,1a618b2,2,8788.084,11022.705,1,3.40
+stable_ordering,.,same equal/1024,1a618b2,2,334.067,338.543,0,3.40
+stable_ordering,.,same random/1024,1a618b2,2,34944.254,37085.695,1,3.40
+stable_ordering,.,same random/16384,1a618b2,2,850257.813,888302.125,1,3.40
+stable_ordering,.,std empty,latch-only,2,3.578,4.466,0,3.37
+stable_ordering,.,std single,latch-only,2,3.519,4.351,0,3.37
+stable_ordering,.,std mixed/128,latch-only,2,936.829,614.939,1,3.37
+stable_ordering,.,std mixed/1024,latch-only,2,10797.852,3885.988,1,3.37
+stable_ordering,.,std sorted/1024,latch-only,2,339.353,367.676,0,3.37
+stable_ordering,.,std reverse/1024,latch-only,2,8678.466,6673.177,1,3.37
+stable_ordering,.,std equal/1024,latch-only,2,337.482,370.361,0,3.37
+stable_ordering,.,std random/1024,latch-only,2,34562.662,10658.609,1,3.37
+stable_ordering,.,std random/16384,latch-only,2,830731.781,201647.156,1,3.37
+stable_ordering,.,same empty,latch-only,2,3.707,4.923,0,3.37
+stable_ordering,.,same single,latch-only,2,3.588,5.037,0,3.37
+stable_ordering,.,same mixed/128,latch-only,2,889.974,1022.247,1,3.37
+stable_ordering,.,same mixed/1024,latch-only,2,11219.809,12887.042,1,3.37
+stable_ordering,.,same sorted/1024,latch-only,2,334.716,337.808,0,3.37
+stable_ordering,.,same reverse/1024,latch-only,2,8623.861,11244.709,1,3.37
+stable_ordering,.,same equal/1024,latch-only,2,337.482,348.551,0,3.37
+stable_ordering,.,same random/1024,latch-only,2,34288.492,36342.531,1,3.37
+stable_ordering,.,same random/16384,latch-only,2,833272.156,866018.25,1,3.37
+ordered_maps,.,insert 8 flat,1a618b2,0,242.111,272.669,10,3.23
+ordered_maps,.,insert 8 btree,1a618b2,0,242.94,273.206,10,3.23
+ordered_maps,.,insert 4096 flat,1a618b2,0,2262561.187,2328354.188,4107,3.23
+ordered_maps,.,insert 4096 btree,1a618b2,0,2277019.562,557020.844,4107,3.23
+ordered_maps,.,lookup 8 flat,1a618b2,0,88.407,116.58,0,3.23
+ordered_maps,.,lookup 8 btree,1a618b2,0,89.537,122.35,0,3.23
+ordered_maps,.,lookup 4096 flat,1a618b2,0,466042.32,576442.711,0,3.23
+ordered_maps,.,lookup 4096 btree,1a618b2,0,457039.39,391737.633,0,3.23
+ordered_maps,.,scan 8 flat,1a618b2,0,4.919,7.058,0,3.23
+ordered_maps,.,scan 8 btree,1a618b2,0,5.158,14.392,0,3.23
+ordered_maps,.,scan 4096 flat,1a618b2,0,2240.111,1922.709,0,3.23
+ordered_maps,.,scan 4096 btree,1a618b2,0,2229.187,7525.289,0,3.23
+ordered_maps,.,drain 8 flat,1a618b2,0,74.153,101.74,0,3.23
+ordered_maps,.,drain 8 btree,1a618b2,0,75.541,174.484,0,3.23
+ordered_maps,.,drain 4096 flat,1a618b2,0,45714.844,3255667.969,0,3.23
+ordered_maps,.,drain 4096 btree,1a618b2,0,48007.813,142218.75,0,3.23
+ordered_maps,.,insert 8 flat,latch-only,0,240.44,278.19,10,3.85
+ordered_maps,.,insert 8 btree,latch-only,0,241.219,271.525,10,3.85
+ordered_maps,.,insert 4096 flat,latch-only,0,2207199.219,2290825.531,4107,3.85
+ordered_maps,.,insert 4096 btree,latch-only,0,2263904.937,558283.844,4107,3.85
+ordered_maps,.,lookup 8 flat,latch-only,0,89.588,117.306,0,3.85
+ordered_maps,.,lookup 8 btree,latch-only,0,90.882,123.948,0,3.85
+ordered_maps,.,lookup 4096 flat,latch-only,0,458689.774,592408.203,0,3.85
+ordered_maps,.,lookup 4096 btree,latch-only,0,460085.938,393244.797,0,3.85
+ordered_maps,.,scan 8 flat,latch-only,0,5.111,6.986,0,3.85
+ordered_maps,.,scan 8 btree,latch-only,0,4.948,15.035,0,3.85
+ordered_maps,.,scan 4096 flat,latch-only,0,2262.227,1969.441,0,3.85
+ordered_maps,.,scan 4096 btree,latch-only,0,2243.042,7543.07,0,3.85
+ordered_maps,.,drain 8 flat,latch-only,0,75.829,101.578,0,3.85
+ordered_maps,.,drain 8 btree,latch-only,0,74.636,172.587,0,3.85
+ordered_maps,.,drain 4096 flat,latch-only,0,51325.531,3345923.157,0,3.85
+ordered_maps,.,drain 4096 btree,latch-only,0,48679.688,147152.375,0,3.85
+ordered_maps,.,insert 8 flat,latch-only,1,249.056,279.172,10,4.10
+ordered_maps,.,insert 8 btree,latch-only,1,250.938,276.207,10,4.10
+ordered_maps,.,insert 4096 flat,latch-only,1,2270602.844,2325488.281,4107,4.10
+ordered_maps,.,insert 4096 btree,latch-only,1,2247984.375,571966.125,4107,4.10
+ordered_maps,.,lookup 8 flat,latch-only,1,92.698,121.132,0,4.10
+ordered_maps,.,lookup 8 btree,latch-only,1,91.715,126.696,0,4.10
+ordered_maps,.,lookup 4096 flat,latch-only,1,460327.149,598860.351,0,4.10
+ordered_maps,.,lookup 4096 btree,latch-only,1,471400.062,394918.945,0,4.10
+ordered_maps,.,scan 8 flat,latch-only,1,5.326,7.285,0,4.10
+ordered_maps,.,scan 8 btree,latch-only,1,5.641,15.48,0,4.10
+ordered_maps,.,scan 4096 flat,latch-only,1,2330.872,1970.805,0,4.10
+ordered_maps,.,scan 4096 btree,latch-only,1,2291.463,7655.456,0,4.10
+ordered_maps,.,drain 8 flat,latch-only,1,77.377,105.723,0,4.10
+ordered_maps,.,drain 8 btree,latch-only,1,75.294,179.39,0,4.10
+ordered_maps,.,drain 4096 flat,latch-only,1,60572.875,3394192.688,0,4.10
+ordered_maps,.,drain 4096 btree,latch-only,1,56364.594,162622.406,0,4.10
+ordered_maps,.,insert 8 flat,1a618b2,1,246.228,278.651,10,4.24
+ordered_maps,.,insert 8 btree,1a618b2,1,252.81,278.542,10,4.24
+ordered_maps,.,insert 4096 flat,1a618b2,1,2313278.656,2378263.031,4107,4.24
+ordered_maps,.,insert 4096 btree,1a618b2,1,2322486.969,565281.25,4107,4.24
+ordered_maps,.,lookup 8 flat,1a618b2,1,91.386,118.584,0,4.24
+ordered_maps,.,lookup 8 btree,1a618b2,1,93.224,121.955,0,4.24
+ordered_maps,.,lookup 4096 flat,1a618b2,1,463377.938,591784.172,0,4.24
+ordered_maps,.,lookup 4096 btree,1a618b2,1,463926.429,399205.414,0,4.24
+ordered_maps,.,scan 8 flat,1a618b2,1,5.454,7.081,0,4.24
+ordered_maps,.,scan 8 btree,1a618b2,1,5.329,15.403,0,4.24
+ordered_maps,.,scan 4096 flat,1a618b2,1,2258.341,2058.716,0,4.24
+ordered_maps,.,scan 4096 btree,1a618b2,1,2281.474,7656.677,0,4.24
+ordered_maps,.,drain 8 flat,1a618b2,1,74.74,101.962,0,4.24
+ordered_maps,.,drain 8 btree,1a618b2,1,76.114,175.506,0,4.24
+ordered_maps,.,drain 4096 flat,1a618b2,1,48752.594,3418102.875,0,4.24
+ordered_maps,.,drain 4096 btree,1a618b2,1,48871.094,147747.375,0,4.24
+ordered_maps,.,insert 8 flat,1a618b2,2,262.06,310.244,10,4.28
+ordered_maps,.,insert 8 btree,1a618b2,2,265.452,305.99,10,4.28
+ordered_maps,.,insert 4096 flat,1a618b2,2,2741156.25,2747917.937,4107,4.28
+ordered_maps,.,insert 4096 btree,1a618b2,2,2635828.094,610761.719,4107,4.28
+ordered_maps,.,lookup 8 flat,1a618b2,2,92.596,131.445,0,4.28
+ordered_maps,.,lookup 8 btree,1a618b2,2,94.928,129.122,0,4.28
+ordered_maps,.,lookup 4096 flat,1a618b2,2,495011.062,645830.735,0,4.28
+ordered_maps,.,lookup 4096 btree,1a618b2,2,504445.312,417371.101,0,4.28
+ordered_maps,.,scan 8 flat,1a618b2,2,5.811,7.509,0,4.28
+ordered_maps,.,scan 8 btree,1a618b2,2,5.168,18.896,0,4.28
+ordered_maps,.,scan 4096 flat,1a618b2,2,2368.755,2095.012,0,4.28
+ordered_maps,.,scan 4096 btree,1a618b2,2,2337.26,8009.378,0,4.28
+ordered_maps,.,drain 8 flat,1a618b2,2,80.289,106.16,0,4.28
+ordered_maps,.,drain 8 btree,1a618b2,2,80.465,198.845,0,4.28
+ordered_maps,.,drain 4096 flat,1a618b2,2,67954.406,3647710.969,0,4.28
+ordered_maps,.,drain 4096 btree,1a618b2,2,56644.531,167139.312,0,4.28
+ordered_maps,.,insert 8 flat,latch-only,2,251.908,275.729,10,4.26
+ordered_maps,.,insert 8 btree,latch-only,2,248.436,268.211,10,4.26
+ordered_maps,.,insert 4096 flat,latch-only,2,2274634.125,2393026.031,4107,4.26
+ordered_maps,.,insert 4096 btree,latch-only,2,2306347.625,575182.282,4107,4.26
+ordered_maps,.,lookup 8 flat,latch-only,2,92.907,117.799,0,4.26
+ordered_maps,.,lookup 8 btree,latch-only,2,91.619,129.01,0,4.26
+ordered_maps,.,lookup 4096 flat,latch-only,2,468883.461,594105.469,0,4.26
+ordered_maps,.,lookup 4096 btree,latch-only,2,468638.023,404941.406,0,4.26
+ordered_maps,.,scan 8 flat,latch-only,2,5.29,7.468,0,4.26
+ordered_maps,.,scan 8 btree,latch-only,2,5.322,14.7,0,4.26
+ordered_maps,.,scan 4096 flat,latch-only,2,2288.534,2003.52,0,4.26
+ordered_maps,.,scan 4096 btree,latch-only,2,2286.173,7711.954,0,4.26
+ordered_maps,.,drain 8 flat,latch-only,2,77.4,105.936,0,4.26
+ordered_maps,.,drain 8 btree,latch-only,2,78.319,174.8,0,4.26
+ordered_maps,.,drain 4096 flat,latch-only,2,47753.906,3431089.843,0,4.26
+ordered_maps,.,drain 4096 btree,latch-only,2,49128.906,148786.438,0,4.26

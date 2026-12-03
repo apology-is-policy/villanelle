@@ -1049,6 +1049,136 @@ fn recursion_runs_in_compiled_code_as_in_the_oracle_e_call() {
     verify_native_specs(&program, &specs, 32);
 }
 
+/// The instructions of each block of the function `name` of `ir` that ends
+/// with a branch back to the entry of a loop body, `br label %b<k>_entry`
+/// with `k > 0`: the blocks that start a loop and those of its `↑`
+/// statements.
+fn blocks_of_again(ir: &str, name: &str) -> Vec<Vec<String>> {
+    let head = format!("@{name}(");
+    let start = ir
+        .lines()
+        .position(|line| line.starts_with("define") && line.contains(&head))
+        .unwrap_or_else(|| panic!("no function {name}"));
+    let mut blocks = Vec::new();
+    let mut current: Vec<String> = Vec::new();
+    for line in ir.lines().skip(start + 1) {
+        if line == "}" {
+            break;
+        }
+        if !line.starts_with(' ') {
+            current.clear();
+            continue;
+        }
+        let line = line.trim();
+        if let Some(target) = line.strip_prefix("br label %b")
+            && let Some(body) = target.strip_suffix("_entry")
+            && body.parse::<usize>().is_ok_and(|k| k > 0)
+        {
+            blocks.push(std::mem::take(&mut current));
+            continue;
+        }
+        current.push(line.to_string());
+    }
+    blocks
+}
+
+#[test]
+fn the_operands_of_an_again_are_computed_at_the_entry_of_its_loop_rb6() {
+    // Review RB6 (`owned_fold`): an operand of `↑ ℓ` that computes from
+    // parameters of ℓ that are not `~`, and literals, without a division, is
+    // computed at the entry of ℓ's body, so that the block of the `↑` only
+    // loads and stores the parameters and LLVM leaves the loop unrotated. An
+    // operand that reads a `~` parameter, or divides, stays at the `↑`. The
+    // file runs in compiled code as in the oracle at both widths.
+    let source = include_str!("slice1/checked_loop_latch.core");
+    let (program, specs) = villanelle_v2::script::native_runs(source).expect("native runs");
+    assert_eq!(specs.len(), 15);
+    villanelle_v2::check::check(&program).expect("the checker accepts the file");
+    verify_native_specs(&program, &specs, 64);
+    verify_native_specs(&program, &specs, 32);
+
+    let ir = emit_llvm(&program, 64).expect("IR");
+    let moves_only = |line: &String| {
+        line.starts_with("store ") || (line.starts_with('%') && line.contains(" = load "))
+    };
+    let computes = |blocks: &[Vec<String>], op: &str| {
+        blocks
+            .iter()
+            .any(|block| block.iter().any(|line| line.contains(&format!(" = {op} "))))
+    };
+    // `fold` (`i + 1`) and `nested` (`↑ rows(i + 1, row)` from within
+    // `cells`, `↑ cells(j + 1, row + 1)`): every operand at the entry. A
+    // block that starts a loop counts too.
+    for (name, count) in [("vn2_ctrl_0", 2), ("vn2_ctrl_2", 4)] {
+        let blocks = blocks_of_again(&ir, name);
+        assert_eq!(blocks.len(), count, "{name}: {blocks:?}");
+        for block in &blocks {
+            assert!(block.iter().all(moves_only), "{name}: {block:?}");
+        }
+    }
+    // `assigned`: `i` is `~` and assigned in the body, so `i + 1` stays;
+    // `steps + 1` goes to the entry.
+    let assigned = blocks_of_again(&ir, "vn2_ctrl_1");
+    assert_eq!(assigned.len(), 2, "{assigned:?}");
+    let adds = assigned
+        .iter()
+        .flatten()
+        .filter(|line| line.contains(" = add "))
+        .count();
+    assert_eq!(adds, 1, "{assigned:?}");
+    // `halving`: `k / 2` stays at the `↑`, `steps + 1` goes to the entry.
+    let halving = blocks_of_again(&ir, "vn2_ctrl_3");
+    assert_eq!(halving.len(), 2, "{halving:?}");
+    assert!(computes(&halving, "udiv"), "{halving:?}");
+    assert!(!computes(&halving, "add"), "{halving:?}");
+}
+
+#[test]
+fn a_borrowed_parameter_is_aligned_and_dereferenceable_for_the_call_rb6() {
+    // Review RB6: a parameter that borrows a scalar, a string, a vector or a
+    // map carries the `align` and `dereferenceable` of what it borrows, in
+    // the control and in its C entry, so that LLVM loads the data and the
+    // length of a borrowed vector before a loop whose body is not sure to
+    // run. A borrow of a struct carries none yet; `&~` keeps `noalias`.
+    let source = "struct pair {a : u32, b : u32}\n\
+                  control reads(v : &[u32], n : &u32, k : &usize, f : &bool, w : &~string, \
+                  m : &~u8 ⇀ u64, p : &pair) ■ { done {} }\n\
+                  ⊤ ▷ ■ done {}\n";
+    let program = resolve::resolve(&text::parse(source).expect("reads")).expect("resolves");
+    let header = |ir: &str, head: &str| -> String {
+        ir.lines()
+            .find(|line| line.starts_with(head))
+            .unwrap_or_else(|| panic!("{head}"))
+            .into()
+    };
+    for (bits, vector, word) in [
+        (
+            64,
+            "align 8 dereferenceable(24)",
+            "align 8 dereferenceable(8)",
+        ),
+        (
+            32,
+            "align 8 dereferenceable(16)",
+            "align 4 dereferenceable(4)",
+        ),
+    ] {
+        let ir = emit_llvm(&program, bits).expect("IR");
+        let parameters = format!(
+            "(ptr {vector} %p0, ptr align 4 dereferenceable(4) %p1, ptr {word} %p2, \
+             ptr align 1 dereferenceable(1) %p3, ptr noalias {vector} %p4, \
+             ptr noalias {vector} %p5, ptr %p6"
+        );
+        let control = header(&ir, "define internal fastcc i32 @vn2_ctrl_0(");
+        assert!(control.contains(&parameters), "{bits}: {control}");
+        let entry = header(&ir, "define i32 @vn2_call_reads(");
+        assert!(
+            entry.contains(&parameters.replace("noalias ", "")),
+            "{bits}: {entry}"
+        );
+    }
+}
+
 #[test]
 fn paired_native_performance_matches_optimized_rust_on_scalar_kernels() {
     // Phase 4 exit & `AGENTS.md`: paired measurement of compiled v2 (`clang -x ir -O3`)

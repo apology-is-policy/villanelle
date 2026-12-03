@@ -412,8 +412,10 @@ fn slice_three_phase_4_ir_and_c_abi_erasure() {
     assert!(!vl_ir.contains("Value"));
     assert!(!vl_ir.contains("moved_flag"));
 
-    // Exclusive `&~` control parameters receive `noalias` (`bump(x: &~u32, step: u32)`).
-    assert!(bv_ir.contains("ptr noalias %p0"));
+    // Exclusive `&~` control parameters receive `noalias` (`bump(x: &~u32, step: u32)`),
+    // and, as every borrow of a scalar, the alignment and size of what they
+    // borrow (review RB6, oracle section 16.34).
+    assert!(bv_ir.contains("ptr noalias align 4 dereferenceable(4) %p0"));
 
     // Zero-clone map lookup in `@vn2_map_get_` and borrow-returning controls (`first_long`,
     // `map_borrows`): store/pass `ptr` directly without calling `@vn2_clone_`.

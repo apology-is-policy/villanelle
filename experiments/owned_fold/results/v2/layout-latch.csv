@@ -1,0 +1,6 @@
+case,villanelle ns,villanelle ratio,villanelle-unrotated ns,villanelle-unrotated ratio,c ns,c ratio,rust-behind-c ns,rust-behind-c ratio,rust ns,rust ratio
+empty,1.249,1.000,1.250,1.001,1.249,1.000,1.249,1.000,1.249,1.000
+target-first/256,1.257,1.035,1.256,1.035,1.561,1.286,1.283,1.057,1.214,1.000
+target-last/256,165.891,1.010,166.201,1.012,166.299,1.012,166.451,1.013,164.249,1.000
+random/256,86.298,0.966,85.521,0.957,88.139,0.987,88.386,0.989,89.340,1.000
+exhausted/4096,2543.674,0.998,2549.145,1.000,2542.403,0.997,2539.395,0.996,2549.493,1.000

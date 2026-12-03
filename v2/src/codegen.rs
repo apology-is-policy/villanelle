@@ -311,6 +311,83 @@ struct HistoryPlan {
     branch_targets: Vec<Vec<Option<Vec<String>>>>,
 }
 
+/// The operands of the statements `↑ ℓ` of `body` whose loop ℓ is the body
+/// `target` that compute a value from parameters of ℓ that are not `~` (so no
+/// statement of the loop changes them, [W8]) and literals only, by the body
+/// and position of the `↑` and the position of the operand. Computed at the
+/// entry of ℓ's body, which comes before every `↑ ℓ`, such an operand has the
+/// value it would have at the `↑`, and it neither traps nor allocates
+/// (`cheap`). LLVM sinks an operand computed in the block before the `↑`
+/// into the block of the `↑`, but not one computed at the entry: the block
+/// of the `↑` then holds only the stores of the parameters and the branch
+/// back, which LLVM folds into the block before it, so the latch of the loop
+/// exits and LLVM leaves the loop as written instead of rotating it, as it
+/// leaves the loops of Rust's iterators. A loop that ends at a test on its
+/// first turn then ends by falling through, not by a taken branch (review
+/// RB6, `owned_fold`).
+fn loop_invariant_operands(
+    body: &ControlBody,
+    target: BodyId,
+) -> Vec<((BodyId, usize, usize), &Expr)> {
+    let Some(head) = &body.bodies[target].head else {
+        return Vec::new();
+    };
+    let fixed = |var: VarId| head.parameters.contains(&var) && !body.vars[var].mutable;
+    let mut out = Vec::new();
+    for (b_id, each) in body.bodies.iter().enumerate() {
+        for (s_idx, stmt) in each.statements.iter().enumerate() {
+            let Command::Again {
+                body: aimed,
+                arguments,
+            } = &stmt.command
+            else {
+                continue;
+            };
+            if *aimed != target {
+                continue;
+            }
+            for (position, operand) in arguments.iter().enumerate() {
+                if computes(operand) && cheap(operand, &fixed) {
+                    out.push(((b_id, s_idx, position), operand));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Whether `expr` is more than a name or a literal: whether it computes.
+fn computes(expr: &Expr) -> bool {
+    !matches!(
+        expr,
+        Expr::Boolean(_) | Expr::Integer(..) | Expr::UsizeMax | Expr::Var(..) | Expr::Move(..)
+    )
+}
+
+/// A scalar computed from the names that `fixed` accepts and literals, by
+/// arithmetic that neither traps nor calls: no division or remainder, no
+/// element, no call.
+fn cheap(expr: &Expr, fixed: &dyn Fn(VarId) -> bool) -> bool {
+    let scalar = |ty: &Type| matches!(ty, Type::Int(_) | Type::Bool);
+    match expr {
+        Expr::Boolean(_) | Expr::Integer(..) | Expr::UsizeMax => true,
+        Expr::Var(VarRef::Local(var), ty) => scalar(ty) && fixed(*var),
+        Expr::Negate(inner, _) | Expr::Not(inner) => cheap(inner, fixed),
+        Expr::Arithmetic(op, left, right, _) => {
+            matches!(
+                op,
+                Arithmetic::Add | Arithmetic::Subtract | Arithmetic::Multiply
+            ) && cheap(left, fixed)
+                && cheap(right, fixed)
+        }
+        Expr::Compare(_, left, right) => {
+            scalar(&left.ty()) && cheap(left, fixed) && cheap(right, fixed)
+        }
+        Expr::And(left, right) | Expr::Or(left, right) => cheap(left, fixed) && cheap(right, fixed),
+        _ => false,
+    }
+}
+
 fn mentions_site(sel: &Selector, site: SiteId) -> bool {
     match sel {
         Selector::Top => false,
@@ -766,6 +843,28 @@ fn is_c_scalar_by_val(program: &Program, ty: &Type) -> bool {
         Type::Bool | Type::Int(_) | Type::Resource(_, _) | Type::Ref(_, _)
     ) || matches!(ty, Type::Variant(vid, _) if is_unit_variant(program, *vid))
         || matches!(ty, Type::Outcome(oid, _) if is_unit_outcome(program, *oid))
+}
+
+/// The attributes of a parameter of a control that holds a borrow (`&τ` or
+/// `&~τ`) of a scalar, a string, a vector or a map: `align` and
+/// `dereferenceable` of the borrowed value. The value it borrows is a place
+/// that outlives the call, and no statement of the call frees it, since what
+/// the callee may do to it goes through the borrow ([B1]): a write or a push
+/// changes it in place. LLVM may then load from it ahead of a test, as it
+/// hoists the data and the length of a borrowed vector out of a loop whose
+/// body is not sure to run (review RB6). Sizes are those of the layout of the
+/// crate (`type_size_align`), which takes a pointer for eight bytes.
+fn borrow_attributes(program: &Program, ty: &Type, usize_bits: u32) -> String {
+    let Type::Ref(_, inner) = ty else {
+        return String::new();
+    };
+    match **inner {
+        Type::Bool | Type::Int(_) | Type::String | Type::Vector(_) | Type::Map(..) => {
+            let (size, align) = type_size_align(program, inner, usize_bits);
+            format!("align {align} dereferenceable({size}) ")
+        }
+        _ => String::new(),
+    }
 }
 
 fn c_abi_llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
@@ -4793,8 +4892,15 @@ fn emit_body_unit<'a>(
         let mut sig_parts: Vec<String> = params_sig
             .iter()
             .map(|(n, ty)| {
-                if is_control && matches!(ty, Type::Ref(BorrowMode::Exclusive, _)) {
-                    format!("ptr noalias {n}")
+                if is_control && matches!(ty, Type::Ref(..)) {
+                    let alias = if matches!(ty, Type::Ref(BorrowMode::Exclusive, _)) {
+                        "noalias "
+                    } else {
+                        ""
+                    };
+                    let usize_bits = emitter.reg.usize_bits;
+                    let attributes = borrow_attributes(program, ty, usize_bits);
+                    format!("ptr {alias}{attributes}{n}")
                 } else {
                     format!("{} {n}", emitter.llvm_ty(ty))
                 }
@@ -5058,6 +5164,13 @@ fn emit_body_unit<'a>(
         }
     };
 
+    // The operands of each `↑` computed at the entry of its loop's body
+    // (`loop_invariant_operands`), by the body and position of the `↑` and
+    // the position of the operand. Not in a unit with a frame of its own: it
+    // returns at each await and comes back through a resume label within the
+    // body, which the entry of the body does not dominate.
+    let mut at_entry: HashMap<(BodyId, usize, usize), String> = HashMap::new();
+    let hoists = emitter.resume_points.is_none();
     // Emit each body `0..body.bodies.len()`.
     for (b_id, b) in body.bodies.iter().enumerate() {
         let _ = writeln!(emitter.code, "b{b_id}_entry:");
@@ -5065,6 +5178,12 @@ fn emit_body_unit<'a>(
             // [R3]: Entering a loop / boundary body clears its own history bits.
             for &bit_id in &plan.own[b_id] {
                 let _ = writeln!(emitter.code, "  store i1 false, ptr %bit_{bit_id}");
+            }
+        }
+        if hoists {
+            for (key, operand) in loop_invariant_operands(body, b_id) {
+                let value = emitter.emit_expr(operand, &VarAccess::ControlSlots(body));
+                at_entry.insert(key, value);
             }
         }
         if b.statements.is_empty() {
@@ -5450,8 +5569,22 @@ fn emit_body_unit<'a>(
                     arguments,
                 } => {
                     let head = body.bodies[*target].head.as_ref().expect("a loop head");
-                    let arg_vals =
-                        emitter.emit_exprs_ordered(arguments, &VarAccess::ControlSlots(body));
+                    let ahead: Vec<Option<String>> = (0..arguments.len())
+                        .map(|position| at_entry.get(&(b_id, s_idx, position)).cloned())
+                        .collect();
+                    let rest: Vec<Expr> = arguments
+                        .iter()
+                        .zip(&ahead)
+                        .filter(|(_, value)| value.is_none())
+                        .map(|(operand, _)| operand.clone())
+                        .collect();
+                    let mut rest = emitter
+                        .emit_exprs_ordered(&rest, &VarAccess::ControlSlots(body))
+                        .into_iter();
+                    let arg_vals: Vec<String> = ahead
+                        .into_iter()
+                        .map(|value| value.unwrap_or_else(|| rest.next().expect("an operand")))
+                        .collect();
                     end_scopes(&mut emitter, b_id, s_idx, Some(*target), &[]);
                     for (&param_var, val) in head.parameters.iter().zip(arg_vals) {
                         let ll_ty = emitter.llvm_ty(&body.vars[param_var].ty);
@@ -7429,8 +7562,9 @@ fn emit_control_c_wrapper(
     let mut c_params = Vec::new();
     for (idx, param) in control.parameters.iter().enumerate() {
         c_params.push(format!(
-            "{} %p{idx}",
-            c_abi_llvm_ty(program, &param.ty, usize_bits)
+            "{} {}%p{idx}",
+            c_abi_llvm_ty(program, &param.ty, usize_bits),
+            borrow_attributes(program, &param.ty, usize_bits)
         ));
     }
     for (alt_idx, alt) in control.contract.iter().enumerate() {
