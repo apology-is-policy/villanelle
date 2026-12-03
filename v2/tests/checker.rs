@@ -1553,6 +1553,28 @@ fn the_nested_quotients_of_rc35_are_decided() {
     assert!(done.entries <= 1_000_000, "{done}");
 }
 
+/// Review finding RC38. Nested calls of a function that takes remainders,
+/// found by the generator of slice 4 (seed 9890) after RC35 was closed: one
+/// candidate held the band of a quotient that its contradiction does not
+/// need, and the Omega test, which chose the removal with the fewest
+/// splinters however many rows it added, reached the limit of [J6] on it.
+#[test]
+fn the_nested_functions_of_rc38_are_decided() {
+    let source = include_str!("kernels/nested_functions.core");
+    let report = villanelle_v2::script::check(source);
+    assert!(
+        report.failures.is_empty() && report.runs == 1 && report.stuck.is_empty(),
+        "{:?}",
+        report.failures
+    );
+    let before = counts::now();
+    let checked = accept_core("RC38", source);
+    let done = counts::now().since(&before);
+    assert!(checked.certificates.len() >= 190, "{done}");
+    assert!(done.splits <= 60_000, "{done}");
+    assert!(done.entries <= 12_000_000, "{done}");
+}
+
 /// Review finding RC35, a mutant that it made slow. The product of two
 /// remainders of one name has the planes of [A9], and the candidate that
 /// cost the most had them without the bands of the two quotients: the Omega

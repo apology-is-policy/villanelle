@@ -571,7 +571,11 @@ that the coefficients fix. Beyond the split, the bound holds with less than
 that distance to spare: with one of so many equalities, the splinters, and
 each is decided on its own. Where every bound has that distance to spare,
 the sums of a bound of each side, in which the variable is gone, leave an
-integer for it, and the method goes on without the variable. Every answer
+integer for it, and the method goes on without the variable. The variable
+it removes next is one without splinters where there is one, else the one
+whose sums add the fewest rows to those they replace, and then the one
+with the fewest splinters: a removal with few splinters can multiply the
+rows, and every row is read again below it (finding RC38 of the review). Every answer
 of the step is right: a yes has a proof that the kernel validated, and a no
 has a model that was evaluated. The count of steps of [J6] still ends a
 search that is too long, and such a query is reported as the compiler's
@@ -1162,3 +1166,10 @@ it.
    before the rows are checked. The crate added an instance only when a
    model failed it, and the rows of a candidate could leave a quotient or a
    product unbounded (finding RC35 of the review). No clause changed.
+20. **3 December 2026, section 7: the variable that the Omega test removes
+   next.** The note on the integrality step of the crate now says which
+   variable the Omega test removes next: one without splinters, else the
+   one whose sums add the fewest rows, then the one with the fewest
+   splinters. The crate chose by splinters first, and on a candidate of 40
+   rows its rows grew to 1,826 and it reached the limit of [J6] (finding
+   RC38 of the review). No clause changed.

@@ -2840,6 +2840,25 @@ no call of `malloc` or `realloc` of its own, and a call of
 the helper out of line by address; the helper by value inlined). The
 measurements are in the two experiments' `results/v2/grow-out-of-line.csv`.
 
+### 16.26 The variable that the Omega test removes next, 3 December 2026
+
+`chosen` (`v2/src/lia/omega.rs`) orders the variables by a key: one
+without splinters first, then the number of rows its sums add beyond those
+they replace (pairs of a lower and an upper bound, less the rows with the
+variable), then its splinters, then its pairs. Before, it took the fewest
+splinters, then the fewest pairs. On a candidate of 40 rows of seed 9890
+of slice 4 that held the band of a quotient its contradiction does not
+need, the old order removed a variable with 2 splinters and 110 pairs of
+21 rows, then others, and the rows grew to 1,826 with 81,086 splinters;
+the question reached the limit of [J6] (review, RC38; facts.md section 7,
+change entry 20). With the new order the candidate is refuted in 105,223
+steps and the program (`v2/tests/kernels/nested_functions.core`) is
+accepted with 192 certificates. No proof step and no part of the kernel
+changed. Tests: `the_rows_that_a_removal_adds_are_weighed_before_its_splinters_rc38`
+(the 40 rows, in `omega.rs`) and `the_nested_functions_of_rc38_are_decided`
+(`v2/tests/checker.rs`); both fail with the old order and with the
+splinters weighed before the rows.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

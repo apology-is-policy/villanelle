@@ -147,8 +147,17 @@ struct Choice {
     rows: usize,
 }
 
-/// The variable with the fewest splinters, then with the fewest sums, then
-/// the first. `None` when there is no row.
+/// A variable without splinters first; then the one whose sums add the
+/// fewest rows to those they replace, then the one with the fewest
+/// splinters, then with the fewest sums, then the first. `None` when there
+/// is no row.
+///
+/// The rows that a removal adds come before its splinters (review RC38):
+/// each row is read again at every node below, and a variable with few
+/// splinters and many sums can multiply the rows. A candidate of 40 rows
+/// grew to 82, 149 and then 1,826 rows with 81,086 splinters when the
+/// splinters came first, and was refuted in a tenth of a million steps
+/// when the rows did.
 fn chosen(active: &[(Row, usize)]) -> Option<Choice> {
     // For each term, the coefficients of the rows that bound it below and
     // above, without their signs.
@@ -178,8 +187,17 @@ fn chosen(active: &[(Row, usize)]) -> Option<Choice> {
                     sum.plus(&coeff.minus(&div_ceil(coeff, greatest)))
                 }),
             };
+            let rows = lower.len() + upper.len();
+            let key = |splinters: &Int, pairs: usize, rows: usize| {
+                (
+                    !splinters.is_zero(),
+                    pairs.saturating_sub(rows),
+                    splinters.clone(),
+                    pairs,
+                )
+            };
             let better = best.as_ref().is_none_or(|best| {
-                splinters < best.splinters || (splinters == best.splinters && pairs < best.pairs)
+                key(&splinters, pairs, rows) < key(&best.splinters, best.pairs, best.rows)
             });
             if better {
                 best = Some(Choice {
@@ -187,7 +205,7 @@ fn chosen(active: &[(Row, usize)]) -> Option<Choice> {
                     lower_is_tight,
                     splinters,
                     pairs,
-                    rows: lower.len() + upper.len(),
+                    rows,
                 });
             }
         }
@@ -662,6 +680,86 @@ mod tests {
         let done = counts::now().since(&before);
         assert!(refuted > 300, "{refuted} sets of rows were refuted");
         assert!(done.splinters > 30, "{done}");
+    }
+
+    /// Review finding RC38: a candidate of the program of seed 9890 of
+    /// slice 4, held in `v2/tests/kernels/nested_functions.core`. `t3` is
+    /// an `i16`, the other terms are quotients of it and of sums of its
+    /// remainders, taken by nested calls of a function, and `t6` a product
+    /// of two remainders; the last row asks two remainders to be 0 at once,
+    /// which no integer allows. The band of `t7`, a quotient of a quotient,
+    /// plays no part in that. With the splinters of a removal weighed before
+    /// the rows it adds, the test spent 948,241 steps on these rows without
+    /// an answer.
+    #[test]
+    fn the_rows_that_a_removal_adds_are_weighed_before_its_splinters_rc38() {
+        const ROWS: &str = "
+            -1*t2 <= 0
+            1*t2 <= 1
+            -1*t3 <= 32768
+            1*t3 <= 32767
+            -1*t3 <= 0
+            -1*t3 2*t4 <= 0
+            1*t3 -2*t4 <= 1
+            -1*t3 7*t5 <= 0
+            1*t3 -7*t5 <= 6
+            -7*t3 12*t4 7*t5 -1*t6 <= 6
+            7*t3 -12*t4 -7*t5 -1*t6 <= 6
+            5*t3 -12*t4 7*t5 1*t6 <= 6
+            -5*t3 12*t4 -7*t5 1*t6 <= 6
+            -1*t5 <= 0
+            -1*t5 8*t7 <= 0
+            1*t5 -8*t7 <= 7
+            -1*t3 6*t8 <= 0
+            1*t3 -6*t8 <= 5
+            2*t3 2*t4 1*t5 -1*t6 -8*t7 -18*t8 <= -1
+            -1*t3 4*t10 <= 0
+            1*t3 -4*t10 <= 3
+            -1*t3 3*t14 <= 0
+            1*t3 -3*t14 <= 2
+            -1*t3 7*t5 4*t10 -3*t14 <= 0
+            -1*t3 7*t5 4*t10 -3*t14 2*t19 <= 0
+            1*t3 -7*t5 -4*t10 3*t14 -2*t19 <= 1
+            -1*t3 7*t5 4*t10 -3*t14 2*t19 <= 20
+            -1*t3 7*t5 4*t10 -3*t14 2*t19 5*t20 <= 20
+            1*t3 -7*t5 -4*t10 3*t14 -2*t19 -5*t20 <= -16
+            -1*t3 7*t5 4*t10 -3*t14 7*t21 <= 0
+            1*t3 -7*t5 -4*t10 3*t14 -7*t21 <= 6
+            -2*t3 14*t5 8*t10 -6*t14 2*t19 5*t20 7*t21 <= 20
+            -2*t3 14*t5 8*t10 -6*t14 2*t19 5*t20 7*t21 2*t22 <= 20
+            2*t3 -14*t5 -8*t10 6*t14 -2*t19 -5*t20 -7*t21 -2*t22 <= -19
+            -2*t3 14*t5 8*t10 -6*t14 2*t19 5*t20 7*t21 2*t22 <= 39
+            -2*t3 14*t5 8*t10 -6*t14 2*t19 5*t20 7*t21 2*t22 5*t23 <= 39
+            2*t3 -14*t5 -8*t10 6*t14 -2*t19 -5*t20 -7*t21 -2*t22 -5*t23 <= -35
+            -2*t3 14*t5 8*t10 -6*t14 2*t19 5*t20 7*t21 7*t24 <= 20
+            2*t3 -14*t5 -8*t10 6*t14 -2*t19 -5*t20 -7*t21 -7*t24 <= -14
+            4*t3 -28*t5 -16*t10 12*t14 -4*t19 -10*t20 -14*t21 -2*t22 -5*t23 -7*t24 <= -59";
+        let rows: Vec<Row> = ROWS
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| {
+                let (left, right) = line.split_once(" <= ").expect("a row");
+                let coeffs: Vec<(TermId, i128)> = left
+                    .split_whitespace()
+                    .map(|part| {
+                        let (coeff, term) = part.split_once("*t").expect("a coefficient");
+                        (
+                            term.parse().expect("a term"),
+                            coeff.parse().expect("a number"),
+                        )
+                    })
+                    .collect();
+                row(&coeffs, right.parse().expect("a number"))
+            })
+            .collect();
+        assert_eq!(rows.len(), 40);
+        let before = counts::now();
+        assert_eq!(answer(omega(&rows, 300_000), &rows), Some(false));
+        let done = counts::now().since(&before);
+        assert!(done.splits <= 20_000, "{done}");
+        let mut budget = 2_000_000;
+        assert_eq!(answer(solve(&rows, &mut budget), &rows), Some(false));
+        assert!(budget >= 1_800_000, "{budget} steps left");
     }
 
     /// Rows that bound no variable. Each variable of rows in a box is

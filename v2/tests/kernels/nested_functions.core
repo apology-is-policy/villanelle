@@ -1,0 +1,65 @@
+// Review finding RC38 of docs/v2/review.md, found and closed on 3 December
+// 2026. Found by the generator of slice 4 (seed 9890) in the campaign of
+// seeds 1 to 10,000 that followed the close of RC35. The test `t5` of `g0`
+// compares nested calls of `f0`, whose body takes remainders of its
+// arguments; the question whether the history of the last exit of `g0` is
+// feasible reached the limit of [J6]. Since the search adds the instances
+// of the terms that a candidate mentions (RC35), one candidate of 40 rows
+// held the band of a quotient of a quotient that the contradiction does not
+// need, and the Omega test, which weighed the splinters of a removal before
+// the rows it adds, grew those rows to 1,826 and spent its steps. The
+// program is accepted since the rows come first. It is valid: the run below
+// ends `done`.
+struct st0 {m0 : bool, m1 : string, m2 : i64}
+
+struct st1 {m0 : bool, m1 : string}
+
+variant vt0 { done {m0 : usize} │ some {m0 : i16, m1 : bool} }
+
+function f0(a0 : i16, a1 : usize, a2 : i16) ⊢ a1 ≤ 9 ∧ ¬(a2 < 19) ∧ 41 ≥ a2 : i16 := (a0 mod 2 + a2) mod 5 + a0 mod 7
+
+function f1(a0 : i64, a1 : i64) : u8 := 4 mod 2 + 2
+
+extern control e0(p0 : i16, p1 : i16, p2 : &st1) ■ { hit {r0 : u8} ⇐ p0 ≤ -32765 ∧ r0 ≥ 249 │ left {r0 : vt0} ⇐ p0 ≥ -32764 │ right {r0 : bool, r1 : i16, r2 : &string ∈ p2} ⇐ p0 ≤ r1 } faults
+
+extern async control q0(p0 : st0, p1 : u8) ■ { right {} │ some {r0 : u8} ⇐ r0 ≥ 246 } faults uses io
+
+pub async control g0(p0 : &~string, p1 : bool, p2 : i16) ■ { none {r0 : st0} │ some {r0 : &string ∈ p0} }
+⊤ ▷ t1 : ? p2 mod 2 * (p2 mod 7) - p2 ÷ 7 mod 8 > 3 * (p2 mod 6) + -(p2 mod 2)
+t1.true ▷ v2 : u32 := 4294967294
+t1.true ▷ t3 : ? p2 mod 4 * 3 mod (-7 mod 3) ≤ 0
+t1.true ∧ t3.false ▷ ⊥
+t1.true ▷ v4 : st1 := st1 {5 ÷ v2 < 0, clone(p0)}
+t1.true ▷ t5 : ? f0(f0(p2 mod 7 - p2 mod 3 + p2 mod 4, len(v4.m1) mod 5 mod 7 * (1 mod 4), 20), 8 mod 5, 19) ≥ f0(7 - (-8 - 7), 3, 20) * 1
+t5.true ∧ ¬t1.false ∨ t3.true ▷ t6 : ? p2 < 1 ÷ 7 + -(p2 mod 3)
+¬t5.false ▷ ■ none {st0 {p2 mod 2 * (p2 mod 3) = -6, "", -4 * -3}}
+⊤ ▷ ■ none {st0 {0 + 0 ≤ 3 - 3, "", -4}}
+
+contingent control c0(p0 : usize, p1 : i64) ⊢ p1 < 27 ■ { ok {r0 : string, r1 : u8} ⇐ 0 ≥ r1 │ low {r0 : string} │ miss {} } uses log
+⊤ ▷ v1 := 6 < 6
+⊤ ▷ v2 := st0 {false, "key", p1}
+⊤ ▷ v3 : st1 := st1 {-1537228672809129299 > p1 ÷ 6, "ok"}
+⊤ ▷ st1 {v4, v5} := st1 {p1 mod 3 - 7 ≥ -8, "key"}
+⊤ ▷ ~v6 : i32 := 0
+⊤ ▷ r7 : &bool := &v2.m0
+⊤ ▷ ~h1 : string := ▾v5
+⊤ ▷ d8 : Δ run g0(&~h1, ¬v4, (-3 + -6) mod -1) ▸ none {v9} │ some {v10}
+⊤ ▷ ~h2 : string := "b"
+⊤ ▷ d11 : Δ run g0(&~h2, p0 ≥ 6, -9) ▸ none {v12} │ some {v13}
+⊤ ▷ v14 := f1(7, -(v2.m2 ÷ 1000) mod 3 * ((v2.m2 mod 3 - v2.m2 mod 8) mod 4)) * 4 + (7 + 8)
+⊤ ▷ ■ ok {"key", 3 ÷ 9 mod (v14 ÷ 5)}
+
+control c1() ■ { more {} │ none {} │ right {r0 : bool, r1 : u8} } uses console.write, log
+⊤ ▷ ~v1 : i64 := 3
+⊤ ▷ ⊢ v1 ≤ v1 ∧ (3 > 4294967295 ∨ v1 ÷ -7 + v1 mod 6 ≥ -8 mod 2 * ((v1 - v1) mod 9))
+⊤ ▷ v2 : bool := 9 - v1 ÷ v1 ≥ v1 + v1
+⊤ ▷ ~v3 : [st1] := []
+⊤ ▷ ~v4 : u8 := 5 * (9 + 1) ÷ 6
+⊤ ▷ v5 : outcome⟨c0⟩ := capture c0(0 mod 2 * (4294967294 mod 9) - len(v3), v1 ÷ v1)
+⊤ ▷ h3 : string := "hello"
+⊤ ▷ d6 : Δ emit(&h3) ▸ done {}
+⊤ ▷ d10 : Δ outcome(▾v5) ▸ ok {v7, v8} │ low {v9} │ miss {}
+⊤ ▷ ■ more {}
+
+
+//! run c1() => done more {}
