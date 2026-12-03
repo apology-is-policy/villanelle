@@ -161,8 +161,8 @@ paper corpus (phase 2): 16 of the 17 files read (RS1: since 1 December the
 settings application, which the checker accepts whole, the retry client, and
 the eight library files of generic controls and traits, whose instances run;
 since 3 December 2026 the parser, with `box⟨τ⟩`, which the checker accepts
-whole and compiled code does not have yet; the interpreter waits for the
-checked arithmetic of the prelude). The rewritten library checks
+whole and which has no runs yet; the interpreter waits for the checked
+arithmetic of the prelude). The rewritten library checks
 with no filler arm (phase 3) since 2 December 2026. Each of its eight files
 checks, each generic declaration once against its bounds (`vn2 check` gives
 1,951 validated certificates for the eight). Each of its three arms `→ ⊥` and
@@ -193,8 +193,10 @@ them, at both widths and both levels
 (`the_library_runs_natively_as_the_oracle_does_phase_4`, `v2/tests/corpus.rs`).
 Before, `codegen.rs` wrote the names of instances (`f⟨τ̄⟩`, `t⟨τ⟩.m`) into
 symbols as they are, which neither LLVM nor C takes; a name enters a symbol
-as an identifier of C now (oracle.md 16.19). The parser and the interpreter
-wait for `box`.
+as an identifier of C now (oracle.md 16.19). The parser reads since
+3 December 2026 and compiled code has boxes since the same day (oracle.md
+16.31), but the parser has no runs yet; the interpreter waits for the
+checked arithmetic of the prelude.
 
 ## 4. The generator and what rests on it
 
@@ -2998,6 +3000,24 @@ inlined. The measurements are in
 without measuring the kernels again; a change to a helper of compiled code
 is measured on the kernels it reaches before it is pushed.
 
+**RB19. A struct that no name holds was left live when a field of it was
+read. Found and closed on 3 December 2026.** Found while boxes came into
+compiled code (oracle section 16.31): `named {trim(" a "), k}.at` read the
+field of the temporary and never destroyed the rest of it, so the string
+that `trim` made stayed live, where [E-Temp] destroys a temporary once its
+reader is done. The checker refuses a move of a field that is not `copy`
+out of a temporary ([O3]), so what is read is a copy, and the whole
+temporary is destroyed after it (`rooted_in_name` in `codegen.rs` tells a
+temporary from a component of a name). A box that no name holds is a
+temporary too, and its storage is given back once its value is read. Test:
+`temporaries` in `v2/tests/slice2/checked_box.core`, in
+`checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` and
+`boxes_run_in_compiled_code_as_the_oracle_runs_them_e_box`
+(`v2/tests/backend_slice2.rs`); without the repair the run ends with
+allocations live. The native campaigns, which count every allocation,
+never met it: their programs read no field of a temporary with a part to
+destroy.
+
 Held up: every construct of slices 1 to 3 lowers to typed IR with no
 fallback to an interpreter; no `nsw`, `nuw`, `exact` or `inbounds` is
 emitted; signedness and both widths agree; outside RB1, ownership is free of
@@ -3185,6 +3205,7 @@ A finding is closed here with the date and the test that holds it.
 | RB16 | Closed on 2 December 2026. A field or parameter named by a word of C, a name that begins with `_` or a name in capitals is renamed in the C header by `codegen::c_name`, and `codegen::check_c_names` (asked by `vn2 emit-c`) refuses names that still meet, tag constants among them; test `a_field_or_parameter_that_is_no_name_of_c_is_renamed_and_two_alike_are_refused_rb16` (section 7) |
 | RB17 | Closed 3 December 2026. Every request of compiled code asks whether it was given storage, and a refusal ends the execution `exhausted` (a trap in a program, the next run in the harness, which can refuse any request of a run); tests `a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17` and `a_program_that_is_refused_storage_traps_rb17`. A capacity grows to `isize.max` at most, whose bit marks a tail, and the execution ends `exhausted` past it or where a size in bytes would wrap; test `a_capacity_never_passes_isize_max_rb17` (section 7) |
 | RB18 | Found and closed 3 December 2026. The checks of RB17, inlined into each `push`, made the loops that push 13% to 41% slower (`sequence_storage`); a `push` grows through `@vn2_vec_grown`, by value, cold and out of line, and the vector stays in registers; test `a_loop_that_pushes_keeps_its_vector_in_registers_and_grows_out_of_line_rb6` (section 7). 3.5 to 5% by `take` against the vn2 of `246be26` is left, not explained |
+| RB19 | Found and closed 3 December 2026. A field read of a struct that no name holds left the rest of it live; the temporary is destroyed once the field is read ([E-Temp]), and a box that no name holds gives its storage back. Test: `temporaries` of `v2/tests/slice2/checked_box.core` in compiled code (section 7) |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |
 | RS2 | Closed 23 November 2026. The renaming of [U9] reaches the name of a capture, the names of an unpacking, the root and the indexes of an assigned place, the parameters of an inner loop, the set of `await next`, and what a boundary captures. `u9_renames_inner_binders_and_the_places_that_use_them` (`v2/tests/surface.rs`) runs the three files of `v2/tests/loop_names/` in both semantics and refuses a free name that is spelled like a renamed one |
 | RS4 | Closed 23 November 2026. The formatter prints from a tree that holds no comment at the end of a line, so it now notes the source line of each thing it prints and puts the comments of the source back between those lines (`FormatLines` in `surface.rs`); a comment between the two bodies of a named boundary in the plain form goes to the end of the first, since [Y12] makes the bodies touch. `g10_keeps_comments_in_order_through_layout_changes` (the 24 comments of `v2/tests/format/comments.rails` and the 9 of `plain_comments.rails`, which changes from braces to rails), `g10_keeps_comments_on_folded_lines_and_delimiters`, `g10_keeps_plain_boundary_comments_next_to_the_work_body`, and `g10_keeps_a_comment_in_every_position`, which puts a comment after every line and before every line of every Rails file of the suite, one at a time, and requires that the text is refused or every comment is kept in order by a formatter that is the identity on its output |
@@ -3233,9 +3254,10 @@ Approved by the author on 23 November 2026, in this order:
    structs and variants has its rule since the same day ([E-Compare],
    [C1]; oracle section 16.29), and `box⟨τ⟩` is in the core, the readers,
    the oracle, the erased semantics and the checker since the same day
-   ([E-Box], [T1], [W13], [C1]; oracle section 16.30). Compiled code
-   refuses a program that names a box, a stand-in that a test holds, until
-   the backend has boxes.
+   ([E-Box], [T1], [W13], [C1]; oracle section 16.30), and in compiled
+   code since the same day, where the stand-in that refused a program with
+   a box is gone (oracle section 16.31; RB19 found and closed on the way).
+   The generator draws no box yet.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

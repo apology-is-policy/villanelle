@@ -194,6 +194,9 @@ fn resolve_answer_value(
             let mut ty = control.parameters[index].ty.deref_type().clone();
             let mut path = Vec::with_capacity(steps.len());
             for step in steps {
+                // A step into a box is a step into what it holds ([C1]),
+                // and a path takes no step for the box itself (section 6.1).
+                ty = ty.unboxed().clone();
                 match (step, &ty) {
                     (RawStep::Field(name), Type::Struct(id, struct_name)) => {
                         let Some(position) = program.structs[*id]

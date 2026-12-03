@@ -1,0 +1,265 @@
+// [E-Box] in compiled code. A box is the value it holds, kept in storage
+// of its own: `box(e)` asks the host for that storage, a field, an element,
+// `len` and a borrow go through it, a decision by value takes the value out
+// and gives the storage back, a decision through a borrow lends a boxed
+// field as what it holds, a clone is a box of a clone, two boxes compare as
+// what they hold, and a box that is destroyed or released destroys or
+// releases its value and then gives its storage back ([T2]). Every control
+// here is accepted by the checker, so the file runs in compiled code as
+// well, where the harness counts every allocation that a run leaves live.
+
+extern resource token
+
+extern resource conn on fault release
+
+extern control take_token()
+    ■ { got {t : token} }
+
+extern control give_back(t : token)
+    ■ { given {} }
+
+extern control open_conn()
+    ■ { opened {c : conn} }
+    uses net
+
+extern control keep(b : box⟨named⟩)
+    ■ { kept {back : box⟨named⟩} }
+    uses io
+
+extern control peek(w : &wrapper)
+    ■ { whole {r : &named ∈ w} │ part {n : &u32 ∈ w} }
+    uses io
+
+variant expr {literal {value : i64} │ negate {operand : box⟨expr⟩} │ add {left : box⟨expr⟩, right : box⟨expr⟩}}
+
+struct named {name : string, at : u32}
+
+variant chain {link {item : named, next : box⟨chain⟩} │ end}
+
+variant holder {holding {t : token} │ empty}
+
+variant line {open {c : conn} │ closed}
+
+struct wrapper {inner : box⟨named⟩, tag : u32}
+
+// A decision through a borrow lends a field of type `box⟨expr⟩` as `&expr`.
+control depth(tree : &expr) ■ { measured {levels : u32} ⇐ levels ≤ 1000 │ deep }
+    ⊤ ▷ d : Δ expr(tree) ▸ literal {v} │ negate {operand} │ add {left, right}
+    d.literal ▷ ■ measured {1}
+    d.negate ▷ n : Δ depth(operand) ▸ measured {below} │ deep {}
+    n.deep ▷ ■ deep
+    n.measured ▷ nb : ? below < 1000
+    nb.true ▷ ■ measured {below + 1}
+    n.measured ▷ ■ deep
+    d.add ▷ l : Δ depth(left) ▸ measured {lhs} │ deep {}
+    l.deep ▷ ■ deep
+    d.add ▷ r : Δ depth(right) ▸ measured {rhs} │ deep {}
+    r.deep ▷ ■ deep
+    d.add ▷ t : ? lhs < rhs ∧ rhs < 1000
+    t.true ▷ ■ measured {rhs + 1}
+    d.add ▷ u : ? lhs < 1000
+    u.true ▷ ■ measured {lhs + 1}
+    ⊤ ▷ ■ deep
+
+// `box(e)` consumes `e`: the tree is built from the inside out, measured
+// through a borrow, and destroyed at the end of its scope, box by box.
+control build_and_measure(n : i64) ■ { measured {levels : u32} │ deep }
+    ⊤ ▷ leaf : expr := expr.literal {n}
+    ⊤ ▷ once : expr := expr.negate {box(leaf)}
+    ⊤ ▷ twice : expr := expr.negate {box(once)}
+    ⊤ ▷ tree : expr := expr.add {box(twice), box(expr.literal {1})}
+    ⊤ ▷ m : Δ depth(&tree) ▸ measured {levels} │ deep {}
+    m.deep ▷ ■ deep
+    ⊤ ▷ ■ measured {levels}
+
+// The tree itself, given to the harness, which prints it box by box.
+control build(n : i64) ■ { built {tree : expr} }
+    ⊤ ▷ leaf : expr := expr.literal {n}
+    ⊤ ▷ ■ built {expr.add {box(expr.negate {box(leaf)}), box(expr.literal {1})}}
+
+// A field read through a box that a decision through a borrow lends.
+control first_name(c : &chain) ■ { named {text : string, size : usize} │ none }
+    ⊤ ▷ d : Δ chain(c) ▸ link {item, next} │ end {}
+    d.end ▷ ■ none
+    ⊤ ▷ ■ named {clone(item.name), len(item.name)}
+
+// The second item of a chain: the box of the first link is lent as the
+// chain it holds.
+control second_at(c : &chain) ■ { at {n : u32} │ short }
+    ⊤ ▷ d : Δ chain(c) ▸ link {item, next} │ end {}
+    d.end ▷ ■ short
+    ⊤ ▷ e : Δ chain(next) ▸ link {second, rest} │ end {}
+    e.end ▷ ■ short
+    ⊤ ▷ ■ at {second.at}
+
+// A local box: a field of it, `len` through it, a borrow of it, and the box
+// given back whole.
+control boxed_local(n : named) ■ { seen {at : u32, size : usize, rest : box⟨named⟩} }
+    ⊤ ▷ b : box⟨named⟩ := box(n)
+    ⊤ ▷ at : u32 := b.at
+    ⊤ ▷ size : usize := len(b.name)
+    ⊤ ▷ c : Δ size_of(&b) ▸ sized {s}
+    ⊤ ▷ ⊢ s = size
+    ⊤ ▷ ■ seen {at, size, ▾b}
+
+control size_of(n : &named) ■ { sized {s : usize} ⇐ s = len(n.name) }
+    ⊤ ▷ ■ sized {len(n.name)}
+
+// A decision by value moves the payload out of the chain, box and all.
+control unlink(c : chain) ■ { first {item : named, rest : box⟨chain⟩} │ none }
+    ⊤ ▷ d : Δ chain(c) ▸ link {item, next} │ end {}
+    d.end ▷ ■ none
+    ⊤ ▷ ■ first {item, ▾next}
+
+// A decision by value on a box takes the value out of it and gives its
+// storage back; the part of the value left behind is destroyed.
+control decide_box(b : box⟨chain⟩) ■ { linked {at : u32} │ ended }
+    ⊤ ▷ d : Δ chain(b) ▸ link {item, next} │ end {}
+    d.end ▷ ■ ended
+    ⊤ ▷ ■ linked {item.at}
+
+// A box of a box: a field through both, a clone of both, and a decision
+// by value that takes the variant out of both.
+control nested(n : named) ■ { seen {at : u32, same : bool, back : box⟨box⟨named⟩⟩} }
+    ⊤ ▷ bb : box⟨box⟨named⟩⟩ := box(box(n))
+    ⊤ ▷ at : u32 := bb.at
+    ⊤ ▷ c : box⟨box⟨named⟩⟩ := clone(bb)
+    ⊤ ▷ same : bool := bb = c
+    ⊤ ▷ ■ seen {at, same, ▾c}
+
+control decide_nested(n : named) ■ { linked {at : u32} │ ended }
+    ⊤ ▷ bb : box⟨box⟨chain⟩⟩ := box(box(chain.link {n, box(chain.end)}))
+    ⊤ ▷ d : Δ chain(▾bb) ▸ link {item, next} │ end {}
+    d.end ▷ ■ ended
+    ⊤ ▷ ■ linked {item.at}
+
+// A box of a vector: its length, an element, and a borrow of it given to
+// an operation that changes its shape.
+control boxed_vector() ■ { grown {size : usize, first : u32, last : u32} }
+    ⊤ ▷ ~b : box⟨[u32]⟩ := box([7, 8])
+    ⊤ ▷ p : Δ push(&~b, 9) ▸ done {}
+    ⊤ ▷ ■ grown {len(b), b[0], b[2]}
+
+// A vector of boxes: an element's field through its box, and the vector
+// given back.
+control vector_of_boxes(a : named, b : named) ■ { seen {at : u32, size : usize, all : [box⟨named⟩]} }
+    ⊤ ▷ v : [box⟨named⟩] := [box(a), box(b)]
+    ⊤ ▷ at : u32 := v[1].at
+    ⊤ ▷ size : usize := len(v[0].name)
+    ⊤ ▷ ■ seen {at, size, ▾v}
+
+// A clone of a box is a box of a clone, and two boxes compare as what they
+// hold; the box built for the comparison is destroyed after it.
+control boxes_compare(n : named) ■ { same {copied : box⟨named⟩} │ different }
+    ⊤ ▷ b : box⟨named⟩ := box(n)
+    ⊤ ▷ c : box⟨named⟩ := clone(b)
+    ⊤ ▷ t : ? b = c ∧ b ≠ box(named {"other", 0})
+    t.true ▷ ■ same {▾c}
+    ⊤ ▷ ■ different
+
+// Two chains compare through every box of them, and a clone of one is a
+// copy all the way down.
+control same_chain(a : &chain, b : &chain) ■ { yes {twin : chain} │ no }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ yes {clone(a)}
+    ⊤ ▷ ■ no
+
+// An assignment to a box destroys the box it replaces; an assignment to a
+// field through a box destroys the field it replaces.
+control replace(n : named) ■ { replaced {at : u32, b : box⟨named⟩} }
+    ⊤ ▷ ~b : box⟨named⟩ := box(n)
+    ⊤ ▷ b ← box(named {"second", 2})
+    ⊤ ▷ b.name ← "third"
+    ⊤ ▷ b.at ← 3
+    ⊤ ▷ ■ replaced {b.at, ▾b}
+
+// A box left at the end of its scope is destroyed with what it holds, on
+// each history.
+control left_behind(n : named, early : bool) ■ { short {at : u32} │ long {b : box⟨named⟩} }
+    ⊤ ▷ b : box⟨named⟩ := box(n)
+    ⊤ ▷ t : ? early
+    t.true ▷ ■ short {b.at}
+    ⊤ ▷ ■ long {▾b}
+
+// A host is given a box and gives one back.
+control through_host(n : named) ■ { back {at : u32, b : box⟨named⟩} }
+    uses io
+    ⊤ ▷ k : Δ keep(box(n)) ▸ kept {back}
+    ⊤ ▷ ■ back {back.at, ▾back}
+
+// A box that no name holds is a temporary: what a field, an element or
+// `len` reads is a copy, and the box and what it holds are destroyed once
+// it is read ([E-Temp]). So is a struct that no name holds (RB19: compiled
+// code left the rest of it live).
+control temporaries(n : named, k : u32) ■ { read {at : u32, deep : u32, size : usize, first : u32, plain : u32} }
+    ⊤ ▷ at : u32 := box(n).at
+    ⊤ ▷ deep : u32 := box(box(named {trim(" deep "), k})).at
+    ⊤ ▷ size : usize := len(box(trim(" ab ")))
+    ⊤ ▷ first : u32 := box([k, k])[0]
+    ⊤ ▷ plain : u32 := named {trim(" a "), k}.at
+    ⊤ ▷ ■ read {at, deep, size, first, plain}
+
+// Boxes as the keys of a map are ordered as what they hold; a key given
+// again replaces the value, and the box given with it is destroyed.
+control keyed(a : u32, b : u32) ■ { built {m : box⟨u32⟩ ⇀ string} }
+    ⊤ ▷ ~m : box⟨u32⟩ ⇀ string := ∅
+    ⊤ ▷ i : Δ insert(&~m, box(a), "a") ▸ inserted {} │ replaced {old}
+    ⊤ ▷ j : Δ insert(&~m, box(b), "b") ▸ inserted {} │ replaced {old2}
+    ⊤ ▷ k : Δ insert(&~m, box(a), "c") ▸ inserted {} │ replaced {old3}
+    ⊤ ▷ ■ built {▾m}
+
+// A host lends a box as what it holds, and a place within it.
+control looks(w : wrapper) ■ { saw {at : u32} }
+    uses io
+    ⊤ ▷ p : Δ peek(&w) ▸ whole {r} │ part {n}
+    p.whole ▷ ■ saw {r.at}
+    ⊤ ▷ ■ saw {n}
+
+// A box of a resource has kind `must`: it is given back by deciding the box
+// open ([T1]).
+control hold_and_return() ■ { returned }
+    ⊤ ▷ g : Δ take_token() ▸ got {t}
+    ⊤ ▷ b : box⟨holder⟩ := box(holder.holding {▾t})
+    ⊤ ▷ d : Δ holder(▾b) ▸ holding {inner} │ empty {}
+    d.empty ▷ ⊥
+    ⊤ ▷ r : Δ give_back(▾inner) ▸ given {}
+    ⊤ ▷ ■ returned
+
+// A fault releases what a box holds and gives its storage back.
+control released() ■ { never }
+    faults
+    uses net
+    ⊤ ▷ o : Δ open_conn() ▸ opened {c}
+    ⊤ ▷ b : box⟨line⟩ := box(line.open {▾c})
+    ⊤ ▷ fault "released"
+
+//! run depth(expr.literal {3}) => done measured {1}
+//! run build_and_measure(7) => done measured {4}
+//! run build(5) => done built {expr.add {expr.negate {expr.literal {5}}, expr.literal {1}}}
+//! run first_name(chain.link {named {"ab", 1}, chain.end}) => done named {"ab", 2}
+//! run first_name(chain.end) => done none
+//! run second_at(chain.link {named {"a", 1}, chain.link {named {"b", 2}, chain.end}}) => done at {2}
+//! run second_at(chain.link {named {"a", 1}, chain.end}) => done short
+//! run boxed_local(named {"xyz", 4}) => done seen {4, 3, named {"xyz", 4}}
+//! run unlink(chain.link {named {"a", 1}, chain.link {named {"b", 2}, chain.end}}) => done first {named {"a", 1}, chain.link {named {"b", 2}, chain.end}}
+//! run unlink(chain.end) => done none
+//! run decide_box(chain.link {named {"a", 5}, chain.link {named {"b", 6}, chain.end}}) => done linked {5}
+//! run decide_box(chain.end) => done ended
+//! run nested(named {"n", 8}) => done seen {8, true, named {"n", 8}}
+//! run decide_nested(named {"m", 9}) => done linked {9}
+//! run boxed_vector() => done grown {3, 7, 9}
+//! run vector_of_boxes(named {"one", 1}, named {"two", 2}) => done seen {2, 3, [named {"one", 1}, named {"two", 2}]}
+//! run boxes_compare(named {"one", 1}) => done same {named {"one", 1}}
+//! run boxes_compare(named {"other", 0}) => done different
+//! run same_chain(chain.link {named {"a", 1}, chain.link {named {"b", 2}, chain.end}}, chain.link {named {"a", 1}, chain.link {named {"b", 2}, chain.end}}) => done yes {chain.link {named {"a", 1}, chain.link {named {"b", 2}, chain.end}}}
+//! run same_chain(chain.link {named {"a", 1}, chain.link {named {"b", 2}, chain.end}}, chain.link {named {"a", 1}, chain.link {named {"b", 3}, chain.end}}) => done no
+//! run replace(named {"first", 1}) => done replaced {3, named {"third", 3}}
+//! run left_behind(named {"x", 7}, true) => done short {7}
+//! run left_behind(named {"x", 7}, false) => done long {named {"x", 7}}
+//! run through_host(named {"h", 1}) with [keep -> kept {named {"k", 4}}] => done back {4, named {"k", 4}}
+//! run temporaries(named {"t", 6}, 2) => done read {6, 2, 2, 2, 2}
+//! run keyed(5, 2) => done built {{2 ↦ "b", 5 ↦ "c"}}
+//! run looks(wrapper {named {"a", 5}, 1}) with [peek -> whole {&w.inner}] => done saw {5}
+//! run looks(wrapper {named {"a", 5}, 1}) with [peek -> part {&w.inner.at}] => done saw {5}
+//! run hold_and_return() with [take_token -> got {token#1}; give_back -> given {}] => done returned
+//! run released() with [open_conn -> opened {conn#1}] => faulted "released"

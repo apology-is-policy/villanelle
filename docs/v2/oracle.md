@@ -2992,10 +2992,8 @@ term of a box the term of what it holds (`translate_term`, `translate_place`,
 `functional_update`; `SortTag::from_type` unboxes), and its loans and frozen
 places pass over the step. The readers: `box⟨τ⟩` and `box(e)` in the core
 text, `box<τ>` and `box(e)` in Rails, printed back by both. Compiled code
-does not have boxes yet: `codegen::refuse_boxes` refuses a program that names
-one, before any of it is lowered (a stand-in, held by
-`a_program_that_names_a_box_is_refused_by_compiled_code_for_now` in
-`tests/backend_slice2.rs`).
+refused a program that named a box until section 16.31 (a stand-in,
+`codegen::refuse_boxes`, now gone).
 
 Tests: `tests/slice2/e_box.core` (18 runs: the corpus shapes, a decision
 through a borrow that lends a boxed field, `box(e)` building a tree from the
@@ -3031,9 +3029,61 @@ caught: the Rails reader recording a boxed payload of a borrowed decision as
 records. With boxes the corpus parser (`programs/parser.txt`) reads, and
 the checker accepts it whole (265 certificates); the interpreter stops at
 `checked_add`, the checked arithmetic of the prelude (`NOT_YET` of
-`tests/corpus.rs`). Not done: compiled code (the heap, drop, clone,
-equality and the harness's values), the generator, runs of the corpus
-parser in the oracle, and the interpreter.
+`tests/corpus.rs`). Not done: compiled code (section 16.31 does it), the
+generator, runs of the corpus parser in the oracle, and the interpreter.
+
+### 16.31 `box⟨τ⟩` in compiled code, 3 December 2026
+
+A box is a pointer to storage of its own that holds its value
+(`llvm_ty` gives `ptr`, the C header `τ *`). `box(e)` asks `malloc` for the
+size of `τ`, checks the answer as every request does (RB17: a refusal ends
+the execution `exhausted`), and stores the value there. `PlaceStep::Unbox`
+and `Expr::Unbox`, which `resolve` writes wherever a box is read, lent or
+taken apart as what it holds (section 16.30), load the pointer: a field, an
+element, `len` and a borrow go through it. A decision by value on a box
+loads the value out of each box around it and gives each storage back
+(`IrEmitter::out_of_boxes`); a decision through a borrow lends a boxed field
+as the address of what the box holds. The helpers of each type have a box
+case: equality and the order of map keys compare what two boxes hold, a
+clone asks for new storage and clones what the box holds into it, and the
+destruction and the release ([T2], [T3]) destroy or release what the box
+holds and then free its storage. The harness builds a box of a value that a
+run is given or a host answers in storage of the host's own, prints a box as
+what it holds, as the oracle writes it, and follows a box in a place that a
+host lends (`emit_host_place`); the script reads such a place through a box
+too (`resolve_answer_value` in `script.rs`: `&w.inner.at` for a field `inner
+: box⟨named⟩`, where it refused the step). A box that no name holds is a
+temporary: once its value is read its storage is given back
+(`rooted_in_name`), and a struct that no name holds is destroyed once a field
+of it is read, which compiled code did not do (RB19, found here; [E-Temp]).
+The IR of a program without a box is as before, byte for byte: the kernels
+of `experiments/` and every checked file of the suites, at both widths, were
+compared with the vn2 of `4baabcc`.
+
+Tests: `tests/slice2/checked_box.core` (30 runs, 210 certificates, the
+checker accepts it whole: the controls of `e_box.core` whose runs end, a box
+of a box, a vector of boxes, a map whose keys are boxes, an assignment to a
+box and to a field through one, a box left at the end of its scope on each
+history, a box given to a host and given back, a host that lends a box and
+a place within one, a fault that releases what a box holds, and the
+temporaries of RB19) in
+`checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (69
+allocations at each level, every one released) and in
+`a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17` (49
+requests, each refused in turn, each ending its run `exhausted`);
+`boxes_run_in_compiled_code_as_the_oracle_runs_them_e_box`
+(`tests/backend_slice2.rs`: the 14 runs of `e_box.core` that end, the 30 of
+`checked_box.core` and the 4 of `slice2_surface/boxes.rails`, at both widths
+and at `-O0` and `-O2`, against the oracle and the erased semantics, and the
+production lowering of each). Eighteen breaks each fail one of them: a box
+destroyed without freeing its storage or without destroying what it holds,
+released without releasing what it holds, a clone that shares the storage,
+boxes compared or ordered by address, an unbox step or the place of an unbox
+without the load, a decision by value that keeps the storage, a boxed field
+lent as the box, `box(e)` without the check of its storage, a box of the
+harness left null, a box printed as nothing, the temporary struct and the
+temporary box left live, a host's place that does not follow a box or stops
+at one, and the script that does not read a place through a box.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

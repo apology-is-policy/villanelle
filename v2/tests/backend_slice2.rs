@@ -1284,6 +1284,7 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
     assert_eq!(
         names,
         [
+            "checked_box.core",
             "checked_bulk.core",
             "checked_equality.core",
             "checked_faults_and_boundaries.core",
@@ -1295,7 +1296,7 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
             "erased_nested_ownership.core"
         ]
     );
-    assert_eq!(runs, 162);
+    assert_eq!(runs, 192);
 }
 
 /// `ir` with no string freed by the program: the calls that release a
@@ -1350,9 +1351,14 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
             }
         }
     }
-    assert_eq!((runs, seen), (324, 44));
-    // The allocations of the nine files, at `-O0` and at `-O2`
-    // (`checked_equality.core` makes 4: the strings that `trim` builds for
+    // Of `checked_box.core` only `temporaries` allocates strings (`trim`);
+    // the others are literals, which own no storage.
+    assert_eq!((runs, seen), (384, 46));
+    // The allocations of the ten files, at `-O0` and at `-O2`
+    // (`checked_box.core` makes 69: one for each box that a run or its host
+    // builds, a clone of one included, its three vector literals, the
+    // storage of a map and the three strings of `trim`;
+    // `checked_equality.core` makes 4: the strings that `trim` builds for
     // a comparison). A tail
     // that needs room moves to the front of its storage, with no allocation
     // (oracle section 16.20): `checked_pop_first.core` made 25 and
@@ -1360,7 +1366,7 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     assert_eq!(
         made,
         [
-            34, 34, 4, 4, 21, 21, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0, 0
+            69, 69, 34, 34, 4, 4, 21, 21, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0, 0
         ]
     );
 }
@@ -1940,26 +1946,49 @@ fn a_loop_that_pushes_keeps_its_vector_in_registers_and_grows_out_of_line_rb6() 
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// STAND-IN until compiled code has boxes (phase 5, [E-Box]): the backend
-/// refuses a program that names `box⟨τ⟩`, wherever the type stands, before
-/// any of it is lowered, so that no box is compiled by a lowering that does
-/// not know it. The oracle, the erased semantics and the checker run the
-/// same file (`tests/slice2/e_box.core`).
+/// [E-Box] in compiled code: a box asks the host for storage of its own; a
+/// field, an element, `len` and a borrow go through it; a decision by value
+/// takes the value out and gives the storage back; a decision through a
+/// borrow lends a boxed field as what it holds; a clone is a box of a
+/// clone; two boxes compare as what they hold; a box destroyed or released
+/// destroys or releases its value, then its storage; and a box that no name
+/// holds is destroyed once it is read ([E-Temp]). Every run of the rule file
+/// that ends, and every run of the checked file, at both widths, at `-O0`
+/// and `-O2`, ends with the oracle's end and trace, and the erased
+/// semantics' (the harness counts every allocation, so a box left live is
+/// a difference). So does the expression tree of the corpus, written in
+/// Rails (`boxes.rails`). The production lowering takes the programs too.
 #[test]
-fn a_program_that_names_a_box_is_refused_by_compiled_code_for_now() {
-    let program = villanelle_v2::load(include_str!("slice2/e_box.core"))
-        .expect("the rule file of boxes reads");
-    for bits in [32, 64] {
-        let refused = emit_llvm(&program, bits).expect_err("a box is refused");
-        assert!(refused.contains("box⟨τ⟩"), "{refused}");
+fn boxes_run_in_compiled_code_as_the_oracle_runs_them_e_box() {
+    let rails = include_str!("slice2_surface/boxes.rails");
+    let tree = surface::elaborate(rails).expect("boxes.rails reads");
+    let runs: Vec<&str> = rails
+        .lines()
+        .filter(|line| line.starts_with("//! run"))
+        .collect();
+    let files = [
+        (
+            "e_box.core",
+            include_str!("slice2/e_box.core").to_string(),
+            14,
+        ),
+        (
+            "checked_box.core",
+            include_str!("slice2/checked_box.core").to_string(),
+            30,
+        ),
+        (
+            "boxes.rails",
+            format!("{}\n{}\n", tree.print(), runs.join("\n")),
+            4,
+        ),
+    ];
+    for (label, source, count) in files {
+        let (program, specs) = script::native_runs(&source).expect("the file reads");
+        assert_eq!(specs.len(), count, "{label}");
+        for bits in [32, 64] {
+            emit_llvm(&program, bits).unwrap_or_else(|e| panic!("{label}, {bits} bits: {e}"));
+            verify_native_specs(label, &program, &specs, bits);
+        }
     }
-    let local = villanelle_v2::load(
-        "control c(n : u32) ■ { out {m : usize} }
-    ⊤ ▷ b : box⟨[u32]⟩ := box([n])
-    ⊤ ▷ ■ out {len(b)}
-",
-    )
-    .expect("a box in a local reads");
-    let refused = emit_llvm(&local, 64).expect_err("a box in a local is refused");
-    assert!(refused.contains("box⟨τ⟩"), "{refused}");
 }

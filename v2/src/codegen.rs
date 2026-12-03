@@ -539,6 +539,18 @@ fn simplify_opt_selector(sel: Option<&Selector>) -> Option<Selector> {
     }
 }
 
+/// Whether `expr` is a name or a component of one: what it reads stays where
+/// it is. Any other value read is a temporary ([E-Temp]).
+fn rooted_in_name(expr: &Expr) -> bool {
+    match expr {
+        Expr::Var(..) => true,
+        Expr::Field(base, ..) | Expr::Index(base, ..) | Expr::Unbox(base, _) => {
+            rooted_in_name(base)
+        }
+        _ => false,
+    }
+}
+
 fn needs_drop(program: &Program, ty: &Type) -> bool {
     match ty {
         Type::Bool | Type::Int(_) | Type::Ref(_, _) | Type::Resource(_, _) => false,
@@ -1377,7 +1389,7 @@ impl<'a> RuntimeRegistry<'a> {
         self.registered_types.push(clean.clone());
         self.type_ids.insert(clean.clone(), id);
         match &clean {
-            Type::Vector(elem) => {
+            Type::Vector(elem) | Type::Box(elem) => {
                 self.intern_type(elem);
             }
             Type::Map(k, v) => {
@@ -1435,7 +1447,7 @@ impl<'a> RuntimeRegistry<'a> {
                 self.needed_str = true;
                 self.needed_libc = true;
             }
-            Type::Vector(e) => {
+            Type::Vector(e) | Type::Box(e) => {
                 let et = self.intern_type(&e);
                 self.require_eq(et);
             }
@@ -1481,7 +1493,7 @@ impl<'a> RuntimeRegistry<'a> {
                 self.needed_str = true;
                 self.needed_libc = true;
             }
-            Type::Vector(e) => {
+            Type::Vector(e) | Type::Box(e) => {
                 let et = self.intern_type(&e);
                 self.require_cmp(et);
             }
@@ -1527,7 +1539,7 @@ impl<'a> RuntimeRegistry<'a> {
                 self.needed_str = true;
                 self.needed_libc = true;
             }
-            Type::Vector(e) => {
+            Type::Vector(e) | Type::Box(e) => {
                 self.needed_libc = true;
                 let et = self.intern_type(&e);
                 self.require_clone(et);
@@ -1581,6 +1593,13 @@ impl<'a> RuntimeRegistry<'a> {
             Type::Vector(e) => {
                 self.needed_libc = true;
                 self.needed_vec_release = true;
+                if needs_drop(self.program, &e) {
+                    let et = self.intern_type(&e);
+                    self.require_drop(et);
+                }
+            }
+            Type::Box(e) => {
+                self.needed_libc = true;
                 if needs_drop(self.program, &e) {
                     let et = self.intern_type(&e);
                     self.require_drop(et);
@@ -1655,6 +1674,13 @@ impl<'a> RuntimeRegistry<'a> {
             Type::Vector(e) => {
                 self.needed_libc = true;
                 self.needed_vec_release = true;
+                if needs_runtime_cleanup(self.program, &e) {
+                    let et = self.intern_type(&e);
+                    self.require_release(et);
+                }
+            }
+            Type::Box(e) => {
+                self.needed_libc = true;
                 if needs_runtime_cleanup(self.program, &e) {
                     let et = self.intern_type(&e);
                     self.require_release(et);
@@ -2408,6 +2434,17 @@ fn emit_type_eq(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize) {
                 );
             }
         }
+        // [E-Compare]: two boxes are equal where what they hold is.
+        Type::Box(inner) => {
+            let itid = reg.type_ids[inner.deref_type()];
+            let _ = writeln!(out, "  %ia = load ptr, ptr %a");
+            let _ = writeln!(out, "  %ib = load ptr, ptr %b");
+            let _ = writeln!(
+                out,
+                "  %r = call fastcc i1 @vn2_eq_{itid}(ptr %ia, ptr %ib)"
+            );
+            let _ = writeln!(out, "  ret i1 %r");
+        }
         Type::Vector(elem) => {
             let etid = reg.type_ids[elem.deref_type()];
             let e_ll = llvm_ty(program, elem, reg.usize_bits);
@@ -2602,6 +2639,17 @@ fn emit_type_cmp(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize) {
             let _ = writeln!(out, "  %r1 = select i1 %is_lt, i32 -1, i32 %r0");
             let _ = writeln!(out, "  ret i32 %r1");
         }
+        // Boxes are ordered as what they hold.
+        Type::Box(inner) => {
+            let itid = reg.type_ids[inner.deref_type()];
+            let _ = writeln!(out, "  %ia = load ptr, ptr %a");
+            let _ = writeln!(out, "  %ib = load ptr, ptr %b");
+            let _ = writeln!(
+                out,
+                "  %r = call fastcc i32 @vn2_cmp_{itid}(ptr %ia, ptr %ib)"
+            );
+            let _ = writeln!(out, "  ret i32 %r");
+        }
         Type::Resource(_, _) => {
             let _ = writeln!(out, "  %va = load ptr, ptr %a");
             let _ = writeln!(out, "  %vb = load ptr, ptr %b");
@@ -2728,6 +2776,22 @@ fn emit_type_clone(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize) {
         Type::String => {
             let _ = writeln!(out, "  %r = call fastcc %vn2.string @vn2_str_clone(ptr %p)");
             let _ = writeln!(out, "  ret %vn2.string %r");
+        }
+        // A clone of a box is a box of a clone, in storage of its own.
+        Type::Box(inner) => {
+            let itid = reg.type_ids[inner.deref_type()];
+            let i_ll = llvm_ty(program, inner, reg.usize_bits);
+            let _ = writeln!(out, "  %held = load ptr, ptr %p");
+            let _ = writeln!(out, "  %sp = getelementptr {i_ll}, ptr null, i32 1");
+            let _ = writeln!(out, "  %bytes = ptrtoint ptr %sp to i64");
+            let _ = writeln!(out, "  %nbox = call ptr @malloc(i64 %bytes)");
+            emit_storage_check(out, "%nbox", "%bytes", "nbox");
+            let _ = writeln!(
+                out,
+                "  %cv = call fastcc {i_ll} @vn2_clone_{itid}(ptr %held)"
+            );
+            let _ = writeln!(out, "  store {i_ll} %cv, ptr %nbox");
+            let _ = writeln!(out, "  ret ptr %nbox");
         }
         Type::Vector(elem) => {
             let etid = reg.type_ids[elem.deref_type()];
@@ -2960,6 +3024,16 @@ fn emit_type_cleanup(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize, is
         }
         Type::String => {
             let _ = writeln!(out, "  call fastcc void @vn2_str_drop(ptr %p)");
+            let _ = writeln!(out, "  ret void");
+        }
+        // What the box holds, then its storage ([T2]).
+        Type::Box(inner) => {
+            let _ = writeln!(out, "  %held = load ptr, ptr %p");
+            if predicate(program, inner) {
+                let itid = reg.type_ids[inner.deref_type()];
+                let _ = writeln!(out, "  call fastcc void @vn2_{fname}_{itid}(ptr %held)");
+            }
+            let _ = writeln!(out, "  call void @free(ptr %held)");
             let _ = writeln!(out, "  ret void");
         }
         Type::Vector(elem) => {
@@ -3659,6 +3733,25 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
         copy
     }
 
+    /// The value that the boxes `val` of type `ty` hold, one inside the
+    /// other: a decision by value takes a box apart as what it holds
+    /// ([C1]), and the storage of each box is released as the value leaves
+    /// it ([T2]). Another value is given back as it is.
+    fn out_of_boxes(&mut self, val: String, ty: &Type) -> String {
+        let mut val = val;
+        let mut ty = ty;
+        while let Type::Box(inner) = ty {
+            let ll = self.llvm_ty(inner);
+            let held = self.fresh_reg();
+            let _ = writeln!(self.code, "  {held} = load {ll}, ptr {val}");
+            self.reg.needed_libc = true;
+            let _ = writeln!(self.code, "  call void @free(ptr {val})");
+            val = held;
+            ty = inner;
+        }
+        val
+    }
+
     fn finish_read_operand(&mut self, op: ReadOperand) {
         if let ReadOperand::OwnedTemp { ptr, ty } = op {
             self.emit_drop_ptr(&ptr, &ty);
@@ -3722,7 +3815,13 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                     cur_ptr = gep;
                     cur_ty = elem_ty.clone();
                 }
-                PlaceStep::Unbox(_) => unreachable!("{}", BOXES_REFUSED),
+                // [E-Box]: the place of what a box holds is its storage.
+                PlaceStep::Unbox(inner) => {
+                    let held = self.fresh_reg();
+                    let _ = writeln!(self.code, "  {held} = load ptr, ptr {cur_ptr}");
+                    cur_ptr = held;
+                    cur_ty = inner.clone();
+                }
             }
         }
         let _ = cur_ty;
@@ -3755,6 +3854,13 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             }
             Expr::Move(inner, _) => self.emit_expr_ptr_if_place(inner, access),
             Expr::Borrow(_, place, _) => Some(self.emit_place_ptr(place, access)),
+            // What a box that is a place holds is in the box's storage.
+            Expr::Unbox(inner, _) => {
+                let at = self.emit_expr_ptr_if_place(inner, access)?;
+                let held = self.fresh_reg();
+                let _ = writeln!(self.code, "  {held} = load ptr, ptr {at}");
+                Some(held)
+            }
             Expr::Field(base, sid, fidx, _) => {
                 let decl_fty = self.program.structs[*sid].fields[*fidx].ty.clone();
                 let s_ll = self.llvm_ty(&Type::Struct(*sid, String::new()));
@@ -3840,7 +3946,42 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
 
     fn emit_expr(&mut self, expr: &Expr, access: &VarAccess<'_>) -> String {
         match expr {
-            Expr::Box(_, _) | Expr::Unbox(_, _) => unreachable!("{}", BOXES_REFUSED),
+            // [E-Box]: the value in storage of its own, asked of the host.
+            Expr::Box(inner, _) => {
+                let held_ty = inner.ty().deref_type().clone();
+                let val = self.emit_expr(inner, access);
+                self.reg.needed_libc = true;
+                let ll = self.llvm_ty(&held_ty);
+                let sp = self.fresh_reg();
+                let bytes = self.fresh_reg();
+                let storage = self.fresh_reg();
+                let _ = writeln!(self.code, "  {sp} = getelementptr {ll}, ptr null, i32 1");
+                let _ = writeln!(self.code, "  {bytes} = ptrtoint ptr {sp} to i64");
+                let _ = writeln!(self.code, "  {storage} = call ptr @malloc(i64 {bytes})");
+                let given = self.fresh_label("boxed");
+                emit_storage_check(&mut self.code, &storage, &bytes, &given);
+                let _ = writeln!(self.code, "  store {ll} {val}, ptr {storage}");
+                storage
+            }
+            // What a box holds, read where the box is. A box that is no
+            // place is a temporary: its storage is released once the value
+            // is out of it.
+            Expr::Unbox(inner, held_ty) => {
+                let ll = self.llvm_ty(held_ty);
+                if let Some(at) = self.emit_expr_ptr_if_place(expr, access) {
+                    let r = self.fresh_reg();
+                    let _ = writeln!(self.code, "  {r} = load {ll}, ptr {at}");
+                    return r;
+                }
+                let storage = self.emit_expr(inner, access);
+                let r = self.fresh_reg();
+                let _ = writeln!(self.code, "  {r} = load {ll}, ptr {storage}");
+                if !rooted_in_name(inner) {
+                    self.reg.needed_libc = true;
+                    let _ = writeln!(self.code, "  call void @free(ptr {storage})");
+                }
+                r
+            }
             Expr::Boolean(b) => {
                 if *b {
                     "true".to_string()
@@ -3948,10 +4089,26 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                     let r = self.fresh_reg();
                     let _ = writeln!(self.code, "  {r} = load {f_ll}, ptr {gep}");
                     r
-                } else {
+                } else if rooted_in_name(base) || matches!(base.ty(), Type::Ref(_, _)) {
                     let b_val = self.emit_expr(base, access);
                     let r = self.fresh_reg();
                     let _ = writeln!(self.code, "  {r} = extractvalue {s_ll} {b_val}, {fidx}");
+                    r
+                } else {
+                    // A field of a temporary, which is destroyed once the
+                    // field is read ([E-Temp]); the field is a copy ([O3]).
+                    let b_val = self.emit_expr(base, access);
+                    let tmp = self.alloc_temp(&s_ll);
+                    let _ = writeln!(self.code, "  store {s_ll} {b_val}, ptr {tmp}");
+                    let gep = self.fresh_reg();
+                    let _ = writeln!(
+                        self.code,
+                        "  {gep} = getelementptr {s_ll}, ptr {tmp}, i32 0, i32 {fidx}"
+                    );
+                    let f_ll = self.llvm_ty(&decl_fty);
+                    let r = self.fresh_reg();
+                    let _ = writeln!(self.code, "  {r} = load {f_ll}, ptr {gep}");
+                    self.emit_drop_ptr(&tmp, base.ty().deref_type());
                     r
                 };
                 if matches!(decl_fty, Type::Ref(_, _)) && !matches!(fty, Type::Ref(_, _)) {
@@ -5825,6 +5982,7 @@ fn emit_operation_call(
         }
         Operation::Outcome(oid) => {
             let oc_val = em.emit_expr(&arguments[0], &VarAccess::ControlSlots(body));
+            let oc_val = em.out_of_boxes(oc_val, &arguments[0].ty());
             if is_unit_outcome(program, *oid) {
                 on_done(em, &oc_val, &out_slots, Vec::new());
             } else {
@@ -5889,13 +6047,15 @@ fn emit_operation_call(
                     let _ = writeln!(em.code, "  {r} = load i32, ptr {p}");
                     r
                 } else {
-                    em.emit_expr(&arguments[0], &VarAccess::ControlSlots(body))
+                    let val = em.emit_expr(&arguments[0], &VarAccess::ControlSlots(body));
+                    em.out_of_boxes(val, &arguments[0].ty())
                 };
                 on_done(em, &tag_reg, &out_slots, Vec::new());
             } else {
                 let v_ll = format!("%vn2.variant.{vid}");
                 let (v_ptr, temp_drops) = if borrow.is_none() {
                     let val = em.emit_expr(&arguments[0], &VarAccess::ControlSlots(body));
+                    let val = em.out_of_boxes(val, &arguments[0].ty());
                     let tmp = em.alloc_temp(&v_ll);
                     let _ = writeln!(em.code, "  store {v_ll} {val}, ptr {tmp}");
                     (tmp, Vec::new())
@@ -5943,7 +6103,17 @@ fn emit_operation_call(
                         );
                         let dst_s = &out_slots[k][fi];
                         if borrow.is_some() {
-                            let _ = writeln!(em.code, "  store ptr {gp}, ptr {dst_s}");
+                            // A boxed field is lent as what the box holds
+                            // ([C1]).
+                            let mut at = gp;
+                            let mut held = &f.ty;
+                            while let Type::Box(inner) = held {
+                                let r = em.fresh_reg();
+                                let _ = writeln!(em.code, "  {r} = load ptr, ptr {at}");
+                                at = r;
+                                held = inner;
+                            }
+                            let _ = writeln!(em.code, "  store ptr {at}, ptr {dst_s}");
                         } else {
                             let f_ll = em.llvm_ty(&f.ty);
                             let fv = em.fresh_reg();
@@ -6855,64 +7025,8 @@ fn emit_pop_first(
 
 /// Emits the textual LLVM IR module for all functions, boundaries, and controls
 /// of `program`.
-/// Why a construct with a box never reaches the lowering: `refuse_boxes`
-/// refuses the program first.
-const BOXES_REFUSED: &str = "a program with a box is refused before it is lowered";
-
-/// Compiled code has no representation of `box⟨τ⟩` yet (phase 5, [E-Box]): a
-/// program that names one is refused, before any of it is lowered.
-fn refuse_boxes(program: &Program) -> Result<(), String> {
-    fn has_box(ty: &Type) -> bool {
-        match ty {
-            Type::Box(_) => true,
-            Type::Vector(inner) | Type::Ref(_, inner) => has_box(inner),
-            Type::Map(key, value) => has_box(key) || has_box(value),
-            _ => false,
-        }
-    }
-    let fields = program
-        .structs
-        .iter()
-        .flat_map(|s| s.fields.iter())
-        .chain(
-            program
-                .variants
-                .iter()
-                .flat_map(|v| v.constructors.iter().flat_map(|c| c.fields.iter())),
-        )
-        .chain(
-            program
-                .outcomes
-                .iter()
-                .flat_map(|o| o.alternatives.iter().flat_map(|a| a.fields.iter())),
-        )
-        .chain(program.functions.iter().flat_map(|f| f.parameters.iter()))
-        .chain(program.controls.iter().flat_map(|c| {
-            c.parameters
-                .iter()
-                .chain(c.contract.iter().flat_map(|a| a.fields.iter()))
-        }));
-    let mut types: Vec<&Type> = fields.map(|field| &field.ty).collect();
-    types.extend(program.functions.iter().map(|f| &f.result));
-    for control in &program.controls {
-        if let Some(body) = &control.body {
-            types.extend(body.vars.iter().map(|var| &var.ty));
-        }
-    }
-    for boundary in &program.boundaries {
-        types.extend(boundary.parameters.iter().map(|p| &p.ty));
-        types.extend(boundary.body.vars.iter().map(|var| &var.ty));
-        types.extend(boundary.contingency.vars.iter().map(|var| &var.ty));
-    }
-    if types.into_iter().any(has_box) {
-        return Err("compiled code has no `box⟨τ⟩` yet: the program names one".to_string());
-    }
-    Ok(())
-}
-
 pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     check_symbol_names(program)?;
-    refuse_boxes(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     let term_tys = compute_control_terminate_tys(program);
 
@@ -7549,6 +7663,29 @@ fn emit_harness_value_into(
                 }
             }
         }
+        // [E-Box]: a value of a box is the value it holds, which the host
+        // keeps in storage of its own.
+        (_, Type::Box(inner)) => {
+            let i_ll = llvm_ty(program, inner, reg.usize_bits);
+            let bid = next_tmp(tmp_id);
+            let _ = writeln!(ir, "  %hbs_{bid} = getelementptr {i_ll}, ptr null, i32 1");
+            let _ = writeln!(ir, "  %hbn_{bid} = ptrtoint ptr %hbs_{bid} to i64");
+            let _ = writeln!(
+                ir,
+                "  %hbb_{bid} = call ptr @vn2_h_host_malloc(i64 %hbn_{bid})"
+            );
+            emit_harness_value_into(
+                ir,
+                program,
+                reg,
+                val,
+                inner,
+                &format!("%hbb_{bid}"),
+                tmp_id,
+                refs,
+            );
+            let _ = writeln!(ir, "  store ptr %hbb_{bid}, ptr {dst_ptr}");
+        }
         (Value::Vector(items), Type::Vector(elem_ty)) => {
             if items.is_empty() {
                 let _ = writeln!(ir, "  store %vn2.vec zeroinitializer, ptr {dst_ptr}");
@@ -7745,6 +7882,15 @@ fn emit_host_place(
     // A borrow is passed as the place itself, and a view by its address.
     let mut at = format!("%p{}", place.var);
     let mut ty = control.parameters[place.var].ty.deref_type().clone();
+    // A box is lent, and stepped into, as what it holds ([C1]).
+    fn unbox(ir: &mut String, at: &mut String, ty: &mut Type, tmp_id: &mut usize) {
+        while let Type::Box(inner) = ty.clone() {
+            let id = next_tmp(tmp_id);
+            let _ = writeln!(ir, "  %hpx_{id} = load ptr, ptr {at}");
+            *at = format!("%hpx_{id}");
+            *ty = *inner;
+        }
+    }
     for step in &place.steps {
         if let Type::Ref(_, referent) = &ty {
             let id = next_tmp(tmp_id);
@@ -7752,6 +7898,7 @@ fn emit_host_place(
             at = format!("%hpr_{id}");
             ty = (**referent).clone();
         }
+        unbox(ir, &mut at, &mut ty, tmp_id);
         let id = next_tmp(tmp_id);
         ty = match (step, &ty) {
             (RuntimeStep::Field(index), Type::Struct(sid, _)) => {
@@ -7837,6 +7984,7 @@ fn emit_host_place(
         };
         at = format!("%hpf_{id}");
     }
+    unbox(ir, &mut at, &mut ty, tmp_id);
     at
 }
 
@@ -8112,6 +8260,12 @@ fn emit_printers(
                 }
                 let _ = writeln!(out, "done:");
             }
+            // A box is printed as what it holds, as the oracle writes it.
+            Type::Box(inner) => {
+                let itid = reg.type_ids[inner.deref_type()];
+                let _ = writeln!(out, "  %held = load ptr, ptr %p");
+                let _ = writeln!(out, "  call void @vn2_print_val_{itid}(ptr %held)");
+            }
             Type::Vector(elem) => {
                 let etid = reg.type_ids[elem.deref_type()];
                 let e_ll = llvm_ty(program, elem, reg.usize_bits);
@@ -8223,7 +8377,7 @@ fn register_print_type(reg: &mut RuntimeRegistry<'_>, ty: &Type, used: &mut BTre
                 }
             }
         }
-        Type::Vector(elem) => {
+        Type::Vector(elem) | Type::Box(elem) => {
             register_print_type(reg, elem, used);
         }
         Type::Map(k, v) => {
@@ -8273,7 +8427,6 @@ pub fn emit_native_harness_llvm(
     usize_bits: u32,
 ) -> Result<String, String> {
     check_symbol_names(program)?;
-    refuse_boxes(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;
     let term_tys = compute_control_terminate_tys(program);

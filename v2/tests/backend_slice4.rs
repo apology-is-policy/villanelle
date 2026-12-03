@@ -3165,7 +3165,8 @@ fn a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17() {
     // `take` and `pop_first` of a static vector or map, `split_off`,
     // `append`, the vectors and maps of a host's answers, the frames of
     // members on the heap, the activation of an awaited control in a member
-    // and the host's choice among pending operations.
+    // and the host's choice among pending operations, a box, a clone of
+    // one and the boxes of a host's answers.
     let files = [
         (
             "checked_refused_storage",
@@ -3193,6 +3194,7 @@ fn a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17() {
             "checked_owner_caught_faults",
             include_str!("slice4/checked_owner_caught_faults.core"),
         ),
+        ("checked_box", include_str!("slice2/checked_box.core")),
     ];
     for (bits, optimization) in [(64, 0), (32, 2)] {
         let counts: Vec<_> = files
@@ -3209,7 +3211,8 @@ fn a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17() {
                 (26, 26),
                 (6, 29),
                 (8, 1),
-                (6, 6)
+                (6, 6),
+                (30, 49)
             ],
             "usize={bits} -O{optimization}"
         );
