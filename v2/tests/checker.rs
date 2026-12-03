@@ -1455,9 +1455,13 @@ fn the_search_stays_small_on_the_kernel_program_of_slice_two() {
 /// and it takes the remainders case by case to see it. The program is a
 /// mutant of a generated one (seed 18, a literal 3 shifted to 4). The
 /// search adds every instance that a model fails, and one candidate of this
-/// question then has rows that the splits do not decide. The question
-/// reached the limit of [J6] until the theory check was complete; the Omega
-/// test now refutes that candidate.
+/// question then had rows that the splits did not decide. The question
+/// reached the limit of [J6] until the theory check was complete, and the
+/// Omega test refuted that candidate. Since an instance of [A7] has one row
+/// for its case (review finding RC35) the candidates have no row `t ≤ 0`
+/// beside `0 ≤ t`, that candidate does not arise, and the splits decide
+/// every one; `rows_that_keep_the_splits_are_decided_by_the_omega_test`
+/// holds the Omega test.
 #[test]
 fn a_condition_on_remainders_and_products_is_decided() {
     let program = load(include_str!("kernels/remainders_and_products.core")).expect("resolved");
@@ -1470,8 +1474,55 @@ fn a_condition_on_remainders_and_products_is_decided() {
         "{}",
         report.certificates.len()
     );
-    assert_eq!(done.omega_tests, 1, "{done}");
+    assert!(done.splits <= 20_000, "{done}");
     assert!(done.theory_checks <= 800, "{done}");
+    assert!(done.entries <= 8_000_000, "{done}");
+}
+
+/// Review finding RC35. A name that several quotients divide has an
+/// instance of [A7] for each, and each asks which case holds. The second
+/// case said `t ≤ 0`, a row of its own, so the diagram kept both rows of a
+/// name open while the instances of the other names were conjoined between
+/// them, and it doubled and more with every name: the program below, eight
+/// names each taken modulo 2 to 5 and added up, made 1.6 million nodes.
+/// The cases are told apart by `0 ≤ t` and its complement now, and it makes
+/// about 133,000. A program of slice 4 reached the limit of [J6] that way
+/// (seed 376 of the generator).
+#[test]
+fn the_quotients_of_one_name_keep_the_diagram_small_rc35() {
+    let names: Vec<String> = (0..8).map(|index| format!("a{index}")).collect();
+    let values: Vec<u64> = (0..8).map(|index| 7 * index + 5).collect();
+    let terms: Vec<String> = (2..6)
+        .flat_map(|k| names.iter().map(move |name| format!("{name} mod {k}")))
+        .collect();
+    let total: u64 = (2..6)
+        .flat_map(|k| values.iter().map(move |value| value % k))
+        .sum();
+    let source = format!(
+        "control c({}) ■ {{ done {{r0 : usize}} }}\n⊤ ▷ v1 : usize := {}\n⊤ ▷ ■ done {{v1}}\n\n//! run c({}) => done done {{{total}}}\n",
+        names
+            .iter()
+            .map(|name| format!("{name} : usize"))
+            .collect::<Vec<_>>()
+            .join(", "),
+        terms.join(" + "),
+        values
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(", "),
+    );
+    let report = villanelle_v2::script::check(&source);
+    assert!(
+        report.failures.is_empty() && report.runs == 1 && report.stuck.is_empty(),
+        "{:?}\n{source}",
+        report.failures
+    );
+    let before = counts::now();
+    let checked = accept_core("RC35", &source);
+    let done = counts::now().since(&before);
+    assert!(!checked.certificates.is_empty(), "{done}");
+    assert!(done.nodes <= 300_000, "{done}");
     assert!(done.entries <= 8_000_000, "{done}");
 }
 

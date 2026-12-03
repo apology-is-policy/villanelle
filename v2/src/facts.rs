@@ -662,7 +662,10 @@ impl Solver {
             AtomTerm::DivConst(t, k) => {
                 // [A7]:
                 // t ≥ 0 ⇒ k·q ≤ t ≤ k·q + (k - 1)
-                // t ≤ 0 ⇒ k·q - (k - 1) ≤ t ≤ k·q
+                // t < 0 ⇒ k·q - (k - 1) ≤ t ≤ k·q
+                // One row decides the case. With a second row for `t ≤ 0`
+                // the diagram kept both open for every name that several
+                // quotients divide, and it doubled with each (RC35).
                 let zero = LinearTerm::from_i128(0);
                 let kq = u.scale(&k);
                 let slack = LinearTerm::constant(k.minus(&Int::from_u64(1)));
@@ -673,11 +676,11 @@ impl Solver {
                 let pos_both = self.bdd.and(pos_lo, pos_hi);
                 let pos_imp = self.bdd.implies(t_ge_0, pos_both);
 
-                let t_le_0 = self.le(&t, &zero);
+                let t_lt_0 = self.bdd.not(t_ge_0);
                 let neg_lo = self.le(&kq.sub(&slack), &t);
                 let neg_hi = self.le(&t, &kq);
                 let neg_both = self.bdd.and(neg_lo, neg_hi);
-                let neg_imp = self.bdd.implies(t_le_0, neg_both);
+                let neg_imp = self.bdd.implies(t_lt_0, neg_both);
 
                 Some(self.bdd.and(pos_imp, neg_imp))
             }

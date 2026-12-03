@@ -382,9 +382,11 @@ denotes a value of the element type that depends only on `t` and `i`
 
   ```text
   t ≥ 0  implies  k·q ≤ t ≤ k·q + (k - 1)
-  t ≤ 0  implies  k·q - (k - 1) ≤ t ≤ k·q
+  t < 0  implies  k·q - (k - 1) ≤ t ≤ k·q
   t mod k = t - k·q
   ```
+
+  The two cases are told apart by the one row `0 ≤ t` and its complement.
 
   Division by `-k` is `-(t ÷ k)`, and `t mod (-k) = t mod k`.
 - **[A8] Division by a term.** With `q = div(s, t)` and `r = rem(s, t)`:
@@ -1136,3 +1138,13 @@ it.
    two parts come as the facts of [I11] and as an instance of [J3]. Three
    statements that every run finds true stay refused (`LEFT_OUT` in
    `v2/tests/checker_slice2.rs`), as [J1] now says they are.
+18. **3 December 2026, [A7]: one row decides the case of a quotient.** The
+   second case said `t ≤ 0`, so an instance had two rows of its dividend,
+   `0 ≤ t` and `t ≤ 0`, where one decides which band holds: at `t = 0`
+   both bands give `q = 0`. Where several quotients divide one name and the
+   instances of other names lie between them in the order of the diagram,
+   the diagram kept every such row open and doubled with each, and the
+   candidates had both rows of every dividend. A generated program of
+   slice 4 reached the limit of [J6] that way (finding RC35 of the review).
+   The second case says `t < 0` now, the complement of the first row. It
+   is the same axiom: each case is true of `t ÷ k` for every integer `t`.

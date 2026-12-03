@@ -803,7 +803,7 @@ impl Kernel {
             }
             // [A7], for `q = t ÷ k` with a literal `k ≥ 1`:
             //   t ≥ 0  implies  k·q ≤ t ≤ k·q + (k - 1)
-            //   t ≤ 0  implies  k·q - (k - 1) ≤ t ≤ k·q
+            //   t < 0  implies  k·q - (k - 1) ≤ t ≤ k·q
             AtomTerm::DivConst(t, k) => {
                 if *k < one() {
                     return Err(format!(
@@ -815,9 +815,9 @@ impl Kernel {
                 let not_negative = self.le(query, &number(0), t)?;
                 let then = self.between(query, &kq, t, &sum(&kq, &rest))?;
                 let first = self.diagram.implies(not_negative, then);
-                let not_positive = self.le(query, t, &number(0))?;
+                let negative = self.diagram.not(not_negative);
                 let then = self.between(query, &difference(&kq, &rest), t, &kq)?;
-                let second = self.diagram.implies(not_positive, then);
+                let second = self.diagram.implies(negative, then);
                 Ok(self.diagram.and(first, second))
             }
             // [A8], for `q = div(s, t)`.

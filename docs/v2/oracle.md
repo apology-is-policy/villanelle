@@ -2756,6 +2756,34 @@ named by each kind, whose header compiles at both widths with `-Wall
 refused, one for each way of meeting. Ten breaks each fail it (scratchpad of
 the session, `rb16/breaks.py`).
 
+### 16.23 One row for the case of a quotient, 3 December 2026
+
+RC35, in part. Seed 376 of `vn2 fuzz --slice 4` reached the limit of [J6]
+in the theory check, after 252,576 splits. The instance of [A7] for
+`q = t ÷ k` had a row for each of its cases, `0 ≤ t` and `t ≤ 0`, where one
+row decides the case: at `t = 0` both bands give `q = 0`. A name that
+several quotients divide (`p1 ÷ 12`, `p1 ÷ 6`, `p1 ÷ 4`, …) has an instance
+for each, and the instances of other names come between them in the order
+of the diagram. So the diagram kept both rows of every such name open and
+doubled at every row `t ≤ 0`, and every candidate had both rows of every
+dividend. The second case says `t < 0` now, the complement of `0 ≤ t`
+(facts.md change entry 18), and `Solver::instantiate_term` and the kernel's
+`of_term` write the same instance. Seed 376 is accepted with 80 splits and
+no Omega test.
+
+Test: `the_quotients_of_one_name_keep_the_diagram_small_rc35`
+(`v2/tests/checker.rs`), eight names each taken modulo 2 to 5 and added up,
+run in the oracle and checked: 1.6 million nodes of diagrams before, about
+133,000 now, and the bound is 300,000. It fails with the old instance in the
+checker, in the kernel or in both (scratchpad of the session,
+`a7/br/breaks.py`). On the mutants of slice 1 (`vn2 fuzz --seed 1 --count
+25 --mutants`) every verdict is as before, with 11% fewer candidates and 8%
+fewer nodes, and so in every campaign of the full gate but one: one mutant
+of seed 39 of slice 4 that the checker rejected in seconds takes 9.5 minutes
+now, and is still rejected (review, RC35). The reproducer of RC35 (`v2/tests/open/rc35_nested_calls.core`)
+still reaches the limit, on one candidate of 189 rows that neither the Omega
+test nor the splits decide (review, RC35).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
