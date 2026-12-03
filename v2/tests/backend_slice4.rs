@@ -2991,3 +2991,92 @@ control gets(m : string ⇀ u32, k : string)
         2,
     );
 }
+
+#[test]
+fn an_owner_whose_awaited_control_takes_a_host_fault_keeps_its_members() {
+    // A fault that a host gives reaches the owner of a set only through
+    // controls that declare `faults` ([F1]). The owner awaits a control that
+    // takes the fault of `risky` in a boundary, directly or from a control
+    // that passes it on, while its member waits for `tick`: the owner does
+    // not unwind and its member is not stopped. The backend refused both
+    // owners before, following the awaits into controls that cannot pass a
+    // fault on (RB9). With `waiting [0]` the host's fault comes first. In
+    // each run `tick` and `risky` wait together, and the host's choice among
+    // them is one allocation.
+    compare_native_runs(
+        include_str!("slice4/checked_owner_caught_faults.core"),
+        &["E-Spawn"],
+        &[1, 1, 1, 1, 1, 1],
+        6,
+    );
+}
+
+/// What a checked program becomes is compiled: every core file of
+/// `tests/slice4` that the checker accepts whole runs its directives that end
+/// in compiled code, with the host's choices of each run, to the end and the
+/// trace of the oracle and the erased semantics, and releases every
+/// allocation but those of a run that ends `exhausted` (RB9). The other tests
+/// of this file compare each file at both widths and at `-O0` and `-O2`, with
+/// its counts; this one holds that no such file is refused or left out, at
+/// 64 bits and `-O0`.
+#[test]
+fn checked_core_programs_of_slice_four_run_natively_as_the_oracle_does() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/slice4");
+    let mut paths: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "core"))
+        .collect();
+    paths.sort();
+    let mut compiled = Vec::new();
+    let mut refused = Vec::new();
+    for path in paths {
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        let source = fs::read_to_string(&path).unwrap();
+        let (program, specs) = script::native_runs(&source).unwrap();
+        if check::check(&program).is_err() {
+            refused.push(name);
+            continue;
+        }
+        let mut expected = Vec::new();
+        for spec in &specs {
+            let mut host = scheduled_host(spec);
+            let comparison = compare(
+                &program,
+                &spec.entry,
+                spec.arguments.clone(),
+                &mut host,
+                &spec.config(64),
+            );
+            assert_eq!(comparison.verdict, Verdict::Same, "{name}: {}", spec.entry);
+            let erased = comparison.erased.unwrap();
+            expected.push((erased.end.to_string(), erased.trace));
+        }
+        let batch = run_native_counted(&program, &specs, 64, 0)
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        let observed: Vec<_> = batch
+            .runs
+            .into_iter()
+            .map(|(end, trace)| (end.to_string(), trace))
+            .collect();
+        assert_eq!(observed, expected, "{name}");
+        compiled.push((name, specs.len()));
+    }
+    // The files that a stuck run, a refused control or a control that asks
+    // more keeps from the checker.
+    assert_eq!(
+        refused,
+        [
+            "e_await.core",
+            "e_await_host.core",
+            "e_member_fault.core",
+            "e_run.core",
+            "e_spawn_next.core",
+            "e_stop.core",
+            "tasks_and_turns.core",
+            "tasks_faults_and_cancel.core",
+        ]
+    );
+    let runs: usize = compiled.iter().map(|(_, runs)| runs).sum();
+    assert_eq!((compiled.len(), runs), (60, 376), "{compiled:?}");
+}

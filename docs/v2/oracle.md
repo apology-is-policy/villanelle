@@ -4432,6 +4432,55 @@ cargo test --test backend_slice4
 vn2 fuzz --slice 4 --seed 1 --count 300 --native --seconds 10
 ```
 
+### 18.42 The last refusals of the slice 4 backend, 3 December 2026
+
+`codegen/tasks.rs` kept five refusals that no test and no program of seeds
+1 to 300 reached. Two of them, in `check_owner_awaits`, are reached by a
+checked program: an owner whose member waits for the host and which
+awaits a control that does not fault, because a boundary in it takes the
+fault of the host operation that it awaits, or of a control that passes it
+on ("... a faulting host await of `risky` in task-set owner `owner`", and
+"... a faulting or terminating call in a task-set owner"). The check
+followed the awaits into controls that cannot pass a fault on.
+
+A fault that a host gives reaches the owner only through awaited controls
+that declare `faults` ([F1]), and only when no task is ready ([E-Turn]).
+An owner that awaits such a control has each member that waits for the
+host registered by `StopTargets::new`, which can stop it; a member that
+does not wait for the host is blocked or done then. So the check is gone,
+with `members_can_stop_at_host`. The other three refusals are assertions
+now, of what the backend ensures: every member of an owner that may unwind
+in its own turn, or that a member's fault may reach, is registered
+(`StopTargets::new` registers them all, and `register_member` follows only
+defined controls), and no producer terminates (`terminate n` is in an entry
+control, which is not async and which nothing invokes).
+
+`v2/tests/slice4/checked_owner_caught_faults.core` validates 58
+certificates, and its 6 runs agree in the oracle and the erased semantics:
+the operation completes, or faults while the member's operation is still
+to complete or after it (`waiting [0]`), for a control that takes the
+fault itself and one that takes it from a control that passes it on.
+`an_owner_whose_awaited_control_takes_a_host_fault_keeps_its_members`
+compares them natively at both widths and at `-O0` and `-O2`, with the
+oracle's end, trace and 6 allocations (the host's choice between the two
+waiting operations in each run).
+`checked_core_programs_of_slice_four_run_natively_as_the_oracle_does`
+compiles every core file of `v2/tests/slice4` that the checker accepts
+whole, at 64 bits and `-O0`: 60 files and 376 runs end as the oracle's,
+and the 8 files that the checker does not accept are named. With
+`tasks.rs` as before, both tests fail on the refusal; with the members of
+an owner that unwinds registered only where they wait for the host, or
+those of a fault unit not registered, an assertion fails in the tests of
+owner unwinding and of member faults.
+
+From the v2 directory run the following commands.
+
+```sh
+vn2 check tests/slice4/checked_owner_caught_faults.core
+vn2 test tests/slice4/checked_owner_caught_faults.core
+cargo test --test backend_slice4
+```
+
 ## 19. What is open
 
 - **Requalification.** No slice meets its exit. The [review](review.md)
@@ -4443,10 +4492,8 @@ vn2 fuzz --slice 4 --seed 1 --count 300 --native --seconds 10
   checker in slices 2 and 3, the double free in compiled code, a reader that
   reads the corpus, and a formatter that keeps comments. The work follows
   section 10 of the review, slice 1 first.
-- **Later work.** The backend of slice 4 keeps refusals that no test and
-  no program of seeds 1 to 300 reaches (review, RB9), and compiled code
-  outside the harness does not end an execution `exhausted` where the host
-  refuses storage (review, RB17).
+- **Later work.** Compiled code outside the harness does not end an
+  execution `exhausted` where the host refuses storage (review, RB17).
 - **This document.** Sections 3, 4 and 7 describe slice 1 only, and the list
   of choices below was not extended for slices 2 to 4 (review, RO9, RD3).
   Each is brought up to date when its slice is requalified.

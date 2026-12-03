@@ -1,0 +1,93 @@
+// A fault that a host gives reaches the owner of a set only through
+// controls that declare `faults` ([F1]): a control that does not fault takes
+// it in a boundary of its own. The owner below awaits such a control while
+// its member waits for the host, and does not unwind: no member is stopped,
+// and the host's fault is taken where it is given, directly or one control
+// further down. In the runs with `waiting [0]` the host's fault comes
+// first, while the member still waits for `tick`.
+
+extern async control risky(n : u32) ■ { done {v : u32} } faults uses io.net
+extern async control tick(n : u32) ■ { done {v : u32} } uses io.net
+
+async control member(n : u32) ■ { ok {v : u32} } uses io.net
+    1 ⊤ ▷ w : Δ await tick(n) ▸ done {v}
+    2 w.done ▷ ■ ok {v}
+
+// Takes the fault of `risky` in a boundary, and tries once.
+async control catches(n : u32) ■ { ok {} } uses io.net, console.write
+    1 ⊤ ▷ lp : ↻ go(~tries : u32 := 0) {
+          ⊢ tries ≤ 1
+          1 ⊤ ▷ c : ? tries < 1
+          2 c.false ▷ □ given_up {}
+          3 c.true ▷ tries ← tries + 1
+          4 c.true ▷ b : boundary {
+                1 ⊤ ▷ w : Δ await risky(n) ▸ done {v}
+                2 ⊤ ▷ □ given_up {}
+            } contingency (m : string) {
+                1 ⊤ ▷ e : Δ emit(&m) ▸ done {}
+                2 ⊤ ▷ recover ↑ go
+            }
+          5 c.true ▷ ⊥
+        } ▸ given_up {}
+    2 ⊤ ▷ ■ ok {}
+
+// Passes the fault of `risky` on.
+async control passes(n : u32) ■ { ok {v : u32} } faults uses io.net
+    1 ⊤ ▷ w : Δ await risky(n) ▸ done {v}
+    2 w.done ▷ ■ ok {v}
+
+// Takes the fault that `passes` passes on.
+async control catches_below(n : u32) ■ { ok {} } uses io.net, console.write
+    1 ⊤ ▷ lp : ↻ go(~tries : u32 := 0) {
+          ⊢ tries ≤ 1
+          1 ⊤ ▷ c : ? tries < 1
+          2 c.false ▷ □ given_up {}
+          3 c.true ▷ tries ← tries + 1
+          4 c.true ▷ b : boundary {
+                1 ⊤ ▷ w : Δ await passes(n) ▸ ok {v}
+                2 ⊤ ▷ □ given_up {}
+            } contingency (m : string) {
+                1 ⊤ ▷ e : Δ emit(&m) ▸ done {}
+                2 ⊤ ▷ recover ↑ go
+            }
+          5 c.true ▷ ⊥
+        } ▸ given_up {}
+    2 ⊤ ▷ ■ ok {}
+
+async control owner() ■ { ok {} } uses io.net, console.write
+    1 ⊤ ▷ ~pool : tasks⟨member⟩ := tasks⟨member⟩()
+    2 ⊤ ▷ spawn member(1) into pool
+    3 ⊤ ▷ a : Δ await catches(2) ▸ ok {}
+    4 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ x : Δ await next(pool) ▸ ok {v} │ empty {}
+          2 x.ok ▷ ↑ drain()
+          3 x.empty ▷ □ drained {}
+        } ▸ drained {}
+    5 ⊤ ▷ ■ ok {}
+
+control runs_owner() ■ { ok {} } uses io.net, console.write
+    1 ⊤ ▷ d : Δ run owner() ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_owner() with [tick -> done {1}; risky -> done {2}] => done ok {} trace [tick(1) -> done {1}; risky(2) -> done {2}]
+//! run runs_owner() with [tick -> done {1}; risky -> fault "lost"] => done ok {} trace [tick(1) -> done {1}; risky(2) -> fault "lost"; emit("lost") -> done {}]
+//! run runs_owner() with [risky -> fault "lost"; tick -> done {1}] waiting [0] => done ok {} trace [risky(2) -> fault "lost"; emit("lost") -> done {}; tick(1) -> done {1}]
+
+async control owner_below() ■ { ok {} } uses io.net, console.write
+    1 ⊤ ▷ ~pool : tasks⟨member⟩ := tasks⟨member⟩()
+    2 ⊤ ▷ spawn member(3) into pool
+    3 ⊤ ▷ a : Δ await catches_below(4) ▸ ok {}
+    4 ⊤ ▷ lp : ↻ drain() {
+          1 ⊤ ▷ x : Δ await next(pool) ▸ ok {v} │ empty {}
+          2 x.ok ▷ ↑ drain()
+          3 x.empty ▷ □ drained {}
+        } ▸ drained {}
+    5 ⊤ ▷ ■ ok {}
+
+control runs_owner_below() ■ { ok {} } uses io.net, console.write
+    1 ⊤ ▷ d : Δ run owner_below() ▸ ok {}
+    2 d.ok ▷ ■ ok {}
+
+//! run runs_owner_below() with [tick -> done {3}; risky -> fault "deep"] => done ok {} trace [tick(3) -> done {3}; risky(4) -> fault "deep"; emit("deep") -> done {}]
+//! run runs_owner_below() with [risky -> fault "deep"; tick -> done {3}] waiting [0] => done ok {} trace [risky(4) -> fault "deep"; emit("deep") -> done {}; tick(3) -> done {3}]
+//! run runs_owner_below() with [tick -> done {3}; risky -> done {4}] => done ok {} trace [tick(3) -> done {3}; risky(4) -> done {4}]

@@ -65,9 +65,12 @@ impl StopTargets {
         let mut hosts = BTreeSet::new();
         let mut pending = vec![member];
         while let Some(id) = pending.pop() {
-            let Some(body) = &program.controls[id].body else {
-                return;
-            };
+            // A producer is defined ([W10]), and only a defined callee is
+            // followed below.
+            let body = program.controls[id]
+                .body
+                .as_ref()
+                .expect("a producer or an awaited control with a body");
             for child in producers(body) {
                 if members.insert(child) {
                     pending.push(child);
@@ -167,15 +170,18 @@ pub(super) fn emit_support<'a>(
         if owned.peek().is_none() {
             continue;
         }
-        if let Some(reason) = unwinds_in_turn(program, body, term_tys)
-            && producers(body).any(|member| !reg.stop.members.contains(&member))
-        {
-            return Err(format!(
-                "control `{}`: the native backend does not yet support {reason} while a member that it cannot stop is ready",
-                control.name
-            ));
-        }
-        check_owner_awaits(program, control, body, &reg.stop)?;
+        // An owner that may unwind in its own turn stops its ready members
+        // ([E-Stop]), and `StopTargets::new` registers every one of them. A
+        // fault that a host gives reaches the owner only through awaited
+        // controls that declare `faults` ([F1]), and only when no task is
+        // ready: then `StopTargets::new` has registered every member that
+        // waits for the host, and the others are blocked or done.
+        assert!(
+            unwinds_in_turn(program, body, term_tys).is_none()
+                || producers(body).all(|member| reg.stop.members.contains(&member)),
+            "every member of `{}`, which may unwind in its turn, can be stopped",
+            control.name
+        );
         members.extend(owned);
     }
     if members.is_empty() {
@@ -200,14 +206,15 @@ pub(super) fn emit_support<'a>(
             }
         }
     }
+    // A member's fault stops the activations above its owner, with the
+    // members of their sets, and `StopTargets::new` registers every one.
     for &unit in &reg.stop.fault_units {
         let body = program.controls[unit].body.as_ref().unwrap();
-        if let Some(member) = producers(body).find(|member| !reg.stop.members.contains(member)) {
-            return Err(format!(
-                "control `{}`: the native backend does not yet support a member's fault while a member of `{}` that it cannot stop is ready",
-                program.controls[unit].name, program.controls[member].name
-            ));
-        }
+        assert!(
+            producers(body).all(|member| reg.stop.members.contains(&member)),
+            "every member of `{}`, which a member's fault may reach, can be stopped",
+            program.controls[unit].name
+        );
     }
     for &id in &members {
         emit_member(out, program, id, reg, term_tys)?;
@@ -251,25 +258,6 @@ fn needs_activation(body: &ControlBody) -> bool {
     awaits(body).next().is_some() || producers(body).next().is_some()
 }
 
-// A run uses its own scheduler. Only a spawned descendant or an awaited
-// control can keep this member waiting when the current run offers a host choice.
-fn members_can_stop_at_host(program: &Program, body: &ControlBody, stop: &StopTargets) -> bool {
-    let mut pending: Vec<_> = producers(body)
-        .filter(|id| !stop.members.contains(id))
-        .collect();
-    let mut visited = BTreeSet::new();
-    while let Some(id) = pending.pop() {
-        if visited.insert(id) {
-            let Some(body) = &program.controls[id].body else {
-                return false;
-            };
-            pending.extend(awaits(body));
-            pending.extend(producers(body));
-        }
-    }
-    true
-}
-
 // These sites can unwind before the scheduler has finished ready children.
 fn owner_unwinds(
     program: &Program,
@@ -297,47 +285,9 @@ fn owner_unwinds(
         })
 }
 
-// Follow only await edges. A nested run has its own ready tasks.
-fn check_owner_awaits(
-    program: &Program,
-    owner: &Control,
-    body: &ControlBody,
-    stop: &StopTargets,
-) -> Result<(), String> {
-    let can_release = members_can_stop_at_host(program, body, stop);
-    let mut pending: Vec<_> = awaits(body).collect();
-    let mut visited = BTreeSet::new();
-    while let Some(id) = pending.pop() {
-        if !visited.insert(id) {
-            continue;
-        }
-        let target = &program.controls[id];
-        let Some(body) = &target.body else {
-            if target.faults && !can_release {
-                return Err(format!(
-                    "the native backend does not yet support a faulting host await of `{}` in task-set owner `{}`",
-                    target.name, owner.name
-                ));
-            }
-            continue;
-        };
-        // An unwind in the owner's turn is refused by `emit_support` unless
-        // every member can be stopped; here only a fault that a host gives
-        // while members wait is left.
-        if target.faults && !can_release {
-            return Err(format!(
-                "await of `{}` from `{}`: the native backend does not yet support a faulting or terminating call in a task-set owner",
-                target.name, owner.name
-            ));
-        }
-        pending.extend(awaits(body));
-    }
-    Ok(())
-}
-
 // The owner, or a defined control that it awaits, may unwind in a turn of the
 // owner's task, while members of its sets are ready. A fault that a host
-// gives arrives only when no task is ready, and is left to `check_owner_awaits`.
+// gives arrives only when no task is ready.
 fn unwinds_in_turn(
     program: &Program,
     body: &ControlBody,
@@ -378,13 +328,13 @@ fn emit_member<'a>(
         .body
         .as_ref()
         .expect("[W10] requires a defined producer");
-    // `terminate n` is in the entry control only, which is not async.
-    if term_tys[id].is_some() {
-        return Err(format!(
-            "the native backend needs a task-set producer that does not terminate for `{}`",
-            member.name
-        ));
-    }
+    // `terminate n` is in the entry control only, which is not async and
+    // which nothing invokes ([F5]).
+    assert!(
+        term_tys[id].is_none(),
+        "the producer `{}` does not terminate",
+        member.name
+    );
 
     // A member that faults leaves its message in the scheduler
     // ([E-MemberFault]); `emit_member_entry` names the slot `%out_fault`.
