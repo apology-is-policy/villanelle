@@ -1,0 +1,8 @@
+// [C1]: a value of `τ` is not one of `box⟨τ⟩`; `box(e)` makes the box.
+struct named {name : string, at : u32}
+
+control c(n : named)
+    ■ { out {b : box⟨named⟩} }
+    ⊤ ▷ ■ out {n}
+
+//! reject C1

@@ -29,6 +29,7 @@ const READS: &[&str] = &[
     "settings/server.txt",
     "settings/main.txt",
     "programs/retry_client.txt",
+    "programs/parser.txt",
     "library/membership.txt",
     "library/sequence_batches.txt",
     "library/traversal.txt",
@@ -40,19 +41,13 @@ const READS: &[&str] = &[
 ];
 
 /// The files that do not read yet, the clause that stops them and a part of
-/// the message: `box`, which the reader does not have yet.
-const NOT_YET: &[(&str, &str, &str)] = &[
-    (
-        "programs/parser.txt",
-        "U24",
-        "`box` is no generic struct or variant",
-    ),
-    (
-        "programs/interpreter.txt",
-        "U24",
-        "in `../docs/v2/corpus/programs/parser.txt`",
-    ),
-];
+/// the message: the checked arithmetic of the prelude, which the crate does
+/// not provide yet (core section 6.6).
+const NOT_YET: &[(&str, &str, &str)] = &[(
+    "programs/interpreter.txt",
+    "C1",
+    "`checked_add` is not a control",
+)];
 
 #[test]
 fn the_files_of_the_corpus_that_read_and_those_that_do_not_yet_rs1() {

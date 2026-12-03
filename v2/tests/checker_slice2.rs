@@ -772,7 +772,7 @@ fn slice_two_surface_files_and_core_stuck_controls_conform() {
             surface_count += 1;
         }
     }
-    assert_eq!(surface_count, 8);
+    assert_eq!(surface_count, 9);
     assert!(total_certs >= 100);
 
     // Check individual stuck controls extracted from `tests/slice2/*.core` against
@@ -2494,9 +2494,10 @@ control c(p : u32)
 
 /// The files of the suite that hold a rule of the data each, with the runs
 /// that apply it and the runs that are stuck by it.
-const RULE_FILES: [&str; 16] = [
+const RULE_FILES: [&str; 17] = [
     "e_var",
     "e_equality",
+    "e_box",
     "e_field_index",
     "e_build",
     "e_temp",
@@ -2614,7 +2615,7 @@ fn held_against_the_oracle(
 #[test]
 fn the_rule_files_of_the_data_are_rejected_exactly_where_a_run_is_stuck() {
     let counts = held_against_the_oracle(&RULE_FILES, &ASKS_MORE, &STUCK_BY_ANOTHER);
-    assert_eq!(counts, (68, 70));
+    assert_eq!(counts, (72, 83));
 }
 
 /// The statements of `facts_data.core` that are true of every run and that
@@ -2813,6 +2814,136 @@ control classify(a : token) ■ { minus │ other }
     ⊤ ▷ ■ other
 
 //! run classify(token.plus) => stuck X6 E-Impossible
+",
+    );
+}
+
+#[test]
+fn a_box_is_the_value_it_holds_for_the_facts_and_the_loans_e_box() {
+    // Phase 5 (corpus, section 5): a box is its value ([E-Box]), so what is
+    // known of the value is known of the box, and a field read through it
+    // is the field of that value.
+    done_and_accepted(
+        "P4",
+        "struct named {name : string, at : u32}
+
+control keep(n : named) ⊢ n.at < 10
+    ■ { kept {at : u32, b : box⟨named⟩} ⇐ at < 10 }
+    ⊤ ▷ b : box⟨named⟩ := box(n)
+    ⊤ ▷ ■ kept {b.at, ▾b}
+
+//! run keep(named {\"a\", 3}) => done kept {3, named {\"a\", 3}}
+",
+    );
+    stuck_and_rejected(
+        "P4",
+        "struct named {name : string, at : u32}
+
+control keep(n : named) ⊢ n.at < 20
+    ■ { kept {at : u32, b : box⟨named⟩} ⇐ at < 10 }
+    ⊤ ▷ b : box⟨named⟩ := box(n)
+    ⊤ ▷ ■ kept {b.at, ▾b}
+
+//! run keep(named {\"a\", 15}) => stuck X7 E-Exit
+",
+    );
+    // A borrow of a box lends its value ([C1]): a read of the box while
+    // that borrow is still to be used ends it ([B2]), and the checker
+    // refuses the use by [L3]; read after the last use, it is accepted.
+    stuck_and_rejected(
+        "L3",
+        "struct named {name : string, at : u32}
+
+control write_through(r : &~named) ■ { done }
+    ⊤ ▷ r.at ← 1
+    ⊤ ▷ ■ done
+
+control conflict(n : named) ■ { seen {at : u32} }
+    ⊤ ▷ ~b : box⟨named⟩ := box(n)
+    ⊤ ▷ r : &~named := &~b
+    ⊤ ▷ at : u32 := b.at
+    ⊤ ▷ d : Δ write_through(r) ▸ done {}
+    ⊤ ▷ ■ seen {at}
+
+//! run conflict(named {\"a\", 3}) => stuck X4 B1
+",
+    );
+    done_and_accepted(
+        "L3",
+        "struct named {name : string, at : u32}
+
+control write_through(r : &~named) ■ { done }
+    ⊤ ▷ r.at ← 1
+    ⊤ ▷ ■ done
+
+control conflict(n : named) ■ { seen {at : u32} }
+    ⊤ ▷ ~b : box⟨named⟩ := box(n)
+    ⊤ ▷ r : &~named := &~b
+    ⊤ ▷ d : Δ write_through(r) ▸ done {}
+    ⊤ ▷ ■ seen {b.at}
+
+//! run conflict(named {\"a\", 3}) => done seen {1}
+",
+    );
+    // A place within a box is a place within its value: a borrow of one
+    // field leaves another to be read ([B2], [L3]).
+    done_and_accepted(
+        "L3",
+        "struct named {name : string, at : u32}
+
+control rename(r : &~string) ■ { done }
+    ⊤ ▷ r ← \"z\"
+    ⊤ ▷ ■ done
+
+control beside(n : named) ■ { seen {at : u32} }
+    ⊤ ▷ ~b : box⟨named⟩ := box(n)
+    ⊤ ▷ r : &~string := &~b.name
+    ⊤ ▷ at : u32 := b.at
+    ⊤ ▷ d : Δ rename(r) ▸ done {}
+    ⊤ ▷ ■ seen {at}
+
+//! run beside(named {\"a\", 3}) => done seen {3}
+",
+    );
+    // A decision through a borrow lends a boxed field as what it holds; the
+    // contract of the callee is the fact about it ([E-Call], [P3]).
+    done_and_accepted(
+        "P3",
+        "variant chain {link {at : u32, next : box⟨chain⟩} │ end}
+
+control head(c : &chain) ⊢ c ≠ chain.end ■ { first {at : u32} }
+    ⊤ ▷ d : Δ chain(c) ▸ link {at, next} │ end {}
+    d.end ▷ ⊥
+    ⊤ ▷ ■ first {at}
+
+control second(c : &chain) ■ { found {at : u32} │ short }
+    ⊤ ▷ d : Δ chain(c) ▸ link {at, next} │ end {}
+    d.end ▷ ■ short
+    ⊤ ▷ e : ? next = chain.end
+    e.true ▷ ■ short
+    ⊤ ▷ h : Δ head(next) ▸ first {value}
+    ⊤ ▷ ■ found {value}
+
+//! run second(chain.link {1, chain.link {2, chain.end}}) => done found {2}
+//! run second(chain.link {1, chain.end}) => done short
+",
+    );
+    stuck_and_rejected(
+        "P3",
+        "variant chain {link {at : u32, next : box⟨chain⟩} │ end}
+
+control head(c : &chain) ⊢ c ≠ chain.end ■ { first {at : u32} }
+    ⊤ ▷ d : Δ chain(c) ▸ link {at, next} │ end {}
+    d.end ▷ ⊥
+    ⊤ ▷ ■ first {at}
+
+control second(c : &chain) ■ { found {at : u32} │ short }
+    ⊤ ▷ d : Δ chain(c) ▸ link {at, next} │ end {}
+    d.end ▷ ■ short
+    ⊤ ▷ h : Δ head(next) ▸ first {value}
+    ⊤ ▷ ■ found {value}
+
+//! run second(chain.link {1, chain.end}) => stuck X7 E-Call
 ",
     );
 }

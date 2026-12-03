@@ -542,7 +542,7 @@ fn simplify_opt_selector(sel: Option<&Selector>) -> Option<Selector> {
 fn needs_drop(program: &Program, ty: &Type) -> bool {
     match ty {
         Type::Bool | Type::Int(_) | Type::Ref(_, _) | Type::Resource(_, _) => false,
-        Type::String | Type::Vector(_) | Type::Map(_, _) => true,
+        Type::String | Type::Vector(_) | Type::Map(_, _) | Type::Box(_) => true,
         Type::Struct(sid, _) => program.structs[*sid]
             .fields
             .iter()
@@ -722,6 +722,7 @@ fn llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
         Type::String => "%vn2.string".to_string(),
         Type::Vector(_) => "%vn2.vec".to_string(),
         Type::Map(_, _) => "%vn2.map".to_string(),
+        Type::Box(_) => "ptr".to_string(),
         Type::Struct(sid, _) => format!("%vn2.struct.{sid}"),
         Type::Variant(vid, _) => {
             if is_unit_variant(program, *vid) {
@@ -816,6 +817,7 @@ fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
         Type::String => "struct vn2_string".to_string(),
         Type::Vector(_) => "struct vn2_vec".to_string(),
         Type::Map(_, _) => "struct vn2_map".to_string(),
+        Type::Box(inner) => format!("{} *", c_header_value_ty(program, inner, usize_bits)),
         Type::Struct(sid, _) => format!(
             "struct vn2_struct_{}",
             symbol_name(&program.structs[*sid].name)
@@ -873,6 +875,7 @@ fn type_size_align(program: &Program, ty: &Type, usize_bits: u32) -> (usize, usi
         }
         Type::Resource(_, _)
         | Type::Ref(_, _)
+        | Type::Box(_)
         | Type::Named(_)
         | Type::Applied(..)
         | Type::OutcomeNamed(_)
@@ -3719,6 +3722,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                     cur_ptr = gep;
                     cur_ty = elem_ty.clone();
                 }
+                PlaceStep::Unbox(_) => unreachable!("{}", BOXES_REFUSED),
             }
         }
         let _ = cur_ty;
@@ -3836,6 +3840,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
 
     fn emit_expr(&mut self, expr: &Expr, access: &VarAccess<'_>) -> String {
         match expr {
+            Expr::Box(_, _) | Expr::Unbox(_, _) => unreachable!("{}", BOXES_REFUSED),
             Expr::Boolean(b) => {
                 if *b {
                     "true".to_string()
@@ -6850,8 +6855,64 @@ fn emit_pop_first(
 
 /// Emits the textual LLVM IR module for all functions, boundaries, and controls
 /// of `program`.
+/// Why a construct with a box never reaches the lowering: `refuse_boxes`
+/// refuses the program first.
+const BOXES_REFUSED: &str = "a program with a box is refused before it is lowered";
+
+/// Compiled code has no representation of `box⟨τ⟩` yet (phase 5, [E-Box]): a
+/// program that names one is refused, before any of it is lowered.
+fn refuse_boxes(program: &Program) -> Result<(), String> {
+    fn has_box(ty: &Type) -> bool {
+        match ty {
+            Type::Box(_) => true,
+            Type::Vector(inner) | Type::Ref(_, inner) => has_box(inner),
+            Type::Map(key, value) => has_box(key) || has_box(value),
+            _ => false,
+        }
+    }
+    let fields = program
+        .structs
+        .iter()
+        .flat_map(|s| s.fields.iter())
+        .chain(
+            program
+                .variants
+                .iter()
+                .flat_map(|v| v.constructors.iter().flat_map(|c| c.fields.iter())),
+        )
+        .chain(
+            program
+                .outcomes
+                .iter()
+                .flat_map(|o| o.alternatives.iter().flat_map(|a| a.fields.iter())),
+        )
+        .chain(program.functions.iter().flat_map(|f| f.parameters.iter()))
+        .chain(program.controls.iter().flat_map(|c| {
+            c.parameters
+                .iter()
+                .chain(c.contract.iter().flat_map(|a| a.fields.iter()))
+        }));
+    let mut types: Vec<&Type> = fields.map(|field| &field.ty).collect();
+    types.extend(program.functions.iter().map(|f| &f.result));
+    for control in &program.controls {
+        if let Some(body) = &control.body {
+            types.extend(body.vars.iter().map(|var| &var.ty));
+        }
+    }
+    for boundary in &program.boundaries {
+        types.extend(boundary.parameters.iter().map(|p| &p.ty));
+        types.extend(boundary.body.vars.iter().map(|var| &var.ty));
+        types.extend(boundary.contingency.vars.iter().map(|var| &var.ty));
+    }
+    if types.into_iter().any(has_box) {
+        return Err("compiled code has no `box⟨τ⟩` yet: the program names one".to_string());
+    }
+    Ok(())
+}
+
 pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     check_symbol_names(program)?;
+    refuse_boxes(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     let term_tys = compute_control_terminate_tys(program);
 
@@ -8212,6 +8273,7 @@ pub fn emit_native_harness_llvm(
     usize_bits: u32,
 ) -> Result<String, String> {
     check_symbol_names(program)?;
+    refuse_boxes(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;
     let term_tys = compute_control_terminate_tys(program);

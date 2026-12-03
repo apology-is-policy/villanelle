@@ -561,6 +561,11 @@ impl Parser {
             self.expect_close_angle()?;
             return Ok(Type::TasksNamed(producer));
         }
+        if name == "box" && self.eat_open_angle() {
+            let inner = self.ty()?;
+            self.expect_close_angle()?;
+            return Ok(Type::Box(Box::new(inner)));
+        }
         let name = self.instance_suffix(name)?;
         Ok(Type::from_name(&name).unwrap_or(Type::Named(name)))
     }
@@ -1566,6 +1571,9 @@ impl Parser {
                     }
                     if name == "clone" && args.len() == 1 {
                         return Ok(Expr::Clone(Box::new(args.remove(0))));
+                    }
+                    if name == "box" && args.len() == 1 {
+                        return Ok(Expr::Box(Box::new(args.remove(0))));
                     }
                     if name == "count" && args.len() == 1 {
                         if let Expr::Name(set) = args.remove(0) {

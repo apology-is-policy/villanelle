@@ -280,7 +280,7 @@ impl Config {
         if let (Value::Ref { mode, .. }, Type::Ref(exp_mode, _)) = (value, ty) {
             return mode == exp_mode;
         }
-        match (value, ty.deref_type()) {
+        match (value, ty.deref_type().unboxed()) {
             (Value::Bool(_), Type::Bool) => true,
             (Value::Int(value), Type::Int(ty)) => {
                 let (least, greatest) = ty.bounds(&self.usize_max);
@@ -305,7 +305,7 @@ impl Config {
         if let (Value::Ref { mode, .. }, Type::Ref(exp_mode, _)) = (value, ty) {
             return mode == exp_mode;
         }
-        match (value, ty.deref_type()) {
+        match (value, ty.deref_type().unboxed()) {
             (Value::Bool(_), Type::Bool) => true,
             (Value::Int(value), Type::Int(ty)) => {
                 let (least, greatest) = ty.bounds(&self.usize_max);
@@ -1189,11 +1189,14 @@ impl Evaluator<'_> {
             Expr::String(value) => Value::String(value.clone()),
             Expr::Var(var, _) => env.get(*var)?,
             Expr::Old(idx, _) => env.get_old(*idx)?,
-            Expr::Move(inner, _) => self.value(inner, env)?,
+            Expr::Move(inner, _) | Expr::Box(inner, _) | Expr::Unbox(inner, _) => {
+                self.value(inner, env)?
+            }
             Expr::Borrow(_, place, _) => {
                 let mut current = env.get(VarRef::Local(place.root))?;
                 for step in &place.steps {
                     match step {
+                        PlaceStep::Unbox(_) => {}
                         PlaceStep::Field(_, fidx, _) => {
                             let Value::Struct { mut fields, .. } = current else {
                                 return fail(10, "E-Field", "field access on non-struct");
@@ -1398,11 +1401,14 @@ impl Evaluator<'_> {
             Expr::String(value) => Value::String(value.clone()),
             Expr::Var(var, _) => env.get(*var)?,
             Expr::Old(idx, _) => env.get_old(*idx)?,
-            Expr::Move(inner, _) => self.term(inner, env)?,
+            Expr::Move(inner, _) | Expr::Box(inner, _) | Expr::Unbox(inner, _) => {
+                self.term(inner, env)?
+            }
             Expr::Borrow(_, place, _) => {
                 let mut current = env.get(VarRef::Local(place.root))?;
                 for step in &place.steps {
                     match step {
+                        PlaceStep::Unbox(_) => {}
                         PlaceStep::Field(_, fidx, _) => {
                             if let Value::Struct { mut fields, .. } = current {
                                 current = fields.swap_remove(*fidx);
@@ -1535,34 +1541,63 @@ impl Evaluator<'_> {
     }
 
     fn default_formula_value(&self, ty: &Type) -> Value {
-        match ty.deref_type() {
+        self.default_value_within(ty, &mut Vec::new())
+            .unwrap_or(Value::Int(Int::zero()))
+    }
+
+    /// The value that an element out of range denotes in a formula
+    /// ([E-Formula]), or `None` where `ty` has no value in which a type of
+    /// `path` does not recur. A type recurs only through a box ([T1]): a
+    /// variant takes its first constructor that does not recur, and a type
+    /// with no value at all denotes zero, which no value of it can equal.
+    fn default_value_within(&self, ty: &Type, path: &mut Vec<Type>) -> Option<Value> {
+        let ty = ty.deref_type().unboxed();
+        Some(match ty {
             Type::Bool => Value::Bool(false),
             Type::Int(_) => Value::Int(Int::zero()),
             Type::String => Value::String(String::new()),
             Type::Struct(sid, name) => {
+                if path.contains(ty) {
+                    return None;
+                }
+                path.push(ty.clone());
                 let fields = self.program.structs[*sid]
                     .fields
                     .iter()
-                    .map(|f| self.default_formula_value(&f.ty))
-                    .collect();
+                    .map(|f| self.default_value_within(&f.ty, path))
+                    .collect::<Option<Vec<_>>>();
+                path.pop();
                 Value::Struct {
                     ty: *sid,
                     name: name.clone(),
-                    fields,
+                    fields: fields?,
                 }
             }
             Type::Variant(vid, name) => {
-                let ctor = &self.program.variants[*vid].constructors[0];
-                let fields = ctor
-                    .fields
+                if path.contains(ty) {
+                    return None;
+                }
+                path.push(ty.clone());
+                let chosen = self.program.variants[*vid]
+                    .constructors
                     .iter()
-                    .map(|f| self.default_formula_value(&f.ty))
-                    .collect();
+                    .enumerate()
+                    .find_map(|(index, ctor)| {
+                        ctor.fields
+                            .iter()
+                            .map(|f| self.default_value_within(&f.ty, path))
+                            .collect::<Option<Vec<_>>>()
+                            .map(|fields| (index, fields))
+                    });
+                path.pop();
+                let (constructor, fields) = chosen?;
                 Value::Variant {
                     ty: *vid,
                     name: name.clone(),
-                    constructor: 0,
-                    constructor_name: ctor.name.clone(),
+                    constructor,
+                    constructor_name: self.program.variants[*vid].constructors[constructor]
+                        .name
+                        .clone(),
                     fields,
                 }
             }
@@ -1574,21 +1609,26 @@ impl Evaluator<'_> {
                 id: 0,
             },
             Type::Outcome(oid, _) => {
+                if path.contains(ty) {
+                    return None;
+                }
+                path.push(ty.clone());
                 let alt = &self.program.outcomes[*oid].alternatives[0];
                 let payload = alt
                     .fields
                     .iter()
-                    .map(|f| self.default_formula_value(&f.ty))
-                    .collect();
+                    .map(|f| self.default_value_within(&f.ty, path))
+                    .collect::<Option<Vec<_>>>();
+                path.pop();
                 Value::Outcome {
                     ty: *oid,
                     alternative: 0,
                     alternative_name: alt.name.clone(),
-                    payload,
+                    payload: payload?,
                 }
             }
             _ => Value::Int(Int::zero()),
-        }
+        })
     }
 
     fn holds(&self, formula: &Expr, env: &dyn Env) -> Result<bool, Fail> {
@@ -2022,6 +2062,8 @@ impl<'a> Machine<'a> {
         };
         for step in &place.steps {
             match step {
+                // A box is its value: the step names no component ([E-Box]).
+                PlaceStep::Unbox(_) => {}
                 PlaceStep::Field(_, fidx, _) => {
                     self.tags.live(cur_tag)?;
                     let current_val = self.read_place(&cur_place)?;
@@ -2135,6 +2177,7 @@ impl<'a> Machine<'a> {
                 cur_place.steps.push(RuntimeStep::Index(i as usize));
                 Ok(Some((cur_place, cur_tag)))
             }
+            Expr::Unbox(inner, _) => self.resolve_expr_place(inner),
             _ => Ok(None),
         }
     }
@@ -2193,6 +2236,7 @@ impl<'a> Machine<'a> {
         let is_temp = matches!(
             expr,
             Expr::Struct(_, _, _)
+                | Expr::Box(_, _)
                 | Expr::Variant(_, _, _, _)
                 | Expr::Vector(_, _)
                 | Expr::EmptyMap(_)
@@ -2403,6 +2447,12 @@ impl<'a> Machine<'a> {
                 self.count("E-Build");
                 v
             }
+            Expr::Box(inner, _) => {
+                let v = self.eval_expr(inner, true)?;
+                self.count("E-Box");
+                v
+            }
+            Expr::Unbox(inner, _) => self.eval_expr(inner, consumed)?,
             Expr::Trim(arg) => {
                 let v = self.eval_expr(arg, false)?;
                 let Value::String(s) = self.deref_checked(&v)? else {

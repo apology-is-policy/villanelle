@@ -1,0 +1,7 @@
+// [C1]: a box stands for the integer inside it only where it is taken apart
+// or lent; both operands of an arithmetic operator have one type.
+control c(b : box⟨u32⟩)
+    ■ { out {n : u32} }
+    ⊤ ▷ ■ out {b + 1}
+
+//! reject C1

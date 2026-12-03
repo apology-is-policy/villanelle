@@ -315,6 +315,7 @@ fn subst_place(place: &Place, args: &[Expr]) -> Place {
                 PlaceStep::Index(idx, ty) => {
                     PlaceStep::Index(subst_parameters(idx, args), ty.clone())
                 }
+                PlaceStep::Unbox(ty) => PlaceStep::Unbox(ty.clone()),
             })
             .collect(),
         ty: place.ty.clone(),
@@ -333,6 +334,7 @@ fn unfold_place(program: &Program, place: &Place) -> Place {
                 PlaceStep::Index(idx, ty) => {
                     PlaceStep::Index(unfold_functions(program, idx), ty.clone())
                 }
+                PlaceStep::Unbox(ty) => PlaceStep::Unbox(ty.clone()),
             })
             .collect(),
         ty: place.ty.clone(),
@@ -382,6 +384,10 @@ fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
             ty.clone(),
         ),
         Expr::Len(inner) => Expr::Len(Box::new(unfold_functions(program, inner))),
+        Expr::Box(inner, ty) => Expr::Box(Box::new(unfold_functions(program, inner)), ty.clone()),
+        Expr::Unbox(inner, ty) => {
+            Expr::Unbox(Box::new(unfold_functions(program, inner)), ty.clone())
+        }
         Expr::Clone(inner, ty) => {
             Expr::Clone(Box::new(unfold_functions(program, inner)), ty.clone())
         }
@@ -458,6 +464,8 @@ fn subst_parameters(expr: &Expr, args: &[Expr]) -> Expr {
         ),
         Expr::Len(inner) => Expr::Len(Box::new(subst_parameters(inner, args))),
         Expr::Clone(inner, ty) => Expr::Clone(Box::new(subst_parameters(inner, args)), ty.clone()),
+        Expr::Box(inner, ty) => Expr::Box(Box::new(subst_parameters(inner, args)), ty.clone()),
+        Expr::Unbox(inner, ty) => Expr::Unbox(Box::new(subst_parameters(inner, args)), ty.clone()),
         Expr::Trim(inner) => Expr::Trim(Box::new(subst_parameters(inner, args))),
         Expr::Negate(inner, ty) => Expr::Negate(Box::new(subst_parameters(inner, args)), *ty),
         Expr::Not(inner) => Expr::Not(Box::new(subst_parameters(inner, args))),
@@ -533,7 +541,7 @@ fn is_place(expr: &Expr) -> bool {
     match expr {
         Expr::Var(_, _) | Expr::Old(_, _) | Expr::Borrow(_, _, _) => true,
         Expr::Field(base, _, _, _) | Expr::Index(base, _, _) => is_place(base),
-        Expr::Move(inner, _) | Expr::Clone(inner, _) => is_place(inner),
+        Expr::Move(inner, _) | Expr::Clone(inner, _) | Expr::Unbox(inner, _) => is_place(inner),
         _ => false,
     }
 }
@@ -730,6 +738,8 @@ fn translate_place(program: &Program, solver: &mut Solver, place: &Place, env: &
             PlaceStep::Field(sid, fidx, fty) => {
                 cur = translate_field_term(solver, cur, *sid, *fidx, fty);
             }
+            // A box is a term of what it holds ([E-Box]).
+            PlaceStep::Unbox(_) => {}
             PlaceStep::Index(idx_expr, ety) => {
                 let idx_term = translate_term(program, solver, idx_expr, env);
                 cur = translate_index_term(solver, cur, idx_term, ety);
@@ -753,6 +763,9 @@ fn functional_update(
         return new_val;
     };
     match first {
+        PlaceStep::Unbox(inner) => {
+            functional_update(program, solver, cur_term, inner, rest, new_val, env)
+        }
         PlaceStep::Field(sid, fidx, fty) => {
             let sdef = &program.structs[*sid];
             let sub_old = translate_field_term(solver, cur_term.clone(), *sid, *fidx, fty);
@@ -821,7 +834,10 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
         }
         Expr::Var(vr, _) => env.lookup(*vr),
         Expr::Old(idx, _) => env.lookup_old(*idx),
-        Expr::Move(inner, _) | Expr::Clone(inner, _) => translate_term(program, solver, inner, env),
+        Expr::Move(inner, _)
+        | Expr::Clone(inner, _)
+        | Expr::Box(inner, _)
+        | Expr::Unbox(inner, _) => translate_term(program, solver, inner, env),
         Expr::Borrow(_, place, _) => translate_place(program, solver, place, env),
         Expr::Field(base, sid, fidx, fty) => {
             let bt = translate_term(program, solver, base, env);
@@ -1228,6 +1244,8 @@ fn check_place_obligations(
             PlaceStep::Field(sid, fidx, fty) => {
                 cur = translate_field_term(solver, cur, *sid, *fidx, fty);
             }
+            // A box is a term of what it holds ([E-Box]).
+            PlaceStep::Unbox(_) => {}
             PlaceStep::Index(idx_expr, ety) => {
                 check_expr_obligations(
                     program,
@@ -1290,6 +1308,8 @@ fn check_expr_obligations(
         | Expr::Field(inner, _, _, _)
         | Expr::Len(inner)
         | Expr::Clone(inner, _)
+        | Expr::Box(inner, _)
+        | Expr::Unbox(inner, _)
         | Expr::Trim(inner)
         | Expr::Not(inner) => check_expr_obligations(
             program,
@@ -1754,8 +1774,21 @@ fn check_expr_pure_ownership(
             }
             Ok(())
         }
+        Expr::Box(inner, ty) => {
+            if !consumed && program.kind(ty) == Kind::Must {
+                return Err(Error {
+                    control: control.to_string(),
+                    line,
+                    clause: "O3a",
+                    message: "temporary value of kind `must` cannot be discarded".to_string(),
+                    counterexample: None,
+                });
+            }
+            check_expr_pure_ownership(program, param_types, inner, true, control, line)
+        }
         Expr::Len(inner)
         | Expr::Clone(inner, _)
+        | Expr::Unbox(inner, _)
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
         | Expr::Not(inner) => {
@@ -1907,6 +1940,8 @@ fn collect_read_vars(expr: &Expr, out: &mut Vec<VarId>) {
         | Expr::Field(inner, _, _, _)
         | Expr::Len(inner)
         | Expr::Clone(inner, _)
+        | Expr::Box(inner, _)
+        | Expr::Unbox(inner, _)
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
         | Expr::Not(inner) => collect_read_vars(inner, out),
@@ -2654,6 +2689,7 @@ impl<'a> BodyChecker<'a> {
                 }
                 Ok(())
             }
+            Expr::Box(inner, _) => self.check_consume_expr(inner, r_i, line, visible_vars, in_loop),
             Expr::Borrow(_, place, _) => {
                 self.check_available(place.root, r_i, line, visible_vars, in_loop)?;
                 for step in &place.steps {
@@ -2741,10 +2777,25 @@ impl<'a> BodyChecker<'a> {
                 }
                 Ok(())
             }
+            Expr::Box(inner, ty) => {
+                if self.program.kind(ty) == Kind::Must
+                    && self.is_feasible(r_i, visible_vars, in_loop)
+                {
+                    return Err(Error {
+                        control: self.owner_name.clone(),
+                        line,
+                        clause: "O3a",
+                        message: "temporary value of kind `must` cannot be discarded".to_string(),
+                        counterexample: None,
+                    });
+                }
+                self.check_consume_expr(inner, r_i, line, visible_vars, in_loop)
+            }
             Expr::Move(inner, _)
             | Expr::Field(inner, _, _, _)
             | Expr::Len(inner)
             | Expr::Clone(inner, _)
+            | Expr::Unbox(inner, _)
             | Expr::Trim(inner)
             | Expr::Negate(inner, _)
             | Expr::Not(inner) => self.check_read_expr(inner, r_i, line, visible_vars, in_loop),
@@ -6048,12 +6099,13 @@ fn freeze_place(program: &Program, solver: &mut Solver, place: &Place, env: &Env
     let steps = place
         .steps
         .iter()
-        .map(|s| match s {
-            PlaceStep::Field(sid, fidx, ty) => FrozenStep::Field(*sid, *fidx, ty.clone()),
+        .filter_map(|s| match s {
+            PlaceStep::Field(sid, fidx, ty) => Some(FrozenStep::Field(*sid, *fidx, ty.clone())),
             PlaceStep::Index(idx_expr, ty) => {
                 let it = translate_term(program, solver, idx_expr, env);
-                FrozenStep::Index(it, ty.clone())
+                Some(FrozenStep::Index(it, ty.clone()))
             }
+            PlaceStep::Unbox(_) => None,
         })
         .collect();
     FrozenPlace {
@@ -6142,7 +6194,7 @@ fn max_param_index(expr: &Expr) -> usize {
             .iter()
             .filter_map(|s| match s {
                 PlaceStep::Index(e, _) => Some(max_param_index(e)),
-                PlaceStep::Field(_, _, _) => None,
+                PlaceStep::Field(_, _, _) | PlaceStep::Unbox(_) => None,
             })
             .max()
             .unwrap_or(0),
@@ -6150,6 +6202,8 @@ fn max_param_index(expr: &Expr) -> usize {
         | Expr::Field(inner, _, _, _)
         | Expr::Len(inner)
         | Expr::Clone(inner, _)
+        | Expr::Box(inner, _)
+        | Expr::Unbox(inner, _)
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
         | Expr::Not(inner) => max_param_index(inner),
@@ -6495,9 +6549,11 @@ fn place_to_loan_place(program: &Program, body: &ControlBody, place: &Place) -> 
     let convert_steps = |steps: &[PlaceStep]| -> Vec<LoanStep> {
         steps
             .iter()
-            .map(|s| match s {
-                PlaceStep::Field(sid, fidx, _) => LoanStep::Field(*sid, *fidx),
-                PlaceStep::Index(_, _) => LoanStep::Elem,
+            .filter_map(|s| match s {
+                PlaceStep::Field(sid, fidx, _) => Some(LoanStep::Field(*sid, *fidx)),
+                PlaceStep::Index(_, _) => Some(LoanStep::Elem),
+                // A box is its value: lending into it lends its place ([E-Box]).
+                PlaceStep::Unbox(_) => None,
             })
             .collect()
     };
@@ -6551,7 +6607,7 @@ fn decompose_place_expr<'e>(
     let mut cur = expr;
     let root = loop {
         match cur {
-            Expr::Move(inner, _) => cur = inner,
+            Expr::Move(inner, _) | Expr::Unbox(inner, _) => cur = inner,
             Expr::Field(base, sid, fidx, _) => {
                 let decl_ty = program.structs[*sid].fields[*fidx].ty.clone();
                 raw_rev.push(RawStep::Field(*sid, *fidx, decl_ty));
@@ -6655,6 +6711,8 @@ fn collect_expr_mentions(expr: &Expr, out: &mut BTreeSet<VarId>) {
         | Expr::Field(inner, _, _, _)
         | Expr::Len(inner)
         | Expr::Clone(inner, _)
+        | Expr::Box(inner, _)
+        | Expr::Unbox(inner, _)
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
         | Expr::Not(inner) => collect_expr_mentions(inner, out),
@@ -7465,7 +7523,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     .iter()
                     .filter_map(|s| match s {
                         PlaceStep::Index(e, _) => Some(e),
-                        PlaceStep::Field(_, _, _) => None,
+                        PlaceStep::Field(_, _, _) | PlaceStep::Unbox(_) => None,
                     })
                     .collect();
                 let root_borrow_or_view = self
@@ -7643,8 +7701,13 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 }
                 Ok(Vec::new())
             }
+            Expr::Box(inner, _) => {
+                self.eval_loan_expr(inner, true, ctx, active_temps, line)?;
+                Ok(Vec::new())
+            }
             Expr::Len(inner)
             | Expr::Clone(inner, _)
+            | Expr::Unbox(inner, _)
             | Expr::Trim(inner)
             | Expr::Negate(inner, _)
             | Expr::Not(inner) => {
@@ -8275,7 +8338,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                         .iter()
                         .filter_map(|s| match s {
                             PlaceStep::Index(e, _) => Some(e),
-                            PlaceStep::Field(_, _, _) => None,
+                            PlaceStep::Field(_, _, _) | PlaceStep::Unbox(_) => None,
                         })
                         .collect();
                     let mut value_later = BTreeSet::new();

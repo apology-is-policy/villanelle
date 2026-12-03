@@ -1,0 +1,6 @@
+// [W6]: a borrow type never occurs inside `box⟨τ⟩`.
+control c(n : u32)
+    ■ { out {b : box⟨&u32⟩} }
+    ⊤ ▷ ■ out {box(&n)}
+
+//! reject W6

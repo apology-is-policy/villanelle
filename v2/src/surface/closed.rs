@@ -175,6 +175,7 @@ impl Renamer<'_> {
             | Expr::Borrow(_, inner)
             | Expr::Len(inner)
             | Expr::Clone(inner)
+            | Expr::Box(inner)
             | Expr::Unary(_, inner) => self.expr(inner),
             Expr::Field(base, _) => {
                 if let Expr::Name(name) = &mut **base {

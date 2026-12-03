@@ -1,0 +1,45 @@
+┄ Recursive data in Rails form ([E-Box]): an expression tree whose nodes
+┄ hold their operands in boxes, built as the corpus parser builds one and
+┄ walked as its interpreter walks one. A decision through a borrow lends a
+┄ field of type `box<expr>` as `&expr`.
+
+variant expr
+├ literal {value: u32}
+├ negate {operand: box<expr>}
+└ sum {left: box<expr>, right: box<expr>}
+
+control size(tree: &expr)
+    ■ nodes {count: u32} ⇐ count ≤ 1000
+    ■ deep
+│ Δ tree
+│ ├ literal {value} → ■ nodes {1}
+│ ├ negate {operand}
+│ └ sum {left, right}
+│
+╞═ negate
+│ ┆ Δ size(operand): nodes {below} │ deep → ■ deep
+│ ┆ ? below < 1000 → ■ nodes {below + 1}
+│ ┆ ■ deep
+╞═ sum
+│ ┆ Δ size(left): nodes {a} │ deep → ■ deep
+│ ┆ Δ size(right): nodes {b} │ deep → ■ deep
+│ ┆ ? a < 500 ∧ b < 500 → ■ nodes {a + b + 1}
+│ ┆ ■ deep
+╵
+
+control nest(value: u32) ■ built {tree: expr}
+│ leaf: expr := expr.literal {value}
+│ inner: expr := expr.negate {box(leaf)}
+│ ■ built {expr.sum {box(inner), box(expr.literal {value})}}
+╵
+
+control measure(value: u32) ■ nodes {count: u32} │ deep
+│ Δ nest(value): built {tree}
+│ forward size(tree)
+╵
+
+//! check
+//! run size(expr.literal {3}) => done nodes {1}
+//! run size(expr.negate {expr.negate {expr.literal {0}}}) => done nodes {3}
+//! run size(expr.sum {expr.literal {1}, expr.negate {expr.literal {2}}}) => done nodes {4}
+//! run measure(5) => done nodes {4}

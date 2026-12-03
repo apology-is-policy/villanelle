@@ -165,7 +165,8 @@ pub enum SortTag {
 
 impl SortTag {
     pub fn from_type(ty: &Type) -> Option<SortTag> {
-        match ty.deref_type() {
+        // A box is a term of the sort of what it holds ([E-Box]).
+        match ty.deref_type().unboxed() {
             Type::Bool => Some(SortTag::Bool),
             Type::Int(_) => Some(SortTag::Int),
             Type::String => Some(SortTag::String),
@@ -176,6 +177,7 @@ impl SortTag {
             Type::Vector(elem) => Some(SortTag::Vector(elem.to_string())),
             Type::Map(k, v) => Some(SortTag::Map(k.to_string(), v.to_string())),
             Type::Tasks(id, _) => Some(SortTag::Tasks(*id)),
+            Type::Box(_) => unreachable!("the type inside every box"),
             Type::Named(_)
             | Type::Applied(..)
             | Type::OutcomeNamed(_)

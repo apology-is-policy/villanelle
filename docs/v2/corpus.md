@@ -319,7 +319,9 @@ itself. The preparation of the reading test found this, not the review.
 
 The mechanical check came with the crate (`v2/tests/corpus.rs`; the review,
 finding RS1). On 2 December 2026, 15 of the 17 files read; the parser and the
-interpreter wait for `box` (phase 5). The checker accepts the settings
+interpreter waited for `box` (phase 5). On 3 December 2026 the parser reads,
+and the checker accepts it whole; the interpreter waits for the checked
+arithmetic of the prelude. The checker accepts the settings
 application whole, and the oracle runs its entries. Each of the eight library
 files checks, each generic declaration once against its bounds, and each of
 the three arms `→ ⊥` of section 3.3 and each proof line that one rests on is

@@ -171,7 +171,9 @@ impl Arith<'_> {
                 _ => return Err("a name of a signature stands in a body".to_string()),
             },
             Expr::Old(_, _) => return Err("`old` evaluated in erased code".to_string()),
-            Expr::Move(inner, _) => self.eval(inner, names)?,
+            Expr::Move(inner, _) | Expr::Box(inner, _) | Expr::Unbox(inner, _) => {
+                self.eval(inner, names)?
+            }
             Expr::Borrow(_, _, _) => return Err("borrow in function".to_string()),
             Expr::Field(base, _, fidx, _) => {
                 let Value::Struct { mut fields, .. } = self.eval(base, names)? else {
@@ -523,7 +525,10 @@ fn collect_consumed_vars(
                 }
             }
         }
-        Expr::Move(inner, _) => collect_consumed_vars(program, body, inner, true, out),
+        Expr::Move(inner, _) | Expr::Box(inner, _) => {
+            collect_consumed_vars(program, body, inner, true, out)
+        }
+        Expr::Unbox(inner, _) => collect_consumed_vars(program, body, inner, consumed, out),
         Expr::Struct(_, fields, _) | Expr::Variant(_, _, fields, _) | Expr::Vector(fields, _) => {
             for f in fields {
                 collect_consumed_vars(program, body, f, true, out);
@@ -1525,6 +1530,8 @@ impl<'a> Machine<'a> {
         };
         for step in &place.steps {
             match step {
+                // A box is its value ([E-Box]).
+                PlaceStep::Unbox(_) => {}
                 PlaceStep::Field(_, fidx, _) => {
                     let current_val = self.read_place(&cur)?;
                     let Value::Struct { fields, .. } = current_val else {
@@ -1565,7 +1572,9 @@ impl<'a> Machine<'a> {
             }
             Expr::Var(_, _) => return Err("a name of a signature stands in a body".to_string()),
             Expr::Old(_, _) => return Err("`old` evaluated in erased code".to_string()),
-            Expr::Move(inner, _) => self.eval_expr(inner)?,
+            Expr::Move(inner, _) | Expr::Box(inner, _) | Expr::Unbox(inner, _) => {
+                self.eval_expr(inner)?
+            }
             Expr::Borrow(mode, place, _) => {
                 let rplace = self.resolve_place(place)?;
                 Value::Ref {

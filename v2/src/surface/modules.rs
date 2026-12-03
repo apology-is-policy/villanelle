@@ -919,7 +919,7 @@ impl Renamer<'_> {
             }
             Type::OutcomeNamed(name) => self.rename(name, &[Kind::Control, Kind::Outcome], line),
             Type::TasksNamed(name) => self.rename(name, &[Kind::Control], line),
-            Type::Vector(element) => self.ty(element, line),
+            Type::Vector(element) | Type::Box(element) => self.ty(element, line),
             Type::Map(key, value) => {
                 self.ty(key, line)?;
                 self.ty(value, line)
@@ -1031,6 +1031,7 @@ impl Renamer<'_> {
             | Expr::Borrow(_, inner)
             | Expr::Len(inner)
             | Expr::Clone(inner)
+            | Expr::Box(inner)
             | Expr::Unary(_, inner) => self.expr(inner, line),
             Expr::Index(base, index) => {
                 self.expr(base, line)?;

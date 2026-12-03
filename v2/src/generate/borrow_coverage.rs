@@ -313,6 +313,7 @@ impl Coverage {
             | Expr::Field(inner, _)
             | Expr::Len(inner)
             | Expr::Clone(inner)
+            | Expr::Box(inner)
             | Expr::Unary(_, inner) => self.borrow_expr(inner, names),
             Expr::Borrow(_, place) => self.borrow_place(place, names),
             Expr::Index(left, right) | Expr::Binary(_, left, right) => {

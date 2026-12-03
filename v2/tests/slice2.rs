@@ -47,9 +47,10 @@ fn surface_files() -> Vec<(String, String)> {
 
 /// The rules of section 6 that the data of slice 2 applies, beside those of
 /// slice 1, and the rules of faults and boundaries.
-const SLICE2_RULES: [&str; 21] = [
+const SLICE2_RULES: [&str; 22] = [
     "E-Var",
     "E-Compare",
+    "E-Box",
     "E-Field",
     "E-Index",
     "E-Build",
@@ -95,8 +96,9 @@ const SLICE2_STUCK: [&str; 18] = [
 ];
 
 /// The clauses by which `resolve` refuses a program of the suite.
-const SLICE2_REFUSALS: [&str; 15] = [
-    "T1", "T6", "W2", "W3", "W4", "W5a", "W6", "W7", "W8", "C1", "C2", "C4", "O3", "F5", "F6",
+const SLICE2_REFUSALS: [&str; 16] = [
+    "T1", "T6", "W2", "W3", "W4", "W5a", "W6", "W7", "W8", "W13", "C1", "C2", "C4", "O3", "F5",
+    "F6",
 ];
 
 /// Review finding RO5: under a fault the erased semantics releases what is

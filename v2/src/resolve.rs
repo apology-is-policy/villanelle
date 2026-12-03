@@ -230,12 +230,23 @@ impl Globals<'_> {
                 if matches!(**inner, Type::Ref(_, _)) {
                     return fail(line, "W6", "a borrow may not refer to a borrow");
                 }
+                if matches!(**inner, Type::Box(_)) {
+                    return fail(
+                        line,
+                        "W13",
+                        "a borrow may not refer to a box: a box is lent as the value inside it",
+                    );
+                }
                 let resolved_inner = self.resolve_type(inner, false, false, line)?;
                 Ok(Type::Ref(*mode, Box::new(resolved_inner)))
             }
             Type::Vector(elem) => {
                 let resolved_elem = self.resolve_type(elem, false, in_outcome, line)?;
                 Ok(Type::Vector(Box::new(resolved_elem)))
+            }
+            Type::Box(inner) => {
+                let resolved_inner = self.resolve_type(inner, false, in_outcome, line)?;
+                Ok(Type::Box(Box::new(resolved_inner)))
             }
             Type::Map(k, v) => {
                 let rk = self.resolve_type(k, false, in_outcome, line)?;
@@ -344,14 +355,14 @@ impl Globals<'_> {
             | Type::OutcomeNamed(_)
             | Type::Tasks(_, _)
             | Type::TasksNamed(_) => false,
-            Type::Vector(elem) => self.is_clonable(elem),
+            Type::Vector(elem) | Type::Box(elem) => self.is_clonable(elem),
             Type::Map(k, v) => self.is_clonable(k) && self.is_clonable(v),
             Type::Ref(_, _) | Type::Named(_) | Type::Applied(..) => false,
         }
     }
 
     fn is_comparable(&self, ty: &Type) -> bool {
-        match ty.deref_type() {
+        match ty.deref_type().unboxed() {
             Type::Bool | Type::Int(_) | Type::String => true,
             Type::Struct(id, _) => self.structs[*id].comparable,
             Type::Variant(id, _) => self.variants[*id].comparable,
@@ -370,7 +381,7 @@ impl Globals<'_> {
             | Type::OutcomeNamed(_)
             | Type::Tasks(_, _)
             | Type::TasksNamed(_) => Kind::Must,
-            Type::Vector(elem) => Kind::Drop.max(self.kind(elem)),
+            Type::Vector(elem) | Type::Box(elem) => Kind::Drop.max(self.kind(elem)),
             Type::Map(k, v) => Kind::Drop.max(self.kind(k)).max(self.kind(v)),
             Type::Named(_) | Type::Applied(..) => Kind::Drop,
         }
@@ -388,7 +399,7 @@ impl Globals<'_> {
             Type::Variant(id, _) => self.variants[*id].fault_releasable,
             Type::Resource(id, _) => self.resources[*id].on_fault_release,
             Type::Outcome(id, _) => self.outcomes[*id].fault_releasable,
-            Type::Vector(elem) => self.is_fault_releasable(elem),
+            Type::Vector(elem) | Type::Box(elem) => self.is_fault_releasable(elem),
             Type::Map(k, v) => self.is_fault_releasable(k) && self.is_fault_releasable(v),
             Type::Named(_) | Type::Applied(..) | Type::OutcomeNamed(_) => false,
         }
@@ -405,7 +416,7 @@ impl Globals<'_> {
             Type::Struct(id, _) => self.structs[*id].holds_obligation,
             Type::Variant(id, _) => self.variants[*id].holds_obligation,
             Type::Resource(_, _) | Type::Outcome(_, _) | Type::OutcomeNamed(_) => true,
-            Type::Vector(elem) => self.holds_obligation(elem),
+            Type::Vector(elem) | Type::Box(elem) => self.holds_obligation(elem),
             Type::Map(k, v) => self.holds_obligation(k) || self.holds_obligation(v),
             Type::Named(_) | Type::Applied(..) => false,
         }
@@ -513,7 +524,8 @@ impl Typer<'_> {
                     clause: "C1",
                     message: "borrowed place has no known type".to_string(),
                 })?;
-                Some(Type::Ref(*mode, Box::new(inner_ty)))
+                // A box is lent as the value inside it ([C1]).
+                Some(Type::Ref(*mode, Box::new(inner_ty.unboxed().clone())))
             }
             syntax::Expr::Field(base, field) => {
                 if let Some(ty) = self.limit(base, field) {
@@ -534,7 +546,7 @@ impl Typer<'_> {
                 let Some(base_ty) = self.kind(base)? else {
                     return Ok(None);
                 };
-                let Type::Struct(sid, sname) = base_ty.deref_type() else {
+                let Type::Struct(sid, sname) = base_ty.deref_type().unboxed() else {
                     return self.error(format!("cannot read field `{field}` on `{base_ty}`"));
                 };
                 let Some(f) = self.globals.structs[*sid]
@@ -550,7 +562,7 @@ impl Typer<'_> {
                 let Some(base_ty) = self.kind(base)? else {
                     return Ok(None);
                 };
-                let Type::Vector(elem_ty) = base_ty.deref_type() else {
+                let Type::Vector(elem_ty) = base_ty.deref_type().unboxed() else {
                     return self.error(format!("cannot index value of type `{base_ty}`"));
                 };
                 Some((**elem_ty).clone())
@@ -587,6 +599,9 @@ impl Typer<'_> {
             }
             syntax::Expr::Len(_) => Some(Type::Int(IntType::Usize)),
             syntax::Expr::Clone(place) => self.kind(place)?.map(|t| t.deref_type().clone()),
+            syntax::Expr::Box(inner) => self
+                .kind(inner)?
+                .map(|t| Type::Box(Box::new(t.deref_type().clone()))),
             syntax::Expr::Unary(syntax::Unary::Not, _) => Some(Type::Bool),
             syntax::Expr::Unary(syntax::Unary::Negate, operand) => self.kind(operand)?,
             syntax::Expr::Binary(operator, left, right) => {
@@ -642,7 +657,7 @@ impl Typer<'_> {
                 let Some(base_ty) = self.kind(base)? else {
                     return Ok(None);
                 };
-                let Type::Struct(sid, sname) = base_ty.deref_type() else {
+                let Type::Struct(sid, sname) = base_ty.deref_type().unboxed() else {
                     return self.error(format!("cannot read field `{field}` on `{base_ty}`"));
                 };
                 let Some(f) = self.globals.structs[*sid]
@@ -737,6 +752,12 @@ impl Typer<'_> {
         }
     }
 
+    /// A place that is lent: a box is lent as the value inside it ([C1]).
+    fn lent_place(&self, expr: &syntax::Expr) -> Result<(Place, bool), Error> {
+        let (place, through_exc) = self.resolve_place(expr)?;
+        Ok((unbox_place(place), through_exc))
+    }
+
     /// The place that an assignment writes ([E-Assign]), its index
     /// expressions read from the tree itself, by whose text a use of a
     /// generic declaration in them is known ([U24]).
@@ -764,6 +785,7 @@ impl Typer<'_> {
         field_name: &str,
     ) -> Result<(Place, bool), Error> {
         {
+            place = unbox_place(place);
             let Type::Struct(sid, sname) = &place.ty else {
                 return self.error(format!(
                     "cannot access field `{field_name}` on `{}`",
@@ -799,6 +821,7 @@ impl Typer<'_> {
         through_exc: bool,
         idx_expr: &syntax::Expr,
     ) -> Result<(Place, bool), Error> {
+        place = unbox_place(place);
         let Type::Vector(elem_ty) = &place.ty else {
             return self.error(format!("cannot index value of type `{}`", place.ty));
         };
@@ -838,7 +861,7 @@ impl Typer<'_> {
                         }
                     ));
                 }
-                let (place, through_exc) = self.resolve_place(inner)?;
+                let (place, through_exc) = self.lent_place(inner)?;
                 if *mode == BorrowMode::Exclusive
                     && !self.scope.is_mutable(place.root)
                     && !through_exc
@@ -916,7 +939,7 @@ impl Typer<'_> {
                 "the argument of `{function}` for a borrow parameter is a place, read where it is: no borrow is written"
             ));
         }
-        let Ok((place, _)) = self.resolve_place(argument) else {
+        let Ok((place, _)) = self.lent_place(argument) else {
             return self.error(format!(
                 "the argument of `{function}` for a parameter of type {ty} is a place"
             ));
@@ -947,7 +970,7 @@ impl Typer<'_> {
                         }
                     ));
                 }
-                let (place, through_exc) = self.resolve_place(inner)?;
+                let (place, through_exc) = self.lent_place(inner)?;
                 if *mode == BorrowMode::Exclusive
                     && !self.scope.is_mutable(place.root)
                     && !through_exc
@@ -1199,7 +1222,7 @@ impl Typer<'_> {
                 {
                     return self.build_variant(vname, field, &[], expected);
                 }
-                let base_expr = self.infer(base)?;
+                let base_expr = unbox_expr(self.infer(base)?);
                 let Type::Struct(sid, sname) = base_expr.ty().deref_type().clone() else {
                     return self.error(format!(
                         "cannot access field `{field}` on `{}`",
@@ -1228,7 +1251,7 @@ impl Typer<'_> {
                 ))
             }
             syntax::Expr::Index(base, idx) => {
-                let base_expr = self.infer(base)?;
+                let base_expr = unbox_expr(self.infer(base)?);
                 let Type::Vector(elem_ty) = base_expr.ty().deref_type().clone() else {
                     return self.error(format!("cannot index value of type `{}`", base_expr.ty()));
                 };
@@ -1295,7 +1318,7 @@ impl Typer<'_> {
                     return self
                         .error(format!("`len(…)` yields usize, and {expected} is expected"));
                 }
-                let built = self.infer(place)?;
+                let built = unbox_expr(self.infer(place)?);
                 match built.ty().deref_type() {
                     Type::Vector(_) | Type::String | Type::Map(_, _) => {}
                     other => {
@@ -1312,6 +1335,13 @@ impl Typer<'_> {
                     return self.error(format!("type `{expected}` cannot be cloned"));
                 }
                 Ok(Expr::Clone(Box::new(built), expected.clone()))
+            }
+            syntax::Expr::Box(inner) => {
+                let Type::Box(inner_ty) = expected else {
+                    return self.error(format!("`box(…)` stands where {expected} is expected"));
+                };
+                let built = self.build(inner, inner_ty)?;
+                Ok(Expr::Box(Box::new(built), expected.clone()))
             }
             syntax::Expr::Unary(syntax::Unary::Not, operand) => {
                 if *expected != Type::Bool {
@@ -1828,7 +1858,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                         format!("a slot of type {ty} takes `&~p` or a name of that type"),
                     );
                 };
-                let (place, through_exc) = typer.resolve_place(place_expr)?;
+                let (place, through_exc) = typer.lent_place(place_expr)?;
                 if !self.is_mutable_place(&place, through_exc) {
                     return fail(
                         line,
@@ -2094,7 +2124,7 @@ impl<'g, 'a> Builder<'g, 'a> {
             let typer = self.typer(Mode::Expression, line);
             let (borrow, arg) = match raw {
                 syntax::Expr::Borrow(mode, inner) => {
-                    let (place, through_exc) = typer.resolve_place(inner)?;
+                    let (place, through_exc) = typer.lent_place(inner)?;
                     if *mode == BorrowMode::Exclusive && !self.is_mutable_place(&place, through_exc)
                     {
                         return fail(
@@ -2127,7 +2157,14 @@ impl<'g, 'a> Builder<'g, 'a> {
                     };
                     (Some(mode), Expr::Var(var, var_ty))
                 }
-                _ => (None, typer.build(raw, &expected)?),
+                // A box is decided as the value inside it ([C1]): the
+                // operand keeps its type, and the decision takes it apart.
+                _ => match typer.kind(raw) {
+                    Ok(Some(boxed @ Type::Box(_))) if *boxed.unboxed() == expected => {
+                        (None, typer.build(raw, &boxed)?)
+                    }
+                    _ => (None, typer.build(raw, &expected)?),
+                },
             };
             let contract: Vec<Alternative> = self.globals.variants[vid]
                 .constructors
@@ -2139,9 +2176,10 @@ impl<'g, 'a> Builder<'g, 'a> {
                         .iter()
                         .map(|f| match borrow {
                             None => f.clone(),
+                            // A box is lent as the value inside it ([C1]).
                             Some(mode) => Parameter {
                                 name: f.name.clone(),
-                                ty: Type::Ref(mode, Box::new(f.ty.clone())),
+                                ty: Type::Ref(mode, Box::new(f.ty.unboxed().clone())),
                                 origins: vec![0],
                             },
                         })
@@ -2173,7 +2211,7 @@ impl<'g, 'a> Builder<'g, 'a> {
         let typer = self.typer(Mode::Expression, line);
         match argument {
             syntax::Expr::Borrow(BorrowMode::Exclusive, inner) => {
-                let (place, through_exc) = typer.resolve_place(inner)?;
+                let (place, through_exc) = typer.lent_place(inner)?;
                 if !self.is_mutable_place(&place, through_exc) {
                     return fail(
                         line,
@@ -2215,7 +2253,7 @@ impl<'g, 'a> Builder<'g, 'a> {
             syntax::Expr::Borrow(_, inner) => &**inner,
             other => other,
         };
-        let ty = match typer.resolve_place(inner) {
+        let ty = match typer.lent_place(inner) {
             Ok((place, _)) => place.ty,
             Err(_) => typer.infer(inner)?.ty().deref_type().clone(),
         };
@@ -3784,6 +3822,7 @@ fn marks_a_read(expr: &syntax::Expr, read: bool) -> bool {
         E::Struct(_, fields) | E::Variant(_, _, fields) | E::Vector(fields) => {
             fields.iter().any(|field| marks_a_read(field, false))
         }
+        E::Box(inner) => marks_a_read(inner, false),
         E::Borrow(_, inner)
         | E::Field(inner, _)
         | E::Len(inner)
@@ -3815,6 +3854,8 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
         | Expr::Field(inner, _, _, _)
         | Expr::Len(inner)
         | Expr::Clone(inner, _)
+        | Expr::Box(inner, _)
+        | Expr::Unbox(inner, _)
         | Expr::Trim(inner) => calls(inner, out),
         Expr::Borrow(_, place, _) => {
             for step in &place.steps {
@@ -4059,6 +4100,26 @@ fn compute_type_properties(
 }
 
 /// Resolves and types a program, or reports the first error with its clause.
+/// `expr` read as the value inside every box that it is: the base of a
+/// field or an index and the place of `len` read a box so ([C1]).
+fn unbox_expr(mut expr: Expr) -> Expr {
+    while let Type::Box(inner) = expr.ty() {
+        expr = Expr::Unbox(Box::new(expr), *inner);
+    }
+    expr
+}
+
+/// `place` followed into every box that it is: a box is lent, and taken
+/// apart by a field or an index, as the value inside it ([C1]).
+fn unbox_place(mut place: Place) -> Place {
+    while let Type::Box(inner) = &place.ty {
+        let inner = (**inner).clone();
+        place.steps.push(PlaceStep::Unbox(inner.clone()));
+        place.ty = inner;
+    }
+    place
+}
+
 pub fn resolve(program: &syntax::Program) -> Result<Program, Error> {
     resolve_with(program, &Closed)
 }
@@ -4924,6 +4985,7 @@ fn syntax_mentions(expr: &syntax::Expr, name: &str) -> bool {
         | E::Field(inner, _)
         | E::Len(inner)
         | E::Clone(inner)
+        | E::Box(inner)
         | E::Unary(_, inner) => syntax_mentions(inner, name),
         E::Index(a, b) | E::Binary(_, a, b) => syntax_mentions(a, name) || syntax_mentions(b, name),
         E::Struct(_, items) | E::Variant(_, _, items) | E::Vector(items) | E::Call(_, items) => {

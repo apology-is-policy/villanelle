@@ -357,6 +357,8 @@ pub enum Expr {
     Len(Box<Expr>),
     /// `clone(p)` ([E-Build]).
     Clone(Box<Expr>),
+    /// `box(e)` ([E-Box]).
+    Box(Box<Expr>),
     Unary(Unary, Box<Expr>),
     Binary(Binary, Box<Expr>, Box<Expr>),
     Call(String, Vec<Expr>),
@@ -479,6 +481,11 @@ fn print_expr(out: &mut String, expr: &Expr, minimum: u8) {
         Expr::Clone(place) => {
             out.push_str("clone(");
             print_expr(out, place, 0);
+            out.push(')');
+        }
+        Expr::Box(inner) => {
+            out.push_str("box(");
+            print_expr(out, inner, 0);
             out.push(')');
         }
         Expr::Unary(operator, operand) => {

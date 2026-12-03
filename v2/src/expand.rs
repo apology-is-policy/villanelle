@@ -745,7 +745,8 @@ fn collect_old_uses(expr: &Expr, len_old: &mut HashSet<String>, val_old: &mut Ha
         | Expr::Move(e)
         | Expr::Borrow(_, e)
         | Expr::Field(e, _)
-        | Expr::Clone(e) => collect_old_uses(e, len_old, val_old),
+        | Expr::Clone(e)
+        | Expr::Box(e) => collect_old_uses(e, len_old, val_old),
         Expr::Binary(_, l, r) | Expr::Index(l, r) => {
             collect_old_uses(l, len_old, val_old);
             collect_old_uses(r, len_old, val_old);
@@ -1221,7 +1222,8 @@ fn is_var_used_in_expr(expr: &Expr, name: &str) -> bool {
         | Expr::Borrow(_, e)
         | Expr::Field(e, _)
         | Expr::Len(e)
-        | Expr::Clone(e) => is_var_used_in_expr(e, name),
+        | Expr::Clone(e)
+        | Expr::Box(e) => is_var_used_in_expr(e, name),
         Expr::Binary(_, l, r) | Expr::Index(l, r) => {
             is_var_used_in_expr(l, name) || is_var_used_in_expr(r, name)
         }
@@ -1609,7 +1611,8 @@ fn subst_and_rename_expr(
         | Expr::Move(inner)
         | Expr::Borrow(_, inner)
         | Expr::Field(inner, _)
-        | Expr::Clone(inner) => subst_and_rename_expr(inner, var_map, old_exc),
+        | Expr::Clone(inner)
+        | Expr::Box(inner) => subst_and_rename_expr(inner, var_map, old_exc),
         Expr::Binary(_, l, r) | Expr::Index(l, r) => {
             subst_and_rename_expr(l, var_map, old_exc);
             subst_and_rename_expr(r, var_map, old_exc);

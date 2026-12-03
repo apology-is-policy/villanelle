@@ -2960,6 +2960,81 @@ of both sides of an equality of structs, gives every one of these programs
 the same verdict, since their conditions name the fields that matter; no
 program was found whose verdict depends on it.
 
+### 16.30 `box⟨τ⟩`, 3 December 2026
+
+The fourth form of phase 5 (corpus, section 5: the parser builds a tree whose
+nodes hold their operands in boxes, and the interpreter walks it through a
+borrow). The core has the type `box⟨τ⟩` and the expression `box(e)`, and
+[E-Box] says that a box is the value it holds, kept in storage of its own:
+the semantics does not tell the storage from the value, so a value of type
+`box⟨τ⟩` is a value of `τ` and no step of a path goes into a box (section
+6.1). [T1] gives a box the kind of what it holds and never `copy`, and lets a
+struct, a variant or an outcome type contain itself inside one; [W13] says
+that no borrow refers to a box; [C1] says where a box stands for what it
+holds (the base of a field or an index, the place of `len` and of a borrow,
+the operand of a decision) and that elsewhere it is a value of its own type.
+Section 11 of the core lists the three choices the corpus leaves open.
+
+In the crate: `typed::Type::Box` and `Expr::Box` (`box(e)`), with
+`Type::unboxed`; `resolve.rs` reads a box as what it holds with an explicit
+`Expr::Unbox` (the base of a field or an index, the place of `len`) and
+`PlaceStep::Unbox` (`lent_place`, `unbox_place`: a borrow of a box, a field
+or an element through one), so that the lowering cannot miss one; a decision
+through a borrow types a boxed payload field as `&τ` or `&~τ`
+(`Operation::contract`, the decision in `resolve.rs`, the Rails reader), and
+a decision by value keeps the type of its operand. The oracle and the erased
+semantics evaluate `box(e)` and `Unbox` as the value inside and take no
+runtime step for `PlaceStep::Unbox`; the oracle counts [E-Box] and gives an
+element out of range in a formula the first constructor of a variant that
+does not hold itself (`default_value_within`; before, a variant whose first
+constructor holds itself would recur without end). The checker makes the
+term of a box the term of what it holds (`translate_term`, `translate_place`,
+`functional_update`; `SortTag::from_type` unboxes), and its loans and frozen
+places pass over the step. The readers: `box⟨τ⟩` and `box(e)` in the core
+text, `box<τ>` and `box(e)` in Rails, printed back by both. Compiled code
+does not have boxes yet: `codegen::refuse_boxes` refuses a program that names
+one, before any of it is lowered (a stand-in, held by
+`a_program_that_names_a_box_is_refused_by_compiled_code_for_now` in
+`tests/backend_slice2.rs`).
+
+Tests: `tests/slice2/e_box.core` (18 runs: the corpus shapes, a decision
+through a borrow that lends a boxed field, `box(e)` building a tree from the
+inside out, a field, `len` and a borrow of a local box, a decision by value
+on a box, a box of a vector lent to `push`, a clone and a comparison of
+boxes and of chains through every box, an element out of range of a vector
+of a recursive variant in a formula, and four stuck runs: a box read after
+it moved, after a decision took it apart, a value read after `box` consumed
+it (X2 E-Var), and a box of a resource left at the end of its scope (X5
+E-Scope)), held against the checker control by control (`RULE_FILES` of
+`tests/checker_slice2.rs`: 12 accepted, the 4 stuck ones refused); six
+refusals (`reject_c1_box_for_value`, `reject_c1_value_for_box`,
+`reject_c1_box_arithmetic`, `reject_w13_borrow_of_box`,
+`reject_w6_borrow_in_box`, `reject_t1_copy_with_box`);
+`tests/slice2_surface/boxes.rails` (the expression tree of the corpus in
+Rails, checked whole); and
+`a_box_is_the_value_it_holds_for_the_facts_and_the_loans_e_box`
+(`tests/checker_slice2.rs`, three pairs and one accepted program in the
+oracle and the checker: a fact of a value holds of its box, a borrow of a
+box ends at a read of the box, a borrow of one field of a boxed struct
+leaves another to be read, and a boxed payload lent by a decision is held
+to the callee's precondition).
+
+Eight of nine breaks were caught: a decision through a borrow that lends a
+boxed field as the box, a box that is `copy`, the term of `box(e)` taken as
+zero, the oracle not moving the operand of `box`, the checker reading it, the
+loans of the checker not passing through a box (caught only after the
+program with two fields was added: without it the checker is coarser, not
+wrong), a borrow of a box that keeps the box, and the default value of a
+variant that does not stop at itself (the stack overflows). The ninth is not
+caught: the Rails reader recording a boxed payload of a borrowed decision as
+`&box⟨τ⟩`, since `resolve` gives the payload its type whatever the reader
+records. With boxes the corpus parser (`programs/parser.txt`) reads, and
+the checker accepts it whole (265 certificates); the interpreter stops at
+`checked_add`, the checked arithmetic of the prelude (`NOT_YET` of
+`tests/corpus.rs`). Not done: compiled code (the heap, drop, clone,
+equality and the harness's values), the generator, runs of the corpus
+parser in the oracle, and the interpreter.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -215,6 +215,7 @@ fn expr_depth(expr: &Expr) -> usize {
         | Expr::Field(inner, _)
         | Expr::Len(inner)
         | Expr::Clone(inner)
+        | Expr::Box(inner)
         | Expr::Unary(_, inner) => expr_depth(inner),
         Expr::Index(left, right) | Expr::Binary(_, left, right) => {
             expr_depth(left).max(expr_depth(right))
@@ -2061,6 +2062,13 @@ impl Parser {
                 self.expect(Tok::Greater, clause, "`>`")?;
                 return Ok(Type::TasksNamed(prod));
             }
+            if name == "box" && self.peek_next() == &Tok::Less {
+                self.advance();
+                self.advance();
+                let inner = self.map_ty(clause)?;
+                self.expect(Tok::Greater, clause, "`>`")?;
+                return Ok(Type::Box(Box::new(inner)));
+            }
         }
         let name = self.name(clause, "a type")?;
         if let Some(ty) = Type::from_name(&name) {
@@ -2597,6 +2605,11 @@ impl Parser {
                     let arg = self.expr()?;
                     self.expect(Tok::RightParen, "G8", "`)`")?;
                     Expr::Clone(Box::new(arg))
+                } else if name == "box" && next.tok == Tok::LeftParen && !next.first_on_line {
+                    self.advance();
+                    let arg = self.expr()?;
+                    self.expect(Tok::RightParen, "G8", "`)`")?;
+                    Expr::Box(Box::new(arg))
                 } else if name == "old" && next.tok == Tok::LeftParen && !next.first_on_line {
                     self.advance();
                     let var = self.name("W7", "a parameter name")?;
@@ -5084,7 +5097,7 @@ impl Elaborator {
                 | Type::String
                 | Type::TasksNamed(_)
                 | Type::Tasks(_, _) => false,
-                Type::Vector(elem) => inner(elab, elem, seen),
+                Type::Vector(elem) | Type::Box(elem) => inner(elab, elem, seen),
                 Type::Map(k, v) => inner(elab, k, seen) || inner(elab, v, seen),
                 Type::Named(name) => {
                     if (elab.resources.contains(name) && !generics::stands_for_parameter(name))
@@ -5457,6 +5470,9 @@ impl Elaborator {
             Expr::Move(inner) | Expr::Clone(inner) => self
                 .expr_type(inner, scopes)
                 .map(|t| t.deref_type().clone()),
+            Expr::Box(inner) => self
+                .expr_type(inner, scopes)
+                .map(|t| Type::Box(Box::new(t.deref_type().clone()))),
             Expr::Borrow(mode, inner) => self
                 .expr_type(inner, scopes)
                 .map(|t| Type::Ref(*mode, Box::new(t.deref_type().clone()))),
@@ -7899,7 +7915,7 @@ impl Elaborator {
                             },
                             &ctx.scopes,
                         )
-                        .map(|t| t.deref_type().clone())
+                        .map(|t| t.deref_type().unboxed().clone())
                         && let Some(ctors) = self.variants.get(&vname).cloned()
                     {
                         // Variant decision (`Δ p` shared, `Δ ~p` exclusive, `Δ ▾p` by value [U6]).
@@ -7933,9 +7949,14 @@ impl Elaborator {
                                         .iter()
                                         .map(|f| match borrow_mode {
                                             None => f.clone(),
+                                            // A box is lent as the value inside it
+                                            // ([C1]).
                                             Some(mode) => Parameter {
                                                 name: f.name.clone(),
-                                                ty: Type::Ref(mode, Box::new(f.ty.clone())),
+                                                ty: Type::Ref(
+                                                    mode,
+                                                    Box::new(f.ty.unboxed().clone()),
+                                                ),
                                                 origins: vec!["_self".to_string()],
                                             },
                                         })
@@ -9317,7 +9338,8 @@ fn rename_expr(expr: &mut Expr, renames: &HashMap<String, String>) {
         | Expr::Borrow(_, inner)
         | Expr::Field(inner, _)
         | Expr::Len(inner)
-        | Expr::Clone(inner) => rename_expr(inner, renames),
+        | Expr::Clone(inner)
+        | Expr::Box(inner) => rename_expr(inner, renames),
         Expr::Binary(_, left, right) | Expr::Index(left, right) => {
             rename_expr(left, renames);
             rename_expr(right, renames);
@@ -10584,6 +10606,7 @@ fn format_surface_type(ty: &Type) -> String {
         Type::Ref(BorrowMode::Shared, inner) => format!("&{}", format_surface_type(inner)),
         Type::Ref(BorrowMode::Exclusive, inner) => format!("&~{}", format_surface_type(inner)),
         Type::Vector(elem) => format!("[{}]", format_surface_type(elem)),
+        Type::Box(inner) => format!("box<{}>", format_surface_type(inner)),
         Type::Map(k, v) => format!("{} ⇀ {}", format_surface_type(k), format_surface_type(v)),
         Type::OutcomeNamed(name) | Type::Outcome(_, name) => format!("outcome<{name}>"),
         Type::Applied(name, arguments) => {
@@ -11033,6 +11056,11 @@ fn format_surface_expr_prec(out: &mut String, expr: &Expr, minimum: u8) {
         }
         Expr::Clone(inner) => {
             out.push_str("clone(");
+            format_surface_expr_prec(out, inner, 0);
+            out.push(')');
+        }
+        Expr::Box(inner) => {
+            out.push_str("box(");
             format_surface_expr_prec(out, inner, 0);
             out.push(')');
         }

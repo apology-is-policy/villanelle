@@ -33,12 +33,16 @@ fn slice2_surface_files() -> Vec<(String, String)> {
     out
 }
 
-fn assert_no_expandable_defined_calls(tree: &villanelle_v2::syntax::Program) {
+/// No decision on a defined control is left, but on the callees in `kept`:
+/// those that the expansion keeps because they reach themselves.
+fn assert_no_expandable_defined_calls(tree: &villanelle_v2::syntax::Program, kept: &[String]) {
     let defined: HashSet<String> = tree
         .declarations
         .iter()
         .filter_map(|d| match d {
-            Declaration::Control(c) if !c.external => Some(c.name.clone()),
+            Declaration::Control(c) if !c.external && !kept.contains(&c.name) => {
+                Some(c.name.clone())
+            }
             _ => None,
         })
         .collect();
@@ -201,10 +205,29 @@ fn ans(alt: &str, payload: Vec<Value>) -> Answer {
 fn slice_two_theorem_4_expansion_preserves_checking_and_semantics() {
     // 1. All 4 Slice 2 `.rails` files expand, re-parse, check with kernel-validated
     //    certificates, and pass every `//! run` directive identically.
+    //    A decision on a control that reaches itself is kept (RB8), and only
+    //    `boxes.rails` has one: its recursive control stays a call.
     for (name, source) in slice2_surface_files() {
         let tree = surface::elaborate(&source).unwrap();
-        let expanded = expand::expand(&tree).unwrap();
-        assert_no_expandable_defined_calls(&expanded);
+        let expansion = expand::expansion(&tree).unwrap();
+        let mut kept: Vec<String> = expansion
+            .kept
+            .iter()
+            .map(|kept| {
+                assert_eq!(kept.reason, expand::Reason::Recursive, "{name}: {kept}");
+                kept.callee.clone()
+            })
+            .collect();
+        kept.sort();
+        kept.dedup();
+        let recursive: &[&str] = if name == "boxes.rails" {
+            &["size"]
+        } else {
+            &[]
+        };
+        assert_eq!(kept, recursive, "{name}");
+        let expanded = expansion.program;
+        assert_no_expandable_defined_calls(&expanded, &kept);
 
         let printed = expanded.print();
         let reparsed = text::parse(&printed)
@@ -295,7 +318,7 @@ control run_all(fail_now: bool) ■ done {total: u32, count: usize, slen: usize}
     orig_checked.revalidate().unwrap();
 
     let exp_tree = expand::expand(&orig_tree).unwrap();
-    assert_no_expandable_defined_calls(&exp_tree);
+    assert_no_expandable_defined_calls(&exp_tree, &[]);
     let exp_printed = exp_tree.print();
     let exp_reparsed = text::parse(&exp_printed)
         .unwrap_or_else(|e| panic!("expanded borrow/fault failed to parse: {e}\n{exp_printed}"));
@@ -1915,4 +1938,28 @@ fn a_loop_that_pushes_keeps_its_vector_in_registers_and_grows_out_of_line_rb6() 
         assert!(body.contains("@vn2_vec_grown("), "{bits} bits:\n{body}");
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// STAND-IN until compiled code has boxes (phase 5, [E-Box]): the backend
+/// refuses a program that names `box⟨τ⟩`, wherever the type stands, before
+/// any of it is lowered, so that no box is compiled by a lowering that does
+/// not know it. The oracle, the erased semantics and the checker run the
+/// same file (`tests/slice2/e_box.core`).
+#[test]
+fn a_program_that_names_a_box_is_refused_by_compiled_code_for_now() {
+    let program = villanelle_v2::load(include_str!("slice2/e_box.core"))
+        .expect("the rule file of boxes reads");
+    for bits in [32, 64] {
+        let refused = emit_llvm(&program, bits).expect_err("a box is refused");
+        assert!(refused.contains("box⟨τ⟩"), "{refused}");
+    }
+    let local = villanelle_v2::load(
+        "control c(n : u32) ■ { out {m : usize} }
+    ⊤ ▷ b : box⟨[u32]⟩ := box([n])
+    ⊤ ▷ ■ out {len(b)}
+",
+    )
+    .expect("a box in a local reads");
+    let refused = emit_llvm(&local, 64).expect_err("a box in a local is refused");
+    assert!(refused.contains("box⟨τ⟩"), "{refused}");
 }

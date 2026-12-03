@@ -1,0 +1,9 @@
+// [C1]: a box is consumed where `box⟨τ⟩` is expected and not where `τ` is;
+// a decision by value takes it apart.
+struct named {name : string, at : u32}
+
+control c(b : box⟨named⟩)
+    ■ { out {n : named} }
+    ⊤ ▷ ■ out {b}
+
+//! reject C1

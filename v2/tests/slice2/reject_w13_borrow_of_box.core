@@ -1,0 +1,6 @@
+// [W13]: a borrow never refers to a box; what the box holds is lent.
+control c(b : &box⟨u32⟩)
+    ■ { out {} }
+    ⊤ ▷ ■ out
+
+//! reject W13

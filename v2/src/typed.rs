@@ -150,6 +150,10 @@ pub enum Type {
     Outcome(OutcomeId, String),
     Tasks(ControlId, String),
     Ref(BorrowMode, Box<Type>),
+    /// `box⟨τ⟩`: a `τ` in storage of its own ([E-Box]). Its values are those
+    /// of `τ`; a place of this type is read, lent and decided as the `τ`
+    /// inside it ([C1]).
+    Box(Box<Type>),
 }
 
 impl Type {
@@ -173,6 +177,16 @@ impl Type {
             Type::Ref(_, inner) => inner,
             other => other,
         }
+    }
+
+    /// The `τ` inside every `box⟨…⟩` around it ([C1]): the type as which a
+    /// place of this type is taken apart or lent.
+    pub fn unboxed(&self) -> &Type {
+        let mut ty = self;
+        while let Type::Box(inner) = ty {
+            ty = inner;
+        }
+        ty
     }
 }
 
@@ -203,6 +217,7 @@ impl fmt::Display for Type {
                 formatter.write_str("⟩")
             }
             Type::Vector(elem) => write!(formatter, "[{elem}]"),
+            Type::Box(inner) => write!(formatter, "box⟨{inner}⟩"),
             Type::Map(k, v) => write!(formatter, "{k} ⇀ {v}"),
             Type::Ref(BorrowMode::Shared, inner) => write!(formatter, "&{inner}"),
             Type::Ref(BorrowMode::Exclusive, inner) => write!(formatter, "&~{inner}"),
@@ -254,6 +269,10 @@ pub struct Place {
 pub enum PlaceStep {
     Field(StructId, usize, Type),
     Index(Expr, Type),
+    /// Into the value that a box holds, of this type ([C1], [E-Box]). The
+    /// semantics does not tell a box from its value, so the step names no
+    /// component; compiled code follows the box to its storage.
+    Unbox(Type),
 }
 
 #[derive(Clone, Debug)]
@@ -291,6 +310,13 @@ pub enum Expr {
     /// `usize.max`, the greatest `usize` of the run ([E-Limit], [A2]). The
     /// limits of the other integer types are literals.
     UsizeMax,
+    /// `box(e)`: the value of `e` in storage of its own ([E-Box]); the type
+    /// is `box⟨τ⟩`.
+    Box(Box<Expr>, Type),
+    /// A box read as the value inside it, of this type: the base of a field
+    /// or an index, or the place of `len` ([C1]). It is the value of the
+    /// box ([E-Box]).
+    Unbox(Box<Expr>, Type),
 }
 
 impl Expr {
@@ -318,6 +344,8 @@ impl Expr {
             | Expr::EmptyMap(ty)
             | Expr::Clone(_, ty)
             | Expr::Call(_, _, ty)
+            | Expr::Box(_, ty)
+            | Expr::Unbox(_, ty)
             | Expr::TasksEmpty(_, ty) => ty.clone(),
         }
     }
@@ -660,9 +688,10 @@ impl Operation {
                         .iter()
                         .map(|f| match borrow {
                             None => f.clone(),
+                            // A box is lent as the value inside it ([C1]).
                             Some(mode) => Parameter {
                                 name: f.name.clone(),
-                                ty: Type::Ref(*mode, Box::new(f.ty.clone())),
+                                ty: Type::Ref(*mode, Box::new(f.ty.unboxed().clone())),
                                 origins: vec![0],
                             },
                         })
@@ -844,7 +873,7 @@ impl Program {
             | Type::OutcomeNamed(_)
             | Type::Tasks(_, _)
             | Type::TasksNamed(_) => Kind::Must,
-            Type::Vector(elem) => Kind::Drop.max(self.kind(elem)),
+            Type::Vector(elem) | Type::Box(elem) => Kind::Drop.max(self.kind(elem)),
             Type::Map(k, v) => Kind::Drop.max(self.kind(k)).max(self.kind(v)),
             Type::Named(_) | Type::Applied(..) => Kind::Drop,
         }
@@ -863,7 +892,7 @@ impl Program {
             Type::Variant(id, _) => self.variants[*id].fault_releasable,
             Type::Resource(id, _) => self.resources[*id].on_fault_release,
             Type::Outcome(id, _) => self.outcomes[*id].fault_releasable,
-            Type::Vector(elem) => self.is_fault_releasable(elem),
+            Type::Vector(elem) | Type::Box(elem) => self.is_fault_releasable(elem),
             Type::Map(k, v) => self.is_fault_releasable(k) && self.is_fault_releasable(v),
             Type::Named(_) | Type::Applied(..) | Type::OutcomeNamed(_) => false,
         }
@@ -884,7 +913,9 @@ impl Program {
                 | Type::Named(_)
                 | Type::Applied(..)
                 | Type::OutcomeNamed(_) => false,
-                Type::Ref(_, inner) | Type::Vector(inner) => occurs(program, inner, seen),
+                Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
+                    occurs(program, inner, seen)
+                }
                 Type::Map(key, value) => occurs(program, key, seen) || occurs(program, value, seen),
                 Type::Struct(_, _) | Type::Variant(_, _) | Type::Outcome(_, _) => {
                     if seen.contains(ty) {
@@ -939,7 +970,7 @@ impl Program {
             Type::Struct(id, _) => self.structs[*id].holds_obligation,
             Type::Variant(id, _) => self.variants[*id].holds_obligation,
             Type::Resource(_, _) | Type::Outcome(_, _) | Type::OutcomeNamed(_) => true,
-            Type::Vector(elem) => self.holds_obligation(elem),
+            Type::Vector(elem) | Type::Box(elem) => self.holds_obligation(elem),
             Type::Map(k, v) => self.holds_obligation(k) || self.holds_obligation(v),
             Type::Named(_) | Type::Applied(..) => false,
         }
@@ -957,15 +988,16 @@ impl Program {
             | Type::OutcomeNamed(_)
             | Type::Tasks(_, _)
             | Type::TasksNamed(_) => false,
-            Type::Vector(elem) => self.is_clonable(elem),
+            Type::Vector(elem) | Type::Box(elem) => self.is_clonable(elem),
             Type::Map(k, v) => self.is_clonable(k) && self.is_clonable(v),
             Type::Ref(_, _) | Type::Named(_) | Type::Applied(..) => false,
         }
     }
 
-    /// Whether `ty` supports `=` and `≠` ([I6]).
+    /// Whether `ty` supports `=` and `≠` ([I6]). A box compares as what it
+    /// holds ([C1]).
     pub fn is_comparable(&self, ty: &Type) -> bool {
-        let base = ty.deref_type();
+        let base = ty.deref_type().unboxed();
         match base {
             Type::Bool | Type::Int(_) | Type::String => true,
             Type::Struct(id, _) => self.structs[*id].comparable,
@@ -1069,12 +1101,14 @@ fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         | Expr::Var(_, _) => false,
         Expr::Borrow(_, place, _) => place.steps.iter().any(|step| match step {
             PlaceStep::Index(at, _) => occurs(at, wanted),
-            PlaceStep::Field(_, _, _) => false,
+            PlaceStep::Field(_, _, _) | PlaceStep::Unbox(_) => false,
         }),
         Expr::Move(inner, _)
         | Expr::Field(inner, _, _, _)
         | Expr::Len(inner)
         | Expr::Clone(inner, _)
+        | Expr::Box(inner, _)
+        | Expr::Unbox(inner, _)
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
         | Expr::Not(inner) => occurs(inner, wanted),

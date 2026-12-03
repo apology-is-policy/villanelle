@@ -1,0 +1,163 @@
+// [E-Box] `box(e)` consumes `e`, and its value is the value of `e`, kept in
+// storage of its own. A place of type `box⟨τ⟩` is read, lent and decided as
+// the `τ` inside it ([C1]): as the base of a field or an index, as the place
+// of `len` and of a borrow, and as what a decision takes apart. Elsewhere a
+// box is a value of its own type, which moves whole, is cloned and compared
+// as what it holds, and is destroyed with it. A variant may contain a box of
+// itself ([T1]); a box has the kind of what it holds and is never `copy`.
+
+extern resource token
+
+extern control take_token()
+    ■ { got {t : token} }
+
+extern control give_back(t : token)
+    ■ { given {} }
+
+variant expr {literal {value : i64} │ negate {operand : box⟨expr⟩} │ add {left : box⟨expr⟩, right : box⟨expr⟩}}
+
+struct named {name : string, at : u32}
+
+variant chain {link {item : named, next : box⟨chain⟩} │ end}
+
+// A decision through a borrow lends a field of type `box⟨expr⟩` as `&expr`.
+control depth(tree : &expr) ■ { measured {levels : u32} ⇐ levels ≤ 1000 │ deep }
+    ⊤ ▷ d : Δ expr(tree) ▸ literal {v} │ negate {operand} │ add {left, right}
+    d.literal ▷ ■ measured {1}
+    d.negate ▷ n : Δ depth(operand) ▸ measured {below} │ deep {}
+    n.deep ▷ ■ deep
+    n.measured ▷ nb : ? below < 1000
+    nb.true ▷ ■ measured {below + 1}
+    n.measured ▷ ■ deep
+    d.add ▷ l : Δ depth(left) ▸ measured {lhs} │ deep {}
+    l.deep ▷ ■ deep
+    d.add ▷ r : Δ depth(right) ▸ measured {rhs} │ deep {}
+    r.deep ▷ ■ deep
+    d.add ▷ t : ? lhs < rhs ∧ rhs < 1000
+    t.true ▷ ■ measured {rhs + 1}
+    d.add ▷ u : ? lhs < 1000
+    u.true ▷ ■ measured {lhs + 1}
+    ⊤ ▷ ■ deep
+
+// `box(e)` consumes `e`: the tree is built from the inside out.
+control build(n : i64) ■ { built {tree : expr} }
+    ⊤ ▷ leaf : expr := expr.literal {n}
+    ⊤ ▷ once : expr := expr.negate {box(leaf)}
+    ⊤ ▷ twice : expr := expr.negate {box(once)}
+    ⊤ ▷ ■ built {expr.add {box(twice), box(expr.literal {1})}}
+
+control build_and_measure(n : i64) ■ { measured {levels : u32} │ deep }
+    ⊤ ▷ b : Δ build(n) ▸ built {tree}
+    ⊤ ▷ m : Δ depth(&tree) ▸ measured {levels} │ deep {}
+    m.deep ▷ ■ deep
+    ⊤ ▷ ■ measured {levels}
+
+// A field read through a box, and `len` of a box.
+control first_name(c : &chain) ■ { named {text : string, size : usize} │ none }
+    ⊤ ▷ d : Δ chain(c) ▸ link {item, next} │ end {}
+    d.end ▷ ■ none
+    ⊤ ▷ ■ named {clone(item.name), len(item.name)}
+
+// A local of type `box⟨named⟩`: a field of it, a borrow of it, and a
+// decision by value that takes a boxed variant apart.
+control boxed_local(n : named) ■ { seen {at : u32, size : usize, rest : box⟨named⟩} }
+    ⊤ ▷ b : box⟨named⟩ := box(n)
+    ⊤ ▷ at : u32 := b.at
+    ⊤ ▷ size : usize := len(b.name)
+    ⊤ ▷ c : Δ size_of(&b) ▸ sized {s}
+    ⊤ ▷ ⊢ s = size
+    ⊤ ▷ ■ seen {at, size, ▾b}
+
+control size_of(n : &named) ■ { sized {s : usize} ⇐ s = len(n.name) }
+    ⊤ ▷ ■ sized {len(n.name)}
+
+control unlink(c : chain) ■ { first {item : named, rest : box⟨chain⟩} │ none }
+    ⊤ ▷ d : Δ chain(c) ▸ link {item, next} │ end {}
+    d.end ▷ ■ none
+    ⊤ ▷ ■ first {item, ▾next}
+
+control decide_box(b : box⟨chain⟩) ■ { linked {at : u32} │ ended }
+    ⊤ ▷ d : Δ chain(b) ▸ link {item, next} │ end {}
+    d.end ▷ ■ ended
+    ⊤ ▷ ■ linked {item.at}
+
+// A box of a vector: its length, an element, and a borrow of it given to
+// an operation that changes its shape.
+control boxed_vector() ■ { grown {size : usize, first : u32, last : u32} }
+    ⊤ ▷ ~b : box⟨[u32]⟩ := box([7, 8])
+    ⊤ ▷ p : Δ push(&~b, 9) ▸ done {}
+    ⊤ ▷ ■ grown {len(b), b[0], b[2]}
+
+// A clone of a box is a box of a clone, and two boxes compare as what they
+// hold ([E-Build], [E-Compare]).
+control boxes_compare(n : named) ■ { same {copied : box⟨named⟩} │ different }
+    ⊤ ▷ b : box⟨named⟩ := box(n)
+    ⊤ ▷ c : box⟨named⟩ := clone(b)
+    ⊤ ▷ t : ? b = c ∧ b ≠ box(named {"other", 0})
+    t.true ▷ ■ same {▾c}
+    ⊤ ▷ ■ different
+
+// Two chains compare through every box of them, and a clone of one is a
+// copy all the way down.
+control same_chain(a : &chain, b : &chain) ■ { yes {twin : chain} │ no }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ yes {clone(a)}
+    ⊤ ▷ ■ no
+
+// A formula reads an element out of range as a value of its type
+// ([E-Formula]); of a variant that holds itself in a box, one built by a
+// constructor that does not hold itself.
+control beyond(xs : [chain]) ■ { counted {n : usize} ⇐ xs[n] = xs[n] }
+    ⊤ ▷ ■ counted {len(xs)}
+
+// Stuck: a box moves whole, and is not there to be read after it moved.
+control read_after_move(n : named) ■ { kept {at : u32, moved : box⟨named⟩} }
+    ⊤ ▷ b : box⟨named⟩ := box(n)
+    ⊤ ▷ moved : box⟨named⟩ := ▾b
+    ⊤ ▷ ■ kept {b.at, ▾moved}
+
+// Stuck: `box(e)` consumes `e`.
+control read_after_boxing(n : named) ■ { kept {at : u32, b : box⟨named⟩} }
+    ⊤ ▷ b : box⟨named⟩ := box(n)
+    ⊤ ▷ ■ kept {n.at, ▾b}
+
+// Stuck: a decision by value takes the box apart and consumes it.
+control read_after_decision(b : box⟨chain⟩) ■ { done {kept : box⟨chain⟩} }
+    ⊤ ▷ d : Δ chain(b) ▸ link {item, next} │ end {}
+    ⊤ ▷ ■ done {▾b}
+
+// A box of a resource has kind `must`: it is given back by deciding the box
+// open ([T1]); left at the end of its scope, stuck.
+variant holder {holding {t : token} │ empty}
+
+control hold_and_return() ■ { returned }
+    ⊤ ▷ g : Δ take_token() ▸ got {t}
+    ⊤ ▷ b : box⟨holder⟩ := box(holder.holding {▾t})
+    ⊤ ▷ d : Δ holder(▾b) ▸ holding {inner} │ empty {}
+    d.empty ▷ ⊥
+    ⊤ ▷ r : Δ give_back(▾inner) ▸ given {}
+    ⊤ ▷ ■ returned
+
+control hold_and_leave() ■ { left }
+    ⊤ ▷ g : Δ take_token() ▸ got {t}
+    ⊤ ▷ b : box⟨holder⟩ := box(holder.holding {▾t})
+    ⊤ ▷ ■ left
+
+//! run depth(expr.literal {3}) => done measured {1}
+//! run build_and_measure(7) => done measured {4}
+//! run first_name(chain.link {named {"ab", 1}, chain.end}) => done named {"ab", 2}
+//! run first_name(chain.end) => done none
+//! run boxed_local(named {"xyz", 4}) => done seen {4, 3, named {"xyz", 4}}
+//! run unlink(chain.link {named {"a", 1}, chain.link {named {"b", 2}, chain.end}}) => done first {named {"a", 1}, chain.link {named {"b", 2}, chain.end}}
+//! run decide_box(chain.link {named {"a", 5}, chain.end}) => done linked {5}
+//! run decide_box(chain.end) => done ended
+//! run boxed_vector() => done grown {3, 7, 9}
+//! run boxes_compare(named {"one", 1}) => done same {named {"one", 1}}
+//! run read_after_move(named {"a", 1}) => stuck X2 E-Var
+//! run read_after_decision(chain.end) => stuck X2 E-Var
+//! run read_after_boxing(named {"a", 1}) => stuck X2 E-Var
+//! run hold_and_return() with [take_token -> got {token#1}; give_back -> given {}] => done returned
+//! run hold_and_leave() with [take_token -> got {token#1}] => stuck X5 E-Scope
+//! run same_chain(chain.link {named {"a", 1}, chain.link {named {"b", 2}, chain.end}}, chain.link {named {"a", 1}, chain.link {named {"b", 2}, chain.end}}) => done yes {chain.link {named {"a", 1}, chain.link {named {"b", 2}, chain.end}}}
+//! run same_chain(chain.link {named {"a", 1}, chain.link {named {"b", 2}, chain.end}}, chain.link {named {"a", 1}, chain.link {named {"b", 3}, chain.end}}) => done no
+//! run beyond([chain.end]) => done counted {1}

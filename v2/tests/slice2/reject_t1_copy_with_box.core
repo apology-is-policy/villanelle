@@ -1,0 +1,8 @@
+// [T1]: a box is never `copy`, so a struct that holds one is not either.
+copy struct pointer {target : box⟨u32⟩}
+
+control c(p : pointer)
+    ■ { out {} }
+    ⊤ ▷ ■ out
+
+//! reject T1

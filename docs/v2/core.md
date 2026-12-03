@@ -166,7 +166,7 @@ Contract      K ::= { a₁ {q̄₁} [⇐ φ₁] │ … │ aₙ {q̄ₙ} [⇐ �
 Payload field q ::= x : τ  |  x : τ ∈ ȳ          the second for a borrow or view type
 
 Type          τ ::= bool | uN | iN | usize | string
-                  | S⟨τ̄⟩ | V⟨τ̄⟩ | [τ] | τ ⇀ τ | R | outcome⟨K⟩
+                  | S⟨τ̄⟩ | V⟨τ̄⟩ | [τ] | τ ⇀ τ | box⟨τ⟩ | R | outcome⟨K⟩
                   | &τ | &~τ | W⟨τ̄⟩ | tasks⟨f⟩
                   | α | α.t
 
@@ -197,7 +197,7 @@ Operation     ω ::= f⟨τ̄⟩ | α.m | op | outcome | V
 Operand       o ::= e | &p | &~p
 Expression    e ::= n | true | false | "…" | x | e.x | S {ē} | V.c {ē} | [ē] | ∅
                   | fn⟨τ̄⟩(ē) | e ⊕ e | ⊖ e | len(p) | p[e] | clone(p) | W {ō}
-                  | tasks⟨f⟩() | count(x) | τ.min | τ.max
+                  | tasks⟨f⟩() | count(x) | τ.min | τ.max | box(e)
 Place         p ::= x | p.x | p[e]
 ```
 
@@ -207,7 +207,9 @@ decides which constructor a variant has, given the variant or a borrow of it.
 `⊕` ranges over arithmetic, comparison and Boolean operators. `[ē]` is a vector
 of the given elements and `∅` the empty map. `p[e]` indexes a
 vector; a map is reached only through operations. `len(p)` applies to vectors,
-strings and maps. An **operand** stands where a value is kept: it is an
+strings and maps. `box(e)` keeps the value of `e` in storage of its own, and
+a place of type `box⟨τ⟩` is used as the `τ` inside it ([E-Box], [C1]); it is
+how a variant contains itself ([T1]). An **operand** stands where a value is kept: it is an
 expression, or a borrow `&p` or `&~p` of a place. Borrows are written nowhere
 else.
 
@@ -242,7 +244,7 @@ Well-formedness:
   value is made. Its result is not a borrow or a view.
 - **[W6]** Borrow types `&τ`, `&~τ` and view types occur only as the types of
   parameters, locals, loop parameters and payload fields, and as fields of view
-  structs. They never occur inside `S`, `V`, `[τ]`, `⇀` or `outcome⟨K⟩`, never
+  structs. They never occur inside `S`, `V`, `[τ]`, `⇀`, `box⟨τ⟩` or `outcome⟨K⟩`, never
   as a type argument, and never as what a borrow refers to. The fields of a
   view struct have borrow types, view types and types of kind `copy` only, so
   a view never owns anything that must be completed.
@@ -286,6 +288,8 @@ Well-formedness:
   a defined control it is an alternative like any other: the body exits with
   it, in practice to pass on the `cancelled` of an operation it awaited. The
   contract of a producer has no alternative `empty`.
+- **[W13]** A borrow never refers to a box: `&box⟨τ⟩` and `&~box⟨τ⟩` are no
+  types, since a box is lent as the `τ` inside it ([C1]).
 
 A decision with one alternative and no payload is how the core writes a plain
 call such as `emit(e)`.
@@ -299,14 +303,15 @@ Every type has one of three usage kinds, ordered `copy < drop < must`.
 | Kind | Meaning | Types |
 | --- | --- | --- |
 | `copy` | May be duplicated; reading it leaves the source available | `bool`, integers, `&τ`, views of shared borrows, structs and variants declared `copy` whose components are all `copy` |
-| `drop` | Has one owner; reading it by value moves it; may be destroyed silently | `string`, `[τ]`, `τ ⇀ τ`, `&~τ`, views that hold an exclusive borrow, other structs and variants |
+| `drop` | Has one owner; reading it by value moves it; may be destroyed silently | `string`, `[τ]`, `τ ⇀ τ`, `box⟨τ⟩`, `&~τ`, views that hold an exclusive borrow, other structs and variants |
 | `must` | Has one owner; may not be destroyed; must be consumed by an operation | Resources `R`, `outcome⟨K⟩`, task sets |
 
-- **[T1]** The kind of a struct, variant, vector or map is the largest kind among
-  its components, and at least `drop` unless it is declared `copy`. A struct,
-  a variant or `outcome⟨K⟩` contains itself only inside a vector or a map:
-  no field of it, payload of it or field of those holds a value of its own
-  type directly (recursive data with `box⟨τ⟩` belongs to phase 5, section 10).
+- **[T1]** The kind of a struct, variant, vector, map or box is the largest
+  kind among its components, and at least `drop` unless it is a struct or a
+  variant declared `copy`; a box is never `copy`. A struct, a variant or
+  `outcome⟨K⟩` contains itself only inside a vector, a map or a box: no
+  field of it, payload of it or field of those holds a value of its own type
+  directly.
 - **[T1a]** A type parameter has kind `must` and is not fault-releasable, unless
   its bounds say otherwise. Generic code may do with a value only what the
   bounds of its type allow.
@@ -314,7 +319,8 @@ Every type has one of three usage kinds, ordered `copy < drop < must`.
   An implementation may destroy it at any point after its last use and no later
   than the end of its scope.
 - **[T3]** A type is **fault-releasable** when it has kind `copy` or `drop`, or
-  is a resource declared `on fault release`, or is an aggregate or `outcome⟨K⟩`
+  is a resource declared `on fault release`, or is an aggregate (a struct, a
+  variant, a vector, a map or a box) or `outcome⟨K⟩`
   all of whose components and payload types are fault-releasable, or is a task
   set, whose members can be stopped ([E-Stop]).
 
@@ -384,6 +390,10 @@ each variable owns its tree, and the only way to refer to part of another
 variable's tree is a borrow. Two places **overlap** when one is a prefix of the
 other.
 
+A box adds no value of its own: a value of type `box⟨τ⟩` is a value of `τ`,
+which the box keeps in storage of its own ([E-Box]). A place within a box is
+a place within that value, and no step of a path goes into the box.
+
 ### 6.2 Configurations
 
 A **scope** `Σ = ⟨ς, B, pc, ρ, Φ⟩` is one run of one body: a fresh identity, the
@@ -437,7 +447,8 @@ tag. Neither is an access.
 
 An expression is **consumed** when its value is kept: as the value of a bind,
 the source of an assignment, an operand given by value, a payload field, a
-field of a constructor, or the value of a loop parameter. Every other
+field of a constructor, the operand of `box`, or the value of a loop
+parameter. Every other
 occurrence is a **read**: an operand of an operator, an argument of a
 function, the base of a field or an index, the place of `len` or `clone`, a
 term of a formula.
@@ -472,6 +483,14 @@ term of a formula.
   by field. A name of borrow type that stands for what it refers to ([W8])
   gives that value. `e₁ ≠ e₂` is the negation. `<`, `≤`, `>` and `≥` order
   integers by their value. The types that compare are those of [C1].
+- **[E-Box]** `box(e)` consumes `e`, and its value is the value of `e`, kept
+  in storage of its own. Asking for that storage makes a value, so the step
+  that evaluates `box(e)` may end the execution `exhausted` ([E-Exhaust]).
+  A box is read, lent and decided as the `τ` inside it: a field, an element,
+  `len` and a borrow of a place of type `box⟨τ⟩` are those of its value
+  ([E-Field], [E-Index], [E-Borrow]), and a decision on it takes its value
+  apart. Consumed, a box moves whole ([E-Var]); destroyed, it destroys its
+  value ([T2]).
 - **[E-Fn]** `fn⟨τ̄⟩(ē)` evaluates the arguments left to right and then the body
   of `fn` with its parameters bound. A place given for a borrow parameter is
   read where it is ([W5a]). It is stuck when the precondition of `fn` is false
@@ -1071,9 +1090,19 @@ causes an error, and every reported error comes with a feasible history.
   way, except that a literal in it may be any integer ([E-Formula]). `=` and
   `≠` compare values of a type whose components all compare: `bool`, the
   integer types, `string`, a struct that is not a view and a variant whose
-  fields all have such types, and a borrow of one of them, which compares
+  fields all have such types, a box of one of them, which compares as what
+  it holds, and a borrow of one of them, which compares
   as what it refers to; vectors, maps, resources, outcome types, task sets
-  and views do not compare. The other comparisons take integers. An operand is given by value, as `&p` or as `&~p`, as the type
+  and views do not compare. `box(e)` has the type `box⟨τ⟩` where `e` has
+  the type `τ`. A place or an expression of type `box⟨τ⟩` stands for the
+  `τ` inside it where it is the base of a field or an index, the place of
+  `len`, the place of a borrow `&p` or `&~p`, which then has the type `&τ`
+  or `&~τ`, or the operand of a decision `Δ V(o)` on the variant `V = τ`,
+  which takes the box apart and consumes it when it is given by value. A
+  decision through a borrow lends a payload field of type `box⟨τ⟩` as `&τ`
+  or `&~τ`. Elsewhere a box is a value of its own type: it is consumed where
+  `box⟨τ⟩` is expected and not where `τ` is, and a value of `τ` is not
+  one of `box⟨τ⟩`. The other comparisons take integers. An operand is given by value, as `&p` or as `&~p`, as the type
   expected there says ([W8]). Where a borrow type is expected (a parameter
   of an operation, a payload field, a loop parameter, a field of a view, a
   bind with a written borrow type), the operand is `&p` or `&~p` in the
@@ -1592,9 +1621,9 @@ closures, numeric conversions, text views, process entry and launch
 declarations. Recursion and `box⟨τ⟩` belong to phase 5; the
 [corpus](corpus.md) states what two of its programs assume of them. Phase 5
 began on 3 December 2026 with the forms those programs use: the limits of a
-type ([E-Limit]), the recursion of controls (section 6.6) and equality on
-structs and variants ([E-Compare], [C1]) are in the core; `box⟨τ⟩` is not
-yet.
+type ([E-Limit]), the recursion of controls (section 6.6), equality on
+structs and variants ([E-Compare], [C1]) and `box⟨τ⟩` ([E-Box], [T1],
+[W13], [C1]) are in the core.
 
 ## 11. Choices made in this draft
 
@@ -1724,6 +1753,15 @@ list for [E-Stop]. After the protected locals, a stop at `contingency [a, b]`
 releases all of `a` before `b`. The bindings of `a` and `b` can occur in
 either order.
 
+With `box⟨τ⟩` on 3 December 2026 come three choices that the corpus does not
+make, put to the author with it. A box is never `copy` ([T1]): a copy would
+ask for storage where nothing is written, as Rust's `Box` is never `Copy`.
+A box is not consumed where `τ` is expected, and a value of `τ` is not one
+of `box⟨τ⟩` ([C1]): `box(e)` writes where storage is asked for, and a
+decision by value is where it is given back. A borrow does not refer to a
+box ([W13]): what a box holds is lent instead, so `&box⟨τ⟩` would say no
+more than `&τ`.
+
 ## 12. Changes after acceptance
 
 The author accepted this document on 20 November 2026. What changed afterwards,
@@ -1773,4 +1811,5 @@ and what asked for it:
 | 3 December 2026 | [E-Limit], the grammar of expressions and [C1] give the limits of the integer types, `τ.min` and `τ.max`. | The author's choice of 3 December 2026 that phase 5 begins with the forms the corpus parser and interpreter use (corpus limit O13): the interpreter guards a negation with `i64.min`. `usize.max` was notation of the fact logic only. The crate reads, checks, runs and compiles the limits. |
 | 3 December 2026 | Section 6.6 says that a control may invoke itself, directly or through others, that each call makes an activation of its own and is held to the contract at every depth, and that nothing proves that a recursion ends; section 10 says that recursion is in the core. | The author's choice of 3 December 2026 that phase 5 begins with the forms the corpus parser and interpreter use (corpus, section 5). No rule changes: the core never forbade a control to reach itself, and the crate ran, checked and compiled such programs, but the text did not say what a recursion is or that its end is not proved. |
 | 3 December 2026 | [E-Compare] says when two values are equal, and [C1] which types `=` and `≠` compare: `bool`, the integers, `string`, structs that are not views and variants whose fields all compare, and a borrow of one as what it refers to. | The author's choice of 3 December 2026 that phase 5 begins with the forms the corpus parser uses (corpus, section 5: equality on variants and structs). The crate compared such values already, and refused vectors, maps, resources, outcomes and views, but the core gave no rule for the value of a comparison of data and did not say which types compare. |
+| 3 December 2026 | The grammar has `box⟨τ⟩` and `box(e)`. [E-Box] says that a box is the value it holds, kept in storage of its own, and that it is read, lent and decided as that value; section 6.1 that no step of a path goes into a box; [T1] that a box has the kind of what it holds and is never `copy`, and that a struct, a variant or an outcome type may contain itself inside a box; [T3] that a box is fault-releasable as what it holds; [W6] and [W13] that a box holds no borrow and that no borrow refers to a box; [C1] where a box stands for what it holds and where it does not. Section 11 lists the choices the corpus leaves open. | The author's choice of 3 December 2026 that phase 5 begins with the forms the corpus parser and interpreter use (corpus, section 5: a box owns one `τ`, `box(e)` makes one, a place of type `box⟨τ⟩` is read, lent and decided as the `τ` inside, and a variant may contain a box of itself). The crate reads, resolves, runs and checks boxes; compiled code refuses a program that names one. |
 | 2 December 2026 | Section 6.6 lists the bulk operations `split_off`, `append` and `pop_first` among the built-in operations, says what each does with the elements, and [E-Exhaust] names `append` among the steps that could pass `usize.max`. | The author's choice of 2 December 2026 (review finding RB6): measured in compiled code, the kernels `partition` and `sequence_storage` copy a range one `push` at a time and `ordered_maps` drains a map by a clone and a search of each first key, since the language had no operation that splits a vector, appends one to another or removes the first entry of a map; Rust's `split_off`, `extend` and `pop_first` each do it in one step. The contracts are in the prelude. The crate does not provide the operations yet; a program of the crate declares each one it calls as an `extern control`, which takes the built-in operation's place. |

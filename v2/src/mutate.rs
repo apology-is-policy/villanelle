@@ -437,6 +437,7 @@ fn walk(expr: &mut Expr, visit: &mut dyn FnMut(&mut Expr)) {
         | Expr::Field(inner, _)
         | Expr::Len(inner)
         | Expr::Clone(inner)
+        | Expr::Box(inner)
         | Expr::Unary(_, inner) => walk(inner, visit),
         Expr::Index(left, right) | Expr::Binary(_, left, right) => {
             walk(left, visit);

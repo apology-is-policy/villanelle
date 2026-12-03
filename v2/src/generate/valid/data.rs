@@ -217,6 +217,7 @@ pub(super) fn mentioned(expr: &Expr, out: &mut BTreeSet<String>) {
         | Expr::Field(inner, _)
         | Expr::Len(inner)
         | Expr::Clone(inner)
+        | Expr::Box(inner)
         | Expr::Unary(_, inner) => mentioned(inner, out),
         Expr::Index(left, right) | Expr::Binary(_, left, right) => {
             mentioned(left, out);
