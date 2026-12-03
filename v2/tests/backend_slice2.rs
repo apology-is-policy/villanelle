@@ -311,6 +311,7 @@ control run_all(fail_now: bool) ■ done {total: u32, count: usize, slen: usize}
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "run_all".to_string(),
             arguments: vec![Value::Bool(false)],
             arithmetic: false,
@@ -327,6 +328,7 @@ control run_all(fail_now: bool) ■ done {total: u32, count: usize, slen: usize}
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "run_all".to_string(),
             arguments: vec![Value::Bool(true)],
             arithmetic: false,
@@ -413,6 +415,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "eval_op".to_string(),
                     arguments: vec![
                         Value::Variant {
@@ -433,6 +436,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "eval_op".to_string(),
                     arguments: vec![
                         Value::Variant {
@@ -453,6 +457,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "eval_op".to_string(),
                     arguments: vec![
                         Value::Variant {
@@ -473,6 +478,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "describe_shape".to_string(),
                     arguments: vec![
                         Value::Variant {
@@ -492,6 +498,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "describe_shape".to_string(),
                     arguments: vec![
                         Value::Variant {
@@ -517,6 +524,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "sum_vector".to_string(),
                     arguments: vec![Value::Vector(vec![
                         u32_val(1),
@@ -532,6 +540,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "forward_captured".to_string(),
                     arguments: vec![
                         Value::Vector(vec![u32_val(2), u32_val(8), u32_val(5)]),
@@ -545,6 +554,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "forward_captured".to_string(),
                     arguments: vec![
                         Value::Vector(vec![u32_val(1), u32_val(2), u32_val(3)]),
@@ -558,6 +568,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "collect_and_map".to_string(),
                     arguments: vec![],
                     arithmetic: false,
@@ -574,6 +585,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "show_file".to_string(),
                     arguments: vec![Value::String("notes.txt".to_string())],
                     arithmetic: false,
@@ -598,6 +610,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "show_file".to_string(),
                     arguments: vec![Value::String("absent.txt".to_string())],
                     arithmetic: false,
@@ -608,6 +621,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "show_file".to_string(),
                     arguments: vec![Value::String("secret.txt".to_string())],
                     arithmetic: false,
@@ -618,6 +632,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "show_file".to_string(),
                     arguments: vec![Value::String("broken.txt".to_string())],
                     arithmetic: false,
@@ -635,6 +650,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "show_file".to_string(),
                     arguments: vec![Value::String("badutf8.txt".to_string())],
                     arithmetic: false,
@@ -662,6 +678,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "run_worker".to_string(),
                     arguments: vec![Value::Bool(false)],
                     arithmetic: false,
@@ -678,6 +695,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "run_worker".to_string(),
                     arguments: vec![Value::Bool(true)],
                     arithmetic: false,
@@ -691,6 +709,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     waiting: Vec::new(),
                     cancel_at_turn: None,
                     capacity: None,
+                    refusal: None,
                     entry: "direct_fault".to_string(),
                     arguments: vec![],
                     arithmetic: false,
@@ -723,6 +742,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "calc".to_string(),
             arguments: vec![
                 Value::Variant {
@@ -743,6 +763,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "calc".to_string(),
             arguments: vec![
                 Value::Variant {
@@ -763,6 +784,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "calc".to_string(),
             arguments: vec![
                 Value::Variant {
@@ -783,6 +805,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "area_and_unpack".to_string(),
             arguments: vec![
                 Value::Variant {
@@ -802,6 +825,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "area_and_unpack".to_string(),
             arguments: vec![
                 Value::Variant {
@@ -821,6 +845,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "copy_reuse".to_string(),
             arguments: vec![Value::Struct {
                 ty: 0,
@@ -842,6 +867,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "vec_ops".to_string(),
             arguments: vec![],
             arithmetic: false,
@@ -852,6 +878,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "operands_order".to_string(),
             arguments: vec![],
             arithmetic: false,
@@ -862,6 +889,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "map_ops".to_string(),
             arguments: vec![],
             arithmetic: false,
@@ -872,6 +900,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "say_hello".to_string(),
             arguments: vec![Value::String("hello".to_string())],
             arithmetic: false,
@@ -888,6 +917,7 @@ fn slice_two_core_programs_agree_natively() {
         waiting: Vec::new(),
         cancel_at_turn: None,
         capacity: None,
+        refusal: None,
         entry: "clean_resource".to_string(),
         arguments: vec![Value::String("a.txt".to_string())],
         arithmetic: false,
@@ -913,6 +943,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "capture_and_decide".to_string(),
             arguments: vec![u32_val(1)],
             arithmetic: false,
@@ -923,6 +954,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "capture_and_decide".to_string(),
             arguments: vec![u32_val(2)],
             arithmetic: false,
@@ -939,6 +971,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "root_fault_with_release".to_string(),
             arguments: vec![Value::Bool(false)],
             arithmetic: false,
@@ -955,6 +988,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "root_fault_with_release".to_string(),
             arguments: vec![Value::Bool(true)],
             arithmetic: false,
@@ -968,6 +1002,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "assumed_fault".to_string(),
             arguments: vec![],
             arithmetic: false,
@@ -978,6 +1013,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "lexical_recover".to_string(),
             arguments: vec![u32_val(7)],
             arithmetic: false,
@@ -1000,6 +1036,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "lexical_escalate".to_string(),
             arguments: vec![],
             arithmetic: false,
@@ -1010,6 +1047,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "lexical_terminate".to_string(),
             arguments: vec![],
             arithmetic: false,
@@ -1020,6 +1058,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "run_supervised".to_string(),
             arguments: vec![Value::Bool(false)],
             arithmetic: false,
@@ -1030,6 +1069,7 @@ fn slice_two_core_programs_agree_natively() {
             waiting: Vec::new(),
             cancel_at_turn: None,
             capacity: None,
+            refusal: None,
             entry: "run_supervised".to_string(),
             arguments: vec![Value::Bool(true)],
             arithmetic: false,
@@ -1045,6 +1085,7 @@ fn slice_two_core_programs_agree_natively() {
         waiting: Vec::new(),
         cancel_at_turn: None,
         capacity: None,
+        refusal: None,
         entry: entry.to_string(),
         arguments,
         arithmetic: false,
@@ -1630,6 +1671,107 @@ fn a_host_frees_the_tails_that_compiled_code_gives_it_by_their_storage_rb15() {
             let printed = String::from_utf8_lossy(&run.stdout);
             assert!(run.status.success(), "{bits} bits {level}:\n{printed}");
             assert_eq!(printed, TAILS_SEEN_BY_THE_HOST, "{bits} bits {level}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The program of `tests/refusing_host.c`.
+const REFUSED: &str = "control grow(values: [u32], extra: u32) ■ grown {more: [u32]}
+│ ~more: [u32] := values
+│ more.push(extra)
+│ ■ grown {more}
+╵
+
+control extend(values: [u32], other: [u32]) ■ extended {more: [u32]}
+│ ~more: [u32] := values
+│ more.append(other)
+│ ■ extended {more}
+╵
+
+control rest(values: [u32]) ■ item {head: u32, tail: [u32]} │ empty
+│ ■ Δ take(values): item {head, tail} → item {head, tail} │ empty → empty
+╵
+";
+
+/// What `tests/refusing_host.c` prints when it refuses no request.
+const ALL_THE_STORAGE: &str = "grow own: 0 [1, 2, 9]
+grow empty: 0 [9]
+grow static: 0 [1, 2, 9]
+extend own: 0 [1, 2, 7, 8]
+extend static: 0 [1, 2, 7, 8]
+rest static: head 1, tail: 0 [2, 3]
+fixed 1 2 3
+asked 6
+";
+
+#[test]
+fn a_program_that_is_refused_storage_traps_rb17() {
+    // [E-Exhaust] outside the harness: compiled code asks whether `malloc`
+    // and `realloc` gave it storage, and where the host refused it the
+    // execution ends as its system ends a process, by a trap, before it
+    // writes through a null pointer. The host of `tests/refusing_host.c`
+    // refuses each request of the module in turn: `push` onto a full buffer
+    // (`realloc`), onto an empty vector and onto a static one (`malloc`),
+    // `append` onto a full buffer and onto a static vector, and the copy of
+    // a static vector on its first `take`, which only a host can give
+    // compiled code (the harness gives every vector a buffer of its own).
+    // The run prints what it printed until then, and the trap, which the
+    // host takes.
+    let program = villanelle_v2::load_surface(REFUSED).unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let dir = std::env::temp_dir().join(format!("vn2_rb17_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("host.c"), include_str!("refusing_host.c")).unwrap();
+    let lines: Vec<&str> = ALL_THE_STORAGE.lines().collect();
+    let asked = 6;
+    for bits in [64, 32] {
+        let ir = emit_llvm(&program, bits)
+            .unwrap()
+            .replace("@malloc(", "@t_malloc(")
+            .replace("@realloc(", "@t_realloc(")
+            .replace("@free(", "@t_free(");
+        std::fs::write(dir.join("refused.ll"), ir).unwrap();
+        std::fs::write(dir.join("refused.h"), emit_c_header(&program, bits)).unwrap();
+        for level in ["-O0", "-O2"] {
+            let binary = dir.join(format!("refused_{bits}{level}"));
+            let build = ProcessCommand::new("clang")
+                .current_dir(&dir)
+                .args([level, "-Wno-override-module", "-x", "ir", "refused.ll"])
+                .args(["-x", "c", "host.c", "-I.", "-o"])
+                .arg(&binary)
+                .output()
+                .unwrap();
+            assert!(
+                build.status.success(),
+                "{bits} bits {level}: {}",
+                String::from_utf8_lossy(&build.stderr)
+            );
+            let run = ProcessCommand::new(&binary).output().unwrap();
+            let printed = String::from_utf8_lossy(&run.stdout);
+            assert!(run.status.success(), "{bits} bits {level}:\n{printed}");
+            assert_eq!(printed, ALL_THE_STORAGE, "{bits} bits {level}");
+            let mut said = Vec::new();
+            for refused in 0..asked {
+                let run = ProcessCommand::new(&binary)
+                    .arg(refused.to_string())
+                    .output()
+                    .unwrap();
+                let printed = String::from_utf8_lossy(&run.stdout).to_string();
+                let mut seen: Vec<&str> = printed.lines().collect();
+                assert_eq!(
+                    (run.status.code(), seen.pop()),
+                    (Some(86), Some("trapped")),
+                    "{bits} bits {level}, request {refused}:\n{printed}"
+                );
+                assert!(
+                    seen.len() < lines.len() - 2 && lines.starts_with(&seen),
+                    "{bits} bits {level}, request {refused}:\n{printed}"
+                );
+                said.push(seen.len());
+            }
+            // The lines printed before each refusal: each call asks once.
+            assert_eq!(said, [0, 1, 2, 3, 4, 5], "{bits} bits {level}");
         }
     }
     let _ = std::fs::remove_dir_all(&dir);

@@ -495,8 +495,11 @@ pub(super) fn emit_nested_entry(
     let _ = writeln!(out, "{ty} = type {{ {} }}", fields.join(", "));
     let _ = writeln!(
         out,
-        "define internal fastcc ptr @vn2_activate_{id}() nounwind {{\n  %ptr = call ptr @malloc(i64 ptrtoint (ptr getelementptr ({ty}, ptr null, i32 1) to i64))\n  store i32 0, ptr %ptr\n  ret ptr %ptr\n}}"
+        "define internal fastcc ptr @vn2_activate_{id}() nounwind {{\nentry:\n  %ptr = call ptr @malloc(i64 ptrtoint (ptr getelementptr ({ty}, ptr null, i32 1) to i64))"
     );
+    // A frame holds its resume index at least, so its size is not zero.
+    super::emit_storage_check(out, "%ptr", "1", "ptr");
+    let _ = writeln!(out, "  store i32 0, ptr %ptr\n  ret ptr %ptr\n}}");
     let _ = writeln!(
         out,
         "define internal fastcc i32 @vn2_nested_{id}(ptr %frame, ptr %member_state, ptr %task_member, ptr %task_scheduler) nounwind {{\nentry:"

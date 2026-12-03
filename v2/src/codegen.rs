@@ -266,6 +266,11 @@ pub struct NativeRunSpec {
     /// may make in the run, where the script gives one; `usize.max`
     /// otherwise ([E-Exhaust], `Config::capacity`).
     pub capacity: Option<u64>,
+    /// In the native harness only: the request for storage of the run,
+    /// counted from 0, that the host refuses ([E-Exhaust], at the host's
+    /// choice), where a test gives one. The oracle counts no allocations, so
+    /// such a run is held against the trace of the run without it.
+    pub refusal: Option<u64>,
     pub answers: Vec<(String, Answer)>,
 }
 
@@ -1304,11 +1309,9 @@ struct RuntimeRegistry<'a> {
     stop: tasks::StopTargets,
     has_root_cancel: bool,
     /// The instrumented profile of the native harness: a step that makes a
-    /// length or a count asks the capacity of the run ([E-Exhaust]).
+    /// length or a count asks the capacity of the run, and storage that the
+    /// host refuses ends the run and not the process ([E-Exhaust]).
     instrumented: bool,
-    /// `@vn2_exhaust` and the capacity of the run, which the checks of the
-    /// instrumented profile use.
-    needed_exhaust: bool,
     needed_libc: bool,
     needed_str: bool,
     needed_vec_grow: bool,
@@ -1339,7 +1342,6 @@ impl<'a> RuntimeRegistry<'a> {
             stop: tasks::StopTargets::new(program),
             has_root_cancel: root_cancel::needed(program),
             instrumented: false,
-            needed_exhaust: false,
             needed_libc: false,
             needed_str: false,
             needed_vec_grow: false,
@@ -1820,10 +1822,35 @@ fn emit_type_decls(out: &mut String, reg: &RuntimeRegistry<'_>, include_slice2: 
     }
 }
 
+/// [E-Exhaust]: asks whether `malloc` or `realloc` gave the `bytes` bytes of
+/// storage at `ptr`. A null pointer for a size that is not zero is storage
+/// the host refused, and the execution ends `exhausted` in `@vn2_exhaust`,
+/// which traps in a program and goes back to `@main` in the native harness
+/// (RB17). A null pointer for no bytes is storage too: C lets `malloc(0)`
+/// give one, and `realloc(p, 0)` free `p`. The code goes on in the block
+/// `{label}_given`; `label` names the registers and blocks of the check.
+fn emit_storage_check(out: &mut String, ptr: &str, bytes: &str, label: &str) {
+    let _ = writeln!(
+        out,
+        "  %{label}_null = icmp eq ptr {ptr}, null\n  %{label}_sized = icmp ne i64 {bytes}, 0\n  %{label}_refused = and i1 %{label}_null, %{label}_sized\n  br i1 %{label}_refused, label %{label}_exhausted, label %{label}_given\n{label}_exhausted:\n  call void @vn2_exhaust()\n  unreachable\n{label}_given:"
+    );
+}
+
 fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
     let program = reg.program;
     let u = reg.usize_ty;
     let ub = reg.usize_bits;
+
+    if !reg.instrumented {
+        // [E-Exhaust] in a program: storage that the host refuses ends the
+        // execution as its system ends a process, and leaves what it holds
+        // to the host. The native harness defines its own, which ends the
+        // run and goes on with the next.
+        let _ = writeln!(
+            out,
+            "declare void @llvm.trap()\n\ndefine internal void @vn2_exhaust() cold noreturn nounwind {{\n  call void @llvm.trap()\n  unreachable\n}}\n"
+        );
+    }
 
     let zext_u_to_64 = |val: &str, tmp: &mut String, out_buf: &mut String| -> String {
         if u == "i64" {
@@ -1894,6 +1921,7 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let len64 = zext_u_to_64("%len", &mut l64, out);
         let ncap64 = zext_u_to_64("%new_cap", &mut nc64, out);
         let _ = writeln!(out, "  %buf = call ptr @malloc(i64 {ncap64})");
+        emit_storage_check(out, "%buf", &ncap64, "buf");
         let _ = writeln!(out, "  call ptr @memcpy(ptr %buf, ptr %p, i64 {len64})");
         let _ = writeln!(out, "  %nul = getelementptr i8, ptr %buf, {u} %len");
         let _ = writeln!(out, "  store i8 0, ptr %nul");
@@ -2041,6 +2069,7 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let nlen64 = zext_u_to_64("%nlen", &mut nl64, out);
         let ncap64 = zext_u_to_64("%cap", &mut cp64, out);
         let _ = writeln!(out, "  %dst = call ptr @malloc(i64 {ncap64})");
+        emit_storage_check(out, "%dst", &ncap64, "dst");
         let _ = writeln!(out, "  %src = getelementptr i8, ptr %p, {u} %fs");
         let _ = writeln!(out, "  call ptr @memcpy(ptr %dst, ptr %src, i64 {nlen64})");
         let _ = writeln!(out, "  %zpos = getelementptr i8, ptr %dst, {u} %nlen");
@@ -2120,6 +2149,7 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let dbl64 = zext_u_to_64("%dbl", &mut dbl_tmp, out);
         let _ = writeln!(out, "  %bytes = mul i64 {dbl64}, %stride");
         let _ = writeln!(out, "  %nd = call ptr @realloc(ptr %data, i64 %bytes)");
+        emit_storage_check(out, "%nd", "%bytes", "nd");
         let _ = writeln!(out, "  store ptr %nd, ptr %dp");
         let _ = writeln!(out, "  store {u} %dbl, ptr %cp");
         let _ = writeln!(out, "  ret void");
@@ -2131,6 +2161,7 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let ncap64 = zext_u_to_64("%ncap", &mut ncap_tmp, out);
         let _ = writeln!(out, "  %fbytes = mul i64 {ncap64}, %stride");
         let _ = writeln!(out, "  %fresh_data = call ptr @malloc(i64 %fbytes)");
+        emit_storage_check(out, "%fresh_data", "%fbytes", "fresh_data");
         let _ = writeln!(out, "  br i1 %is_z, label %moved, label %copy");
         let _ = writeln!(out, "copy:");
         let mut len_tmp = "%len64".to_string();
@@ -2200,6 +2231,7 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let olen64 = zext_u_to_64("%len", &mut olen_tmp, out);
         let _ = writeln!(out, "  %bytes = mul i64 {olen64}, %stride");
         let _ = writeln!(out, "  %copy = call ptr @malloc(i64 %bytes)");
+        emit_storage_check(out, "%copy", "%bytes", "copy");
         let _ = writeln!(out, "  call ptr @memcpy(ptr %copy, ptr %data, i64 %bytes)");
         let _ = writeln!(out, "  ret ptr %copy");
         let _ = writeln!(out, "}}\n");
@@ -2659,6 +2691,7 @@ fn emit_type_clone(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize) {
             };
             let _ = writeln!(out, "  %bytes = mul i64 {len64}, %stride");
             let _ = writeln!(out, "  %nbuf = call ptr @malloc(i64 %bytes)");
+            emit_storage_check(out, "%nbuf", "%bytes", "nbuf");
             if needs_drop(program, elem) {
                 let _ = writeln!(out, "  %i_slot = alloca {u}");
                 let _ = writeln!(out, "  store {u} 0, ptr %i_slot");
@@ -2712,6 +2745,7 @@ fn emit_type_clone(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize) {
             };
             let _ = writeln!(out, "  %bytes = mul i64 {len64}, %stride");
             let _ = writeln!(out, "  %nbuf = call ptr @malloc(i64 %bytes)");
+            emit_storage_check(out, "%nbuf", "%bytes", "nbuf");
             if needs_drop(program, k) || needs_drop(program, v) {
                 let _ = writeln!(out, "  %i_slot = alloca {u}");
                 let _ = writeln!(out, "  store {u} 0, ptr %i_slot");
@@ -3179,11 +3213,8 @@ fn emit_map_ops(
     let _ = writeln!(out, "  %len = load {u}, ptr %lp");
     // In the instrumented profile, a key that is not there is not inserted
     // into a map at the capacity of the run ([E-Exhaust],
-    // `IrEmitter::exhaust_past_capacity`). The helper is emitted for every
-    // map type, and the harness defines the capacity only where some step
-    // asks it, as an `insert` does (`needed_exhaust`); no other code calls
-    // the helper.
-    if reg.needed_exhaust {
+    // `IrEmitter::exhaust_past_capacity`).
+    if reg.instrumented {
         let _ = writeln!(
             out,
             "  %wide_len = zext {u} %len to i128\n  %need = add i128 %wide_len, 1\n  %capacity = load i64, ptr @vn2_capacity\n  %wide_capacity = zext i64 %capacity to i128\n  %over = icmp ugt i128 %need, %wide_capacity\n  br i1 %over, label %exhausted, label %room\nexhausted:\n  call void @vn2_exhaust()\n  unreachable\nroom:"
@@ -3217,6 +3248,7 @@ fn emit_map_ops(
     let dbl64 = zext_u_to_64("%dbl", &mut dbl_tmp, out);
     let _ = writeln!(out, "  %gbytes = mul i64 {dbl64}, %estr0");
     let _ = writeln!(out, "  %nd = call ptr @realloc(ptr %d1, i64 %gbytes)");
+    emit_storage_check(out, "%nd", "%gbytes", "nd");
     let _ = writeln!(out, "  store ptr %nd, ptr %dp1");
     let _ = writeln!(out, "  store {u} %dbl, ptr %cp");
     let _ = writeln!(out, "  br label %shift");
@@ -3230,6 +3262,7 @@ fn emit_map_ops(
     let ncp64 = zext_u_to_64("%ncap", &mut ncp_tmp, out);
     let _ = writeln!(out, "  %fbytes = mul i64 {ncp64}, %estr0");
     let _ = writeln!(out, "  %fd = call ptr @malloc(i64 %fbytes)");
+    emit_storage_check(out, "%fd", "%fbytes", "fd");
     let mut len_tmp = "%len64".to_string();
     let len64 = zext_u_to_64("%len", &mut len_tmp, out);
     let _ = writeln!(out, "  %lbytes = mul i64 {len64}, %estr0");
@@ -3484,7 +3517,6 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
         if !self.reg.instrumented {
             return;
         }
-        self.reg.needed_exhaust = true;
         let wide = self.fresh_reg();
         let _ = writeln!(self.code, "  {wide} = zext {} {} to i128", len.0, len.1);
         let added = match extra {
@@ -3977,6 +4009,8 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 let _ = writeln!(self.code, "  {stride} = ptrtoint ptr {sp} to i64");
                 let _ = writeln!(self.code, "  {bytes} = mul i64 {n}, {stride}");
                 let _ = writeln!(self.code, "  {buf} = call ptr @malloc(i64 {bytes})");
+                let given = self.fresh_label("storage");
+                emit_storage_check(&mut self.code, &buf, &bytes, &given);
                 for (i, v) in vals.into_iter().enumerate() {
                     let ep = self.fresh_reg();
                     let _ = writeln!(
@@ -6030,8 +6064,6 @@ fn emit_builtin_call(
                 let ktid = em.reg.intern_type(&k_ty);
                 em.reg.require_drop(ktid);
             }
-            // `@vn2_map_insert_<mid>` asks the capacity of the run.
-            em.reg.needed_exhaust |= em.reg.instrumented;
             let out_p = &out_slots[1][0];
             let tag_reg = em.fresh_reg();
             let _ = writeln!(
@@ -6371,6 +6403,8 @@ fn emit_split_off(
     let bytes = emit_bytes(em, &rest, &stride);
     let buf = em.fresh_reg();
     let _ = writeln!(em.code, "  {buf} = call ptr @malloc(i64 {bytes})");
+    let given = em.fresh_label("storage");
+    emit_storage_check(&mut em.code, &buf, &bytes, &given);
     let dp = em.fresh_reg();
     let data = em.fresh_reg();
     let _ = writeln!(
@@ -6548,6 +6582,8 @@ fn emit_append(
     let _ = writeln!(em.code, "{fresh_lbl}:");
     let fresh = em.fresh_reg();
     let _ = writeln!(em.code, "  {fresh} = call ptr @malloc(i64 {nbytes})");
+    let given = em.fresh_label("storage");
+    emit_storage_check(&mut em.code, &fresh, &nbytes, &given);
     let lbytes = emit_bytes(em, &len, &stride);
     let _ = writeln!(
         em.code,
@@ -6566,6 +6602,8 @@ fn emit_append(
         em.code,
         "  {grown} = call ptr @realloc(ptr {data_g}, i64 {nbytes})"
     );
+    let given = em.fresh_label("storage");
+    emit_storage_check(&mut em.code, &grown, &nbytes, &given);
     let _ = writeln!(em.code, "  store ptr {grown}, ptr {dp}");
     let _ = writeln!(em.code, "  store {u} {ncap}, ptr {cp}");
     let _ = writeln!(em.code, "  br label %{put_lbl}");
@@ -7389,7 +7427,11 @@ fn emit_harness_value_into(
                 let _ = writeln!(ir, "  %hsp_{vid} = getelementptr {e_ll}, ptr null, i32 1");
                 let _ = writeln!(ir, "  %hst_{vid} = ptrtoint ptr %hsp_{vid} to i64");
                 let _ = writeln!(ir, "  %hby_{vid} = mul i64 {n}, %hst_{vid}");
-                let _ = writeln!(ir, "  %hbuf_{vid} = call ptr @malloc(i64 %hby_{vid})");
+                // The host's own storage, which it does not refuse.
+                let _ = writeln!(
+                    ir,
+                    "  %hbuf_{vid} = call ptr @vn2_h_host_malloc(i64 %hby_{vid})"
+                );
                 for (i, item) in items.iter().enumerate() {
                     let eid = next_tmp(tmp_id);
                     let _ = writeln!(
@@ -7439,7 +7481,10 @@ fn emit_harness_value_into(
                 );
                 let _ = writeln!(ir, "  %mst_{did} = ptrtoint ptr %msp_{did} to i64");
                 let _ = writeln!(ir, "  %mby_{did} = mul i64 {n}, %mst_{did}");
-                let _ = writeln!(ir, "  %mbuf_{did} = call ptr @malloc(i64 %mby_{did})");
+                let _ = writeln!(
+                    ir,
+                    "  %mbuf_{did} = call ptr @vn2_h_host_malloc(i64 %mby_{did})"
+                );
                 for (i, (k, v)) in entries.iter().enumerate() {
                     let eid = next_tmp(tmp_id);
                     let _ = writeln!(
@@ -8601,17 +8646,15 @@ scripted:
         if !host_waits.is_empty() {
             emit_run_choices(&mut ext_code, &mut main_out, "wait", run_idx, &spec.waiting);
         }
-        if reg.needed_exhaust {
-            // The capacity of the run: what its script gives, and never more
-            // than `usize.max` ([E-Exhaust]).
-            let usize_max = if usize_bits == 32 {
-                u64::from(u32::MAX)
-            } else {
-                u64::MAX
-            };
-            let capacity = spec.capacity.unwrap_or(usize_max).min(usize_max);
-            let _ = writeln!(main_out, "  store i64 {capacity}, ptr @vn2_capacity");
-        }
+        // The capacity of the run: what its script gives, and never more
+        // than `usize.max` ([E-Exhaust]).
+        let usize_max = if usize_bits == 32 {
+            u64::from(u32::MAX)
+        } else {
+            u64::MAX
+        };
+        let capacity = spec.capacity.unwrap_or(usize_max).min(usize_max);
+        let _ = writeln!(main_out, "  store i64 {capacity}, ptr @vn2_capacity");
         let (start, end) = run_offsets[run_idx];
         let _ = writeln!(main_out, "  store i64 {start}, ptr @script_pos");
         let _ = writeln!(main_out, "  store i64 {end}, ptr @script_end");
@@ -8721,14 +8764,20 @@ scripted:
         if control.is_async {
             call_args.push("ptr null".into());
         }
-        if reg.needed_exhaust {
-            // A run that ends `exhausted` comes back here from
-            // `@vn2_exhaust` and goes on with the next run. What it holds is
-            // the harness's now: nothing is released and nothing is counted
-            // live ([E-Exhaust]).
+        // A run that ends `exhausted` comes back here from `@vn2_exhaust`
+        // and goes on with the next run. What it holds is the harness's now:
+        // nothing is released and nothing is counted live ([E-Exhaust]).
+        let _ = writeln!(
+            main_out,
+            "  %r{run_idx}_jumped = call i32 @_setjmp(ptr @vn2_h_jmp) returns_twice\n  %r{run_idx}_back = icmp ne i32 %r{run_idx}_jumped, 0\n  br i1 %r{run_idx}_back, label %r{run_idx}_exh, label %r{run_idx}_call\nr{run_idx}_exh:\n  call i32 (ptr, ...) @printf(ptr @h_fmt_exhausted, i32 {run_idx})\n  store i64 0, ptr @vn2_h_live\n  br label %r{run_idx}_next\nr{run_idx}_call:"
+        );
+        if let Some(refusal) = spec.refusal {
+            // The host refuses the request for storage of the run that
+            // `refusal` counts from 0, made by the program or by the host's
+            // own answers while it runs; the arguments are made before.
             let _ = writeln!(
                 main_out,
-                "  %r{run_idx}_jumped = call i32 @_setjmp(ptr @vn2_h_jmp) returns_twice\n  %r{run_idx}_back = icmp ne i32 %r{run_idx}_jumped, 0\n  br i1 %r{run_idx}_back, label %r{run_idx}_exh, label %r{run_idx}_call\nr{run_idx}_exh:\n  call i32 (ptr, ...) @printf(ptr @h_fmt_exhausted, i32 {run_idx})\n  store i64 0, ptr @vn2_h_live\n  br label %r{run_idx}_next\nr{run_idx}_call:"
+                "  %r{run_idx}_asked = load i64, ptr @vn2_h_asked\n  %r{run_idx}_refuse = add i64 %r{run_idx}_asked, {refusal}\n  store i64 %r{run_idx}_refuse, ptr @vn2_h_refuse"
             );
         }
         let tag = format!("%r{run_idx}_tag");
@@ -8839,6 +8888,9 @@ scripted:
         let _ = writeln!(main_out, "  store i64 0, ptr @vn2_h_live");
         let _ = writeln!(main_out, "  br label %r{run_idx}_next");
         let _ = writeln!(main_out, "r{run_idx}_next:");
+        if spec.refusal.is_some() {
+            let _ = writeln!(main_out, "  store i64 -1, ptr @vn2_h_refuse");
+        }
         // What a run wrote is there if a later run ends the process.
         let _ = writeln!(main_out, "  call i32 @fflush(ptr null)");
     }
@@ -8846,6 +8898,11 @@ scripted:
     let _ = writeln!(
         main_out,
         "  call i32 (ptr, ...) @printf(ptr @h_fmt_made, i64 %made)"
+    );
+    let _ = writeln!(main_out, "  %asked = load i64, ptr @vn2_h_asked");
+    let _ = writeln!(
+        main_out,
+        "  call i32 (ptr, ...) @printf(ptr @h_fmt_asked, i64 %asked)"
     );
     let _ = writeln!(main_out, "  ret i32 0");
     let _ = writeln!(main_out, "}}\n");
@@ -8868,13 +8925,12 @@ scripted:
     let _ = writeln!(harness_globals, "@script_pos = internal global i64 0");
     let _ = writeln!(harness_globals, "@script_end = internal global i64 0");
     let _ = writeln!(harness_globals, "@use_arith = internal global i1 false");
-    if reg.needed_exhaust {
-        // The instrumented profile ([E-Exhaust]): the capacity of the run,
-        // and the place in `@main` where a run that ends `exhausted` comes
-        // back to. A buffer of 512 bytes holds a `jmp_buf` of every target
-        // the backend is tested on.
-        harness_globals.push_str(
-            "@vn2_capacity = internal global i64 -1
+    // The instrumented profile ([E-Exhaust]): the capacity of the run, and
+    // the place in `@main` where a run that ends `exhausted` comes back to.
+    // A buffer of 512 bytes holds a `jmp_buf` of every target the backend
+    // is tested on.
+    harness_globals.push_str(
+        "@vn2_capacity = internal global i64 -1
 @vn2_h_jmp = internal global [64 x i64] zeroinitializer, align 16
 @h_fmt_exhausted = private unnamed_addr constant [19 x i8] c\"DONE %d exhausted\\0A\\00\"
 declare i32 @_setjmp(ptr) returns_twice
@@ -8885,8 +8941,7 @@ define internal void @vn2_exhaust() cold noreturn nounwind {
   unreachable
 }
 ",
-        );
-    }
+    );
     let _ = writeln!(
         harness_globals,
         "@h_fmt_ev_hdr = private unnamed_addr constant [10 x i8] c\"EVENT %s(\\00\""
@@ -8928,8 +8983,15 @@ define internal void @vn2_exhaust() cold noreturn nounwind {
 
 /// The module `ir` with every allocation counted: the calls of `malloc`,
 /// `realloc` and `free` go through functions that keep in `@vn2_h_live` how
-/// many allocations are live, and in `@vn2_h_made` how many were made.
-/// `main` reads the first where a run has ended and the second at its end.
+/// many allocations are live, in `@vn2_h_made` how many were made, and in
+/// `@vn2_h_asked` how many requests for storage compiled code made. `main`
+/// reads the first where a run has ended and the others at its end. The
+/// request whose number is `@vn2_h_refuse` is refused, as a host may refuse
+/// storage ([E-Exhaust], [`NativeRunSpec::refusal`]): it gives a null
+/// pointer and makes nothing, and `realloc` keeps the old storage as it
+/// was. The host's own values, which the harness makes as arguments and
+/// answers, are counted as allocations and are never refused
+/// (`@vn2_h_host_malloc`).
 fn count_allocations(ir: &str) -> String {
     let mut out = ir
         .replace("call ptr @malloc(", "call ptr @vn2_h_malloc(")
@@ -8938,10 +9000,34 @@ fn count_allocations(ir: &str) -> String {
     out.push_str(
         "@vn2_h_live = internal global i64 0
 @vn2_h_made = internal global i64 0
+@vn2_h_asked = internal global i64 0
+@vn2_h_refuse = internal global i64 -1
 @h_fmt_live = private unnamed_addr constant [11 x i8] c\"LIVE %lld\\0A\\00\"
 @h_fmt_made = private unnamed_addr constant [11 x i8] c\"MADE %lld\\0A\\00\"
+@h_fmt_asked = private unnamed_addr constant [12 x i8] c\"ASKED %lld\\0A\\00\"
+
+define internal i1 @vn2_h_refused() nounwind {
+entry:
+  %asked = load i64, ptr @vn2_h_asked
+  %next = add i64 %asked, 1
+  store i64 %next, ptr @vn2_h_asked
+  %refuse = load i64, ptr @vn2_h_refuse
+  %refused = icmp eq i64 %asked, %refuse
+  ret i1 %refused
+}
 
 define internal ptr @vn2_h_malloc(i64 %n) nounwind {
+entry:
+  %refused = call i1 @vn2_h_refused()
+  br i1 %refused, label %none, label %ask
+none:
+  ret ptr null
+ask:
+  %p = call ptr @vn2_h_host_malloc(i64 %n)
+  ret ptr %p
+}
+
+define internal ptr @vn2_h_host_malloc(i64 %n) nounwind {
 entry:
   %p = call ptr @malloc(i64 %n)
   %some = icmp ne ptr %p, null
@@ -8957,6 +9043,11 @@ entry:
 
 define internal ptr @vn2_h_realloc(ptr %old, i64 %n) nounwind {
 entry:
+  %refused = call i1 @vn2_h_refused()
+  br i1 %refused, label %none, label %ask
+none:
+  ret ptr null
+ask:
   %p = call ptr @realloc(ptr %old, i64 %n)
   %fresh = icmp eq ptr %old, null
   %some = icmp ne ptr %p, null
@@ -9030,6 +9121,9 @@ pub struct NativeBatch {
     pub runs: Vec<(erased::End, Vec<Event>)>,
     /// How many allocations the runs made together.
     pub allocations: u64,
+    /// How many requests for storage the harness and the runs made
+    /// together, those refused among them.
+    pub asked: u64,
 }
 
 /// Compiles `program` with `clang -x ir` at optimization level `opt_level`
@@ -9138,6 +9232,7 @@ fn native_results(
     let mut results: Vec<(erased::End, Vec<Event>)> = Vec::new();
     let mut current_events = Vec::new();
     let mut allocations = 0;
+    let mut asked = 0;
 
     for line in stdout.lines() {
         if let Some(ev_text) = line.strip_prefix("EVENT ") {
@@ -9174,11 +9269,16 @@ fn native_results(
             allocations = count
                 .parse()
                 .map_err(|_| format!("bad count in `{line}`"))?;
+        } else if let Some(count) = line.strip_prefix("ASKED ") {
+            asked = count
+                .parse()
+                .map_err(|_| format!("bad count in `{line}`"))?;
         }
     }
 
     Ok(NativeBatch {
         runs: results,
         allocations,
+        asked,
     })
 }

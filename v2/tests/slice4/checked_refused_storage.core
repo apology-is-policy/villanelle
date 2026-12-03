@@ -1,0 +1,58 @@
+// [E-Exhaust] at the host's choice: a step that makes a value may end the
+// execution `exhausted` instead, where the host refuses it storage. The
+// oracle counts no allocations, so the runs below end as they would with
+// all the storage they ask for. Compiled code asks for storage at each of
+// these steps: a string that `trim` and `clone` make, a vector literal, a
+// `push` onto an empty vector and onto a full one, a `clone` of a vector
+// and of a map, an `insert` into an empty map and into a full one, and the
+// vectors and maps of a host's answers. The native test of RB17 runs each
+// of them again with each of its requests for storage refused.
+
+extern control fetch(n : u32) ■ { ok {v : [u32]} } uses io.net
+extern control lookup(n : u32) ■ { ok {m : u32 ⇀ string} } uses io.net
+
+// A string that `trim` makes, and its clone.
+control texts(s : string) ■ { ok {t : string, c : string} }
+    1 ⊤ ▷ t : string := trim(s)
+    2 ⊤ ▷ c : string := clone(t)
+    3 ⊤ ▷ ■ ok {t, c}
+
+//! run texts("  two words ") => done ok {"two words", "two words"}
+//! run texts("   ") => done ok {"", ""}
+
+// A vector literal grown twice in place, an empty vector grown into a
+// buffer of its own, and a clone.
+control vectors(a : u32, b : u32) ■ { ok {v : [u32], w : [u32], e : [u32]} }
+    1 ⊤ ▷ ~v : [u32] := [a, b]
+    2 ⊤ ▷ p : Δ push(&~v, a) ▸ done {}
+    3 ⊤ ▷ q : Δ push(&~v, b) ▸ done {}
+    4 ⊤ ▷ r : Δ push(&~v, a) ▸ done {}
+    5 ⊤ ▷ w : [u32] := clone(v)
+    6 ⊤ ▷ ~e : [u32] := []
+    7 ⊤ ▷ s : Δ push(&~e, b) ▸ done {}
+    8 ⊤ ▷ ■ ok {v, w, e}
+
+//! run vectors(1, 2) => done ok {[1, 2, 1, 2, 1], [1, 2, 1, 2, 1], [2]}
+
+// An empty map grown into a buffer of its own and then in place, and a
+// clone.
+control maps(k : u32) ■ { ok {m : u32 ⇀ string, c : u32 ⇀ string} }
+    1 ⊤ ▷ ~m : u32 ⇀ string := ∅
+    2 ⊤ ▷ a : Δ insert(&~m, 1, "a") ▸ inserted {} │ replaced {o1}
+    3 ⊤ ▷ b : Δ insert(&~m, 2, "b") ▸ inserted {} │ replaced {o2}
+    4 ⊤ ▷ c : Δ insert(&~m, 3, "c") ▸ inserted {} │ replaced {o3}
+    5 ⊤ ▷ d : Δ insert(&~m, 4, "d") ▸ inserted {} │ replaced {o4}
+    6 ⊤ ▷ e : Δ insert(&~m, k, "k") ▸ inserted {} │ replaced {o5}
+    7 ⊤ ▷ c2 : u32 ⇀ string := clone(m)
+    8 ⊤ ▷ ■ ok {m, c2}
+
+//! run maps(9) => done ok {{1 ↦ "a", 2 ↦ "b", 3 ↦ "c", 4 ↦ "d", 9 ↦ "k"}, {1 ↦ "a", 2 ↦ "b", 3 ↦ "c", 4 ↦ "d", 9 ↦ "k"}}
+//! run maps(2) => done ok {{1 ↦ "a", 2 ↦ "k", 3 ↦ "c", 4 ↦ "d"}, {1 ↦ "a", 2 ↦ "k", 3 ↦ "c", 4 ↦ "d"}}
+
+// The vector and the map of a host's answers.
+control fetches(n : u32) ■ { ok {v : [u32], m : u32 ⇀ string} } uses io.net
+    1 ⊤ ▷ f : Δ fetch(n) ▸ ok {v}
+    2 ⊤ ▷ l : Δ lookup(n) ▸ ok {m}
+    3 ⊤ ▷ ■ ok {v, m}
+
+//! run fetches(1) with [fetch -> ok {[1, 2]}; lookup -> ok {{1 ↦ "a", 2 ↦ "b"}}] => done ok {[1, 2], {1 ↦ "a", 2 ↦ "b"}} trace [fetch(1) -> ok {[1, 2]}; lookup(1) -> ok {{1 ↦ "a", 2 ↦ "b"}}]

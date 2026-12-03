@@ -118,7 +118,7 @@ allocate:
   %failed = icmp eq ptr %heap, null
   br i1 %failed, label %exhausted, label %prepare
 exhausted:
-  call void @llvm.trap()
+  call void @vn2_exhaust()
   unreachable
 prepare:
   %states = phi ptr [ %local, %members ], [ %heap, %allocate ]

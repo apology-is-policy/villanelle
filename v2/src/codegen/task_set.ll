@@ -16,8 +16,6 @@
 ; The run root observes its cancellation through @vn2_root_cancelled.
 @vn2_uncancelled_owner = private constant i1 false
 
-declare void @llvm.trap()
-
 ; An awaited owner joins the current run. The first owner in a fresh run
 ; supplies storage that stays live until its last set has been drained.
 define internal fastcc ptr @vn2_owner_scheduler(ptr %inherited, ptr %scheduler) {
@@ -137,7 +135,7 @@ allocate:
   %failed = icmp eq ptr %new, null
   br i1 %failed, label %exhausted, label %allocated
 exhausted:
-  call void @llvm.trap()
+  call void @vn2_exhaust()
   unreachable
 allocated:
   ret ptr %new
@@ -150,7 +148,7 @@ entry:
   %full = icmp eq i64 %t, %max
   br i1 %full, label %exhausted, label %append
 exhausted:
-  call void @llvm.trap()
+  call void @vn2_exhaust()
   unreachable
 append:
   %state = getelementptr %vn2.member_header, ptr %member, i32 0, i32 1

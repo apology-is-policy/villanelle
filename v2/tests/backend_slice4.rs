@@ -1099,7 +1099,9 @@ fn repeated_spawns_preserve_each_member_until_its_payload_is_delivered() {
 #[test]
 fn repeated_spawn_stops_before_count_would_exceed_the_target_limit() {
     // Use small limits at the emitted spawn sites to reach the target-width
-    // guard without building billions of members. Identify its trap by exit code.
+    // guard without building billions of members. The guard calls
+    // `@vn2_exhaust` (RB17), which traps in a program and ends the run
+    // `exhausted` in the harness, as the oracle's run with that capacity ends.
     let (program, runs) = script::native_runs(REPEATED_SPAWN).unwrap();
     let four = &runs[2..3];
     for (bits, max) in [(32, u64::from(u32::MAX)), (64, u64::MAX)] {
@@ -1141,11 +1143,8 @@ fn repeated_spawn_stops_before_count_would_exceed_the_target_limit() {
                 at_limit.runs[0].0.to_string(),
                 "done ok {[[90], [3], [2], []], 4}"
             );
-            let beyond = scaled(3).replace("call void @llvm.trap()", "call void @exit(i32 70)");
-            assert_eq!(
-                run_native_ir(&program, four, &beyond, optimization).unwrap_err(),
-                "native binary exited with Some(70) after 0 of 1 runs"
-            );
+            let beyond = run_native_ir(&program, four, &scaled(3), optimization).unwrap();
+            assert_eq!(beyond.runs[0].0.to_string(), "exhausted");
         }
     }
 }
@@ -2971,10 +2970,11 @@ fn a_step_past_the_capacity_of_a_run_ends_it_exhausted_in_compiled_code() {
         ],
         39,
     );
-    // A program with a map that it never inserts into asks no capacity, and
-    // the harness defines none: the insert helper of its map type, which is
-    // emitted for every map type, asks none either. The two allocations are
-    // the maps that the harness gives.
+    // A program with a map that it never inserts into: the insert helper of
+    // its map type, which is emitted for every map type, asks the capacity,
+    // which the harness defines for every program (a draft defined it only
+    // where a step asked it, and clang refused such a module). The two
+    // allocations are the maps that the harness gives.
     compare_native_runs(
         r#"
 control gets(m : string ⇀ u32, k : string)
@@ -3078,5 +3078,140 @@ fn checked_core_programs_of_slice_four_run_natively_as_the_oracle_does() {
         ]
     );
     let runs: usize = compiled.iter().map(|(_, runs)| runs).sum();
-    assert_eq!((compiled.len(), runs), (60, 376), "{compiled:?}");
+    assert_eq!((compiled.len(), runs), (61, 382), "{compiled:?}");
+}
+
+/// Runs `source` at `bits` and `optimization` as its script gives it, and
+/// then again with each request for storage of each run refused in turn
+/// ([E-Exhaust] at the host's choice, RB17): request `r` of a run for every
+/// `r` up to the number of requests that the whole batch made. A refused
+/// request ends the run `exhausted`, with the beginning of its trace that
+/// it had made; a run that asks for less storage than that ends as it does
+/// with all it asks for. Each run with a refusal is followed by the run
+/// without one, which ends as it does alone: no refusal outlives its run.
+/// Gives the number of runs and of refusals that ended one.
+fn refused_at_each_request(name: &str, source: &str, bits: u32, optimization: u8) -> (usize, u64) {
+    let (program, specs) = script::native_runs(source).unwrap();
+    check::check(&program).unwrap();
+    let given = run_native_counted(&program, &specs, bits, optimization)
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
+    let tries = given.asked as usize + 1;
+    let refusing: Vec<_> = specs
+        .iter()
+        .flat_map(|spec| {
+            (0..tries as u64).flat_map(|refusal| {
+                [
+                    NativeRunSpec {
+                        refusal: Some(refusal),
+                        ..spec.clone()
+                    },
+                    spec.clone(),
+                ]
+            })
+        })
+        .collect();
+    let refused = run_native_counted(&program, &refusing, bits, optimization)
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
+    assert_eq!(refused.runs.len(), refusing.len(), "{name}");
+    let mut ended = 0;
+    for (index, (end, trace)) in given.runs.iter().enumerate() {
+        let whole = (end.to_string(), trace.clone());
+        let (runs, after): (Vec<_>, Vec<_>) = refused.runs
+            [2 * index * tries..2 * (index + 1) * tries]
+            .iter()
+            .map(|(end, trace)| (end.to_string(), trace.clone()))
+            .enumerate()
+            .partition(|(at, _)| at % 2 == 0);
+        let runs: Vec<_> = runs.into_iter().map(|(_, run)| run).collect();
+        for (request, (_, run)) in after.iter().enumerate() {
+            assert_eq!(
+                *run, whole,
+                "{name}, run {index} after request {request} refused"
+            );
+        }
+        let asked = runs
+            .iter()
+            .position(|run| *run == whole)
+            .unwrap_or_else(|| {
+                panic!("{name}, run {index}: no refusal ends as {whole:?}: {runs:?}")
+            });
+        for (request, run) in runs.iter().enumerate() {
+            if request < asked {
+                assert_eq!(run.0, "exhausted", "{name}, run {index}, request {request}");
+                assert!(
+                    whole.1.starts_with(&run.1),
+                    "{name}, run {index}, request {request}: {:?} does not begin {:?}",
+                    run.1,
+                    whole.1
+                );
+            } else {
+                assert_eq!(*run, whole, "{name}, run {index}, request {request}");
+            }
+        }
+        ended += asked as u64;
+    }
+    (specs.len(), ended)
+}
+
+#[test]
+fn a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17() {
+    // Compiled code asks whether `malloc` and `realloc` gave it storage, and
+    // ends the execution `exhausted` where the host refused it: in a program
+    // it traps, and in the harness it goes back to `main`, which goes on
+    // with the next run. The files reach every request that compiled code
+    // makes: strings that `trim` and `clone` make, vector literals, `push`
+    // onto an empty, a static and a full vector, a tail moved to the front,
+    // `clone` of vectors and maps, `insert` into an empty and a full map,
+    // `take` and `pop_first` of a static vector or map, `split_off`,
+    // `append`, the vectors and maps of a host's answers, the frames of
+    // members on the heap, the activation of an awaited control in a member
+    // and the host's choice among pending operations.
+    let files = [
+        (
+            "checked_refused_storage",
+            include_str!("slice4/checked_refused_storage.core"),
+        ),
+        ("checked_take", include_str!("slice2/checked_take.core")),
+        (
+            "checked_pop_first",
+            include_str!("slice2/checked_pop_first.core"),
+        ),
+        ("checked_bulk", include_str!("slice2/checked_bulk.core")),
+        (
+            "checked_exhaust",
+            include_str!("slice4/checked_exhaust.core"),
+        ),
+        (
+            "checked_repeated_spawn",
+            include_str!("slice4/checked_repeated_spawn.core"),
+        ),
+        (
+            "checked_member_host_faults",
+            include_str!("slice4/checked_member_host_faults.core"),
+        ),
+        (
+            "checked_owner_caught_faults",
+            include_str!("slice4/checked_owner_caught_faults.core"),
+        ),
+    ];
+    for (bits, optimization) in [(64, 0), (32, 2)] {
+        let counts: Vec<_> = files
+            .iter()
+            .map(|(name, source)| refused_at_each_request(name, source, bits, optimization))
+            .collect();
+        assert_eq!(
+            counts,
+            [
+                (6, 12),
+                (29, 5),
+                (23, 1),
+                (26, 12),
+                (26, 26),
+                (6, 29),
+                (8, 1),
+                (6, 6)
+            ],
+            "usize={bits} -O{optimization}"
+        );
+    }
 }

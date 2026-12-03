@@ -396,6 +396,7 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
                                 waiting: outcome.waiting.clone(),
                                 cancel_at_turn: outcome.cancel_at_turn,
                                 capacity,
+                                refusal: None,
                                 entry: entry.clone(),
                                 arguments: arguments.clone(),
                                 arithmetic: false,

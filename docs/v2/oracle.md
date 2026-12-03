@@ -4481,6 +4481,94 @@ vn2 test tests/slice4/checked_owner_caught_faults.core
 cargo test --test backend_slice4
 ```
 
+### 18.43 Storage that the host refuses, 3 December 2026
+
+[E-Exhaust] lets the host end an execution `exhausted` at a step that
+makes a value or a task, where it refuses storage. Compiled code used what
+`malloc` and `realloc` gave without asking whether it was null (review,
+RB17); only the task runtime asked, and trapped.
+
+Each request for storage that compiled code makes now asks
+(`codegen::emit_storage_check`): the strings of `clone` and `trim`, the
+two ways `@vn2_vec_grow` grows a vector (in place, or an empty or static
+one into a buffer of its own), `@vn2_vec_own`, the `clone` of a vector and
+of a map, the two ways `@vn2_map_insert_<mid>` grows a map, a vector
+literal, `split_off`, the two ways of `append`, the activation of an
+awaited control in a member (`@vn2_activate_<id>`), the frame of a member
+on the heap and the host's choice list among pending operations. A null
+pointer for a size that is not zero is refused storage (C lets `malloc(0)`
+give a null pointer, and `realloc(p, 0)` free `p`), and the code calls
+`@vn2_exhaust`. In a program `@vn2_exhaust` traps, as the task runtime
+did, whose traps (a refused frame or list, a count past `usize.max`) call
+it too; the execution stops as a process does when its system stops it.
+In the harness it is the `_longjmp` to `@main` of section 18.41, so the
+run ends `exhausted` and the next begins. The test of the guard of
+`@vn2_spawn` (`repeated_spawn_stops_before_count_would_exceed_the_target_limit`),
+which lowers it from `usize.max` to 3 in the harness's text, saw the process
+end by the trap; it sees the run end `exhausted` now, as the oracle's run
+with a capacity of 3 does. The harness always defines it
+and the capacity of a run now, and `needed_exhaust` is gone. Each check is
+on a slow path, after a call of the allocator.
+
+The harness can refuse a request: `NativeRunSpec.refusal` numbers it among
+the requests of the run, from 0, and `@main` stores its number in
+`@vn2_h_refuse` before the run's call and takes it back after. The counting
+allocator (`count_allocations`) numbers every request of compiled code in
+`@vn2_h_asked`, gives a null pointer for that one and makes nothing (a
+refused `realloc` leaves the old storage as it was), and writes `ASKED n` at
+the end of the batch (`NativeBatch.asked`). The values that the harness
+makes as the host, the arguments of a run and the vectors and maps of its
+answers, are its own storage (`@vn2_h_host_malloc`), counted among the
+allocations and never refused: a first draft refused them too, and a
+host's answer was cut in the middle of the event that it was writing. The
+oracle counts no allocations, so a run with a refusal is held against the
+run without it: it ends `exhausted`, with the beginning of the trace that
+the run without it makes, or, where the run makes fewer requests, as that
+run does.
+
+`v2/tests/slice4/checked_refused_storage.core` validates 50 certificates,
+and its 6 runs agree in the oracle and the erased semantics: strings that
+`trim` and `clone` make, a vector literal grown twice in place, an empty
+vector grown, an empty map grown into a buffer and then in place, the
+clones of both, and a vector and a map that the host answers with.
+`a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17`
+(`v2/tests/backend_slice4.rs`) compiles it and seven files more (`take`,
+`pop_first` and `split_off`/`append` of slice 2, capacities, repeated
+spawns, a member's awaited activation and the host's choice among waiting
+operations), and each of their 130 runs again with each request refused,
+up to the number that its batch made, at 64 bits and `-O0` and at 32 bits
+and `-O2`: 92 refusals end a run, each `exhausted` with the beginning of
+its trace, and each larger number leaves the run as it was. Each run with a
+refusal is followed by the run without one, which ends as it does alone.
+The harness gives every vector a buffer of its own, and a tail moves to
+the front of its storage before `append` grows it, so two requests are
+made only for a static vector, which only a host can give: the copy of
+`@vn2_vec_own` and the fresh buffer of `append`. Outside the harness,
+`a_program_that_is_refused_storage_traps_rb17`
+(`v2/tests/backend_slice2.rs`) links a program of `push`, `append` and
+`take` with the C host `v2/tests/refusing_host.c`, whose allocator refuses
+the request that its argument numbers: `push` onto a full buffer, an empty
+vector and a static one, `append` onto a full buffer and a static vector,
+and `take` of a static vector. At both widths and at `-O0` and `-O2`, each
+of the six requests ends the program by a trap, which the host takes,
+after the lines of the calls before it. Twenty-one breaks each fail one of
+the two tests: each of the sixteen checks left out, a null pointer refused
+only for no bytes, a harness that refuses nothing or no `realloc`, a
+refusal left in place after its run, and a `@vn2_exhaust` that returns in
+a program.
+
+Still open (review, RB17): a capacity can grow past `isize.max`, whose bit
+marks a tail, and a size in bytes can wrap.
+
+From the v2 directory run the following commands.
+
+```sh
+vn2 check tests/slice4/checked_refused_storage.core
+vn2 test tests/slice4/checked_refused_storage.core
+cargo test --test backend_slice4 a_refusal_of_storage
+cargo test --test backend_slice2 a_program_that_is_refused_storage
+```
+
 ## 19. What is open
 
 - **Requalification.** No slice meets its exit. The [review](review.md)
@@ -4492,8 +4580,8 @@ cargo test --test backend_slice4
   checker in slices 2 and 3, the double free in compiled code, a reader that
   reads the corpus, and a formatter that keeps comments. The work follows
   section 10 of the review, slice 1 first.
-- **Later work.** Compiled code outside the harness does not end an
-  execution `exhausted` where the host refuses storage (review, RB17).
+- **Later work.** A capacity of compiled code can grow past `isize.max`,
+  whose bit marks a tail, and a size in bytes can wrap (review, RB17).
 - **This document.** Sections 3, 4 and 7 describe slice 1 only, and the list
   of choices below was not extended for slices 2 to 4 (review, RO9, RD3).
   Each is brought up to date when its slice is requalified.

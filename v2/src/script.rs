@@ -1165,6 +1165,7 @@ pub fn native_runs(source: &str) -> Result<(Program, Vec<NativeRunSpec>), String
             waiting: raw_spec.waiting.clone(),
             cancel_at_turn: raw_spec.cancel_at_turn,
             capacity,
+            refusal: None,
             answers,
         });
     }
