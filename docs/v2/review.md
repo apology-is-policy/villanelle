@@ -1131,6 +1131,40 @@ exit is touched (a refusal is no stuck run), but the search was made worse
 on these three, and the full gate, which checks seeds 1 to 300 of slice 1,
 did not see it. The programs are `v2/tests/open/rc39_seed2929.core`,
 `rc39_seed4677.core` and `rc39_seed9950.core`.
+Six repairs were measured on 3 December and none is kept. Each was run
+with `vn2 check --counts` on the three programs, on the kernels of
+`v2/tests/kernels/` and on seed 9690 of slice 1. The first, third and
+fourth were also run on the campaign of seeds 1 to 10,000 of slice 1,
+where the search accepts 9,995 programs and writes 53 million entries.
+1. Adding first only the instances that have no cases (ranges, the planes
+   of a product). The three programs are accepted, but the campaign wrote
+   200 million entries, and seed 9690, which the search accepts now,
+   reached the limit.
+2. Adding the band of a quotient first only where the candidate's rows
+   give the sign of its dividend. Seeds 4677 and 9950 are accepted; seed
+   2929 is not, since its diagram passes the limit.
+   `nested_quotients.core` took 7,890 splits where it takes none.
+3. With (2), making each lemma of eight literals or more smaller: a
+   literal is dropped while the others are still refuted, within twice the
+   steps of the first refutation. The three programs are accepted, with 27%
+   more entries over the campaign; seed 9690 is not.
+4. With (3), adding the other instances of a candidate whose rows are not
+   decided in 1,000 steps. The campaign accepts 9,997 programs (seeds 326,
+   4668 and 9690 reach the limit) and writes 4% fewer entries, but makes
+   50% more splits and 24% more nodes, and seed 9690 is lost. With 200
+   steps, seed 2929 is lost again.
+5. The two rows of [A7] from before `e1440a4`. Seeds 2929 and 4677 are
+   accepted; seed 9950 and `nested_quotients.core` reach the limit.
+6. Conjoining the premises that a model fails with one another before the
+   diagram. Nothing changes.
+
+Each repair loses a program that the search accepts now, or gives back
+much of what RC35 won. Wherever one fails, the diagram passes 2,000,000
+nodes while each candidate's rows are refuted in a few hundred steps. What
+is conjoined, and in which order, decides the size of the diagram, and
+none of these changes controls that. The next attempt should start there:
+the order of the variables of the diagram, or lemmas that exclude more
+than one candidate.
 
 **RC36.** Found on 30 November by the mutants of slice 4, and closed on
 1 December: the checker accepted a program that is stuck. `vn2 fuzz --slice 4 --seed 18
