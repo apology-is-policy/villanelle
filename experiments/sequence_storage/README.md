@@ -316,6 +316,28 @@ corpus library keeps its rotation by `take`; the library's shape stays
 measured here, and its gap to the same algorithm in Rust is the compiler's
 (review, RB6).
 
+The checks of RB17 (3 December 2026) made these loops slower, and the table
+above, measured before them, no longer held: paired with the vn2 of
+`246be26` in three rounds, the vn2 of `abfa676` took 2,799 against 2,474 ns
+for the rotation by `take` of 4,096 values, 38,766 against 33,181 for
+65,536, and 50,591 against 35,706 by index for 65,536 (medians; 1.37 and
+1.48 times the same algorithm in Rust, against 1.22 and 1.27). Each `push`
+inlined the whole of growing, with its new checks, and the loop that
+pushes no longer fitted into its caller; a helper out of line that took the
+address of the vector kept the vector in memory, so each `push` loaded the
+capacity and stored the length (review, RB18). A `push` grows through
+`@vn2_vec_grown` now, which takes the data, length and capacity as values,
+and the vector stays in registers: 2,562, 34,898 and 37,193 ns in the same
+pairs, 4,152 against 4,264 by index for 4,096 values, and 1.25 and 1.33
+times the same algorithm in Rust ([every round](results/v2/grow-out-of-line.csv)).
+The loop of the join has ten instructions, two fewer than with the vn2 of
+`246be26`; the 3.5 to 5% by which the rotation still takes longer than with
+that vn2 is not explained (where the linker places the code is suspected,
+as above, and not shown). A `take` whose capacity update is a branch that
+expects a tail (`llvm.expect`) was measured too, in three pairs against
+`abfa676`, and changed nothing beyond the spread of the runs (2,806 to
+2,966 ns against 2,826 to 2,988); it was not kept.
+
 ## Reproduce
 
 From the repository root:

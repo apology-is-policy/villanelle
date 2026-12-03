@@ -1855,3 +1855,59 @@ fn a_capacity_never_passes_isize_max_rb17() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A loop that takes from one vector and pushes onto another, as the corpus
+/// library joins two vectors (`experiments/sequence_storage`).
+const JOIN: &str = "pub control join(left: [u32], right: [u32]) ■ joined {values: [u32]}
+│ ~result: [u32] := left
+│ ↻ append(rest: [u32] := right)
+│ ║ Δ take(rest)
+│ ║ ├ item {next, tail}
+│ ║ └ empty → ■ joined {result}
+│ ║ result.push(next)
+│ ║ ↑ append(tail)
+╵
+";
+
+#[test]
+fn a_loop_that_pushes_keeps_its_vector_in_registers_and_grows_out_of_line_rb6() {
+    // A push grows a full vector by `@vn2_vec_grown`, which takes the data,
+    // length and capacity as values and returns the new data and capacity,
+    // cold and out of line. With the checks of RB17 the whole of growing,
+    // inlined into each push, made the loops of `experiments/sequence_storage`
+    // too large to be inlined into their callers: 13% slower by `take` and
+    // 41% slower by index at 65,536 values than before those checks. A
+    // helper given the address of the vector kept it in memory, and each
+    // push loaded the capacity and stored the length. Optimized, the
+    // function that holds the loop has no slot in memory, asks for no
+    // storage itself, and calls the helper.
+    let program = villanelle_v2::load_surface(JOIN).unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let dir = std::env::temp_dir().join(format!("vn2_grown_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for bits in [64, 32] {
+        std::fs::write(dir.join("join.ll"), emit_llvm(&program, bits).unwrap()).unwrap();
+        let built = ProcessCommand::new("clang")
+            .current_dir(&dir)
+            .args(["-O2", "-S", "-emit-llvm", "-Wno-override-module"])
+            .args(["-x", "ir", "join.ll", "-o", "join.opt.ll"])
+            .output()
+            .unwrap();
+        assert!(
+            built.status.success(),
+            "{bits} bits: {}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+        let optimized = std::fs::read_to_string(dir.join("join.opt.ll")).unwrap();
+        let start = optimized
+            .find("@vn2_call_join(")
+            .and_then(|at| optimized[..at].rfind("define "))
+            .expect("the exported join");
+        let body = &optimized[start..start + optimized[start..].find("\n}").unwrap()];
+        assert!(!body.contains("alloca"), "{bits} bits:\n{body}");
+        assert!(!body.contains("@realloc("), "{bits} bits:\n{body}");
+        assert!(!body.contains("@malloc("), "{bits} bits:\n{body}");
+        assert!(body.contains("@vn2_vec_grown("), "{bits} bits:\n{body}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

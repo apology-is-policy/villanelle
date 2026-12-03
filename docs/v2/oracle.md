@@ -2816,6 +2816,30 @@ of RC22 (`v2/tests/kernels/exchanges.core`) needs no Omega test now, and
 its test is `rows_that_kept_the_splits_are_decided_rc22`; the Omega test is
 held by `a_condition_without_a_bound_is_decided_by_the_omega_test`.
 
+### 16.25 A full vector grows by value, out of line, 3 December 2026
+
+A `push` onto a full vector calls `@vn2_vec_grown(ptr %data, usize %len,
+usize %cap, i64 %stride)`, defined `cold noinline` beside `@vn2_vec_grow`
+(`emit_runtime_helpers` in `v2/src/codegen.rs`). It stores the three fields
+in a slot of its own, calls `@vn2_vec_grow` on it, and returns the new data
+and capacity as `{ ptr, usize }`; the `push` (`BuiltinOp::Push` in
+`emit_operation_call`) stores them in its vector, whose address goes to no call,
+so that the optimizer keeps the vector of a loop in registers. Before,
+`@vn2_vec_grow(ptr %v, ...)` was called with the address of the vector and
+inlined into every `push`; with the checks of RB17 it was large enough that
+the loop that pushes was no longer inlined into its caller, and the loops of
+`experiments/sequence_storage` took 13% to 41% longer than before those
+checks (review, RB18). The length is the same after either helper, and
+`append` and the map's insert, which grow in their own code, are unchanged.
+
+Test: `a_loop_that_pushes_keeps_its_vector_in_registers_and_grows_out_of_line_rb6`
+(`v2/tests/backend_slice2.rs`): a control that takes from one vector and
+pushes onto another, compiled at `-O2` at 64 and 32 bits, has no `alloca`,
+no call of `malloc` or `realloc` of its own, and a call of
+`@vn2_vec_grown`. Three breaks each fail it (the call by address, as before;
+the helper out of line by address; the helper by value inlined). The
+measurements are in the two experiments' `results/v2/grow-out-of-line.csv`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

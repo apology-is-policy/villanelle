@@ -2209,6 +2209,35 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let _ = writeln!(out, "  ret void");
         let _ = writeln!(out, "}}\n");
 
+        // @vn2_vec_grown(ptr %data, usize %len, usize %cap, i64 %stride):
+        // `@vn2_vec_grow` on a vector given by its fields, which returns
+        // the new data and capacity (the length is as it was). It is cold
+        // and out of line, so that a loop that pushes keeps its vector in
+        // registers: a vector whose address went to a call would live in
+        // memory, and each push would load the capacity and store the
+        // length (measured on `experiments/sequence_storage`), while the
+        // whole of growing inlined into each push made the loop too large
+        // to be inlined into its caller.
+        let _ = writeln!(
+            out,
+            "define internal fastcc {{ ptr, {u} }} @vn2_vec_grown(ptr %data, {u} %len, {u} %cap, i64 %stride) cold noinline nounwind {{"
+        );
+        let _ = writeln!(out, "entry:");
+        let _ = writeln!(out, "  %v = alloca %vn2.vec");
+        let _ = writeln!(out, "  %dp = getelementptr %vn2.vec, ptr %v, i32 0, i32 0");
+        let _ = writeln!(out, "  %lp = getelementptr %vn2.vec, ptr %v, i32 0, i32 1");
+        let _ = writeln!(out, "  %cp = getelementptr %vn2.vec, ptr %v, i32 0, i32 2");
+        let _ = writeln!(out, "  store ptr %data, ptr %dp");
+        let _ = writeln!(out, "  store {u} %len, ptr %lp");
+        let _ = writeln!(out, "  store {u} %cap, ptr %cp");
+        let _ = writeln!(out, "  call fastcc void @vn2_vec_grow(ptr %v, i64 %stride)");
+        let _ = writeln!(out, "  %nd = load ptr, ptr %dp");
+        let _ = writeln!(out, "  %nc = load {u}, ptr %cp");
+        let _ = writeln!(out, "  %r0 = insertvalue {{ ptr, {u} }} poison, ptr %nd, 0");
+        let _ = writeln!(out, "  %r1 = insertvalue {{ ptr, {u} }} %r0, {u} %nc, 1");
+        let _ = writeln!(out, "  ret {{ ptr, {u} }} %r1");
+        let _ = writeln!(out, "}}\n");
+
         // @vn2_vec_front(ptr %v, i64 %stride): a tail (of a vector, or of a
         // map, which has the same layout) moves its elements to the front of
         // its storage and owns it. The storage holds `offset + len` of them,
@@ -5967,10 +5996,27 @@ fn emit_builtin_call(
             let stride = em.fresh_reg();
             let _ = writeln!(em.code, "  {sp} = getelementptr {e_ll}, ptr null, i32 1");
             let _ = writeln!(em.code, "  {stride} = ptrtoint ptr {sp} to i64");
+            let gdp = em.fresh_reg();
+            let gdata = em.fresh_reg();
+            let grown = em.fresh_reg();
+            let ndata = em.fresh_reg();
+            let ncap = em.fresh_reg();
             let _ = writeln!(
                 em.code,
-                "  call fastcc void @vn2_vec_grow(ptr {v_ptr}, i64 {stride})"
+                "  {gdp} = getelementptr %vn2.vec, ptr {v_ptr}, i32 0, i32 0"
             );
+            let _ = writeln!(em.code, "  {gdata} = load ptr, ptr {gdp}");
+            let _ = writeln!(
+                em.code,
+                "  {grown} = call fastcc {{ ptr, {u} }} @vn2_vec_grown(ptr {gdata}, {u} {len}, {u} {cap}, i64 {stride})"
+            );
+            let _ = writeln!(
+                em.code,
+                "  {ndata} = extractvalue {{ ptr, {u} }} {grown}, 0"
+            );
+            let _ = writeln!(em.code, "  {ncap} = extractvalue {{ ptr, {u} }} {grown}, 1");
+            let _ = writeln!(em.code, "  store ptr {ndata}, ptr {gdp}");
+            let _ = writeln!(em.code, "  store {u} {ncap}, ptr {cp}");
             let _ = writeln!(em.code, "  br label %{put_lbl}");
             let _ = writeln!(em.code, "{put_lbl}:");
             let dp = em.fresh_reg();

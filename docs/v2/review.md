@@ -1488,7 +1488,8 @@ needed room was copied into a new buffer, and the capacity that `take` leaves
 was two selects in each step. With both repaired (oracle sections 16.20 and
 16.21) it takes 1.25 times Rust's time at 4,096 values and 1.77 at 128, and
 1.23, 1.25 and 1.01 times the same algorithm in Rust at 4,096, 65,536 and
-128 values; the rest is the algorithm's, which copies the prefix and joins
+128 values (1.25 and 1.33 on 3 December, after RB18, where the vn2 of the
+measurement gave 1.22 and 1.27 in the same pairs); the rest is the algorithm's, which copies the prefix and joins
 one `push` at a time. The author chose on 2 December 2026 that the kernel
 meets the exit by the rotation with `split_off` and `append`, and that the
 corpus library keeps its rotation (plan, phase 4); the library's shape stays
@@ -1540,7 +1541,7 @@ interface of an exported control), `stable_ordering` (the algorithm) and
 `ordered_maps` against `BTreeMap` for insert (the representation) are closed.
 The shape of
 the corpus library in `sequence_storage`, 1.23 to 1.25 times the same
-algorithm in Rust, is a gap of the compiler that stays recorded here, though
+algorithm in Rust (1.25 to 1.33 since RB18), is a gap of the compiler that stays recorded here, though
 the kernel meets the exit by `split_off` and `append` (the author's choice of
 2 December 2026).
 
@@ -2854,6 +2855,40 @@ the C host `v2/tests/capacity_host.c` gives vectors and maps longer than
 the storage it has); eight breaks each fail it, among them the old
 formula at each of the five places.
 
+**RB18. The checks of RB17 made the loops that push slower. Found and
+closed on 3 December 2026.** Found while a candidate for the gap of
+`sequence_storage` was measured (RB6): the shape of the corpus library took
+1.37 times the same algorithm in Rust at 4,096 values where the table said
+1.23. Paired in three rounds with the vn2 of `246be26`, the last measured,
+the vn2 of `abfa676` took 13% longer on the rotation by `take` of 4,096
+values, 17% on 65,536, and 16% and 41% by index on 4,096 and 65,536; the
+bulk shape and the partition and ordered maps were as before. The loops
+were the same IR. `@vn2_vec_grow`, which a `push` calls on a full vector,
+had grown by the checks of RB17 (`emit_grown_capacity`,
+`emit_storage_check`), and inlined into each `push` it made the loop of the
+range copy too large to be inlined into its caller. Marked out of line
+alone, it took the address of the vector, which then lived in memory: each
+`push` loaded the capacity and stored the length (4.3% left by `take`). A
+`push` now calls `@vn2_vec_grown(data, len, cap, stride)`, cold and out of
+line, which returns the new data and capacity, and the vector stays in
+registers (oracle section 16.25). In the same pairs: 3.5% longer than with
+`246be26` by `take` on 4,096 values and 5% on 65,536, 3% shorter by index on
+4,096 and 4% longer on 65,536, while the loop of the join has ten
+instructions where it had twelve; what is left is not explained (the place
+of the code is suspected and not shown). The partition is faster than
+before in every shape that pushes (7% by index on a complete partition of
+4,096 values). Test:
+`a_loop_that_pushes_keeps_its_vector_in_registers_and_grows_out_of_line_rb6`
+(`v2/tests/backend_slice2.rs`: the function that holds a loop that takes and
+pushes, optimized at `-O2` at both widths, has no slot in memory, asks for no
+storage itself and calls the helper); three breaks fail it: the old call by
+address, the helper out of line by address, and the helper by value
+inlined. The measurements are in
+`experiments/sequence_storage/results/v2/grow-out-of-line.csv` and
+`experiments/partition/results/v2/grow-out-of-line.csv`. RB17 was pushed
+without measuring the kernels again; a change to a helper of compiled code
+is measured on the kernels it reaches before it is pushed.
+
 Held up: every construct of slices 1 to 3 lowers to typed IR with no
 fallback to an interpreter; no `nsw`, `nuw`, `exact` or `inbounds` is
 emitted; signedness and both widths agree; outside RB1, ownership is free of
@@ -3037,6 +3072,7 @@ A finding is closed here with the date and the test that holds it.
 | RB9 | Closed 3 December 2026. The backend of slice 4 compiles every construct that the checker accepts: defined roots and awaits, task sets in roots, members and awaited controls, host waits and runs, cancellation, the stop of members and of the sets they own, member faults delivered in root and member tasks, host faults in members, and capacities in the harness ([E-Exhaust]). `checked_core_programs_of_slice_four_run_natively_as_the_oracle_does` (`v2/tests/backend_slice4.rs`) runs every core file of `v2/tests/slice4` that the checker accepts whole (61 files, 382 runs since RB17) in compiled code to the oracle's end and trace, and the other tests of that file compare each at both widths and at `-O0` and `-O2` with its allocations (section 7) |
 | RB16 | Closed on 2 December 2026. A field or parameter named by a word of C, a name that begins with `_` or a name in capitals is renamed in the C header by `codegen::c_name`, and `codegen::check_c_names` (asked by `vn2 emit-c`) refuses names that still meet, tag constants among them; test `a_field_or_parameter_that_is_no_name_of_c_is_renamed_and_two_alike_are_refused_rb16` (section 7) |
 | RB17 | Closed 3 December 2026. Every request of compiled code asks whether it was given storage, and a refusal ends the execution `exhausted` (a trap in a program, the next run in the harness, which can refuse any request of a run); tests `a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17` and `a_program_that_is_refused_storage_traps_rb17`. A capacity grows to `isize.max` at most, whose bit marks a tail, and the execution ends `exhausted` past it or where a size in bytes would wrap; test `a_capacity_never_passes_isize_max_rb17` (section 7) |
+| RB18 | Found and closed 3 December 2026. The checks of RB17, inlined into each `push`, made the loops that push 13% to 41% slower (`sequence_storage`); a `push` grows through `@vn2_vec_grown`, by value, cold and out of line, and the vector stays in registers; test `a_loop_that_pushes_keeps_its_vector_in_registers_and_grows_out_of_line_rb6` (section 7). 3.5 to 5% by `take` against the vn2 of `246be26` is left, not explained |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |
 | RS2 | Closed 23 November 2026. The renaming of [U9] reaches the name of a capture, the names of an unpacking, the root and the indexes of an assigned place, the parameters of an inner loop, the set of `await next`, and what a boundary captures. `u9_renames_inner_binders_and_the_places_that_use_them` (`v2/tests/surface.rs`) runs the three files of `v2/tests/loop_names/` in both semantics and refuses a free name that is spelled like a renamed one |
 | RS4 | Closed 23 November 2026. The formatter prints from a tree that holds no comment at the end of a line, so it now notes the source line of each thing it prints and puts the comments of the source back between those lines (`FormatLines` in `surface.rs`); a comment between the two bodies of a named boundary in the plain form goes to the end of the first, since [Y12] makes the bodies touch. `g10_keeps_comments_in_order_through_layout_changes` (the 24 comments of `v2/tests/format/comments.rails` and the 9 of `plain_comments.rails`, which changes from braces to rails), `g10_keeps_comments_on_folded_lines_and_delimiters`, `g10_keeps_plain_boundary_comments_next_to_the_work_body`, and `g10_keeps_a_comment_in_every_position`, which puts a comment after every line and before every line of every Rails file of the suite, one at a time, and requires that the text is refused or every comment is kept in order by a formatter that is the identity on its output |

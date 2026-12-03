@@ -150,3 +150,14 @@ on every input but a stop at the first value (4.88), where `split_off`
 copies the 4,095 values into a new buffer of their size and Rust keeps them
 in the one they are in. That gap is of the shape: the shape of the library
 has none. The table stays as the record of RB6 (review).
+
+On 3 December 2026 a `push` that finds its vector full grows it through a
+helper that takes the data, length and capacity as values and is out of
+line (review, RB18; oracle section 16.25). Paired with the vn2 of `abfa676`
+over five rounds, the shapes that push take less time: the indexed shape
+5,331 against 5,731 ns on a complete partition of 4,096 values (1.00 of
+Rust's time against 1.08), the `bulk` shape 5,272 against 5,687, the shape
+of the library 16,418 against 16,989 on random values; a stop at the first
+value, which pushes nothing, is as it was (1,433 against 1,451)
+([every round](results/v2/grow-out-of-line.csv), medians). The checks of
+RB17 had not made the partition slower than the vn2 of `246be26`.
