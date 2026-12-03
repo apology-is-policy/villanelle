@@ -1,0 +1,45 @@
+┄ [E-Limit] `τ.min` and `τ.max` are the least and the greatest value of the
+┄ integer type `τ`; `usize.max` is the greatest `usize` of the run. A limit
+┄ has the type whose limit it is, in an expression and in a formula.
+control small() ■ { limits {a : u8, b : i8, c : i8, d : u16, e : i16} }
+⊤ ▷ ■ limits {u8.max, i8.min, i8.max, u16.max, i16.min}
+
+control wide() ■ { limits {a : i64, b : i64, c : u64, d : u32, e : i32} }
+⊤ ▷ ■ limits {i64.min, i64.max, u64.max, u32.max, i32.min}
+
+control address() ■ { limits {least : usize, greatest : usize} ⇐ greatest = usize.max ∧ least = usize.min }
+⊤ ▷ ■ limits {usize.min, usize.max}
+
+control below(a : i64) ■ { result {value : i64} }
+⊤ ▷ ■ result {i64.min + a}
+
+control above(a : usize) ■ { result {value : usize} }
+⊤ ▷ ■ result {usize.max - a}
+
+control negate(a : i64) ■ { result {value : i64} │ overflow }
+⊤ ▷ t : ? a = i64.min
+t.true ▷ ■ overflow
+⊤ ▷ ■ result {-a}
+
+control bounded(a : u8) ⊢ a < u8.max ■ { next {value : u8} }
+⊤ ▷ ■ next {a + 1}
+
+function greatest() : usize := usize.max
+
+function highest(a : i16) : bool := a = i16.max
+
+control through(a : i16) ■ { result {value : usize, at_top : bool} }
+⊤ ▷ ■ result {greatest(), highest(a)}
+
+//! run small() => done limits {255, -128, 127, 65535, -32768}
+//! run wide() => done limits {-9223372036854775808, 9223372036854775807, 18446744073709551615, 4294967295, -2147483648}
+//! run address() => done limits {0, 18446744073709551615}
+//! run below(0) => done result {-9223372036854775808}
+//! run below(5) => done result {-9223372036854775803}
+//! run below(-1) => stuck X7 E-Arith
+//! run above(1) => done result {18446744073709551614}
+//! run negate(-9223372036854775808) => done overflow
+//! run negate(-5) => done result {5}
+//! run bounded(254) => done next {255}
+//! run through(32767) => done result {18446744073709551615, true}
+//! run through(5) => done result {18446744073709551615, false}

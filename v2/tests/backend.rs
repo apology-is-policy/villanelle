@@ -997,6 +997,19 @@ fn verify_native_specs(
 }
 
 #[test]
+fn the_limits_of_a_type_run_in_compiled_code_as_in_the_oracle_e_limit() {
+    // Phase 5 (corpus limit O13). The checker accepts the file whole, and
+    // compiled code gives each limit at both widths of `usize`, where
+    // `usize.max` differs.
+    let source = include_str!("slice1/checked_limits.core");
+    let (program, specs) = villanelle_v2::script::native_runs(source).expect("native runs");
+    assert_eq!(specs.len(), 5);
+    villanelle_v2::check::check(&program).expect("the checker accepts the file");
+    verify_native_specs(&program, &specs, 64);
+    verify_native_specs(&program, &specs, 32);
+}
+
+#[test]
 fn paired_native_performance_matches_optimized_rust_on_scalar_kernels() {
     // Phase 4 exit & `AGENTS.md`: paired measurement of compiled v2 (`clang -x ir -O3`)
     // against equivalent optimized Rust (`rustc -C opt-level=3`) on hot scalar

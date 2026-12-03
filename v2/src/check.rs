@@ -349,7 +349,8 @@ fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
         | Expr::Old(_, _)
         | Expr::EmptyMap(_)
         | Expr::TasksEmpty(_, _)
-        | Expr::Count(_) => expr.clone(),
+        | Expr::Count(_)
+        | Expr::UsizeMax => expr.clone(),
         Expr::Move(inner, ty) => Expr::Move(Box::new(unfold_functions(program, inner)), ty.clone()),
         Expr::Borrow(mode, place, ty) => {
             Expr::Borrow(*mode, unfold_place(program, place), ty.clone())
@@ -423,7 +424,8 @@ fn subst_parameters(expr: &Expr, args: &[Expr]) -> Expr {
         | Expr::Old(_, _)
         | Expr::EmptyMap(_)
         | Expr::TasksEmpty(_, _)
-        | Expr::Count(_) => expr.clone(),
+        | Expr::Count(_)
+        | Expr::UsizeMax => expr.clone(),
         Expr::Var(VarRef::Parameter(idx), _) => args[*idx].clone(),
         Expr::Var(_, _) => expr.clone(),
         Expr::Move(inner, ty) => Expr::Move(Box::new(subst_parameters(inner, args)), ty.clone()),
@@ -548,6 +550,11 @@ fn interval_unfolded(expr: &Expr, constants: &BTreeMap<VarId, Int>) -> (Option<I
         Expr::Move(inner, _) | Expr::Clone(inner, _) => interval_unfolded(inner, constants),
         Expr::Borrow(_, place, _) => int_bounds_for_type(&place.ty),
         Expr::Len(_) | Expr::Count(_) => (Some(Int::zero()), None),
+        // [A2].
+        Expr::UsizeMax => (
+            Some(Int::power_of_two(32).minus(&Int::from_u64(1))),
+            Some(Int::power_of_two(64).minus(&Int::from_u64(1))),
+        ),
         // The declared interval of a component belongs to a place. Read out
         // of a constructor, at any depth, a component is the term that was
         // written there, and a formula does not hold that term to the range
@@ -884,6 +891,8 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
             solver.register_sort(id, ty);
             LinearTerm::var(id)
         }
+        // The constant of [A2], with its instance.
+        Expr::UsizeMax => LinearTerm::var(solver.usize_max_term),
         // `count` is a measure ([A3]), written with the symbol of `len`: the
         // term of a set is of no sort that `len` has another axiom for.
         Expr::Count(set) => {
@@ -1275,7 +1284,8 @@ fn check_expr_obligations(
         | Expr::Old(_, _)
         | Expr::EmptyMap(_)
         | Expr::TasksEmpty(_, _)
-        | Expr::Count(_) => Ok(()),
+        | Expr::Count(_)
+        | Expr::UsizeMax => Ok(()),
         Expr::Move(inner, _)
         | Expr::Field(inner, _, _, _)
         | Expr::Len(inner)
@@ -1646,7 +1656,8 @@ fn check_expr_pure_ownership(
         | Expr::Old(_, _)
         | Expr::EmptyMap(_)
         | Expr::TasksEmpty(_, _)
-        | Expr::Count(_) => Ok(()),
+        | Expr::Count(_)
+        | Expr::UsizeMax => Ok(()),
         Expr::Var(VarRef::Parameter(idx), expr_ty) => {
             if consumed
                 && param_types
@@ -1873,7 +1884,8 @@ fn collect_read_vars(expr: &Expr, out: &mut Vec<VarId>) {
         | Expr::String(_)
         | Expr::Old(_, _)
         | Expr::EmptyMap(_)
-        | Expr::TasksEmpty(_, _) => {}
+        | Expr::TasksEmpty(_, _)
+        | Expr::UsizeMax => {}
         Expr::Count(var) => out.push(*var),
         Expr::Var(VarRef::Local(id), _) => {
             if !out.contains(id) {
@@ -2670,7 +2682,8 @@ impl<'a> BodyChecker<'a> {
             | Expr::String(_)
             | Expr::Old(_, _)
             | Expr::EmptyMap(_)
-            | Expr::TasksEmpty(_, _) => Ok(()),
+            | Expr::TasksEmpty(_, _)
+            | Expr::UsizeMax => Ok(()),
             // [TK2]: `count(x)` asks for `x` ([O2]).
             Expr::Var(VarRef::Local(id), _) | Expr::Count(id) => {
                 self.check_available(*id, r_i, line, visible_vars, in_loop)
@@ -6120,6 +6133,7 @@ fn max_param_index(expr: &Expr) -> usize {
         | Expr::EmptyMap(_)
         | Expr::TasksEmpty(_, _)
         | Expr::Count(_)
+        | Expr::UsizeMax
         | Expr::Var(VarRef::Local(_), _)
         | Expr::Var(VarRef::Field(_), _) => 0,
         Expr::Var(VarRef::Parameter(idx), _) | Expr::Old(idx, _) => *idx + 1,
@@ -6620,7 +6634,8 @@ fn collect_expr_mentions(expr: &Expr, out: &mut BTreeSet<VarId>) {
         | Expr::String(_)
         | Expr::Old(_, _)
         | Expr::EmptyMap(_)
-        | Expr::TasksEmpty(_, _) => {}
+        | Expr::TasksEmpty(_, _)
+        | Expr::UsizeMax => {}
         Expr::Count(id) => {
             out.insert(*id);
         }
@@ -7374,7 +7389,8 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             | Expr::Old(_, _)
             | Expr::EmptyMap(_)
             | Expr::TasksEmpty(_, _)
-            | Expr::Count(_) => Ok(Vec::new()),
+            | Expr::Count(_)
+            | Expr::UsizeMax => Ok(Vec::new()),
             Expr::Var(VarRef::Local(id), expr_ty) => {
                 let var_ty = self.bc.body.vars[*id].ty.clone();
                 if matches!(var_ty, Type::Ref(_, _)) {

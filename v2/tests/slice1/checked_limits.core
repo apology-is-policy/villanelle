@@ -1,0 +1,22 @@
+┄ [E-Limit] The limits of the integer types, in a program that the checker
+┄ accepts whole, so that compiled code runs it too. `usize.max` is the
+┄ greatest `usize` of the target.
+control small() ■ { limits {a : u8, b : i8, c : i8, d : u16, e : i16} }
+⊤ ▷ ■ limits {u8.max, i8.min, i8.max, u16.max, i16.min}
+
+control wide() ■ { limits {a : i64, b : i64, c : u64, d : u32, e : i32} }
+⊤ ▷ ■ limits {i64.min, i64.max, u64.max, u32.max, i32.min}
+
+control address(a : usize) ■ { limits {least : usize, greatest : usize, below : usize} }
+⊤ ▷ ■ limits {usize.min, usize.max, usize.max - a}
+
+control negate(a : i64) ■ { result {value : i64} │ overflow }
+⊤ ▷ t : ? a = i64.min
+t.true ▷ ■ overflow
+⊤ ▷ ■ result {-a}
+
+//! run small() => done limits {255, -128, 127, 65535, -32768}
+//! run wide() => done limits {-9223372036854775808, 9223372036854775807, 18446744073709551615, 4294967295, -2147483648}
+//! run address(3) => done limits {0, 18446744073709551615, 18446744073709551612}
+//! run negate(-9223372036854775808) => done overflow
+//! run negate(7) => done result {-7}

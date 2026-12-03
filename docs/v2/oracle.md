@@ -2859,6 +2859,25 @@ changed. Tests: `the_rows_that_a_removal_adds_are_weighed_before_its_splinters_r
 (`v2/tests/checker.rs`); both fail with the old order and with the
 splinters weighed before the rows.
 
+### 16.27 The limits of a type, 3 December 2026
+
+The first form of phase 5 ([E-Limit] of the core; corpus limit O13).
+`resolve.rs` reads `τ.min` and `τ.max`, for an integer type `τ` that is no
+name in scope, where the reader gives a field of a name (`limit`, in
+`kind`, `leave_kind` and `build`): the limits of the fixed widths are
+integer literals, and `usize.max` is `typed::Expr::UsizeMax`. The oracle
+gives it `Config::usize_max`, the erased semantics the greatest word of its
+width, the checker the term of [A2] (`Solver::usize_max_term`, whose
+instance bounds it), and compiled code the greatest `usize` of the target.
+A limit at another type is refused by [C1]. Tests:
+`tests/slice1/e-limit.core` (12 runs, through functions too),
+`reject-c1-limit-type.core`, `tests/slice1_surface/limits.rails`,
+`the_limits_of_a_type_are_its_least_and_greatest_value_e_limit_a2`
+(`tests/checker.rs`, three pairs in the oracle and the checker) and
+`the_limits_of_a_type_run_in_compiled_code_as_in_the_oracle_e_limit`
+(`tests/backend.rs`, `tests/slice1/checked_limits.core` at both widths).
+Seven breaks were caught by them.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

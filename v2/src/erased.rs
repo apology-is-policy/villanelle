@@ -226,6 +226,9 @@ impl Arith<'_> {
                 return Err("`tasks()` evaluated in pure function".to_string());
             }
             Expr::Count(_) => return Err("`count` evaluated in pure function".to_string()),
+            Expr::UsizeMax => {
+                self.int_value(self.shape(IntType::Usize).wrap(u64::MAX), IntType::Usize)
+            }
             Expr::Len(place) => {
                 let len = match self.eval(place, names)? {
                     Value::Vector(v) => v.len() as u64,
@@ -561,7 +564,8 @@ fn collect_consumed_vars(
         | Expr::Old(_, _)
         | Expr::EmptyMap(_)
         | Expr::TasksEmpty(_, _)
-        | Expr::Count(_) => {}
+        | Expr::Count(_)
+        | Expr::UsizeMax => {}
     }
 }
 
@@ -1642,6 +1646,10 @@ impl<'a> Machine<'a> {
             }
             Expr::EmptyMap(_) => Value::Map(BTreeMap::new()),
             Expr::TasksEmpty(_, _) => return Err("`tasks()` outside binding".to_string()),
+            Expr::UsizeMax => self.arith.int_value(
+                self.arith.shape(IntType::Usize).wrap(u64::MAX),
+                IntType::Usize,
+            ),
             Expr::Count(var_id) => {
                 let Value::TaskSet(set_id) =
                     self.stack.last().expect("an activation").slots[*var_id]

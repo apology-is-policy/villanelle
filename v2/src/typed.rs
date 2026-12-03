@@ -288,6 +288,9 @@ pub enum Expr {
     TasksEmpty(ControlId, Type),
     /// `count(x)` member count of a task set ([W11], [TK1], [A3]).
     Count(VarId),
+    /// `usize.max`, the greatest `usize` of the run ([E-Limit], [A2]). The
+    /// limits of the other integer types are literals.
+    UsizeMax,
 }
 
 impl Expr {
@@ -302,7 +305,7 @@ impl Expr {
                 Type::Int(*ty)
             }
             Expr::String(_) | Expr::Trim(_) => Type::String,
-            Expr::Len(_) | Expr::Count(_) => Type::Int(IntType::Usize),
+            Expr::Len(_) | Expr::Count(_) | Expr::UsizeMax => Type::Int(IntType::Usize),
             Expr::Var(_, ty)
             | Expr::Old(_, ty)
             | Expr::Move(_, ty)
@@ -1061,6 +1064,7 @@ fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         | Expr::EmptyMap(_)
         | Expr::TasksEmpty(_, _)
         | Expr::Count(_)
+        | Expr::UsizeMax
         | Expr::Old(_, _)
         | Expr::Var(_, _) => false,
         Expr::Borrow(_, place, _) => place.steps.iter().any(|step| match step {

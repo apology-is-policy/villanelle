@@ -1690,3 +1690,93 @@ fn the_nodes_of_a_diagram_are_steps_j6() {
     assert_eq!(error.clause, "J6", "{error}");
     assert!(error.counterexample.is_none());
 }
+
+/// The program is stuck in the oracle in the way its directive says, and the
+/// checker refuses it by `clause`.
+fn stuck_and_rejected(clause: &str, source: &str) {
+    let report = villanelle_v2::script::check(source);
+    assert!(
+        report.failures.is_empty() && report.runs > 0 && !report.stuck.is_empty(),
+        "[{clause}] the oracle does not find the program stuck: {:?}\n{source}",
+        report.failures
+    );
+    reject_core(clause, source);
+}
+
+/// The program runs to its end in the oracle, as its directive says, and the
+/// checker accepts it.
+fn done_and_accepted(clause: &str, source: &str) {
+    let report = villanelle_v2::script::check(source);
+    assert!(
+        report.failures.is_empty() && report.runs > 0 && report.stuck.is_empty(),
+        "[{clause}] the oracle does not run the program to its end: {:?}\n{source}",
+        report.failures
+    );
+    accept_core(clause, source);
+}
+
+#[test]
+fn the_limits_of_a_type_are_its_least_and_greatest_value_e_limit_a2() {
+    // Phase 5 (corpus limit O13): `i64.min` guards a negation, as the corpus
+    // interpreter does. Without the guard the negation of the least value
+    // overflows, and the oracle and the checker both say so.
+    done_and_accepted(
+        "P5",
+        "control negate(a : i64) ■ { result {value : i64} │ overflow }
+⊤ ▷ t : ? a = i64.min
+t.true ▷ ■ overflow
+⊤ ▷ ■ result {-a}
+
+//! run negate(-9223372036854775808) => done overflow
+//! run negate(9223372036854775807) => done result {-9223372036854775807}
+",
+    );
+    stuck_and_rejected(
+        "P5",
+        "control negate(a : i64) ■ { result {value : i64} │ overflow }
+⊤ ▷ t : ? a = i64.max
+t.true ▷ ■ overflow
+⊤ ▷ ■ result {-a}
+
+//! run negate(-9223372036854775808) => stuck X7 E-Arith
+",
+    );
+    // `usize.max` is the constant of [A2]: a subtraction from it of a
+    // `usize` stays in range, an addition to it does not, and it is at
+    // least `2^32 - 1` on every target.
+    done_and_accepted(
+        "P5",
+        "control below(a : usize) ■ { result {value : usize} ⇐ value ≤ usize.max ∧ value ≥ 4294967295 - a }
+⊤ ▷ ⊢ usize.max ≥ 4294967295
+⊤ ▷ ■ result {usize.max - a}
+
+//! run below(1) => done result {18446744073709551614}
+",
+    );
+    stuck_and_rejected(
+        "P5",
+        "control above(a : usize) ■ { result {value : usize} }
+⊤ ▷ ■ result {usize.max + a}
+
+//! run above(1) => stuck X7 E-Arith
+",
+    );
+    // The limit of a type is a value of it: `u8.max` bounds a `u8` that the
+    // precondition keeps below it, and not one that it does not.
+    done_and_accepted(
+        "P5",
+        "control next(a : u8) ⊢ a < u8.max ■ { result {value : u8} }
+⊤ ▷ ■ result {a + 1}
+
+//! run next(254) => done result {255}
+",
+    );
+    stuck_and_rejected(
+        "P5",
+        "control next(a : u8) ⊢ a ≤ u8.max ■ { result {value : u8} }
+⊤ ▷ ■ result {a + 1}
+
+//! run next(255) => stuck X7 E-Arith
+",
+    );
+}

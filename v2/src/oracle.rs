@@ -1354,6 +1354,7 @@ impl Evaluator<'_> {
                 return fail(10, "E-Fn", "`tasks⟨f⟩()` cannot be evaluated in a function");
             }
             Expr::Count(var) => Value::Int(Int::from_u64(env.get_task_count(*var)? as u64)),
+            Expr::UsizeMax => Value::Int(self.config.usize_max.clone()),
         })
     }
 
@@ -1498,6 +1499,7 @@ impl Evaluator<'_> {
             }
             Expr::TasksEmpty(_, _) => Value::TaskSet(0),
             Expr::Count(var) => Value::Int(Int::from_u64(env.get_task_count(*var)? as u64)),
+            Expr::UsizeMax => Value::Int(self.config.usize_max.clone()),
         })
     }
 
@@ -2490,6 +2492,7 @@ impl<'a> Machine<'a> {
                 });
                 Value::TaskSet(set_id)
             }
+            Expr::UsizeMax => Value::Int(self.config.usize_max.clone()),
             Expr::Count(var) => {
                 let (scope_id, slot, owner_tag) = self.find_local_slot(*var)?;
                 let Slot::Available(Value::TaskSet(set_id)) = slot else {

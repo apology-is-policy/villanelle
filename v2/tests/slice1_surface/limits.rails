@@ -1,0 +1,15 @@
+┄ The limits of a type in Rails form ([E-Limit]): `i64.min` guards a
+┄ negation, as the interpreter of the corpus does.
+pub control negate(value: i64) ■ negated {result: i64} │ overflow
+│ ? value = i64.min → ■ overflow
+│ ■ negated {-value}
+╵
+
+pub control room(used: usize) ■ left {value: usize}
+│ ■ left {usize.max - used}
+╵
+
+//! check
+//! run negate(-9223372036854775808) => done overflow
+//! run negate(12) => done negated {-12}
+//! run room(5) => done left {18446744073709551610}

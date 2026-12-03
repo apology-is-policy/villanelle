@@ -516,6 +516,9 @@ impl Typer<'_> {
                 Some(Type::Ref(*mode, Box::new(inner_ty)))
             }
             syntax::Expr::Field(base, field) => {
+                if let Some(ty) = self.limit(base, field) {
+                    return Ok(Some(Type::Int(ty)));
+                }
                 if let syntax::Expr::Name(vname) = &**base
                     && self.scope.find(vname).is_none()
                 {
@@ -627,6 +630,9 @@ impl Typer<'_> {
                 None => self.error(format!("`{name}` is not a name here")),
             },
             syntax::Expr::Field(base, field) => {
+                if let Some(ty) = self.limit(base, field) {
+                    return Ok(Some(Type::Int(ty)));
+                }
                 if let syntax::Expr::Name(vname) = &**base
                     && self.scope.find(vname).is_none()
                     && let Some(&vid) = self.globals.variant_ids.get(vname.as_str())
@@ -1027,6 +1033,18 @@ impl Typer<'_> {
     /// `V.c {ē}`, or `V.c` written as a field of the variant's name, where
     /// `expected` is asked for ([E-Build]). `vname` is the tree's own text,
     /// by which a use of a generic variant is known ([U24]).
+    /// The type whose limit `τ.min` or `τ.max` is, where `τ` is an integer
+    /// type and no name in scope ([E-Limit]).
+    fn limit(&self, base: &syntax::Expr, field: &str) -> Option<IntType> {
+        let syntax::Expr::Name(name) = base else {
+            return None;
+        };
+        if !matches!(field, "min" | "max") || self.scope.find(name).is_some() {
+            return None;
+        }
+        IntType::from_name(name)
+    }
+
     fn build_variant(
         &self,
         vname: &str,
@@ -1159,6 +1177,21 @@ impl Typer<'_> {
                 self.error(format!("a borrow stands where {expected} is expected"))
             }
             syntax::Expr::Field(base, field) => {
+                if let Some(ty) = self.limit(base, field) {
+                    if *expected != Type::Int(ty) {
+                        return self.error(format!(
+                            "`{}.{field}` has type {}, and {expected} is expected",
+                            ty.name(),
+                            ty.name()
+                        ));
+                    }
+                    let (least, greatest) = ty.bounds(&Int::zero());
+                    return Ok(match (ty, field.as_str()) {
+                        (IntType::Usize, "max") => Expr::UsizeMax,
+                        (_, "min") => Expr::Integer(least, ty),
+                        _ => Expr::Integer(greatest, ty),
+                    });
+                }
                 if let syntax::Expr::Name(vname) = &**base
                     && self.scope.find(vname).is_none()
                     && (self.globals.variant_ids.contains_key(vname.as_str())
@@ -3774,7 +3807,8 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
         | Expr::Old(_, _)
         | Expr::EmptyMap(_)
         | Expr::TasksEmpty(_, _)
-        | Expr::Count(_) => {}
+        | Expr::Count(_)
+        | Expr::UsizeMax => {}
         Expr::Move(inner, _)
         | Expr::Negate(inner, _)
         | Expr::Not(inner)

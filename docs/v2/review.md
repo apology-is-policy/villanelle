@@ -3211,7 +3211,11 @@ Approved by the author on 23 November 2026, in this order:
    read as their closed instances ([U24]), each checked once against its
    bounds, and traits with them ([U25]). The parser and the interpreter of
    the corpus wait for recursion and `box`, which belong to phase 5 (core,
-   section 10).
+   section 10). The author let phase 5 begin with those forms on
+   3 December 2026; the limits of a type are in the crate since that day
+   ([E-Limit], oracle section 16.27). Recursion runs, checks and compiles
+   without a rule of its own; equality on structs and variants of `copy`
+   types does too; `box` is not begun.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

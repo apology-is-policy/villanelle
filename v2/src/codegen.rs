@@ -3845,6 +3845,16 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             }
             Expr::TasksEmpty(id, _) => tasks::new_set(self, *id),
             Expr::Count(set) => tasks::count(self, *set),
+            // [E-Limit]: the greatest `usize` of the target.
+            Expr::UsizeMax => {
+                let bits = self.reg.usize_bits;
+                let max = if bits >= 64 {
+                    u64::MAX
+                } else {
+                    (1u64 << bits) - 1
+                };
+                format!("{max}")
+            }
             Expr::Integer(val, int_ty) => {
                 let bits = int_bits(*int_ty, self.reg.usize_bits);
                 let raw = val.to_i128().unwrap_or(0) as u128;

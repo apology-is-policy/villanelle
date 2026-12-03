@@ -197,7 +197,7 @@ Operation     ω ::= f⟨τ̄⟩ | α.m | op | outcome | V
 Operand       o ::= e | &p | &~p
 Expression    e ::= n | true | false | "…" | x | e.x | S {ē} | V.c {ē} | [ē] | ∅
                   | fn⟨τ̄⟩(ē) | e ⊕ e | ⊖ e | len(p) | p[e] | clone(p) | W {ō}
-                  | tasks⟨f⟩() | count(x)
+                  | tasks⟨f⟩() | count(x) | τ.min | τ.max
 Place         p ::= x | p.x | p[e]
 ```
 
@@ -453,6 +453,10 @@ term of a formula.
   a borrow, through that borrow's tag. A consumed component has kind `copy`
   ([O3]). An indexed place, wherever it is evaluated (read, borrowed or
   assigned), is stuck when the index is not less than the length.
+- **[E-Limit]** For an integer type `τ`, `τ.min` and `τ.max` are the least
+  and the greatest value of `τ` (fact logic, [A1]), and `usize.max` is the
+  greatest `usize` of the run ([A2]). `τ.min` is read so only where no name
+  `τ` is in scope; then it is the field `min` of that name.
 - **[E-Arith]** `e₁ ⊕ e₂` on integers of type `τ` is stuck when the mathematical
   result is not a value of `τ`, and for division when the divisor is zero.
   Division truncates toward zero, and the remainder has the sign of the
@@ -1044,7 +1048,8 @@ causes an error, and every reported error comes with a feasible history.
   ordinary way. An integer literal has the integer type that its place
   expects, and `u32` where nothing expects one. It must be a value of that
   type, and for `usize` a value on every target (fact logic, [A2]). The
-  negation of a literal is a literal. Both operands of an arithmetic
+  negation of a literal is a literal. A limit `τ.min` or `τ.max` has the
+  type `τ` ([E-Limit]). Both operands of an arithmetic
   operator or of a comparison have one type; a formula is typed in the same
   way, except that a literal in it may be any integer ([E-Formula]). An operand is given by value, as `&p` or as `&~p`, as the type
   expected there says ([W8]). Where a borrow type is expected (a parameter
@@ -1563,7 +1568,9 @@ core's capabilities; their surface form is [G11] of the surface document, and
 their rules are v1's), modules and visibility, callable parameters and
 closures, numeric conversions, text views, process entry and launch
 declarations. Recursion and `box⟨τ⟩` belong to phase 5; the
-[corpus](corpus.md) states what two of its programs assume of them.
+[corpus](corpus.md) states what two of its programs assume of them. Phase 5
+began on 3 December 2026 with the forms those programs use; the limits of a
+type are the first ([E-Limit]).
 
 ## 11. Choices made in this draft
 
@@ -1739,4 +1746,5 @@ and what asked for it:
 | 1 December 2026 | [T1] says that a struct, a variant or an outcome type contains itself only inside a vector or a map. | Review finding RO13. The reader refused a struct or a variant that contains itself by value by [T1], which did not say so, and a declared outcome whose payload holds that outcome was accepted. Once `outcome⟨f⟩` may stand in a field, a struct can hold itself through the outcome of a control as well. |
 | 1 December 2026 | [TK4] says how the payload of an awaited `extern async control` can reach a task that is stopped. | Review finding RC32 proposed to drop that condition, as for `run`, on the ground that no schedule stops a task that holds such a payload. A run of the oracle shows one: the host completes the member's operation, cancels the root's cancellable wait on the next turn, the root faults, and the member is stopped with a lock (`a_stopped_member_can_hold_the_payload_of_its_awaited_extern_control_rc32`). The condition stays. |
 | 2 December 2026 | Section 6.6 lists checked arithmetic (`checked_add`, `checked_sub`, `checked_mul`, `checked_div`, for each integer type) among the built-in operations, with the contracts of the prelude. | The author's choice of 2 December 2026 (review finding RS12): the prelude listed checked arithmetic with the built-in operations and the corpus calls it without declaring it, as v1 had it, while this section did not list it. The crate does not provide it yet; a program of the crate declares each one it calls as an `extern control`, which takes the built-in operation's place. |
+| 3 December 2026 | [E-Limit], the grammar of expressions and [C1] give the limits of the integer types, `τ.min` and `τ.max`. | The author's choice of 3 December 2026 that phase 5 begins with the forms the corpus parser and interpreter use (corpus limit O13): the interpreter guards a negation with `i64.min`. `usize.max` was notation of the fact logic only. The crate reads, checks, runs and compiles the limits. |
 | 2 December 2026 | Section 6.6 lists the bulk operations `split_off`, `append` and `pop_first` among the built-in operations, says what each does with the elements, and [E-Exhaust] names `append` among the steps that could pass `usize.max`. | The author's choice of 2 December 2026 (review finding RB6): measured in compiled code, the kernels `partition` and `sequence_storage` copy a range one `push` at a time and `ordered_maps` drains a map by a clone and a search of each first key, since the language had no operation that splits a vector, appends one to another or removes the first entry of a map; Rust's `split_off`, `extend` and `pop_first` each do it in one step. The contracts are in the prelude. The crate does not provide the operations yet; a program of the crate declares each one it calls as an `extern control`, which takes the built-in operation's place. |

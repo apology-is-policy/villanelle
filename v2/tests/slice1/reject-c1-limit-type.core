@@ -1,0 +1,5 @@
+┄ [C1] A limit has the type whose limit it is: `u16.max` is no `u8`.
+control f(a : u8) ■ { result {value : u8} }
+⊤ ▷ ■ result {u16.max}
+
+//! reject C1

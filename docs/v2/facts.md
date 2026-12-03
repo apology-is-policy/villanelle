@@ -179,8 +179,10 @@ Formula  φ ::= t ≤ t | t = t | t is c | b | q(t̄)
 `<`, `≥`, `>` and `≠` abbreviate the obvious combinations; on integers `s < t` is
 `s + 1 ≤ t`. `b` is a term of sort `Bool` and `q` a symbol with a `Bool`
 result. `t is c` says that the variant value `t` was built by constructor `c`.
-`t[i ↦ e]` and `usize.max` are notation of the logic; programs do not write
-them. The remainder is written `mod` here, and the surface document fixes its
+`t[i ↦ e]` is notation of the logic; programs do not write it. Since
+3 December 2026 a program writes `usize.max` and the limits of the other
+integer types ([E-Limit] of the core): `usize.max` is the constant of [A2],
+and every other limit is the integer it stands for. The remainder is written `mod` here, and the surface document fixes its
 spelling.
 
 - **[S4]** A formula in a program (`⊢ φ`, `⇐ φ`) is written as an ordinary
@@ -1173,3 +1175,10 @@ it.
    splinters. The crate chose by splinters first, and on a candidate of 40
    rows its rows grew to 1,826 and it reached the limit of [J6] (finding
    RC38 of the review). No clause changed.
+
+21. **3 December 2026, section 3: programs write `usize.max`.** The core
+    gives the limits of the integer types, `τ.min` and `τ.max` ([E-Limit]),
+    the author's choice that phase 5 begins with the forms of the corpus
+    parser and interpreter (corpus limit O13). `usize.max` in a program is
+    the constant of [A2], with its instance, and the other limits are
+    numbers. No clause changed.
