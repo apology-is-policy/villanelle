@@ -1,0 +1,76 @@
+// [E-Compare] Equality on structs and variants, in a program that the
+// checker accepts whole, so that compiled code runs it too. A test of
+// equality gives the fact that the two values are one term, or that they
+// are not ([A4], [A5]), and the conditions of the contracts rest on it.
+
+copy struct point {x : u32, y : u32}
+
+copy variant token {number {value : u32} │ plus │ minus}
+
+struct label {name : string, at : point}
+
+variant node {leaf {text : string} │ pair {left : label, right : label} │ empty}
+
+control same_point(a : point, b : point) ■ { yes ⇐ a = b │ no ⇐ a ≠ b }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ yes
+    ⊤ ▷ ■ no
+
+// Equal points have equal fields ([A4]).
+control same_x(a : point, b : point) ■ { equal {x : u32} ⇐ x = b.x │ different }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ equal {a.x}
+    ⊤ ▷ ■ different
+
+// Two constructors are two values ([A5]): the second test cannot hold
+// where the first did, and the decision cannot take `plus` where the test
+// said that the value is not `token.plus`.
+control classify(a : token) ■ { plus │ minus │ number {value : u32} }
+    ⊤ ▷ t : ? a = token.plus
+    t.true ▷ u : ? a = token.minus
+    u.true ▷ ⊥
+    t.true ▷ ■ plus
+    ⊤ ▷ d : Δ token(a) ▸ number {value} │ plus {} │ minus {}
+    d.plus ▷ ⊥
+    d.minus ▷ ■ minus
+    ⊤ ▷ ■ number {value}
+
+// A struct with a string in it is read by the comparison and moves after.
+control same_label(a : label, b : label) ■ { yes {kept : label} │ no {kept : label} }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ yes {▾a}
+    ⊤ ▷ ■ no {▾a}
+
+control same_node(a : node, b : node) ■ { yes │ no }
+    ⊤ ▷ t : ? a ≠ b
+    t.true ▷ ■ no
+    ⊤ ▷ ■ yes
+
+control same_through(a : &label, b : label) ■ { yes │ no }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ yes
+    ⊤ ▷ ■ no
+
+// Two strings that the comparison's own operands build: read, compared and
+// destroyed when the comparison is done ([E-Temp]).
+control same_trimmed(a : string, b : string) ■ { yes │ no }
+    ⊤ ▷ t : ? trim(a) = trim(b)
+    t.true ▷ ■ yes
+    ⊤ ▷ ■ no
+
+//! run same_point(point {1, 2}, point {1, 2}) => done yes
+//! run same_point(point {1, 2}, point {2, 1}) => done no
+//! run same_x(point {4, 5}, point {4, 5}) => done equal {4}
+//! run same_x(point {4, 5}, point {4, 6}) => done different
+//! run classify(token.plus) => done plus
+//! run classify(token.minus) => done minus
+//! run classify(token.number {9}) => done number {9}
+//! run same_label(label {"a", point {1, 2}}, label {"a", point {1, 2}}) => done yes {label {"a", point {1, 2}}}
+//! run same_label(label {"a", point {1, 2}}, label {"ab", point {1, 2}}) => done no {label {"a", point {1, 2}}}
+//! run same_node(node.leaf {"x"}, node.leaf {"x"}) => done yes
+//! run same_node(node.leaf {"x"}, node.empty) => done no
+//! run same_node(node.pair {label {"l", point {0, 0}}, label {"r", point {1, 1}}}, node.pair {label {"l", point {0, 0}}, label {"r", point {1, 2}}}) => done no
+//! run same_through(label {"a", point {5, 6}}, label {"a", point {5, 6}}) => done yes
+//! run same_through(label {"a", point {5, 6}}, label {"a", point {6, 5}}) => done no
+//! run same_trimmed(" ab ", "ab") => done yes
+//! run same_trimmed(" ab ", "a b") => done no

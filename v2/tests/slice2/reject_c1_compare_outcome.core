@@ -1,0 +1,14 @@
+// [C1]: a captured outcome does not compare.
+extern control fetch(id : u32) ■ { ok {value : u32} │ failed {} }
+
+control c(id : u32)
+    ■ { same │ different }
+    ⊤ ▷ a := capture fetch(id)
+    ⊤ ▷ b := capture fetch(id)
+    ⊤ ▷ t : ? a = b
+    ⊤ ▷ d : Δ outcome(▾a) ▸ ok {x} │ failed {}
+    ⊤ ▷ e : Δ outcome(▾b) ▸ ok {y} │ failed {}
+    t.true ▷ ■ same
+    ⊤ ▷ ■ different
+
+//! reject C1

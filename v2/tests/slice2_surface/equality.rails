@@ -1,0 +1,31 @@
+┄ Equality on structs and variants in Rails form ([E-Compare]): a parser
+┄ compares a token with the punctuation it expects, as the corpus parser
+┄ does, and two names compare by their text.
+
+copy variant punctuation: open │ close │ comma │ equals
+
+variant token
+├ word {text: string}
+├ number {value: u32}
+└ mark {which: punctuation}
+
+struct binding {name: string, value: u32}
+
+control expect(t: &token, wanted: punctuation) ■ found │ other
+│ ? t = token.mark {wanted} → ■ found
+│ ■ other
+╵
+
+control same_name(a: &binding, b: &binding) ■ same │ different
+│ ? a.name = b.name → ■ same
+│ ? a ≠ b → ■ different
+│ ■ same
+╵
+
+//! check
+//! run expect(token.mark {punctuation.comma}, punctuation.comma) => done found
+//! run expect(token.mark {punctuation.open}, punctuation.comma) => done other
+//! run expect(token.word {","}, punctuation.comma) => done other
+//! run same_name(binding {"x", 1}, binding {"x", 2}) => done same
+//! run same_name(binding {"x", 1}, binding {"y", 1}) => done different
+//! run same_name(binding {"x", 1}, binding {"x", 1}) => done same

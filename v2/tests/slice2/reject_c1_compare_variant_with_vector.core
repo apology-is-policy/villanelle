@@ -1,0 +1,10 @@
+// [C1]: a variant compares only where every field of every constructor does.
+variant item {one {value : u32} │ many {values : [u32]}}
+
+control c(a : item, b : item)
+    ■ { same │ different }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ same
+    ⊤ ▷ ■ different
+
+//! reject C1

@@ -47,8 +47,9 @@ fn surface_files() -> Vec<(String, String)> {
 
 /// The rules of section 6 that the data of slice 2 applies, beside those of
 /// slice 1, and the rules of faults and boundaries.
-const SLICE2_RULES: [&str; 20] = [
+const SLICE2_RULES: [&str; 21] = [
     "E-Var",
+    "E-Compare",
     "E-Field",
     "E-Index",
     "E-Build",

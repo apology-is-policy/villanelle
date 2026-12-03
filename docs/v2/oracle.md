@@ -2922,6 +2922,44 @@ recurses before its machine stack is full is not measured. The core does
 not yet say what a step that makes an activation does when the host has no
 room for it ([E-Exhaust] names values and tasks).
 
+### 16.29 Equality on structs and variants, 3 December 2026
+
+The third form of phase 5 (corpus, section 5: the parser compares a token
+with the punctuation it expects). The crate compared such values already:
+`resolve.rs` gives every struct and variant a flag `comparable` (every
+field compares, and a struct is no view), the oracle compares values
+whole, the checker makes `=` an equality of terms and gives the fields of
+two equal structs ([A4], `ensure_struct_fields`), and compiled code calls
+`@vn2_eq_<type>`, field by field. What was owed was the rule and its tests.
+The core has [E-Compare] (section 6.4) and a sentence of [C1] on the types
+that compare, and the oracle counts [E-Compare] for `=` and `≠`. Tests:
+`tests/slice2/e_equality.core` (21 runs: copy and non-copy structs and
+variants, strings in fields, a borrow compared as what it refers to,
+through a function, and an operand that has moved, stuck X2 E-Var), held
+against the checker control by control (`RULE_FILES` of
+`tests/checker_slice2.rs`: 6 accepted, the stuck one refused);
+`tests/slice2/checked_equality.core` (16 runs, accepted whole), which the
+whole-file native test of `tests/backend_slice2.rs` runs, two strings that
+`trim` builds for a comparison among them (4 allocations, each freed: the
+leak test sees all four runs leak where releases are taken out); seven
+refusals by [C1] (`reject_c1_compare_*.core`: a vector, a struct with a
+map, a variant with a vector, a resource, a captured outcome, a view, two
+struct types with the same fields); `tests/slice2_surface/equality.rails`
+(a token compared with a constructor, as the corpus parser does); and
+`a_test_of_equality_on_structs_and_variants_gives_its_facts_e_compare_a4_a5`
+(`tests/checker_slice2.rs`, four pairs in the oracle and the checker:
+which alternative a test selects, equal structs have equal fields, structs
+whose fields are equal are equal, two constructors are two values).
+
+Six of seven breaks were caught: the oracle comparing only the kind of two
+values, no count of [E-Compare], vectors that compare, a struct that
+compares whatever its fields, compiled code comparing the first field only,
+and the checker reading `=` on data as `≠`. The seventh is not caught: the
+checker without `ensure_struct_fields`, which makes a term for each field
+of both sides of an equality of structs, gives every one of these programs
+the same verdict, since their conditions name the fields that matter; no
+program was found whose verdict depends on it.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

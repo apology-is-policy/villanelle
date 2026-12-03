@@ -1262,6 +1262,7 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
         names,
         [
             "checked_bulk.core",
+            "checked_equality.core",
             "checked_faults_and_boundaries.core",
             "checked_nested_boundaries.core",
             "checked_pop_first.core",
@@ -1271,7 +1272,7 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
             "erased_nested_ownership.core"
         ]
     );
-    assert_eq!(runs, 146);
+    assert_eq!(runs, 162);
 }
 
 /// `ir` with no string freed by the program: the calls that release a
@@ -1326,14 +1327,18 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
             }
         }
     }
-    assert_eq!((runs, seen), (292, 40));
-    // The allocations of the eight files, at `-O0` and at `-O2`. A tail
+    assert_eq!((runs, seen), (324, 44));
+    // The allocations of the nine files, at `-O0` and at `-O2`
+    // (`checked_equality.core` makes 4: the strings that `trim` builds for
+    // a comparison). A tail
     // that needs room moves to the front of its storage, with no allocation
     // (oracle section 16.20): `checked_pop_first.core` made 25 and
     // `checked_take.core` 40 while a tail was copied into a new buffer.
     assert_eq!(
         made,
-        [34, 34, 21, 21, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0, 0]
+        [
+            34, 34, 4, 4, 21, 21, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0, 0
+        ]
     );
 }
 

@@ -772,7 +772,7 @@ fn slice_two_surface_files_and_core_stuck_controls_conform() {
             surface_count += 1;
         }
     }
-    assert_eq!(surface_count, 7);
+    assert_eq!(surface_count, 8);
     assert!(total_certs >= 100);
 
     // Check individual stuck controls extracted from `tests/slice2/*.core` against
@@ -2494,8 +2494,9 @@ control c(p : u32)
 
 /// The files of the suite that hold a rule of the data each, with the runs
 /// that apply it and the runs that are stuck by it.
-const RULE_FILES: [&str; 15] = [
+const RULE_FILES: [&str; 16] = [
     "e_var",
+    "e_equality",
     "e_field_index",
     "e_build",
     "e_temp",
@@ -2613,7 +2614,7 @@ fn held_against_the_oracle(
 #[test]
 fn the_rule_files_of_the_data_are_rejected_exactly_where_a_run_is_stuck() {
     let counts = held_against_the_oracle(&RULE_FILES, &ASKS_MORE, &STUCK_BY_ANOTHER);
-    assert_eq!(counts, (67, 64));
+    assert_eq!(counts, (68, 70));
 }
 
 /// The statements of `facts_data.core` that are true of every run and that
@@ -2698,4 +2699,120 @@ control c(l : label, v : [u32], s : string, n : u32)
 fn outcome_types_in_declarations_are_held_against_the_oracle_ro13() {
     let counts = held_against_the_oracle(&["outcome_types"], &[], &[]);
     assert_eq!(counts, (1, 4));
+}
+
+#[test]
+fn a_test_of_equality_on_structs_and_variants_gives_its_facts_e_compare_a4_a5() {
+    // Phase 5 (corpus, section 5): `=` on a struct or a variant is equality
+    // of terms. The alternative that the test selects says which, and a
+    // contract that says the other is refused where its exit is stuck.
+    done_and_accepted(
+        "P4",
+        "copy struct point {x : u32, y : u32}
+
+control same(a : point, b : point) ■ { yes ⇐ a = b │ no ⇐ a ≠ b }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ yes
+    ⊤ ▷ ■ no
+
+//! run same(point {1, 2}, point {1, 2}) => done yes
+//! run same(point {1, 2}, point {2, 1}) => done no
+",
+    );
+    stuck_and_rejected(
+        "P4",
+        "copy struct point {x : u32, y : u32}
+
+control same(a : point, b : point) ■ { yes ⇐ a = b │ no ⇐ a ≠ b }
+    ⊤ ▷ t : ? a ≠ b
+    t.true ▷ ■ yes
+    ⊤ ▷ ■ no
+
+//! run same(point {1, 2}, point {2, 1}) => stuck X7 E-Exit
+",
+    );
+    // Equal structs have equal fields ([A4]); nothing says more.
+    done_and_accepted(
+        "P4",
+        "copy struct point {x : u32, y : u32}
+
+control same_x(a : point, b : point) ■ { equal {x : u32} ⇐ x = b.x │ different }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ equal {a.x}
+    ⊤ ▷ ■ different
+
+//! run same_x(point {4, 5}, point {4, 5}) => done equal {4}
+",
+    );
+    stuck_and_rejected(
+        "P4",
+        "copy struct point {x : u32, y : u32}
+
+control same_x(a : point, b : point) ■ { equal {x : u32} ⇐ x = b.y │ different }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ equal {a.x}
+    ⊤ ▷ ■ different
+
+//! run same_x(point {4, 5}, point {4, 5}) => stuck X7 E-Exit
+",
+    );
+    // And two structs whose fields are equal are equal ([A4]): the test
+    // cannot fail where the precondition gives every field, and can where
+    // it gives one.
+    done_and_accepted(
+        "P6",
+        "copy struct point {x : u32, y : u32}
+
+control same(a : point, b : point) ⊢ a.x = b.x ∧ a.y = b.y ■ { yes }
+    ⊤ ▷ t : ? a = b
+    t.false ▷ ⊥
+    ⊤ ▷ ■ yes
+
+//! run same(point {1, 2}, point {1, 2}) => done yes
+",
+    );
+    stuck_and_rejected(
+        "P6",
+        "copy struct point {x : u32, y : u32}
+
+control same(a : point, b : point) ⊢ a.x = b.x ■ { yes }
+    ⊤ ▷ t : ? a = b
+    t.false ▷ ⊥
+    ⊤ ▷ ■ yes
+
+//! run same(point {1, 2}, point {1, 3}) => stuck X6 E-Impossible
+",
+    );
+    // Two constructors are two values ([A5]): where a value is not
+    // `token.plus`, a decision on it does not take `plus`. Where the test
+    // asked about another constructor, it may.
+    done_and_accepted(
+        "P6",
+        "copy variant token {number {value : u32} │ plus │ minus}
+
+control classify(a : token) ■ { plus │ other }
+    ⊤ ▷ t : ? a = token.plus
+    t.true ▷ ■ plus
+    ⊤ ▷ d : Δ token(a) ▸ number {value} │ plus {} │ minus {}
+    d.plus ▷ ⊥
+    ⊤ ▷ ■ other
+
+//! run classify(token.plus) => done plus
+//! run classify(token.minus) => done other
+",
+    );
+    stuck_and_rejected(
+        "P6",
+        "copy variant token {number {value : u32} │ plus │ minus}
+
+control classify(a : token) ■ { minus │ other }
+    ⊤ ▷ t : ? a = token.minus
+    t.true ▷ ■ minus
+    ⊤ ▷ d : Δ token(a) ▸ number {value} │ plus {} │ minus {}
+    d.plus ▷ ⊥
+    ⊤ ▷ ■ other
+
+//! run classify(token.plus) => stuck X6 E-Impossible
+",
+    );
 }

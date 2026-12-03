@@ -2467,6 +2467,9 @@ impl<'a> Machine<'a> {
             Expr::Compare(comparison, left, right) => {
                 let left = self.eval_expr(left, false)?;
                 let right = self.eval_expr(right, false)?;
+                if matches!(comparison, Comparison::Equal | Comparison::NotEqual) {
+                    self.count("E-Compare");
+                }
                 Value::Bool(compare(*comparison, &left, &right)?)
             }
             Expr::And(left, right) => Value::Bool(

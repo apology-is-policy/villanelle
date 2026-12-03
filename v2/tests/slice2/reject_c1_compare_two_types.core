@@ -1,0 +1,12 @@
+// [C1]: both operands of a comparison have one type, also where the two
+// types have the same fields.
+copy struct point {x : u32, y : u32}
+copy struct size {x : u32, y : u32}
+
+control c(a : point, b : size)
+    ■ { same │ different }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ same
+    ⊤ ▷ ■ different
+
+//! reject C1

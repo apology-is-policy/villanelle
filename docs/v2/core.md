@@ -466,6 +466,12 @@ term of a formula.
   effects ([W5]), so the order shows in one thing: the left operand can keep
   the right one from being evaluated where it would be stuck, as in
   `b ≠ 0 ∧ a ÷ b > 1`. `¬` and the comparisons evaluate their operands.
+- **[E-Compare]** `e₁ = e₂` reads both operands and is true when their values
+  are equal: the same boolean, integer or text, or two values built by the
+  same constructor of one struct or variant from fields that are equal, field
+  by field. A name of borrow type that stands for what it refers to ([W8])
+  gives that value. `e₁ ≠ e₂` is the negation. `<`, `≤`, `>` and `≥` order
+  integers by their value. The types that compare are those of [C1].
 - **[E-Fn]** `fn⟨τ̄⟩(ē)` evaluates the arguments left to right and then the body
   of `fn` with its parameters bound. A place given for a borrow parameter is
   read where it is ([W5a]). It is stuck when the precondition of `fn` is false
@@ -1062,7 +1068,12 @@ causes an error, and every reported error comes with a feasible history.
   negation of a literal is a literal. A limit `τ.min` or `τ.max` has the
   type `τ` ([E-Limit]). Both operands of an arithmetic
   operator or of a comparison have one type; a formula is typed in the same
-  way, except that a literal in it may be any integer ([E-Formula]). An operand is given by value, as `&p` or as `&~p`, as the type
+  way, except that a literal in it may be any integer ([E-Formula]). `=` and
+  `≠` compare values of a type whose components all compare: `bool`, the
+  integer types, `string`, a struct that is not a view and a variant whose
+  fields all have such types, and a borrow of one of them, which compares
+  as what it refers to; vectors, maps, resources, outcome types, task sets
+  and views do not compare. The other comparisons take integers. An operand is given by value, as `&p` or as `&~p`, as the type
   expected there says ([W8]). Where a borrow type is expected (a parameter
   of an operation, a payload field, a loop parameter, a field of a view, a
   bind with a written borrow type), the operand is `&p` or `&~p` in the
@@ -1581,8 +1592,9 @@ closures, numeric conversions, text views, process entry and launch
 declarations. Recursion and `box⟨τ⟩` belong to phase 5; the
 [corpus](corpus.md) states what two of its programs assume of them. Phase 5
 began on 3 December 2026 with the forms those programs use: the limits of a
-type ([E-Limit]) and the recursion of controls (section 6.6) are in the
-core; `box⟨τ⟩` is not yet.
+type ([E-Limit]), the recursion of controls (section 6.6) and equality on
+structs and variants ([E-Compare], [C1]) are in the core; `box⟨τ⟩` is not
+yet.
 
 ## 11. Choices made in this draft
 
@@ -1760,4 +1772,5 @@ and what asked for it:
 | 2 December 2026 | Section 6.6 lists checked arithmetic (`checked_add`, `checked_sub`, `checked_mul`, `checked_div`, for each integer type) among the built-in operations, with the contracts of the prelude. | The author's choice of 2 December 2026 (review finding RS12): the prelude listed checked arithmetic with the built-in operations and the corpus calls it without declaring it, as v1 had it, while this section did not list it. The crate does not provide it yet; a program of the crate declares each one it calls as an `extern control`, which takes the built-in operation's place. |
 | 3 December 2026 | [E-Limit], the grammar of expressions and [C1] give the limits of the integer types, `τ.min` and `τ.max`. | The author's choice of 3 December 2026 that phase 5 begins with the forms the corpus parser and interpreter use (corpus limit O13): the interpreter guards a negation with `i64.min`. `usize.max` was notation of the fact logic only. The crate reads, checks, runs and compiles the limits. |
 | 3 December 2026 | Section 6.6 says that a control may invoke itself, directly or through others, that each call makes an activation of its own and is held to the contract at every depth, and that nothing proves that a recursion ends; section 10 says that recursion is in the core. | The author's choice of 3 December 2026 that phase 5 begins with the forms the corpus parser and interpreter use (corpus, section 5). No rule changes: the core never forbade a control to reach itself, and the crate ran, checked and compiled such programs, but the text did not say what a recursion is or that its end is not proved. |
+| 3 December 2026 | [E-Compare] says when two values are equal, and [C1] which types `=` and `≠` compare: `bool`, the integers, `string`, structs that are not views and variants whose fields all compare, and a borrow of one as what it refers to. | The author's choice of 3 December 2026 that phase 5 begins with the forms the corpus parser uses (corpus, section 5: equality on variants and structs). The crate compared such values already, and refused vectors, maps, resources, outcomes and views, but the core gave no rule for the value of a comparison of data and did not say which types compare. |
 | 2 December 2026 | Section 6.6 lists the bulk operations `split_off`, `append` and `pop_first` among the built-in operations, says what each does with the elements, and [E-Exhaust] names `append` among the steps that could pass `usize.max`. | The author's choice of 2 December 2026 (review finding RB6): measured in compiled code, the kernels `partition` and `sequence_storage` copy a range one `push` at a time and `ordered_maps` drains a map by a clone and a search of each first key, since the language had no operation that splits a vector, appends one to another or removes the first entry of a map; Rust's `split_off`, `extend` and `pop_first` each do it in one step. The contracts are in the prelude. The crate does not provide the operations yet; a program of the crate declares each one it calls as an `extern control`, which takes the built-in operation's place. |

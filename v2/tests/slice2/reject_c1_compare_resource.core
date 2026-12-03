@@ -1,0 +1,10 @@
+// [C1]: a resource does not compare.
+extern resource lease
+
+control c(a : &lease, b : &lease)
+    ■ { same │ different }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ same
+    ⊤ ▷ ■ different
+
+//! reject C1

@@ -1,0 +1,80 @@
+// [E-Compare] `=` and `≠` compare two values of one type whose components
+// all compare: `bool`, the integers, `string`, and a struct (not a view) or
+// a variant whose fields all have such types. Two values are equal when they
+// are the same scalar or the same text, or are built by the same
+// constructor from equal fields; through a borrow, the values it refers to
+// are compared. Both operands are read, and stay where they are.
+
+copy struct point {x : u32, y : u32}
+
+copy variant token {number {value : u32} │ plus │ minus}
+
+struct label {name : string, at : point}
+
+variant node {leaf {text : string} │ pair {left : label, right : label} │ empty}
+
+control same_point(a : point, b : point) ■ { yes │ no }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ yes
+    ⊤ ▷ ■ no
+
+control same_token(a : token, b : token) ■ { yes │ no }
+    ⊤ ▷ t : ? a ≠ b
+    t.true ▷ ■ no
+    ⊤ ▷ ■ yes
+
+// A struct with a string in it: compared field by field, and still there
+// after the comparison, so that the exit can move it.
+control same_label(a : label, b : label) ■ { yes {kept : label} │ no {kept : label} }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ yes {▾a}
+    ⊤ ▷ ■ no {▾a}
+
+// The constructor first, then its fields.
+control same_node(a : node, b : node) ■ { yes │ no }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ yes
+    ⊤ ▷ ■ no
+
+// Through a borrow, the value behind it.
+control same_through(a : &label, b : label) ■ { yes │ no }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ yes
+    ⊤ ▷ ■ no
+
+// A function compares as an expression does.
+function equal(a : token, b : token) : bool := a = b
+
+control both(a : token, b : token, c : token) ■ { all │ some }
+    ⊤ ▷ t : ? equal(a, b) ∧ equal(b, c)
+    t.true ▷ ■ all
+    ⊤ ▷ ■ some
+
+// X2: an operand that has moved is not read.
+control after_move(a : label, b : label) ■ { yes {kept : label} │ no {kept : label} }
+    ⊤ ▷ c : label := ▾a
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ yes {▾c}
+    ⊤ ▷ ■ no {▾c}
+
+//! run same_point(point {1, 2}, point {1, 2}) => done yes
+//! run same_point(point {1, 2}, point {2, 1}) => done no
+//! run same_token(token.number {3}, token.number {3}) => done yes
+//! run same_token(token.number {3}, token.number {4}) => done no
+//! run same_token(token.plus, token.minus) => done no
+//! run same_token(token.minus, token.minus) => done yes
+//! run same_token(token.number {0}, token.plus) => done no
+//! run same_label(label {"a", point {1, 2}}, label {"a", point {1, 2}}) => done yes {label {"a", point {1, 2}}}
+//! run same_label(label {"a", point {1, 2}}, label {"b", point {1, 2}}) => done no {label {"a", point {1, 2}}}
+//! run same_label(label {"a", point {1, 2}}, label {"a", point {1, 3}}) => done no {label {"a", point {1, 2}}}
+//! run same_node(node.leaf {"x"}, node.leaf {"x"}) => done yes
+//! run same_node(node.leaf {"x"}, node.leaf {"y"}) => done no
+//! run same_node(node.empty, node.empty) => done yes
+//! run same_node(node.empty, node.leaf {""}) => done no
+//! run same_node(node.pair {label {"l", point {0, 0}}, label {"r", point {1, 1}}}, node.pair {label {"l", point {0, 0}}, label {"r", point {1, 1}}}) => done yes
+//! run same_node(node.pair {label {"l", point {0, 0}}, label {"r", point {1, 1}}}, node.pair {label {"r", point {1, 1}}, label {"l", point {0, 0}}}) => done no
+//! run same_through(label {"a", point {5, 6}}, label {"a", point {5, 6}}) => done yes
+//! run same_through(label {"a", point {5, 6}}, label {"", point {5, 6}}) => done no
+//! run both(token.plus, token.plus, token.plus) => done all
+//! run both(token.plus, token.plus, token.minus) => done some
+//! run after_move(label {"a", point {1, 2}}, label {"a", point {1, 2}}) => stuck X2 E-Var

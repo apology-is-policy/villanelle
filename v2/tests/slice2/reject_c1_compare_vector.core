@@ -1,0 +1,9 @@
+// [C1]: `=` and `≠` compare values of a type whose components all compare;
+// a vector does not.
+control c(a : [u32], b : [u32])
+    ■ { same │ different }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ same
+    ⊤ ▷ ■ different
+
+//! reject C1

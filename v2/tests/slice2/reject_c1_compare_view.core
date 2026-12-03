@@ -1,0 +1,12 @@
+// [C1]: a view does not compare, though its fields might.
+view struct window {items : &[u32], start : usize}
+
+control c(xs : [u32])
+    ■ { same │ different }
+    ⊤ ▷ a : window := window {&xs, 0}
+    ⊤ ▷ b : window := window {&xs, 0}
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ same
+    ⊤ ▷ ■ different
+
+//! reject C1

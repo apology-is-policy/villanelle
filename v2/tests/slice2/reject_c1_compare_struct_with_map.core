@@ -1,0 +1,10 @@
+// [C1]: a struct compares only where each of its fields does; a map does not.
+struct table {name : string, entries : string ⇀ u32}
+
+control c(a : table, b : table)
+    ■ { same │ different }
+    ⊤ ▷ t : ? a ≠ b
+    t.true ▷ ■ different
+    ⊤ ▷ ■ same
+
+//! reject C1
