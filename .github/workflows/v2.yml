@@ -42,7 +42,7 @@ jobs:
           tail -n 1 "$RUNNER_TEMP/certificates.txt"
           cargo run --locked --bin vn2 -- validate "$RUNNER_TEMP/certificates.txt"
       - name: Check canonical Rails surface formatting
-        run: cargo run --locked --bin vn2 -- format tests/slice1_surface/show_file.rails tests/slice1_surface/groups_and_auto.rails tests/slice1_surface/loops_and_paths.rails tests/slice1_surface/limits.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/slice4_surface/*.rails --check
+        run: cargo run --locked --bin vn2 -- format tests/slice1_surface/show_file.rails tests/slice1_surface/groups_and_auto.rails tests/slice1_surface/loops_and_paths.rails tests/slice1_surface/limits.rails tests/slice1_surface/recursion.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/slice4_surface/*.rails --check
       - name: Expand calls (Theorem 4) and emit Phase 4 typed LLVM IR and C ABI
         run: |
           cargo run --locked --bin vn2 -- expand tests/slice1_surface/groups_and_auto.rails > /dev/null

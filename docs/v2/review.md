@@ -1458,6 +1458,16 @@ the type, which may carry the move mark; a name of shared borrow type is
 read where a borrow is expected, and a mark on it is refused, as RC7 has
 it for a read.
 
+**RO19.** Found on 3 December 2026 with recursion (phase 5), and closed. A
+run of the oracle took time quadratic in its depth: every access scanned
+every borrow tag the run had ever made, and every death swept every tag made
+after the one that died. A recursion 16,000 activations deep took 1.4 s in a
+release build, four times as long at each doubling, so one of 200,000 would
+have taken minutes. No answer was wrong. Two places overlap only under one
+root, so `TagTable` keeps the tags of each root and the children of each
+tag, and an access looks at the tags of its own root: 40,000 activations
+take 0.13 s, and 200,000 take 4 s in a debug build.
+
 The suites:
 
 | Slice | Files | Runs | Stuck labels reached | What the test asserts |
@@ -3117,6 +3127,7 @@ A finding is closed here with the date and the test that holds it.
 | RO16 | Closed 24 November 2026. A function reads a place given for a borrow parameter where it is and makes no borrow ([E-Fn]). `reads_in_place` and `function_read_ends_exclusive` in `v2/tests/slice3/e_borrow_operands.core`; the death of the second is named as a read |
 | RO17 | Closed 24 November 2026. A call and an exit read a borrow for a formula only where the signature mentions it. `passes_dead` in `v2/tests/slice3/b1_access.core`: a dead borrow passed to a control that does not read it ends, and one passed to a control that does is stuck in the callee |
 | RO18 | Closed 24 November 2026. The operand of a decision or a capture for a parameter `&~τ` is `&~p` or a name of that type, with or without the move mark ([C1]). `reject_c1_place_for_exclusive_parameter.core` and `reject_c1_move_mark_on_shared_borrow.core` (`v2/tests/slice3/`); the program of RC27 with `▾` is read and accepted |
+| RO19 | Closed 3 December 2026. The work of an access of the oracle grows with the tags of its own root, not with every tag of the run (`TagTable::by_root`, `children` in `v2/src/oracle.rs`). `a_deep_recursion_runs_in_time_linear_in_its_depth` (`v2/tests/conformance.rs`: 200,000 activations in two minutes at most, about 4 s in a debug build); the borrow suites of slices 3 and 4 hold the answers, which did not change |
 | RC1 | Closed 24 November 2026. A loop renames at its entry every place its body lends exclusively ([I9]), a borrow bound in the body among them. `a_loop_renames_what_its_body_lends_exclusively_i9` (`v2/tests/checker_slice3.rs`): the six programs of the review (an assertion on a later turn, an overflow, an index past the end, a write through a field of a view, the precondition of a call through the borrow, an assertion after the loop), each stuck in the oracle and refused ([P1], [P3], [P5]) where it was accepted with validated certificates, and three of them with an invariant that says what the borrow writes, which run to their end and are accepted |
 | RC2 | Closed 23 November 2026. A captured operation writes its `&~` operand at the capture: the place gets a fresh name there, and the conditions of the alternative relate the collection before and after when the outcome is decided ([I12] of the [fact logic](facts.md), which says so since that day). `a_captured_operation_writes_where_it_is_captured_i12_b5` (`v2/tests/checker_slice2.rs`) holds it with the program of the finding and three more that are stuck in the oracle and refused, and four that end and are accepted with what the alternative says of the length |
 | RC3 | Closed 23 November 2026. The record of a capture goes with the value: an assignment to the name drops it, a bind or an assignment of a captured outcome carries it to the new name, and a loop that assigns the name drops it at its entry. `the_facts_of_a_capture_go_with_the_captured_value_i12` holds it, with a program that is stuck and refused for the assignment and one for the loop |
@@ -3213,9 +3224,12 @@ Approved by the author on 23 November 2026, in this order:
    the corpus wait for recursion and `box`, which belong to phase 5 (core,
    section 10). The author let phase 5 begin with those forms on
    3 December 2026; the limits of a type are in the crate since that day
-   ([E-Limit], oracle section 16.27). Recursion runs, checks and compiles
-   without a rule of its own; equality on structs and variants of `copy`
-   types does too; `box` is not begun.
+   ([E-Limit], oracle section 16.27), and recursion since the same day,
+   with its text in the core (section 6.6), tests in the oracle, the
+   checker and compiled code, and RO19 found and closed on the way (oracle
+   section 16.28). The generator draws no recursion yet. Equality on
+   structs and variants of `copy` types runs, checks and compiles without
+   a rule of its own; `box` is not begun.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

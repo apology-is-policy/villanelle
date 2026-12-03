@@ -1,0 +1,86 @@
+┄ [E-Call] A control may invoke itself, directly or through other controls:
+┄ each call pushes an activation with scopes of its own, whatever
+┄ activations of the control are on the stack, and the call is held to the
+┄ callee's precondition and its exit to the callee's condition at every
+┄ depth. Nothing proves that a recursion ends; one without end runs out of
+┄ fuel as a loop does.
+control count(n : u32) ■ { total {value : u32} ⇐ value = n }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ total {0}
+⊤ ▷ r : Δ count(n - 1) ▸ total {rest}
+⊤ ▷ ■ total {rest + 1}
+
+control even(n : u32) ■ { yes │ no }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ yes
+⊤ ▷ r : Δ odd(n - 1) ▸ yes │ no
+r.yes ▷ ■ yes
+⊤ ▷ ■ no
+
+control odd(n : u32) ■ { yes │ no }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ no
+⊤ ▷ r : Δ even(n - 1) ▸ yes │ no
+r.yes ▷ ■ yes
+⊤ ▷ ■ no
+
+┄ Each activation has its own `k`: the outer one adds to the value it bound
+┄ before the inner call, not to the inner one's.
+control layers(n : u32) ⊢ n ≤ 10 ■ { total {value : u32} }
+⊤ ▷ ~k := n
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ total {k}
+⊤ ▷ r : Δ layers(n - 1) ▸ total {rest}
+⊤ ▷ ⊢ rest ≤ 100
+⊤ ▷ k ← k + rest
+⊤ ▷ ■ total {k}
+
+┄ A loop in each activation, each turn of which recurses: 2 to the power n
+┄ leaves.
+control leaves(n : u32) ⊢ n ≤ 10 ■ { total {value : u32} }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ total {1}
+⊤ ▷ l : ↻ turn(i : u32 := 0, sum : u32 := 0) {
+    ⊢ i ≤ 2 ∧ sum ≤ 2000
+    ⊤ ▷ d : ? i = 2
+    d.true ▷ □ out {sum}
+    ⊤ ▷ r : Δ leaves(n - 1) ▸ total {part}
+    ⊤ ▷ ⊢ part ≤ 1000
+    ⊤ ▷ ↑ turn(i + 1, sum + part)
+} ▸ out {value}
+⊤ ▷ ■ total {value}
+
+┄ The precondition is false only three calls down.
+control climb(n : u8) ⊢ n ≤ 5 ■ { peak {value : u8} }
+⊤ ▷ t : ? n = 5
+t.true ▷ ■ peak {n}
+⊤ ▷ r : Δ climb(n + 2) ▸ peak {v}
+⊤ ▷ ■ peak {v}
+
+┄ Only the innermost exit breaks the condition.
+control miscount(n : u32) ■ { total {value : u32} ⇐ value = n }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ total {1}
+⊤ ▷ r : Δ miscount(n - 1) ▸ total {rest}
+⊤ ▷ ■ total {rest + 1}
+
+control forever(n : u32) ■ { never }
+⊤ ▷ r : Δ forever(n) ▸ never
+⊤ ▷ ■ never
+
+//! run count(0) => done total {0}
+//! run count(3) => done total {3}
+//! run count(5000) => done total {5000}
+//! run even(4) => done yes
+//! run odd(4) => done no
+//! run even(7) => done no
+//! run odd(7) => done yes
+//! run layers(3) => done total {6}
+//! run leaves(0) => done total {1}
+//! run leaves(3) => done total {8}
+//! run climb(1) => done peak {5}
+//! run climb(5) => done peak {5}
+//! run climb(2) => stuck X7 E-Call
+//! run miscount(0) => stuck X7 E-Exit
+//! run miscount(3) => stuck X7 E-Exit
+//! run forever(1) fuel 500 => fuel

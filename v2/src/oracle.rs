@@ -615,8 +615,17 @@ struct Tag {
 
 /// The borrow tag table (`docs/v2/core.md` section 6.3, `[B1]`–`[B5]`).
 /// Tag IDs are 1-based indices into `tags` (index 0 is a dummy sentinel).
+///
+/// Two places overlap only under one root `(scope, var)`, so an access looks
+/// only at the tags of its root (`by_root`), and a death follows `children`:
+/// the work of a step does not grow with the tags of other scopes, which a
+/// deep recursion leaves on the stack.
 struct TagTable {
     tags: Vec<Tag>,
+    /// The tags whose place is under each root, in the order they were made.
+    by_root: BTreeMap<(ScopeId, VarId), Vec<TagId>>,
+    /// The tags derived from each tag ([B3]).
+    children: Vec<Vec<TagId>>,
 }
 
 impl TagTable {
@@ -628,18 +637,32 @@ impl TagTable {
                 parent: None,
                 dead: Some(Death::ScopeEnd),
             }],
+            by_root: BTreeMap::new(),
+            children: vec![Vec::new()],
         }
     }
 
-    fn new_owner(&mut self, scope: ScopeId, var: VarId) -> TagId {
+    fn push(&mut self, tag: Tag) -> TagId {
         let id = self.tags.len() as TagId;
-        self.tags.push(Tag {
+        self.by_root
+            .entry((tag.place.scope, tag.place.var))
+            .or_default()
+            .push(id);
+        if let Some(parent) = tag.parent {
+            self.children[parent as usize].push(id);
+        }
+        self.tags.push(tag);
+        self.children.push(Vec::new());
+        id
+    }
+
+    fn new_owner(&mut self, scope: ScopeId, var: VarId) -> TagId {
+        self.push(Tag {
             mode: TagMode::Owner,
             place: RuntimePlace::root(scope, var),
             parent: None,
             dead: None,
-        });
-        id
+        })
     }
 
     fn is_alive(&self, id: TagId) -> bool {
@@ -675,17 +698,17 @@ impl TagTable {
         if start == 0 || start >= self.tags.len() {
             return;
         }
-        if self.tags[start].dead.is_none() {
-            self.tags[start].dead = Some(death);
-        }
-        // Because every child tag has id > parent id, one forward sweep kills all descendants.
-        for i in (start + 1)..self.tags.len() {
-            if self.tags[i].dead.is_none()
-                && let Some(p) = self.tags[i].parent
-                && self.tags[p as usize].dead.is_some()
-            {
-                self.tags[i].dead = Some(death);
+        // A tag is made only under a live parent, and dies with its
+        // descendants, so no live tag has a dead parent: the descendants
+        // that are alive are those reached through live tags.
+        let mut pending = vec![root_id];
+        while let Some(id) = pending.pop() {
+            let tag = &mut self.tags[id as usize];
+            if tag.dead.is_some() {
+                continue;
             }
+            tag.dead = Some(death);
+            pending.extend(self.children[id as usize].iter().copied());
         }
     }
 
@@ -712,9 +735,18 @@ impl TagTable {
         }
         let anc = self.ancestors(tag_id);
         let mut to_kill = Vec::new();
-        for u in 1..self.tags.len() {
-            let u_id = u as TagId;
-            let entry = &self.tags[u];
+        // A dead tag stays dead: it leaves the list of its root here, so
+        // that a root borrowed again and again is not scanned for them.
+        let tags = &self.tags;
+        let under_root = match self.by_root.get_mut(&(place.scope, place.var)) {
+            Some(list) => {
+                list.retain(|id| tags[*id as usize].dead.is_none());
+                list.as_slice()
+            }
+            None => &[],
+        };
+        for &u_id in under_root {
+            let entry = &self.tags[u_id as usize];
             if entry.dead.is_some() || anc.contains(&u_id) {
                 continue;
             }
@@ -741,8 +773,7 @@ impl TagTable {
         mode: BorrowMode,
     ) -> Result<(TagId, bool), Fail> {
         let killed = self.access(parent_tag, &place, Access::lend(mode))?;
-        let id = self.tags.len() as TagId;
-        self.tags.push(Tag {
+        let id = self.push(Tag {
             mode: match mode {
                 BorrowMode::Shared => TagMode::Shared,
                 BorrowMode::Exclusive => TagMode::Exclusive,

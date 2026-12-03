@@ -1,0 +1,37 @@
+┄ Recursion in Rails form ([E-Call]): a control that calls itself, and two
+┄ private controls that call each other. The effect of `emit` reaches
+┄ `even` and `odd` through the cycle, each inferring `uses io` from the
+┄ other, and the public control declares it.
+extern control emit(value: u32) ■ sent uses io
+
+pub control tally(n: u32) ■ total {value: u32} ⇐ value = n
+│ ? n = 0 → ■ total {0}
+│ Δ tally(n - 1): total {rest}
+│ ■ total {rest + 1}
+╵
+
+control even(n: u32) ■ yes │ no
+│ ? n = 0 → ■ yes
+│ Δ odd(n - 1)
+│ ├ yes → ■ yes
+│ └ no  → ■ no
+╵
+
+control odd(n: u32) ■ yes │ no
+│ Δ emit(n): sent
+│ ? n = 0 → ■ no
+│ Δ even(n - 1)
+│ ├ yes → ■ yes
+│ └ no  → ■ no
+╵
+
+pub control parity(n: u32) ■ even │ odd uses io
+│ Δ even(n)
+│ ├ yes → ■ even
+│ └ no  → ■ odd
+╵
+
+//! check
+//! run tally(6) => done total {6}
+//! run parity(4) with [emit -> sent; emit -> sent] => done even trace [emit(3) -> sent; emit(1) -> sent]
+//! run parity(3) with [emit -> sent; emit -> sent] => done odd trace [emit(2) -> sent; emit(0) -> sent]

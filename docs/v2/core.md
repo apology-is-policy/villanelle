@@ -566,6 +566,17 @@ The remaining commands end scopes and are given in sections 6.7 to 6.9.
   completes with `a` and `v̄`. If there is no caller, the configuration is final
   with result `done(a, v̄)`.
 
+A control may invoke itself, directly or through other controls, by a
+decision, a capture or `await`; a control may name one declared after it.
+[E-Call] pushes a new activation whatever activations of `f`
+are on the stack, each with scopes and slots of its own, and holds every
+call to the precondition and every exit to the condition of the contract
+at every depth: the contract is all that a caller knows of a recursion, as
+of any call (section 7). Nothing proves that a recursion ends. An execution
+that recurses without end is infinite, as one whose loop never leaves, and
+section 8 claims nothing of termination. Functions are not recursive
+([W5]).
+
 **The host.** The world `W` holds the resource table, the event trace, and
 whatever state the host keeps. On a normal completion the host relation
 `host(W, f, v̄) ∋ (W′, a, v̄′, ū)` yields a new world, an alternative, a
@@ -1569,8 +1580,9 @@ their rules are v1's), modules and visibility, callable parameters and
 closures, numeric conversions, text views, process entry and launch
 declarations. Recursion and `box⟨τ⟩` belong to phase 5; the
 [corpus](corpus.md) states what two of its programs assume of them. Phase 5
-began on 3 December 2026 with the forms those programs use; the limits of a
-type are the first ([E-Limit]).
+began on 3 December 2026 with the forms those programs use: the limits of a
+type ([E-Limit]) and the recursion of controls (section 6.6) are in the
+core; `box⟨τ⟩` is not yet.
 
 ## 11. Choices made in this draft
 
@@ -1747,4 +1759,5 @@ and what asked for it:
 | 1 December 2026 | [TK4] says how the payload of an awaited `extern async control` can reach a task that is stopped. | Review finding RC32 proposed to drop that condition, as for `run`, on the ground that no schedule stops a task that holds such a payload. A run of the oracle shows one: the host completes the member's operation, cancels the root's cancellable wait on the next turn, the root faults, and the member is stopped with a lock (`a_stopped_member_can_hold_the_payload_of_its_awaited_extern_control_rc32`). The condition stays. |
 | 2 December 2026 | Section 6.6 lists checked arithmetic (`checked_add`, `checked_sub`, `checked_mul`, `checked_div`, for each integer type) among the built-in operations, with the contracts of the prelude. | The author's choice of 2 December 2026 (review finding RS12): the prelude listed checked arithmetic with the built-in operations and the corpus calls it without declaring it, as v1 had it, while this section did not list it. The crate does not provide it yet; a program of the crate declares each one it calls as an `extern control`, which takes the built-in operation's place. |
 | 3 December 2026 | [E-Limit], the grammar of expressions and [C1] give the limits of the integer types, `τ.min` and `τ.max`. | The author's choice of 3 December 2026 that phase 5 begins with the forms the corpus parser and interpreter use (corpus limit O13): the interpreter guards a negation with `i64.min`. `usize.max` was notation of the fact logic only. The crate reads, checks, runs and compiles the limits. |
+| 3 December 2026 | Section 6.6 says that a control may invoke itself, directly or through others, that each call makes an activation of its own and is held to the contract at every depth, and that nothing proves that a recursion ends; section 10 says that recursion is in the core. | The author's choice of 3 December 2026 that phase 5 begins with the forms the corpus parser and interpreter use (corpus, section 5). No rule changes: the core never forbade a control to reach itself, and the crate ran, checked and compiled such programs, but the text did not say what a recursion is or that its end is not proved. |
 | 2 December 2026 | Section 6.6 lists the bulk operations `split_off`, `append` and `pop_first` among the built-in operations, says what each does with the elements, and [E-Exhaust] names `append` among the steps that could pass `usize.max`. | The author's choice of 2 December 2026 (review finding RB6): measured in compiled code, the kernels `partition` and `sequence_storage` copy a range one `push` at a time and `ordered_maps` drains a map by a clone and a search of each first key, since the language had no operation that splits a vector, appends one to another or removes the first entry of a map; Rust's `split_off`, `extend` and `pop_first` each do it in one step. The contracts are in the prelude. The crate does not provide the operations yet; a program of the crate declares each one it calls as an `extern control`, which takes the built-in operation's place. |

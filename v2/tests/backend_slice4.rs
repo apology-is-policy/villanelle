@@ -3078,7 +3078,7 @@ fn checked_core_programs_of_slice_four_run_natively_as_the_oracle_does() {
         ]
     );
     let runs: usize = compiled.iter().map(|(_, runs)| runs).sum();
-    assert_eq!((compiled.len(), runs), (61, 382), "{compiled:?}");
+    assert_eq!((compiled.len(), runs), (62, 386), "{compiled:?}");
 }
 
 /// Runs `source` at `bits` and `optimization` as its script gives it, and

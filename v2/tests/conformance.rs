@@ -126,3 +126,31 @@ fn the_printer_and_the_reader_agree() {
         assert_eq!(first, second, "{name}");
     }
 }
+
+/// A recursion 200,000 activations deep runs in the oracle and the erased
+/// semantics in a time linear in its depth: an access looks only at the
+/// borrow tags of its own root, not at those of every activation below it.
+/// Before, every access scanned every tag ever made, and a run of this depth
+/// took minutes (16,000 activations took 1.4 s in a release build, four times
+/// as long at each doubling); now it takes seconds in a debug build. The
+/// limit is generous, so that the load of the machine cannot fail the test.
+#[test]
+fn a_deep_recursion_runs_in_time_linear_in_its_depth() {
+    let source = "control count(n : u32) ■ { total {value : u32} ⇐ value = n }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ total {0}
+⊤ ▷ r : Δ count(n - 1) ▸ total {rest}
+⊤ ▷ ■ total {rest + 1}
+
+//! run count(200000) => done total {200000}
+";
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(script::check(source));
+    });
+    let report = receiver
+        .recv_timeout(std::time::Duration::from_secs(120))
+        .expect("the run ends within two minutes");
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (1, 1));
+}

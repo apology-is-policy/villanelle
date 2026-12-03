@@ -1780,3 +1780,101 @@ t.true ▷ ■ overflow
 ",
     );
 }
+
+#[test]
+fn a_recursive_call_is_checked_against_the_contract_of_its_callee_e_call_p3_p4() {
+    // Phase 5 (corpus, section 5): a control may invoke itself, and the
+    // contract is all that the caller knows of the call, at every depth.
+    // A precondition that the recursive call keeps is proved from the
+    // caller's own; one that it breaks three calls down is refused, and the
+    // oracle is stuck there.
+    done_and_accepted(
+        "P3",
+        "control climb(n : u8) ⊢ n ≤ 5 ■ { peak {value : u8} ⇐ value = 5 }
+⊤ ▷ t : ? n ≥ 4
+t.true ▷ ■ peak {5}
+⊤ ▷ r : Δ climb(n + 2) ▸ peak {v}
+⊤ ▷ ■ peak {v}
+
+//! run climb(1) => done peak {5}
+//! run climb(4) => done peak {5}
+",
+    );
+    stuck_and_rejected(
+        "P3",
+        "control climb(n : u8) ⊢ n ≤ 5 ■ { peak {value : u8} }
+⊤ ▷ t : ? n = 5
+t.true ▷ ■ peak {n}
+⊤ ▷ r : Δ climb(n + 2) ▸ peak {v}
+⊤ ▷ ■ peak {v}
+
+//! run climb(2) => stuck X7 E-Call
+",
+    );
+    // The exit is proved from the condition of the inner call, which is the
+    // control's own: an induction that the checker does not see as one.
+    done_and_accepted(
+        "P4",
+        "control count(n : u32) ■ { total {value : u32} ⇐ value = n }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ total {0}
+⊤ ▷ r : Δ count(n - 1) ▸ total {rest}
+⊤ ▷ ■ total {rest + 1}
+
+//! run count(4) => done total {4}
+",
+    );
+    stuck_and_rejected(
+        "P4",
+        "control count(n : u32) ■ { total {value : u32} ⇐ value = n }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ total {1}
+⊤ ▷ r : Δ count(n - 1) ▸ total {rest}
+⊤ ▷ ■ total {rest + 1}
+
+//! run count(4) => stuck X7 E-Exit
+",
+    );
+    // Through another control: what `odd` says of its result is what `even`
+    // assumes, and the other way round.
+    done_and_accepted(
+        "P4",
+        "control even(n : u32) ■ { yes ⇐ n mod 2 = 0 │ no ⇐ n mod 2 = 1 }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ yes
+⊤ ▷ r : Δ odd(n - 1) ▸ yes │ no
+r.yes ▷ ■ yes
+⊤ ▷ ■ no
+
+control odd(n : u32) ■ { yes ⇐ n mod 2 = 1 │ no ⇐ n mod 2 = 0 }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ no
+⊤ ▷ r : Δ even(n - 1) ▸ yes │ no
+r.yes ▷ ■ yes
+⊤ ▷ ■ no
+
+//! run even(6) => done yes
+//! run odd(6) => done no
+//! run even(3) => done no
+",
+    );
+    stuck_and_rejected(
+        "P4",
+        "control even(n : u32) ■ { yes ⇐ n mod 2 = 0 │ no ⇐ n mod 2 = 1 }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ yes
+⊤ ▷ r : Δ odd(n - 1) ▸ yes │ no
+r.yes ▷ ■ no
+⊤ ▷ ■ yes
+
+control odd(n : u32) ■ { yes ⇐ n mod 2 = 1 │ no ⇐ n mod 2 = 0 }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ no
+⊤ ▷ r : Δ even(n - 1) ▸ yes │ no
+r.yes ▷ ■ yes
+⊤ ▷ ■ no
+
+//! run even(2) => stuck X7 E-Exit
+",
+    );
+}

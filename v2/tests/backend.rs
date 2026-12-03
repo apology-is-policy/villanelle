@@ -31,11 +31,19 @@ fn surface_files() -> Vec<(String, String)> {
 }
 
 fn assert_no_defined_calls(tree: &villanelle_v2::syntax::Program) {
+    assert_no_defined_calls_but(tree, &[]);
+}
+
+/// No decision on a defined control is left, but on the callees in `kept`:
+/// those that the expansion keeps because they reach themselves.
+fn assert_no_defined_calls_but(tree: &villanelle_v2::syntax::Program, kept: &[String]) {
     let defined: std::collections::HashSet<String> = tree
         .declarations
         .iter()
         .filter_map(|d| match d {
-            Declaration::Control(c) if !c.external => Some(c.name.clone()),
+            Declaration::Control(c) if !c.external && !kept.contains(&c.name) => {
+                Some(c.name.clone())
+            }
             _ => None,
         })
         .collect();
@@ -128,11 +136,30 @@ pub control outer_caller(n: u32) ⊢ n ≤ 50 ■ ok {res: u32} ⇐ res ≤ 100 
         expanded_with_directives
     );
 
-    // 2. All 4 `.rails` surface files expand, check and run identically.
+    // 2. All `.rails` surface files expand, check and run identically. A
+    //    decision on a control that reaches itself is kept (RB8), and only
+    //    `recursion.rails` has one: its recursive controls stay calls.
     for (name, source) in surface_files() {
         let tree = surface::elaborate(&source).unwrap();
-        let expanded = expand::expand(&tree).unwrap();
-        assert_no_defined_calls(&expanded);
+        let expansion = expand::expansion(&tree).unwrap();
+        let mut kept: Vec<String> = expansion
+            .kept
+            .iter()
+            .map(|kept| {
+                assert_eq!(kept.reason, expand::Reason::Recursive, "{name}: {kept}");
+                kept.callee.clone()
+            })
+            .collect();
+        kept.sort();
+        kept.dedup();
+        let recursive: &[&str] = if name == "recursion.rails" {
+            &["even", "odd", "tally"]
+        } else {
+            &[]
+        };
+        assert_eq!(kept, recursive, "{name}");
+        let expanded = expansion.program;
+        assert_no_defined_calls_but(&expanded, &kept);
         let resolved = resolve::resolve(&expanded).unwrap();
         let checked = check::check(&resolved)
             .unwrap_or_else(|e| panic!("{name}: expanded check failed: {e}\n{}", expanded.print()));
@@ -1004,6 +1031,19 @@ fn the_limits_of_a_type_run_in_compiled_code_as_in_the_oracle_e_limit() {
     let source = include_str!("slice1/checked_limits.core");
     let (program, specs) = villanelle_v2::script::native_runs(source).expect("native runs");
     assert_eq!(specs.len(), 5);
+    villanelle_v2::check::check(&program).expect("the checker accepts the file");
+    verify_native_specs(&program, &specs, 64);
+    verify_native_specs(&program, &specs, 32);
+}
+
+#[test]
+fn recursion_runs_in_compiled_code_as_in_the_oracle_e_call() {
+    // Phase 5 (corpus, section 5): direct recursion, recursion through
+    // another control, through a loop body and through a capture, accepted
+    // whole by the checker, at both widths of `usize`.
+    let source = include_str!("slice1/checked_recursion.core");
+    let (program, specs) = villanelle_v2::script::native_runs(source).expect("native runs");
+    assert_eq!(specs.len(), 15);
     villanelle_v2::check::check(&program).expect("the checker accepts the file");
     verify_native_specs(&program, &specs, 64);
     verify_native_specs(&program, &specs, 32);

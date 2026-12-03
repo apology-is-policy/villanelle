@@ -2878,6 +2878,50 @@ A limit at another type is refused by [C1]. Tests:
 (`tests/backend.rs`, `tests/slice1/checked_limits.core` at both widths).
 Seven breaks were caught by them.
 
+### 16.28 Recursion, 3 December 2026
+
+The second form of phase 5 (section 6.6 of the core; corpus, section 5).
+The crate ran, checked and compiled a control that reaches itself before
+the core said what that is: the oracle and the erased semantics push an
+activation with its own scopes at every call, the checker holds each call
+to the callee's contract whatever the callee is, and compiled code makes a
+call of the machine. What was owed was the text and its tests:
+`tests/slice1/e-recursion.core` (16 runs: direct recursion 5,000 deep, two
+controls that call each other, an activation's own local beside the inner
+one's, a recursive call in each turn of a loop, a precondition broken three
+calls down, stuck X7 E-Call, an exit condition broken by the innermost
+exit, stuck X7 E-Exit, and a recursion without end that runs out of fuel),
+`tests/slice1/checked_recursion.core` (15 runs, accepted whole, 59
+certificates: through a loop body and through a capture too),
+`tests/slice1_surface/recursion.rails` (the effect of an extern reaches two
+private controls through their cycle, each inferring it from the other, or
+the run is stuck at [E-Effect]), `tests/slice4/checked_recursive_await.core`
+(an async control that awaits itself in a root and in two members of a set,
+whose order the host's choice changes),
+`a_recursive_call_is_checked_against_the_contract_of_its_callee_e_call_p3_p4`
+(`tests/checker.rs`, three pairs in the oracle and the checker) and
+`recursion_runs_in_compiled_code_as_in_the_oracle_e_call` (`tests/backend.rs`,
+the checked file at both widths). Before, `tests/slice4/
+checked_stop_nested_recursion.core` already stopped a member in the middle of
+its own recursion natively (RB9). The expansion of Theorem 4 keeps a
+decision on a control that reaches itself (RB8):
+`theorem_4_expansion_preserves_checking_and_semantics` (`tests/backend.rs`),
+which expands every Rails file of slice 1, now asks that the decisions it
+keeps are exactly those on the three recursive controls of
+`recursion.rails`, and that no other decision on a defined control is left.
+
+On the way the oracle was found to take time quadratic in the depth of a
+run (RO19 of the review): `TagTable::access` scanned every tag ever made.
+It keeps the tags of each root (`by_root`) and the children of each tag
+(`children`) now, and looks only at the tags of the root of the place:
+`a_deep_recursion_runs_in_time_linear_in_its_depth` (`tests/conformance.rs`)
+runs 200,000 activations, about 4 s in a debug build.
+
+Not done: the generator draws no recursion, and how deep compiled code
+recurses before its machine stack is full is not measured. The core does
+not yet say what a step that makes an activation does when the host has no
+room for it ([E-Exhaust] names values and tasks).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

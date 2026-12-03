@@ -1,0 +1,69 @@
+┄ [E-Call] Recursion, direct and through another control, in a program that
+┄ the checker accepts whole, so that compiled code runs it too. Each call is
+┄ checked against the callee's contract, as every call is: the contract is
+┄ what the caller knows of the recursion.
+control count(n : u32) ■ { total {value : u32} ⇐ value = n }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ total {0}
+⊤ ▷ r : Δ count(n - 1) ▸ total {rest}
+⊤ ▷ ■ total {rest + 1}
+
+control even(n : u32) ■ { yes │ no }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ yes
+⊤ ▷ r : Δ odd(n - 1) ▸ yes │ no
+r.yes ▷ ■ yes
+⊤ ▷ ■ no
+
+control odd(n : u32) ■ { yes │ no }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ no
+⊤ ▷ r : Δ even(n - 1) ▸ yes │ no
+r.yes ▷ ■ yes
+⊤ ▷ ■ no
+
+┄ The precondition of the inner call is proved from the outer one, and the
+┄ condition of the exit from the inner call's: 11 n - 10 ≤ 10 n where n ≤ 10.
+control layers(n : u32) ⊢ n ≤ 10 ■ { total {value : u32} ⇐ value ≤ 10 * n }
+⊤ ▷ ~k := n
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ total {k}
+⊤ ▷ r : Δ layers(n - 1) ▸ total {rest}
+⊤ ▷ k ← k + rest
+⊤ ▷ ■ total {k}
+
+┄ The recursive call in a loop body: the facts of the leaving turn stay
+┄ visible ([K8]).
+control tally(n : u32) ■ { total {value : u32} ⇐ value = n }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ total {0}
+⊤ ▷ l : ↻ once(i : u32 := 0) {
+    ⊢ i = 0
+    ⊤ ▷ r : Δ tally(n - 1) ▸ total {rest}
+    ⊤ ▷ □ out {rest + 1}
+} ▸ out {value}
+⊤ ▷ ■ total {value}
+
+┄ A capture of the control itself, decided after it ends.
+control captured(n : u32) ■ { total {value : u32} ⇐ value = n }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ total {0}
+⊤ ▷ r := capture captured(n - 1)
+⊤ ▷ d : Δ outcome(▾r) ▸ total {rest}
+⊤ ▷ ■ total {rest + 1}
+
+//! run count(0) => done total {0}
+//! run count(3) => done total {3}
+//! run count(2000) => done total {2000}
+//! run even(0) => done yes
+//! run even(4) => done yes
+//! run odd(4) => done no
+//! run even(7) => done no
+//! run odd(7) => done yes
+//! run layers(0) => done total {0}
+//! run layers(3) => done total {6}
+//! run layers(10) => done total {55}
+//! run tally(0) => done total {0}
+//! run tally(5) => done total {5}
+//! run captured(0) => done total {0}
+//! run captured(4) => done total {4}
