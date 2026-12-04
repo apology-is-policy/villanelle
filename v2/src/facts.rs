@@ -1250,34 +1250,68 @@ impl Solver {
     ) -> Decision {
         self.instantiate_all();
         counts::count(|counts| counts.queries += 1);
+        let mut budget = self.step_limit;
+        let allowance = usize::try_from(budget / 16).unwrap_or(usize::MAX);
+        let end = self.bdd.nodes_made().saturating_add(allowance);
+        let decision =
+            self.search_premises(negated_goal, visible_vars, in_loop, &mut budget, Some(end));
+        if matches!(decision, Decision::Limit { .. }) && budget > 0 && self.bdd.nodes_made() >= end
+        {
+            self.search_premises(negated_goal, visible_vars, in_loop, &mut budget, None)
+        } else {
+            decision
+        }
+    }
+
+    /// Start by adding every failed premise of a model. If that diagram
+    /// grows large, retry from the original goal, adding one failed premise
+    /// at a time. Both attempts spend the same question's steps and can reuse
+    /// the lemmas already proved. In either order a model must satisfy all
+    /// premises and the kernel checks every part of a proof.
+    fn search_premises(
+        &mut self,
+        negated_goal: Formula,
+        visible_vars: &[(String, TermId, bool)],
+        in_loop: bool,
+        budget: &mut u64,
+        node_end: Option<usize>,
+    ) -> Decision {
         let mut working = negated_goal;
-        let mut added_structure = vec![false; self.structure.len()];
         let mut added_facts = vec![false; self.facts.len()];
         let mut added_instances = vec![false; self.instances.len()];
         let mut added_lemmas = vec![false; self.lemmas.len()];
         // What the certificate of a yes names, in the order of the search.
         let mut parts = Vec::new();
-        let mut budget = self.step_limit;
+        let one_at_a_time = node_end.is_none();
+        let conjoin = |solver: &mut Solver, left, right, remaining: &mut u64| {
+            let node_room = node_end.map_or(*remaining, |end| {
+                end.saturating_sub(solver.bdd.nodes_made()) as u64
+            });
+            let mut share = (*remaining).min(node_room);
+            let before = share;
+            let result = solver.conjoin(left, right, &mut share);
+            *remaining -= before - share;
+            result
+        };
         let limit = Decision::Limit {
             steps: self.step_limit,
         };
 
-        for (idx, added) in added_structure.iter_mut().enumerate() {
-            let Some(both) = self.conjoin(working, self.structure[idx], &mut budget) else {
+        for idx in 0..self.structure.len() {
+            let Some(both) = conjoin(self, working, self.structure[idx], budget) else {
                 return limit;
             };
             working = both;
-            *added = true;
             parts.push(Part::Structure(idx));
         }
 
         'search: while let Some(assignment) = self.bdd.witness(working) {
-            if budget == 0 {
+            if *budget == 0 {
                 return Decision::Limit {
                     steps: self.step_limit,
                 };
             }
-            budget -= 1;
+            *budget -= 1;
             counts::count(|counts| counts.candidates += 1);
             for (idx, added) in added_lemmas.iter_mut().enumerate() {
                 if *added {
@@ -1291,7 +1325,7 @@ impl Solver {
                     counts::count(|counts| counts.lemmas_reused += 1);
                     let lemma = self.lemmas[idx].clone();
                     let lf = self.lemma_formula(&lemma);
-                    let Some(both) = self.conjoin(working, lf, &mut budget) else {
+                    let Some(both) = conjoin(self, working, lf, budget) else {
                         return limit;
                     };
                     working = both;
@@ -1341,7 +1375,7 @@ impl Solver {
                 for idx in mentioned {
                     parts.push(Part::Instance(self.instances[idx].name.clone()));
                     let formula = self.instances[idx].formula;
-                    let Some(both) = self.conjoin(working, formula, &mut budget) else {
+                    let Some(both) = conjoin(self, working, formula, budget) else {
                         return limit;
                     };
                     working = both;
@@ -1352,7 +1386,7 @@ impl Solver {
                 counts.theory_checks += 1;
                 counts.rows += rows.len() as u64;
             });
-            match lia::solve(&rows, &mut budget) {
+            match lia::solve(&rows, budget) {
                 lia::Outcome::Limit => {
                     return Decision::Limit {
                         steps: self.step_limit,
@@ -1371,7 +1405,7 @@ impl Solver {
                     self.lemmas.push(lemma.clone());
                     added_lemmas.push(true);
                     parts.push(Part::Lemma(lemma));
-                    let Some(both) = self.conjoin(working, lf, &mut budget) else {
+                    let Some(both) = conjoin(self, working, lf, budget) else {
                         return limit;
                     };
                     working = both;
@@ -1394,29 +1428,25 @@ impl Solver {
                     }
                     let mut truth = Truth::new(&assignment, &int_model, self.theory_atoms.len());
 
-                    // Every premise and every instance that the model fails
-                    // is added, not the first alone: a model that fails one
-                    // fails several, and each would cost a candidate. The
-                    // instances bring the rows of quotients and products,
-                    // which are the hard ones for the theory check, and
-                    // which a candidate needs sooner or later.
+                    // The first attempt learns all the failed premises.
+                    // On a retry, let the first failure exclude this model
+                    // before adding a fact that the next model may satisfy.
                     let before = parts.len();
                     let mut failed = Vec::new();
-                    for (idx, &s) in self.structure.iter().enumerate() {
-                        if !added_structure[idx] && !self.holds_in(s, &mut truth) {
-                            added_structure[idx] = true;
-                            failed.push(s);
-                            parts.push(Part::Structure(idx));
-                        }
-                    }
                     for (idx, &f) in self.facts.iter().enumerate() {
                         if !added_facts[idx] && !self.holds_in(f, &mut truth) {
                             added_facts[idx] = true;
                             failed.push(f);
                             parts.push(Part::Fact(idx));
+                            if one_at_a_time {
+                                break;
+                            }
                         }
                     }
                     for (idx, added) in added_instances.iter_mut().enumerate() {
+                        if one_at_a_time && !failed.is_empty() {
+                            break;
+                        }
                         if !*added && !self.holds_in(self.instances[idx].formula, &mut truth) {
                             *added = true;
                             failed.push(self.instances[idx].formula);
@@ -1424,7 +1454,7 @@ impl Solver {
                         }
                     }
                     for formula in failed {
-                        let Some(both) = self.conjoin(working, formula, &mut budget) else {
+                        let Some(both) = conjoin(self, working, formula, budget) else {
                             return limit;
                         };
                         working = both;
@@ -1677,6 +1707,35 @@ impl Solver {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn learning_one_failed_premise_at_a_time_checks_the_whole_model() {
+        let mut solver = Solver::new(vec![("a".into(), "yes".into()), ("b".into(), "yes".into())]);
+        let a = solver.bdd.variable(0);
+        let b = solver.bdd.variable(1);
+        solver.add_fact(bdd::TRUE, a);
+        solver.add_fact(bdd::TRUE, b);
+        solver.instantiate_all();
+        let Decision::Refuted(model) =
+            solver.search_premises(bdd::TRUE, &[], false, &mut 1000, None)
+        else {
+            panic!("a model exists");
+        };
+        assert_eq!(model.bool_model.get(&0), Some(&true));
+        assert_eq!(model.bool_model.get(&1), Some(&true));
+
+        let both = solver.bdd.and(a, b);
+        let missing = solver.bdd.not(both);
+        let Decision::Proved(proof) = solver.search_premises(missing, &[], false, &mut 1000, None)
+        else {
+            panic!("both facts hold in every model");
+        };
+        crate::kernel::validate(&solver.query(missing), &proof).expect("a proof of both facts");
+        assert!(matches!(
+            solver.search_premises(missing, &[], false, &mut 1, None),
+            Decision::Limit { .. }
+        ));
+    }
 
     #[test]
     fn a_single_conjunction_stops_when_it_spends_the_node_budget() {
