@@ -1985,3 +1985,55 @@ control gather(x: u32) exits ok {v: u32} {
     let broken = source.replace("        x)", "        x");
     assert!(surface::format(&broken).is_err());
 }
+
+/// Check both ends of a decision at the physical column limit. A width
+/// measured without the body rails, or a strict inequality at column 100,
+/// changes the selected layout.
+#[test]
+fn g10_marked_arms_at_columns_99_100_and_101_rs14() {
+    for depth in 0..=2 {
+        let prefix = format!("│ {}", "┆ ".repeat(depth));
+        for width in [99, 100, 101] {
+            for last in [false, true] {
+                let marker = if last { '└' } else { '├' };
+                let head = format!("{prefix}{marker} found {{v}} → ok {{");
+                let parameter = "n".repeat(width - head.chars().count() - 1);
+                let arm = format!("{head}{parameter}}}");
+                let mut body = String::new();
+                for level in 0..depth {
+                    body.push_str(&format!("│ {}? 1 = 1 →\n", "┆ ".repeat(level)));
+                }
+                body.push_str(&format!("{prefix}■ Δ fetch()\n"));
+                if last {
+                    body.push_str(&format!("{prefix}├ absent → failed\n{arm}\n"));
+                } else {
+                    body.push_str(&format!("{arm}\n{prefix}└ absent → failed\n"));
+                }
+                if depth > 0 {
+                    body.push_str("│ ■ failed\n");
+                }
+                let source = format!(
+                    "extern control fetch() ■ found {{v: u32}} │ absent\ncontrol adapt({parameter}: u32) ■ ok {{v: u32}} │ failed\n{body}╵\n\n//! check\n//! run adapt(6) with [fetch -> found {{1}}] => done ok {{6}}\n//! run adapt(6) with [fetch -> absent] => done failed\n"
+                );
+                let formatted = surface::format(&source).unwrap();
+                assert_eq!(
+                    formatted.lines().any(|line| line == arm),
+                    width <= 100,
+                    "{formatted}"
+                );
+                assert!(
+                    formatted.lines().all(|line| line.chars().count() <= 100),
+                    "{formatted}"
+                );
+                assert_eq!(surface::format(&formatted).unwrap(), formatted);
+                assert_eq!(
+                    surface::elaborate(&source).unwrap().print(),
+                    surface::elaborate(&formatted).unwrap().print()
+                );
+                let report = script::check_surface(&formatted);
+                assert_eq!(report.runs, 2);
+                assert!(report.failures.is_empty(), "{:?}", report.failures);
+            }
+        }
+    }
+}
