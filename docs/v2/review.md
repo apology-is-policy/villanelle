@@ -3379,6 +3379,11 @@ Approved by the author on 23 November 2026, in this order:
    closed on the way), so the interpreter reads. The parser and the
    interpreter run since the same day, in the oracle and in compiled code
    (section 3, oracle section 16.33): every program of the corpus runs.
+   On 4 December the author specified frame-storage refusal for a function
+   or control call and the exception to Theorem 4 where expansion removes
+   that request. The original, expanded and erased executions are covered
+   by `v2/tests/frame_storage.rs` (oracle section 16.28). The OS stack
+   limit of a standalone native program remains unmeasured.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

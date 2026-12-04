@@ -2982,9 +2982,24 @@ two. It checks their observations in both interpreters and requires an
 extra call at depth two. It catches a generator that skips the recursive
 branch or forwards the depth unchanged.
 
-The maximum native call depth has not been measured. The core does
-not yet say what a step that makes an activation does when the host has no
-room for it ([E-Exhaust] names values and tasks).
+On 4 December 2026 the author extended [E-Exhaust] to storage refused
+for a function or control frame. After argument evaluation and the entry
+precondition, refusal ends the run before the callee starts. Earlier host
+events remain in the trace. A function used only in a proof formula
+denotes its body under [E-Formula]. It makes no frame request.
+
+In the interpreter profile, `vn2 run FILE ENTRY --refuse-frame NAME N`
+grants the first `N` frames of that name and refuses the next. The entry
+control counts. The same profile applies under `--erased`. In
+`v2/tests/frame_storage.rs` the effectful runs distinguish entry, a
+nested function, a recursive control and defined activations created
+by run, await and spawn. A call whose frame is granted returns its value.
+Theorem 4 permits expansion to remove a frame: a refused call to
+`leaf` ends the original run after one event, and its expansion returns
+the same payload that a fully granted run returns, after two events.
+A refusal inside the call that remains in the expansion takes effect
+after those two events. These counts describe the instrumented host.
+The physical limit of an operating-system thread stack is unmeasured.
 
 ### 16.29 Equality on structs and variants, 3 December 2026
 

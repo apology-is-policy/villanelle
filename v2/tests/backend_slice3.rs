@@ -81,9 +81,8 @@ fn verify_native_specs(
     usize_bits: u32,
 ) {
     let config = Config {
-        usize_max: Int::power_of_two(usize_bits).minus(&Int::from_u64(1)),
         fuel: 200_000,
-        capacity: None,
+        ..Config::with_usize_bits(usize_bits)
     };
 
     let mut expected = Vec::with_capacity(specs.len());

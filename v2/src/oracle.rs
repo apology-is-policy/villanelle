@@ -231,6 +231,48 @@ pub fn list(values: &[Value]) -> String {
         .join(", ")
 }
 
+/// A storage refusal in the instrumented run profile. Grant `after` calls
+/// to the named function or control, then refuse the next frame before
+/// the callee starts. Proof formulas are substitutions ([E-Formula]).
+#[derive(Clone, Debug)]
+pub struct FrameRefusal {
+    pub callee: String,
+    pub after: u64,
+}
+
+pub(crate) struct FrameRequests<'a> {
+    refusal: Option<&'a FrameRefusal>,
+    remaining: std::cell::Cell<u64>,
+    refused: std::cell::Cell<bool>,
+}
+
+impl<'a> FrameRequests<'a> {
+    pub(crate) fn new(config: &'a Config) -> Self {
+        let refusal = config.frame_refusal.as_ref();
+        Self {
+            refusal,
+            remaining: std::cell::Cell::new(refusal.map_or(0, |r| r.after)),
+            refused: std::cell::Cell::new(false),
+        }
+    }
+
+    pub(crate) fn denies(&self, callee: &str) -> bool {
+        if self.refusal.is_none_or(|r| r.callee != callee) {
+            return false;
+        }
+        if let Some(left) = self.remaining.get().checked_sub(1) {
+            self.remaining.set(left);
+            return false;
+        }
+        self.refused.set(true);
+        true
+    }
+
+    pub(crate) fn refused(&self) -> bool {
+        self.refused.get()
+    }
+}
+
 /// The parameters of a run that the program text does not fix.
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -242,6 +284,7 @@ pub struct Config {
     /// The largest length of a collection and count of a set that a step may
     /// make, where a script gives one; `usize_max` otherwise ([E-Exhaust]).
     pub capacity: Option<Int>,
+    pub frame_refusal: Option<FrameRefusal>,
 }
 
 impl Default for Config {
@@ -250,6 +293,7 @@ impl Default for Config {
             usize_max: Int::power_of_two(64).minus(&Int::from_u64(1)),
             fuel: 1_000_000,
             capacity: None,
+            frame_refusal: None,
         }
     }
 }
@@ -1121,6 +1165,7 @@ impl Env for ActivationEnv<'_> {
 }
 
 struct Evaluator<'a> {
+    frames: &'a FrameRequests<'a>,
     program: &'a Program,
     config: &'a Config,
 }
@@ -1382,6 +1427,9 @@ impl Evaluator<'_> {
                         ),
                     );
                 }
+                if self.frames.denies(&function.name) {
+                    return fail(0, "E-Exhaust", "function frame refused");
+                }
                 self.value(&function.body, &inner)?
             }
             Expr::TasksEmpty(_, _) => {
@@ -1641,6 +1689,7 @@ impl Evaluator<'_> {
 type Given = (Completion<Value>, Vec<Value>);
 
 struct Machine<'a> {
+    frames: &'a FrameRequests<'a>,
     program: &'a Program,
     config: &'a Config,
     host: &'a mut dyn Host,
@@ -1710,6 +1759,7 @@ impl<'a> Machine<'a> {
 
     fn evaluator(&self) -> Evaluator<'a> {
         Evaluator {
+            frames: self.frames,
             program: self.program,
             config: self.config,
         }
@@ -2562,6 +2612,9 @@ impl<'a> Machine<'a> {
                             list(&values)
                         ),
                     );
+                }
+                if self.frames.denies(&function.name) {
+                    return fail(0, "E-Exhaust", "function frame refused");
                 }
                 self.evaluator().value(&function.body, &inner)?
             }
@@ -4031,7 +4084,7 @@ impl<'a> Machine<'a> {
                         );
                     }
                 }
-                self.push_control(*callee_id, arg_values, entry_snapshots);
+                self.push_control(*callee_id, arg_values, entry_snapshots)?;
                 self.count("E-Call");
                 Ok(None)
             }
@@ -4117,7 +4170,7 @@ impl<'a> Machine<'a> {
                         );
                     }
                 }
-                self.push_control(*callee_id, arg_values, entry_snapshots);
+                self.push_control(*callee_id, arg_values, entry_snapshots)?;
                 self.park_current(TaskState::Ready);
                 self.count("E-Await");
                 Ok(None)
@@ -4248,7 +4301,7 @@ impl<'a> Machine<'a> {
                 self.park_current(TaskState::WaitingRun);
                 let root_id = self.tasks.len();
                 let root_act =
-                    self.make_control_activation(*callee_id, arg_values, entry_snapshots);
+                    self.make_control_activation(*callee_id, arg_values, entry_snapshots)?;
                 self.tasks.push(Task {
                     stack: Vec::new(),
                     state: TaskState::Ready,
@@ -4606,7 +4659,7 @@ impl<'a> Machine<'a> {
                 }
                 let allowances = self.collect_allowances();
                 let member_act =
-                    self.make_control_activation(*control, arg_values, entry_snapshots);
+                    self.make_control_activation(*control, arg_values, entry_snapshots)?;
                 let tid = self.tasks.len();
                 self.tasks.push(Task {
                     stack: vec![member_act],
@@ -4946,7 +4999,10 @@ impl<'a> Machine<'a> {
         control: ControlId,
         arguments: Vec<Value>,
         entry_snapshots: Vec<Value>,
-    ) -> Activation {
+    ) -> Result<Activation, Fail> {
+        if self.frames.denies(&self.program.controls[control].name) {
+            return fail(0, "E-Exhaust", "control frame refused");
+        }
         let scope_id = self.alloc_scope_id();
         let parameters = &self.program.controls[control].parameters;
         let borrowed = arguments
@@ -4971,12 +5027,12 @@ impl<'a> Machine<'a> {
             history: Vec::new(),
             kind: ScopeKind::Normal,
         };
-        Activation {
+        Ok(Activation {
             kind: ActivationKind::Control(control),
             arguments: entry_snapshots,
             borrowed,
             scopes: vec![scope],
-        }
+        })
     }
 
     fn push_control(
@@ -4984,9 +5040,13 @@ impl<'a> Machine<'a> {
         control: ControlId,
         arguments: Vec<Value>,
         entry_snapshots: Vec<Value>,
-    ) {
-        let act = self.make_control_activation(control, arguments, entry_snapshots);
+    ) -> Result<(), Fail> {
+        if self.stack.try_reserve(1).is_err() {
+            return self.exhaust("no room for a control frame");
+        }
+        let act = self.make_control_activation(control, arguments, entry_snapshots)?;
         self.stack.push(act);
+        Ok(())
     }
 
     /// Completes one `WaitingHost` task chosen by the host ([E-Turn], [E-AwaitHost]).
@@ -5268,7 +5328,12 @@ pub fn signature_holds(
         old_parameters: arguments,
         fields: payload,
     };
-    let evaluator = Evaluator { program, config };
+    let frames = FrameRequests::new(config);
+    let evaluator = Evaluator {
+        program,
+        config,
+        frames: &frames,
+    };
     evaluator.holds(formula, &env).unwrap_or(false)
 }
 
@@ -5281,7 +5346,9 @@ pub fn run(
     host: &mut dyn Host,
     config: &Config,
 ) -> Run {
+    let frames = FrameRequests::new(config);
     let mut machine = Machine {
+        frames: &frames,
         program,
         config,
         host,
@@ -5377,24 +5444,35 @@ pub fn run(
             }
         }
     }
-    machine.push_control(id, wrapped_args, entry_snapshots);
-    let end = loop {
-        if machine.steps >= config.fuel {
-            break End::OutOfFuel;
+    let entry_frame = machine.push_control(id, wrapped_args, entry_snapshots);
+    let end = if entry_frame.is_err() {
+        if frames.refused() {
+            machine.count("E-Exhaust");
         }
-        machine.steps += 1;
-        match machine.step_scheduler() {
-            Ok(None) => {}
-            Ok(Some(end)) => break end,
-            Err(_) if machine.exhausted => break End::Exhausted,
-            Err(stuck) => {
-                break End::Stuck(Stuck {
-                    state: stuck.state,
-                    clause: stuck.clause,
-                    control: machine.location.0.clone(),
-                    line: machine.location.1,
-                    detail: stuck.detail,
-                });
+        End::Exhausted
+    } else {
+        loop {
+            if machine.steps >= config.fuel {
+                break End::OutOfFuel;
+            }
+            machine.steps += 1;
+            match machine.step_scheduler() {
+                Ok(None) => {}
+                Ok(Some(end)) => break end,
+                Err(_) if frames.refused() => {
+                    machine.count("E-Exhaust");
+                    break End::Exhausted;
+                }
+                Err(_) if machine.exhausted => break End::Exhausted,
+                Err(stuck) => {
+                    break End::Stuck(Stuck {
+                        state: stuck.state,
+                        clause: stuck.clause,
+                        control: machine.location.0.clone(),
+                        line: machine.location.1,
+                        detail: stuck.detail,
+                    });
+                }
             }
         }
     };

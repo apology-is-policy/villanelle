@@ -494,7 +494,8 @@ term of a formula.
 - **[E-Fn]** `fn⟨τ̄⟩(ē)` evaluates the arguments left to right and then the body
   of `fn` with its parameters bound. A place given for a borrow parameter is
   read where it is ([W5a]). It is stuck when the precondition of `fn` is false
-  for them.
+  for them. If the host cannot supply storage for the call frame, the
+  execution ends `exhausted` before the function body starts ([E-Exhaust]).
 - **[E-Borrow]** An operand `&p` or `&~p` resolves `p` to a place and creates a
   borrow of it by [B3].
 - **[E-Operands]** An operand **lends** when it is `&p` or `&~p`, or a view
@@ -584,7 +585,9 @@ The remaining commands end scopes and are given in sections 6.7 to 6.9.
 
 - **[E-Call]** If `f` has a precondition and it is false for `v̄`, stuck.
   Otherwise push a new activation of `f` with its parameters bound to `v̄`. The
-  caller waits at its decision.
+  caller waits at its decision. If the host cannot supply storage for the
+  activation, the execution ends `exhausted` before the callee starts
+  ([E-Exhaust]).
 - **[E-Exit]** `■ a {ō}` in an activation of `f`. Evaluate `ō` to `v̄`. If the
   condition `φₐ` of the contract is false for the parameters and `v̄`, stuck. End
   every scope of the activation (section 6.8) and pop it. The waiting decision
@@ -691,8 +694,10 @@ function and not one of them.
 Storage is the host's, and running out of it is not an outcome.
 
 - **[E-Exhaust]** A step that makes a value or a task may instead end the
-  execution, at the host's choice, with the final result `exhausted`. It
-  does so where it would make a length or a count greater than `usize.max`
+  execution, at the host's choice, with the final result `exhausted`. A call to a function or control also
+  ends the execution `exhausted` if the host cannot supply storage for
+  its call frame. This applies at every call depth. The execution also
+  ends this way where it would make a length or a count greater than `usize.max`
   ([fact logic](facts.md), [A3]): `push` onto a vector, or `insert` of a key
   that is not there into a map, that has `usize.max` elements, `append` of
   vectors whose lengths add up to more than `usize.max`, and `spawn`
@@ -1510,9 +1515,14 @@ of the final payload.
 **Theorem 4 (expansion).** Expanding in place a decision on a defined control
 `g` that is not `async` (the body of `g` with fresh names and sites, its
 parameters bound to the arguments, and each exit replaced by the caller's
-continuation for that alternative) yields a checked program with the same
-observations, unless the decision is in an `async` control and the body of
-`g` contains `run`.
+continuation for that alternative) yields a checked program, unless the
+decision is in an `async` control and the body of `g` contains `run`.
+For the same host choices at the remaining steps, the two runs have the
+same observations when storage for the eliminated call frames is available.
+If the original execution ends `exhausted` solely on a request for one of
+those frames, the expanded execution can continue from the same trace prefix
+and may finish. A refusal at a call that remains in both executions still
+ends the run under [E-Exhaust].
 
 The theorem says nothing of `await f` and `run f`. `await f` on a defined
 control passes the turn before the first statement of `f` ([E-Await]), so a
@@ -1770,6 +1780,12 @@ decision by value is where it is given back. A borrow does not refer to a
 box ([W13]): what a box holds is lent instead, so `&box⟨τ⟩` would say no
 more than `&τ`.
 
+On 4 December 2026 the author chose `exhausted` for a function or control
+call whose frame the host cannot store. Recursive and nonrecursive calls
+follow the same rule. The available storage is the host's ([E-Exhaust]).
+The author also chose to let the expanded program finish when it no longer
+needs the frame whose storage the original was refused (Theorem 4).
+
 ## 12. Changes after acceptance
 
 The author accepted this document on 20 November 2026. What changed afterwards,
@@ -1822,3 +1838,4 @@ and what asked for it:
 | 3 December 2026 | The grammar has `box⟨τ⟩` and `box(e)`. [E-Box] says that a box is the value it holds, kept in storage of its own, and that it is read, lent and decided as that value; section 6.1 that no step of a path goes into a box; [T1] that a box has the kind of what it holds and is never `copy`, and that a struct, a variant or an outcome type may contain itself inside a box; [T3] that a box is fault-releasable as what it holds; [W6] and [W13] that a box holds no borrow and that no borrow refers to a box; [C1] where a box stands for what it holds and where it does not. Section 11 lists the choices the corpus leaves open. | The author's choice of 3 December 2026 that phase 5 begins with the forms the corpus parser and interpreter use (corpus, section 5: a box owns one `τ`, `box(e)` makes one, a place of type `box⟨τ⟩` is read, lent and decided as the `τ` inside, and a variant may contain a box of itself). The crate reads, resolves, runs and checks boxes; compiled code refuses a program that names one. |
 | 3 December 2026 | Section 6.6 says what checked arithmetic computes, that a quotient is truncated toward zero, and that `checked_div` requires a divisor that is not zero; [C1] says that its two operands have one integer type. | The crate provides checked arithmetic as built-in operations since this day (review finding RS12; oracle section 16.32), which the corpus interpreter calls without declaring it. The contracts of the prelude said what each alternative gives, and not how the operands are typed or how a quotient is rounded; `/` truncates toward zero ([E-Arith]), and so does `checked_div`, as the hosts of the crate did. |
 | 2 December 2026 | Section 6.6 lists the bulk operations `split_off`, `append` and `pop_first` among the built-in operations, says what each does with the elements, and [E-Exhaust] names `append` among the steps that could pass `usize.max`. | The author's choice of 2 December 2026 (review finding RB6): measured in compiled code, the kernels `partition` and `sequence_storage` copy a range one `push` at a time and `ordered_maps` drains a map by a clone and a search of each first key, since the language had no operation that splits a vector, appends one to another or removes the first entry of a map; Rust's `split_off`, `extend` and `pop_first` each do it in one step. The contracts are in the prelude. The crate does not provide the operations yet; a program of the crate declares each one it calls as an `extern control`, which takes the built-in operation's place. |
+| 4 December 2026 | [E-Fn], [E-Call] and [E-Exhaust] specify the result when storage for a function or control call frame is unavailable. The execution ends `exhausted` before entering the callee. Theorem 4 accounts for storage requests eliminated by expansion. | The author's decision of 4 December 2026 (section 11). The previous exhaustion rule named values and tasks. |

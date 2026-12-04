@@ -19,8 +19,8 @@
 use crate::host::{Completion, Host};
 use crate::int::Int;
 use crate::oracle::{
-    Config, Event, HOST_SCOPE, RuntimePlace, RuntimeStep, ScopeId, TaskSetId, Value, lent_within,
-    list,
+    Config, Event, FrameRequests, HOST_SCOPE, RuntimePlace, RuntimeStep, ScopeId, TaskSetId, Value,
+    lent_within, list,
 };
 use crate::syntax::escape_string;
 use crate::typed::{
@@ -106,6 +106,7 @@ impl Shape {
 /// The arithmetic of the machine.
 #[derive(Clone, Copy)]
 struct Arith<'a> {
+    frames: &'a FrameRequests<'a>,
     program: &'a Program,
     usize_bits: u32,
 }
@@ -338,6 +339,9 @@ impl Arith<'_> {
                 let mut vals = Vec::with_capacity(arguments.len());
                 for argument in arguments {
                     vals.push(self.eval(argument, names)?);
+                }
+                if self.frames.denies(&self.program.functions[*id].name) {
+                    return Err("function frame refused".into());
                 }
                 self.eval(&self.program.functions[*id].body, &Names::Arguments(&vals))?
             }
@@ -1230,7 +1234,18 @@ impl<'a> Machine<'a> {
         }
     }
 
-    fn make_control_activation(&mut self, control: ControlId, arguments: &[Value]) -> Activation {
+    fn make_control_activation(
+        &mut self,
+        control: ControlId,
+        arguments: &[Value],
+    ) -> Result<Activation, String> {
+        if self
+            .arith
+            .frames
+            .denies(&self.program.controls[control].name)
+        {
+            return Err("control frame refused".into());
+        }
         let body = self.program.controls[control]
             .body
             .as_ref()
@@ -1239,7 +1254,7 @@ impl<'a> Machine<'a> {
         let mut slots = vec![Value::Int(Int::zero()); body.vars.len()];
         slots[..arguments.len()].clone_from_slice(arguments);
         let id = self.alloc_act_id();
-        Activation {
+        Ok(Activation {
             id,
             kind: ActKind::Control(control),
             slots,
@@ -1249,12 +1264,16 @@ impl<'a> Machine<'a> {
                 body: 0,
                 kind: FrameKind::Normal,
             }],
-        }
+        })
     }
 
-    fn push_control(&mut self, control: ControlId, arguments: &[Value]) {
-        let act = self.make_control_activation(control, arguments);
+    fn push_control(&mut self, control: ControlId, arguments: &[Value]) -> Result<(), String> {
+        if self.stack.try_reserve(1).is_err() {
+            return self.exhaust();
+        }
+        let act = self.make_control_activation(control, arguments)?;
         self.stack.push(act);
+        Ok(())
     }
 
     fn park_current(&mut self, state: TaskState) {
@@ -1783,6 +1802,9 @@ impl<'a> Machine<'a> {
                 for argument in arguments {
                     let v = self.eval_expr(argument)?;
                     vals.push(self.deref_value(&v)?);
+                }
+                if self.arith.frames.denies(&self.program.functions[*id].name) {
+                    return Err("function frame refused".into());
                 }
                 self.arith
                     .eval(&self.program.functions[*id].body, &Names::Arguments(&vals))?
@@ -2590,7 +2612,7 @@ impl<'a> Machine<'a> {
                 let values = self.eval_operands(arguments)?;
                 let callee = &program.controls[*callee_id];
                 if callee.body.is_some() {
-                    self.push_control(*callee_id, &values);
+                    self.push_control(*callee_id, &values)?;
                     return Ok(None);
                 }
                 let mut concrete_args = Vec::with_capacity(values.len());
@@ -2638,7 +2660,7 @@ impl<'a> Machine<'a> {
                     });
                     return Ok(None);
                 }
-                self.push_control(*callee_id, &values);
+                self.push_control(*callee_id, &values)?;
                 self.park_current(TaskState::Ready);
                 Ok(None)
             }
@@ -2706,7 +2728,7 @@ impl<'a> Machine<'a> {
                 let caller = self.current_task;
                 self.park_current(TaskState::WaitingRun);
                 let root_id = self.tasks.len();
-                let root_act = self.make_control_activation(*callee_id, &values);
+                let root_act = self.make_control_activation(*callee_id, &values)?;
                 self.tasks.push(Task {
                     stack: Vec::new(),
                     state: TaskState::Ready,
@@ -2981,7 +3003,7 @@ impl<'a> Machine<'a> {
                 {
                     return self.exhaust();
                 }
-                let member_act = self.make_control_activation(*control, &values);
+                let member_act = self.make_control_activation(*control, &values)?;
                 let tid = self.tasks.len();
                 self.tasks.push(Task {
                     stack: vec![member_act],
@@ -3481,7 +3503,9 @@ pub fn run(
             )
         })
         .collect();
+    let frames = FrameRequests::new(config);
     let arith = Arith {
+        frames: &frames,
         program,
         usize_bits,
     };
@@ -3523,18 +3547,21 @@ pub fn run(
         .zip(&control.parameters)
         .map(|(v, p)| machine.wrap_entry_arg(v, &p.ty))
         .collect();
-    machine.push_control(id, &wrapped_args);
     let mut steps = 0;
-    let end = loop {
-        if steps >= config.fuel {
-            break End::OutOfFuel;
-        }
-        steps += 1;
-        match machine.step_scheduler() {
-            Ok(None) => {}
-            Ok(Some(end)) => break end,
-            Err(_) if machine.exhausted => break End::Exhausted,
-            Err(detail) => break End::Undefined(detail),
+    let end = if machine.push_control(id, &wrapped_args).is_err() {
+        End::Exhausted
+    } else {
+        loop {
+            if steps >= config.fuel {
+                break End::OutOfFuel;
+            }
+            steps += 1;
+            match machine.step_scheduler() {
+                Ok(None) => {}
+                Ok(Some(end)) => break end,
+                Err(_) if machine.exhausted || frames.refused() => break End::Exhausted,
+                Err(detail) => break End::Undefined(detail),
+            }
         }
     };
     Run {

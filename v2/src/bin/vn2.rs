@@ -31,6 +31,7 @@ Options of `run`:
   --usize 32     the greatest usize is 2^32 - 1 (default: 2^64 - 1)
   --fuel N       stop after N steps (default: 1000000)
   --erased       run under the erased semantics, which checks nothing
+  --refuse-frame CALLEE N   refuse the next frame of CALLEE after granting N
 
 Options of `fuzz`:
   --seed N       the first seed (default: 1); a program is a function of its seed
@@ -116,6 +117,25 @@ fn run_one(arguments: &[String]) -> Result<bool, String> {
                     .and_then(|bits| bits.parse().ok())
                     .ok_or("--usize 32 or 64")?;
                 config.usize_max = Config::with_usize_bits(bits).usize_max;
+            }
+            "--refuse-frame" => {
+                let callee = rest.next().ok_or("--refuse-frame CALLEE N")?;
+                if !program.functions.iter().any(|f| f.name == *callee)
+                    && !program
+                        .controls
+                        .iter()
+                        .any(|c| c.body.is_some() && c.name == *callee)
+                {
+                    return Err(format!("no defined function or control named `{callee}`"));
+                }
+                let after = rest
+                    .next()
+                    .and_then(|n| n.parse().ok())
+                    .ok_or("--refuse-frame CALLEE N")?;
+                config.frame_refusal = Some(villanelle_v2::oracle::FrameRefusal {
+                    callee: callee.clone(),
+                    after,
+                });
             }
             "--fuel" => {
                 config.fuel = rest
