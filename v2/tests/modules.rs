@@ -264,3 +264,22 @@ fn script_directives_run_the_supplied_entry_text_u21() {
     assert!(rejection.failures.is_empty(), "{:?}", rejection.failures);
     assert_eq!(rejection.rejected.as_deref(), Some("U22"));
 }
+
+/// A caller with a copy of the entry uses that copy for formatting and
+/// qualification, including access to names in imported files.
+#[test]
+fn formatting_a_supplied_file_checks_its_own_imports_u21() {
+    let path = "tests/modules/app.rails";
+    let source = "import \"lib/numbers.rails\" as numbers\n\ncontrol buffered( ) ■ value {n: u32}\n│ ■ value {numbers.double(8)}\n╵\n";
+    assert_eq!(
+        surface::format_file_source(path, source).unwrap(),
+        source.replace("( )", "()")
+    );
+    let missing = source.replace("numbers.double", "numbers.missing");
+    assert_eq!(
+        surface::format_file_source(path, &missing)
+            .unwrap_err()
+            .clause,
+        "U22"
+    );
+}

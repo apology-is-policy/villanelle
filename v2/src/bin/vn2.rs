@@ -272,7 +272,7 @@ fn format_files(arguments: &[String]) -> Result<bool, String> {
     let mut ok = true;
     for path in &files {
         let source = read(path)?;
-        let formatted = match surface::format_file(path) {
+        let formatted = match surface::format_file_source(path, &source) {
             Ok(text) => text,
             Err(error) => {
                 println!("{path}:{error}");

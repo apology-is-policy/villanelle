@@ -10164,6 +10164,13 @@ pub fn format_file(path: &str) -> Result<String, Error> {
     })
 }
 
+/// Formats a file whose entry text the caller already has. Its imports
+/// are read relative to `path`, as for [`format_file`].
+pub fn format_file_source(path: &str, source: &str) -> Result<String, Error> {
+    elaborate_file_source(path, source)?;
+    on_stack(|| format_checked(source))
+}
+
 /// Formats the entry of a program with files supplied by its caller. The
 /// formatter uses the same entry text that was elaborated with its imports.
 pub fn format_with_files(
