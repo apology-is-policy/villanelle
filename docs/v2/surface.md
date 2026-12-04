@@ -189,7 +189,8 @@ on its line. A function whose signature does
 not fit has its precondition on a line of its own, as a control has, and
 its parameters wrapped only where they do not fit themselves, or where
 its author wrapped them, with the author's breaks; its
-expression goes after `:=` where the whole declaration fits on one line,
+expression keeps call arguments that began a line. It goes after `:=` where
+the whole declaration fits on one line with those breaks,
 and on a line of its own otherwise. Within the rail of a trait or an
 implementation the width is 98, for the rail and its space. The head of a
 named boundary wraps its parameters in the same way; `retains` stays on the
@@ -991,3 +992,4 @@ and what asked for it:
 | 4 December 2026 | Section 9 describes formatting a supplied entry with imports. | The file formatter reopened the entry after elaboration. RS15 records the two-revision example and the tests. |
 | 4 December 2026 | Section 3 preserves an authored continuation before a call argument in a rail statement. | RS14. A short binding and a forwarded call both lost their argument breaks on formatting. |
 | 4 December 2026 | [Y7] allows a marked arm to continue on its body rail. The formatter uses this for wide adapter arms. | Author decision on RS14. The colon form could run the same adapter, but a comment between its continued arms interrupted the statement under [Y8]. |
+| 4 December 2026 | Section 3 preserves call argument breaks in a function expression, independently of its parameters. | RS14. A short signature and expression previously collapsed to one line even when an argument began a continuation. |

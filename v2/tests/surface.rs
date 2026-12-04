@@ -1780,3 +1780,32 @@ control adapt(
     let wrong_rail = formatted.replace("│       other_station", "│ ║       other_station");
     assert_eq!(surface::format(&wrong_rail).unwrap_err().clause, "Y8");
 }
+
+#[test]
+fn g10_keeps_argument_breaks_in_a_function_expression_rs14() {
+    let source = r#"function pick(a: u32, b: u32, c: u32): u32 := c
+function composed(x: u32): u32 := pick(x,
+    pick(0, 1, x), 9)
+control gather(x: u32) ■ ok {v: u32}
+│ ■ ok {composed(x)}
+╵
+
+//! check
+//! run gather(3) => done ok {9}
+"#;
+    let formatted = surface::format(source).unwrap();
+    assert!(
+        formatted
+            .contains("function composed(x: u32): u32 :=\n    pick(x,\n        pick(0, 1, x), 9)")
+    );
+    assert_eq!(surface::format(&formatted).unwrap(), formatted);
+    assert_eq!(
+        surface::elaborate(source).unwrap().print(),
+        surface::elaborate(&formatted).unwrap().print()
+    );
+    let report = script::check_surface(&formatted);
+    assert_eq!(report.runs, 1);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let broken = source.replace("    pick(0, 1, x), 9)", "  pick(0, 1, x), 9)");
+    assert_eq!(surface::format(&broken).unwrap_err().clause, "Y1");
+}

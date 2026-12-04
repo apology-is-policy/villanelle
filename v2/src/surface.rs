@@ -3802,6 +3802,13 @@ fn parse_raw_items(raw: Vec<RawItem>) -> Result<Vec<SurfaceItem>, Error> {
 }
 
 #[derive(Clone, Debug)]
+struct FunctionLayout {
+    parameters: Option<Vec<bool>>,
+    /// Physical lines from the body's `:=` through its last token, inclusive.
+    body: std::ops::RangeInclusive<u32>,
+}
+
+#[derive(Clone, Debug)]
 enum TopDecl {
     Blank,
     Comment(SourceComment),
@@ -3817,7 +3824,7 @@ enum TopDecl {
     /// has no visibility, and [U22] needs it; its type parameters; and,
     /// where the `)` of its parameters began a line, whether each parameter
     /// began one ([Y1]).
-    Function(Function, bool, Vec<Generic>, Option<Vec<bool>>),
+    Function(Function, bool, Vec<Generic>, FunctionLayout),
     Control(SurfaceControl),
     /// `[pub] trait name` and its items ([G11], [Y11]).
     Trait(TraitDecl),
@@ -4682,6 +4689,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             };
             parser.expect(Tok::Colon, "G8", "`:` and result type")?;
             let result = parser.ty("G8")?;
+            let bind_line = parser.line();
             parser.expect(Tok::Bind, "G8", "`:=`")?;
             let body = parser.expr()?;
             if parser.peek() != &Tok::End {
@@ -4698,7 +4706,10 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 },
                 public,
                 generics,
-                breaks,
+                FunctionLayout {
+                    parameters: breaks,
+                    body: bind_line..=parser.tokens[parser.pos - 1].line,
+                },
             ));
             continue;
         }
@@ -10329,8 +10340,8 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
                     import.alias
                 ));
             }
-            TopDecl::Function(function, public, generics, breaks) => {
-                format_function(function, *public, generics, breaks.as_deref(), &mut lines);
+            TopDecl::Function(function, public, generics, layout) => {
+                format_function(function, *public, generics, layout, &mut lines);
             }
             TopDecl::Control(control) => {
                 format_control(control, &mut lines);
@@ -10867,9 +10878,10 @@ fn format_function(
     function: &Function,
     public: bool,
     generics: &[Generic],
-    breaks: Option<&[bool]>,
+    layout: &FunctionLayout,
     lines: &mut FormatLines,
 ) {
+    let breaks = layout.parameters.as_deref();
     lines.mark(function.line);
     let open = format!(
         "{}function {}{}(",
@@ -10912,7 +10924,27 @@ fn format_function(
     // The expression after `:=` where everything fits on one line, and on a
     // line of its own otherwise.
     let body = format_surface_expr(&function.body);
-    if let [line] = signature.as_slice()
+    let mut wrapped = wrap_line("    ", &body, lines.width());
+    let first = *layout.body.start() as usize - 1;
+    let last = *layout.body.end() as usize - 1;
+    if first < last {
+        let binding = strip_comment(lines.source[first]);
+        if let Some((at, _)) =
+            unquoted(binding).find(|&(at, ch)| ch == ':' && binding[at..].starts_with(":="))
+        {
+            let written = std::iter::once(binding[at + 2..].trim())
+                .chain(
+                    lines.source[first + 1..=last]
+                        .iter()
+                        .map(|line| strip_comment(line).trim()),
+                )
+                .collect::<Vec<_>>()
+                .join("\n");
+            keep_argument_breaks(&written, "    ", &mut wrapped, lines.width());
+        }
+    }
+    if wrapped.len() == 1
+        && let [line] = signature.as_slice()
         && fits(&format!("{line} {body}"))
     {
         lines.push(format!("{line} {body}"));
@@ -10921,7 +10953,7 @@ fn format_function(
     for line in signature {
         lines.push(line);
     }
-    lines.push_wrapped("    ", &body);
+    lines.extend_wrapped(wrapped);
 }
 
 fn format_contract_entry(entry: &SurfaceContractEntry) -> String {
