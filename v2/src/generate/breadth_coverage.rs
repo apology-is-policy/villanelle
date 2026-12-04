@@ -10,7 +10,7 @@ use super::Coverage;
 use crate::typed::{self, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 11] = [
+pub const BREADTH_CONSTRUCTS: [&str; 13] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -22,12 +22,23 @@ pub const BREADTH_CONSTRUCTS: [&str; 11] = [
     "compare-struct",
     "compare-variant",
     "recursive-call",
+    "box-build",
+    "boxed-self-field",
 ];
 
 impl Coverage {
     /// Classify data equality by the resolved operand type. The fuzz harness
     /// already resolves each generated program as part of the comparison.
     pub(crate) fn observe_typed(&mut self, program: &typed::Program) {
+        for (id, variant) in program.variants.iter().enumerate() {
+            for field in variant.constructors.iter().flat_map(|ctor| &ctor.fields) {
+                if let Type::Box(inner) = &field.ty
+                    && matches!(inner.as_ref(), Type::Variant(child, _) if *child == id)
+                {
+                    self.hit("boxed-self-field");
+                }
+            }
+        }
         for function in &program.functions {
             for expr in function.precondition.iter().chain([&function.body]) {
                 self.comparisons(expr);

@@ -376,7 +376,11 @@ impl Coverage {
                 self.hit("expr-len");
                 self.observe_expr(inner);
             }
-            Expr::Clone(inner) | Expr::Box(inner) => self.observe_expr(inner),
+            Expr::Clone(inner) => self.observe_expr(inner),
+            Expr::Box(inner) => {
+                self.hit("box-build");
+                self.observe_expr(inner);
+            }
             _ => {}
         }
     }

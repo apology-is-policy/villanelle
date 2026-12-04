@@ -4434,6 +4434,20 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 let l = self.emit_expr(left, access);
                 let r = self.emit_expr(right, access);
                 let ll_ty = llvm_int_ty(*int_ty, self.reg.usize_bits);
+                // LLVM srem is undefined on signed MIN % -1. Villanelle's
+                // remainder is zero for every dividend with divisor -1.
+                let r = if *op == Arithmetic::Remainder && int_ty.is_signed() {
+                    let minus_one = self.fresh_reg();
+                    let divisor = self.fresh_reg();
+                    let _ = writeln!(self.code, "  {minus_one} = icmp eq {ll_ty} {r}, -1");
+                    let _ = writeln!(
+                        self.code,
+                        "  {divisor} = select i1 {minus_one}, {ll_ty} 1, {ll_ty} {r}"
+                    );
+                    divisor
+                } else {
+                    r
+                };
                 let instr = match op {
                     Arithmetic::Add => "add",
                     Arithmetic::Subtract => "sub",

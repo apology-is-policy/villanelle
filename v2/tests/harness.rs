@@ -486,6 +486,10 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         fuzz::program_in(7, 5).print(),
         fuzz::program_in(7, 4).print()
     );
+    assert!(
+        report.rules.contains("E-Box"),
+        "no generated run evaluated a box"
+    );
 }
 
 /// Enter the same generated control on its base case and with two units
@@ -504,6 +508,9 @@ fn generated_recursive_calls_run_and_forward_the_base_outcome() {
         let program = resolve::resolve(&fuzz::program_in(seed, 5)).unwrap();
         let entries = entry_runs(&mut Rng::new(seed), &program, &config, 1);
         for (id, control) in program.controls.iter().enumerate() {
+            if !control.parameters.last().is_some_and(|p| p.ty.is_scalar()) {
+                continue;
+            }
             let Some(unit) = &control.body else { continue };
             if !unit.bodies.iter().flat_map(|b| &b.statements).any(|s| {
                 matches!(s.command,
@@ -1431,4 +1438,77 @@ fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
     assert_eq!(report.native_turn_dependent, 10);
     assert_eq!(report.native_waiting_dependent, 24);
     assert_eq!(report.native_exhausted, 12);
+}
+
+/// Supply the generated tree reader with two-level trees. The leaf values
+/// identify both choices of child. Each reader follows the same declared
+/// child at both levels, and through the seeds all three positions occur.
+#[test]
+fn generated_boxed_trees_return_the_selected_leaf() {
+    use villanelle_v2::int::Int;
+    use villanelle_v2::oracle::Value;
+
+    let mut positions = BTreeSet::new();
+    let mut arities = BTreeSet::new();
+    for seed in 1..=64 {
+        let program = resolve::resolve(&fuzz::program_in(seed, 5)).unwrap();
+        let Some((id, variant)) = program
+            .variants
+            .iter()
+            .enumerate()
+            .find(|(_, v)| v.name == "branching")
+        else {
+            continue;
+        };
+        let arity = variant.constructors[1].fields.len();
+        let fork = |children| Value::Variant {
+            ty: id,
+            name: variant.name.clone(),
+            constructor: 1,
+            constructor_name: "fork".into(),
+            fields: children,
+        };
+        let leaf = |n: usize| Value::Variant {
+            ty: id,
+            name: variant.name.clone(),
+            constructor: 0,
+            constructor_name: "leaf".into(),
+            fields: vec![Value::Int(Int::from_u64(n as u64))],
+        };
+        let run = |tree| {
+            let mut host = Arithmetic(fuzz::host_of(&program, seed, 5));
+            let result = compare(
+                &program,
+                "read_leaf",
+                vec![tree],
+                &mut host,
+                &Config::default(),
+            );
+            assert_eq!(result.verdict, Verdict::Same, "seed {seed}");
+            let End::Done {
+                alternative,
+                payload,
+            } = result.oracle.end
+            else {
+                panic!("seed {seed}: {}", result.oracle.end)
+            };
+            assert_eq!(alternative, "found");
+            let [Value::Int(n)] = &payload[..] else {
+                panic!("seed {seed}: {payload:?}")
+            };
+            n.to_i128().unwrap()
+        };
+        let selected = run(fork((0..arity).map(leaf).collect()));
+        assert!((0..arity as i128).contains(&selected));
+        let tree = fork(
+            (0..arity)
+                .map(|i| fork((0..arity).map(|j| leaf(10 + 3 * i + j)).collect()))
+                .collect(),
+        );
+        assert_eq!(run(tree), 10 + 4 * selected);
+        positions.insert(selected);
+        arities.insert(arity);
+    }
+    assert_eq!(positions, BTreeSet::from([0, 1, 2]));
+    assert_eq!(arities, BTreeSet::from([1, 2, 3]));
 }

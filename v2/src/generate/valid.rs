@@ -42,6 +42,7 @@ use crate::typed::{BorrowMode, IntType, Type};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod borrows;
+mod boxes;
 mod breadth;
 mod data;
 mod faults;
@@ -1080,6 +1081,7 @@ struct Generator<'r> {
     /// slices 1 to 4 are those they were.
     breadth: bool,
     wide: Rng,
+    tree: Option<boxes::Tree>,
 }
 
 fn conjunction(parts: Vec<Expr>) -> Option<Expr> {
@@ -3738,6 +3740,7 @@ pub fn valid(rng: &mut Rng) -> Program {
         derived: Vec::new(),
         breadth: false,
         wide: Rng::new(0),
+        tree: None,
     };
     let mut declarations = Vec::new();
     for index in 0..generator.rng.index(3) {
@@ -3778,7 +3781,7 @@ pub fn valid_tasks(rng: &mut Rng) -> Program {
 }
 
 /// As [`valid_tasks`], with the forms of phase 5 that the corpus uses: the
-/// limits of a type, checked arithmetic, data equality and bounded recursion.
+/// limits of a type, checked arithmetic, data equality, recursive calls and boxed trees.
 pub fn valid_breadth(rng: &mut Rng) -> Program {
     with_data(rng, true, true, true)
 }
@@ -3828,8 +3831,12 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
         derived: Vec::new(),
         breadth,
         wide,
+        tree: None,
     };
     let mut declarations = generator.declare_types();
+    if breadth && generator.wide.chance(2, 3) {
+        generator.declare_tree(&mut declarations);
+    }
     for index in 0..generator.rng.index(3) {
         declarations.push(Declaration::Function(generator.function(index)));
     }

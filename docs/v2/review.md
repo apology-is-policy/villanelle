@@ -179,7 +179,19 @@ Its source is `v2/tests/open/phase5_seed39.core`. On 4 December the
 generator began drawing bounded recursive calls (oracle section 16.28).
 All 900 programs of the new seeds 1 to 900 check, and their 109,950
 oracle runs agree with the erased semantics. The first 20 programs give
-4,752 native runs with the same observations. Boxed data is still owed. The rewritten library checks
+4,752 native runs with the same observations. The generator now also builds
+recursive variants whose children are boxed. It chooses the integer type
+of the leaves, the arity, the child to follow and the shape and leaf
+expressions of each constructed tree. A control consumes the tree and
+returns a leaf to its caller. The short test
+`generated_boxed_trees_return_the_selected_leaf` distinguishes the
+chosen child at two successive levels. The campaign over the new seeds
+1 to 900 checks all programs, reaches all listed constructs and gives
+131,268 agreeing oracle and erased runs. After RB20 was repaired the
+first 300 seeds produced 87,456 matching native runs, including 1,630
+exhausted runs. Together with the corpus runs this meets the phase 2
+exit for the four slices and the phase 5 forms used by the paper corpus
+on 4 December 2026. The wider language features remain in phase 5. The rewritten library checks
 with no filler arm (phase 3) since 2 December 2026. Each of its eight files
 checks, each generic declaration once against its bounds (`vn2 check` gives
 1,951 validated certificates for the eight). Each of its three arms `→ ⊥` and
@@ -3112,6 +3124,17 @@ emitted; signedness and both widths agree; outside RB1, ownership is free of
 leaks under an allocation tracker (the reviewer's then; the harness counts
 since RB11, and found RB12).
 
+**RB20. Signed remainder at the minimum integer.** On 4 December 2026
+phase 5 seed 125 was accepted by the checker and both interpreters agreed,
+but native runs at `-O2` returned no observation at either width of
+`usize`. The control computes `i16.min mod -1`. Its remainder is zero
+under [E-Arith]. LLVM's signed remainder instruction requires that the
+quotient be representable. The lowering now uses divisor one for divisor
+minus one, after evaluating both operands. Every other divisor is kept.
+The focused regression `signed_remainder_handles_the_smallest_dividend_rb20`
+(`v2/tests/backend.rs`) takes thirteen runs covering four signed widths,
+ordinary remainders of both signs, and the constant expression at issue.
+
 ## 8. Rails reader and formatter (`surface.rs`)
 
 **RS1. 1 of the 17 corpus files reads** **(reproduced)**, and that one prints
@@ -3297,6 +3320,7 @@ A finding is closed here with the date and the test that holds it.
 | RB17 | Closed 3 December 2026. Every request of compiled code asks whether it was given storage, and a refusal ends the execution `exhausted` (a trap in a program, the next run in the harness, which can refuse any request of a run); tests `a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17` and `a_program_that_is_refused_storage_traps_rb17`. A capacity grows to `isize.max` at most, whose bit marks a tail, and the execution ends `exhausted` past it or where a size in bytes would wrap; test `a_capacity_never_passes_isize_max_rb17` (section 7) |
 | RB18 | Found and closed 3 December 2026. The checks of RB17, inlined into each `push`, made the loops that push 13% to 41% slower (`sequence_storage`); a `push` grows through `@vn2_vec_grown`, by value, cold and out of line, and the vector stays in registers; test `a_loop_that_pushes_keeps_its_vector_in_registers_and_grows_out_of_line_rb6` (section 7). 3.5 to 5% by `take` against the vn2 of `246be26` is left, not explained |
 | RB19 | Found and closed 3 December 2026. A field read of a struct that no name holds left the rest of it live; the temporary is destroyed once the field is read ([E-Temp]), and a box that no name holds gives its storage back. Test: `temporaries` of `v2/tests/slice2/checked_box.core` in compiled code (section 7) |
+| RB20 | Closed 4 December 2026. Signed remainder by minus one gives zero, including at the signed minimum. `signed_remainder_handles_the_smallest_dividend_rb20` (`v2/tests/backend.rs`) tests all four signed widths, and the 228 native runs of seed 125 agree with the oracle after the repair. |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |
 | RS2 | Closed 23 November 2026. The renaming of [U9] reaches the name of a capture, the names of an unpacking, the root and the indexes of an assigned place, the parameters of an inner loop, the set of `await next`, and what a boundary captures. `u9_renames_inner_binders_and_the_places_that_use_them` (`v2/tests/surface.rs`) runs the three files of `v2/tests/loop_names/` in both semantics and refuses a free name that is spelled like a renamed one |
 | RS4 | Closed 23 November 2026. The formatter prints from a tree that holds no comment at the end of a line, so it now notes the source line of each thing it prints and puts the comments of the source back between those lines (`FormatLines` in `surface.rs`); a comment between the two bodies of a named boundary in the plain form goes to the end of the first, since [Y12] makes the bodies touch. `g10_keeps_comments_in_order_through_layout_changes` (the 24 comments of `v2/tests/format/comments.rails` and the 9 of `plain_comments.rails`, which changes from braces to rails), `g10_keeps_comments_on_folded_lines_and_delimiters`, `g10_keeps_plain_boundary_comments_next_to_the_work_body`, and `g10_keeps_a_comment_in_every_position`, which puts a comment after every line and before every line of every Rails file of the suite, one at a time, and requires that the text is refused or every comment is kept in order by a formatter that is the identity on its output |
@@ -3349,7 +3373,8 @@ Approved by the author on 23 November 2026, in this order:
    ([E-Box], [T1], [W13], [C1]; oracle section 16.30), and in compiled
    code since the same day, where the stand-in that refused a program with
    a box is gone (oracle section 16.31; RB19 found and closed on the way).
-   The generator draws no box yet. Checked arithmetic is built in since the
+   Since 4 December the generator constructs and consumes boxed recursive
+   variants (section 3, oracle section 16.30). Checked arithmetic is built in since the
    same day, through every layer (oracle section 16.32; RO20 found and
    closed on the way), so the interpreter reads. The parser and the
    interpreter run since the same day, in the oracle and in compiled code

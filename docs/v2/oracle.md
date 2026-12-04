@@ -3103,6 +3103,35 @@ with no leaf supplies no input. This is a sampling bound. The core places
 no such bound on values. The two tests in `v2/tests/boxed_host.rs` cover
 both kinds of inputs and a recursive outcome.
 
+The phase 5 generator declares a recursive variant in some programs.
+Its leaves have an integer type from the program's palette. Each branch
+holds one to three boxed children. A generated control takes a box apart
+and follows a child selected for that program. In ordinary bodies, a
+generator step builds a tree up to three branches deep from the scalar
+expressions available there and binds the leaf returned by the control.
+`generated_boxed_trees_return_the_selected_leaf` distinguishes each
+child and each arity using two-level inputs with distinct leaves. The
+phase 5 harness also requires a run that executes [E-Box]. A generator
+that declares a tree and never builds one fails that check.
+
+Over seeds 1 to 900, `vn2 fuzz --slice 5 --count 900 --seconds 10`
+checks all 900 programs and gives 131,268 oracle runs with the same
+observations under the erased semantics. Every listed construct occurs,
+including box construction and a field of the enclosing variant's boxed
+type. Of those runs, 2,639 end exhausted.
+
+The first native campaign over seeds 1 to 300 had two findings at seed
+125 (review RB20). Its control computes `i16.min mod -1`. The mathematical
+remainder is zero. LLVM leaves signed remainder undefined if the quotient
+overflows, so the emitter selects divisor one for signed divisor minus
+one. The other signed divisors and unsigned remainder keep their ordinary
+lowering. After the repair all 228 native runs of that seed agree with the
+oracle at both widths and both optimization levels. The rerun of
+`vn2 fuzz --slice 5 --seed 1 --count 300 --seconds 10 --native` gives
+87,456 matching compiled runs, including 1,630 exhausted runs, and
+160,958 allocations. The instruction's
+operand requirements are in the [LLVM Language Reference](https://llvm.org/docs/LangRef.html#srem-instruction).
+
 ### 16.31 `box⟨τ⟩` in compiled code, 3 December 2026
 
 A box is a pointer to storage of its own that holds its value

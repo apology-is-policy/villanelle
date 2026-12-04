@@ -1037,6 +1037,17 @@ fn the_limits_of_a_type_run_in_compiled_code_as_in_the_oracle_e_limit() {
 }
 
 #[test]
+fn signed_remainder_handles_the_smallest_dividend_rb20() {
+    let source = include_str!("slice1/checked_remainder.core");
+    let (program, specs) = villanelle_v2::script::native_runs(source).expect("native runs");
+    assert_eq!(specs.len(), 13);
+    villanelle_v2::check::check(&program).expect("the checker accepts the file");
+    for width in [32, 64] {
+        verify_native_specs(&program, &specs, width);
+    }
+}
+
+#[test]
 fn recursion_runs_in_compiled_code_as_in_the_oracle_e_call() {
     // Phase 5 (corpus, section 5): direct recursion, recursion through
     // another control, through a loop body and through a capture, accepted

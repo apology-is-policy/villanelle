@@ -1,0 +1,29 @@
+// [E-Arith] Signed remainder is representable even when the quotient is not.
+
+control rem8(a : i8, b : i8) ⊢ b ≠ 0 ■ { got {v : i8} }
+    ⊤ ▷ ■ got {a mod b}
+//! run rem8(-128, -1) => done got {0}
+//! run rem8(-7, 3) => done got {-1}
+//! run rem8(7, -3) => done got {1}
+
+control rem16(a : i16, b : i16) ⊢ b ≠ 0 ■ { got {v : i16} }
+    ⊤ ▷ ■ got {a mod b}
+//! run rem16(-32768, -1) => done got {0}
+//! run rem16(-7, 3) => done got {-1}
+//! run rem16(7, -3) => done got {1}
+
+control rem32(a : i32, b : i32) ⊢ b ≠ 0 ■ { got {v : i32} }
+    ⊤ ▷ ■ got {a mod b}
+//! run rem32(-2147483648, -1) => done got {0}
+//! run rem32(-7, 3) => done got {-1}
+//! run rem32(7, -3) => done got {1}
+
+control rem64(a : i64, b : i64) ⊢ b ≠ 0 ■ { got {v : i64} }
+    ⊤ ▷ ■ got {a mod b}
+//! run rem64(-9223372036854775808, -1) => done got {0}
+//! run rem64(-7, 3) => done got {-1}
+//! run rem64(7, -3) => done got {1}
+
+control constant_min() ■ { got {v : i16} }
+    ⊤ ▷ ■ got {i16.min mod -1}
+//! run constant_min() => done got {0}
