@@ -764,7 +764,9 @@ The stored text is the glyph form with its rails. Nobody is asked to type it.
 - **[G10] The formatter** turns either form into the canonical Rails text. It
   is the identity on its own output. It never changes the order of statements,
   adds or removes a label, or changes what a mask says, and it keeps comments
-  and blank lines.
+  and blank lines. When formatting a file with imports, the formatter
+  writes the same entry text it elaborated. A caller can supply the entry
+  and imports from memory using `surface::format_with_files` ([U21]).
 
 The control `spend` of the [fact logic](facts.md), section 2.1, in the plain
 form:
@@ -980,3 +982,4 @@ and what asked for it:
 | 4 December 2026 | Section 3 gives the breaks before binary operators in an expression with no list to wrap. | A function or statement could run past 100 columns for the full length of an operator chain (RS14). The breaks use existing continuations in [Y1] and [Y8]. |
 | 4 December 2026 | Section 3 specifies how the formatter wraps a variant constructor whose marked line exceeds 100 columns. | The colon form already admits signature continuations for the fields ([Y1], [G4b], RS14). |
 | 4 December 2026 | Section 3 applies the same payload wrapping to an outcome alternative, with its status after the closing brace. | An individual outcome could exceed the width on a marked line even after the declaration went to lines (RS14). |
+| 4 December 2026 | Section 9 describes formatting a supplied entry with imports. | The file formatter reopened the entry after elaboration. RS15 records the two-revision example and the tests. |
