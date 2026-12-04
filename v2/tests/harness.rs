@@ -1539,3 +1539,19 @@ fn the_five_phase_five_search_findings_are_decided_rc42() {
         assert_eq!((report.accepted, report.runs), (1, runs), "seed {seed}");
     }
 }
+
+/// Keep the full program behind the smaller RC44 regression. A debug
+/// build has more time than the release campaign, and the node bound
+/// catches declaration order independent of the speed of the machine.
+#[test]
+fn the_slice_two_history_timeout_replays_both_interpreters_rc44() {
+    let options = fuzz::Options {
+        slice: 2,
+        seconds: 120,
+        ..fuzz::Options::default()
+    };
+    let report = fuzz::campaign(4180, 1, &options);
+    assert!(report.findings.is_empty(), "{:?}", report.findings);
+    assert_eq!((report.programs, report.accepted, report.runs), (1, 1, 4));
+    assert!(report.search.nodes < 4_000_000, "{}", report.search);
+}
