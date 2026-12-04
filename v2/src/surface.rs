@@ -10036,8 +10036,13 @@ impl FormatLines<'_> {
     /// Keep a call argument that began a [Y8] continuation at the start of
     /// a line. Read only the physical lines belonging to this statement.
     fn push_statement(&mut self, line: u32, prefix: &str, content: &str) {
-        let start = line as usize - 1;
         let mut wrapped = wrap_line(prefix, content, self.width());
+        self.keep_written(line, Marker::None, prefix, &mut wrapped);
+        self.extend_wrapped(wrapped);
+    }
+
+    fn keep_written(&self, line: u32, marker: Marker, prefix: &str, wrapped: &mut Vec<String>) {
+        let start = line as usize - 1;
         if let Some((raw, tail)) = self
             .source
             .get(start..)
@@ -10047,7 +10052,7 @@ impl FormatLines<'_> {
             && next.indented
             && !next.content.is_empty()
             && let Ok(head) = parse_rail_line(line, raw)
-            && head.marker == Marker::None
+            && head.marker == marker
             && head.segments == next.segments
         {
             let mut written = format!("{}\n{}", head.content, next.content);
@@ -10065,14 +10070,13 @@ impl FormatLines<'_> {
                 written.push('\n');
                 written.push_str(&part.content);
             }
-            keep_list_breaks(&written, prefix, &mut wrapped, self.width());
+            keep_list_breaks(&written, prefix, wrapped, self.width());
         }
-        self.extend_wrapped(wrapped);
     }
 
     /// Keep the junction on the first physical line. A continuation uses the
     /// same body rail, with spaces in the junction's columns ([Y7], [Y8]).
-    fn push_arm(&mut self, prefix: &str, marker: &str, head: &str, tail: &str) {
+    fn push_arm(&mut self, line: u32, prefix: &str, marker: &str, head: &str, tail: &str) {
         let indent = format!("{prefix}  ");
         let mut wrapped = wrap_content(&indent, &format!("{head}{tail}"), self.width(), true);
         if tail.trim_start().starts_with("→ ")
@@ -10088,6 +10092,12 @@ impl FormatLines<'_> {
                 true,
             ));
         }
+        let junction = if marker == "└" {
+            Marker::ArmLast
+        } else {
+            Marker::ArmMid
+        };
+        self.keep_written(line, junction, &indent, &mut wrapped);
         wrapped[0].replace_range(prefix.len()..indent.len(), &format!("{marker} "));
         self.extend_wrapped(wrapped);
     }
@@ -12001,8 +12011,15 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             let width = lines.width();
             // A line of the condition that does not fit is wrapped at its
             // lists.
-            let push = |lines: &mut FormatLines, line: &str| {
-                lines.push_wrapped(prefix, line.strip_prefix(prefix).unwrap_or(line));
+            let push = |lines: &mut FormatLines, test: Vec<String>| {
+                let mut wrapped = test
+                    .iter()
+                    .flat_map(|part| {
+                        wrap_line(prefix, part.strip_prefix(prefix).unwrap_or(part), width)
+                    })
+                    .collect();
+                lines.keep_written(line, Marker::None, prefix, &mut wrapped);
+                lines.extend_wrapped(wrapped);
             };
             if *inline && body.len() == 1 && is_inline_test_stmt(&body[0]) {
                 let tail = format!(" → {}", format_simple_stmt_inline(&body[0]));
@@ -12012,15 +12029,11 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                     .last()
                     .is_some_and(|line| line.chars().count() <= width)
                 {
-                    for line in test {
-                        push(lines, &line);
-                    }
+                    push(lines, test);
                     return;
                 }
             }
-            for line in test_lines(prefix, condition, breaks, " →", width) {
-                push(lines, &line);
-            }
+            push(lines, test_lines(prefix, condition, breaks, " →", width));
             let dash_prefix = format!("{prefix}┆ ");
             for child in body {
                 format_stmt(child, &dash_prefix, lines);
@@ -12059,7 +12072,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                     .collect();
                 let one_line = format!("{prefix}{head}: {}", arm_strs.join(" │ "));
                 if one_line.chars().count() <= lines.width() {
-                    lines.push(one_line);
+                    lines.push_statement(*line, prefix, &one_line[prefix.len()..]);
                     return;
                 }
             }
@@ -12117,7 +12130,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                     _ => None,
                 };
                 if let Some(block_stmts) = block {
-                    lines.push_arm(prefix, marker, arm_head, " →");
+                    lines.push_arm(arm.line, prefix, marker, arm_head, " →");
                     let first = lines.text.len();
                     let block_prefix = if is_last {
                         format!("{prefix}  ┆ ")
@@ -12136,12 +12149,18 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                 }
                 match &arm.target {
                     ArmTarget::None => {
-                        lines.push_arm(prefix, marker, arm_head, "");
+                        lines.push_arm(arm.line, prefix, marker, arm_head, "");
                     }
                     other => {
                         let target_str = format_arm_target_inline(other).unwrap();
                         let pad = " ".repeat(max_head.saturating_sub(arm_head.chars().count()));
-                        lines.push_arm(prefix, marker, arm_head, &format!("{pad} → {target_str}"));
+                        lines.push_arm(
+                            arm.line,
+                            prefix,
+                            marker,
+                            arm_head,
+                            &format!("{pad} → {target_str}"),
+                        );
                     }
                 }
             }

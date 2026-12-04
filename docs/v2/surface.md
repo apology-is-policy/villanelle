@@ -236,7 +236,7 @@ block as before. A loop's head occupies one line ([Y4]). Where no list can
 break a long expression, its binary operators provide the breaks. Each
 line takes as many operands as fit and each continuation begins with its
 operator, four spaces in. The contents of a string literal stay together.
-In a simple rail statement or a vertical decision's operand, an argument, vector element or field
+In a rail statement, including a test, a decision or a marked arm, an argument, vector element or field
 that begins a [Y8] continuation keeps its break when formatting preserves
 the list structure. The continuation stands four spaces in for each
 enclosing list. The same layout applies within a function expression (review finding RS14). A string
@@ -994,3 +994,4 @@ and what asked for it:
 | 4 December 2026 | [Y7] allows a marked arm to continue on its body rail. The formatter uses this for wide adapter arms. | Author decision on RS14. The colon form could run the same adapter, but a comment between its continued arms interrupted the statement under [Y8]. |
 | 4 December 2026 | Section 3 preserves call argument breaks in a function expression, independently of its parameters. | RS14. A short signature and expression previously collapsed to one line even when an argument began a continuation. |
 | 4 December 2026 | Section 3 preserves a continued vector element, constructor field and exit payload field. | RS14. All three lists were joined even where the author had put their next item on a new line. |
+| 4 December 2026 | Section 3 preserves list breaks in test conditions, horizontal decisions and marked arms. | RS14. These constructs each chose their layout before the ordinary statement formatter saw their lists. |

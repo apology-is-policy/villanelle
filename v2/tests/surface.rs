@@ -1839,3 +1839,46 @@ control gather(x: u32) ■ ok {values: [u32], p: point}
     let broken = source.replace("│     p}", "│ ║     p}");
     assert_eq!(surface::format(&broken).unwrap_err().clause, "Y8");
 }
+
+#[test]
+fn g10_keeps_list_breaks_in_conditions_decisions_and_marked_arms_rs14() {
+    let source = r#"function pick(a: u32, b: u32): u32 := b
+extern control step(x: u32, y: u32) ■ low {v: u32} │ high
+control route(x: u32) ■ ok {v: u32} │ failed
+│ ? pick(x,
+│     0) > x → ■ failed
+│ ■ Δ step(x,
+│     1): low {v} → ok {v} │ high → failed
+╵
+
+control marked(x: u32) ■ ok {v: u32} │ failed
+│ ■ Δ step(x, 1)
+│ ├ low {v} → ok {pick(x,
+│       v)}
+│ └ high → failed
+╵
+
+//! check
+//! run route(3) with [step -> low {7}] => done ok {7}
+//! run marked(3) with [step -> low {7}] => done ok {7}
+"#;
+    let formatted = surface::format(source).unwrap();
+    assert!(formatted.contains("│ ? pick(x,\n│     0) > x → ■ failed"));
+    assert!(formatted.contains("│ ■ Δ step(x,\n│     1): low {v} → ok {v} │ high → failed"));
+    assert!(formatted.contains("│ ├ low {v} → ok {pick(x,\n"));
+    assert!(
+        formatted
+            .lines()
+            .any(|line| line.trim_start_matches('│').trim_start() == "v)}")
+    );
+    assert_eq!(surface::format(&formatted).unwrap(), formatted);
+    assert_eq!(
+        surface::elaborate(source).unwrap().print(),
+        surface::elaborate(&formatted).unwrap().print()
+    );
+    let report = script::check_surface(&formatted);
+    assert_eq!(report.runs, 2);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let broken = source.replace("│     0)", "│ ║     0)");
+    assert_eq!(surface::format(&broken).unwrap_err().clause, "Y8");
+}
