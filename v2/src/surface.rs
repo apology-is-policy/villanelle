@@ -10076,7 +10076,14 @@ impl FormatLines<'_> {
 
     /// Keep the junction on the first physical line. A continuation uses the
     /// same body rail, with spaces in the junction's columns ([Y7], [Y8]).
-    fn push_arm(&mut self, line: u32, prefix: &str, marker: &str, head: &str, tail: &str) {
+    fn arm_lines(
+        &self,
+        line: u32,
+        prefix: &str,
+        marker: &str,
+        head: &str,
+        tail: &str,
+    ) -> Vec<String> {
         let indent = format!("{prefix}  ");
         let mut wrapped = wrap_content(&indent, &format!("{head}{tail}"), self.width(), true);
         if tail.trim_start().starts_with("→ ")
@@ -10099,7 +10106,7 @@ impl FormatLines<'_> {
         };
         self.keep_written(line, junction, &indent, &mut wrapped);
         wrapped[0].replace_range(prefix.len()..indent.len(), &format!("{marker} "));
-        self.extend_wrapped(wrapped);
+        wrapped
     }
 
     fn mark(&mut self, line: u32) {
@@ -12149,13 +12156,34 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                 .iter()
                 .map(|arm| format_arm_target_inline(&arm.target))
                 .collect();
+            let marker = |index: usize| {
+                if index + 1 == arms.len() {
+                    "└"
+                } else {
+                    "├"
+                }
+            };
+            let mut unaligned: Vec<_> = arms
+                .iter()
+                .enumerate()
+                .map(|(index, arm)| {
+                    let tail = targets[index]
+                        .as_ref()
+                        .map_or_else(String::new, |target| format!(" → {target}"));
+                    lines.arm_lines(arm.line, prefix, marker(index), &arm_heads[index], &tail)
+                })
+                .collect();
+            // A continued arrow has no column on the junction line. It cannot
+            // determine the alignment of the neighboring single-line arms.
+            let first_line_arrow: Vec<_> =
+                unaligned.iter().map(|arm| arm[0].contains(" → ")).collect();
             let mut below = vec![false; arms.len()];
             // The arms that do not fit even without the alignment move first;
             // the arrows of the rest are aligned again, which can only narrow
             // their column, and the arms that do not fit then move too.
             let max_head = loop {
                 let max_head = (0..arms.len())
-                    .filter(|&index| targets[index].is_some() && !below[index])
+                    .filter(|&index| first_line_arrow[index] && !below[index])
                     .map(|index| arm_heads[index].chars().count())
                     .max()
                     .unwrap_or(0);
@@ -12186,14 +12214,14 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             for (idx, (arm, arm_head)) in arms.iter().zip(&arm_heads).enumerate() {
                 lines.mark(arm.line);
                 let is_last = idx + 1 == arms.len();
-                let marker = if is_last { "└" } else { "├" };
+                let marker = marker(idx);
                 let block: Option<&[SurfaceStmt]> = match &arm.target {
                     ArmTarget::Block(block_stmts) => Some(block_stmts),
                     ArmTarget::Stmt(stmt) if below[idx] => Some(std::slice::from_ref(&**stmt)),
                     _ => None,
                 };
                 if let Some(block_stmts) = block {
-                    lines.push_arm(arm.line, prefix, marker, arm_head, " →");
+                    lines.extend_wrapped(lines.arm_lines(arm.line, prefix, marker, arm_head, " →"));
                     let first = lines.text.len();
                     let block_prefix = if is_last {
                         format!("{prefix}  ┆ ")
@@ -12210,21 +12238,16 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                     }
                     continue;
                 }
-                match &arm.target {
-                    ArmTarget::None => {
-                        lines.push_arm(arm.line, prefix, marker, arm_head, "");
-                    }
-                    other => {
-                        let target_str = format_arm_target_inline(other).unwrap();
-                        let pad = " ".repeat(max_head.saturating_sub(arm_head.chars().count()));
-                        lines.push_arm(
-                            arm.line,
-                            prefix,
-                            marker,
-                            arm_head,
-                            &format!("{pad} → {target_str}"),
-                        );
-                    }
+                let padding = max_head.saturating_sub(arm_head.chars().count());
+                if padding > 0 && first_line_arrow[idx] {
+                    let target = targets[idx]
+                        .as_deref()
+                        .expect("an inline arrow has a target");
+                    let tail = format!("{} → {target}", " ".repeat(padding));
+                    lines
+                        .extend_wrapped(lines.arm_lines(arm.line, prefix, marker, arm_head, &tail));
+                } else {
+                    lines.extend_wrapped(std::mem::take(&mut unaligned[idx]));
                 }
             }
         }

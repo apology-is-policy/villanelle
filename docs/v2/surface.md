@@ -232,7 +232,8 @@ arm whose statement does not fit after its aligned arrow has the statement
 in its block. An adapter keeps its exit on its arm ([U13]). If a marked
 arm exceeds the width, its fields and arguments can continue four spaces
 in from the arm head. Where the head and target still do not fit together,
-the arrow and target can start a continuation. A trailing arrow opens a
+the arrow and target can start a continuation. Only arrows on the junction
+line set the alignment column for other arms. A trailing arrow opens a
 block as before. A loop's head occupies one line ([Y4]). Where no list can
 break a long expression, its binary operators provide the breaks. Each
 line takes as many operands as fit and each continuation begins with its
@@ -999,3 +1000,4 @@ and what asked for it:
 | 4 December 2026 | Section 3 preserves list breaks in test conditions, horizontal decisions and marked arms. | RS14. These constructs each chose their layout before the ordinary statement formatter saw their lists. |
 | 4 December 2026 | Section 3 preserves the breaks of corresponding lists when grouping elsewhere in the expression changes. | RS14. Removing redundant parentheses previously discarded the breaks of a second call to the same function. |
 | 4 December 2026 | A trailing comment follows the final token of a wrapped statement. | RS14. A comment after an adapter payload moved inside its opening brace when the arm was wrapped. |
+| 4 December 2026 | Section 3 aligns arrows on the junction line. | RS14. A continued head with three fields pushed the neighboring `high → failed` onto two lines. |

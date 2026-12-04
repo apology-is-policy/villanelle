@@ -1925,3 +1925,33 @@ control gather(x: u32) ⊢ x ≤ 1000 ■ ok {v: u32}
     let broken = source.replace("pick((0),", "pick((0,");
     assert!(surface::format(&broken).is_err());
 }
+
+#[test]
+fn g10_aligns_only_arrows_on_the_junction_line_rs14() {
+    let source = r#"extern control measure() ■ low {a: u32, b: u32, c: u32} │ high
+
+control adapt() ■ ok {v: u32} │ failed
+│ ■ Δ measure()
+│ ├ low {first_reading_from_the_previous_station, second_reading_from_the_previous_station, third_reading_from_the_previous_station} → ok {third_reading_from_the_previous_station}
+│ └ high → failed
+╵
+
+//! check
+//! run adapt() with [measure -> low {1, 2, 3}] => done ok {3}
+//! run adapt() with [measure -> high] => done failed
+"#;
+    let formatted = surface::format(source).unwrap();
+    assert!(formatted.contains("│ ├ low {\n"));
+    assert!(formatted.contains("│ └ high → failed\n"));
+    assert!(formatted.lines().all(|line| line.chars().count() <= 100));
+    assert_eq!(surface::format(&formatted).unwrap(), formatted);
+    assert_eq!(
+        surface::elaborate(source).unwrap().print(),
+        surface::elaborate(&formatted).unwrap().print()
+    );
+    let report = script::check_surface(&formatted);
+    assert_eq!(report.runs, 2);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let no_last = source.replace("└ high", "├ high");
+    assert_eq!(surface::format(&no_last).unwrap_err().clause, "Y7");
+}
