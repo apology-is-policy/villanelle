@@ -1404,6 +1404,18 @@ original seed, `vn2 check --certificates` took 11.55 seconds before the
 ceiling and 0.07 seconds after it. The two texts were byte-identical
 to each other and to the published checker's output.
 
+**RC44.** Found in the 3 December slice 2 campaign. Seed 4180 exceeded
+the ten-second checker deadline. On 4 December a release build grouped
+the variables of a site guarded by a single history atom with those of
+its parent. On the retained input, `vn2 check --counts` validated all
+392 certificates in 1.44 seconds and built 3,306,118 diagram nodes.
+The previous build took 49.87 seconds and built 18,285,451 nodes. Both
+asked 535 questions and made zero integer splits. Eight independent
+decisions followed by their guarded decisions reproduce the growth on a
+small program. The oracle scripts take all eight follow-ups or skip them
+all. The old ordering builds 107,229 nodes and the grouped one 23,964.
+The checker reports a failed obligation in declaration order ([M2]).
+
 **RC36.** Found on 30 November by the mutants of slice 4, and closed on
 1 December: the checker accepted a program that is stuck. `vn2 fuzz --slice 4 --seed 18
 --count 1 --mutants` gives four `ExtendBorrow` mutants of `g0` that borrow
@@ -3484,6 +3496,7 @@ A finding is closed here with the date and the test that holds it.
 | RC41 | Closed 4 December 2026. A returning control inside a loop kept a local borrow live into a subsequent iteration. Held by `a_control_exit_ends_the_loop_without_a_later_use_rc41` in `v2/tests/checker_slice3.rs` (section 5). |
 | RC42 | Closed 4 December 2026. `the_five_phase_five_search_findings_are_decided_rc42` in `v2/tests/harness.rs` holds all five seeds. The 10,000-seed phase 5 rerun accepted them within the original budget (sections 3 and 5). |
 | RC43 | Closed 4 December 2026. The early Omega test keeps its allowance on slice 2 seed 2584. `an_early_omega_test_leaves_steps_for_the_next_round_rc43` validates both an integer refutation and a model of the reduced rows (section 5). |
+| RC44 | Draft repair for the slice 2 seed 4180 timeout. `guarded_sites_share_their_parents_diagram_rc44` bounds the nodes for eight interleaved decisions. `the_witness_gives_interleaved_sites_in_program_order_m2` checks a stuck run and the order of its history (section 5). |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |

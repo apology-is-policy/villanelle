@@ -157,6 +157,8 @@ pub struct Solver {
     pub bdd: Bdd,
     /// History atom BDD variables `0..first_theory_var`, named `(site, alt)`.
     pub history_names: Vec<(String, String)>,
+    /// History variables in program order, for the witness of [M2].
+    history_report_order: Vec<usize>,
     pub first_theory_var: usize,
     /// Interned atomic integer terms.
     pub terms: Vec<AtomTerm>,
@@ -203,10 +205,19 @@ pub struct Solver {
 
 impl Solver {
     pub fn new(history_names: Vec<(String, String)>) -> Solver {
+        let report_order = (0..history_names.len()).collect();
+        Self::with_history_order(history_names, report_order)
+    }
+
+    pub(crate) fn with_history_order(
+        history_names: Vec<(String, String)>,
+        history_report_order: Vec<usize>,
+    ) -> Solver {
         let first_theory_var = history_names.len();
         let mut solver = Solver {
             bdd: Bdd::new(),
             history_names,
+            history_report_order,
             first_theory_var,
             terms: Vec::new(),
             given: Vec::new(),
@@ -1515,7 +1526,8 @@ impl Solver {
         }
 
         let mut history = Vec::new();
-        for (idx, (site, alt)) in self.history_names.iter().enumerate() {
+        for &idx in &self.history_report_order {
+            let (site, alt) = &self.history_names[idx];
             if bool_model.get(&idx).copied().unwrap_or(false) && !site.starts_with('_') {
                 history.push((site.clone(), alt.clone()));
             }

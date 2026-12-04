@@ -539,6 +539,10 @@ when there is none.
    their arguments in canonical form.
 3. **Boolean abstraction.** With each theory atom as a Boolean variable beside
    the history atoms, the query is one Boolean function. Build its diagram.
+   The crate places a site guarded by a single history atom in the same
+   group as the site of that atom. It visits the parent before its children,
+   preserving declaration order among siblings and roots. A counterexample
+   lists the selected alternatives in program order ([M2]).
 4. **Candidates.** If the diagram is false, answer yes. Otherwise take a path
    to true. It assigns some atoms; the theory literals among them are the
    candidate.
@@ -1200,3 +1204,8 @@ it.
     contradictions are cheaper to prove in the following round of rounded
     sums. Both procedures still draw from the original question budget
     (RC43 in the review).
+
+24. **4 December 2026, section 7.** The crate groups the variables of a
+    guarded site with those of its parent in the decision diagram. The
+    declaration-order diagram for slice 2 seed 4180 grew to 18,285,451
+    nodes. See RC44 in the review.

@@ -6284,18 +6284,56 @@ fn max_param_index(expr: &Expr) -> usize {
     }
 }
 
+/// Visit a site followed by the sites guarded by one of its alternatives.
+/// Interleaving independent decisions with their guarded decisions makes even
+/// the conjunction of the site structures grow exponentially (RC44).
+fn history_site_order(body: &ControlBody) -> Vec<SiteId> {
+    let mut parents = vec![None; body.sites.len()];
+    for block in &body.bodies {
+        for statement in &block.statements {
+            let Selector::Atom(parent, _) = statement.selector else {
+                continue;
+            };
+            match statement.command {
+                Command::Test { site, .. }
+                | Command::Decide { site, .. }
+                | Command::Loop { site, .. }
+                | Command::Boundary { site, .. } => parents[site] = Some(parent),
+                _ => {}
+            }
+        }
+    }
+    // Site IDs are in declaration order. Keep that order among roots and
+    // among siblings. The resolver binds a selector only to earlier sites.
+    let mut children = vec![Vec::new(); parents.len()];
+    let mut pending = Vec::new();
+    for (site, parent) in parents.into_iter().enumerate() {
+        match parent {
+            Some(parent) => children[parent].push(site),
+            None => pending.push(site),
+        }
+    }
+    pending.reverse();
+    let mut order = Vec::with_capacity(body.sites.len());
+    while let Some(site) = pending.pop() {
+        order.push(site);
+        pending.extend(children[site].iter().rev());
+    }
+    order
+}
+
 fn solver_for_control_body(program: &Program, body: &ControlBody) -> (Solver, Vec<Vec<usize>>) {
     let mut history_names = Vec::new();
-    let mut site_atoms = Vec::new();
-    for site in &body.sites {
-        let mut indices = Vec::new();
+    let mut site_atoms = vec![Vec::new(); body.sites.len()];
+    for id in history_site_order(body) {
+        let site = &body.sites[id];
         for alt in &site.alternatives {
-            indices.push(history_names.len());
+            site_atoms[id].push(history_names.len());
             history_names.push((site.name.clone(), alt.clone()));
         }
-        site_atoms.push(indices);
     }
-    let mut solver = Solver::new(history_names);
+    let report_order = site_atoms.iter().flatten().copied().collect();
+    let mut solver = Solver::with_history_order(history_names, report_order);
     register_program_structs(program, &mut solver);
     (solver, site_atoms)
 }

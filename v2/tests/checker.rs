@@ -1693,26 +1693,83 @@ fn the_nodes_of_a_diagram_are_steps_j6() {
 
 /// The program is stuck in the oracle in the way its directive says, and the
 /// checker refuses it by `clause`.
-fn stuck_and_rejected(clause: &str, source: &str) {
+fn stuck_and_rejected(clause: &str, source: &str) -> check::Error {
     let report = villanelle_v2::script::check(source);
     assert!(
         report.failures.is_empty() && report.runs > 0 && !report.stuck.is_empty(),
         "[{clause}] the oracle does not find the program stuck: {:?}\n{source}",
         report.failures
     );
-    reject_core(clause, source);
+    reject_core(clause, source)
 }
 
 /// The program runs to its end in the oracle, as its directive says, and the
 /// checker accepts it.
-fn done_and_accepted(clause: &str, source: &str) {
+fn done_and_accepted(clause: &str, source: &str) -> CheckedProgram {
     let report = villanelle_v2::script::check(source);
     assert!(
         report.failures.is_empty() && report.runs > 0 && report.stuck.is_empty(),
         "[{clause}] the oracle does not run the program to its end: {:?}\n{source}",
         report.failures
     );
-    accept_core(clause, source);
+    accept_core(clause, source)
+}
+
+/// First ask all eight independent questions, then ask a follow-up to
+/// each affirmative reply. The two scripts take and skip every follow-up.
+fn interleaved_decisions() -> String {
+    let mut source =
+        String::from("extern control coin() ■ { yes │ no }\n\npub control c() ■ { ok } :=\n");
+    for i in 0..8 {
+        source.push_str(&format!(
+            "    ⊤ ▷ first{i} : Δ coin() ▸ yes {{}} │ no {{}}\n"
+        ));
+    }
+    for i in 0..8 {
+        source.push_str(&format!(
+            "    first{i}.yes ▷ next{i} : Δ coin() ▸ yes {{}} │ no {{}}\n"
+        ));
+    }
+    source.push_str("    ⊤ ▷ ■ ok\n");
+    for script in [vec!["coin -> yes"; 16], vec!["coin -> no"; 8]] {
+        source.push_str(&format!(
+            "//! run c() with [{}] => done ok\n",
+            script.join("; ")
+        ));
+    }
+    source
+}
+
+#[test]
+fn guarded_sites_share_their_parents_diagram_rc44() {
+    let source = interleaved_decisions();
+    let before = counts::now();
+    let report = done_and_accepted("RC44", &source);
+    let work = counts::now().since(&before);
+    assert_eq!(report.certificates.len(), 9);
+    // Source-order variables used 107,229 nodes on the same questions.
+    assert!(work.nodes < 30_000, "{work}");
+}
+
+#[test]
+fn the_witness_gives_interleaved_sites_in_program_order_m2() {
+    let guard = (0..8)
+        .map(|i| format!("next{i}.yes"))
+        .collect::<Vec<_>>()
+        .join(" ∧ ");
+    let source = interleaved_decisions()
+        .replace("    ⊤ ▷ ■ ok", &format!("    {guard} ▷ ⊥\n    ⊤ ▷ ■ ok"))
+        .replacen("=> done ok", "=> stuck X6 E-Impossible", 1);
+    let error = stuck_and_rejected("P6", &source);
+    let history = error
+        .counterexample
+        .expect("the failed obligation has a witness")
+        .history;
+    let expected = ["first", "next"]
+        .into_iter()
+        .flat_map(|prefix| (0..8).map(move |i| (format!("{prefix}{i}"), "yes".to_string())))
+        .collect::<Vec<_>>();
+    assert_eq!(history, expected);
 }
 
 #[test]
