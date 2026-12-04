@@ -81,6 +81,9 @@ pub enum Outcome {
 /// The deepest that splits may nest. A search that needs more is ended as
 /// one that ran out of steps.
 const SPLIT_DEPTH: usize = 256;
+/// Work to spend looking for a quick model before offering the rows to the
+/// exact procedure. Both methods draw from the same question budget.
+const FIRST_SPLIT_STEPS: u64 = 4_096;
 
 fn one() -> Int {
     Int::from_u64(1)
@@ -1212,8 +1215,24 @@ pub fn solve(rows: &[Row], budget: &mut u64) -> Outcome {
         // not, the rows that part 4 adds may show the way to one, and each
         // round of part 4 has several times the rows of the one before:
         // the search is made again before the next.
-        match simplex.search(steps.len(), SPLIT_DEPTH, 0, budget) {
-            Err(Limit) => return Outcome::Limit,
+        let mut first = (*budget).min(FIRST_SPLIT_STEPS);
+        *budget -= first;
+        let preferred = simplex.search(steps.len(), SPLIT_DEPTH, 0, &mut first);
+        *budget += first;
+        match preferred {
+            Err(Limit) if *budget == 0 => return Outcome::Limit,
+            Err(Limit) => {
+                let mut exact = *budget / 2;
+                *budget -= exact;
+                let answer = complete(rows, steps.clone(), &mut exact);
+                *budget += exact;
+                if !matches!(answer, Outcome::Limit) {
+                    return answer;
+                }
+                // An interrupted split may still have a branch bound installed.
+                // Continue with the unsplit rows if Omega spent its share.
+                simplex = Simplex::new(&active);
+            }
             Ok(Found::Refuted(found)) => return refuted(steps, found),
             Ok(Found::Model(model)) => return finish(model, &removed),
             Ok(Found::Open) => {}
@@ -1407,6 +1426,47 @@ mod tests {
         }
         // The rows as the checker gives them: with no common factor.
         (rows.iter().map(|row| row.normalize().0).collect(), exists)
+    }
+
+    /// Reduced from the history-feasibility question in phase 5 seed 3618.
+    /// A search down the preferred split branches spent the whole allowance
+    /// before trying the Omega test. Dropping the lower bound on term 18
+    /// admits an integer model of the remaining rows.
+    #[test]
+    fn an_expensive_preferred_branch_leaves_steps_for_an_exact_test_rc42() {
+        let mut rows = vec![
+            row(&[(1, 7), (3, -4), (7, -35), (8, 32), (9, 1)], 28),
+            row(&[(1, -7), (3, 4), (7, 35), (8, -32), (9, 1)], 28),
+            row(&[(9, -1)], 0),
+            row(&[(3, -1), (12, 6)], 0),
+            row(&[(3, -2), (12, 12), (13, 1)], 0),
+            row(&[(3, 1), (14, -5)], 4),
+            row(&[(3, -1), (14, 5)], -1),
+            row(&[(3, -3), (14, 15), (15, -7)], 0),
+            row(
+                &[(3, -27), (12, 144), (13, 12), (14, 15), (15, -7), (16, 1)],
+                6,
+            ),
+            row(
+                &[(3, 27), (12, -144), (13, -12), (14, -15), (15, 7), (16, 1)],
+                6,
+            ),
+            row(&[(16, -1), (17, 5)], 0),
+            row(&[(17, -1), (18, 1)], 0),
+            row(&[(11, -1)], 0),
+            row(&[(3, -1), (29, 3)], 0),
+            row(&[(3, 1), (29, -3)], 2),
+            row(&[(29, 1), (41, -8)], 16),
+            row(&[(18, -1)], -1),
+            row(&[(42, -1)], 0),
+            row(&[(1, -1), (43, 16)], 0),
+            row(&[(1, 1), (43, -16)], 15),
+            row(&[(11, 1), (44, -100)], 99),
+            row(&[(29, -1), (41, 8), (42, 1), (43, 1), (44, 1)], -9),
+        ];
+        assert_eq!(answer(solve(&rows, &mut 10_000), &rows), Some(false));
+        rows.remove(16);
+        assert_eq!(answer(solve(&rows, &mut 10_000), &rows), Some(true));
     }
 
     #[test]
