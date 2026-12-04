@@ -1247,22 +1247,35 @@ fn events(trace: &[Event]) -> String {
 
 /// Reads a core text file and carries out its directives.
 pub fn check(source: &str) -> Report {
-    check_with(source, false, None)
+    check_with(source, || None)
 }
 
 /// Reads a Rails surface file, elaborates it into the core form, and carries
 /// out its directives.
 pub fn check_surface(source: &str) -> Report {
-    check_with(source, true, None)
+    check_with(source, || Some(surface::elaborate_with_warnings(source)))
 }
 
-/// [`check_surface`] for the Rails file at `path`, whose text is `source`:
-/// the program is that file and the files it imports ([U21] of the surface).
-pub fn check_surface_file(path: &str, source: &str) -> Report {
-    check_with(source, true, Some(path))
+/// Runs the directives in `script` against the Rails program at `path`.
+/// The corpus uses this form to keep its observation scripts outside the
+/// program. For directives embedded in an entry already read by the
+/// caller, use [`check_surface_entry`].
+pub fn check_surface_file(path: &str, script: &str) -> Report {
+    check_with(script, || Some(surface::elaborate_file(path)))
 }
 
-fn check_with(source: &str, is_surface: bool, path: Option<&str>) -> Report {
+/// Runs the directives from the supplied entry text against that same
+/// revision, resolving its imports relative to `path` ([U21]).
+pub fn check_surface_entry(path: &str, source: &str) -> Report {
+    check_with(source, || {
+        Some(surface::elaborate_file_source(path, source))
+    })
+}
+
+fn check_with(
+    source: &str,
+    read_surface: impl FnOnce() -> Option<Result<surface::Elaborated, surface::Error>>,
+) -> Report {
     let mut report = Report::default();
     let mut directives = match directives(source) {
         Ok(directives) => directives,
@@ -1279,11 +1292,7 @@ fn check_with(source: &str, is_surface: bool, path: Option<&str>) -> Report {
     // A surface program with generic declarations resolves with their
     // instances ([U24] of the surface).
     let mut elaborated_program: Option<surface::Elaborated> = None;
-    let tree = if is_surface {
-        let elaborated = match path {
-            Some(path) => surface::elaborate_file(path),
-            None => surface::elaborate_with_warnings(source),
-        };
+    let tree = if let Some(elaborated) = read_surface() {
         match (elaborated, &rejection) {
             (Ok(elaborated), _) => {
                 all_warnings.extend(elaborated.warnings.iter().cloned());

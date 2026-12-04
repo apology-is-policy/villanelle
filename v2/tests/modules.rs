@@ -238,3 +238,29 @@ fn formatting_a_module_uses_the_entry_that_was_elaborated_u21() {
     assert_eq!(error.clause, "U21");
     assert!(error.message.contains("missing buffer"), "{error}");
 }
+
+/// The entry passed to check_surface_entry supplies both the directives and
+/// the program they describe, even when the file on disk is different.
+#[test]
+fn script_directives_run_the_supplied_entry_text_u21() {
+    let path = "tests/modules/app.rails";
+    let source = "import \"lib/numbers.rails\" as numbers\n\n\
+        control buffered() ■ value {n: u32}\n│ ■ value {numbers.double(8)}\n╵\n\n\
+        //! check\n//! run buffered() => done value {16}\n";
+    let run = script::check_surface_entry(path, source);
+    assert!(run.failures.is_empty(), "{:?}", run.failures);
+    assert_eq!(run.runs, 1);
+    assert_eq!(run.compared, 1);
+
+    // The disk fixture doubles its input. If it supplies the program for
+    // these directives, this deliberately wrong expectation appears to pass.
+    let stale = "control doubled(x: u32) ■ value {n: u32}\n│ ■ value {0}\n╵\n\n\
+        //! run doubled(21) => done value {42}\n";
+    let mismatch = script::check_surface_entry(path, stale);
+    assert_eq!(mismatch.runs, 1);
+    assert_eq!(mismatch.failures.len(), 1, "{:?}", mismatch.failures);
+    let refused = include_str!("modules/reject_u22_no_such.rails");
+    let rejection = script::check_surface_entry(path, refused);
+    assert!(rejection.failures.is_empty(), "{:?}", rejection.failures);
+    assert_eq!(rejection.rejected.as_deref(), Some("U22"));
+}

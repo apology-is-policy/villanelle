@@ -66,7 +66,7 @@ fn test(files: &[String]) -> Result<bool, String> {
         let report = if is_core_file(path) {
             script::check(&source)
         } else {
-            script::check_surface_file(path, &source)
+            script::check_surface_entry(path, &source)
         };
         runs += report.runs;
         compared += report.compared;

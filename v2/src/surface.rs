@@ -9592,6 +9592,18 @@ pub fn elaborate_file(path: &str) -> Result<Elaborated, Error> {
     })
 }
 
+/// Elaborates the entry text the caller already read. Imports still
+/// resolve against the entry path and come from their own files ([U21]).
+pub(crate) fn elaborate_file_source(path: &str, source: &str) -> Result<Elaborated, Error> {
+    elaborate_with_files(path, &mut |file| {
+        if file == path {
+            Ok(source.to_string())
+        } else {
+            std::fs::read_to_string(file).map_err(|error| error.to_string())
+        }
+    })
+}
+
 /// [`elaborate_file`] with the files read by `read`, which is given the path
 /// of each file as [U21] makes it from the entry and the imports.
 /// The reader runs on a stack of its own ([`on_stack`], [G13]).
