@@ -89,7 +89,7 @@ fn audited(slice: u8) -> Vec<Explained> {
 /// names, and no gap of the checker is left without its finding.
 #[test]
 fn a_hundred_accepted_mutants_of_each_slice_are_explained_one_by_one() {
-    for slice in 1..=4u8 {
+    for slice in 1..=5u8 {
         let explained = audited(slice);
         assert_eq!(explained.len(), 100, "slice {slice}");
         for entry in &explained {
@@ -177,7 +177,7 @@ fn drawn_from(slice: u8) -> (u64, usize) {
 /// audit to be made again.
 #[test]
 fn each_explained_mutant_is_among_those_its_draw_tried() {
-    for slice in 1..=4u8 {
+    for slice in 1..=5u8 {
         let (seeds, draws) = drawn_from(slice);
         let tried: std::collections::BTreeSet<(u64, usize)> =
             villanelle_v2::audit::order(slice, seeds, 1)
@@ -193,4 +193,50 @@ fn each_explained_mutant_is_among_those_its_draw_tried() {
             );
         }
     }
+}
+
+/// Seed 27 still returns high, but its private loop payload needs room for
+/// two elements in the mutant. Observe its length just before it is discarded.
+#[test]
+fn the_audit_separates_an_unused_vector_from_its_storage_request() {
+    let tree = fuzz::program_in(27, 5);
+    let changed = mutate::mutate(&tree).swap_remove(336);
+    let binding = "s2.done ▷ v12 : u8 := 4";
+    for (source, length) in [(tree.print(), 1), (changed.program.print(), 2)] {
+        assert_eq!(source.matches(binding).count(), 1);
+        // The checker reasons about a generic iteration. For the length
+        // probes, state the initial counter value that this one-pass loop keeps.
+        let loop_head = "⊤ ▷ s2 : ↻ l3(~i4 : usize := 0, x5 : u8 := 6) {";
+        assert_eq!(source.matches(loop_head).count(), 1);
+        let probe = source.replace(loop_head, &format!("{loop_head}\n    ⊢ i4 = 0"));
+        let directive = "//! run c2(0, 0) => ";
+        for (text, end) in [
+            (source.clone(), "done high {}"),
+            (
+                probe.replace(binding, &format!("s2.done ▷ ⊢ len(v11) = {length}")),
+                "done high {}",
+            ),
+            (
+                probe.replace(binding, &format!("s2.done ▷ ⊢ len(v11) = {}", 3 - length)),
+                "stuck X7 E-Oblige",
+            ),
+        ] {
+            let report = villanelle_v2::script::check(&format!("{text}\n{directive}{end}\n"));
+            assert_eq!(report.runs, 1);
+            assert!(report.failures.is_empty(), "{:?}", report.failures);
+            match (fuzz::checker(&text, 10), end) {
+                (fuzz::Checked::Accepted, "done high {}") => {}
+                (fuzz::Checked::Rejected(reason), "stuck X7 E-Oblige")
+                    if reason.contains("[P1]") => {}
+                (other, _) => panic!("expected {end}, checker returned {other:?}"),
+            }
+        }
+    }
+
+    let entry = audited(5)
+        .into_iter()
+        .find(|e| (e.seed, e.index) == (27, 336))
+        .unwrap();
+    assert_eq!(entry.class, "equivalent");
+    assert!(entry.reason.contains("[E-Exhaust]"));
 }

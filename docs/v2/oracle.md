@@ -920,6 +920,13 @@ of slice N (`v2/tests/audit.rs`, which holds each line to the mutant it
 names and to the mutants that the draw tried, as many as the head of the
 file says it drew).
 
+The audit convention of 4 December 2026 records the ordinary class with
+storage available at the changed steps. It records separately any
+distinguishing storage refusal under [E-Exhaust], including a request made
+by only one program. The phase 5 draw has 88 ordinarily equivalent and
+12 ordinarily valid mutants. Its 22 storage annotations are described in
+section 3 of the review. The draw itself compares ordinary executions.
+
 ## 9. The Rails surface reader and elaborator
 
 `surface::elaborate` reads a program in the Rails surface syntax (or the plain
@@ -3407,6 +3414,16 @@ aligned to 64 bytes in both builds they are within 0.98 to 1.02
 (`experiments/ordered_bounds/results/v2/placement-latch.csv`). The four
 native campaigns of the full gate give their files of the last full gate
 byte for byte, before the attributes and after.
+
+### 16.35 Storage in the mutation audit, 4 December 2026
+
+Section 8 records the author's decision to classify ordinary executions
+and document a distinguishing storage refusal separately. The two length
+probes in `the_audit_separates_an_unused_vector_from_its_storage_request`
+(`tests/audit.rs`) witness the storage difference for seed 27, mutant 336.
+Each accepts the actual vector length and rejects the opposite length.
+The unchanged program and the mutant both return `high {}` with storage
+available. Section 3 of the review gives the phase 5 draw and its counts.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

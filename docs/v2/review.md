@@ -99,8 +99,10 @@ runs each kept mutant in the oracle beside
 the program on the same entries and hosts, with four times the entries,
 four times the hosts and ten times the fuel of the campaign (16 to 2,304
 runs each), and counts the runs whose observation differs from the
-program's. None of the 400 had a stuck run. Each is explained, one line
-each, in `v2/tests/audit/slice1.txt` to `slice4.txt`:
+program's. The four slice samples from 2 December and the phase 5 sample
+from 4 December contain 500 accepted mutants. None had a stuck run in
+the draw. Each has an explanation in `v2/tests/audit/slice1.txt` through
+`slice5.txt`.
 
 | Slice | Draws | Refused by `resolve` | Rejected | Equivalent | Valid | Gap |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -108,6 +110,30 @@ each, in `v2/tests/audit/slice1.txt` to `slice4.txt`:
 | 2 | 128 | 11 | 17 | 98 | 2 | 0 |
 | 3 | 153 | 25 | 28 | 92 | 8 | 0 |
 | 4 | 143 | 19 | 24 | 89 | 11 | 0 |
+| 5 | 160 | 35 | 25 | 88 | 12 | 0 |
+
+The phase 5 sample was drawn on 4 December 2026 with
+`vn2 audit --slice 5 --seeds 40 --count 100 --draw 1`.
+Its 100 accepted mutants ran beside their originals on 148,000 pairs of
+entries and hosts. There were 2,004 different observations and no stuck
+run. Seven mutants yielded a different observation in the draw. Five
+others changed an entry or exit contract. Each of the 100 has its own
+explanation in `v2/tests/audit/slice5.txt`.
+
+On 4 December the author chose to record ordinary equivalence and
+distinguishing storage refusals separately. The ordinary class compares
+admitted entries and outcomes, traces and final results with storage
+available at the changed steps. A separate [E-Exhaust] sentence describes
+a host refusal that can distinguish the executions. In seed 27, mutant
+336, both versions return `high {}`. The original constructs a vector
+of length one and the mutant a vector of length two. A host with room for
+only one element can distinguish them. The suite checks the returned
+outcome and both lengths. In the length probes it states the invariant
+that the one-pass loop keeps its initial counter. The opposite length
+assertion fails in each program
+(`the_audit_separates_an_unused_vector_from_its_storage_request`).
+The sample marks 22 storage differences inferred from the core. The
+four earlier samples retain the classifications recorded for those draws.
 
 On 4 December 2026 the standing campaign of the phase 5 forms
 (`vn2 fuzz --slice 5 --seed 1 --count 40 --seconds 10 --mutants`) tried
@@ -121,15 +147,43 @@ and none was stuck. Before RC41 the checker accepted 9,994 programs. After
 the repair it accepted 9,995. The campaign still exits 1 for the five
 search findings in RC42 (section 5).
 
+The 4 December gate compared all fourteen standing reports for slices 1
+to 4 with the gate at `1a618b2`. All fourteen commands exited zero. The
+600 printed slice 1 programs were byte-identical. In the other thirteen
+reports every line except the search counters matched, including the
+construct coverage, checker verdict counts, native comparisons and mutation counts.
+The four native runs used `vn2 fuzz --slice N --seed 1 --count 300 --native`;
+slices 2 to 4 also used `--seconds 10`. The mutation commands are given
+above. The last two columns count theory checks on the mutation campaigns.
+
+| Slice | Native runs agreeing with the oracle | Mutants tried | Mutants with a stuck run, all rejected | Theory checks at `1a618b2` | Theory checks after RC40 and RC41 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 23,456 | 6,851 | 769 | 1,024,748 | 1,023,693 |
+| 2 | 23,512 | 13,207 | 1,444 | 1,643,914 | 1,643,943 |
+| 3 | 25,656 | 11,424 | 1,274 | 1,118,480 | 1,122,510 |
+| 4 | 69,804 | 18,082 | 2,259 | 2,003,309 | 1,980,007 |
+
+The loan checker now restricts the histories it carries across a loop and
+ends the current activation at a selected control exit (section 5). This
+changes the formulas sent to the search. For example,
+`vn2 fuzz --slice 1 --seed 1 --count 300` made 33,906 theory checks,
+down from 34,129. Restoring only `v2/src/check.rs` from published
+`7844fe9` reproduced the published scalar report byte for byte.
+The same control build also reproduced every counter on two mutation
+samples where the repairs cost extra work. With `--count 1 --mutants
+--seconds 10`, slice 2 seed 33 went from 62,468 to 63,890 theory checks
+and slice 3 seed 13 from 44,639 to 44,642. On both seeds the counts for each mutation kind and the oracle findings
+matched the published reports.
+
 The first draw had 143, 136, 145 and 143 draws, and 93 / 7, 95 / 5, 95 / 5
 and 83 / 17 equivalent and valid mutants, and no gap either.
 
-An equivalent mutant observes what the program does on every run: the
-changed value is never read, the two expressions have one value (`7 ÷ 9`
-and `8 ÷ 9`), a guard holds wherever it is evaluated, a statement never
-runs (a loop without `↑` runs its body once, and a named boundary that
-nothing supervises never runs), or two statements that do not depend on
-each other are swapped. A valid mutant observes something else on some run
+An ordinarily equivalent mutant preserves the observations of every ordinary
+run. For example, the changed value is unread, two expressions such as
+`7 ÷ 9` and `8 ÷ 9` have the same value, or the removed guard holds whenever
+execution reaches it. Swapped independent statements and changes in a named
+boundary that nothing supervises can also preserve every observation.
+A valid mutant observes something else on some run
 and is stuck on none: a payload, an argument in the trace or a status
 changes within what the contracts ask, a loop that never ends runs out of
 fuel (which is not stuck: the checker proves no termination), a
@@ -139,7 +193,7 @@ is `exhausted`. The difference of a valid mutant shows on runs of the audit
 (its count of runs that differ), or, for a precondition or an exit
 condition, on an entry or an outcome value that one admits and the other
 does not, which the agents ran by hand for three of the six.
-The explanations were written by agents of Claude, each against the
+The first four samples were explained by agents of Claude, each against the
 program and the mutant, with runs of the oracle where a run decides; Claude
 read them and, in the first draw, classed as valid the five that change
 which inputs a control admits, which the agents had called equivalent. The
