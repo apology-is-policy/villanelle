@@ -1657,3 +1657,30 @@ control settle(o: outcome<nothing>) ■ done
         assert_eq!(report.rejected.as_deref(), Some(clause));
     }
 }
+
+/// Both forms of a variant declaration can end up with a constructor
+/// too wide for a single marked line. The colon form can continue fields
+/// without introducing a new kind of arm or continuation.
+#[test]
+fn a_wide_variant_constructor_uses_signature_continuations_rs14() {
+    let fields = "station_identifier_from_the_first_report: u32, temperature_from_the_second_report: u32, wind_speed_at_the_third_station: u32";
+    let body = "\ncontrol sample() ■ value {p: packet}\n│ ■ value {packet.reading {1, 2, 3}}\n╵\n\n//! check\n//! run sample() => done value {packet.reading {1, 2, 3}}\n";
+    let horizontal = format!("variant packet: empty │ reading {{{fields}}}\n{body}");
+    let vertical = format!("variant packet\n├ empty\n└ reading {{{fields}}}\n{body}");
+    let formatted = surface::format(&horizontal).unwrap();
+    assert_eq!(surface::format(&vertical).unwrap(), formatted);
+    assert!(
+        formatted
+            .starts_with("variant packet:\n    empty\n    │ reading {\n        station_identifier"),
+        "{formatted}"
+    );
+    assert!(formatted.lines().all(|line| line.chars().count() <= 100));
+    assert_eq!(surface::format(&formatted).unwrap(), formatted);
+    assert_eq!(
+        surface::elaborate(&horizontal).unwrap().print(),
+        surface::elaborate(&formatted).unwrap().print()
+    );
+    let run = script::check_surface(&formatted);
+    assert!(run.failures.is_empty(), "{:?}", run.failures);
+    assert_eq!(run.runs, 1);
+}

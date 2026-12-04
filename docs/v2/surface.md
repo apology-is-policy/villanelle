@@ -197,6 +197,11 @@ the breaks their author wrote, as a control's do; and `contingency(`
 takes no space before its parenthesis, as every other head. An outcome
 declaration keeps the form its author wrote, on one line or one
 alternative to a line, and goes to lines where its line does not fit.
+If a variant constructor with fields exceeds the width even on its own
+marked line, the formatter writes the declaration in the colon form.
+Each constructor begins a four-space continuation. Fields that exceed
+that line fill lines four spaces further in and the closing brace starts
+a continuation at the constructor's indentation.
 `len(e)`, `clone(e)` and `old(x)` are written as calls, and `count` and
 `trim` in the method form, `s.count()` and `t.trim()` ([U12], [U19]), as
 the corpus writes them; both forms of each read as the same expression. A
@@ -972,3 +977,4 @@ and what asked for it:
 | 2 December 2026 | [G13] (section 4.4) limits the depth of blocks to 64 and of an expression to 256, and its nested brackets and prefix operators to 1,024, and says on what stack the reader, the formatter and `vn2` run. | Review finding RS10: the reader recursed without bound, so a deep enough program overflowed the stack of whoever read it (in a debug build an operator chain 256 deep, 512 nested calls and 256 nested tests each did, on the 8 MiB of a main thread). The limits are those of the design that Astra wrote down on 23 November (Yip 0001), counted on the tree, operator chains included, and checked against the code of now. |
 | 2 December 2026 | Section 3 says that a string literal is written as its author wrote it, escapes included. | Review findings RS3 and RS14: the formatter wrote every string with the escapes of the core text, so `\{` and `\}`, which keep a brace from interpolation, were taken out, and `settings/http.txt` was not kept as written. |
 | 4 December 2026 | Section 3 gives the breaks before binary operators in an expression with no list to wrap. | A function or statement could run past 100 columns for the full length of an operator chain (RS14). The breaks use existing continuations in [Y1] and [Y8]. |
+| 4 December 2026 | Section 3 specifies how the formatter wraps a variant constructor whose marked line exceeds 100 columns. | The colon form already admits signature continuations for the fields ([Y1], [G4b], RS14). |

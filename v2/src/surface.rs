@@ -10561,6 +10561,31 @@ fn format_struct(st: &StructDecl, generics: &[Generic], lines: &mut FormatLines)
     lines.push("}".to_string());
 }
 
+/// A marked alternative has only one physical line ([Y7]). When even
+/// that line is too wide, use the colon form of the declaration: its
+/// alternatives and their fields can continue under the head ([Y1]).
+fn format_wide_alternative(
+    first: bool,
+    name: &str,
+    fields: &[Parameter],
+    suffix: &str,
+    lines: &mut FormatLines,
+) {
+    let bar = if first { "" } else { "│ " };
+    let complete = format!("    {bar}{name}{}{suffix}", format_fields(fields));
+    if fields.is_empty() || complete.chars().count() <= lines.width() {
+        lines.push(complete);
+        return;
+    }
+    let start = lines.text.len();
+    let head = format!("{bar}{name} {{");
+    for line in wrapped_params(&head, fields, lines.width() - 4, &[]) {
+        lines.push(format!("    {line}"));
+    }
+    lines.push(format!("    }}{suffix}"));
+    lines.continued.extend(start + 1..lines.text.len());
+}
+
 fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
     lines.mark(var.line);
     let mut prefix = String::new();
@@ -10583,6 +10608,16 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
     );
     if !var.vertical && one_line.chars().count() <= WIDTH {
         lines.push(one_line);
+    } else if var
+        .constructors
+        .iter()
+        .zip(&ctors)
+        .any(|(ctor, text)| !ctor.fields.is_empty() && text.chars().count() + 2 > lines.width())
+    {
+        lines.push(format!("{prefix}variant {}{generics}:", var.name));
+        for (i, ctor) in var.constructors.iter().enumerate() {
+            format_wide_alternative(i == 0, &ctor.name, &ctor.fields, "", lines);
+        }
     } else {
         lines.push(format!("{prefix}variant {}{generics}", var.name));
         for (idx, c) in ctors.iter().enumerate() {
