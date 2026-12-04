@@ -10059,6 +10059,28 @@ impl FormatLines<'_> {
         self.extend_wrapped(wrapped);
     }
 
+    /// Keep the junction on the first physical line. A continuation uses the
+    /// same body rail, with spaces in the junction's columns ([Y7], [Y8]).
+    fn push_arm(&mut self, prefix: &str, marker: &str, head: &str, tail: &str) {
+        let indent = format!("{prefix}  ");
+        let mut wrapped = wrap_content(&indent, &format!("{head}{tail}"), self.width(), true);
+        if tail.trim_start().starts_with("→ ")
+            && wrapped
+                .iter()
+                .any(|line| line.chars().count() > self.width())
+        {
+            wrapped = wrap_content(&indent, head, self.width(), true);
+            wrapped.extend(wrap_content(
+                &format!("{indent}    "),
+                tail.trim_start(),
+                self.width(),
+                true,
+            ));
+        }
+        wrapped[0].replace_range(prefix.len()..indent.len(), &format!("{marker} "));
+        self.extend_wrapped(wrapped);
+    }
+
     fn mark(&mut self, line: u32) {
         let start = (line as usize - 1, self.text.len());
         if self
@@ -10491,6 +10513,10 @@ fn keep_argument_breaks(written: &str, prefix: &str, wrapped: &mut Vec<String>, 
 /// provide the breaks. Each line after the first begins with
 /// white space ([Y1], [Y8]), so the lines read as the one line.
 fn wrap_line(prefix: &str, content: &str, width: usize) -> Vec<String> {
+    wrap_content(prefix, content, width, false)
+}
+
+fn wrap_content(prefix: &str, content: &str, width: usize, single_item: bool) -> Vec<String> {
     let line = format!("{prefix}{content}");
     if line.chars().count() <= width {
         return vec![line];
@@ -10550,8 +10576,8 @@ fn wrap_line(prefix: &str, content: &str, width: usize) -> Vec<String> {
     }
     let lead = prefix.chars().count();
     let breakable = |list: &&List| {
-        list.close.is_some()
-            && !list.commas.is_empty()
+        list.close.is_some_and(|close| close > list.open + 1)
+            && (single_item || !list.commas.is_empty())
             && list
                 .commas
                 .iter()
@@ -10610,11 +10636,16 @@ fn wrap_line(prefix: &str, content: &str, width: usize) -> Vec<String> {
             current.push(' ');
             current.push_str(&piece);
         } else {
-            out.extend(wrap_line(&inner, &std::mem::take(&mut current), width));
+            out.extend(wrap_content(
+                &inner,
+                &std::mem::take(&mut current),
+                width,
+                single_item,
+            ));
             current = piece;
         }
     }
-    out.extend(wrap_line(&inner, &current, width));
+    out.extend(wrap_content(&inner, &current, width, single_item));
     out
 }
 
@@ -12003,9 +12034,8 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             }
 
             // Vertical decision (`├ ` / `└ `) with aligned `→` arrows. An
-            // arm's line is not continued ([Y7]): an arm whose statement does
-            // not fit after it has the statement in its block, where it wraps
-            // as any other. An adapter's arms open no block ([U13]).
+            // ordinary statement that does not fit moves to a block. Other
+            // arms continue on the same rail ([Y7], [Y8], [U13]).
             lines.push_statement(*line, prefix, &head);
             let arm_heads: Vec<String> = arms.iter().map(format_arm_head).collect();
             let targets: Vec<Option<String>> = arms
@@ -12056,7 +12086,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                     _ => None,
                 };
                 if let Some(block_stmts) = block {
-                    lines.push(format!("{prefix}{marker} {arm_head} →"));
+                    lines.push_arm(prefix, marker, arm_head, " →");
                     let first = lines.text.len();
                     let block_prefix = if is_last {
                         format!("{prefix}  ┆ ")
@@ -12075,12 +12105,12 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                 }
                 match &arm.target {
                     ArmTarget::None => {
-                        lines.push(format!("{prefix}{marker} {arm_head}"));
+                        lines.push_arm(prefix, marker, arm_head, "");
                     }
                     other => {
                         let target_str = format_arm_target_inline(other).unwrap();
                         let pad = " ".repeat(max_head.saturating_sub(arm_head.chars().count()));
-                        lines.push(format!("{prefix}{marker} {arm_head}{pad} → {target_str}"));
+                        lines.push_arm(prefix, marker, arm_head, &format!("{pad} → {target_str}"));
                     }
                 }
             }

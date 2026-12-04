@@ -140,7 +140,9 @@ or indentation.
   needs no block, or ends the line and is followed by a block whose lines carry
   one more `┆ `.
 - **[Y7] Arms.** In the vertical form each arm is a line of its own that begins
-  with `├ `, and the last with `└ `, at the nesting of the decision. An arm that
+  with `├ `, and the last with `└ `, at the nesting of the decision. An arm may
+  continue on the same body rail under [Y8]. Its marker appears only on the
+  first line. An arm that
   ends in `→` opens a block; its lines carry the arm rail of [Y2] and then `┆ `.
   In the horizontal form the arms follow the operation on its line, after a
   colon and separated by `│`; no arm has a block.
@@ -223,12 +225,13 @@ statement. The fields of a struct that does not fit fill lines four spaces
 in, as a head's parameters do, and `}` closes them in the first column. A
 label whose short form does not fit, alone or aligned with the labels
 before it, has its statements below it, as a block. Within the rail of a
-trait or an implementation a line of a body is 98 columns too. An arm's
-line is not continued ([Y7]): an arm whose statement does not fit after it,
-with the arrows aligned, has the statement in its block, where it wraps as
-any other, as a test's body does. An arm of an adapter opens no block
-([U13]) and is not wrapped, nor is an arm that names a path or ends at its
-payload, nor a loop's head, which is one line ([Y4]). Where no list can
+trait or an implementation a line of a body is 98 columns too. An ordinary
+arm whose statement does not fit after its aligned arrow has the statement
+in its block. An adapter keeps its exit on its arm ([U13]). If a marked
+arm exceeds the width, its fields and arguments can continue four spaces
+in from the arm head. Where the head and target still do not fit together,
+the arrow and target can start a continuation. A trailing arrow opens a
+block as before. A loop's head occupies one line ([Y4]). Where no list can
 break a long expression, its binary operators provide the breaks. Each
 line takes as many operands as fit and each continuation begins with its
 operator, four spaces in. The contents of a string literal stay together.
@@ -987,3 +990,4 @@ and what asked for it:
 | 4 December 2026 | Section 3 applies the same payload wrapping to an outcome alternative, with its status after the closing brace. | An individual outcome could exceed the width on a marked line even after the declaration went to lines (RS14). |
 | 4 December 2026 | Section 9 describes formatting a supplied entry with imports. | The file formatter reopened the entry after elaboration. RS15 records the two-revision example and the tests. |
 | 4 December 2026 | Section 3 preserves an authored continuation before a call argument in a rail statement. | RS14. A short binding and a forwarded call both lost their argument breaks on formatting. |
+| 4 December 2026 | [Y7] allows a marked arm to continue on its body rail. The formatter uses this for wide adapter arms. | Author decision on RS14. The colon form could run the same adapter, but a comment between its continued arms interrupted the statement under [Y8]. |

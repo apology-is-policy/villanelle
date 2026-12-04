@@ -1383,16 +1383,6 @@ fn g10_puts_the_statement_of_a_wide_arm_in_its_block_y7() {
     let report = script::check_surface(formatted);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!(report.runs, 12);
-    // An arm of an adapter opens no block ([U13]): one too wide stays on its
-    // line, and the program reads.
-    let adapter = "extern control measure(station: u32) ■ low {value: u32} │ high\n\n\
-                   control adapt(\n    station_with_a_rather_long_name_for_this_test: u32, \
-                   other_station_with_a_long_name: u32\n)\n    ■ done {first: u32, second: u32}\n    \
-                   ■ failed\n│ ■ Δ measure(station_with_a_rather_long_name_for_this_test)\n│ ├ low \
-                   {value} → ■ done {other_station_with_a_long_name, \
-                   station_with_a_rather_long_name_for_this_test}\n│ └ high        → failed\n╵\n";
-    assert_eq!(surface::format(adapter).expect("it formats"), adapter);
-    assert!(surface::elaborate(adapter).is_ok());
 }
 
 /// [G13] (review finding RS10): a statement stands in at most 64 blocks, an
@@ -1751,4 +1741,42 @@ control gather(x: u32) ■ ok {v: u32}
     assert!(surface::format(&joined).unwrap().contains("│     a, x, 5)"));
     let broken = source.replace("│     a, x,", "│ ┄ interrupted\n│     a, x,");
     assert_eq!(surface::format(&broken).unwrap_err().clause, "Y8");
+}
+
+/// The junction stays on the arm's first line. An adapter still has no arm
+/// block. A comment and the following arm stay at their original nesting.
+#[test]
+fn g10_continues_wide_marked_arms_without_opening_a_block_rs14() {
+    let source = r#"extern control measure(station: u32) ■ low {value: u32} │ high
+
+control adapt(
+    station_with_a_rather_long_name_for_this_test: u32, other_station_with_a_long_name: u32
+)
+    ■ done {first: u32, second: u32}
+    ■ failed
+│ ■ Δ measure(station_with_a_rather_long_name_for_this_test)
+│ ├ low {value} → ■ done {other_station_with_a_long_name, station_with_a_rather_long_name_for_this_test}
+│ ┄ A high measurement has no payload.
+│ └ high → failed
+╵
+
+//! check
+//! run adapt(1, 2) with [measure -> low {0}] => done done {2, 1}
+//! run adapt(1, 2) with [measure -> high] => done failed
+"#;
+    let formatted = surface::format(source).unwrap();
+    assert!(formatted.contains("│ ├ low {value} → ■ done {\n│       other_station_with_a_long_name, station_with_a_rather_long_name_for_this_test}\n│ ┄ A high measurement has no payload.\n│ └ high"));
+    assert!(formatted.lines().all(|line| line.chars().count() <= 100));
+    assert_eq!(surface::format(&formatted).unwrap(), formatted);
+    assert_eq!(
+        surface::elaborate(source).unwrap().print(),
+        surface::elaborate(&formatted).unwrap().print()
+    );
+    let report = script::check_surface(&formatted);
+    assert_eq!(report.runs, 2);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let block = source.replace("→ ■ done {", "→\n│ │ ┆ ■ done {");
+    assert_eq!(surface::format(&block).unwrap_err().clause, "U13");
+    let wrong_rail = formatted.replace("│       other_station", "│ ║       other_station");
+    assert_eq!(surface::format(&wrong_rail).unwrap_err().clause, "Y8");
 }
