@@ -454,6 +454,19 @@ leaves stuck. On one shape that shows little. All 52 controls of
 `v2/tests/slice1` to `slice3` that have a stuck run are rejected by the
 checker.
 
+**RG16. Closed on 4 December 2026.** When asked for a box, the differential
+harness supplied integer zero. This gave a value to a recursive type with
+no finite inhabitant and prevented a comparison for a boxed variant.
+Entry arguments and host replies now draw the type inside each box
+([E-Box]). The sampler bounds repeated boxed types across the branches
+of one draw, including draws inside an outcome. A draw can return no
+value. In `v2/tests/boxed_host.rs`,
+`boxed_entries_and_extern_results_contain_finite_values_of_the_declared_type`
+runs entries with host-supplied and harness-supplied trees in both
+interpreters, checking their constructors to the final leaf.
+`a_box_cycle_without_a_leaf_supplies_no_entry` checks the refusal for a
+recursive variant and a declared outcome. Both tests fail on the old host.
+
 ## 5. Checker (`check.rs`, `facts.rs`, `kernel.rs`, `bdd.rs`)
 
 Each program below is accepted by `vn2 check` and stuck in the oracle.
@@ -3269,6 +3282,7 @@ A finding is closed here with the date and the test that holds it.
 | RG13 | Closed 1 December 2026. While it writes a statement that ends the histories or may fault, the generator leaves out the names that hold a loan on a name that holds an obligation, which the discharge before the statement consumes (`Generator::hide_obligation_holders`); `the_checker_accepts_generated_programs_with_tasks` (`v2/tests/harness.rs`) has seed 4088 of slice 4, refused by [L3] before, and fails without the change |
 | RG14 | Closed 1 December 2026. The generator captures an `await` or a `run` now and then (`Generator.captures`, one in sixteen), and looks up the signature of a captured async control (`Generator::captured_signature`); `generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs` (`v2/tests/harness.rs`) asks for `capture-await` and `capture-run`, and fails without the captures |
 | RG15 | Closed 2 December 2026. The generator writes the bulk operations `split_off`, `append` and `pop_first` in place of `pop`, `push` and an operation on a map one time in two (`Generator.bulk`); `generate::DATA_CONSTRUCTS` lists them, and the harness tests of slices 2 to 4 ask for every construct (section 4) |
+| RG16 | Closed 4 December 2026. The differential harness draws the contents of a box and bounds recursive draws through variants and outcomes. Two regressions in `v2/tests/boxed_host.rs` (section 4). |
 | RB1 | Closed 23 November 2026. `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (`v2/tests/backend_slice2.rs`) compiles the files of `v2/tests/slice2/` that the checker accepts whole, `erased_nested_ownership.core` and `checked_faults_and_boundaries.core`, and compares the 36 runs of their directives with the oracle at `-O0` and `-O2`, end and trace; 19 of them differed before. `vn2 fuzz --slice 2 --native` gave no difference on 300 programs |
 | RB2 | Closed 23 November 2026 (with RO4). The controls `retries` and `collects` of `checked_faults_and_boundaries.core`, in the same test |
 | RB3 | Closed 23 November 2026. The controls `passes_on`, `keeps_message`, `faults_again`, `retries_with_text` and `supervises` of the same file, whose messages own memory, in the same test |

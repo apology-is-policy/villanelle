@@ -3096,6 +3096,13 @@ the checker accepts it whole (265 certificates); the interpreter stopped at
 `tests/corpus.rs`), until section 16.32. Not done: compiled code (section
 16.31 does it), the generator, and runs of the corpus parser in the oracle.
 
+Since 4 December the seeded host and the entry sampler draw the type inside
+a box (review RG16). Within one candidate value they admit up to sixteen
+revisits to a boxed type on the current path. A recursive declaration
+with no leaf supplies no input. This is a sampling bound. The core places
+no such bound on values. The two tests in `v2/tests/boxed_host.rs` cover
+both kinds of inputs and a recursive outcome.
+
 ### 16.31 `box⟨τ⟩` in compiled code, 3 December 2026
 
 A box is a pointer to storage of its own that holds its value

@@ -277,83 +277,6 @@ pub fn draw_value(rng: &mut Rng, ty: &Type, arguments: &[Value], config: &Config
     }
 }
 
-/// Draws a value of any slice 1 or slice 2 type `ty` using `program`
-/// definitions. `None` where the type holds an outcome type and no value of
-/// it was found ([`draw_outcome`]).
-pub fn draw_value_in_program(
-    program: &Program,
-    rng: &mut Rng,
-    ty: &Type,
-    arguments: &[Value],
-    config: &Config,
-    next_res: &mut u64,
-) -> Option<Value> {
-    Some(match ty.deref_type() {
-        Type::Bool => Value::Bool(rng.chance(1, 2)),
-        Type::Int(int_ty) => Value::Int(draw_int(rng, *int_ty, arguments, config)),
-        Type::String => {
-            let samples = ["", "a", "b", "ok", "hello", "key"];
-            Value::String((*rng.pick(&samples)).to_string())
-        }
-        Type::Struct(sid, name) => {
-            let fields = program.structs[*sid]
-                .fields
-                .iter()
-                .map(|f| draw_value_in_program(program, rng, &f.ty, arguments, config, next_res))
-                .collect::<Option<Vec<Value>>>()?;
-            Value::Struct {
-                ty: *sid,
-                name: name.clone(),
-                fields,
-            }
-        }
-        Type::Variant(vid, name) => {
-            let vdef = &program.variants[*vid];
-            let cidx = rng.index(vdef.constructors.len());
-            let ctor = &vdef.constructors[cidx];
-            let fields = ctor
-                .fields
-                .iter()
-                .map(|f| draw_value_in_program(program, rng, &f.ty, arguments, config, next_res))
-                .collect::<Option<Vec<Value>>>()?;
-            Value::Variant {
-                ty: *vid,
-                name: name.clone(),
-                constructor: cidx,
-                constructor_name: ctor.name.clone(),
-                fields,
-            }
-        }
-        Type::Vector(elem_ty) => {
-            let len = rng.below(4) as usize;
-            let items = (0..len)
-                .map(|_| draw_value_in_program(program, rng, elem_ty, arguments, config, next_res))
-                .collect::<Option<Vec<Value>>>()?;
-            Value::Vector(items)
-        }
-        Type::Map(k_ty, v_ty) => {
-            let len = rng.below(3) as usize;
-            let mut entries = BTreeMap::new();
-            for _ in 0..len {
-                let k = draw_value_in_program(program, rng, k_ty, arguments, config, next_res)?;
-                let v = draw_value_in_program(program, rng, v_ty, arguments, config, next_res)?;
-                entries.insert(k, v);
-            }
-            Value::Map(entries)
-        }
-        Type::Resource(rid, name) => {
-            *next_res += 1;
-            Value::Resource {
-                ty: *rid,
-                name: name.clone(),
-                id: *next_res,
-            }
-        }
-        Type::Outcome(oid, _) => draw_outcome(program, rng, *oid, config, next_res)?,
-        _ => Value::Int(Int::zero()),
-    })
-}
-
 /// What each condition of the contract of `control` says of each field of
 /// its alternative in plain bounds, for `arguments`. A value drawn within
 /// them most often satisfies the condition.
@@ -376,34 +299,19 @@ fn field_bounds(control: &Control, arguments: &[Value]) -> Vec<Vec<(Option<i128>
         .collect()
 }
 
-/// A payload for `alternative`, each integer field within its plain bounds
-/// where it has some. Whether the condition holds of it is for the caller.
-fn draw_payload(
+/// Draws a value belonging to the parameter or payload type. A box has
+/// the value inside it in both interpreters ([E-Box]). A draw can fail if
+/// a recursive value exceeds the sampling budget or an outcome has no
+/// payload satisfying its contract.
+pub fn draw_value_in_program(
     program: &Program,
     rng: &mut Rng,
-    alternative: &typed::Alternative,
-    bounds: &[(Option<i128>, Option<i128>)],
+    ty: &Type,
     arguments: &[Value],
     config: &Config,
     next_res: &mut u64,
-) -> Option<Vec<Value>> {
-    alternative
-        .fields
-        .iter()
-        .enumerate()
-        .map(|(index, field)| {
-            let bounded = match (&field.ty, bounds.get(index)) {
-                (Type::Int(int_ty), Some((low, high))) if low.is_some() || high.is_some() => {
-                    draw_int_between(rng, *int_ty, *low, *high, config)
-                }
-                _ => None,
-            };
-            match bounded {
-                Some(number) => Some(Value::Int(number)),
-                None => draw_value_in_program(program, rng, &field.ty, arguments, config, next_res),
-            }
-        })
-        .collect()
+) -> Option<Value> {
+    ValueDraw::new(program, config).value(rng, ty, arguments, next_res)
 }
 
 /// A value of the outcome type `oid` as the operation of that name could
@@ -420,98 +328,232 @@ pub fn draw_outcome(
     config: &Config,
     next_res: &mut u64,
 ) -> Option<Value> {
-    let odef = &program.outcomes[oid];
-    let made = |alternative: usize, payload: Vec<Value>| Value::Outcome {
-        ty: oid,
-        alternative,
-        alternative_name: odef.alternatives[alternative].name.clone(),
-        payload,
-    };
-    let Some(control) = program
-        .controls
-        .iter()
-        .find(|control| control.name == odef.name)
-    else {
-        let alternative = rng.index(odef.alternatives.len());
-        let payload = odef.alternatives[alternative]
+    ValueDraw::new(program, config).outcome(rng, oid, next_res)
+}
+
+/// Limit repeated boxed types across the branches of one sample. A path
+/// through distinct boxed types can be as long as its declaration requires.
+struct ValueDraw<'p> {
+    program: &'p Program,
+    config: &'p Config,
+    box_path: Vec<Type>,
+    recursive_boxes_left: usize,
+}
+
+impl<'p> ValueDraw<'p> {
+    fn new(program: &'p Program, config: &'p Config) -> Self {
+        Self {
+            program,
+            config,
+            box_path: Vec::new(),
+            recursive_boxes_left: 16,
+        }
+    }
+
+    fn value(
+        &mut self,
+        rng: &mut Rng,
+        ty: &Type,
+        arguments: &[Value],
+        next_res: &mut u64,
+    ) -> Option<Value> {
+        let program = self.program;
+        let config = self.config;
+        Some(match ty.deref_type() {
+            Type::Bool => Value::Bool(rng.chance(1, 2)),
+            Type::Int(int_ty) => Value::Int(draw_int(rng, *int_ty, arguments, config)),
+            Type::String => {
+                let samples = ["", "a", "b", "ok", "hello", "key"];
+                Value::String((*rng.pick(&samples)).to_string())
+            }
+            Type::Box(inner) => {
+                if self.box_path.contains(inner) {
+                    self.recursive_boxes_left = self.recursive_boxes_left.checked_sub(1)?;
+                }
+                self.box_path.push((**inner).clone());
+                let value = self.value(rng, inner, arguments, next_res);
+                self.box_path.pop();
+                value?
+            }
+            Type::Struct(sid, name) => {
+                let fields = program.structs[*sid]
+                    .fields
+                    .iter()
+                    .map(|f| self.value(rng, &f.ty, arguments, next_res))
+                    .collect::<Option<Vec<Value>>>()?;
+                Value::Struct {
+                    ty: *sid,
+                    name: name.clone(),
+                    fields,
+                }
+            }
+            Type::Variant(vid, name) => {
+                let vdef = &program.variants[*vid];
+                let cidx = rng.index(vdef.constructors.len());
+                let ctor = &vdef.constructors[cidx];
+                let fields = ctor
+                    .fields
+                    .iter()
+                    .map(|f| self.value(rng, &f.ty, arguments, next_res))
+                    .collect::<Option<Vec<Value>>>()?;
+                Value::Variant {
+                    ty: *vid,
+                    name: name.clone(),
+                    constructor: cidx,
+                    constructor_name: ctor.name.clone(),
+                    fields,
+                }
+            }
+            Type::Vector(elem_ty) => {
+                let len = rng.below(4) as usize;
+                let items = (0..len)
+                    .map(|_| self.value(rng, elem_ty, arguments, next_res))
+                    .collect::<Option<Vec<Value>>>()?;
+                Value::Vector(items)
+            }
+            Type::Map(k_ty, v_ty) => {
+                let len = rng.below(3) as usize;
+                let mut entries = BTreeMap::new();
+                for _ in 0..len {
+                    let k = self.value(rng, k_ty, arguments, next_res)?;
+                    let v = self.value(rng, v_ty, arguments, next_res)?;
+                    entries.insert(k, v);
+                }
+                Value::Map(entries)
+            }
+            Type::Resource(rid, name) => {
+                *next_res += 1;
+                Value::Resource {
+                    ty: *rid,
+                    name: name.clone(),
+                    id: *next_res,
+                }
+            }
+            Type::Outcome(oid, _) => self.outcome(rng, *oid, next_res)?,
+            _ => Value::Int(Int::zero()),
+        })
+    }
+
+    /// A payload for `alternative`, each integer field within its plain bounds
+    /// where it has some. Whether the condition holds of it is for the caller.
+    fn payload(
+        &mut self,
+        rng: &mut Rng,
+        alternative: &typed::Alternative,
+        bounds: &[(Option<i128>, Option<i128>)],
+        arguments: &[Value],
+        next_res: &mut u64,
+    ) -> Option<Vec<Value>> {
+        let config = self.config;
+        alternative
             .fields
             .iter()
-            .map(|f| draw_value_in_program(program, rng, &f.ty, &[], config, next_res))
-            .collect::<Option<Vec<Value>>>()?;
-        return Some(made(alternative, payload));
-    };
-    let hints = hints_of(control.precondition.as_ref(), &[]);
-    let of_parameters = match &control.precondition {
-        Some(pre) => plain_bounds(pre, &[], control.parameters.len(), &|name| match name {
-            VarRef::Parameter(index) => Some(*index),
-            _ => None,
-        }),
-        None => vec![(None, None); control.parameters.len()],
-    };
-    let count = control.contract.len();
-    for _ in 0..24 {
-        // The arguments are imagined: what they hold is no value of the
-        // execution, and a resource among them has no number of its own.
-        let mut imagined = *next_res;
-        let arguments: Option<Vec<Value>> = control
-            .parameters
-            .iter()
-            .zip(&of_parameters)
-            .map(|(parameter, (low, high))| match parameter.ty.deref_type() {
-                Type::Int(ty) => Some(Value::Int(
-                    draw_int_between(rng, *ty, *low, *high, config)
-                        .unwrap_or_else(|| draw_int_near(rng, *ty, &hints, config)),
-                )),
-                other => draw_value_in_program(program, rng, other, &[], config, &mut imagined),
+            .enumerate()
+            .map(|(index, field)| {
+                let bounded = match (&field.ty, bounds.get(index)) {
+                    (Type::Int(int_ty), Some((low, high))) if low.is_some() || high.is_some() => {
+                        draw_int_between(rng, *int_ty, *low, *high, config)
+                    }
+                    _ => None,
+                };
+                match bounded {
+                    Some(number) => Some(Value::Int(number)),
+                    None => self.value(rng, &field.ty, arguments, next_res),
+                }
             })
-            .collect();
-        let Some(arguments) = arguments else {
-            continue;
+            .collect()
+    }
+
+    fn outcome(&mut self, rng: &mut Rng, oid: usize, next_res: &mut u64) -> Option<Value> {
+        let program = self.program;
+        let config = self.config;
+        let odef = &program.outcomes[oid];
+        let made = |alternative: usize, payload: Vec<Value>| Value::Outcome {
+            ty: oid,
+            alternative,
+            alternative_name: odef.alternatives[alternative].name.clone(),
+            payload,
         };
-        if let Some(pre) = &control.precondition
-            && !signature_holds(program, config, pre, &arguments, &[])
-        {
-            continue;
-        }
-        let bounds = field_bounds(control, &arguments);
-        let start = rng.index(count);
-        for attempt in 0..count * 8 {
-            let which = (start + attempt) % count;
-            let alternative = &control.contract[which];
-            // A borrow in a payload names a place of an argument, and here
-            // there is none.
-            if alternative
+        let Some(control) = program
+            .controls
+            .iter()
+            .find(|control| control.name == odef.name)
+        else {
+            let alternative = rng.index(odef.alternatives.len());
+            let payload = odef.alternatives[alternative]
                 .fields
                 .iter()
-                .any(|field| program.contains_borrow_or_view(&field.ty))
+                .map(|f| self.value(rng, &f.ty, &[], next_res))
+                .collect::<Option<Vec<Value>>>()?;
+            return Some(made(alternative, payload));
+        };
+        let hints = hints_of(control.precondition.as_ref(), &[]);
+        let of_parameters = match &control.precondition {
+            Some(pre) => plain_bounds(pre, &[], control.parameters.len(), &|name| match name {
+                VarRef::Parameter(index) => Some(*index),
+                _ => None,
+            }),
+            None => vec![(None, None); control.parameters.len()],
+        };
+        let count = control.contract.len();
+        for _ in 0..24 {
+            // The arguments are imagined: what they hold is no value of the
+            // execution, and a resource among them has no number of its own.
+            let mut imagined = *next_res;
+            let arguments: Option<Vec<Value>> = control
+                .parameters
+                .iter()
+                .zip(&of_parameters)
+                .map(|(parameter, (low, high))| match parameter.ty.deref_type() {
+                    Type::Int(ty) => Some(Value::Int(
+                        draw_int_between(rng, *ty, *low, *high, config)
+                            .unwrap_or_else(|| draw_int_near(rng, *ty, &hints, config)),
+                    )),
+                    other => self.value(rng, other, &[], &mut imagined),
+                })
+                .collect();
+            let Some(arguments) = arguments else {
+                continue;
+            };
+            if let Some(pre) = &control.precondition
+                && !signature_holds(program, config, pre, &arguments, &[])
             {
                 continue;
             }
-            let mut resources = *next_res;
-            let Some(payload) = draw_payload(
-                program,
-                rng,
-                alternative,
-                &bounds[which],
-                &arguments,
-                config,
-                &mut resources,
-            ) else {
-                continue;
-            };
-            let valid = match &alternative.condition {
-                None => true,
-                Some(condition) => {
-                    signature_holds(program, config, condition, &arguments, &payload)
+            let bounds = field_bounds(control, &arguments);
+            let start = rng.index(count);
+            for attempt in 0..count * 8 {
+                let which = (start + attempt) % count;
+                let alternative = &control.contract[which];
+                // A borrow in a payload names a place of an argument, and here
+                // there is none.
+                if alternative
+                    .fields
+                    .iter()
+                    .any(|field| program.contains_borrow_or_view(&field.ty))
+                {
+                    continue;
                 }
-            };
-            if valid {
-                *next_res = resources;
-                return Some(made(which, payload));
+                let mut resources = *next_res;
+                let Some(payload) =
+                    self.payload(rng, alternative, &bounds[which], &arguments, &mut resources)
+                else {
+                    continue;
+                };
+                let valid = match &alternative.condition {
+                    None => true,
+                    Some(condition) => {
+                        signature_holds(program, config, condition, &arguments, &payload)
+                    }
+                };
+                if valid {
+                    *next_res = resources;
+                    return Some(made(which, payload));
+                }
             }
         }
+        None
     }
-    None
 }
 
 fn draw_int(rng: &mut Rng, ty: IntType, arguments: &[Value], config: &Config) -> Int {
@@ -1143,13 +1185,11 @@ impl Host for Seeded<'_> {
             let which = (start + attempt) % count;
             let alternative = &control.contract[which];
             let mut res_counter = self.next_res;
-            let Some(mut payload) = draw_payload(
-                self.program,
+            let Some(mut payload) = ValueDraw::new(self.program, config).payload(
                 &mut rng,
                 alternative,
                 &bounds[which],
                 arguments,
-                config,
                 &mut res_counter,
             ) else {
                 continue;
