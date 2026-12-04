@@ -101,6 +101,40 @@ fn run(
             outcome.oracle.end
         );
     }
+    let spec = villanelle_v2::codegen::NativeRunSpec {
+        entry: entry.into(),
+        arguments: vec![Value::Int(Int::from_u64(7))],
+        arithmetic: false,
+        answers: outcome.answers,
+        turns: outcome.turns,
+        waiting: outcome.waiting,
+        cancel_at_turn: outcome.cancel_at_turn,
+        capacity: None,
+        refusal: None,
+    };
+    let specs = [spec];
+    for width in [32, 64] {
+        let ir = villanelle_v2::codegen::emit_native_harness_with_frame_refusal(
+            &program,
+            &specs,
+            width,
+            config.frame_refusal.as_ref(),
+        )
+        .unwrap();
+        for level in [0, 2] {
+            let native =
+                villanelle_v2::codegen::run_native_ir(&program, &specs, &ir, level).unwrap();
+            let [(end, trace)] = native.runs.as_slice() else {
+                panic!("expected one native run")
+            };
+            assert_eq!(
+                end.to_string(),
+                outcome.oracle.end.to_string(),
+                "{entry} / {callee} after {after}, {width}-bit -O{level}"
+            );
+            assert_eq!(trace, &outcome.oracle.trace);
+        }
+    }
     assert_eq!(outcome.oracle.trace.len(), ticks.len());
     for (event, tick) in outcome.oracle.trace.iter().zip(ticks) {
         assert_eq!(event.control, "tick");

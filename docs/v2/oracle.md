@@ -2999,7 +2999,15 @@ Theorem 4 permits expansion to remove a frame: a refused call to
 the same payload that a fully granted run returns, after two events.
 A refusal inside the call that remains in the expansion takes effect
 after those two events. These counts describe the instrumented host.
-The physical limit of an operating-system thread stack is unmeasured.
+The native harness accepts the same profile
+(`emit_native_harness_with_frame_refusal`). It requests a frame after
+evaluating the operands of an executable function, a defined decision,
+capture or spawn, and before entering a harness root. Resuming a suspended
+activation uses the frame it already has. All fifteen cases run natively at
+both widths of `usize`, at `-O0` and `-O2`. The 60 end results and trace
+prefixes agree with both interpreters. The ordinary harness emits the
+extra calls only when the profile specifies a refusal. The physical limit
+of an operating-system thread stack is unmeasured.
 
 ### 16.29 Equality on structs and variants, 3 December 2026
 

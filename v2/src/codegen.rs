@@ -1426,6 +1426,8 @@ struct RuntimeRegistry<'a> {
     /// length or a count asks the capacity of the run, and storage that the
     /// host refuses ends the run and not the process ([E-Exhaust]).
     instrumented: bool,
+    /// The named frame for a deterministic host refusal in the native harness.
+    refused_frame: Option<String>,
     needed_libc: bool,
     needed_str: bool,
     needed_vec_grow: bool,
@@ -1442,6 +1444,12 @@ struct RuntimeRegistry<'a> {
 }
 
 impl<'a> RuntimeRegistry<'a> {
+    fn request_frame(&self, out: &mut String, callee: &str) {
+        if self.refused_frame.as_deref() == Some(callee) {
+            out.push_str("  call fastcc void @vn2_request_frame()\n");
+        }
+    }
+
     fn new(program: &'a Program, usize_bits: u32) -> Self {
         Self {
             program,
@@ -1458,6 +1466,7 @@ impl<'a> RuntimeRegistry<'a> {
             stop: tasks::StopTargets::new(program),
             has_root_cancel: root_cancel::needed(program),
             instrumented: false,
+            refused_frame: None,
             needed_libc: false,
             needed_str: false,
             needed_vec_grow: false,
@@ -4566,6 +4575,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                         arg_pieces.push(format!("{p_ll} {v}"));
                     }
                 }
+                self.reg.request_frame(&mut self.code, &callee.name);
                 let ret_ll = self.llvm_ty(ret_ty);
                 let reg = self.fresh_reg();
                 let _ = writeln!(
@@ -5986,6 +5996,9 @@ fn emit_operation_call(
                 None
             };
 
+            if !is_extern {
+                em.reg.request_frame(&mut em.code, &callee.name);
+            }
             let tag_reg = em.fresh_reg();
             let awaits = matches!(op_kind, Operation::AwaitControl(_));
             let caller_flag =
@@ -8660,9 +8673,22 @@ pub fn emit_native_harness_llvm(
     specs: &[NativeRunSpec],
     usize_bits: u32,
 ) -> Result<String, String> {
+    emit_native_harness_with_frame_refusal(program, specs, usize_bits, None)
+}
+
+/// As [`emit_native_harness_llvm`], with an optional refusal of a named
+/// call frame. Each run starts with the same grant count. The emitted
+/// calls occur after operand evaluation and before the callee starts.
+pub fn emit_native_harness_with_frame_refusal(
+    program: &Program,
+    specs: &[NativeRunSpec],
+    usize_bits: u32,
+    refusal: Option<&crate::oracle::FrameRefusal>,
+) -> Result<String, String> {
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;
+    reg.refused_frame = refusal.map(|frame| frame.callee.clone());
     let term_tys = compute_control_terminate_tys(program);
     let mut body_out = String::new();
 
@@ -9301,6 +9327,14 @@ scripted:
                 "  %r{run_idx}_asked = load i64, ptr @vn2_h_asked\n  %r{run_idx}_refuse = add i64 %r{run_idx}_asked, {refusal}\n  store i64 %r{run_idx}_refuse, ptr @vn2_h_refuse"
             );
         }
+        if let Some(frame) = refusal {
+            let _ = writeln!(
+                main_out,
+                "  store i64 {}, ptr @vn2_frame_grants",
+                frame.after
+            );
+            reg.request_frame(&mut main_out, &control.name);
+        }
         let tag = format!("%r{run_idx}_tag");
         let _ = writeln!(
             main_out,
@@ -9446,6 +9480,25 @@ scripted:
     let _ = writeln!(harness_globals, "@script_pos = internal global i64 0");
     let _ = writeln!(harness_globals, "@script_end = internal global i64 0");
     let _ = writeln!(harness_globals, "@use_arith = internal global i1 false");
+    if refusal.is_some() {
+        harness_globals.push_str(
+            "@vn2_frame_grants = internal global i64 0
+define internal fastcc void @vn2_request_frame() nounwind {
+entry:
+  %left = load i64, ptr @vn2_frame_grants
+  %empty = icmp eq i64 %left, 0
+  br i1 %empty, label %refused, label %grant
+refused:
+  call void @vn2_exhaust()
+  unreachable
+grant:
+  %next = sub i64 %left, 1
+  store i64 %next, ptr @vn2_frame_grants
+  ret void
+}
+",
+        );
+    }
     // The instrumented profile ([E-Exhaust]): the capacity of the run, and
     // the place in `@main` where a run that ends `exhausted` comes back to.
     // A buffer of 512 bytes holds a `jmp_buf` of every target the backend
