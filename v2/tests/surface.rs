@@ -1684,3 +1684,32 @@ fn a_wide_variant_constructor_uses_signature_continuations_rs14() {
     assert!(run.failures.is_empty(), "{:?}", run.failures);
     assert_eq!(run.runs, 1);
 }
+
+/// The status belongs to the whole alternative. A trailing comment and
+/// the next alternative stay outside a wrapped payload.
+#[test]
+fn a_wide_outcome_payload_keeps_its_status_and_next_alternative_rs14() {
+    let source = "pub outcome readings\n\
+        ├ measured {temperature_at_the_first_station: u32, temperature_at_the_second_station: u32, temperature_at_the_third_station: u32} ↦ 7\n\
+        ┄ No station has replied.\n\
+        └ quiet ↦ 0\n\n\
+        control report() ■ readings\n│ ■ measured {7, 8, 9}\n╵\n\n\
+        //! check\n//! run report() => done measured {7, 8, 9}\n";
+    let formatted = surface::format(source).unwrap();
+    assert!(
+        formatted.contains("    } ↦ 7\n    ┄ No station has replied.\n    │ quiet ↦ 0"),
+        "{formatted}"
+    );
+    assert!(formatted.lines().all(|line| line.chars().count() <= 100));
+    assert_eq!(surface::format(&formatted).unwrap(), formatted);
+    assert_eq!(
+        surface::elaborate(source).unwrap().print(),
+        surface::elaborate(&formatted).unwrap().print()
+    );
+    let run = script::check_surface(&formatted);
+    assert!(run.failures.is_empty(), "{:?}", run.failures);
+    assert_eq!(run.runs, 1);
+    // Two spaces at the start of a declaration continuation violate [Y1].
+    let broken = formatted.replace("    │ quiet", "  │ quiet");
+    assert_eq!(surface::format(&broken).unwrap_err().clause, "Y1");
+}

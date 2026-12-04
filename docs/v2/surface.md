@@ -197,11 +197,12 @@ the breaks their author wrote, as a control's do; and `contingency(`
 takes no space before its parenthesis, as every other head. An outcome
 declaration keeps the form its author wrote, on one line or one
 alternative to a line, and goes to lines where its line does not fit.
-If a variant constructor with fields exceeds the width even on its own
-marked line, the formatter writes the declaration in the colon form.
+If a variant constructor or outcome alternative with fields exceeds the
+width even on its own marked line, the formatter writes the declaration in the colon form.
 Each constructor begins a four-space continuation. Fields that exceed
 that line fill lines four spaces further in and the closing brace starts
-a continuation at the constructor's indentation.
+a continuation at the alternative's indentation. An outcome status follows
+the closing brace.
 `len(e)`, `clone(e)` and `old(x)` are written as calls, and `count` and
 `trim` in the method form, `s.count()` and `t.trim()` ([U12], [U19]), as
 the corpus writes them; both forms of each read as the same expression. A
@@ -978,3 +979,4 @@ and what asked for it:
 | 2 December 2026 | Section 3 says that a string literal is written as its author wrote it, escapes included. | Review findings RS3 and RS14: the formatter wrote every string with the escapes of the core text, so `\{` and `\}`, which keep a brace from interpolation, were taken out, and `settings/http.txt` was not kept as written. |
 | 4 December 2026 | Section 3 gives the breaks before binary operators in an expression with no list to wrap. | A function or statement could run past 100 columns for the full length of an operator chain (RS14). The breaks use existing continuations in [Y1] and [Y8]. |
 | 4 December 2026 | Section 3 specifies how the formatter wraps a variant constructor whose marked line exceeds 100 columns. | The colon form already admits signature continuations for the fields ([Y1], [G4b], RS14). |
+| 4 December 2026 | Section 3 applies the same payload wrapping to an outcome alternative, with its status after the closing brace. | An individual outcome could exceed the width on a marked line even after the declaration went to lines (RS14). |

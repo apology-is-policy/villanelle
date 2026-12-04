@@ -10692,6 +10692,18 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
     let one_line = format!("{pub_prefix}outcome {}: {}", outcome.name, alts.join(" │ "));
     if !outcome.vertical && one_line.chars().count() <= WIDTH {
         lines.push(one_line);
+    } else if outcome.alternatives.iter().zip(&alts).any(|(entry, text)| {
+        !entry.alt.fields.is_empty() && text.chars().count() + 2 > lines.width()
+    }) {
+        lines.push(format!("{pub_prefix}outcome {}:", outcome.name));
+        for (i, entry) in outcome.alternatives.iter().enumerate() {
+            lines.mark(entry.line);
+            let suffix = entry
+                .status
+                .as_ref()
+                .map_or(String::new(), |status| format!(" ↦ {status}"));
+            format_wide_alternative(i == 0, &entry.alt.name, &entry.alt.fields, &suffix, lines);
+        }
     } else {
         lines.push(format!("{pub_prefix}outcome {}", outcome.name));
         for (idx, alt) in alts.iter().enumerate() {
