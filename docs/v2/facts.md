@@ -565,7 +565,8 @@ row it derives, looks for a model along the splits it prefers, and adds the
 rounded sum of two rows where rounding says more than the rows did, in
 rounds, with a search for a model after each. A preliminary split search
 may spend at most 4,096 steps. If it spends them, the Omega test takes the
-original rows and at most half the remaining steps. An undecided test yields
+original rows and the smaller of 4,096 steps and half the remaining steps.
+An undecided test yields
 the rest to the search, which resumes with the bounds from before the
 interrupted split. After the rounds, the Omega test also gets half the
 remaining steps if the rows still have no answer. In an equality
@@ -1193,3 +1194,9 @@ it.
    It can also retry a large decision diagram by learning one failed
    premise per model. Both searches share the question's original
    allowance. See findings RC39 and RC42 in the review.
+
+23. **4 December 2026, section 7.** The early Omega test has the same
+    4,096-step ceiling as the preliminary split search. Some integer
+    contradictions are cheaper to prove in the following round of rounded
+    sums. Both procedures still draw from the original question budget
+    (RC43 in the review).

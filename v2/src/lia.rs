@@ -1222,7 +1222,10 @@ pub fn solve(rows: &[Row], budget: &mut u64) -> Outcome {
         match preferred {
             Err(Limit) if *budget == 0 => return Outcome::Limit,
             Err(Limit) => {
-                let mut exact = *budget / 2;
+                // This is a preliminary Omega test. Give it at most the
+                // same allowance as the split search that just ran. The
+                // later rounds can decide rows that project expensively.
+                let mut exact = (*budget / 2).min(FIRST_SPLIT_STEPS);
                 *budget -= exact;
                 let answer = complete(rows, steps.clone(), &mut exact);
                 *budget += exact;
@@ -1467,6 +1470,58 @@ mod tests {
         assert_eq!(answer(solve(&rows, &mut 10_000), &rows), Some(false));
         rows.remove(16);
         assert_eq!(answer(solve(&rows, &mut 10_000), &rows), Some(true));
+    }
+
+    /// Reduced from slice 2 seed 2584. Projecting these rows in Omega can
+    /// spend half a large allowance before the inexpensive refutation in
+    /// the following round. Dropping the lower bound on term 1 relative
+    /// to term 4 admits a model.
+    #[test]
+    fn an_early_omega_test_leaves_steps_for_the_next_round_rc43() {
+        let mut rows = vec![
+            row(&[(1, -1)], 0),
+            row(&[(1, -1), (3, 2)], 0),
+            row(&[(1, 1), (3, -2)], 1),
+            row(&[(1, -1), (4, 4)], 0),
+            row(&[(1, 1), (4, -4)], 3),
+            row(&[(1, -1), (4, 4), (5, 3)], 0),
+            row(&[(1, 1), (4, -4), (5, -3)], 2),
+            row(&[(5, -1), (7, 8)], 0),
+            row(&[(5, 1), (7, -8), (8, 7)], -2),
+            row(&[(5, -1), (9, 3)], 0),
+            row(&[(5, 9), (7, -16), (9, -21), (10, -1)], 14),
+            row(&[(5, -5), (7, -16), (9, 21), (10, 1)], 14),
+            row(&[(5, 5), (7, 16), (9, -21), (10, 1)], 14),
+            row(&[(10, -1)], 0),
+            row(&[(10, -1), (11, 7)], 0),
+            row(&[(10, 1), (11, -7)], 6),
+            row(&[(5, 1), (13, -4)], 3),
+            row(&[(5, -2), (12, -18), (13, 20), (14, 1)], 15),
+            row(&[(5, 2), (12, 18), (13, -20), (14, 1)], 15),
+            row(&[(7, 4), (12, -3)], 0),
+            row(&[(9, -3), (13, 4)], -1),
+            row(&[(14, -1)], 0),
+            row(&[(14, 1), (15, -3)], 2),
+            row(
+                &[
+                    (1, 1),
+                    (3, -2),
+                    (8, -1),
+                    (10, -1),
+                    (11, 7),
+                    (14, -1),
+                    (15, 3),
+                ],
+                -1,
+            ),
+        ];
+        let mut budget = 60_000;
+        assert_eq!(answer(solve(&rows, &mut budget), &rows), Some(false));
+        let spent = 60_000 - budget;
+        assert!(spent <= 12_000, "the refutation spent {spent} steps");
+
+        rows.remove(3);
+        assert_eq!(answer(solve(&rows, &mut 12_000), &rows), Some(true));
     }
 
     #[test]
