@@ -1715,6 +1715,33 @@ fn done_and_accepted(clause: &str, source: &str) {
     accept_core(clause, source);
 }
 
+#[test]
+fn the_three_quotient_programs_of_rc39_have_answers() {
+    for (source, returned, expected) in [
+        (
+            include_str!("kernels/rc39_seed2929.core"),
+            "■ none {v2 - v2, v27 * 0 = 1 ∨ v30 - v30 ≤ 0}",
+            "done none {0, true}",
+        ),
+        (
+            include_str!("kernels/rc39_seed4677.core"),
+            "■ ok {-f1(p2, 7) ≤ v1 ÷ -1, 1 * (-1 + 0)}",
+            "done ok {true, -1}",
+        ),
+        (
+            include_str!("kernels/rc39_seed9950.core"),
+            "■ some {32766, v5 + v5}",
+            "done some {32766, -16}",
+        ),
+    ] {
+        done_and_accepted("RC39", source);
+        let stuck = source
+            .replace(returned, "⊥")
+            .replace(expected, "stuck X6 E-Impossible");
+        stuck_and_rejected("P6", &stuck);
+    }
+}
+
 /// A model of the return history must satisfy its loop and call facts. A
 /// reachable impossible statement in the same place still has a model.
 #[test]

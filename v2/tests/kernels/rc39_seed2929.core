@@ -1,8 +1,7 @@
-// Review finding RC39 of docs/v2/review.md, open. Seed 2929 of slice 1 (`vn2
-// fuzz --seed 2929 --count 1 --show`): the checker reaches the limit of [J6]
+// Review finding RC39 of docs/v2/review.md. Seed 2929 of slice 1 (`vn2
+// fuzz --seed 2929 --count 1 --show`): the checker reached the limit of [J6]
 // on it since `e1440a4` (one row for the case of a quotient); `02fe251`
-// accepts it with 7,097 splits. The program is valid: every run of it in the
-// campaign ends in the oracle.
+// accepts it with 7,097 splits. The directive below exercises the final return.
 function f0(a0 : bool, a1 : u8, a2 : i16) ⊢ a1 ≥ 47 : bool := a2 ÷ 8 mod 3 * ((8 + a2 mod 7) mod 2) = a2 mod 2 * ((a2 mod 8 - a2 ÷ 16) mod 7)
 
 extern control e0(p0 : u16) ■ { more {r0 : bool, r1 : i8} ⇐ p0 < 65535 │ high {} ⇐ p0 ≥ 65535 │ ok {r0 : bool, r1 : u8} } uses io
@@ -37,3 +36,4 @@ t1.true ∨ t1.true ▷ t29 : ? f0(f0(0 mod 9 * (3 mod 3) ≤ 0 + 6, v2 mod 8 + 
 t1.true ∨ t1.true ▷ v30 : usize := 5 * 5
 ⊤ ▷ ■ none {v2 - v2, v27 * 0 = 1 ∨ v30 - v30 ≤ 0}
 
+//! run c0(-32768, -32768, 0) with [e0 -> more {false, 0}; e0 -> more {false, 0}; e0 -> more {false, 0}] => done none {0, true}

@@ -1,5 +1,5 @@
-// Review finding RC39 of docs/v2/review.md, open. Seed 4677 of slice 1 (`vn2
-// fuzz --seed 4677 --count 1 --show`): the checker reaches the limit of [J6]
+// Review finding RC39 of docs/v2/review.md. Seed 4677 of slice 1 (`vn2
+// fuzz --seed 4677 --count 1 --show`): the checker reached the limit of [J6]
 // on it since `abfa676` (the instances of a candidate's terms added first);
 // `e1440a4` accepts it with 82 splits. One question refutes about 150
 // candidates one by one and the diagram passes 2,000,000 nodes. The program
@@ -87,3 +87,4 @@ t10.true ∧ s13.done ▷ ■ done {v5 mod 9 * ((9 - v3) mod 9)}
 t12.false ▷ ■ done {v5}
 ⊤ ▷ ■ done {v2}
 
+//! run c0(0, 0, 0, 0) => done ok {true, -1}

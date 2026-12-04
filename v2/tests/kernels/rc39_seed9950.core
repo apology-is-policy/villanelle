@@ -1,5 +1,5 @@
-// Review finding RC39 of docs/v2/review.md, open. Seed 9950 of slice 1 (`vn2
-// fuzz --seed 9950 --count 1 --show`): the checker reaches the limit of [J6]
+// Review finding RC39 of docs/v2/review.md. Seed 9950 of slice 1 (`vn2
+// fuzz --seed 9950 --count 1 --show`): the checker reached the limit of [J6]
 // on it since `abfa676` (the instances of a candidate's terms added first);
 // `e1440a4` accepts it with 12,444 splits. The program is valid: every run of
 // it in the campaign ends in the oracle.
@@ -97,3 +97,4 @@ d1.some ∧ d6.high ▷ t12 : ? -33 ≠ v5 + v5
 ⊤ ▷ ⊢ 5 ≥ 4
 ⊤ ▷ ■ stop {}
 
+//! run c0(0, 9) with [e0 -> ok {false}; e0 -> stop {0}; e0 -> stop {0}] => done some {32766, -16}
