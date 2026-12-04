@@ -160,7 +160,23 @@ fn scripted_outcomes_are_read_in_the_declared_type_ro21() {
     let source = include_str!("slice2/scripted_outcome_types.core");
     let report = script::check(source);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert_eq!(report.compared, 3);
+    assert_eq!(report.compared, 4);
+    let wrong_trace = source.replace(
+        "trace [relay_host(outcome.off {})",
+        "trace [relay_host(outcome.same {0})",
+    );
+    let trace_result = script::check(&wrong_trace);
+    assert_eq!(
+        trace_result.failures.len(),
+        1,
+        "{:?}",
+        trace_result.failures
+    );
+    assert!(
+        trace_result.failures[0].contains("trace"),
+        "{:?}",
+        trace_result.failures
+    );
     let wrong = source.replace(
         "supply -> give {outcome.same {7}}",
         "supply -> give {outcome.first_only {}}",

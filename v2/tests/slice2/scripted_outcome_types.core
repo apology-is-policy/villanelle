@@ -18,3 +18,11 @@ d.off ▷ ■ result {0}
 
 //! run inspect(outcome.same {9}) => done result {9}
 //! run inspect(outcome.off {}) => done result {0}
+
+extern control relay_host(arg : outcome⟨second⟩) ■ { give {r : outcome⟨second⟩} } uses io
+
+pub control relay(arg : outcome⟨second⟩) ■ { give {r : outcome⟨second⟩} } uses io
+⊤ ▷ d : Δ relay_host(▾arg) ▸ give {val}
+⊤ ▷ ■ give {▾val}
+
+//! run relay(outcome.off {}) with [relay_host -> give {outcome.same {11}}] => done give {outcome.same {11}} trace [relay_host(outcome.off {}) -> give {outcome.same {11}}]

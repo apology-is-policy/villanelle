@@ -526,16 +526,27 @@ pub(crate) fn parse_native_event(program: &Program, text: &str) -> Result<Event,
     if reader.at != reader.pieces.len() {
         return Err("trailing tokens in native event".to_string());
     }
-    let ctrl_ref = program.control(&control).map(|cid| &program.controls[cid]);
-    let arguments = resolve_arguments(program, ctrl_ref, &raw_args)?;
-    let completion = raw_completion.resolve(|alternative, i, value| {
-        resolve_raw_value_typed(program, value, payload_type(ctrl_ref, alternative, i))
-    })?;
-    Ok(Event {
+    RawEvent {
         control,
-        arguments,
-        completion,
-    })
+        arguments: raw_args,
+        completion: raw_completion,
+    }
+    .resolve(program)
+}
+
+fn resolve_payload(
+    program: &Program,
+    entry: &str,
+    alternative: &str,
+    raw: &[RawValue],
+) -> Result<Vec<Value>, String> {
+    let control = program.control(entry).map(|id| &program.controls[id]);
+    raw.iter()
+        .enumerate()
+        .map(|(i, value)| {
+            resolve_raw_value_typed(program, value, payload_type(control, alternative, i))
+        })
+        .collect()
 }
 
 pub(crate) fn parse_native_end(
@@ -554,23 +565,7 @@ pub(crate) fn parse_native_end(
             if reader.at != reader.pieces.len() {
                 return Err("trailing tokens in native done outcome".to_string());
             }
-            let alt_fields = program
-                .control(entry)
-                .and_then(|cid| {
-                    program.controls[cid]
-                        .contract
-                        .iter()
-                        .find(|a| a.name == alternative)
-                })
-                .map(|a| &a.fields);
-            let payload = raw_payload
-                .iter()
-                .enumerate()
-                .map(|(i, p)| {
-                    let exp_ty = alt_fields.and_then(|fs| fs.get(i).map(|f| &f.ty));
-                    resolve_raw_value_typed(program, p, exp_ty)
-                })
-                .collect::<Result<Vec<_>, _>>()?;
+            let payload = resolve_payload(program, entry, &alternative, &raw_payload)?;
             Ok(erased::End::Done {
                 alternative,
                 payload,
@@ -887,6 +882,21 @@ struct RawEvent {
     control: String,
     arguments: Vec<RawValue>,
     completion: Completion<RawValue>,
+}
+
+impl RawEvent {
+    fn resolve(&self, program: &Program) -> Result<Event, String> {
+        let control = program
+            .control(&self.control)
+            .map(|id| &program.controls[id]);
+        Ok(Event {
+            control: self.control.clone(),
+            arguments: resolve_arguments(program, control, &self.arguments)?,
+            completion: self.completion.resolve(|alternative, i, value| {
+                resolve_raw_value_typed(program, value, payload_type(control, alternative, i))
+            })?,
+        })
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1432,11 +1442,7 @@ fn check_with(source: &str, is_surface: bool, path: Option<&str>) -> Report {
             RawExpect::Done {
                 alternative,
                 payload,
-            } => match payload
-                .iter()
-                .map(|v| resolve_raw_value(&program, v))
-                .collect::<Result<Vec<_>, _>>()
-            {
+            } => match resolve_payload(&program, &raw_spec.entry, alternative, payload) {
                 Ok(p) => Expect::Done {
                     alternative: alternative.clone(),
                     payload: p,
@@ -1456,37 +1462,23 @@ fn check_with(source: &str, is_surface: bool, path: Option<&str>) -> Report {
             },
             RawExpect::Other(s) => Expect::Other(s),
         };
-        let trace = match &raw_spec.trace {
-            None => None,
-            Some(raw_events) => {
-                let mut evs = Vec::with_capacity(raw_events.len());
-                let mut err_msg = None;
-                for re in raw_events {
-                    let args = re
-                        .arguments
-                        .iter()
-                        .map(|v| resolve_raw_value(&program, v))
-                        .collect::<Result<Vec<_>, _>>();
-                    let completion = re
-                        .completion
-                        .resolve(|_, _, v| resolve_raw_value(&program, v));
-                    match (args, completion) {
-                        (Ok(arguments), Ok(completion)) => evs.push(Event {
-                            control: re.control.clone(),
-                            arguments,
-                            completion,
-                        }),
-                        (Err(e), _) | (_, Err(e)) => {
-                            err_msg = Some(e);
-                            break;
-                        }
-                    }
-                }
-                if let Some(e) = err_msg {
-                    report.failures.push(format!("line {}: {e}", raw_spec.line));
-                    continue;
-                }
-                Some(evs)
+        let trace = match raw_spec
+            .trace
+            .as_ref()
+            .map(|events| {
+                events
+                    .iter()
+                    .map(|event| event.resolve(&program))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .transpose()
+        {
+            Ok(trace) => trace,
+            Err(error) => {
+                report
+                    .failures
+                    .push(format!("line {}: {error}", raw_spec.line));
+                continue;
             }
         };
 
