@@ -1651,6 +1651,27 @@ Held up: the ownership rules of slice 2 (23 runs), the tags [B1] to [B5]
 cancellation and `await next`. 338,985 variants of schedules gave no panic
 and no difference other than RO5.
 
+**RO21.** Found and repaired on 4 December 2026. A run directive could
+read an outcome literal using another control's alternative of the same
+name. An admissible entry was reported as `not-an-execution`, and a valid
+scripted host answer as a contract violation. The reader uses the declared
+type of entry arguments and host payloads. It also uses the contract to
+read the expected result and both sides of trace events, as the native
+reader does. The four runs of `v2/tests/slice2/scripted_outcome_types.core`
+agree with the erased semantics.
+`scripted_outcomes_are_read_in_the_declared_type_ro21` rejects an alternative
+belonging to the other control and a trace with the wrong argument.
+
+The first native suite run failed two assertions after RO21. The checked
+file inventory omitted the new file and the string-release test expected
+every checked file to contain a string release. The four new runs carry
+only outcome tags and `u8` payloads. The native tests now require all 12
+files and 239 runs to agree with the oracle at both optimization levels.
+The new file allocates nothing at either level. Removing string releases
+from the compiled programs still exposes 50 runs with live allocations
+among the 478 runs at `-O0` and `-O2` (`cargo test --test backend_slice2`,
+13 passed, 0 failed).
+
 ## 7. Backend and expansion (`codegen.rs`, `expand.rs`)
 
 **RB1. A change of ownership inside a nested body is invisible to the
@@ -3353,6 +3374,7 @@ A finding is closed here with the date and the test that holds it.
 | RO18 | Closed 24 November 2026. The operand of a decision or a capture for a parameter `&~τ` is `&~p` or a name of that type, with or without the move mark ([C1]). `reject_c1_place_for_exclusive_parameter.core` and `reject_c1_move_mark_on_shared_borrow.core` (`v2/tests/slice3/`); the program of RC27 with `▾` is read and accepted |
 | RO19 | Closed 3 December 2026. The work of an access of the oracle grows with the tags of its own root, not with every tag of the run (`TagTable::by_root`, `children` in `v2/src/oracle.rs`). `a_deep_recursion_runs_in_time_linear_in_its_depth` (`v2/tests/conformance.rs`: 200,000 activations in two minutes at most, about 4 s in a debug build); the borrow suites of slices 3 and 4 hold the answers, which did not change |
 | RO20 | Closed 3 December 2026. A built-in operation captured at two types has an outcome type for each, that of its own contract ([C4]), where both had the type of the first (`intern_outcome_for_contract` in `v2/src/resolve.rs`). Test: `captures` of `v2/tests/slice2/op_checked.core` (`checked_mul` at `u8` and at `usize`) and of `checked_arithmetic.core` (`checked_add` at `u8` and at `i64`), in the oracle, the checker and compiled code; refused by [C1] before |
+| RO21 | Closed 4 December 2026. Run directives resolve nominal outcomes from their declared type. Test `scripted_outcomes_are_read_in_the_declared_type_ro21` in `v2/tests/conformance.rs`. |
 | RC1 | Closed 24 November 2026. A loop renames at its entry every place its body lends exclusively ([I9]), a borrow bound in the body among them. `a_loop_renames_what_its_body_lends_exclusively_i9` (`v2/tests/checker_slice3.rs`): the six programs of the review (an assertion on a later turn, an overflow, an index past the end, a write through a field of a view, the precondition of a call through the borrow, an assertion after the loop), each stuck in the oracle and refused ([P1], [P3], [P5]) where it was accepted with validated certificates, and three of them with an invariant that says what the borrow writes, which run to their end and are accepted |
 | RC2 | Closed 23 November 2026. A captured operation writes its `&~` operand at the capture: the place gets a fresh name there, and the conditions of the alternative relate the collection before and after when the outcome is decided ([I12] of the [fact logic](facts.md), which says so since that day). `a_captured_operation_writes_where_it_is_captured_i12_b5` (`v2/tests/checker_slice2.rs`) holds it with the program of the finding and three more that are stuck in the oracle and refused, and four that end and are accepted with what the alternative says of the length |
 | RC3 | Closed 23 November 2026. The record of a capture goes with the value: an assignment to the name drops it, a bind or an assignment of a captured outcome carries it to the new name, and a loop that assigns the name drops it at its entry. `the_facts_of_a_capture_go_with_the_captured_value_i12` holds it, with a program that is stuck and refused for the assignment and one for the loop |

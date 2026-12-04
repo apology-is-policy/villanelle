@@ -1293,10 +1293,11 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
             "checked_release_order.core",
             "checked_skipped_bodies.core",
             "checked_take.core",
-            "erased_nested_ownership.core"
+            "erased_nested_ownership.core",
+            "scripted_outcome_types.core",
         ]
     );
-    assert_eq!(runs, 235);
+    assert_eq!(runs, 239);
 }
 
 /// `ir` with no string freed by the program: the calls that release a
@@ -1329,7 +1330,13 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     for (name, program, specs) in &checked_core_files() {
         let ir = emit_native_harness_llvm(program, specs, 64).unwrap();
         let leaking = without_string_releases(&ir);
-        assert_ne!(ir, leaking, "{name} releases no string");
+        // The RO21 fixture carries only tags and u8 payloads. It serves as
+        // the control case for this mutation at both optimization levels.
+        assert_eq!(
+            ir == leaking,
+            name == "scripted_outcome_types.core",
+            "{name}"
+        );
         for level in [0, 2] {
             let whole = run_native_ir(program, specs, &ir, level).unwrap();
             let leaked = run_native_ir(program, specs, &leaking, level).unwrap();
@@ -1354,8 +1361,8 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     // Of `checked_box.core` only `temporaries` allocates strings (`trim`);
     // the others are literals, which own no storage. Of
     // `checked_arithmetic.core` only `describe` does, in both its runs.
-    assert_eq!((runs, seen), (470, 50));
-    // The allocations of the eleven files, at `-O0` and at `-O2`
+    assert_eq!((runs, seen), (478, 50));
+    // The allocations of the twelve files, at `-O0` and at `-O2`
     // (`checked_arithmetic.core` makes 3, the strings of `trim` in
     // `describe`; `checked_box.core` makes 69: one for each box that a run or its host
     // builds, a clone of one included, its three vector literals, the
@@ -1368,7 +1375,7 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     assert_eq!(
         made,
         [
-            3, 3, 69, 69, 34, 34, 4, 4, 21, 21, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0, 0
+            3, 3, 69, 69, 34, 34, 4, 4, 21, 21, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0, 0, 0, 0
         ]
     );
 }
