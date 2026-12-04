@@ -1955,3 +1955,33 @@ control adapt() ■ ok {v: u32} │ failed
     let no_last = source.replace("└ high", "├ high");
     assert_eq!(surface::format(&no_last).unwrap_err().clause, "Y7");
 }
+
+#[test]
+fn g10_keeps_argument_breaks_when_plain_statements_become_rails_rs14() {
+    let source = r#"function pick(a: u32, b: u32): u32 := b
+control gather(x: u32) exits ok {v: u32} {
+    first := pick(x, 0)
+    value := pick(first,
+        x)
+    exit ok {value}
+}
+
+//! check
+//! run gather(3) => done ok {3}
+"#;
+    let formatted = surface::format(source).unwrap();
+    assert!(
+        formatted
+            .contains("│ first := pick(x, 0)\n│ value := pick(first,\n│     x)\n│ ■ ok {value}")
+    );
+    assert_eq!(surface::format(&formatted).unwrap(), formatted);
+    assert_eq!(
+        surface::elaborate(source).unwrap().print(),
+        surface::elaborate(&formatted).unwrap().print()
+    );
+    let report = script::check_surface(&formatted);
+    assert_eq!(report.runs, 1);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let broken = source.replace("        x)", "        x");
+    assert!(surface::format(&broken).is_err());
+}

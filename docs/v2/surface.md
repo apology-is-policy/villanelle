@@ -242,7 +242,8 @@ In a rail statement, including a test, a decision or a marked arm, an argument, 
 that begins a [Y8] continuation keeps its break when the same list is
 printed. Repeated calls of the same name and arity keep their own breaks
 in source order. Each list that has continued items adds four spaces of
-indentation. The same layout applies within a function expression (review finding RS14). A string
+indentation. A simple statement on its own lines in a plain body keeps
+these breaks when it becomes Rails. The same layout applies within a function expression (review finding RS14). A string
 literal is written as its author wrote it, escapes included: `\{` and `\}`
 keep a brace from the interpolation that comes with the library (section
 11), so the formatter does not take them out. Where a file writes one value
@@ -1001,3 +1002,4 @@ and what asked for it:
 | 4 December 2026 | Section 3 preserves the breaks of corresponding lists when grouping elsewhere in the expression changes. | RS14. Removing redundant parentheses previously discarded the breaks of a second call to the same function. |
 | 4 December 2026 | A trailing comment follows the final token of a wrapped statement. | RS14. A comment after an adapter payload moved inside its opening brace when the arm was wrapped. |
 | 4 December 2026 | Section 3 aligns arrows on the junction line. | RS14. A continued head with three fields pushed the neighboring `high → failed` onto two lines. |
+| 4 December 2026 | [G10] keeps list item breaks when converting a simple plain statement on its own lines. | RS14. A multiline call was joined when its plain body was drawn with rails. |

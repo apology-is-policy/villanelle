@@ -1425,9 +1425,9 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
                 return fail(line, "G8", "unterminated string literal");
             }
             let written: String = characters[opened..index - 1].iter().collect();
-            WRITTEN_STRINGS.with(|strings| {
-                if let Some(strings) = strings.borrow_mut().as_mut() {
-                    strings.push((value.clone(), written));
+            FORMAT_SOURCE.with(|source| {
+                if let Some(source) = source.borrow_mut().as_mut() {
+                    source.strings.push((value.clone(), written));
                 }
             });
             tokens.push(Token {
@@ -3592,7 +3592,25 @@ impl Parser {
                 body,
             });
         }
-        self.simple_stmt()
+        let first = self.pos;
+        let stmt = self.simple_stmt()?;
+        let start = self.tokens[first].line;
+        let last = self.tokens[self.pos - 1].line;
+        if start < last
+            && self.tokens[first].first_on_line
+            && is_short_inline_stmt(&stmt)
+            && self.tokens[self.pos..]
+                .iter()
+                .take_while(|token| token.line == last)
+                .all(|token| matches!(token.tok, Tok::End | Tok::Semi | Tok::RightBrace))
+        {
+            FORMAT_SOURCE.with(|source| {
+                if let Some(source) = source.borrow_mut().as_mut() {
+                    source.plain_statements.insert(start, last);
+                }
+            });
+        }
+        Ok(stmt)
     }
 }
 
@@ -10005,6 +10023,7 @@ pub fn elaborate(source: &str) -> Result<Program, Error> {
 #[derive(Default)]
 struct FormatLines<'s> {
     source: &'s [&'s str],
+    plain_statements: Option<&'s BTreeMap<u32, u32>>,
     text: Vec<String>,
     // Pairs of zero-based source and output lines, in print order.
     starts: Vec<(usize, usize)>,
@@ -10043,6 +10062,17 @@ impl FormatLines<'_> {
 
     fn keep_written(&self, line: u32, marker: Marker, prefix: &str, wrapped: &mut Vec<String>) {
         let start = line as usize - 1;
+        if marker == Marker::None
+            && let Some(&end) = self.plain_statements.and_then(|spans| spans.get(&line))
+        {
+            let written = self.source[start..end as usize]
+                .iter()
+                .map(|raw| strip_comment(raw).trim())
+                .collect::<Vec<_>>()
+                .join("\n");
+            keep_list_breaks(&written, prefix, wrapped, self.width());
+            return;
+        }
         if let Some((raw, tail)) = self
             .source
             .get(start..)
@@ -10298,11 +10328,16 @@ pub fn format_with_files(
     on_stack(|| format_checked(&source))
 }
 
+#[derive(Default)]
+struct FormatSource {
+    /// Each string literal's value and the spelling between its quotes.
+    strings: Vec<(String, String)>,
+    /// First and last lines of a multiline plain statement on its own lines.
+    plain_statements: BTreeMap<u32, u32>,
+}
+
 thread_local! {
-    /// While a file is formatted, the value of each string literal that its
-    /// lexer reads and the text its author wrote between the quotes.
-    static WRITTEN_STRINGS: std::cell::RefCell<Option<Vec<(String, String)>>> =
-        const { std::cell::RefCell::new(None) };
+    static FORMAT_SOURCE: std::cell::RefCell<Option<FormatSource>> = const { std::cell::RefCell::new(None) };
     /// The text to write for a string's value, where its author wrote it
     /// otherwise than [`syntax::escape_string`] would, and wrote it so each
     /// time: `\{` and `\}` keep a brace from the interpolation that comes
@@ -10323,26 +10358,37 @@ fn string_literal(value: &str) -> String {
 }
 
 fn format_checked(source: &str) -> Result<String, Error> {
-    WRITTEN_STRINGS.with(|strings| *strings.borrow_mut() = Some(Vec::new()));
+    FORMAT_SOURCE.with(|source| *source.borrow_mut() = Some(FormatSource::default()));
     let parsed = parse_surface_file(source);
-    let written = WRITTEN_STRINGS.with(|strings| strings.borrow_mut().take().unwrap_or_default());
+    let written = FORMAT_SOURCE.with(|source| {
+        source
+            .borrow_mut()
+            .take()
+            .expect("formatting the parsed source")
+    });
+    let parsed = parsed?;
     let mut keep: HashMap<String, Option<String>> = HashMap::new();
-    for (value, text) in written {
+    for (value, text) in written.strings {
         let entry = keep.entry(value).or_insert_with(|| Some(text.clone()));
         if entry.as_deref() != Some(text.as_str()) {
             *entry = None;
         }
     }
     KEEP_STRINGS.with(|strings| *strings.borrow_mut() = keep);
-    let formatted = format_parsed(source, parsed?);
+    let formatted = format_parsed(source, parsed, &written.plain_statements);
     KEEP_STRINGS.with(|strings| strings.borrow_mut().clear());
     formatted
 }
 
-fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error> {
+fn format_parsed(
+    source: &str,
+    top_decls: Vec<TopDecl>,
+    plain_statements: &BTreeMap<u32, u32>,
+) -> Result<String, Error> {
     let source_lines: Vec<_> = source.lines().collect();
     let mut lines = FormatLines {
         source: &source_lines,
+        plain_statements: Some(plain_statements),
         ..FormatLines::default()
     };
 
@@ -11070,6 +11116,7 @@ fn format_surface_type(ty: &Type) -> String {
 fn format_trait_items(items: &[TraitItem], bodies: bool, lines: &mut FormatLines) {
     let mut inner = FormatLines {
         source: lines.source,
+        plain_statements: lines.plain_statements,
         inset: lines.inset + 2,
         ..FormatLines::default()
     };
