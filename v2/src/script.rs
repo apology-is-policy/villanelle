@@ -169,6 +169,7 @@ fn resolve_answer_value(
     program: &Program,
     control: Option<&Control>,
     raw: &RawValue,
+    expected: Option<&Type>,
 ) -> Result<Value, String> {
     match raw {
         RawValue::Within {
@@ -261,11 +262,19 @@ fn resolve_answer_value(
                 name: name.clone(),
                 fields: fields
                     .iter()
-                    .map(|field| resolve_answer_value(program, control, field))
+                    .enumerate()
+                    .map(|(i, field)| {
+                        resolve_answer_value(
+                            program,
+                            control,
+                            field,
+                            program.structs[id].fields.get(i).map(|f| &f.ty),
+                        )
+                    })
                     .collect::<Result<Vec<_>, _>>()?,
             })
         }
-        other => resolve_raw_value(program, other),
+        other => resolve_raw_value_typed(program, other, expected),
     }
 }
 
@@ -479,6 +488,31 @@ fn resolve_raw_value_typed(
     }
 }
 
+fn resolve_arguments(
+    program: &Program,
+    control: Option<&Control>,
+    arguments: &[RawValue],
+) -> Result<Vec<Value>, String> {
+    arguments
+        .iter()
+        .enumerate()
+        .map(|(i, value)| {
+            let expected = control.and_then(|c| c.parameters.get(i)).map(|p| &p.ty);
+            resolve_raw_value_typed(program, value, expected)
+        })
+        .collect()
+}
+
+fn payload_type<'a>(control: Option<&'a Control>, alternative: &str, i: usize) -> Option<&'a Type> {
+    control?
+        .contract
+        .iter()
+        .find(|a| a.name == alternative)?
+        .fields
+        .get(i)
+        .map(|f| &f.ty)
+}
+
 pub(crate) fn parse_native_event(program: &Program, text: &str) -> Result<Event, String> {
     let mut reader = Reader {
         pieces: pieces(text)?,
@@ -493,19 +527,9 @@ pub(crate) fn parse_native_event(program: &Program, text: &str) -> Result<Event,
         return Err("trailing tokens in native event".to_string());
     }
     let ctrl_ref = program.control(&control).map(|cid| &program.controls[cid]);
-    let arguments = raw_args
-        .iter()
-        .enumerate()
-        .map(|(i, a)| {
-            let exp_ty = ctrl_ref.and_then(|c| c.parameters.get(i).map(|p| &p.ty));
-            resolve_raw_value_typed(program, a, exp_ty)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let arguments = resolve_arguments(program, ctrl_ref, &raw_args)?;
     let completion = raw_completion.resolve(|alternative, i, value| {
-        let field = ctrl_ref
-            .and_then(|c| c.contract.iter().find(|a| a.name == alternative))
-            .and_then(|a| a.fields.get(i));
-        resolve_raw_value_typed(program, value, field.map(|f| &f.ty))
+        resolve_raw_value_typed(program, value, payload_type(ctrl_ref, alternative, i))
     })?;
     Ok(Event {
         control,
@@ -1091,19 +1115,19 @@ type Call = (Vec<Value>, Vec<(String, Answer)>);
 
 /// The call of a run, as values of the program.
 fn call_of(program: &Program, raw_spec: &RawRunSpec) -> Result<Call, String> {
-    let arguments = raw_spec
-        .arguments
-        .iter()
-        .map(|v| resolve_raw_value(program, v))
-        .collect::<Result<Vec<_>, _>>()?;
+    let entry = program
+        .control(&raw_spec.entry)
+        .map(|id| &program.controls[id]);
+    let arguments = resolve_arguments(program, entry, &raw_spec.arguments)?;
     let mut answers = Vec::with_capacity(raw_spec.answers.len());
     for (ctrl, raw_completion, raw_writes) in &raw_spec.answers {
         let answered = program
             .controls
             .iter()
             .find(|control| control.name == *ctrl);
-        let completion =
-            raw_completion.resolve(|_, _, v| resolve_answer_value(program, answered, v))?;
+        let completion = raw_completion.resolve(|alternative, i, v| {
+            resolve_answer_value(program, answered, v, payload_type(answered, alternative, i))
+        })?;
         let mut writes = Vec::with_capacity(raw_writes.len());
         for (parameter, raw) in raw_writes {
             let found = answered.and_then(|control| {

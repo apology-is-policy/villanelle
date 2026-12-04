@@ -154,3 +154,22 @@ t.true ▷ ■ total {0}
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!((report.runs, report.compared), (1, 1));
 }
+
+#[test]
+fn scripted_outcomes_are_read_in_the_declared_type_ro21() {
+    let source = include_str!("slice2/scripted_outcome_types.core");
+    let report = script::check(source);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.compared, 3);
+    let wrong = source.replace(
+        "supply -> give {outcome.same {7}}",
+        "supply -> give {outcome.first_only {}}",
+    );
+    let rejected = script::check(&wrong);
+    assert_eq!(rejected.failures.len(), 1, "{:?}", rejected.failures);
+    assert!(
+        rejected.failures[0].contains("has no alternative `first_only`"),
+        "{:?}",
+        rejected.failures
+    );
+}

@@ -1,0 +1,20 @@
+// The same alternative has a different tag in each outcome type.
+extern control first() ■ { same {v : u8} │ off {} │ first_only {} }
+extern control second() ■ { off {} │ same {v : u8} }
+extern control supply() ■ { give {r : outcome⟨second⟩} }
+
+pub control exercise() ■ { result {v : u8} }
+⊤ ▷ d : Δ supply() ▸ give {val}
+⊤ ▷ e : Δ outcome(val) ▸ off {} │ same {payload}
+e.same ▷ ■ result {payload}
+e.off ▷ ■ result {0}
+
+//! run exercise() with [supply -> give {outcome.same {7}}] => done result {7}
+
+pub control inspect(arg : outcome⟨second⟩) ■ { result {v : u8} }
+⊤ ▷ d : Δ outcome(arg) ▸ off {} │ same {payload}
+d.same ▷ ■ result {payload}
+d.off ▷ ■ result {0}
+
+//! run inspect(outcome.same {9}) => done result {9}
+//! run inspect(outcome.off {}) => done result {0}
