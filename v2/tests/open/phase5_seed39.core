@@ -1,0 +1,206 @@
+┄ Phase 5 seed 39, generated with limits, checked arithmetic and data equality.
+┄ vn2 check --counts on this program reaches the limit of [J6] in c1.
+struct st0 {m0 : bool, m1 : u8, m2 : bool}
+
+struct st1 {m0 : u32, m1 : [u64], m2 : u8}
+
+copy struct st2 {m0 : u64, m1 : u64}
+
+variant vt0 { right {} │ hit {m0 : u8} │ done {} }
+
+copy variant vt1 { miss {} │ more {m0 : usize, m1 : u32} │ none {m0 : st2, m1 : u64} }
+
+function f0(a0 : u64) : u64 := ((a0 ÷ 16 + 4) mod 7 + a0 ÷ 2 ÷ 2) mod 3 * (6 mod 4)
+
+contingent extern control e0(p0 : u32, p1 : &~string, p2 : &string) ■ { hit {} ⇐ 2 ≥ p0 │ some {} ⇐ p0 ≥ 3 │ right {r0 : bool, r1 : u64} } uses log
+
+contingent extern control e1(p0 : bool) ■ { hit {r0 : u64, r1 : bool} ⇐ r0 ≥ 10 ∧ 29 ≥ r0 │ done {} } uses io
+
+extern control e2(p0 : &~string ⇀ usize) ■ { stop {r0 : string, r1 : string, r2 : &~string ⇀ usize ∈ p0} │ high {} │ miss {r0 : u32, r1 : u32, r2 : &~usize ∈ p0} } uses io
+
+extern async control q0(p0 : u32) ■ { none {r0 : u8, r1 : u32} ⇐ 1 ≥ r1 }
+
+pub async control g0(p0 : u64, p1 : usize, p2 : vt1, p3 : bool) ⊢ 7 ≤ p1 ∧ p1 ≤ 35 ■ { none {r0 : st2, r1 : bool} │ low {} │ done {} }
+⊤ ▷ s1 : ↻ l2(i3 : usize := 0, x4 : u16 := 7) {
+    ⊤ ▷ t5 : ? i3 ≥ 2
+    ⊤ ▷ t6 : ? p1 ÷ 9 ≤ 1 * 4 + p1
+    t6.false ▷ ⊥
+    ⊤ ▷ v7 : string ⇀ u32 := ∅
+    t6.true ∧ t5.true ▷ □ more {0 ÷ 7 + (9 + 5)}
+    ⊤ ▷ ↑ l2(i3 + 1, x4 mod 4)
+} ▸ more {v8}
+⊤ ▷ d9 : Δ await q0(v8 - u32.min + v8 ÷ 2) ▸ none {v10, v11}
+⊤ ▷ v12 : u32 := v11 mod 4 * ((v8 mod 2 * (v8 mod 5) + v8) mod 9)
+⊤ ▷ d13 : Δ await q0(v8 - v8) ▸ none {v14, v15}
+d9.none ∨ d13.none ▷ v16 := v8 mod 9 ÷ 4 ≥ v11 ÷ 4
+⊤ ▷ ■ done {}
+
+async control g1(p0 : &[string], p1 : u64) ⊢ len(p0) ≥ 2 ∧ 2 ≥ p1 ■ { ok {} │ miss {r0 : u32, r1 : u64, r2 : &[string] ∈ p0} ⇐ r0 ≤ 3 ∧ r1 ≤ 10 } faults uses io, log
+⊤ ▷ ~v1 : st2 := st2 {p1, p1}
+⊤ ▷ ~u2 : tasks⟨g0⟩ := tasks⟨g0⟩()
+⊤ ▷ spawn g0(p1, 7, vt1.more {len(p0), 4294967294}, 2 > 0 + v1.m1) into u2
+⊤ ▷ spawn g0(f0(v1.m0 + p1), 18, vt1.more {7, 0}, v1 ≠ v1) into u2
+⊤ ▷ s3 : ↻ l4(~i5 : u64 := 0, x6 : u32 := 4294967295) {
+    ⊢ i5 < 5
+    ⊤ ▷ t7 : ? 4 > i5
+    t7.false ▷ ~v8 : u8 := 7 + 3
+    t7.false ▷ ~h1 : string ⇀ usize := ∅
+    t7.false ▷ d9 : Δ e2(&~h1) ▸ stop {v10, v11, v12} │ high {} │ miss {v13, v14, v15}
+    t7.false ▷ v16 : u8 := v8 - (v8 - v8 + (v8 - v8))
+    ⊤ ▷ v17 : bool := v1 = v1
+    ⊤ ▷ ~h2 : string := "a"
+    ⊤ ▷ h3 : string := ""
+    ⊤ ▷ d18 : Δ e0(9, &~h2, &h3) ▸ hit {} │ some {} │ right {v19, v20}
+    ⊤ ▷ □ high {}
+} ▸ high {}
+⊤ ▷ d21 : Δ await g0((p1 + u64.min) mod 4, 8, vt1.more {len(p0) mod 2, 7 - 7}, 2 ≤ p1 + u64.min) ▸ none {v22, v23} │ low {} │ done {}
+⊤ ▷ d24 : Δ await g0(p1, 7 + len(p0) mod 7, vt1.none {v1, v1.m0}, v1.m1 = p1 mod 2 * (p1 mod 7)) ▸ none {v25, v26} │ low {} │ done {}
+⊤ ▷ s27 : ↻ l28() {
+    ⊤ ▷ d29 : Δ await next(u2) ▸ none {v30, v31} │ low {} │ done {} │ empty {}
+    d29.empty ▷ □ drained {}
+    ⊤ ▷ ↑ l28()
+} ▸ drained {}
+⊤ ▷ d32 : Δ await g0((2 - u64.min) mod 9, 8, vt1.more {len(p0), 5 ÷ 4}, 4 ≠ p1 mod 2 * (v1.m0 mod 4)) ▸ none {v33, v34} │ low {} │ done {}
+s27.drained ▷ ■ miss {0, (p1 + p1) mod 9 * (p1 mod 3 mod 3), &p0}
+
+pub control c0() ■ { hit {r0 : u64} } uses io, net
+⊤ ▷ v1 : u64 := 1
+⊤ ▷ ~v2 : string := ""
+⊤ ▷ ~v3 := st2 {v1 ÷ 4, v1}
+⊤ ▷ d4 : Δ run g0(v3.m0, 9, vt1.more {1, 2 + 0}, v2 = v2) ▸ none {v5, v6} │ low {} │ done {}
+⊤ ▷ r7 : &~u64 := &~v3.m0
+⊤ ▷ v8 : i32 := 7
+d4.low ▷ t9 : ? ¬(v2 ≠ v2)
+d4.low ▷ s10 : ↻ l11(~i12 : i64 := 0) {
+    ⊢ ¬(i12 < 0) ∧ 3 ≥ i12
+    ⊤ ▷ t13 : ? i12 ≠ 3
+    ⊤ ▷ ~v14 : [st2] := []
+    ⊤ ▷ t15 : ? -2 + v8 ≠ v8 mod -6
+    ⊤ ▷ d16 : Δ e1(-i12 > i12) ▸ hit {v17, v18} │ done {}
+    ⊤ ▷ v19 : u8 := 8 mod 7 * (8 mod 6)
+    d16.hit ▷ v20 : vt1 := vt1.none {st2 {v17, r7}, f0(f0(r7) mod 7 * (8 mod 4 mod 4))}
+    d16.hit ▷ □ miss {v20, v19}
+    ⊤ ▷ v21 : vt1 := vt1.more {7 + 6, 6 ÷ 7}
+    ⊤ ▷ □ miss {v21, v19}
+} ▸ miss {v22, v23}
+d4.done ▷ ■ hit {3 * 8}
+⊤ ▷ ■ hit {4 * (v1 ÷ 4)}
+
+pub control c1(p0 : bool, p1 : &st0) ■ { ok {r0 : i64, r1 : u32} ⇐ r0 ≥ 1537228672809129298 ∧ r0 ≤ 1537228672809129302 ∧ r1 ≤ 3 } uses io
+⊤ ▷ v1 : u64 := f0(9)
+⊤ ▷ t2 : ? (v1 + v1) * 4 = u64.min + v1
+⊤ ▷ d3 : Δ e1(p1 ≠ p1) ▸ hit {v4, v5} │ done {}
+⊤ ▷ ~v6 : [bool] := [v1 mod 2 ≤ 1, v1 < 1 ∨ p1 = p1, 7 ≥ u64.min ∨ v1 ≤ u64.min]
+⊤ ▷ t7 : ? ¬(p1 = p1) ∨ p0
+t7.false ▷ s8 : ↻ l9(~i10 : usize := 0, x11 : bool := 2 > 5 ∨ p0, x12 : string := "ok") {
+    ⊢ i10 < 4
+    ⊤ ▷ t13 : ? i10 < 3
+    t13.false ▷ d15 : Δ checked_add(5 * (v1 mod 2 * (5 mod 9)), 2 - v1 + (6 + v1)) ▸ sum {v14} │ overflow {}
+    d15.sum ▷ ~v16 : i64 := 7 - (8 - -4)
+    t13.true ∨ t13.false ∧ d15.sum ▷ d17 : Δ run g0(f0(v1 - v1), i10 mod 3 + 7, vt1.more {len(x12) mod 2 + 4294967294, 0 mod 2}, x12 = x12) ▸ none {v18, v19} │ low {} │ done {}
+    t13.true ∨ t13.false ∧ d15.sum ▷ ~v20 := 0
+    ¬t13.false ▷ v21 : u8 := 5 + u8.min * 4
+    ¬t13.false ▷ ⊢ v21 = 5 + u8.min * 4
+    d17.none ▷ t22 : ? (v20 - v20) ÷ 1 < v20
+    d17.none ∧ t13.true ▷ i10 ← i10 + 1
+    d17.none ∧ t13.true ▷ b30 : boundary {
+        ⊤ ▷ v23 : u64 := v1
+        ⊤ ▷ v24 : u8 ⇀ u32 := ∅
+        ⊤ ▷ r25 : &u64 := &v23
+        ⊤ ▷ v26 := v23
+        ⊤ ▷ b29 : boundary {
+            ⊤ ▷ r27 : &bool := &p1.m0
+            ⊤ ▷ v28 : i32 := -6 + -7 * -2
+            ⊤ ▷ □ right {v28}
+        } contingency [v20, v23, v24] {
+            ⊤ ▷ ⊥
+        }
+        b29.done ▷ ⊥
+    } contingency (m31 : string) {
+        ⊤ ▷ ⊥
+    }
+    d17.none ∧ t13.true ∧ b30.done ▷ ⊥
+    ⊤ ▷ □ right {i32.max}
+} ▸ right {v32}
+t7.false ▷ d33 : Δ e1(p1 ≠ p1) ▸ hit {v34, v35} │ done {}
+⊤ ▷ b80 : boundary {
+    ⊤ ▷ v36 : u8 := 2 ÷ (p1.m1 ÷ 3 + 9)
+    ⊤ ▷ ⊢ v36 = 2 ÷ (p1.m1 ÷ 3 + 9)
+    ⊤ ▷ ⊢ v36 ≥ -3
+    ⊤ ▷ s37 : ↻ l38(~i39 : u8 := 0, ~x40 : u64 := v1 mod 4 + 18446744073709551612) {
+        ⊢ i39 < 5 ∧ ¬(x40 < 18446744073709551612)
+        ⊤ ▷ t41 : ? i39 < 4
+        t41.false ∧ t2.true ▷ r42 : &st0 := p1
+        t41.true ▷ i39 ← i39 + 1
+        t41.true ▷ b49 : boundary {
+            ⊤ ▷ st2 {v43, v44} := st2 {1 mod 2 * (0 mod 6), v1}
+            ⊤ ▷ v45 : st0 := st0 {4294967294 mod 2 > u32.min ÷ 5, p1.m1, 0 ≤ v44}
+            ⊤ ▷ t46 : ? f0(2 mod 4) - v1 ≥ 3
+            t46.true ▷ ⊥
+            (t46.false ∨ t46.false) ∧ t2.true ▷ d47 : Δ append(&~v6, [v45 = p1, ¬p0]) ▸ done {}
+            d47.done ▷ ⊢ (v43 mod 6 ≠ 1 ∨ v43 mod 9 ≤ 0 ÷ 1) ∧ (v44 ≥ 0 ∧ v44 ≤ 0)
+            d47.done ▷ v48 : u8 := 4
+            d47.done ▷ □ more {v45.m1 ÷ 3, v48}
+        } contingency (m50 : string) {
+            ⊤ ▷ d51 : Δ e1(0 + 9 ≤ 5 + 2 ∧ 4 = 4 mod 3) ▸ hit {v52, v53} │ done {}
+            ⊤ ▷ st2 {v54, v55} := st2 {0 * 8, u64.min + 0}
+            ⊤ ▷ recover ↑ l38
+        }
+        t41.false ▷ b65 : boundary {
+            ⊤ ▷ d57 : Δ checked_div(u32.max, 8 ÷ 2) ▸ quotient {v56} │ overflow {}
+            d57.quotient ▷ ~h4 : string ⇀ usize := ∅
+            d57.quotient ▷ d58 : Δ e2(&~h4) ▸ stop {v59, v60, v61} │ high {} │ miss {v62, v63, v64}
+            d58.high ∧ t2.true ▷ x40 ← u64.max ÷ 2 mod 4 + v1
+            d58.high ▷ □ more {(i39 - r42.m1 mod 3) mod 3 * (4 ÷ 8 mod 8), i39 ÷ 1 mod 5}
+            d58.miss ∧ d57.quotient ▷ □ more {v36, r42.m1}
+        } contingency (m66 : string) {
+            ⊤ ▷ ⊥
+        }
+        t41.false ▷ ~v67 : st0 := st0 {0 + v1 > 0, r42.m1, u32.max mod 5 * (9 mod 9) ≤ 4}
+        ⊤ ▷ t68 : ? v67 ≠ r42 ∨ p0
+        ⊤ ▷ b74 : boundary {
+            ⊤ ▷ d70 : Δ pop(&~v6) ▸ item {v69} │ empty {}
+            ⊤ ▷ t71 : ? p1 ≠ v67
+            ⊤ ▷ ~v72 : u64 ⇀ i64 := ∅
+            ⊤ ▷ d73 : Δ push(&~v6, x40 ÷ 9 + v1 mod 3 * (x40 mod 3) ≤ 2049638230412172402) ▸ done {}
+        } contingency (m75 : string) {
+            ⊤ ▷ ⊥
+        }
+        b65.done ∧ t2.true ▷ v76 : u8 := 254
+        b65.done ∧ t2.true ▷ □ more {p1.m1, v76}
+    } ▸ more {v77, v78}
+    s37.more ▷ v79 := v1
+} contingency (m81 : string) {
+    ⊤ ▷ ⊥
+}
+⊤ ▷ r82 : &~[bool] := &~v6
+t2.true ▷ b106 : boundary {
+    ⊤ ▷ s83 : ↻ l84(~i85 : i16 := 0, x86 : bool := 0 = v1) {
+        ⊢ i85 ≥ 0 ∧ i85 ≤ 2
+        ⊤ ▷ t87 : ? 2 > i85
+        ¬t87.false ∨ t87.true ▷ d89 : Δ checked_add(v1 + 3, 5) ▸ sum {v88} │ overflow {}
+        ¬t87.false ∨ t87.true ▷ v90 : u8 := (0 mod 7 * (7 mod 8) + 2) mod 8 * (3 mod 1 ÷ 3 mod 2)
+        t87.true ▷ i85 ← i85 + 1
+        t87.true ▷ b92 : boundary {
+            ⊤ ▷ ~v91 := p1 ≠ p1
+            ⊤ ▷ fault "stop"
+        } contingency (m93 : string) {
+            ⊤ ▷ v94 := vt0.done {}
+            ⊤ ▷ ~v95 : string := clone(m93)
+            ⊤ ▷ v96 : [u8] := []
+            ⊤ ▷ recover ↑ l84
+        }
+        t87.false ▷ v97 : u8 := 8 ÷ 4 - 2 + 9
+        ⊤ ▷ v98 : vt1 := vt1.none {st2 {v1, 1}, v1 mod 6}
+        ⊤ ▷ v99 : st0 := st0 {¬x86, 9, 4 > 4294967295 ∧ -32768 > i16.min}
+        ⊤ ▷ □ more {v98, v99}
+    } ▸ more {v100, v101}
+    s83.more ▷ ⊢ ¬(5 ≥ 6) ∧ 4 * v1 ≤ v1 mod 6 * (v1 mod 7) - (v1 + v1) ∧ (v1 ≥ 0 ∧ v1 ≤ 0)
+    s83.more ▷ r102 : &st0 := p1
+    ⊤ ▷ d104 : Δ checked_sub(r102.m1, 6) ▸ difference {v103} │ overflow {}
+    ⊤ ▷ v105 : u64 := v1 mod 9 * (u64.max mod 9) mod 6 - v1 mod 5 * (v1 mod 8)
+} contingency (m107 : string) {
+    ⊤ ▷ ⊥
+}
+⊤ ▷ v6 ← [2 ≠ 6, f0(9 mod 9) ≠ 5 * v1, 0 ≠ u64.min mod 8 * (2 mod 8)]
+⊤ ▷ ■ ok {-9223372036854775808 mod 3 + 9223372036854775807 ÷ 6, (2 + 0) ÷ (1 + 2)}

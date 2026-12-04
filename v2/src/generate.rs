@@ -30,13 +30,15 @@ use crate::typed::{self, IntType, Type};
 use std::collections::BTreeMap;
 
 mod borrow_coverage;
+mod breadth_coverage;
 mod interval;
 mod task_coverage;
 mod valid;
 
 pub use borrow_coverage::BORROW_CONSTRUCTS;
+pub use breadth_coverage::BREADTH_CONSTRUCTS;
 pub use task_coverage::TASK_CONSTRUCTS;
-pub use valid::{valid, valid_borrows, valid_data, valid_tasks};
+pub use valid::{valid, valid_borrows, valid_breadth, valid_data, valid_tasks};
 
 /// Every syntactic construct of slice 1.
 pub const CONSTRUCTS: [&str; 61] = [
@@ -332,7 +334,17 @@ impl Coverage {
                 });
                 self.observe_expr(inner);
             }
-            Expr::Field(base, _) => {
+            Expr::Field(base, field) => {
+                if let Expr::Name(name) = &**base
+                    && let Some(ty) = IntType::from_name(name)
+                {
+                    match (ty, field.as_str()) {
+                        (IntType::Usize, "max") => self.hit("limit-usize-max"),
+                        (_, "max") => self.hit("limit-max"),
+                        (_, "min") => self.hit("limit-min"),
+                        _ => {}
+                    }
+                }
                 self.hit("expr-field");
                 self.observe_expr(base);
             }
@@ -364,7 +376,7 @@ impl Coverage {
                 self.hit("expr-len");
                 self.observe_expr(inner);
             }
-            Expr::Clone(inner) => self.observe_expr(inner),
+            Expr::Clone(inner) | Expr::Box(inner) => self.observe_expr(inner),
             _ => {}
         }
     }
@@ -405,6 +417,13 @@ impl Coverage {
                     arguments,
                     ..
                 } => {
+                    match operation.as_str() {
+                        "checked_add" => self.hit("checked-add"),
+                        "checked_sub" => self.hit("checked-sub"),
+                        "checked_mul" => self.hit("checked-mul"),
+                        "checked_div" => self.hit("checked-div"),
+                        _ => {}
+                    }
                     self.hit(match operation.as_str() {
                         "push" => "push",
                         "pop" => "pop",
@@ -430,6 +449,11 @@ impl Coverage {
                     self.observe_expr(value);
                 }
                 Command::AssignPlace { target, value } => {
+                    for step in &target.steps {
+                        if let crate::syntax::PlaceStep::Index(index) = step {
+                            self.observe_expr(index);
+                        }
+                    }
                     self.hit(match target.steps.last() {
                         Some(crate::syntax::PlaceStep::Index(_)) => "assign-element",
                         _ => "assign-field",
@@ -465,6 +489,11 @@ impl Coverage {
                     self.observe_statements(contingency);
                     self.stands = before;
                     self.bodies = bodies;
+                }
+                Command::Spawn { arguments, .. } => {
+                    for argument in arguments {
+                        self.observe_expr(argument);
+                    }
                 }
                 Command::Supervise { arguments, .. } => {
                     self.hit("supervise");
@@ -544,6 +573,13 @@ impl Coverage {
 
     /// Records every construct that `program` uses.
     pub fn observe(&mut self, program: &Program) {
+        self.observe_syntax(program);
+        if let Ok(typed) = crate::resolve::resolve(program) {
+            self.observe_typed(&typed);
+        }
+    }
+
+    pub(crate) fn observe_syntax(&mut self, program: &Program) {
         self.named.clear();
         for declaration in &program.declarations {
             match declaration {
@@ -701,6 +737,15 @@ impl Coverage {
     /// The constructs of [`TASK_CONSTRUCTS`] that have not been seen yet.
     pub fn missing_tasks(&self) -> Vec<&'static str> {
         TASK_CONSTRUCTS
+            .iter()
+            .copied()
+            .filter(|name| !self.counts.contains_key(name))
+            .collect()
+    }
+
+    /// The constructs of [`BREADTH_CONSTRUCTS`] that have not been seen yet.
+    pub fn missing_breadth(&self) -> Vec<&'static str> {
+        BREADTH_CONSTRUCTS
             .iter()
             .copied()
             .filter(|name| !self.counts.contains_key(name))

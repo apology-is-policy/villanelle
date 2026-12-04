@@ -796,6 +796,49 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   none differs (review, section 3). Of those compiled runs, 40 are of runs
   whose observation depends on the ready task of a turn and 486 of runs
   that depend on the waiting operation.
+- **The forms of phase 5 in generated programs (`generate::valid_breadth`,
+  `v2/src/generate/valid/breadth.rs`, `vn2 fuzz --slice 5`, 3 December
+  2026).** The generator of slice 4 with three of the forms of phase 5 that
+  the corpus parser and interpreter use; programs of slices 1 to 4 are
+  unchanged, text for text over 600 seeds of each. Every choice of a form
+  comes from a random source of its own (`Generator.wide`), and slice 5
+  takes the seeds of slice 4; its programs are others from the first
+  statement on, since a statement of phase 5 is among the choices of each.
+  A limit `τ.min` or `τ.max` is an atom of an integer expression, a
+  constant for the fixed widths; `usize.max` lies between `2³² - 1` and
+  `2⁶⁴ - 1`, so an operator takes it only where the result is a value on
+  every target, as in `usize.max mod 9` ([A2]). No name of such a program
+  is that of an integer type (`Generator::fresh` skips `i8`, `u16` and the
+  like), since [E-Limit] reads `τ.max` as a limit only where no name `τ` is
+  in scope. `d : Δ checked_add(a, b) ▸ sum {v} │ overflow` and the other
+  three are a statement: the first alternative knows `v = a + b` or `v = a
+  - b` of a sum or a difference, and the type alone of a product or a
+  quotient, which is what the checker knows; `overflow` is taken to be
+  reachable always, since the checker knows nothing there, and a divisor
+  is known not to be zero ([P3]). A `usize` result whose interval passes
+  32 bits is known only by its type, since no literal of `usize` bounds it
+  on every target. `p = q` and `p ≠ q` compare two places of one type of
+  data whose components compare ([C1]): a string, a struct or a variant,
+  through a borrow name too, and two places where the type has two; the
+  answer is unknown, so the comparison stands where a Boolean may be
+  either. `generate::BREADTH_CONSTRUCTS` (10) and
+  `Coverage::missing_breadth`; a comparison is counted in the typed
+  program, by the type of its operands. Over seeds 1 to 900, `vn2 fuzz
+  --slice 5 --seconds 10` gives 104,250 runs with no stuck run and no
+  difference from the erased semantics, 9,400 of them ending in a fault,
+  1,166 with `terminate n` and 2,363 `exhausted`, and reaches every
+  construct listed for these generators. The checker accepts 899 programs.
+  Seed 687 now checks (review RC40). Seed 39 reaches the two-million-step
+  limit of [J6] on history feasibility, including on the checker preceding
+  RC40 (`v2/tests/open/phase5_seed39.core`).
+
+  With `--slice 5 --seed 1 --count 300 --seconds 10 --native`, the 299
+  accepted programs give 70,632 native runs with the same observations as
+  the oracle, including 1,724 exhausted runs. With `--count 40 --mutants`
+  and the same seed and time limit, 2,262 of 16,247 mutants fail resolution.
+  The checker rejects 3,411 (1,888 with a stuck run) and accepts 10,560
+  whose sampled runs are never stuck. The remaining 14, all from seed 39,
+  time out. These campaigns also report the original seed 39 refusal.
 - **Fuzzing (`fuzz`, `vn2 fuzz`).** `vn2 fuzz --seed N --count N` takes the
   program of each seed through the reader, the oracle and the erased
   semantics on entries that satisfy its precondition, and asks the checker.

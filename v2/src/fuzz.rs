@@ -25,7 +25,9 @@ use crate::codegen::{NativeRunSpec, run_native_batch, run_native_counted};
 use crate::counts::{self, Counts};
 use crate::differential::{Order, Verdict, compare, depends_on_order};
 use crate::erased;
-use crate::generate::{Coverage, entry_runs, valid, valid_borrows, valid_data, valid_tasks};
+use crate::generate::{
+    Coverage, entry_runs, valid, valid_borrows, valid_breadth, valid_data, valid_tasks,
+};
 use crate::host::{Arithmetic, Completion, Seeded};
 use crate::int::Int;
 use crate::mutate::{Kind, mutate};
@@ -55,7 +57,7 @@ pub struct Options {
     /// Whether an accepted program is compiled and run too. Needs `clang`.
     pub native: bool,
     /// The slice whose constructs the programs have: 1, 2 for data, 3 for
-    /// borrows, 4 for tasks.
+    /// borrows, 4 for tasks, 5 for the forms of phase 5 that the corpus uses.
     pub slice: u8,
 }
 
@@ -280,7 +282,11 @@ pub fn program_of(seed: u64) -> crate::syntax::Program {
 
 /// The program of `seed` with the constructs of `slice`.
 pub fn program_in(seed: u64, slice: u8) -> crate::syntax::Program {
-    if slice >= 4 {
+    if slice >= 5 {
+        // The seeds of slice 4; the programs are others, since a statement
+        // of phase 5 is among the choices of each statement.
+        valid_breadth(&mut Rng::new(mix(&[seed, 0x7461736b73])))
+    } else if slice >= 4 {
         valid_tasks(&mut Rng::new(mix(&[seed, 0x7461736b73])))
     } else if slice >= 3 {
         valid_borrows(&mut Rng::new(mix(&[seed, 0x626f72726f77])))
@@ -297,7 +303,7 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
     let tree = program_in(seed, options.slice);
     let printed = tree.print();
     report.programs += 1;
-    report.coverage.observe(&tree);
+    report.coverage.observe_syntax(&tree);
     let find = |report: &mut Report, kind: &'static str, detail: String, program: &str| {
         report.findings.push(Finding {
             seed,
@@ -331,6 +337,8 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
         }
     };
 
+    report.coverage.observe_typed(&program);
+
     // The runs that ended, for the compiled program: the entry, the answers
     // of the host, and how the oracle's run ended and what it did.
     let mut ended: Vec<Ended> = Vec::new();
@@ -346,7 +354,7 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
             // ([E-Exhaust]).
             let mut hosts: Vec<(u64, Option<u64>)> =
                 (0..options.hosts).map(|host| (host, None)).collect();
-            if options.slice == 4 {
+            if options.slice >= 4 {
                 let mut draw = Rng::new(mix(&[seed, index as u64, u64::from(bits), 0x6578686175]));
                 hosts.push((options.hosts, Some(draw.below(3))));
             }
@@ -798,6 +806,9 @@ impl Report {
         }
         if self.slice >= 4 {
             missing.extend(self.coverage.missing_tasks());
+        }
+        if self.slice >= 5 {
+            missing.extend(self.coverage.missing_breadth());
         }
         out.push_str(&format!(
             "constructs not reached: {}\n",

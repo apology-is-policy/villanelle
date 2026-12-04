@@ -42,6 +42,7 @@ use crate::typed::{BorrowMode, IntType, Type};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod borrows;
+mod breadth;
 mod data;
 mod faults;
 mod tasks;
@@ -436,6 +437,10 @@ impl Lib<'_> {
             Expr::Binary(operator, left, right) if operator.level() >= 4 => {
                 self.anchor(left, env).or_else(|| self.anchor(right, env))
             }
+            // [E-Limit]: `τ.min` and `τ.max` have the type `τ`.
+            Expr::Field(base, field) if breadth::limit_of(base, field).is_some() => {
+                breadth::limit_of(base, field).map(|(ty, _)| ty)
+            }
             Expr::Field(_, _) | Expr::Index(_, _) => match self.place(expr, env, false)?.0 {
                 Type::Int(ty) => Some(ty),
                 _ => None,
@@ -532,6 +537,12 @@ impl Lib<'_> {
                 } => Some(*val),
                 _ => None,
             },
+            // A limit is a value of its type, as a name is: it is no result
+            // of an operator, so it has none of the obligations of one.
+            Expr::Field(base, field) if breadth::limit_of(base, field).is_some() => {
+                let (ty, max) = breadth::limit_of(base, field)?;
+                Some(breadth::limit_val(ty, max))
+            }
             Expr::Field(_, _) | Expr::Index(_, _) => match self.place(expr, env, fit.is_some())? {
                 (_, Know::Int(val)) => Some(val),
                 _ => None,
@@ -706,6 +717,18 @@ impl Lib<'_> {
                 _ => None,
             },
             Expr::Unary(Unary::Not, inner) => Some(self.boolean(inner, env, evaluated)?.not()),
+            // [E-Compare]: two places of data of one type whose components
+            // compare ([C1]); nothing is known of the answer.
+            Expr::Binary(Binary::Equal | Binary::NotEqual, left, right)
+                if self
+                    .place(left, env, false)
+                    .is_some_and(|(ty, _)| !ty.deref_type().is_scalar()) =>
+            {
+                let (a, _) = self.place(left, env, evaluated)?;
+                let (b, _) = self.place(right, env, evaluated)?;
+                let ty = a.deref_type();
+                (ty == b.deref_type() && self.types.comparable(ty)).then_some(Tri::Unknown)
+            }
             Expr::Binary(Binary::And, left, right) => {
                 // [E-Bool], [P7]: the right operand is evaluated, and its
                 // obligations are proved, where the left one is true.
@@ -975,6 +998,7 @@ enum Step {
     Await,
     Run,
     Set,
+    Breadth,
 }
 
 struct Generator<'r> {
@@ -1050,6 +1074,11 @@ struct Generator<'r> {
     /// For each payload field of the contract being written, the parameter
     /// that a borrow in it is derived from ([W9]).
     derived: Vec<Vec<Option<usize>>>,
+    /// Whether the program has the forms of phase 5 too (`breadth.rs`), and
+    /// a source of its own for every choice of one, so that the programs of
+    /// slices 1 to 4 are those they were.
+    breadth: bool,
+    wide: Rng,
 }
 
 fn conjunction(parts: Vec<Expr>) -> Option<Expr> {
@@ -1147,6 +1176,12 @@ impl Generator<'_> {
 
     fn fresh(&mut self, prefix: &str) -> String {
         self.fresh += 1;
+        // With the forms of phase 5 no name is that of an integer type, such
+        // as a counter `i8` or a set `u16`, so that `τ.min` and `τ.max` are
+        // its limits wherever they stand ([E-Limit]).
+        while self.breadth && IntType::from_name(&format!("{prefix}{}", self.fresh)).is_some() {
+            self.fresh += 1;
+        }
         format!("{prefix}{}", self.fresh)
     }
 
@@ -1268,6 +1303,9 @@ impl Generator<'_> {
     }
 
     fn atom(&mut self, env: &Env, ty: IntType) -> Expr {
+        if self.breadth && self.wide.chance(1, 16) {
+            return self.limit_atom(ty);
+        }
         if self.data
             && self.rng.chance(1, 3)
             && let Some(place) = self.int_place(env, ty)
@@ -1516,6 +1554,12 @@ impl Generator<'_> {
     }
 
     fn comparison(&mut self, env: &Env, depth: u8) -> Expr {
+        if self.breadth
+            && self.wide.chance(1, 4)
+            && let Some(equality) = self.data_equality(env)
+        {
+            return equality;
+        }
         let typed: Vec<IntType> = env
             .values()
             .filter_map(|slot| match &slot.ty {
@@ -1903,6 +1947,9 @@ impl Generator<'_> {
                 choices.push((3, Step::Run));
             }
         }
+        if self.breadth && room {
+            choices.push((3, Step::Breadth));
+        }
         let total: u64 = choices.iter().map(|(weight, _)| weight).sum();
         let mut drawn = self.rng.below(total);
         let mut chosen = Step::Bind;
@@ -1944,6 +1991,7 @@ impl Generator<'_> {
             Step::Await => self.await_op(selector, running),
             Step::Run => self.run_op(selector, running),
             Step::Set => self.set_step(selector, running),
+            Step::Breadth => self.breadth_step(selector, running),
         };
         if !done {
             self.bind(selector, running);
@@ -3678,6 +3726,8 @@ pub fn valid(rng: &mut Rng) -> Program {
         captures: Rng::new(0),
         bulk: Rng::new(0),
         derived: Vec::new(),
+        breadth: false,
+        wide: Rng::new(0),
     };
     let mut declarations = Vec::new();
     for index in 0..generator.rng.index(3) {
@@ -3698,7 +3748,7 @@ pub fn valid(rng: &mut Rng) -> Program {
 /// their lexical and named boundaries. A run of such a program ends with an
 /// outcome, with a fault that leaves the entry, or with `terminate n`.
 pub fn valid_data(rng: &mut Rng) -> Program {
-    with_data(rng, false, false)
+    with_data(rng, false, false, false)
 }
 
 /// As [`valid_data`], with the borrows of slice 3: borrows of places and
@@ -3707,17 +3757,24 @@ pub fn valid_data(rng: &mut Rng) -> Program {
 /// controls whose payloads borrow from their arguments and whose hosts write
 /// behind the arguments lent exclusively.
 pub fn valid_borrows(rng: &mut Rng) -> Program {
-    with_data(rng, true, false)
+    with_data(rng, true, false, false)
 }
 
 /// As [`valid_borrows`], with the tasks of slice 4: async controls, defined
 /// and extern, some of them cancellable, awaited in the bodies of async
 /// controls and run from the controls that are not async.
 pub fn valid_tasks(rng: &mut Rng) -> Program {
-    with_data(rng, true, true)
+    with_data(rng, true, true, false)
 }
 
-fn with_data(rng: &mut Rng, borrows: bool, tasks: bool) -> Program {
+/// As [`valid_tasks`], with the forms of phase 5 that the corpus uses: the
+/// limits of a type, checked arithmetic and the equality of data
+/// (`breadth.rs`).
+pub fn valid_breadth(rng: &mut Rng) -> Program {
+    with_data(rng, true, true, true)
+}
+
+fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Program {
     let palette = (0..3).map(|_| *rng.pick(&IntType::ALL)).collect();
     // Drawn from a copy, so that `rng` goes on as it did before.
     let side = Rng::new(mix(&[rng.clone().word(), 0x6c656e64]));
@@ -3725,6 +3782,7 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool) -> Program {
     let named = Rng::new(mix(&[rng.clone().word(), 0x6e616d6564]));
     let captures = Rng::new(mix(&[rng.clone().word(), 0x63617074]));
     let bulk = Rng::new(mix(&[rng.clone().word(), 0x62756c6b]));
+    let wide = Rng::new(mix(&[rng.clone().word(), 0x77696465]));
     let mut generator = Generator {
         rng,
         functions: Vec::new(),
@@ -3759,6 +3817,8 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool) -> Program {
         captures,
         bulk,
         derived: Vec::new(),
+        breadth,
+        wide,
     };
     let mut declarations = generator.declare_types();
     for index in 0..generator.rng.index(3) {

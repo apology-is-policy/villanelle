@@ -452,6 +452,119 @@ fn the_checker_accepts_generated_programs_with_tasks() {
     }
 }
 
+/// The generator with the forms of phase 5 that the corpus uses
+/// ([`villanelle_v2::generate::valid_breadth`], `vn2 fuzz --slice 5`): the
+/// limits of an integer type, checked arithmetic and the equality of data,
+/// on top of the programs of slice 4. What it writes reads back, resolves,
+/// runs to an end and gives the same observation under the erased
+/// semantics, and it reaches every construct of [`BREADTH_CONSTRUCTS`]: a
+/// limit of each kind, each of the four checked operations and a comparison
+/// of a string, a struct and a variant.
+///
+/// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
+#[test]
+fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them() {
+    let options = fuzz::Options {
+        slice: 5,
+        ..fuzz::Options::default()
+    };
+    let report = fuzz::campaign_without_checker(1, 60, &options);
+    let failures: Vec<String> = report
+        .findings
+        .iter()
+        .map(|finding| format!("seed {} {}: {}", finding.seed, finding.kind, finding.detail))
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let missing = report.coverage.missing_breadth();
+    assert!(missing.is_empty(), "constructs not reached: {missing:?}");
+    assert!(report.runs >= 5_000, "runs = {}", report.runs);
+    assert_eq!(
+        fuzz::program_in(7, 5).print(),
+        fuzz::program_in(7, 5).print()
+    );
+    assert_ne!(
+        fuzz::program_in(7, 5).print(),
+        fuzz::program_in(7, 4).print()
+    );
+}
+
+/// A comparison that appears only in a function is still reached. Integer
+/// equality and a declaration of an unused variant count for neither data kind.
+#[test]
+fn breadth_coverage_counts_comparisons_by_operand_type() {
+    let source = r#"
+copy struct point {x : u8}
+copy variant direction {left │ right}
+function same(a : point, b : point) : bool := a = b
+function largest(n : u8) : bool := n = u8.max
+"#;
+    let program = text::parse(source).unwrap();
+    resolve::resolve(&program).unwrap();
+    let mut coverage = Coverage::new();
+    coverage.observe(&program);
+    assert_eq!(coverage.counts.get("compare-struct"), Some(&1));
+    assert_eq!(coverage.counts.get("limit-max"), Some(&1));
+    for absent in [
+        "compare-variant",
+        "compare-string",
+        "limit-min",
+        "limit-usize-max",
+    ] {
+        assert!(coverage.missing_breadth().contains(&absent), "{absent}");
+    }
+}
+
+/// A name of a program of slice 5 is never that of an integer type, such as
+/// a counter `i8` or a set `u16`: [E-Limit] reads `τ.min` as a limit only
+/// where no name `τ` is in scope, and `resolve` refused `i8.max` as a field
+/// of such a name in 12 of the first 900 programs (seeds 78 to 893) until
+/// `Generator::fresh` skipped those names. The four seeds below are among
+/// them; their programs resolve now, and do not without the skip.
+#[test]
+fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
+    for seed in [78, 117, 180, 208] {
+        if let Err(error) = resolve::resolve(&fuzz::program_in(seed, 5)) {
+            panic!("seed {seed}: {error}");
+        }
+    }
+}
+
+/// The checker accepts the programs with the forms of phase 5 that the
+/// generator calls valid: those of the first 20 seeds, which hold every
+/// construct of [`BREADTH_CONSTRUCTS`]. Among the obligations are those of
+/// the operands of checked arithmetic and the precondition of
+/// `checked_div` ([P3]), and the facts of a sum and a difference that the
+/// rest of a body relies on.
+///
+/// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
+#[test]
+fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
+    let options = fuzz::Options {
+        slice: 5,
+        entries: 1,
+        hosts: 1,
+        seconds: 120,
+        ..fuzz::Options::default()
+    };
+    let mut accepted = 0;
+    let mut coverage = Coverage::new();
+    let mut findings: Vec<String> = Vec::new();
+    for seed in 1..=20 {
+        let report = fuzz::campaign(seed, 1, &options);
+        accepted += report.accepted;
+        coverage.observe(&fuzz::program_in(seed, 5));
+        findings.extend(
+            report.findings.iter().map(|finding| {
+                format!("seed {} {}: {}", finding.seed, finding.kind, finding.detail)
+            }),
+        );
+    }
+    assert!(findings.is_empty(), "{}", findings.join("\n"));
+    assert_eq!(accepted, 20);
+    let missing = coverage.missing_breadth();
+    assert!(missing.is_empty(), "the seeds hold no {missing:?}");
+}
+
 /// What the fix of RG9 prevents (`docs/v2/review.md`): the body of a loop
 /// that reads what a borrow bound on some of the histories around it only
 /// lends, where the borrow is used after the loop. The generator starts such

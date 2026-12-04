@@ -170,9 +170,13 @@ of the operators, `trailing` and each alternative of `syntax_error` with the
 position it names; each operator of the interpreter, checked arithmetic at
 the limits of `i64`, a name bound, shadowed and given back, and a name that
 no `let` binds. The generator part of that exit holds for slices 1 to 4; the
-generator draws none of the forms of phase 5 that these two programs use
-(recursion, `box⟨τ⟩`, equality on a variant, the limits of a type, checked
-arithmetic) yet. The rewritten library checks
+phase 5 generator now draws type limits, checked arithmetic, and equality
+on strings, structs and variants. Seeds 1 to 900 give 104,250 agreeing
+oracle and erased runs. The checker accepts 899 programs, including seed
+687 since RC40 was repaired. Seed 39 reaches the two-million-step limit
+of [J6] deciding history feasibility, also on the checker preceding RC40.
+Its source is `v2/tests/open/phase5_seed39.core`. Recursion and boxes are
+still absent from this generator. The rewritten library checks
 with no filler arm (phase 3) since 2 December 2026. Each of its eight files
 checks, each generic declaration once against its bounds (`vn2 check` gives
 1,951 validated certificates for the eight). Each of its three arms `→ ⊥` and

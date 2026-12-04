@@ -37,7 +37,8 @@ Options of `fuzz`:
   --count N      the number of seeds (default: 100)
   --slice N      1 for scalars and decisions (default), 2 for programs with data,
                  3 for programs with borrows and hosts that lend and write,
-                 4 for programs with async controls and hosts that cancel
+                 4 for programs with async controls and hosts that cancel,
+                 5 for those with limits, checked arithmetic and equality of data
   --mutants      try the mutants of each program too
   --native       compile each accepted program and run it too (needs clang)
   --show         print the programs and try nothing

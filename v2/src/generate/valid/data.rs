@@ -124,6 +124,28 @@ impl Types {
         }
     }
 
+    /// Whether `=` and `≠` compare values of the type ([C1]): `bool`, the
+    /// integers, `string`, and a struct or a variant whose fields all
+    /// compare. The generator declares no view.
+    pub(super) fn comparable(&self, ty: &Type) -> bool {
+        match ty {
+            Type::Bool | Type::Int(_) | Type::String => true,
+            Type::Named(name) => {
+                if let Some(info) = self.structure(name) {
+                    info.fields.iter().all(|(_, ty)| self.comparable(ty))
+                } else if let Some(info) = self.variant(name) {
+                    info.constructors
+                        .iter()
+                        .flat_map(|(_, fields)| fields)
+                        .all(|(_, ty)| self.comparable(ty))
+                } else {
+                    false
+                }
+            }
+            _ => false,
+        }
+    }
+
     /// What the type alone says of a value.
     pub(super) fn top(&self, ty: &Type) -> Know {
         match ty {
@@ -236,13 +258,13 @@ pub(super) fn mentioned(expr: &Expr, out: &mut BTreeSet<String>) {
 
 /// A place: a name or a field of it.
 #[derive(Clone, Debug)]
-struct Spot {
-    expr: Expr,
+pub(super) struct Spot {
+    pub(super) expr: Expr,
     root: String,
     /// The fields from the root, by position and by name.
     steps: Vec<usize>,
     fields: Vec<String>,
-    ty: Type,
+    pub(super) ty: Type,
     /// Whether the root was bound with `~` ([C1]).
     mutable: bool,
 }
@@ -334,7 +356,7 @@ pub(super) enum Due {
     Stop,
 }
 
-fn arm(alternative: &str, names: &[&String]) -> Arm {
+pub(super) fn arm(alternative: &str, names: &[&String]) -> Arm {
     Arm {
         alternative: alternative.to_string(),
         names: names.iter().map(|name| (*name).clone()).collect(),
@@ -781,7 +803,7 @@ impl Generator<'_> {
     /// The places of `env` whose type `wanted` accepts and that hold no
     /// obligation: an available name, or a field of one, two fields deep at
     /// most.
-    fn places(&self, env: &Env, wanted: &dyn Fn(&Type) -> bool) -> Vec<Spot> {
+    pub(super) fn places(&self, env: &Env, wanted: &dyn Fn(&Type) -> bool) -> Vec<Spot> {
         let mut walk = Walk {
             types: &self.types,
             wanted,

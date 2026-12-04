@@ -1,0 +1,199 @@
+//! The forms of phase 5 that the corpus uses, in generated programs
+//! (`vn2 fuzz --slice 5`): the limits of an integer type ([E-Limit]), the
+//! checked arithmetic of the prelude (section 6.6) and the equality of two
+//! values of data ([E-Compare]).
+//!
+//! Every draw of these forms is behind `Generator.breadth` and comes from a
+//! random source of its own, `Generator.wide`, so that the programs of
+//! slices 1 to 4 are the programs they were. Slice 5 takes the seeds of
+//! slice 4, but a statement of phase 5 is among the choices of every
+//! statement, so its programs are others from the first statement on.
+//!
+//! - A limit `τ.min` or `τ.max` is an atom of an integer expression. Those
+//!   of the fixed widths are constants; `usize.max` is `2³² - 1` on a 32-bit
+//!   target and `2⁶⁴ - 1` on a 64-bit one, so its interval is the two and
+//!   what lies between, and an operator takes it only where the result is a
+//!   value on every target ([A2]): `usize.max mod 9`, not `usize.max - 1`.
+//! - `d : Δ checked_add(a, b) ▸ sum {v} │ overflow` decides on the operation.
+//!   Its first alternative gives the result: the checker knows `v = a + b`
+//!   and `v = a - b` of a sum and a difference, and the type alone of a
+//!   product and a quotient. It knows nothing on `overflow`, so that
+//!   alternative is always taken to be reachable, and the first one is not
+//!   only where the result lies outside the type. A divisor is known not to
+//!   be zero ([P3]).
+//! - `p = q` and `p ≠ q` compare two places of one type whose components all
+//!   compare ([C1]): a string, a struct or a variant, two places where there
+//!   are two of the type. Both are read and stay where they are, and a
+//!   borrow name is compared as what it refers to. Its truth is unknown, so it
+//!   stands where a Boolean may have either value: a test, a Boolean bound
+//!   to a name, an argument.
+
+use super::{
+    CallMode, Command, Env, Expr, Generator, IntType, Know, POS, Range, Selector, Type, Val, add,
+    fit_range, name, subtract, value_range,
+};
+use crate::syntax::Binary;
+
+/// The four operations of checked arithmetic, with the name of the
+/// alternative that gives the result.
+const CHECKED: [(&str, &str); 4] = [
+    ("checked_add", "sum"),
+    ("checked_sub", "difference"),
+    ("checked_mul", "product"),
+    ("checked_div", "quotient"),
+];
+
+/// The integer type and the end that `base.field` names, where it is a limit
+/// `τ.min` or `τ.max`. No name of a generated program is that of a type.
+pub(super) fn limit_of(base: &Expr, field: &str) -> Option<(IntType, bool)> {
+    let Expr::Name(ty) = base else {
+        return None;
+    };
+    let max = match field {
+        "max" => true,
+        "min" => false,
+        _ => return None,
+    };
+    Some((IntType::from_name(ty)?, max))
+}
+
+/// What is known of a limit ([E-Limit]): a constant, but for `usize.max`,
+/// which lies between its values on the two targets.
+pub(super) fn limit_val(ty: IntType, max: bool) -> Val {
+    let range = value_range(ty);
+    match (ty, max) {
+        (IntType::Usize, true) => {
+            let least = fit_range(IntType::Usize).hi;
+            Val {
+                flow: Range::new(least, range.hi),
+                declared: Range::new(least, range.hi),
+                constant: None,
+            }
+        }
+        (_, true) => Val::constant(range.hi),
+        (_, false) => Val::constant(range.lo),
+    }
+}
+
+impl Generator<'_> {
+    /// `τ.min` or `τ.max`.
+    pub(super) fn limit_atom(&mut self, ty: IntType) -> Expr {
+        let field = if self.wide.chance(1, 2) { "max" } else { "min" };
+        Expr::Field(Box::new(name(ty.name())), field.to_string())
+    }
+
+    /// A statement of phase 5, or `false` where none could be written.
+    pub(super) fn breadth_step(&mut self, selector: &Selector, running: &[usize]) -> bool {
+        self.checked_op(selector, running)
+    }
+
+    /// `d : Δ checked_op(a, b) ▸ first {v} │ overflow`.
+    fn checked_op(&mut self, selector: &Selector, running: &[usize]) -> bool {
+        let env = self.running_env(running);
+        let ty = *self.wide.pick(&self.palette);
+        let which = self.wide.index(CHECKED.len());
+        let (operation, first) = CHECKED[which];
+        let left = self.gen_int(&env, ty, 2).0;
+        let right = if operation == "checked_div" {
+            let fit = fit_range(ty);
+            let divisor = if ty.is_signed() && self.wide.chance(1, 3) {
+                Range::new(fit.lo, -1)
+            } else {
+                Range::new(1, fit.hi)
+            };
+            match self.gen_int_in(&env, ty, divisor) {
+                Some((expr, _)) => expr,
+                None => return false,
+            }
+        } else {
+            self.gen_int(&env, ty, 2).0
+        };
+        // Operands that are literals alone are `u32` ([C1]).
+        let lib = self.lib();
+        if ty != IntType::U32
+            && lib.anchor(&left, &env).is_none()
+            && lib.anchor(&right, &env).is_none()
+        {
+            return false;
+        }
+        // What each history knows of the result where it fits the type.
+        let mut outcomes = Vec::new();
+        for &index in running {
+            let here = &self.scope().live[index].env;
+            let (Some(a), Some(b)) = (lib.int(&left, here, None), lib.int(&right, here, None))
+            else {
+                return false;
+            };
+            let flow = match operation {
+                "checked_add" => add(a.flow, b.flow),
+                "checked_sub" => subtract(a.flow, b.flow),
+                _ => Range::ALL,
+            };
+            // A result of `usize` past 32 bits lies within the type on a
+            // 64-bit target only, and is no literal of it ([A2]).
+            let flow = if ty == IntType::Usize && flow.hi > fit_range(ty).hi {
+                Range::new(0, POS)
+            } else {
+                flow
+            };
+            let first_env = (!flow.meet(value_range(ty)).is_empty()).then(|| here.clone());
+            outcomes.push((first_env, flow, here.clone()));
+        }
+        let value = self.fresh("v");
+        let site = self.fresh("d");
+        self.push(
+            selector,
+            Command::Decide {
+                site: site.clone(),
+                mode: CallMode::Sync,
+                operation: operation.to_string(),
+                arguments: vec![left, right],
+                arms: vec![
+                    super::data::arm(first, &[&value]),
+                    super::data::arm("overflow", &[]),
+                ],
+            },
+        );
+        let outcomes = outcomes
+            .into_iter()
+            .map(|(first_env, flow, overflow_env)| {
+                let first_env = first_env.map(|mut env| {
+                    let know = Know::Int(Val::value(ty, flow));
+                    env.insert(value.clone(), self.slot(&Type::Int(ty), false, know));
+                    env
+                });
+                vec![first_env, Some(overflow_env)]
+            })
+            .collect();
+        self.split(selector, running, &site, &[first, "overflow"], outcomes);
+        true
+    }
+
+    /// `p = q` or `p ≠ q` for two places of one type of data whose
+    /// components all compare, where `env` has such places.
+    pub(super) fn data_equality(&mut self, env: &Env) -> Option<Expr> {
+        let spots = self.places(env, &|ty| !ty.is_scalar() && self.types.comparable(ty));
+        if spots.is_empty() {
+            return None;
+        }
+        let left = self.wide.pick(&spots).clone();
+        let others: Vec<Expr> = spots
+            .iter()
+            .filter(|spot| spot.ty == left.ty && spot.expr.to_string() != left.expr.to_string())
+            .map(|spot| spot.expr.clone())
+            .collect();
+        // A place compared with itself now and then, where it is the only
+        // one of its type most often.
+        let right = if others.is_empty() || self.wide.chance(1, 8) {
+            left.expr.clone()
+        } else {
+            self.wide.pick(&others).clone()
+        };
+        let operator = if self.wide.chance(1, 2) {
+            Binary::Equal
+        } else {
+            Binary::NotEqual
+        };
+        Some(Expr::Binary(operator, Box::new(left.expr), Box::new(right)))
+    }
+}
