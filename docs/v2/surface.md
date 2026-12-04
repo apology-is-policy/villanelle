@@ -237,9 +237,10 @@ break a long expression, its binary operators provide the breaks. Each
 line takes as many operands as fit and each continuation begins with its
 operator, four spaces in. The contents of a string literal stay together.
 In a rail statement, including a test, a decision or a marked arm, an argument, vector element or field
-that begins a [Y8] continuation keeps its break when formatting preserves
-the list structure. The continuation stands four spaces in for each
-enclosing list. The same layout applies within a function expression (review finding RS14). A string
+that begins a [Y8] continuation keeps its break when the same list is
+printed. Repeated calls of the same name and arity keep their own breaks
+in source order. Each list that has continued items adds four spaces of
+indentation. The same layout applies within a function expression (review finding RS14). A string
 literal is written as its author wrote it, escapes included: `\{` and `\}`
 keep a brace from the interpolation that comes with the library (section
 11), so the formatter does not take them out. Where a file writes one value
@@ -995,3 +996,4 @@ and what asked for it:
 | 4 December 2026 | Section 3 preserves call argument breaks in a function expression, independently of its parameters. | RS14. A short signature and expression previously collapsed to one line even when an argument began a continuation. |
 | 4 December 2026 | Section 3 preserves a continued vector element, constructor field and exit payload field. | RS14. All three lists were joined even where the author had put their next item on a new line. |
 | 4 December 2026 | Section 3 preserves list breaks in test conditions, horizontal decisions and marked arms. | RS14. These constructs each chose their layout before the ordinary statement formatter saw their lists. |
+| 4 December 2026 | Section 3 preserves the breaks of corresponding lists when grouping elsewhere in the expression changes. | RS14. Removing redundant parentheses previously discarded the breaks of a second call to the same function. |

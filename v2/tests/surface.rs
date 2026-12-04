@@ -1882,3 +1882,29 @@ control marked(x: u32) ■ ok {v: u32} │ failed
     let broken = source.replace("│     0)", "│ ║     0)");
     assert_eq!(surface::format(&broken).unwrap_err().clause, "Y8");
 }
+
+#[test]
+fn g10_matches_written_lists_across_redundant_parentheses_rs14() {
+    let source = r#"function pick(a: u32, b: u32): u32 := b
+control gather(x: u32) ⊢ x ≤ 1000 ■ ok {v: u32}
+│ a := pick((x), 7) + pick((0),
+│     x)
+│ ■ ok {a}
+╵
+
+//! check
+//! run gather(3) => done ok {10}
+"#;
+    let formatted = surface::format(source).unwrap();
+    assert!(formatted.contains("│ a := pick(x, 7) + pick(0,\n│     x)"));
+    assert_eq!(surface::format(&formatted).unwrap(), formatted);
+    assert_eq!(
+        surface::elaborate(source).unwrap().print(),
+        surface::elaborate(&formatted).unwrap().print()
+    );
+    let report = script::check_surface(&formatted);
+    assert_eq!(report.runs, 1);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let broken = source.replace("pick((0),", "pick((0,");
+    assert!(surface::format(&broken).is_err());
+}

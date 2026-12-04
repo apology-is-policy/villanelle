@@ -13,7 +13,7 @@ use crate::syntax::{
     ResourceDecl, Selector, Statement, StructDecl, Unary, VariantConstructor, VariantDecl,
 };
 use crate::typed::{BorrowMode, IntType, Type};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
 
@@ -10444,81 +10444,121 @@ fn wrapped_params(
     lines
 }
 
-/// Delimiters outside strings, with the depth of the list whose next item
-/// can begin here. Grouping parentheses have no items of their own.
-fn list_delimiters(text: &str) -> Vec<(usize, char, usize)> {
-    let mut scopes = Vec::new();
-    let mut depth = 0;
-    let mut delimiters = Vec::new();
-    for (at, ch) in unquoted(text) {
-        let item_depth = match ch {
-            '(' | '[' | '{' => {
-                let list = ch != '('
-                    || text[..at]
-                        .trim_end()
-                        .ends_with(|c: char| c.is_alphanumeric() || c == '_');
-                scopes.push(list);
-                depth += usize::from(list);
-                if list { depth } else { 0 }
-            }
-            ')' | ']' | '}' => {
-                depth -= usize::from(scopes.pop().unwrap_or(false));
-                0
-            }
-            ',' if scopes.last() == Some(&true) => depth,
-            ',' => 0,
-            _ => continue,
-        };
-        delimiters.push((at, ch, item_depth));
-    }
-    delimiters
+/// Item boundaries in one printed list. A call is identified by its name,
+/// and a bracketed or braced list by its opening delimiter. Parentheses used
+/// only for grouping have no items.
+struct WrittenList<'s> {
+    name: &'s str,
+    parent: Option<usize>,
+    items: Vec<usize>,
 }
 
-/// Project list item breaks onto already formatted tokens. Compare the
-/// delimiter structure first: a spelling rewritten by the canonical printer
-/// can have a different list, for instance `count(xs)` and `xs.count()`.
+fn written_lists(text: &str) -> Vec<WrittenList<'_>> {
+    let mut lists: Vec<WrittenList<'_>> = Vec::new();
+    let mut scopes = Vec::new();
+    for (at, ch) in unquoted(text) {
+        match ch {
+            '(' | '[' | '{' => {
+                let name = if ch == '(' {
+                    let before = text[..at].trim_end();
+                    let head = before.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
+                    &before[head.len()..]
+                } else {
+                    &text[at..at + 1]
+                };
+                if name.is_empty() {
+                    scopes.push(None);
+                } else {
+                    let parent = scopes.iter().rev().flatten().next().copied();
+                    scopes.push(Some(lists.len()));
+                    let empty = text[at + 1..].trim_start().starts_with([')', ']', '}']);
+                    let items = if empty { Vec::new() } else { vec![at + 1] };
+                    lists.push(WrittenList {
+                        name,
+                        parent,
+                        items,
+                    });
+                }
+            }
+            ',' => {
+                if let Some(&Some(owner)) = scopes.last() {
+                    lists[owner].items.push(at + 1);
+                }
+            }
+            ')' | ']' | '}' => {
+                scopes.pop();
+            }
+            _ => {}
+        }
+    }
+    lists
+}
+
+/// Match occurrences of each name and arity in source order. A rewrite
+/// such as `trim(s)` to `s.trim()` has no corresponding argument, but
+/// leaves the breaks of other calls in the same expression intact.
+fn list_occurrences<'s>(lists: &[WrittenList<'s>]) -> HashMap<(&'s str, usize), Vec<usize>> {
+    let mut index: HashMap<_, Vec<_>> = HashMap::new();
+    for (i, list) in lists.iter().enumerate() {
+        index
+            .entry((list.name, list.items.len()))
+            .or_default()
+            .push(i);
+    }
+    index
+}
+
 fn keep_list_breaks(written: &str, prefix: &str, wrapped: &mut Vec<String>, width: usize) {
     let printed = wrapped
         .iter()
         .map(|line| line.strip_prefix(prefix).unwrap_or(line))
         .collect::<Vec<_>>()
         .join("\n");
-    let source = list_delimiters(written);
-    let output = list_delimiters(&printed);
-    if source.len() != output.len()
-        || source
-            .iter()
-            .zip(&output)
-            .any(|(a, b)| (a.1, a.2) != (b.1, b.2))
-    {
+    let source = written_lists(written);
+    let output = written_lists(&printed);
+    let occurrences = list_occurrences(&output);
+    let mut broken: Vec<_> = output
+        .iter()
+        .map(|list| list.items.iter().any(|&at| printed[at..].starts_with('\n')))
+        .collect();
+    let mut breaks = BTreeMap::new();
+    for (shape, originals) in list_occurrences(&source) {
+        let Some(matches) = occurrences
+            .get(&shape)
+            .filter(|m| m.len() == originals.len())
+        else {
+            continue;
+        };
+        for (src, &dst) in originals.into_iter().zip(matches) {
+            for (&from, &to) in source[src].items.iter().zip(&output[dst].items) {
+                if written[from..].starts_with('\n') && !printed[to..].starts_with('\n') {
+                    broken[dst] = true;
+                    breaks.insert(to, dst);
+                }
+            }
+        }
+    }
+    if breaks.is_empty() {
         return;
+    }
+    // Only enclosing lists with continued items add indentation.
+    let mut depths = Vec::with_capacity(output.len());
+    for (list, split) in output.iter().zip(broken) {
+        depths.push(list.parent.map_or(0, |parent| depths[parent]) + usize::from(split));
     }
     let mut result = String::new();
     let mut start = 0;
-    for ((src, _, depth), (dst, _, _)) in source.into_iter().zip(output) {
-        if depth == 0 {
-            continue;
-        }
-        let after = &written[src + 1..];
-        if !after.starts_with('\n') || after.trim_start().starts_with([')', ']', '}']) {
-            continue;
-        }
-        let rest = &printed[dst + 1..];
-        if rest.starts_with('\n') || rest.trim_start().starts_with([')', ']', '}']) {
-            continue;
-        }
-        result.push_str(&printed[start..=dst]);
+    for (at, owner) in breaks {
+        result.push_str(&printed[start..at]);
         result.push('\n');
-        result.push_str(&"    ".repeat(depth));
-        start = printed.len() - rest.trim_start().len();
+        result.push_str(&"    ".repeat(depths[owner]));
+        start = printed.len() - printed[at..].trim_start().len();
     }
-    if start != 0 {
-        result.push_str(&printed[start..]);
-        *wrapped = result
-            .lines()
-            .flat_map(|line| wrap_line(prefix, line, width))
-            .collect();
-    }
+    result.push_str(&printed[start..]);
+    *wrapped = result
+        .lines()
+        .flat_map(|line| wrap_line(prefix, line, width))
+        .collect();
 }
 
 /// The lines of `content`, a statement or an expression, after `prefix`, in
