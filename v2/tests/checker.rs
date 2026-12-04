@@ -1772,6 +1772,32 @@ fn the_witness_gives_interleaved_sites_in_program_order_m2() {
     assert_eq!(history, expected);
 }
 
+/// With an effectful host the answers to successive calls can differ.
+/// Without pure-call facts this isolates the cost of the Boolean structure.
+#[test]
+fn independent_host_replies_keep_a_small_history_rc44() {
+    let source = interleaved_decisions()
+        .replace("yes │ no }", "yes │ no } uses flips")
+        .replace("ok } :=", "ok } uses flips :=");
+    let mixed = ["coin -> yes", "coin -> no"].repeat(6).join("; ");
+    let source = format!("{source}//! run c() with [{mixed}] => done ok\n");
+    let before = counts::now();
+    let checked = done_and_accepted("RC44", &source);
+    let work = counts::now().since(&before);
+    // A declaration-order diagram used 6,250 nodes. This query has no
+    // arithmetic candidates or pure-call equalities.
+    assert_eq!(work.theory_checks, 0);
+    assert!(work.nodes < 1_200, "{work}");
+    assert_eq!(
+        certificate::validate(&checked.certificate_text().unwrap()),
+        Ok(1)
+    );
+    let stuck = source
+        .replace("    ⊤ ▷ ■ ok", "    ⊤ ▷ ⊥")
+        .replace("=> done ok", "=> stuck X6 E-Impossible");
+    stuck_and_rejected("P6", &stuck);
+}
+
 #[test]
 fn the_three_quotient_programs_of_rc39_have_answers() {
     for (source, returned, expected) in [
