@@ -222,7 +222,8 @@ and what follows it go on after the last item ([Y8]), and an item that
 does not fit there breaks in the same way, four spaces further in. A comma
 or a bracket within a string is not a list's. A comment after such a
 statement stays after it, since [Y8] has none between the lines of one
-statement. The fields of a struct that does not fit fill lines four spaces
+statement. A trailing comment after its final token stays on the last
+continuation if it fits there, or follows on a comment line. The fields of a struct that does not fit fill lines four spaces
 in, as a head's parameters do, and `}` closes them in the first column. A
 label whose short form does not fit, alone or aligned with the labels
 before it, has its statements below it, as a block. Within the rail of a
@@ -997,3 +998,4 @@ and what asked for it:
 | 4 December 2026 | Section 3 preserves a continued vector element, constructor field and exit payload field. | RS14. All three lists were joined even where the author had put their next item on a new line. |
 | 4 December 2026 | Section 3 preserves list breaks in test conditions, horizontal decisions and marked arms. | RS14. These constructs each chose their layout before the ordinary statement formatter saw their lists. |
 | 4 December 2026 | Section 3 preserves the breaks of corresponding lists when grouping elsewhere in the expression changes. | RS14. Removing redundant parentheses previously discarded the breaks of a second call to the same function. |
+| 4 December 2026 | A trailing comment follows the final token of a wrapped statement. | RS14. A comment after an adapter payload moved inside its opening brace when the arm was wrapped. |

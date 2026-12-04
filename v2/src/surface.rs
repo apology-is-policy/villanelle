@@ -10117,8 +10117,8 @@ impl FormatLines<'_> {
         self.text.push(text);
     }
 
-    fn with_comments(mut self, source: &str) -> Vec<String> {
-        let source: Vec<_> = source.lines().collect();
+    fn with_comments(mut self) -> Vec<String> {
+        let source = self.source;
         let end = self.text.len();
         if self.starts.first() != Some(&(0, 0)) {
             self.starts.insert(0, (0, 0));
@@ -10127,12 +10127,10 @@ impl FormatLines<'_> {
         let mut before = vec![Vec::new(); end + 1];
         for pair in self.starts.windows(2) {
             let ((first, mut out), (until, limit)) = (pair[0], pair[1]);
-            for raw in &source[first..until] {
+            for (offset, raw) in source[first..until].iter().enumerate() {
                 let (code, comment) = split_comment(raw);
                 if let Some(comment) = comment {
-                    let own_line = code
-                        .chars()
-                        .all(|c| c.is_whitespace() || matches!(c, '│' | '║' | '┆'));
+                    let own_line = empty_rail(code);
                     if own_line && out < limit && split_comment(&self.text[out]).1 == Some(comment)
                     {
                         // A comment represented by its own tree node, including //! directives.
@@ -10148,6 +10146,26 @@ impl FormatLines<'_> {
                         }
                         let next = self.text.get(out).map(String::as_str).unwrap_or("");
                         before[out].push(format!("{}┄{comment}", comment_prefix(next)));
+                        continue;
+                    }
+                    // A final trailing comment belongs after the last token
+                    // of a statement even if the formatter introduces lines.
+                    let final_token = source[first + offset + 1..until]
+                        .iter()
+                        .all(|raw| empty_rail(strip_comment(raw)));
+                    if final_token && out + 1 < limit && self.continued.contains(&(out + 1)) {
+                        while out + 1 < limit && self.continued.contains(&(out + 1)) {
+                            out += 1;
+                        }
+                    }
+                    if final_token
+                        && self.continued.contains(&out)
+                        && self.text[out].chars().count() + 2 + comment.chars().count()
+                            > self.width()
+                    {
+                        let next = self.text.get(out + 1).map(String::as_str).unwrap_or("");
+                        before[out + 1].push(format!("{}┄{comment}", comment_prefix(next)));
+                        out += 1;
                         continue;
                     }
                     self.text[out].push_str(" ┄");
@@ -10181,6 +10199,11 @@ impl FormatLines<'_> {
         }
         result
     }
+}
+
+fn empty_rail(code: &str) -> bool {
+    code.chars()
+        .all(|c| c.is_whitespace() || matches!(c, '│' | '║' | '┆'))
 }
 
 /// The prefix of a comment line before the line `next`: the rails of `next`,
@@ -10382,7 +10405,7 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
     while lines.text.last().is_some_and(|l| l.is_empty()) {
         lines.text.pop();
     }
-    let mut out = lines.with_comments(source).join("\n");
+    let mut out = lines.with_comments().join("\n");
     out.push('\n');
     Ok(out)
 }

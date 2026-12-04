@@ -1775,6 +1775,23 @@ control adapt(
     let report = script::check_surface(&formatted);
     assert_eq!(report.runs, 2);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
+    for (comment, ending) in [
+        ("ok", "this_test} ┄ ok\n│ ┄ A high"),
+        (
+            "This comment follows the complete mapped payload.",
+            "this_test}\n│ ┄ This comment follows the complete mapped payload.\n│ ┄ A high",
+        ),
+    ] {
+        let trailing = source.replace("this_test}\n│ ┄", &format!("this_test}} ┄ {comment}\n│ ┄"));
+        let printed = surface::format(&trailing).unwrap();
+        assert!(printed.contains(ending), "{printed}");
+        assert_eq!(surface::format(&printed).unwrap(), printed);
+        assert!(printed.lines().all(|line| line.chars().count() <= 100));
+        assert_eq!(
+            surface::elaborate(&printed).unwrap().print(),
+            surface::elaborate(&trailing).unwrap().print()
+        );
+    }
     let block = source.replace("→ ■ done {", "→\n│ │ ┆ ■ done {");
     assert_eq!(surface::format(&block).unwrap_err().clause, "U13");
     let wrong_rail = formatted.replace("│       other_station", "│ ║       other_station");
