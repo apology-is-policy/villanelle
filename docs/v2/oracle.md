@@ -839,6 +839,13 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   The checker rejects 3,411 (1,888 with a stuck run) and accepts 10,560
   whose sampled runs are never stuck. The remaining 14, all from seed 39,
   time out. These campaigns also report the original seed 39 refusal.
+
+  On 4 December the generator gained an eleventh construct, a synchronous
+  call to the enclosing control (section 16.28). Over the new seeds 1 to
+  900, `vn2 fuzz --slice 5 --seed 1 --count 900 --seconds 10` accepts
+  all 900 programs, reaches every listed construct and gives 109,950
+  agreeing oracle and erased runs. Over the first 20 seeds with
+  `--native`, 4,752 compiled runs agree, including 70 exhausted runs.
 - **Fuzzing (`fuzz`, `vn2 fuzz`).** `vn2 fuzz --seed N --count N` takes the
   program of each seed through the reader, the oracle and the erased
   semantics on entries that satisfy its precondition, and asks the checker.
@@ -2964,8 +2971,18 @@ It keeps the tags of each root (`by_root`) and the children of each tag
 `a_deep_recursion_runs_in_time_linear_in_its_depth` (`tests/conformance.rs`)
 runs 200,000 activations, about 4 s in a debug build.
 
-Not done: the generator draws no recursion, and how deep compiled code
-recurses before its machine stack is full is not measured. The core does
+Since 4 December, the phase 5 generator sometimes gives a synchronous
+control with scalar arguments a depth parameter with an upper bound
+between two and five. The control calls itself with the depth reduced by
+one or two, forwards the selected outcome and its payload, and runs its
+original body at the base case. The test
+`generated_recursive_calls_run_and_forward_the_base_outcome`
+(`v2/tests/harness.rs`) enters three generated controls at zero and at
+two. It checks their observations in both interpreters and requires an
+extra call at depth two. It catches a generator that skips the recursive
+branch or forwards the depth unchanged.
+
+The maximum native call depth has not been measured. The core does
 not yet say what a step that makes an activation does when the host has no
 room for it ([E-Exhaust] names values and tasks).
 

@@ -454,12 +454,12 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 
 /// The generator with the forms of phase 5 that the corpus uses
 /// ([`villanelle_v2::generate::valid_breadth`], `vn2 fuzz --slice 5`): the
-/// limits of an integer type, checked arithmetic and the equality of data,
+/// limits of an integer type, checked arithmetic, data equality and recursion,
 /// on top of the programs of slice 4. What it writes reads back, resolves,
 /// runs to an end and gives the same observation under the erased
 /// semantics, and it reaches every construct of [`BREADTH_CONSTRUCTS`]: a
 /// limit of each kind, each of the four checked operations and a comparison
-/// of a string, a struct and a variant.
+/// of a string, a struct and a variant, and a call to the enclosing control.
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -486,6 +486,64 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         fuzz::program_in(7, 5).print(),
         fuzz::program_in(7, 4).print()
     );
+}
+
+/// Enter the same generated control on its base case and with two units
+/// of depth. A recursive branch must allocate another activation, forward
+/// the outcome and payload, and give the same observations in erased code.
+#[test]
+fn generated_recursive_calls_run_and_forward_the_base_outcome() {
+    use villanelle_v2::generate::entry_runs;
+    use villanelle_v2::int::Int;
+    use villanelle_v2::oracle::Value;
+    use villanelle_v2::typed::{Command, Operation};
+
+    let config = Config::default();
+    let mut exercised = 0;
+    for seed in 1..=60 {
+        let program = resolve::resolve(&fuzz::program_in(seed, 5)).unwrap();
+        let entries = entry_runs(&mut Rng::new(seed), &program, &config, 1);
+        for (id, control) in program.controls.iter().enumerate() {
+            let Some(unit) = &control.body else { continue };
+            if !unit.bodies.iter().flat_map(|b| &b.statements).any(|s| {
+                matches!(s.command,
+                Command::Decide { op_kind: Operation::Control(callee), .. } if callee == id)
+            }) {
+                continue;
+            }
+            let Some((_, args)) = entries.iter().find(|(name, _)| name == &control.name) else {
+                continue;
+            };
+            let run = |depth| {
+                let mut args = args.clone();
+                *args.last_mut().unwrap() = Value::Int(Int::from_u64(depth));
+                let mut host = Arithmetic(fuzz::host_of(&program, seed, 5));
+                let result = compare(&program, &control.name, args, &mut host, &config);
+                assert_eq!(
+                    result.verdict,
+                    Verdict::Same,
+                    "seed {seed}, {}",
+                    control.name
+                );
+                result.oracle
+            };
+            let base = run(0);
+            let nested = run(2);
+            assert_eq!(nested.end.to_string(), base.end.to_string());
+            assert_eq!(nested.trace, base.trace);
+            let calls =
+                |run: &villanelle_v2::oracle::Run| run.rules.get("E-Call").copied().unwrap_or(0);
+            assert!(
+                calls(&nested) > calls(&base),
+                "seed {seed}: no recursive activation"
+            );
+            exercised += 1;
+            if exercised == 3 {
+                return;
+            }
+        }
+    }
+    panic!("expected three recursive controls with a valid entry, found {exercised}");
 }
 
 /// A comparison that appears only in a function is still reached. Integer

@@ -10,7 +10,7 @@ use super::Coverage;
 use crate::typed::{self, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 10] = [
+pub const BREADTH_CONSTRUCTS: [&str; 11] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -21,6 +21,7 @@ pub const BREADTH_CONSTRUCTS: [&str; 10] = [
     "compare-string",
     "compare-struct",
     "compare-variant",
+    "recursive-call",
 ];
 
 impl Coverage {
@@ -32,7 +33,17 @@ impl Coverage {
                 self.comparisons(expr);
             }
         }
-        for control in &program.controls {
+        for (id, control) in program.controls.iter().enumerate() {
+            if let Some(unit) = &control.body {
+                for statement in unit.bodies.iter().flat_map(|body| &body.statements) {
+                    if matches!(statement.command, typed::Command::Decide {
+                        op_kind: typed::Operation::Control(callee), ..
+                    } if callee == id)
+                    {
+                        self.hit("recursive-call");
+                    }
+                }
+            }
             for expr in control.precondition.iter().chain(
                 control
                     .contract

@@ -45,6 +45,7 @@ mod borrows;
 mod breadth;
 mod data;
 mod faults;
+mod recursion;
 mod tasks;
 
 use borrows::Loan;
@@ -3641,7 +3642,7 @@ impl Generator<'_> {
         } else {
             ("c", Mode::Sync)
         };
-        let sig = Sig {
+        let mut sig = Sig {
             name: format!("{prefix}{index}"),
             params,
             pre,
@@ -3652,6 +3653,15 @@ impl Generator<'_> {
             contingent,
             mode,
         };
+        let mut statements = body.statements;
+        if self.breadth
+            && !self.asynchronous
+            && !entry
+            && sig.params.iter().all(|(_, ty)| ty.is_scalar())
+            && self.wide.chance(2, 3)
+        {
+            self.add_recursion(&mut sig, &mut statements);
+        }
         let (parameters, precondition, contract) = self.signature(&sig);
         let control = Control {
             name: sig.name.clone(),
@@ -3664,7 +3674,7 @@ impl Generator<'_> {
             precondition,
             contract,
             uses: sig.uses.clone(),
-            body: body.statements,
+            body: statements,
             line: 1,
         };
         if self.asynchronous {
@@ -3768,8 +3778,7 @@ pub fn valid_tasks(rng: &mut Rng) -> Program {
 }
 
 /// As [`valid_tasks`], with the forms of phase 5 that the corpus uses: the
-/// limits of a type, checked arithmetic and the equality of data
-/// (`breadth.rs`).
+/// limits of a type, checked arithmetic, data equality and bounded recursion.
 pub fn valid_breadth(rng: &mut Rng) -> Program {
     with_data(rng, true, true, true)
 }

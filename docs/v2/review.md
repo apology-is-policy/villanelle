@@ -175,8 +175,11 @@ on strings, structs and variants. Seeds 1 to 900 give 104,250 agreeing
 oracle and erased runs. The checker accepts 899 programs, including seed
 687 since RC40 was repaired. Seed 39 reaches the two-million-step limit
 of [J6] deciding history feasibility, also on the checker preceding RC40.
-Its source is `v2/tests/open/phase5_seed39.core`. Recursion and boxes are
-still absent from this generator. The rewritten library checks
+Its source is `v2/tests/open/phase5_seed39.core`. On 4 December the
+generator began drawing bounded recursive calls (oracle section 16.28).
+All 900 programs of the new seeds 1 to 900 check, and their 109,950
+oracle runs agree with the erased semantics. The first 20 programs give
+4,752 native runs with the same observations. Boxed data is still owed. The rewritten library checks
 with no filler arm (phase 3) since 2 December 2026. Each of its eight files
 checks, each generic declaration once against its bounds (`vn2 check` gives
 1,951 validated certificates for the eight). Each of its three arms `→ ⊥` and
@@ -3324,7 +3327,8 @@ Approved by the author on 23 November 2026, in this order:
    ([E-Limit], oracle section 16.27), and recursion since the same day,
    with its text in the core (section 6.6), tests in the oracle, the
    checker and compiled code, and RO19 found and closed on the way (oracle
-   section 16.28). The generator draws no recursion yet. Equality on
+   section 16.28). Since 4 December the generator draws bounded recursive
+   control calls (section 3). Equality on
    structs and variants has its rule since the same day ([E-Compare],
    [C1]; oracle section 16.29), and `box⟨τ⟩` is in the core, the readers,
    the oracle, the erased semantics and the checker since the same day
