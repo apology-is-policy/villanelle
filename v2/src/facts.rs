@@ -1239,15 +1239,7 @@ impl Solver {
     /// candidates alone is not bounded in its memory. `None` where the
     /// steps are spent.
     fn conjoin(&mut self, working: Formula, formula: Formula, budget: &mut u64) -> Option<Formula> {
-        let before = self.bdd.nodes_made();
-        let both = self.bdd.and(working, formula);
-        let made = (self.bdd.nodes_made() - before) as u64;
-        if made >= *budget {
-            *budget = 0;
-            return None;
-        }
-        *budget -= made;
-        Some(both)
+        self.bdd.and_with_budget(working, formula, budget)
     }
 
     fn search(
@@ -1679,5 +1671,42 @@ impl Solver {
             bool_model,
             int_model,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_single_conjunction_stops_when_it_spends_the_node_budget() {
+        let mut solver = Solver::new(Vec::new());
+        let mut even = solver.bdd.variable(8);
+        let mut odd = solver.bdd.variable(9);
+        for index in (0..4).rev() {
+            let x = solver.bdd.variable(2 * index);
+            let y = solver.bdd.variable(2 * index + 1);
+            even = solver.bdd.iff(x, even);
+            odd = solver.bdd.iff(y, odd);
+        }
+        let before = solver.bdd.nodes_made();
+        let mut budget = 3;
+        assert_eq!(solver.conjoin(even, odd, &mut budget), None);
+        assert_eq!(budget, 0);
+        assert_eq!(solver.bdd.nodes_made() - before, 3);
+
+        // Completed subdiagrams from the interrupted operation can be reused.
+        let both = solver.conjoin(even, odd, &mut 100).unwrap();
+        for assignment in 0u32..1024 {
+            let bit = |var: usize| assignment & (1 << var) != 0;
+            assert_eq!(
+                solver.bdd.evaluate_with(both, bit),
+                solver.bdd.evaluate_with(even, bit) && solver.bdd.evaluate_with(odd, bit)
+            );
+        }
+        let mut cached = 1;
+        assert_eq!(solver.conjoin(even, odd, &mut cached), Some(both));
+        assert_eq!(cached, 1);
+        assert_eq!(solver.conjoin(even, odd, &mut 0), None);
     }
 }

@@ -108,27 +108,33 @@ impl Bdd {
         }
     }
 
-    fn apply(&mut self, op: u8, mut a: Formula, mut b: Formula) -> Formula {
+    fn apply<const BOUNDED: bool>(
+        &mut self,
+        op: u8,
+        mut a: Formula,
+        mut b: Formula,
+        end: usize,
+    ) -> Option<Formula> {
         if a > b {
             std::mem::swap(&mut a, &mut b);
         }
         if op == 0 {
             if a == FALSE {
-                return FALSE;
+                return Some(FALSE);
             }
             if a == TRUE || a == b {
-                return b;
+                return Some(b);
             }
         } else if op == 1 {
             if a == FALSE || a == b {
-                return b;
+                return Some(b);
             }
             if a == TRUE {
-                return TRUE;
+                return Some(TRUE);
             }
         }
         if let Some(cached) = self.cache.get(&(op, a, b)) {
-            return *cached;
+            return Some(*cached);
         }
         let na = self.node(a);
         let nb = self.node(b);
@@ -143,11 +149,14 @@ impl Bdd {
         } else {
             (b, b)
         };
-        let low = self.apply(op, al, bl);
-        let high = self.apply(op, ah, bh);
+        let low = self.apply::<BOUNDED>(op, al, bl, end)?;
+        let high = self.apply::<BOUNDED>(op, ah, bh, end)?;
         let result = self.make(var, low, high);
         self.cache.insert((op, a, b), result);
-        result
+        if BOUNDED && self.nodes.len() >= end {
+            return None;
+        }
+        Some(result)
     }
 
     /// How many nodes the diagram holds.
@@ -156,11 +165,31 @@ impl Bdd {
     }
 
     pub fn and(&mut self, a: Formula, b: Formula) -> Formula {
-        self.apply(0, a, b)
+        self.apply::<false>(0, a, b, 0)
+            .expect("unbounded conjunction")
+    }
+
+    /// Stop at the node that spends the last step. Only completed
+    /// subdiagrams enter the cache, so an interrupted conjunction can be retried.
+    pub(crate) fn and_with_budget(
+        &mut self,
+        a: Formula,
+        b: Formula,
+        budget: &mut u64,
+    ) -> Option<Formula> {
+        if *budget == 0 {
+            return None;
+        }
+        let before = self.nodes.len();
+        let end = before.saturating_add(usize::try_from(*budget).unwrap_or(usize::MAX));
+        let both = self.apply::<true>(0, a, b, end);
+        *budget -= (self.nodes.len() - before) as u64;
+        both
     }
 
     pub fn or(&mut self, a: Formula, b: Formula) -> Formula {
-        self.apply(1, a, b)
+        self.apply::<false>(1, a, b, 0)
+            .expect("unbounded disjunction")
     }
 
     pub fn not(&mut self, a: Formula) -> Formula {
