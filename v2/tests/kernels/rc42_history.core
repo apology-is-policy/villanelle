@@ -1,0 +1,53 @@
+// Reduced from phase 5 seed 2326. The two nested loops leave on their first
+// iteration. The checked multiplication of 0 by 0 cannot overflow, so its
+// loop is bypassed and the final return runs. The checker previously used
+// the two-million-step allowance deciding feasibility at that return.
+
+extern resource rs0
+contingent extern control k0(p0 : rs0) ■ { done {} }
+
+copy struct st0 {m0 : bool}
+struct st1 {m0 : st0, m1 : [u8]}
+variant vt0 { some {m0 : u32} │ low {m0 : u8} │ right {m0 : usize} }
+
+extern control e0(p0 : usize, p1 : u64) ■ { right {} ⇐ p1 < 18446744073709551615 │ more {} ⇐ p1 ≥ 18446744073709551615 } uses log
+extern control e2(p0 : &vt0, p1 : &st0) ■ { some {r0 : rs0, r1 : outcome⟨e0⟩, r2 : &vt0 ∈ p0} } uses log
+
+control c1(p0 : &[u8], p1 : &[i16], p2 : &~st1) ■ { left {} } uses log
+⊤ ▷ b9 : boundary {
+    ⊤ ▷ t2 : ? p2.m0 = p2.m0
+    ¬t2.true ▷ p2.m1 ← clone(p0)
+    ⊤ ▷ h4 : vt0 := vt0.right {0 + 7}
+    ⊤ ▷ h5 : st0 := st0 {127 ≠ i8.max}
+    ⊤ ▷ d3 : Δ e2(&h4, &h5) ▸ some {v4, v5, v6}
+    ⊤ ▷ d7 : Δ k0(▾v4) ▸ done {}
+    ⊤ ▷ d8 : Δ outcome(v5) ▸ right {} │ more {}
+} contingency (m10 : string) {
+}
+⊤ ▷ v11 := (u8.max - 7 - 1) ÷ 7
+⊤ ▷ v12 : st1 := st1 {st0 {0 mod 3 * (8 mod 5) ≠ 5 * 0}, clone(p0)}
+b9.done ▷ s13 : ↻ l14(i15 : u32 := 0, x16 : usize := 0 * (7 - 7), ~x17 : u64 := 20) {
+    ⊤ ▷ p2.m0.m0 ← v12.m0 ≠ p2.m0
+    ⊤ ▷ s21 : ↻ l22(~i23 : i32 := 4, x24 : usize := len(p0) mod 7 - x16 * 0, x25 : bool := 0 + 4 ≤ 2 ÷ 9) {
+        ⊤ ▷ □ ok {4}
+    } ▸ ok {v28}
+    ⊤ ▷ □ done {}
+} ▸ done {}
+s13.done ▷ d33 : Δ checked_mul(v11 mod 5 mod 7, v11 mod v11) ▸ product {v32} │ overflow {}
+d33.overflow ▷ s34 : ↻ l35(~i36 : u32 := 0, x37 : vt0 := vt0.low {v11}) {
+    ⊤ ▷ t38 : ? i36 < 3
+    ⊤ ▷ t39 : ? true ∨ (v11 < v11 ∨ v12.m0 ≠ p2.m0)
+    ⊤ ▷ v40 : u64 := 6 + 5 + 5
+    ⊤ ▷ □ ok {v40, v11}
+} ▸ ok {v41, v42}
+b9.done ∨ b9.done ▷ ■ left {}
+
+pub control exercise() ■ { left {} } uses log
+⊤ ▷ v : [u8] := []
+⊤ ▷ x : [i16] := []
+⊤ ▷ ~obj : st1 := st1 {st0 {false}, []}
+⊤ ▷ d : Δ c1(&v, &x, &~obj) ▸ left {}
+⊤ ▷ ■ left {}
+
+//! run exercise() with [e2 -> some {rs0#1, outcome.right {}, &p0}; k0 -> done] => done left {}
+//! run exercise() with [e2 -> some {rs0#1, outcome.more {}, &p0}; k0 -> done] => done left {}

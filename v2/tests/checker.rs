@@ -1715,6 +1715,18 @@ fn done_and_accepted(clause: &str, source: &str) {
     accept_core(clause, source);
 }
 
+/// A model of the return history must satisfy its loop and call facts. A
+/// reachable impossible statement in the same place still has a model.
+#[test]
+fn a_large_history_is_decided_in_both_directions_rc42() {
+    let source = include_str!("kernels/rc42_history.core");
+    done_and_accepted("RC42", source);
+    let stuck = source
+        .replace("b9.done ∨ b9.done ▷ ■ left {}", "b9.done ∨ b9.done ▷ ⊥")
+        .replace("=> done left {}", "=> stuck X6 E-Impossible");
+    stuck_and_rejected("P6", &stuck);
+}
+
 #[test]
 fn the_limits_of_a_type_are_its_least_and_greatest_value_e_limit_a2() {
     // Phase 5 (corpus limit O13): `i64.min` guards a negation, as the corpus
