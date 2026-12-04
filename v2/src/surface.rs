@@ -10336,7 +10336,8 @@ fn wrapped_params(
 /// `prefix`; the closing bracket and what follows it go on after the last
 /// item, and an item line that does not fit is wrapped in the same way, four
 /// spaces further in. A break stands only where the line has a space or
-/// after an opening bracket, and each line after the first begins with
+/// after an opening bracket. Where no list can break, binary operators
+/// provide the breaks. Each line after the first begins with
 /// white space ([Y1], [Y8]), so the lines read as the one line.
 fn wrap_line(prefix: &str, content: &str, width: usize) -> Vec<String> {
     let line = format!("{prefix}{content}");
@@ -10351,6 +10352,7 @@ fn wrap_line(prefix: &str, content: &str, width: usize) -> Vec<String> {
     }
     let chars: Vec<char> = content.chars().collect();
     let mut lists: Vec<List> = Vec::new();
+    let mut operators = Vec::new();
     let mut open: Vec<usize> = Vec::new();
     let mut quoted = false;
     let mut index = 0;
@@ -10377,6 +10379,20 @@ fn wrap_line(prefix: &str, content: &str, width: usize) -> Vec<String> {
                     lists[list].commas.push(index);
                 }
             }
+            ' ' if !quoted => {
+                // The expression printer puts a space on each side of a
+                // binary operator. A unary minus stays beside its operand.
+                if matches!(
+                    &chars[index + 1..],
+                    [
+                        '∨' | '∧' | '=' | '≠' | '<' | '≤' | '>' | '≥' | '+' | '-' | '*' | '÷',
+                        ' ',
+                        ..
+                    ] | ['m', 'o', 'd', ' ', ..]
+                ) {
+                    operators.push(index + 1);
+                }
+            }
             _ => {}
         }
         index += 1;
@@ -10392,7 +10408,28 @@ fn wrap_line(prefix: &str, content: &str, width: usize) -> Vec<String> {
             && lead + list.open < width
     };
     let Some(depth) = lists.iter().filter(breakable).map(|list| list.depth).min() else {
-        return vec![line];
+        if operators.is_empty() {
+            return vec![line];
+        }
+        // Fill the first line from its own prefix and each continuation
+        // four spaces further in. Every new line starts with an operator.
+        let mut lines = Vec::new();
+        let mut start = 0;
+        let mut indent = prefix.to_owned();
+        let mut available = width.saturating_sub(lead);
+        for (i, &op) in operators.iter().enumerate() {
+            let end = operators.get(i + 1).map_or(chars.len(), |next| next - 1);
+            if end - start > available {
+                let part: String = chars[start..op - 1].iter().collect();
+                lines.push(format!("{indent}{part}"));
+                start = op;
+                indent = format!("{prefix}    ");
+                available = width.saturating_sub(lead + 4);
+            }
+        }
+        let last: String = chars[start..].iter().collect();
+        lines.push(format!("{indent}{last}"));
+        return lines;
     };
     let Some(list) = lists
         .iter()

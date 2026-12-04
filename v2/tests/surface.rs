@@ -1293,6 +1293,44 @@ fn g10_wraps_statements_at_their_lists_y8() {
     assert_eq!(report.runs, 7);
 }
 
+/// A line with no breakable list can still break before a binary operator.
+/// The string contains operator text, a comma and an escaped quote.
+#[test]
+fn g10_wraps_a_long_expression_before_its_operators_y8() {
+    let name = "temperature_at_the_station";
+    let sum = [name; 9].join(" + ");
+    let phrase = r#""a + b mod c, and a \"quote\"""#;
+    let source = format!(
+        "function total({name}: u32) ⊢ {name} ≤ 9: u32 := {sum}\n\n\
+         control read({name}: u32) ⊢ {name} ≤ 9 ■ ok {{n: u32}}\n\
+         │ text: string := {phrase}\n\
+         │ n: u32 := {sum}\n\
+         │ ┄ The comment belongs after the full expression.\n\
+         │ ■ ok {{n}}\n╵\n\n//! run read(3) => done ok {{27}}\n//! check\n"
+    );
+    let formatted = surface::format(&source).expect("format an operator chain");
+    assert!(
+        formatted.lines().all(|line| line.chars().count() <= 100),
+        "{formatted}"
+    );
+    assert!(formatted.contains(&format!("\n        + {name}")));
+    assert!(formatted.contains(&format!("\n│     + {name}")));
+    assert!(formatted.contains(phrase));
+    assert!(formatted.contains(&format!("{name}\n│ ┄ The comment")));
+    assert_eq!(surface::format(&formatted).unwrap(), formatted);
+    assert_eq!(
+        surface::elaborate(&source).unwrap().print(),
+        surface::elaborate(&formatted).unwrap().print()
+    );
+    let literal = format!(r#""{}""#, "words + inside mod a literal ".repeat(5));
+    let quoted = format!("function sentence(): string := {literal}\n");
+    let quoted = surface::format(&quoted).unwrap();
+    assert!(quoted.contains(&literal), "{quoted}");
+    let run = script::check_surface(&formatted);
+    assert_eq!(run.runs, 1);
+    assert!(run.failures.is_empty(), "{:?}", run.failures);
+}
+
 /// An arm's line is not continued ([Y7]): an arm whose statement does not
 /// fit after it, with the arrows aligned, has the statement in its block,
 /// where it wraps at its lists, in a control's body, a loop's and an
