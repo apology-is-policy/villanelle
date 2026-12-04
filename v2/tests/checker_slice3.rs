@@ -2750,3 +2750,20 @@ control f() ■ { ok {} }
 "#;
     stuck_and_rejected("L3", outer);
 }
+
+/// A selected exit cannot be followed by the next iteration of this control.
+/// Its operands still use their loans, including loans used on a retry.
+#[test]
+fn a_control_exit_ends_the_loop_without_a_later_use_rc41() {
+    let source = include_str!("kernels/rc41_exit_loan.core");
+    done_and_accepted("L3", source);
+
+    let write_before_use = source
+        .split("//! run")
+        .next()
+        .unwrap()
+        .replace("⊤ ▷ seen :", "⊤ ▷ owned ← 8\n        ⊤ ▷ seen :");
+    let conflict =
+        format!("{write_before_use}//! run f(7) with [choose -> finish {{}}] => stuck X4 B1\n");
+    stuck_and_rejected("L3", &conflict);
+}

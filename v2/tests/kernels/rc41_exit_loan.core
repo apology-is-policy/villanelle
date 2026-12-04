@@ -1,0 +1,25 @@
+// A host fault or the retry alternative can restart the loop. A control exit ends it.
+extern control choose() ■ { retry {} │ leave_now {} │ finish {} } faults uses io
+
+control f(value : u8) ■ { ok {result : u8} } uses io
+⊤ ▷ ~owned : u8 := value
+⊤ ▷ r : &u8 := &owned
+⊤ ▷ s : ↻ retry_loop(~i : u8 := 0) {
+    ⊤ ▷ first : ? i < 2
+    first.true ▷ i ← i + 1
+    first.true ▷ b : boundary {
+        ⊤ ▷ action : Δ choose() ▸ retry {} │ leave_now {} │ finish {}
+        ⊤ ▷ seen : u8 := r + 0
+        action.retry ▷ fault "retry"
+        action.leave_now ▷ □ left {}
+    } contingency {
+        ⊤ ▷ recover ↑ retry_loop
+    }
+    ⊤ ▷ ■ ok {owned}
+} ▸ left {}
+⊤ ▷ ■ ok {r + 0}
+
+//! run f(7) with [choose -> finish {}] => done ok {7}
+//! run f(7) with [choose -> retry {}; choose -> finish {}] => done ok {7}
+//! run f(7) with [choose -> leave_now {}] => done ok {7}
+//! run f(7) with [choose -> retry {}; choose -> retry {}] => done ok {7}

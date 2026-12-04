@@ -1251,7 +1251,9 @@ every index of one collection overlaps every other.
   bound there, or in a body within it, is not used after the restart, even
   where it outlives an iteration of a loop inside `ℓ`, since the next
   iteration of `ℓ` binds it anew. A parameter of `ℓ` outlives a restart of
-  `ℓ`.
+  `ℓ`. A selected control exit ends the activation. Its payload operands
+  use their loans as in [L2], and the transferred loans must satisfy [L4].
+  No local holder is used by a later iteration after that exit.
 - **[L3] Conflict.** These are **accesses**. Reading a place and borrowing it
   shared are reads. Assigning to it, moving it, borrowing it exclusively and
   changing a collection's shape are writes. Reading or writing a place `r.π`
@@ -1839,3 +1841,4 @@ and what asked for it:
 | 3 December 2026 | Section 6.6 says what checked arithmetic computes, that a quotient is truncated toward zero, and that `checked_div` requires a divisor that is not zero; [C1] says that its two operands have one integer type. | The crate provides checked arithmetic as built-in operations since this day (review finding RS12; oracle section 16.32), which the corpus interpreter calls without declaring it. The contracts of the prelude said what each alternative gives, and not how the operands are typed or how a quotient is rounded; `/` truncates toward zero ([E-Arith]), and so does `checked_div`, as the hosts of the crate did. |
 | 2 December 2026 | Section 6.6 lists the bulk operations `split_off`, `append` and `pop_first` among the built-in operations, says what each does with the elements, and [E-Exhaust] names `append` among the steps that could pass `usize.max`. | The author's choice of 2 December 2026 (review finding RB6): measured in compiled code, the kernels `partition` and `sequence_storage` copy a range one `push` at a time and `ordered_maps` drains a map by a clone and a search of each first key, since the language had no operation that splits a vector, appends one to another or removes the first entry of a map; Rust's `split_off`, `extend` and `pop_first` each do it in one step. The contracts are in the prelude. The crate does not provide the operations yet; a program of the crate declares each one it calls as an `extern control`, which takes the built-in operation's place. |
 | 4 December 2026 | [E-Fn], [E-Call] and [E-Exhaust] specify the result when storage for a function or control call frame is unavailable. The execution ends `exhausted` before entering the callee. Theorem 4 accounts for storage requests eliminated by expansion. | The author's decision of 4 December 2026 (section 11). The previous exhaustion rule named values and tasks. |
+| 4 December 2026 | [L2a] specifies the end of loop liveness at a control exit. | Phase 5 seed 8564 was refused for a possible restart after the control had returned (review finding RC41). |

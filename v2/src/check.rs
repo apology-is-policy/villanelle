@@ -7222,8 +7222,13 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
 
         let stmts = self.bc.body.bodies[body_id].statements.clone();
         for (stmt_idx, stmt) in stmts.iter().enumerate().rev() {
-            self.live_after_stmt
-                .insert((body_id, stmt_idx), running.clone());
+            // Once a control exit is selected, this activation cannot restart
+            // or reach the code after its loop. The operand pass accounts for
+            // the exit payload itself and for loans held by live task sets.
+            if !matches!(stmt.command, Command::Exit { .. }) {
+                self.live_after_stmt
+                    .insert((body_id, stmt_idx), running.clone());
+            }
             let r_i = self
                 .bc
                 .stmt_r

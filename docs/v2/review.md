@@ -109,6 +109,18 @@ each, in `v2/tests/audit/slice1.txt` to `slice4.txt`:
 | 3 | 153 | 25 | 28 | 92 | 8 | 0 |
 | 4 | 143 | 19 | 24 | 89 | 11 | 0 |
 
+On 4 December 2026 the standing campaign of the phase 5 forms
+(`vn2 fuzz --slice 5 --seed 1 --count 40 --seconds 10 --mutants`) tried
+16,455 mutants. Resolution refused 2,474 and the checker rejected 2,881,
+including all 1,956 for which the oracle found a stuck run. It accepted
+11,100 with no observed stuck run. All 40 original programs checked, with
+5,496 oracle runs. The 900-seed construct coverage is given below.
+The longer run (`vn2 fuzz --slice 5 --seed 1 --count 10000 --seconds 10`)
+reached every listed construct. All 1,469,844 oracle and erased runs agreed
+and none was stuck. Before RC41 the checker accepted 9,994 programs. After
+the repair it accepted 9,995. The campaign still exits 1 for the five
+search findings in RC42 (section 5).
+
 The first draw had 143, 136, 145 and 143 draws, and 93 / 7, 95 / 5, 95 / 5
 and 83 / 17 equivalent and valid mutants, and no gap either.
 
@@ -1232,6 +1244,31 @@ write gives a stuck run (X4 B1) and a refusal by [L3]. A restart of an
 outer loop can take a different alternative on its next iteration. The
 test also retains the refusal when that next iteration uses the borrow.
 The checker validates 321 certificates on the original generated program.
+
+**RC41.** Found and repaired on 4 December 2026. In phase 5 seed 8564
+the work of a boundary could fault and restart its loop, leave the loop,
+or let the control return. The checker reported a write to `p0` at the
+return because a later iteration could read a borrow of it. A selected
+return has no later iteration. The checker retains the uses of the exit
+operands, the loans in the payload and the loans held by live task sets.
+`a_control_exit_ends_the_loop_without_a_later_use_rc41`
+(`v2/tests/checker_slice3.rs`, with `v2/tests/kernels/rc41_exit_loan.core`)
+runs the return, the local leave and the retry in the oracle. Writing
+the lender immediately before the read is stuck at X4 B1 and is rejected
+by [L3]. The published checker and the checker before this repair both
+refused the original program. After the repair it has 282 validated
+certificates (`vn2 check --counts`).
+
+**RC42.** Open since 4 December 2026. Five generated phase 5 programs did
+not receive an acceptance within the standing budget. On seed 2326 the
+checker reaches the two-million-step [J6] limit deciding history feasibility
+in `c1`. On seed 9622 it reaches the same limit deciding whether task set
+`u18` has been consumed in `g2`. Seeds 3618, 6258 and 9760 exceeded the
+ten-second wall-clock budget. Run `vn2 fuzz --slice 5 --seed N --count 1
+--seconds 10 --out DIR` with the named seed to draw its source. The two
+[J6] refusals also occur with the checker from `7844fe9` on those sources,
+and its other three checks exceeded twelve seconds apiece. The 10,000-seed
+campaign found no stuck run on any of the five. These remain open.
 
 **RC36.** Found on 30 November by the mutants of slice 4, and closed on
 1 December: the checker accepted a program that is stuck. `vn2 fuzz --slice 4 --seed 18
@@ -3288,6 +3325,8 @@ A finding is closed here with the date and the test that holds it.
 | RC38 | Found and closed on 3 December 2026. After RC35 a candidate held the band of a quotient that its contradiction does not need, and the Omega test, choosing the removal with the fewest splinters however many rows it added, reached the limit of [J6] on seed 9890 of slice 4 (section 5). The test weighs the rows that a removal adds before its splinters: `v2/tests/kernels/nested_functions.core` is accepted, `the_nested_functions_of_rc38_are_decided`, `the_rows_that_a_removal_adds_are_weighed_before_its_splinters_rc38` |
 | RC39 | Open since 3 December 2026. Seeds 2929 (since `e1440a4`), 4677 and 9950 (since `abfa676`) of slice 1 reach the limit of [J6], where the search before the work on RC35 accepted them (section 5). Reproducers in `v2/tests/open/` |
 | RC40 | Closed 3 December 2026. A use on the path that bypasses a loop kept a loan live across a restart in the loop. The checker now accounts for the loop entry (section 5). Test `a_restart_keeps_the_history_that_entered_its_loop_rc40` in `v2/tests/checker_slice3.rs`. |
+| RC41 | Closed 4 December 2026. A returning control inside a loop kept a local borrow live into a subsequent iteration. Held by `a_control_exit_ends_the_loop_without_a_later_use_rc41` in `v2/tests/checker_slice3.rs` (section 5). |
+| RC42 | Open since 4 December 2026. Five phase 5 seeds exceed the standing checker budget, including two [J6] refusals. Section 5 gives the seeds, diagnostics and command. |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |
