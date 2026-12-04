@@ -1809,3 +1809,33 @@ control gather(x: u32) ■ ok {v: u32}
     let broken = source.replace("    pick(0, 1, x), 9)", "  pick(0, 1, x), 9)");
     assert_eq!(surface::format(&broken).unwrap_err().clause, "Y1");
 }
+
+#[test]
+fn g10_keeps_vector_constructor_and_exit_field_breaks_rs14() {
+    let source = r#"struct point {x: u32, y: u32}
+control gather(x: u32) ■ ok {values: [u32], p: point}
+│ values: [u32] := [x,
+│     2, 3]
+│ p := point {
+│     x, 4}
+│ ■ ok {values,
+│     p}
+╵
+
+//! check
+//! run gather(1) => done ok {[1, 2, 3], point {1, 4}}
+"#;
+    let input = source.replace("│     2, 3]", "│          2,3]");
+    let formatted = surface::format(&input).unwrap();
+    assert_eq!(formatted, source);
+    assert_eq!(surface::format(&formatted).unwrap(), formatted);
+    assert_eq!(
+        surface::elaborate(&input).unwrap().print(),
+        surface::elaborate(&formatted).unwrap().print()
+    );
+    let report = script::check_surface(&formatted);
+    assert_eq!(report.runs, 1);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let broken = source.replace("│     p}", "│ ║     p}");
+    assert_eq!(surface::format(&broken).unwrap_err().clause, "Y8");
+}

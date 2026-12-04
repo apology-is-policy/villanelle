@@ -10065,7 +10065,7 @@ impl FormatLines<'_> {
                 written.push('\n');
                 written.push_str(&part.content);
             }
-            keep_argument_breaks(&written, prefix, &mut wrapped, self.width());
+            keep_list_breaks(&written, prefix, &mut wrapped, self.width());
         }
         self.extend_wrapped(wrapped);
     }
@@ -10434,23 +10434,22 @@ fn wrapped_params(
     lines
 }
 
-/// Delimiters outside strings, with the depth of a call whose argument
-/// can begin after this delimiter. Other brackets delimit nested expressions
-/// and their commas belong to those expressions.
-fn argument_delimiters(text: &str) -> Vec<(usize, char, usize)> {
+/// Delimiters outside strings, with the depth of the list whose next item
+/// can begin here. Grouping parentheses have no items of their own.
+fn list_delimiters(text: &str) -> Vec<(usize, char, usize)> {
     let mut scopes = Vec::new();
     let mut depth = 0;
     let mut delimiters = Vec::new();
     for (at, ch) in unquoted(text) {
-        let argument_depth = match ch {
+        let item_depth = match ch {
             '(' | '[' | '{' => {
-                let call = ch == '('
-                    && text[..at]
+                let list = ch != '('
+                    || text[..at]
                         .trim_end()
                         .ends_with(|c: char| c.is_alphanumeric() || c == '_');
-                scopes.push(call);
-                depth += usize::from(call);
-                if call { depth } else { 0 }
+                scopes.push(list);
+                depth += usize::from(list);
+                if list { depth } else { 0 }
             }
             ')' | ']' | '}' => {
                 depth -= usize::from(scopes.pop().unwrap_or(false));
@@ -10460,22 +10459,22 @@ fn argument_delimiters(text: &str) -> Vec<(usize, char, usize)> {
             ',' => 0,
             _ => continue,
         };
-        delimiters.push((at, ch, argument_depth));
+        delimiters.push((at, ch, item_depth));
     }
     delimiters
 }
 
-/// Project argument breaks onto already formatted tokens. Compare the
+/// Project list item breaks onto already formatted tokens. Compare the
 /// delimiter structure first: a spelling rewritten by the canonical printer
 /// can have a different list, for instance `count(xs)` and `xs.count()`.
-fn keep_argument_breaks(written: &str, prefix: &str, wrapped: &mut Vec<String>, width: usize) {
+fn keep_list_breaks(written: &str, prefix: &str, wrapped: &mut Vec<String>, width: usize) {
     let printed = wrapped
         .iter()
         .map(|line| line.strip_prefix(prefix).unwrap_or(line))
         .collect::<Vec<_>>()
         .join("\n");
-    let source = argument_delimiters(written);
-    let output = argument_delimiters(&printed);
+    let source = list_delimiters(written);
+    let output = list_delimiters(&printed);
     if source.len() != output.len()
         || source
             .iter()
@@ -10491,11 +10490,11 @@ fn keep_argument_breaks(written: &str, prefix: &str, wrapped: &mut Vec<String>, 
             continue;
         }
         let after = &written[src + 1..];
-        if !after.starts_with('\n') || after.trim_start().starts_with(')') {
+        if !after.starts_with('\n') || after.trim_start().starts_with([')', ']', '}']) {
             continue;
         }
         let rest = &printed[dst + 1..];
-        if rest.starts_with('\n') || rest.trim_start().starts_with(')') {
+        if rest.starts_with('\n') || rest.trim_start().starts_with([')', ']', '}']) {
             continue;
         }
         result.push_str(&printed[start..=dst]);
@@ -10940,7 +10939,7 @@ fn format_function(
                 )
                 .collect::<Vec<_>>()
                 .join("\n");
-            keep_argument_breaks(&written, "    ", &mut wrapped, lines.width());
+            keep_list_breaks(&written, "    ", &mut wrapped, lines.width());
         }
     }
     if wrapped.len() == 1

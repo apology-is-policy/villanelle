@@ -236,10 +236,10 @@ block as before. A loop's head occupies one line ([Y4]). Where no list can
 break a long expression, its binary operators provide the breaks. Each
 line takes as many operands as fit and each continuation begins with its
 operator, four spaces in. The contents of a string literal stay together.
-In a simple rail statement or a vertical decision's operand, a call argument
+In a simple rail statement or a vertical decision's operand, an argument, vector element or field
 that begins a [Y8] continuation keeps its break when formatting preserves
 the list structure. The continuation stands four spaces in for each
-enclosing call. Other lists are joined where they fit (review finding RS14). A string
+enclosing list. The same layout applies within a function expression (review finding RS14). A string
 literal is written as its author wrote it, escapes included: `\{` and `\}`
 keep a brace from the interpolation that comes with the library (section
 11), so the formatter does not take them out. Where a file writes one value
@@ -993,3 +993,4 @@ and what asked for it:
 | 4 December 2026 | Section 3 preserves an authored continuation before a call argument in a rail statement. | RS14. A short binding and a forwarded call both lost their argument breaks on formatting. |
 | 4 December 2026 | [Y7] allows a marked arm to continue on its body rail. The formatter uses this for wide adapter arms. | Author decision on RS14. The colon form could run the same adapter, but a comment between its continued arms interrupted the statement under [Y8]. |
 | 4 December 2026 | Section 3 preserves call argument breaks in a function expression, independently of its parameters. | RS14. A short signature and expression previously collapsed to one line even when an argument began a continuation. |
+| 4 December 2026 | Section 3 preserves a continued vector element, constructor field and exit payload field. | RS14. All three lists were joined even where the author had put their next item on a new line. |
