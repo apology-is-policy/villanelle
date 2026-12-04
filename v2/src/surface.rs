@@ -9992,7 +9992,8 @@ pub fn elaborate(source: &str) -> Result<Program, Error> {
 // source positions of printed nodes so this trivia follows its syntax when
 // plain braces become rails or a header changes its number of lines.
 #[derive(Default)]
-struct FormatLines {
+struct FormatLines<'s> {
+    source: &'s [&'s str],
     text: Vec<String>,
     // Pairs of zero-based source and output lines, in print order.
     starts: Vec<(usize, usize)>,
@@ -10004,7 +10005,7 @@ struct FormatLines {
     continued: BTreeSet<usize>,
 }
 
-impl FormatLines {
+impl FormatLines<'_> {
     /// The width of a line here (section 3).
     fn width(&self) -> usize {
         WIDTH - self.inset
@@ -10012,15 +10013,50 @@ impl FormatLines {
 
     /// `content` after `prefix`, wrapped where it does not fit (section 3).
     fn push_wrapped(&mut self, prefix: &str, content: &str) {
-        for (index, line) in wrap_line(prefix, content, self.width())
-            .into_iter()
-            .enumerate()
+        self.extend_wrapped(wrap_line(prefix, content, self.width()));
+    }
+
+    fn extend_wrapped(&mut self, wrapped: Vec<String>) {
+        self.continued
+            .extend(self.text.len() + 1..self.text.len() + wrapped.len());
+        self.text.extend(wrapped);
+    }
+
+    /// Keep a call argument that began a [Y8] continuation at the start of
+    /// a line. Read only the physical lines belonging to this statement.
+    fn push_statement(&mut self, line: u32, prefix: &str, content: &str) {
+        let start = line as usize - 1;
+        let mut wrapped = wrap_line(prefix, content, self.width());
+        if let Some((raw, tail)) = self
+            .source
+            .get(start..)
+            .and_then(|lines| lines.split_first())
+            && let Some(next) = tail.first()
+            && let Ok(next) = parse_rail_line(line + 1, next)
+            && next.indented
+            && !next.content.is_empty()
+            && let Ok(head) = parse_rail_line(line, raw)
+            && head.marker == Marker::None
+            && head.segments == next.segments
         {
-            if index > 0 {
-                self.continued.insert(self.text.len());
+            let mut written = format!("{}\n{}", head.content, next.content);
+            for (offset, raw) in tail[1..].iter().enumerate() {
+                let Ok(part) = parse_rail_line(line + 2 + offset as u32, raw) else {
+                    break;
+                };
+                if !part.indented
+                    || part.content.is_empty()
+                    || part.segments != head.segments
+                    || part.marker != Marker::None
+                {
+                    break;
+                }
+                written.push('\n');
+                written.push_str(&part.content);
             }
-            self.text.push(line);
+            keep_argument_breaks(&written, prefix, &mut wrapped, self.width());
         }
+        self.extend_wrapped(wrapped);
     }
 
     fn mark(&mut self, line: u32) {
@@ -10231,7 +10267,11 @@ fn format_checked(source: &str) -> Result<String, Error> {
 }
 
 fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error> {
-    let mut lines = FormatLines::default();
+    let source_lines: Vec<_> = source.lines().collect();
+    let mut lines = FormatLines {
+        source: &source_lines,
+        ..FormatLines::default()
+    };
 
     for decl in &top_decls {
         match decl {
@@ -10359,6 +10399,84 @@ fn wrapped_params(
         lines.push(current);
     }
     lines
+}
+
+/// Delimiters outside strings, with the depth of a call whose argument
+/// can begin after this delimiter. Other brackets delimit nested expressions
+/// and their commas belong to those expressions.
+fn argument_delimiters(text: &str) -> Vec<(usize, char, usize)> {
+    let mut scopes = Vec::new();
+    let mut depth = 0;
+    let mut delimiters = Vec::new();
+    for (at, ch) in unquoted(text) {
+        let argument_depth = match ch {
+            '(' | '[' | '{' => {
+                let call = ch == '('
+                    && text[..at]
+                        .trim_end()
+                        .ends_with(|c: char| c.is_alphanumeric() || c == '_');
+                scopes.push(call);
+                depth += usize::from(call);
+                if call { depth } else { 0 }
+            }
+            ')' | ']' | '}' => {
+                depth -= usize::from(scopes.pop().unwrap_or(false));
+                0
+            }
+            ',' if scopes.last() == Some(&true) => depth,
+            ',' => 0,
+            _ => continue,
+        };
+        delimiters.push((at, ch, argument_depth));
+    }
+    delimiters
+}
+
+/// Project argument breaks onto already formatted tokens. Compare the
+/// delimiter structure first: a spelling rewritten by the canonical printer
+/// can have a different list, for instance `count(xs)` and `xs.count()`.
+fn keep_argument_breaks(written: &str, prefix: &str, wrapped: &mut Vec<String>, width: usize) {
+    let printed = wrapped
+        .iter()
+        .map(|line| line.strip_prefix(prefix).unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let source = argument_delimiters(written);
+    let output = argument_delimiters(&printed);
+    if source.len() != output.len()
+        || source
+            .iter()
+            .zip(&output)
+            .any(|(a, b)| (a.1, a.2) != (b.1, b.2))
+    {
+        return;
+    }
+    let mut result = String::new();
+    let mut start = 0;
+    for ((src, _, depth), (dst, _, _)) in source.into_iter().zip(output) {
+        if depth == 0 {
+            continue;
+        }
+        let after = &written[src + 1..];
+        if !after.starts_with('\n') || after.trim_start().starts_with(')') {
+            continue;
+        }
+        let rest = &printed[dst + 1..];
+        if rest.starts_with('\n') || rest.trim_start().starts_with(')') {
+            continue;
+        }
+        result.push_str(&printed[start..=dst]);
+        result.push('\n');
+        result.push_str(&"    ".repeat(depth));
+        start = printed.len() - rest.trim_start().len();
+    }
+    if start != 0 {
+        result.push_str(&printed[start..]);
+        *wrapped = result
+            .lines()
+            .flat_map(|line| wrap_line(prefix, line, width))
+            .collect();
+    }
 }
 
 /// The lines of `content`, a statement or an expression, after `prefix`, in
@@ -10809,6 +10927,7 @@ fn format_surface_type(ty: &Type) -> String {
 /// each formatted as a declaration of a file is, with its marks.
 fn format_trait_items(items: &[TraitItem], bodies: bool, lines: &mut FormatLines) {
     let mut inner = FormatLines {
+        source: lines.source,
         inset: lines.inset + 2,
         ..FormatLines::default()
     };
@@ -11031,13 +11150,13 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
 /// The lines of a control's signature as they are laid out ([Y1], section
 /// 3): the line being written, which the head begins, and the parts placed
 /// after it.
-struct SignatureLines<'l> {
-    lines: &'l mut FormatLines,
+struct SignatureLines<'l, 's> {
+    lines: &'l mut FormatLines<'s>,
     current: String,
     width: usize,
 }
 
-impl SignatureLines<'_> {
+impl SignatureLines<'_, '_> {
     /// Places `text` after what the line holds, or, where it begins a line or
     /// does not fit, on a line of its own four spaces in, which the source
     /// line `mark` begins. Says whether it began a line.
@@ -11772,7 +11891,7 @@ fn replace_last_segment_with_label(prefix: &str, in_loop: bool) -> String {
 }
 
 fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
-    match stmt {
+    let line = match stmt {
         SurfaceStmt::Bind { line, .. }
         | SurfaceStmt::Unpack { line, .. }
         | SurfaceStmt::Capture { line, .. }
@@ -11797,17 +11916,19 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
         | SurfaceStmt::Terminate { line, .. }
         | SurfaceStmt::Escalate { line, .. }
         | SurfaceStmt::Recover { line, .. }
-        | SurfaceStmt::Impossible { line, .. } => lines.mark(*line),
-        SurfaceStmt::Blank | SurfaceStmt::Comment(_) => {}
-    }
-    match stmt {
+        | SurfaceStmt::Impossible { line, .. } => *line,
         SurfaceStmt::Blank => {
             lines.push(prefix.trim_end().to_string());
+            return;
         }
         SurfaceStmt::Comment(c) => {
             lines.mark(c.line);
             lines.push(format!("{prefix}┄{}", c.text));
+            return;
         }
+    };
+    lines.mark(line);
+    match stmt {
         SurfaceStmt::Test {
             inline,
             condition,
@@ -11849,7 +11970,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             adapter,
             operand,
             arms,
-            ..
+            line,
         } => {
             let mut head = String::new();
             if *adapter {
@@ -11885,7 +12006,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             // arm's line is not continued ([Y7]): an arm whose statement does
             // not fit after it has the statement in its block, where it wraps
             // as any other. An adapter's arms open no block ([U13]).
-            lines.push_wrapped(prefix, &head);
+            lines.push_statement(*line, prefix, &head);
             let arm_heads: Vec<String> = arms.iter().map(format_arm_head).collect();
             let targets: Vec<Option<String>> = arms
                 .iter()
@@ -12005,7 +12126,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             format_items(body, &loop_prefix, true, lines);
         }
         other => {
-            lines.push_wrapped(prefix, &format_simple_stmt_inline(other));
+            lines.push_statement(line, prefix, &format_simple_stmt_inline(other));
         }
     }
 }

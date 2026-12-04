@@ -1713,3 +1713,42 @@ fn a_wide_outcome_payload_keeps_its_status_and_next_alternative_rs14() {
     let broken = formatted.replace("    │ quiet", "  │ quiet");
     assert_eq!(surface::format(&broken).unwrap_err().clause, "Y1");
 }
+
+/// Arguments at the start of a rail continuation stay there, including a
+/// nested call and an argument after punctuation inside a quoted string.
+#[test]
+fn g10_keeps_argument_breaks_in_rail_statements_rs14() {
+    let source = r#"function pick(a: u32, b: u32, c: u32): u32 := c
+function flag(a: bool, b: bool): bool := b
+extern control fetch(a: u32, b: u32, c: u32) ■ ok {v: u32}
+control gather(x: u32) ■ ok {v: u32}
+│ a := pick(x,
+│     pick(0,
+│         1, x), 9)
+│ ┄ The next call has a different break.
+│ flagged := flag("comma, quote \" and closing )" = "",
+│     "open (" = "")
+│ forward fetch(
+│     a, x,
+│     5)
+╵
+
+//! check
+//! run gather(3) with [fetch -> ok {9}] => done ok {9}
+"#;
+    let input = source.replace("│     a, x,", "│       a,x,");
+    let formatted = surface::format(&input).unwrap();
+    assert_eq!(formatted, source);
+    assert_eq!(surface::format(&formatted).unwrap(), formatted);
+    assert_eq!(
+        surface::elaborate(&input).unwrap().print(),
+        surface::elaborate(&formatted).unwrap().print()
+    );
+    let report = script::check_surface(&formatted);
+    assert_eq!(report.runs, 1);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let joined = source.replace("a, x,\n│     5", "a, x, 5");
+    assert!(surface::format(&joined).unwrap().contains("│     a, x, 5)"));
+    let broken = source.replace("│     a, x,", "│ ┄ interrupted\n│     a, x,");
+    assert_eq!(surface::format(&broken).unwrap_err().clause, "Y8");
+}

@@ -232,7 +232,10 @@ payload, nor a loop's head, which is one line ([Y4]). Where no list can
 break a long expression, its binary operators provide the breaks. Each
 line takes as many operands as fit and each continuation begins with its
 operator, four spaces in. The contents of a string literal stay together.
-A list that its author wrapped is joined where it fits (review finding RS14). A string
+In a simple rail statement or a vertical decision's operand, a call argument
+that begins a [Y8] continuation keeps its break when formatting preserves
+the list structure. The continuation stands four spaces in for each
+enclosing call. Other lists are joined where they fit (review finding RS14). A string
 literal is written as its author wrote it, escapes included: `\{` and `\}`
 keep a brace from the interpolation that comes with the library (section
 11), so the formatter does not take them out. Where a file writes one value
@@ -983,3 +986,4 @@ and what asked for it:
 | 4 December 2026 | Section 3 specifies how the formatter wraps a variant constructor whose marked line exceeds 100 columns. | The colon form already admits signature continuations for the fields ([Y1], [G4b], RS14). |
 | 4 December 2026 | Section 3 applies the same payload wrapping to an outcome alternative, with its status after the closing brace. | An individual outcome could exceed the width on a marked line even after the declaration went to lines (RS14). |
 | 4 December 2026 | Section 9 describes formatting a supplied entry with imports. | The file formatter reopened the entry after elaboration. RS15 records the two-revision example and the tests. |
+| 4 December 2026 | Section 3 preserves an authored continuation before a call argument in a rail statement. | RS14. A short binding and a forwarded call both lost their argument breaks on formatting. |
