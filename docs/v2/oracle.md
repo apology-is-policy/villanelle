@@ -307,6 +307,12 @@ semantics with the host's answers replayed, and the two observations must agree
 semantics alone; it may also end in `undefined` (`⊥`, the end of a body, an
 alternative that the waiting decision does not list, or a division by zero).
 
+An `outcome.alt {…}` in a directive has the type of its declared
+parameter or payload field. The reader uses that type for entry arguments,
+host answers, expected returns and trace events, including outcomes inside
+aggregates. Two controls may use the same alternative name at different
+positions in their contracts.
+
 ## 7. Conformance of slice 1
 
 `v2/tests/slice1` holds 41 programs with 126 runs (62 of them compared with the
@@ -3424,6 +3430,15 @@ probes in `the_audit_separates_an_unused_vector_from_its_storage_request`
 Each accepts the actual vector length and rejects the opposite length.
 The unchanged program and the mutant both return `high {}` with storage
 available. Section 3 of the review gives the phase 5 draw and its counts.
+
+### 16.36 Outcome types in run directives, 4 December 2026
+
+Section 6 specifies how the directive reader resolves an outcome literal.
+The conformance file `v2/tests/slice2/scripted_outcome_types.core` uses two
+contracts with `same` and `off` in opposite orders. It exercises entry
+arguments, host answers, expected returns and both sides of a trace event.
+The test `scripted_outcomes_are_read_in_the_declared_type_ro21` also rejects
+an alternative belonging to the other contract and an incorrect trace.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

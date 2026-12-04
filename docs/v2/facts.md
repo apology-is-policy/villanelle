@@ -563,9 +563,12 @@ It replaces a variable that an equality defines, removes a variable
 whose coefficient is a unit on one side by adding up its bounds, rounds every
 row it derives, looks for a model along the splits it prefers, and adds the
 rounded sum of two rows where rounding says more than the rows did, in
-rounds, with a search for a model after each. Where that finds neither a
-model nor a contradiction, the Omega test decides the rows as they were
-given, with half of the steps that are left. In an equality
+rounds, with a search for a model after each. A preliminary split search
+may spend at most 4,096 steps. If it spends them, the Omega test takes the
+original rows and at most half the remaining steps. An undecided test yields
+the rest to the search, which resumes with the bounds from before the
+interrupted split. After the rounds, the Omega test also gets half the
+remaining steps if the rows still have no answer. In an equality
 without a unit coefficient it changes a variable for a new one, which is a
 sum of the terms, until a coefficient is a unit. For a variable that no
 side bounds with units it splits on each bound of one side, at a distance
@@ -588,14 +591,16 @@ branch they prefer a number of times that is raised step by step.
 
 **The search of the crate** (`facts.rs`) takes the premises as it needs
 them. It begins with the goal and `Ω`. A candidate that has a model is
-completed to a model of every term of the body; every fact and every
-instance is evaluated in it, and those that the model fails are conjoined
-before the next candidate is taken. A model that fails none is the
-counterexample of [M1]. Nothing that [J2] and [J3] ask for is left out by
-this: a yes is a diagram that is false, and it is false with every premise
-if it is false with some; a no is a model of them all. A node that the
-diagram grows by in a question is a step of [J6], so the memory of a
-question is bounded as its candidates are. Before the rows of a candidate
+completed to a model of every term of the body. The search adds the facts
+and instances this model fails. Adding them together usually takes fewer
+candidates. When the diagram has grown by one sixteenth of the question's
+step allowance, the search can retry from the goal and `Ω`, with the steps
+still available. On the retry it adds the first failed fact or instance and
+asks for another candidate. Both attempts can use already proved lemmas.
+The retry can prove the goal with a small subset of the premises. A
+counterexample must satisfy them all ([M1]). Each new node of a search
+conjunction costs a step of [J6], including the nodes of an unfinished
+conjunction. Only completed subdiagrams enter the cache. Before the rows of a candidate
 are checked, the instance of every term that they mention is conjoined:
 the range of a name, the band of a quotient ([A7]), the planes of a product
 ([A9]). Without them a candidate can name a quotient or a product with
@@ -1182,3 +1187,9 @@ it.
     parser and interpreter (corpus limit O13). `usize.max` in a program is
     the constant of [A2], with its instance, and the other limits are
     numbers. No clause changed.
+
+22. **4 December 2026, section 7.** The crate reserves steps for the
+   exact integer procedure when a preliminary split search runs long.
+   It can also retry a large decision diagram by learning one failed
+   premise per model. Both searches share the question's original
+   allowance. See findings RC39 and RC42 in the review.
