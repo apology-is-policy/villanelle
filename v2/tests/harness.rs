@@ -1512,3 +1512,30 @@ fn generated_boxed_trees_return_the_selected_leaf() {
     assert_eq!(positions, BTreeSet::from([0, 1, 2]));
     assert_eq!(arities, BTreeSet::from([1, 2, 3]));
 }
+
+/// Phase 5 RC42. All five programs run in the oracle and erased semantics.
+/// Seed 3618 exhausted the preliminary integer search. The other four grew
+/// diagrams for loop histories or for the obligation of a task set.
+#[test]
+fn the_five_phase_five_search_findings_are_decided_rc42() {
+    let options = fuzz::Options {
+        slice: 5,
+        seconds: 120,
+        ..fuzz::Options::default()
+    };
+    for (seed, runs) in [
+        (2326, 144),
+        (3618, 180),
+        (6258, 216),
+        (9622, 144),
+        (9760, 216),
+    ] {
+        let report = fuzz::campaign(seed, 1, &options);
+        assert!(
+            report.findings.is_empty(),
+            "seed {seed}: {:?}",
+            report.findings
+        );
+        assert_eq!((report.accepted, report.runs), (1, runs), "seed {seed}");
+    }
+}
