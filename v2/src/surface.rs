@@ -10147,12 +10147,26 @@ pub fn format(source: &str) -> Result<String, Error> {
 /// [`format`] for the entry file of a program at `path`, which may import
 /// others ([U21]); the program is read whole before the file is formatted.
 pub fn format_file(path: &str) -> Result<String, Error> {
-    let _ = elaborate_file(path)?;
-    let source = std::fs::read_to_string(path).map_err(|error| Error {
-        line: 1,
-        clause: "U21",
-        message: format!("cannot read `{path}`: {error}"),
+    format_with_files(path, &mut |file| {
+        std::fs::read_to_string(file).map_err(|error| error.to_string())
+    })
+}
+
+/// Formats the entry of a program with files supplied by its caller. The
+/// formatter uses the same entry text that was elaborated with its imports.
+pub fn format_with_files(
+    entry: &str,
+    read: &mut (dyn FnMut(&str) -> Result<String, String> + Send),
+) -> Result<String, Error> {
+    let mut entry_source = None;
+    elaborate_with_files(entry, &mut |path| {
+        let text = read(path)?;
+        if path == entry {
+            entry_source = Some(text.clone());
+        }
+        Ok(text)
     })?;
+    let source = entry_source.expect("the module reader read the entry");
     on_stack(|| format_checked(&source))
 }
 

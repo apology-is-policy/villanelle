@@ -202,3 +202,39 @@ fn one_file_imported_by_two_paths_is_one_module_u21() {
     assert_eq!(spans, 1, "the file of shapes is read once");
     assert!(Path::new(&format!("{DIR}/lib/shapes.rails")).exists());
 }
+
+/// The entry may be an unsaved editor buffer, and every path, including
+/// the entry itself, has one reading for the complete format operation.
+#[test]
+fn formatting_a_module_uses_the_entry_that_was_elaborated_u21() {
+    let entry =
+        "import \"lib.rails\" as lib\n\ncontrol display() ■ done\n│ forward lib.finish()\n╵\n";
+    let lib = "pub control finish() ■ done\n│ ■ done\n╵\n";
+    let mut reads = Vec::new();
+    let formatted = surface::format_with_files("work/main.rails", &mut |path| {
+        assert!(
+            !reads.iter().any(|prior| prior == path),
+            "read {path} twice"
+        );
+        reads.push(path.to_string());
+        match path {
+            "work/main.rails" => Ok(entry.replace("display()", "display( )")),
+            "work/lib.rails" => Ok(lib.to_string()),
+            _ => Err(format!("unexpected path {path}")),
+        }
+    })
+    .expect("format with unsaved imports");
+    assert_eq!(reads, ["work/main.rails", "work/lib.rails"]);
+    assert_eq!(formatted, entry);
+
+    let error = surface::format_with_files("work/main.rails", &mut |path| {
+        if path == "work/main.rails" {
+            Ok(entry.to_string())
+        } else {
+            Err("missing buffer".into())
+        }
+    })
+    .expect_err("the entry needs its import");
+    assert_eq!(error.clause, "U21");
+    assert!(error.message.contains("missing buffer"), "{error}");
+}
