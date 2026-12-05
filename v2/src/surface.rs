@@ -2141,6 +2141,7 @@ impl Parser {
     /// ([U24]).
     fn generics(&mut self) -> Result<Vec<Generic>, Error> {
         let mut out: Vec<Generic> = Vec::new();
+        let mut open_break = self.line_break();
         if !self.eat(&Tok::Less) {
             return Ok(out);
         }
@@ -2172,6 +2173,7 @@ impl Parser {
                 name,
                 bound,
                 name_break,
+                open_break: open_break.take(),
                 bound_break,
                 end_break: self.line_break(),
             });
@@ -4053,6 +4055,8 @@ enum Block {
 /// ([G11], [U24]).
 #[derive(Clone, Debug)]
 struct Generic {
+    /// On the first parameter, a written break before the opening angle.
+    open_break: Option<u32>,
     /// Source line when this parameter starts a continuation.
     name_break: Option<u32>,
     bound_break: Option<u32>,
@@ -11026,7 +11030,10 @@ fn generic_head(
     suffix: &str,
     lines: &mut FormatLines,
 ) -> String {
-    if !parameters.is_empty() {
+    if let Some(first) = parameters.first() {
+        if first.open_break.is_some() || head.chars().count() + 1 > lines.width() {
+            lines.continue_head(&mut head, first.open_break);
+        }
         head.push('<');
     }
     for (index, parameter) in parameters.iter().enumerate() {

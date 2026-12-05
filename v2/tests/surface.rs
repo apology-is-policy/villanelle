@@ -3240,3 +3240,36 @@ fn generic_layout_written_generic_delimiters() {
     let source = format!("{decl}\n{base}");
     check_plain_layout(&source, decl, 4, &source.replace(", b>", ", u8>"), "U24");
 }
+
+#[test]
+fn generic_layout_written_open_angle() {
+    let source = include_str!("generics/pairs.rails")
+        .replace(
+            "struct pair<item>",
+            "struct pair\n    ┄ Element type.\n    <item>",
+        )
+        .replace("function length_of<item>", "function length_of\n    <item>");
+    check_plain_layout(
+        &source,
+        "struct pair\n    ┄ Element type.\n    <item> {left: item",
+        4,
+        &source.replace("    <item>", "    <>"),
+        "U24",
+    );
+    let printed = surface::format(&source).unwrap();
+    assert!(
+        printed.contains("function length_of\n    <item>(values: &[item]): usize := len(values)")
+    );
+    let name = "p".repeat(93);
+    let source = include_str!("generics/pairs.rails").replace("pair", &name);
+    check_plain_layout(
+        &source,
+        &format!("struct {name}\n    <item> {{left: item"),
+        4,
+        &source.replace(
+            &format!("{name}<item> {{left:"),
+            &format!("{name}<u8> {{left:"),
+        ),
+        "U24",
+    );
+}

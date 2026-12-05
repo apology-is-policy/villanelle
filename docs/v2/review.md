@@ -3556,6 +3556,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `generic_layout_written_generic_delimiters` checks a continued comma and closing angle in executable input, comment placement and malformed type parameters.
 
+`generic_layout_written_open_angle` covers a struct and a function, their executions, a comment before the opening angle and an empty parameter list.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.
