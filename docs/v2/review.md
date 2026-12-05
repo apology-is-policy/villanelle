@@ -3478,6 +3478,8 @@ The checkpoint's first gate caught an inferred contract whose second formatting 
 
 `rs14_retained_names_keep_their_break_and_comment` checks the position of a comment and the following name while running the supervised boundary.
 
+`rs14_control_preconditions_wrap_at_boolean_operators` checks both an explicit and an inferred contract, stable formatting and their runs.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

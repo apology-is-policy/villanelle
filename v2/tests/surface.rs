@@ -2490,3 +2490,27 @@ control gather() ■ ok
         "G12",
     );
 }
+
+#[test]
+fn rs14_control_preconditions_wrap_at_boolean_operators() {
+    let source = r#"control gather(x: u32) where x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x exits ok { exit ok }
+
+//! check
+//! run gather(3) => done ok
+"#;
+    check_signature_layout(
+        source,
+        "\n        ∧ x = x",
+        1,
+        &source.replace("where x == x", "where )"),
+        "G8",
+    );
+    let inferred = source.replace("exits ok { exit", "exits auto { exit");
+    check_signature_layout(
+        &inferred,
+        "\n        ∧ x = x",
+        1,
+        &inferred.replace("where x == x", "where )"),
+        "G8",
+    );
+}

@@ -1025,3 +1025,4 @@ and what asked for it:
 | 5 December 2026 | An effect that starts a signature continuation keeps its break. | Joining effects moved a comment from the first effect to the last. |
 | 5 December 2026 | Named boundaries wrap long retention lists between names. | Four retained parameters produced a 128-column continuation. |
 | 5 December 2026 | Retained names preserve breaks written within the list. | The formatter had joined a short list across its intervening comment. |
+| 5 December 2026 | A control precondition wraps its expression within the signature width. | The same boolean chain occupied 155 columns on its own continuation. |

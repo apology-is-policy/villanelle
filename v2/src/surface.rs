@@ -11351,7 +11351,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
             } else {
                 lines.push(head);
                 if let Some(pre) = &pre_part {
-                    lines.push(format!("    {pre}"));
+                    lines.extend_wrapped(wrap_line("    ", pre, width));
                 }
                 let mut out = SignatureLines {
                     lines,
@@ -11416,6 +11416,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                 };
                 if let Some(pre) = &pre_part {
                     out.place(pre, !as_written || layout.precondition, None);
+                    out.wrap_expression();
                 }
                 for (index, entry) in entries.iter().enumerate() {
                     let (exit, breaks) = layout
@@ -11482,6 +11483,22 @@ impl SignatureLines<'_, '_> {
             self.current.push(' ');
             self.current.push_str(text);
             false
+        }
+    }
+
+    /// Wrap the expression on the current signature line. Keep its last
+    /// line open for subsequent clauses and for trailing comments.
+    fn wrap_expression(&mut self) {
+        if self.current.chars().count() <= self.width {
+            return;
+        }
+        let content = self.current.trim_start();
+        let indent = &self.current[..self.current.len() - content.len()];
+        let mut wrapped = wrap_line(indent, content, self.width);
+        if wrapped.len() > 1 {
+            self.current = wrapped.pop().expect("a continuation");
+            self.lines.extend_wrapped(wrapped);
+            self.lines.continued.insert(self.lines.text.len());
         }
     }
 
