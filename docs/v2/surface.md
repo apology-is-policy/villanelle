@@ -190,7 +190,12 @@ a parameter, its bound, a comma or the closing angle, with their comments.
 When a typed field or parameter is too wide even on its own line, keep
 its colon after its name and continue its type. Indent the type four more
 spaces when it fits there; otherwise use the field indentation. The comma
-after a field counts towards the width of its type.
+after a field counts towards the width of its type. When a borrowed result
+still exceeds the width, continue its `∈` clause and wrap between complete
+origin names. Include the rail in the available width.
+A struct or input parameter list keeps a break before a name or its type
+even if the closing delimiter follows the last type on the same line.
+Keep comments with the field or parameter they describe.
 
 The formatter chooses line breaks, aligns the arrows of the arms of a
 decision that have one, to the widest of their heads, and the bodies of a
@@ -1095,3 +1100,4 @@ and what asked for it:
 | 5 December 2026 | Retain a written break after an input colon in functions, controls, boundaries and contingencies. | The input list recorded parameter starts but had no record for the type. |
 | 5 December 2026 | Place comments at the source lines of parameter names and continued types. | Moving the opening parenthesis onto its own line shifted the remaining input comments. |
 | 5 December 2026 | Keep authored struct field, type and closing-brace continuations with their comments. | A small multiline struct could collapse, leaving its documentation after the declaration. |
+| 5 December 2026 | Qualify 99-, 100- and 101-column typed fields at file and trait depth. | The field separator and the physical rail can each change the wrapping decision. |

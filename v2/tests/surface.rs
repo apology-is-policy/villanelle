@@ -3578,3 +3578,94 @@ fn field_layout_written_struct_fields() {
         "G4b",
     );
 }
+
+#[test]
+fn field_layout_width_boundaries() {
+    let base = include_str!("slice2_surface/boundaries_and_faults.rails");
+    let boundary = base
+        .replace("worker(tag: string,", "worker($FIELD: string,")
+        .replace("retains tag", "retains $FIELD")
+        .replace("report_fault(tag, m)", "report_fault($FIELD, m)");
+    let contingency = base
+        .replace("contingency(m: string)", "contingency($FIELD: string)")
+        .replace("report_fault(tag, m)", "report_fault(tag, $FIELD)");
+    let traits = include_str!("generics/traits.rails").replace("excess: u8", "$FIELD: u8");
+    for (pad, ty, keeps_written, runs, template, clause) in [
+        (
+            "    ",
+            "u8,",
+            true,
+            1,
+            "struct pair {$FIELD: u8, other: u8}\ncontrol main() ■ ok {n: u8}\n│ p := pair {1, 2}\n│ ■ ok {p.other}\n╵\n//! run main() => done ok {2}\n",
+            "G4b",
+        ),
+        (
+            "        ",
+            "u8,",
+            false,
+            1,
+            "variant packet: empty │ reading {$FIELD: u8, other: u8}\ncontrol main() ■ ok {v: packet}\n│ ■ ok {packet.reading {1, 2}}\n╵\n//! run main() => done ok {packet.reading {1, 2}}\n",
+            "G4b",
+        ),
+        (
+            "        ",
+            "u8,",
+            false,
+            1,
+            "outcome readings: measured {$FIELD: u8, other: u8} ↦ 7 │ quiet ↦ 0\ncontrol main() ■ readings\n│ ■ measured {1, 2}\n╵\n//! run main() => done measured {1, 2}\n",
+            "G2",
+        ),
+        (
+            "    ",
+            "u8,",
+            true,
+            1,
+            "function select($FIELD: u8, other: u8): u8 := other\ncontrol main() ■ ok {n: u8}\n│ ■ ok {select(1, 2)}\n╵\n//! run main() => done ok {2}\n",
+            "G8",
+        ),
+        (
+            "    ",
+            "u8,",
+            true,
+            1,
+            "control select($FIELD: u8, other: u8) ■ ok {n: u8}\n│ ■ ok {other}\n╵\n//! run select(1, 2) => done ok {2}\n",
+            "G8",
+        ),
+        (
+            "          ",
+            "u8,",
+            false,
+            1,
+            "control main() ■ ok {$FIELD: u8, other: u8}\n│ ■ ok {1, 2}\n╵\n//! run main() => done ok {1, 2}\n",
+            "G1",
+        ),
+        ("    ", "string,", true, 3, boundary.as_str(), "G12"),
+        ("    ", "string", true, 3, contingency.as_str(), "G12"),
+        ("│           ", "u8", false, 10, traits.as_str(), "G1"),
+    ] {
+        for width in [99, 100, 101] {
+            let name = "v".repeat(width - pad.chars().count() - 2 - ty.len());
+            let flat = format!("{pad}{name}: {ty}");
+            let split = format!("{pad}{name}:\n{pad}    {ty}");
+            let source = template.replace("$FIELD", &name);
+            for &written in if keeps_written {
+                &[false, true][..]
+            } else {
+                &[false][..]
+            } {
+                let input = if written {
+                    source.replace(&format!("{name}: {ty}"), &format!("{name}:\n        {ty}"))
+                } else {
+                    source.clone()
+                };
+                let expected = if written || width > 100 {
+                    &split
+                } else {
+                    &flat
+                };
+                let invalid = input.replacen(&format!("{name}:"), &format!("{name}: )"), 1);
+                check_plain_layout(&input, &format!("\n{expected}\n"), runs, &invalid, clause);
+            }
+        }
+    }
+}
