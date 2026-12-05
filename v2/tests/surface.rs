@@ -3474,3 +3474,19 @@ fn field_layout_written_function_parameters() {
         "G8",
     );
 }
+
+#[test]
+fn field_layout_written_control_parameters() {
+    for contract in ["ok {n: u8}", "auto"] {
+        let source = format!(
+            "control choose(a: u8,\n    b: u8) ■ {contract}\n│ ■ ok {{b}}\n╵\n//! run choose(1, 2) => done ok {{2}}\n"
+        );
+        check_signature_layout(
+            &source,
+            "control choose(\n    a: u8,\n    b: u8\n)",
+            1,
+            &source.replace("b: u8)", "b u8)"),
+            "G8",
+        );
+    }
+}

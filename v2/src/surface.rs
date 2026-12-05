@@ -4974,7 +4974,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         }
         let parameters = parser.parameters("G8")?;
         let mut layout = SignatureLayout {
-            parameters: parser.previous_starts_line(),
+            parameters: parser.previous_starts_line() || parser.parameter_breaks.contains(&true),
             parameter_breaks: parser.parameter_breaks.clone(),
             ..SignatureLayout::default()
         };
