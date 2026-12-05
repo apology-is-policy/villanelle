@@ -2066,3 +2066,42 @@ fn g10_marked_arms_at_columns_99_100_and_101_rs14() {
         }
     }
 }
+
+fn check_plain_layout(source: &str, expected: &str, runs: usize, invalid: &str, clause: &str) {
+    let printed = surface::format(source).unwrap();
+    assert!(
+        printed.contains(expected),
+        "expected {expected:?} in\n{printed}"
+    );
+    assert_eq!(surface::format(&printed).unwrap(), printed);
+    assert_eq!(
+        surface::elaborate(source).unwrap().print(),
+        surface::elaborate(&printed).unwrap().print()
+    );
+    for text in [source, &printed] {
+        let report = script::check_surface(text);
+        assert_eq!(report.runs, runs);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+    }
+    assert_eq!(surface::format(invalid).unwrap_err().clause, clause);
+}
+
+#[test]
+fn g9_trailing_comment_follows_the_last_statement_on_its_line() {
+    let source = r#"function pick(a: u32, b: u32): u32 := b
+control gather(x: u32) exits ok {v: u32} {
+    first := pick(x, 0); value := pick(first, x) // last call
+    exit ok {value}
+}
+
+//! check
+//! run gather(3) => done ok {3}
+"#;
+    check_plain_layout(
+        source,
+        "│ first := pick(x, 0)\n│ value := pick(first, x) ┄ last call\n│ ■ ok {value}",
+        1,
+        &source.replace("value := pick", "value := )"),
+        "G8",
+    );
+}

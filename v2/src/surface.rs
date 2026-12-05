@@ -10151,13 +10151,17 @@ impl FormatLines<'_> {
 
     fn mark(&mut self, line: u32) {
         let start = (line as usize - 1, self.text.len());
-        if self
-            .starts
-            .last()
-            .is_none_or(|&(s, d)| start.0 > s && start.1 > d)
-        {
-            self.starts.push(start);
+        if let Some(last) = self.starts.last_mut() {
+            if start.0 == last.0 && start.1 > last.1 {
+                // A trailing comment follows the last construct on its source line.
+                *last = start;
+                return;
+            }
+            if start.0 <= last.0 || start.1 <= last.1 {
+                return;
+            }
         }
+        self.starts.push(start);
     }
 
     fn push(&mut self, text: String) {
