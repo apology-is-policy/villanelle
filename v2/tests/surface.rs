@@ -3098,3 +3098,28 @@ fn generic_layout_struct_header() {
     );
     assert_eq!(format!("struct pair<{name}> {{").len(), 105);
 }
+
+#[test]
+fn generic_layout_written_parameter_breaks() {
+    let base = include_str!("generics/pairs.rails");
+    let source = base.replace(
+        "struct pair<item>",
+        "struct pair<\n    ┄ Element type.\n    item>",
+    );
+    check_plain_layout(
+        &source,
+        "struct pair<\n    ┄ Element type.\n    item>",
+        4,
+        &source.replace("    item>", "    item, item>"),
+        "U24",
+    );
+    let second = "struct fields<a,\n    b> {first: a, second: b}";
+    let source = format!("{second}\n{base}");
+    check_plain_layout(
+        &source,
+        second,
+        4,
+        &source.replace("    b>", "    a>"),
+        "U24",
+    );
+}

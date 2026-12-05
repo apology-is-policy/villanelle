@@ -1069,3 +1069,4 @@ and what asked for it:
 | 5 December 2026 | An import keeps the written breaks before its path, `as` and alias. | Joining an import moved comments written between its parts. |
 | 5 December 2026 | The 100-column boundary applies to resources, traits, implementation headers, associated types and imports. | The preceding compiler produced the expected layout in ten of thirty physical-width and authored-break cases. |
 | 5 December 2026 | Count the field opener when wrapping generic struct headers. | The single-parameter `pair` header reached 105 columns. |
+| 5 December 2026 | Retain a written break before a generic struct parameter, including after a comma. | An authored parameter break or a comment preceding it could move. |

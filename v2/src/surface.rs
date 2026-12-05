@@ -2146,6 +2146,7 @@ impl Parser {
         }
         loop {
             let line = self.line();
+            let name_break = self.line_break();
             let name = self.name("U24", "a type parameter")?;
             if Type::from_name(&name).is_some() {
                 return fail(
@@ -2166,7 +2167,11 @@ impl Parser {
             } else {
                 None
             };
-            out.push(Generic { name, bound });
+            out.push(Generic {
+                name,
+                bound,
+                name_break,
+            });
             if self.eat(&Tok::Greater) {
                 return Ok(out);
             }
@@ -4043,8 +4048,10 @@ enum Block {
 
 /// A type parameter of a generic declaration, and the trait that bounds it
 /// ([G11], [U24]).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 struct Generic {
+    /// Source line when this parameter starts a continuation.
+    name_break: Option<u32>,
     name: String,
     bound: Option<String>,
 }
@@ -11033,9 +11040,13 @@ fn generic_head(
             + space
             + item.chars().count()
             + if last { suffix.chars().count() } else { 0 };
-        if width > lines.width() {
+        if width > lines.width() || parameter.name_break.is_some() {
             lines.push(std::mem::take(&mut head));
-            lines.continued.insert(lines.text.len());
+            if let Some(line) = parameter.name_break {
+                lines.mark(line);
+            } else {
+                lines.continued.insert(lines.text.len());
+            }
             head.push_str("    ");
         } else if index > 0 {
             head.push(' ');
