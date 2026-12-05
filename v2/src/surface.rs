@@ -10233,6 +10233,17 @@ impl FormatLines<'_> {
         WIDTH - self.inset
     }
 
+    /// Continue a declaration head at an authored or width-induced break.
+    fn continue_head(&mut self, current: &mut String, written: Option<u32>) {
+        self.push(std::mem::take(current));
+        if let Some(line) = written {
+            self.mark(line);
+        } else {
+            self.continued.insert(self.text.len());
+        }
+        current.push_str("    ");
+    }
+
     fn extend_wrapped(&mut self, wrapped: Vec<String>) {
         self.continued
             .extend(self.text.len() + 1..self.text.len() + wrapped.len());
@@ -11013,30 +11024,36 @@ fn generic_head(
         head.push('<');
     }
     for (index, parameter) in parameters.iter().enumerate() {
+        let last = index + 1 == parameters.len();
+        let end = if last { '>' } else { ',' };
+        let reserved = 1 + if last { suffix.chars().count() } else { 0 };
+        let split_bound = parameter.bound.as_ref().is_some_and(|bound| {
+            4 + parameter.name.chars().count() + 2 + bound.chars().count() + reserved
+                > lines.width()
+        });
         let mut item = parameter.name.clone();
         if let Some(bound) = &parameter.bound {
-            item.push_str(": ");
-            item.push_str(bound);
-        }
-        let last = index + 1 == parameters.len();
-        item.push(if last { '>' } else { ',' });
-        let space = usize::from(index > 0);
-        let width = head.chars().count()
-            + space
-            + item.chars().count()
-            + if last { suffix.chars().count() } else { 0 };
-        if width > lines.width() || parameter.name_break.is_some() {
-            lines.push(std::mem::take(&mut head));
-            if let Some(line) = parameter.name_break {
-                lines.mark(line);
-            } else {
-                lines.continued.insert(lines.text.len());
+            item.push(':');
+            if !split_bound {
+                item.push(' ');
+                item.push_str(bound);
             }
-            head.push_str("    ");
+        }
+        let width = head.chars().count()
+            + usize::from(index > 0)
+            + item.chars().count()
+            + if split_bound { 0 } else { reserved };
+        if width > lines.width() || parameter.name_break.is_some() {
+            lines.continue_head(&mut head, parameter.name_break);
         } else if index > 0 {
             head.push(' ');
         }
         head.push_str(&item);
+        if let Some(bound) = parameter.bound.as_ref().filter(|_| split_bound) {
+            lines.continue_head(&mut head, None);
+            head.push_str(bound);
+        }
+        head.push(end);
     }
     head.push_str(suffix);
     head

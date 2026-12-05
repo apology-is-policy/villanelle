@@ -3188,3 +3188,21 @@ fn generic_layout_control_header() {
         );
     }
 }
+
+#[test]
+fn generic_layout_long_trait_bound() {
+    let bound = "measure_".repeat(9);
+    let name = "first_receiver_type_parameter";
+    let source = include_str!("generics/traits.rails")
+        .replace("measure", &bound)
+        .replace("excesses<one:", &format!("excesses<{name}:"))
+        .replace("&one.item", &format!("&{name}.item"))
+        .replace("&one,", &format!("&{name},"));
+    check_plain_layout(
+        &source,
+        &format!("excesses<{name}:\n    {bound},"),
+        10,
+        &source.replace(&format!("{name}: {bound},"), &format!("{name}: ,")),
+        "U24",
+    );
+}
