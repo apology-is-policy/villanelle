@@ -106,10 +106,13 @@ pub fn set_deadline(deadline: Option<Instant>) {
     DEADLINE.with(|here| here.set(deadline));
 }
 
-/// Gives the search of this thread a deterministic tick budget (in blocks of
-/// 4,096 [`keep_time`] polls) for environments without a wall clock such as
-/// `wasm32`, or `None` to clear it. Resets the elapsed tick counter.
+/// Gives the search of this thread a deterministic budget of [`keep_time`]
+/// polls (sampled every 4,096 [`count`] calls and at explicit search
+/// checkpoints) for environments without a wall clock such as `wasm32`, or
+/// `None` to clear it. Resets both the elapsed poll counter and the 4,096-call
+/// sampling phase.
 pub fn set_tick_limit(limit: Option<u64>) {
+    TICKS.with(|t| t.set(0));
     TOTAL_TICKS.with(|t| t.set(0));
     TICK_LIMIT.with(|here| here.set(limit));
 }

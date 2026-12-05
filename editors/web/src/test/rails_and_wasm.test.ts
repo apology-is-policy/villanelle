@@ -368,6 +368,23 @@ describe('URL hash workspace encoding & WASM end-to-end integration', () => {
     });
     assert.equal(afterTrap.ok, true);
 
+    // Verify RC45 WASM tick-budget repeatability across consecutive checks on the same instance
+    const rc45First = bridge.call<CheckResponse>({
+      op: 'check',
+      entryFile: 'show_file.rails',
+      files: { 'show_file.rails': showFileSrc },
+      tickLimit: 2,
+    });
+    const rc45Second = bridge.call<CheckResponse>({
+      op: 'check',
+      entryFile: 'show_file.rails',
+      files: { 'show_file.rails': showFileSrc },
+      tickLimit: 2,
+    });
+    assert.equal(rc45First.ok, true);
+    assert.equal(rc45Second.ok, true);
+    assert.deepEqual(rc45First.counts, rc45Second.counts);
+
     // 6. Generic declaration continued opening angle `<` fixture (`8f1bd20`)
     const pairsBase = fs.readFileSync(
       path.resolve(__dirname, '../../../../v2/tests/generics/pairs.rails'),

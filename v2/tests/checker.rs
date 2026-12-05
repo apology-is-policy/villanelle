@@ -2000,3 +2000,61 @@ r.yes ▷ ■ yes
 ",
     );
 }
+
+#[test]
+fn a_fresh_tick_budget_does_not_inherit_the_sampling_phase_rc45() {
+    use std::cell::Cell;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    fn remaining(prior: u32) -> u32 {
+        std::thread::spawn(move || {
+            for _ in 0..prior {
+                counts::count(|_| ());
+            }
+            counts::set_tick_limit(Some(1));
+            let calls = Cell::new(0);
+            let stopped = catch_unwind(AssertUnwindSafe(|| {
+                for _ in 0..=4096 {
+                    calls.set(calls.get() + 1);
+                    counts::count(|_| ());
+                }
+            }));
+            counts::set_tick_limit(None);
+            assert!(stopped.is_err_and(|e| e.is::<counts::OutOfTime>()));
+            calls.get()
+        })
+        .join()
+        .expect("probe thread")
+    }
+
+    for prior in [0, 1, 2048, 4095, 4096, 8191] {
+        assert_eq!(remaining(prior), 4096, "prior = {prior}");
+    }
+
+    // Same-thread repeatability on a real checked program whose work fits
+    // within one full 4,096-count block (~900 counted calls), so an unreset
+    // `TICKS = 4095` falsely aborts it with `[J6]` while a fresh phase accepts.
+    let mut source = String::from("pub control c(x : i32) ■ { r } :=\n");
+    for index in 0..8 {
+        source.push_str(&format!("    ⊤ ▷ t{index} : ? x < {index}\n"));
+    }
+    source.push_str("    ⊤ ▷ ⊢ x ≤ 2147483647\n    ⊤ ▷ ■ r\n//! run c(0) => done r\n");
+    let baseline = counts::now();
+    done_and_accepted("RC45", &source);
+    let needed = counts::now().since(&baseline);
+    assert!(needed.queries > 0 && needed.nodes < 4096, "{needed}");
+
+    let program = load(&source).expect("resolved");
+    for prior in [0u32, 4095] {
+        for _ in 0..prior {
+            counts::count(|_| ());
+        }
+        counts::set_tick_limit(Some(2));
+        let checked = catch_unwind(AssertUnwindSafe(|| check::check(&program)));
+        counts::set_tick_limit(None);
+        let report = checked
+            .unwrap_or_else(|_| panic!("prior={prior} falsely timed out"))
+            .expect("accepted");
+        report.revalidate().expect("kernel validates");
+    }
+}
