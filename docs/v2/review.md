@@ -3568,6 +3568,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `field_layout_contingency_type` exercises normal termination, the fault handler and release, and rejects a message type other than `string`.
 
+`field_layout_written_function_parameters` preserves the second input line, executes the function and rejects a missing input colon.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

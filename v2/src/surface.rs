@@ -4874,8 +4874,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let name = parser.name("G8", "a function name")?;
             let generics = parser.generics()?;
             let parameters = parser.parameters("G8")?;
-            let breaks = parser
-                .previous_starts_line()
+            let breaks = (parser.previous_starts_line() || parser.parameter_breaks.contains(&true))
                 .then(|| parser.parameter_breaks.clone());
             let precondition = if parser.eat(&Tok::Oblige) {
                 Some(parser.expr()?)

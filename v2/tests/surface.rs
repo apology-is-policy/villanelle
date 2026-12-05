@@ -3462,3 +3462,15 @@ fn field_layout_contingency_type() {
         "G12",
     );
 }
+
+#[test]
+fn field_layout_written_function_parameters() {
+    let source = "function choose(a: u8,\n    b: u8): u8 := b\ncontrol main() ■ ok {n: u8}\n│ ■ ok {choose(1, 2)}\n╵\n//! run main() => done ok {2}\n";
+    check_signature_layout(
+        source,
+        "function choose(\n    a: u8,\n    b: u8\n): u8 :=",
+        1,
+        &source.replace("b: u8)", "b u8)"),
+        "G8",
+    );
+}
