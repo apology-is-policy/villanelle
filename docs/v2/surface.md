@@ -1074,3 +1074,4 @@ and what asked for it:
 | 5 December 2026 | Lay out type parameters before value parameters in a generic function. | A wrapped value parameter list could still start with an overwide function head. |
 | 5 December 2026 | Wrap the type parameter list before the value parameters of a control. | The single-line type list could exceed the width with both inferred and explicit outcomes. |
 | 5 December 2026 | Continue a trait bound after the colon if the whole type parameter exceeds a continuation. | Moving the whole bounded parameter could still exceed 100 columns. |
+| 5 December 2026 | Retain a written break after the colon of a generic bound. | Two bounds of the same trait can have distinct comments and breaks. |

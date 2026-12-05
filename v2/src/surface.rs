@@ -2162,15 +2162,17 @@ impl Parser {
                     format!("the type parameter `{name}` is listed twice"),
                 );
             }
-            let bound = if self.eat(&Tok::Colon) {
-                Some(self.qname("U24", "a trait")?)
+            let (bound, bound_break) = if self.eat(&Tok::Colon) {
+                let written = self.line_break();
+                (Some(self.qname("U24", "a trait")?), written)
             } else {
-                None
+                (None, None)
             };
             out.push(Generic {
                 name,
                 bound,
                 name_break,
+                bound_break,
             });
             if self.eat(&Tok::Greater) {
                 return Ok(out);
@@ -4052,6 +4054,7 @@ enum Block {
 struct Generic {
     /// Source line when this parameter starts a continuation.
     name_break: Option<u32>,
+    bound_break: Option<u32>,
     name: String,
     bound: Option<String>,
 }
@@ -11027,10 +11030,11 @@ fn generic_head(
         let last = index + 1 == parameters.len();
         let end = if last { '>' } else { ',' };
         let reserved = 1 + if last { suffix.chars().count() } else { 0 };
-        let split_bound = parameter.bound.as_ref().is_some_and(|bound| {
-            4 + parameter.name.chars().count() + 2 + bound.chars().count() + reserved
-                > lines.width()
-        });
+        let split_bound = parameter.bound_break.is_some()
+            || parameter.bound.as_ref().is_some_and(|bound| {
+                4 + parameter.name.chars().count() + 2 + bound.chars().count() + reserved
+                    > lines.width()
+            });
         let mut item = parameter.name.clone();
         if let Some(bound) = &parameter.bound {
             item.push(':');
@@ -11050,7 +11054,7 @@ fn generic_head(
         }
         head.push_str(&item);
         if let Some(bound) = parameter.bound.as_ref().filter(|_| split_bound) {
-            lines.continue_head(&mut head, None);
+            lines.continue_head(&mut head, parameter.bound_break);
             head.push_str(bound);
         }
         head.push(end);

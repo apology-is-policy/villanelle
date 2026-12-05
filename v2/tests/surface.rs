@@ -3206,3 +3206,18 @@ fn generic_layout_long_trait_bound() {
         "U24",
     );
 }
+
+#[test]
+fn generic_layout_written_trait_bounds() {
+    let source = include_str!("generics/traits.rails").replace(
+        "excesses<one: measure, two: measure>",
+        "excesses<one:\n    measure, two:\n    ┄ Second dispatch.\n    measure>",
+    );
+    check_plain_layout(
+        &source,
+        "excesses<one:\n    measure, two:\n    ┄ Second dispatch.\n    measure>",
+        10,
+        &source.replace("    measure, two:", "    , two:"),
+        "U24",
+    );
+}
