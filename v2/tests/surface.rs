@@ -3221,3 +3221,22 @@ fn generic_layout_written_trait_bounds() {
         "U24",
     );
 }
+
+#[test]
+fn generic_layout_written_generic_delimiters() {
+    let base = include_str!("generics/pairs.rails");
+    let source = base.replace(
+        "struct pair<item>",
+        "struct pair<item\n    ┄ End of parameters.\n    >",
+    );
+    check_plain_layout(
+        &source,
+        "struct pair<item\n    ┄ End of parameters.\n    > {left: item",
+        4,
+        &source.replace("    > {left", "    ,> {left"),
+        "U24",
+    );
+    let decl = "struct fields<a\n    , b> {first: a, second: b}";
+    let source = format!("{decl}\n{base}");
+    check_plain_layout(&source, decl, 4, &source.replace(", b>", ", u8>"), "U24");
+}

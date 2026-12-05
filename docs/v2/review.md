@@ -3554,6 +3554,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `generic_layout_written_trait_bounds` checks two receiver bounds and the comment belonging to the second, executes the dispatch fixture and refuses a missing trait name.
 
+`generic_layout_written_generic_delimiters` checks a continued comma and closing angle in executable input, comment placement and malformed type parameters.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

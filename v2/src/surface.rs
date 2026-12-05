@@ -2173,6 +2173,7 @@ impl Parser {
                 bound,
                 name_break,
                 bound_break,
+                end_break: self.line_break(),
             });
             if self.eat(&Tok::Greater) {
                 return Ok(out);
@@ -4055,6 +4056,8 @@ struct Generic {
     /// Source line when this parameter starts a continuation.
     name_break: Option<u32>,
     bound_break: Option<u32>,
+    /// A comma or closing angle starting its own continuation.
+    end_break: Option<u32>,
     name: String,
     bound: Option<String>,
 }
@@ -11029,7 +11032,11 @@ fn generic_head(
     for (index, parameter) in parameters.iter().enumerate() {
         let last = index + 1 == parameters.len();
         let end = if last { '>' } else { ',' };
-        let reserved = 1 + if last { suffix.chars().count() } else { 0 };
+        let reserved = if parameter.end_break.is_some() {
+            0
+        } else {
+            1 + if last { suffix.chars().count() } else { 0 }
+        };
         let split_bound = parameter.bound_break.is_some()
             || parameter.bound.as_ref().is_some_and(|bound| {
                 4 + parameter.name.chars().count() + 2 + bound.chars().count() + reserved
@@ -11056,6 +11063,9 @@ fn generic_head(
         if let Some(bound) = parameter.bound.as_ref().filter(|_| split_bound) {
             lines.continue_head(&mut head, parameter.bound_break);
             head.push_str(bound);
+        }
+        if parameter.end_break.is_some() {
+            lines.continue_head(&mut head, parameter.end_break);
         }
         head.push(end);
     }
