@@ -3050,3 +3050,33 @@ fn decl_implementation_headers_wrap_the_trait_and_target() {
         "Y1",
     );
 }
+
+#[test]
+fn decl_associated_types_wrap_inside_implementation_rails() {
+    let name = "a".repeat(90);
+    let src = include_str!("generics/traits.rails").replace("item", &name);
+    let expected = format!("│ type {name} :=\n│     u8");
+    check_plain_layout(
+        &src,
+        &expected,
+        10,
+        &src.replace(&format!("type {name} := u8"), &format!("type {name} := )")),
+        "G11",
+    );
+    let split = include_str!("generics/traits.rails").replace(
+        "│ type item := u8",
+        "│ type item := // selected type\n│     u8",
+    );
+    check_plain_layout(
+        &split,
+        "│ type item := ┄ selected type\n│     u8",
+        10,
+        &split.replace("│     u8", "│     )"),
+        "G11",
+    );
+    let printed = surface::format(&src).unwrap();
+    assert!(printed.contains(&format!("│ type {name} :=\n│     string")));
+    for line in printed.lines().filter(|line| line.starts_with("│ type ")) {
+        assert!(line.chars().count() <= 100, "{line}");
+    }
+}

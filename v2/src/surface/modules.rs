@@ -281,7 +281,7 @@ pub(super) fn line_of(decl: &TopDecl) -> u32 {
         TopDecl::Blank | TopDecl::Comment(_) => 1,
         TopDecl::Trait(declaration) => declaration.line,
         TopDecl::Implement(implementation) => implementation.line,
-        TopDecl::AssociatedType(_, _, line) => *line,
+        TopDecl::AssociatedType(item) => item.line,
         TopDecl::Import(import) => import.line,
         TopDecl::Struct(st, _) => st.line,
         TopDecl::Variant(var) => var.line,
@@ -845,7 +845,7 @@ impl Renamer<'_> {
     ) -> Done {
         let mut parameters = vec!["self".to_string()];
         for item in items.iter() {
-            if let super::TraitItem::Type { name, .. } = item {
+            if let super::TraitItem::Type(super::AssociatedType { name, .. }) = item {
                 parameters.push(name.clone());
             }
         }
@@ -853,7 +853,9 @@ impl Renamer<'_> {
             self.parameters = parameters.clone();
             match item {
                 super::TraitItem::Blank | super::TraitItem::Comment(_) => {}
-                super::TraitItem::Type { name, value, line } => {
+                super::TraitItem::Type(super::AssociatedType {
+                    name, value, line, ..
+                }) => {
                     if let Some(value) = value {
                         self.exposing = exposed.map(|exposed| format!("{exposed} `{name}`"));
                         let renamed = self.ty(value, *line);

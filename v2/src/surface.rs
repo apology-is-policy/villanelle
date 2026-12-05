@@ -3979,7 +3979,7 @@ enum TopDecl {
     Implement(ImplementDecl),
     /// `type name` in a trait, `type name := Type` in an implementation:
     /// read only within one.
-    AssociatedType(String, Option<Type>, u32),
+    AssociatedType(AssociatedType),
 }
 
 /// An item of a trait or of an implementation ([G11]).
@@ -3988,14 +3988,20 @@ enum TraitItem {
     Blank,
     Comment(SourceComment),
     /// `type name` in a trait, `type name := Type` in an implementation.
-    Type {
-        name: String,
-        value: Option<Type>,
-        line: u32,
-    },
+    Type(AssociatedType),
     /// The signature of a control of a trait, or a control of an
     /// implementation with its body.
     Control(Box<SurfaceControl>),
+}
+
+#[derive(Clone, Debug)]
+struct AssociatedType {
+    name: String,
+    value: Option<Type>,
+    line: u32,
+    name_break: Option<u32>,
+    bind_break: Option<u32>,
+    value_break: Option<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -4127,7 +4133,7 @@ fn trait_items(decls: Vec<TopDecl>, what: &str) -> Result<Vec<TraitItem>, Error>
         items.push(match decl {
             TopDecl::Blank => TraitItem::Blank,
             TopDecl::Comment(comment) => TraitItem::Comment(comment),
-            TopDecl::AssociatedType(name, value, line) => TraitItem::Type { name, value, line },
+            TopDecl::AssociatedType(item) => TraitItem::Type(item),
             TopDecl::Control(control) => TraitItem::Control(Box::new(control)),
             other => {
                 return fail(
@@ -4418,9 +4424,13 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             && word == "type"
         {
             parser.advance();
+            let name_break = parser.line_break();
             let name = parser.name("G11", "the name of an associated type")?;
+            let bind_break = parser.line_break();
+            let mut value_break = None;
             let value = if block == Block::Implement {
                 parser.expect(Tok::Bind, "G11", "`:=` and the type")?;
+                value_break = parser.line_break();
                 Some(parser.ty("G11")?)
             } else {
                 None
@@ -4428,7 +4438,14 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             if parser.peek() != &Tok::End {
                 return fail(line_no, "G11", "unexpected tokens after an associated type");
             }
-            decls.push(TopDecl::AssociatedType(name, value, line_no));
+            decls.push(TopDecl::AssociatedType(AssociatedType {
+                name,
+                value,
+                line: line_no,
+                name_break,
+                bind_break,
+                value_break,
+            }));
             continue;
         }
 
@@ -11319,12 +11336,15 @@ fn format_trait_items(items: &[TraitItem], bodies: bool, lines: &mut FormatLines
                 inner.mark(comment.line);
                 inner.push(comment.text.clone());
             }
-            TraitItem::Type { name, value, line } => {
-                inner.mark(*line);
-                inner.push(match value {
-                    Some(ty) => format!("type {name} := {}", format_surface_type(ty)),
-                    None => format!("type {name}"),
-                });
+            TraitItem::Type(item) => {
+                inner.mark(item.line);
+                let mut head = SignatureLines::new(&mut inner, "type".to_owned());
+                head.part(&item.name, item.name_break);
+                if let Some(ty) = &item.value {
+                    head.part(":=", item.bind_break);
+                    head.part(&format_surface_type(ty), item.value_break);
+                }
+                head.finish();
             }
             TraitItem::Control(control) => {
                 let width = inner.width();

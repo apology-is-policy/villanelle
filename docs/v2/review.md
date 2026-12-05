@@ -3532,6 +3532,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `decl_implementation_headers_wrap_the_trait_and_target` executes both dispatch targets after wrapping and preserves a comment between parts of a short authored signature.
 
+`decl_associated_types_wrap_inside_implementation_rails` checks the same long associated name with two concrete types and executes the ten dispatch examples.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

@@ -147,7 +147,7 @@ impl Instances {
         for item in &declaration.items {
             match item {
                 TraitItem::Blank | TraitItem::Comment(_) => {}
-                TraitItem::Type { name, line, .. } => {
+                TraitItem::Type(super::AssociatedType { name, line, .. }) => {
                     if name == "self" {
                         return fail(
                             *line,
@@ -226,7 +226,9 @@ impl Instances {
         for item in &implementation.items {
             match item {
                 TraitItem::Blank | TraitItem::Comment(_) => {}
-                TraitItem::Type { name, value, line } => {
+                TraitItem::Type(super::AssociatedType {
+                    name, value, line, ..
+                }) => {
                     if !declared.types.contains(name) {
                         return fail(
                             *line,
