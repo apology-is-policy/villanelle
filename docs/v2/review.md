@@ -3522,6 +3522,8 @@ The RS16 reproducer declares an integer message and emits the delivered string o
 
 `decl_an_overwide_resource_wraps_its_release_clause` checks the 113-column reproducer, including the resource release in its fault trace and rejection of an unknown cleanup operation.
 
+`decl_a_long_resource_name_begins_a_continuation` checks a plain resource and one released during fault unwinding.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

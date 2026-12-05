@@ -11030,17 +11030,12 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
 
 fn format_resource(res: &ResourceDecl, lines: &mut FormatLines) {
     lines.mark(res.line);
-    let head = format!("extern resource {}", res.name);
+    let mut head = SignatureLines::new(lines, "extern resource".to_owned());
+    head.part(&res.name, None);
     if res.on_fault_release {
-        let header = format!("{head} on fault release");
-        if header.chars().count() > lines.width() {
-            lines.extend_wrapped(vec![head, "    on fault release".to_owned()]);
-        } else {
-            lines.push(header);
-        }
-    } else {
-        lines.push(head);
+        head.part("on fault release", None);
     }
+    head.finish();
 }
 
 fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
@@ -11502,7 +11497,27 @@ struct SignatureLines<'l, 's> {
     width: usize,
 }
 
-impl SignatureLines<'_, '_> {
+impl<'l, 's> SignatureLines<'l, 's> {
+    fn new(lines: &'l mut FormatLines<'s>, current: String) -> Self {
+        Self {
+            width: lines.width(),
+            lines,
+            current,
+        }
+    }
+
+    /// Keep a written break, or wrap the part and carry a trailing comment
+    /// through the new continuation.
+    fn part(&mut self, text: &str, written: Option<u32>) {
+        if self.place(text, written.is_some(), written) && written.is_none() {
+            self.lines.continued.insert(self.lines.text.len());
+        }
+    }
+
+    fn finish(self) {
+        self.lines.push(self.current);
+    }
+
     /// Places `text` after what the line holds, or, where it begins a line or
     /// does not fit, on a line of its own four spaces in, which the source
     /// line `mark` begins. Says whether it began a line.

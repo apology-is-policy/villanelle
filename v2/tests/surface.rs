@@ -2915,3 +2915,27 @@ fn decl_an_overwide_resource_wraps_its_release_clause() {
         113
     );
 }
+
+#[test]
+fn decl_a_long_resource_name_begins_a_continuation() {
+    let name = "r".repeat(90);
+    let source = resource_example(&name);
+    let expected = format!("extern resource\n    {name}\n    on fault release");
+    check_plain_layout(
+        &source,
+        &expected,
+        3,
+        &source.replace("on fault release", "on fault forget"),
+        "G8",
+    );
+    let plain = format!(
+        "extern resource {name}\n\ncontrol ok() ■ done\n│ ■ done\n╵\n\n//! check\n//! run ok() => done done\n"
+    );
+    check_signature_layout(
+        &plain,
+        &format!("extern resource\n    {name}"),
+        1,
+        &plain.replace(&name, "123"),
+        "G8",
+    );
+}

@@ -1045,3 +1045,4 @@ and what asked for it:
 | 5 December 2026 | A named boundary keeps an authored parameter break when its closing parenthesis follows the final parameter. | The reader previously derived wrapping just from the closing token. |
 | 5 December 2026 | Contingency heads in Rails and either placement of a braced handler share the 100-column boundary. | A previously unreadable split signature and a previously overwide one must both print and reread. |
 | 5 December 2026 | An external resource wraps its optional cleanup clause between the name and `on fault release`. | The cleanup clause of an 80-character resource name printed on a 113-column line. |
+| 5 December 2026 | A resource name that does not fit after `extern resource` goes four spaces in. | The head and its name could exceed the width even before the cleanup clause. |
