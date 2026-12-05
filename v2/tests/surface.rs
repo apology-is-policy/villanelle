@@ -2685,3 +2685,22 @@ fn y12_formatter_wraps_an_overwide_contingency() {
     let expected = format!("contingency(\n    {name}: string\n)");
     check_signature_layout(&src, &expected, 1, &src.replace(": string)", ": )"), "G12");
 }
+
+#[test]
+fn y12_formatter_keeps_a_written_message_break() {
+    let expected = "contingency(\n    m: string\n)";
+    for head in [
+        expected,
+        "contingency(\n    m: string)",
+        "contingency(m: string\n)",
+    ] {
+        let source = FAULT_BOUNDARY.replace("contingency(m: string)", head);
+        check_signature_layout(
+            &source,
+            expected,
+            1,
+            &source.replace("m: string", "m:"),
+            "G12",
+        );
+    }
+}

@@ -1607,6 +1607,8 @@ struct BoundaryLayout {
     parameters: bool,
     /// For each parameter, whether it began a line.
     parameter_breaks: Vec<bool>,
+    /// The contingency parameter or its closing parenthesis began a line.
+    message_wrapped: bool,
     /// `retains` began a line.
     retains: bool,
     /// Source line of a retained name that begins a physical line.
@@ -2201,6 +2203,20 @@ impl Parser {
         }
         self.parameter_breaks = breaks;
         Ok(out)
+    }
+
+    fn contingency_parameter(&mut self, layout: &mut BoundaryLayout) -> Result<Parameter, Error> {
+        let line = self.line();
+        let parameters = self.parameters("G12")?;
+        let Ok([message]) = <[Parameter; 1]>::try_from(parameters) else {
+            return fail(
+                line,
+                "G12",
+                "`contingency` takes exactly one message parameter `(m: string)`",
+            );
+        };
+        layout.message_wrapped = self.parameter_breaks[0] || self.previous_starts_line();
+        Ok(message)
     }
 
     fn is_field_list_ahead(&self) -> bool {
@@ -4572,14 +4588,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     }
                     let mut cparser = Parser::new(lex_fragment(&cont_src, cont_line)?);
                     cparser.expect(Tok::Contingency, "Y12", "`contingency`")?;
-                    let cparams = cparser.parameters("G12")?;
-                    if cparams.len() != 1 {
-                        return fail(
-                            cont_line,
-                            "G12",
-                            "`contingency` takes exactly one message parameter `(m: string)`",
-                        );
-                    }
+                    let message = cparser.contingency_parameter(&mut layout)?;
                     let contingency = cparser.plain_body_items()?;
                     if cparser.peek() != &Tok::End {
                         return fail(
@@ -4597,7 +4606,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                         layout,
                         retains,
                         body,
-                        message: cparams.into_iter().next().unwrap(),
+                        message,
                         contingency,
                         line: line_no,
                     }));
@@ -4605,14 +4614,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 }
                 let cont_line = parser.line();
                 parser.expect(Tok::Contingency, "Y12", "`contingency`")?;
-                let cparams = parser.parameters("G12")?;
-                if cparams.len() != 1 {
-                    return fail(
-                        line_no,
-                        "G12",
-                        "`contingency` takes exactly one message parameter `(m: string)`",
-                    );
-                }
+                let message = parser.contingency_parameter(&mut layout)?;
                 let contingency = parser.plain_body_items()?;
                 if parser.peek() != &Tok::End {
                     return fail(
@@ -4630,7 +4632,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     layout,
                     retains,
                     body,
-                    message: cparams.into_iter().next().unwrap(),
+                    message,
                     contingency,
                     line: line_no,
                 }));
@@ -4674,14 +4676,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let header = signature_text(lines, &mut index, cont_stripped)?;
             let mut cparser = Parser::new(lex_fragment(&header, cont_line)?);
             cparser.expect(Tok::Contingency, "Y12", "`contingency`")?;
-            let cparams = cparser.parameters("G12")?;
-            if cparams.len() != 1 {
-                return fail(
-                    cont_line,
-                    "G12",
-                    "`contingency` takes exactly one message parameter `(m: string)`",
-                );
-            }
+            let message = cparser.contingency_parameter(&mut layout)?;
             if cparser.peek() != &Tok::End {
                 return fail(
                     cparser.line(),
@@ -4705,7 +4700,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 layout,
                 retains,
                 body,
-                message: cparams.into_iter().next().unwrap(),
+                message,
                 contingency,
                 line: line_no,
             }));
@@ -11068,7 +11063,7 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
     lines.mark(bnd.contingency_line);
     let message = format_param(&bnd.message);
     let header = format!("contingency({message})");
-    if header.chars().count() <= lines.width() {
+    if !bnd.layout.message_wrapped && header.chars().count() <= lines.width() {
         lines.push(header);
     } else {
         lines.push("contingency(".to_owned());

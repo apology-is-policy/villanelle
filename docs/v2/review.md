@@ -3504,6 +3504,8 @@ The 5 December test `y12_reader_accepts_a_continued_message_parameter` executes 
 
 `y12_formatter_wraps_an_overwide_contingency` formats the 105-column reproducer, rereads it, and runs its fault handler in each layout.
 
+`y12_formatter_keeps_a_written_message_break` checks breaks before the parameter, before the close, and in both places.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.
