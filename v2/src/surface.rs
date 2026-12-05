@@ -1609,6 +1609,8 @@ struct BoundaryLayout {
     parameter_breaks: Vec<bool>,
     /// `retains` began a line.
     retains: bool,
+    /// Source line of a retained name that begins a physical line.
+    retained_names: Vec<Option<u32>>,
 }
 
 #[derive(Clone, Debug)]
@@ -4510,7 +4512,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let mut layout = BoundaryLayout {
                 parameters: parser.previous_starts_line(),
                 parameter_breaks: parser.parameter_breaks.clone(),
-                retains: false,
+                ..BoundaryLayout::default()
             };
             let mut retains = Vec::new();
             if let Tok::Name(word) = parser.peek()
@@ -4519,6 +4521,9 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 layout.retains = parser.starts_line();
                 parser.advance();
                 loop {
+                    layout
+                        .retained_names
+                        .push(parser.starts_line().then(|| parser.line()));
                     retains.push(parser.name("G12", "a retained parameter name")?);
                     if !parser.eat(&Tok::Comma) {
                         break;
@@ -11043,7 +11048,12 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
         width: WIDTH,
     };
     if !bnd.retains.is_empty() {
-        out.names("retains", &bnd.retains, bnd.layout.retains, &[]);
+        out.names(
+            "retains",
+            &bnd.retains,
+            bnd.layout.retains,
+            &bnd.layout.retained_names,
+        );
     }
     let current = out.current;
     lines.push(current);

@@ -1024,3 +1024,4 @@ and what asked for it:
 | 5 December 2026 | Inferred controls use the signature width for effect lists. | The same forwarding program printed a 164-column inferred contract. |
 | 5 December 2026 | An effect that starts a signature continuation keeps its break. | Joining effects moved a comment from the first effect to the last. |
 | 5 December 2026 | Named boundaries wrap long retention lists between names. | Four retained parameters produced a 128-column continuation. |
+| 5 December 2026 | Retained names preserve breaks written within the list. | The formatter had joined a short list across its intervening comment. |

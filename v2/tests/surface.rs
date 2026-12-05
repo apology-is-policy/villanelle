@@ -2463,3 +2463,30 @@ control gather() ■ ok
         "G12",
     );
 }
+
+#[test]
+fn rs14_retained_names_keep_their_break_and_comment() {
+    let source = r#"boundary protect(left: u32, right: u32) retains left, // first retained value
+        right
+│ terminate
+╵
+contingency(m: string)
+│ terminate
+╵
+
+control gather() ■ ok
+│ supervise protect(1, 2)
+│ ■ ok
+╵
+
+//! check
+//! run gather() => done ok
+"#;
+    check_signature_layout(
+        source,
+        "retains left, ┄ first retained value\n        right",
+        1,
+        &source.replace("retains left,", "retains .left,"),
+        "G12",
+    );
+}
