@@ -2297,3 +2297,33 @@ control gather(x: u32) exits ok {v: u32} {
         "G9",
     );
 }
+
+#[test]
+fn u10_for_each_collection_indices_keep_surface_string_spelling() {
+    let source = r#"control gather(x: u32) exits ok {v: u32} {
+    xs := [[x, x]]
+    for item in xs[len("a\{b\}") * 0] {
+        exit ok {item}
+    }
+    exit ok {0}
+}
+
+//! check
+//! run gather(3) => done ok {3}
+"#;
+    check_plain_layout(
+        source,
+        "│ ∀ item ∈ xs[len(\"a\\{b\\}\") * 0]",
+        1,
+        &source.replace("for item in", "for item ;"),
+        "U10",
+    );
+    let method = source.replace(r#"len("a\{b\}") * 0"#, r#"0 * len(trim(""))"#);
+    check_plain_layout(
+        &method,
+        r#"│ ∀ item ∈ xs[0 * len("".trim())]"#,
+        1,
+        &method.replace("for item in", "for item ;"),
+        "U10",
+    );
+}

@@ -3449,6 +3449,8 @@ On 5 December, `g6_an_extracted_loop_invariant_keeps_its_argument_break` holds t
 
 On 5 December, `y5_plain_labels_expand_only_for_breaks_that_survive_printing` distinguishes a split call from grouping around a single value. Both decision outcomes run for both layouts.
 
+On 5 December, `u10_for_each_collection_indices_keep_surface_string_spelling` checks two valid vector places. The core printer lost escaped braces from one index and left the function spelling of `trim` in the other.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

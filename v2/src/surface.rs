@@ -12480,7 +12480,10 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             body,
             ..
         } => {
-            lines.push(format!("{prefix}∀ {var} ∈ {collection}"));
+            lines.push(format!(
+                "{prefix}∀ {var} ∈ {}",
+                format_surface_expr(collection)
+            ));
             let loop_prefix = format!("{prefix}║ ");
             format_items(body, &loop_prefix, true, lines);
         }

@@ -1011,3 +1011,4 @@ and what asked for it:
 | 5 December 2026 | [Y7] keeps list breaks in the corresponding plain decision arm. | A braced arm list can be printed after the operand or with junctions |
 | 5 December 2026 | [G6] retains the location and list breaks of the first loop obligation. | A split invariant call was joined when separated from the loop body |
 | 5 December 2026 | [Y5] uses a label block when its printed statement retains a list break. | Redundant grouping that disappears does not force an otherwise short label into a block |
+| 5 December 2026 | [U10] prints the collection of a for-each with the surface expression spelling. | Indices now keep authored string escapes and the normal method spelling |
