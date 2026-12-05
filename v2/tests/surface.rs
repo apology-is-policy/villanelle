@@ -2851,3 +2851,41 @@ fn y12_a_boundary_keeps_the_parameter_break_with_an_inline_close() {
         "G12",
     );
 }
+
+#[test]
+fn y12_handler_width_boundaries_in_rails_and_plain_forms() {
+    let tail = "control gather(fail_now: bool) ■ ok uses console.write\n│ supervise watch(fail_now)\n│ ■ ok\n╵\n\n//! check\n//! run gather(false) => done ok trace []\n//! run gather(true) => done ok trace [emit(\"caught\") -> done]\n";
+    for width in [99, 100, 101] {
+        let name = "m".repeat(width - "contingency(: string)".len());
+        let one = format!("contingency({name}: string)");
+        let split = format!("contingency(\n    {name}: string\n)");
+        for written_break in [false, true] {
+            let head = if written_break { &split } else { &one };
+            let canonical = if written_break || width > 100 {
+                &split
+            } else {
+                &one
+            };
+            let expected = format!("\n{canonical}\n│ emit");
+            for form in ["rail", "separate", "attached"] {
+                let work = "boundary watch(fail_now: bool)";
+                let boundary = if form == "rail" {
+                    format!(
+                        "{work}\n│ ? fail_now → fault \"caught\"\n│ terminate\n╵\n{head}\n│ emit({name})\n│ terminate\n╵"
+                    )
+                } else {
+                    let join = if form == "separate" { "\n" } else { " " };
+                    format!(
+                        "{work} {{\n    if fail_now => {{ fault \"caught\" }}\n    terminate\n}}{join}{head} {{\n    emit({name})\n    terminate\n}}"
+                    )
+                };
+                let source = format!("{boundary}\n\n{tail}");
+                let invalid = source.replace(
+                    &format!("{name}: string"),
+                    &format!("{name}: string, extra: string"),
+                );
+                check_signature_layout(&source, &expected, 2, &invalid, "G12");
+            }
+        }
+    }
+}

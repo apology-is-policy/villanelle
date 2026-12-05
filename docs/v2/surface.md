@@ -1040,3 +1040,4 @@ and what asked for it:
 | 5 December 2026 | A trailing comment on a contingency header follows its closing parenthesis when the header wraps. | The closing comment would otherwise attach to the opening parenthesis. |
 | 5 December 2026 | [G12] requires the declared message type to agree with the core fault message. | A non-string annotation was lost before resolution. |
 | 5 December 2026 | A named boundary keeps an authored parameter break when its closing parenthesis follows the final parameter. | The reader previously derived wrapping just from the closing token. |
+| 5 December 2026 | Contingency heads in Rails and either placement of a braced handler share the 100-column boundary. | A previously unreadable split signature and a previously overwide one must both print and reread. |
