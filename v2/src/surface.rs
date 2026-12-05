@@ -11009,6 +11009,43 @@ fn format_generics(generics: &[Generic]) -> String {
     format!("<{}>", items.join(", "))
 }
 
+/// Write the completed lines of a generic declaration head. Return the last
+/// line, including the punctuation that introduces its fields or parameters.
+fn generic_head(
+    mut head: String,
+    parameters: &[Generic],
+    suffix: &str,
+    lines: &mut FormatLines,
+) -> String {
+    if !parameters.is_empty() {
+        head.push('<');
+    }
+    for (index, parameter) in parameters.iter().enumerate() {
+        let mut item = parameter.name.clone();
+        if let Some(bound) = &parameter.bound {
+            item.push_str(": ");
+            item.push_str(bound);
+        }
+        let last = index + 1 == parameters.len();
+        item.push(if last { '>' } else { ',' });
+        let space = usize::from(index > 0);
+        let width = head.chars().count()
+            + space
+            + item.chars().count()
+            + if last { suffix.chars().count() } else { 0 };
+        if width > lines.width() {
+            lines.push(std::mem::take(&mut head));
+            lines.continued.insert(lines.text.len());
+            head.push_str("    ");
+        } else if index > 0 {
+            head.push(' ');
+        }
+        head.push_str(&item);
+    }
+    head.push_str(suffix);
+    head
+}
+
 fn format_struct(st: &StructDecl, generics: &[Generic], lines: &mut FormatLines) {
     lines.mark(st.line);
     let mut head = String::new();
@@ -11021,11 +11058,8 @@ fn format_struct(st: &StructDecl, generics: &[Generic], lines: &mut FormatLines)
     if st.is_view {
         head.push_str("view ");
     }
-    head.push_str(&format!(
-        "struct {}{} {{",
-        st.name,
-        format_generics(generics)
-    ));
+    head.push_str(&format!("struct {}", st.name));
+    let head = generic_head(head, generics, " {", lines);
     let one_line = format!("{head}{}}}", format_params(&st.fields));
     if one_line.chars().count() <= WIDTH {
         lines.push(one_line);

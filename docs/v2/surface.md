@@ -180,6 +180,10 @@ before any of their parts. The width of an associated type declaration includes
 the trait or implementation rail; a name, `:=` or its type can begin an
 indented continuation on that rail.
 
+In a generic struct header, a type parameter that does not fit starts a
+continuation four spaces in. The width includes the closing `>` and the
+opening field brace.
+
 The formatter chooses line breaks, aligns the arrows of the arms of a
 decision that have one, to the widest of their heads, and the bodies of a
 run of labels written on one line that each name one alternative (a label
@@ -1064,3 +1068,4 @@ and what asked for it:
 | 5 December 2026 | An import wraps at its path or `as` clause without splitting the path literal. | A valid loaded import had no width handling in the formatter. |
 | 5 December 2026 | An import keeps the written breaks before its path, `as` and alias. | Joining an import moved comments written between its parts. |
 | 5 December 2026 | The 100-column boundary applies to resources, traits, implementation headers, associated types and imports. | The preceding compiler produced the expected layout in ten of thirty physical-width and authored-break cases. |
+| 5 December 2026 | Count the field opener when wrapping generic struct headers. | The single-parameter `pair` header reached 105 columns. |

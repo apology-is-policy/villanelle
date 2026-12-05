@@ -3080,3 +3080,21 @@ fn decl_associated_types_wrap_inside_implementation_rails() {
         assert!(line.chars().count() <= 100, "{line}");
     }
 }
+
+#[test]
+fn generic_layout_struct_header() {
+    let name = "t".repeat(90);
+    let source = include_str!("generics/pairs.rails").replace(
+        "pair<item> {left: item, right: item}",
+        &format!("pair<{name}> {{left: {name}, right: {name}}}"),
+    );
+    let expected = format!("struct pair<\n    {name}> {{");
+    check_plain_layout(
+        &source,
+        &expected,
+        4,
+        &source.replace(&format!("pair<{name}>"), "pair<u8>"),
+        "U24",
+    );
+    assert_eq!(format!("struct pair<{name}> {{").len(), 105);
+}
