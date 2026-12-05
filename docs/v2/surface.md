@@ -1007,3 +1007,4 @@ and what asked for it:
 | 5 December 2026 | [G9] and [Y9] attach a trailing comment to the last statement on its line. | Two semicolon-separated calls printed the comment beside the first |
 | 5 December 2026 | [Y6] keeps written argument breaks in a plain test predicate. | A braced test joined the operands of its call |
 | 5 December 2026 | [Y6] preserves authored list breaks in an inline consequence. | A plain test can keep its consequence on the arrow and still continue a call |
+| 5 December 2026 | [Y7] keeps argument breaks in a plain decision operand. | The rule holds in the horizontal form and above marked arms |

@@ -3441,6 +3441,8 @@ On 5 December, `g9_braced_test_keeps_the_predicates_split_call` holds a split pr
 
 On 5 December, `g9_inline_test_keeps_the_consequences_argument_break` holds a split exit argument in the inline form. A missing arrow is rejected.
 
+On 5 December, `g9_decision_operand_keeps_its_own_argument_break` checks the same operand before horizontal and marked arms, running both outcomes of each.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

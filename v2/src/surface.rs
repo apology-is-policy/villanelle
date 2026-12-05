@@ -1836,6 +1836,7 @@ enum SurfaceStmt {
         site: Option<String>,
         adapter: bool,
         operand: SurfaceOperand,
+        written_operand: Option<String>,
         arms: Vec<SurfaceArm>,
     },
     Forward {
@@ -3091,7 +3092,9 @@ impl Parser {
         adapter: bool,
         allow_braced_arms: bool,
     ) -> Result<SurfaceStmt, Error> {
+        let start = self.pos;
         let operand = self.parse_operand(allow_braced_arms)?;
+        let written_operand = self.written_fragment(start, self.pos);
         let (vertical, arms) = if self.eat(&Tok::Colon) {
             (false, self.horizontal_arms(adapter, false)?)
         } else if allow_braced_arms && self.eat(&Tok::LeftBrace) {
@@ -3113,6 +3116,7 @@ impl Parser {
             site,
             adapter,
             operand,
+            written_operand,
             arms,
         })
     }
@@ -3785,6 +3789,7 @@ fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
                 site,
                 adapter,
                 operand,
+                written_operand: None,
                 arms: parsed_arms,
             })
         }
@@ -10096,9 +10101,13 @@ impl FormatLines<'_> {
 
     /// Keep a call argument that began a [Y8] continuation at the start of
     /// a line. Read only the physical lines belonging to this statement.
-    fn push_statement(&mut self, line: u32, prefix: &str, content: &str) {
+    fn push_statement(&mut self, line: u32, prefix: &str, content: &str, written: Option<&str>) {
         let mut wrapped = wrap_line(prefix, content, self.width());
-        self.keep_written(line, Marker::None, prefix, &mut wrapped);
+        if let Some(source) = written {
+            keep_list_breaks(source, prefix, &mut wrapped, self.width());
+        } else {
+            self.keep_written(line, Marker::None, prefix, &mut wrapped);
+        }
         self.extend_wrapped(wrapped);
     }
 
@@ -12215,6 +12224,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             operand,
             arms,
             line,
+            written_operand,
         } => {
             let mut head = String::new();
             if *adapter {
@@ -12241,7 +12251,15 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                     .collect();
                 let one_line = format!("{prefix}{head}: {}", arm_strs.join(" │ "));
                 if one_line.chars().count() <= lines.width() {
-                    lines.push_statement(*line, prefix, &one_line[prefix.len()..]);
+                    let written = written_operand
+                        .as_ref()
+                        .map(|operand| format!("{operand}: {}", arm_strs.join(" │ ")));
+                    lines.push_statement(
+                        *line,
+                        prefix,
+                        &one_line[prefix.len()..],
+                        written.as_deref(),
+                    );
                     return;
                 }
             }
@@ -12249,7 +12267,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             // Vertical decision (`├ ` / `└ `) with aligned `→` arrows. An
             // ordinary statement that does not fit moves to a block. Other
             // arms continue on the same rail ([Y7], [Y8], [U13]).
-            lines.push_statement(*line, prefix, &head);
+            lines.push_statement(*line, prefix, &head, written_operand.as_deref());
             let arm_heads: Vec<String> = arms.iter().map(format_arm_head).collect();
             let targets: Vec<Option<String>> = arms
                 .iter()
@@ -12391,7 +12409,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             format_items(body, &loop_prefix, true, lines);
         }
         other => {
-            lines.push_statement(line, prefix, &format_simple_stmt_inline(other));
+            lines.push_statement(line, prefix, &format_simple_stmt_inline(other), None);
         }
     }
 }

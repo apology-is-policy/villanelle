@@ -2155,3 +2155,33 @@ control gather(x: u32) exits ok {v: u32} {
         "Y6",
     );
 }
+
+#[test]
+fn g9_decision_operand_keeps_its_own_argument_break() {
+    let source = r#"function pick(a: u32, b: u32): u32 := b
+extern control ask(x: u32) exits yes | no
+control gather(x: u32) exits ok {v: u32} {
+    delta ask(pick(0,
+        x)) { yes => exit ok {x}, no => exit ok {0} }
+}
+
+//! check
+//! run gather(3) with [ask -> yes] => done ok {3}
+//! run gather(3) with [ask -> no] => done ok {0}
+"#;
+    check_plain_layout(
+        source,
+        "│ Δ ask(pick(0,\n│     x)): yes → ■ ok {x} │ no → ■ ok {0}",
+        2,
+        &source.replace("yes => exit", "yes => )"),
+        "G8",
+    );
+    let block = source.replace("yes => exit ok {x}", "yes => { exit ok {x} }");
+    check_plain_layout(
+        &block,
+        "│ Δ ask(pick(0,\n│     x))\n│ ├ yes →",
+        2,
+        &block.replace("yes => {", "yes => ) {"),
+        "G8",
+    );
+}
