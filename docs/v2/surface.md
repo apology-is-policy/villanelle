@@ -1036,3 +1036,4 @@ and what asked for it:
 | 5 December 2026 | A separate plain-form contingency can continue its signature before its opening brace. | The reader collected a braced body but stopped at the first header line when the brace came later. |
 | 5 December 2026 | List breaks of a statement inside a separate braced handler follow that statement. | An emit call sharing a line with a binding lost the break before its argument. |
 | 5 December 2026 | An attached braced contingency can continue after the line it shares with the work body. | The work body balanced its braces before the message parameter was read. |
+| 5 December 2026 | A trailing comment on a contingency header follows its closing parenthesis when the header wraps. | The closing comment would otherwise attach to the opening parenthesis. |

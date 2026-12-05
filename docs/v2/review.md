@@ -3512,6 +3512,8 @@ The 5 December test `y12_reader_accepts_a_continued_message_parameter` executes 
 
 `y12_an_attached_braced_handler_continues_after_the_work_body` draws the same handler for attached and separate braced bodies and preserves the split call in both.
 
+`y12_trailing_comment_follows_an_overwide_handler_header` holds the final comment on an automatically wrapped header and individual comments on the three authored lines.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

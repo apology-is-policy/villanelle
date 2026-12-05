@@ -2777,3 +2777,25 @@ fn y12_an_attached_braced_handler_continues_after_the_work_body() {
         "Y1",
     );
 }
+
+#[test]
+fn y12_trailing_comment_follows_an_overwide_handler_header() {
+    let name = "message_".to_owned() + &"x".repeat(76);
+    let src = FAULT_BOUNDARY
+        .replace("m:", &format!("{name}:"))
+        .replace("emit(m)", &format!("emit({name})"))
+        .replace(": string)", ": string) // receives the fault");
+    let expected = format!("contingency(\n    {name}: string\n) ┄ receives the fault\n│ emit");
+    check_signature_layout(&src, &expected, 1, &src.replace(": string)", ": )"), "G12");
+    let annotated = FAULT_BOUNDARY.replace(
+        "contingency(m: string)",
+        "contingency( // header\n    m: string // parameter\n) // close",
+    );
+    check_signature_layout(
+        &annotated,
+        "contingency( ┄ header\n    m: string ┄ parameter\n) ┄ close",
+        1,
+        &annotated.replace("m: string", "m:"),
+        "G12",
+    );
+}

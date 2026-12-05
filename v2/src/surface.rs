@@ -11070,9 +11070,16 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
     if !bnd.layout.message_wrapped && header.chars().count() <= lines.width() {
         lines.push(header);
     } else {
-        lines.push("contingency(".to_owned());
-        lines.push(format!("    {message}"));
-        lines.push(")".to_owned());
+        let wrapped = vec![
+            "contingency(".to_owned(),
+            format!("    {message}"),
+            ")".to_owned(),
+        ];
+        if bnd.layout.message_wrapped {
+            lines.text.extend(wrapped);
+        } else {
+            lines.extend_wrapped(wrapped);
+        }
     }
     format_items(&bnd.contingency, "│ ", false, lines);
     lines.mark(bnd.end_line);
