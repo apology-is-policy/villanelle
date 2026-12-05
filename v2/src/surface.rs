@@ -12012,6 +12012,13 @@ fn format_simple_stmt_inline(stmt: &SurfaceStmt) -> String {
 }
 
 fn is_short_inline_stmt(stmt: &SurfaceStmt) -> bool {
+    if let SurfaceStmt::Written { text, stmt, .. } = stmt {
+        // Grouping can disappear when the expression is printed. Only a
+        // surviving list break requires the statements below their label.
+        let mut printed = vec![format_simple_stmt_inline(stmt)];
+        keep_list_breaks(text, "", &mut printed, usize::MAX);
+        return printed.len() == 1;
+    }
     matches!(
         stmt,
         SurfaceStmt::Bind { .. }

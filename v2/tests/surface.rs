@@ -2265,3 +2265,35 @@ control gather(x: u32) exits ok {v: u32} {
     assert!(printed.contains("│ ║ ┄ before the invariant\n│ ║ ⊢ pick(0,\n"));
     assert_eq!(surface::format(&printed).unwrap(), printed);
 }
+
+#[test]
+fn y5_plain_labels_expand_only_for_breaks_that_survive_printing() {
+    let source = r#"function pick(a: u32, b: u32): u32 := b
+extern control ask() exits yes | no
+control gather(x: u32) exits ok {v: u32} {
+    delta ask() { yes, no }
+    [yes]: exit ok {pick(0,
+        x)}
+    [no]: exit ok {0}
+}
+
+//! check
+//! run gather(3) with [ask -> yes] => done ok {3}
+//! run gather(3) with [ask -> no] => done ok {0}
+"#;
+    check_plain_layout(
+        source,
+        "╞═ yes\n│ ┆ ■ ok {pick(0,\n│ ┆     x)}\n╞═ no: ■ ok {0}",
+        2,
+        &source.replace("[yes]:", "[yes]"),
+        "G9",
+    );
+    let grouped = source.replace("pick(0,\n        x)", "(\n        x)");
+    check_plain_layout(
+        &grouped,
+        "╞═ yes: ■ ok {x}\n╞═ no:  ■ ok {0}",
+        2,
+        &grouped.replace("[yes]:", "[yes]"),
+        "G9",
+    );
+}
