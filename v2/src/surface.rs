@@ -1600,15 +1600,29 @@ struct SurfaceVariantDecl {
     line: u32,
 }
 
+/// Written continuations within a typed input or field ([Y1]).
+#[derive(Clone, Copy, Debug, Default)]
+struct ParameterLayout {
+    name: Option<u32>,
+    ty: Option<u32>,
+}
+
+impl ParameterLayout {
+    fn is_wrapped(&self) -> bool {
+        self.name.is_some() || self.ty.is_some()
+    }
+}
+
 /// Where the author broke the head of a named boundary ([Y1]).
 #[derive(Clone, Debug, Default)]
 struct BoundaryLayout {
     /// The `)` that closes the parameters began a line.
     parameters: bool,
     /// For each parameter, whether it began a line.
-    parameter_breaks: Vec<bool>,
+    parameter_breaks: Vec<ParameterLayout>,
     /// The contingency parameter or its closing parenthesis began a line.
     message_wrapped: bool,
+    message_parameter: ParameterLayout,
     /// `retains` began a line.
     retains: bool,
     /// Source line of a retained name that begins a physical line.
@@ -1657,7 +1671,7 @@ struct SignatureLayout {
     /// The `)` that closes the parameters began a line.
     parameters: bool,
     /// For each parameter, whether it began a line.
-    parameter_breaks: Vec<bool>,
+    parameter_breaks: Vec<ParameterLayout>,
     /// `⊢` began a line.
     precondition: bool,
     /// For each entry of the contract: whether a `■` comes before it, and
@@ -1946,9 +1960,8 @@ struct Parser {
     tokens: Vec<Token>,
     pos: usize,
     allow_brace_literal: bool,
-    /// For each parameter of the list read last, whether it began a line of
-    /// the text ([Y1]).
-    parameter_breaks: Vec<bool>,
+    /// Physical breaks within the input list read most recently ([Y1]).
+    parameter_breaks: Vec<ParameterLayout>,
     /// The expressions, brackets and prefix operators that the parser is
     /// within ([G13]).
     nesting: usize,
@@ -2214,9 +2227,13 @@ impl Parser {
             if !out.is_empty() {
                 self.expect(Tok::Comma, clause, "`,`")?;
             }
-            breaks.push(self.starts_line());
+            let name_break = self.line_break();
             let name = self.name(clause, "a parameter name")?;
             self.expect(Tok::Colon, clause, "`:`")?;
+            breaks.push(ParameterLayout {
+                name: name_break,
+                ty: self.line_break(),
+            });
             let ty = self.ty(clause)?;
             out.push(Parameter {
                 name,
@@ -2226,6 +2243,15 @@ impl Parser {
         }
         self.parameter_breaks = breaks;
         Ok(out)
+    }
+
+    /// Called just after `parameters` has consumed its closing parenthesis.
+    fn parameters_wrapped(&self) -> bool {
+        self.previous_starts_line()
+            || self
+                .parameter_breaks
+                .iter()
+                .any(ParameterLayout::is_wrapped)
     }
 
     fn contingency_parameter(&mut self, layout: &mut BoundaryLayout) -> Result<Parameter, Error> {
@@ -2248,7 +2274,8 @@ impl Parser {
                 ),
             );
         }
-        layout.message_wrapped = self.parameter_breaks[0] || self.previous_starts_line();
+        layout.message_parameter = self.parameter_breaks[0];
+        layout.message_wrapped = self.parameters_wrapped();
         Ok(message)
     }
 
@@ -3960,7 +3987,7 @@ fn parse_raw_items(raw: Vec<RawItem>) -> Result<Vec<SurfaceItem>, Error> {
 
 #[derive(Clone, Debug)]
 struct FunctionLayout {
-    parameters: Option<Vec<bool>>,
+    parameters: Option<Vec<ParameterLayout>>,
     /// Physical lines from the body's `:=` through its last token, inclusive.
     body: std::ops::RangeInclusive<u32>,
 }
@@ -4639,8 +4666,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let name = parser.name("G12", "a boundary name")?;
             let parameters = parser.parameters("G12")?;
             let mut layout = BoundaryLayout {
-                parameters: parser.previous_starts_line()
-                    || parser.parameter_breaks.contains(&true),
+                parameters: parser.parameters_wrapped(),
                 parameter_breaks: parser.parameter_breaks.clone(),
                 ..BoundaryLayout::default()
             };
@@ -4874,7 +4900,8 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let name = parser.name("G8", "a function name")?;
             let generics = parser.generics()?;
             let parameters = parser.parameters("G8")?;
-            let breaks = (parser.previous_starts_line() || parser.parameter_breaks.contains(&true))
+            let breaks = parser
+                .parameters_wrapped()
                 .then(|| parser.parameter_breaks.clone());
             let precondition = if parser.eat(&Tok::Oblige) {
                 Some(parser.expr()?)
@@ -4974,7 +5001,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         }
         let parameters = parser.parameters("G8")?;
         let mut layout = SignatureLayout {
-            parameters: parser.previous_starts_line() || parser.parameter_breaks.contains(&true),
+            parameters: parser.parameters_wrapped(),
             parameter_breaks: parser.parameter_breaks.clone(),
             ..SignatureLayout::default()
         };
@@ -10761,7 +10788,7 @@ fn wrapped_params(
     open: &str,
     parameters: &[Parameter],
     width: usize,
-    breaks: &[bool],
+    breaks: &[ParameterLayout],
 ) -> Vec<String> {
     let mut lines = vec![open.to_string()];
     let mut current = String::new();
@@ -10770,7 +10797,8 @@ fn wrapped_params(
         if index + 1 < parameters.len() {
             piece.push(',');
         }
-        if 4 + piece.chars().count() > width {
+        let layout = breaks.get(index).copied().unwrap_or_default();
+        if layout.ty.is_some() || 4 + piece.chars().count() > width {
             if !current.is_empty() {
                 lines.push(std::mem::take(&mut current));
             }
@@ -10782,7 +10810,7 @@ fn wrapped_params(
             ));
         } else if current.is_empty() {
             current = format!("    {piece}");
-        } else if !breaks.get(index).copied().unwrap_or(false)
+        } else if layout.name.is_none()
             && current.chars().count() + 1 + piece.chars().count() <= width
         {
             current.push(' ');
@@ -11257,7 +11285,7 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
     let mut head = if one_line.chars().count() <= WIDTH && !bnd.layout.parameters {
         vec![one_line]
     } else {
-        let breaks: &[bool] = if bnd.layout.parameters {
+        let breaks: &[ParameterLayout] = if bnd.layout.parameters {
             &bnd.layout.parameter_breaks
         } else {
             &[]
@@ -11298,7 +11326,7 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
             "contingency(",
             std::slice::from_ref(&bnd.message),
             lines.width(),
-            &[],
+            std::slice::from_ref(&bnd.layout.message_parameter),
         );
         wrapped.push(")".to_owned());
         if bnd.layout.message_wrapped {
@@ -11546,7 +11574,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
     // ([Y1]), and the signature goes on from its `)` as it would from the
     // head.
     if head.chars().count() > width || control.layout.parameters {
-        let breaks: &[bool] = if control.layout.parameters {
+        let breaks: &[ParameterLayout] = if control.layout.parameters {
             &control.layout.parameter_breaks
         } else {
             &[]

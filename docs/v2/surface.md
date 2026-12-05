@@ -1092,3 +1092,4 @@ and what asked for it:
 | 5 December 2026 | Use field continuation width for the single message parameter of a contingency. | Four spaces and a long message name could leave the wrapped parameter over width. |
 | 5 December 2026 | Keep a break before a function parameter when the closing parenthesis follows the final type on its line. | The formatter only remembered written breaks when the closing parenthesis started a line. |
 | 5 December 2026 | Keep breaks before control parameters when the last input shares a line with its closing parenthesis. | An authored break between value parameters disappeared for explicit and inferred contracts. |
+| 5 December 2026 | Retain a written break after an input colon in functions, controls, boundaries and contingencies. | The input list recorded parameter starts but had no record for the type. |

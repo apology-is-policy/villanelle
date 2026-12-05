@@ -3490,3 +3490,39 @@ fn field_layout_written_control_parameters() {
         );
     }
 }
+
+#[test]
+fn field_layout_written_parameter_types() {
+    let base = include_str!("slice2_surface/boundaries_and_faults.rails");
+    let source = base
+        .replace(
+            "worker(tag: string, fail_now: bool)",
+            "worker(tag:\n        string, fail_now: bool)",
+        )
+        .replace("contingency(m: string)", "contingency(m:\n        string)")
+        .replace(
+            "run_worker(fail_now: bool)",
+            "run_worker(fail_now:\n        bool)",
+        );
+    for expected in [
+        "boundary worker(\n    tag:\n        string,",
+        "contingency(\n    m:\n        string\n)",
+        "control run_worker(\n    fail_now:\n        bool\n)",
+    ] {
+        check_plain_layout(
+            &source,
+            expected,
+            3,
+            &source.replace("        bool)", "        )"),
+            "G8",
+        );
+    }
+    let source = "function choose(value:\n        u8): u8 := value\ncontrol main() ■ ok {n: u8}\n│ ■ ok {choose(7)}\n╵\n//! run main() => done ok {7}\n";
+    check_signature_layout(
+        source,
+        "function choose(\n    value:\n        u8\n)",
+        1,
+        &source.replace("        u8)", "        )"),
+        "G8",
+    );
+}
