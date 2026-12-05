@@ -1992,6 +1992,10 @@ impl Parser {
         self.pos > 0 && self.tokens[self.pos].line != self.tokens[self.pos - 1].line
     }
 
+    fn line_break(&self) -> Option<u32> {
+        self.starts_line().then(|| self.line())
+    }
+
     /// Whether the token just taken began a line of the text.
     fn previous_starts_line(&self) -> bool {
         self.pos > 1 && self.tokens[self.pos - 1].line != self.tokens[self.pos - 2].line
@@ -3958,7 +3962,7 @@ enum TopDecl {
     /// `import "path" as name` ([U21]).
     Import(ImportDecl),
     Variant(SurfaceVariantDecl),
-    Resource(ResourceDecl),
+    Resource(ResourceDecl, ResourceLayout),
     Boundary(SurfaceBoundaryDecl),
     Outcome(OutcomeDecl),
     /// A struct or view struct and its type parameters ([U24]).
@@ -4000,6 +4004,14 @@ struct TraitDecl {
     name: String,
     items: Vec<TraitItem>,
     line: u32,
+}
+
+#[derive(Clone, Debug, Default)]
+struct ResourceLayout {
+    name: Option<u32>,
+    on: Option<u32>,
+    fault: Option<u32>,
+    release: Option<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -4844,12 +4856,19 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
 
         let external = parser.eat(&Tok::Extern);
         if external && parser.eat(&Tok::Resource) {
+            let mut layout = ResourceLayout {
+                name: parser.line_break(),
+                ..ResourceLayout::default()
+            };
             let name = parser.name("G8", "a resource name")?;
             let on_fault_release = if let Tok::Name(word) = parser.peek()
                 && word == "on"
             {
+                layout.on = parser.line_break();
                 parser.advance();
+                layout.fault = parser.line_break();
                 parser.expect(Tok::Fault, "G8", "`fault` after `on`")?;
+                layout.release = parser.line_break();
                 let rel = parser.name("G8", "`release` after `on fault`")?;
                 if rel != "release" {
                     return fail(line_no, "G8", "expected `release` after `on fault`");
@@ -4865,11 +4884,14 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     "unexpected tokens in `extern resource` declaration",
                 );
             }
-            decls.push(TopDecl::Resource(ResourceDecl {
-                name,
-                on_fault_release,
-                line: line_no,
-            }));
+            decls.push(TopDecl::Resource(
+                ResourceDecl {
+                    name,
+                    on_fault_release,
+                    line: line_no,
+                },
+                layout,
+            ));
             continue;
         }
         let contingent = parser.eat(&Tok::Contingent);
@@ -9894,7 +9916,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     let mut base = program.declarations.clone();
     for decl in resources
         .into_iter()
-        .map(TopDecl::Resource)
+        .map(|resource| TopDecl::Resource(resource, ResourceLayout::default()))
         .chain(witnesses.into_iter().map(TopDecl::Control))
     {
         elaborator.declare(&decl)?;
@@ -10035,7 +10057,7 @@ impl Elaborator {
                 self.variants
                     .insert(var.name.clone(), var.constructors.clone());
             }
-            TopDecl::Resource(res) => {
+            TopDecl::Resource(res, _) => {
                 self.resources.insert(res.name.clone());
             }
             TopDecl::Boundary(bnd) => {
@@ -10107,7 +10129,7 @@ impl Elaborator {
                 constructors: var.constructors,
                 line: var.line,
             }),
-            TopDecl::Resource(res) => Declaration::Resource(res),
+            TopDecl::Resource(res, _) => Declaration::Resource(res),
             TopDecl::Outcome(outcome) => Declaration::Outcome(CoreOutcomeDecl {
                 name: outcome.name,
                 public: outcome.public,
@@ -10521,8 +10543,8 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
             TopDecl::Variant(var) => {
                 format_variant(var, &mut lines);
             }
-            TopDecl::Resource(res) => {
-                format_resource(res, &mut lines);
+            TopDecl::Resource(res, layout) => {
+                format_resource(res, layout, &mut lines);
             }
             TopDecl::Boundary(bnd) => {
                 format_boundary(bnd, &mut lines);
@@ -11028,12 +11050,18 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
     }
 }
 
-fn format_resource(res: &ResourceDecl, lines: &mut FormatLines) {
+fn format_resource(res: &ResourceDecl, layout: &ResourceLayout, lines: &mut FormatLines) {
     lines.mark(res.line);
     let mut head = SignatureLines::new(lines, "extern resource".to_owned());
-    head.part(&res.name, None);
+    head.part(&res.name, layout.name);
     if res.on_fault_release {
-        head.part("on fault release", None);
+        if layout.fault.is_some() || layout.release.is_some() {
+            head.part("on", layout.on);
+            head.part("fault", layout.fault);
+            head.part("release", layout.release);
+        } else {
+            head.part("on fault release", layout.on);
+        }
     }
     head.finish();
 }

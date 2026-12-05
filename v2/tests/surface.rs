@@ -2939,3 +2939,31 @@ fn decl_a_long_resource_name_begins_a_continuation() {
         "G8",
     );
 }
+
+#[test]
+fn decl_resource_names_and_cleanup_words_keep_authored_breaks() {
+    let original = resource_example("conn");
+    let expected = "extern resource\n    conn ┄ handle\n    on ┄ cleanup\n    fault\n    release";
+    let source = original.replace(
+        "extern resource conn on fault release",
+        "extern resource\n    conn // handle\n    on // cleanup\n    fault\n    release",
+    );
+    check_plain_layout(
+        &source,
+        expected,
+        3,
+        &source.replace("    release", "    forget"),
+        "G8",
+    );
+    let clause = original.replace(
+        "conn on fault release",
+        "conn // handle\n    on fault release",
+    );
+    check_plain_layout(
+        &clause,
+        "conn ┄ handle\n    on fault release",
+        3,
+        &clause.replace("on fault release", "on fault forget"),
+        "G8",
+    );
+}

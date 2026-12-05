@@ -3524,6 +3524,8 @@ The RS16 reproducer declares an integer message and emits the delivered string o
 
 `decl_a_long_resource_name_begins_a_continuation` checks a plain resource and one released during fault unwinding.
 
+`decl_resource_names_and_cleanup_words_keep_authored_breaks` checks both an intact continued clause and a clause split by its author.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

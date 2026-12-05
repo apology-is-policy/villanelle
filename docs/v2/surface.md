@@ -168,7 +168,9 @@ An effect list that is too wide on its own signature line continues between
 qualified names, four spaces further in, with each comma after its name.
 
 An `extern resource` whose cleanup clause does not fit after the name writes
-`on fault release` on a line four spaces in.
+`on fault release` on a line four spaces in. A name that does not fit after
+`extern resource` starts a continuation. A break written before the name or
+a word of the cleanup clause is kept.
 
 The formatter chooses line breaks, aligns the arrows of the arms of a
 decision that have one, to the widest of their heads, and the bodies of a
@@ -1046,3 +1048,4 @@ and what asked for it:
 | 5 December 2026 | Contingency heads in Rails and either placement of a braced handler share the 100-column boundary. | A previously unreadable split signature and a previously overwide one must both print and reread. |
 | 5 December 2026 | An external resource wraps its optional cleanup clause between the name and `on fault release`. | The cleanup clause of an 80-character resource name printed on a 113-column line. |
 | 5 December 2026 | A resource name that does not fit after `extern resource` goes four spaces in. | The head and its name could exceed the width even before the cleanup clause. |
+| 5 December 2026 | Written breaks before the resource name or a cleanup word retain their positions. | Joining the words also moved intervening comments. |

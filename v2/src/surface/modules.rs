@@ -253,7 +253,7 @@ fn declared(decl: &TopDecl) -> Option<(String, Kind, bool, Vec<String>)> {
             var.public,
             var.constructors.iter().map(|c| c.name.clone()).collect(),
         ),
-        TopDecl::Resource(res) => (res.name.clone(), Kind::Host, true, Vec::new()),
+        TopDecl::Resource(res, _) => (res.name.clone(), Kind::Host, true, Vec::new()),
         TopDecl::Boundary(bnd) => (bnd.name.clone(), Kind::Boundary, false, Vec::new()),
         TopDecl::Outcome(outcome) => (
             outcome.name.clone(),
@@ -285,7 +285,7 @@ pub(super) fn line_of(decl: &TopDecl) -> u32 {
         TopDecl::Import(import) => import.line,
         TopDecl::Struct(st, _) => st.line,
         TopDecl::Variant(var) => var.line,
-        TopDecl::Resource(res) => res.line,
+        TopDecl::Resource(res, _) => res.line,
         TopDecl::Boundary(bnd) => bnd.line,
         TopDecl::Outcome(outcome) => outcome.line,
         TopDecl::Function(function, ..) => function.line,
@@ -732,7 +732,7 @@ impl Renamer<'_> {
                 self.public = None;
                 Ok(())
             }
-            TopDecl::Resource(_) => Ok(()),
+            TopDecl::Resource(..) => Ok(()),
             TopDecl::Outcome(outcome) => {
                 let line = outcome.line;
                 self.signature(outcome.public, &outcome.name);

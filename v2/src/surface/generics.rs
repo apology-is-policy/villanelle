@@ -753,7 +753,7 @@ fn each_type(decl: &mut TopDecl, visit: &mut Visit<'_>) -> Result<(), Error> {
         TopDecl::Blank
         | TopDecl::Comment(_)
         | TopDecl::Import(_)
-        | TopDecl::Resource(_)
+        | TopDecl::Resource(..)
         | TopDecl::Trait(_)
         | TopDecl::Implement(_)
         | TopDecl::AssociatedType(..) => Ok(()),
