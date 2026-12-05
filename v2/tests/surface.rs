@@ -3526,3 +3526,35 @@ fn field_layout_written_parameter_types() {
         "G8",
     );
 }
+
+#[test]
+fn field_layout_parameter_comments() {
+    let source = "function choose(a: u8, ┄ First value.\n    ┄ Second value.\n    b:\n        ┄ Result type.\n        u8): u8 := b\ncontrol main() ■ ok {n: u8}\n│ ■ ok {choose(1, 2)}\n╵\n//! run main() => done ok {2}\n";
+    check_signature_layout(
+        source,
+        "a: u8, ┄ First value.\n    ┄ Second value.\n    b:\n        ┄ Result type.\n        u8",
+        1,
+        &source.replace("        u8):", "        ):"),
+        "G8",
+    );
+    let source = source
+        .replace("function choose(", "control choose(")
+        .replace("u8): u8 := b", "u8) ■ ok {n: u8}\n│ ■ ok {b}\n╵")
+        .replace("│ ■ ok {choose(1, 2)}", "│ forward choose(1, 2)");
+    check_signature_layout(
+        &source,
+        "a: u8, ┄ First value.\n    ┄ Second value.\n    b:\n        ┄ Result type.\n        u8",
+        1,
+        &source.replace("        u8)", "        )"),
+        "G8",
+    );
+    let source = include_str!("generics/traits.rails").replace("control size(rule: &self, value: &item)",
+        "control size(rule: &self,\n│     ┄ The measured value.\n│     value:\n│         ┄ Associated type.\n│         &item)");
+    check_plain_layout(
+        &source,
+        "│     rule: &self,\n│     ┄ The measured value.\n│     value:\n│         ┄ Associated type.\n│         &item\n│ )",
+        10,
+        &source.replace("│         &item)", "│         )"),
+        "G8",
+    );
+}

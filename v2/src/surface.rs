@@ -1603,6 +1603,7 @@ struct SurfaceVariantDecl {
 /// Written continuations within a typed input or field ([Y1]).
 #[derive(Clone, Copy, Debug, Default)]
 struct ParameterLayout {
+    line: u32,
     name: Option<u32>,
     ty: Option<u32>,
 }
@@ -2227,10 +2228,12 @@ impl Parser {
             if !out.is_empty() {
                 self.expect(Tok::Comma, clause, "`,`")?;
             }
+            let line = self.line();
             let name_break = self.line_break();
             let name = self.name(clause, "a parameter name")?;
             self.expect(Tok::Colon, clause, "`:`")?;
             breaks.push(ParameterLayout {
+                line,
                 name: name_break,
                 ty: self.line_break(),
             });
@@ -10286,6 +10289,69 @@ impl FormatLines<'_> {
         self.text.extend(wrapped);
     }
 
+    /// The head of a declaration whose parameter list does not fit in `width`
+    /// columns, as the corpus writes it ([Y1]): `open` ends with `(`, the
+    /// parameters fill lines indented by four spaces, and the caller goes on
+    /// from a `)` in the first column. A parameter whose entry in `breaks` is
+    /// true, as its author wrote it, begins a line.
+    fn wrapped_params(
+        &mut self,
+        open: &str,
+        parameters: &[Parameter],
+        width: usize,
+        breaks: &[ParameterLayout],
+    ) -> Vec<String> {
+        let mut lines = vec![open.to_string()];
+        let mut current = String::new();
+        for (index, parameter) in parameters.iter().enumerate() {
+            let mut piece = format_param(parameter);
+            if index + 1 < parameters.len() {
+                piece.push(',');
+            }
+            let layout = breaks.get(index);
+            let written_name = layout.and_then(|part| part.name).is_some();
+            let written_type = layout.and_then(|part| part.ty);
+            let split_field = written_type.is_some() || 4 + piece.chars().count() > width;
+            let fits_current = !current.is_empty()
+                && !written_name
+                && !split_field
+                && current.chars().count() + 1 + piece.chars().count() <= width;
+            let position =
+                self.text.len() + lines.len() + usize::from(!current.is_empty() && !fits_current);
+            if let Some(part) = layout {
+                self.mark_at(part.line, position);
+            }
+            if split_field {
+                if let Some(source) = written_type {
+                    self.mark_at(source, position + 1);
+                } else {
+                    self.continued.insert(position + 1);
+                }
+                if !current.is_empty() {
+                    lines.push(std::mem::take(&mut current));
+                }
+                lines.extend(continued_field(
+                    parameter,
+                    index + 1 < parameters.len(),
+                    4,
+                    width,
+                ));
+            } else if current.is_empty() {
+                current = format!("    {piece}");
+            } else if fits_current {
+                current.push(' ');
+                current.push_str(&piece);
+            } else {
+                lines.push(std::mem::take(&mut current));
+                current = format!("    {piece}");
+            }
+        }
+        if !current.is_empty() {
+            lines.push(current);
+        }
+        lines
+    }
+
     /// Keep a call argument that began a [Y8] continuation at the start of
     /// a line. Read only the physical lines belonging to this statement.
     fn push_statement(&mut self, line: u32, prefix: &str, content: &str, written: Option<&str>) {
@@ -10376,7 +10442,11 @@ impl FormatLines<'_> {
     }
 
     fn mark(&mut self, line: u32) {
-        let start = (line as usize - 1, self.text.len());
+        self.mark_at(line, self.text.len());
+    }
+
+    fn mark_at(&mut self, line: u32, output_line: usize) {
+        let start = (line as usize - 1, output_line);
         if let Some(last) = self.starts.last_mut() {
             if start.0 == last.0 && start.1 > last.1 {
                 // A trailing comment follows the last construct on its source line.
@@ -10779,53 +10849,6 @@ fn format_params(parameters: &[Parameter]) -> String {
 /// The formatter's line width (section 3).
 const WIDTH: usize = 100;
 
-/// The head of a declaration whose parameter list does not fit in `width`
-/// columns, as the corpus writes it ([Y1]): `open` ends with `(`, the
-/// parameters fill lines indented by four spaces, and the caller goes on
-/// from a `)` in the first column. A parameter whose entry in `breaks` is
-/// true, as its author wrote it, begins a line.
-fn wrapped_params(
-    open: &str,
-    parameters: &[Parameter],
-    width: usize,
-    breaks: &[ParameterLayout],
-) -> Vec<String> {
-    let mut lines = vec![open.to_string()];
-    let mut current = String::new();
-    for (index, parameter) in parameters.iter().enumerate() {
-        let mut piece = format_param(parameter);
-        if index + 1 < parameters.len() {
-            piece.push(',');
-        }
-        let layout = breaks.get(index).copied().unwrap_or_default();
-        if layout.ty.is_some() || 4 + piece.chars().count() > width {
-            if !current.is_empty() {
-                lines.push(std::mem::take(&mut current));
-            }
-            lines.extend(continued_field(
-                parameter,
-                index + 1 < parameters.len(),
-                4,
-                width,
-            ));
-        } else if current.is_empty() {
-            current = format!("    {piece}");
-        } else if layout.name.is_none()
-            && current.chars().count() + 1 + piece.chars().count() <= width
-        {
-            current.push(' ');
-            current.push_str(&piece);
-        } else {
-            lines.push(std::mem::take(&mut current));
-            current = format!("    {piece}");
-        }
-    }
-    if !current.is_empty() {
-        lines.push(current);
-    }
-    lines
-}
-
 /// Item boundaries in one printed list. A call is identified by its name,
 /// and a bracketed or braced list by its opening delimiter. Parentheses used
 /// only for grouping have no items.
@@ -11190,7 +11213,7 @@ fn format_struct(st: &StructDecl, generics: &[Generic], lines: &mut FormatLines)
     }
     // Fields that do not fit fill lines four spaces in, and `}` closes them
     // in the first column, as the parameters of a head do ([Y1], section 3).
-    for line in wrapped_params(&head, &st.fields, WIDTH, &[]) {
+    for line in lines.wrapped_params(&head, &st.fields, WIDTH, &[]) {
         lines.push(line);
     }
     lines.push("}".to_string());
@@ -11214,7 +11237,7 @@ fn format_wide_alternative(
     }
     let start = lines.text.len();
     let head = format!("{bar}{name} {{");
-    for line in wrapped_params(&head, fields, lines.width() - 4, &[]) {
+    for line in lines.wrapped_params(&head, fields, lines.width() - 4, &[]) {
         lines.push(format!("    {line}"));
     }
     lines.push(format!("    }}{suffix}"));
@@ -11290,7 +11313,7 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
         } else {
             &[]
         };
-        let mut wrapped = wrapped_params(&open, &bnd.parameters, WIDTH, breaks);
+        let mut wrapped = lines.wrapped_params(&open, &bnd.parameters, WIDTH, breaks);
         wrapped.push(")".to_string());
         wrapped
     };
@@ -11322,7 +11345,7 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
     if !bnd.layout.message_wrapped && header.chars().count() <= lines.width() {
         lines.push(header);
     } else {
-        let mut wrapped = wrapped_params(
+        let mut wrapped = lines.wrapped_params(
             "contingency(",
             std::slice::from_ref(&bnd.message),
             lines.width(),
@@ -11411,7 +11434,7 @@ fn format_function(
         signature.push(params);
         signature.extend(wrap_line("    ", &format!("{pre}{result}"), lines.width()));
     } else {
-        signature = wrapped_params(&open, &function.parameters, WIDTH, breaks.unwrap_or(&[]));
+        signature = lines.wrapped_params(&open, &function.parameters, WIDTH, breaks.unwrap_or(&[]));
         match &pre {
             Some(pre) if !fits(&with_pre(")")) => {
                 signature.push(")".to_string());
@@ -11579,7 +11602,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
         } else {
             &[]
         };
-        for line in wrapped_params(&open, &control.parameters, width, breaks) {
+        for line in lines.wrapped_params(&open, &control.parameters, width, breaks) {
             lines.push(line);
         }
         head = ")".to_string();
