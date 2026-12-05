@@ -3558,3 +3558,23 @@ fn field_layout_parameter_comments() {
         "G8",
     );
 }
+
+#[test]
+fn field_layout_written_struct_fields() {
+    let source = "struct point {\n    ┄ Horizontal.\n    a: u8, ┄ First coordinate.\n    b:\n        ┄ Vertical.\n        u8\n    ┄ End of coordinates.\n}\ncontrol main() ■ ok {n: u8}\n│ p := point {1, 2}\n│ ■ ok {p.b}\n╵\n//! run main() => done ok {2}\n";
+    check_signature_layout(
+        source,
+        source.split("control main").next().unwrap(),
+        1,
+        &source.replace("        u8\n", "        ,\n"),
+        "G4b",
+    );
+    let short = source.replace("struct point {", "copy struct point {");
+    check_signature_layout(
+        &short,
+        "copy struct point {\n    ┄ Horizontal.\n    a: u8,",
+        1,
+        &short.replace("a: u8,", "a u8,"),
+        "G4b",
+    );
+}

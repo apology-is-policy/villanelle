@@ -247,7 +247,7 @@ fn declared(decl: &TopDecl) -> Option<(String, Kind, bool, Vec<String>)> {
             declaration.public,
             Vec::new(),
         ),
-        TopDecl::Struct(st, _) => (st.name.clone(), Kind::Struct, st.public, Vec::new()),
+        TopDecl::Struct(st, ..) => (st.name.clone(), Kind::Struct, st.public, Vec::new()),
         TopDecl::Variant(var) => (
             var.name.clone(),
             Kind::Variant,
@@ -284,7 +284,7 @@ pub(super) fn line_of(decl: &TopDecl) -> u32 {
         TopDecl::Implement(implementation) => implementation.line,
         TopDecl::AssociatedType(item) => item.line,
         TopDecl::Import(import) => import.line,
-        TopDecl::Struct(st, _) => st.line,
+        TopDecl::Struct(st, ..) => st.line,
         TopDecl::Variant(var) => var.line,
         TopDecl::Resource(res, _) => res.line,
         TopDecl::Boundary(bnd) => bnd.line,
@@ -612,7 +612,9 @@ impl Renamer<'_> {
                 .collect()
         };
         self.parameters = match &*decl {
-            TopDecl::Struct(_, generics) | TopDecl::Function(_, _, generics, _) => names(generics),
+            TopDecl::Struct(_, generics, _) | TopDecl::Function(_, _, generics, _) => {
+                names(generics)
+            }
             TopDecl::Variant(var) => names(&var.generics),
             TopDecl::Control(control) => names(&control.generics),
             _ => Vec::new(),
@@ -621,7 +623,7 @@ impl Renamer<'_> {
         // declaration names in its signature ([U22]).
         let line = line_of(decl);
         let owner = match &*decl {
-            TopDecl::Struct(st, _) => Some((st.public, st.name.clone())),
+            TopDecl::Struct(st, ..) => Some((st.public, st.name.clone())),
             TopDecl::Function(function, public, ..) => Some((*public, function.name.clone())),
             TopDecl::Variant(var) => Some((var.public, var.name.clone())),
             TopDecl::Control(control) => Some((control.public, control.name.clone())),
@@ -631,7 +633,9 @@ impl Renamer<'_> {
             self.signature(public, &name);
         }
         let generics = match decl {
-            TopDecl::Struct(_, generics) | TopDecl::Function(_, _, generics, _) => Some(generics),
+            TopDecl::Struct(_, generics, _) | TopDecl::Function(_, _, generics, _) => {
+                Some(generics)
+            }
             TopDecl::Variant(var) => Some(&mut var.generics),
             TopDecl::Control(control) => Some(&mut control.generics),
             _ => None,
@@ -715,7 +719,7 @@ impl Renamer<'_> {
                 self.ty(&mut implementation.ty, line)?;
                 self.trait_items(&mut implementation.items, None, exposed.as_deref())
             }
-            TopDecl::Struct(st, _) => {
+            TopDecl::Struct(st, ..) => {
                 let line = st.line;
                 self.signature(st.public, &st.name);
                 self.rename(&mut st.name, &[Kind::Struct], line)?;

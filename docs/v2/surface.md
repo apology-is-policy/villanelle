@@ -1094,3 +1094,4 @@ and what asked for it:
 | 5 December 2026 | Keep breaks before control parameters when the last input shares a line with its closing parenthesis. | An authored break between value parameters disappeared for explicit and inferred contracts. |
 | 5 December 2026 | Retain a written break after an input colon in functions, controls, boundaries and contingencies. | The input list recorded parameter starts but had no record for the type. |
 | 5 December 2026 | Place comments at the source lines of parameter names and continued types. | Moving the opening parenthesis onto its own line shifted the remaining input comments. |
+| 5 December 2026 | Keep authored struct field, type and closing-brace continuations with their comments. | A small multiline struct could collapse, leaving its documentation after the declaration. |

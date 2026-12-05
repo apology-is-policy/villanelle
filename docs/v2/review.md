@@ -3576,6 +3576,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `field_layout_parameter_comments` checks an inline and two standalone comments in function and control parameter lists, including dispatch through a trait rail, with missing-type rejections.
 
+`field_layout_written_struct_fields` preserves leading, trailing, type and closing comments, checks an ordinary and a copy struct, and rejects malformed fields.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

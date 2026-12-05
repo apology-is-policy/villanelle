@@ -97,7 +97,7 @@ pub(super) fn implementation_control(trait_name: &str, ty: &Type, control: &str)
 
 fn generics_of(decl: &TopDecl) -> &[Generic] {
     match decl {
-        TopDecl::Struct(_, generics) | TopDecl::Function(_, _, generics, _) => generics,
+        TopDecl::Struct(_, generics, _) | TopDecl::Function(_, _, generics, _) => generics,
         TopDecl::Variant(var) => &var.generics,
         TopDecl::Control(control) => &control.generics,
         _ => &[],
@@ -106,7 +106,7 @@ fn generics_of(decl: &TopDecl) -> &[Generic] {
 
 fn name_of(decl: &TopDecl) -> Option<&str> {
     match decl {
-        TopDecl::Struct(st, _) => Some(&st.name),
+        TopDecl::Struct(st, ..) => Some(&st.name),
         TopDecl::Function(function, ..) => Some(&function.name),
         TopDecl::Variant(var) => Some(&var.name),
         TopDecl::Control(control) => Some(&control.name),
@@ -553,7 +553,7 @@ impl Instances {
             }
         }
         match &mut decl {
-            TopDecl::Struct(st, generics) => {
+            TopDecl::Struct(st, generics, _) => {
                 st.name = name.to_string();
                 generics.clear();
             }
@@ -687,7 +687,7 @@ impl resolve::Instances for Instances {
         let patterns: Vec<Type> = match (&template.decl, member) {
             (TopDecl::Control(control), _) => fields(&control.parameters),
             (TopDecl::Function(function, ..), _) => fields(&function.parameters),
-            (TopDecl::Struct(st, _), _) => fields(&st.fields),
+            (TopDecl::Struct(st, ..), _) => fields(&st.fields),
             (TopDecl::Variant(var), Some(member)) => {
                 match var.constructors.iter().find(|c| c.name == member) {
                     Some(constructor) => fields(&constructor.fields),
@@ -759,7 +759,7 @@ fn each_type(decl: &mut TopDecl, visit: &mut Visit<'_>) -> Result<(), Error> {
         | TopDecl::Trait(_)
         | TopDecl::Implement(_)
         | TopDecl::AssociatedType(..) => Ok(()),
-        TopDecl::Struct(st, _) => parameters(&mut st.fields, st.line, visit),
+        TopDecl::Struct(st, ..) => parameters(&mut st.fields, st.line, visit),
         TopDecl::Variant(var) => {
             for constructor in &mut var.constructors {
                 parameters(&mut constructor.fields, var.line, visit)?;

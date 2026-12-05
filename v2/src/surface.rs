@@ -1614,6 +1614,12 @@ impl ParameterLayout {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+struct StructLayout {
+    fields: Vec<ParameterLayout>,
+    close: Option<u32>,
+}
+
 /// Where the author broke the head of a named boundary ([Y1]).
 #[derive(Clone, Debug, Default)]
 struct BoundaryLayout {
@@ -4006,7 +4012,7 @@ enum TopDecl {
     Boundary(SurfaceBoundaryDecl),
     Outcome(OutcomeDecl),
     /// A struct or view struct and its type parameters ([U24]).
-    Struct(StructDecl, Vec<Generic>),
+    Struct(StructDecl, Vec<Generic>, StructLayout),
     /// A function, whether it is `pub` (RS5): the core form of a function
     /// has no visibility, and [U22] needs it; its type parameters; and,
     /// where the `)` of its parameters began a line, whether each parameter
@@ -4531,6 +4537,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let generics = parser.generics()?;
             parser.expect(Tok::LeftBrace, "G4b", "`{`")?;
             let mut fields = Vec::new();
+            let mut layout = StructLayout::default();
             while !parser.eat(&Tok::RightBrace) {
                 if !fields.is_empty() {
                     parser.expect(Tok::Comma, "G4b", "`,`")?;
@@ -4538,8 +4545,15 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                         break;
                     }
                 }
+                let line = parser.line();
+                let name = parser.line_break();
                 let fname = parser.name("G4b", "a field name")?;
                 parser.expect(Tok::Colon, "G4b", "`:`")?;
+                layout.fields.push(ParameterLayout {
+                    line,
+                    name,
+                    ty: parser.line_break(),
+                });
                 let fty = parser.ty("G4b")?;
                 fields.push(Parameter {
                     name: fname,
@@ -4547,6 +4561,9 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     origins: Vec::new(),
                 });
             }
+            layout.close = parser
+                .previous_starts_line()
+                .then(|| parser.tokens[parser.pos - 1].line);
             if parser.peek() != &Tok::End {
                 return fail(line_no, "G4b", "unexpected tokens in `struct` declaration");
             }
@@ -4560,6 +4577,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     line: line_no,
                 },
                 generics,
+                layout,
             ));
             continue;
         }
@@ -10141,7 +10159,7 @@ impl Elaborator {
             | TopDecl::Trait(_)
             | TopDecl::Implement(_)
             | TopDecl::AssociatedType(..) => {}
-            TopDecl::Struct(st, _) => {
+            TopDecl::Struct(st, ..) => {
                 self.structs.insert(st.name.clone(), st.clone());
             }
             TopDecl::Variant(var) => {
@@ -10212,7 +10230,7 @@ impl Elaborator {
             | TopDecl::Trait(_)
             | TopDecl::Implement(_)
             | TopDecl::AssociatedType(..) => return Ok(None),
-            TopDecl::Struct(st, _) => Declaration::Struct(st),
+            TopDecl::Struct(st, ..) => Declaration::Struct(st),
             TopDecl::Variant(var) => Declaration::Variant(VariantDecl {
                 name: var.name,
                 public: var.public,
@@ -10579,8 +10597,8 @@ fn comment_prefix(next: &str) -> String {
     }
     let n: usize = chars[..at].iter().map(|c| c.len_utf8()).sum();
     let (rail, rest) = next.split_at(n);
-    if rail.is_empty() && rest.starts_with(')') {
-        // A `)` in the first column goes on with a head whose parameters are
+    if rail.is_empty() && (rest.starts_with(')') || rest == "}") {
+        // A closing delimiter in the first column goes on with a head whose fields are
         // wrapped ([Y1]); a comment in the first column would end the head
         // ([Y8]), so it stands where the parameters do.
         "    ".to_string()
@@ -10706,8 +10724,8 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
                 lines.mark(c.line);
                 lines.push(c.text.clone());
             }
-            TopDecl::Struct(st, generics) => {
-                format_struct(st, generics, &mut lines);
+            TopDecl::Struct(st, generics, layout) => {
+                format_struct(st, generics, layout, &mut lines);
             }
             TopDecl::Variant(var) => {
                 format_variant(var, &mut lines);
@@ -11192,7 +11210,12 @@ fn generic_head(
     head
 }
 
-fn format_struct(st: &StructDecl, generics: &[Generic], lines: &mut FormatLines) {
+fn format_struct(
+    st: &StructDecl,
+    generics: &[Generic],
+    layout: &StructLayout,
+    lines: &mut FormatLines,
+) {
     lines.mark(st.line);
     let mut head = String::new();
     if st.public {
@@ -11207,14 +11230,23 @@ fn format_struct(st: &StructDecl, generics: &[Generic], lines: &mut FormatLines)
     head.push_str(&format!("struct {}", st.name));
     let head = generic_head(head, generics, " {", lines);
     let one_line = format!("{head}{}}}", format_params(&st.fields));
-    if one_line.chars().count() <= WIDTH {
+    let written = layout.close.is_some() || layout.fields.iter().any(ParameterLayout::is_wrapped);
+    if !written && one_line.chars().count() <= WIDTH {
         lines.push(one_line);
         return;
     }
     // Fields that do not fit fill lines four spaces in, and `}` closes them
     // in the first column, as the parameters of a head do ([Y1], section 3).
-    for line in lines.wrapped_params(&head, &st.fields, WIDTH, &[]) {
+    for line in lines.wrapped_params(
+        &head,
+        &st.fields,
+        WIDTH,
+        if written { &layout.fields } else { &[] },
+    ) {
         lines.push(line);
+    }
+    if let Some(close) = layout.close {
+        lines.mark(close);
     }
     lines.push("}".to_string());
 }
