@@ -2746,3 +2746,34 @@ fn y12_a_separate_braced_handler_keeps_its_own_argument_break() {
         "G8",
     );
 }
+
+#[test]
+fn y12_an_attached_braced_handler_continues_after_the_work_body() {
+    let head = "contingency(\n    m: string\n)";
+    let src = braced_fault_boundary(head, "    emit(\n        m)", false);
+    check_signature_layout(
+        &src,
+        "╵\ncontingency(\n    m: string\n)\n│ emit(\n│     m)",
+        1,
+        &src.replace("    m:", "  m:"),
+        "Y1",
+    );
+    let separate = braced_fault_boundary(head, "    emit(\n        m)", true);
+    assert_eq!(
+        surface::format(&src).unwrap(),
+        surface::format(&separate).unwrap()
+    );
+    let inline = src
+        .replace(
+            "boundary watch() {\n    fault \"caught\"\n}",
+            "boundary watch() { fault \"attrapé\" }",
+        )
+        .replace("emit(\"caught\")", "emit(\"attrapé\")");
+    check_signature_layout(
+        &inline,
+        "╵\ncontingency(\n    m: string\n)",
+        1,
+        &inline.replace("    m:", "  m:"),
+        "Y1",
+    );
+}

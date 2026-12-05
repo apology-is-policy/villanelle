@@ -3510,6 +3510,8 @@ The 5 December test `y12_reader_accepts_a_continued_message_parameter` executes 
 
 `y12_a_separate_braced_handler_keeps_its_own_argument_break` keeps the split call and its trailing comment after an adjacent binding, executes the fault message and rejects a missing argument.
 
+`y12_an_attached_braced_handler_continues_after_the_work_body` draws the same handler for attached and separate braced bodies and preserves the split call in both.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

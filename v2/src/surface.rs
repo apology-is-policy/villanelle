@@ -4586,7 +4586,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 // Plain form ([G9]): `boundary name(...) { ... } contingency (m: string) { ... }`.
                 let body = parser.plain_body_items()?;
                 let body_end = parser.tokens[parser.pos - 1].line;
-                if parser.peek() == &Tok::End {
+                let (cont_line, first) = if parser.peek() == &Tok::End {
                     // `contingency` may begin on the next line in plain form.
                     while index < lines.len() && strip_comment(lines[index].1).trim().is_empty() {
                         index += 1;
@@ -4608,41 +4608,21 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                         );
                     }
                     index += 1;
-                    let cont_src =
-                        braced_contingency_text(cont_stripped.to_owned(), lines, &mut index)?;
-                    let mut cparser = Parser::declaration(&cont_src, cont_line)?;
-                    cparser.expect(Tok::Contingency, "Y12", "`contingency`")?;
-                    let message = cparser.contingency_parameter(&mut layout)?;
-                    let contingency = cparser.plain_body_items()?;
-                    if cparser.peek() != &Tok::End {
-                        return fail(
-                            cparser.line(),
-                            "G12",
-                            "unexpected tokens after `contingency` body",
-                        );
-                    }
-                    decls.push(TopDecl::Boundary(SurfaceBoundaryDecl {
-                        body_end,
-                        contingency_line: cont_line,
-                        end_line: lines[index - 1].0,
-                        name,
-                        parameters,
-                        layout,
-                        retains,
-                        body,
-                        message,
-                        contingency,
-                        line: line_no,
-                    }));
-                    continue;
-                }
-                let cont_line = parser.line();
-                parser.expect(Tok::Contingency, "Y12", "`contingency`")?;
-                let message = parser.contingency_parameter(&mut layout)?;
-                let contingency = parser.plain_body_items()?;
-                if parser.peek() != &Tok::End {
+                    (cont_line, cont_stripped.to_owned())
+                } else {
+                    // The work body's closing brace and the contingency share
+                    // a line. Keep the text already read, starting at its token.
+                    let start = parser.tokens[parser.pos].start;
+                    (parser.line(), header.chars().skip(start).collect())
+                };
+                let cont_src = braced_contingency_text(first, lines, &mut index)?;
+                let mut cparser = Parser::declaration(&cont_src, cont_line)?;
+                cparser.expect(Tok::Contingency, "Y12", "`contingency`")?;
+                let message = cparser.contingency_parameter(&mut layout)?;
+                let contingency = cparser.plain_body_items()?;
+                if cparser.peek() != &Tok::End {
                     return fail(
-                        parser.line(),
+                        cparser.line(),
                         "G12",
                         "unexpected tokens after `contingency` body",
                     );

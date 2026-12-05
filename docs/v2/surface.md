@@ -162,7 +162,7 @@ or indentation.
   after that segment, and its own `╵` in the third column.
 - **[Y12] Named boundaries.** The body of a `boundary` is drawn as the body of
   a control. Its `contingency` follows at once, starting in the first column,
-  with a body and a `╵` of its own. Its message parameter may continue under [Y1], as a boundary parameter does.
+  with a body and a `╵` of its own. Its message parameter may continue under [Y1], as a boundary parameter does. In the plain form [G9], the contingency may begin on the same line as the preceding closing brace or on a line of its own. Its signature may continue in either position.
 
 An effect list that is too wide on its own signature line continues between
 qualified names, four spaces further in, with each comma after its name.
@@ -1035,3 +1035,4 @@ and what asked for it:
 | 5 December 2026 | A contingency keeps a break before its parameter or closing parenthesis. | A short message parameter was joined even when the author began a line with it. |
 | 5 December 2026 | A separate plain-form contingency can continue its signature before its opening brace. | The reader collected a braced body but stopped at the first header line when the brace came later. |
 | 5 December 2026 | List breaks of a statement inside a separate braced handler follow that statement. | An emit call sharing a line with a binding lost the break before its argument. |
+| 5 December 2026 | An attached braced contingency can continue after the line it shares with the work body. | The work body balanced its braces before the message parameter was read. |
