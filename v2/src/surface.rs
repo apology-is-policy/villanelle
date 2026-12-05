@@ -4151,6 +4151,40 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
     Ok(decls)
 }
 
+/// Read the continuations of a declaration or contingency signature ([Y1]).
+fn signature_text(lines: &[(u32, &str)], index: &mut usize, first: &str) -> Result<String, Error> {
+    let mut header = first.to_string();
+    *index += 1;
+    while *index < lines.len() {
+        let (cont_line, cont_raw) = lines[*index];
+        let cont_stripped = strip_comment(cont_raw);
+        if cont_stripped.trim().is_empty() {
+            if cont_raw.starts_with("    ") && split_comment(cont_raw).1.is_some() {
+                header.push('\n');
+                *index += 1;
+                continue;
+            }
+            break;
+        }
+        // [Y1]: the line that closes a parameter list may begin with `)`
+        // in the first column.
+        if cont_stripped.starts_with("    ") || cont_stripped.starts_with(')') {
+            header.push('\n');
+            header.push_str(cont_stripped);
+            *index += 1;
+        } else if cont_stripped.starts_with(' ') || cont_stripped.starts_with('\t') {
+            return fail(
+                cont_line,
+                "Y1",
+                "a signature continuation line must be indented by at least four spaces",
+            );
+        } else {
+            break;
+        }
+    }
+    Ok(header)
+}
+
 fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Error> {
     let mut index = 0usize;
     let mut decls = Vec::new();
@@ -4198,37 +4232,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             );
         }
 
-        // Gather the declaration header and any 4-space-indented signature
-        // continuation lines ([Y1]).
-        let mut header = stripped.to_string();
-        index += 1;
-        while index < lines.len() {
-            let (cont_line, cont_raw) = lines[index];
-            let cont_stripped = strip_comment(cont_raw);
-            if cont_stripped.trim().is_empty() {
-                if cont_raw.starts_with("    ") && split_comment(cont_raw).1.is_some() {
-                    header.push('\n');
-                    index += 1;
-                    continue;
-                }
-                break;
-            }
-            // [Y1]: the line that closes a parameter list may begin with `)`
-            // in the first column.
-            if cont_stripped.starts_with("    ") || cont_stripped.starts_with(')') {
-                header.push('\n');
-                header.push_str(cont_stripped);
-                index += 1;
-            } else if cont_stripped.starts_with(' ') || cont_stripped.starts_with('\t') {
-                return fail(
-                    cont_line,
-                    "Y1",
-                    "a signature continuation line must be indented by at least four spaces",
-                );
-            } else {
-                break;
-            }
-        }
+        let mut header = signature_text(lines, &mut index, stripped)?;
 
         // Plain declarations may continue through the matching closing brace.
         let mut balance = brace_balance(&header);
@@ -4667,7 +4671,8 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     "`contingency` must start in the first column",
                 );
             }
-            let mut cparser = Parser::new(lex_fragment(cont_stripped, cont_line)?);
+            let header = signature_text(lines, &mut index, cont_stripped)?;
+            let mut cparser = Parser::new(lex_fragment(&header, cont_line)?);
             cparser.expect(Tok::Contingency, "Y12", "`contingency`")?;
             let cparams = cparser.parameters("G12")?;
             if cparams.len() != 1 {
@@ -4684,7 +4689,6 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     "unexpected tokens in `contingency` header",
                 );
             }
-            index += 1;
             let contingency = read_rails_body_lines(
                 lines,
                 &mut index,

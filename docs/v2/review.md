@@ -3500,6 +3500,8 @@ Wrapping the fixture also moves 87 certificate question locations down one sourc
 
 The 5 December signature matrix `rs14_signature_width_boundary_in_top_level_and_nested_declarations` checks explicit and inferred controls, a trait with its implementation, and a named boundary at three physical widths. Six of twelve layouts met the expected width and grouping on `a9d1e4d`. Each source and its formatted form executes and their expansions are compared byte for byte.
 
+The 5 December test `y12_reader_accepts_a_continued_message_parameter` executes a fault through the handler, checks its emitted message, and rejects a short indent and a second parameter.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

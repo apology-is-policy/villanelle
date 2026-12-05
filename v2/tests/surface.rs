@@ -2638,3 +2638,40 @@ fn rs14_signature_width_boundary_in_top_level_and_nested_declarations() {
         }
     }
 }
+
+const FAULT_BOUNDARY: &str = r#"boundary watch()
+│ fault "caught"
+╵
+contingency(m: string)
+│ emit(m)
+│ terminate
+╵
+
+control gather() ■ ok uses console.write
+│ supervise watch()
+│ ■ ok
+╵
+
+//! check
+//! run gather() => done ok trace [emit("caught") -> done]
+"#;
+
+#[test]
+fn y12_reader_accepts_a_continued_message_parameter() {
+    let split = FAULT_BOUNDARY.replace("contingency(m: string)", "contingency(\n    m: string\n)");
+    assert_eq!(
+        surface::elaborate(&split).unwrap().print(),
+        surface::elaborate(FAULT_BOUNDARY).unwrap().print()
+    );
+    let report = script::check_surface(&split);
+    assert_eq!(report.runs, 1);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let error = surface::format(&split.replace("    m:", "  m:")).unwrap_err();
+    assert_eq!((error.line, error.clause), (5, "Y1"));
+    assert_eq!(
+        surface::format(&split.replace("    m: string", "    m: string, n: string"))
+            .unwrap_err()
+            .clause,
+        "G12"
+    );
+}

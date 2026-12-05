@@ -162,7 +162,7 @@ or indentation.
   after that segment, and its own `╵` in the third column.
 - **[Y12] Named boundaries.** The body of a `boundary` is drawn as the body of
   a control. Its `contingency` follows at once, starting in the first column,
-  with a body and a `╵` of its own.
+  with a body and a `╵` of its own. Its message parameter may continue under [Y1], as a boundary parameter does.
 
 An effect list that is too wide on its own signature line continues between
 qualified names, four spaces further in, with each comma after its name.
@@ -1030,3 +1030,4 @@ and what asked for it:
 | 5 December 2026 | Outcome postconditions wrap at expression boundaries. | A single-field outcome ended with a 159-column closing-brace and condition line. |
 | 5 December 2026 | Inferred signatures keep the authored lines of their contract clauses. | The earlier printer joined a short precondition, inferred contract and effects onto one line. |
 | 5 December 2026 | The signature width includes the rails of traits and implementations. | RS14 and RB21. The twelve 99-, 100- and 101-column cases exercise top-level and nested formatting. |
+| 5 December 2026 | The Rails reader applies [Y1] to the contingency signature after a boundary. | A parameter on the line after the opening parenthesis stopped the reader at the end of the first line. |
