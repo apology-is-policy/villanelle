@@ -1763,6 +1763,8 @@ enum ArmTarget {
 #[derive(Clone, Debug)]
 struct SurfaceArm {
     line: u32,
+    written_head: Option<String>,
+    written: Option<String>,
     is_group: bool,
     name: String,
     patterns: Option<Vec<Pattern>>,
@@ -3061,14 +3063,29 @@ impl Parser {
             if braced && self.eat(&Tok::RightBrace) {
                 break;
             }
+            let start = self.pos;
             let (line, is_group, name, patterns) = self.arm_head()?;
+            let head_end = self.pos;
             let target = if self.eat(&Tok::Arrow) {
-                self.arm_after_arrow(adapter, braced)?
+                let start = self.pos;
+                match self.arm_after_arrow(adapter, braced)? {
+                    ArmTarget::Stmt(stmt) => {
+                        ArmTarget::Stmt(Box::new(self.keep_simple_text(start, *stmt)))
+                    }
+                    other => other,
+                }
             } else {
                 ArmTarget::None
             };
+            let end = if matches!(target, ArmTarget::Block(_)) {
+                head_end
+            } else {
+                self.pos
+            };
             arms.push(SurfaceArm {
                 line,
+                written_head: self.written_fragment(start, head_end),
+                written: self.written_fragment(start, end),
                 is_group,
                 name,
                 patterns,
@@ -3635,17 +3652,21 @@ impl Parser {
     fn written_simple_stmt(&mut self) -> Result<SurfaceStmt, Error> {
         let first = self.pos;
         let stmt = self.simple_stmt()?;
+        Ok(self.keep_simple_text(first, stmt))
+    }
+
+    fn keep_simple_text(&self, first: usize, stmt: SurfaceStmt) -> SurfaceStmt {
         let head = &self.tokens[first];
         if is_short_inline_stmt(&stmt)
             && let Some(text) = self.written_fragment(first, self.pos)
         {
-            return Ok(SurfaceStmt::Written {
+            return SurfaceStmt::Written {
                 line: head.line,
                 text,
                 stmt: Box::new(stmt),
-            });
+            };
         }
-        Ok(stmt)
+        stmt
     }
 }
 
@@ -3777,6 +3798,8 @@ fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
                 };
                 parsed_arms.push(SurfaceArm {
                     line: arm_line,
+                    written_head: None,
+                    written: None,
                     is_group,
                     name,
                     patterns,
@@ -10148,7 +10171,7 @@ impl FormatLines<'_> {
     /// same body rail, with spaces in the junction's columns ([Y7], [Y8]).
     fn arm_lines(
         &self,
-        line: u32,
+        arm: &SurfaceArm,
         prefix: &str,
         marker: &str,
         head: &str,
@@ -10174,7 +10197,16 @@ impl FormatLines<'_> {
         } else {
             Marker::ArmMid
         };
-        self.keep_written(line, junction, &indent, &mut wrapped);
+        let written = if tail.trim() == "→" {
+            &arm.written_head
+        } else {
+            &arm.written
+        };
+        if let Some(source) = written {
+            keep_list_breaks(source, &indent, &mut wrapped, self.width());
+        } else {
+            self.keep_written(arm.line, junction, &indent, &mut wrapped);
+        }
         wrapped[0].replace_range(prefix.len()..indent.len(), &format!("{marker} "));
         wrapped
     }
@@ -12251,9 +12283,19 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                     .collect();
                 let one_line = format!("{prefix}{head}: {}", arm_strs.join(" │ "));
                 if one_line.chars().count() <= lines.width() {
-                    let written = written_operand
-                        .as_ref()
-                        .map(|operand| format!("{operand}: {}", arm_strs.join(" │ ")));
+                    let written = (written_operand.is_some()
+                        || arms.iter().any(|arm| arm.written.is_some()))
+                    .then(|| {
+                        let operand = written_operand.as_deref().unwrap_or(&head);
+                        let arms = arms
+                            .iter()
+                            .zip(&arm_strs)
+                            .map(|(arm, canonical)| {
+                                arm.written.as_ref().unwrap_or(canonical).as_str()
+                            })
+                            .collect::<Vec<_>>();
+                        format!("{operand}: {}", arms.join(" │ "))
+                    });
                     lines.push_statement(
                         *line,
                         prefix,
@@ -12287,7 +12329,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                     let tail = targets[index]
                         .as_ref()
                         .map_or_else(String::new, |target| format!(" → {target}"));
-                    lines.arm_lines(arm.line, prefix, marker(index), &arm_heads[index], &tail)
+                    lines.arm_lines(arm, prefix, marker(index), &arm_heads[index], &tail)
                 })
                 .collect();
             // A continued arrow has no column on the junction line. It cannot
@@ -12338,7 +12380,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                     _ => None,
                 };
                 if let Some(block_stmts) = block {
-                    lines.extend_wrapped(lines.arm_lines(arm.line, prefix, marker, arm_head, " →"));
+                    lines.extend_wrapped(lines.arm_lines(arm, prefix, marker, arm_head, " →"));
                     let first = lines.text.len();
                     let block_prefix = if is_last {
                         format!("{prefix}  ┆ ")
@@ -12361,8 +12403,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                         .as_deref()
                         .expect("an inline arrow has a target");
                     let tail = format!("{} → {target}", " ".repeat(padding));
-                    lines
-                        .extend_wrapped(lines.arm_lines(arm.line, prefix, marker, arm_head, &tail));
+                    lines.extend_wrapped(lines.arm_lines(arm, prefix, marker, arm_head, &tail));
                 } else {
                     lines.extend_wrapped(std::mem::take(&mut unaligned[idx]));
                 }

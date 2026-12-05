@@ -2185,3 +2185,50 @@ control gather(x: u32) exits ok {v: u32} {
         "G8",
     );
 }
+
+#[test]
+fn g9_decision_arms_keep_their_own_argument_breaks() {
+    let source = r#"function pick(a: u32, b: u32): u32 := b
+extern control ask() exits yes | no
+control gather(x: u32) exits ok {v: u32} {
+    delta ask() { yes => exit ok {pick(0,
+        x)}, no => exit ok {0} }
+}
+
+//! check
+//! run gather(3) with [ask -> yes] => done ok {3}
+//! run gather(3) with [ask -> no] => done ok {0}
+"#;
+    check_plain_layout(
+        source,
+        "│ Δ ask(): yes → ■ ok {pick(0,\n│     x)} │ no → ■ ok {0}",
+        2,
+        &source.replace("yes => exit", "yes => )"),
+        "G8",
+    );
+    let vertical = source.replace("no => exit ok {0}", "no => { exit ok {0} }");
+    check_plain_layout(
+        &vertical,
+        "│ ├ yes → ■ ok {pick(0,\n│       x)}",
+        2,
+        &vertical.replace("yes => exit", "yes => )"),
+        "G8",
+    );
+    let reading = "r".repeat(76);
+    let moved = vertical
+        .replace(
+            "    delta ask()",
+            &format!("    {reading} := x\n    delta ask()"),
+        )
+        .replace(
+            "pick(0,\n        x)",
+            &format!("pick({reading},\n        x)"),
+        );
+    check_plain_layout(
+        &moved,
+        &format!("│ ├ yes →\n│ │ ┆ ■ ok {{pick({reading},\n│ │ ┆     x)}}"),
+        2,
+        &moved.replace("yes => exit", "yes => )"),
+        "G8",
+    );
+}

@@ -3443,6 +3443,8 @@ On 5 December, `g9_inline_test_keeps_the_consequences_argument_break` holds a sp
 
 On 5 December, `g9_decision_operand_keeps_its_own_argument_break` checks the same operand before horizontal and marked arms, running both outcomes of each.
 
+On 5 December, `g9_decision_arms_keep_their_own_argument_breaks` checks an exit payload in a braced decision before and after the arms are drawn vertically. Both outcomes run in each form.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

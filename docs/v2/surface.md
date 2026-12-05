@@ -1008,3 +1008,4 @@ and what asked for it:
 | 5 December 2026 | [Y6] keeps written argument breaks in a plain test predicate. | A braced test joined the operands of its call |
 | 5 December 2026 | [Y6] preserves authored list breaks in an inline consequence. | A plain test can keep its consequence on the arrow and still continue a call |
 | 5 December 2026 | [Y7] keeps argument breaks in a plain decision operand. | The rule holds in the horizontal form and above marked arms |
+| 5 December 2026 | [Y7] keeps list breaks in the corresponding plain decision arm. | A braced arm list can be printed after the operand or with junctions |
