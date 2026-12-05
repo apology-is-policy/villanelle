@@ -2799,3 +2799,25 @@ fn y12_trailing_comment_follows_an_overwide_handler_header() {
         "G12",
     );
 }
+
+#[test]
+fn y12_the_fault_message_type_is_string_in_each_surface_form() {
+    let legal = [
+        FAULT_BOUNDARY.to_owned(),
+        braced_fault_boundary("contingency(m: string)", "    emit(m)", true),
+        braced_fault_boundary("contingency(m: string)", "    emit(m)", false),
+    ];
+    for source in legal {
+        let report = script::check_surface(&source);
+        assert_eq!(report.runs, 1);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        for ty in ["u32", "bool", "&string"] {
+            let invalid = source.replace("m: string", &format!("m: {ty}"));
+            let error = surface::elaborate(&invalid).unwrap_err();
+            assert_eq!(error.clause, "G12");
+            assert!(error.message.contains("must have type `string`"));
+            assert!(error.message.contains(&format!("found `{ty}`")));
+            assert_eq!(surface::format(&invalid).unwrap_err().clause, "G12");
+        }
+    }
+}

@@ -337,7 +337,8 @@ Type      ::= bool | uN | iN | usize | string | name [< Type,* >] | name . name
   ([U12], [U20]). A control of a trait declares its effects like any other,
   and an implementation may use no more ([F3]).
 - **[G12] Named boundaries.** `boundary`, `contingency`, `supervise` and
-  `terminate` are the named form of a fault boundary ([E-Supervise]).
+  `terminate` are the named form of a fault boundary ([E-Supervise]). The
+  contingency declares exactly one message parameter of type `string`.
   `contingent` marks a control that a contingency may call; it is v1's
   `@contingent`. Neither body of a named boundary is `async`, so it uses
   `run` and never `await`, and its effects count toward the control that
@@ -1037,3 +1038,4 @@ and what asked for it:
 | 5 December 2026 | List breaks of a statement inside a separate braced handler follow that statement. | An emit call sharing a line with a binding lost the break before its argument. |
 | 5 December 2026 | An attached braced contingency can continue after the line it shares with the work body. | The work body balanced its braces before the message parameter was read. |
 | 5 December 2026 | A trailing comment on a contingency header follows its closing parenthesis when the header wraps. | The closing comment would otherwise attach to the opening parenthesis. |
+| 5 December 2026 | [G12] requires the declared message type to agree with the core fault message. | A non-string annotation was lost before resolution. |

@@ -2224,6 +2224,16 @@ impl Parser {
                 "`contingency` takes exactly one message parameter `(m: string)`",
             );
         };
+        if message.ty != Type::String {
+            return fail(
+                line,
+                "G12",
+                format!(
+                    "the message parameter of a `contingency` must have type `string`, found `{}`",
+                    format_surface_type(&message.ty)
+                ),
+            );
+        }
         layout.message_wrapped = self.parameter_breaks[0] || self.previous_starts_line();
         Ok(message)
     }
