@@ -3480,6 +3480,12 @@ The checkpoint's first gate caught an inferred contract whose second formatting 
 
 `rs14_control_preconditions_wrap_at_boolean_operators` checks both an explicit and an inferred contract, stable formatting and their runs.
 
+`rs14_function_preconditions_wrap_with_the_result_type` checks the wrapped guard, the following return type, and an executed call to the function.
+
+Checkpoint 7's corpus gate found a 115-column precondition in the canonical slice-three fixture `views_and_loops.rails`. Its expectation conflicted with the 100-column rule. Breaking before the last comparison keeps the printed core identical and all four oracle and erased runs agree in both layouts. The corpus test still requires byte-for-byte canonical Rails.
+
+Wrapping the fixture also moves 87 certificate question locations down one source line. Every other line of the certificate report is identical. Both the preceding published compiler and this checkpoint emit byte-identical reports on each of the two corpus revisions (727 certificates validated).
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

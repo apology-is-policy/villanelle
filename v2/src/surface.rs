@@ -11140,13 +11140,13 @@ fn format_function(
         signature.push(with_pre(&params));
     } else if let Some(pre) = pre.as_ref().filter(|_| breaks.is_none() && fits(&params)) {
         signature.push(params);
-        signature.push(format!("    {pre}{result}"));
+        signature.extend(wrap_line("    ", &format!("{pre}{result}"), lines.width()));
     } else {
         signature = wrapped_params(&open, &function.parameters, WIDTH, breaks.unwrap_or(&[]));
         match &pre {
             Some(pre) if !fits(&with_pre(")")) => {
                 signature.push(")".to_string());
-                signature.push(format!("    {pre}{result}"));
+                signature.extend(wrap_line("    ", &format!("{pre}{result}"), lines.width()));
             }
             _ => signature.push(with_pre(")")),
         }

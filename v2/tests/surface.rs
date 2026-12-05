@@ -2514,3 +2514,22 @@ fn rs14_control_preconditions_wrap_at_boolean_operators() {
         "G8",
     );
 }
+
+#[test]
+fn rs14_function_preconditions_wrap_with_the_result_type() {
+    let source = r#"function identity(x: u32) where x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x && x == x : u32 := x
+control gather(x: u32) exits ok {v: u32} { exit ok {identity(x)} }
+
+//! check
+//! run gather(3) => done ok {3}
+"#;
+    check_signature_layout(
+        source,
+        "\n        ∧ x = x",
+        1,
+        &source.replace("where x == x", "where )"),
+        "G8",
+    );
+    let printed = surface::format(source).unwrap();
+    assert!(printed.contains(": u32 :=\n    x\n"));
+}
