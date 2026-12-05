@@ -11030,10 +11030,16 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
 
 fn format_resource(res: &ResourceDecl, lines: &mut FormatLines) {
     lines.mark(res.line);
+    let head = format!("extern resource {}", res.name);
     if res.on_fault_release {
-        lines.push(format!("extern resource {} on fault release", res.name));
+        let header = format!("{head} on fault release");
+        if header.chars().count() > lines.width() {
+            lines.extend_wrapped(vec![head, "    on fault release".to_owned()]);
+        } else {
+            lines.push(header);
+        }
     } else {
-        lines.push(format!("extern resource {}", res.name));
+        lines.push(head);
     }
 }
 

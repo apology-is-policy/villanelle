@@ -2889,3 +2889,29 @@ fn y12_handler_width_boundaries_in_rails_and_plain_forms() {
         }
     }
 }
+
+// Run both acquisition paths and check the host's release event after a fault.
+fn resource_example(name: &str) -> String {
+    include_str!("slice2_surface/boundaries_and_faults.rails")
+        .replace("open_conn", "acquire")
+        .replace("close_conn", "close")
+        .replace("conn", name)
+}
+
+#[test]
+fn decl_an_overwide_resource_wraps_its_release_clause() {
+    let name = "r".repeat(80);
+    let source = resource_example(&name);
+    let expected = format!("extern resource {name}\n    on fault release");
+    check_plain_layout(
+        &source,
+        &expected,
+        3,
+        &source.replace("on fault release", "on fault forget"),
+        "G8",
+    );
+    assert_eq!(
+        format!("extern resource {name} on fault release").len(),
+        113
+    );
+}

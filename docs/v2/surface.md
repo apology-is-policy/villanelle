@@ -167,6 +167,9 @@ or indentation.
 An effect list that is too wide on its own signature line continues between
 qualified names, four spaces further in, with each comma after its name.
 
+An `extern resource` whose cleanup clause does not fit after the name writes
+`on fault release` on a line four spaces in.
+
 The formatter chooses line breaks, aligns the arrows of the arms of a
 decision that have one, to the widest of their heads, and the bodies of a
 run of labels written on one line that each name one alternative (a label
@@ -1041,3 +1044,4 @@ and what asked for it:
 | 5 December 2026 | [G12] requires the declared message type to agree with the core fault message. | A non-string annotation was lost before resolution. |
 | 5 December 2026 | A named boundary keeps an authored parameter break when its closing parenthesis follows the final parameter. | The reader previously derived wrapping just from the closing token. |
 | 5 December 2026 | Contingency heads in Rails and either placement of a braced handler share the 100-column boundary. | A previously unreadable split signature and a previously overwide one must both print and reread. |
+| 5 December 2026 | An external resource wraps its optional cleanup clause between the name and `on fault release`. | The cleanup clause of an 80-character resource name printed on a 113-column line. |

@@ -3520,6 +3520,8 @@ The RS16 reproducer declares an integer message and emits the delivered string o
 
 `y12_handler_width_boundaries_in_rails_and_plain_forms` checks eighteen layouts at 99, 100 and 101 columns. On `bfb124d` six matched. Each matrix program tests normal completion and the emitted fault message before and after formatting, and rejects a second message parameter.
 
+`decl_an_overwide_resource_wraps_its_release_clause` checks the 113-column reproducer, including the resource release in its fault trace and rejection of an unknown cleanup operation.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.
