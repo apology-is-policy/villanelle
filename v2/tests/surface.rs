@@ -2126,3 +2126,32 @@ control gather(x: u32) exits ok {v: u32} {
         "Y6",
     );
 }
+
+#[test]
+fn g9_inline_test_keeps_the_consequences_argument_break() {
+    let source = r#"function pick(a: u32, b: u32): u32 := b
+control gather(x: u32) exits ok {v: u32} {
+    if x == 3 => exit ok {pick(0,
+        x)}
+    exit ok {0}
+}
+
+//! check
+//! run gather(3) => done ok {3}
+"#;
+    check_plain_layout(
+        source,
+        "│ ? x = 3 → ■ ok {pick(0,\n│     x)}",
+        1,
+        &source.replace("== 3 =>", "== 3 ;"),
+        "Y6",
+    );
+    let both = source.replace("if x == 3", "if pick(0,\n        x) == 3");
+    check_plain_layout(
+        &both,
+        "│ ? pick(0,\n│     x) = 3 → ■ ok {pick(0,\n│     x)}",
+        1,
+        &both.replace("== 3 =>", "== 3 ;"),
+        "Y6",
+    );
+}

@@ -1824,6 +1824,7 @@ enum SurfaceStmt {
         inline: bool,
         condition: Expr,
         written_condition: Option<String>,
+        written_inline: Option<String>,
         /// Where the condition is a chain of `∨` (or of `∧`): for each of
         /// its operators, whether it began a line of the text ([Y8]).
         breaks: Vec<bool>,
@@ -3292,13 +3293,18 @@ impl Parser {
                 let (inline, body) = if self.peek() == &Tok::LeftBrace {
                     (false, self.plain_stmts_braced()?)
                 } else {
-                    (true, vec![self.simple_stmt()?])
+                    (true, vec![self.written_simple_stmt()?])
                 };
                 Ok(SurfaceStmt::Test {
                     line,
                     inline,
                     condition,
                     written_condition,
+                    written_inline: if inline {
+                        self.written_fragment(start, self.pos)
+                    } else {
+                        None
+                    },
                     breaks,
                     body,
                 })
@@ -3619,6 +3625,10 @@ impl Parser {
                 body,
             });
         }
+        self.written_simple_stmt()
+    }
+
+    fn written_simple_stmt(&mut self) -> Result<SurfaceStmt, Error> {
         let first = self.pos;
         let stmt = self.simple_stmt()?;
         let head = &self.tokens[first];
@@ -3706,6 +3716,7 @@ fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
                 inline,
                 condition: cond,
                 written_condition: None,
+                written_inline: None,
                 breaks,
                 body: stmts,
             })
@@ -11971,6 +11982,7 @@ fn is_short_inline_stmt(stmt: &SurfaceStmt) -> bool {
 
 fn is_inline_test_stmt(stmt: &SurfaceStmt) -> bool {
     match stmt {
+        SurfaceStmt::Written { stmt, .. } => is_inline_test_stmt(stmt),
         SurfaceStmt::Test { inline, body, .. } => {
             *inline && body.len() == 1 && is_inline_test_stmt(&body[0])
         }
@@ -12152,6 +12164,7 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             breaks,
             body,
             written_condition,
+            written_inline,
             ..
         } => {
             let width = lines.width();
@@ -12164,7 +12177,9 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                         wrap_line(prefix, part.strip_prefix(prefix).unwrap_or(part), width)
                     })
                     .collect();
-                if let Some(condition) = written_condition {
+                if let Some(source) = written_inline.as_ref().filter(|_| tail != " →") {
+                    keep_list_breaks(source, prefix, &mut wrapped, width);
+                } else if let Some(condition) = written_condition {
                     keep_list_breaks(&format!("{condition}{tail}"), prefix, &mut wrapped, width);
                 } else {
                     lines.keep_written(line, Marker::None, prefix, &mut wrapped);
