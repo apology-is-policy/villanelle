@@ -243,7 +243,12 @@ that begins a [Y8] continuation keeps its break when the same list is
 printed. Repeated calls of the same name and arity keep their own breaks
 in source order. Each list that has continued items adds four spaces of
 indentation. A simple statement in a braced body keeps its own list breaks when drawn
-as Rails, including when a semicolon separates neighbors on the same line. The same layout applies within a function expression (review finding RS14). A string
+as Rails, including when a semicolon separates neighbors on the same line.
+A trailing comment follows the last statement on that line. The same list
+rule applies to the predicate and consequence of a test, a decision's
+operand and each of its arms, and a loop invariant. If a label's statement
+keeps a list break, it stands below the label. Grouping parentheses that
+disappear from the printed expression do not force a block. The same layout applies within a function expression (review finding RS14). A string
 literal is written as its author wrote it, escapes included: `\{` and `\}`
 keep a brace from the interpolation that comes with the library (section
 11), so the formatter does not take them out. Where a file writes one value

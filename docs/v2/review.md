@@ -3451,6 +3451,21 @@ On 5 December, `y5_plain_labels_expand_only_for_breaks_that_survive_printing` di
 
 On 5 December, `u10_for_each_collection_indices_keep_surface_string_spelling` checks two valid vector places. The core printer lost escaped braces from one index and left the function spelling of `trim` in the other.
 
+The 5 December matrix `g9_identical_assignments_keep_their_own_break_across_shared_line_boundaries` checks 24 layouts. Three identical assignments are adjacent in a control, a test or a loop. A semicolon or a line break separates each pair. The middle call breaks before its first or second argument. Each form checks its output, elaboration, in-memory entry, second format, source and printed execution, and a malformed assignment.
+
+All ten new formatter regressions fail against the formatter of
+`997e772` when the test target is rebuilt from that revision. In the
+24-case matrix the published compiler produced the intended layout in
+six cases. All 24 already elaborated and ran correctly.
+
+RS14 remains open for a long `uses` list. Give an external control the
+four effects `station.sensor_north_reading_channel`,
+`station.sensor_south_reading_channel`, `station.sensor_east_reading_channel`
+and `station.sensor_west_reading_channel`. A control that forwards to it
+can declare the same effects. Running `vn2 format` on those declarations
+places each four-effect list on a 157-column line, including indentation.
+The program checks and the forwarded `ok` outcome runs in both interpreters.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

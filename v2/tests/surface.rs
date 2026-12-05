@@ -2327,3 +2327,44 @@ fn u10_for_each_collection_indices_keep_surface_string_spelling() {
         "U10",
     );
 }
+
+#[test]
+fn g9_identical_assignments_keep_their_own_break_across_shared_line_boundaries() {
+    for (open, close, rail) in [
+        ("", "", "│ "),
+        ("    if true => {\n", "    }\n    exit ok {0}\n", "│ ┆ "),
+        ("    loop step {\n", "    }\n", "│ ║ "),
+    ] {
+        for left in ["; ", "\n    "] {
+            for right in ["; ", "\n    "] {
+                for (middle, continued) in [
+                    ("pick(\n        v, x)", "pick(\n{rail}    v, x)"),
+                    ("pick(v,\n        x)", "pick(v,\n{rail}    x)"),
+                ] {
+                    let source = format!(
+                        "function pick(a: u32, b: u32): u32 := b\ncontrol gather(x: u32) exits ok {{v: u32}} {{\n    note := \"déjà;λ\"; mutable v := x\n{open}    v <- pick(v, x){left}v <- {middle}{right}v <- pick(v, x)\n    exit ok {{v}}\n{close}}}\n\n//! check\n//! run gather(3) => done ok {{3}}\n"
+                    );
+                    let middle = continued.replace("{rail}", rail);
+                    let expected =
+                        format!("{rail}v ← pick(v, x)\n{rail}v ← {middle}\n{rail}v ← pick(v, x)");
+                    check_plain_layout(
+                        &source,
+                        &expected,
+                        1,
+                        &source.replace("mutable v :=", "mutable v )"),
+                        "G8",
+                    );
+                    let mut reads = 0;
+                    let unsaved = surface::format_with_files("editor/main.rails", &mut |path| {
+                        assert_eq!(path, "editor/main.rails");
+                        reads += 1;
+                        Ok(source.clone())
+                    })
+                    .unwrap();
+                    assert_eq!(reads, 1);
+                    assert_eq!(unsaved, surface::format(&source).unwrap());
+                }
+            }
+        }
+    }
+}
