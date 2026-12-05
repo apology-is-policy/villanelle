@@ -4017,6 +4017,9 @@ struct ResourceLayout {
 
 #[derive(Clone, Debug)]
 struct ImplementDecl {
+    trait_break: Option<u32>,
+    for_break: Option<u32>,
+    target_break: Option<u32>,
     trait_name: String,
     ty: Type,
     items: Vec<TraitItem>,
@@ -4382,8 +4385,11 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 if public {
                     return fail(line_no, "G11", "an implementation is not `pub`");
                 }
+                let trait_break = parser.line_break();
                 let trait_name = parser.qname("G11", "the name of a trait")?;
+                let for_break = parser.line_break();
                 parser.expect(Tok::ForAll, "G11", "`for` and a type")?;
+                let target_break = parser.line_break();
                 let ty = parser.ty("G11")?;
                 if parser.peek() != &Tok::End {
                     return fail(
@@ -4395,6 +4401,9 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 let sub = rail_block(lines, &mut index, &trait_name, line_no)?;
                 let items = trait_items(parse_lines(&sub, Block::Implement)?, "an implementation")?;
                 decls.push(TopDecl::Implement(ImplementDecl {
+                    trait_break,
+                    for_break,
+                    target_break,
                     trait_name,
                     ty,
                     items,
@@ -10591,11 +10600,15 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
             }
             TopDecl::Implement(implementation) => {
                 lines.mark(implementation.line);
-                lines.push(format!(
-                    "implement {} for {}",
-                    implementation.trait_name,
-                    format_surface_type(&implementation.ty)
-                ));
+                let mut head = SignatureLines::new(&mut lines, "implement".to_owned());
+                head.part(&implementation.trait_name, implementation.trait_break);
+                head.pair(
+                    "for",
+                    &format_surface_type(&implementation.ty),
+                    implementation.for_break,
+                    implementation.target_break,
+                );
+                head.finish();
                 format_trait_items(&implementation.items, true, &mut lines);
                 lines.push("╵".to_string());
             }
@@ -11555,6 +11568,18 @@ impl<'l, 's> SignatureLines<'l, 's> {
     fn part(&mut self, text: &str, written: Option<u32>) {
         if self.place(text, written.is_some(), written) && written.is_none() {
             self.lines.continued.insert(self.lines.text.len());
+        }
+    }
+
+    /// Keep a clause such as `for T` together where it fits on a
+    /// continuation. A written break before the value takes precedence.
+    fn pair(&mut self, word: &str, value: &str, word_break: Option<u32>, value_break: Option<u32>) {
+        let clause = format!("{word} {value}");
+        if value_break.is_some() || 4 + clause.chars().count() > self.width {
+            self.part(word, word_break);
+            self.part(value, value_break);
+        } else {
+            self.part(&clause, word_break);
         }
     }
 

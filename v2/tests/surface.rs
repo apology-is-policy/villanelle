@@ -3012,3 +3012,41 @@ fn decl_trait_names_wrap_at_the_file_width() {
         "Y1",
     );
 }
+
+#[test]
+fn decl_implementation_headers_wrap_the_trait_and_target() {
+    let fixture = include_str!("generics/traits.rails");
+    let trait_name = "t".repeat(54);
+    let target = "v".repeat(52);
+    let source = fixture
+        .replace("measure", &trait_name)
+        .replace("up_to", &target);
+    let expected = format!("implement {trait_name}\n    for {target}");
+    check_plain_layout(
+        &source,
+        &expected,
+        10,
+        &source.replace(&format!("for {target}"), "for )"),
+        "G11",
+    );
+    let long_target = "v".repeat(94);
+    let source = fixture.replace("up_to", &long_target);
+    check_plain_layout(
+        &source,
+        &format!("implement measure for\n    {long_target}"),
+        10,
+        &source.replace(&format!("for {long_target}"), "for )"),
+        "G11",
+    );
+    let split = fixture.replace(
+        "implement measure for up_to",
+        "implement\n    measure // selected trait\n    for\n    up_to",
+    );
+    check_plain_layout(
+        &split,
+        "implement\n    measure ┄ selected trait\n    for\n    up_to",
+        10,
+        &split.replace("    up_to\n", "  up_to\n"),
+        "Y1",
+    );
+}
