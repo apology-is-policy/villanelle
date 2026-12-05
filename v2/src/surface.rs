@@ -10590,11 +10590,11 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
             }
             TopDecl::Import(import) => {
                 lines.mark(import.line);
-                lines.push(format!(
-                    "import \"{}\" as {}",
-                    crate::syntax::escape_string(&import.path),
-                    import.alias
-                ));
+                let path = format!("\"{}\"", crate::syntax::escape_string(&import.path));
+                let mut head = SignatureLines::new(&mut lines, "import".to_owned());
+                head.part(&path, None);
+                head.pair("as", &import.alias, None, None);
+                head.finish();
             }
             TopDecl::Function(function, public, generics, layout) => {
                 format_function(function, *public, generics, layout, &mut lines);

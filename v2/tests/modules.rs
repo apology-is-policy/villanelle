@@ -283,3 +283,72 @@ fn formatting_a_supplied_file_checks_its_own_imports_u21() {
         "U22"
     );
 }
+
+fn check_import_layout(path: &str, alias: &str, head: &str, expected: &str) {
+    fn buffers<'a>(
+        entry: &'a str,
+        library: &'a str,
+    ) -> impl FnMut(&str) -> Result<String, String> + Send + 'a {
+        move |path| match path {
+            "entry.rails" => Ok(entry.to_owned()),
+            p if p == library => Ok("pub control finish() ■ done\n│ ■ done\n╵\n".to_owned()),
+            _ => Err(format!("unknown module {path}")),
+        }
+    }
+
+    let source = format!("{head}\n\ncontrol gather() ■ done\n│ forward {alias}.finish()\n╵\n");
+    let printed = surface::format_with_files("entry.rails", &mut buffers(&source, path)).unwrap();
+    assert!(printed.starts_with(&format!("{expected}\n\n")), "{printed}");
+    assert_eq!(
+        surface::format_with_files("entry.rails", &mut buffers(&printed, path)).unwrap(),
+        printed
+    );
+    let elaborate = |text: &str| {
+        surface::elaborate_with_files("entry.rails", &mut buffers(text, path))
+            .unwrap()
+            .closed_program()
+            .unwrap()
+            .print()
+    };
+    let core = elaborate(&source);
+    assert_eq!(elaborate(&printed), core);
+    let report = script::check(&format!(
+        "{core}\n//! check\n//! run gather() => done done\n"
+    ));
+    assert_eq!(report.runs, 1);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let invalid = source.replacen("as ", "by ", 1);
+    assert_ne!(source, invalid);
+    let error =
+        surface::format_with_files("entry.rails", &mut buffers(&invalid, path)).unwrap_err();
+    assert_eq!(error.clause, "U21");
+}
+
+#[test]
+fn decl_import_aliases_and_paths_wrap_separately() {
+    let path = format!("{}.rails", "p".repeat(54));
+    let alias = "a".repeat(46);
+    let head = format!("import \"{path}\" as {alias}");
+    check_import_layout(
+        &path,
+        &alias,
+        &head,
+        &format!("import \"{path}\"\n    as {alias}"),
+    );
+    let long_alias = "a".repeat(95);
+    let head = format!("import \"lib.rails\" as {long_alias}");
+    check_import_layout(
+        "lib.rails",
+        &long_alias,
+        &head,
+        &format!("import \"lib.rails\" as\n    {long_alias}"),
+    );
+    let path = format!("{}.rails", "p".repeat(88));
+    let head = format!("import \"{path}\" as lib");
+    check_import_layout(
+        &path,
+        "lib",
+        &head,
+        &format!("import\n    \"{path}\"\n    as lib"),
+    );
+}

@@ -1053,3 +1053,4 @@ and what asked for it:
 | 5 December 2026 | A trait name may start a four-space continuation under [Y1], including after a keyword alone. | The printer kept a long trait name on the first line and the reader refused a line holding only `trait`. |
 | 5 December 2026 | Implementation signatures keep written breaks and wrap the `for` clause between its trait and target. | Two individually short names could produce an overwide declaration. |
 | 5 December 2026 | An associated type declaration wraps within the two columns occupied by its rail. | An implementation could print its associated type assignment beyond physical column 100. |
+| 5 December 2026 | An import wraps at its path or `as` clause without splitting the path literal. | A valid loaded import had no width handling in the formatter. |
