@@ -1966,6 +1966,15 @@ impl Parser {
         }
     }
 
+    /// Keep a formatting buffer for braced statements in this declaration.
+    fn declaration(text: &str, line: u32) -> Result<Self, Error> {
+        let mut parser = Self::new(lex_fragment(text, line)?);
+        if FORMAT_SOURCE.with(|source| source.borrow().is_some()) && text.contains('\n') {
+            parser.plain_text = Some(text.chars().collect());
+        }
+        Ok(parser)
+    }
+
     fn peek(&self) -> &Tok {
         &self.tokens[self.pos].tok
     }
@@ -4287,10 +4296,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
 
         extend_braced_body(&mut header, lines, &mut index);
 
-        let mut parser = Parser::new(lex_fragment(&header, line_no)?);
-        if FORMAT_SOURCE.with(|source| source.borrow().is_some()) && header.contains('\n') {
-            parser.plain_text = Some(header.chars().collect());
-        }
+        let mut parser = Parser::declaration(&header, line_no)?;
 
         // `import "path" as name` ([U21]). `import` and `as` are words only
         // here.
@@ -4604,7 +4610,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     index += 1;
                     let cont_src =
                         braced_contingency_text(cont_stripped.to_owned(), lines, &mut index)?;
-                    let mut cparser = Parser::new(lex_fragment(&cont_src, cont_line)?);
+                    let mut cparser = Parser::declaration(&cont_src, cont_line)?;
                     cparser.expect(Tok::Contingency, "Y12", "`contingency`")?;
                     let message = cparser.contingency_parameter(&mut layout)?;
                     let contingency = cparser.plain_body_items()?;

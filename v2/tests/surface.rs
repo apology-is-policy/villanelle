@@ -2730,3 +2730,19 @@ fn y12_a_separate_braced_handler_reads_its_continued_head() {
         "G12"
     );
 }
+
+#[test]
+fn y12_a_separate_braced_handler_keeps_its_own_argument_break() {
+    let src = braced_fault_boundary(
+        "contingency(m: string)",
+        "    first := 1; emit(\n        m) // message",
+        true,
+    );
+    check_signature_layout(
+        &src,
+        "│ first := 1\n│ emit(\n│     m) ┄ message",
+        1,
+        &src.replace("emit(", "emit(,"),
+        "G8",
+    );
+}

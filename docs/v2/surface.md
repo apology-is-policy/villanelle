@@ -1034,3 +1034,4 @@ and what asked for it:
 | 5 December 2026 | An overwide contingency signature wraps its message parameter. | The single-line reproducer was 105 columns. |
 | 5 December 2026 | A contingency keeps a break before its parameter or closing parenthesis. | A short message parameter was joined even when the author began a line with it. |
 | 5 December 2026 | A separate plain-form contingency can continue its signature before its opening brace. | The reader collected a braced body but stopped at the first header line when the brace came later. |
+| 5 December 2026 | List breaks of a statement inside a separate braced handler follow that statement. | An emit call sharing a line with a binding lost the break before its argument. |
