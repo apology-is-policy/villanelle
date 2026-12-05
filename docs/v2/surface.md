@@ -1009,3 +1009,4 @@ and what asked for it:
 | 5 December 2026 | [Y6] preserves authored list breaks in an inline consequence. | A plain test can keep its consequence on the arrow and still continue a call |
 | 5 December 2026 | [Y7] keeps argument breaks in a plain decision operand. | The rule holds in the horizontal form and above marked arms |
 | 5 December 2026 | [Y7] keeps list breaks in the corresponding plain decision arm. | A braced arm list can be printed after the operand or with junctions |
+| 5 December 2026 | [G6] retains the location and list breaks of the first loop obligation. | A split invariant call was joined when separated from the loop body |

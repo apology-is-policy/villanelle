@@ -2232,3 +2232,36 @@ control gather(x: u32) exits ok {v: u32} {
         "G8",
     );
 }
+
+#[test]
+fn g6_an_extracted_loop_invariant_keeps_its_argument_break() {
+    let source = r#"function pick(a: u32, b: u32): u32 := b
+control gather(x: u32) exits ok {v: u32} {
+    loop step {
+        where pick(0,
+            x) == x
+        exit ok {x}
+    }
+}
+
+//! check
+//! run gather(3) => done ok {3}
+"#;
+    check_plain_layout(
+        source,
+        "│ ║ ⊢ pick(0,\n│ ║     x) = x\n│ ║ ■ ok {x}",
+        1,
+        &source.replace("loop step {", "loop step ;"),
+        "G9",
+    );
+    let rails = "function pick(a: u32, b: u32): u32 := b\ncontrol gather(x: u32) ■ ok {v: u32}\n│ ↻ step\n│ ║ ⊢ pick(0,\n│ ║     x) = x\n│ ║ ■ ok {x}\n╵\n\n//! check\n//! run gather(3) => done ok {3}\n";
+    assert_eq!(
+        surface::format(rails).unwrap(),
+        surface::format(source).unwrap()
+    );
+    let comment = rails.replace("│ ║ ⊢", "│ ║ ┄ before the invariant\n│ ║ ⊢");
+    let printed = surface::format(&comment).unwrap();
+    assert_eq!(printed.matches("before the invariant").count(), 1);
+    assert!(printed.contains("│ ║ ┄ before the invariant\n│ ║ ⊢ pick(0,\n"));
+    assert_eq!(surface::format(&printed).unwrap(), printed);
+}

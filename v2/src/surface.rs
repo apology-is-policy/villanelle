@@ -1778,6 +1778,15 @@ struct LeaveOut {
 }
 
 #[derive(Clone, Debug)]
+struct LoopInvariant {
+    /// Number of leading blank lines and comments before the obligation.
+    leading: usize,
+    line: u32,
+    formula: Expr,
+    written: Option<String>,
+}
+
+#[derive(Clone, Debug)]
 enum SurfaceStmt {
     /// A multiline statement in a braced body, retained by the formatting parse.
     Written {
@@ -1871,7 +1880,7 @@ enum SurfaceStmt {
         line: u32,
         name: String,
         parameters: Vec<LoopParameter>,
-        invariant: Option<Expr>,
+        invariant: Option<LoopInvariant>,
         body: Vec<SurfaceItem>,
     },
     ForAll {
@@ -3681,23 +3690,36 @@ fn describe_tok(tok: &Tok) -> String {
 
 /// `[G6]`: A `⊢` line that is the first statement of a loop body is the
 /// loop's invariant.
-fn extract_loop_invariant(items: &mut Vec<SurfaceItem>) -> Option<Expr> {
-    let first_stmt_idx = items
+fn extract_loop_invariant(items: &mut Vec<SurfaceItem>) -> Option<LoopInvariant> {
+    let index = items
         .iter()
         .position(|item| !matches!(item, SurfaceItem::Blank | SurfaceItem::Comment(_)))?;
-    let SurfaceItem::Stmt(stmt) = &items[first_stmt_idx] else {
+    let SurfaceItem::Stmt(stmt) = &items[index] else {
         return None;
     };
     let inner = match stmt {
         SurfaceStmt::Written { stmt, .. } => stmt.as_ref(),
         other => other,
     };
-    let SurfaceStmt::Oblige { formula, .. } = inner else {
+    if !matches!(inner, SurfaceStmt::Oblige { .. }) {
         return None;
+    }
+    let SurfaceItem::Stmt(stmt) = items.remove(index) else {
+        unreachable!()
     };
-    let invariant = formula.clone();
-    items.remove(first_stmt_idx);
-    Some(invariant)
+    let (stmt, written) = match stmt {
+        SurfaceStmt::Written { stmt, text, .. } => (*stmt, Some(text)),
+        other => (other, None),
+    };
+    let SurfaceStmt::Oblige { line, formula } = stmt else {
+        unreachable!()
+    };
+    Some(LoopInvariant {
+        leading: index,
+        line,
+        formula,
+        written,
+    })
 }
 
 fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
@@ -8181,7 +8203,7 @@ impl Elaborator {
                     *line,
                     name,
                     parameters,
-                    invariant.as_ref(),
+                    invariant.as_ref().map(|inv| &inv.formula),
                     body,
                     selection,
                     ctx,
@@ -10100,7 +10122,7 @@ struct FormatLines<'s> {
     // The columns that stand before each line where it is printed: the rail
     // of a trait or an implementation and its space.
     inset: usize,
-    // The lines that `push_wrapped` made after the first line of what it
+    // The output lines after the first line of a statement the formatter
     // wrapped: no comment goes before one of them.
     continued: BTreeSet<usize>,
 }
@@ -10109,11 +10131,6 @@ impl FormatLines<'_> {
     /// The width of a line here (section 3).
     fn width(&self) -> usize {
         WIDTH - self.inset
-    }
-
-    /// `content` after `prefix`, wrapped where it does not fit (section 3).
-    fn push_wrapped(&mut self, prefix: &str, content: &str) {
-        self.extend_wrapped(wrap_line(prefix, content, self.width()));
     }
 
     fn extend_wrapped(&mut self, wrapped: Vec<String>) {
@@ -12434,10 +12451,21 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                 lines.push(format!("{prefix}↻ {name}({})", params.join(", ")));
             }
             let loop_prefix = format!("{prefix}║ ");
-            if let Some(inv) = invariant {
-                lines.push_wrapped(&loop_prefix, &format!("⊢ {}", format_surface_expr(inv)));
-            }
-            format_items(body, &loop_prefix, true, lines);
+            let rest = if let Some(inv) = invariant {
+                let (leading, rest) = body.split_at(inv.leading);
+                format_items(leading, &loop_prefix, true, lines);
+                lines.mark(inv.line);
+                lines.push_statement(
+                    inv.line,
+                    &loop_prefix,
+                    &format!("⊢ {}", format_surface_expr(&inv.formula)),
+                    inv.written.as_deref(),
+                );
+                rest
+            } else {
+                body
+            };
+            format_items(rest, &loop_prefix, true, lines);
         }
         SurfaceStmt::ForAll {
             var,

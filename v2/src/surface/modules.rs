@@ -1319,7 +1319,7 @@ impl Renamer<'_> {
                 let line = *line;
                 self.loop_parameters(parameters, line)?;
                 if let Some(invariant) = invariant {
-                    self.expr(invariant, line)?;
+                    self.expr(&mut invariant.formula, invariant.line)?;
                 }
                 self.items(body)
             }

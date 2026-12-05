@@ -3445,6 +3445,8 @@ On 5 December, `g9_decision_operand_keeps_its_own_argument_break` checks the sam
 
 On 5 December, `g9_decision_arms_keep_their_own_argument_breaks` checks an exit payload in a braced decision before and after the arms are drawn vertically. Both outcomes run in each form.
 
+On 5 December, `g6_an_extracted_loop_invariant_keeps_its_argument_break` holds the same invariant in plain and rail spelling. Its program checks and runs, and the missing loop brace is refused. The comment-position sweep caught a draft that printed a leading comment twice. The invariant retains its position among the comments and blank lines of its loop.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.
