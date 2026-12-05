@@ -2105,3 +2105,24 @@ control gather(x: u32) exits ok {v: u32} {
         "G8",
     );
 }
+
+#[test]
+fn g9_braced_test_keeps_the_predicates_split_call() {
+    let source = r#"function pick(a: u32, b: u32): u32 := b
+control gather(x: u32) exits ok {v: u32} {
+    if pick(0,
+        x) == 3 => { exit ok {x} }
+    exit ok {0}
+}
+
+//! check
+//! run gather(3) => done ok {3}
+"#;
+    check_plain_layout(
+        source,
+        "│ ? pick(0,\n│     x) = 3 →\n│ ┆ ■ ok {x}",
+        1,
+        &source.replace("== 3 =>", "== 3 ;"),
+        "Y6",
+    );
+}

@@ -1823,6 +1823,7 @@ enum SurfaceStmt {
         line: u32,
         inline: bool,
         condition: Expr,
+        written_condition: Option<String>,
         /// Where the condition is a chain of `∨` (or of `∧`): for each of
         /// its operators, whether it began a line of the text ([Y8]).
         breaks: Vec<bool>,
@@ -3286,6 +3287,7 @@ impl Parser {
                 let start = self.pos;
                 let condition = self.expr()?;
                 let breaks = self.chain_breaks(start, &condition);
+                let written_condition = self.written_fragment(start, self.pos);
                 self.expect(Tok::Arrow, "Y6", "`→` after test condition")?;
                 let (inline, body) = if self.peek() == &Tok::LeftBrace {
                     (false, self.plain_stmts_braced()?)
@@ -3296,6 +3298,7 @@ impl Parser {
                     line,
                     inline,
                     condition,
+                    written_condition,
                     breaks,
                     body,
                 })
@@ -3578,6 +3581,16 @@ impl Parser {
         Ok(items)
     }
 
+    /// Original text between two token boundaries in a multiline plain declaration.
+    fn written_fragment(&self, first: usize, end: usize) -> Option<String> {
+        let text = self.plain_text.as_ref()?;
+        let head = &self.tokens[first];
+        if first >= end || head.line == self.tokens[end - 1].line {
+            return None;
+        }
+        Some(text[head.start..self.tokens[end].start].iter().collect())
+    }
+
     fn plain_stmt(&mut self) -> Result<SurfaceStmt, Error> {
         let _nest = Nest::enter(self.line())?;
         if self.peek() == &Tok::Loop {
@@ -3609,13 +3622,9 @@ impl Parser {
         let first = self.pos;
         let stmt = self.simple_stmt()?;
         let head = &self.tokens[first];
-        if head.line < self.tokens[self.pos - 1].line
-            && is_short_inline_stmt(&stmt)
-            && let Some(text) = &self.plain_text
+        if is_short_inline_stmt(&stmt)
+            && let Some(text) = self.written_fragment(first, self.pos)
         {
-            let text = text[head.start..self.tokens[self.pos].start]
-                .iter()
-                .collect::<String>();
             return Ok(SurfaceStmt::Written {
                 line: head.line,
                 text,
@@ -3696,6 +3705,7 @@ fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
                 line,
                 inline,
                 condition: cond,
+                written_condition: None,
                 breaks,
                 body: stmts,
             })
@@ -12141,19 +12151,24 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             condition,
             breaks,
             body,
+            written_condition,
             ..
         } => {
             let width = lines.width();
             // A line of the condition that does not fit is wrapped at its
             // lists.
-            let push = |lines: &mut FormatLines, test: Vec<String>| {
+            let push = |lines: &mut FormatLines, test: Vec<String>, tail: &str| {
                 let mut wrapped = test
                     .iter()
                     .flat_map(|part| {
                         wrap_line(prefix, part.strip_prefix(prefix).unwrap_or(part), width)
                     })
                     .collect();
-                lines.keep_written(line, Marker::None, prefix, &mut wrapped);
+                if let Some(condition) = written_condition {
+                    keep_list_breaks(&format!("{condition}{tail}"), prefix, &mut wrapped, width);
+                } else {
+                    lines.keep_written(line, Marker::None, prefix, &mut wrapped);
+                }
                 lines.extend_wrapped(wrapped);
             };
             if *inline && body.len() == 1 && is_inline_test_stmt(&body[0]) {
@@ -12164,11 +12179,15 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
                     .last()
                     .is_some_and(|line| line.chars().count() <= width)
                 {
-                    push(lines, test);
+                    push(lines, test, &tail);
                     return;
                 }
             }
-            push(lines, test_lines(prefix, condition, breaks, " →", width));
+            push(
+                lines,
+                test_lines(prefix, condition, breaks, " →", width),
+                " →",
+            );
             let dash_prefix = format!("{prefix}┆ ");
             for child in body {
                 format_stmt(child, &dash_prefix, lines);

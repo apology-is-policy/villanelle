@@ -3437,6 +3437,8 @@ regression and width matrix.
 
 On 5 December, `g9_trailing_comment_follows_the_last_statement_on_its_line` holds the trailing comment on the second of two bindings. The former line map put it on the first.
 
+On 5 December, `g9_braced_test_keeps_the_predicates_split_call` holds a split predicate call before a braced consequence and rejects the missing test arrow.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

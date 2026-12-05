@@ -1005,3 +1005,4 @@ and what asked for it:
 | 4 December 2026 | [G10] keeps list item breaks when converting a simple plain statement on its own lines. | RS14. A multiline call was joined when its plain body was drawn with rails. |
 | 5 December 2026 | Section 3 specifies the scope of written argument breaks when plain statements share a line ([G9], [G10]). | RS14. A split call between two calls of the same name was joined. |
 | 5 December 2026 | [G9] and [Y9] attach a trailing comment to the last statement on its line. | Two semicolon-separated calls printed the comment beside the first |
+| 5 December 2026 | [Y6] keeps written argument breaks in a plain test predicate. | A braced test joined the operands of its call |
