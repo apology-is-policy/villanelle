@@ -1,0 +1,20 @@
+[package]
+name = "villanelle-v2-wasm"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "villanelle_v2_wasm"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+villanelle-v2 = { path = "../../../v2" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = "symbols"
+
+[workspace]

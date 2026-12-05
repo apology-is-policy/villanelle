@@ -1,0 +1,22 @@
+{
+  "name": "villanelle-rails-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser-based Villanelle v2 Rails IDE and Interactive Host Test-Bench",
+  "scripts": {
+    "build:wasm": "cargo build --manifest-path wasm/Cargo.toml --release --target wasm32-unknown-unknown && cp wasm/target/wasm32-unknown-unknown/release/villanelle_v2_wasm.wasm public/villanelle_v2_wasm.wasm",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types --test src/test/*.test.ts"
+  },
+  "dependencies": {
+    "monaco-editor": "^0.52.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}

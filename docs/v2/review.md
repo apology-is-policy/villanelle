@@ -1502,6 +1502,45 @@ parameter. The four seeds are accepted now. No mutant of slices 2 to 4 is
 accepted and stuck: 13,176, 11,301 and 17,878 mutants of 40 programs each,
 with the verdicts of the gate of RC36.
 
+**RC45. A fresh tick budget inherits the preceding check's sampling
+position.** Found on 5 December 2026 while integrating the web workbench
+at `4baa3bf`. In `counts.rs`, `set_tick_limit(Some(1))` clears
+`TOTAL_TICKS`. The next `keep_time` poll consumes that unit. The separate
+`TICKS` counter determines when `count` polls and carries across the reset.
+
+The native probe ran the following function on two fresh threads, each
+with its own counters. The crate was built with `cargo build --locked
+--offline --lib` in `v2/`.
+
+```rust
+fn remaining(prior: u32) -> u32 {
+    use std::cell::Cell;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    use villanelle_v2::counts::{count, set_tick_limit, OutOfTime};
+
+    for _ in 0..prior {
+        count(|_| ());
+    }
+    set_tick_limit(Some(1));
+    let calls = Cell::new(0);
+    let stopped = catch_unwind(AssertUnwindSafe(|| {
+        for _ in 0..=4096 {
+            calls.set(calls.get() + 1);
+            count(|_| ());
+        }
+    }));
+    set_tick_limit(None);
+    assert!(stopped.is_err_and(|e| e.is::<OutOfTime>()));
+    calls.get()
+}
+```
+
+`remaining(0)` allowed 4,096 calls up to and including the timeout.
+`remaining(4095)` reached the timeout on its first call. The same
+per-request budget can therefore account for different amounts of counted
+work after different request histories. This remains open. The browser
+effect on acceptance of particular Rails programs has not been measured.
+
 ## 6. Oracle and erased interpreter, slices 2 to 4
 
 Each probe states what the core requires as a run directive. 21 of 56 fail.
@@ -3702,6 +3741,7 @@ A finding is closed here with the date and the test that holds it.
 | RC42 | Closed 4 December 2026. `the_five_phase_five_search_findings_are_decided_rc42` in `v2/tests/harness.rs` holds all five seeds. The 10,000-seed phase 5 rerun accepted them within the original budget (sections 3 and 5). |
 | RC43 | Closed 4 December 2026. The early Omega test keeps its allowance on slice 2 seed 2584. `an_early_omega_test_leaves_steps_for_the_next_round_rc43` validates both an integer refutation and a model of the reduced rows (section 5). |
 | RC44 | Closed 4 December 2026. The ten-second release campaign checks seed 4180. `guarded_sites_share_their_parents_diagram_rc44` bounds the nodes for eight interleaved decisions. `the_witness_gives_interleaved_sites_in_program_order_m2` checks a stuck run and the order of its history (section 5). |
+| RC45 | Open, 5 December 2026. A fresh `set_tick_limit(Some(1))` inherits the previous sampling position. The section 5 probe reached `OutOfTime` after 4,096 or one counted operation depending on prior work. |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |

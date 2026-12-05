@@ -1,0 +1,4 @@
+node_modules/
+dist/
+wasm/target/
+public/villanelle_v2_wasm.wasm

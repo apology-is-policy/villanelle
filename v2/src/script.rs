@@ -1272,6 +1272,64 @@ pub fn check_surface_entry(path: &str, source: &str) -> Report {
     })
 }
 
+/// Runs the directives from `source` against an in-memory module reader,
+/// always supplying `source` when `path` itself is requested ([U21]).
+pub fn check_surface_with_files(
+    path: &str,
+    source: &str,
+    read: &mut (dyn FnMut(&str) -> Result<String, String> + Send),
+) -> Report {
+    let mut read_with_entry = |requested: &str| {
+        if requested == path {
+            Ok(source.to_string())
+        } else {
+            read(requested)
+        }
+    };
+    check_with(source, || {
+        Some(surface::elaborate_with_files(path, &mut read_with_entry))
+    })
+}
+
+/// Parses a single directive value expression (such as `42`, `"notes.txt"`,
+/// `handle#1`, `[1, 2]`, `{ "k" ↦ 1 }`, or `policy {4, 200, 5000, 3000}`)
+/// against `program` and an optional expected type.
+pub fn parse_value(
+    program: &Program,
+    text: &str,
+    expected: Option<&Type>,
+) -> Result<Value, String> {
+    let mut reader = Reader {
+        pieces: pieces(text)?,
+        at: 0,
+    };
+    let raw = reader.value()?;
+    if reader.at != reader.pieces.len() {
+        return Err("unexpected trailing tokens after value".to_string());
+    }
+    resolve_raw_value_typed(program, &raw, expected)
+}
+
+/// Parses a single host-answer payload or write value against `control`
+/// (allowing borrow places like `&x[0]` or `&~p.left` in addition to plain
+/// values).
+pub fn parse_answer_value(
+    program: &Program,
+    control: Option<&Control>,
+    text: &str,
+    expected: Option<&Type>,
+) -> Result<Value, String> {
+    let mut reader = Reader {
+        pieces: pieces(text)?,
+        at: 0,
+    };
+    let raw = reader.value()?;
+    if reader.at != reader.pieces.len() {
+        return Err("unexpected trailing tokens after answer value".to_string());
+    }
+    resolve_answer_value(program, control, &raw, expected)
+}
+
 fn check_with(
     source: &str,
     read_surface: impl FnOnce() -> Option<Result<surface::Elaborated, surface::Error>>,

@@ -92,6 +92,8 @@ pub fn count(change: impl FnOnce(&mut Counts)) {
 
 thread_local! {
     static DEADLINE: Cell<Option<Instant>> = const { Cell::new(None) };
+    static TICK_LIMIT: Cell<Option<u64>> = const { Cell::new(None) };
+    static TOTAL_TICKS: Cell<u64> = const { Cell::new(0) };
     static TICKS: Cell<u32> = const { Cell::new(0) };
 }
 
@@ -104,9 +106,31 @@ pub fn set_deadline(deadline: Option<Instant>) {
     DEADLINE.with(|here| here.set(deadline));
 }
 
+/// Gives the search of this thread a deterministic tick budget (in blocks of
+/// 4,096 [`keep_time`] polls) for environments without a wall clock such as
+/// `wasm32`, or `None` to clear it. Resets the elapsed tick counter.
+pub fn set_tick_limit(limit: Option<u64>) {
+    TOTAL_TICKS.with(|t| t.set(0));
+    TICK_LIMIT.with(|here| here.set(limit));
+}
+
 /// Ends the check of this thread, by unwinding with [`OutOfTime`], if it has
 /// a time and the time is up. The search asks now and then.
 pub fn keep_time() {
+    if let Some(limit) = TICK_LIMIT.with(Cell::get) {
+        let elapsed = TOTAL_TICKS.with(|t| {
+            let next = t.get().saturating_add(1);
+            t.set(next);
+            next
+        });
+        if elapsed >= limit {
+            #[cfg(target_arch = "wasm32")]
+            panic!("OUT_OF_TIME");
+            #[cfg(not(target_arch = "wasm32"))]
+            std::panic::resume_unwind(Box::new(OutOfTime));
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
     if let Some(deadline) = DEADLINE.with(Cell::get)
         && Instant::now() >= deadline
     {

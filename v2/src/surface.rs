@@ -148,18 +148,27 @@ pub const MAX_BRACKETS: usize = 1024;
 pub const STACK_BYTES: usize = 64 << 20;
 
 /// Runs `work` on a thread of its own with a stack of [`STACK_BYTES`], and
-/// gives what it gives; a panic of `work` goes on in the caller.
+/// gives what it gives; a panic of `work` goes on in the caller. On
+/// `wasm32`, where OS threads are unavailable and the linear-memory stack is
+/// sized at link time, `work` runs on the calling stack.
 pub fn on_stack<T: Send>(work: impl FnOnce() -> T + Send) -> T {
-    std::thread::scope(|scope| {
-        let worker = std::thread::Builder::new()
-            .stack_size(STACK_BYTES)
-            .spawn_scoped(scope, work)
-            .expect("a thread for the reader");
-        match worker.join() {
-            Ok(value) => value,
-            Err(panic) => std::panic::resume_unwind(panic),
-        }
-    })
+    #[cfg(target_arch = "wasm32")]
+    {
+        work()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::thread::scope(|scope| {
+            let worker = std::thread::Builder::new()
+                .stack_size(STACK_BYTES)
+                .spawn_scoped(scope, work)
+                .expect("a thread for the reader");
+            match worker.join() {
+                Ok(value) => value,
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        })
+    }
 }
 
 thread_local! {

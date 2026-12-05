@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="carbon">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#050607" />
+  <title>Villanelle Rails Workbench — Halcyon Instrument IDE</title>
+  <meta
+    name="description"
+    content="Browser-based IDE and interactive host test-bench for Villanelle v2 Rails syntax, styled in Thylacine's Halcyon Carbon Optics instrument palette."
+  />
+  <link rel="preload" href="./fonts/DejaVuSansMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="./fonts/DejaVuSansMono-Bold.woff2" as="font" type="font/woff2" crossorigin />
+</head>
+<body>
+  <div class="app-container">
+    <!-- Top System Rail (Halcyon Instrument 34px rail) -->
+    <header class="app-header">
+      <div class="header-left">
+        <div class="brand" aria-label="Workspace identity">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-name">VILLANELLE 02</span>
+        </div>
+        <span class="rail-sep" aria-hidden="true"></span>
+        <nav class="context" aria-label="Active module context">
+          <span class="muted">rails/</span><strong class="file-name" id="activeFileName">welcome.rails</strong>
+          <span class="file-dirty" id="activeFileDirty" hidden title="Modified in browser">MODIFIED</span>
+        </nav>
+      </div>
+
+      <div class="header-right">
+        <button class="cancel-check-btn" id="btnCancelCheck" hidden title="Cancel active solver check">
+          ✕ CANCEL CHECK
+        </button>
+
+        <div class="status-pill" id="wasmStatusPill">
+          <span class="status-dot loading" id="statusDot" aria-hidden="true"></span>
+          <span class="status-text" id="statusText">LOADING WASM…</span>
+        </div>
+
+        <span class="rail-sep" aria-hidden="true"></span>
+
+        <!-- Halcyon Display Theme Picker -->
+        <div class="theme-control">
+          <button
+            class="rail-button theme-toggle"
+            id="btnThemeToggle"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="themeMenu"
+            title="Choose Halcyon display theme"
+          >
+            <span class="current-swatch" aria-hidden="true"></span>
+            <span class="button-label" id="currentThemeName">Carbon Optics</span>
+            <span class="chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div class="theme-menu" id="themeMenu" role="menu" aria-label="Halcyon Display Theme" hidden></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Action Bar -->
+    <div class="toolbar" role="toolbar" aria-label="Workbench actions">
+      <div class="toolbar-group">
+        <button class="toolbar-btn" id="btnNew" title="New Tab (Ctrl/Cmd+N)">
+          <span class="btn-icon">+</span>
+          <span class="btn-label">New</span>
+        </button>
+        <button class="toolbar-btn" id="btnOpen" title="Open Local File (Ctrl/Cmd+O)">
+          <span class="btn-icon">↗</span>
+          <span class="btn-label">Open</span>
+        </button>
+        <button class="toolbar-btn" id="btnSave" title="Download Active Tab (Ctrl/Cmd+S)">
+          <span class="btn-icon">↓</span>
+          <span class="btn-label">Save</span>
+        </button>
+      </div>
+
+      <div class="toolbar-sep"></div>
+
+      <div class="toolbar-group">
+        <button class="toolbar-btn primary" id="btnCheckRun" title="Check Proofs &amp; Run Scenarios (Ctrl/Cmd+Enter)">
+          <span class="btn-icon">▶</span>
+          <span class="btn-label">Check &amp; Run <kbd>⌃↵</kbd></span>
+        </button>
+        <button class="toolbar-btn" id="btnFormat" title="Format into Canonical 100-col Rails [G10] (Shift+Alt+F)">
+          <span class="btn-icon">╞═</span>
+          <span class="btn-label">Format <kbd>⇧⌥F</kbd></span>
+        </button>
+      </div>
+
+      <div class="toolbar-sep"></div>
+
+      <div class="toolbar-group">
+        <button class="toolbar-btn" id="btnShare" title="Copy compressed workspace URL to clipboard">
+          <span class="btn-icon">⌗</span>
+          <span class="btn-label">Share URL</span>
+        </button>
+        <button class="toolbar-btn" id="btnToggleAssist" aria-pressed="true" title="Show/hide Glyph &amp; Scaffold bar">
+          <span class="btn-icon">Δ</span>
+          <span class="btn-label">Glyph Bar</span>
+        </button>
+      </div>
+
+      <div class="toolbar-spacer"></div>
+
+      <div class="toolbar-group">
+        <button class="toolbar-btn accent-outline" id="btnLibrary" title="Browse Examples Library (single-click preview, double-click pin)">
+          <span class="btn-icon">≡</span>
+          <span class="btn-label">Library</span>
+        </button>
+        <button class="toolbar-btn" id="btnGuide" title="How to type Rails effortlessly">
+          <span class="btn-icon">?</span>
+          <span class="btn-label">Keys</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Compact Glyph & Scaffold Assist Strip -->
+    <div class="assist-bar" id="assistBar" aria-label="Rails glyphs and scaffolds">
+      <div class="assist-section">
+        <span class="assist-title">Glyphs</span>
+        <div class="chip-list" id="glyphChipList"></div>
+      </div>
+      <div class="assist-sep"></div>
+      <div class="assist-section">
+        <span class="assist-title">Scaffolds</span>
+        <div class="chip-list" id="scaffoldChipList"></div>
+      </div>
+    </div>
+
+    <!-- Multi-file Tile Header / Tab Strip -->
+    <div class="tab-bar">
+      <div class="tab-list" id="tabList" role="tablist"></div>
+      <button class="tab-add-btn" id="btnAddTab" title="Add module tab to workspace">+</button>
+    </div>
+
+    <!-- Framed Halcyon Split Workspace: Left Monaco Pane | 7px Divider Track | Right 3-Tab Inspector Pane -->
+    <div class="workspace-split" id="workspaceSplit">
+      <main class="editor-pane" id="editorPane">
+        <div id="monacoHost" class="monaco-host"></div>
+      </main>
+
+      <div class="split-resizer" id="splitResizer" title="Drag to resize Inspector (double-click to reset)"></div>
+
+      <aside class="inspector-pane" id="inspectorPane">
+        <div class="inspector-tabs" role="tablist">
+          <button class="insp-tab active" data-insp="run" role="tab" aria-selected="true">
+            ▶ Run &amp; Host
+            <span class="insp-badge" id="badgeRun" hidden></span>
+          </button>
+          <button class="insp-tab" data-insp="proofs" role="tab" aria-selected="false">
+            ⊢ Proofs &amp; Certs
+            <span class="insp-badge" id="badgeProofs" hidden></span>
+          </button>
+          <button class="insp-tab" data-insp="ir" role="tab" aria-selected="false">
+            ⚙ Core / LLVM / C
+          </button>
+        </div>
+
+        <!-- Tab 1: Run & Host (Batch //! run + Interactive Host Stepper) -->
+        <section class="insp-body active" id="inspRun" role="tabpanel">
+          <!-- Batch //! run directives card -->
+          <div class="panel-card" id="batchDirectivesCard">
+            <div class="card-head">
+              <div>
+                <h3><code>//! run</code> Test Scenarios</h3>
+                <p class="card-sub" id="batchSubtext">Oracle + Erased differential runner</p>
+              </div>
+              <button class="small-btn primary" id="btnRunBatch">▶ Run All</button>
+            </div>
+            <div id="batchResultsList" class="scenario-list"></div>
+          </div>
+
+          <!-- Interactive Host Stepper card -->
+          <div class="panel-card">
+            <div class="card-head">
+              <div>
+                <h3>Interactive Host Stepper</h3>
+                <p class="card-sub">Play as the environment at each <code>extern control</code> &amp; <code>await</code></p>
+              </div>
+              <button class="small-btn" id="btnResetInteractive" title="Reset current interactive session">↺ Reset</button>
+            </div>
+
+            <div class="runner-form" id="interactiveSetup">
+              <div class="field-row">
+                <label for="selectControl">Control</label>
+                <select id="selectControl"></select>
+              </div>
+              <div id="entryParamsForm" class="params-grid"></div>
+              <div class="runner-actions">
+                <button class="small-btn primary full-width" id="btnStartInteractive">
+                  ▶ Start / Replay Interactive Run
+                </button>
+              </div>
+            </div>
+
+            <div id="interactiveStage" class="interactive-stage"></div>
+          </div>
+        </section>
+
+        <!-- Tab 2: Proofs, Diagnostics & Certificates -->
+        <section class="insp-body" id="inspProofs" role="tabpanel" hidden>
+          <div id="proofSummaryBanner" class="proof-banner"></div>
+          <div id="diagnosticsList" class="diag-list"></div>
+
+          <div class="panel-card" id="provedCard" hidden>
+            <div class="card-head">
+              <h3>Kernel-Validated Obligations (<span id="provedCountLabel">0</span>)</h3>
+              <button class="small-btn" id="btnRevalidateCerts">✓ Re-validate Text in Kernel</button>
+            </div>
+            <div id="revalidateToast" class="revalidate-toast" hidden></div>
+            <div id="provedList" class="proved-chips"></div>
+            <details class="cert-details">
+              <summary>View <code>[V5]</code> Proof Certificate Text</summary>
+              <pre id="certificatePre" class="code-view"></pre>
+            </details>
+          </div>
+
+          <div class="panel-card" id="countsCard" hidden>
+            <div class="card-head">
+              <h3>Deterministic Search Counts</h3>
+            </div>
+            <div id="countsGrid" class="counts-grid"></div>
+          </div>
+        </section>
+
+        <!-- Tab 3: Lowered Core / Theorem 4 Expanded / LLVM IR / C Header -->
+        <section class="insp-body ir-body" id="inspIr" role="tabpanel" hidden>
+          <div class="ir-toolbar">
+            <div class="seg-group" id="irSubTabs">
+              <button class="seg-btn active" data-ir="llvm">LLVM IR (<code>.ll</code>)</button>
+              <button class="seg-btn" data-ir="c">C Header (<code>.h</code>)</button>
+              <button class="seg-btn" data-ir="core">Guarded Core</button>
+              <button class="seg-btn" data-ir="expanded">Expanded (Thm 4)</button>
+            </div>
+            <div class="ir-actions">
+              <select id="selectUsizeBits" title="Target pointer width">
+                <option value="64" selected>64-bit usize</option>
+                <option value="32">32-bit usize</option>
+              </select>
+              <button class="small-btn" id="btnCopyIr">Copy</button>
+            </div>
+          </div>
+          <pre id="irCodeView" class="code-view ir-code-view">Select a valid Rails program to inspect its lowered output.</pre>
+        </section>
+      </aside>
+
+      <!-- Slide-Over Examples Library Drawer -->
+      <aside class="library-drawer" id="libraryDrawer" hidden aria-label="Examples Library">
+        <div class="drawer-header">
+          <div>
+            <span class="eyebrow">CORPUS &amp; APPLICATIONS</span>
+            <h2>Examples Library</h2>
+            <p class="drawer-hint">Single-click to preview · Double-click to pin tab</p>
+          </div>
+          <button class="icon-close-btn" id="btnCloseLibrary" title="Close Library">×</button>
+        </div>
+        <div class="drawer-search">
+          <input type="search" id="librarySearch" placeholder="Filter examples (loops, resources, tasks, parser…)" autocomplete="off" />
+        </div>
+        <div class="drawer-list" id="libraryList"></div>
+      </aside>
+    </div>
+
+    <!-- Bottom Status Rail (Halcyon Instrument 25px rail) -->
+    <footer class="status-bar">
+      <div class="status-left">
+        <span class="status-item" id="statusCursor">LN 1, COL 1</span>
+        <span class="divider-dot" aria-hidden="true">·</span>
+        <span class="status-item status-toast" id="statusToast"></span>
+      </div>
+      <div class="status-right">
+        <button class="status-toggle" id="toggleAutoGlyphs" title="Toggle live [G8] ASCII-to-glyph transliteration">
+          AUTO-GLYPHS: ON
+        </button>
+        <span class="divider-dot" aria-hidden="true">·</span>
+        <button class="status-toggle" id="toggleFont" title="Switch bundled monospace typeface">
+          FONT: DEJAVU
+        </button>
+        <span class="divider-dot" aria-hidden="true">·</span>
+        <button class="status-toggle" id="toggleLineHeight" title="Toggle connected rails (16px) vs relaxed (20px)">
+          RAILS: JOINED
+        </button>
+        <span class="divider-dot" aria-hidden="true">·</span>
+        <button class="status-toggle" id="toggleTheme" title="Flip Dark / Light Halcyon theme">
+          THEME: CARBON OPTICS
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Control Reference / Typing Guide Modal -->
+  <div class="modal-backdrop" id="guideModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow">CONTROL REFERENCE</span>
+          <h2 id="guideTitle">Authoring Villanelle v2 Rails on a Standard Keyboard</h2>
+        </div>
+        <button class="icon-close-btn" id="btnCloseGuide" title="Close">×</button>
+      </div>
+      <div class="modal-content">
+        <div class="guide-grid">
+          <div>
+            <h3>1. Smart Rails Keys</h3>
+            <table class="guide-table">
+              <tr><td><kbd>Enter</kbd> after <code>control …</code></td><td>Opens <code>│ </code> body &amp; inserts <code>╵</code></td></tr>
+              <tr><td><kbd>Enter</kbd> on <code>│ Δ call(…)</code></td><td>Auto-scaffolds contract outcome arms (<kbd>⌃Z</kbd> for single <code>└</code>)</td></tr>
+              <tr><td><kbd>Enter</kbd> on <code>│ ↻ loop(…)</code></td><td>Steps into <code>│ ║ </code> double loop rail</td></tr>
+              <tr><td><kbd>Enter</kbd> after <code>→</code></td><td>Steps into <code>┆ </code> selective block rail</td></tr>
+              <tr><td><kbd>Enter</kbd> on <code>└ arm</code></td><td>Promotes <code>└</code> to <code>├</code> and adds a new <code>└ </code> arm</td></tr>
+              <tr><td><kbd>Enter</kbd> on empty rail</td><td>Inserts a clean <code>[Y9]</code> blank rail line and stays on the same rail</td></tr>
+              <tr><td><kbd>Shift+Tab</kbd> / <kbd>Shift+Backspace</kbd></td><td>Outdents one rail level (<code>│ ║ ┆ </code> → <code>│ ║ </code> → <code>│ </code>, or closes with <code>╵</code>)</td></tr>
+              <tr><td><kbd>[</kbd> on empty <code>│ </code> / <code>│ ║ </code></td><td>Morphs rail into <code>╞═ </code> / <code>│ ╠═ </code> junction</td></tr>
+              <tr><td><kbd>Backspace</kbd></td><td>Reverts last auto-glyph to ASCII, or deletes an empty rail line cleanly</td></tr>
+            </table>
+          </div>
+          <div>
+            <h3>2. Live <code>[G8]</code> Words &amp; Operators</h3>
+            <table class="guide-table">
+              <tr><td><code>delta </code> · <code>exit </code> · <code>leave </code></td><td><code>Δ </code> · <code>■ </code> · <code>□ </code></td></tr>
+              <tr><td><code>loop </code> · <code>again </code></td><td><code>↻ </code> · <code>↑ </code></td></tr>
+              <tr><td><code>where </code> · <code>when </code> · <code>impossible </code></td><td><code>⊢ </code> · <code>⇐ </code> · <code>⊥ </code></td></tr>
+              <tr><td><code>move </code> (attaches to place)</td><td><code>▾</code> (e.g. <code>▾vault</code>)</td></tr>
+              <tr><td><code>=&gt;</code> / <code>-&gt;</code> · <code>&lt;-</code> · <code>|-&gt;</code></td><td><code>→</code> · <code>←</code> · <code>↦</code></td></tr>
+              <tr><td><code>!=</code> · <code>&lt;=</code> · <code>&gt;=</code> · <code>&amp;&amp;</code> · <code>||</code></td><td><code>≠</code> · <code>≤</code> · <code>≥</code> · <code>∧</code> · <code>∨</code></td></tr>
+              <tr><td><code>// </code> (comment)</td><td><code>┄ </code> (<code>//!</code> directives stay untouched)</td></tr>
+              <tr><td><code>\fa </code> · <code>\in </code> · <code>\map </code> · <code>\0 </code> · <code>\div </code></td><td><code>∀</code> · <code>∈</code> · <code>⇀</code> · <code>∅</code> · <code>÷</code></td></tr>
+            </table>
+          </div>
+        </div>
+        <p class="guide-note">
+          <strong>Plain-form paste tip (<code>[G9]</code>):</strong> You can also write or paste braced plain Villanelle
+          (<code>control f(x: u32) exits ok { exit ok }</code>) and press <kbd>⇧⌥F</kbd> (<strong>Format</strong>) to convert
+          it into canonical 100-column Rails in place.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="hiddenFileInput" accept=".rails,.vn2,.txt,.vn,.core" hidden />
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
