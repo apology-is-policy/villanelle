@@ -3416,3 +3416,28 @@ fn field_layout_control_payload_width() {
         "G8",
     );
 }
+
+#[test]
+fn field_layout_borrow_origins() {
+    let a = "a".repeat(50);
+    let b = "b".repeat(50);
+    let base = include_str!("slice3_surface/borrows_and_variants.rails");
+    let source = base
+        .replace(
+            "widest(a: &string, b: &string)",
+            &format!("widest({a}: &string, {b}: &string)"),
+        )
+        .replace("out: &string ∈ a, b", &format!("out: &string ∈ {a}, {b}"))
+        .replace(
+            "len(a) ≥ len(b) → ■ ok {a}",
+            &format!("len({a}) ≥ len({b}) → ■ ok {{{a}}}"),
+        )
+        .replacen("│ ■ ok {b}", &format!("│ ■ ok {{{b}}}"), 1);
+    check_plain_layout(
+        &source,
+        &format!("out: &string\n              ∈ {a},\n              {b}"),
+        6,
+        &source.replace(&format!("∈ {a}, {b}"), "∈ }"),
+        "G1",
+    );
+}

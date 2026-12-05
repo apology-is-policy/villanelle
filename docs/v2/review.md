@@ -3564,6 +3564,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `field_layout_control_payload_width` checks explicit result fields at file and trait rail depth, both semantic paths and a missing field colon.
 
+`field_layout_borrow_origins` keeps two distinct borrowed-result origins through elaboration and the six slice-three scripts and refuses an origin clause without a name.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

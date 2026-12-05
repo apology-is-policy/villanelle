@@ -10697,19 +10697,52 @@ fn format_param(p: &Parameter) -> String {
 /// A field that cannot fit on its own line. Keep its separator with its type.
 /// Prefer another four spaces for the type when the available width permits.
 fn continued_field(field: &Parameter, comma: bool, indent: usize, width: usize) -> Vec<String> {
-    let mut ty = format_param_type(field);
-    if comma {
-        ty.push(',');
-    }
-    let type_indent = if indent + 4 + ty.chars().count() <= width {
-        indent + 4
-    } else {
-        indent
+    let separator = if comma { "," } else { "" };
+    let pad = " ".repeat(indent);
+    let inner = " ".repeat(indent + 4);
+    let continuation = |text: &str| {
+        if indent + 4 + text.chars().count() <= width {
+            &inner
+        } else {
+            &pad
+        }
     };
-    vec![
-        format!("{}{}:", " ".repeat(indent), field.name),
-        format!("{}{ty}", " ".repeat(type_indent)),
-    ]
+    let type_and_origins = format!("{}{separator}", format_param_type(field));
+    if field.origins.is_empty() || indent + type_and_origins.chars().count() <= width {
+        let type_pad = continuation(&type_and_origins);
+        return vec![
+            format!("{pad}{}:", field.name),
+            format!("{type_pad}{type_and_origins}"),
+        ];
+    }
+
+    let ty = format_surface_type(&field.ty);
+    let typed = format!("{pad}{}: {ty}", field.name);
+    let mut lines = if typed.chars().count() <= width {
+        vec![typed]
+    } else {
+        let type_pad = continuation(&ty);
+        vec![format!("{pad}{}:", field.name), format!("{type_pad}{ty}")]
+    };
+    let mut origins = format!("{inner}∈");
+    for (index, name) in field.origins.iter().enumerate() {
+        let comma = if index + 1 < field.origins.len() {
+            ","
+        } else {
+            separator
+        };
+        let piece = format!("{name}{comma}");
+        if origins.chars().count() + 1 + piece.chars().count() <= width {
+            origins.push(' ');
+            origins.push_str(&piece);
+        } else {
+            lines.push(origins);
+            let name_pad = continuation(&piece);
+            origins = format!("{name_pad}{piece}");
+        }
+    }
+    lines.push(origins);
+    lines
 }
 
 fn format_params(parameters: &[Parameter]) -> String {
