@@ -2967,3 +2967,18 @@ fn decl_resource_names_and_cleanup_words_keep_authored_breaks() {
         "G8",
     );
 }
+
+#[test]
+fn decl_host_declarations_reject_file_visibility() {
+    let legal = resource_example("conn");
+    let report = script::check_surface(&legal);
+    assert_eq!(report.runs, 3);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    for declaration in ["extern resource conn", "extern control acquire"] {
+        let invalid = legal.replace(declaration, &format!("pub {declaration}"));
+        let err = surface::elaborate(&invalid).unwrap_err();
+        assert_eq!(err.clause, "U23");
+        assert!(err.message.contains("cannot be `pub`"));
+        assert_eq!(surface::format(&invalid).unwrap_err().clause, "U23");
+    }
+}

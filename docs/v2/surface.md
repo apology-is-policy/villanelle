@@ -659,7 +659,7 @@ no `pub` of their own, and the host's declarations are written in source
   The fields of a `pub` struct are visible wherever the struct is. A decision
   on `a.f(ā)` is a site named `f` ([U1]), as the call names the operation.
 - **[U23] The host's declarations.** `extern control` and `extern resource`
-  declare what the host provides, and they belong to the program, not to the
+  declare what the host provides. Neither declaration takes `pub`. They belong to the program, not to the
   file that holds them: every file names one by its bare name, without an
   import, and `a.m` is an error for one. A host declaration is in one file of
   the program, and no other declaration of any file has its name. One with the
@@ -1049,3 +1049,4 @@ and what asked for it:
 | 5 December 2026 | An external resource wraps its optional cleanup clause between the name and `on fault release`. | The cleanup clause of an 80-character resource name printed on a 113-column line. |
 | 5 December 2026 | A resource name that does not fit after `extern resource` goes four spaces in. | The head and its name could exceed the width even before the cleanup clause. |
 | 5 December 2026 | Written breaks before the resource name or a cleanup word retain their positions. | Joining the words also moved intervening comments. |
+| 5 December 2026 | Explicit file visibility is rejected on both kinds of host declaration. | The reader accepted both markers even though the grammar gives neither declaration a `pub` form. |

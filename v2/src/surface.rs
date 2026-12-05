@@ -4855,6 +4855,13 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         }
 
         let external = parser.eat(&Tok::Extern);
+        if public && external {
+            return fail(
+                line_no,
+                "U23",
+                "an `extern` declaration belongs to the whole program and cannot be `pub`",
+            );
+        }
         if external && parser.eat(&Tok::Resource) {
             let mut layout = ResourceLayout {
                 name: parser.line_break(),
