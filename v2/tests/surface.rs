@@ -2410,3 +2410,30 @@ control gather() exits auto uses station.sensor_north_reading_channel, station.s
         "G8",
     );
 }
+
+#[test]
+fn rs14_written_effect_breaks_and_comments_stay_with_their_names() {
+    let source = r#"extern control read() exits ok uses net.read, // reads
+        net.write
+control gather() exits ok uses net.read, // reads
+        net.write { forward read() }
+
+//! check
+//! run gather() with [read -> ok] => done ok
+"#;
+    check_signature_layout(
+        source,
+        "uses net.read, ┄ reads\n        net.write",
+        1,
+        &source.replace("net.read,", "net.,"),
+        "G8",
+    );
+    let after_keyword = source.replace("uses net.read,", "uses\n        net.read,");
+    check_signature_layout(
+        &after_keyword,
+        "uses\n        net.read, ┄ reads\n        net.write",
+        1,
+        &after_keyword.replace("net.read,", "net.,"),
+        "G8",
+    );
+}

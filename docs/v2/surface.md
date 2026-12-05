@@ -1022,3 +1022,4 @@ and what asked for it:
 | 5 December 2026 | [U10] prints the collection of a for-each with the surface expression spelling. | Indices now keep authored string escapes and the normal method spelling |
 | 5 December 2026 | Section 3 wraps the effects of an explicit control between whole qualified names. | Two `uses` lists in a checked forwarding program each occupied 157 columns. |
 | 5 December 2026 | Inferred controls use the signature width for effect lists. | The same forwarding program printed a 164-column inferred contract. |
+| 5 December 2026 | An effect that starts a signature continuation keeps its break. | Joining effects moved a comment from the first effect to the last. |

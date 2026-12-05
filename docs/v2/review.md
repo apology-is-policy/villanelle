@@ -3470,6 +3470,10 @@ The program checks and the forwarded `ok` outcome runs in both interpreters.
 
 `rs14_inferred_contract_wraps_its_effect_list` exercises the inferred contract and its explicit external callee. It checks the resulting program and refuses an incomplete effect name.
 
+`rs14_written_effect_breaks_and_comments_stay_with_their_names` puts a comment between two effects and also breaks after the keyword. Both versions must be stable and run.
+
+The checkpoint's first gate caught an inferred contract whose second formatting moved the effect clause beside the contract. The inferred printer now respects the line where its effect keyword begins.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

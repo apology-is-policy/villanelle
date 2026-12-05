@@ -1663,6 +1663,8 @@ struct SignatureLayout {
     faults: bool,
     /// `uses` began a line.
     uses: bool,
+    /// Source line of an effect that begins a physical line.
+    effects: Vec<Option<u32>>,
 }
 
 impl SignatureLayout {
@@ -1672,6 +1674,7 @@ impl SignatureLayout {
             && !self.precondition
             && !self.faults
             && !self.uses
+            && self.effects.iter().all(Option::is_none)
             && self
                 .entries
                 .iter()
@@ -4902,6 +4905,9 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         let mut uses = Vec::new();
         if parser.eat(&Tok::Uses) {
             loop {
+                layout
+                    .effects
+                    .push(parser.starts_line().then(|| parser.line()));
                 uses.push(parser.qname("G8", "an effect")?);
                 if !parser.eat(&Tok::Comma) {
                     break;
@@ -11330,7 +11336,8 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                 single.push(' ');
                 single.push_str(uses);
             }
-            if single.chars().count() <= width {
+            if control.layout.effects.iter().all(Option::is_none) && single.chars().count() <= width
+            {
                 lines.push(single);
             } else {
                 lines.push(head);
@@ -11346,7 +11353,12 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                     out.place("faults", false, None);
                 }
                 if !control.uses.is_empty() {
-                    out.names("uses", &control.uses, false);
+                    out.names(
+                        "uses",
+                        &control.uses,
+                        control.layout.uses,
+                        &control.layout.effects,
+                    );
                 }
                 let current = out.current;
                 lines.push(current);
@@ -11416,7 +11428,12 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                     out.place("faults", as_written && layout.faults, None);
                 }
                 if !control.uses.is_empty() {
-                    out.names("uses", &control.uses, as_written && layout.uses);
+                    out.names(
+                        "uses",
+                        &control.uses,
+                        as_written && layout.uses,
+                        &layout.effects,
+                    );
                 }
                 let current = out.current;
                 lines.push(current);
@@ -11461,17 +11478,33 @@ impl SignatureLines<'_, '_> {
 
     /// Place a comma-separated signature clause, keeping a qualified name
     /// and its comma together. Further names continue four spaces in.
-    fn names(&mut self, keyword: &str, names: &[String], breaks: bool) {
-        let clause = format!("{keyword} {}", names.join(", "));
-        if !self.place(&clause, breaks, None) || self.current.chars().count() <= self.width {
-            return;
-        }
-        self.current = format!("    {keyword}");
+    fn names(&mut self, keyword: &str, names: &[String], breaks: bool, starts: &[Option<u32>]) {
+        let first_group = starts
+            .iter()
+            .position(Option::is_some)
+            .unwrap_or(names.len());
+        let group_width = keyword.len()
+            + names[..first_group]
+                .iter()
+                .enumerate()
+                .map(|(i, name)| 1 + name.chars().count() + usize::from(i + 1 < names.len()))
+                .sum::<usize>();
+        self.place(
+            keyword,
+            breaks || self.current.chars().count() + 1 + group_width > self.width,
+            None,
+        );
         for (index, name) in names.iter().enumerate() {
             let comma = if index + 1 == names.len() { "" } else { "," };
-            let size = name.chars().count() + comma.len();
-            if self.current.chars().count() + 1 + size > self.width {
+            let start = starts.get(index).copied().flatten();
+            if start.is_some()
+                || self.current.chars().count() + 1 + name.chars().count() + comma.len()
+                    > self.width
+            {
                 self.lines.push(std::mem::take(&mut self.current));
+                if let Some(line) = start {
+                    self.lines.mark(line);
+                }
                 self.current.push_str("        ");
             } else {
                 self.current.push(' ');
