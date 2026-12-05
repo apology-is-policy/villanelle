@@ -3146,3 +3146,28 @@ fn generic_layout_variant_header() {
         );
     }
 }
+
+#[test]
+fn generic_layout_function_header() {
+    let base = include_str!("generics/pairs.rails");
+    let name = "t".repeat(83);
+    let source = base.replace(
+        "length_of<item>(values: &[item])",
+        &format!("length_of<{name}>(values: &[{name}])"),
+    );
+    check_plain_layout(
+        &source,
+        &format!("function length_of<\n    {name}>(\n"),
+        4,
+        &source.replace(&format!("length_of<{name}>"), "length_of<u8>"),
+        "U24",
+    );
+    let authored = base.replace("length_of<item>", "length_of<\n    item>");
+    check_plain_layout(
+        &authored,
+        "function length_of<\n    item>(values: &[item]): usize := len(values)",
+        4,
+        &authored.replace("    item>", "    u8>"),
+        "U24",
+    );
+}

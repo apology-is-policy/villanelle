@@ -1071,3 +1071,4 @@ and what asked for it:
 | 5 December 2026 | Count the field opener when wrapping generic struct headers. | The single-parameter `pair` header reached 105 columns. |
 | 5 December 2026 | Retain a written break before a generic struct parameter, including after a comma. | An authored parameter break or a comment preceding it could move. |
 | 5 December 2026 | Use the available head width for generic variants in marked and colon layouts. | Choosing the constructor layout previously left the type parameter list unwrapped. |
+| 5 December 2026 | Lay out type parameters before value parameters in a generic function. | A wrapped value parameter list could still start with an overwide function head. |

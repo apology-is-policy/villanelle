@@ -11268,12 +11268,12 @@ fn format_function(
 ) {
     let breaks = layout.parameters.as_deref();
     lines.mark(function.line);
-    let open = format!(
-        "{}function {}{}(",
+    let name = format!(
+        "{}function {}",
         if public { "pub " } else { "" },
-        function.name,
-        format_generics(generics),
+        function.name
     );
+    let open = generic_head(name, generics, "(", lines);
     let fits = |line: &str| line.chars().count() <= WIDTH;
     let pre = function
         .precondition
