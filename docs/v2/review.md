@@ -3486,6 +3486,8 @@ Checkpoint 7's corpus gate found a 115-column precondition in the canonical slic
 
 Wrapping the fixture also moves 87 certificate question locations down one source line. Every other line of the certificate report is identical. Both the preceding published compiler and this checkpoint emit byte-identical reports on each of the two corpus revisions (727 certificates validated).
 
+`rs14_outcome_conditions_wrap_with_and_without_fields` holds the condition after a payload and on a fieldless outcome, and checks their executed exits.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

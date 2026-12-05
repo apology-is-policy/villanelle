@@ -2533,3 +2533,33 @@ control gather(x: u32) exits ok {v: u32} { exit ok {identity(x)} }
     let printed = surface::format(source).unwrap();
     assert!(printed.contains(": u32 :=\n    x\n"));
 }
+
+#[test]
+fn rs14_outcome_conditions_wrap_with_and_without_fields() {
+    let source = r#"control gather(x: u32) exits ok {v: u32} when v == x && v == x && v == x && v == x && v == x && v == x && v == x && v == x && v == x && v == x && v == x && v == x && v == x && v == x && v == x && v == x && v == x && v == x && v == x
+│ ■ ok {x}
+╵
+
+//! check
+//! run gather(3) => done ok {3}
+"#;
+    check_signature_layout(
+        source,
+        "\n          = x ∧ v = x",
+        1,
+        &source.replace("when v == x", "when )"),
+        "G8",
+    );
+    let fieldless = source
+        .replace("ok {v: u32} when", "ok when")
+        .replace("v == x", "x == x")
+        .replace("■ ok {x}", "■ ok")
+        .replace("done ok {3}", "done ok");
+    check_signature_layout(
+        &fieldless,
+        "\n        = x ∧ x = x",
+        1,
+        &fieldless.replace("when x == x", "when )"),
+        "G8",
+    );
+}

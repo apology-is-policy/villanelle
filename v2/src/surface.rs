@@ -11550,7 +11550,11 @@ impl SignatureLines<'_, '_> {
         let SurfaceContractEntry::Alt(alternative, _) = entry else {
             return;
         };
-        if !alone || alternative.fields.is_empty() || self.current.chars().count() <= self.width {
+        if !alone || self.current.chars().count() <= self.width {
+            return;
+        }
+        if alternative.fields.is_empty() {
+            self.wrap_expression();
             return;
         }
         let name_column = 4 + exit.chars().count() + 1;
@@ -11573,6 +11577,7 @@ impl SignatureLines<'_, '_> {
         if let Some(condition) = &alternative.condition {
             self.current
                 .push_str(&format!(" ⇐ {}", format_surface_expr(condition)));
+            self.wrap_expression();
         }
     }
 }

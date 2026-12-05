@@ -1027,3 +1027,4 @@ and what asked for it:
 | 5 December 2026 | Retained names preserve breaks written within the list. | The formatter had joined a short list across its intervening comment. |
 | 5 December 2026 | A control precondition wraps its expression within the signature width. | The same boolean chain occupied 155 columns on its own continuation. |
 | 5 December 2026 | A function precondition reserves room for its result and binding symbol. | A valid identity function printed a 163-column precondition. |
+| 5 December 2026 | Outcome postconditions wrap at expression boundaries. | A single-field outcome ended with a 159-column closing-brace and condition line. |
