@@ -2368,3 +2368,28 @@ fn g9_identical_assignments_keep_their_own_break_across_shared_line_boundaries()
         }
     }
 }
+
+fn check_signature_layout(source: &str, expected: &str, runs: usize, invalid: &str, clause: &str) {
+    check_plain_layout(source, expected, runs, invalid, clause);
+    let printed = surface::format(source).unwrap();
+    for line in printed.lines() {
+        assert!(line.chars().count() <= 100, "over 100 columns: {line}");
+    }
+}
+
+#[test]
+fn rs14_explicit_control_wraps_its_effect_list() {
+    let source = r#"extern control read() exits ok uses station.sensor_north_reading_channel, station.sensor_south_reading_channel, station.sensor_east_reading_channel, station.sensor_west_reading_channel
+control gather() exits ok uses station.sensor_north_reading_channel, station.sensor_south_reading_channel, station.sensor_east_reading_channel, station.sensor_west_reading_channel { forward read() }
+
+//! check
+//! run gather() with [read -> ok] => done ok
+"#;
+    check_signature_layout(
+        source,
+        "station.sensor_south_reading_channel,\n        station.sensor_east_reading_channel",
+        1,
+        &source.replace("station.sensor_north_reading_channel,", "station.,"),
+        "G8",
+    );
+}

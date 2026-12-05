@@ -164,6 +164,9 @@ or indentation.
   a control. Its `contingency` follows at once, starting in the first column,
   with a body and a `╵` of its own.
 
+An effect list that is too wide on its own signature line continues between
+qualified names, four spaces further in, with each comma after its name.
+
 The formatter chooses line breaks, aligns the arrows of the arms of a
 decision that have one, to the widest of their heads, and the bodies of a
 run of labels written on one line that each name one alternative (a label
@@ -1017,3 +1020,4 @@ and what asked for it:
 | 5 December 2026 | [G6] retains the location and list breaks of the first loop obligation. | A split invariant call was joined when separated from the loop body |
 | 5 December 2026 | [Y5] uses a label block when its printed statement retains a list break. | Redundant grouping that disappears does not force an otherwise short label into a block |
 | 5 December 2026 | [U10] prints the collection of a for-each with the surface expression spelling. | Indices now keep authored string escapes and the normal method spelling |
+| 5 December 2026 | Section 3 wraps the effects of an explicit control between whole qualified names. | Two `uses` lists in a checked forwarding program each occupied 157 columns. |

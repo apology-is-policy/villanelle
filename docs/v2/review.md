@@ -3458,13 +3458,15 @@ All ten new formatter regressions fail against the formatter of
 24-case matrix the published compiler produced the intended layout in
 six cases. All 24 already elaborated and ran correctly.
 
-RS14 remains open for a long `uses` list. Give an external control the
+The 5 December starting case for this batch was a long `uses` list. Give an external control the
 four effects `station.sensor_north_reading_channel`,
 `station.sensor_south_reading_channel`, `station.sensor_east_reading_channel`
 and `station.sensor_west_reading_channel`. A control that forwards to it
 can declare the same effects. Running `vn2 format` on those declarations
-places each four-effect list on a 157-column line, including indentation.
+at `a9d1e4d` placed each four-effect list on a 157-column line, including indentation.
 The program checks and the forwarded `ok` outcome runs in both interpreters.
+
+`rs14_explicit_control_wraps_its_effect_list` holds the width and idempotence of both declarations, their equal elaborations, a forwarded run, and the refusal of an incomplete qualified name.
 
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after

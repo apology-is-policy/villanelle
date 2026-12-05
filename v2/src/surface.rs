@@ -11409,8 +11409,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                     out.place("faults", as_written && layout.faults, None);
                 }
                 if !control.uses.is_empty() {
-                    let uses = format!("uses {}", control.uses.join(", "));
-                    out.place(&uses, as_written && layout.uses, None);
+                    out.names("uses", &control.uses, as_written && layout.uses);
                 }
                 let current = out.current;
                 lines.push(current);
@@ -11450,6 +11449,28 @@ impl SignatureLines<'_, '_> {
             self.current.push(' ');
             self.current.push_str(text);
             false
+        }
+    }
+
+    /// Place a comma-separated signature clause, keeping a qualified name
+    /// and its comma together. Further names continue four spaces in.
+    fn names(&mut self, keyword: &str, names: &[String], breaks: bool) {
+        let clause = format!("{keyword} {}", names.join(", "));
+        if !self.place(&clause, breaks, None) || self.current.chars().count() <= self.width {
+            return;
+        }
+        self.current = format!("    {keyword}");
+        for (index, name) in names.iter().enumerate() {
+            let comma = if index + 1 == names.len() { "" } else { "," };
+            let size = name.chars().count() + comma.len();
+            if self.current.chars().count() + 1 + size > self.width {
+                self.lines.push(std::mem::take(&mut self.current));
+                self.current.push_str("        ");
+            } else {
+                self.current.push(' ');
+            }
+            self.current.push_str(name);
+            self.current.push_str(comma);
         }
     }
 
