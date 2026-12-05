@@ -10680,17 +10680,36 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
     Ok(out)
 }
 
-fn format_param(p: &Parameter) -> String {
-    if p.origins.is_empty() {
-        format!("{}: {}", p.name, format_surface_type(&p.ty))
-    } else {
-        format!(
-            "{}: {} ∈ {}",
-            p.name,
-            format_surface_type(&p.ty),
-            p.origins.join(", ")
-        )
+/// Type and optional origins following a field's colon.
+fn format_param_type(p: &Parameter) -> String {
+    let mut value = format_surface_type(&p.ty);
+    if !p.origins.is_empty() {
+        value.push_str(" ∈ ");
+        value.push_str(&p.origins.join(", "));
     }
+    value
+}
+
+fn format_param(p: &Parameter) -> String {
+    format!("{}: {}", p.name, format_param_type(p))
+}
+
+/// A field that cannot fit on its own line. Keep its separator with its type.
+/// Prefer another four spaces for the type when the available width permits.
+fn continued_field(field: &Parameter, comma: bool, indent: usize, width: usize) -> Vec<String> {
+    let mut ty = format_param_type(field);
+    if comma {
+        ty.push(',');
+    }
+    let type_indent = if indent + 4 + ty.chars().count() <= width {
+        indent + 4
+    } else {
+        indent
+    };
+    vec![
+        format!("{}{}:", " ".repeat(indent), field.name),
+        format!("{}{ty}", " ".repeat(type_indent)),
+    ]
 }
 
 fn format_params(parameters: &[Parameter]) -> String {
@@ -10719,7 +10738,17 @@ fn wrapped_params(
         if index + 1 < parameters.len() {
             piece.push(',');
         }
-        if current.is_empty() {
+        if 4 + piece.chars().count() > width {
+            if !current.is_empty() {
+                lines.push(std::mem::take(&mut current));
+            }
+            lines.extend(continued_field(
+                parameter,
+                index + 1 < parameters.len(),
+                4,
+                width,
+            ));
+        } else if current.is_empty() {
             current = format!("    {piece}");
         } else if !breaks.get(index).copied().unwrap_or(false)
             && current.chars().count() + 1 + piece.chars().count() <= width

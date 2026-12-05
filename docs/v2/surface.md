@@ -187,6 +187,11 @@ value parameters. A bound that cannot fit with its parameter may start a
 line after the colon. Keep written continuations before the opening angle,
 a parameter, its bound, a comma or the closing angle, with their comments.
 
+When a typed field or parameter is too wide even on its own line, keep
+its colon after its name and continue its type. Indent the type four more
+spaces when it fits there; otherwise use the field indentation. The comma
+after a field counts towards the width of its type.
+
 The formatter chooses line breaks, aligns the arrows of the arms of a
 decision that have one, to the widest of their heads, and the bodies of a
 run of labels written on one line that each name one alternative (a label
@@ -1081,3 +1086,4 @@ and what asked for it:
 | 5 December 2026 | Keep a comma or closing angle that begins a generic continuation. | A comment before the closing angle could land after the field list. |
 | 5 December 2026 | Keep an opening generic angle on a continuation when written there or when the angle overflows. | A comment between a declaration name and its type list could move to the next declaration. |
 | 5 December 2026 | Qualify flat and continued generic heads on both sides of the 100-column boundary. | A one-column error changes which input the formatter keeps. |
+| 5 December 2026 | Wrap a field or value parameter that does not fit on a line of its own. | Two 101-column fields remained in the generic `pair` reproducer. |

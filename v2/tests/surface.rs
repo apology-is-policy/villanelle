@@ -3371,3 +3371,24 @@ control main(n: u8, text: string) ■ done {n: u8, text: string}
         }
     }
 }
+
+#[test]
+fn field_layout_struct_fields_at_101_columns() {
+    let base = include_str!("generics/pairs.rails");
+    for (length, indent) in [(90, 8), (93, 4)] {
+        let name = "t".repeat(length);
+        let source = base.replace(
+            "pair<item> {left: item, right: item}",
+            &format!("pair<{name}> {{left: {name}, right: {name}}}"),
+        );
+        let pad = " ".repeat(indent);
+        let expected = format!("    left:\n{pad}{name},\n    right:\n{pad}{name}\n}}");
+        check_signature_layout(
+            &source,
+            &expected,
+            4,
+            &source.replace("left: ", "left "),
+            "G4b",
+        );
+    }
+}
