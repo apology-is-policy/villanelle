@@ -200,7 +200,7 @@ named boundary wraps its parameters in the same way; `retains` stays on the
 line of the parameters where its author wrote it there and it fits, and
 begins a line of its own, four spaces in, otherwise; its parameters keep
 the breaks their author wrote, as a control's do; and `contingency(`
-takes no space before its parenthesis, as every other head. An outcome
+takes no space before its parenthesis, as every other head. When the message parameter exceeds the width of the header, it begins a line four spaces in and the closing parenthesis begins the next line. An outcome
 declaration keeps the form its author wrote, on one line or one
 alternative to a line, and goes to lines where its line does not fit.
 If a variant constructor or outcome alternative with fields exceeds the
@@ -1031,3 +1031,4 @@ and what asked for it:
 | 5 December 2026 | Inferred signatures keep the authored lines of their contract clauses. | The earlier printer joined a short precondition, inferred contract and effects onto one line. |
 | 5 December 2026 | The signature width includes the rails of traits and implementations. | RS14 and RB21. The twelve 99-, 100- and 101-column cases exercise top-level and nested formatting. |
 | 5 December 2026 | The Rails reader applies [Y1] to the contingency signature after a boundary. | A parameter on the line after the opening parenthesis stopped the reader at the end of the first line. |
+| 5 December 2026 | An overwide contingency signature wraps its message parameter. | The single-line reproducer was 105 columns. |

@@ -11066,11 +11066,15 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
     lines.mark(bnd.body_end);
     lines.push("╵".to_string());
     lines.mark(bnd.contingency_line);
-    lines.push(format!(
-        "contingency({}: {})",
-        bnd.message.name,
-        format_surface_type(&bnd.message.ty)
-    ));
+    let message = format_param(&bnd.message);
+    let header = format!("contingency({message})");
+    if header.chars().count() <= lines.width() {
+        lines.push(header);
+    } else {
+        lines.push("contingency(".to_owned());
+        lines.push(format!("    {message}"));
+        lines.push(")".to_owned());
+    }
     format_items(&bnd.contingency, "│ ", false, lines);
     lines.mark(bnd.end_line);
     lines.push("╵".to_string());

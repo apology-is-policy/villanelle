@@ -2675,3 +2675,13 @@ fn y12_reader_accepts_a_continued_message_parameter() {
         "G12"
     );
 }
+
+#[test]
+fn y12_formatter_wraps_an_overwide_contingency() {
+    let name = format!("message_{}", "x".repeat(76));
+    let src = FAULT_BOUNDARY
+        .replace("m:", &format!("{name}:"))
+        .replace("emit(m)", &format!("emit({name})"));
+    let expected = format!("contingency(\n    {name}: string\n)");
+    check_signature_layout(&src, &expected, 1, &src.replace(": string)", ": )"), "G12");
+}
