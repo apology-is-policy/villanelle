@@ -172,6 +172,14 @@ An `extern resource` whose cleanup clause does not fit after the name writes
 `extern resource` starts a continuation. A break written before the name or
 a word of the cleanup clause is kept.
 
+Trait names and implementation headers follow the same width. An implementation
+keeps `for` with its target where the pair fits on a continuation, and may split
+before the target where it does not. An import treats its quoted path as one
+part and `as` with its alias as another. These heads keep a written break
+before any of their parts. The width of an associated type declaration includes
+the trait or implementation rail; a name, `:=` or its type can begin an
+indented continuation on that rail.
+
 The formatter chooses line breaks, aligns the arrows of the arms of a
 decision that have one, to the widest of their heads, and the bodies of a
 run of labels written on one line that each name one alternative (a label
@@ -1055,3 +1063,4 @@ and what asked for it:
 | 5 December 2026 | An associated type declaration wraps within the two columns occupied by its rail. | An implementation could print its associated type assignment beyond physical column 100. |
 | 5 December 2026 | An import wraps at its path or `as` clause without splitting the path literal. | A valid loaded import had no width handling in the formatter. |
 | 5 December 2026 | An import keeps the written breaks before its path, `as` and alias. | Joining an import moved comments written between its parts. |
+| 5 December 2026 | The 100-column boundary applies to resources, traits, implementation headers, associated types and imports. | The preceding compiler produced the expected layout in ten of thirty physical-width and authored-break cases. |

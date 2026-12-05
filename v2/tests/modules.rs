@@ -367,3 +367,78 @@ fn decl_import_breaks_keep_the_comments_of_the_path_and_alias() {
         "import \"lib.rails\"\n    as lib",
     );
 }
+
+#[test]
+fn decl_five_declaration_forms_at_the_width_boundary() {
+    let traits = include_str!("generics/traits.rails");
+    let resources = include_str!("slice2_surface/boundaries_and_faults.rails")
+        .replace("open_conn", "acquire")
+        .replace("close_conn", "close");
+    for width in [99, 100, 101] {
+        let resource = "r".repeat(width - "extern resource  on fault release".len());
+        let public_trait = "t".repeat(width - "pub trait ".len());
+        let implemented = "t".repeat(40);
+        let target = "a".repeat(width - format!("implement {implemented} for ").len());
+        let associated = "a".repeat(width - "│ type  := u8".chars().count());
+        let cases = [
+            (
+                resources.replace("conn", &resource),
+                format!("extern resource {resource} on fault release"),
+                format!("extern resource {resource}\n    on fault release"),
+                3,
+            ),
+            (
+                traits
+                    .replace("trait measure\n", "pub trait measure\n")
+                    .replace("measure", &public_trait),
+                format!("pub trait {public_trait}"),
+                format!("pub trait\n    {public_trait}"),
+                10,
+            ),
+            (
+                traits
+                    .replace("measure", &implemented)
+                    .replace("up_to", &target),
+                format!("implement {implemented} for {target}"),
+                format!("implement {implemented}\n    for {target}"),
+                10,
+            ),
+            (
+                traits.replace("item", &associated),
+                format!("│ type {associated} := u8"),
+                format!("│ type {associated} :=\n│     u8"),
+                10,
+            ),
+        ];
+        for (original, one, split, runs) in cases {
+            assert_eq!(one.chars().count(), width);
+            for written in [false, true] {
+                let source = if written {
+                    original.replacen(&one, &split, 1)
+                } else {
+                    original.clone()
+                };
+                let expected = if written || width > 100 { &split } else { &one };
+                let printed = surface::format(&source).unwrap();
+                assert!(printed.contains(&format!("\n{expected}\n")), "{printed}");
+                assert!(expected.lines().all(|l| l.chars().count() <= 100));
+                assert_eq!(surface::format(&printed).unwrap(), printed);
+                assert_eq!(
+                    surface::elaborate(&source).unwrap().print(),
+                    surface::elaborate(&printed).unwrap().print()
+                );
+                for text in [&source, &printed] {
+                    let report = script::check_surface(text);
+                    assert_eq!(report.runs, runs);
+                    assert!(report.failures.is_empty(), "{:?}", report.failures);
+                }
+            }
+        }
+        let path = format!("{}.rails", "p".repeat(40));
+        let alias = "a".repeat(width - format!("import \"{path}\" as ").len());
+        let one = format!("import \"{path}\" as {alias}");
+        let split = format!("import \"{path}\"\n    as {alias}");
+        check_import_layout(&path, &alias, &one, if width > 100 { &split } else { &one });
+        check_import_layout(&path, &alias, &split, &split);
+    }
+}
