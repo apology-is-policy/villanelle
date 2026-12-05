@@ -3171,3 +3171,20 @@ fn generic_layout_function_header() {
         "U24",
     );
 }
+
+#[test]
+fn generic_layout_control_header() {
+    let name = "t".repeat(88);
+    for contract in ["■ done {n: usize}", "■ auto"] {
+        let source = format!(
+            "control length<{name}>(values: &[{name}]) {contract}\n│ ■ done {{len(values)}}\n╵\ncontrol main(x: [u8]) ■ done {{n: usize}}\n│ forward length(&x)\n╵\n//! run main([1, 2]) => done done {{2}}\n"
+        );
+        check_plain_layout(
+            &source,
+            &format!("control length<\n    {name}>(\n"),
+            1,
+            &source.replace(&format!("length<{name}>"), "length<u8>"),
+            "U24",
+        );
+    }
+}

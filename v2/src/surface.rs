@@ -11001,21 +11001,6 @@ fn format_outcome_alt(oa: &OutcomeAlt) -> String {
     s
 }
 
-/// `<a, b: t>` after the name of a generic declaration ([U24]).
-fn format_generics(generics: &[Generic]) -> String {
-    if generics.is_empty() {
-        return String::new();
-    }
-    let items: Vec<String> = generics
-        .iter()
-        .map(|generic| match &generic.bound {
-            Some(bound) => format!("{}: {bound}", generic.name),
-            None => generic.name.clone(),
-        })
-        .collect();
-    format!("<{}>", items.join(", "))
-}
-
 /// Write the completed lines of a generic declaration head. Return the last
 /// line, including the punctuation that introduces its fields or parameters.
 fn generic_head(
@@ -11453,11 +11438,8 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
     if control.is_async {
         open.push_str("async ");
     }
-    open.push_str(&format!(
-        "control {}{}(",
-        control.name,
-        format_generics(&control.generics),
-    ));
+    open.push_str(&format!("control {}", control.name));
+    let open = generic_head(open, &control.generics, "(", lines);
     let mut head = format!("{open}{})", format_params(&control.parameters));
     // A head that does not fit, or that was written wrapped, is wrapped
     // ([Y1]), and the signature goes on from its `)` as it would from the
