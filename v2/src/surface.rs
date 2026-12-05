@@ -11033,21 +11033,20 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
         wrapped.push(")".to_string());
         wrapped
     };
-    if !bnd.retains.is_empty() {
-        // `retains` stays on the line of the parameters where it was written
-        // there and fits, and begins a line of its own otherwise ([Y1]).
-        let retains = format!("retains {}", bnd.retains.join(", "));
-        let last = head.last_mut().expect("a head has a line");
-        if !bnd.layout.retains && last.chars().count() + 1 + retains.chars().count() <= WIDTH {
-            last.push(' ');
-            last.push_str(&retains);
-        } else {
-            head.push(format!("    {retains}"));
-        }
-    }
+    let current = head.pop().expect("a boundary has a head");
     for line in head {
         lines.push(line);
     }
+    let mut out = SignatureLines {
+        lines,
+        current,
+        width: WIDTH,
+    };
+    if !bnd.retains.is_empty() {
+        out.names("retains", &bnd.retains, bnd.layout.retains, &[]);
+    }
+    let current = out.current;
+    lines.push(current);
     format_items(&bnd.body, "│ ", false, lines);
     lines.mark(bnd.body_end);
     lines.push("╵".to_string());

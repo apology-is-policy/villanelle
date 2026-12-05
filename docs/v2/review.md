@@ -3474,6 +3474,8 @@ The program checks and the forwarded `ok` outcome runs in both interpreters.
 
 The checkpoint's first gate caught an inferred contract whose second formatting moved the effect clause beside the contract. The inferred printer now respects the line where its effect keyword begins.
 
+`rs14_boundary_wraps_retained_names` checks the wrapped declaration, invokes the boundary and rejects a qualified-name separator in place of a retained name.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

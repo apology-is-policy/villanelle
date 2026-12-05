@@ -2437,3 +2437,29 @@ control gather() exits ok uses net.read, // reads
         "G8",
     );
 }
+
+#[test]
+fn rs14_boundary_wraps_retained_names() {
+    let source = r#"boundary protect(sensor_north_reading_channel: u32, sensor_south_reading_channel: u32, sensor_east_reading_channel: u32, sensor_west_reading_channel: u32) retains sensor_north_reading_channel, sensor_south_reading_channel, sensor_east_reading_channel, sensor_west_reading_channel
+│ terminate
+╵
+contingency(m: string)
+│ terminate
+╵
+
+control gather() ■ ok
+│ supervise protect(1, 2, 3, 4)
+│ ■ ok
+╵
+
+//! check
+//! run gather() => done ok
+"#;
+    check_signature_layout(
+        source,
+        "sensor_east_reading_channel,\n        sensor_west_reading_channel",
+        1,
+        &source.replace("retains sensor_north", "retains .sensor_north"),
+        "G12",
+    );
+}
