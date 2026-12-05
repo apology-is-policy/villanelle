@@ -3566,6 +3566,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `field_layout_borrow_origins` keeps two distinct borrowed-result origins through elaboration and the six slice-three scripts and refuses an origin clause without a name.
 
+`field_layout_contingency_type` exercises normal termination, the fault handler and release, and rejects a message type other than `string`.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

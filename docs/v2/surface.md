@@ -1089,3 +1089,4 @@ and what asked for it:
 | 5 December 2026 | Wrap a field or value parameter that does not fit on a line of its own. | Two 101-column fields remained in the generic `pair` reproducer. |
 | 5 December 2026 | Include the contract indentation and any implementation rail when continuing a typed payload field. | A field that fit at file indentation could overflow in a control alternative. |
 | 5 December 2026 | Wrap long origin clauses between complete origin names, counting commas. | Moving the whole type and its origins after the field colon could still leave a result wider than 100 columns. |
+| 5 December 2026 | Use field continuation width for the single message parameter of a contingency. | Four spaces and a long message name could leave the wrapped parameter over width. |

@@ -11295,11 +11295,13 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
     if !bnd.layout.message_wrapped && header.chars().count() <= lines.width() {
         lines.push(header);
     } else {
-        let wrapped = vec![
-            "contingency(".to_owned(),
-            format!("    {message}"),
-            ")".to_owned(),
-        ];
+        let mut wrapped = wrapped_params(
+            "contingency(",
+            std::slice::from_ref(&bnd.message),
+            lines.width(),
+            &[],
+        );
+        wrapped.push(")".to_owned());
         if bnd.layout.message_wrapped {
             lines.text.extend(wrapped);
         } else {

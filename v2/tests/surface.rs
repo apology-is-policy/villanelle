@@ -3441,3 +3441,24 @@ fn field_layout_borrow_origins() {
         "G1",
     );
 }
+
+#[test]
+fn field_layout_contingency_type() {
+    let name = "m".repeat(90);
+    let source = include_str!("slice2_surface/boundaries_and_faults.rails")
+        .replace(
+            "contingency(m: string)",
+            &format!("contingency({name}: string)"),
+        )
+        .replace(
+            "report_fault(tag, m)",
+            &format!("report_fault(tag, {name})"),
+        );
+    check_plain_layout(
+        &source,
+        &format!("contingency(\n    {name}:\n        string\n)"),
+        3,
+        &source.replace(&format!("{name}: string"), &format!("{name}: u8")),
+        "G12",
+    );
+}
