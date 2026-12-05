@@ -1146,6 +1146,7 @@ impl Renamer<'_> {
 
     fn stmt(&mut self, stmt: &mut SurfaceStmt) -> Done {
         match stmt {
+            SurfaceStmt::Written { stmt, .. } => self.stmt(stmt),
             SurfaceStmt::Blank | SurfaceStmt::Comment(_) => Ok(()),
             SurfaceStmt::Bind {
                 line,

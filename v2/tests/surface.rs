@@ -1986,6 +1986,35 @@ control gather(x: u32) exits ok {v: u32} {
     assert!(surface::format(&broken).is_err());
 }
 
+#[test]
+fn g9_shared_lines_keep_only_the_owning_statements_argument_breaks() {
+    let source = "function pick(a: u32, b: u32): u32 := b
+control gather(x: u32) exits ok {v: u32} {
+    first := pick(x, 0); value := pick(first,
+        x); other := pick(value, 7)
+    exit ok {other}
+}
+
+//! check
+//! run gather(3) => done ok {7}
+";
+    let printed = surface::format(source).unwrap();
+    assert!(printed.contains(
+        "│ first := pick(x, 0)\n│ value := pick(first,\n│     x)\n│ other := pick(value, 7)"
+    ));
+    let padded = source.replace("pick(first,\n", "pick(first, \t\n");
+    assert_eq!(surface::format(&padded).unwrap(), printed);
+    assert_eq!(surface::format(&printed).unwrap(), printed);
+    assert_eq!(
+        surface::elaborate(source).unwrap().print(),
+        surface::elaborate(&printed).unwrap().print()
+    );
+    let report = script::check_surface(&printed);
+    assert_eq!(report.runs, 1);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert!(surface::format(&source.replace("x); other", "x; other")).is_err());
+}
+
 /// Check both ends of a decision at the physical column limit. A width
 /// measured without the body rails, or a strict inequality at column 100,
 /// changes the selected layout.

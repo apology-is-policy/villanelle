@@ -1310,6 +1310,8 @@ enum Tok {
 
 #[derive(Clone, Debug)]
 struct Token {
+    /// Character offset within the fragment being read.
+    start: usize,
     tok: Tok,
     line: u32,
     first_on_line: bool,
@@ -1391,6 +1393,7 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
             }
             continue;
         }
+        let start = index;
         if ch == '"' {
             index += 1;
             let opened = index;
@@ -1431,6 +1434,7 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
                 }
             });
             tokens.push(Token {
+                start,
                 tok: Tok::StringLit(value),
                 line,
                 first_on_line,
@@ -1441,6 +1445,7 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
         if matches!(ch, '│' | '║' | '┆' | '╞' | '╠' | '├' | '└' | '╵') {
             if ch == '│' {
                 tokens.push(Token {
+                    start,
                     tok: Tok::Bar,
                     line,
                     first_on_line,
@@ -1455,7 +1460,6 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
                 format!("rail character `{ch}` cannot appear inside content or plain form"),
             );
         }
-        let start = index;
         let tok = if ch.is_ascii_alphabetic() || ch == '_' {
             while index < characters.len()
                 && (characters[index].is_ascii_alphanumeric() || characters[index] == '_')
@@ -1541,6 +1545,7 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
             tok
         };
         tokens.push(Token {
+            start,
             tok,
             line,
             first_on_line,
@@ -1548,6 +1553,7 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
         first_on_line = false;
     }
     tokens.push(Token {
+        start: index,
         tok: Tok::End,
         line,
         first_on_line: true,
@@ -1771,6 +1777,12 @@ struct LeaveOut {
 
 #[derive(Clone, Debug)]
 enum SurfaceStmt {
+    /// A multiline statement in a braced body, retained by the formatting parse.
+    Written {
+        line: u32,
+        text: String,
+        stmt: Box<SurfaceStmt>,
+    },
     Blank,
     Comment(SourceComment),
     Bind {
@@ -1909,6 +1921,7 @@ enum SurfaceStmt {
 }
 
 struct Parser {
+    plain_text: Option<Vec<char>>,
     tokens: Vec<Token>,
     pos: usize,
     allow_brace_literal: bool,
@@ -1923,6 +1936,7 @@ struct Parser {
 impl Parser {
     fn new(tokens: Vec<Token>) -> Parser {
         Parser {
+            plain_text: None,
             tokens,
             pos: 0,
             allow_brace_literal: true,
@@ -3594,20 +3608,18 @@ impl Parser {
         }
         let first = self.pos;
         let stmt = self.simple_stmt()?;
-        let start = self.tokens[first].line;
-        let last = self.tokens[self.pos - 1].line;
-        if start < last
-            && self.tokens[first].first_on_line
+        let head = &self.tokens[first];
+        if head.line < self.tokens[self.pos - 1].line
             && is_short_inline_stmt(&stmt)
-            && self.tokens[self.pos..]
-                .iter()
-                .take_while(|token| token.line == last)
-                .all(|token| matches!(token.tok, Tok::End | Tok::Semi | Tok::RightBrace))
+            && let Some(text) = &self.plain_text
         {
-            FORMAT_SOURCE.with(|source| {
-                if let Some(source) = source.borrow_mut().as_mut() {
-                    source.plain_statements.insert(start, last);
-                }
+            let text = text[head.start..self.tokens[self.pos].start]
+                .iter()
+                .collect::<String>();
+            return Ok(SurfaceStmt::Written {
+                line: head.line,
+                text,
+                stmt: Box::new(stmt),
             });
         }
         Ok(stmt)
@@ -3629,17 +3641,19 @@ fn extract_loop_invariant(items: &mut Vec<SurfaceItem>) -> Option<Expr> {
     let first_stmt_idx = items
         .iter()
         .position(|item| !matches!(item, SurfaceItem::Blank | SurfaceItem::Comment(_)))?;
-    if matches!(
-        items.get(first_stmt_idx),
-        Some(SurfaceItem::Stmt(SurfaceStmt::Oblige { .. }))
-    ) {
-        let SurfaceItem::Stmt(SurfaceStmt::Oblige { formula, .. }) = items.remove(first_stmt_idx)
-        else {
-            unreachable!();
-        };
-        return Some(formula);
-    }
-    None
+    let SurfaceItem::Stmt(stmt) = &items[first_stmt_idx] else {
+        return None;
+    };
+    let inner = match stmt {
+        SurfaceStmt::Written { stmt, .. } => stmt.as_ref(),
+        other => other,
+    };
+    let SurfaceStmt::Oblige { formula, .. } = inner else {
+        return None;
+    };
+    let invariant = formula.clone();
+    items.remove(first_stmt_idx);
+    Some(invariant)
 }
 
 fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
@@ -4152,6 +4166,9 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         }
 
         let mut parser = Parser::new(lex_fragment(&header, line_no)?);
+        if FORMAT_SOURCE.with(|source| source.borrow().is_some()) && header.contains('\n') {
+            parser.plain_text = Some(header.chars().collect());
+        }
 
         // `import "path" as name` ([U21]). `import` and `as` are words only
         // here.
@@ -7181,6 +7198,9 @@ impl Elaborator {
         out: &mut Vec<Statement>,
     ) -> Result<(), Error> {
         match stmt {
+            SurfaceStmt::Written { stmt, .. } => {
+                return self.elaborate_stmt(stmt, selection, ctx, out);
+            }
             SurfaceStmt::Blank | SurfaceStmt::Comment(_) => {}
             SurfaceStmt::Bind {
                 line,
@@ -9275,6 +9295,7 @@ fn collect_stmt_paths(
     paths: &mut HashSet<String>,
 ) {
     match stmt {
+        SurfaceStmt::Written { stmt, .. } => collect_stmt_paths(stmt, sites, paths),
         SurfaceStmt::Decide {
             site,
             operand,
@@ -9357,6 +9378,7 @@ fn collect_loop_leaves(items: &[SurfaceItem], out: &mut Vec<(u32, Option<String>
 
 fn collect_stmt_leaves(stmt: &SurfaceStmt, out: &mut Vec<(u32, Option<String>, Vec<LeaveOut>)>) {
     match stmt {
+        SurfaceStmt::Written { stmt, .. } => collect_stmt_leaves(stmt, out),
         SurfaceStmt::Leave {
             line,
             alternative,
@@ -10023,7 +10045,6 @@ pub fn elaborate(source: &str) -> Result<Program, Error> {
 #[derive(Default)]
 struct FormatLines<'s> {
     source: &'s [&'s str],
-    plain_statements: Option<&'s BTreeMap<u32, u32>>,
     text: Vec<String>,
     // Pairs of zero-based source and output lines, in print order.
     starts: Vec<(usize, usize)>,
@@ -10062,17 +10083,6 @@ impl FormatLines<'_> {
 
     fn keep_written(&self, line: u32, marker: Marker, prefix: &str, wrapped: &mut Vec<String>) {
         let start = line as usize - 1;
-        if marker == Marker::None
-            && let Some(&end) = self.plain_statements.and_then(|spans| spans.get(&line))
-        {
-            let written = self.source[start..end as usize]
-                .iter()
-                .map(|raw| strip_comment(raw).trim())
-                .collect::<Vec<_>>()
-                .join("\n");
-            keep_list_breaks(&written, prefix, wrapped, self.width());
-            return;
-        }
         if let Some((raw, tail)) = self
             .source
             .get(start..)
@@ -10332,8 +10342,6 @@ pub fn format_with_files(
 struct FormatSource {
     /// Each string literal's value and the spelling between its quotes.
     strings: Vec<(String, String)>,
-    /// First and last lines of a multiline plain statement on its own lines.
-    plain_statements: BTreeMap<u32, u32>,
 }
 
 thread_local! {
@@ -10375,20 +10383,15 @@ fn format_checked(source: &str) -> Result<String, Error> {
         }
     }
     KEEP_STRINGS.with(|strings| *strings.borrow_mut() = keep);
-    let formatted = format_parsed(source, parsed, &written.plain_statements);
+    let formatted = format_parsed(source, parsed);
     KEEP_STRINGS.with(|strings| strings.borrow_mut().clear());
     formatted
 }
 
-fn format_parsed(
-    source: &str,
-    top_decls: Vec<TopDecl>,
-    plain_statements: &BTreeMap<u32, u32>,
-) -> Result<String, Error> {
+fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error> {
     let source_lines: Vec<_> = source.lines().collect();
     let mut lines = FormatLines {
         source: &source_lines,
-        plain_statements: Some(plain_statements),
         ..FormatLines::default()
     };
 
@@ -10607,7 +10610,11 @@ fn keep_list_breaks(written: &str, prefix: &str, wrapped: &mut Vec<String>, widt
         };
         for (src, &dst) in originals.into_iter().zip(matches) {
             for (&from, &to) in source[src].items.iter().zip(&output[dst].items) {
-                if written[from..].starts_with('\n') && !printed[to..].starts_with('\n') {
+                if written[from..]
+                    .trim_start_matches([' ', '\t'])
+                    .starts_with('\n')
+                    && !printed[to..].starts_with('\n')
+                {
                     broken[dst] = true;
                     breaks.insert(to, dst);
                 }
@@ -11116,7 +11123,6 @@ fn format_surface_type(ty: &Type) -> String {
 fn format_trait_items(items: &[TraitItem], bodies: bool, lines: &mut FormatLines) {
     let mut inner = FormatLines {
         source: lines.source,
-        plain_statements: lines.plain_statements,
         inset: lines.inset + 2,
         ..FormatLines::default()
     };
@@ -11749,6 +11755,7 @@ fn format_place_inline(place: &Place) -> String {
 
 fn format_simple_stmt_inline(stmt: &SurfaceStmt) -> String {
     match stmt {
+        SurfaceStmt::Written { stmt, .. } => format_simple_stmt_inline(stmt),
         SurfaceStmt::Bind {
             mutable,
             name,
@@ -12081,6 +12088,13 @@ fn replace_last_segment_with_label(prefix: &str, in_loop: bool) -> String {
 
 fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
     let line = match stmt {
+        SurfaceStmt::Written { line, text, stmt } => {
+            lines.mark(*line);
+            let mut wrapped = wrap_line(prefix, &format_simple_stmt_inline(stmt), lines.width());
+            keep_list_breaks(text, prefix, &mut wrapped, lines.width());
+            lines.extend_wrapped(wrapped);
+            return;
+        }
         SurfaceStmt::Bind { line, .. }
         | SurfaceStmt::Unpack { line, .. }
         | SurfaceStmt::Capture { line, .. }
