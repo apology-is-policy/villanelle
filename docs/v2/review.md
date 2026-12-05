@@ -3562,6 +3562,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `field_layout_struct_fields_at_101_columns` holds both wide fields, including the comma and the case where a deeper indent exceeds 100. Both forms elaborate and execute the four `pair` scripts; a missing colon is refused.
 
+`field_layout_control_payload_width` checks explicit result fields at file and trait rail depth, both semantic paths and a missing field colon.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

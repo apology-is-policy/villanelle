@@ -3392,3 +3392,27 @@ fn field_layout_struct_fields_at_101_columns() {
         );
     }
 }
+
+#[test]
+fn field_layout_control_payload_width() {
+    let name = "v".repeat(88);
+    let source = format!(
+        "control sample() ■ ok {{{name}: u32, n: u8}}\n│ ■ ok {{7, 2}}\n╵\n//! run sample() => done ok {{7, 2}}\n"
+    );
+    check_signature_layout(
+        &source,
+        &format!("          {name}:\n              u32,\n          n: u8"),
+        1,
+        &source.replace(&format!("{name}:"), &name),
+        "G8",
+    );
+    let source =
+        include_str!("generics/traits.rails").replace("excess: u8", &format!("{name}: u8"));
+    check_plain_layout(
+        &source,
+        &format!("│           {name}:\n│               u8"),
+        10,
+        &source.replace(&format!("{name}:"), &name),
+        "G8",
+    );
+}

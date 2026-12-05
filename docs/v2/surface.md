@@ -1087,3 +1087,4 @@ and what asked for it:
 | 5 December 2026 | Keep an opening generic angle on a continuation when written there or when the angle overflows. | A comment between a declaration name and its type list could move to the next declaration. |
 | 5 December 2026 | Qualify flat and continued generic heads on both sides of the 100-column boundary. | A one-column error changes which input the formatter keeps. |
 | 5 December 2026 | Wrap a field or value parameter that does not fit on a line of its own. | Two 101-column fields remained in the generic `pair` reproducer. |
+| 5 December 2026 | Include the contract indentation and any implementation rail when continuing a typed payload field. | A field that fit at file indentation could overflow in a control alternative. |

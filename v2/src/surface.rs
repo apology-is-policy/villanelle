@@ -11803,16 +11803,17 @@ impl<'l, 's> SignatureLines<'l, 's> {
         self.current = format!("    {exit} {} {{", alternative.name);
         for (index, field) in alternative.fields.iter().enumerate() {
             self.lines.push(std::mem::take(&mut self.current));
-            let comma = if index + 1 < alternative.fields.len() {
-                ","
+            let comma = index + 1 < alternative.fields.len();
+            let indent = name_column + 4;
+            let separator = if comma { "," } else { "" };
+            let text = format!("{}{}{separator}", " ".repeat(indent), format_param(field));
+            if text.chars().count() <= self.width {
+                self.current = text;
             } else {
-                ""
-            };
-            self.current = format!(
-                "{}{}{comma}",
-                " ".repeat(name_column + 4),
-                format_param(field)
-            );
+                let mut field_lines = continued_field(field, comma, indent, self.width);
+                self.current = field_lines.pop().expect("a field has a type");
+                self.lines.extend_wrapped(field_lines);
+            }
         }
         self.lines.push(std::mem::take(&mut self.current));
         self.current = format!("{}}}", " ".repeat(name_column));
