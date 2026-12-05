@@ -127,9 +127,13 @@ pub fn expansion(program: &Program) -> Result<Expansion, resolve::Error> {
     let _ = resolve::resolve(program)?;
 
     let mut controls_by_name: HashMap<String, Control> = HashMap::new();
+    let mut defined = Vec::new();
     for decl in &program.declarations {
         if let Declaration::Control(control) = decl {
             controls_by_name.insert(control.name.clone(), control.clone());
+            if !control.external {
+                defined.push(control.name.as_str());
+            }
         }
     }
     // A control that reaches itself is left out of the controls that are put
@@ -145,10 +149,10 @@ pub fn expansion(program: &Program) -> Result<Expansion, resolve::Error> {
         let mut snapshot = controls_by_name.clone();
         snapshot.retain(|name, _| !recursive.contains(name));
         let mut any_expanded = false;
-        for control in controls_by_name.values_mut() {
-            if control.external {
-                continue;
-            }
+        // Fresh names are visible in printed core. Allocate them in declaration
+        // order in every round, independently of the lookup table's hash seed.
+        for &name in &defined {
+            let control = controls_by_name.get_mut(name).expect("a defined control");
             if has_defined_call(&control.body, &snapshot, control.is_async) {
                 control.body = expand_body(
                     &control.body,

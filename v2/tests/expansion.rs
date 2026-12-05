@@ -290,3 +290,30 @@ fn a_decision_that_would_put_run_into_an_async_control_is_kept_and_named_rb8() {
         )
     );
 }
+
+#[test]
+fn fresh_names_follow_declaration_order_rb21() {
+    let source = r#"control id(x : u32) ■ { ok {v : u32} ⇐ v = x }
+⊤ ▷ ■ ok {x}
+
+control zebra(z : u32) ■ { ok {v : u32} }
+⊤ ▷ s : Δ id(z) ▸ ok {v}
+s.ok ▷ ■ ok {v}
+
+control alpha(a : u32) ■ { ok {v : u32} }
+⊤ ▷ s : Δ id(a) ▸ ok {v}
+s.ok ▷ ■ ok {v}
+
+"#;
+    let runs = "//! run zebra(7) => done ok {7}\n//! run alpha(9) => done ok {9}";
+    let program = parsed(source);
+    checked_and_run("source", &program, runs);
+    let expanded = expand::expand(&program).unwrap();
+    checked_and_run("expanded", &expanded, runs);
+    let expected = expanded.print();
+    assert!(expected.contains("_exp0_x : u32 := z"));
+    assert!(expected.contains("_exp1_x : u32 := a"));
+    for _ in 0..16 {
+        assert_eq!(expand::expand(&program).unwrap().print(), expected);
+    }
+}

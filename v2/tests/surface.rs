@@ -2584,3 +2584,57 @@ fn rs14_inferred_contract_keeps_written_clause_breaks() {
         "G8",
     );
 }
+
+#[test]
+fn rs14_signature_width_boundary_in_top_level_and_nested_declarations() {
+    for kind in ["explicit", "auto", "trait", "boundary"] {
+        for width in [99, 100, 101] {
+            let rail = if kind == "trait" { "│ " } else { "" };
+            let (keyword, stem, last) = if kind == "boundary" {
+                ("retains", "retained_", "right")
+            } else {
+                ("uses", "io.read_", "net.read")
+            };
+            let fixed = format!("{rail}    {keyword} {stem}, {last}")
+                .chars()
+                .count();
+            let first = format!("{stem}{}", "x".repeat(width - fixed));
+            let clause = format!("{keyword} {first}, {last}");
+            let entry = match kind {
+                "boundary" => format!(
+                    "boundary protect({first}: u32, {last}: u32)\n    {clause}\n│ terminate\n╵\ncontingency(m: string)\n│ terminate\n╵\n\ncontrol gather() ■ ok\n│ supervise protect(1, 2)\n│ ■ ok\n╵\n"
+                ),
+                "trait" => format!(
+                    "trait probe\n│ control read(rule: &self) ■ ok {clause}\n╵\n\nstruct gauge {{}}\n\nimplement probe for gauge\n│ control read(rule: &self) ■ ok {clause}\n│ │ ■ ok\n│ ╵\n╵\n\ncontrol invoke<kind: probe>(g: &kind) ■ ok\n│ g.read()\n│ ■ ok\n╵\n\ncontrol gather() ■ ok\n│ g := gauge {{}}\n│ forward invoke(g)\n╵\n"
+                ),
+                _ => {
+                    let contract = if kind == "auto" { "auto" } else { "ok" };
+                    format!("control gather() ■ {contract} {clause}\n│ ■ ok\n╵\n")
+                }
+            };
+            let src = format!("{entry}\n//! check\n//! run gather() => done ok\n");
+            let separator = if width > 100 {
+                format!("\n{rail}        ")
+            } else {
+                " ".into()
+            };
+            let expected = format!("{rail}    {keyword} {first},{separator}{last}");
+            let invalid = src.replace(&format!("{keyword} {first}"), &format!("{keyword} ."));
+            let clause = if kind == "boundary" { "G12" } else { "G8" };
+            check_signature_layout(&src, &expected, 1, &invalid, clause);
+            let printed = surface::format(&src).unwrap();
+            assert_eq!(
+                printed.matches(&expected).count(),
+                if kind == "trait" { 2 } else { 1 }
+            );
+            let expanded = |text| {
+                let closed = surface::elaborate_with_warnings(text)
+                    .unwrap()
+                    .closed_program()
+                    .unwrap();
+                villanelle_v2::expand::expand(&closed).unwrap().print()
+            };
+            assert_eq!(expanded(&src), expanded(&printed));
+        }
+    }
+}

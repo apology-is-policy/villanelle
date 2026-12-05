@@ -1029,3 +1029,4 @@ and what asked for it:
 | 5 December 2026 | A function precondition reserves room for its result and binding symbol. | A valid identity function printed a 163-column precondition. |
 | 5 December 2026 | Outcome postconditions wrap at expression boundaries. | A single-field outcome ended with a 159-column closing-brace and condition line. |
 | 5 December 2026 | Inferred signatures keep the authored lines of their contract clauses. | The earlier printer joined a short precondition, inferred contract and effects onto one line. |
+| 5 December 2026 | The signature width includes the rails of traits and implementations. | RS14 and RB21. The twelve 99-, 100- and 101-column cases exercise top-level and nested formatting. |
