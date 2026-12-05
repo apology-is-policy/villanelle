@@ -180,9 +180,12 @@ before any of their parts. The width of an associated type declaration includes
 the trait or implementation rail; a name, `:=` or its type can begin an
 indented continuation on that rail.
 
-In a generic struct header, a type parameter that does not fit starts a
-continuation four spaces in. The width includes the closing `>` and the
-opening field brace.
+In a generic struct, variant, function or control header, a type parameter
+that does not fit starts a continuation four spaces in. Count the closing
+`>` and the punctuation needed on that line for the fields, constructors or
+value parameters. A bound that cannot fit with its parameter may start a
+line after the colon. Keep written continuations before the opening angle,
+a parameter, its bound, a comma or the closing angle, with their comments.
 
 The formatter chooses line breaks, aligns the arrows of the arms of a
 decision that have one, to the widest of their heads, and the bodies of a
@@ -1077,3 +1080,4 @@ and what asked for it:
 | 5 December 2026 | Retain a written break after the colon of a generic bound. | Two bounds of the same trait can have distinct comments and breaks. |
 | 5 December 2026 | Keep a comma or closing angle that begins a generic continuation. | A comment before the closing angle could land after the field list. |
 | 5 December 2026 | Keep an opening generic angle on a continuation when written there or when the angle overflows. | A comment between a declaration name and its type list could move to the next declaration. |
+| 5 December 2026 | Qualify flat and continued generic heads on both sides of the 100-column boundary. | A one-column error changes which input the formatter keeps. |

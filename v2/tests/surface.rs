@@ -3273,3 +3273,101 @@ fn generic_layout_written_open_angle() {
         "U24",
     );
 }
+
+#[test]
+fn generic_layout_width_boundaries() {
+    let pairs = include_str!("generics/pairs.rails");
+    let choices = include_str!("generics/choices.rails");
+    let paired = r#"┄ Both field types are inferred independently.
+struct pair<left_type, right_type> {left: left_type, right: right_type}
+control main(n: u8, text: string) ■ done {n: u8, text: string}
+│ p: pair<u8, string> := pair {n, text}
+│ pair {left, right} := p
+│ ■ done {left, right}
+╵
+//! run main(7, "hello") => done done {7, "hello"}
+
+"#;
+    let auto = "┄ The generic control returns the sequence length.\ncontrol length<item>(values: &[item]) ■ auto\n│ ■ done {len(values)}\n╵\ncontrol main(x: [u8]) ■ done {n: usize}\n│ forward length(&x)\n╵\n//! run main([1, 2]) => done done {2}\n";
+    let explicit = auto.replace("■ auto", "■ done {n: usize}");
+    let explicit = explicit.as_str();
+    for (fixture, head, suffix, original, template, runs) in [
+        (
+            pairs,
+            "struct pair<",
+            " {",
+            "struct pair<item> {left: item, right: item}",
+            "struct pair<$T> {left: $T, right: $T}",
+            4,
+        ),
+        (
+            choices,
+            "variant choice<",
+            "",
+            "variant choice<item>: some {value: item} │ none",
+            "variant choice<$T>: some {v: $T} │ none",
+            3,
+        ),
+        (
+            choices,
+            "variant choice<",
+            ":",
+            "variant choice<item>: some {value: item} │ none",
+            "variant choice<$T>: some {long_payload_field: $T} │ none",
+            3,
+        ),
+        (
+            pairs,
+            "function length_of<",
+            "(",
+            "function length_of<item>(values: &[item])",
+            "function length_of<$T>(values: &[$T])",
+            4,
+        ),
+        (
+            explicit,
+            "control length<",
+            "(",
+            "control length<item>(values: &[item])",
+            "control length<$T>(values: &[$T])",
+            1,
+        ),
+        (
+            auto,
+            "control length<",
+            "(",
+            "control length<item>(values: &[item])",
+            "control length<$T>(values: &[$T])",
+            1,
+        ),
+        (
+            paired,
+            "struct pair<left_type, ",
+            " {",
+            "struct pair<left_type, right_type> {left: left_type, right: right_type}",
+            "struct pair<left_type, $T> {left: left_type, right: $T}",
+            1,
+        ),
+    ] {
+        for width in [99, 100, 101] {
+            let name = "t".repeat(width - head.len() - 1 - suffix.len());
+            let flat = format!("{head}{name}>{suffix}");
+            let split = format!("{}\n    {name}>{suffix}", head.trim_end());
+            let source = fixture.replace(original, &template.replace("$T", &name));
+            for written in [false, true] {
+                let input = if written {
+                    source.replacen(&flat, &split, 1)
+                } else {
+                    source.clone()
+                };
+                let expected = if written || width > 100 {
+                    &split
+                } else {
+                    &flat
+                };
+                let invalid = input.replacen(&format!("{name}>"), "u8>", 1);
+                check_plain_layout(&input, &format!("\n{expected}\n"), runs, &invalid, "U24");
+            }
+        }
+    }
+}
