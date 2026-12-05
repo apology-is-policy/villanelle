@@ -1050,3 +1050,4 @@ and what asked for it:
 | 5 December 2026 | A resource name that does not fit after `extern resource` goes four spaces in. | The head and its name could exceed the width even before the cleanup clause. |
 | 5 December 2026 | Written breaks before the resource name or a cleanup word retain their positions. | Joining the words also moved intervening comments. |
 | 5 December 2026 | Explicit file visibility is rejected on both kinds of host declaration. | The reader accepted both markers even though the grammar gives neither declaration a `pub` form. |
+| 5 December 2026 | A trait name may start a four-space continuation under [Y1], including after a keyword alone. | The printer kept a long trait name on the first line and the reader refused a line holding only `trait`. |

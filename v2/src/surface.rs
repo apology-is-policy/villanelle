@@ -4001,6 +4001,7 @@ enum TraitItem {
 #[derive(Clone, Debug)]
 struct TraitDecl {
     public: bool,
+    name_break: Option<u32>,
     name: String,
     items: Vec<TraitItem>,
     line: u32,
@@ -4066,7 +4067,7 @@ fn starts_top_decl(trimmed: &str) -> bool {
         "type ",
     ]
     .iter()
-    .any(|prefix| trimmed.starts_with(prefix))
+    .any(|prefix| trimmed == prefix.trim_end() || trimmed.starts_with(prefix))
 }
 
 /// The lines on the rail of a trait or of an implementation, without the
@@ -4359,6 +4360,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let is_trait = word == "trait";
             parser.advance();
             if is_trait {
+                let name_break = parser.line_break();
                 let name = parser.name("G11", "the name of a trait")?;
                 if parser.peek() != &Tok::End {
                     return fail(
@@ -4371,6 +4373,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 let items = trait_items(parse_lines(&sub, Block::Trait)?, "a trait")?;
                 decls.push(TopDecl::Trait(TraitDecl {
                     public,
+                    name_break,
                     name,
                     items,
                     line: line_no,
@@ -10575,8 +10578,14 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
             }
             TopDecl::Trait(declaration) => {
                 lines.mark(declaration.line);
-                let public = if declaration.public { "pub " } else { "" };
-                lines.push(format!("{public}trait {}", declaration.name));
+                let keyword = if declaration.public {
+                    "pub trait"
+                } else {
+                    "trait"
+                };
+                let mut head = SignatureLines::new(&mut lines, keyword.to_owned());
+                head.part(&declaration.name, declaration.name_break);
+                head.finish();
                 format_trait_items(&declaration.items, false, &mut lines);
                 lines.push("╵".to_string());
             }

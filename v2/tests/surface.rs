@@ -2982,3 +2982,33 @@ fn decl_host_declarations_reject_file_visibility() {
         assert_eq!(surface::format(&invalid).unwrap_err().clause, "U23");
     }
 }
+
+#[test]
+fn decl_trait_names_wrap_at_the_file_width() {
+    let original = include_str!("generics/traits.rails");
+    let name = "t".repeat(95);
+    for keyword in ["trait", "pub trait"] {
+        let src = original
+            .replace("trait measure\n", &format!("{keyword} measure\n"))
+            .replace("measure", &name);
+        let expected = format!("{keyword}\n    {name}\n│ type item");
+        check_plain_layout(
+            &src,
+            &expected,
+            10,
+            &src.replace(
+                &format!("{keyword} {name}"),
+                &format!("{keyword} {name} extra"),
+            ),
+            "G11",
+        );
+    }
+    let split = original.replace("trait measure\n", "trait\n    measure\n");
+    check_plain_layout(
+        &split,
+        "trait\n    measure\n",
+        10,
+        &split.replace("    measure\n", "  measure\n"),
+        "Y1",
+    );
+}

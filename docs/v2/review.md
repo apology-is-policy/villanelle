@@ -3528,6 +3528,8 @@ The RS16 reproducer declares an integer message and emits the delivered string o
 
 The 5 December host-visibility reproducer and its test are recorded under RS17.
 
+`decl_trait_names_wrap_at_the_file_width` checks public and unexported heads and an authored break while running all ten trait-dispatch examples.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.
