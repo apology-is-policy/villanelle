@@ -3544,6 +3544,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `generic_layout_written_parameter_breaks` exercises first and subsequent parameter breaks, a comment before the first parameter and duplicate-name rejection.
 
+`generic_layout_variant_header` covers marked constructors and a wide constructor with a continued payload, with each choice executed and an invalid parameter refused.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

@@ -3123,3 +3123,26 @@ fn generic_layout_written_parameter_breaks() {
         "U24",
     );
 }
+
+#[test]
+fn generic_layout_variant_header() {
+    let base = include_str!("generics/choices.rails")
+        .replace("choice<", "optional_choice<")
+        .replace("choice.", "optional_choice.");
+    let name = "t".repeat(80);
+    let prefix = format!("variant optional_choice<\n    {name}>");
+    for (fields, suffix) in [("value", "\n├"), ("long_payload_field", ":\n    some")] {
+        let source = base.replace(
+            "optional_choice<item>: some {value: item}",
+            &format!("optional_choice<{name}>: some {{{fields}: {name}}}"),
+        );
+        let expected = format!("{prefix}{suffix}");
+        check_plain_layout(
+            &source,
+            &expected,
+            3,
+            &source.replace(&format!("optional_choice<{name}>"), "optional_choice<u8>"),
+            "U24",
+        );
+    }
+}

@@ -11123,26 +11123,26 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
         .iter()
         .map(|c| format!("{}{}", c.name, format_fields(&c.fields)))
         .collect();
-    let generics = format_generics(&var.generics);
-    let one_line = format!(
-        "{prefix}variant {}{generics}: {}",
-        var.name,
-        ctors.join(" │ ")
+    let wide_fields =
+        var.constructors.iter().zip(&ctors).any(|(ctor, text)| {
+            !ctor.fields.is_empty() && text.chars().count() + 2 > lines.width()
+        });
+    let head = generic_head(
+        format!("{prefix}variant {}", var.name),
+        &var.generics,
+        if wide_fields { ":" } else { "" },
+        lines,
     );
-    if !var.vertical && one_line.chars().count() <= WIDTH {
+    let one_line = format!("{head}: {}", ctors.join(" │ "));
+    if !wide_fields && !var.vertical && one_line.chars().count() <= lines.width() {
         lines.push(one_line);
-    } else if var
-        .constructors
-        .iter()
-        .zip(&ctors)
-        .any(|(ctor, text)| !ctor.fields.is_empty() && text.chars().count() + 2 > lines.width())
-    {
-        lines.push(format!("{prefix}variant {}{generics}:", var.name));
+    } else if wide_fields {
+        lines.push(head);
         for (i, ctor) in var.constructors.iter().enumerate() {
             format_wide_alternative(i == 0, &ctor.name, &ctor.fields, "", lines);
         }
     } else {
-        lines.push(format!("{prefix}variant {}{generics}", var.name));
+        lines.push(head);
         for (idx, c) in ctors.iter().enumerate() {
             let marker = if idx + 1 == ctors.len() { "└" } else { "├" };
             lines.push(format!("{marker} {c}"));
