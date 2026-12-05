@@ -3516,6 +3516,8 @@ The 5 December test `y12_reader_accepts_a_continued_message_parameter` executes 
 
 The RS16 reproducer declares an integer message and emits the delivered string on the preceding published compiler.
 
+`y12_a_boundary_keeps_the_parameter_break_with_an_inline_close` covers breaks before the first and the second parameter, and runs the supervised fault in both layouts.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

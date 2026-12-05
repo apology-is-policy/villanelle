@@ -1039,3 +1039,4 @@ and what asked for it:
 | 5 December 2026 | An attached braced contingency can continue after the line it shares with the work body. | The work body balanced its braces before the message parameter was read. |
 | 5 December 2026 | A trailing comment on a contingency header follows its closing parenthesis when the header wraps. | The closing comment would otherwise attach to the opening parenthesis. |
 | 5 December 2026 | [G12] requires the declared message type to agree with the core fault message. | A non-string annotation was lost before resolution. |
+| 5 December 2026 | A named boundary keeps an authored parameter break when its closing parenthesis follows the final parameter. | The reader previously derived wrapping just from the closing token. |

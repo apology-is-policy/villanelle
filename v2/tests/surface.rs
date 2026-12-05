@@ -2821,3 +2821,33 @@ fn y12_the_fault_message_type_is_string_in_each_surface_form() {
         }
     }
 }
+
+#[test]
+fn y12_a_boundary_keeps_the_parameter_break_with_an_inline_close() {
+    let src = FAULT_BOUNDARY
+        .replacen(
+            "boundary watch()\n",
+            "boundary watch(\n    first: u32, second: u32)\n",
+            1,
+        )
+        .replacen("supervise watch()", "supervise watch(1, 2)", 1);
+    let expected = "boundary watch(\n    first: u32, second: u32\n)";
+    check_signature_layout(
+        &src,
+        expected,
+        1,
+        &src.replace("second: u32", "second:"),
+        "G12",
+    );
+    let between = src.replace(
+        "watch(\n    first: u32, second:",
+        "watch(first: u32,\n    second:",
+    );
+    check_signature_layout(
+        &between,
+        "boundary watch(\n    first: u32,\n    second: u32\n)",
+        1,
+        &between.replace("second: u32", "second:"),
+        "G12",
+    );
+}

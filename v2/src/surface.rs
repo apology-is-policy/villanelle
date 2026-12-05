@@ -4572,7 +4572,8 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let name = parser.name("G12", "a boundary name")?;
             let parameters = parser.parameters("G12")?;
             let mut layout = BoundaryLayout {
-                parameters: parser.previous_starts_line(),
+                parameters: parser.previous_starts_line()
+                    || parser.parameter_breaks.contains(&true),
                 parameter_breaks: parser.parameter_breaks.clone(),
                 ..BoundaryLayout::default()
             };
