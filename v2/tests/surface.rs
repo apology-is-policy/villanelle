@@ -2563,3 +2563,24 @@ fn rs14_outcome_conditions_wrap_with_and_without_fields() {
         "G8",
     );
 }
+
+#[test]
+fn rs14_inferred_contract_keeps_written_clause_breaks() {
+    let source = r#"control gather(x: u32)
+    where x == x
+    exits auto
+    uses net.read
+│ ■ ok
+╵
+
+//! check
+//! run gather(3) => done ok
+"#;
+    check_signature_layout(
+        source,
+        "control gather(x: u32)\n    ⊢ x = x\n    ■ auto\n    uses net.read",
+        1,
+        &source.replace("where x == x", "where )"),
+        "G8",
+    );
+}

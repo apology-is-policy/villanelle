@@ -4890,6 +4890,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         let exit_breaks = parser.starts_line();
         parser.expect(Tok::Exit, "G1", "`■` and the contract")?;
         let contract = if parser.eat(&Tok::Auto) {
+            layout.entries.push((true, exit_breaks));
             SurfaceContract::Auto
         } else {
             let mut entries = Vec::new();
@@ -11345,28 +11346,31 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                 single.push(' ');
                 single.push_str(uses);
             }
-            if control.layout.effects.iter().all(Option::is_none) && single.chars().count() <= width
-            {
+            let layout = &control.layout;
+            if layout.on_one_line() && single.chars().count() <= width {
                 lines.push(single);
             } else {
-                lines.push(head);
-                if let Some(pre) = &pre_part {
-                    lines.extend_wrapped(wrap_line("    ", pre, width));
-                }
+                let as_written = !layout.on_one_line();
                 let mut out = SignatureLines {
                     lines,
-                    current: "    ■ auto".to_string(),
+                    current: head,
                     width,
                 };
+                if let Some(pre) = &pre_part {
+                    out.place(pre, !as_written || layout.precondition, None);
+                    out.wrap_expression();
+                }
+                let exit_break = layout.entries.first().is_some_and(|&(_, breaks)| breaks);
+                out.place("■ auto", !as_written || exit_break, None);
                 if control.faults {
-                    out.place("faults", false, None);
+                    out.place("faults", as_written && layout.faults, None);
                 }
                 if !control.uses.is_empty() {
                     out.names(
                         "uses",
                         &control.uses,
-                        control.layout.uses,
-                        &control.layout.effects,
+                        as_written && layout.uses,
+                        &layout.effects,
                     );
                 }
                 let current = out.current;

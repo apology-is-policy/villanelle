@@ -3488,6 +3488,8 @@ Wrapping the fixture also moves 87 certificate question locations down one sourc
 
 `rs14_outcome_conditions_wrap_with_and_without_fields` holds the condition after a payload and on a fieldless outcome, and checks their executed exits.
 
+`rs14_inferred_contract_keeps_written_clause_breaks` checks the four-line head through parsing, formatting, checking and execution.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.
