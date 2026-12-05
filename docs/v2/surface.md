@@ -1033,3 +1033,4 @@ and what asked for it:
 | 5 December 2026 | The Rails reader applies [Y1] to the contingency signature after a boundary. | A parameter on the line after the opening parenthesis stopped the reader at the end of the first line. |
 | 5 December 2026 | An overwide contingency signature wraps its message parameter. | The single-line reproducer was 105 columns. |
 | 5 December 2026 | A contingency keeps a break before its parameter or closing parenthesis. | A short message parameter was joined even when the author began a line with it. |
+| 5 December 2026 | A separate plain-form contingency can continue its signature before its opening brace. | The reader collected a braced body but stopped at the first header line when the brace came later. |

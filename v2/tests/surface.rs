@@ -2704,3 +2704,29 @@ fn y12_formatter_keeps_a_written_message_break() {
         );
     }
 }
+
+fn braced_fault_boundary(handler: &str, body: &str, separate: bool) -> String {
+    let join = if separate { "\n" } else { " " };
+    let tail = FAULT_BOUNDARY.split_once("\n\n").unwrap().1;
+    format!(
+        "boundary watch() {{\n    fault \"caught\"\n}}{join}{handler} {{\n{body}\n    terminate\n}}\n\n{tail}"
+    )
+}
+
+#[test]
+fn y12_a_separate_braced_handler_reads_its_continued_head() {
+    let src = braced_fault_boundary("contingency(\n    m: string\n)", "  emit(m)", true);
+    check_signature_layout(
+        &src,
+        "contingency(\n    m: string\n)\n│ emit(m)",
+        1,
+        &src.replace("    m:", "  m:"),
+        "Y1",
+    );
+    assert_eq!(
+        surface::format(&src.replace("    m: string", "    m: string, extra: string"))
+            .unwrap_err()
+            .clause,
+        "G12"
+    );
+}

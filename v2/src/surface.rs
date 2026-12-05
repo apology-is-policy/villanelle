@@ -4167,38 +4167,73 @@ fn parse_surface_file(source: &str) -> Result<Vec<TopDecl>, Error> {
     Ok(decls)
 }
 
+/// The next physical signature line, including an indented comment ([Y1]).
+fn signature_continuation(line: u32, raw: &str) -> Result<Option<&str>, Error> {
+    let (code, comment) = split_comment(raw);
+    if code.trim().is_empty() {
+        return Ok((raw.starts_with("    ") && comment.is_some()).then_some(""));
+    }
+    if code.starts_with("    ") || code.starts_with(')') {
+        return Ok(Some(code));
+    }
+    if code.starts_with(' ') || code.starts_with('\t') {
+        return fail(
+            line,
+            "Y1",
+            "a signature continuation line must be indented by at least four spaces",
+        );
+    }
+    Ok(None)
+}
+
 /// Read the continuations of a declaration or contingency signature ([Y1]).
 fn signature_text(lines: &[(u32, &str)], index: &mut usize, first: &str) -> Result<String, Error> {
-    let mut header = first.to_string();
+    let mut header = first.to_owned();
     *index += 1;
-    while *index < lines.len() {
-        let (cont_line, cont_raw) = lines[*index];
-        let cont_stripped = strip_comment(cont_raw);
-        if cont_stripped.trim().is_empty() {
-            if cont_raw.starts_with("    ") && split_comment(cont_raw).1.is_some() {
-                header.push('\n');
-                *index += 1;
-                continue;
-            }
+    while let Some(&(line, raw)) = lines.get(*index) {
+        let Some(code) = signature_continuation(line, raw)? else {
             break;
-        }
-        // [Y1]: the line that closes a parameter list may begin with `)`
-        // in the first column.
-        if cont_stripped.starts_with("    ") || cont_stripped.starts_with(')') {
-            header.push('\n');
-            header.push_str(cont_stripped);
-            *index += 1;
-        } else if cont_stripped.starts_with(' ') || cont_stripped.starts_with('\t') {
-            return fail(
-                cont_line,
-                "Y1",
-                "a signature continuation line must be indented by at least four spaces",
-            );
-        } else {
-            break;
-        }
+        };
+        header.push('\n');
+        header.push_str(code);
+        *index += 1;
     }
     Ok(header)
+}
+
+/// Once the opening brace has been read, the body uses plain statement layout.
+fn extend_braced_body(text: &mut String, lines: &[(u32, &str)], index: &mut usize) {
+    let mut balance = brace_balance(text);
+    while balance > 0 && *index < lines.len() {
+        let code = strip_comment(lines[*index].1);
+        balance += brace_balance(code);
+        text.push('\n');
+        text.push_str(code);
+        *index += 1;
+    }
+}
+
+fn braced_contingency_text(
+    mut text: String,
+    lines: &[(u32, &str)],
+    index: &mut usize,
+) -> Result<String, Error> {
+    let opens_body = |code: &str| unquoted(code).any(|(_, ch)| ch == '{');
+    if !opens_body(&text) {
+        while let Some(&(line, raw)) = lines.get(*index) {
+            let Some(code) = signature_continuation(line, raw)? else {
+                break;
+            };
+            text.push('\n');
+            text.push_str(code);
+            *index += 1;
+            if opens_body(code) {
+                break;
+            }
+        }
+    }
+    extend_braced_body(&mut text, lines, index);
+    Ok(text)
 }
 
 fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Error> {
@@ -4250,16 +4285,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
 
         let mut header = signature_text(lines, &mut index, stripped)?;
 
-        // Plain declarations may continue through the matching closing brace.
-        let mut balance = brace_balance(&header);
-        while index < lines.len() && balance > 0 {
-            let (_, next_raw) = lines[index];
-            let next_stripped = strip_comment(next_raw);
-            balance += brace_balance(next_stripped);
-            header.push('\n');
-            header.push_str(next_stripped);
-            index += 1;
-        }
+        extend_braced_body(&mut header, lines, &mut index);
 
         let mut parser = Parser::new(lex_fragment(&header, line_no)?);
         if FORMAT_SOURCE.with(|source| source.borrow().is_some()) && header.contains('\n') {
@@ -4575,17 +4601,9 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                             "`contingency` must start in the first column",
                         );
                     }
-                    let mut cont_src = cont_stripped.to_string();
-                    let mut balance = brace_balance(&cont_src);
                     index += 1;
-                    while index < lines.len() && balance > 0 {
-                        let (_, nr) = lines[index];
-                        let ns = strip_comment(nr);
-                        balance += brace_balance(ns);
-                        cont_src.push('\n');
-                        cont_src.push_str(ns);
-                        index += 1;
-                    }
+                    let cont_src =
+                        braced_contingency_text(cont_stripped.to_owned(), lines, &mut index)?;
                     let mut cparser = Parser::new(lex_fragment(&cont_src, cont_line)?);
                     cparser.expect(Tok::Contingency, "Y12", "`contingency`")?;
                     let message = cparser.contingency_parameter(&mut layout)?;

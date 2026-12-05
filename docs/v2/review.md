@@ -3506,6 +3506,8 @@ The 5 December test `y12_reader_accepts_a_continued_message_parameter` executes 
 
 `y12_formatter_keeps_a_written_message_break` checks breaks before the parameter, before the close, and in both places.
 
+`y12_a_separate_braced_handler_reads_its_continued_head` checks the header indentation and executes a fault through a braced handler whose body uses a two-space indent.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.
