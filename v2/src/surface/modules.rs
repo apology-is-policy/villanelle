@@ -145,6 +145,7 @@ impl Loader<'_> {
                 path: target,
                 alias,
                 line,
+                ..
             }) = decl
             else {
                 continue;

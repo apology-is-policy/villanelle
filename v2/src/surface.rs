@@ -4051,6 +4051,9 @@ struct Generic {
 
 #[derive(Clone, Debug)]
 struct ImportDecl {
+    path_break: Option<u32>,
+    as_break: Option<u32>,
+    alias_break: Option<u32>,
     path: String,
     alias: String,
     line: u32,
@@ -4334,6 +4337,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         // here.
         if matches!(parser.peek(), Tok::Name(word) if word == "import") {
             parser.advance();
+            let path_break = parser.line_break();
             let Tok::StringLit(path) = parser.peek().clone() else {
                 return fail(
                     line_no,
@@ -4342,15 +4346,20 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 );
             };
             parser.advance();
+            let as_break = parser.line_break();
             if !matches!(parser.peek(), Tok::Name(word) if word == "as") {
                 return fail(line_no, "U21", "expected `as` and a name after the path");
             }
             parser.advance();
+            let alias_break = parser.line_break();
             let alias = parser.name("U21", "the name of the import")?;
             if parser.peek() != &Tok::End {
                 return fail(line_no, "U21", "unexpected tokens after `import … as name`");
             }
             decls.push(TopDecl::Import(ImportDecl {
+                path_break,
+                as_break,
+                alias_break,
                 path,
                 alias,
                 line: line_no,
@@ -10592,8 +10601,8 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
                 lines.mark(import.line);
                 let path = format!("\"{}\"", crate::syntax::escape_string(&import.path));
                 let mut head = SignatureLines::new(&mut lines, "import".to_owned());
-                head.part(&path, None);
-                head.pair("as", &import.alias, None, None);
+                head.part(&path, import.path_break);
+                head.pair("as", &import.alias, import.as_break, import.alias_break);
                 head.finish();
             }
             TopDecl::Function(function, public, generics, layout) => {

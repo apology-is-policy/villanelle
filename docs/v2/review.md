@@ -3536,6 +3536,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `decl_import_aliases_and_paths_wrap_separately` reads the entry and library from buffers, compares their closed core before and after formatting, and executes the imported control.
 
+`decl_import_breaks_keep_the_comments_of_the_path_and_alias` checks individual trailing comments and a short continued clause using the editor buffer loader.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

@@ -352,3 +352,18 @@ fn decl_import_aliases_and_paths_wrap_separately() {
         &format!("import\n    \"{path}\"\n    as lib"),
     );
 }
+
+#[test]
+fn decl_import_breaks_keep_the_comments_of_the_path_and_alias() {
+    let source =
+        "import // module\n    \"lib.rails\" // relative path\n    as // local name\n    lib";
+    let expected =
+        "import ┄ module\n    \"lib.rails\" ┄ relative path\n    as ┄ local name\n    lib";
+    check_import_layout("lib.rails", "lib", source, expected);
+    check_import_layout(
+        "lib.rails",
+        "lib",
+        "import \"lib.rails\"\n    as lib",
+        "import \"lib.rails\"\n    as lib",
+    );
+}
