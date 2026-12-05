@@ -2393,3 +2393,20 @@ control gather() exits ok uses station.sensor_north_reading_channel, station.sen
         "G8",
     );
 }
+
+#[test]
+fn rs14_inferred_contract_wraps_its_effect_list() {
+    let source = r#"extern control read() exits ok uses station.sensor_north_reading_channel, station.sensor_south_reading_channel, station.sensor_east_reading_channel, station.sensor_west_reading_channel
+control gather() exits auto uses station.sensor_north_reading_channel, station.sensor_south_reading_channel, station.sensor_east_reading_channel, station.sensor_west_reading_channel { forward read() }
+
+//! check
+//! run gather() with [read -> ok] => done ok
+"#;
+    check_signature_layout(
+        source,
+        "    ■ auto\n    uses station.sensor_north_reading_channel, station.sensor_south_reading_channel,\n        station.sensor_east_reading_channel",
+        1,
+        &source.replace("station.sensor_north_reading_channel,", "station.,"),
+        "G8",
+    );
+}

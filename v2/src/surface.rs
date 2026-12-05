@@ -11337,12 +11337,19 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                 if let Some(pre) = &pre_part {
                     lines.push(format!("    {pre}"));
                 }
-                let mut auto_line = "    ■ auto".to_string();
-                if let Some(uses) = &uses_part {
-                    auto_line.push(' ');
-                    auto_line.push_str(uses);
+                let mut out = SignatureLines {
+                    lines,
+                    current: "    ■ auto".to_string(),
+                    width,
+                };
+                if control.faults {
+                    out.place("faults", false, None);
                 }
-                lines.push(auto_line);
+                if !control.uses.is_empty() {
+                    out.names("uses", &control.uses, false);
+                }
+                let current = out.current;
+                lines.push(current);
             }
         }
         SurfaceContract::Entries(entries) => {

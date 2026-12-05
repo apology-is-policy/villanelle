@@ -3468,6 +3468,8 @@ The program checks and the forwarded `ok` outcome runs in both interpreters.
 
 `rs14_explicit_control_wraps_its_effect_list` holds the width and idempotence of both declarations, their equal elaborations, a forwarded run, and the refusal of an incomplete qualified name.
 
+`rs14_inferred_contract_wraps_its_effect_list` exercises the inferred contract and its explicit external callee. It checks the resulting program and refuses an incomplete effect name.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.
