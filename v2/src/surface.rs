@@ -1629,6 +1629,7 @@ impl ParameterLayout {
 
 #[derive(Clone, Debug, Default)]
 struct FieldListLayout {
+    open: Option<u32>,
     fields: Vec<ParameterLayout>,
     /// Entries align with result fields when their grammar permits origins.
     origins: Vec<OriginLayout>,
@@ -1649,7 +1650,8 @@ impl OriginLayout {
 
 impl FieldListLayout {
     fn is_wrapped(&self) -> bool {
-        self.close.is_some()
+        self.open.is_some()
+            || self.close.is_some()
             || self.fields.iter().any(ParameterLayout::is_wrapped)
             || self.origins.iter().any(OriginLayout::is_wrapped)
     }
@@ -2392,6 +2394,9 @@ impl Parser {
         let mut out = Vec::new();
         let mut layout = FieldListLayout::default();
         if self.is_field_list_ahead() && self.eat(&Tok::LeftBrace) {
+            layout.open = self
+                .previous_starts_line()
+                .then(|| self.tokens[self.pos - 1].line);
             while !self.eat(&Tok::RightBrace) {
                 if !out.is_empty() {
                     self.expect(Tok::Comma, clause, "`,`")?;
@@ -11404,7 +11409,13 @@ fn format_wide_alternative(
         return;
     }
     let start = lines.text.len();
-    let head = format!("{bar}{name} {{");
+    let head = if let Some(line) = layout.open {
+        lines.push(format!("    {bar}{name}"));
+        lines.mark(line);
+        "{".to_owned()
+    } else {
+        format!("{bar}{name} {{")
+    };
     for line in lines.wrapped_params(
         &head,
         fields,
@@ -12126,7 +12137,13 @@ impl<'l, 's> SignatureLines<'l, 's> {
             return;
         }
         let name_column = 4 + exit.chars().count() + 1;
-        self.current = format!("    {exit} {} {{", alternative.name);
+        self.current = if let Some(line) = layout.fields.open {
+            self.lines.push(format!("    {exit} {}", alternative.name));
+            self.lines.mark(line);
+            format!("{}{{", " ".repeat(name_column))
+        } else {
+            format!("    {exit} {} {{", alternative.name)
+        };
         for (index, field) in alternative.fields.iter().enumerate() {
             self.lines.push(std::mem::take(&mut self.current));
             let position = &layout.fields.fields[index];

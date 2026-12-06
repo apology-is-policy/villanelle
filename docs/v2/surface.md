@@ -1109,3 +1109,4 @@ and what asked for it:
 | 6 December 2026 | Keep written breaks on either side of the result postcondition arrow. | A condition may continue after a short explicit result, with or without fields. |
 | 6 December 2026 | Retain a written continuation before the origin marker of a borrowed result field. | A short explicit result rejoined its origin marker and moved its comment. |
 | 6 December 2026 | Retain written breaks before individual borrowed origin names. | A comment after the marker or a comma accompanies that part of the list. |
+| 6 December 2026 | Retain a written opening brace on a continuation of a nonempty result payload. | Moving the opening brace back beside the alternative changed the position of its comment. |

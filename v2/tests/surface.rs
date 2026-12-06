@@ -3839,3 +3839,38 @@ fn alternative_layout_result_origin_names() {
         check_plain_layout(&source, shown, 6, &source.replace("b}", "9}"), "G1");
     }
 }
+
+#[test]
+fn alternative_layout_payload_opening_brace() {
+    let base = include_str!("generics/choices.rails");
+    let source = base.replace(
+        "some {value: item}",
+        "some ┄ This constructor has fields.\n        {value: item}",
+    );
+    check_plain_layout(
+        &source,
+        "    some ┄ This constructor has fields.\n    {\n        value: item\n    }",
+        3,
+        &source.replace("{value: item}", "{value: }"),
+        "G4b",
+    );
+    let outcome = "outcome readings: measured\n        {value: u8} ↦ 7 │ quiet\ncontrol sample() ■ readings\n│ ■ measured {7}\n╵\n//! run sample() => done measured {7}\n";
+    check_plain_layout(
+        outcome,
+        "    measured\n    {\n        value: u8\n    } ↦ 7",
+        1,
+        &outcome.replace("{value: u8}", "{value: }"),
+        "G2",
+    );
+    let result = base.replace(
+        "picked {result: choice<u16>}",
+        "picked\n        {result: choice<u16>}",
+    );
+    check_plain_layout(
+        &result,
+        "    ■ picked\n      {\n          result: choice<u16>\n      }",
+        3,
+        &result.replace("result: choice<u16>", "result: "),
+        "G1",
+    );
+}

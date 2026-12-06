@@ -3643,6 +3643,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `alternative_layout_result_origin_names` checks the first and later origins separately and together, with comments, six scripts, and an invalid origin.
 
+`alternative_layout_payload_opening_brace` checks the variant, named-outcome and control-result readers and rejects malformed payloads in all three.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.
