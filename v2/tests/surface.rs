@@ -4647,3 +4647,19 @@ fn contract_layout_predicate_width() {
         );
     }
 }
+
+#[test]
+fn contract_layout_group_width() {
+    let name = "g".repeat(94);
+    let source = format!(
+        "outcome {name}: ok ↦ 0 │ absent ↦ 1\ncontrol main() ■ …{name}\n│ ■ ok\n╵\n//! run main() => done ok\n"
+    );
+    let expected = format!("control main()\n    ■ …\n    {name}");
+    check_plain_layout(
+        &source,
+        &expected,
+        1,
+        &source.replace(&format!("…{name}"), "…7"),
+        "G2",
+    );
+}

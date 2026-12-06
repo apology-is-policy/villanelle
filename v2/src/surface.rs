@@ -12404,7 +12404,8 @@ impl<'l, 's> SignatureLines<'l, 's> {
             format!("{exit} ")
         };
         if let SurfaceContractEntry::Group(name, _) = entry
-            && layout.group_name.is_some()
+            && (layout.group_name.is_some()
+                || 4 + prefix.chars().count() + 1 + name.chars().count() > self.width)
         {
             self.place(
                 &format!("{prefix}…"),
