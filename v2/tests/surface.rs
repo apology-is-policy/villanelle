@@ -4331,3 +4331,22 @@ fn head_layout_variant_name() {
         "G4b",
     );
 }
+
+#[test]
+fn head_layout_outcome_name() {
+    let tail = "\ncontrol sample() ■ readings\n│ ■ measured {7}\n╵\n//! run sample() => done measured {7}\n";
+    for arms in [
+        ": measured {value: u8} ↦ 7 │ quiet ↦ 0",
+        "\n├ measured {value: u8} ↦ 7\n└ quiet ↦ 0",
+    ] {
+        let header = "pub ┄ Exported.\n    outcome ┄ Readings.\n    readings";
+        let source = format!("{header}{arms}{tail}");
+        check_plain_layout(
+            &source,
+            &format!("{header}{arms}"),
+            1,
+            &source.replace("    readings", "    7"),
+            "G2",
+        );
+    }
+}

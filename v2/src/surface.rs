@@ -1583,6 +1583,7 @@ struct OutcomeAlt {
 
 #[derive(Clone, Debug)]
 struct OutcomeDecl {
+    head: DeclarationHead,
     colon: Option<u32>,
     public: bool,
     vertical: bool,
@@ -5019,6 +5020,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
 
         if parser.eat(&Tok::Outcome) {
             let name = parser.name("G2", "an outcome name")?;
+            let head = parser.declaration_head();
             let mut alternatives = Vec::new();
             let mut vertical = false;
             let colon = (parser.peek() == &Tok::Colon)
@@ -5092,6 +5094,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 return fail(line_no, "G2", "an `outcome` declaration needs alternatives");
             }
             decls.push(TopDecl::Outcome(OutcomeDecl {
+                head,
                 colon,
                 public,
                 vertical,
@@ -11746,7 +11749,9 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
         .iter()
         .map(format_outcome_alt)
         .collect();
-    let header = format!("{pub_prefix}outcome {}", outcome.name);
+    let header = outcome
+        .head
+        .format(format!("{pub_prefix}outcome {}", outcome.name), lines);
     let head = declaration_suffix(header.clone(), ":", outcome.colon, lines);
     let one_line = format!("{head} {}", alts.join(" │ "));
     let colon_layout = outcome.alternatives.iter().zip(&alts).any(|(entry, text)| {

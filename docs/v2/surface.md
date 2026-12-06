@@ -1133,3 +1133,4 @@ and what asked for it:
 | 6 December 2026 | Include indentation, a trait or implementation rail, and the field separator when measuring a continued colon at 100 columns. | A written colon break should survive whether the flat field occupies 99, 100 or 101 columns. |
 | 6 December 2026 | Keep written line starts among a struct’s visibility, type modifier, declaration keyword and name. | A generic struct name on a continuation lost its line and moved the keyword’s comment. |
 | 6 December 2026 | Retain a continued variant name or modifier before either spelling of its constructors. | Joining the name to the keyword moved a comment ahead of the first constructor. |
+| 6 December 2026 | Keep written continuations between the visibility, keyword and name of a named outcome. | A public outcome may present its alternatives as a colon list or with markers. |
