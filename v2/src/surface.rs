@@ -1773,6 +1773,7 @@ struct ContractEntryLayout {
 /// line does not fit (section 3).
 #[derive(Clone, Debug, Default)]
 struct SignatureLayout {
+    head: DeclarationHead,
     parameter_open: Option<u32>,
     /// The `)` that closes the parameters began a line.
     parameters: bool,
@@ -5208,6 +5209,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         let is_async = parser.eat(&Tok::Async);
         parser.expect(Tok::Control, "G8", "`control`")?;
         let name = parser.name("G8", "a control name")?;
+        let head = parser.declaration_head();
         if is_async && name == "next" {
             // `await next` takes the next member of a task set ([G7b]), so
             // no `await` could reach such a control.
@@ -5224,6 +5226,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         let parameter_open = parser.line_break();
         let parameters = parser.parameters("G8")?;
         let mut layout = SignatureLayout {
+            head,
             parameter_open,
             parameters: parser.parameters_wrapped(),
             parameter_breaks: parser.parameter_breaks.clone(),
@@ -12034,6 +12037,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
         open.push_str("async ");
     }
     open.push_str(&format!("control {}", control.name));
+    let open = control.layout.head.format(open, lines);
     let open = generic_head(
         open,
         &control.generics,

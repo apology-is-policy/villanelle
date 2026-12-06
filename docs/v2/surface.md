@@ -1135,3 +1135,4 @@ and what asked for it:
 | 6 December 2026 | Retain a continued variant name or modifier before either spelling of its constructors. | Joining the name to the keyword moved a comment ahead of the first constructor. |
 | 6 December 2026 | Keep written continuations between the visibility, keyword and name of a named outcome. | A public outcome may present its alternatives as a colon list or with markers. |
 | 6 December 2026 | Keep written breaks before a function keyword and its name, alongside any continued generic or input list. | A comment after the keyword belongs before the function name. |
+| 6 December 2026 | Retain written control-head continuations in host declarations, fault handlers, traits and implementations. | The rail counts toward the width and stays on every continued method line. |

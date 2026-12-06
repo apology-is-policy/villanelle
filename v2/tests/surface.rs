@@ -4366,3 +4366,41 @@ fn head_layout_function_name() {
         "G8",
     );
 }
+
+#[test]
+fn head_layout_control_name() {
+    let base = include_str!("generics/traits.rails");
+    let source = base.replace(
+        "│ control check(rule: &self)",
+        "│ control ┄ Method.\n│     check(rule: &self)",
+    );
+    check_plain_layout(
+        &source,
+        "│ control ┄ Method.\n│     check(rule: &self)",
+        10,
+        &source.replace("│     check(", "│     1("),
+        "G8",
+    );
+    let tasks = include_str!("slice4_surface/tasks_and_cancel.rails").replace(
+        "extern async control fetch(",
+        "extern ┄ Host.\n    async ┄ Suspends.\n    control\n    fetch(",
+    );
+    check_plain_layout(
+        &tasks,
+        "extern ┄ Host.\n    async ┄ Suspends.\n    control\n    fetch(id: u32)",
+        6,
+        &tasks.replace("    fetch(id:", "    7(id:"),
+        "G8",
+    );
+    let handler = include_str!("slice2_surface/boundaries_and_faults.rails").replace(
+        "contingent control report_fault(",
+        "contingent\n    control\n    report_fault(",
+    );
+    check_plain_layout(
+        &handler,
+        "contingent\n    control\n    report_fault(tag: &string, msg: &string)",
+        3,
+        &handler.replace("    report_fault(tag:", "    7(tag:"),
+        "G8",
+    );
+}
