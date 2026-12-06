@@ -1605,6 +1605,7 @@ enum SurfaceContract {
 
 #[derive(Clone, Debug)]
 struct SurfaceVariantDecl {
+    head: DeclarationHead,
     colon: Option<u32>,
     public: bool,
     is_copy: bool,
@@ -4770,6 +4771,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
 
         if parser.eat(&Tok::Variant) {
             let name = parser.name("G4b", "a variant name")?;
+            let head = parser.declaration_head();
             let generics = parser.generics()?;
             let mut constructors = Vec::new();
             let mut vertical = false;
@@ -4844,6 +4846,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 return fail(line_no, "G4b", "a `variant` declaration needs constructors");
             }
             decls.push(TopDecl::Variant(SurfaceVariantDecl {
+                head,
                 colon,
                 public,
                 is_copy,
@@ -11609,8 +11612,11 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
             || (!ctor.ctor.fields.is_empty() && text.chars().count() + 2 > lines.width())
     });
     let colon_form = colon_layout || var.colon.is_some();
+    let keyword_and_name = var
+        .head
+        .format(format!("{prefix}variant {}", var.name), lines);
     let head = generic_head(
-        format!("{prefix}variant {}", var.name),
+        keyword_and_name,
         &var.generics,
         if colon_form { ":" } else { "" },
         var.colon,

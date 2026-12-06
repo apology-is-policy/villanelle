@@ -4307,3 +4307,27 @@ fn head_layout_struct_name() {
         "G4b",
     );
 }
+
+#[test]
+fn head_layout_variant_name() {
+    let base = include_str!("generics/choices.rails");
+    let source = base.replace(
+        "variant choice<item>",
+        "variant ┄ Constructors.\n    choice<item>",
+    );
+    check_plain_layout(
+        &source,
+        "variant ┄ Constructors.\n    choice<item>: some {value: item} │ none",
+        3,
+        &source.replace("choice<item>:", "1:"),
+        "G4b",
+    );
+    let marked = "pub\n    copy\n    variant ┄ Values.\n    direction\n├ left\n└ right\ncontrol main() ■ ok {v: direction}\n│ ■ ok {direction.right}\n╵\n//! run main() => done ok {direction.right}\n";
+    check_plain_layout(
+        marked,
+        "pub\n    copy\n    variant ┄ Values.\n    direction\n├ left\n└ right",
+        1,
+        &marked.replace("    direction\n├", "    1\n├"),
+        "G4b",
+    );
+}
