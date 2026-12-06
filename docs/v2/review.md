@@ -3639,6 +3639,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `alternative_layout_contract_postcondition` checks both arrow boundaries, the result-field reference, three executions, and rejection of a malformed condition.
 
+`alternative_layout_result_origin_marker` checks an origin continuation with and without a continued type, six script runs in each spelling, and malformed origin names.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

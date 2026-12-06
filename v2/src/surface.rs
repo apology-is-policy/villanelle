@@ -1630,12 +1630,27 @@ impl ParameterLayout {
 #[derive(Clone, Debug, Default)]
 struct FieldListLayout {
     fields: Vec<ParameterLayout>,
+    /// Entries align with result fields when their grammar permits origins.
+    origins: Vec<OriginLayout>,
     close: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct OriginLayout {
+    marker: Option<u32>,
+}
+
+impl OriginLayout {
+    fn is_wrapped(&self) -> bool {
+        self.marker.is_some()
+    }
 }
 
 impl FieldListLayout {
     fn is_wrapped(&self) -> bool {
-        self.close.is_some() || self.fields.iter().any(ParameterLayout::is_wrapped)
+        self.close.is_some()
+            || self.fields.iter().any(ParameterLayout::is_wrapped)
+            || self.origins.iter().any(OriginLayout::is_wrapped)
     }
 }
 
@@ -2391,7 +2406,10 @@ impl Parser {
                 });
                 let ty = self.ty(clause)?;
                 let mut origins = Vec::new();
+                let mut origin_layout = OriginLayout::default();
+                let marker = self.line_break();
                 if allow_origins && self.eat_origin_keyword() {
+                    origin_layout.marker = marker;
                     origins.push(self.name(clause, "an origin parameter name")?);
                     while self.peek() == &Tok::Comma {
                         let next1 = &self.tokens[(self.pos + 1).min(self.tokens.len() - 1)].tok;
@@ -2403,6 +2421,9 @@ impl Parser {
                             break;
                         }
                     }
+                }
+                if allow_origins {
+                    layout.origins.push(origin_layout);
                 }
                 out.push(Parameter { name, ty, origins });
             }
@@ -10424,12 +10445,18 @@ impl FormatLines<'_> {
                 if !current.is_empty() {
                     lines.push(std::mem::take(&mut current));
                 }
-                lines.extend(continued_field(
-                    parameter,
-                    index + 1 < parameters.len(),
-                    4,
-                    width,
-                ));
+                lines.extend(
+                    continued_field(
+                        parameter,
+                        index + 1 < parameters.len(),
+                        4,
+                        width,
+                        written_type,
+                        None,
+                    )
+                    .into_iter()
+                    .map(|(line, _)| line),
+                );
             } else if current.is_empty() {
                 current = format!("    {piece}");
             } else if fits_current {
@@ -10886,7 +10913,14 @@ fn format_param(p: &Parameter) -> String {
 
 /// A field that cannot fit on its own line. Keep its separator with its type.
 /// Prefer another four spaces for the type when the available width permits.
-fn continued_field(field: &Parameter, comma: bool, indent: usize, width: usize) -> Vec<String> {
+fn continued_field(
+    field: &Parameter,
+    comma: bool,
+    indent: usize,
+    width: usize,
+    type_break: Option<u32>,
+    origins_layout: Option<&OriginLayout>,
+) -> Vec<(String, Option<u32>)> {
     let separator = if comma { "," } else { "" };
     let pad = " ".repeat(indent);
     let inner = " ".repeat(indent + 4);
@@ -10898,23 +10932,30 @@ fn continued_field(field: &Parameter, comma: bool, indent: usize, width: usize) 
         }
     };
     let type_and_origins = format!("{}{separator}", format_param_type(field));
-    if field.origins.is_empty() || indent + type_and_origins.chars().count() <= width {
+    let marker = origins_layout.and_then(|layout| layout.marker);
+    if !origins_layout.is_some_and(OriginLayout::is_wrapped)
+        && (field.origins.is_empty() || indent + type_and_origins.chars().count() <= width)
+    {
         let type_pad = continuation(&type_and_origins);
         return vec![
-            format!("{pad}{}:", field.name),
-            format!("{type_pad}{type_and_origins}"),
+            (format!("{pad}{}:", field.name), None),
+            (format!("{type_pad}{type_and_origins}"), type_break),
         ];
     }
 
     let ty = format_surface_type(&field.ty);
     let typed = format!("{pad}{}: {ty}", field.name);
-    let mut lines = if typed.chars().count() <= width {
-        vec![typed]
+    let mut lines = if type_break.is_none() && typed.chars().count() <= width {
+        vec![(typed, None)]
     } else {
         let type_pad = continuation(&ty);
-        vec![format!("{pad}{}:", field.name), format!("{type_pad}{ty}")]
+        vec![
+            (format!("{pad}{}:", field.name), None),
+            (format!("{type_pad}{ty}"), type_break),
+        ]
     };
     let mut origins = format!("{inner}∈");
+    let mut origin_line = marker;
     for (index, name) in field.origins.iter().enumerate() {
         let comma = if index + 1 < field.origins.len() {
             ","
@@ -10926,12 +10967,12 @@ fn continued_field(field: &Parameter, comma: bool, indent: usize, width: usize) 
             origins.push(' ');
             origins.push_str(&piece);
         } else {
-            lines.push(origins);
+            lines.push((origins, origin_line.take()));
             let name_pad = continuation(&piece);
             origins = format!("{name_pad}{piece}");
         }
     }
-    lines.push(origins);
+    lines.push((origins, origin_line));
     lines
 }
 
@@ -12076,18 +12117,23 @@ impl<'l, 's> SignatureLines<'l, 's> {
             let indent = name_column + 4;
             let separator = if comma { "," } else { "" };
             let text = format!("{}{}{separator}", " ".repeat(indent), format_param(field));
-            if position.ty.is_none() && text.chars().count() <= self.width {
+            let origins = &layout.fields.origins[index];
+            if position.ty.is_none() && !origins.is_wrapped() && text.chars().count() <= self.width
+            {
                 self.current = text;
             } else {
-                let mut field_lines = continued_field(field, comma, indent, self.width);
-                self.current = field_lines.pop().expect("a field has a type");
-                if let Some(line) = position.ty {
-                    self.lines.mark_at(line, self.lines.text.len() + 1);
-                    for part in field_lines {
-                        self.lines.push(part);
+                let field_lines =
+                    continued_field(field, comma, indent, self.width, position.ty, Some(origins));
+                for (offset, (part, source)) in field_lines.into_iter().enumerate() {
+                    if offset > 0 {
+                        self.lines.push(std::mem::take(&mut self.current));
+                        if let Some(line) = source {
+                            self.lines.mark(line);
+                        } else {
+                            self.lines.continued.insert(self.lines.text.len());
+                        }
                     }
-                } else {
-                    self.lines.extend_wrapped(field_lines);
+                    self.current = part;
                 }
             }
         }

@@ -3793,3 +3793,27 @@ fn alternative_layout_contract_postcondition() {
         "G8",
     );
 }
+
+#[test]
+fn alternative_layout_result_origin_marker() {
+    let base = include_str!("slice3_surface/borrows_and_variants.rails");
+    let source = base.replace(
+        "out: &string ∈ a, b",
+        "out: &string ┄ Borrowed.\n        ∈ a, b",
+    );
+    check_plain_layout(
+        &source,
+        "          out: &string ┄ Borrowed.\n              ∈ a, b",
+        6,
+        &source.replace("∈ a, b}", "∈ }"),
+        "G1",
+    );
+    let both = source.replace("out: &string ┄", "out:\n        &string ┄");
+    check_plain_layout(
+        &both,
+        "          out:\n              &string ┄ Borrowed.\n              ∈ a, b",
+        6,
+        &both.replace("∈ a, b}", "∈ 7}"),
+        "G1",
+    );
+}

@@ -1107,3 +1107,4 @@ and what asked for it:
 | 6 December 2026 | Retain a written break before a named outcome’s status arrow or its number. | The status and its comment can occupy different source lines. |
 | 6 December 2026 | Retain the written type of an explicit result field on its continuation. | A short result contract lost a written field-type break and moved a trailing comment. |
 | 6 December 2026 | Keep written breaks on either side of the result postcondition arrow. | A condition may continue after a short explicit result, with or without fields. |
+| 6 December 2026 | Retain a written continuation before the origin marker of a borrowed result field. | A short explicit result rejoined its origin marker and moved its comment. |
