@@ -3673,6 +3673,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `head_layout_outcome_name` checks both declaration forms, status-annotated payloads in an executed control and refusal of a numeric outcome name.
 
+`head_layout_function_name` checks both visibility and name breaks in a generic function, calls it on two element types, and rejects an invalid name.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

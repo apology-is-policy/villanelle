@@ -1134,3 +1134,4 @@ and what asked for it:
 | 6 December 2026 | Keep written line starts among a struct’s visibility, type modifier, declaration keyword and name. | A generic struct name on a continuation lost its line and moved the keyword’s comment. |
 | 6 December 2026 | Retain a continued variant name or modifier before either spelling of its constructors. | Joining the name to the keyword moved a comment ahead of the first constructor. |
 | 6 December 2026 | Keep written continuations between the visibility, keyword and name of a named outcome. | A public outcome may present its alternatives as a colon list or with markers. |
+| 6 December 2026 | Keep written breaks before a function keyword and its name, alongside any continued generic or input list. | A comment after the keyword belongs before the function name. |

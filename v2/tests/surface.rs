@@ -4350,3 +4350,19 @@ fn head_layout_outcome_name() {
         );
     }
 }
+
+#[test]
+fn head_layout_function_name() {
+    let base = include_str!("generics/pairs.rails");
+    let source = base.replace(
+        "function length_of<item>(",
+        "pub ┄ Exported.\n    function ┄ Counts elements.\n    length_of\n    <item>\n    (",
+    );
+    check_plain_layout(
+        &source,
+        "pub ┄ Exported.\n    function ┄ Counts elements.\n    length_of\n    <item>\n    (values: &[item]): usize := len(values)",
+        4,
+        &source.replace("    length_of\n", "    7\n"),
+        "G8",
+    );
+}

@@ -4178,6 +4178,7 @@ fn parse_raw_items(raw: Vec<RawItem>) -> Result<Vec<SurfaceItem>, Error> {
 
 #[derive(Clone, Debug)]
 struct FunctionLayout {
+    head: DeclarationHead,
     binding: Option<u32>,
     expression: Option<u32>,
     result_colon: Option<u32>,
@@ -5107,6 +5108,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
 
         if parser.eat(&Tok::Function) {
             let name = parser.name("G8", "a function name")?;
+            let head = parser.declaration_head();
             let generics = parser.generics()?;
             let parameter_open = parser.line_break();
             let parameters = parser.parameters("G8")?;
@@ -5142,6 +5144,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 public,
                 generics,
                 FunctionLayout {
+                    head,
                     binding,
                     expression,
                     result_colon,
@@ -11821,6 +11824,7 @@ fn format_function(
         if public { "pub " } else { "" },
         function.name
     );
+    let name = layout.head.format(name, lines);
     let open = generic_head(name, generics, "(", layout.parameter_open, lines);
     let fits = |line: &str| line.chars().count() <= WIDTH;
     let pre = function
