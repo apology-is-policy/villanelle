@@ -4404,3 +4404,27 @@ fn head_layout_control_name() {
         "G8",
     );
 }
+
+#[test]
+fn head_layout_boundary_name() {
+    let base = include_str!("slice2_surface/boundaries_and_faults.rails");
+    let source = base.replace("boundary worker(", "boundary ┄ Work.\n    worker\n    (");
+    check_plain_layout(
+        &source,
+        "boundary ┄ Work.\n    worker\n    (tag: string, fail_now: bool) retains tag",
+        3,
+        &source.replace("    worker\n", "    7\n"),
+        "G12",
+    );
+    for separate in [false, true] {
+        let source = braced_fault_boundary("contingency(m: string)", "    emit(m)", separate)
+            .replace("boundary watch()", "boundary\n    watch()");
+        check_plain_layout(
+            &source,
+            "boundary\n    watch()\n│ fault",
+            1,
+            &source.replace("    watch()", "    7()"),
+            "G12",
+        );
+    }
+}

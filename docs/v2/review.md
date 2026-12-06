@@ -3677,6 +3677,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `head_layout_control_name` covers nested method calls, an asynchronous host operation and a contingent control, with oracle execution and an invalid name for each.
 
+`head_layout_boundary_name` covers ordinary and faulting boundary runs, attached and separate braced handlers, and invalid boundary names.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

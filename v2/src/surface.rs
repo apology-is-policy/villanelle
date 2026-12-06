@@ -1710,6 +1710,7 @@ struct SurfaceConstructor {
 /// Where the author broke the head of a named boundary ([Y1]).
 #[derive(Clone, Debug, Default)]
 struct BoundaryLayout {
+    head: DeclarationHead,
     parameter_open: Option<u32>,
     /// The `)` that closes the parameters began a line.
     parameters: bool,
@@ -4867,9 +4868,11 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 return fail(line_no, "G12", "a named `boundary` is not `pub`");
             }
             let name = parser.name("G12", "a boundary name")?;
+            let head = parser.declaration_head();
             let parameter_open = parser.line_break();
             let parameters = parser.parameters("G12")?;
             let mut layout = BoundaryLayout {
+                head,
                 parameter_open,
                 parameters: parser.parameters_wrapped(),
                 parameter_breaks: parser.parameter_breaks.clone(),
@@ -11676,12 +11679,11 @@ fn format_resource(res: &ResourceDecl, layout: &ResourceLayout, lines: &mut Form
 
 fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
     lines.mark(bnd.line);
-    let open = declaration_suffix(
-        format!("boundary {}", bnd.name),
-        "(",
-        bnd.layout.parameter_open,
-        lines,
-    );
+    let head = bnd
+        .layout
+        .head
+        .format(format!("boundary {}", bnd.name), lines);
+    let open = declaration_suffix(head, "(", bnd.layout.parameter_open, lines);
     let one_line = format!("{open}{})", format_params(&bnd.parameters));
     let mut head = if one_line.chars().count() <= WIDTH && !bnd.layout.parameters {
         vec![one_line]
