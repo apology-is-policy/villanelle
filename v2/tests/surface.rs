@@ -4183,3 +4183,31 @@ fn punctuation_layout_declaration_colon() {
         "G2",
     );
 }
+
+#[test]
+fn punctuation_layout_function_result() {
+    let base = include_str!("generics/pairs.rails");
+    for (spelling, shown) in [
+        (
+            ") ┄ Result follows.\n    : usize",
+            "(values: &[item]) ┄ Result follows.\n    : usize := len(values)",
+        ),
+        (
+            "): ┄ Result type.\n    usize",
+            "(values: &[item]): ┄ Result type.\n    usize := len(values)",
+        ),
+        (
+            ")\n    :\n    usize",
+            "(values: &[item])\n    :\n    usize := len(values)",
+        ),
+    ] {
+        let source = base.replace("): usize", spelling);
+        check_plain_layout(
+            &source,
+            shown,
+            4,
+            &source.replace("usize := len", ") := len"),
+            "G8",
+        );
+    }
+}

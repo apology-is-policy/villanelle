@@ -3661,6 +3661,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `punctuation_layout_declaration_colon` checks compact and multiline alternative lists, both fixture executions, and rejection of numeric alternative names.
 
+`punctuation_layout_function_result` checks a generic function on vector inputs of two element types, comments on either side of the colon, and an invalid result type.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.
