@@ -4910,3 +4910,26 @@ fn wrap_comment_function_body() {
         "G8",
     );
 }
+
+#[test]
+fn wrap_comment_boundary_header() {
+    let parameter = "n".repeat(90);
+    let base =
+        include_str!("slice2_surface/boundaries_and_faults.rails").replace("fail_now", &parameter);
+    for (ending, expected) in [
+        (") retains tag ┄ Capture.", ") retains tag ┄ Capture."),
+        (
+            ") ┄ Inputs.\n    retains tag ┄ Capture.",
+            ") ┄ Inputs.\n    retains tag ┄ Capture.",
+        ),
+    ] {
+        let source = base.replace(") retains tag", ending);
+        check_plain_layout(
+            &source,
+            expected,
+            3,
+            &source.replace("retains tag", "retains 7"),
+            "G12",
+        );
+    }
+}

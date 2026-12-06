@@ -1737,6 +1737,8 @@ impl NameLayout {
 #[derive(Clone, Debug, Default)]
 struct BoundaryLayout {
     head: DeclarationHead,
+    parameter_close_line: u32,
+    header_end_line: u32,
     parameter_open: Option<u32>,
     /// The `)` that closes the parameters began a line.
     parameters: bool,
@@ -4967,6 +4969,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let parameters = parser.parameters("G12")?;
             let mut layout = BoundaryLayout {
                 head,
+                parameter_close_line: parser.previous_line(),
                 parameter_open,
                 parameters: parser.parameters_wrapped(),
                 parameter_breaks: parser.parameter_breaks.clone(),
@@ -4988,6 +4991,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     }
                 }
             }
+            layout.header_end_line = parser.previous_line();
             if parser.peek() == &Tok::LeftBrace {
                 // Plain form ([G9]): `boundary name(...) { ... } contingency (m: string) { ... }`.
                 let body = parser.plain_body_items()?;
@@ -11814,6 +11818,7 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
     for line in head {
         lines.push(line);
     }
+    lines.mark(bnd.layout.parameter_close_line);
     let mut out = SignatureLines {
         lines,
         current,
@@ -11828,6 +11833,7 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
         );
     }
     let current = out.current;
+    lines.mark(bnd.layout.header_end_line);
     lines.push(current);
     format_items(&bnd.body, "│ ", false, lines);
     lines.mark(bnd.body_end);
