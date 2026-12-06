@@ -4577,3 +4577,19 @@ fn contract_layout_inferred_name() {
     let source = format!("{head}\n│ ■ ok\n╵\n//! run main() => done ok\n");
     check_plain_layout(&source, head, 1, &source.replace("    auto", "    0"), "G1");
 }
+
+#[test]
+fn contract_layout_explicit_name() {
+    let head = "control main() ■ ┄ First.\n    ok {v: u8} │ ┄ Second.\n    absent";
+    let source = format!("{head}\n│ ■ ok {{7}}\n╵\n//! run main() => done ok {{7}}\n");
+    check_plain_layout(
+        &source,
+        head,
+        1,
+        &source.replace("    absent", "    0"),
+        "G1",
+    );
+    let head = "control main() ■ ┄ Payload.\n    ok\n    {\n        v: u8\n    } ⇐ v = 7";
+    let source = format!("{head}\n│ ■ ok {{7}}\n╵\n//! run main() => done ok {{7}}\n");
+    check_plain_layout(&source, head, 1, &source.replace("    ok", "    0"), "G1");
+}

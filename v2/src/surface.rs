@@ -2576,6 +2576,7 @@ impl Parser {
         let mut opens = (true, opens_line);
         loop {
             let mut written = ContractEntryLayout {
+                name: self.line_break(),
                 exit: opens.0,
                 starts_line: opens.1,
                 ..Default::default()
@@ -12388,13 +12389,23 @@ impl<'l, 's> SignatureLines<'l, 's> {
     ) {
         let written = layout.fields.is_wrapped();
         let condition_break = layout.condition_arrow.is_some() || layout.condition_value.is_some();
+        let prefix = if layout.name.is_some() {
+            self.place(exit, breaks, None);
+            String::new()
+        } else {
+            format!("{exit} ")
+        };
         let text = match entry {
             SurfaceContractEntry::Alt(alt, _) if condition_break => {
-                format!("{exit} {}{}", alt.name, format_fields(&alt.fields))
+                format!("{prefix}{}{}", alt.name, format_fields(&alt.fields))
             }
-            _ => format!("{exit} {}", format_contract_entry(entry)),
+            _ => format!("{prefix}{}", format_contract_entry(entry)),
         };
-        let alone = self.place(&text, breaks || written, Some(line));
+        let alone = self.place(
+            &text,
+            breaks || written || layout.name.is_some(),
+            Some(line),
+        );
         let SurfaceContractEntry::Alt(alternative, _) = entry else {
             return;
         };
@@ -12411,13 +12422,13 @@ impl<'l, 's> SignatureLines<'l, 's> {
             self.wrap_expression();
             return;
         }
-        let name_column = 4 + exit.chars().count() + 1;
+        let name_column = 4 + prefix.chars().count();
         self.current = if let Some(line) = layout.fields.open {
-            self.lines.push(format!("    {exit} {}", alternative.name));
+            self.lines.push(format!("    {prefix}{}", alternative.name));
             self.lines.mark(line);
             format!("{}{{", " ".repeat(name_column))
         } else {
-            format!("    {exit} {} {{", alternative.name)
+            format!("    {prefix}{} {{", alternative.name)
         };
         for (index, field) in alternative.fields.iter().enumerate() {
             self.lines.push(std::mem::take(&mut self.current));
