@@ -4077,3 +4077,28 @@ fn punctuation_layout_bound_colon() {
         "U24",
     );
 }
+
+#[test]
+fn punctuation_layout_struct_brace() {
+    let base = include_str!("generics/pairs.rails");
+    let source = base.replace(
+        "struct pair<item> {",
+        "struct pair<item> ┄ Fields.\n        {",
+    );
+    check_plain_layout(
+        &source,
+        "struct pair<item> ┄ Fields.\n    {left: item, right: item}",
+        4,
+        &source.replace("{left: item", "{left: )"),
+        "G4b",
+    );
+    let empty = include_str!("generics/traits.rails")
+        .replace("struct by_length {}", "struct by_length\n    {}");
+    check_plain_layout(
+        &empty,
+        "struct by_length\n    {}",
+        10,
+        &empty.replace("    {}", "    {bad: }"),
+        "G4b",
+    );
+}

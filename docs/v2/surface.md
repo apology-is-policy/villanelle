@@ -1121,3 +1121,4 @@ and what asked for it:
 | 6 December 2026 | Retain a written break immediately before the colon of a struct field. | A generic struct could move a field comment past the colon. |
 | 6 December 2026 | Retain a colon continued after a function, control, boundary or contingency parameter name. | A short input previously pulled the colon back to its name. |
 | 6 December 2026 | Keep the colon of a trait bound on its own continuation when written there. | The type parameter and its bound can carry comments on different lines. |
+| 6 December 2026 | Retain the opening brace of a struct on a continuation when written there. | The brace introduces either an empty struct or a list of typed fields. |

@@ -4662,9 +4662,12 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         if parser.eat(&Tok::Struct) {
             let name = parser.name("G4b", "a struct name")?;
             let generics = parser.generics()?;
+            let mut layout = FieldListLayout {
+                open: parser.line_break(),
+                ..Default::default()
+            };
             parser.expect(Tok::LeftBrace, "G4b", "`{`")?;
             let mut fields = Vec::new();
-            let mut layout = FieldListLayout::default();
             while !parser.eat(&Tok::RightBrace) {
                 if !fields.is_empty() {
                     parser.expect(Tok::Comma, "G4b", "`,`")?;
@@ -11312,12 +11315,29 @@ fn format_outcome_alt(oa: &OutcomeAlt) -> String {
     s
 }
 
+/// Append the delimiter that introduces the next part of a declaration.
+fn declaration_suffix(
+    mut head: String,
+    suffix: &str,
+    written: Option<u32>,
+    lines: &mut FormatLines,
+) -> String {
+    if written.is_some() {
+        lines.continue_head(&mut head, written);
+        head.push_str(suffix.trim_start());
+    } else {
+        head.push_str(suffix);
+    }
+    head
+}
+
 /// Write the completed lines of a generic declaration head. Return the last
 /// line, including the punctuation that introduces its fields or parameters.
 fn generic_head(
     mut head: String,
     parameters: &[Generic],
     suffix: &str,
+    suffix_break: Option<u32>,
     lines: &mut FormatLines,
 ) -> String {
     if let Some(first) = parameters.first() {
@@ -11332,7 +11352,11 @@ fn generic_head(
         let reserved = if parameter.end_break.is_some() {
             0
         } else {
-            1 + if last { suffix.chars().count() } else { 0 }
+            1 + if last && suffix_break.is_none() {
+                suffix.chars().count()
+            } else {
+                0
+            }
         };
         let split_bound = parameter.bound_break.is_some()
             || parameter.bound.as_ref().is_some_and(|bound| {
@@ -11388,8 +11412,7 @@ fn generic_head(
         }
         head.push(end);
     }
-    head.push_str(suffix);
-    head
+    declaration_suffix(head, suffix, suffix_break, lines)
 }
 
 fn format_struct(
@@ -11410,9 +11433,9 @@ fn format_struct(
         head.push_str("view ");
     }
     head.push_str(&format!("struct {}", st.name));
-    let head = generic_head(head, generics, " {", lines);
+    let head = generic_head(head, generics, " {", layout.open, lines);
     let one_line = format!("{head}{}}}", format_params(&st.fields));
-    let written = layout.is_wrapped();
+    let written = layout.close.is_some() || layout.fields.iter().any(ParameterLayout::is_wrapped);
     if !written && one_line.chars().count() <= WIDTH {
         lines.push(one_line);
         return;
@@ -11502,6 +11525,7 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
         format!("{prefix}variant {}", var.name),
         &var.generics,
         if colon_layout { ":" } else { "" },
+        None,
         lines,
     );
     let one_line = format!("{head}: {}", ctors.join(" │ "));
@@ -11684,7 +11708,7 @@ fn format_function(
         if public { "pub " } else { "" },
         function.name
     );
-    let open = generic_head(name, generics, "(", lines);
+    let open = generic_head(name, generics, "(", None, lines);
     let fits = |line: &str| line.chars().count() <= WIDTH;
     let pre = function
         .precondition
@@ -11865,7 +11889,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
         open.push_str("async ");
     }
     open.push_str(&format!("control {}", control.name));
-    let open = generic_head(open, &control.generics, "(", lines);
+    let open = generic_head(open, &control.generics, "(", None, lines);
     let mut head = format!("{open}{})", format_params(&control.parameters));
     // A head that does not fit, or that was written wrapped, is wrapped
     // ([Y1]), and the signature goes on from its `)` as it would from the
