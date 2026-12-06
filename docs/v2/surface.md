@@ -1151,3 +1151,4 @@ and what asked for it:
 | 6 December 2026 | Keep an explicit outcome on its continuation after `■` or `│`. | Indent a wrapped payload from the position of its continued name. |
 | 6 December 2026 | Retain a line beginning with the outcome group name after `…` in a control contract. | A comment following the ellipsis belongs with that marker. |
 | 6 December 2026 | Give an explicit outcome its own continuation when its name would exceed the available width after the marker. | The marker, rail and indentation count towards the width before an outcome payload. |
+| 6 December 2026 | Move a predicate to its own line when it fits there and its precondition marker would take it past the width. | A boolean parameter name can occupy the entire predicate continuation. |

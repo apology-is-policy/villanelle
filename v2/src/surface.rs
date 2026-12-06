@@ -12293,7 +12293,9 @@ impl<'l, 's> SignatureLines<'l, 's> {
 
     fn precondition(&mut self, value: &str, layout: &PreconditionLayout, force: bool) {
         let breaks = force || layout.marker.is_some();
-        if layout.predicate.is_some() {
+        let value_width = 4 + value.chars().count();
+        if layout.predicate.is_some() || (value_width <= self.width && value_width + 2 > self.width)
+        {
             self.place("⊢", breaks, layout.marker);
             self.part(value, layout.predicate);
         } else {

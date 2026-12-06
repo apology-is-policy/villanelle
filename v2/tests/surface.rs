@@ -4629,3 +4629,21 @@ fn contract_layout_outcome_width() {
         );
     }
 }
+
+#[test]
+fn contract_layout_predicate_width() {
+    let name = "p".repeat(95);
+    for exits in ["ok", "auto"] {
+        let source = format!(
+            "control main({name}: bool) ⊢ {name} ■ {exits}\n│ ■ ok\n╵\n//! run main(true) => done ok\n"
+        );
+        let expected = format!("\n    ⊢\n    {name}\n    ■ {exits}");
+        check_plain_layout(
+            &source,
+            &expected,
+            1,
+            &source.replace(&format!("⊢ {name}"), "⊢ )"),
+            "G8",
+        );
+    }
+}
