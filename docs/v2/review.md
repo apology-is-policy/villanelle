@@ -3687,6 +3687,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `head_layout_width_boundaries` checks written and automatic layouts in nine declaration contexts. Each spelling checks its physical head width, stable formatting, identical elaboration, scripted execution and refusal of a numeric name. From the v2 crate, `cargo test --test surface head_layout_` ran all ten regressions. All ten failed when replayed on `9a9e372`. The baseline CLI produced 15 of 54 expected layouts. The release CLI and the built workbench WASM bridge produced all 54 byte for byte and executed 432 original and formatted scenarios with erased comparisons in each environment. All twenty release campaign reports were byte-identical to the previous gate.
 
+`contract_layout_control_predicate` keeps the marker comment in explicit and inferred contracts, executes both spellings and rejects a missing predicate.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

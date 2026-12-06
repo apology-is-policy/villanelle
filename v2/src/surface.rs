@@ -1761,6 +1761,12 @@ struct SurfaceControl {
 }
 
 #[derive(Clone, Debug, Default)]
+struct PreconditionLayout {
+    marker: Option<u32>,
+    predicate: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default)]
 struct ContractEntryLayout {
     exit: bool,
     starts_line: bool,
@@ -1780,8 +1786,7 @@ struct SignatureLayout {
     parameters: bool,
     /// For each parameter, whether it began a line.
     parameter_breaks: Vec<ParameterLayout>,
-    /// `⊢` began a line.
-    precondition: bool,
+    precondition: PreconditionLayout,
     /// For each entry of the contract: whether a `■` comes before it, and
     /// whether it began a line (its `■`, or the `│` before it).
     entries: Vec<ContractEntryLayout>,
@@ -1797,7 +1802,8 @@ impl SignatureLayout {
     /// Whether the signature was written on one line.
     fn on_one_line(&self) -> bool {
         !self.parameters
-            && !self.precondition
+            && self.precondition.marker.is_none()
+            && self.precondition.predicate.is_none()
             && !self.faults
             && !self.uses
             && self.effects.iter().all(Option::is_none)
@@ -2620,6 +2626,15 @@ impl Parser {
             self.expect(Tok::RightBrace, "G1", "`}`")?;
         }
         Ok(())
+    }
+
+    fn precondition(&mut self) -> Result<(Option<Expr>, PreconditionLayout), Error> {
+        let marker = self.line_break();
+        if !self.eat(&Tok::Oblige) {
+            return Ok((None, PreconditionLayout::default()));
+        }
+        let predicate = self.line_break();
+        Ok((Some(self.expr()?), PreconditionLayout { marker, predicate }))
     }
 
     fn mask(&mut self) -> Result<Mask, Error> {
@@ -5235,12 +5250,8 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             parameter_breaks: parser.parameter_breaks.clone(),
             ..SignatureLayout::default()
         };
-        layout.precondition = parser.peek() == &Tok::Oblige && parser.starts_line();
-        let precondition = if parser.eat(&Tok::Oblige) {
-            Some(parser.expr()?)
-        } else {
-            None
-        };
+        let (precondition, pre_layout) = parser.precondition()?;
+        layout.precondition = pre_layout;
         let exit_breaks = parser.starts_line();
         parser.expect(Tok::Exit, "G1", "`■` and the contract")?;
         let contract = if parser.eat(&Tok::Auto) {
@@ -12074,10 +12085,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
         head = ")".to_string();
     }
 
-    let pre_part = control
-        .precondition
-        .as_ref()
-        .map(|pre| format!("⊢ {}", format_surface_expr(pre)));
+    let pre_part = control.precondition.as_ref().map(format_surface_expr);
     let mut tail_parts = Vec::new();
     if control.faults {
         tail_parts.push("faults".to_string());
@@ -12095,7 +12103,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
         SurfaceContract::Auto => {
             let mut single = head.clone();
             if let Some(pre) = &pre_part {
-                single.push(' ');
+                single.push_str(" ⊢ ");
                 single.push_str(pre);
             }
             single.push_str(" ■ auto");
@@ -12114,8 +12122,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                     width,
                 };
                 if let Some(pre) = &pre_part {
-                    out.place(pre, !as_written || layout.precondition, None);
-                    out.wrap_expression();
+                    out.precondition(pre, &layout.precondition, !as_written);
                 }
                 let exit_break = layout
                     .entries
@@ -12156,7 +12163,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
             let formatted: Vec<String> = entries.iter().map(format_contract_entry).collect();
             let mut single = head.clone();
             if let Some(pre) = &pre_part {
-                single.push(' ');
+                single.push_str(" ⊢ ");
                 single.push_str(pre);
             }
             single.push_str(&format!(" ■ {}", formatted.join(" │ ")));
@@ -12179,8 +12186,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                     width,
                 };
                 if let Some(pre) = &pre_part {
-                    out.place(pre, !as_written || layout.precondition, None);
-                    out.wrap_expression();
+                    out.precondition(pre, &layout.precondition, !as_written);
                 }
                 for (index, entry) in entries.iter().enumerate() {
                     let written = &layout.entries[index];
@@ -12255,6 +12261,17 @@ impl<'l, 's> SignatureLines<'l, 's> {
         } else {
             self.part(&clause, word_break);
         }
+    }
+
+    fn precondition(&mut self, value: &str, layout: &PreconditionLayout, force: bool) {
+        let breaks = force || layout.marker.is_some();
+        if layout.predicate.is_some() {
+            self.place("⊢", breaks, layout.marker);
+            self.part(value, layout.predicate);
+        } else {
+            self.place(&format!("⊢ {value}"), breaks, layout.marker);
+        }
+        self.wrap_expression();
     }
 
     fn finish(self) {
