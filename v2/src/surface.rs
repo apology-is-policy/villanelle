@@ -4251,7 +4251,7 @@ struct TraitDecl {
 
 #[derive(Clone, Debug, Default)]
 struct ResourceLayout {
-    name: Option<u32>,
+    head: DeclarationHead,
     on: Option<u32>,
     fault: Option<u32>,
     release: Option<u32>,
@@ -5170,11 +5170,11 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             );
         }
         if external && parser.eat(&Tok::Resource) {
+            let name = parser.name("G8", "a resource name")?;
             let mut layout = ResourceLayout {
-                name: parser.line_break(),
+                head: parser.declaration_head(),
                 ..ResourceLayout::default()
             };
-            let name = parser.name("G8", "a resource name")?;
             let on_fault_release = if let Tok::Name(word) = parser.peek()
                 && word == "on"
             {
@@ -11664,8 +11664,10 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
 
 fn format_resource(res: &ResourceDecl, layout: &ResourceLayout, lines: &mut FormatLines) {
     lines.mark(res.line);
-    let mut head = SignatureLines::new(lines, "extern resource".to_owned());
-    head.part(&res.name, layout.name);
+    let named = layout
+        .head
+        .format(format!("extern resource {}", res.name), lines);
+    let mut head = SignatureLines::new(lines, named);
     if res.on_fault_release {
         if layout.fault.is_some() || layout.release.is_some() {
             head.part("on", layout.on);

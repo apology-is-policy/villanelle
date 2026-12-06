@@ -4446,3 +4446,23 @@ fn head_layout_trait_visibility() {
         );
     }
 }
+
+#[test]
+fn head_layout_resource_keyword() {
+    let base = include_str!("slice2_surface/boundaries_and_faults.rails");
+    let header = "extern ┄ Host.\n    resource ┄ Connection.\n    conn\n    on fault release";
+    let source = base.replace("extern resource conn on fault release", header);
+    check_plain_layout(
+        &source,
+        header,
+        3,
+        &source.replace("    conn\n", "    1\n"),
+        "G8",
+    );
+    assert_eq!(
+        surface::format(&source.replace("extern ┄ Host.", "pub extern ┄ Host."))
+            .unwrap_err()
+            .clause,
+        "U23"
+    );
+}
