@@ -1131,3 +1131,4 @@ and what asked for it:
 | 6 December 2026 | Retain a written break before a function result colon or before its type. | The closing parameter list, colon and result type can each end different lines. |
 | 6 December 2026 | Retain the written start of a function definition operator or its body expression. | A short function joined the expression to its binding, moving a comment. |
 | 6 December 2026 | Include indentation, a trait or implementation rail, and the field separator when measuring a continued colon at 100 columns. | A written colon break should survive whether the flat field occupies 99, 100 or 101 columns. |
+| 6 December 2026 | Keep written line starts among a struct’s visibility, type modifier, declaration keyword and name. | A generic struct name on a continuation lost its line and moved the keyword’s comment. |

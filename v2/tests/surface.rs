@@ -4286,3 +4286,24 @@ fn punctuation_layout_width_boundaries() {
         }
     });
 }
+
+#[test]
+fn head_layout_struct_name() {
+    let base = include_str!("generics/pairs.rails");
+    let source = base.replace("struct pair<item>", "struct ┄ Pair.\n        pair<item>");
+    check_plain_layout(
+        &source,
+        "struct ┄ Pair.\n    pair<item> {left: item, right: item}",
+        4,
+        &source.replace("pair<item> {left:", "1 {left:"),
+        "G4b",
+    );
+    let copy = "pub ┄ Visibility.\n    copy ┄ Storage.\n    struct\n    point {x: u8}\ncontrol main() ■ ok {v: point}\n│ ■ ok {point {3}}\n╵\n//! run main() => done ok {point {3}}\n";
+    check_plain_layout(
+        copy,
+        "pub ┄ Visibility.\n    copy ┄ Storage.\n    struct\n    point {x: u8}",
+        1,
+        &copy.replace("point {x:", "1 {x:"),
+        "G4b",
+    );
+}

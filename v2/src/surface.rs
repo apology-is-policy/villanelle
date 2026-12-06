@@ -1630,6 +1630,43 @@ impl ParameterLayout {
     }
 }
 
+/// Written line starts among the modifiers, keyword and name of a declaration.
+#[derive(Clone, Debug, Default)]
+struct DeclarationHead {
+    /// Index of the word and the source line where it starts.
+    breaks: Vec<(usize, u32)>,
+}
+
+impl DeclarationHead {
+    fn format(&self, words: String, lines: &mut FormatLines) -> String {
+        if self.breaks.is_empty() && words.chars().count() <= lines.width() {
+            return words;
+        }
+        let mut words = words.split_whitespace();
+        let mut head = SignatureLines::new(
+            lines,
+            words
+                .next()
+                .expect("a declaration has a keyword")
+                .to_owned(),
+        );
+        let mut breaks = self.breaks.iter().copied().peekable();
+        for (index, word) in words.enumerate() {
+            let source = breaks
+                .next_if(|&(at, _)| at == index + 1)
+                .map(|(_, line)| line);
+            head.part(word, source);
+        }
+        head.current
+    }
+}
+
+#[derive(Clone, Debug)]
+struct StructLayout {
+    head: DeclarationHead,
+    fields: FieldListLayout,
+}
+
 #[derive(Clone, Debug, Default)]
 struct FieldListLayout {
     open: Option<u32>,
@@ -2388,6 +2425,17 @@ impl Parser {
             ctor: VariantConstructor { name, fields },
             layout,
         })
+    }
+
+    /// Called just after the declaration name, before parameters and delimiters.
+    fn declaration_head(&self) -> DeclarationHead {
+        let breaks = self.tokens[..self.pos]
+            .windows(2)
+            .enumerate()
+            .filter(|(_, words)| words[0].line != words[1].line)
+            .map(|(index, words)| (index + 1, words[1].line))
+            .collect();
+        DeclarationHead { breaks }
     }
 
     /// Read the name and colon shared by typed fields, up to the start of the type.
@@ -4149,7 +4197,7 @@ enum TopDecl {
     Boundary(SurfaceBoundaryDecl),
     Outcome(OutcomeDecl),
     /// A struct or view struct and its type parameters ([U24]).
-    Struct(StructDecl, Vec<Generic>, FieldListLayout),
+    Struct(StructDecl, Vec<Generic>, StructLayout),
     /// A function, whether it is `pub` (RS5): the core form of a function
     /// has no visibility, and [U22] needs it; its type parameters; and,
     /// where the `)` of its parameters began a line, whether each parameter
@@ -4672,6 +4720,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
 
         if parser.eat(&Tok::Struct) {
             let name = parser.name("G4b", "a struct name")?;
+            let head = parser.declaration_head();
             let generics = parser.generics()?;
             let mut layout = FieldListLayout {
                 open: parser.line_break(),
@@ -4711,7 +4760,10 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     line: line_no,
                 },
                 generics,
-                layout,
+                StructLayout {
+                    head,
+                    fields: layout,
+                },
             ));
             continue;
         }
@@ -11451,7 +11503,7 @@ fn generic_head(
 fn format_struct(
     st: &StructDecl,
     generics: &[Generic],
-    layout: &FieldListLayout,
+    layout: &StructLayout,
     lines: &mut FormatLines,
 ) {
     lines.mark(st.line);
@@ -11466,6 +11518,8 @@ fn format_struct(
         head.push_str("view ");
     }
     head.push_str(&format!("struct {}", st.name));
+    let head = layout.head.format(head, lines);
+    let layout = &layout.fields;
     let head = generic_head(head, generics, " {", layout.open, lines);
     let one_line = format!("{head}{}}}", format_params(&st.fields));
     let written = layout.close.is_some() || layout.fields.iter().any(ParameterLayout::is_wrapped);
