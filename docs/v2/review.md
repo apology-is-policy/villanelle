@@ -3727,6 +3727,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `qualified_layout_width_boundaries` checks seven declaration contexts with flat spelling and breaks on either side of the dot. It checks column bounds, comments, stable formatting, elaboration, scripted execution and refusal of a bad member. From the v2 crate, `cargo test --test modules --test surface qualified_layout_` ran all ten regressions. All ten failed when replayed on `b706082`. The previous CLI produced 21 of 63 expected layouts. The release CLI and the built workbench WASM bridge produced all 63 byte for byte and executed 504 original and formatted scenarios with erased comparisons in each environment. All twenty release campaign reports were byte-identical to the previous full gate.
 
+`wrap_comment_control_close` covers explicit and inferred contracts, a following fault clause, execution and refusal of a malformed parameter type.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

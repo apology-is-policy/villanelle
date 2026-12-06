@@ -1173,3 +1173,4 @@ and what asked for it:
 | 6 December 2026 | Retain a written break around a dot in an associated type definition on its implementation rail. | Type delimiters and constructors can precede qualified names in the definition. |
 | 6 December 2026 | Give a generic comma or closing angle its own continuation when the last fragment of a bound fills the line. | A member can fit at column 100 while the following delimiter would take column 101. |
 | 6 December 2026 | At 99, 100 and 101 columns, retain written dot and member breaks in qualified names across module snapshots. | Imported names and their comments occupy columns on both declaration and implementation rails. |
+| 7 December 2026 | Place a trailing contract comment after the closing parenthesis and result when parameter wrapping puts them together on a new line. | An inline comment after `■ ok` moved to the opening parenthesis. |

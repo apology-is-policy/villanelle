@@ -4821,3 +4821,20 @@ fn qualified_layout_clause_comments() {
         );
     }
 }
+
+#[test]
+fn wrap_comment_control_close() {
+    let parameter = "n".repeat(90);
+    for contract in ["ok", "auto"] {
+        let source = format!(
+            "control main({parameter}: u8) ■ {contract} ┄ Contract.\n    faults\n│ ■ ok\n╵\n//! run main(1) => done ok\n"
+        );
+        check_plain_layout(
+            &source,
+            &format!(") ■ {contract} ┄ Contract.\n    faults"),
+            1,
+            &source.replace(": u8)", ": )"),
+            "G8",
+        );
+    }
+}

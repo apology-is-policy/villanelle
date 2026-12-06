@@ -1810,6 +1810,7 @@ struct ContractEntryLayout {
 #[derive(Clone, Debug, Default)]
 struct SignatureLayout {
     head: DeclarationHead,
+    parameter_close_line: u32,
     parameter_open: Option<u32>,
     /// The `)` that closes the parameters began a line.
     parameters: bool,
@@ -2158,6 +2159,11 @@ impl Parser {
 
     fn line_break(&self) -> Option<u32> {
         self.starts_line().then(|| self.line())
+    }
+
+    /// Source line of the last token consumed by a successful grammar rule.
+    fn previous_line(&self) -> u32 {
+        self.tokens[self.pos - 1].line
     }
 
     /// Whether the token just taken began a line of the text.
@@ -5310,6 +5316,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         let parameters = parser.parameters("G8")?;
         let mut layout = SignatureLayout {
             head,
+            parameter_close_line: parser.previous_line(),
             parameter_open,
             parameters: parser.parameters_wrapped(),
             parameter_breaks: parser.parameter_breaks.clone(),
@@ -12180,6 +12187,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
         for line in lines.wrapped_params(&open, &control.parameters, width, breaks) {
             lines.push(line);
         }
+        lines.mark(control.layout.parameter_close_line);
         head = ")".to_string();
     }
 
