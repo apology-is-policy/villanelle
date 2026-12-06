@@ -4211,3 +4211,25 @@ fn punctuation_layout_function_result() {
         );
     }
 }
+
+#[test]
+fn punctuation_layout_function_body() {
+    let base = include_str!("generics/pairs.rails");
+    for (spelling, shown) in [
+        (
+            "usize ┄ Definition.\n    := len(values)",
+            ": usize ┄ Definition.\n    := len(values)",
+        ),
+        (
+            "usize := ┄ Compute length.\n    len(values)",
+            ": usize := ┄ Compute length.\n    len(values)",
+        ),
+        (
+            "usize\n    := ┄ Body.\n    len(values)",
+            ": usize\n    := ┄ Body.\n    len(values)",
+        ),
+    ] {
+        let source = base.replace("usize := len(values)", spelling);
+        check_plain_layout(&source, shown, 4, &source.replace("len(values)", ")"), "G8");
+    }
+}

@@ -4128,6 +4128,8 @@ fn parse_raw_items(raw: Vec<RawItem>) -> Result<Vec<SurfaceItem>, Error> {
 
 #[derive(Clone, Debug)]
 struct FunctionLayout {
+    binding: Option<u32>,
+    expression: Option<u32>,
     result_colon: Option<u32>,
     result_type: Option<u32>,
     parameter_open: Option<u32>,
@@ -5063,7 +5065,9 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let result_type = parser.line_break();
             let result = parser.ty("G8")?;
             let bind_line = parser.line();
+            let binding = parser.line_break();
             parser.expect(Tok::Bind, "G8", "`:=`")?;
+            let expression = parser.line_break();
             let body = parser.expr()?;
             if parser.peek() != &Tok::End {
                 return fail(line_no, "G8", "unexpected tokens after function body");
@@ -5080,6 +5084,8 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 public,
                 generics,
                 FunctionLayout {
+                    binding,
+                    expression,
                     result_colon,
                     result_type,
                     parameter_open,
@@ -11758,10 +11764,11 @@ fn format_function(
         .map(|pre| format!("⊢ {}", format_surface_expr(pre)));
     let ty = format_surface_type(&function.result);
     let continued_result = layout.result_colon.is_some() || layout.result_type.is_some();
+    let binding_suffix = if layout.binding.is_some() { "" } else { " :=" };
     let result = if continued_result {
         String::new()
     } else {
-        format!(": {ty} :=")
+        format!(": {ty}{binding_suffix}")
     };
     let with_pre = |lead: &str| match &pre {
         Some(pre) => format!("{lead} {pre}{result}"),
@@ -11789,19 +11796,21 @@ fn format_function(
             _ => signature.push(with_pre(")")),
         }
     }
-    if continued_result {
+    if continued_result || layout.binding.is_some() {
         let last = signature.pop().expect("a function signature has a head");
         for line in signature.drain(..) {
             lines.push(line);
         }
         let mut tail = SignatureLines::new(lines, last);
-        if layout.result_colon.is_some() {
-            tail.part(":", layout.result_colon);
-        } else {
-            tail.current.push(':');
+        if continued_result {
+            if layout.result_colon.is_some() {
+                tail.part(":", layout.result_colon);
+            } else {
+                tail.current.push(':');
+            }
+            tail.part(&ty, layout.result_type);
         }
-        tail.part(&ty, layout.result_type);
-        tail.part(":=", None);
+        tail.part(":=", layout.binding);
         signature.push(tail.current);
     }
     // The expression after `:=` where everything fits on one line, and on a
@@ -11826,7 +11835,8 @@ fn format_function(
             keep_list_breaks(&written, "    ", &mut wrapped, lines.width());
         }
     }
-    if wrapped.len() == 1
+    if layout.expression.is_none()
+        && wrapped.len() == 1
         && let [line] = signature.as_slice()
         && fits(&format!("{line} {body}"))
     {
@@ -11835,6 +11845,9 @@ fn format_function(
     }
     for line in signature {
         lines.push(line);
+    }
+    if let Some(source) = layout.expression {
+        lines.mark(source);
     }
     lines.extend_wrapped(wrapped);
 }

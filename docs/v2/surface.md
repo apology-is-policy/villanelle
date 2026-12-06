@@ -1125,3 +1125,4 @@ and what asked for it:
 | 6 December 2026 | Keep the opening parenthesis on its written continuation in a function, control, boundary or contingency head. | Rejoining a short parameter list moved comments after the declaration name. |
 | 6 December 2026 | Keep the colon introducing variant constructors or named outcome alternatives on a continuation when written there. | Comments can accompany the declaration name, the colon or the first alternative. |
 | 6 December 2026 | Retain a written break before a function result colon or before its type. | The closing parameter list, colon and result type can each end different lines. |
+| 6 December 2026 | Retain the written start of a function definition operator or its body expression. | A short function joined the expression to its binding, moving a comment. |
