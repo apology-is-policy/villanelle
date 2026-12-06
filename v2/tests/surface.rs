@@ -3579,8 +3579,7 @@ fn field_layout_written_struct_fields() {
     );
 }
 
-#[test]
-fn field_layout_width_boundaries() {
+fn field_width_cases(mut visit: impl FnMut(&str, &str, bool, usize, &str, &str)) {
     let base = include_str!("slice2_surface/boundaries_and_faults.rails");
     let boundary = base
         .replace("worker(tag: string,", "worker($FIELD: string,")
@@ -3643,6 +3642,13 @@ fn field_layout_width_boundaries() {
         ("    ", "string", true, 3, contingency.as_str(), "G12"),
         ("│           ", "u8", false, 10, traits.as_str(), "G1"),
     ] {
+        visit(pad, ty, keeps_written, runs, template, clause);
+    }
+}
+
+#[test]
+fn field_layout_width_boundaries() {
+    field_width_cases(|pad, ty, keeps_written, runs, template, clause| {
         for width in [99, 100, 101] {
             let name = "v".repeat(width - pad.chars().count() - 2 - ty.len());
             let flat = format!("{pad}{name}: {ty}");
@@ -3667,7 +3673,7 @@ fn field_layout_width_boundaries() {
                 check_plain_layout(&input, &format!("\n{expected}\n"), runs, &invalid, clause);
             }
         }
-    }
+    });
 }
 
 #[test]
@@ -4232,4 +4238,51 @@ fn punctuation_layout_function_body() {
         let source = base.replace("usize := len(values)", spelling);
         check_plain_layout(&source, shown, 4, &source.replace("len(values)", ")"), "G8");
     }
+}
+
+#[test]
+fn punctuation_layout_width_boundaries() {
+    field_width_cases(|pad, ty, _, runs, template, clause| {
+        for width in [99, 100, 101] {
+            let name = "v".repeat(width - pad.chars().count() - 2 - ty.len());
+            let flat = format!("\n{pad}{name}: {ty}\n");
+            let automatic = format!("\n{pad}{name}:\n{pad}    {ty}\n");
+            let continued = format!("\n{pad}{name}\n{pad}    : {ty}\n");
+            for written in [false, true] {
+                let mut source = String::new();
+                for line in template.lines() {
+                    let rail = if line.starts_with("│ ") { "│ " } else { "" };
+                    let replacement = if written {
+                        format!("{name}\n{rail}        :")
+                    } else {
+                        format!("{name}:")
+                    };
+                    source.push_str(
+                        &line
+                            .replace("$FIELD:", &replacement)
+                            .replace("$FIELD", &name),
+                    );
+                    source.push('\n');
+                }
+                let expected = if written {
+                    &continued
+                } else if width > 100 {
+                    &automatic
+                } else {
+                    &flat
+                };
+                let invalid = if written {
+                    source.replacen("        : ", "        : ) ", 1)
+                } else {
+                    source.replacen(&format!("{name}:"), &format!("{name}: )"), 1)
+                };
+                check_plain_layout(&source, expected, runs, &invalid, clause);
+                let occurrences = if pad.starts_with('│') { 3 } else { 1 };
+                assert_eq!(
+                    surface::format(&source).unwrap().matches(expected).count(),
+                    occurrences
+                );
+            }
+        }
+    });
 }

@@ -195,7 +195,11 @@ still exceeds the width, continue its `∈` clause and wrap between complete
 origin names. Include the rail in the available width.
 A struct or input parameter list keeps a break before a name or its type
 even if the closing delimiter follows the last type on the same line.
-Keep comments with the field or parameter they describe.
+Keep comments with the field or parameter they describe. A field, input
+parameter or trait-bound colon begins a continuation where its author put
+it. A struct's opening brace, a signature's opening parenthesis, and the
+colon introducing variant or outcome alternatives do the same. In a function,
+keep written breaks on either side of the result colon and definition operator.
 A variant constructor or named outcome with a continued payload uses the colon
 form. Keep a break before its opening brace, a field name or type, or the
 closing brace. A status arrow and its number each begin a line where written.
@@ -1126,3 +1130,4 @@ and what asked for it:
 | 6 December 2026 | Keep the colon introducing variant constructors or named outcome alternatives on a continuation when written there. | Comments can accompany the declaration name, the colon or the first alternative. |
 | 6 December 2026 | Retain a written break before a function result colon or before its type. | The closing parameter list, colon and result type can each end different lines. |
 | 6 December 2026 | Retain the written start of a function definition operator or its body expression. | A short function joined the expression to its binding, moving a comment. |
+| 6 December 2026 | Include indentation, a trait or implementation rail, and the field separator when measuring a continued colon at 100 columns. | A written colon break should survive whether the flat field occupies 99, 100 or 101 columns. |
