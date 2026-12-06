@@ -3709,6 +3709,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `qualified_layout_effects` checks both sides of a dot, a multi-component name, two effects, explicit and inferred contracts, execution, and refusal of a numeric member.
 
+`qualified_layout_clause_comments` checks both keyword comments after a width-induced expansion in explicit and inferred contracts, executes both and rejects a malformed effect.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

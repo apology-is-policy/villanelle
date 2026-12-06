@@ -4803,3 +4803,21 @@ fn qualified_layout_effects() {
         );
     }
 }
+
+#[test]
+fn qualified_layout_clause_comments() {
+    let parameter = "n".repeat(90);
+    for contract in ["ok", "auto"] {
+        let clauses = "    faults ┄ May fault.\n    uses ┄ Effects.\n        net.read";
+        let source = format!(
+            "control main({parameter}: u8) ■ {contract}\n{clauses}\n│ ■ ok\n╵\n//! run main(1) => done ok\n"
+        );
+        check_plain_layout(
+            &source,
+            clauses,
+            1,
+            &source.replace("net.read", "net.7"),
+            "G8",
+        );
+    }
+}

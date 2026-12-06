@@ -1747,7 +1747,7 @@ struct BoundaryLayout {
     message_open: Option<u32>,
     message_parameter: ParameterLayout,
     /// `retains` began a line.
-    retains: bool,
+    retains: Option<u32>,
     /// Source line of a retained name that begins a physical line.
     retained_names: Vec<NameLayout>,
 }
@@ -1819,9 +1819,9 @@ struct SignatureLayout {
     /// whether it began a line (its `■`, or the `│` before it).
     entries: Vec<ContractEntryLayout>,
     /// `faults` began a line.
-    faults: bool,
+    faults: Option<u32>,
     /// `uses` began a line.
-    uses: bool,
+    uses: Option<u32>,
     /// Source line of an effect that begins a physical line.
     effects: Vec<NameLayout>,
 }
@@ -1832,8 +1832,8 @@ impl SignatureLayout {
         !self.parameters
             && self.precondition.marker.is_none()
             && self.precondition.predicate.is_none()
-            && !self.faults
-            && !self.uses
+            && self.faults.is_none()
+            && self.uses.is_none()
             && self
                 .effects
                 .iter()
@@ -4949,7 +4949,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             if let Tok::Name(word) = parser.peek()
                 && word == "retains"
             {
-                layout.retains = parser.starts_line();
+                layout.retains = parser.line_break();
                 parser.advance();
                 loop {
                     let start = parser.pos;
@@ -5325,9 +5325,13 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             }
             SurfaceContract::Entries(entries)
         };
-        layout.faults = parser.peek() == &Tok::Faults && parser.starts_line();
+        if parser.peek() == &Tok::Faults {
+            layout.faults = parser.line_break();
+        }
         let faults = parser.eat(&Tok::Faults);
-        layout.uses = parser.peek() == &Tok::Uses && parser.starts_line();
+        if parser.peek() == &Tok::Uses {
+            layout.uses = parser.line_break();
+        }
         let mut uses = Vec::new();
         if parser.eat(&Tok::Uses) {
             loop {
@@ -12203,15 +12207,10 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                     out.place("■ auto", !as_written || entry.starts_line, None);
                 }
                 if control.faults {
-                    out.place("faults", as_written && layout.faults, None);
+                    out.part("faults", layout.faults);
                 }
                 if !control.uses.is_empty() {
-                    out.names(
-                        "uses",
-                        &control.uses,
-                        as_written && layout.uses,
-                        &layout.effects,
-                    );
+                    out.names("uses", &control.uses, layout.uses, &layout.effects);
                 }
                 let current = out.current;
                 lines.push(current);
@@ -12275,15 +12274,10 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                     out.entry(if exit { "■" } else { "│" }, entry, breaks, *line, written);
                 }
                 if control.faults {
-                    out.place("faults", as_written && layout.faults, None);
+                    out.part("faults", layout.faults);
                 }
                 if !control.uses.is_empty() {
-                    out.names(
-                        "uses",
-                        &control.uses,
-                        as_written && layout.uses,
-                        &layout.effects,
-                    );
+                    out.names("uses", &control.uses, layout.uses, &layout.effects);
                 }
                 let current = out.current;
                 lines.push(current);
@@ -12389,7 +12383,13 @@ impl<'l, 's> SignatureLines<'l, 's> {
 
     /// Keep a list of names together when it fits. A written continuation
     /// ends the group whose width we reserve on the keyword's line.
-    fn names(&mut self, keyword: &str, names: &[String], breaks: bool, layouts: &[NameLayout]) {
+    fn names(
+        &mut self,
+        keyword: &str,
+        names: &[String],
+        start: Option<u32>,
+        layouts: &[NameLayout],
+    ) {
         let mut group_width = keyword.len();
         for (index, (name, layout)) in names.iter().zip(layouts).enumerate() {
             if layout.start.is_some() {
@@ -12403,8 +12403,8 @@ impl<'l, 's> SignatureLines<'l, 's> {
         }
         self.place(
             keyword,
-            breaks || self.current.chars().count() + 1 + group_width > self.width,
-            None,
+            start.is_some() || self.current.chars().count() + 1 + group_width > self.width,
+            start,
         );
         for (index, (name, layout)) in names.iter().zip(layouts).enumerate() {
             let first = layout.first(name);
