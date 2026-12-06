@@ -4196,6 +4196,7 @@ fn parse_raw_items(raw: Vec<RawItem>) -> Result<Vec<SurfaceItem>, Error> {
 #[derive(Clone, Debug)]
 struct FunctionLayout {
     head: DeclarationHead,
+    precondition: PreconditionLayout,
     binding: Option<u32>,
     expression: Option<u32>,
     result_colon: Option<u32>,
@@ -5134,11 +5135,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let breaks = parser
                 .parameters_wrapped()
                 .then(|| parser.parameter_breaks.clone());
-            let precondition = if parser.eat(&Tok::Oblige) {
-                Some(parser.expr()?)
-            } else {
-                None
-            };
+            let (precondition, pre_layout) = parser.precondition()?;
             let result_colon = parser.line_break();
             parser.expect(Tok::Colon, "G8", "`:` and result type")?;
             let result_type = parser.line_break();
@@ -5164,6 +5161,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 generics,
                 FunctionLayout {
                     head,
+                    precondition: pre_layout,
                     binding,
                     expression,
                     result_colon,
@@ -11854,10 +11852,8 @@ fn format_function(
     let name = layout.head.format(name, lines);
     let open = generic_head(name, generics, "(", layout.parameter_open, lines);
     let fits = |line: &str| line.chars().count() <= WIDTH;
-    let pre = function
-        .precondition
-        .as_ref()
-        .map(|pre| format!("⊢ {}", format_surface_expr(pre)));
+    let predicate = function.precondition.as_ref().map(format_surface_expr);
+    let pre = predicate.as_ref().map(|value| format!("⊢ {value}"));
     let ty = format_surface_type(&function.result);
     let continued_result = layout.result_colon.is_some() || layout.result_type.is_some();
     let binding_suffix = if layout.binding.is_some() { "" } else { " :=" };
@@ -11877,7 +11873,29 @@ fn format_function(
     // Parameters that their author wrapped stay wrapped, with the author's
     // breaks, as a control's do.
     let mut signature = Vec::new();
-    if breaks.is_none() && fits(&with_pre(&params)) {
+    if let Some(value) = predicate
+        .as_ref()
+        .filter(|_| layout.precondition.marker.is_some())
+    {
+        let lead = if breaks.is_none() && fits(&params) {
+            params
+        } else {
+            for line in lines.wrapped_params(
+                &open,
+                &function.parameters,
+                lines.width(),
+                breaks.unwrap_or(&[]),
+            ) {
+                lines.push(line);
+            }
+            ")".to_owned()
+        };
+        let mut tail = SignatureLines::new(lines, lead);
+        tail.precondition(value, &layout.precondition, false);
+        tail.current.push_str(&result);
+        tail.wrap_expression();
+        signature.push(tail.current);
+    } else if breaks.is_none() && fits(&with_pre(&params)) {
         signature.push(with_pre(&params));
     } else if let Some(pre) = pre.as_ref().filter(|_| breaks.is_none() && fits(&params)) {
         signature.push(params);

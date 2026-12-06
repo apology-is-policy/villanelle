@@ -4543,3 +4543,12 @@ fn contract_layout_control_predicate() {
         check_plain_layout(&source, &head, 1, &source.replace("true", ")"), "G8");
     }
 }
+
+#[test]
+fn contract_layout_function_marker() {
+    let head = "function identity(x: u8) ┄ Argument.\n    ⊢ true: u8 := x";
+    let source = format!(
+        "{head}\ncontrol main() ■ ok {{v: u8}}\n│ ■ ok {{identity(3)}}\n╵\n//! run main() => done ok {{3}}\n"
+    );
+    check_plain_layout(&source, head, 1, &source.replace("⊢ true", "⊢ )"), "G8");
+}

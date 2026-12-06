@@ -1145,3 +1145,4 @@ and what asked for it:
 | 6 December 2026 | Move an opening delimiter or a declaration colon to a continuation when appending it would exceed the available width. | A 100-column control or outcome name could gain a 101st column from its delimiter. |
 | 6 December 2026 | At widths 99, 100 and 101, preserve authored word breaks and continue an overwide declaration name or its delimiter. | The rail, spaces and delimiter each consume columns. |
 | 6 December 2026 | Retain the line of a control precondition marker and the line where its predicate starts. | Joining a continued predicate detached a comment from `⊢`. |
+| 6 December 2026 | Retain a function precondition marker written on a continuation. | A short function could collapse a written precondition onto the parameter line. |

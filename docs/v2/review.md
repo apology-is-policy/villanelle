@@ -3689,6 +3689,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `contract_layout_control_predicate` keeps the marker comment in explicit and inferred contracts, executes both spellings and rejects a missing predicate.
 
+`contract_layout_function_marker` preserves the parameter comment, executes the function through a caller and refuses a malformed predicate.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.
