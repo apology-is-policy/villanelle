@@ -3649,6 +3649,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `punctuation_layout_alternative_field_colon` checks the generic choice, a named outcome and a borrowed result, including a type after a standalone colon and malformed types in all three grammars.
 
+`punctuation_layout_struct_field_colon` checks two continued fields in the generic pair, including a type after a standalone colon, four fixture runs and a rejected missing type.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

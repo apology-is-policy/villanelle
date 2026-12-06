@@ -3995,3 +3995,19 @@ fn punctuation_layout_alternative_field_colon() {
         "G1",
     );
 }
+
+#[test]
+fn punctuation_layout_struct_field_colon() {
+    let base = include_str!("generics/pairs.rails");
+    let source = base.replace(
+        "left: item, right: item",
+        "left ┄ First field.\n        : item, right\n        :\n        item",
+    );
+    check_plain_layout(
+        &source,
+        "    left ┄ First field.\n        : item,\n    right\n        :\n        item",
+        4,
+        &source.replace(": item, right", ": , right"),
+        "G4b",
+    );
+}

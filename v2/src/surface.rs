@@ -2388,6 +2388,28 @@ impl Parser {
         })
     }
 
+    /// Read the name and colon shared by typed fields, up to the start of the type.
+    fn typed_name(
+        &mut self,
+        clause: &'static str,
+        expected: &str,
+    ) -> Result<(String, ParameterLayout), Error> {
+        let line = self.line();
+        let name_break = self.line_break();
+        let name = self.name(clause, expected)?;
+        let colon = self.line_break();
+        self.expect(Tok::Colon, clause, "`:`")?;
+        Ok((
+            name,
+            ParameterLayout {
+                line,
+                name: name_break,
+                colon,
+                ty: self.line_break(),
+            },
+        ))
+    }
+
     fn fields_with_origins(
         &mut self,
         clause: &'static str,
@@ -2403,17 +2425,8 @@ impl Parser {
                 if !out.is_empty() {
                     self.expect(Tok::Comma, clause, "`,`")?;
                 }
-                let line = self.line();
-                let name_break = self.line_break();
-                let name = self.name(clause, "a field name")?;
-                let colon = self.line_break();
-                self.expect(Tok::Colon, clause, "`:`")?;
-                layout.fields.push(ParameterLayout {
-                    line,
-                    name: name_break,
-                    colon,
-                    ty: self.line_break(),
-                });
+                let (name, written) = self.typed_name(clause, "a field name")?;
+                layout.fields.push(written);
                 let ty = self.ty(clause)?;
                 let mut origins = Vec::new();
                 let mut origin_layout = OriginLayout::default();
@@ -4662,16 +4675,8 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                         break;
                     }
                 }
-                let line = parser.line();
-                let name = parser.line_break();
-                let fname = parser.name("G4b", "a field name")?;
-                parser.expect(Tok::Colon, "G4b", "`:`")?;
-                layout.fields.push(ParameterLayout {
-                    line,
-                    name,
-                    colon: None,
-                    ty: parser.line_break(),
-                });
+                let (fname, written) = parser.typed_name("G4b", "a field name")?;
+                layout.fields.push(written);
                 let fty = parser.ty("G4b")?;
                 fields.push(Parameter {
                     name: fname,
