@@ -442,3 +442,63 @@ fn decl_five_declaration_forms_at_the_width_boundary() {
         check_import_layout(&path, &alias, &split, &split);
     }
 }
+
+const QUALIFIED_ENTRY: &str = include_str!("modules/qualified_layout/entry.rails");
+const QUALIFIED_LIBRARY: &str = include_str!("modules/qualified_layout/lib.rails");
+
+/// Format and execute both revisions of the same two-buffer workspace.
+fn check_qualified_layout(
+    source: &str,
+    library: &str,
+    expected: &str,
+    invalid: &str,
+    clause: &str,
+) -> String {
+    fn buffers<'a>(
+        entry: &'a str,
+        library: &'a str,
+    ) -> impl FnMut(&str) -> Result<String, String> + Send + 'a {
+        move |path| match path {
+            "entry.rails" => Ok(entry.to_owned()),
+            "lib.rails" => Ok(library.to_owned()),
+            _ => Err(format!("unknown module {path}")),
+        }
+    }
+    let format =
+        |text: &str| surface::format_with_files("entry.rails", &mut buffers(text, library));
+    let printed = format(source).unwrap();
+    assert!(
+        printed.contains(expected),
+        "expected {expected:?} in\n{printed}"
+    );
+    assert_eq!(format(&printed).unwrap(), printed);
+    let elaborate = |text: &str| {
+        surface::elaborate_with_files("entry.rails", &mut buffers(text, library))
+            .unwrap()
+            .closed_program()
+            .unwrap()
+            .print()
+    };
+    assert_eq!(elaborate(source), elaborate(&printed));
+    for text in [source, &printed] {
+        let report =
+            script::check_surface_with_files("entry.rails", text, &mut buffers(text, library));
+        assert_eq!((report.runs, report.compared), (4, 4));
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+    }
+    assert_eq!(format(invalid).unwrap_err().clause, clause);
+    printed
+}
+
+#[test]
+fn qualified_layout_named_outcome() {
+    let head = "control named() ■ lib. ┄ Result.\n    response";
+    let source = QUALIFIED_ENTRY.replace("control named() ■ lib.response", head);
+    check_qualified_layout(
+        &source,
+        QUALIFIED_LIBRARY,
+        head,
+        &source.replace("    response", "    absent_member"),
+        "U22",
+    );
+}

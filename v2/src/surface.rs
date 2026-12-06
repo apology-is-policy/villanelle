@@ -1794,6 +1794,7 @@ struct PreconditionLayout {
 
 #[derive(Clone, Debug, Default)]
 struct ContractEntryLayout {
+    qualified: NameLayout,
     name: Option<u32>,
     group_name: Option<u32>,
     exit: bool,
@@ -1841,6 +1842,7 @@ impl SignatureLayout {
             && self.entries.iter().enumerate().all(|(index, entry)| {
                 !entry.starts_line
                     && entry.name.is_none()
+                    && entry.qualified.breaks.is_empty()
                     && entry.group_name.is_none()
                     && entry.condition_arrow.is_none()
                     && entry.condition_value.is_none()
@@ -2634,12 +2636,14 @@ impl Parser {
                 let group = self.qname("G2", "an outcome group name")?;
                 into.push(SurfaceContractEntry::Group(group, line));
             } else {
+                let start = self.pos;
                 let mut name = self.name("G1", "an alternative")?;
                 // `■ a.o`: the outcome `o` of the module imported as `a`
                 // ([G2], [U22]).
                 if self.peek() == &Tok::Dot && matches!(self.peek_next(), Tok::Name(_)) {
                     self.advance();
                     name = format!("{name}.{}", self.name("G1", "an outcome name")?);
+                    written.qualified = self.name_layout(start, &name);
                 }
                 let (fields, field_layout) = self.fields_with_origins("G1", true)?;
                 written.fields = field_layout;
@@ -12445,13 +12449,29 @@ impl<'l, 's> SignatureLines<'l, 's> {
         let condition_break = layout.condition_arrow.is_some() || layout.condition_value.is_some();
         let split_name = layout.name.is_some()
             || matches!(entry, SurfaceContractEntry::Alt(alt, _)
-                if 4 + exit.chars().count() + 1 + alt.name.chars().count() > self.width);
+                if 4 + exit.chars().count() + 1 + layout.qualified.first(&alt.name).chars().count() > self.width);
         let prefix = if split_name {
             self.place(exit, breaks, None);
             String::new()
         } else {
             format!("{exit} ")
         };
+        // A single, fieldless outcome reference denotes its named contract ([G2]).
+        if let SurfaceContractEntry::Alt(alt, _) = entry
+            && !layout.qualified.breaks.is_empty()
+            && alt.fields.is_empty()
+            && alt.condition.is_none()
+        {
+            self.place(
+                &format!("{prefix}{}", layout.qualified.first(&alt.name)),
+                breaks || split_name,
+                Some(line),
+            );
+            layout
+                .qualified
+                .finish(&alt.name, &mut self.current, self.lines, 4);
+            return;
+        }
         if let SurfaceContractEntry::Group(name, _) = entry
             && (layout.group_name.is_some()
                 || 4 + prefix.chars().count() + 1 + name.chars().count() > self.width)

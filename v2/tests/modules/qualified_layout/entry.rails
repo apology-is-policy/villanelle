@@ -1,0 +1,53 @@
+import "lib.rails" as lib
+
+struct point {x: u8}
+
+implement lib.measure for point
+│ control size(target: &self) ■ ok {v: u8}
+│ │ ■ ok {target.x}
+│ ╵
+╵
+
+trait reader
+│ type item
+│ control size(target: &self, value: &item) ■ ok {v: u8}
+╵
+
+implement reader for lib.unit
+│ type item := lib.unit
+│ control size(target: &self, value: &lib.unit) ■ ok {v: u8}
+│ │ ■ ok {value.x}
+│ ╵
+╵
+
+control measure_value<t: lib.measure>(value: &t) ■ ok {v: u8}
+│ forward value.size()
+╵
+
+control read_value<t: reader>(target: &t, value: &t.item) ■ ok {v: u8}
+│ forward target.size(value)
+╵
+
+control measured() ■ ok {v: u8}
+│ value := point {7}
+│ forward measure_value(&value)
+╵
+
+control read() ■ ok {v: u8}
+│ value := lib.unit {3}
+│ forward read_value(&value, &value)
+╵
+
+control named() ■ lib.response
+│ ■ ok
+╵
+
+control grouped() ■ unused │ …lib.response
+│ ■ absent
+╵
+
+//! check
+//! run measured() => done ok {7}
+//! run read() => done ok {3}
+//! run named() => done ok
+//! run grouped() => done absent

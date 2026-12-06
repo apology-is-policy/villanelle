@@ -1,0 +1,5 @@
+pub outcome response: ok ↦ 0 │ absent ↦ 1
+pub struct unit {x: u8}
+pub trait measure
+│ control size(target: &self) ■ ok {v: u8}
+╵
