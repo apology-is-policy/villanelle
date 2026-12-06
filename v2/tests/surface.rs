@@ -4608,3 +4608,24 @@ fn contract_layout_group_name() {
         "G2",
     );
 }
+
+#[test]
+fn contract_layout_outcome_width() {
+    let name = "n".repeat(95);
+    for payload in ["", " {v: u8}"] {
+        let value = if payload.is_empty() { "" } else { " {7}" };
+        let source = format!(
+            "control main() ■ {name}{payload}\n│ ■ {name}{value}\n╵\n//! run main() => done {name}{value}\n"
+        );
+        let expected = format!("control main()\n    ■\n    {name}");
+        check_plain_layout(&source, &expected, 1, &source.replacen(&name, "7", 1), "G1");
+        let printed = surface::format(&source).unwrap();
+        assert!(
+            printed
+                .lines()
+                .take_while(|line| !line.starts_with('│'))
+                .all(|line| line.chars().count() <= 100),
+            "{printed}"
+        );
+    }
+}

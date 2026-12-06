@@ -12392,7 +12392,10 @@ impl<'l, 's> SignatureLines<'l, 's> {
     ) {
         let written = layout.fields.is_wrapped();
         let condition_break = layout.condition_arrow.is_some() || layout.condition_value.is_some();
-        let prefix = if layout.name.is_some() {
+        let split_name = layout.name.is_some()
+            || matches!(entry, SurfaceContractEntry::Alt(alt, _)
+                if 4 + exit.chars().count() + 1 + alt.name.chars().count() > self.width);
+        let prefix = if split_name {
             self.place(exit, breaks, None);
             String::new()
         } else {
@@ -12415,11 +12418,7 @@ impl<'l, 's> SignatureLines<'l, 's> {
             }
             _ => format!("{prefix}{}", format_contract_entry(entry)),
         };
-        let alone = self.place(
-            &text,
-            breaks || written || layout.name.is_some(),
-            Some(line),
-        );
+        let alone = self.place(&text, breaks || written || split_name, Some(line));
         let SurfaceContractEntry::Alt(alternative, _) = entry else {
             return;
         };
@@ -12437,9 +12436,15 @@ impl<'l, 's> SignatureLines<'l, 's> {
             return;
         }
         let name_column = 4 + prefix.chars().count();
-        self.current = if let Some(line) = layout.fields.open {
+        self.current = if layout.fields.open.is_some()
+            || name_column + alternative.name.chars().count() + 2 > self.width
+        {
             self.lines.push(format!("    {prefix}{}", alternative.name));
-            self.lines.mark(line);
+            if let Some(line) = layout.fields.open {
+                self.lines.mark(line);
+            } else {
+                self.lines.continued.insert(self.lines.text.len());
+            }
             format!("{}{{", " ".repeat(name_column))
         } else {
             format!("    {prefix}{} {{", alternative.name)
