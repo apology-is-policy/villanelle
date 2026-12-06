@@ -3719,6 +3719,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `qualified_layout_generic_bound` executes a generic control bounded by the imported trait and refuses an unknown bound.
 
+`qualified_layout_implementation_target` executes the implementation for the imported type and rejects an unknown target.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

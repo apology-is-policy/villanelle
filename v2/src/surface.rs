@@ -2366,16 +2366,21 @@ impl Parser {
         }
     }
 
-    /// Record the written positions of a name just consumed as its first
-    /// identifier followed by zero or more dot/identifier pairs.
+    /// Match each dot in a formatted name or type with its parsed dot. Type
+    /// constructors and delimiters can precede or separate qualified names.
     fn name_layout(&self, start: usize, name: &str) -> NameLayout {
         let tokens = &self.tokens[start..self.pos];
         let first = tokens[0].line;
-        let offsets = name.match_indices('.').flat_map(|(at, _)| [at, at + 1]);
-        let breaks = offsets
-            .zip(tokens.windows(2))
-            .filter_map(|(at, pair)| (pair[0].line != pair[1].line).then_some((at, pair[1].line)))
-            .collect();
+        let dots = tokens.windows(3).filter(|triple| triple[1].tok == Tok::Dot);
+        let mut breaks = Vec::new();
+        for ((at, _), triple) in name.match_indices('.').zip(dots) {
+            if triple[0].line != triple[1].line {
+                breaks.push((at, triple[1].line));
+            }
+            if triple[1].line != triple[2].line {
+                breaks.push((at + 1, triple[2].line));
+            }
+        }
         NameLayout {
             start: (start > 0 && self.tokens[start - 1].line != first).then_some(first),
             breaks,
@@ -4336,7 +4341,7 @@ struct ResourceLayout {
 struct ImplementDecl {
     trait_layout: NameLayout,
     for_break: Option<u32>,
-    target_break: Option<u32>,
+    target_layout: NameLayout,
     trait_name: String,
     ty: Type,
     items: Vec<TraitItem>,
@@ -4724,8 +4729,9 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 let trait_layout = parser.name_layout(start, &trait_name);
                 let for_break = parser.line_break();
                 parser.expect(Tok::ForAll, "G11", "`for` and a type")?;
-                let target_break = parser.line_break();
+                let start = parser.pos;
                 let ty = parser.ty("G11")?;
+                let target_layout = parser.name_layout(start, &format_surface_type(&ty));
                 if parser.peek() != &Tok::End {
                     return fail(
                         line_no,
@@ -4738,7 +4744,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 decls.push(TopDecl::Implement(ImplementDecl {
                     trait_layout,
                     for_break,
-                    target_break,
+                    target_layout,
                     trait_name,
                     ty,
                     items,
@@ -11068,12 +11074,15 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
                 lines.mark(implementation.line);
                 let mut head = SignatureLines::new(&mut lines, "implement".to_owned());
                 head.qualified(&implementation.trait_name, &implementation.trait_layout);
+                let ty = format_surface_type(&implementation.ty);
+                let layout = &implementation.target_layout;
                 head.pair(
                     "for",
-                    &format_surface_type(&implementation.ty),
+                    layout.first(&ty),
                     implementation.for_break,
-                    implementation.target_break,
+                    layout.start,
                 );
+                layout.finish(&ty, &mut head.current, head.lines, 4);
                 head.finish();
                 format_trait_items(&implementation.items, true, &mut lines);
                 lines.push("╵".to_string());

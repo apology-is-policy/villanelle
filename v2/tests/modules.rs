@@ -545,3 +545,16 @@ fn qualified_layout_generic_bound() {
         "U22",
     );
 }
+
+#[test]
+fn qualified_layout_implementation_target() {
+    let head = "implement reader for lib. ┄ Target.\n    unit";
+    let source = QUALIFIED_ENTRY.replace("implement reader for lib.unit", head);
+    check_qualified_layout(
+        &source,
+        QUALIFIED_LIBRARY,
+        head,
+        &source.replace("    unit\n", "    absent\n"),
+        "U22",
+    );
+}
