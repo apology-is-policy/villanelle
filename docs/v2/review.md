@@ -3629,6 +3629,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `alternative_layout_variant_field_type` preserves the written type break in the generic choice constructor, checks both elaborations and all three runs, and rejects a missing type.
 
+`alternative_layout_constructor_comments` checks trailing and intervening comments in colon and marked forms against all three generic choice runs. It rejects a numeric constructor and a missing final marker.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

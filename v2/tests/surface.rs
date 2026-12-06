@@ -3682,3 +3682,30 @@ fn alternative_layout_variant_field_type() {
         "G4b",
     );
 }
+
+#[test]
+fn alternative_layout_constructor_comments() {
+    let base = include_str!("generics/choices.rails");
+    let source = base.replace(
+        "some {value: item} │ none",
+        "some {value: item} ┄ Carries the value.\n    ┄ No payload follows.\n    │ none",
+    );
+    check_plain_layout(
+        &source,
+        "    some {value: item} ┄ Carries the value.\n    ┄ No payload follows.\n    │ none",
+        3,
+        &source.replace("│ none\n\ncontrol pick", "│ 2\n\ncontrol pick"),
+        "G4b",
+    );
+    let marked = base.replace(
+        ": some {value: item} │ none",
+        "\n├ some {value: item} ┄ Carries the value.\n┄ No payload follows.\n└ none",
+    );
+    check_plain_layout(
+        &marked,
+        "├ some {value: item} ┄ Carries the value.\n┄ No payload follows.\n└ none",
+        3,
+        &marked.replace("└ none\n\ncontrol pick", "├ none\n\ncontrol pick"),
+        "Y7",
+    );
+}

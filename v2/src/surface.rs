@@ -1637,6 +1637,8 @@ impl FieldListLayout {
 
 #[derive(Clone, Debug)]
 struct SurfaceConstructor {
+    line: u32,
+    continued: bool,
     ctor: VariantConstructor,
     layout: FieldListLayout,
 }
@@ -2331,10 +2333,21 @@ impl Parser {
         false
     }
 
+    /// A separator at the start of a line belongs to the following alternative.
+    fn alternative_starts_line(&self) -> bool {
+        self.starts_line()
+            || (self.previous_starts_line()
+                && matches!(self.tokens[self.pos - 1].tok, Tok::Bar | Tok::Comma))
+    }
+
     fn variant_constructor(&mut self) -> Result<SurfaceConstructor, Error> {
+        let line = self.line();
+        let continued = self.alternative_starts_line();
         let name = self.name("G4b", "a constructor name")?;
         let (fields, layout) = self.fields_with_origins("G4b", false)?;
         Ok(SurfaceConstructor {
+            line,
+            continued,
             ctor: VariantConstructor { name, fields },
             layout,
         })
@@ -11330,22 +11343,24 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
         .iter()
         .map(|c| format!("{}{}", c.ctor.name, format_fields(&c.ctor.fields)))
         .collect();
-    let wide_fields = var.constructors.iter().zip(&ctors).any(|(ctor, text)| {
-        ctor.layout.is_wrapped()
+    let colon_layout = var.constructors.iter().zip(&ctors).any(|(ctor, text)| {
+        ctor.continued
+            || ctor.layout.is_wrapped()
             || (!ctor.ctor.fields.is_empty() && text.chars().count() + 2 > lines.width())
     });
     let head = generic_head(
         format!("{prefix}variant {}", var.name),
         &var.generics,
-        if wide_fields { ":" } else { "" },
+        if colon_layout { ":" } else { "" },
         lines,
     );
     let one_line = format!("{head}: {}", ctors.join(" │ "));
-    if !wide_fields && !var.vertical && one_line.chars().count() <= lines.width() {
+    if !colon_layout && !var.vertical && one_line.chars().count() <= lines.width() {
         lines.push(one_line);
-    } else if wide_fields {
+    } else if colon_layout {
         lines.push(head);
         for (i, ctor) in var.constructors.iter().enumerate() {
+            lines.mark(ctor.line);
             format_wide_alternative(
                 i == 0,
                 &ctor.ctor.name,
@@ -11359,6 +11374,7 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
         lines.push(head);
         for (idx, c) in ctors.iter().enumerate() {
             let marker = if idx + 1 == ctors.len() { "└" } else { "├" };
+            lines.mark(var.constructors[idx].line);
             lines.push(format!("{marker} {c}"));
         }
     }
