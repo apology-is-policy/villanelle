@@ -1176,3 +1176,4 @@ and what asked for it:
 | 7 December 2026 | Place a trailing contract comment after the closing parenthesis and result when parameter wrapping puts them together on a new line. | An inline comment after `■ ok` moved to the opening parenthesis. |
 | 7 December 2026 | Retain a trailing comment after the last token of an explicit or inferred result when the result expands. | A generated line for `■ auto` or a closing payload brace could leave its comment on an earlier line. |
 | 7 December 2026 | Keep a final signature comment after the last effect or fault clause when layout introduces continuation lines. | A comment on the last effect could print beside the result that precedes the effect list. |
+| 7 December 2026 | Retain a comment before a continued function result or body, including comments following its predicate, result type, or assignment. | After automatic parameter wrapping these three source-line endings could attach to the opener. |

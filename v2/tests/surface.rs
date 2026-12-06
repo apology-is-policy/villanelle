@@ -4880,3 +4880,18 @@ fn wrap_comment_signature_tail() {
         );
     }
 }
+
+#[test]
+fn wrap_comment_function_signature() {
+    let parameter = "n".repeat(90);
+    for (tail, expected) in [
+        (" ⊢ true ┄ Domain.\n    : u8 := 7", ") ⊢ true ┄ Domain."),
+        (": u8 ┄ Result.\n    := 7", "): u8 ┄ Result."),
+        (": u8 := ┄ Definition.\n    7", "): u8 := ┄ Definition."),
+    ] {
+        let source = format!(
+            "function choose({parameter}: u8){tail}\ncontrol main() ■ ok {{v: u8}}\n│ ■ ok {{choose(1)}}\n╵\n//! run main() => done ok {{7}}\n"
+        );
+        check_plain_layout(&source, expected, 1, &source.replace(":= ", ":= ) "), "G8");
+    }
+}

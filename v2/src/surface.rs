@@ -4269,6 +4269,8 @@ fn parse_raw_items(raw: Vec<RawItem>) -> Result<Vec<SurfaceItem>, Error> {
 #[derive(Clone, Debug)]
 struct FunctionLayout {
     head: DeclarationHead,
+    before_result_line: u32,
+    result_end_line: u32,
     precondition: PreconditionLayout,
     binding: Option<u32>,
     expression: Option<u32>,
@@ -5212,10 +5214,12 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 .parameters_wrapped()
                 .then(|| parser.parameter_breaks.clone());
             let (precondition, pre_layout) = parser.precondition()?;
+            let before_result_line = parser.previous_line();
             let result_colon = parser.line_break();
             parser.expect(Tok::Colon, "G8", "`:` and result type")?;
             let result_type = parser.line_break();
             let result = parser.ty("G8")?;
+            let result_end_line = parser.previous_line();
             let bind_line = parser.line();
             let binding = parser.line_break();
             parser.expect(Tok::Bind, "G8", "`:=`")?;
@@ -5237,6 +5241,8 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 generics,
                 FunctionLayout {
                     head,
+                    before_result_line,
+                    result_end_line,
                     precondition: pre_layout,
                     binding,
                     expression,
@@ -12011,14 +12017,21 @@ fn format_function(
         let mut tail = SignatureLines::new(lines, last);
         if continued_result {
             if layout.result_colon.is_some() {
+                tail.lines.mark(layout.before_result_line);
                 tail.part(":", layout.result_colon);
             } else {
                 tail.current.push(':');
             }
             tail.part(&ty, layout.result_type);
         }
+        if layout.binding.is_some() {
+            tail.lines.mark(layout.result_end_line);
+        }
         tail.part(":=", layout.binding);
         signature.push(tail.current);
+    }
+    if layout.expression.is_some() {
+        lines.mark_at(*layout.body.start(), lines.text.len() + signature.len() - 1);
     }
     // The expression after `:=` where everything fits on one line, and on a
     // line of its own otherwise.
