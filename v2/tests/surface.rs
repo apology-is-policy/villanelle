@@ -4895,3 +4895,18 @@ fn wrap_comment_function_signature() {
         check_plain_layout(&source, expected, 1, &source.replace(":= ", ":= ) "), "G8");
     }
 }
+
+#[test]
+fn wrap_comment_function_body() {
+    let parameter = "n".repeat(90);
+    let source = format!(
+        "function choose({parameter}: u8): u8 := 7 ┄ Seven.\ncontrol main() ■ ok {{v: u8}}\n│ ■ ok {{choose(1)}}\n╵\n//! run main() => done ok {{7}}\n"
+    );
+    check_plain_layout(
+        &source,
+        "    7 ┄ Seven.",
+        1,
+        &source.replace(":= 7", ":= )"),
+        "G8",
+    );
+}

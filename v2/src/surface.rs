@@ -12061,15 +12061,16 @@ fn format_function(
         && fits(&format!("{line} {body}"))
     {
         lines.push(format!("{line} {body}"));
-        return;
+    } else {
+        for line in signature {
+            lines.push(line);
+        }
+        if let Some(source) = layout.expression {
+            lines.mark(source);
+        }
+        lines.extend_wrapped(wrapped);
     }
-    for line in signature {
-        lines.push(line);
-    }
-    if let Some(source) = layout.expression {
-        lines.mark(source);
-    }
-    lines.extend_wrapped(wrapped);
+    lines.mark_at(*layout.body.end(), lines.text.len() - 1);
 }
 
 fn format_contract_entry(entry: &SurfaceContractEntry) -> String {
