@@ -3743,3 +3743,19 @@ fn alternative_layout_outcome_status() {
         check_plain_layout(&source, shown, 1, &source.replace("7 │", "bad │"), "G4");
     }
 }
+
+#[test]
+fn alternative_layout_contract_field_type() {
+    let base = include_str!("slice1_surface/recursion.rails");
+    let source = base.replace(
+        "total {value: u32} ⇐",
+        "total {value: ┄ Count.\n        u32} ⇐",
+    );
+    check_plain_layout(
+        &source,
+        "    ■ total {\n          value: ┄ Count.\n              u32\n      } ⇐ value = n",
+        3,
+        &source.replace("        u32} ⇐", "        } ⇐"),
+        "G1",
+    );
+}

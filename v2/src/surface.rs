@@ -1697,6 +1697,13 @@ struct SurfaceControl {
     line: u32,
 }
 
+#[derive(Clone, Debug, Default)]
+struct ContractEntryLayout {
+    exit: bool,
+    starts_line: bool,
+    fields: FieldListLayout,
+}
+
 /// Which parts of a control's signature began a line where it was written
 /// ([Y1]). The formatter keeps those breaks, and breaks further only where a
 /// line does not fit (section 3).
@@ -1710,7 +1717,7 @@ struct SignatureLayout {
     precondition: bool,
     /// For each entry of the contract: whether a `■` comes before it, and
     /// whether it began a line (its `■`, or the `│` before it).
-    entries: Vec<(bool, bool)>,
+    entries: Vec<ContractEntryLayout>,
     /// `faults` began a line.
     faults: bool,
     /// `uses` began a line.
@@ -1727,11 +1734,9 @@ impl SignatureLayout {
             && !self.faults
             && !self.uses
             && self.effects.iter().all(Option::is_none)
-            && self
-                .entries
-                .iter()
-                .enumerate()
-                .all(|(index, (exit, breaks))| !breaks && (index == 0 || !exit))
+            && self.entries.iter().enumerate().all(|(index, entry)| {
+                !entry.starts_line && !entry.fields.is_wrapped() && (index == 0 || !entry.exit)
+            })
     }
 }
 
@@ -2450,13 +2455,17 @@ impl Parser {
     fn contract_entries(
         &mut self,
         into: &mut Vec<SurfaceContractEntry>,
-        layout: &mut Vec<(bool, bool)>,
+        layout: &mut Vec<ContractEntryLayout>,
         opens_line: bool,
     ) -> Result<(), Error> {
         let braced = self.eat(&Tok::LeftBrace);
         let mut opens = (true, opens_line);
         loop {
-            layout.push(opens);
+            let mut written = ContractEntryLayout {
+                exit: opens.0,
+                starts_line: opens.1,
+                ..Default::default()
+            };
             let line = self.line();
             if self.eat(&Tok::Ellipsis) {
                 let group = self.qname("G2", "an outcome group name")?;
@@ -2469,7 +2478,8 @@ impl Parser {
                     self.advance();
                     name = format!("{name}.{}", self.name("G1", "an outcome name")?);
                 }
-                let (fields, _) = self.fields_with_origins("G1", true)?;
+                let (fields, field_layout) = self.fields_with_origins("G1", true)?;
+                written.fields = field_layout;
                 if self.eat(&Tok::MapsTo) {
                     return fail(
                         self.line(),
@@ -2491,6 +2501,7 @@ impl Parser {
                     line,
                 ));
             }
+            layout.push(written);
             opens = (false, self.starts_line());
             if !self.eat(&Tok::Bar) {
                 break;
@@ -5085,7 +5096,11 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         let exit_breaks = parser.starts_line();
         parser.expect(Tok::Exit, "G1", "`■` and the contract")?;
         let contract = if parser.eat(&Tok::Auto) {
-            layout.entries.push((true, exit_breaks));
+            layout.entries.push(ContractEntryLayout {
+                exit: true,
+                starts_line: exit_breaks,
+                ..Default::default()
+            });
             SurfaceContract::Auto
         } else {
             let mut entries = Vec::new();
@@ -11789,7 +11804,10 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                     out.place(pre, !as_written || layout.precondition, None);
                     out.wrap_expression();
                 }
-                let exit_break = layout.entries.first().is_some_and(|&(_, breaks)| breaks);
+                let exit_break = layout
+                    .entries
+                    .first()
+                    .is_some_and(|entry| entry.starts_line);
                 out.place("■ auto", !as_written || exit_break, None);
                 if control.faults {
                     out.place("faults", as_written && layout.faults, None);
@@ -11841,7 +11859,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                 // and each entry on a line of its own. Either way a part
                 // that does not fit where it stands begins a line.
                 let as_written = !layout.on_one_line();
-                let several = layout.entries.iter().skip(1).any(|(exit, _)| *exit);
+                let several = layout.entries.iter().skip(1).any(|entry| entry.exit);
                 let mut out = SignatureLines {
                     lines,
                     current: head,
@@ -11852,11 +11870,8 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                     out.wrap_expression();
                 }
                 for (index, entry) in entries.iter().enumerate() {
-                    let (exit, breaks) = layout
-                        .entries
-                        .get(index)
-                        .copied()
-                        .unwrap_or((index == 0, false));
+                    let written = &layout.entries[index];
+                    let (exit, breaks) = (written.exit, written.starts_line);
                     // Where a contract has several `■`, each begins a line.
                     let (exit, breaks) = if as_written && !each_alone {
                         (exit, breaks || (exit && several))
@@ -11865,7 +11880,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                     };
                     let (SurfaceContractEntry::Alt(_, line) | SurfaceContractEntry::Group(_, line)) =
                         entry;
-                    out.entry(if exit { "■" } else { "│" }, entry, breaks, *line);
+                    out.entry(if exit { "■" } else { "│" }, entry, breaks, *line, written);
                 }
                 if control.faults {
                     out.place("faults", as_written && layout.faults, None);
@@ -12009,13 +12024,21 @@ impl<'l, 's> SignatureLines<'l, 's> {
     /// entries of one `■`). An alternative that does not fit on a line of its
     /// own has its fields one to a line, four spaces in from its name, and
     /// `}` below its name, as the corpus writes them.
-    fn entry(&mut self, exit: &str, entry: &SurfaceContractEntry, breaks: bool, line: u32) {
+    fn entry(
+        &mut self,
+        exit: &str,
+        entry: &SurfaceContractEntry,
+        breaks: bool,
+        line: u32,
+        layout: &ContractEntryLayout,
+    ) {
+        let written = layout.fields.is_wrapped();
         let text = format!("{exit} {}", format_contract_entry(entry));
-        let alone = self.place(&text, breaks, Some(line));
+        let alone = self.place(&text, breaks || written, Some(line));
         let SurfaceContractEntry::Alt(alternative, _) = entry else {
             return;
         };
-        if !alone || self.current.chars().count() <= self.width {
+        if !written && (!alone || self.current.chars().count() <= self.width) {
             return;
         }
         if alternative.fields.is_empty() {
@@ -12026,19 +12049,31 @@ impl<'l, 's> SignatureLines<'l, 's> {
         self.current = format!("    {exit} {} {{", alternative.name);
         for (index, field) in alternative.fields.iter().enumerate() {
             self.lines.push(std::mem::take(&mut self.current));
+            let position = &layout.fields.fields[index];
+            self.lines.mark(position.line);
             let comma = index + 1 < alternative.fields.len();
             let indent = name_column + 4;
             let separator = if comma { "," } else { "" };
             let text = format!("{}{}{separator}", " ".repeat(indent), format_param(field));
-            if text.chars().count() <= self.width {
+            if position.ty.is_none() && text.chars().count() <= self.width {
                 self.current = text;
             } else {
                 let mut field_lines = continued_field(field, comma, indent, self.width);
                 self.current = field_lines.pop().expect("a field has a type");
-                self.lines.extend_wrapped(field_lines);
+                if let Some(line) = position.ty {
+                    self.lines.mark_at(line, self.lines.text.len() + 1);
+                    for part in field_lines {
+                        self.lines.push(part);
+                    }
+                } else {
+                    self.lines.extend_wrapped(field_lines);
+                }
             }
         }
         self.lines.push(std::mem::take(&mut self.current));
+        if let Some(line) = layout.fields.close {
+            self.lines.mark(line);
+        }
         self.current = format!("{}}}", " ".repeat(name_column));
         if let Some(condition) = &alternative.condition {
             self.current
