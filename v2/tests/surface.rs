@@ -3709,3 +3709,15 @@ fn alternative_layout_constructor_comments() {
         "Y7",
     );
 }
+
+#[test]
+fn alternative_layout_outcome_field_type() {
+    let source = "outcome readings: measured {value:\n        u8} ↦ 7 │ quiet ↦ 0\n\ncontrol sample() ■ readings\n│ ■ measured {7}\n╵\n\n//! run sample() => done measured {7}\n";
+    check_plain_layout(
+        source,
+        "outcome readings:\n    measured {\n        value:\n            u8\n    } ↦ 7\n    │ quiet ↦ 0",
+        1,
+        &source.replace("u8}", "}"),
+        "G2",
+    );
+}

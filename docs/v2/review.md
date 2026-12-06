@@ -3631,6 +3631,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `alternative_layout_constructor_comments` checks trailing and intervening comments in colon and marked forms against all three generic choice runs. It rejects a numeric constructor and a missing final marker.
 
+`alternative_layout_outcome_field_type` checks the formatted named outcome, its status and script result, and rejects a missing type.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

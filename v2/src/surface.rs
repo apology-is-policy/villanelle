@@ -1573,6 +1573,8 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
 #[derive(Clone, Debug)]
 struct OutcomeAlt {
     line: u32,
+    continued: bool,
+    layout: FieldListLayout,
     alt: Alternative,
     status: Option<String>,
 }
@@ -2400,8 +2402,9 @@ impl Parser {
 
     fn outcome_alt(&mut self) -> Result<OutcomeAlt, Error> {
         let line = self.line();
+        let continued = self.alternative_starts_line();
         let name = self.name("G2", "an alternative")?;
-        let (fields, _) = self.fields_with_origins("G2", false)?;
+        let (fields, layout) = self.fields_with_origins("G2", false)?;
         let status = if self.eat(&Tok::MapsTo) {
             match self.peek().clone() {
                 Tok::Number(digits) => {
@@ -2421,6 +2424,8 @@ impl Parser {
         };
         Ok(OutcomeAlt {
             line,
+            continued,
+            layout,
             alt: Alternative {
                 name,
                 fields,
@@ -11467,11 +11472,14 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
         .map(format_outcome_alt)
         .collect();
     let one_line = format!("{pub_prefix}outcome {}: {}", outcome.name, alts.join(" │ "));
-    if !outcome.vertical && one_line.chars().count() <= WIDTH {
+    let colon_layout = outcome.alternatives.iter().zip(&alts).any(|(entry, text)| {
+        entry.continued
+            || entry.layout.is_wrapped()
+            || (!entry.alt.fields.is_empty() && text.chars().count() + 2 > lines.width())
+    });
+    if !colon_layout && !outcome.vertical && one_line.chars().count() <= lines.width() {
         lines.push(one_line);
-    } else if outcome.alternatives.iter().zip(&alts).any(|(entry, text)| {
-        !entry.alt.fields.is_empty() && text.chars().count() + 2 > lines.width()
-    }) {
+    } else if colon_layout {
         lines.push(format!("{pub_prefix}outcome {}:", outcome.name));
         for (i, entry) in outcome.alternatives.iter().enumerate() {
             lines.mark(entry.line);
@@ -11484,7 +11492,7 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
                 &entry.alt.name,
                 &entry.alt.fields,
                 &suffix,
-                &FieldListLayout::default(),
+                &entry.layout,
                 lines,
             );
         }

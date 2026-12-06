@@ -1103,3 +1103,4 @@ and what asked for it:
 | 5 December 2026 | Qualify 99-, 100- and 101-column typed fields at file and trait depth. | The field separator and the physical rail can each change the wrapping decision. |
 | 6 December 2026 | Use the colon form to retain a written field or type continuation in a variant. | The short `some {value: item}` constructor lost a written type break. |
 | 6 December 2026 | Retain a written break between variant constructors and attach comments to the constructor they accompany. | Joining short alternatives moved the comment on a constructor. |
+| 6 December 2026 | Retain written field and type breaks in a named outcome, including a status on its closing brace. | A short outcome payload lost its field-type continuation. |
