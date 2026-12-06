@@ -1123,3 +1123,4 @@ and what asked for it:
 | 6 December 2026 | Keep the colon of a trait bound on its own continuation when written there. | The type parameter and its bound can carry comments on different lines. |
 | 6 December 2026 | Retain the opening brace of a struct on a continuation when written there. | The brace introduces either an empty struct or a list of typed fields. |
 | 6 December 2026 | Keep the opening parenthesis on its written continuation in a function, control, boundary or contingency head. | Rejoining a short parameter list moved comments after the declaration name. |
+| 6 December 2026 | Keep the colon introducing variant constructors or named outcome alternatives on a continuation when written there. | Comments can accompany the declaration name, the colon or the first alternative. |

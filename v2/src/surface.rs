@@ -1583,6 +1583,7 @@ struct OutcomeAlt {
 
 #[derive(Clone, Debug)]
 struct OutcomeDecl {
+    colon: Option<u32>,
     public: bool,
     vertical: bool,
     name: String,
@@ -1604,6 +1605,7 @@ enum SurfaceContract {
 
 #[derive(Clone, Debug)]
 struct SurfaceVariantDecl {
+    colon: Option<u32>,
     public: bool,
     is_copy: bool,
     vertical: bool,
@@ -4715,6 +4717,9 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let generics = parser.generics()?;
             let mut constructors = Vec::new();
             let mut vertical = false;
+            let colon = (parser.peek() == &Tok::Colon)
+                .then(|| parser.line_break())
+                .flatten();
             if parser.eat(&Tok::Colon) {
                 loop {
                     constructors.push(parser.variant_constructor()?);
@@ -4783,6 +4788,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 return fail(line_no, "G4b", "a `variant` declaration needs constructors");
             }
             decls.push(TopDecl::Variant(SurfaceVariantDecl {
+                colon,
                 public,
                 is_copy,
                 vertical,
@@ -4956,6 +4962,9 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let name = parser.name("G2", "an outcome name")?;
             let mut alternatives = Vec::new();
             let mut vertical = false;
+            let colon = (parser.peek() == &Tok::Colon)
+                .then(|| parser.line_break())
+                .flatten();
             if parser.eat(&Tok::Colon) {
                 loop {
                     alternatives.push(parser.outcome_alt()?);
@@ -5024,6 +5033,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 return fail(line_no, "G2", "an `outcome` declaration needs alternatives");
             }
             decls.push(TopDecl::Outcome(OutcomeDecl {
+                colon,
                 public,
                 vertical,
                 name,
@@ -11532,17 +11542,19 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
             || ctor.layout.is_wrapped()
             || (!ctor.ctor.fields.is_empty() && text.chars().count() + 2 > lines.width())
     });
+    let colon_form = colon_layout || var.colon.is_some();
     let head = generic_head(
         format!("{prefix}variant {}", var.name),
         &var.generics,
-        if colon_layout { ":" } else { "" },
-        None,
+        if colon_form { ":" } else { "" },
+        var.colon,
         lines,
     );
-    let one_line = format!("{head}: {}", ctors.join(" │ "));
+    let separator = if colon_form { " " } else { ": " };
+    let one_line = format!("{head}{separator}{}", ctors.join(" │ "));
     if !colon_layout && !var.vertical && one_line.chars().count() <= lines.width() {
         lines.push(one_line);
-    } else if colon_layout {
+    } else if colon_form {
         lines.push(head);
         for (i, ctor) in var.constructors.iter().enumerate() {
             lines.mark(ctor.line);
@@ -11662,7 +11674,9 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
         .iter()
         .map(format_outcome_alt)
         .collect();
-    let one_line = format!("{pub_prefix}outcome {}: {}", outcome.name, alts.join(" │ "));
+    let header = format!("{pub_prefix}outcome {}", outcome.name);
+    let head = declaration_suffix(header.clone(), ":", outcome.colon, lines);
+    let one_line = format!("{head} {}", alts.join(" │ "));
     let colon_layout = outcome.alternatives.iter().zip(&alts).any(|(entry, text)| {
         entry.continued
             || entry.status_arrow.is_some()
@@ -11672,8 +11686,8 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
     });
     if !colon_layout && !outcome.vertical && one_line.chars().count() <= lines.width() {
         lines.push(one_line);
-    } else if colon_layout {
-        lines.push(format!("{pub_prefix}outcome {}:", outcome.name));
+    } else if colon_layout || outcome.colon.is_some() {
+        lines.push(head);
         for (i, entry) in outcome.alternatives.iter().enumerate() {
             lines.mark(entry.line);
             let suffix = match &entry.status {
@@ -11707,7 +11721,7 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
             }
         }
     } else {
-        lines.push(format!("{pub_prefix}outcome {}", outcome.name));
+        lines.push(header);
         for (idx, alt) in alts.iter().enumerate() {
             lines.mark(outcome.alternatives[idx].line);
             let marker = if idx + 1 == alts.len() { "└" } else { "├" };

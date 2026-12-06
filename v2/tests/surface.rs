@@ -4160,3 +4160,26 @@ fn punctuation_layout_parameter_open() {
         );
     }
 }
+
+#[test]
+fn punctuation_layout_declaration_colon() {
+    let source = include_str!("generics/choices.rails").replace(
+        "variant choice<item>:",
+        "variant choice<item> ┄ Constructors.\n    :",
+    );
+    check_plain_layout(
+        &source,
+        "variant choice<item> ┄ Constructors.\n    : some {value: item} │ none",
+        3,
+        &source.replace(": some {value: item}", ": 7"),
+        "G4b",
+    );
+    let outcome = "outcome readings ┄ Paths.\n    : ┄ Alternatives.\n    measured {value: u8} ↦ 7 │ quiet\ncontrol sample() ■ readings\n│ ■ measured {7}\n╵\n//! run sample() => done measured {7}\n";
+    check_plain_layout(
+        outcome,
+        "outcome readings ┄ Paths.\n    : ┄ Alternatives.\n    measured {value: u8} ↦ 7",
+        1,
+        &outcome.replace("measured {value: u8}", "7"),
+        "G2",
+    );
+}
