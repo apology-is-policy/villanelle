@@ -1577,6 +1577,8 @@ struct OutcomeAlt {
     layout: FieldListLayout,
     alt: Alternative,
     status: Option<String>,
+    status_arrow: Option<u32>,
+    status_number: Option<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -2405,7 +2407,12 @@ impl Parser {
         let continued = self.alternative_starts_line();
         let name = self.name("G2", "an alternative")?;
         let (fields, layout) = self.fields_with_origins("G2", false)?;
+        let status_arrow = (self.peek() == &Tok::MapsTo)
+            .then(|| self.line_break())
+            .flatten();
+        let mut status_number = None;
         let status = if self.eat(&Tok::MapsTo) {
+            status_number = self.line_break();
             match self.peek().clone() {
                 Tok::Number(digits) => {
                     self.advance();
@@ -2432,6 +2439,8 @@ impl Parser {
                 condition: None,
             },
             status,
+            status_arrow,
+            status_number,
         })
     }
 
@@ -11474,6 +11483,8 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
     let one_line = format!("{pub_prefix}outcome {}: {}", outcome.name, alts.join(" │ "));
     let colon_layout = outcome.alternatives.iter().zip(&alts).any(|(entry, text)| {
         entry.continued
+            || entry.status_arrow.is_some()
+            || entry.status_number.is_some()
             || entry.layout.is_wrapped()
             || (!entry.alt.fields.is_empty() && text.chars().count() + 2 > lines.width())
     });
@@ -11483,10 +11494,13 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
         lines.push(format!("{pub_prefix}outcome {}:", outcome.name));
         for (i, entry) in outcome.alternatives.iter().enumerate() {
             lines.mark(entry.line);
-            let suffix = entry
-                .status
-                .as_ref()
-                .map_or(String::new(), |status| format!(" ↦ {status}"));
+            let suffix = match &entry.status {
+                Some(status) if entry.status_arrow.is_none() && entry.status_number.is_none() => {
+                    format!(" ↦ {status}")
+                }
+                Some(_) if entry.status_arrow.is_none() => " ↦".to_owned(),
+                _ => String::new(),
+            };
             format_wide_alternative(
                 i == 0,
                 &entry.alt.name,
@@ -11495,6 +11509,20 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
                 &entry.layout,
                 lines,
             );
+            if let Some(status) = &entry.status {
+                if let Some(line) = entry.status_arrow {
+                    lines.mark(line);
+                    if entry.status_number.is_some() {
+                        lines.push("        ↦".to_owned());
+                    } else {
+                        lines.push(format!("        ↦ {status}"));
+                    }
+                }
+                if let Some(line) = entry.status_number {
+                    lines.mark(line);
+                    lines.push(format!("        {status}"));
+                }
+            }
         }
     } else {
         lines.push(format!("{pub_prefix}outcome {}", outcome.name));

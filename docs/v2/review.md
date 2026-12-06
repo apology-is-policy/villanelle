@@ -3633,6 +3633,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `alternative_layout_outcome_field_type` checks the formatted named outcome, its status and script result, and rejects a missing type.
 
+`alternative_layout_outcome_status` exercises a break on either side of the arrow and on both sides. A name in place of its number must produce G4.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

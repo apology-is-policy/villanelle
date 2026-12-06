@@ -3721,3 +3721,25 @@ fn alternative_layout_outcome_field_type() {
         "G2",
     );
 }
+
+#[test]
+fn alternative_layout_outcome_status() {
+    let base = "outcome readings: measured {value: u8} ↦ 7 │ quiet ↦ 0\n\ncontrol sample() ■ readings\n│ ■ measured {7}\n╵\n\n//! run sample() => done measured {7}\n";
+    for (spelling, shown) in [
+        (
+            "┄ With status.\n        ↦ 7",
+            "    measured {value: u8} ┄ With status.\n        ↦ 7",
+        ),
+        (
+            "↦ ┄ Exit number.\n        7",
+            "    measured {value: u8} ↦ ┄ Exit number.\n        7",
+        ),
+        (
+            "\n        ↦\n        7",
+            "    measured {value: u8}\n        ↦\n        7",
+        ),
+    ] {
+        let source = base.replace("↦ 7", spelling);
+        check_plain_layout(&source, shown, 1, &source.replace("7 │", "bad │"), "G4");
+    }
+}
