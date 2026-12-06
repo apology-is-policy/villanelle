@@ -3657,6 +3657,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `punctuation_layout_struct_brace` checks an empty struct and a generic pair, the comment after the declaration head, their scripts and malformed fields.
 
+`punctuation_layout_parameter_open` covers generic heads and the two boundary signatures, including attached and separate braced handlers, executes the fixtures, and rejects an incorrect opening delimiter.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

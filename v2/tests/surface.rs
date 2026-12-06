@@ -4102,3 +4102,61 @@ fn punctuation_layout_struct_brace() {
         "G4b",
     );
 }
+
+#[test]
+fn punctuation_layout_parameter_open() {
+    let base = include_str!("generics/pairs.rails");
+    for (old, new, shown) in [
+        (
+            "function length_of<item>(",
+            "function length_of<item> ┄ Inputs.\n    (",
+            "function length_of<item> ┄ Inputs.\n    (values: &[item])",
+        ),
+        (
+            "control swap<item>(",
+            "control swap<item>\n    (",
+            "control swap<item>\n    (p: pair<item>)",
+        ),
+    ] {
+        let source = base.replace(old, new);
+        check_plain_layout(
+            &source,
+            shown,
+            4,
+            &source.replace("\n    (", "\n    )"),
+            "G8",
+        );
+    }
+    let base = include_str!("slice2_surface/boundaries_and_faults.rails");
+    for (old, new, shown) in [
+        (
+            "boundary worker(",
+            "boundary worker\n    (",
+            "boundary worker\n    (tag: string, fail_now: bool)",
+        ),
+        (
+            "contingency(",
+            "contingency ┄ Handler.\n    (",
+            "contingency ┄ Handler.\n    (m: string)",
+        ),
+    ] {
+        let source = base.replace(old, new);
+        check_plain_layout(
+            &source,
+            shown,
+            3,
+            &source.replace("\n    (", "\n    )"),
+            "G12",
+        );
+    }
+    for separate in [false, true] {
+        let source = braced_fault_boundary("contingency\n    (m: string)", "    emit(m)", separate);
+        check_plain_layout(
+            &source,
+            "╵\ncontingency\n    (m: string)\n│ emit(m)",
+            1,
+            &source.replace("(m: string)", "(m: )"),
+            "G12",
+        );
+    }
+}

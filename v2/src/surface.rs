@@ -1669,12 +1669,14 @@ struct SurfaceConstructor {
 /// Where the author broke the head of a named boundary ([Y1]).
 #[derive(Clone, Debug, Default)]
 struct BoundaryLayout {
+    parameter_open: Option<u32>,
     /// The `)` that closes the parameters began a line.
     parameters: bool,
     /// For each parameter, whether it began a line.
     parameter_breaks: Vec<ParameterLayout>,
     /// The contingency parameter or its closing parenthesis began a line.
     message_wrapped: bool,
+    message_open: Option<u32>,
     message_parameter: ParameterLayout,
     /// `retains` began a line.
     retains: bool,
@@ -1730,6 +1732,7 @@ struct ContractEntryLayout {
 /// line does not fit (section 3).
 #[derive(Clone, Debug, Default)]
 struct SignatureLayout {
+    parameter_open: Option<u32>,
     /// The `)` that closes the parameters began a line.
     parameters: bool,
     /// For each parameter, whether it began a line.
@@ -2319,6 +2322,7 @@ impl Parser {
 
     fn contingency_parameter(&mut self, layout: &mut BoundaryLayout) -> Result<Parameter, Error> {
         let line = self.line();
+        layout.message_open = self.line_break();
         let parameters = self.parameters("G12")?;
         let Ok([message]) = <[Parameter; 1]>::try_from(parameters) else {
             return fail(
@@ -4122,6 +4126,7 @@ fn parse_raw_items(raw: Vec<RawItem>) -> Result<Vec<SurfaceItem>, Error> {
 
 #[derive(Clone, Debug)]
 struct FunctionLayout {
+    parameter_open: Option<u32>,
     parameters: Option<Vec<ParameterLayout>>,
     /// Physical lines from the body's `:=` through its last token, inclusive.
     body: std::ops::RangeInclusive<u32>,
@@ -4794,8 +4799,10 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 return fail(line_no, "G12", "a named `boundary` is not `pub`");
             }
             let name = parser.name("G12", "a boundary name")?;
+            let parameter_open = parser.line_break();
             let parameters = parser.parameters("G12")?;
             let mut layout = BoundaryLayout {
+                parameter_open,
                 parameters: parser.parameters_wrapped(),
                 parameter_breaks: parser.parameter_breaks.clone(),
                 ..BoundaryLayout::default()
@@ -5029,6 +5036,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         if parser.eat(&Tok::Function) {
             let name = parser.name("G8", "a function name")?;
             let generics = parser.generics()?;
+            let parameter_open = parser.line_break();
             let parameters = parser.parameters("G8")?;
             let breaks = parser
                 .parameters_wrapped()
@@ -5058,6 +5066,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 public,
                 generics,
                 FunctionLayout {
+                    parameter_open,
                     parameters: breaks,
                     body: bind_line..=parser.tokens[parser.pos - 1].line,
                 },
@@ -5129,8 +5138,10 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         if external && !generics.is_empty() {
             return fail(line_no, "U24", "a host declaration has no type parameters");
         }
+        let parameter_open = parser.line_break();
         let parameters = parser.parameters("G8")?;
         let mut layout = SignatureLayout {
+            parameter_open,
             parameters: parser.parameters_wrapped(),
             parameter_breaks: parser.parameter_breaks.clone(),
             ..SignatureLayout::default()
@@ -11572,7 +11583,12 @@ fn format_resource(res: &ResourceDecl, layout: &ResourceLayout, lines: &mut Form
 
 fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
     lines.mark(bnd.line);
-    let open = format!("boundary {}(", bnd.name);
+    let open = declaration_suffix(
+        format!("boundary {}", bnd.name),
+        "(",
+        bnd.layout.parameter_open,
+        lines,
+    );
     let one_line = format!("{open}{})", format_params(&bnd.parameters));
     let mut head = if one_line.chars().count() <= WIDTH && !bnd.layout.parameters {
         vec![one_line]
@@ -11610,12 +11626,18 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
     lines.push("╵".to_string());
     lines.mark(bnd.contingency_line);
     let message = format_param(&bnd.message);
-    let header = format!("contingency({message})");
+    let open = declaration_suffix(
+        "contingency".to_owned(),
+        "(",
+        bnd.layout.message_open,
+        lines,
+    );
+    let header = format!("{open}{message})");
     if !bnd.layout.message_wrapped && header.chars().count() <= lines.width() {
         lines.push(header);
     } else {
         let mut wrapped = lines.wrapped_params(
-            "contingency(",
+            &open,
             std::slice::from_ref(&bnd.message),
             lines.width(),
             std::slice::from_ref(&bnd.layout.message_parameter),
@@ -11708,7 +11730,7 @@ fn format_function(
         if public { "pub " } else { "" },
         function.name
     );
-    let open = generic_head(name, generics, "(", None, lines);
+    let open = generic_head(name, generics, "(", layout.parameter_open, lines);
     let fits = |line: &str| line.chars().count() <= WIDTH;
     let pre = function
         .precondition
@@ -11889,7 +11911,13 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
         open.push_str("async ");
     }
     open.push_str(&format!("control {}", control.name));
-    let open = generic_head(open, &control.generics, "(", None, lines);
+    let open = generic_head(
+        open,
+        &control.generics,
+        "(",
+        control.layout.parameter_open,
+        lines,
+    );
     let mut head = format!("{open}{})", format_params(&control.parameters));
     // A head that does not fit, or that was written wrapped, is wrapped
     // ([Y1]), and the signature goes on from its `)` as it would from the
