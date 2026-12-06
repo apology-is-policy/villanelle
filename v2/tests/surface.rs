@@ -3759,3 +3759,37 @@ fn alternative_layout_contract_field_type() {
         "G1",
     );
 }
+
+#[test]
+fn alternative_layout_contract_postcondition() {
+    let base = include_str!("slice1_surface/recursion.rails");
+    for (spelling, shown) in [
+        ("}\n    ⇐ value = n", "total {value: u32}\n    ⇐ value = n"),
+        (
+            "} ⇐ ┄ Count.\n    value = n",
+            "total {value: u32} ⇐ ┄ Count.\n    value = n",
+        ),
+        (
+            "}\n    ⇐\n    value = n",
+            "total {value: u32}\n    ⇐\n    value = n",
+        ),
+    ] {
+        let source = base.replace("} ⇐ value = n", spelling);
+        check_plain_layout(
+            &source,
+            shown,
+            3,
+            &source.replace("value = n\n", ")\n"),
+            "G8",
+        );
+    }
+    let spend = include_str!("slice1_surface/spend.rails");
+    let source = spend.replace("underflow ⇐ a < b", "underflow\n    ⇐ a < b");
+    check_plain_layout(
+        &source,
+        "    ■ underflow\n    ⇐ a < b",
+        4,
+        &source.replace("⇐ a < b", "⇐ )"),
+        "G8",
+    );
+}

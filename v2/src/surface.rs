@@ -1701,6 +1701,8 @@ struct SurfaceControl {
 struct ContractEntryLayout {
     exit: bool,
     starts_line: bool,
+    condition_arrow: Option<u32>,
+    condition_value: Option<u32>,
     fields: FieldListLayout,
 }
 
@@ -1735,7 +1737,11 @@ impl SignatureLayout {
             && !self.uses
             && self.effects.iter().all(Option::is_none)
             && self.entries.iter().enumerate().all(|(index, entry)| {
-                !entry.starts_line && !entry.fields.is_wrapped() && (index == 0 || !entry.exit)
+                !entry.starts_line
+                    && entry.condition_arrow.is_none()
+                    && entry.condition_value.is_none()
+                    && !entry.fields.is_wrapped()
+                    && (index == 0 || !entry.exit)
             })
     }
 }
@@ -2487,7 +2493,10 @@ impl Parser {
                         "`↦` belongs on an `outcome` declaration, not a control contract",
                     );
                 }
-                let condition = if self.eat(&Tok::When) {
+                let condition = if self.peek() == &Tok::When {
+                    written.condition_arrow = self.line_break();
+                    self.advance();
+                    written.condition_value = self.line_break();
                     Some(self.expr()?)
                 } else {
                     None
@@ -12033,15 +12042,27 @@ impl<'l, 's> SignatureLines<'l, 's> {
         layout: &ContractEntryLayout,
     ) {
         let written = layout.fields.is_wrapped();
-        let text = format!("{exit} {}", format_contract_entry(entry));
+        let condition_break = layout.condition_arrow.is_some() || layout.condition_value.is_some();
+        let text = match entry {
+            SurfaceContractEntry::Alt(alt, _) if condition_break => {
+                format!("{exit} {}{}", alt.name, format_fields(&alt.fields))
+            }
+            _ => format!("{exit} {}", format_contract_entry(entry)),
+        };
         let alone = self.place(&text, breaks || written, Some(line));
         let SurfaceContractEntry::Alt(alternative, _) = entry else {
             return;
         };
         if !written && (!alone || self.current.chars().count() <= self.width) {
+            if condition_break {
+                self.postcondition(alternative, layout);
+            }
             return;
         }
         if alternative.fields.is_empty() {
+            if condition_break {
+                self.postcondition(alternative, layout);
+            }
             self.wrap_expression();
             return;
         }
@@ -12075,9 +12096,22 @@ impl<'l, 's> SignatureLines<'l, 's> {
             self.lines.mark(line);
         }
         self.current = format!("{}}}", " ".repeat(name_column));
+        self.postcondition(alternative, layout);
+    }
+
+    fn postcondition(&mut self, alternative: &Alternative, layout: &ContractEntryLayout) {
         if let Some(condition) = &alternative.condition {
-            self.current
-                .push_str(&format!(" ⇐ {}", format_surface_expr(condition)));
+            let expression = format_surface_expr(condition);
+            if layout.condition_arrow.is_some() || layout.condition_value.is_some() {
+                self.pair(
+                    "⇐",
+                    &expression,
+                    layout.condition_arrow,
+                    layout.condition_value,
+                );
+            } else {
+                self.current.push_str(&format!(" ⇐ {expression}"));
+            }
             self.wrap_expression();
         }
     }

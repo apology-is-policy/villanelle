@@ -1106,3 +1106,4 @@ and what asked for it:
 | 6 December 2026 | Retain written field and type breaks in a named outcome, including a status on its closing brace. | A short outcome payload lost its field-type continuation. |
 | 6 December 2026 | Retain a written break before a named outcome’s status arrow or its number. | The status and its comment can occupy different source lines. |
 | 6 December 2026 | Retain the written type of an explicit result field on its continuation. | A short result contract lost a written field-type break and moved a trailing comment. |
+| 6 December 2026 | Keep written breaks on either side of the result postcondition arrow. | A condition may continue after a short explicit result, with or without fields. |

@@ -3637,6 +3637,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `alternative_layout_contract_field_type` checks the recursive tally contract, its comment, the three runs, and rejection of an absent result type.
 
+`alternative_layout_contract_postcondition` checks both arrow boundaries, the result-field reference, three executions, and rejection of a malformed condition.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.
