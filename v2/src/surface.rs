@@ -2330,11 +2330,13 @@ impl Parser {
             let colon_break = (self.peek() == &Tok::Colon)
                 .then(|| self.line_break())
                 .flatten();
-            let (bound, bound_break) = if self.eat(&Tok::Colon) {
-                let written = self.line_break();
-                (Some(self.qname("U24", "a trait")?), written)
+            let (bound, bound_layout) = if self.eat(&Tok::Colon) {
+                let start = self.pos;
+                let name = self.qname("U24", "a trait")?;
+                let layout = self.name_layout(start, &name);
+                (Some(name), layout)
             } else {
-                (None, None)
+                (None, NameLayout::default())
             };
             out.push(Generic {
                 name,
@@ -2342,7 +2344,7 @@ impl Parser {
                 name_break,
                 open_break: open_break.take(),
                 colon_break,
-                bound_break,
+                bound_layout,
                 end_break: self.line_break(),
             });
             if self.eat(&Tok::Greater) {
@@ -4359,7 +4361,7 @@ struct Generic {
     /// Source line when this parameter starts a continuation.
     name_break: Option<u32>,
     colon_break: Option<u32>,
-    bound_break: Option<u32>,
+    bound_layout: NameLayout,
     /// A comma or closing angle starting its own continuation.
     end_break: Option<u32>,
     name: String,
@@ -11525,7 +11527,8 @@ fn generic_head(
     for (index, parameter) in parameters.iter().enumerate() {
         let last = index + 1 == parameters.len();
         let end = if last { '>' } else { ',' };
-        let reserved = if parameter.end_break.is_some() {
+        let reserved = if parameter.end_break.is_some() || !parameter.bound_layout.breaks.is_empty()
+        {
             0
         } else {
             1 + if last && suffix_break.is_none() {
@@ -11534,8 +11537,12 @@ fn generic_head(
                 0
             }
         };
-        let split_bound = parameter.bound_break.is_some()
-            || parameter.bound.as_ref().is_some_and(|bound| {
+        let first = parameter
+            .bound
+            .as_deref()
+            .map(|name| parameter.bound_layout.first(name));
+        let split_bound = parameter.bound_layout.start.is_some()
+            || first.is_some_and(|bound| {
                 4 + if parameter.colon_break.is_some() {
                     0
                 } else {
@@ -11546,11 +11553,7 @@ fn generic_head(
                     > lines.width()
             });
         let mut item = parameter.name.clone();
-        if let Some(bound) = parameter
-            .bound
-            .as_ref()
-            .filter(|_| parameter.colon_break.is_none())
-        {
+        if let Some(bound) = first.filter(|_| parameter.colon_break.is_none()) {
             item.push(':');
             if !split_bound {
                 item.push(' ');
@@ -11574,14 +11577,17 @@ fn generic_head(
         if let Some(line) = parameter.colon_break {
             lines.continue_head(&mut head, Some(line));
             head.push(':');
-            if let Some(bound) = parameter.bound.as_ref().filter(|_| !split_bound) {
+            if let Some(bound) = first.filter(|_| !split_bound) {
                 head.push(' ');
                 head.push_str(bound);
             }
         }
-        if let Some(bound) = parameter.bound.as_ref().filter(|_| split_bound) {
-            lines.continue_head(&mut head, parameter.bound_break);
+        if let Some(bound) = first.filter(|_| split_bound) {
+            lines.continue_head(&mut head, parameter.bound_layout.start);
             head.push_str(bound);
+        }
+        if let Some(bound) = &parameter.bound {
+            parameter.bound_layout.finish(bound, &mut head, lines, 4);
         }
         if parameter.end_break.is_some() {
             lines.continue_head(&mut head, parameter.end_break);

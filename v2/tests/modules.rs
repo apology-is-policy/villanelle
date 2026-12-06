@@ -532,3 +532,16 @@ fn qualified_layout_implementation_trait() {
         "U22",
     );
 }
+
+#[test]
+fn qualified_layout_generic_bound() {
+    let head = "control measure_value<t: lib. ┄ Interface.\n    measure>(value: &t)";
+    let source = QUALIFIED_ENTRY.replace("control measure_value<t: lib.measure>(value: &t)", head);
+    check_qualified_layout(
+        &source,
+        QUALIFIED_LIBRARY,
+        head,
+        &source.replace("    measure>(", "    missing>("),
+        "U22",
+    );
+}
