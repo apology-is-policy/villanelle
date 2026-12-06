@@ -166,6 +166,11 @@ or indentation.
 
 An effect list that is too wide on its own signature line continues between
 qualified names, four spaces further in, with each comma after its name.
+Retain written breaks on either side of a dot in an effect, named outcome,
+outcome group, implementation header, associated type definition or generic
+bound. Count only the part before the next written break when placing a
+qualified name. A generic comma or closing angle following its final member
+uses one column.
 
 An `extern resource` whose cleanup clause does not fit after the name writes
 `on fault release` on a line four spaces in. A name that does not fit after
@@ -1167,3 +1172,4 @@ and what asked for it:
 | 6 December 2026 | Retain a written break inside the qualified target type after `for`. | A local trait can be implemented for a type exported by another module. |
 | 6 December 2026 | Retain a written break around a dot in an associated type definition on its implementation rail. | Type delimiters and constructors can precede qualified names in the definition. |
 | 6 December 2026 | Give a generic comma or closing angle its own continuation when the last fragment of a bound fills the line. | A member can fit at column 100 while the following delimiter would take column 101. |
+| 6 December 2026 | At 99, 100 and 101 columns, retain written dot and member breaks in qualified names across module snapshots. | Imported names and their comments occupy columns on both declaration and implementation rails. |

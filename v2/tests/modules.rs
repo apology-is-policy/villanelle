@@ -604,3 +604,116 @@ fn qualified_layout_bound_delimiter() {
         "U22",
     );
 }
+
+#[test]
+fn qualified_layout_width_boundaries() {
+    for (kind, alias, old, header, wrapped, indent, clause) in [
+        (
+            "effect",
+            "net",
+            "read",
+            "control named() ■ lib.response uses @",
+            "control named()\n    ■ lib.response uses @",
+            "        ",
+            "G8",
+        ),
+        (
+            "named",
+            "lib",
+            "response",
+            "control named() ■ @",
+            "control named()\n    ■ @",
+            "    ",
+            "U22",
+        ),
+        (
+            "group",
+            "lib",
+            "response",
+            "control grouped() ■ unused │ …@",
+            "control grouped()\n    ■ unused\n    ■ …@",
+            "    ",
+            "U22",
+        ),
+        (
+            "trait",
+            "lib",
+            "measure",
+            "implement @ for point",
+            "implement @\n    for point",
+            "    ",
+            "U22",
+        ),
+        (
+            "bound",
+            "lib",
+            "measure",
+            "control measure_value<t: @>(",
+            "control measure_value<\n    t: @>(",
+            "    ",
+            "U22",
+        ),
+        (
+            "target",
+            "lib",
+            "unit",
+            "implement reader for @",
+            "implement reader\n    for @",
+            "    ",
+            "U22",
+        ),
+        (
+            "associated",
+            "lib",
+            "unit",
+            "│ type item := @",
+            "│ type item :=\n│     @",
+            "│     ",
+            "U22",
+        ),
+    ] {
+        let template = if kind == "effect" {
+            QUALIFIED_ENTRY.replace(
+                "control named() ■ lib.response",
+                &header.replace('@', "net.read"),
+            )
+        } else {
+            QUALIFIED_ENTRY.to_owned()
+        };
+        for width in [99, 100, 101] {
+            let member =
+                "n".repeat(width - header.replace('@', &format!("{alias}.")).chars().count());
+            let path = format!("{alias}.{member}");
+            let entry = template.replace(&format!("{alias}.{old}"), &path);
+            let library = if kind == "effect" {
+                QUALIFIED_LIBRARY.to_owned()
+            } else {
+                QUALIFIED_LIBRARY.replace(old, &member)
+            };
+            let flat = header.replace('@', &path);
+            assert_eq!(flat.chars().count(), width);
+            for (written, expected_header) in [
+                (path.clone(), if width > 100 { wrapped } else { header }),
+                (format!("{alias} ┄ Name.\n{indent}.{member}"), header),
+                (format!("{alias}. ┄ Name.\n{indent}{member}"), header),
+            ] {
+                let shown = expected_header.replace('@', &written);
+                let spelling = header.replace('@', &written);
+                let source = entry.replace(&flat, &spelling);
+                let invalid_member = if kind == "effect" { "7" } else { "missing" };
+                let invalid =
+                    source.replacen(&spelling, &spelling.replace(&member, invalid_member), 1);
+                let printed = check_qualified_layout(&source, &library, &shown, &invalid, clause);
+                let (_, after) = printed
+                    .split_once(&shown)
+                    .expect("the declaration was checked");
+                for line in format!("{shown}{after}")
+                    .lines()
+                    .take(shown.lines().count())
+                {
+                    assert!(line.chars().count() <= 100, "{line}");
+                }
+            }
+        }
+    }
+}
