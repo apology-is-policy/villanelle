@@ -1638,11 +1638,12 @@ struct FieldListLayout {
 #[derive(Clone, Debug, Default)]
 struct OriginLayout {
     marker: Option<u32>,
+    names: Vec<Option<u32>>,
 }
 
 impl OriginLayout {
     fn is_wrapped(&self) -> bool {
-        self.marker.is_some()
+        self.marker.is_some() || self.names.iter().any(Option::is_some)
     }
 }
 
@@ -2410,12 +2411,14 @@ impl Parser {
                 let marker = self.line_break();
                 if allow_origins && self.eat_origin_keyword() {
                     origin_layout.marker = marker;
+                    origin_layout.names.push(self.line_break());
                     origins.push(self.name(clause, "an origin parameter name")?);
                     while self.peek() == &Tok::Comma {
                         let next1 = &self.tokens[(self.pos + 1).min(self.tokens.len() - 1)].tok;
                         let next2 = &self.tokens[(self.pos + 2).min(self.tokens.len() - 1)].tok;
                         if matches!(next1, Tok::Name(_)) && next2 != &Tok::Colon {
                             self.advance();
+                            origin_layout.names.push(self.line_break());
                             origins.push(self.name(clause, "an origin parameter name")?);
                         } else {
                             break;
@@ -10956,6 +10959,16 @@ fn continued_field(
     };
     let mut origins = format!("{inner}∈");
     let mut origin_line = marker;
+    if marker.is_none()
+        && origins_layout.is_some_and(OriginLayout::is_wrapped)
+        && lines
+            .last()
+            .is_some_and(|(line, _)| line.chars().count() + 2 <= width)
+    {
+        let (typed, source) = lines.pop().expect("the field has a type");
+        origins = format!("{typed} ∈");
+        origin_line = source;
+    }
     for (index, name) in field.origins.iter().enumerate() {
         let comma = if index + 1 < field.origins.len() {
             ","
@@ -10963,13 +10976,18 @@ fn continued_field(
             separator
         };
         let piece = format!("{name}{comma}");
-        if origins.chars().count() + 1 + piece.chars().count() <= width {
+        let start = origins_layout
+            .and_then(|layout| layout.names.get(index))
+            .copied()
+            .flatten();
+        if start.is_none() && origins.chars().count() + 1 + piece.chars().count() <= width {
             origins.push(' ');
             origins.push_str(&piece);
         } else {
             lines.push((origins, origin_line.take()));
             let name_pad = continuation(&piece);
             origins = format!("{name_pad}{piece}");
+            origin_line = start;
         }
     }
     lines.push((origins, origin_line));

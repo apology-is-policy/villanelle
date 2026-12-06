@@ -3817,3 +3817,25 @@ fn alternative_layout_result_origin_marker() {
         "G1",
     );
 }
+
+#[test]
+fn alternative_layout_result_origin_names() {
+    let base = include_str!("slice3_surface/borrows_and_variants.rails");
+    for (spelling, shown) in [
+        (
+            "∈ ┄ Candidates.\n        a, b",
+            "out: &string ∈ ┄ Candidates.\n              a, b",
+        ),
+        (
+            "∈ a, ┄ First.\n        b",
+            "out: &string ∈ a, ┄ First.\n              b",
+        ),
+        (
+            "\n        ∈\n        a,\n        b",
+            "out: &string\n              ∈\n              a,\n              b",
+        ),
+    ] {
+        let source = base.replace("∈ a, b}", &format!("{spelling}}}"));
+        check_plain_layout(&source, shown, 6, &source.replace("b}", "9}"), "G1");
+    }
+}
