@@ -3874,3 +3874,92 @@ fn alternative_layout_payload_opening_brace() {
         "G1",
     );
 }
+
+#[test]
+fn alternative_layout_payload_width_boundary() {
+    let traits = include_str!("generics/traits.rails").replace("excess: u8", "$FIELD: u8");
+    let payload = "{$FIELD: u8, other: u8}";
+    let variant = |arms: &str| {
+        format!(
+            "variant packet: {arms}\ncontrol main() ■ ok {{v: packet}}\n│ ■ ok {{packet.reading {{1, 2}}}}\n╵\n//! run main() => done ok {{packet.reading {{1, 2}}}}\n"
+        )
+    };
+    let outcome = |arms: &str| {
+        format!(
+            "outcome choices: {arms}\ncontrol main() ■ choices\n│ ■ reading {{1, 2}}\n╵\n//! run main() => done reading {{1, 2}}\n"
+        )
+    };
+    for (template, pad, ty, count, runs, clause) in [
+        (
+            variant(&format!("empty │ reading {payload}")),
+            "        ",
+            "u8,",
+            1,
+            1,
+            "G4b",
+        ),
+        (
+            variant(&format!("reading {payload} │ empty")),
+            "        ",
+            "u8,",
+            1,
+            1,
+            "G4b",
+        ),
+        (
+            outcome(&format!("reading {payload} ↦ 7 │ empty ↦ 0")),
+            "        ",
+            "u8,",
+            1,
+            1,
+            "G2",
+        ),
+        (
+            outcome(&format!("empty ↦ 0 │ reading {payload} ↦ 7")),
+            "        ",
+            "u8,",
+            1,
+            1,
+            "G2",
+        ),
+        (
+            format!(
+                "control main() ■ ok {payload}\n│ ■ ok {{1, 2}}\n╵\n//! run main() => done ok {{1, 2}}\n"
+            ),
+            "          ",
+            "u8,",
+            1,
+            1,
+            "G1",
+        ),
+        (traits, "│           ", "u8", 3, 10, "G1"),
+    ] {
+        for width in [99, 100, 101] {
+            let name = "v".repeat(width - pad.chars().count() - 2 - ty.len());
+            for written in [false, true] {
+                let mut source = String::new();
+                for line in template.lines() {
+                    let rail = if line.starts_with("│ ") { "│ " } else { "" };
+                    let replacement = if written {
+                        format!("{name}:\n{rail}        u8")
+                    } else {
+                        format!("{name}: u8")
+                    };
+                    source.push_str(&line.replace("$FIELD: u8", &replacement));
+                    source.push('\n');
+                }
+                let field = if written || width > 100 {
+                    format!("\n{pad}{name}:\n{pad}    {ty}\n")
+                } else {
+                    format!("\n{pad}{name}: {ty}\n")
+                };
+                let invalid = source.replacen(&format!("{name}:"), &format!("{name}: )"), 1);
+                check_plain_layout(&source, &field, runs, &invalid, clause);
+                assert_eq!(
+                    surface::format(&source).unwrap().matches(&field).count(),
+                    count
+                );
+            }
+        }
+    }
+}

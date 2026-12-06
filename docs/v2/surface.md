@@ -196,6 +196,12 @@ origin names. Include the rail in the available width.
 A struct or input parameter list keeps a break before a name or its type
 even if the closing delimiter follows the last type on the same line.
 Keep comments with the field or parameter they describe.
+A variant constructor or named outcome with a continued payload uses the colon
+form. Keep a break before its opening brace, a field name or type, or the
+closing brace. A status arrow and its number each begin a line where written.
+An explicit control result keeps these payload breaks as well. Keep written
+breaks at its origin marker, before individual origin names, and on either
+side of its postcondition arrow. Count the body rail and commas in the width.
 
 The formatter chooses line breaks, aligns the arrows of the arms of a
 decision that have one, to the widest of their heads, and the bodies of a
@@ -1110,3 +1116,4 @@ and what asked for it:
 | 6 December 2026 | Retain a written continuation before the origin marker of a borrowed result field. | A short explicit result rejoined its origin marker and moved its comment. |
 | 6 December 2026 | Retain written breaks before individual borrowed origin names. | A comment after the marker or a comma accompanies that part of the list. |
 | 6 December 2026 | Retain a written opening brace on a continuation of a nonempty result payload. | Moving the opening brace back beside the alternative changed the position of its comment. |
+| 6 December 2026 | Count the field indentation and trailing comma when wrapping alternatives at the 100-column boundary. | A written type continuation takes precedence even when the field would fit. |
