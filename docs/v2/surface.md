@@ -1146,3 +1146,4 @@ and what asked for it:
 | 6 December 2026 | At widths 99, 100 and 101, preserve authored word breaks and continue an overwide declaration name or its delimiter. | The rail, spaces and delimiter each consume columns. |
 | 6 December 2026 | Retain the line of a control precondition marker and the line where its predicate starts. | Joining a continued predicate detached a comment from `⊢`. |
 | 6 December 2026 | Retain a function precondition marker written on a continuation. | A short function could collapse a written precondition onto the parameter line. |
+| 6 December 2026 | Honor a function predicate continued after the marker even when the marker follows the parameters on the same line. | The predicate and result type can each start on their own line. |

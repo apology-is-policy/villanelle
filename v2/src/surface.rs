@@ -11875,7 +11875,7 @@ fn format_function(
     let mut signature = Vec::new();
     if let Some(value) = predicate
         .as_ref()
-        .filter(|_| layout.precondition.marker.is_some())
+        .filter(|_| layout.precondition.marker.is_some() || layout.precondition.predicate.is_some())
     {
         let lead = if breaks.is_none() && fits(&params) {
             params
