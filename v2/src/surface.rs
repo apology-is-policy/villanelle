@@ -2291,16 +2291,8 @@ impl Parser {
             if !out.is_empty() {
                 self.expect(Tok::Comma, clause, "`,`")?;
             }
-            let line = self.line();
-            let name_break = self.line_break();
-            let name = self.name(clause, "a parameter name")?;
-            self.expect(Tok::Colon, clause, "`:`")?;
-            breaks.push(ParameterLayout {
-                line,
-                name: name_break,
-                colon: None,
-                ty: self.line_break(),
-            });
+            let (name, written) = self.typed_name(clause, "a parameter name")?;
+            breaks.push(written);
             let ty = self.ty(clause)?;
             out.push(Parameter {
                 name,

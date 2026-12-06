@@ -3651,6 +3651,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `punctuation_layout_struct_field_colon` checks two continued fields in the generic pair, including a type after a standalone colon, four fixture runs and a rejected missing type.
 
+`punctuation_layout_input_colon` covers all four kinds of input list, comments, executable normal and fault paths, and an invalid type at each position.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

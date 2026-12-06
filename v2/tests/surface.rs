@@ -4011,3 +4011,53 @@ fn punctuation_layout_struct_field_colon() {
         "G4b",
     );
 }
+
+#[test]
+fn punctuation_layout_input_colon() {
+    let base = include_str!("generics/pairs.rails");
+    for (old, new, shown, clause) in [
+        (
+            "values: &[item]",
+            "values ┄ Input.\n        : &[item]",
+            "    values ┄ Input.\n        : &[item]",
+            "G8",
+        ),
+        (
+            "p: pair<item>",
+            "p\n        : pair<item>",
+            "    p\n        : pair<item>",
+            "G8",
+        ),
+    ] {
+        let source = base.replacen(old, new, 1);
+        check_plain_layout(
+            &source,
+            shown,
+            4,
+            &source.replace(new, &new.replace("        :", "        : )")),
+            clause,
+        );
+    }
+    let base = include_str!("slice2_surface/boundaries_and_faults.rails");
+    for (old, new, shown) in [
+        (
+            "worker(tag: string",
+            "worker(tag\n        : string",
+            "    tag\n        : string,",
+        ),
+        (
+            "contingency(m: string)",
+            "contingency(m\n        : ┄ Message type.\n        string)",
+            "    m\n        : ┄ Message type.\n        string",
+        ),
+    ] {
+        let source = base.replace(old, new);
+        check_plain_layout(
+            &source,
+            shown,
+            3,
+            &source.replace("        :", "        : )"),
+            "G12",
+        );
+    }
+}
