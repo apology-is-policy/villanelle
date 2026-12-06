@@ -195,8 +195,11 @@ still exceeds the width, continue its `∈` clause and wrap between complete
 origin names. Include the rail in the available width.
 A struct or input parameter list keeps a break before a name or its type
 even if the closing delimiter follows the last type on the same line.
-Keep comments with the field or parameter they describe. A field, input
-parameter or trait-bound colon begins a continuation where its author put
+Keep comments with the field or parameter they describe. Within a declaration head, retain the lines where the author placed the
+modifiers, declaration keyword and name. Include the two columns of a trait
+or implementation rail when checking the width. When appending a delimiter
+would exceed 100 columns, continue with the delimiter four spaces in.
+A field, input parameter or trait-bound colon begins a continuation where its author put
 it. A struct's opening brace, a signature's opening parenthesis, and the
 colon introducing variant or outcome alternatives do the same. In a function,
 keep written breaks on either side of the result colon and definition operator.
@@ -1140,3 +1143,4 @@ and what asked for it:
 | 6 December 2026 | Retain a line beginning with `trait` after `pub`, independently of a break before its name. | A public trait could move the visibility comment onto the trait keyword. |
 | 6 December 2026 | Keep `resource` on its continuation after `extern` alongside breaks in the resource name or release clause. | Joining the host prefix moved its comment across the resource keyword. |
 | 6 December 2026 | Move an opening delimiter or a declaration colon to a continuation when appending it would exceed the available width. | A 100-column control or outcome name could gain a 101st column from its delimiter. |
+| 6 December 2026 | At widths 99, 100 and 101, preserve authored word breaks and continue an overwide declaration name or its delimiter. | The rail, spaces and delimiter each consume columns. |

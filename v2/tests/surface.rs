@@ -4497,3 +4497,40 @@ fn head_layout_delimiter_width() {
         check_plain_layout(&source, &shown, 1, &source.replace("↦ 0", "↦ bad"), "G4");
     }
 }
+
+#[test]
+fn head_layout_width_boundaries() {
+    for (rail, keyword, occurrences, runs, clause, template) in [
+("", "struct", 1, 1, "G4b", "struct $NAME {v: u8}\ncontrol main() ■ ok {v: u8}\n│ p := $NAME {7}\n│ ■ ok {p.v}\n╵\n//! run main() => done ok {7}\n".to_owned()),
+("", "variant", 1, 3, "G4b", include_str!("generics/choices.rails").replace("choice", "$NAME")),
+("", "outcome", 1, 1, "G2", "outcome $NAME\n├ measured {value: u8} ↦ 7\n└ quiet ↦ 0\ncontrol main() ■ $NAME\n│ ■ measured {7}\n╵\n//! run main() => done measured {7}\n".to_owned()),
+("", "function", 1, 4, "G8", include_str!("generics/pairs.rails").replace("length_of", "$NAME")),
+("", "control", 1, 1, "G8", "control $NAME() ■ ok {v: u8}\n│ ■ ok {7}\n╵\ncontrol main() ■ ok {v: u8}\n│ forward $NAME()\n╵\n//! run main() => done ok {7}\n".to_owned()),
+("│ ", "control", 3, 10, "G8", include_str!("generics/traits.rails").replace("control size(", "control $NAME(").replace(".size(", ".$NAME(")),
+("", "boundary", 1, 3, "G12", include_str!("slice2_surface/boundaries_and_faults.rails").replace("boundary worker(", "boundary $NAME(").replace("supervise worker(", "supervise $NAME(")),
+("", "pub trait", 1, 10, "G11", include_str!("generics/traits.rails").replace("measure", "$NAME").replace("trait $NAME", "pub trait $NAME")),
+("", "extern resource", 1, 3, "G8", include_str!("slice2_surface/boundaries_and_faults.rails").replace("resource conn ", "resource $NAME ").replace(": conn", ": $NAME").replace("conn#", "$NAME#").replace("conn.release", "$NAME.release"))
+] {
+        for width in [99, 100, 101] {
+            let name = "n".repeat(width - rail.chars().count() - keyword.len() - 1);
+            let flat = format!("{rail}{keyword} {name}");
+            let indent = format!("\n{rail}    ");
+            for written in [false, true] {
+                let lead = if written { keyword.replace(' ', &indent) } else { keyword.to_owned() };
+                let expected = if written || width > 100 { format!("{rail}{lead}{indent}{name}") } else { flat.clone() };
+                let spelling = if written { expected.clone() } else { flat.clone() };
+                let source = template.replace(&format!("{rail}{keyword} $NAME"), &spelling).replace("$NAME", &name);
+                let invalid = source.replacen(&spelling, &spelling.replace(&name, "7"), 1);
+                check_plain_layout(&source, &expected, runs, &invalid, clause);
+                let printed = format!("\n{}", surface::format(&source).unwrap());
+                let matches: Vec<_> = printed.match_indices(&format!("\n{expected}")).collect();
+                assert_eq!(matches.len(), occurrences, "{printed}");
+                for (offset, _) in matches {
+                    for line in printed[offset + 1..].lines().take(expected.lines().count()) {
+                        assert!(line.chars().count() <= 100, "{line}");
+                    }
+                }
+            }
+        }
+    }
+}
