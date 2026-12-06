@@ -1746,6 +1746,7 @@ struct BoundaryLayout {
     parameter_breaks: Vec<ParameterLayout>,
     /// The contingency parameter or its closing parenthesis began a line.
     message_wrapped: bool,
+    message_close_line: u32,
     message_open: Option<u32>,
     message_parameter: ParameterLayout,
     /// `retains` began a line.
@@ -2441,6 +2442,7 @@ impl Parser {
         let line = self.line();
         layout.message_open = self.line_break();
         let parameters = self.parameters("G12")?;
+        layout.message_close_line = self.previous_line();
         let Ok([message]) = <[Parameter; 1]>::try_from(parameters) else {
             return fail(
                 line,
@@ -11863,6 +11865,7 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
             lines.extend_wrapped(wrapped);
         }
     }
+    lines.mark_at(bnd.layout.message_close_line, lines.text.len() - 1);
     format_items(&bnd.contingency, "│ ", false, lines);
     lines.mark(bnd.end_line);
     lines.push("╵".to_string());

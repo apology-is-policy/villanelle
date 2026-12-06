@@ -4933,3 +4933,25 @@ fn wrap_comment_boundary_header() {
         );
     }
 }
+
+#[test]
+fn wrap_comment_contingency_close() {
+    let parameter = "n".repeat(90);
+    let base = include_str!("slice2_surface/boundaries_and_faults.rails").replace(
+        "report_fault(tag, m)",
+        &format!("report_fault(tag, {parameter})"),
+    );
+    for signature in [
+        format!("contingency(\n    {parameter}: string)"),
+        format!("contingency({parameter}:\n        string)"),
+    ] {
+        let source = base.replace("contingency(m: string)", &format!("{signature} ┄ Message."));
+        check_plain_layout(
+            &source,
+            "\n) ┄ Message.\n│",
+            3,
+            &source.replace(&signature, "contingency(7: string)"),
+            "G12",
+        );
+    }
+}

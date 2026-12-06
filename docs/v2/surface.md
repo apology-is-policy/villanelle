@@ -1179,3 +1179,4 @@ and what asked for it:
 | 7 December 2026 | Retain a comment before a continued function result or body, including comments following its predicate, result type, or assignment. | After automatic parameter wrapping these three source-line endings could attach to the opener. |
 | 7 December 2026 | Place a function body’s trailing comment on the output line containing the end of its expression. | Moving the body away from its parameters could leave its comment at the declaration opener. |
 | 7 December 2026 | Retain a comment at the end of boundary inputs or its capture clause when parameter wrapping introduces lines. | A trailing capture comment could attach to the beginning of the boundary. |
+| 7 December 2026 | Keep the trailing comment of a partially continued contingency parameter with its closing parenthesis. | If the author had already broken the parameter, a further width-induced break could attach the comment to its type. |
