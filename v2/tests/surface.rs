@@ -4593,3 +4593,18 @@ fn contract_layout_explicit_name() {
     let source = format!("{head}\n│ ■ ok {{7}}\n╵\n//! run main() => done ok {{7}}\n");
     check_plain_layout(&source, head, 1, &source.replace("    ok", "    0"), "G1");
 }
+
+#[test]
+fn contract_layout_group_name() {
+    let head = "control main() ■ ok │ … ┄ Group.\n    problems";
+    let source = format!(
+        "outcome problems: absent ↦ 0 │ broken ↦ 1\n{head}\n│ ■ absent\n╵\n//! run main() => done absent\n"
+    );
+    check_plain_layout(
+        &source,
+        head,
+        1,
+        &source.replace("    problems", "    0"),
+        "G2",
+    );
+}

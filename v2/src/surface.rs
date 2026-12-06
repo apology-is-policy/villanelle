@@ -1769,6 +1769,7 @@ struct PreconditionLayout {
 #[derive(Clone, Debug, Default)]
 struct ContractEntryLayout {
     name: Option<u32>,
+    group_name: Option<u32>,
     exit: bool,
     starts_line: bool,
     condition_arrow: Option<u32>,
@@ -1811,6 +1812,7 @@ impl SignatureLayout {
             && self.entries.iter().enumerate().all(|(index, entry)| {
                 !entry.starts_line
                     && entry.name.is_none()
+                    && entry.group_name.is_none()
                     && entry.condition_arrow.is_none()
                     && entry.condition_value.is_none()
                     && !entry.fields.is_wrapped()
@@ -2583,6 +2585,7 @@ impl Parser {
             };
             let line = self.line();
             if self.eat(&Tok::Ellipsis) {
+                written.group_name = self.line_break();
                 let group = self.qname("G2", "an outcome group name")?;
                 into.push(SurfaceContractEntry::Group(group, line));
             } else {
@@ -12395,6 +12398,17 @@ impl<'l, 's> SignatureLines<'l, 's> {
         } else {
             format!("{exit} ")
         };
+        if let SurfaceContractEntry::Group(name, _) = entry
+            && layout.group_name.is_some()
+        {
+            self.place(
+                &format!("{prefix}…"),
+                breaks || layout.name.is_some(),
+                Some(line),
+            );
+            self.part(name, layout.group_name);
+            return;
+        }
         let text = match entry {
             SurfaceContractEntry::Alt(alt, _) if condition_break => {
                 format!("{prefix}{}{}", alt.name, format_fields(&alt.fields))
