@@ -519,3 +519,16 @@ fn qualified_layout_outcome_group() {
         );
     }
 }
+
+#[test]
+fn qualified_layout_implementation_trait() {
+    let head = "implement lib ┄ Library.\n    . ┄ Interface.\n    measure for point";
+    let source = QUALIFIED_ENTRY.replace("implement lib.measure for point", head);
+    check_qualified_layout(
+        &source,
+        QUALIFIED_LIBRARY,
+        head,
+        &source.replace("    measure for point", "    absent for point"),
+        "U22",
+    );
+}

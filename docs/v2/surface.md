@@ -1162,3 +1162,4 @@ and what asked for it:
 | 6 December 2026 | Retain the source positions of `faults` and `uses` after the formatter expands a parameter list. | The keyword comments could move onto the generated parameter lines. |
 | 6 December 2026 | Retain a written break inside the qualified name of a control’s named outcome. | Joining the name moved a comment across the exported outcome reference. |
 | 6 December 2026 | Keep written dot and member continuations in a qualified outcome group, including after a continued ellipsis. | The ellipsis and the dotted path can each carry their own comment. |
+| 6 December 2026 | Retain a continued dot or trait member in an implementation header. | A qualified implementation trait can be continued independently of `for` and its target. |

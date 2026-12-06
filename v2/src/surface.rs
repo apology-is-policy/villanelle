@@ -4332,7 +4332,7 @@ struct ResourceLayout {
 
 #[derive(Clone, Debug)]
 struct ImplementDecl {
-    trait_break: Option<u32>,
+    trait_layout: NameLayout,
     for_break: Option<u32>,
     target_break: Option<u32>,
     trait_name: String,
@@ -4717,8 +4717,9 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 if public {
                     return fail(line_no, "G11", "an implementation is not `pub`");
                 }
-                let trait_break = parser.line_break();
+                let start = parser.pos;
                 let trait_name = parser.qname("G11", "the name of a trait")?;
+                let trait_layout = parser.name_layout(start, &trait_name);
                 let for_break = parser.line_break();
                 parser.expect(Tok::ForAll, "G11", "`for` and a type")?;
                 let target_break = parser.line_break();
@@ -4733,7 +4734,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 let sub = rail_block(lines, &mut index, &trait_name, line_no)?;
                 let items = trait_items(parse_lines(&sub, Block::Implement)?, "an implementation")?;
                 decls.push(TopDecl::Implement(ImplementDecl {
-                    trait_break,
+                    trait_layout,
                     for_break,
                     target_break,
                     trait_name,
@@ -11064,7 +11065,7 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
             TopDecl::Implement(implementation) => {
                 lines.mark(implementation.line);
                 let mut head = SignatureLines::new(&mut lines, "implement".to_owned());
-                head.part(&implementation.trait_name, implementation.trait_break);
+                head.qualified(&implementation.trait_name, &implementation.trait_layout);
                 head.pair(
                     "for",
                     &format_surface_type(&implementation.ty),
@@ -12322,6 +12323,11 @@ impl<'l, 's> SignatureLines<'l, 's> {
         if self.place(text, written.is_some(), written) && written.is_none() {
             self.lines.continued.insert(self.lines.text.len());
         }
+    }
+
+    fn qualified(&mut self, name: &str, layout: &NameLayout) {
+        self.part(layout.first(name), layout.start);
+        layout.finish(name, &mut self.current, self.lines, 4);
     }
 
     /// Keep a clause such as `for T` together where it fits on a
