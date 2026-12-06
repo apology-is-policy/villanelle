@@ -3707,6 +3707,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `contract_layout_width_boundaries` checks written and automatic continuations in seven contexts, including executed trait implementations. Each case checks its physical width, comment position, stable formatting, elaboration, script runs and rejection. From the v2 crate, `cargo test --test surface contract_layout_` ran all ten regressions. All ten failed when replayed on `8094897`. The previous CLI produced 14 of 42 expected layouts. The release CLI and the built workbench WASM bridge produced all 42 byte for byte and executed 408 original and formatted scenarios with erased comparisons in each environment. All twenty release campaign reports were byte-identical to the previous full gate.
 
+`qualified_layout_effects` checks both sides of a dot, a multi-component name, two effects, explicit and inferred contracts, execution, and refusal of a numeric member.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

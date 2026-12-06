@@ -1158,3 +1158,4 @@ and what asked for it:
 | 6 December 2026 | Move a predicate to its own line when it fits there and its precondition marker would take it past the width. | A boolean parameter name can occupy the entire predicate continuation. |
 | 6 December 2026 | Continue a group name when its outcome marker and ellipsis take it past the target width. | The ellipsis and the outcome marker each consume one column. |
 | 6 December 2026 | At 99, 100 and 101 columns, retain authored marker comments and keep continued contract names and predicates within the available width. | The rail of a trait or implementation consumes two columns. |
+| 6 December 2026 | Retain a written break before or after a dot inside an effect name and attach a following comma to its last component. | Joining the components moved comments across the dot or member. |

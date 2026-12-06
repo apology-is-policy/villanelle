@@ -1707,6 +1707,32 @@ struct SurfaceConstructor {
     layout: FieldListLayout,
 }
 
+/// Physical continuations inside one dotted name, indexed by UTF-8 byte
+/// offset in its canonical spelling. Whitespace around a dot is not a token.
+#[derive(Clone, Debug, Default)]
+struct NameLayout {
+    start: Option<u32>,
+    breaks: Vec<(usize, u32)>,
+}
+
+impl NameLayout {
+    fn first<'n>(&self, name: &'n str) -> &'n str {
+        self.breaks.first().map_or(name, |&(end, _)| &name[..end])
+    }
+
+    /// The caller placed the first fragment. Continue from each written dot
+    /// or member, marking its source line for comments.
+    fn finish(&self, name: &str, head: &mut String, lines: &mut FormatLines, indent: usize) {
+        for (index, &(offset, source)) in self.breaks.iter().enumerate() {
+            lines.push(std::mem::take(head));
+            lines.mark(source);
+            let end = self.breaks.get(index + 1).map_or(name.len(), |&(at, _)| at);
+            head.push_str(&" ".repeat(indent));
+            head.push_str(&name[offset..end]);
+        }
+    }
+}
+
 /// Where the author broke the head of a named boundary ([Y1]).
 #[derive(Clone, Debug, Default)]
 struct BoundaryLayout {
@@ -1723,7 +1749,7 @@ struct BoundaryLayout {
     /// `retains` began a line.
     retains: bool,
     /// Source line of a retained name that begins a physical line.
-    retained_names: Vec<Option<u32>>,
+    retained_names: Vec<NameLayout>,
 }
 
 #[derive(Clone, Debug)]
@@ -1797,7 +1823,7 @@ struct SignatureLayout {
     /// `uses` began a line.
     uses: bool,
     /// Source line of an effect that begins a physical line.
-    effects: Vec<Option<u32>>,
+    effects: Vec<NameLayout>,
 }
 
 impl SignatureLayout {
@@ -1808,7 +1834,10 @@ impl SignatureLayout {
             && self.precondition.predicate.is_none()
             && !self.faults
             && !self.uses
-            && self.effects.iter().all(Option::is_none)
+            && self
+                .effects
+                .iter()
+                .all(|effect| effect.start.is_none() && effect.breaks.is_empty())
             && self.entries.iter().enumerate().all(|(index, entry)| {
                 !entry.starts_line
                     && entry.name.is_none()
@@ -2330,6 +2359,22 @@ impl Parser {
                 return Ok(Type::Applied(name, arguments));
             }
             self.expect(Tok::Comma, clause, "`,` or `>`")?;
+        }
+    }
+
+    /// Record the written positions of a name just consumed as its first
+    /// identifier followed by zero or more dot/identifier pairs.
+    fn name_layout(&self, start: usize, name: &str) -> NameLayout {
+        let tokens = &self.tokens[start..self.pos];
+        let first = tokens[0].line;
+        let offsets = name.match_indices('.').flat_map(|(at, _)| [at, at + 1]);
+        let breaks = offsets
+            .zip(tokens.windows(2))
+            .filter_map(|(at, pair)| (pair[0].line != pair[1].line).then_some((at, pair[1].line)))
+            .collect();
+        NameLayout {
+            start: (start > 0 && self.tokens[start - 1].line != first).then_some(first),
+            breaks,
         }
     }
 
@@ -4907,10 +4952,10 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 layout.retains = parser.starts_line();
                 parser.advance();
                 loop {
-                    layout
-                        .retained_names
-                        .push(parser.starts_line().then(|| parser.line()));
-                    retains.push(parser.name("G12", "a retained parameter name")?);
+                    let start = parser.pos;
+                    let name = parser.name("G12", "a retained parameter name")?;
+                    layout.retained_names.push(parser.name_layout(start, &name));
+                    retains.push(name);
                     if !parser.eat(&Tok::Comma) {
                         break;
                     }
@@ -5286,10 +5331,10 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         let mut uses = Vec::new();
         if parser.eat(&Tok::Uses) {
             loop {
-                layout
-                    .effects
-                    .push(parser.starts_line().then(|| parser.line()));
-                uses.push(parser.qname("G8", "an effect")?);
+                let start = parser.pos;
+                let name = parser.qname("G8", "an effect")?;
+                layout.effects.push(parser.name_layout(start, &name));
+                uses.push(name);
                 if !parser.eat(&Tok::Comma) {
                     break;
                 }
@@ -12342,41 +12387,45 @@ impl<'l, 's> SignatureLines<'l, 's> {
         }
     }
 
-    /// Place a comma-separated signature clause, keeping a qualified name
-    /// and its comma together. Further names continue four spaces in.
-    fn names(&mut self, keyword: &str, names: &[String], breaks: bool, starts: &[Option<u32>]) {
-        let first_group = starts
-            .iter()
-            .position(Option::is_some)
-            .unwrap_or(names.len());
-        let group_width = keyword.len()
-            + names[..first_group]
-                .iter()
-                .enumerate()
-                .map(|(i, name)| 1 + name.chars().count() + usize::from(i + 1 < names.len()))
-                .sum::<usize>();
+    /// Keep a list of names together when it fits. A written continuation
+    /// ends the group whose width we reserve on the keyword's line.
+    fn names(&mut self, keyword: &str, names: &[String], breaks: bool, layouts: &[NameLayout]) {
+        let mut group_width = keyword.len();
+        for (index, (name, layout)) in names.iter().zip(layouts).enumerate() {
+            if layout.start.is_some() {
+                break;
+            }
+            group_width += 1 + layout.first(name).chars().count();
+            if !layout.breaks.is_empty() {
+                break;
+            }
+            group_width += usize::from(index + 1 < names.len());
+        }
         self.place(
             keyword,
             breaks || self.current.chars().count() + 1 + group_width > self.width,
             None,
         );
-        for (index, name) in names.iter().enumerate() {
-            let comma = if index + 1 == names.len() { "" } else { "," };
-            let start = starts.get(index).copied().flatten();
-            if start.is_some()
-                || self.current.chars().count() + 1 + name.chars().count() + comma.len()
-                    > self.width
+        for (index, (name, layout)) in names.iter().zip(layouts).enumerate() {
+            let first = layout.first(name);
+            let comma = index + 1 < names.len();
+            let reserved = usize::from(comma && layout.breaks.is_empty());
+            if layout.start.is_some()
+                || self.current.chars().count() + 1 + first.chars().count() + reserved > self.width
             {
                 self.lines.push(std::mem::take(&mut self.current));
-                if let Some(line) = start {
+                if let Some(line) = layout.start {
                     self.lines.mark(line);
                 }
                 self.current.push_str("        ");
             } else {
                 self.current.push(' ');
             }
-            self.current.push_str(name);
-            self.current.push_str(comma);
+            self.current.push_str(first);
+            layout.finish(name, &mut self.current, self.lines, 8);
+            if comma {
+                self.current.push(',');
+            }
         }
     }
 

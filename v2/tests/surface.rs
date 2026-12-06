@@ -4786,3 +4786,20 @@ fn contract_layout_width_boundaries() {
         }
     }
 }
+
+#[test]
+fn qualified_layout_effects() {
+    for contract in ["ok", "auto"] {
+        let head = format!(
+            "control main() ■ {contract} uses net. ┄ Network.\n        read, cache ┄ Storage.\n        .disk. ┄ Device.\n        write"
+        );
+        let source = format!("{head}\n│ ■ ok\n╵\n//! run main() => done ok\n");
+        check_plain_layout(
+            &source,
+            &head,
+            1,
+            &source.replace("        read,", "        7,"),
+            "G8",
+        );
+    }
+}
