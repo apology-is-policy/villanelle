@@ -1811,6 +1811,7 @@ struct ContractEntryLayout {
 #[derive(Clone, Debug, Default)]
 struct SignatureLayout {
     head: DeclarationHead,
+    end_line: u32,
     parameter_close_line: u32,
     parameter_open: Option<u32>,
     /// The `)` that closes the parameters began a line.
@@ -5370,6 +5371,8 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 }
             }
         }
+
+        layout.end_line = parser.previous_line();
 
         if external || block == Block::Trait {
             if block == Block::Trait && (external || public || !generics.is_empty()) {
@@ -12320,6 +12323,8 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
             }
         }
     }
+
+    lines.mark_at(control.layout.end_line, lines.text.len() - 1);
 
     if body {
         format_items(&control.body, "│ ", false, lines);

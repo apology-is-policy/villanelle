@@ -3731,6 +3731,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `wrap_comment_contract_end` checks both result forms, execution, and refusal of malformed contracts.
 
+`wrap_comment_signature_tail` checks the final qualified effect in explicit and inferred controls, execution, and rejection of an invalid effect member.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

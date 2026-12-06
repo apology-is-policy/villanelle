@@ -4863,3 +4863,20 @@ fn wrap_comment_contract_end() {
         "G1",
     );
 }
+
+#[test]
+fn wrap_comment_signature_tail() {
+    let host = "a".repeat(83);
+    for contract in ["ok", "auto"] {
+        let source = format!(
+            "control main() ■ {contract} uses net.read, {host}.write ┄ Effect.\n│ ■ ok\n╵\n//! run main() => done ok\n"
+        );
+        check_plain_layout(
+            &source,
+            &format!("{host}.write ┄ Effect."),
+            1,
+            &source.replace(".write", ".7"),
+            "G8",
+        );
+    }
+}
