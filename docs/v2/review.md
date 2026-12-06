@@ -3729,6 +3729,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `wrap_comment_control_close` covers explicit and inferred contracts, a following fault clause, execution and refusal of a malformed parameter type.
 
+`wrap_comment_contract_end` checks both result forms, execution, and refusal of malformed contracts.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

@@ -4838,3 +4838,28 @@ fn wrap_comment_control_close() {
         );
     }
 }
+
+#[test]
+fn wrap_comment_contract_end() {
+    let name = "a".repeat(85);
+    let source =
+        format!("control {name}() ■ auto ┄ Inferred.\n│ ■ ok\n╵\n//! run {name}() => done ok\n");
+    check_plain_layout(
+        &source,
+        "    ■ auto ┄ Inferred.",
+        1,
+        &source.replace("■ auto", "■ 7"),
+        "G1",
+    );
+    let field = "n".repeat(90);
+    let source = format!(
+        "control main() ■ ok {{{field}: u8}} ┄ Payload.\n    uses net.read\n│ ■ ok {{7}}\n╵\n//! run main() => done ok {{7}}\n"
+    );
+    check_plain_layout(
+        &source,
+        "} ┄ Payload.\n    uses net.read",
+        1,
+        &source.replace(": u8}", ": }"),
+        "G1",
+    );
+}

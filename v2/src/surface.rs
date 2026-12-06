@@ -1794,6 +1794,7 @@ struct PreconditionLayout {
 
 #[derive(Clone, Debug, Default)]
 struct ContractEntryLayout {
+    end_line: u32,
     qualified: NameLayout,
     name: Option<u32>,
     group_name: Option<u32>,
@@ -2686,6 +2687,7 @@ impl Parser {
                     line,
                 ));
             }
+            written.end_line = self.previous_line();
             layout.push(written);
             opens = (false, self.starts_line());
             if !self.eat(&Tok::Bar) {
@@ -5329,6 +5331,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         let entry_start = parser.line_break();
         let contract = if parser.eat(&Tok::Auto) {
             layout.entries.push(ContractEntryLayout {
+                end_line: parser.previous_line(),
                 name: entry_start,
                 exit: true,
                 starts_line: exit_breaks,
@@ -12237,6 +12240,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                 } else {
                     out.place("■ auto", !as_written || entry.starts_line, None);
                 }
+                out.lines.mark(entry.end_line);
                 if control.faults {
                     out.part("faults", layout.faults);
                 }
@@ -12303,6 +12307,7 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                     let (SurfaceContractEntry::Alt(_, line) | SurfaceContractEntry::Group(_, line)) =
                         entry;
                     out.entry(if exit { "■" } else { "│" }, entry, breaks, *line, written);
+                    out.lines.mark(written.end_line);
                 }
                 if control.faults {
                     out.part("faults", layout.faults);
