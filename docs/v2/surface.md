@@ -208,7 +208,11 @@ form. Keep a break before its opening brace, a field name or type, or the
 closing brace. A status arrow and its number each begin a line where written.
 An explicit control result keeps these payload breaks as well. Keep written
 breaks at its origin marker, before individual origin names, and on either
-side of its postcondition arrow. Count the body rail and commas in the width.
+side of its postcondition arrow. A function or control precondition keeps a
+break before its marker or its predicate. In a control contract, keep breaks
+before `auto`, an explicit alternative or the group name after `…`. A name or
+predicate that fits on its own continuation may use the whole line when its
+marker would take it past the width. Count the body rail and commas in the width.
 
 The formatter chooses line breaks, aligns the arrows of the arms of a
 decision that have one, to the widest of their heads, and the bodies of a
@@ -1153,3 +1157,4 @@ and what asked for it:
 | 6 December 2026 | Give an explicit outcome its own continuation when its name would exceed the available width after the marker. | The marker, rail and indentation count towards the width before an outcome payload. |
 | 6 December 2026 | Move a predicate to its own line when it fits there and its precondition marker would take it past the width. | A boolean parameter name can occupy the entire predicate continuation. |
 | 6 December 2026 | Continue a group name when its outcome marker and ellipsis take it past the target width. | The ellipsis and the outcome marker each consume one column. |
+| 6 December 2026 | At 99, 100 and 101 columns, retain authored marker comments and keep continued contract names and predicates within the available width. | The rail of a trait or implementation consumes two columns. |

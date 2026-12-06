@@ -4663,3 +4663,126 @@ fn contract_layout_group_width() {
         "G2",
     );
 }
+
+#[test]
+fn contract_layout_width_boundaries() {
+    for (rail, marker, joiner, occurrences, runs, clause, template) in [
+        (
+            "",
+            "■",
+            " ",
+            1,
+            1,
+            "G1",
+            "control main() @CLAUSE\n│ ■ @NAME\n╵\n//! run main() => done @NAME\n".to_owned(),
+        ),
+        (
+            "│ ",
+            "■",
+            " ",
+            3,
+            10,
+            "G1",
+            include_str!("generics/traits.rails")
+                .replace(
+                    "control check(rule: &self) ■ ok",
+                    "control check(rule: &self) @CLAUSE",
+                )
+                .replace("│ │ ■ ok\n", "│ │ ■ @NAME\n"),
+        ),
+        (
+            "",
+            "■ …",
+            "",
+            1,
+            1,
+            "G2",
+            "outcome @NAME: ok ↦ 0\ncontrol main() @CLAUSE\n│ ■ ok\n╵\n//! run main() => done ok\n"
+                .to_owned(),
+        ),
+        (
+            "│ ",
+            "■ …",
+            "",
+            3,
+            10,
+            "G2",
+            include_str!("generics/traits.rails")
+                .replace(
+                    "control check(rule: &self) ■ ok",
+                    "control check(rule: &self) @CLAUSE",
+                )
+                .replace("trait measure\n", "outcome @NAME: ok ↦ 0\ntrait measure\n"),
+        ),
+        (
+            "",
+            "⊢",
+            " ",
+            1,
+            1,
+            "G8",
+            "control main(@NAME: bool) @CLAUSE ■ ok\n│ ■ ok\n╵\n//! run main(true) => done ok\n"
+                .to_owned(),
+        ),
+        (
+            "",
+            "⊢",
+            " ",
+            1,
+            1,
+            "G8",
+            "control main(@NAME: bool) @CLAUSE ■ auto\n│ ■ ok\n╵\n//! run main(true) => done ok\n"
+                .to_owned(),
+        ),
+        (
+            "│ ",
+            "⊢",
+            " ",
+            3,
+            10,
+            "G8",
+            include_str!("generics/traits.rails")
+                .replace(
+                    "control check(rule: &self) ■ ok",
+                    "control check(rule: &self, @NAME: bool) @CLAUSE ■ ok",
+                )
+                .replace("rule.check()", "rule.check(true)"),
+        ),
+    ] {
+        let indent = format!("{rail}    ");
+        for width in [99, 100, 101] {
+            let name =
+                "n".repeat(width - indent.chars().count() - marker.chars().count() - joiner.len());
+            let flat = format!("{marker}{joiner}{name}");
+            for written in [false, true] {
+                let comment = if written { " ┄ Contract." } else { "" };
+                let expected = if written || width > 100 {
+                    format!("{indent}{marker}{comment}\n{indent}{name}")
+                } else {
+                    format!("{indent}{flat}")
+                };
+                let spelling = if written {
+                    format!("\n{expected}")
+                } else {
+                    format!(" {flat}")
+                };
+                let source = template
+                    .replace(" @CLAUSE", &spelling)
+                    .replace("@NAME", &name);
+                let bad = if marker == "⊢" { ")" } else { "7" };
+                let invalid = source.replacen(&spelling, &spelling.replace(&name, bad), 1);
+                check_plain_layout(&source, &expected, runs, &invalid, clause);
+                let printed = format!("\n{}", surface::format(&source).unwrap());
+                let expected_start = format!("\n{expected}");
+                let mut count = 0;
+                for (offset, _) in printed.match_indices(&expected_start) {
+                    count += 1;
+                    for line in printed[offset + 1..].lines().take(expected.lines().count()) {
+                        assert!(line.chars().count() <= 100, "{line}");
+                    }
+                }
+                assert_eq!(count, occurrences, "{printed}");
+            }
+        }
+    }
+}
