@@ -3679,6 +3679,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `head_layout_boundary_name` covers ordinary and faulting boundary runs, attached and separate braced handlers, and invalid boundary names.
 
+`head_layout_trait_visibility` checks both placements of the trait name, ten dispatch runs and refusal of a numeric name.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

@@ -4243,7 +4243,7 @@ struct AssociatedType {
 #[derive(Clone, Debug)]
 struct TraitDecl {
     public: bool,
-    name_break: Option<u32>,
+    head: DeclarationHead,
     name: String,
     items: Vec<TraitItem>,
     line: u32,
@@ -4622,8 +4622,8 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let is_trait = word == "trait";
             parser.advance();
             if is_trait {
-                let name_break = parser.line_break();
                 let name = parser.name("G11", "the name of a trait")?;
+                let head = parser.declaration_head();
                 if parser.peek() != &Tok::End {
                     return fail(
                         line_no,
@@ -4635,7 +4635,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 let items = trait_items(parse_lines(&sub, Block::Trait)?, "a trait")?;
                 decls.push(TopDecl::Trait(TraitDecl {
                     public,
-                    name_break,
+                    head,
                     name,
                     items,
                     line: line_no,
@@ -10982,9 +10982,10 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
                 } else {
                     "trait"
                 };
-                let mut head = SignatureLines::new(&mut lines, keyword.to_owned());
-                head.part(&declaration.name, declaration.name_break);
-                head.finish();
+                let head = declaration
+                    .head
+                    .format(format!("{keyword} {}", declaration.name), &mut lines);
+                lines.push(head);
                 format_trait_items(&declaration.items, false, &mut lines);
                 lines.push("╵".to_string());
             }

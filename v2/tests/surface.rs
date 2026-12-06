@@ -4428,3 +4428,21 @@ fn head_layout_boundary_name() {
         );
     }
 }
+
+#[test]
+fn head_layout_trait_visibility() {
+    let base = include_str!("generics/traits.rails");
+    for head in [
+        "pub ┄ Public.\n    trait measure",
+        "pub ┄ Public.\n    trait ┄ Interface.\n    measure",
+    ] {
+        let source = base.replace("trait measure", head);
+        check_plain_layout(
+            &source,
+            head,
+            10,
+            &source.replacen("measure", "7", 1),
+            "G11",
+        );
+    }
+}
