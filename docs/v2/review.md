@@ -3723,6 +3723,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `qualified_layout_associated_type` checks the implementation rail, executes generic dispatch through its associated type, and refuses an unknown imported type.
 
+`qualified_layout_bound_delimiter` holds a 100-column final member line and the closing angle in an executed imported bound, and refuses an unknown trait.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

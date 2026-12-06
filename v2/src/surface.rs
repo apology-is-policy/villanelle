@@ -11599,7 +11599,7 @@ fn generic_head(
         if let Some(bound) = &parameter.bound {
             parameter.bound_layout.finish(bound, &mut head, lines, 4);
         }
-        if parameter.end_break.is_some() {
+        if parameter.end_break.is_some() || head.chars().count() + 1 > lines.width() {
             lines.continue_head(&mut head, parameter.end_break);
         }
         head.push(end);

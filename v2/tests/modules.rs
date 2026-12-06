@@ -587,3 +587,20 @@ fn qualified_layout_associated_type() {
         "U22",
     );
 }
+
+#[test]
+fn qualified_layout_bound_delimiter() {
+    let member = "m".repeat(96);
+    let library = QUALIFIED_LIBRARY.replace("trait measure", &format!("trait {member}"));
+    let entry = QUALIFIED_ENTRY.replace("lib.measure", &format!("lib.{member}"));
+    let head = format!("control measure_value<t: lib. ┄ Bound.\n    {member}");
+    let source = entry.replace(&format!("control measure_value<t: lib.{member}"), &head);
+    let expected = format!("{head}\n    >(");
+    check_qualified_layout(
+        &source,
+        &library,
+        &expected,
+        &source.replace(&head, "control measure_value<t: lib.missing"),
+        "U22",
+    );
+}
