@@ -1792,6 +1792,7 @@ struct SurfaceControl {
 
 #[derive(Clone, Debug, Default)]
 struct PreconditionLayout {
+    end_line: u32,
     marker: Option<u32>,
     predicate: Option<u32>,
 }
@@ -2711,7 +2712,15 @@ impl Parser {
             return Ok((None, PreconditionLayout::default()));
         }
         let predicate = self.line_break();
-        Ok((Some(self.expr()?), PreconditionLayout { marker, predicate }))
+        let expression = self.expr()?;
+        Ok((
+            Some(expression),
+            PreconditionLayout {
+                marker,
+                predicate,
+                end_line: self.previous_line(),
+            },
+        ))
     }
 
     fn mask(&mut self) -> Result<Mask, Error> {
@@ -12409,6 +12418,7 @@ impl<'l, 's> SignatureLines<'l, 's> {
             self.place(&format!("⊢ {value}"), breaks, layout.marker);
         }
         self.wrap_expression();
+        self.lines.mark(layout.end_line);
     }
 
     fn finish(self) {

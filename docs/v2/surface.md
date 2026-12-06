@@ -1181,3 +1181,4 @@ and what asked for it:
 | 7 December 2026 | Retain a comment at the end of boundary inputs or its capture clause when parameter wrapping introduces lines. | A trailing capture comment could attach to the beginning of the boundary. |
 | 7 December 2026 | Keep the trailing comment of a partially continued contingency parameter with its closing parenthesis. | If the author had already broken the parameter, a further width-induced break could attach the comment to its type. |
 | 7 December 2026 | Retain a field list’s closing source line independently of whether that brace began a continuation. | A generated closing brace could leave its comment on a field or on the opening line of a struct. |
+| 7 December 2026 | Keep a precondition’s trailing comment with the final predicate token when the formula wraps at boolean operators. | The predicate’s first line can move independently of its final operand. |

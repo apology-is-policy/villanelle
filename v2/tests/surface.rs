@@ -4990,3 +4990,20 @@ fn wrap_comment_field_list_close() {
         "G4",
     );
 }
+
+#[test]
+fn wrap_comment_predicate_end() {
+    let predicate = vec!["a"; 29].join(" ∧ ");
+    for contract in ["ok", "auto"] {
+        let source = format!(
+            "control main(a: bool) ⊢ {predicate} ┄ Domain.\n    ■ {contract}\n│ ■ ok\n╵\n//! run main(true) => done ok\n"
+        );
+        check_plain_layout(
+            &source,
+            &format!("∧ a ┄ Domain.\n    ■ {contract}"),
+            1,
+            &source.replace("⊢ a", "⊢ )"),
+            "G8",
+        );
+    }
+}

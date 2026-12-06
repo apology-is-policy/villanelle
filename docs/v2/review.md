@@ -3743,6 +3743,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `wrap_comment_field_list_close` checks an executed struct, a variant payload and an outcome status, their closing comments and clause-specific refusals.
 
+`wrap_comment_predicate_end` checks a continued conjunction before explicit and inferred results, executes both programs, and refuses a malformed predicate.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.
