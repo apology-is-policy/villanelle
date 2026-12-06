@@ -3669,3 +3669,16 @@ fn field_layout_width_boundaries() {
         }
     }
 }
+
+#[test]
+fn alternative_layout_variant_field_type() {
+    let base = include_str!("generics/choices.rails");
+    let source = base.replace("some {value: item}", "some {value:\n        item}");
+    check_plain_layout(
+        &source,
+        "variant choice<item>:\n    some {\n        value:\n            item\n    }\n    │ none",
+        3,
+        &source.replace("        item}", "        }"),
+        "G4b",
+    );
+}

@@ -1605,7 +1605,7 @@ struct SurfaceVariantDecl {
     vertical: bool,
     name: String,
     generics: Vec<Generic>,
-    constructors: Vec<VariantConstructor>,
+    constructors: Vec<SurfaceConstructor>,
     line: u32,
 }
 
@@ -1624,9 +1624,21 @@ impl ParameterLayout {
 }
 
 #[derive(Clone, Debug, Default)]
-struct StructLayout {
+struct FieldListLayout {
     fields: Vec<ParameterLayout>,
     close: Option<u32>,
+}
+
+impl FieldListLayout {
+    fn is_wrapped(&self) -> bool {
+        self.close.is_some() || self.fields.iter().any(ParameterLayout::is_wrapped)
+    }
+}
+
+#[derive(Clone, Debug)]
+struct SurfaceConstructor {
+    ctor: VariantConstructor,
+    layout: FieldListLayout,
 }
 
 /// Where the author broke the head of a named boundary ([Y1]).
@@ -2319,23 +2331,36 @@ impl Parser {
         false
     }
 
-    fn fields(&mut self, clause: &'static str) -> Result<Vec<Parameter>, Error> {
-        self.fields_with_origins(clause, false)
+    fn variant_constructor(&mut self) -> Result<SurfaceConstructor, Error> {
+        let name = self.name("G4b", "a constructor name")?;
+        let (fields, layout) = self.fields_with_origins("G4b", false)?;
+        Ok(SurfaceConstructor {
+            ctor: VariantConstructor { name, fields },
+            layout,
+        })
     }
 
     fn fields_with_origins(
         &mut self,
         clause: &'static str,
         allow_origins: bool,
-    ) -> Result<Vec<Parameter>, Error> {
+    ) -> Result<(Vec<Parameter>, FieldListLayout), Error> {
         let mut out = Vec::new();
+        let mut layout = FieldListLayout::default();
         if self.is_field_list_ahead() && self.eat(&Tok::LeftBrace) {
             while !self.eat(&Tok::RightBrace) {
                 if !out.is_empty() {
                     self.expect(Tok::Comma, clause, "`,`")?;
                 }
+                let line = self.line();
+                let name_break = self.line_break();
                 let name = self.name(clause, "a field name")?;
                 self.expect(Tok::Colon, clause, "`:`")?;
+                layout.fields.push(ParameterLayout {
+                    line,
+                    name: name_break,
+                    ty: self.line_break(),
+                });
                 let ty = self.ty(clause)?;
                 let mut origins = Vec::new();
                 if allow_origins && self.eat_origin_keyword() {
@@ -2353,14 +2378,17 @@ impl Parser {
                 }
                 out.push(Parameter { name, ty, origins });
             }
+            layout.close = self
+                .previous_starts_line()
+                .then(|| self.tokens[self.pos - 1].line);
         }
-        Ok(out)
+        Ok((out, layout))
     }
 
     fn outcome_alt(&mut self) -> Result<OutcomeAlt, Error> {
         let line = self.line();
         let name = self.name("G2", "an alternative")?;
-        let fields = self.fields("G2")?;
+        let (fields, _) = self.fields_with_origins("G2", false)?;
         let status = if self.eat(&Tok::MapsTo) {
             match self.peek().clone() {
                 Tok::Number(digits) => {
@@ -2414,7 +2442,7 @@ impl Parser {
                     self.advance();
                     name = format!("{name}.{}", self.name("G1", "an outcome name")?);
                 }
-                let fields = self.fields_with_origins("G1", true)?;
+                let (fields, _) = self.fields_with_origins("G1", true)?;
                 if self.eat(&Tok::MapsTo) {
                     return fail(
                         self.line(),
@@ -4021,7 +4049,7 @@ enum TopDecl {
     Boundary(SurfaceBoundaryDecl),
     Outcome(OutcomeDecl),
     /// A struct or view struct and its type parameters ([U24]).
-    Struct(StructDecl, Vec<Generic>, StructLayout),
+    Struct(StructDecl, Vec<Generic>, FieldListLayout),
     /// A function, whether it is `pub` (RS5): the core form of a function
     /// has no visibility, and [U22] needs it; its type parameters; and,
     /// where the `)` of its parameters began a line, whether each parameter
@@ -4546,7 +4574,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let generics = parser.generics()?;
             parser.expect(Tok::LeftBrace, "G4b", "`{`")?;
             let mut fields = Vec::new();
-            let mut layout = StructLayout::default();
+            let mut layout = FieldListLayout::default();
             while !parser.eat(&Tok::RightBrace) {
                 if !fields.is_empty() {
                     parser.expect(Tok::Comma, "G4b", "`,`")?;
@@ -4598,24 +4626,14 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let mut vertical = false;
             if parser.eat(&Tok::Colon) {
                 loop {
-                    let cname = parser.name("G4b", "a constructor name")?;
-                    let fields = parser.fields("G4b")?;
-                    constructors.push(VariantConstructor {
-                        name: cname,
-                        fields,
-                    });
+                    constructors.push(parser.variant_constructor()?);
                     if !parser.eat(&Tok::Bar) {
                         break;
                     }
                 }
             } else if parser.eat(&Tok::LeftBrace) {
                 while !parser.eat(&Tok::RightBrace) {
-                    let cname = parser.name("G4b", "a constructor name")?;
-                    let fields = parser.fields("G4b")?;
-                    constructors.push(VariantConstructor {
-                        name: cname,
-                        fields,
-                    });
+                    constructors.push(parser.variant_constructor()?);
                     if !parser.eat(&Tok::Bar) && !parser.eat(&Tok::Comma) {
                         parser.expect(Tok::RightBrace, "G9", "`}`")?;
                         break;
@@ -4648,15 +4666,11 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                         return fail(alt_line, "Y7", "no constructor may follow `└`");
                     }
                     let mut alt_parser = Parser::new(lex_fragment(rest, alt_line)?);
-                    let cname = alt_parser.name("G4b", "a constructor name")?;
-                    let fields = alt_parser.fields("G4b")?;
+                    let ctor = alt_parser.variant_constructor()?;
                     if alt_parser.peek() != &Tok::End {
                         return fail(alt_line, "G4b", "unexpected tokens in variant constructor");
                     }
-                    constructors.push(VariantConstructor {
-                        name: cname,
-                        fields,
-                    });
+                    constructors.push(ctor);
                     index += 1;
                     if is_last {
                         saw_last = true;
@@ -10172,8 +10186,10 @@ impl Elaborator {
                 self.structs.insert(st.name.clone(), st.clone());
             }
             TopDecl::Variant(var) => {
-                self.variants
-                    .insert(var.name.clone(), var.constructors.clone());
+                self.variants.insert(
+                    var.name.clone(),
+                    var.constructors.iter().map(|c| c.ctor.clone()).collect(),
+                );
             }
             TopDecl::Resource(res, _) => {
                 self.resources.insert(res.name.clone());
@@ -10244,7 +10260,7 @@ impl Elaborator {
                 name: var.name,
                 public: var.public,
                 is_copy: var.is_copy,
-                constructors: var.constructors,
+                constructors: var.constructors.into_iter().map(|c| c.ctor).collect(),
                 line: var.line,
             }),
             TopDecl::Resource(res, _) => Declaration::Resource(res),
@@ -11222,7 +11238,7 @@ fn generic_head(
 fn format_struct(
     st: &StructDecl,
     generics: &[Generic],
-    layout: &StructLayout,
+    layout: &FieldListLayout,
     lines: &mut FormatLines,
 ) {
     lines.mark(st.line);
@@ -11239,7 +11255,7 @@ fn format_struct(
     head.push_str(&format!("struct {}", st.name));
     let head = generic_head(head, generics, " {", lines);
     let one_line = format!("{head}{}}}", format_params(&st.fields));
-    let written = layout.close.is_some() || layout.fields.iter().any(ParameterLayout::is_wrapped);
+    let written = layout.is_wrapped();
     if !written && one_line.chars().count() <= WIDTH {
         lines.push(one_line);
         return;
@@ -11268,21 +11284,36 @@ fn format_wide_alternative(
     name: &str,
     fields: &[Parameter],
     suffix: &str,
+    layout: &FieldListLayout,
     lines: &mut FormatLines,
 ) {
     let bar = if first { "" } else { "│ " };
     let complete = format!("    {bar}{name}{}{suffix}", format_fields(fields));
-    if fields.is_empty() || complete.chars().count() <= lines.width() {
+    if fields.is_empty() || (!layout.is_wrapped() && complete.chars().count() <= lines.width()) {
         lines.push(complete);
         return;
     }
     let start = lines.text.len();
     let head = format!("{bar}{name} {{");
-    for line in lines.wrapped_params(&head, fields, lines.width() - 4, &[]) {
+    for line in lines.wrapped_params(
+        &head,
+        fields,
+        lines.width() - 4,
+        if layout.is_wrapped() {
+            &layout.fields
+        } else {
+            &[]
+        },
+    ) {
         lines.push(format!("    {line}"));
     }
+    if let Some(close) = layout.close {
+        lines.mark(close);
+    }
     lines.push(format!("    }}{suffix}"));
-    lines.continued.extend(start + 1..lines.text.len());
+    if !layout.is_wrapped() {
+        lines.continued.extend(start + 1..lines.text.len());
+    }
 }
 
 fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
@@ -11297,12 +11328,12 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
     let ctors: Vec<String> = var
         .constructors
         .iter()
-        .map(|c| format!("{}{}", c.name, format_fields(&c.fields)))
+        .map(|c| format!("{}{}", c.ctor.name, format_fields(&c.ctor.fields)))
         .collect();
-    let wide_fields =
-        var.constructors.iter().zip(&ctors).any(|(ctor, text)| {
-            !ctor.fields.is_empty() && text.chars().count() + 2 > lines.width()
-        });
+    let wide_fields = var.constructors.iter().zip(&ctors).any(|(ctor, text)| {
+        ctor.layout.is_wrapped()
+            || (!ctor.ctor.fields.is_empty() && text.chars().count() + 2 > lines.width())
+    });
     let head = generic_head(
         format!("{prefix}variant {}", var.name),
         &var.generics,
@@ -11315,7 +11346,14 @@ fn format_variant(var: &SurfaceVariantDecl, lines: &mut FormatLines) {
     } else if wide_fields {
         lines.push(head);
         for (i, ctor) in var.constructors.iter().enumerate() {
-            format_wide_alternative(i == 0, &ctor.name, &ctor.fields, "", lines);
+            format_wide_alternative(
+                i == 0,
+                &ctor.ctor.name,
+                &ctor.ctor.fields,
+                "",
+                &ctor.layout,
+                lines,
+            );
         }
     } else {
         lines.push(head);
@@ -11425,7 +11463,14 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
                 .status
                 .as_ref()
                 .map_or(String::new(), |status| format!(" ↦ {status}"));
-            format_wide_alternative(i == 0, &entry.alt.name, &entry.alt.fields, &suffix, lines);
+            format_wide_alternative(
+                i == 0,
+                &entry.alt.name,
+                &entry.alt.fields,
+                &suffix,
+                &FieldListLayout::default(),
+                lines,
+            );
         }
     } else {
         lines.push(format!("{pub_prefix}outcome {}", outcome.name));

@@ -1101,3 +1101,4 @@ and what asked for it:
 | 5 December 2026 | Place comments at the source lines of parameter names and continued types. | Moving the opening parenthesis onto its own line shifted the remaining input comments. |
 | 5 December 2026 | Keep authored struct field, type and closing-brace continuations with their comments. | A small multiline struct could collapse, leaving its documentation after the declaration. |
 | 5 December 2026 | Qualify 99-, 100- and 101-column typed fields at file and trait depth. | The field separator and the physical rail can each change the wrapping decision. |
+| 6 December 2026 | Use the colon form to retain a written field or type continuation in a variant. | The short `some {value: item}` constructor lost a written type break. |

@@ -689,8 +689,8 @@ impl resolve::Instances for Instances {
             (TopDecl::Function(function, ..), _) => fields(&function.parameters),
             (TopDecl::Struct(st, ..), _) => fields(&st.fields),
             (TopDecl::Variant(var), Some(member)) => {
-                match var.constructors.iter().find(|c| c.name == member) {
-                    Some(constructor) => fields(&constructor.fields),
+                match var.constructors.iter().find(|c| c.ctor.name == member) {
+                    Some(constructor) => fields(&constructor.ctor.fields),
                     None => {
                         return refuse(format!("variant `{name}` has no constructor `{member}`"));
                     }
@@ -762,7 +762,7 @@ fn each_type(decl: &mut TopDecl, visit: &mut Visit<'_>) -> Result<(), Error> {
         TopDecl::Struct(st, ..) => parameters(&mut st.fields, st.line, visit),
         TopDecl::Variant(var) => {
             for constructor in &mut var.constructors {
-                parameters(&mut constructor.fields, var.line, visit)?;
+                parameters(&mut constructor.ctor.fields, var.line, visit)?;
             }
             Ok(())
         }

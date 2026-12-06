@@ -252,7 +252,10 @@ fn declared(decl: &TopDecl) -> Option<(String, Kind, bool, Vec<String>)> {
             var.name.clone(),
             Kind::Variant,
             var.public,
-            var.constructors.iter().map(|c| c.name.clone()).collect(),
+            var.constructors
+                .iter()
+                .map(|c| c.ctor.name.clone())
+                .collect(),
         ),
         TopDecl::Resource(res, _) => (res.name.clone(), Kind::Host, true, Vec::new()),
         TopDecl::Boundary(bnd) => (bnd.name.clone(), Kind::Boundary, false, Vec::new()),
@@ -732,7 +735,7 @@ impl Renamer<'_> {
                 self.signature(var.public, &var.name);
                 self.rename(&mut var.name, &[Kind::Variant], line)?;
                 for constructor in &mut var.constructors {
-                    self.fields(&mut constructor.fields, line)?;
+                    self.fields(&mut constructor.ctor.fields, line)?;
                 }
                 self.public = None;
                 Ok(())
