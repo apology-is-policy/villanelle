@@ -558,3 +558,32 @@ fn qualified_layout_implementation_target() {
         "U22",
     );
 }
+
+#[test]
+fn qualified_layout_associated_type() {
+    let head = "│ type item := lib ┄ Type.\n│     .unit";
+    let source = QUALIFIED_ENTRY.replace("│ type item := lib.unit", head);
+    check_qualified_layout(
+        &source,
+        QUALIFIED_LIBRARY,
+        head,
+        &source.replace(head, "│ type item := lib.missing"),
+        "U22",
+    );
+    let head = "│ type item := [lib. ┄ Element.\n│     unit]";
+    let vector = QUALIFIED_ENTRY
+        .replace("│ type item := lib.unit", head)
+        .replace("value: &lib.unit)", "value: &[lib.unit])")
+        .replace("│ │ ■ ok {value.x}", "│ │ ■ ok {target.x}")
+        .replace(
+            "│ forward read_value(&value, &value)",
+            "│ items := [lib.unit {3}]\n│ forward read_value(&value, &items)",
+        );
+    check_qualified_layout(
+        &vector,
+        QUALIFIED_LIBRARY,
+        head,
+        &vector.replace("    unit]", "    missing]"),
+        "U22",
+    );
+}

@@ -4317,7 +4317,7 @@ struct AssociatedType {
     line: u32,
     name_break: Option<u32>,
     bind_break: Option<u32>,
-    value_break: Option<u32>,
+    value_layout: NameLayout,
 }
 
 #[derive(Clone, Debug)]
@@ -4762,13 +4762,14 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let name_break = parser.line_break();
             let name = parser.name("G11", "the name of an associated type")?;
             let bind_break = parser.line_break();
-            let mut value_break = None;
-            let value = if block == Block::Implement {
+            let (value, value_layout) = if block == Block::Implement {
                 parser.expect(Tok::Bind, "G11", "`:=` and the type")?;
-                value_break = parser.line_break();
-                Some(parser.ty("G11")?)
+                let start = parser.pos;
+                let ty = parser.ty("G11")?;
+                let layout = parser.name_layout(start, &format_surface_type(&ty));
+                (Some(ty), layout)
             } else {
-                None
+                (None, NameLayout::default())
             };
             if parser.peek() != &Tok::End {
                 return fail(line_no, "G11", "unexpected tokens after an associated type");
@@ -4779,7 +4780,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 line: line_no,
                 name_break,
                 bind_break,
-                value_break,
+                value_layout,
             }));
             continue;
         }
@@ -12100,7 +12101,7 @@ fn format_trait_items(items: &[TraitItem], bodies: bool, lines: &mut FormatLines
                 head.part(&item.name, item.name_break);
                 if let Some(ty) = &item.value {
                     head.part(":=", item.bind_break);
-                    head.part(&format_surface_type(ty), item.value_break);
+                    head.qualified(&format_surface_type(ty), &item.value_layout);
                 }
                 head.finish();
             }

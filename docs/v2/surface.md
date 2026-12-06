@@ -1165,3 +1165,4 @@ and what asked for it:
 | 6 December 2026 | Retain a continued dot or trait member in an implementation header. | A qualified implementation trait can be continued independently of `for` and its target. |
 | 6 December 2026 | Retain an authored continuation inside an imported trait bound, counting only its first fragment on the preceding generic line. | Generic delimiters follow the final member of the bound. |
 | 6 December 2026 | Retain a written break inside the qualified target type after `for`. | A local trait can be implemented for a type exported by another module. |
+| 6 December 2026 | Retain a written break around a dot in an associated type definition on its implementation rail. | Type delimiters and constructors can precede qualified names in the definition. |
