@@ -11423,7 +11423,9 @@ fn declaration_suffix(
     written: Option<u32>,
     lines: &mut FormatLines,
 ) -> String {
-    if written.is_some() {
+    if written.is_some()
+        || (!suffix.is_empty() && head.chars().count() + suffix.chars().count() > lines.width())
+    {
         lines.continue_head(&mut head, written);
         head.push_str(suffix.trim_start());
     } else {
@@ -11763,8 +11765,6 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
     let header = outcome
         .head
         .format(format!("{pub_prefix}outcome {}", outcome.name), lines);
-    let head = declaration_suffix(header.clone(), ":", outcome.colon, lines);
-    let one_line = format!("{head} {}", alts.join(" │ "));
     let colon_layout = outcome.alternatives.iter().zip(&alts).any(|(entry, text)| {
         entry.continued
             || entry.status_arrow.is_some()
@@ -11772,6 +11772,14 @@ fn format_outcome(outcome: &OutcomeDecl, lines: &mut FormatLines) {
             || entry.layout.is_wrapped()
             || (!entry.alt.fields.is_empty() && text.chars().count() + 2 > lines.width())
     });
+    // Only the colon form emits this delimiter. A marked declaration keeps
+    // the whole width for its name.
+    let head = if colon_layout || outcome.colon.is_some() {
+        declaration_suffix(header.clone(), ":", outcome.colon, lines)
+    } else {
+        format!("{header}:")
+    };
+    let one_line = format!("{head} {}", alts.join(" │ "));
     if !colon_layout && !outcome.vertical && one_line.chars().count() <= lines.width() {
         lines.push(one_line);
     } else if colon_layout || outcome.colon.is_some() {

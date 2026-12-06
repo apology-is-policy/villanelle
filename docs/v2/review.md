@@ -3683,6 +3683,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `head_layout_resource_keyword` keeps two inline comments and a continued release clause, runs normal and fault cleanup, and rejects an invalid name and file visibility.
 
+`head_layout_delimiter_width` distinguishes an emitted colon from a marked outcome, covers a wrapped control opener, and checks execution and rejection for both declarations.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

@@ -1139,3 +1139,4 @@ and what asked for it:
 | 6 December 2026 | Retain a continued boundary name in both Rails and braced declarations. | The work signature can continue before the name and again before its input list. |
 | 6 December 2026 | Retain a line beginning with `trait` after `pub`, independently of a break before its name. | A public trait could move the visibility comment onto the trait keyword. |
 | 6 December 2026 | Keep `resource` on its continuation after `extern` alongside breaks in the resource name or release clause. | Joining the host prefix moved its comment across the resource keyword. |
+| 6 December 2026 | Move an opening delimiter or a declaration colon to a continuation when appending it would exceed the available width. | A 100-column control or outcome name could gain a 101st column from its delimiter. |

@@ -4466,3 +4466,34 @@ fn head_layout_resource_keyword() {
         "U23"
     );
 }
+
+#[test]
+fn head_layout_delimiter_width() {
+    let name = "n".repeat(100 - "control ".len());
+    let source = format!(
+        "control {name}() ■ ok\n│ ■ ok\n╵\ncontrol main() ■ ok\n│ forward {name}()\n╵\n//! run main() => done ok\n"
+    );
+    check_plain_layout(
+        &source,
+        &format!("control {name}\n    () ■ ok"),
+        1,
+        &source.replace("() ■ ok", "() ■ 7"),
+        "G1",
+    );
+    let name = "n".repeat(100 - "outcome ".len());
+    for (spelling, shown) in [
+        (
+            format!("outcome {name}:\n    value ↦ 0"),
+            format!("outcome {name}\n    :\n    value ↦ 0"),
+        ),
+        (
+            format!("outcome {name}\n└ value ↦ 0"),
+            format!("outcome {name}\n└ value ↦ 0"),
+        ),
+    ] {
+        let source = format!(
+            "{spelling}\ncontrol main() ■ {name}\n│ ■ value\n╵\n//! run main() => done value\n"
+        );
+        check_plain_layout(&source, &shown, 1, &source.replace("↦ 0", "↦ bad"), "G4");
+    }
+}
