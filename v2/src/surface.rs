@@ -1618,12 +1618,13 @@ struct SurfaceVariantDecl {
 struct ParameterLayout {
     line: u32,
     name: Option<u32>,
+    colon: Option<u32>,
     ty: Option<u32>,
 }
 
 impl ParameterLayout {
     fn is_wrapped(&self) -> bool {
-        self.name.is_some() || self.ty.is_some()
+        self.name.is_some() || self.colon.is_some() || self.ty.is_some()
     }
 }
 
@@ -2297,6 +2298,7 @@ impl Parser {
             breaks.push(ParameterLayout {
                 line,
                 name: name_break,
+                colon: None,
                 ty: self.line_break(),
             });
             let ty = self.ty(clause)?;
@@ -2404,10 +2406,12 @@ impl Parser {
                 let line = self.line();
                 let name_break = self.line_break();
                 let name = self.name(clause, "a field name")?;
+                let colon = self.line_break();
                 self.expect(Tok::Colon, clause, "`:`")?;
                 layout.fields.push(ParameterLayout {
                     line,
                     name: name_break,
+                    colon,
                     ty: self.line_break(),
                 });
                 let ty = self.ty(clause)?;
@@ -4665,6 +4669,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 layout.fields.push(ParameterLayout {
                     line,
                     name,
+                    colon: None,
                     ty: parser.line_break(),
                 });
                 let fty = parser.ty("G4b")?;
@@ -10433,8 +10438,8 @@ impl FormatLines<'_> {
             }
             let layout = breaks.get(index);
             let written_name = layout.and_then(|part| part.name).is_some();
-            let written_type = layout.and_then(|part| part.ty);
-            let split_field = written_type.is_some() || 4 + piece.chars().count() > width;
+            let split_field = layout.is_some_and(|part| part.colon.is_some() || part.ty.is_some())
+                || 4 + piece.chars().count() > width;
             let fits_current = !current.is_empty()
                 && !written_name
                 && !split_field
@@ -10445,26 +10450,27 @@ impl FormatLines<'_> {
                 self.mark_at(part.line, position);
             }
             if split_field {
-                if let Some(source) = written_type {
-                    self.mark_at(source, position + 1);
-                } else {
-                    self.continued.insert(position + 1);
-                }
                 if !current.is_empty() {
                     lines.push(std::mem::take(&mut current));
                 }
-                lines.extend(
-                    continued_field(
-                        parameter,
-                        index + 1 < parameters.len(),
-                        4,
-                        width,
-                        written_type,
-                        None,
-                    )
-                    .into_iter()
-                    .map(|(line, _)| line),
-                );
+                for (offset, (line, source)) in continued_field(
+                    parameter,
+                    index + 1 < parameters.len(),
+                    4,
+                    width,
+                    layout,
+                    None,
+                )
+                .into_iter()
+                .enumerate()
+                {
+                    if let Some(line) = source {
+                        self.mark_at(line, position + offset);
+                    } else if offset > 0 {
+                        self.continued.insert(position + offset);
+                    }
+                    lines.push(line);
+                }
             } else if current.is_empty() {
                 current = format!("    {piece}");
             } else if fits_current {
@@ -10926,7 +10932,7 @@ fn continued_field(
     comma: bool,
     indent: usize,
     width: usize,
-    type_break: Option<u32>,
+    layout: Option<&ParameterLayout>,
     origins_layout: Option<&OriginLayout>,
 ) -> Vec<(String, Option<u32>)> {
     let separator = if comma { "," } else { "" };
@@ -10939,29 +10945,41 @@ fn continued_field(
             &pad
         }
     };
+    let type_break = layout.and_then(|part| part.ty);
+    let typed_lines = |ty: &str, keep_together: bool| {
+        if let Some(line) = layout.and_then(|part| part.colon) {
+            let mut parts = vec![(format!("{pad}{}", field.name), None)];
+            let annotated = format!(": {ty}");
+            if type_break.is_none() && indent + annotated.chars().count() <= width {
+                parts.push((
+                    format!("{}{annotated}", continuation(&annotated)),
+                    Some(line),
+                ));
+            } else {
+                parts.push((format!("{inner}:"), Some(line)));
+                parts.push((format!("{}{ty}", continuation(ty)), type_break));
+            }
+            return parts;
+        }
+        let typed = format!("{pad}{}: {ty}", field.name);
+        if keep_together && type_break.is_none() && typed.chars().count() <= width {
+            vec![(typed, None)]
+        } else {
+            vec![
+                (format!("{pad}{}:", field.name), None),
+                (format!("{}{ty}", continuation(ty)), type_break),
+            ]
+        }
+    };
     let type_and_origins = format!("{}{separator}", format_param_type(field));
     let marker = origins_layout.and_then(|layout| layout.marker);
     if !origins_layout.is_some_and(OriginLayout::is_wrapped)
         && (field.origins.is_empty() || indent + type_and_origins.chars().count() <= width)
     {
-        let type_pad = continuation(&type_and_origins);
-        return vec![
-            (format!("{pad}{}:", field.name), None),
-            (format!("{type_pad}{type_and_origins}"), type_break),
-        ];
+        return typed_lines(&type_and_origins, false);
     }
 
-    let ty = format_surface_type(&field.ty);
-    let typed = format!("{pad}{}: {ty}", field.name);
-    let mut lines = if type_break.is_none() && typed.chars().count() <= width {
-        vec![(typed, None)]
-    } else {
-        let type_pad = continuation(&ty);
-        vec![
-            (format!("{pad}{}:", field.name), None),
-            (format!("{type_pad}{ty}"), type_break),
-        ]
-    };
+    let mut lines = typed_lines(&format_surface_type(&field.ty), true);
     let mut origins = format!("{inner}∈");
     let mut origin_line = marker;
     if marker.is_none()
@@ -12153,12 +12171,21 @@ impl<'l, 's> SignatureLines<'l, 's> {
             let separator = if comma { "," } else { "" };
             let text = format!("{}{}{separator}", " ".repeat(indent), format_param(field));
             let origins = &layout.fields.origins[index];
-            if position.ty.is_none() && !origins.is_wrapped() && text.chars().count() <= self.width
+            if position.colon.is_none()
+                && position.ty.is_none()
+                && !origins.is_wrapped()
+                && text.chars().count() <= self.width
             {
                 self.current = text;
             } else {
-                let field_lines =
-                    continued_field(field, comma, indent, self.width, position.ty, Some(origins));
+                let field_lines = continued_field(
+                    field,
+                    comma,
+                    indent,
+                    self.width,
+                    Some(position),
+                    Some(origins),
+                );
                 for (offset, (part, source)) in field_lines.into_iter().enumerate() {
                     if offset > 0 {
                         self.lines.push(std::mem::take(&mut self.current));

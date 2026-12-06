@@ -3963,3 +3963,35 @@ fn alternative_layout_payload_width_boundary() {
         }
     }
 }
+
+#[test]
+fn punctuation_layout_alternative_field_colon() {
+    let base = include_str!("generics/choices.rails");
+    let source = base.replace("some {value: item}", "some {value ┄ Name.\n        : item}");
+    check_plain_layout(
+        &source,
+        "        value ┄ Name.\n            : item",
+        3,
+        &source.replace(": item}", ": }"),
+        "G4b",
+    );
+    let outcome = "outcome readings: measured {value\n        : ┄ Type next.\n        u8} ↦ 7 │ quiet\ncontrol sample() ■ readings\n│ ■ measured {7}\n╵\n//! run sample() => done measured {7}\n";
+    check_plain_layout(
+        outcome,
+        "        value\n            : ┄ Type next.\n            u8",
+        1,
+        &outcome.replace("        u8}", "        }"),
+        "G2",
+    );
+    let borrows = include_str!("slice3_surface/borrows_and_variants.rails").replace(
+        "out: &string ∈ a, b",
+        "out\n        : &string\n        ∈ a, b",
+    );
+    check_plain_layout(
+        &borrows,
+        "          out\n              : &string\n              ∈ a, b",
+        6,
+        &borrows.replace(": &string\n        ∈", ": )\n        ∈"),
+        "G1",
+    );
+}

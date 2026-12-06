@@ -1117,3 +1117,4 @@ and what asked for it:
 | 6 December 2026 | Retain written breaks before individual borrowed origin names. | A comment after the marker or a comma accompanies that part of the list. |
 | 6 December 2026 | Retain a written opening brace on a continuation of a nonempty result payload. | Moving the opening brace back beside the alternative changed the position of its comment. |
 | 6 December 2026 | Count the field indentation and trailing comma when wrapping alternatives at the 100-column boundary. | A written type continuation takes precedence even when the field would fit. |
+| 6 December 2026 | Keep a colon written on a continuation of a variant, outcome or explicit control-result field. | The field name and the colon can each carry their own comment. |
