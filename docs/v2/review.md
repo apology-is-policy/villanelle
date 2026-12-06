@@ -3653,6 +3653,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `punctuation_layout_input_colon` covers all four kinds of input list, comments, executable normal and fault paths, and an invalid type at each position.
 
+`punctuation_layout_bound_colon` checks two separately bound type parameters, dispatches all ten trait fixture runs, and rejects an absent bound.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

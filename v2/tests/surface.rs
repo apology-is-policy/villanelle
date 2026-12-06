@@ -4061,3 +4061,19 @@ fn punctuation_layout_input_colon() {
         );
     }
 }
+
+#[test]
+fn punctuation_layout_bound_colon() {
+    let base = include_str!("generics/traits.rails");
+    let source = base.replace(
+        "excesses<one: measure, two: measure>",
+        "excesses<one ┄ First type.\n    : measure, two\n    : ┄ Second bound.\n    measure>",
+    );
+    check_plain_layout(
+        &source,
+        "excesses<one ┄ First type.\n    : measure, two\n    : ┄ Second bound.\n    measure>",
+        10,
+        &source.replace(": measure, two", ": , two"),
+        "U24",
+    );
+}

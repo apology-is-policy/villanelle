@@ -2240,6 +2240,9 @@ impl Parser {
                     format!("the type parameter `{name}` is listed twice"),
                 );
             }
+            let colon_break = (self.peek() == &Tok::Colon)
+                .then(|| self.line_break())
+                .flatten();
             let (bound, bound_break) = if self.eat(&Tok::Colon) {
                 let written = self.line_break();
                 (Some(self.qname("U24", "a trait")?), written)
@@ -2251,6 +2254,7 @@ impl Parser {
                 bound,
                 name_break,
                 open_break: open_break.take(),
+                colon_break,
                 bound_break,
                 end_break: self.line_break(),
             });
@@ -4217,6 +4221,7 @@ struct Generic {
     open_break: Option<u32>,
     /// Source line when this parameter starts a continuation.
     name_break: Option<u32>,
+    colon_break: Option<u32>,
     bound_break: Option<u32>,
     /// A comma or closing angle starting its own continuation.
     end_break: Option<u32>,
@@ -11331,11 +11336,21 @@ fn generic_head(
         };
         let split_bound = parameter.bound_break.is_some()
             || parameter.bound.as_ref().is_some_and(|bound| {
-                4 + parameter.name.chars().count() + 2 + bound.chars().count() + reserved
+                4 + if parameter.colon_break.is_some() {
+                    0
+                } else {
+                    parameter.name.chars().count()
+                } + 2
+                    + bound.chars().count()
+                    + reserved
                     > lines.width()
             });
         let mut item = parameter.name.clone();
-        if let Some(bound) = &parameter.bound {
+        if let Some(bound) = parameter
+            .bound
+            .as_ref()
+            .filter(|_| parameter.colon_break.is_none())
+        {
             item.push(':');
             if !split_bound {
                 item.push(' ');
@@ -11345,13 +11360,25 @@ fn generic_head(
         let width = head.chars().count()
             + usize::from(index > 0)
             + item.chars().count()
-            + if split_bound { 0 } else { reserved };
+            + if split_bound || parameter.colon_break.is_some() {
+                0
+            } else {
+                reserved
+            };
         if width > lines.width() || parameter.name_break.is_some() {
             lines.continue_head(&mut head, parameter.name_break);
         } else if index > 0 {
             head.push(' ');
         }
         head.push_str(&item);
+        if let Some(line) = parameter.colon_break {
+            lines.continue_head(&mut head, Some(line));
+            head.push(':');
+            if let Some(bound) = parameter.bound.as_ref().filter(|_| !split_bound) {
+                head.push(' ');
+                head.push_str(bound);
+            }
+        }
         if let Some(bound) = parameter.bound.as_ref().filter(|_| split_bound) {
             lines.continue_head(&mut head, parameter.bound_break);
             head.push_str(bound);
