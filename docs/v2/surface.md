@@ -1147,3 +1147,4 @@ and what asked for it:
 | 6 December 2026 | Retain the line of a control precondition marker and the line where its predicate starts. | Joining a continued predicate detached a comment from `⊢`. |
 | 6 December 2026 | Retain a function precondition marker written on a continuation. | A short function could collapse a written precondition onto the parameter line. |
 | 6 December 2026 | Honor a function predicate continued after the marker even when the marker follows the parameters on the same line. | The predicate and result type can each start on their own line. |
+| 6 December 2026 | Retain a line beginning with `auto` after the contract marker. | Inferred contracts joined the marker and its keyword across a comment. |

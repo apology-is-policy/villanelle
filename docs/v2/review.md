@@ -3693,6 +3693,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `contract_layout_function_predicate` exercises both flat and continued parameters, a continued result and binding, and refusal of a malformed predicate.
 
+`contract_layout_inferred_name` executes a control with a continued inferred contract and refuses a numeric result name.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

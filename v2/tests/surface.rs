@@ -4570,3 +4570,10 @@ fn contract_layout_function_predicate() {
         );
     }
 }
+
+#[test]
+fn contract_layout_inferred_name() {
+    let head = "control main() ■ ┄ Inferred.\n    auto";
+    let source = format!("{head}\n│ ■ ok\n╵\n//! run main() => done ok\n");
+    check_plain_layout(&source, head, 1, &source.replace("    auto", "    0"), "G1");
+}

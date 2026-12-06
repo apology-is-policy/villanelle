@@ -1768,6 +1768,7 @@ struct PreconditionLayout {
 
 #[derive(Clone, Debug, Default)]
 struct ContractEntryLayout {
+    name: Option<u32>,
     exit: bool,
     starts_line: bool,
     condition_arrow: Option<u32>,
@@ -1809,6 +1810,7 @@ impl SignatureLayout {
             && self.effects.iter().all(Option::is_none)
             && self.entries.iter().enumerate().all(|(index, entry)| {
                 !entry.starts_line
+                    && entry.name.is_none()
                     && entry.condition_arrow.is_none()
                     && entry.condition_value.is_none()
                     && !entry.fields.is_wrapped()
@@ -5252,8 +5254,10 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
         layout.precondition = pre_layout;
         let exit_breaks = parser.starts_line();
         parser.expect(Tok::Exit, "G1", "`■` and the contract")?;
+        let entry_start = parser.line_break();
         let contract = if parser.eat(&Tok::Auto) {
             layout.entries.push(ContractEntryLayout {
+                name: entry_start,
                 exit: true,
                 starts_line: exit_breaks,
                 ..Default::default()
@@ -12142,11 +12146,13 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                 if let Some(pre) = &pre_part {
                     out.precondition(pre, &layout.precondition, !as_written);
                 }
-                let exit_break = layout
-                    .entries
-                    .first()
-                    .is_some_and(|entry| entry.starts_line);
-                out.place("■ auto", !as_written || exit_break, None);
+                let entry = &layout.entries[0];
+                if entry.name.is_some() {
+                    out.place("■", !as_written || entry.starts_line, None);
+                    out.part("auto", entry.name);
+                } else {
+                    out.place("■ auto", !as_written || entry.starts_line, None);
+                }
                 if control.faults {
                     out.place("faults", as_written && layout.faults, None);
                 }
