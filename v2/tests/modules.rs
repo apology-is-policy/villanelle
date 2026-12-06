@@ -502,3 +502,20 @@ fn qualified_layout_named_outcome() {
         "U22",
     );
 }
+
+#[test]
+fn qualified_layout_outcome_group() {
+    for name in [
+        "…lib ┄ Qualifier.\n    .response",
+        "… ┄ Group.\n    lib. ┄ Outcomes.\n    response",
+    ] {
+        let source = QUALIFIED_ENTRY.replace("…lib.response", name);
+        check_qualified_layout(
+            &source,
+            QUALIFIED_LIBRARY,
+            name,
+            &source.replace(name, "…lib.missing"),
+            "U22",
+        );
+    }
+}

@@ -3713,6 +3713,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `qualified_layout_named_outcome` formats the imported entry from a two-file snapshot, checks stable elaboration and execution of four observations, and rejects an unknown exported member.
 
+`qualified_layout_outcome_group` checks both placements of the dot and the group marker, executes the imported group, and refuses a missing member.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.

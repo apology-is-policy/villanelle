@@ -2633,7 +2633,9 @@ impl Parser {
             let line = self.line();
             if self.eat(&Tok::Ellipsis) {
                 written.group_name = self.line_break();
+                let start = self.pos;
                 let group = self.qname("G2", "an outcome group name")?;
+                written.qualified = self.name_layout(start, &group);
                 into.push(SurfaceContractEntry::Group(group, line));
             } else {
                 let start = self.pos;
@@ -12472,16 +12474,27 @@ impl<'l, 's> SignatureLines<'l, 's> {
                 .finish(&alt.name, &mut self.current, self.lines, 4);
             return;
         }
-        if let SurfaceContractEntry::Group(name, _) = entry
-            && (layout.group_name.is_some()
-                || 4 + prefix.chars().count() + 1 + name.chars().count() > self.width)
-        {
-            self.place(
-                &format!("{prefix}…"),
-                breaks || layout.name.is_some(),
-                Some(line),
-            );
-            self.part(name, layout.group_name);
+        if let SurfaceContractEntry::Group(name, _) = entry {
+            let first = layout.qualified.first(name);
+            let split_group = layout.group_name.is_some()
+                || 4 + prefix.chars().count() + 1 + first.chars().count() > self.width;
+            if split_group {
+                self.place(
+                    &format!("{prefix}…"),
+                    breaks || layout.name.is_some(),
+                    Some(line),
+                );
+                self.part(first, layout.group_name);
+            } else {
+                self.place(
+                    &format!("{prefix}…{first}"),
+                    breaks || layout.name.is_some(),
+                    Some(line),
+                );
+            }
+            layout
+                .qualified
+                .finish(name, &mut self.current, self.lines, 4);
             return;
         }
         let text = match entry {
