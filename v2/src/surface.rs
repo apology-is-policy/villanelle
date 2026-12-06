@@ -1675,7 +1675,8 @@ struct FieldListLayout {
     fields: Vec<ParameterLayout>,
     /// Entries align with result fields when their grammar permits origins.
     origins: Vec<OriginLayout>,
-    close: Option<u32>,
+    close_line: Option<u32>,
+    close_starts_line: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1693,7 +1694,7 @@ impl OriginLayout {
 impl FieldListLayout {
     fn is_wrapped(&self) -> bool {
         self.open.is_some()
-            || self.close.is_some()
+            || self.close_starts_line
             || self.fields.iter().any(ParameterLayout::is_wrapped)
             || self.origins.iter().any(OriginLayout::is_wrapped)
     }
@@ -2582,9 +2583,8 @@ impl Parser {
                 }
                 out.push(Parameter { name, ty, origins });
             }
-            layout.close = self
-                .previous_starts_line()
-                .then(|| self.tokens[self.pos - 1].line);
+            layout.close_line = Some(self.previous_line());
+            layout.close_starts_line = self.previous_starts_line();
         }
         Ok((out, layout))
     }
@@ -4847,9 +4847,8 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     origins: Vec::new(),
                 });
             }
-            layout.close = parser
-                .previous_starts_line()
-                .then(|| parser.tokens[parser.pos - 1].line);
+            layout.close_line = Some(parser.previous_line());
+            layout.close_starts_line = parser.previous_starts_line();
             if parser.peek() != &Tok::End {
                 return fail(line_no, "G4b", "unexpected tokens in `struct` declaration");
             }
@@ -11654,7 +11653,7 @@ fn format_struct(
     let layout = &layout.fields;
     let head = generic_head(head, generics, " {", layout.open, lines);
     let one_line = format!("{head}{}}}", format_params(&st.fields));
-    let written = layout.close.is_some() || layout.fields.iter().any(ParameterLayout::is_wrapped);
+    let written = layout.close_starts_line || layout.fields.iter().any(ParameterLayout::is_wrapped);
     if !written && one_line.chars().count() <= WIDTH {
         lines.push(one_line);
         return;
@@ -11669,7 +11668,7 @@ fn format_struct(
     ) {
         lines.push(line);
     }
-    if let Some(close) = layout.close {
+    if let Some(close) = layout.close_line {
         lines.mark(close);
     }
     lines.push("}".to_string());
@@ -11712,7 +11711,7 @@ fn format_wide_alternative(
     ) {
         lines.push(format!("    {line}"));
     }
-    if let Some(close) = layout.close {
+    if let Some(close) = layout.close_line {
         lines.mark(close);
     }
     lines.push(format!("    }}{suffix}"));
@@ -12635,7 +12634,7 @@ impl<'l, 's> SignatureLines<'l, 's> {
             }
         }
         self.lines.push(std::mem::take(&mut self.current));
-        if let Some(line) = layout.fields.close {
+        if let Some(line) = layout.fields.close_line {
             self.lines.mark(line);
         }
         self.current = format!("{}}}", " ".repeat(name_column));

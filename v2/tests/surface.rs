@@ -4955,3 +4955,38 @@ fn wrap_comment_contingency_close() {
         );
     }
 }
+
+#[test]
+fn wrap_comment_field_list_close() {
+    let name = "n".repeat(90);
+    let structure = format!(
+        "struct record {{{name}: u8}} ┄ Fields.\ncontrol main() ■ ok {{v: u8}}\n│ a := record {{7}}\n│ ■ ok {{a.{name}}}\n╵\n//! run main() => done ok {{7}}\n"
+    );
+    check_plain_layout(
+        &structure,
+        "\n} ┄ Fields.",
+        1,
+        &structure.replace(": u8} ┄ Fields.", ": } ┄ Fields."),
+        "G4b",
+    );
+    let variant = format!(
+        "variant choice: some {{\n    {name}: u8}} ┄ Constructor.\ncontrol main() ■ ok {{v: choice}}\n│ ■ ok {{choice.some {{7}}}}\n╵\n//! run main() => done ok {{choice.some {{7}}}}\n"
+    );
+    check_plain_layout(
+        &variant,
+        "} ┄ Constructor.",
+        1,
+        &variant.replace(": u8}", ": }"),
+        "G4b",
+    );
+    let outcome = format!(
+        "outcome result: ok {{\n    {name}: u8}} ↦ 0 ┄ Status.\ncontrol main() ■ result\n│ ■ ok {{7}}\n╵\n//! run main() => done ok {{7}}\n"
+    );
+    check_plain_layout(
+        &outcome,
+        "} ↦ 0 ┄ Status.",
+        1,
+        &outcome.replace("↦ 0", "↦ bad"),
+        "G4",
+    );
+}

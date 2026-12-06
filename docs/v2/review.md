@@ -3741,6 +3741,8 @@ The 5 December host-visibility reproducer and its test are recorded under RS17.
 
 `wrap_comment_contingency_close` checks a continued name or type, normal and fault runs, and refusal of a malformed message parameter.
 
+`wrap_comment_field_list_close` checks an executed struct, a variant payload and an outcome status, their closing comments and clause-specific refusals.
+
 The comment-position sweep caught a failed draft that moved an intermediate
 function argument comment again on the second format. Only a comment after
 the final token moves to follow a wrapped statement.
