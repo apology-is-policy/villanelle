@@ -5007,3 +5007,125 @@ fn wrap_comment_predicate_end() {
         );
     }
 }
+
+#[test]
+fn wrap_comment_width_boundaries() {
+    let control = "HEADER\n    faults\n│ ■ ok\n╵\n//! run main(1) => done ok\n";
+    let effect = "HEADER\n│ ■ ok\n╵\n//! run main() => done ok\n";
+    let caller =
+        "control main() ■ ok {v: u8}\n│ ■ ok {choose(1)}\n╵\n//! run main() => done ok {7}\n";
+    let binding = format!("HEADER\n    7\n{caller}");
+    let expression = format!("HEADER\n{caller}");
+    let structure = "HEADER\ncontrol main() ■ ok {v: u8}\n│ a := record {7}\n│ ■ ok {a.@}\n╵\n//! run main() => done ok {7}\n";
+    let payload = "HEADER\n    uses net.read\n│ ■ ok {7}\n╵\n//! run main() => done ok {7}\n";
+    let fixture = include_str!("slice2_surface/boundaries_and_faults.rails");
+    let boundary_header = "boundary worker(tag: string, @: bool) retains tag";
+    let boundary = fixture
+        .replace("fail_now", "@")
+        .replace(boundary_header, "HEADER");
+    let contingency = fixture
+        .replace("contingency(m: string)", "HEADER")
+        .replace("report_fault(tag, m)", "report_fault(tag, @)");
+    for (header, split, program, next, runs, clause) in [
+        (
+            "control main(@: u8) ■ ok",
+            "main(",
+            control,
+            "faults",
+            1,
+            "G8",
+        ),
+        (
+            "control main(@: u8) ■ auto",
+            "main(",
+            control,
+            "faults",
+            1,
+            "G8",
+        ),
+        (
+            "control main() ■ ok uses net.read, @.write",
+            "net.read,",
+            effect,
+            "│ ■ ok",
+            1,
+            "G8",
+        ),
+        (
+            "function choose(@: u8): u8 :=",
+            "choose(",
+            &binding,
+            "7",
+            1,
+            "G8",
+        ),
+        (
+            "function choose(@: u8): u8 := 7",
+            "choose(",
+            &expression,
+            "control main(",
+            1,
+            "G8",
+        ),
+        (
+            "struct record {@: u8}",
+            "record {",
+            structure,
+            "control main(",
+            1,
+            "G4b",
+        ),
+        (
+            "control main() ■ ok {@: u8}",
+            "ok {",
+            payload,
+            "uses net.read",
+            1,
+            "G8",
+        ),
+        (
+            boundary_header,
+            "worker(",
+            &boundary,
+            "│ Δ open_conn(",
+            3,
+            "G12",
+        ),
+        (
+            "contingency(@: string)",
+            "contingency(",
+            &contingency,
+            "│ report_fault(",
+            3,
+            "G12",
+        ),
+    ] {
+        for width in [99, 100, 101] {
+            let name = "n".repeat(width + 1 - header.chars().count());
+            let flat = header.replace('@', &name);
+            assert_eq!(flat.chars().count(), width);
+            let (before, after) = flat.split_once(split).unwrap();
+            let continued = format!("{before}{split}\n    {}", after.trim_start());
+            for head in [&flat, &continued] {
+                let plain = program.replace("HEADER", head).replace('@', &name);
+                let marked = plain.replace(head, &format!("{head} ┄ Note."));
+                let invalid = marked.replace(head, &head.replace(&name, "7"));
+                // The comment belongs to the last code line before the next clause or declaration.
+                let printed = surface::format(&plain).unwrap();
+                let mut lines: Vec<_> = printed.lines().map(str::to_owned).collect();
+                let following = lines
+                    .iter()
+                    .position(|line| line.trim_start().starts_with(next))
+                    .unwrap();
+                let last = lines[..following]
+                    .iter_mut()
+                    .rfind(|line| !line.is_empty())
+                    .unwrap();
+                last.push_str(" ┄ Note.");
+                let expected = lines.join("\n") + "\n";
+                check_plain_layout(&marked, &expected, runs, &invalid, clause);
+                assert_eq!(surface::format(&marked).unwrap(), expected);
+            }
+        }
+    }
+}

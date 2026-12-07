@@ -278,7 +278,11 @@ does not fit there breaks in the same way, four spaces further in. A comma
 or a bracket within a string is not a list's. A comment after such a
 statement stays after it, since [Y8] has none between the lines of one
 statement. A trailing comment after its final token stays on the last
-continuation if it fits there, or follows on a comment line. The fields of a struct that does not fit fill lines four spaces
+continuation if it fits there, or follows on a comment line. When formatting
+splits a declaration, a trailing comment on its parameter list, predicate,
+result, final effect, function body or field list follows the last token of
+that part. The same holds for a boundary’s captures and a contingency’s
+message parameter. The fields of a struct that does not fit fill lines four spaces
 in, as a head's parameters do, and `}` closes them in the first column. A
 label whose short form does not fit, alone or aligned with the labels
 before it, has its statements below it, as a block. Within the rail of a
@@ -1182,3 +1186,4 @@ and what asked for it:
 | 7 December 2026 | Keep the trailing comment of a partially continued contingency parameter with its closing parenthesis. | If the author had already broken the parameter, a further width-induced break could attach the comment to its type. |
 | 7 December 2026 | Retain a field list’s closing source line independently of whether that brace began a continuation. | A generated closing brace could leave its comment on a field or on the opening line of a struct. |
 | 7 December 2026 | Keep a precondition’s trailing comment with the final predicate token when the formula wraps at boolean operators. | The predicate’s first line can move independently of its final operand. |
+| 7 December 2026 | At flat declaration widths of 99, 100 and 101 columns, retain trailing comments on declarations with both flat and continued inputs. | A generated line can separate the end of the contract from the start of the declaration. |
