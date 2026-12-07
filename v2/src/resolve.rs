@@ -623,6 +623,9 @@ impl Typer<'_> {
                 if !self.globals.function_ids.contains_key(name.as_str()) && name == "trim" {
                     return Ok(Some(Type::String));
                 }
+                if let Some(target) = self.conversion(name) {
+                    return Ok(Some(Type::Int(target)));
+                }
                 let name = self.instance(name, None, arguments)?;
                 Some(self.globals.function_types[self.function(&name)?].1.clone())
             }
@@ -1053,9 +1056,51 @@ impl Typer<'_> {
         self.error(format!("expected {expected}"))
     }
 
-    /// `V.c {ē}`, or `V.c` written as a field of the variant's name, where
-    /// `expected` is asked for ([E-Build]). `vname` is the tree's own text,
-    /// by which a use of a generic variant is known ([U24]).
+    /// The integer type to which the call `name(…)` converts its operand,
+    /// where `name` is an integer type and no function of that name is
+    /// declared ([E-Convert]).
+    fn conversion(&self, name: &str) -> Option<IntType> {
+        if self.globals.function_ids.contains_key(name) {
+            return None;
+        }
+        IntType::from_name(name)
+    }
+
+    /// `τ(e)` where `expected` is asked for ([E-Convert], [C1]): `e` is an
+    /// integer of its own type, or a literal of `τ` where it has none.
+    fn convert(
+        &self,
+        target: IntType,
+        arguments: &[syntax::Expr],
+        expected: &Type,
+    ) -> Result<Expr, Error> {
+        let name = target.name();
+        if *expected != Type::Int(target) {
+            return self.error(format!(
+                "`{name}(…)` yields {name}, and {expected} is expected"
+            ));
+        }
+        if arguments.len() != 1 {
+            return self.error(format!(
+                "a conversion to {name} takes 1 operand, and {} are given",
+                arguments.len()
+            ));
+        }
+        let source = match self.kind(&arguments[0])? {
+            None => Type::Int(target),
+            Some(ty) => match ty.deref_type() {
+                Type::Int(source) => Type::Int(*source),
+                other => {
+                    return self.error(format!(
+                        "a conversion to {name} takes an integer, and its operand is {other}"
+                    ));
+                }
+            },
+        };
+        let operand = self.build(&arguments[0], &source)?;
+        Ok(Expr::Convert(Box::new(operand), target))
+    }
+
     /// The type whose limit `τ.min` or `τ.max` is, where `τ` is an integer
     /// type and no name in scope ([E-Limit]).
     fn limit(&self, base: &syntax::Expr, field: &str) -> Option<IntType> {
@@ -1068,6 +1113,9 @@ impl Typer<'_> {
         IntType::from_name(name)
     }
 
+    /// `V.c {ē}`, or `V.c` written as a field of the variant's name, where
+    /// `expected` is asked for ([E-Build]). `vname` is the tree's own text,
+    /// by which a use of a generic variant is known ([U24]).
     fn build_variant(
         &self,
         vname: &str,
@@ -1373,6 +1421,9 @@ impl Typer<'_> {
                     }
                     let arg = self.build(&arguments[0], &Type::String)?;
                     return Ok(Expr::Trim(Box::new(arg)));
+                }
+                if let Some(target) = self.conversion(name) {
+                    return self.convert(target, arguments, expected);
                 }
                 let name = &*self.instance(name, None, arguments)?;
                 let id = self.function(name)?;
@@ -3935,6 +3986,7 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
         | Expr::UsizeMax => {}
         Expr::Move(inner, _)
         | Expr::Negate(inner, _)
+        | Expr::Convert(inner, _)
         | Expr::Not(inner)
         | Expr::Field(inner, _, _, _)
         | Expr::Len(inner)

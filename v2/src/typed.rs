@@ -297,6 +297,9 @@ pub enum Expr {
     Clone(Box<Expr>, Type),
     Trim(Box<Expr>),
     Negate(Box<Expr>, IntType),
+    /// `τ(e)`: the integer `e` as a value of the integer type `τ`
+    /// ([E-Convert]). The source type is that of the operand.
+    Convert(Box<Expr>, IntType),
     Not(Box<Expr>),
     Arithmetic(Arithmetic, Box<Expr>, Box<Expr>, IntType),
     Compare(Comparison, Box<Expr>, Box<Expr>),
@@ -327,9 +330,10 @@ impl Expr {
             | Expr::Compare(_, _, _)
             | Expr::And(_, _)
             | Expr::Or(_, _) => Type::Bool,
-            Expr::Integer(_, ty) | Expr::Negate(_, ty) | Expr::Arithmetic(_, _, _, ty) => {
-                Type::Int(*ty)
-            }
+            Expr::Integer(_, ty)
+            | Expr::Negate(_, ty)
+            | Expr::Convert(_, ty)
+            | Expr::Arithmetic(_, _, _, ty) => Type::Int(*ty),
             Expr::String(_) | Expr::Trim(_) => Type::String,
             Expr::Len(_) | Expr::Count(_) | Expr::UsizeMax => Type::Int(IntType::Usize),
             Expr::Var(_, ty)
@@ -1137,6 +1141,7 @@ fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         | Expr::Unbox(inner, _)
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
+        | Expr::Convert(inner, _)
         | Expr::Not(inner) => occurs(inner, wanted),
         Expr::Index(left, right, _)
         | Expr::Arithmetic(_, left, right, _)

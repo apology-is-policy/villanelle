@@ -1,0 +1,6 @@
+┄ [C1] A literal converted is a literal of the target type, and 256 is no
+┄ `u8`.
+control f() ■ { result {value : u8} }
+⊤ ▷ ■ result {u8(256)}
+
+//! reject C1

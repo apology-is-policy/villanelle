@@ -3440,6 +3440,57 @@ arguments, host answers, expected returns and both sides of a trace event.
 The test `scripted_outcomes_are_read_in_the_declared_type_ro21` also rejects
 an alternative belonging to the other contract and an incorrect trace.
 
+### 16.37 Conversions between integer types, 7 December 2026
+
+`τ(e)` converts an integer to the integer type `τ` ([E-Convert] of the
+core; the spelling is the author's choice of 7 December 2026). The readers
+already parse it as a call, so neither reader changed: `resolve` reads a
+call of an integer type's name as a conversion where no function of that
+name is declared (`Typer::conversion`, as `trim`), types the operand as an
+integer of its own type, or as a literal of `τ` where it has none, and
+builds `typed::Expr::Convert(operand, τ)`. The oracle is stuck
+(`X7 E-Convert`) where the number is not a value of `τ` (`Config::fits`),
+in a body and in a function, and counts `E-Convert`; in a formula a
+conversion is the same integer ([I6], [E-Formula]). The erased semantics
+extends the word by the sign of its source and keeps the bits of the target
+(`Arith::convert`), as [R2] says release code does; its runs of
+`tests/slice1/e-convert.core` that the oracle finds stuck give the cut
+word (`erased narrow(300)` is 44). The checker translates a conversion as
+the term of its operand ([I6]), folds it as a constant ([I3]), gives it the
+interval of its operand ([A9]), and asks [P5], that the term lies in the
+range of `τ`, unless every value of the source type is one of `τ` for every
+`usize.max` that [A2] allows (`converts_every_value`: `u32` to `usize` and
+`usize` to `u64` need no proof, `u64` to `usize` and `usize` to `u32` do).
+Compiled code extends by `sext` or `zext` as the source is signed, cuts by
+`trunc` and keeps a word of the same width, at the width of `usize` of the
+target.
+
+Tests: `tests/slice1/e-convert.core` (27 runs of the oracle: every width
+and sign, both widths of `usize`, a conversion in a function, in a formula,
+of a literal and of a sum whose own obligation comes first; 4 runs of the
+erased semantics), `e-convert-function.core` (a declared function `u8` is called),
+four `reject-c1-convert-*.core` (a `bool` operand, two operands, a result of
+another type, a literal out of range), `checked_conversions.core` (20 runs,
+55 certificates; compiled at both widths, -O0 and -O2, in
+`conversions_run_in_compiled_code_as_in_the_oracle_e_convert` of
+`tests/backend.rs`, which also asks for `sext`, `zext` and `trunc` in the
+IR), `tests/slice1_surface/conversions.rails`, and
+`a_conversion_fits_its_target_type_unless_every_value_does_e_convert_p5_i6`
+(`tests/checker.rs`, 11 programs, each run in the oracle). `E-Convert` and
+`X7 E-Convert` are in the lists of `tests/conformance.rs`.
+
+Eight mutants of the code each fail one of these tests: `sext` and `zext`
+exchanged, no `trunc`, no obligation, the target's range taken at a
+`usize` of 64 bits, a conversion as a fresh term, an oracle that is never
+stuck, an erased semantics that extends without the sign, and a literal
+operand typed `u32`.
+
+Open: the Rails elaborator types the receiver of a method form by its own
+`expr_type`, which does not know a conversion yet, so
+`u64(width).checked_mul(u64(height))` is refused by [U12], while a name
+bound to a conversion is the receiver of one. The fix is an arm in
+`surface.rs`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

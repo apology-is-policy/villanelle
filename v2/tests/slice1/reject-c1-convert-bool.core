@@ -1,0 +1,5 @@
+┄ [C1] A conversion takes an integer: a `bool` is no number.
+control f(flag : bool) ■ { result {value : u32} }
+⊤ ▷ ■ result {u32(flag)}
+
+//! reject C1

@@ -80,6 +80,15 @@ pub struct Run {
     pub steps: u64,
 }
 
+/// The integer type of the operand of a conversion ([E-Convert]); the
+/// resolver gives every operand one.
+fn source_int(operand: &Expr) -> IntType {
+    match operand.ty().deref_type() {
+        Type::Int(ty) => *ty,
+        other => unreachable!("a conversion of a value of type {other}"),
+    }
+}
+
 /// How an integer type lies in a machine word.
 #[derive(Clone, Copy)]
 struct Shape {
@@ -137,6 +146,19 @@ impl Arith<'_> {
             Value::Bool(b) => u64::from(*b),
             _ => 0,
         }
+    }
+
+    /// A word of type `from` as a value of type `to`, as the machine
+    /// converts it: extended by the sign of `from`, then cut to the width of
+    /// `to` ([E-Convert]; a checked program never cuts a value).
+    fn convert(self, word: u64, from: IntType, to: IntType) -> Value {
+        let source = self.shape(from);
+        let extended = if source.signed {
+            source.number(word) as u64
+        } else {
+            source.wrap(word)
+        };
+        self.int_value(self.shape(to).wrap(extended), to)
     }
 
     fn int_value(self, word: u64, ty: IntType) -> Value {
@@ -252,6 +274,11 @@ impl Arith<'_> {
                 Value::Bool(b) => Value::Bool(!b),
                 _ => Value::Bool(false),
             },
+            Expr::Convert(operand, ty) => {
+                let from = source_int(operand);
+                let w = self.word(&self.eval(operand, names)?, from);
+                self.convert(w, from, *ty)
+            }
             Expr::Negate(operand, ty) => {
                 let w = self.word(&self.eval(operand, names)?, *ty);
                 self.int_value(self.shape(*ty).wrap(w.wrapping_neg()), *ty)
@@ -543,7 +570,8 @@ fn collect_consumed_vars(
         | Expr::Clone(base, _)
         | Expr::Trim(base)
         | Expr::Not(base)
-        | Expr::Negate(base, _) => {
+        | Expr::Negate(base, _)
+        | Expr::Convert(base, _) => {
             collect_consumed_vars(program, body, base, false, out);
         }
         Expr::Index(base, idx, _)
@@ -1713,6 +1741,11 @@ impl<'a> Machine<'a> {
                 Value::Bool(b) => Value::Bool(!b),
                 _ => Value::Bool(false),
             },
+            Expr::Convert(operand, ty) => {
+                let from = source_int(operand);
+                let w = self.arith.word(&self.eval_expr(operand)?, from);
+                self.arith.convert(w, from, *ty)
+            }
             Expr::Negate(operand, ty) => {
                 let w = self.arith.word(&self.eval_expr(operand)?, *ty);
                 self.arith

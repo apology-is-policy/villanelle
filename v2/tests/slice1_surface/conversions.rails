@@ -1,0 +1,17 @@
+┄ Conversions in Rails form ([E-Convert]): the target type applied like a
+┄ function. A narrowing conversion rests on the test before it, and a
+┄ widening one on nothing.
+pub control pixel(level: u32) ■ byte {value: u8} │ bright
+│ ? level > u32(u8.max) → ■ bright
+│ ■ byte {u8(level)}
+╵
+
+pub control area(width: u32, height: u32) ■ result {value: u64}
+│ wide := u64(width)
+│ ■ result {wide * u64(height)}
+╵
+
+//! check
+//! run pixel(255) => done byte {255}
+//! run pixel(256) => done bright
+//! run area(4294967295, 2) => done result {8589934590}

@@ -372,7 +372,7 @@ fn cheap(expr: &Expr, fixed: &dyn Fn(VarId) -> bool) -> bool {
     match expr {
         Expr::Boolean(_) | Expr::Integer(..) | Expr::UsizeMax => true,
         Expr::Var(VarRef::Local(var), ty) => scalar(ty) && fixed(*var),
-        Expr::Negate(inner, _) | Expr::Not(inner) => cheap(inner, fixed),
+        Expr::Negate(inner, _) | Expr::Convert(inner, _) | Expr::Not(inner) => cheap(inner, fixed),
         Expr::Arithmetic(op, left, right, _) => {
             matches!(
                 op,
@@ -4430,6 +4430,32 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 let v = self.emit_expr(inner, access);
                 let reg = self.fresh_reg();
                 let _ = writeln!(self.code, "  {reg} = xor i1 {v}, true");
+                reg
+            }
+            Expr::Convert(inner, target) => {
+                let v = self.emit_expr(inner, access);
+                let source = match inner.ty().deref_type() {
+                    Type::Int(source) => *source,
+                    other => unreachable!("a conversion of a value of type {other}"),
+                };
+                let bits = self.reg.usize_bits;
+                let (from, to) = (int_bits(source, bits), int_bits(*target, bits));
+                // [E-Convert]: the checker proved that the value fits, so a
+                // narrower target keeps its low bits and loses nothing.
+                let instr = if to > from {
+                    if source.is_signed() { "sext" } else { "zext" }
+                } else if to < from {
+                    "trunc"
+                } else {
+                    return v;
+                };
+                let reg = self.fresh_reg();
+                let _ = writeln!(
+                    self.code,
+                    "  {reg} = {instr} {} {v} to {}",
+                    llvm_int_ty(source, bits),
+                    llvm_int_ty(*target, bits)
+                );
                 reg
             }
             Expr::Negate(inner, int_ty) => {

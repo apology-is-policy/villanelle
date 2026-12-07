@@ -1339,6 +1339,20 @@ impl Evaluator<'_> {
                 Value::String(s.trim().to_string())
             }
             Expr::Not(operand) => Value::Bool(!boolean(self.value(operand, env)?)?),
+            Expr::Convert(operand, ty) => {
+                let value = integer(self.value(operand, env)?)?;
+                if !self
+                    .config
+                    .fits(&Value::Int(value.clone()), &Type::Int(*ty))
+                {
+                    return fail(
+                        7,
+                        "E-Convert",
+                        format!("{value} is not a value of {}", ty.name()),
+                    );
+                }
+                Value::Int(value)
+            }
             Expr::Negate(operand, ty) => {
                 let operand = integer(self.value(operand, env)?)?;
                 let result = operand.negate();
@@ -1542,6 +1556,9 @@ impl Evaluator<'_> {
             }
             Expr::Not(operand) => Value::Bool(!boolean(self.term(operand, env)?)?),
             Expr::Negate(operand, _) => Value::Int(integer(self.term(operand, env)?)?.negate()),
+            // A conversion denotes the same integer ([I6]); a formula carries
+            // no obligation ([E-Formula]).
+            Expr::Convert(operand, _) => Value::Int(integer(self.term(operand, env)?)?),
             Expr::Arithmetic(operator, left, right, _) => {
                 let left = integer(self.term(left, env)?)?;
                 let right = integer(self.term(right, env)?)?;
@@ -2511,6 +2528,21 @@ impl<'a> Machine<'a> {
                 Value::String(s.trim().to_string())
             }
             Expr::Not(operand) => Value::Bool(!boolean(self.eval_expr(operand, false)?)?),
+            Expr::Convert(operand, ty) => {
+                let value = integer(self.eval_expr(operand, false)?)?;
+                if !self
+                    .config
+                    .fits(&Value::Int(value.clone()), &Type::Int(*ty))
+                {
+                    return fail(
+                        7,
+                        "E-Convert",
+                        format!("{value} is not a value of {}", ty.name()),
+                    );
+                }
+                self.count("E-Convert");
+                Value::Int(value)
+            }
             Expr::Negate(operand, ty) => {
                 let operand = integer(self.eval_expr(operand, false)?)?;
                 let result = operand.negate();

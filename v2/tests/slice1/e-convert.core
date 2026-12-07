@@ -1,0 +1,77 @@
+┄ [E-Convert] `τ(e)` is the integer `e` as a value of the integer type `τ`.
+┄ It is stuck when that integer is not a value of `τ`, and never otherwise:
+┄ a conversion keeps the number, sign included, and cuts nothing.
+control widen(a : u8, b : i8, c : u32) ■ { wide {x : u32, y : i64, z : usize, w : i64} }
+⊤ ▷ ■ wide {u32(a), i64(b), usize(c), i64(c)}
+
+control narrow(a : u32) ■ { small {value : u8} }
+⊤ ▷ ■ small {u8(a)}
+
+control signed(a : i64) ■ { small {value : i8} }
+⊤ ▷ ■ small {i8(a)}
+
+control unsigned(a : i32) ■ { result {value : u32} }
+⊤ ▷ ■ result {u32(a)}
+
+control to_signed(a : u32) ■ { result {value : i32} }
+⊤ ▷ ■ result {i32(a)}
+
+control address(a : u64) ■ { result {value : usize} }
+⊤ ▷ ■ result {usize(a)}
+
+control back(a : usize) ■ { result {value : u32, wide : u64} }
+⊤ ▷ ■ result {u32(a), u64(a)}
+
+┄ The operand is evaluated first, with its own obligations: `a + 1` is a
+┄ `u8` sum before it is a `u16`.
+control sum(a : u8) ■ { result {value : u16} }
+⊤ ▷ ■ result {u16(a + 1)}
+
+┄ A conversion of a literal is the literal at the target type, and a
+┄ conversion to the type the operand has already is the operand.
+control literal(a : u16) ■ { result {value : u16, same : u16} }
+⊤ ▷ ■ result {u16(300), u16(a)}
+
+┄ In a formula a conversion denotes the same integer ([I6]), and in a
+┄ function it is evaluated as in a body.
+function low(a : u32) ⊢ a ≤ 255 : u8 := u8(a)
+
+function cut(a : u32) : u8 := u8(a)
+
+control byte(a : u32) ⊢ a ≤ 255 ■ { result {value : u8} ⇐ u32(value) = a }
+⊤ ▷ ■ result {low(a)}
+
+control wrong(a : u32) ■ { result {value : u8} }
+⊤ ▷ ■ result {cut(a)}
+
+//! run widen(255, -128, 4294967295) => done wide {255, -128, 4294967295, 4294967295}
+//! run widen(0, 127, 0) => done wide {0, 127, 0, 0}
+//! run narrow(200) => done small {200}
+//! run narrow(255) => done small {255}
+//! run narrow(256) => stuck X7 E-Convert
+//! run narrow(4294967295) => stuck X7 E-Convert
+//! run signed(-128) => done small {-128}
+//! run signed(127) => done small {127}
+//! run signed(-129) => stuck X7 E-Convert
+//! run signed(128) => stuck X7 E-Convert
+//! run unsigned(2147483647) => done result {2147483647}
+//! run unsigned(0) => done result {0}
+//! run unsigned(-1) => stuck X7 E-Convert
+//! run to_signed(2147483647) => done result {2147483647}
+//! run to_signed(2147483648) => stuck X7 E-Convert
+//! run address(18446744073709551615) => done result {18446744073709551615}
+//! run address(4294967295) usize 32 => done result {4294967295}
+//! run address(4294967296) usize 32 => stuck X7 E-Convert
+//! run back(4294967295) => done result {4294967295, 4294967295}
+//! run back(4294967296) => stuck X7 E-Convert
+//! run sum(254) => done result {255}
+//! run sum(255) => stuck X7 E-Arith
+//! run literal(7) => done result {300, 7}
+//! run byte(255) => done result {255}
+//! run byte(0) => done result {0}
+//! run wrong(255) => done result {255}
+//! run wrong(256) => stuck X7 E-Convert
+//! erased narrow(300) => done small {44}
+//! erased signed(-129) => done small {127}
+//! erased unsigned(-1) => done result {4294967295}
+//! erased address(4294967296) usize 32 => done result {0}

@@ -1904,6 +1904,129 @@ t.true ▷ ■ overflow
 }
 
 #[test]
+fn a_conversion_fits_its_target_type_unless_every_value_does_e_convert_p5_i6() {
+    // Phase 5, Numbers. A narrowing conversion is proved from a test before
+    // it, and refused without one, where the oracle is stuck.
+    done_and_accepted(
+        "P5",
+        "control narrow(a : u32) ■ { small {value : u8} │ large }
+⊤ ▷ t : ? a ≤ u32(u8.max)
+t.false ▷ ■ large
+⊤ ▷ ■ small {u8(a)}
+
+//! run narrow(255) => done small {255}
+//! run narrow(256) => done large
+",
+    );
+    stuck_and_rejected(
+        "P5",
+        "control narrow(a : u32) ■ { small {value : u8} │ large }
+⊤ ▷ t : ? a ≤ u32(u16.max)
+t.false ▷ ■ large
+⊤ ▷ ■ small {u8(a)}
+
+//! run narrow(256) => stuck X7 E-Convert
+",
+    );
+    // A change of sign at one width: the sign is a fact like any other.
+    done_and_accepted(
+        "P5",
+        "control unsigned(a : i32) ⊢ a ≥ 0 ■ { result {value : u32} }
+⊤ ▷ ■ result {u32(a)}
+
+//! run unsigned(2147483647) => done result {2147483647}
+",
+    );
+    stuck_and_rejected(
+        "P5",
+        "control unsigned(a : i32) ⊢ a ≥ -1 ■ { result {value : u32} }
+⊤ ▷ ■ result {u32(a)}
+
+//! run unsigned(-1) => stuck X7 E-Convert
+",
+    );
+    // Every value of the source is a value of the target: no obligation,
+    // whatever the width of `usize` ([A2]) between 32 and 64 bits.
+    done_and_accepted(
+        "P5",
+        "control widen(a : u8, b : i8, c : u32, d : usize) ■ { wide {w : u32, x : i64, y : usize, z : u64} }
+⊤ ▷ ■ wide {u32(a), i64(b), usize(c), u64(d)}
+
+//! run widen(255, -128, 4294967295, 18446744073709551615) => done wide {255, -128, 4294967295, 18446744073709551615}
+",
+    );
+    // A `u64` is not a `usize` on a target of 32 bits, nor a `usize` a
+    // `u32` on one of 64.
+    stuck_and_rejected(
+        "P5",
+        "control address(a : u64) ■ { result {value : usize} }
+⊤ ▷ ■ result {usize(a)}
+
+//! run address(4294967296) usize 32 => stuck X7 E-Convert
+",
+    );
+    done_and_accepted(
+        "P5",
+        "control address(a : u64) ■ { result {value : usize} │ far }
+⊤ ▷ t : ? a ≤ 4294967295
+t.false ▷ ■ far
+⊤ ▷ ■ result {usize(a)}
+
+//! run address(4294967295) usize 32 => done result {4294967295}
+//! run address(4294967296) usize 32 => done far
+",
+    );
+    stuck_and_rejected(
+        "P5",
+        "control index(a : usize) ■ { result {value : u32} }
+⊤ ▷ ■ result {u32(a)}
+
+//! run index(4294967296) => stuck X7 E-Convert
+",
+    );
+    // [I6]: a conversion denotes the same integer, so the product of two
+    // `u32` converted to `u64` fits `u64` (fact logic, section 10.4), and a
+    // condition may say what the converted value is. The product taken
+    // before the conversion is a `u32`, and overflows.
+    done_and_accepted(
+        "P5",
+        "control area(width : u32, height : u32) ■ { result {value : u64} ⇐ value = u64(width) * u64(height) }
+⊤ ▷ ■ result {u64(width) * u64(height)}
+
+//! run area(4294967295, 4294967295) => done result {18446744065119617025}
+",
+    );
+    stuck_and_rejected(
+        "P5",
+        "control area(width : u32, height : u32) ■ { result {value : u64} }
+⊤ ▷ ■ result {u64(width * height)}
+
+//! run area(65536, 65536) => stuck X7 E-Arith
+",
+    );
+    // A proved conversion is a fact afterwards ([P7]): the second
+    // conversion of the same value needs nothing more, and the condition
+    // that the value round-trips holds.
+    done_and_accepted(
+        "P5",
+        "control twice(a : i64) ⊢ a ≥ -128 ∧ a ≤ 127 ■ { result {small : i8, same : i64} ⇐ i64(small) = a ∧ same = a }
+⊤ ▷ x := i8(a)
+⊤ ▷ ■ result {x, i64(x)}
+
+//! run twice(-128) => done result {-128, -128}
+",
+    );
+    stuck_and_rejected(
+        "P4",
+        "control twice(a : i64) ⊢ a ≥ -128 ∧ a ≤ 127 ■ { result {small : i8} ⇐ i64(small) = a + 1 }
+⊤ ▷ ■ result {i8(a)}
+
+//! run twice(5) => stuck X7 E-Exit
+",
+    );
+}
+
+#[test]
 fn a_recursive_call_is_checked_against_the_contract_of_its_callee_e_call_p3_p4() {
     // Phase 5 (corpus, section 5): a control may invoke itself, and the
     // contract is all that the caller knows of the call, at every depth.

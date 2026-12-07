@@ -1037,6 +1037,28 @@ fn the_limits_of_a_type_run_in_compiled_code_as_in_the_oracle_e_limit() {
 }
 
 #[test]
+fn conversions_run_in_compiled_code_as_in_the_oracle_e_convert() {
+    // Phase 5, Numbers. The checker accepts the file whole, so every
+    // conversion fits; compiled code extends by the sign of the source,
+    // cuts to a narrower target and keeps a word of the same width, at both
+    // widths of `usize`, where `usize(a)` and `u64(b)` change instruction.
+    let source = include_str!("slice1/checked_conversions.core");
+    let (program, specs) = villanelle_v2::script::native_runs(source).expect("native runs");
+    assert_eq!(specs.len(), 20);
+    villanelle_v2::check::check(&program).expect("the checker accepts the file");
+    for width in [64, 32] {
+        verify_native_specs(&program, &specs, width);
+        let ir = villanelle_v2::codegen::emit_llvm(&program, width).expect("emits");
+        for instruction in ["sext i8", "zext i8", "trunc i64", "sext i32"] {
+            assert!(
+                ir.contains(instruction),
+                "no `{instruction}` at {width} bits"
+            );
+        }
+    }
+}
+
+#[test]
 fn signed_remainder_handles_the_smallest_dividend_rb20() {
     let source = include_str!("slice1/checked_remainder.core");
     let (program, specs) = villanelle_v2::script::native_runs(source).expect("native runs");

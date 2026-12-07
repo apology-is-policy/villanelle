@@ -197,7 +197,7 @@ Operation     ω ::= f⟨τ̄⟩ | α.m | op | outcome | V
 Operand       o ::= e | &p | &~p
 Expression    e ::= n | true | false | "…" | x | e.x | S {ē} | V.c {ē} | [ē] | ∅
                   | fn⟨τ̄⟩(ē) | e ⊕ e | ⊖ e | len(p) | p[e] | clone(p) | W {ō}
-                  | tasks⟨f⟩() | count(x) | τ.min | τ.max | box(e)
+                  | tasks⟨f⟩() | count(x) | τ.min | τ.max | τ(e) | box(e)
 Place         p ::= x | p.x | p[e]
 ```
 
@@ -207,7 +207,8 @@ decides which constructor a variant has, given the variant or a borrow of it.
 `⊕` ranges over arithmetic, comparison and Boolean operators. `[ē]` is a vector
 of the given elements and `∅` the empty map. `p[e]` indexes a
 vector; a map is reached only through operations. `len(p)` applies to vectors,
-strings and maps. `box(e)` keeps the value of `e` in storage of its own, and
+strings and maps. `τ(e)`, for an integer type `τ`, is the integer `e` as a
+value of `τ` ([E-Convert]). `box(e)` keeps the value of `e` in storage of its own, and
 a place of type `box⟨τ⟩` is used as the `τ` inside it ([E-Box], [C1]); it is
 how a variant contains itself ([T1]). An **operand** stands where a value is kept: it is an
 expression, or a borrow `&p` or `&~p` of a place. Borrows are written nowhere
@@ -468,6 +469,13 @@ term of a formula.
   and the greatest value of `τ` (fact logic, [A1]), and `usize.max` is the
   greatest `usize` of the run ([A2]). `τ.min` is read so only where no name
   `τ` is in scope; then it is the field `min` of that name.
+- **[E-Convert]** For an integer type `τ`, `τ(e)` reads `e`, an integer of
+  any integer type, and is the same integer as a value of `τ`. It is stuck
+  when that integer is not a value of `τ`. A conversion keeps the number,
+  its sign included: it never wraps, cuts or saturates. `τ(e)` is read so
+  only where no function `τ` is declared; then it is a call of that
+  function. A conversion is proved to fit by [P5], unless every value of
+  the type of `e` is a value of `τ`.
 - **[E-Arith]** `e₁ ⊕ e₂` on integers of type `τ` is stuck when the mathematical
   result is not a value of `τ`, and for division when the divisor is zero.
   Division truncates toward zero, and the remainder has the sign of the
@@ -1095,7 +1103,9 @@ causes an error, and every reported error comes with a feasible history.
   expects, and `u32` where nothing expects one. It must be a value of that
   type, and for `usize` a value on every target (fact logic, [A2]). The
   negation of a literal is a literal. A limit `τ.min` or `τ.max` has the
-  type `τ` ([E-Limit]). Both operands of an arithmetic
+  type `τ` ([E-Limit]). A conversion `τ(e)` has the type `τ`; its one
+  operand is an integer of any integer type, and a literal there is a
+  literal of `τ` ([E-Convert]). Both operands of an arithmetic
   operator or of a comparison have one type; a formula is typed in the same
   way, except that a literal in it may be any integer ([E-Formula]). `=` and
   `≠` compare values of a type whose components all compare: `bool`, the
@@ -1568,7 +1578,9 @@ removed. It is what release code implements.
 - **[R1]** Slots hold values. There are no moved marks and no tags. A borrow is
   an address.
 - **[R2]** `⊢`, invariants, preconditions, outcome conditions and effect
-  allowances are not evaluated. Integer arithmetic and indexing are unchecked.
+  allowances are not evaluated. Integer arithmetic, conversions and indexing
+  are unchecked: a conversion extends the word by the sign of its source and
+  keeps as many bits as its target has.
   `⊥` has no behavior, and no code is generated for it.
 - **[R3]** Histories remain, as one bit per atom that some selector or
   destruction condition mentions. Two things of a history are not atoms, and
@@ -1637,13 +1649,14 @@ carried over from v1's accepted decisions:
 Still outside this draft: the rules of trait declarations and coherence (the
 core's capabilities; their surface form is [G11] of the surface document, and
 their rules are v1's), modules and visibility, callable parameters and
-closures, numeric conversions, text views, process entry and launch
+closures, floating-point numbers, text views, process entry and launch
 declarations. Recursion and `box⟨τ⟩` belong to phase 5; the
 [corpus](corpus.md) states what two of its programs assume of them. Phase 5
 began on 3 December 2026 with the forms those programs use: the limits of a
 type ([E-Limit]), the recursion of controls (section 6.6), equality on
 structs and variants ([E-Compare], [C1]) and `box⟨τ⟩` ([E-Box], [T1],
-[W13], [C1]) are in the core.
+[W13], [C1]) are in the core. The numbers of phase 5 follow: conversions
+between the integer types ([E-Convert], since 7 December 2026).
 
 ## 11. Choices made in this draft
 
@@ -1842,3 +1855,4 @@ and what asked for it:
 | 2 December 2026 | Section 6.6 lists the bulk operations `split_off`, `append` and `pop_first` among the built-in operations, says what each does with the elements, and [E-Exhaust] names `append` among the steps that could pass `usize.max`. | The author's choice of 2 December 2026 (review finding RB6): measured in compiled code, the kernels `partition` and `sequence_storage` copy a range one `push` at a time and `ordered_maps` drains a map by a clone and a search of each first key, since the language had no operation that splits a vector, appends one to another or removes the first entry of a map; Rust's `split_off`, `extend` and `pop_first` each do it in one step. The contracts are in the prelude. The crate does not provide the operations yet; a program of the crate declares each one it calls as an `extern control`, which takes the built-in operation's place. |
 | 4 December 2026 | [E-Fn], [E-Call] and [E-Exhaust] specify the result when storage for a function or control call frame is unavailable. The execution ends `exhausted` before entering the callee. Theorem 4 accounts for storage requests eliminated by expansion. | The author's decision of 4 December 2026 (section 11). The previous exhaustion rule named values and tasks. |
 | 4 December 2026 | [L2a] specifies the end of loop liveness at a control exit. | Phase 5 seed 8564 was refused for a possible restart after the control had returned (review finding RC41). |
+| 7 December 2026 | The grammar of expressions has `τ(e)`. [E-Convert] says that a conversion between integer types keeps the number and is stuck where the number is not a value of the target, and that `τ(e)` is a call where a function `τ` is declared; [C1] types it; [R2] says what release code does with it. Section 10 no longer lists numeric conversions as outside the core. | The plan's phase 5 (Numbers) asks for explicit conversions, and [P5] and the fact logic ([I3], [I6], [A9]) had their obligation and their meaning, but the core had no form for them. The spelling is the author's choice of 7 December 2026, between `τ(e)`, `e as τ` and `convert⟨τ⟩(e)`: the target type applied like a function, which the readers already parse as a call and which, unlike Rust's `as`, does not suggest a cut. |

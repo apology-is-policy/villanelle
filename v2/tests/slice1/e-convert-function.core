@@ -1,0 +1,8 @@
+┄ [E-Convert] `τ(e)` is a call where a function `τ` is declared: here `u8`
+┄ yields a `u32`, which no conversion to `u8` could.
+function u8(a : u32) : u32 := a + 1
+
+control f(a : u32) ⊢ a < 100 ■ { result {value : u32} }
+⊤ ▷ ■ result {u8(a)}
+
+//! run f(99) => done result {100}

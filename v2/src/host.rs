@@ -610,6 +610,7 @@ pub fn integer_literals(formula: &Expr, out: &mut Vec<i128>) {
         | Expr::Len(inner)
         | Expr::Clone(inner, _)
         | Expr::Trim(inner)
+        | Expr::Convert(inner, _)
         | Expr::Not(inner) => integer_literals(inner, out),
         Expr::Index(left, right, _)
         | Expr::Arithmetic(_, left, right, _)
@@ -662,6 +663,7 @@ fn plain_term(term: &Expr, arguments: &[Value]) -> Option<i128> {
     match term {
         Expr::Integer(value, _) => value.to_i128(),
         Expr::Negate(inner, _) => plain_term(inner, arguments)?.checked_neg(),
+        Expr::Convert(inner, _) => plain_term(inner, arguments),
         Expr::Var(VarRef::Parameter(index), _) => match arguments.get(*index)? {
             Value::Int(number) => number.to_i128(),
             _ => None,

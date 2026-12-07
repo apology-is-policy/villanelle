@@ -393,6 +393,7 @@ fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
         }
         Expr::Trim(inner) => Expr::Trim(Box::new(unfold_functions(program, inner))),
         Expr::Negate(inner, ty) => Expr::Negate(Box::new(unfold_functions(program, inner)), *ty),
+        Expr::Convert(inner, ty) => Expr::Convert(Box::new(unfold_functions(program, inner)), *ty),
         Expr::Not(inner) => Expr::Not(Box::new(unfold_functions(program, inner))),
         Expr::Arithmetic(op, l, r, ty) => Expr::Arithmetic(
             *op,
@@ -468,6 +469,7 @@ fn subst_parameters(expr: &Expr, args: &[Expr]) -> Expr {
         Expr::Unbox(inner, ty) => Expr::Unbox(Box::new(subst_parameters(inner, args)), ty.clone()),
         Expr::Trim(inner) => Expr::Trim(Box::new(subst_parameters(inner, args))),
         Expr::Negate(inner, ty) => Expr::Negate(Box::new(subst_parameters(inner, args)), *ty),
+        Expr::Convert(inner, ty) => Expr::Convert(Box::new(subst_parameters(inner, args)), *ty),
         Expr::Not(inner) => Expr::Not(Box::new(subst_parameters(inner, args))),
         Expr::Arithmetic(op, l, r, ty) => Expr::Arithmetic(
             *op,
@@ -510,6 +512,9 @@ fn eval_const_unfolded(expr: &Expr, constants: &BTreeMap<VarId, Int>) -> Option<
         Expr::Integer(n, _) => Some(n.clone()),
         Expr::Var(VarRef::Local(id), _) => constants.get(id).cloned(),
         Expr::Negate(inner, _) => Some(eval_const_unfolded(inner, constants)?.negate()),
+        // [I3]: a conversion of a constant expression is constant, and it is
+        // the same integer ([I6]); [P5] asks that it fits.
+        Expr::Convert(inner, _) => eval_const_unfolded(inner, constants),
         Expr::Arithmetic(op, l, r, _) => {
             let a = eval_const_unfolded(l, constants)?;
             let b = eval_const_unfolded(r, constants)?;
@@ -578,6 +583,8 @@ fn interval_unfolded(expr: &Expr, constants: &BTreeMap<VarId, Int>) -> (Option<I
             let (lo, hi) = interval_unfolded(inner, constants);
             (hi.map(|h| h.negate()), lo.map(|l| l.negate()))
         }
+        // [A9]: a conversion of `s` has the interval of `s`.
+        Expr::Convert(inner, _) => interval_unfolded(inner, constants),
         Expr::Arithmetic(Arithmetic::Add, l, r, _) => {
             let (l1, h1) = interval_unfolded(l, constants);
             let (l2, h2) = interval_unfolded(r, constants);
@@ -931,6 +938,8 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
             LinearTerm::var(id)
         }
         Expr::Negate(inner, _) => translate_term(program, solver, inner, env).negate(),
+        // [I6]: a conversion denotes the same integer.
+        Expr::Convert(inner, _) => translate_term(program, solver, inner, env),
         Expr::Arithmetic(Arithmetic::Add, l, r, _) => {
             let tl = translate_term(program, solver, l, env);
             let tr = translate_term(program, solver, r, env);
@@ -1175,6 +1184,16 @@ fn require_formula(
         in_loop,
         certificates,
     )
+}
+
+/// Whether every value of `source` is a value of `target`, for every
+/// `usize.max` that [A2] allows ([P5]).
+fn converts_every_value(source: IntType, target: IntType) -> bool {
+    let widest = Int::power_of_two(64).minus(&Int::from_u64(1));
+    let narrowest = Int::power_of_two(32).minus(&Int::from_u64(1));
+    let (source_low, source_high) = source.bounds(&widest);
+    let (target_low, target_high) = target.bounds(&narrowest);
+    target_low <= source_low && source_high <= target_high
 }
 
 fn type_range_formula(solver: &mut Solver, term: &LinearTerm, ty: IntType) -> Formula {
@@ -1437,6 +1456,49 @@ fn check_expr_obligations(
                     certificates,
                 )?;
             }
+            Ok(())
+        }
+        Expr::Convert(inner, target) => {
+            check_expr_obligations(
+                program,
+                solver,
+                inner,
+                guard,
+                env,
+                control,
+                line,
+                visible_vars,
+                in_loop,
+                certificates,
+            )?;
+            let source = match inner.ty().deref_type() {
+                Type::Int(source) => *source,
+                other => unreachable!("a conversion of a value of type {other}"),
+            };
+            // [P5]: a conversion fits its target type, unless every value of
+            // the source type is a value of the target type.
+            if converts_every_value(source, *target) {
+                return Ok(());
+            }
+            let term = translate_term(program, solver, expr, env);
+            let fits = type_range_formula(solver, &term, *target);
+            require_formula(
+                solver,
+                guard,
+                fits,
+                control,
+                line,
+                "P5",
+                format!(
+                    "a value of `{}` converted may not be a value of `{}`",
+                    source.name(),
+                    target.name()
+                ),
+                visible_vars,
+                in_loop,
+                certificates,
+            )?;
+            solver.add_fact(guard, fits);
             Ok(())
         }
         Expr::Negate(inner, ty) => {
@@ -1791,6 +1853,7 @@ fn check_expr_pure_ownership(
         | Expr::Unbox(inner, _)
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
+        | Expr::Convert(inner, _)
         | Expr::Not(inner) => {
             check_expr_pure_ownership(program, param_types, inner, false, control, line)
         }
@@ -1944,6 +2007,7 @@ fn collect_read_vars(expr: &Expr, out: &mut Vec<VarId>) {
         | Expr::Unbox(inner, _)
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
+        | Expr::Convert(inner, _)
         | Expr::Not(inner) => collect_read_vars(inner, out),
         Expr::Index(l, r, _)
         | Expr::Arithmetic(_, l, r, _)
@@ -2805,6 +2869,7 @@ impl<'a> BodyChecker<'a> {
             | Expr::Unbox(inner, _)
             | Expr::Trim(inner)
             | Expr::Negate(inner, _)
+            | Expr::Convert(inner, _)
             | Expr::Not(inner) => self.check_read_expr(inner, r_i, line, visible_vars, in_loop),
             Expr::Index(l, r, _)
             | Expr::Arithmetic(_, l, r, _)
@@ -6271,6 +6336,7 @@ fn max_param_index(expr: &Expr) -> usize {
         | Expr::Unbox(inner, _)
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
+        | Expr::Convert(inner, _)
         | Expr::Not(inner) => max_param_index(inner),
         Expr::Index(l, r, _)
         | Expr::Arithmetic(_, l, r, _)
@@ -6818,6 +6884,7 @@ fn collect_expr_mentions(expr: &Expr, out: &mut BTreeSet<VarId>) {
         | Expr::Unbox(inner, _)
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
+        | Expr::Convert(inner, _)
         | Expr::Not(inner) => collect_expr_mentions(inner, out),
         Expr::Index(l, r, _)
         | Expr::Arithmetic(_, l, r, _)
@@ -7828,6 +7895,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             | Expr::Unbox(inner, _)
             | Expr::Trim(inner)
             | Expr::Negate(inner, _)
+            | Expr::Convert(inner, _)
             | Expr::Not(inner) => {
                 // [L2]: the operation uses a borrow of its operand where it is
                 // applied, and its value carries none, so the borrow is not

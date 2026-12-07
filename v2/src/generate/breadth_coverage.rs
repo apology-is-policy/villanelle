@@ -160,6 +160,7 @@ impl Coverage {
             | typed::Expr::Clone(inner, _)
             | typed::Expr::Trim(inner)
             | typed::Expr::Negate(inner, _)
+            | typed::Expr::Convert(inner, _)
             | typed::Expr::Not(inner)
             | typed::Expr::Box(inner, _)
             | typed::Expr::Unbox(inner, _) => self.comparisons(inner),

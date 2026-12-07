@@ -37,20 +37,32 @@ fn files() -> Vec<(String, String)> {
 }
 
 /// The rules of section 6 that a statement of slice 1 can apply.
-const RULES: [&str; 12] = [
-    "E-Skip", "E-Bind", "E-Assign", "E-Oblige", "E-Test", "E-Decide", "E-Call", "E-Exit",
-    "E-Extern", "E-Loop", "E-Again", "E-Leave",
+const RULES: [&str; 13] = [
+    "E-Skip",
+    "E-Bind",
+    "E-Assign",
+    "E-Oblige",
+    "E-Test",
+    "E-Decide",
+    "E-Call",
+    "E-Exit",
+    "E-Extern",
+    "E-Loop",
+    "E-Again",
+    "E-Leave",
+    "E-Convert",
 ];
 
 /// The ways of being stuck that slice 1 has, as the row of the table of
 /// section 6.10 and the clause without a successor.
-const STUCK: [&str; 15] = [
+const STUCK: [&str; 16] = [
     "X1 E-End",
     "X2 E-Var",
     "X2 E-Assign",
     "X3 E-Bind",
     "X6 E-Impossible",
     "X7 E-Arith",
+    "X7 E-Convert",
     "X7 E-Fn",
     "X7 E-Oblige",
     "X7 E-Call",
