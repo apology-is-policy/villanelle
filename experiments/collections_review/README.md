@@ -264,6 +264,8 @@ positions. Two more are measured: an ordered scan, and `churn`, which inserts
 a new key and removes an old one n times at constant size, as a cache does.
 
 **Recommendation, for discussion: measure a counted B+tree before choosing.**
+(The author chose this on 7 December 2026. It is measured below, in "The counted
+B+tree".)
 Its leaves would be sorted arrays of up to about 64 entries, and its inner
 nodes would keep counts. A map that fits in one leaf would be exactly today's
 array, with today's speed and layout. A larger map would keep the array's
@@ -354,6 +356,147 @@ bytes include the 33 bytes of each key's text)
   not depend on the representation: they see a map as a value with its facts.
 - **Not decided by the data here:** how large the maps of real programs are.
   That was not measured. The phase 8 application will show it.
+
+### The counted B+tree
+
+Measured on 7 December 2026, as the author chose (`bplus` and `bplus_linear`
+in [`maps.rs`](maps.rs)):
+
+- **Leaves:** sorted arrays of at most 64 entries.
+- **Inner nodes:** at most 32 children. Each holds the first key of every
+  child but the first, and the number of entries under each child, so
+  `entry_at` descends by counts.
+- **Rebalancing:** a node that falls below a quarter of its maximum is merged
+  with a neighbour, or shares entries with it where both would not fit in one
+  node.
+- **Small maps:** a map of one leaf is the flat map's sorted array.
+- **In-node search:** `bplus` searches each node by bisection, and
+  `bplus_linear` from its start, as `BTreeMap` does.
+
+Before the timings, a self-test runs each tree against the flat map. It does
+4n random inserts, removes, `pop_first`s, lookups and positions at 1, 70,
+3,000 and 70,000 entries, then a scan and a full drain. Four deliberate
+breaks each fail it: a count not kept, a wrong separator after sharing, the
+wrong child chosen, and merging turned off. All four maps gave the same check
+value on every operation. The run is a second one, so `flat` and `btree` were
+measured again beside the trees. The first run is the one in the tables
+above. Load average 5 to 6.
+
+```sh
+rustc --edition 2021 -C opt-level=3 -C codegen-units=1 experiments/collections_review/maps.rs -o maps
+./maps 9 > experiments/collections_review/results/maps-bplus.csv   # about 3 min
+```
+
+**u32 keys** (ns per operation, the least in bold; bytes per entry and allocations of a random build)
+
+| Operation | Entries | `flat` | `btree` | `bplus` | `bplus_linear` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `insert_random` | 64 | 21.3 | 17.6 | 23.2 | **17.1** |
+| `insert_random` | 4,096 | 140.7 | 60.0 | 55.5 | **47.5** |
+| `insert_random` | 32,768 | 1,083 | 79.0 | 78.6 | **63.3** |
+| `insert_ascending` | 64 | 11.8 | 11.0 | **10.6** | 17.7 |
+| `insert_ascending` | 4,096 | **10.7** | 40.7 | 26.7 | 45.0 |
+| `insert_ascending` | 32,768 | **15.0** | 47.9 | 37.8 | 53.7 |
+| `get` | 64 | **3.7** | 5.3 | 3.9 | 12.7 |
+| `get` | 4,096 | **26.2** | 41.6 | 33.2 | 35.9 |
+| `get` | 32,768 | **40.5** | 61.1 | 46.3 | 55.9 |
+| `scan` | 64 | **0.14** | 0.58 | **0.14** | **0.14** |
+| `scan` | 4,096 | **0.16** | 0.75 | 0.18 | 0.19 |
+| `scan` | 32,768 | **0.16** | 2.2 | 0.29 | 0.28 |
+| `pop_first` | 64 | **0.65** | 17.3 | 7.8 | 7.5 |
+| `pop_first` | 4,096 | **0.67** | 20.9 | 17.1 | 13.5 |
+| `pop_first` | 32,768 | **0.75** | 22.2 | 20.4 | 17.0 |
+| `remove_random` | 64 | 16.8 | 20.1 | 18.7 | **11.6** |
+| `remove_random` | 4,096 | 140.5 | 65.0 | 52.1 | **45.3** |
+| `remove_random` | 32,768 | 1,086 | 87.6 | 78.3 | **64.2** |
+| `entry_at` | 64 | **0.56** | 32.9 | 1.7 | 1.5 |
+| `entry_at` | 4,096 | **0.63** | 2,110 | 15.3 | 15.4 |
+| `entry_at` | 32,768 | **0.77** | 32,068 | 29.1 | 27.4 |
+| `churn` | 64 | 49.0 | **34.5** | 43.3 | 35.5 |
+| `churn` | 4,096 | 517.8 | 132.8 | 122.9 | **101.7** |
+| `churn` | 32,768 | 4,426 | 174.9 | 179.9 | **142.2** |
+| bytes per entry | 64 | 8 | 14 | 8 | 8 |
+| bytes per entry | 4,096 | 8 | 15 | 15 | 15 |
+| bytes per entry | 32,768 | 8 | 15 | 15 | 15 |
+| allocations to build | 64 | 5 | 8 | 5 | 5 |
+| allocations to build | 4,096 | 11 | 546 | 141 | 141 |
+| allocations to build | 32,768 | 14 | 4,381 | 973 | 973 |
+
+**string keys** (same columns; bytes include the 33 bytes of each key's text)
+
+| Operation | Entries | `flat` | `btree` | `bplus` | `bplus_linear` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `insert_random` | 64 | 67.0 | **28.3** | 68.2 | 56.5 |
+| `insert_random` | 4,096 | 607.8 | **118.6** | 228.4 | 150.9 |
+| `insert_random` | 32,768 | 4,894 | **166.2** | 302.0 | 199.2 |
+| `insert_ascending` | 64 | 43.2 | **31.9** | 43.5 | 69.0 |
+| `insert_ascending` | 4,096 | **83.9** | 85.2 | 135.1 | 162.5 |
+| `insert_ascending` | 32,768 | 113.2 | **102.2** | 186.8 | 204.2 |
+| `get` | 64 | 32.8 | **19.0** | 33.8 | 68.0 |
+| `get` | 4,096 | 137.8 | **100.7** | 185.8 | 135.4 |
+| `get` | 32,768 | 217.1 | **154.9** | 262.6 | 185.6 |
+| `scan` | 64 | 0.26 | 0.65 | **0.24** | **0.24** |
+| `scan` | 4,096 | **0.23** | 1.6 | 0.65 | 0.64 |
+| `scan` | 32,768 | **0.39** | 2.5 | 0.63 | 0.64 |
+| `pop_first` | 64 | **10.2** | 29.6 | 26.4 | 26.4 |
+| `pop_first` | 4,096 | **14.9** | 39.8 | 46.4 | 46.5 |
+| `pop_first` | 32,768 | **20.5** | 44.8 | 47.3 | 50.2 |
+| `remove_random` | 64 | 66.6 | **39.4** | 70.1 | 58.6 |
+| `remove_random` | 4,096 | 579.8 | **129.8** | 226.1 | 135.2 |
+| `remove_random` | 32,768 | 5,058 | **171.3** | 334.1 | 178.0 |
+| `entry_at` | 64 | **0.58** | 33.5 | 1.7 | 1.7 |
+| `entry_at` | 4,096 | **0.63** | 2,393 | 15.1 | 15.2 |
+| `entry_at` | 32,768 | **0.91** | 33,152 | 28.4 | 28.9 |
+| `churn` | 64 | 189.9 | **73.6** | 187.9 | 137.7 |
+| `churn` | 4,096 | 2,080 | **275.4** | 529.1 | 336.4 |
+| `churn` | 32,768 | 19,267 | **380.1** | 740.4 | 448.1 |
+| bytes per entry | 64 | 65 | 74 | 65 | 65 |
+| bytes per entry | 4,096 | 65 | 77 | 86 | 86 |
+| bytes per entry | 32,768 | 65 | 77 | 84 | 84 |
+| allocations to build | 64 | 5 | 8 | 5 | 5 |
+| allocations to build | 4,096 | 11 | 546 | 234 | 234 |
+| allocations to build | 32,768 | 14 | 4,381 | 1,712 | 1,712 |
+
+What the counted B+tree does, at 4,096 and 32,768 entries:
+
+- **Random inserts, removes and churn are no longer quadratic.** For u32
+  keys, `bplus_linear` takes 0.70 to 0.81 times `BTreeMap`'s time. That is 3
+  to 31 times less than the sorted array. For the string keys it takes 1.04 to
+  1.27 times `BTreeMap`'s time, and 4 to 43 times less than the array.
+  Searched by bisection (`bplus`), string keys take 1.7 to 2.0 times
+  `BTreeMap`'s time. Leaf size is not what matters there: leaves of 16, 32 and
+  128 (3 trials each, separate builds) changed no string result consistently.
+  In a leaf, bisection over keys stored behind pointers is a chain of
+  dependent loads, as for the sorted array. Linear search removes most of
+  that cost.
+- **Scans stay close to the array's.** They take 1.1 to 1.8 times the array's
+  time for u32 and 1.6 to 2.8 times for strings, and are 2.5 to 8 times faster
+  than `BTreeMap`'s.
+- **`entry_at` is O(log n),** at 15 to 29 ns, against 0.6 to 0.9 ns in the
+  array and 2,110 to 33,152 ns in `BTreeMap`, which walks the entries.
+- **`get`** takes 1.14 to 1.27 times the array's time for u32 by bisection,
+  and 0.76 to 0.80 times `BTreeMap`'s. For strings it takes 1.20 to 1.34 times
+  `BTreeMap`'s with linear search. At one leaf (64 entries), string lookups
+  are 34 ns by bisection and 68 by linear search, against 19 in `BTreeMap`.
+  This holds for the array of today too: its small nodes win string lookups.
+- **`pop_first`** takes 13.5 to 20 ns for u32, as `BTreeMap` does, against
+  the array's 0.7: this leaf shifts its entries. A leaf could keep the
+  array's tail (2 December), which would make it O(1) again. That is not
+  measured.
+- **Memory:** 15 bytes an entry for u32 (the array 8, `BTreeMap` 15) and 84
+  to 86 for strings (65 and 77). It makes 973 allocations to build 32,768
+  entries (the array 14, `BTreeMap` 4,381). The prototype allocates each leaf
+  separately and gives it room for 65 entries. A map of up to 64 entries uses
+  the array's memory and makes its allocations.
+
+Recommendation, for discussion: adopt the counted B+tree for `k ⇀ v`, with
+leaves of 64. Its in-node search would be chosen per key type when the crate
+implements it, and measured there again: bisection gave the best lookups for
+keys held in the entry, and linear search the best updates. Its `pop_first`
+would keep the array's tail. With the accessor functions the author chose,
+the C interface stops depending on the layout. The checker, the oracle and
+the erased semantics do not change. The work is in `codegen`, the harness and
+the C header, and is planned after phase 5 Numbers.
 
 ## 3. Sequences
 

@@ -5,8 +5,14 @@
 // flat   a sorted array of entries searched by bisection, whose pop_first
 //        leaves the rest of its buffer (a start offset), as the v2 crate's map
 // btree  Rust's BTreeMap (B = 6: 5 to 11 keys a node); it has no rank, so
-//        entry_at walks the entries in order (an order-statistic B-tree would
-//        keep a count in each node and find a position in O(log n))
+//        entry_at walks the entries in order
+// bplus  a counted B+tree: leaves are sorted arrays of up to 64 entries,
+//        inner nodes of up to 32 children keep separators and the count under
+//        each child, so entry_at descends by counts; a map of one leaf is the
+//        flat map's sorted array (the author's choice of 7 December 2026 to
+//        measure it before the representation is chosen); its nodes are
+//        searched by bisection
+// bplus_linear  the same tree, its nodes searched from their start
 //
 // ns_per_entry is per operation: per key inserted, looked up, removed or
 // popped, per entry scanned, per position read.
@@ -143,6 +149,284 @@ impl<K: Key> Map<K> for Tree<K> {
     }
     fn len(&self) -> usize {
         self.0.len()
+    }
+}
+
+
+// A counted B+tree. Entries live in the leaves, sorted arrays of at most
+// LEAF_MAX entries; an inner node holds the first key of each child but the
+// first, and the number of entries under each child, so entry_at descends
+// by counts. A map of one leaf is a sorted array, as the flat map is. A leaf
+// or inner node that falls below a quarter of its maximum is merged with a
+// neighbour, or shares entries with it where both would not fit in one.
+const LEAF_MAX: usize = 64;
+const LEAF_MIN: usize = LEAF_MAX / 4;
+const INNER_MAX: usize = 32;
+const INNER_MIN: usize = INNER_MAX / 4;
+
+enum Node<K> {
+    Leaf(Vec<(K, u32)>),
+    Inner(Inner<K>),
+}
+struct Inner<K> {
+    separators: Vec<K>,
+    children: Vec<Node<K>>,
+    counts: Vec<usize>,
+}
+
+struct BPlus<K, S> {
+    root: Node<K>,
+    len: usize,
+    search: std::marker::PhantomData<S>,
+}
+impl<K, S> Default for BPlus<K, S> {
+    fn default() -> Self {
+        BPlus { root: Node::Leaf(Vec::new()), len: 0, search: std::marker::PhantomData }
+    }
+}
+
+type Split<K> = Option<(K, Node<K>, usize)>;
+
+// How a node is searched: by bisection, or from its start, as BTreeMap does.
+trait Search {
+    // The child of an inner node under which k is.
+    fn child<K: Ord>(separators: &[K], k: &K) -> usize;
+    // Where k is in a leaf, or where it would go.
+    fn leaf<K: Ord>(entries: &[(K, u32)], k: &K) -> Result<usize, usize>;
+}
+struct Bisect;
+impl Search for Bisect {
+    fn child<K: Ord>(separators: &[K], k: &K) -> usize {
+        separators.partition_point(|s| s <= k)
+    }
+    fn leaf<K: Ord>(entries: &[(K, u32)], k: &K) -> Result<usize, usize> {
+        entries.binary_search_by(|x| x.0.cmp(k))
+    }
+}
+struct Linear;
+impl Search for Linear {
+    fn child<K: Ord>(separators: &[K], k: &K) -> usize {
+        separators.iter().position(|s| s > k).unwrap_or(separators.len())
+    }
+    fn leaf<K: Ord>(entries: &[(K, u32)], k: &K) -> Result<usize, usize> {
+        let i = entries.iter().position(|x| x.0 >= *k).unwrap_or(entries.len());
+        if i < entries.len() && entries[i].0 == *k { Ok(i) } else { Err(i) }
+    }
+}
+
+impl<K: Key> Node<K> {
+    fn size(&self) -> usize {
+        match self {
+            Node::Leaf(e) => e.len(),
+            Node::Inner(n) => n.children.len(),
+        }
+    }
+    fn underfull(&self) -> bool {
+        match self {
+            Node::Leaf(e) => e.len() < LEAF_MIN,
+            Node::Inner(n) => n.children.len() < INNER_MIN,
+        }
+    }
+    fn insert<S: Search>(&mut self, k: K, v: u32) -> (Option<u32>, Split<K>) {
+        match self {
+            Node::Leaf(e) => match S::leaf(e, &k) {
+                Ok(i) => (Some(std::mem::replace(&mut e[i].1, v)), None),
+                Err(i) => {
+                    e.insert(i, (k, v));
+                    if e.len() <= LEAF_MAX {
+                        return (None, None);
+                    }
+                    let mut right = Vec::with_capacity(LEAF_MAX + 1);
+                    right.extend(e.drain(e.len() / 2..));
+                    if e.capacity() > LEAF_MAX + 1 {
+                        e.shrink_to(LEAF_MAX + 1);
+                    }
+                    let separator = right[0].0.clone();
+                    let count = right.len();
+                    (None, Some((separator, Node::Leaf(right), count)))
+                }
+            },
+            Node::Inner(n) => {
+                let i = S::child(&n.separators, &k);
+                let (old, split) = n.children[i].insert::<S>(k, v);
+                if old.is_none() {
+                    n.counts[i] += 1;
+                }
+                let Some((separator, right, count)) = split else {
+                    return (old, None);
+                };
+                n.counts[i] -= count;
+                n.separators.insert(i, separator);
+                n.children.insert(i + 1, right);
+                n.counts.insert(i + 1, count);
+                if n.children.len() <= INNER_MAX {
+                    return (old, None);
+                }
+                let middle = n.children.len() / 2;
+                let children = n.children.split_off(middle);
+                let counts = n.counts.split_off(middle);
+                let mut separators = n.separators.split_off(middle - 1);
+                let up = separators.remove(0);
+                let total = counts.iter().sum();
+                (old, Some((up, Node::Inner(Inner { separators, children, counts }), total)))
+            }
+        }
+    }
+    // Removes the entry of key k, or the first entry where k is None, and
+    // keeps every child at least a quarter full.
+    fn remove_where<S: Search>(&mut self, k: Option<&K>) -> Option<(K, u32)> {
+        match self {
+            Node::Leaf(e) => match k {
+                None => (!e.is_empty()).then(|| e.remove(0)),
+                Some(k) => {
+                    let i = S::leaf(e, k).ok()?;
+                    Some(e.remove(i))
+                }
+            },
+            Node::Inner(n) => {
+                let i = k.map_or(0, |k| S::child(&n.separators, k));
+                let removed = n.children[i].remove_where::<S>(k)?;
+                n.counts[i] -= 1;
+                if n.children[i].underfull() && n.children.len() > 1 {
+                    n.rebalance(i);
+                }
+                Some(removed)
+            }
+        }
+    }
+    fn entry_at(&self, mut i: usize) -> Option<(&K, u32)> {
+        match self {
+            Node::Leaf(e) => e.get(i).map(|x| (&x.0, x.1)),
+            Node::Inner(n) => {
+                for (c, &count) in n.counts.iter().enumerate() {
+                    if i < count {
+                        return n.children[c].entry_at(i);
+                    }
+                    i -= count;
+                }
+                None
+            }
+        }
+    }
+    fn get<S: Search>(&self, k: &K) -> Option<u32> {
+        let mut node = self;
+        loop {
+            match node {
+                Node::Leaf(e) => return S::leaf(e, k).ok().map(|i| e[i].1),
+                Node::Inner(n) => node = &n.children[S::child(&n.separators, k)],
+            }
+        }
+    }
+    fn scan(&self) -> u64 {
+        match self {
+            Node::Leaf(e) => e.iter().fold(0, |s, x| s.wrapping_add(u64::from(x.1) + x.0.weight())),
+            Node::Inner(n) => n.children.iter().fold(0, |s, c| s.wrapping_add(c.scan())),
+        }
+    }
+}
+
+impl<K: Key> Inner<K> {
+    // Child i is underfull: merge it with a neighbour, or share with it.
+    fn rebalance(&mut self, i: usize) {
+        let l = if i > 0 { i - 1 } else { i };
+        let r = l + 1;
+        let right = std::mem::replace(&mut self.children[r], Node::Leaf(Vec::new()));
+        let fits = match (&self.children[l], &right) {
+            (Node::Leaf(a), Node::Leaf(b)) => a.len() + b.len() <= LEAF_MAX,
+            _ => self.children[l].size() + right.size() <= INNER_MAX,
+        };
+        match (&mut self.children[l], right) {
+            (Node::Leaf(a), Node::Leaf(mut b)) => {
+                if fits {
+                    a.append(&mut b);
+                } else {
+                    a.append(&mut b);
+                    let mut back = Vec::with_capacity(LEAF_MAX + 1);
+                    back.extend(a.drain(a.len() / 2..));
+                    self.separators[l] = back[0].0.clone();
+                    let count = back.len();
+                    self.counts[l] = a.len();
+                    self.counts[r] = count;
+                    self.children[r] = Node::Leaf(back);
+                    return;
+                }
+            }
+            (Node::Inner(a), Node::Inner(mut b)) => {
+                let separator = self.separators[l].clone();
+                a.separators.push(separator);
+                a.separators.append(&mut b.separators);
+                a.children.append(&mut b.children);
+                a.counts.append(&mut b.counts);
+                if !fits {
+                    let middle = a.children.len() / 2;
+                    let children = a.children.split_off(middle);
+                    let counts = a.counts.split_off(middle);
+                    let mut separators = a.separators.split_off(middle - 1);
+                    self.separators[l] = separators.remove(0);
+                    self.counts[l] = a.counts.iter().sum();
+                    self.counts[r] = counts.iter().sum();
+                    self.children[r] = Node::Inner(Inner { separators, children, counts });
+                    return;
+                }
+            }
+            _ => unreachable!("siblings are at one depth"),
+        }
+        self.counts[l] += self.counts[r];
+        self.children.remove(r);
+        self.counts.remove(r);
+        self.separators.remove(l);
+    }
+}
+
+impl<K: Key, S> BPlus<K, S> {
+    fn collapse(&mut self) {
+        if let Node::Inner(n) = &mut self.root {
+            if n.children.len() == 1 {
+                self.root = n.children.pop().unwrap();
+            }
+        }
+    }
+}
+
+impl<K: Key, S: Search> Map<K> for BPlus<K, S> {
+    fn insert(&mut self, k: K, v: u32) -> Option<u32> {
+        let (old, split) = self.root.insert::<S>(k, v);
+        if old.is_none() {
+            self.len += 1;
+        }
+        if let Some((separator, right, count)) = split {
+            let left = std::mem::replace(&mut self.root, Node::Leaf(Vec::new()));
+            self.root = Node::Inner(Inner {
+                separators: vec![separator],
+                children: vec![left, right],
+                counts: vec![self.len - count, count],
+            });
+        }
+        old
+    }
+    fn get(&self, k: &K) -> Option<u32> {
+        self.root.get::<S>(k)
+    }
+    fn remove(&mut self, k: &K) -> Option<u32> {
+        let removed = self.root.remove_where::<S>(Some(k))?;
+        self.len -= 1;
+        self.collapse();
+        Some(removed.1)
+    }
+    fn pop_first(&mut self) -> Option<(K, u32)> {
+        let removed = self.root.remove_where::<S>(None)?;
+        self.len -= 1;
+        self.collapse();
+        Some(removed)
+    }
+    fn entry_at(&self, i: usize) -> Option<(&K, u32)> {
+        self.root.entry_at(i)
+    }
+    fn scan(&self) -> u64 {
+        self.root.scan()
+    }
+    fn len(&self) -> usize {
+        self.len
     }
 }
 
@@ -295,78 +579,112 @@ fn run<K: Key, M: Map<K>>(op: usize, w: &Workload<K>, copies: usize) -> (f64, u6
     (elapsed.as_nanos() as f64 / (copies * per) as f64, check)
 }
 
+const MAPS: [&str; 4] = ["flat", "btree", "bplus", "bplus_linear"];
+
+fn run_map<K: Key>(which: usize, op: usize, w: &Workload<K>, copies: usize) -> (f64, u64) {
+    match which {
+        0 => run::<K, Flat<K>>(op, w, copies),
+        1 => run::<K, Tree<K>>(op, w, copies),
+        2 => run::<K, BPlus<K, Bisect>>(op, w, copies),
+        _ => run::<K, BPlus<K, Linear>>(op, w, copies),
+    }
+}
+
+// Requested bytes live after a random build (the keys' own text included),
+// and the allocations of the build.
+fn memory<K: Key, M: Map<K>>(keys: &[K]) -> (usize, usize) {
+    let live = LIVE.load(Relaxed);
+    let keys = keys.to_vec();
+    let calls = CALLS.load(Relaxed);
+    let mut m = M::default();
+    for (i, k) in keys.into_iter().enumerate() {
+        m.insert(k, i as u32);
+    }
+    let result = (LIVE.load(Relaxed) - live, CALLS.load(Relaxed) - calls);
+    drop(m);
+    result
+}
+
 fn bench<K: MakeKey>(key_name: &str, trials: usize) {
     for &n in &[8usize, 64, 512, 4096, 32768] {
         let w: Workload<K> = workload(n, 0xc0ffee ^ n as u64);
         let copies = (131_072 / n).max(4);
-        // Memory: requested bytes live after a random build, per entry, and allocations.
-        // Memory: requested bytes live after a random build (the keys' own
-        // text included), per entry, and the allocations of the build.
-        let mut memory = Vec::new();
-        for rep in 0..2 {
-            let live = LIVE.load(Relaxed);
-            let keys = w.present.clone();
-            let calls = CALLS.load(Relaxed);
-            if rep == 0 {
-                let m: Flat<K> = {
-                    let mut m = Flat::default();
-                    for (i, k) in keys.into_iter().enumerate() {
-                        m.insert(k, i as u32);
-                    }
-                    m
-                };
-                memory.push((LIVE.load(Relaxed) - live, CALLS.load(Relaxed) - calls));
-                drop(m);
-            } else {
-                let m: Tree<K> = {
-                    let mut m = Tree::default();
-                    for (i, k) in keys.into_iter().enumerate() {
-                        m.insert(k, i as u32);
-                    }
-                    m
-                };
-                memory.push((LIVE.load(Relaxed) - live, CALLS.load(Relaxed) - calls));
-                drop(m);
-            }
-        }
+        let memory = [
+            memory::<K, Flat<K>>(&w.present),
+            memory::<K, Tree<K>>(&w.present),
+            memory::<K, BPlus<K, Bisect>>(&w.present),
+            memory::<K, BPlus<K, Linear>>(&w.present),
+        ];
+        let mut rng = Lcg(n as u64);
         for (op, name) in OPS.iter().enumerate() {
-            let mut flat = Vec::new();
-            let mut tree = Vec::new();
-            let mut checks = (0, 0);
+            let mut samples: Vec<Vec<f64>> = vec![Vec::new(); MAPS.len()];
+            let mut checks = [0u64; 4];
+            let mut order = [0usize, 1, 2, 3];
             for trial in 0..trials {
-                let order = if trial % 2 == 0 { [0, 1] } else { [1, 0] };
-                for which in order {
-                    let (ns, c) = if which == 0 {
-                        run::<K, Flat<K>>(op, &w, copies)
-                    } else {
-                        run::<K, Tree<K>>(op, &w, copies)
-                    };
-                    if which == 0 {
-                        checks.0 = c;
-                    } else {
-                        checks.1 = c;
-                    }
+                shuffle(&mut order, &mut rng);
+                for &which in &order {
+                    let (ns, c) = run_map::<K>(which, op, &w, copies);
+                    checks[which] = c;
                     if trial > 0 {
-                        if which == 0 { flat.push(ns) } else { tree.push(ns) }
+                        samples[which].push(ns);
                     }
                 }
             }
-            assert_eq!(checks.0, checks.1, "{name} {key_name} {n}: the two maps disagree");
-            for (label, mut v, mem) in [("flat", flat, memory[0]), ("btree", tree, memory[1])] {
+            assert!(
+                checks.iter().all(|&c| c == checks[0]),
+                "{name} {key_name} {n}: the maps disagree: {checks:?}"
+            );
+            for (which, label) in MAPS.iter().enumerate() {
+                let v = &mut samples[which];
                 v.sort_by(|a, b| a.partial_cmp(b).unwrap());
                 println!(
                     "{label},{key_name},{name},{n},{:.2},{:.1},{}",
                     v[v.len() / 2],
-                    mem.0 as f64 / n as f64,
-                    mem.1
+                    memory[which].0 as f64 / n as f64,
+                    memory[which].1
                 );
             }
         }
     }
 }
 
+// Every operation of the B+tree against the flat map, on random operations
+// at sizes that make the tree two and three levels deep.
+fn self_test() {
+    self_test_with::<Bisect>();
+    self_test_with::<Linear>();
+}
+
+fn self_test_with<S: Search>() {
+    let mut rng = Lcg(7);
+    for &n in &[1usize, 70, 3000, 70_000] {
+        let mut flat = Flat::<u32>::default();
+        let mut tree = BPlus::<u32, S>::default();
+        for step in 0..4 * n {
+            let k = rng.below(2 * n) as u32;
+            match rng.below(10) {
+                0..=4 => assert_eq!(flat.insert(k, step as u32), tree.insert(k, step as u32)),
+                5 | 6 => assert_eq!(flat.remove(&k), tree.remove(&k)),
+                7 => assert_eq!(flat.pop_first(), tree.pop_first()),
+                8 => assert_eq!(flat.get(&k), tree.get(&k)),
+                _ => {
+                    let i = rng.below(flat.len() + 1);
+                    assert_eq!(flat.entry_at(i), tree.entry_at(i));
+                }
+            }
+            assert_eq!(flat.len(), tree.len());
+        }
+        assert_eq!(flat.scan(), tree.scan());
+        while let Some(e) = flat.pop_first() {
+            assert_eq!(Some(e), tree.pop_first());
+        }
+        assert_eq!(tree.pop_first(), None);
+    }
+}
+
 fn main() {
     let trials: usize = std::env::args().nth(1).map(|t| t.parse().unwrap()).unwrap_or(9);
+    self_test();
     println!("map,key,operation,n,ns_per_entry,bytes_per_entry,allocations_to_build");
     bench::<u32>("u32", trials);
     bench::<String>("string", trials);
