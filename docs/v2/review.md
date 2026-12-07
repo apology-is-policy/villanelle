@@ -3983,10 +3983,14 @@ Approved by the author on 23 November 2026, in this order:
    its first lowering of the decision `Δ i64(x)` called libm's `truncf` on
    x86-64 and did not link on Linux (workflow run 47862221111), and the
    lowering that replaced it the same day asks nothing of libm; no C host
-   passes a float yet. Not yet done for any of the three: the Rails reader
-   (its lexer has neither the six operators nor float literals, and a
-   conversion is no receiver of a method form, [U12]), and the generator,
-   which draws none of them, so no campaign exercises them.
+   passes a float yet. The Rails reader reads all three since 7 December
+   (surface section 4.3, [G3]; oracle section 16.41): the six operators,
+   float literals, a conversion as the receiver of a method form ([U12]),
+   and `Δ total_order(a, b)` and `Δ τ(x)` of a float, held by
+   `tests/slice1_surface/numbers.rails` (19 runs, checked whole, compiled at
+   both widths, -O0 and -O2) and by refusals in `tests/surface.rs`. Not yet
+   done for any of the three: the generator, which draws none of them, so
+   no campaign exercises them.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

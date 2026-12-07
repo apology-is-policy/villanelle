@@ -1,0 +1,80 @@
+┄ Numbers in Rails form (phase 5): the wrapping and saturating operators
+┄ ([E-Arith]), a conversion as the receiver of a method ([U12]), floats
+┄ ([E-Float]) and the two decisions on them (section 6.6 of the core).
+pub control wraps(a: u8, b: u8) ■ result {sum: u8, difference: u8, product: u8}
+│ ■ result {a +% b, a -% b, a *% b}
+╵
+
+pub control saturates(a: i8, b: i8) ■ result {sum: i8, difference: i8, product: i8}
+│ ■ result {a +| b, a -| b, a *| b}
+╵
+
+┄ The conversion has its target type, so the method form finds the checked
+┄ arithmetic of `u64`.
+pub control area(width: u32, height: u64) ■ area {value: u64} │ overflow
+│ ■ Δ u64(width).checked_mul(height): product {value} → area {value} │ overflow → overflow
+╵
+
+pub control blend(a: f64, b: f64, t: f32) ■ result {value: f64, narrow: f32}
+│ ■ result {a * (1.0 - f64(t)) + b * f64(t), f32(a) * t}
+╵
+
+┄ A float literal that nothing else types is an `f64`, as an integer one is a
+┄ `u32` ([G3]).
+pub control half(x: f64) ■ result {value: f64}
+│ h := 0.5
+│ ■ result {x * h}
+╵
+
+control ratio(x: f64) ■ auto
+│ ? x < 0.0 → ■ negative {1.5e-3}
+│ ? x = 0.0 → ■ zero {2.5}
+│ ■ positive {x}
+╵
+
+pub control sign(x: f64) ■ negative {value: f64} │ zero {value: f64} │ positive {value: f64}
+│ ■ Δ ratio(x)
+│ ├ negative
+│ ├ zero
+│ └ positive
+╵
+
+pub control order(a: f32, b: f32) ■ before │ equal │ after
+│ ■ Δ total_order(a, b): before │ equal │ after
+╵
+
+┄ Two literals alone are `f64`s.
+pub control literal_order() ■ before │ equal │ after
+│ ■ Δ total_order(-0.0, 0.0): before │ equal │ after
+╵
+
+pub control whole(x: f64) ■ truncated {value: i64} │ outside
+│ ■ Δ i64(x): truncated {value} → truncated {value} │ outside → outside
+╵
+
+┄ The bound name is an `f64` for the reader too, so it may be decided.
+pub control literal_whole() ■ truncated {value: i64} │ outside
+│ h := 2.5
+│ ■ Δ i64(h): truncated {value} → truncated {value} │ outside → outside
+╵
+
+//! check
+//! run wraps(200, 100) => done result {44, 100, 32}
+//! run wraps(3, 5) => done result {8, 254, 15}
+//! run saturates(100, 100) => done result {127, 0, 127}
+//! run saturates(-100, 100) => done result {0, -128, -128}
+//! run area(4294967295, 4294967297) => done area {18446744073709551615}
+//! run area(4294967295, 4294967298) => done overflow
+//! run blend(1.0, 3.0, 0.5) => done result {2.0, 0.5}
+//! run blend(0.0, 1.0, 0.25) => done result {0.25, 0.0}
+//! run half(3.0) => done result {1.5}
+//! run sign(-2.0) => done negative {0.0015}
+//! run sign(0.0) => done zero {2.5}
+//! run sign(NaN) => done positive {NaN}
+//! run order(NaN, 1.0) => done after
+//! run order(-0.0, 0.0) => done before
+//! run order(1.5, 1.5) => done equal
+//! run literal_order() => done before
+//! run whole(-2.9) => done truncated {-2}
+//! run whole(9223372036854775808.0) => done outside
+//! run literal_whole() => done truncated {2}

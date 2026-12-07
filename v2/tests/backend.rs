@@ -1465,6 +1465,21 @@ fn floats_run_in_compiled_code_as_in_the_oracle_e_float() {
     for width in [64, 32] {
         verify_native_specs(&program, &specs, width);
     }
+    // The Numbers in Rails form, the total operators and a conversion as a
+    // receiver among them, as the reader gives them to the core.
+    let rails = include_str!("slice1_surface/numbers.rails");
+    let tree = surface::elaborate(rails).expect("numbers.rails reads");
+    let runs: Vec<&str> = rails
+        .lines()
+        .filter(|line| line.starts_with("//! run"))
+        .collect();
+    let (rails_program, rails_specs) =
+        villanelle_v2::script::native_runs(&format!("{}\n{}\n", tree.print(), runs.join("\n")))
+            .expect("native runs");
+    assert_eq!(rails_specs.len(), 19);
+    for width in [64, 32] {
+        verify_native_specs(&rails_program, &rails_specs, width);
+    }
     let rules = include_str!("slice1/e-float.core");
     let (rule_program, rule_specs) =
         villanelle_v2::script::native_runs(rules).expect("native runs");

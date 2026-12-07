@@ -12,7 +12,7 @@ use crate::syntax::{
     Function, LoopParameter, OutcomeDecl as CoreOutcomeDecl, Parameter, Place, PlaceStep, Program,
     ResourceDecl, Selector, Statement, StructDecl, Unary, VariantConstructor, VariantDecl,
 };
-use crate::typed::{BorrowMode, IntType, Type};
+use crate::typed::{BorrowMode, FloatType, IntType, Type};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
@@ -1239,6 +1239,8 @@ fn split_top_arrow(text: &str) -> Option<(&str, &str)> {
 enum Tok {
     Name(String),
     Number(String),
+    /// A float literal ([E-Float]): `1.5`, `1e9`, `2.5e-3`.
+    Float(String),
     StringLit(String),
     Delta,
     Arrow,
@@ -1282,6 +1284,13 @@ enum Tok {
     Minus,
     Star,
     Slash,
+    /// `+%`, `-%`, `*%` and `+|`, `-|`, `*|` ([E-Arith]).
+    WrapPlus,
+    WrapMinus,
+    WrapStar,
+    SatPlus,
+    SatMinus,
+    SatStar,
     And,
     Or,
     Not,
@@ -1478,10 +1487,35 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
             }
             word_token(&characters[start..index].iter().collect::<String>())
         } else if ch.is_ascii_digit() {
-            while index < characters.len() && characters[index].is_ascii_digit() {
+            let digits = |index: &mut usize| {
+                while *index < characters.len() && characters[*index].is_ascii_digit() {
+                    *index += 1;
+                }
+            };
+            digits(&mut index);
+            let digit_at = |at: usize| characters.get(at).is_some_and(char::is_ascii_digit);
+            let mut float = false;
+            // [E-Float]: `1.5`, `1e9`, `2.5e-3`, as in the core text. A
+            // decimal point is part of the literal only before a digit.
+            if characters.get(index) == Some(&'.') && digit_at(index + 1) {
                 index += 1;
+                digits(&mut index);
+                float = true;
             }
-            Tok::Number(characters[start..index].iter().collect())
+            if matches!(characters.get(index), Some('e' | 'E')) {
+                let sign = usize::from(matches!(characters.get(index + 1), Some('+' | '-')));
+                if digit_at(index + 1 + sign) {
+                    index += 1 + sign;
+                    digits(&mut index);
+                    float = true;
+                }
+            }
+            let text: String = characters[start..index].iter().collect();
+            if float {
+                Tok::Float(text)
+            } else {
+                Tok::Number(text)
+            }
         } else {
             let pair = |c: char| next == Some(c);
             let (tok, len) = match ch {
@@ -1519,9 +1553,15 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
                 '}' => (Tok::RightBrace, 1),
                 '[' => (Tok::LeftBracket, 1),
                 ']' => (Tok::RightBracket, 1),
+                '+' if pair('%') => (Tok::WrapPlus, 2),
+                '+' if pair('|') => (Tok::SatPlus, 2),
                 '+' => (Tok::Plus, 1),
                 '-' if pair('>') => (Tok::Arrow, 2),
+                '-' if pair('%') => (Tok::WrapMinus, 2),
+                '-' if pair('|') => (Tok::SatMinus, 2),
                 '-' => (Tok::Minus, 1),
+                '*' if pair('%') => (Tok::WrapStar, 2),
+                '*' if pair('|') => (Tok::SatStar, 2),
                 '*' => (Tok::Star, 1),
                 '/' => (Tok::Slash, 1),
                 '.' if pair('.') => (Tok::Ellipsis, 2),
@@ -2856,6 +2896,12 @@ impl Parser {
             Tok::Star => Binary::Multiply,
             Tok::Slash => Binary::Divide,
             Tok::Mod => Binary::Remainder,
+            Tok::WrapPlus => Binary::WrapAdd,
+            Tok::WrapMinus => Binary::WrapSubtract,
+            Tok::WrapStar => Binary::WrapMultiply,
+            Tok::SatPlus => Binary::SatAdd,
+            Tok::SatMinus => Binary::SatSubtract,
+            Tok::SatStar => Binary::SatMultiply,
             _ => return None,
         })
     }
@@ -2951,6 +2997,10 @@ impl Parser {
             Tok::Number(digits) => {
                 self.advance();
                 Expr::Integer(Int::parse(&digits).expect("digits"))
+            }
+            Tok::Float(text) => {
+                self.advance();
+                Expr::Float(text)
             }
             Tok::True => {
                 self.advance();
@@ -3132,7 +3182,17 @@ impl Parser {
         let Tok::Name(first) = self.advance() else {
             unreachable!();
         };
-        let mut base = Expr::Name(first);
+        let mut base = Expr::Name(first.clone());
+        // A receiver that is a call, as a conversion `u64(w)` is: the grammar
+        // takes any expression before `.m(ā)` ([U12]).
+        if self.peek() == &Tok::LeftParen && !self.tokens[self.pos].first_on_line {
+            let args = self.arguments()?;
+            if self.peek() != &Tok::Dot || self.tokens[self.pos].first_on_line {
+                self.pos = saved;
+                return Ok(None);
+            }
+            base = Expr::Call(first, args);
+        }
         while !self.tokens[self.pos].first_on_line {
             if self.eat(&Tok::Dot) {
                 let Ok(member) = self.name("G8", "a field or method name") else {
@@ -4058,7 +4118,7 @@ impl Parser {
 fn describe_tok(tok: &Tok) -> String {
     match tok {
         Tok::Name(name) => format!("`{name}`"),
-        Tok::Number(digits) => format!("`{digits}`"),
+        Tok::Number(digits) | Tok::Float(digits) => format!("`{digits}`"),
         Tok::End => "the end of the line".to_string(),
         other => format!("{other:?}").to_lowercase(),
     }
@@ -5546,6 +5606,8 @@ struct AutoExit {
 enum AutoField {
     Typed(Type),
     Literal(Int),
+    /// A float literal, or its negation ([G3]).
+    FloatLiteral,
     NeedsContext,
 }
 
@@ -5558,6 +5620,10 @@ impl AutoField {
             Expr::Integer(n) => Self::Literal(n.clone()),
             Expr::Unary(Unary::Negate, inner) if let Expr::Integer(n) = &**inner => {
                 Self::Literal(n.negate())
+            }
+            Expr::Float(_) => Self::FloatLiteral,
+            Expr::Unary(Unary::Negate, inner) if matches!(**inner, Expr::Float(_)) => {
+                Self::FloatLiteral
             }
             _ => Self::NeedsContext,
         }
@@ -6132,9 +6198,18 @@ impl Elaborator {
                         .map(|t| t.deref_type().clone())
                 }
             }
-            Expr::Call(func, _) => {
-                if !self.functions.contains_key(func) && func == "trim" {
-                    return Some(Type::String);
+            Expr::Call(func, arguments) => {
+                if !self.functions.contains_key(func) {
+                    if func == "trim" {
+                        return Some(Type::String);
+                    }
+                    // A call of a number type with no function of that name
+                    // is a conversion to it ([E-Convert], [E-Float]).
+                    if arguments.len() == 1
+                        && let Some(ty @ (Type::Int(_) | Type::Float(_))) = Type::from_name(func)
+                    {
+                        return Some(ty);
+                    }
                 }
                 self.functions.get(func).cloned()
             }
@@ -7130,6 +7205,100 @@ impl Elaborator {
                             two_alts((fits, vec![p("value", ty)]), ("overflow", Vec::new())),
                         )))
                     }
+                    "total_order" => {
+                        // Section 6.6 of the core: two floats of one type,
+                        // `f64` for literals alone.
+                        if arguments.len() != 2 {
+                            return fail(line, "C1", "`total_order` takes 2 arguments");
+                        }
+                        let left = self
+                            .expr_type(&arguments[0], &ctx.scopes)
+                            .map(|t| t.deref_type().clone());
+                        let right = self
+                            .expr_type(&arguments[1], &ctx.scopes)
+                            .map(|t| t.deref_type().clone());
+                        let ty = match (left, right) {
+                            (Some(a), Some(b)) if a != b => {
+                                return fail(
+                                    line,
+                                    "C1",
+                                    format!(
+                                        "the operands of `total_order` have the types {a} and {b}"
+                                    ),
+                                );
+                            }
+                            (Some(a), _) | (_, Some(a)) => a,
+                            (None, None) => Type::Float(FloatType::F64),
+                        };
+                        if !matches!(ty, Type::Float(_)) {
+                            return fail(
+                                line,
+                                "C1",
+                                format!(
+                                    "`total_order` takes floats, and its operands have the type {ty}"
+                                ),
+                            );
+                        }
+                        let a =
+                            self.check_arg_into(&arguments[0], &ty, selection, ctx, out, line)?;
+                        let b =
+                            self.check_arg_into(&arguments[1], &ty, selection, ctx, out, line)?;
+                        let alternatives: Vec<Alternative> = ["before", "equal", "after"]
+                            .into_iter()
+                            .map(|name| Alternative {
+                                name: name.to_string(),
+                                fields: Vec::new(),
+                                condition: None,
+                            })
+                            .collect();
+                        let own_alternatives =
+                            alternatives.iter().map(|alt| alt.name.clone()).collect();
+                        Ok(Some((
+                            operation.clone(),
+                            vec![a, b],
+                            ResolvedContract {
+                                alternatives,
+                                groups: Vec::new(),
+                                own_alternatives,
+                            },
+                        )))
+                    }
+                    name if let Some(target) = IntType::from_name(name) => {
+                        // Section 6.6 of the core: a float becomes an integer
+                        // only by this decision; a conversion between
+                        // integer types is an expression ([E-Convert]).
+                        if arguments.len() != 1 {
+                            return fail(line, "C1", format!("`{name}` takes 1 argument"));
+                        }
+                        let ty = match self
+                            .expr_type(&arguments[0], &ctx.scopes)
+                            .map(|t| t.deref_type().clone())
+                        {
+                            Some(ty @ Type::Float(_)) => ty,
+                            None if resolve::float_literal(&arguments[0]) => {
+                                Type::Float(FloatType::F64)
+                            }
+                            _ => {
+                                return fail(
+                                    line,
+                                    "C1",
+                                    format!(
+                                        "only a float is decided into `{name}`; a conversion between integer types is an expression"
+                                    ),
+                                );
+                            }
+                        };
+                        let x =
+                            self.check_arg_into(&arguments[0], &ty, selection, ctx, out, line)?;
+                        Ok(Some((
+                            operation.clone(),
+                            vec![x],
+                            two_alts(
+                                ("truncated", vec![p("value", Type::Int(target))]),
+                                ("outside", Vec::new()),
+                            ),
+                        )))
+                    }
                     _ => Ok(None),
                 }
             }
@@ -7413,6 +7582,12 @@ impl Elaborator {
                     {
                         Type::Int(IntType::U32)
                     }
+                    None if group.iter().all(|item| {
+                        matches!(item.field_types[field_idx], AutoField::FloatLiteral)
+                    }) =>
+                    {
+                        Type::Float(FloatType::F64)
+                    }
                     None => {
                         return fail(
                             group[0].line,
@@ -7425,6 +7600,17 @@ impl Elaborator {
                     }
                 };
                 for item in group {
+                    if matches!(item.field_types[field_idx], AutoField::FloatLiteral)
+                        && !matches!(ty, Type::Float(_))
+                    {
+                        return fail(
+                            item.line,
+                            "G3",
+                            format!(
+                                "a float literal does not fit the inferred payload type `{ty}`"
+                            ),
+                        );
+                    }
                     if let AutoField::Literal(n) = &item.field_types[field_idx] {
                         let fits = matches!(&ty, Type::Int(t) if {
                             let (min, max) = t.literal_bounds();
@@ -7797,6 +7983,14 @@ impl Elaborator {
                         })
                     })
                     .or_else(|| match &checked_value {
+                        // [G3]: a float literal that nothing else types is
+                        // an `f64`, as the core takes it ([E-Float]).
+                        value if resolve::float_literal(value) => Some(Type::Float(FloatType::F64)),
+                        Expr::Vector(items)
+                            if items.first().is_some_and(resolve::float_literal) =>
+                        {
+                            Some(Type::Vector(Box::new(Type::Float(FloatType::F64))))
+                        }
                         Expr::Integer(_)
                         | Expr::Unary(Unary::Negate, _)
                         | Expr::Binary(_, _, _) => Some(Type::Int(IntType::U32)),

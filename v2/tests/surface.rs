@@ -5129,3 +5129,108 @@ fn wrap_comment_width_boundaries() {
         }
     }
 }
+
+/// Phase 5 Numbers in Rails: the six total operators, float literals and
+/// their decisions are read by `tests/slice1_surface/numbers.rails`, run in
+/// both semantics and checked whole; here, what the reader refuses.
+#[test]
+fn numbers_in_rails_are_refused_where_their_types_disagree_g3_c1() {
+    let rejecting: &[(&str, &str)] = &[
+        // [G3]: one field, given an integer literal and a float literal only.
+        (
+            "G3",
+            "\
+control mixed(x: u8) ■ auto
+│ ? x = 0 → ■ value {1}
+│ ■ value {1.5}
+╵
+//! reject G3
+",
+        ),
+        // [G3]: a float literal where the other exit types the field `u8`.
+        (
+            "G3",
+            "\
+control fits(x: u8) ■ auto
+│ ? x = 0 → ■ value {x}
+│ ■ value {0.5}
+╵
+//! reject G3
+",
+        ),
+        // [C1]: a conversion between integer types is no decision.
+        (
+            "C1",
+            "\
+control widen(n: u32) ■ wide {value: u64} │ outside
+│ ■ Δ u64(n): truncated {value} → wide {value} │ outside → outside
+╵
+//! reject C1
+",
+        ),
+        // [C1]: `total_order` of two float types.
+        (
+            "C1",
+            "\
+control order(a: f32, b: f64) ■ before │ equal │ after
+│ ■ Δ total_order(a, b): before │ equal │ after
+╵
+//! reject C1
+",
+        ),
+        // [C1]: `total_order` of integers.
+        (
+            "C1",
+            "\
+control order(a: u8, b: u8) ■ before │ equal │ after
+│ ■ Δ total_order(a, b): before │ equal │ after
+╵
+//! reject C1
+",
+        ),
+        // [C1]: no wrapping operator on floats.
+        (
+            "C1",
+            "\
+control wraps(a: f64, b: f64) ■ result {value: f64}
+│ ■ result {a +% b}
+╵
+//! reject C1
+",
+        ),
+        // [C1]: a binding of a float literal is an `f64`, so it does not
+        // fit a `u32` field.
+        (
+            "C1",
+            "\
+control half() ■ result {value: u32}
+│ h := 0.5
+│ ■ result {h}
+╵
+//! reject C1
+",
+        ),
+    ];
+    for (clause, source) in rejecting {
+        let report = script::check_surface(source);
+        assert!(
+            report.failures.is_empty(),
+            "{:?}\n{source}",
+            report.failures
+        );
+        assert_eq!(
+            report.rejected.as_deref(),
+            Some(*clause),
+            "expected rejection by [{clause}]\n{source}"
+        );
+    }
+    // The reader refuses a decision on an integer itself, before the core
+    // would ([C1] of both).
+    let error = surface::elaborate(rejecting[2].1).expect_err("the reader refuses it");
+    assert!(
+        error
+            .to_string()
+            .contains("only a float is decided into `u64`"),
+        "{error}"
+    );
+}

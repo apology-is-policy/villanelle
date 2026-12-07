@@ -106,7 +106,7 @@ fn literal_default(expr: &syntax::Expr) -> Type {
 
 /// Whether a float literal gives `expr` its type: the literal, its
 /// negation, or arithmetic with one among its operands.
-fn float_literal(expr: &syntax::Expr) -> bool {
+pub(crate) fn float_literal(expr: &syntax::Expr) -> bool {
     match expr {
         syntax::Expr::Float(_) => true,
         syntax::Expr::Unary(syntax::Unary::Negate, inner) => float_literal(inner),

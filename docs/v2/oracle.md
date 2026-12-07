@@ -3673,6 +3673,41 @@ Four mutants each fail the test: `x ≥ least` at every signed type, `x >
 least - 1` at every signed type (at `i64`, `least - 1` rounds to `least`),
 the upper bound inclusive, and `x ≥ 0` at an unsigned type.
 
+### 16.41 Numbers in Rails, 7 December 2026
+
+The Rails reader (`surface.rs`) takes the forms of phase 5 Numbers that the
+core took the same day (sections 16.37 to 16.40), as section 4.3 and [G3]
+of the surface document now say. The lexer has the tokens `+%`, `-%`,
+`*%`, `+|`, `-|` and `*|`, at the levels of `+` and `*`, and float
+literals of the core's form: digits with a decimal point before a digit,
+an exponent, or both. The elaborator's types follow: a call of a number
+type with no function of that name has that type (`expr_type`), so the
+method form finds the checked arithmetic of `u64` in
+`u64(w).checked_mul(h)`; and the parser of a decision takes a receiver
+that begins with a call. A float literal that nothing else types is an
+`f64` in an inferred contract (`AutoField::FloatLiteral`) and in a
+binding without a type, where an integer literal is a `u32`. `Δ
+total_order(a, b)` (two floats of one type, `f64` for literals alone) and
+`Δ τ(x)` of a float `x` and an integer type `τ` are built-in decisions of
+the elaborator with the contracts of the core's section 6.6, and `Δ τ(x)`
+of an integer is refused by [C1] in the reader. `f32` and `f64` were
+already names of types of Rails (`Type::from_name`).
+
+Tests: `tests/slice1_surface/numbers.rails` (19 runs, all compared with the
+erased semantics, `//! check`, in the format lists of the gate and the
+workflow), its runs compiled at both widths of `usize`, -O0 and -O2, in
+`floats_run_in_compiled_code_as_in_the_oracle_e_float`, and
+`numbers_in_rails_are_refused_where_their_types_disagree_g3_c1`
+(`tests/surface.rs`: a field of an inferred contract given an integer and
+a float literal; a float literal where the other exit gives `u8`; `Δ u64`
+of an integer, refused by the reader itself; `total_order` of two float
+types and of integers; `+%` of floats; a float bound by a literal given as
+a `u32`). Eleven mutants each fail a test: `+|` read as `+%`, `*%` as
+`*`, no exponent, a conversion without its type, no call as a receiver,
+`u32` for float literals in an inferred contract and in a binding, no
+check that a float literal fits, `u32` for `total_order` of literals, no
+decision `Δ τ(x)`, and `Δ τ(x)` of an integer passed on to the core.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

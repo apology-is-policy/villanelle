@@ -322,7 +322,8 @@ form ([G8]) are keywords, and no name is one of them, except these, which
 stand only where a name cannot and are names everywhere else: `as`,
 `clone`, `copy`, `implement`, `import`, `into`, `len`, `next`, `on`,
 `release`, `retains`, `self`, `tasks`, `trait`, `type`, `view`, and the
-names of the built-in types (`bool`, `string`, `usize`, `uN`, `iN`). An
+names of the built-in types (`bool`, `string`, `usize`, `uN`, `iN`, `f32`,
+`f64`). An
 `async control` is not named `next` ([G7b]).
 
 ### 4.1 Declarations
@@ -372,7 +373,13 @@ Type      ::= bool | uN | iN | usize | string | name [< Type,* >] | name . name
   [U14]). The type of a payload field is the type of the expressions given
   for it, which must agree. An integer literal fits any integer type that
   holds it, takes the type of the other exits for that field, and is `u32`
-  when every one of them is a literal. For a payload that is a borrow or a
+  when every one of them is a literal. A float literal, or its negation,
+  fits any float type, takes the type of the other exits for that field,
+  and is `f64` when every one of them is a float literal; a field given
+  only literals of both kinds is an error. A binding `x := e` without a type
+  gives `x` the type `f64` where a float literal gives `e` its type (a float
+  literal, its negation, or arithmetic with one among its operands), as
+  the core does. For a payload that is a borrow or a
   view, `∈` lists the parameters it is derived from at those exits. Contracts
   are inferred callee first: a control with `■ auto` that reaches itself
   through `forward` or adapters of other `■ auto` controls needs a written
@@ -475,8 +482,22 @@ from the field of a value by its first name, which is a variant type and not
 a value. In `{ Field,* }`, a name after `∈` that is followed by `:` begins
 the next field, and any other name there is one more origin.
 
-Operators, loosest first: `∨`; `∧`; `= ≠ < ≤ > ≥` (not associative); `+ -`;
-`* ÷ mod`; unary `¬` and `-`. `=` is equality, and binding is always `:=`.
+Operators, loosest first: `∨`; `∧`; `= ≠ < ≤ > ≥` (not associative);
+`+ - +% -% +| -|`; `* ÷ mod *% *|`; unary `¬` and `-`. `+%`, `-%` and `*%`
+wrap and `+|`, `-|` and `*|` saturate (core, [E-Arith]). `=` is equality,
+and binding is always `:=`.
+
+A literal is an integer, a float, a string, `true` or `false`. A float
+literal is digits with a decimal point before a digit, an exponent (`e` or
+`E`, a sign, digits), or both: `1.5`, `1e9`, `2.5e-3` (core, [E-Float]). A
+point that no digit follows is no part of the literal.
+A call of a number type with no function of that name, `u64(x)` or
+`f64(x)`, is a conversion (core, [E-Convert], [E-Float]) and has that type,
+so it may be the receiver of a method form: `u64(w).checked_mul(h)` ([U12]).
+`Δ total_order(a, b)`, of two floats of one type, and `Δ τ(x)`, of a float
+`x` and an integer type `τ`, are the decisions of the core's section 6.6;
+`Δ τ(x)` of an integer `x` is an error of [C1], since a conversion between
+integer types is an expression.
 `∧` and `∨` evaluate their right operand only where it decides the result
 (core, [E-Bool]). A formula is an expression of type `bool`; in a contract
 condition it may also use `old(name)` ([W7]).
@@ -1187,3 +1208,4 @@ and what asked for it:
 | 7 December 2026 | Retain a field list’s closing source line independently of whether that brace began a continuation. | A generated closing brace could leave its comment on a field or on the opening line of a struct. |
 | 7 December 2026 | Keep a precondition’s trailing comment with the final predicate token when the formula wraps at boolean operators. | The predicate’s first line can move independently of its final operand. |
 | 7 December 2026 | At flat declaration widths of 99, 100 and 101 columns, retain trailing comments on declarations with both flat and continued inputs. | A generated line can separate the end of the contract from the start of the declaration. |
+| 7 December 2026 | Section 4.3 gives the wrapping and saturating operators `+% -% *%` and `+\| -\| *\|` their levels, float literals their form, a conversion `τ(x)` its type (so `u64(w).checked_mul(h)` is a method form, [U12]), and `Δ total_order(a, b)` and `Δ τ(x)` of a float their place; [G3] types a float literal that nothing else types as `f64`, in an inferred contract and in a binding; `f32` and `f64` are names of built-in types (section 4). | Phase 5 Numbers of the plan: the core gained conversions, the total operators and floats on 7 December, and the Rails reader had none of them (review, course item 5). |
