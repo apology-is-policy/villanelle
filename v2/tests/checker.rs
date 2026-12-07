@@ -2130,6 +2130,116 @@ fn a_total_operator_has_no_obligation_and_the_facts_of_a11_e_arith_i6() {
 }
 
 #[test]
+fn a_float_is_opaque_and_its_comparisons_are_symbols_e_float_i6() {
+    // Phase 5, Numbers (the author's choice of 7 December 2026). For
+    // integers a test that `x < y` is false gives `x ≥ y`; for floats it
+    // does not, since NaN is unordered, and the oracle is stuck there.
+    stuck_and_rejected(
+        "P4",
+        "control at_least(x : f64, y : f64) ■ { result {value : f64} ⇐ value ≥ y }
+⊤ ▷ t : ? x < y
+t.true ▷ ■ result {y}
+⊤ ▷ ■ result {x}
+
+//! run at_least(3.0, 2.0) => done result {3.0}
+//! run at_least(NaN, 2.0) => stuck X7 E-Exit
+",
+    );
+    // The same comparison of the same values is the same symbol: a test
+    // proves the condition that says what it tested.
+    done_and_accepted(
+        "P4",
+        "control below(x : f64, y : f64) ■ { below {value : f64} ⇐ value < y │ other }
+⊤ ▷ t : ? x < y
+t.true ▷ ■ below {x}
+⊤ ▷ ■ other
+
+//! run below(1.0, 2.0) => done below {1.0}
+//! run below(NaN, 2.0) => done other
+",
+    );
+    // `=` of floats is not the equality of the logic: `x = x` is false for
+    // NaN, and nothing proves it.
+    stuck_and_rejected(
+        "P4",
+        "control same(x : f64) ■ { result {value : f64} ⇐ value = x }
+⊤ ▷ ■ result {x}
+
+//! run same(1.5) => done result {1.5}
+//! run same(NaN) => stuck X7 E-Exit
+",
+    );
+    // A precondition on floats is proved from a test of the same
+    // comparison, and refused without one.
+    done_and_accepted(
+        "P3",
+        "control positive(a : f64) ⊢ a > 0.0 ■ { result {value : f64} }
+⊤ ▷ ■ result {a}
+
+control caller(a : f64) ■ { result {value : f64} │ other }
+⊤ ▷ t : ? a > 0.0
+t.true ▷ p : Δ positive(a) ▸ result {value}
+p.result ▷ ■ result {value}
+⊤ ▷ ■ other
+
+//! run caller(0.5) => done result {0.5}
+//! run caller(NaN) => done other
+//! run caller(-0.0) => done other
+",
+    );
+    stuck_and_rejected(
+        "P3",
+        "control positive(a : f64) ⊢ a > 0.0 ■ { result {value : f64} }
+⊤ ▷ ■ result {a}
+
+control caller(a : f64) ■ { result {value : f64} │ other }
+⊤ ▷ t : ? a ≥ 0.0
+t.true ▷ p : Δ positive(a) ▸ result {value}
+p.result ▷ ■ result {value}
+⊤ ▷ ■ other
+
+//! run caller(0.0) => stuck X7 E-Call
+",
+    );
+    // A float operation has no obligation: a division by zero is a value.
+    done_and_accepted(
+        "P5",
+        "control ratio(a : f64, b : f64) ■ { result {value : f64} }
+⊤ ▷ ■ result {a ÷ b + f64(b) * -1.5}
+
+//! run ratio(1.0, 0.0) => done result {inf}
+//! run ratio(0.0, 0.0) => done result {NaN}
+",
+    );
+    // The integer of a decided conversion has the range of its type, and
+    // nothing more: its successor is refused where the oracle overflows.
+    stuck_and_rejected(
+        "P5",
+        "control next(x : f32) ■ { result {value : u8} │ outside }
+⊤ ▷ t : Δ u8(x) ▸ truncated {value} │ outside {}
+t.truncated ▷ ■ result {value + 1}
+⊤ ▷ ■ outside
+
+//! run next(254.5) => done result {255}
+//! run next(255.5) => stuck X7 E-Arith
+",
+    );
+    done_and_accepted(
+        "P5",
+        "control next(x : f32) ■ { result {value : u8} │ outside }
+⊤ ▷ t : Δ u8(x) ▸ truncated {value} │ outside {}
+t.truncated ▷ u : ? value < 255
+u.true ▷ ■ result {value + 1}
+⊤ ▷ ■ outside
+
+//! run next(254.5) => done result {255}
+//! run next(255.5) => done outside
+//! run next(NaN) => done outside
+",
+    );
+}
+
+#[test]
 fn a_recursive_call_is_checked_against_the_contract_of_its_callee_e_call_p3_p4() {
     // Phase 5 (corpus, section 5): a control may invoke itself, and the
     // contract is all that the caller knows of the call, at every depth.

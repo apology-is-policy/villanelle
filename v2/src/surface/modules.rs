@@ -941,6 +941,7 @@ impl Renamer<'_> {
             Type::Ref(_, inner) => self.ty(inner, line),
             Type::Bool
             | Type::Int(_)
+            | Type::Float(_)
             | Type::String
             | Type::Struct(..)
             | Type::Variant(..)
@@ -952,7 +953,11 @@ impl Renamer<'_> {
 
     fn expr(&mut self, expr: &mut Expr, line: u32) -> Done {
         match expr {
-            Expr::Integer(_) | Expr::Boolean(_) | Expr::String(_) | Expr::EmptyMap => Ok(()),
+            Expr::Integer(_)
+            | Expr::Float(_)
+            | Expr::Boolean(_)
+            | Expr::String(_)
+            | Expr::EmptyMap => Ok(()),
             Expr::Old(_) | Expr::Count(_) | Expr::TasksEmpty(_) => Ok(()),
             Expr::Name(name) => {
                 if self.aliases.contains_key(name.as_str()) {

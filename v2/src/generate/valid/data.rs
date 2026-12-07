@@ -227,6 +227,7 @@ pub(super) struct Ctx {
 pub(super) fn mentioned(expr: &Expr, out: &mut BTreeSet<String>) {
     match expr {
         Expr::Integer(_)
+        | Expr::Float(_)
         | Expr::Boolean(_)
         | Expr::String(_)
         | Expr::EmptyMap

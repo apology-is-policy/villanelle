@@ -36,6 +36,7 @@ use crate::certificate::{self, Asked};
 use crate::facts::{AtomTerm, Certificate, Counterexample, Decision, LinearTerm, Solver, TermId};
 use crate::int::Int;
 use crate::kernel::Kernel;
+use crate::terms::FloatOp;
 use crate::typed::{
     Alternative, Arithmetic, Arm, BodyId, BorrowMode, BoundaryDef, BoundaryId, BuiltinOp, Command,
     Comparison, Control, ControlBody, ControlId, Expr, Function, FunctionId, IntType, Kind,
@@ -346,6 +347,7 @@ fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
     match expr {
         Expr::Boolean(_)
         | Expr::Integer(_, _)
+        | Expr::Float(_, _)
         | Expr::String(_)
         | Expr::Var(_, _)
         | Expr::Old(_, _)
@@ -394,6 +396,16 @@ fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
         Expr::Trim(inner) => Expr::Trim(Box::new(unfold_functions(program, inner))),
         Expr::Negate(inner, ty) => Expr::Negate(Box::new(unfold_functions(program, inner)), *ty),
         Expr::Convert(inner, ty) => Expr::Convert(Box::new(unfold_functions(program, inner)), *ty),
+        Expr::FloatNegate(inner, ty) => {
+            Expr::FloatNegate(Box::new(unfold_functions(program, inner)), *ty)
+        }
+        Expr::ToFloat(inner, ty) => Expr::ToFloat(Box::new(unfold_functions(program, inner)), *ty),
+        Expr::FloatArithmetic(op, l, r, ty) => Expr::FloatArithmetic(
+            *op,
+            Box::new(unfold_functions(program, l)),
+            Box::new(unfold_functions(program, r)),
+            *ty,
+        ),
         Expr::Not(inner) => Expr::Not(Box::new(unfold_functions(program, inner))),
         Expr::Arithmetic(op, l, r, ty) => Expr::Arithmetic(
             *op,
@@ -434,6 +446,7 @@ fn subst_parameters(expr: &Expr, args: &[Expr]) -> Expr {
     match expr {
         Expr::Boolean(_)
         | Expr::Integer(_, _)
+        | Expr::Float(_, _)
         | Expr::String(_)
         | Expr::Old(_, _)
         | Expr::EmptyMap(_)
@@ -477,6 +490,16 @@ fn subst_parameters(expr: &Expr, args: &[Expr]) -> Expr {
         Expr::Trim(inner) => Expr::Trim(Box::new(subst_parameters(inner, args))),
         Expr::Negate(inner, ty) => Expr::Negate(Box::new(subst_parameters(inner, args)), *ty),
         Expr::Convert(inner, ty) => Expr::Convert(Box::new(subst_parameters(inner, args)), *ty),
+        Expr::FloatNegate(inner, ty) => {
+            Expr::FloatNegate(Box::new(subst_parameters(inner, args)), *ty)
+        }
+        Expr::ToFloat(inner, ty) => Expr::ToFloat(Box::new(subst_parameters(inner, args)), *ty),
+        Expr::FloatArithmetic(op, l, r, ty) => Expr::FloatArithmetic(
+            *op,
+            Box::new(subst_parameters(l, args)),
+            Box::new(subst_parameters(r, args)),
+            *ty,
+        ),
         Expr::Not(inner) => Expr::Not(Box::new(subst_parameters(inner, args))),
         Expr::Arithmetic(op, l, r, ty) => Expr::Arithmetic(
             *op,
@@ -952,6 +975,27 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
             LinearTerm::var(id)
         }
         Expr::Negate(inner, _) => translate_term(program, solver, inner, env).negate(),
+        // [I6]: every operation on floats is a symbol by operator and types;
+        // the logic knows only that equal arguments give equal results.
+        Expr::Float(value, ty) => float_term(solver, FloatOp::Literal(*value, *ty), Vec::new()),
+        Expr::FloatArithmetic(op, l, r, ty) => {
+            let left = translate_term(program, solver, l, env);
+            let right = translate_term(program, solver, r, env);
+            float_term(solver, FloatOp::Arithmetic(*op, *ty), vec![left, right])
+        }
+        Expr::FloatNegate(inner, ty) => {
+            let operand = translate_term(program, solver, inner, env);
+            float_term(solver, FloatOp::Negate(*ty), vec![operand])
+        }
+        Expr::ToFloat(inner, ty) => {
+            let operand = translate_term(program, solver, inner, env);
+            let op = if matches!(inner.ty().deref_type(), Type::Int(_)) {
+                FloatOp::FromInt(*ty)
+            } else {
+                FloatOp::FromFloat(*ty)
+            };
+            float_term(solver, op, vec![operand])
+        }
         // [I6]: a conversion denotes the same integer.
         Expr::Convert(inner, _) => translate_term(program, solver, inner, env),
         // [I6]: a total operator is a symbol by operator and type, with the
@@ -1062,6 +1106,16 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
     }
 }
 
+/// The term of a float operation ([I6]): a symbol by operator and types,
+/// of the float sort of its result or, for a comparison, of `Bool`.
+fn float_term(solver: &mut Solver, op: FloatOp, args: Vec<LinearTerm>) -> LinearTerm {
+    let id = solver.intern_term(AtomTerm::Float { op, args });
+    let sort = op.result().map_or(Type::Bool, Type::Float);
+    solver.register_sort(id, &sort);
+    solver.instantiate_all();
+    LinearTerm::var(id)
+}
+
 /// Translates a Boolean expression or formula into a BDD [`Formula`] ([S4],
 /// [I6], [I8]).
 fn translate_formula(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env) -> Formula {
@@ -1094,6 +1148,15 @@ fn translate_formula(program: &Program, solver: &mut Solver, expr: &Expr, env: &
             solver.bdd.or(fl, fr)
         }
         Expr::Compare(cmp, l, r) => {
+            // [I6]: a comparison of floats, `=` included, is a symbol with a
+            // `Bool` result, and not the equality of the logic: IEEE's `=`
+            // does not hold of NaN and NaN.
+            if let Type::Float(ty) = l.ty().deref_type().unboxed() {
+                let left = translate_term(program, solver, l, env);
+                let right = translate_term(program, solver, r, env);
+                let truth = float_term(solver, FloatOp::Compare(*cmp, *ty), vec![left, right]);
+                return solver.le(&LinearTerm::from_i128(1), &truth);
+            }
             if *l.ty().deref_type() == Type::Bool {
                 let fl = translate_formula(program, solver, l, env);
                 let fr = translate_formula(program, solver, r, env);
@@ -1345,6 +1408,7 @@ fn check_expr_obligations(
     match expr {
         Expr::Boolean(_)
         | Expr::Integer(_, _)
+        | Expr::Float(_, _)
         | Expr::String(_)
         | Expr::Var(_, _)
         | Expr::Old(_, _)
@@ -1359,6 +1423,8 @@ fn check_expr_obligations(
         | Expr::Box(inner, _)
         | Expr::Unbox(inner, _)
         | Expr::Trim(inner)
+        | Expr::FloatNegate(inner, _)
+        | Expr::ToFloat(inner, _)
         | Expr::Not(inner) => check_expr_obligations(
             program,
             solver,
@@ -1560,9 +1626,10 @@ fn check_expr_obligations(
             solver.add_fact(guard, fits);
             Ok(())
         }
-        // A total operator has no obligation of its own ([E-Arith]); its
-        // operands have theirs, left first ([P7]).
-        Expr::Total(_, _, left, right, _) => {
+        // A total operator and a float operation have no obligation of their
+        // own ([E-Arith], [E-Float]); their operands have theirs, left first
+        // ([P7]).
+        Expr::Total(_, _, left, right, _) | Expr::FloatArithmetic(_, left, right, _) => {
             for operand in [left, right] {
                 check_expr_obligations(
                     program,
@@ -1782,6 +1849,7 @@ fn check_expr_pure_ownership(
     match expr {
         Expr::Boolean(_)
         | Expr::Integer(_, _)
+        | Expr::Float(_, _)
         | Expr::String(_)
         | Expr::Old(_, _)
         | Expr::EmptyMap(_)
@@ -1902,10 +1970,13 @@ fn check_expr_pure_ownership(
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
         | Expr::Convert(inner, _)
+        | Expr::FloatNegate(inner, _)
+        | Expr::ToFloat(inner, _)
         | Expr::Not(inner) => {
             check_expr_pure_ownership(program, param_types, inner, false, control, line)
         }
         Expr::Arithmetic(_, l, r, _)
+        | Expr::FloatArithmetic(_, l, r, _)
         | Expr::Total(_, _, l, r, _)
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
@@ -2026,6 +2097,7 @@ fn collect_read_vars(expr: &Expr, out: &mut Vec<VarId>) {
     match expr {
         Expr::Boolean(_)
         | Expr::Integer(_, _)
+        | Expr::Float(_, _)
         | Expr::String(_)
         | Expr::Old(_, _)
         | Expr::EmptyMap(_)
@@ -2057,9 +2129,12 @@ fn collect_read_vars(expr: &Expr, out: &mut Vec<VarId>) {
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
         | Expr::Convert(inner, _)
+        | Expr::FloatNegate(inner, _)
+        | Expr::ToFloat(inner, _)
         | Expr::Not(inner) => collect_read_vars(inner, out),
         Expr::Index(l, r, _)
         | Expr::Arithmetic(_, l, r, _)
+        | Expr::FloatArithmetic(_, l, r, _)
         | Expr::Total(_, _, l, r, _)
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
@@ -2113,7 +2188,9 @@ fn changes_shape(op: BuiltinOp, alt_pos: usize) -> bool {
         | BuiltinOp::CheckedAdd
         | BuiltinOp::CheckedSub
         | BuiltinOp::CheckedMul
-        | BuiltinOp::CheckedDiv => false,
+        | BuiltinOp::CheckedDiv
+        | BuiltinOp::TotalOrder
+        | BuiltinOp::Truncate(_) => false,
     }
 }
 
@@ -2836,6 +2913,7 @@ impl<'a> BodyChecker<'a> {
         match expr {
             Expr::Boolean(_)
             | Expr::Integer(_, _)
+            | Expr::Float(_, _)
             | Expr::String(_)
             | Expr::Old(_, _)
             | Expr::EmptyMap(_)
@@ -2920,9 +2998,12 @@ impl<'a> BodyChecker<'a> {
             | Expr::Trim(inner)
             | Expr::Negate(inner, _)
             | Expr::Convert(inner, _)
+            | Expr::FloatNegate(inner, _)
+            | Expr::ToFloat(inner, _)
             | Expr::Not(inner) => self.check_read_expr(inner, r_i, line, visible_vars, in_loop),
             Expr::Index(l, r, _)
             | Expr::Arithmetic(_, l, r, _)
+            | Expr::FloatArithmetic(_, l, r, _)
             | Expr::Total(_, _, l, r, _)
             | Expr::Compare(_, l, r)
             | Expr::And(l, r)
@@ -3843,6 +3924,8 @@ impl<'a> BodyChecker<'a> {
                 | BuiltinOp::Get
                 | BuiltinOp::EntryAt
                 | BuiltinOp::Emit
+                | BuiltinOp::TotalOrder
+                | BuiltinOp::Truncate(_)
                 | BuiltinOp::CheckedAdd
                 | BuiltinOp::CheckedSub
                 | BuiltinOp::CheckedMul
@@ -3956,7 +4039,14 @@ impl<'a> BodyChecker<'a> {
                     self.solver.add_fact(atom, eq);
                 }
             }
-            BuiltinOp::CheckedMul | BuiltinOp::CheckedDiv | BuiltinOp::Emit => {}
+            // A float is opaque to the fact logic ([I6]): the alternatives of
+            // `total_order` and of a decided conversion say nothing more, and
+            // the integer that `truncated` gives has the range of its type.
+            BuiltinOp::CheckedMul
+            | BuiltinOp::CheckedDiv
+            | BuiltinOp::Emit
+            | BuiltinOp::TotalOrder
+            | BuiltinOp::Truncate(_) => {}
         }
     }
 
@@ -6362,6 +6452,7 @@ fn max_param_index(expr: &Expr) -> usize {
     match expr {
         Expr::Boolean(_)
         | Expr::Integer(_, _)
+        | Expr::Float(_, _)
         | Expr::String(_)
         | Expr::EmptyMap(_)
         | Expr::TasksEmpty(_, _)
@@ -6388,9 +6479,12 @@ fn max_param_index(expr: &Expr) -> usize {
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
         | Expr::Convert(inner, _)
+        | Expr::FloatNegate(inner, _)
+        | Expr::ToFloat(inner, _)
         | Expr::Not(inner) => max_param_index(inner),
         Expr::Index(l, r, _)
         | Expr::Arithmetic(_, l, r, _)
+        | Expr::FloatArithmetic(_, l, r, _)
         | Expr::Total(_, _, l, r, _)
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
@@ -6908,6 +7002,7 @@ fn collect_expr_mentions(expr: &Expr, out: &mut BTreeSet<VarId>) {
     match expr {
         Expr::Boolean(_)
         | Expr::Integer(_, _)
+        | Expr::Float(_, _)
         | Expr::String(_)
         | Expr::Old(_, _)
         | Expr::EmptyMap(_)
@@ -6937,9 +7032,12 @@ fn collect_expr_mentions(expr: &Expr, out: &mut BTreeSet<VarId>) {
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
         | Expr::Convert(inner, _)
+        | Expr::FloatNegate(inner, _)
+        | Expr::ToFloat(inner, _)
         | Expr::Not(inner) => collect_expr_mentions(inner, out),
         Expr::Index(l, r, _)
         | Expr::Arithmetic(_, l, r, _)
+        | Expr::FloatArithmetic(_, l, r, _)
         | Expr::Total(_, _, l, r, _)
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
@@ -7681,6 +7779,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         match expr {
             Expr::Boolean(_)
             | Expr::Integer(_, _)
+            | Expr::Float(_, _)
             | Expr::String(_)
             | Expr::Old(_, _)
             | Expr::EmptyMap(_)
@@ -7949,6 +8048,8 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             | Expr::Trim(inner)
             | Expr::Negate(inner, _)
             | Expr::Convert(inner, _)
+            | Expr::FloatNegate(inner, _)
+            | Expr::ToFloat(inner, _)
             | Expr::Not(inner) => {
                 // [L2]: the operation uses a borrow of its operand where it is
                 // applied, and its value carries none, so the borrow is not
@@ -7958,6 +8059,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 Ok(Vec::new())
             }
             Expr::Arithmetic(_, l, r, _)
+            | Expr::FloatArithmetic(_, l, r, _)
             | Expr::Total(_, _, l, r, _)
             | Expr::Compare(_, l, r)
             | Expr::And(l, r)

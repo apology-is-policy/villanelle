@@ -1,0 +1,174 @@
+┄ [E-Float] The values of `f32` and `f64` are those of IEEE 754 binary32
+┄ and binary64. `+`, `-`, `*` and `/` give the result of IEEE 754 rounded
+┄ to nearest, ties to even, and are never stuck: a division by zero gives an
+┄ infinity or NaN. An `f32` is computed in binary32.
+control arith(a : f64, b : f64) ■ { result {sum : f64, difference : f64, product : f64, quotient : f64} }
+⊤ ▷ ■ result {a + b, a - b, a * b, a ÷ b}
+
+control arith32(a : f32, b : f32) ■ { result {sum : f32, difference : f32, product : f32, quotient : f32} }
+⊤ ▷ ■ result {a + b, a - b, a * b, a ÷ b}
+
+┄ `-e` changes the sign, of a zero and of NaN too.
+control negate(a : f64) ■ { result {value : f64} }
+⊤ ▷ ■ result {-a}
+
+┄ A literal is the value of its type nearest to the decimal number it
+┄ writes, so `0.1` at `f32` is another number than at `f64`.
+control literals() ■ { result {wide : f64, narrow : f32, exponent : f64, small : f32, zero : f64} }
+⊤ ▷ ■ result {0.1, 0.1, 1e300, 0.25e-3, -0.0}
+
+control widened() ■ { result {same : bool, narrow : f64} }
+⊤ ▷ ■ result {f64(f32(0.1)) = 0.1, f64(f32(0.1))}
+
+┄ The comparisons are IEEE's: NaN is equal to nothing, itself included,
+┄ `≠` is the negation of `=`, `-0.0 = 0.0`, and an order with NaN is false.
+control compare(a : f64, b : f64) ■ { result {eq : bool, ne : bool, lt : bool, le : bool, gt : bool, ge : bool} }
+⊤ ▷ ■ result {a = b, a ≠ b, a < b, a ≤ b, a > b, a ≥ b}
+
+┄ A test on floats takes the alternative that the comparison gives.
+control classify(a : f32) ■ { below │ above │ neither }
+⊤ ▷ l : ? a < 0.0
+⊤ ▷ g : ? a > 0.0
+l.true ▷ ■ below
+g.true ▷ ■ above
+¬l.true ∧ ¬g.true ▷ ■ neither
+
+┄ `τ(e)` for a float type `τ` is the value of `τ` nearest to the integer or
+┄ float `e`, ties to even. It is never stuck: an `f64` too large for `f32`
+┄ becomes an infinity of its sign, and NaN stays NaN.
+control from_int(a : i64, b : u64) ■ { result {wide : f64, narrow : f32, unsigned : f64, unsigned_narrow : f32} }
+⊤ ▷ ■ result {f64(a), f32(a), f64(b), f32(b)}
+
+control narrow(a : f64) ■ { result {value : f32, back : f64} }
+⊤ ▷ ■ result {f32(a), f64(f32(a))}
+
+control small(a : u8, b : i16, c : usize) ■ { result {x : f32, y : f64, z : f64} }
+⊤ ▷ ■ result {f32(a), f64(b), f64(c)}
+
+┄ Section 6.6: `total_order` orders floats totally: NaN after every number
+┄ and equal to itself, `-0.0` before `0.0`.
+control order(a : f64, b : f64) ■ { before │ equal │ after }
+⊤ ▷ o : Δ total_order(a, b) ▸ before {} │ equal {} │ after {}
+o.before ▷ ■ before
+o.equal ▷ ■ equal
+o.after ▷ ■ after
+
+control order32(a : f32, b : f32) ■ { before │ equal │ after }
+⊤ ▷ o : Δ total_order(a, b) ▸ before {} │ equal {} │ after {}
+o.before ▷ ■ before
+o.equal ▷ ■ equal
+o.after ▷ ■ after
+
+┄ Section 6.6: a float becomes an integer only by a decision, which
+┄ selects `truncated` where the float truncated toward zero is a value of
+┄ the type, and `outside` for NaN, the infinities and every other number.
+control to_i64(x : f64) ■ { truncated {value : i64} │ outside }
+⊤ ▷ t : Δ i64(x) ▸ truncated {value} │ outside {}
+t.truncated ▷ ■ truncated {value}
+t.outside ▷ ■ outside
+
+control to_u8(x : f32) ■ { truncated {value : u8} │ outside }
+⊤ ▷ t : Δ u8(x) ▸ truncated {value} │ outside {}
+t.truncated ▷ ■ truncated {value}
+t.outside ▷ ■ outside
+
+control to_usize(x : f64) ■ { truncated {value : usize} │ outside }
+⊤ ▷ t : Δ usize(x) ▸ truncated {value} │ outside {}
+t.truncated ▷ ■ truncated {value}
+t.outside ▷ ■ outside
+
+┄ The operands of a float operator keep their own obligations: the integer
+┄ sum is checked before it is converted.
+control operand(a : u8, b : f64) ■ { result {value : f64} }
+⊤ ▷ ■ result {f64(a + 1) * b}
+
+┄ In a function and in a formula a float operation has the value it has in
+┄ a run, and `=` in a formula is IEEE's too: where the value is NaN the
+┄ condition `value = a * b + 0.5` is false.
+function scale(a : f64, b : f64) : f64 := a * b + 0.5
+
+control formula(a : f64, b : f64) ■ { result {value : f64} ⇐ value = a * b + 0.5 }
+⊤ ▷ ■ result {scale(a, b)}
+
+┄ A precondition that compares floats is false for NaN.
+control positive(a : f64) ⊢ a > 0.0 ■ { result {value : f64} }
+⊤ ▷ ■ result {a}
+
+control calls_positive(a : f64) ■ { result {value : f64} }
+⊤ ▷ p : Δ positive(a) ▸ result {value}
+p.result ▷ ■ result {value}
+
+//! run arith(0.1, 0.2) => done result {0.30000000000000004, -0.1, 0.020000000000000004, 0.5}
+//! run arith(1.0, 0.0) => done result {1.0, 1.0, 0.0, inf}
+//! run arith(-1.0, 0.0) => done result {-1.0, -1.0, -0.0, -inf}
+//! run arith(0.0, 0.0) => done result {0.0, 0.0, 0.0, NaN}
+//! run arith(inf, inf) => done result {inf, NaN, inf, NaN}
+//! run arith(NaN, 1.0) => done result {NaN, NaN, NaN, NaN}
+//! run arith(1e308, 1e308) => done result {inf, 0.0, inf, 1.0}
+//! run arith(5e-324, 0.5) => done result {0.5, -0.5, 0.0, 1e-323}
+//! run arith(9007199254740992.0, 1.0) => done result {9007199254740992.0, 9007199254740991.0, 9007199254740992.0, 9007199254740992.0}
+//! run arith32(0.1, 0.2) => done result {0.3, -0.1, 0.020000001, 0.5}
+//! run arith32(16777216.0, 1.0) => done result {16777216.0, 16777215.0, 16777216.0, 16777216.0}
+//! run arith32(3e38, 3e38) => done result {inf, 0.0, inf, 1.0}
+//! run arith32(1.0, 3.0) => done result {4.0, -2.0, 3.0, 0.33333334}
+//! run negate(1.5) => done result {-1.5}
+//! run negate(0.0) => done result {-0.0}
+//! run negate(-inf) => done result {inf}
+//! run negate(NaN) => done result {NaN}
+//! run literals() => done result {0.1, 0.1, 1e300, 0.00025, -0.0}
+//! run widened() => done result {false, 0.10000000149011612}
+//! run compare(1.0, 2.0) => done result {false, true, true, true, false, false}
+//! run compare(2.0, 2.0) => done result {true, false, false, true, false, true}
+//! run compare(-0.0, 0.0) => done result {true, false, false, true, false, true}
+//! run compare(NaN, NaN) => done result {false, true, false, false, false, false}
+//! run compare(NaN, 1.0) => done result {false, true, false, false, false, false}
+//! run compare(-inf, inf) => done result {false, true, true, true, false, false}
+//! run classify(-0.5) => done below
+//! run classify(2.5) => done above
+//! run classify(-0.0) => done neither
+//! run classify(NaN) => done neither
+//! run from_int(9007199254740993, 18446744073709551615) => done result {9007199254740992.0, 9007199000000000.0, 1.8446744073709552e19, 1.8446744e19}
+//! run from_int(-9223372036854775808, 0) => done result {-9.223372036854776e18, -9.223372e18, 0.0, 0.0}
+//! run from_int(16777217, 16777219) => done result {16777217.0, 16777216.0, 16777219.0, 16777220.0}
+//! run narrow(0.1) => done result {0.1, 0.10000000149011612}
+//! run narrow(1e300) => done result {inf, inf}
+//! run narrow(-1e300) => done result {-inf, -inf}
+//! run narrow(NaN) => done result {NaN, NaN}
+//! run narrow(1e-50) => done result {0.0, 0.0}
+//! run small(255, -32768, 4294967295) => done result {255.0, -32768.0, 4294967295.0}
+//! run order(1.0, 2.0) => done before
+//! run order(2.0, 2.0) => done equal
+//! run order(-0.0, 0.0) => done before
+//! run order(0.0, -0.0) => done after
+//! run order(NaN, inf) => done after
+//! run order(-inf, NaN) => done before
+//! run order(NaN, NaN) => done equal
+//! run order32(1.5, -1.5) => done after
+//! run order32(NaN, NaN) => done equal
+//! run to_i64(2.9) => done truncated {2}
+//! run to_i64(-2.9) => done truncated {-2}
+//! run to_i64(-0.5) => done truncated {0}
+//! run to_i64(-9223372036854775808.0) => done truncated {-9223372036854775808}
+//! run to_i64(9223372036854775808.0) => done outside
+//! run to_i64(9223372036854774784.0) => done truncated {9223372036854774784}
+//! run to_i64(NaN) => done outside
+//! run to_i64(inf) => done outside
+//! run to_i64(-inf) => done outside
+//! run to_i64(1e300) => done outside
+//! run to_u8(255.9) => done truncated {255}
+//! run to_u8(256.0) => done outside
+//! run to_u8(-0.9) => done truncated {0}
+//! run to_u8(-1.0) => done outside
+//! run to_u8(NaN) => done outside
+//! run to_usize(4294967295.5) usize 32 => done truncated {4294967295}
+//! run to_usize(4294967296.0) usize 32 => done outside
+//! run to_usize(4294967296.0) => done truncated {4294967296}
+//! run to_usize(18446744073709551616.0) => done outside
+//! run operand(1, 0.5) => done result {1.0}
+//! run operand(255, 0.5) => stuck X7 E-Arith
+//! run formula(1.5, 3.0) => done result {5.0}
+//! run formula(NaN, 0.0) => stuck X7 E-Exit
+//! run positive(0.5) => done result {0.5}
+//! run positive(NaN) => not-an-execution
+//! run calls_positive(0.5) => done result {0.5}
+//! run calls_positive(NaN) => stuck X7 E-Call

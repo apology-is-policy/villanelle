@@ -1,0 +1,8 @@
+// [C1]: a struct with a float field is no key of a map either.
+struct point {x : f64, y : f64}
+
+control c(m : point ⇀ string)
+    ■ { size {n : usize} }
+    ⊤ ▷ ■ size {len(m)}
+
+//! reject C1

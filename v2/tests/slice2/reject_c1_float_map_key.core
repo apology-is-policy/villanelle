@@ -1,0 +1,7 @@
+// [C1]: no float is in the key type of a map, which needs an order of its
+// own (the author's choice of 7 December 2026).
+control c(m : f64 ⇀ u32)
+    ■ { size {n : usize} }
+    ⊤ ▷ ■ size {len(m)}
+
+//! reject C1

@@ -149,7 +149,7 @@ counterexample. Lengths and indices have the type `usize` (section 11, Q3).
 Metavariables: `x`, `y` variables; `d` decision sites; `a`, `b` alternatives; `f`
 controls; `fn` functions; `ℓ` loops; `S`, `V`, `W`, `R`, `O` declared type names;
 `α` type parameters; `ε` effect labels; `φ` logical formulas (section 7.2); `n`
-integer literals; `o` operands. An overbar is a sequence.
+integer literals; `r` float literals; `o` operands. An overbar is a sequence.
 
 ```text
 Program       P ::= D̄
@@ -165,7 +165,7 @@ Signature   Sig ::= [⊢ φ] ■ K [faults] [uses ε̄]
 Contract      K ::= { a₁ {q̄₁} [⇐ φ₁] │ … │ aₙ {q̄ₙ} [⇐ φₙ] }
 Payload field q ::= x : τ  |  x : τ ∈ ȳ          the second for a borrow or view type
 
-Type          τ ::= bool | uN | iN | usize | string
+Type          τ ::= bool | uN | iN | usize | f32 | f64 | string
                   | S⟨τ̄⟩ | V⟨τ̄⟩ | [τ] | τ ⇀ τ | box⟨τ⟩ | R | outcome⟨K⟩
                   | &τ | &~τ | W⟨τ̄⟩ | tasks⟨f⟩
                   | α | α.t
@@ -195,14 +195,14 @@ Command       c ::= [~]x [: τ] := o                     bind
 Operation     ω ::= f⟨τ̄⟩ | α.m | op | outcome | V
                   | await f⟨τ̄⟩ | await next | run f⟨τ̄⟩
 Operand       o ::= e | &p | &~p
-Expression    e ::= n | true | false | "…" | x | e.x | S {ē} | V.c {ē} | [ē] | ∅
+Expression    e ::= n | r | true | false | "…" | x | e.x | S {ē} | V.c {ē} | [ē] | ∅
                   | fn⟨τ̄⟩(ē) | e ⊕ e | ⊖ e | len(p) | p[e] | clone(p) | W {ō}
                   | tasks⟨f⟩() | count(x) | τ.min | τ.max | τ(e) | box(e)
 Place         p ::= x | p.x | p[e]
 ```
 
-`op` ranges over the built-in operations on vectors, maps, strings and integers
-that have several outcomes or an effect. `outcome` decides a captured outcome value and `V`
+`op` ranges over the built-in operations on vectors, maps, strings, integers
+and floats that have several outcomes or an effect. `outcome` decides a captured outcome value and `V`
 decides which constructor a variant has, given the variant or a borrow of it.
 `⊕` ranges over arithmetic, comparison and Boolean operators. Arithmetic
 includes the total operators: `+%`, `-%` and `*%` wrap, and `+|`, `-|` and
@@ -210,7 +210,9 @@ includes the total operators: `+%`, `-%` and `*%` wrap, and `+|`, `-|` and
 of the given elements and `∅` the empty map. `p[e]` indexes a
 vector; a map is reached only through operations. `len(p)` applies to vectors,
 strings and maps. `τ(e)`, for an integer type `τ`, is the integer `e` as a
-value of `τ` ([E-Convert]). `box(e)` keeps the value of `e` in storage of its own, and
+value of `τ` ([E-Convert]), and for a float type the number `e` rounded to
+`τ` ([E-Float]). A float literal `r` has a decimal point or an exponent:
+`1.5`, `0.25e-3`, `1e9`. `f32` and `f64` are the floats ([E-Float]). `box(e)` keeps the value of `e` in storage of its own, and
 a place of type `box⟨τ⟩` is used as the `τ` inside it ([E-Box], [C1]); it is
 how a variant contains itself ([T1]). An **operand** stands where a value is kept: it is an
 expression, or a borrow `&p` or `&~p` of a place. Borrows are written nowhere
@@ -305,7 +307,7 @@ Every type has one of three usage kinds, ordered `copy < drop < must`.
 
 | Kind | Meaning | Types |
 | --- | --- | --- |
-| `copy` | May be duplicated; reading it leaves the source available | `bool`, integers, `&τ`, views of shared borrows, structs and variants declared `copy` whose components are all `copy` |
+| `copy` | May be duplicated; reading it leaves the source available | `bool`, integers, floats, `&τ`, views of shared borrows, structs and variants declared `copy` whose components are all `copy` |
 | `drop` | Has one owner; reading it by value moves it; may be destroyed silently | `string`, `[τ]`, `τ ⇀ τ`, `box⟨τ⟩`, `&~τ`, views that hold an exclusive borrow, other structs and variants |
 | `must` | Has one owner; may not be destroyed; must be consumed by an operation | Resources `R`, `outcome⟨K⟩`, task sets |
 
@@ -378,7 +380,7 @@ meaning is what lets the checker discard histories that cannot happen
 ### 6.1 Values, places and slots
 
 ```text
-Value   v ::= n | true | false | "…"
+Value   v ::= n | r | true | false | "…"
             | S {v̄} | V.c {v̄} | [v̄] | {k̄ ↦ v̄}
             | res(r)                      a resource, r its identity in the host
             | out(a, v̄)                   a captured outcome
@@ -392,6 +394,8 @@ Data has value semantics. There is no heap of shared objects: a value is a tree,
 each variable owns its tree, and the only way to refer to part of another
 variable's tree is a borrow. Two places **overlap** when one is a prefix of the
 other.
+
+The values `r` of `f32` and `f64` are those of IEEE 754 ([E-Float]).
 
 A box adds no value of its own: a value of type `box⟨τ⟩` is a value of `τ`,
 which the box keeps in storage of its own ([E-Box]). A place within a box is
@@ -489,6 +493,23 @@ term of a formula.
   value of `τ`, and otherwise the bound of `τ` that it passes. Their
   operands are evaluated as those of any operator, with their own
   obligations, and they bind as `+`, `-` and `*` do.
+- **[E-Float]** The values of `f32` and `f64` are those of IEEE 754 binary32
+  and binary64: the finite numbers, with `-0.0` beside `0.0`, the two
+  infinities, and NaN. No step tells two NaNs apart, so the core has one.
+  A literal `r` is the value of its type nearest to the decimal number it
+  writes, ties to even. `e₁ + e₂`, `e₁ - e₂`, `e₁ * e₂` and `e₁ / e₂` on floats
+  of one type give the result of IEEE 754, rounded to nearest with ties to
+  even. They are never stuck: a division by zero gives an infinity or NaN.
+  `-e` changes the sign. The comparisons are IEEE's: `e₁ = e₂` is true where
+  neither is NaN and the numbers are equal, so that `-0.0 = 0.0` and NaN is
+  equal to nothing, itself included; `≠` is the negation of `=`; `<`, `≤`, `>`
+  and `≥` are false where either operand is NaN and order the numbers
+  otherwise. For a float type `τ`, `τ(e)` reads an integer or a float and is
+  the value of `τ` nearest to it, ties to even: an `f64` too large for `f32`
+  becomes an infinity of its sign, and NaN stays NaN. It is never stuck. A
+  float becomes an integer only by the decision of section 6.6. The
+  operands are evaluated as those of any operator, with their own
+  obligations (the author's choices of 7 December 2026, section 11).
 - **[E-Bool]** `e₁ ∧ e₂` evaluates `e₁` and, only when it is true, `e₂`.
   `e₁ ∨ e₂` evaluates `e₂` only when `e₁` is false. Expressions have no
   effects ([W5]), so the order shows in one thing: the left operand can keep
@@ -499,7 +520,8 @@ term of a formula.
   same constructor of one struct or variant from fields that are equal, field
   by field. A name of borrow type that stands for what it refers to ([W8])
   gives that value. `e₁ ≠ e₂` is the negation. `<`, `≤`, `>` and `≥` order
-  integers by their value. The types that compare are those of [C1].
+  integers by their value. Floats compare as [E-Float] says. The types that
+  compare are those of [C1].
 - **[E-Box]** `box(e)` consumes `e`, and its value is the value of `e`, kept
   in storage of its own. Asking for that storage makes a value, so the step
   that evaluates `box(e)` may end the execution `exhausted` ([E-Exhaust]).
@@ -689,7 +711,24 @@ host state, except for the collection shapes they change by [B5]. They are
 `checked_add`, `checked_sub`, `checked_mul` and `checked_div` for each integer
 type, with the contracts of the corpus prelude
 ([`prelude.txt`](corpus/prelude.txt)), which writes those of checked
-arithmetic at `i64`. An operation of checked arithmetic takes two operands of
+arithmetic at `i64`, and two operations on floats, whose contracts are
+these, for each float type `fN` and integer type `τ`:
+
+```text
+total_order(a : fN, b : fN) ■ before {} │ equal {} │ after {}
+τ(x : fN) ■ truncated {value : τ} │ outside {}
+```
+
+`total_order` orders floats totally: NaN after every number, `-0.0` before
+`0.0`, and the numbers otherwise as `<` does; NaN is `equal` to NaN. It
+gives the order that a sort needs, which the IEEE comparisons of [E-Float]
+do not. The second is a conversion of a float to an integer type, decided
+as an operation: `d : Δ τ(x) ▸ truncated {value} │ outside {}` selects
+`truncated` where `x` is a number whose truncation toward zero is a value
+of `τ`, with that integer as `value`, and `outside` for NaN, the infinities
+and every other number. As an expression, `τ(x)` of a float is refused
+([C1]): a float becomes an integer only where a program says what happens
+when it does not fit (the author's choice of 7 December 2026). An operation of checked arithmetic takes two operands of
 one integer type ([C1]) and computes their sum, difference, product or
 quotient, the quotient truncated toward zero as `/` is ([E-Arith]); it selects
 its first alternative, with that number as `value`, where the number is a
@@ -1111,18 +1150,28 @@ causes an error, and every reported error comes with a feasible history.
   ordinary way. An integer literal has the integer type that its place
   expects, and `u32` where nothing expects one. It must be a value of that
   type, and for `usize` a value on every target (fact logic, [A2]). The
-  negation of a literal is a literal. A limit `τ.min` or `τ.max` has the
-  type `τ` ([E-Limit]). A conversion `τ(e)` has the type `τ`; its one
-  operand is an integer of any integer type, and a literal there is a
-  literal of `τ` ([E-Convert]). Both operands of an arithmetic
-  operator or of a comparison have one type; a formula is typed in the same
+  negation of a literal is a literal. A float literal has the float type
+  that its place expects, and `f64` where nothing expects one, and must be
+  finite in that type; an integer literal is not a float. A limit `τ.min`
+  or `τ.max` has the type `τ` ([E-Limit]). A conversion `τ(e)` has the
+  type `τ`. For an integer type `τ` its one operand is an integer of any
+  integer type, and a literal there is a literal of `τ` ([E-Convert]); a
+  float is its operand only where the conversion is the operation of a
+  decision (section 6.6). For a float type `τ` the operand is an integer
+  or a float of any type, and a float literal there is a literal of `τ`
+  ([E-Float]). Both operands of an arithmetic
+  operator or of a comparison have one type; `%` and the total operators
+  take integers; a formula is typed in the same
   way, except that a literal in it may be any integer ([E-Formula]). `=` and
   `≠` compare values of a type whose components all compare: `bool`, the
-  integer types, `string`, a struct that is not a view and a variant whose
+  integer and float types, `string`, a struct that is not a view and a variant whose
   fields all have such types, a box of one of them, which compares as what
   it holds, and a borrow of one of them, which compares
   as what it refers to; vectors, maps, resources, outcome types, task sets
-  and views do not compare. `box(e)` has the type `box⟨τ⟩` where `e` has
+  and views do not compare. The floats compare as [E-Float] says, and a
+  struct or a variant that holds a float, in a field at any depth, does not
+  compare, since IEEE's `=` is not an equality of values; nor is a float
+  in the key type of a map. `box(e)` has the type `box⟨τ⟩` where `e` has
   the type `τ`. A place or an expression of type `box⟨τ⟩` stands for the
   `τ` inside it where it is the base of a field or an index, the place of
   `len`, the place of a borrow `&p` or `&~p`, which then has the type `&τ`
@@ -1131,10 +1180,12 @@ causes an error, and every reported error comes with a feasible history.
   decision through a borrow lends a payload field of type `box⟨τ⟩` as `&τ`
   or `&~τ`. Elsewhere a box is a value of its own type: it is consumed where
   `box⟨τ⟩` is expected and not where `τ` is, and a value of `τ` is not
-  one of `box⟨τ⟩`. The other comparisons take integers. The two operands of
+  one of `box⟨τ⟩`. The other comparisons take integers, or floats of one
+  type. The two operands of
 `checked_add`, `checked_sub`, `checked_mul` and `checked_div` have one
 integer type, as those of an arithmetic operator, and the contract is the
-prelude's at that type (section 6.6). An operand is given by value, as `&p` or as `&~p`, as the type
+prelude's at that type (section 6.6). The two operands of `total_order`
+are floats of one type. An operand is given by value, as `&p` or as `&~p`, as the type
   expected there says ([W8]). Where a borrow type is expected (a parameter
   of an operation, a payload field, a loop parameter, a field of a view, a
   bind with a written borrow type), the operand is `&p` or `&~p` in the
@@ -1589,7 +1640,9 @@ removed. It is what release code implements.
 - **[R2]** `⊢`, invariants, preconditions, outcome conditions and effect
   allowances are not evaluated. Integer arithmetic, conversions and indexing
   are unchecked: a conversion extends the word by the sign of its source and
-  keeps as many bits as its target has.
+  keeps as many bits as its target has. Floats are computed as IEEE 754
+  says ([E-Float]), with no reassociation, contraction or other change of
+  the rounding.
   `⊥` has no behavior, and no code is generated for it.
 - **[R3]** Histories remain, as one bit per atom that some selector or
   destruction condition mentions. Two things of a history are not atoms, and
@@ -1658,7 +1711,7 @@ carried over from v1's accepted decisions:
 Still outside this draft: the rules of trait declarations and coherence (the
 core's capabilities; their surface form is [G11] of the surface document, and
 their rules are v1's), modules and visibility, callable parameters and
-closures, floating-point numbers, text views, process entry and launch
+closures, text views, process entry and launch
 declarations. Recursion and `box⟨τ⟩` belong to phase 5; the
 [corpus](corpus.md) states what two of its programs assume of them. Phase 5
 began on 3 December 2026 with the forms those programs use: the limits of a
@@ -1666,7 +1719,8 @@ type ([E-Limit]), the recursion of controls (section 6.6), equality on
 structs and variants ([E-Compare], [C1]) and `box⟨τ⟩` ([E-Box], [T1],
 [W13], [C1]) are in the core. The numbers of phase 5 follow: conversions
 between the integer types ([E-Convert]) and the wrapping and saturating
-operators ([E-Arith]), since 7 December 2026.
+operators ([E-Arith]), since 7 December 2026, and the floats `f32` and
+`f64` ([E-Float], the operations of section 6.6, [C1]).
 
 ## 11. Choices made in this draft
 
@@ -1811,6 +1865,26 @@ follow the same rule. The available storage is the host's ([E-Exhaust]).
 The author also chose to let the expanded program finish when it no longer
 needs the frame whose storage the original was refused (Theorem 4).
 
+On 7 December 2026 the author chose what the floats of phase 5 are, with
+each recommendation. They are IEEE 754 and total ([E-Float]): NaN and the
+infinities are values, and no float operation is stuck or carries an
+obligation; the other choice made an operation that gives NaN or an
+infinity stuck, with an obligation the fact logic cannot prove. The
+comparisons are IEEE's, as hardware and C have them, and a struct or a
+variant that holds a float does not compare and no map key holds one
+([C1]), as Rust's `Eq` and `Ord` leave floats out; `total_order` gives a
+total order for sorting (section 6.6). The other choices were IEEE's total
+order for every comparison, and that order for values compared whole and
+for keys only. The fact logic treats a float as opaque ([facts](facts.md),
+[S2]): a decision on the same comparison of the same values gives the same
+answer, and nothing more is known. A float becomes an integer only by a
+decision, `Δ τ(x)`, whose `outside` takes what does not fit; the other
+choices were a conversion that saturates, as Rust's `as` does, and one that
+is stuck where it does not fit, which the opaque fact logic could never
+prove. The names of the alternatives (`truncated`, `outside`, and
+`before`, `equal`, `after`, those of the corpus comparator) are not the
+author's.
+
 ## 12. Changes after acceptance
 
 The author accepted this document on 20 November 2026. What changed afterwards,
@@ -1867,3 +1941,4 @@ and what asked for it:
 | 4 December 2026 | [L2a] specifies the end of loop liveness at a control exit. | Phase 5 seed 8564 was refused for a possible restart after the control had returned (review finding RC41). |
 | 7 December 2026 | The grammar of expressions has `τ(e)`. [E-Convert] says that a conversion between integer types keeps the number and is stuck where the number is not a value of the target, and that `τ(e)` is a call where a function `τ` is declared; [C1] types it; [R2] says what release code does with it. Section 10 no longer lists numeric conversions as outside the core. | The plan's phase 5 (Numbers) asks for explicit conversions, and [P5] and the fact logic ([I3], [I6], [A9]) had their obligation and their meaning, but the core had no form for them. The spelling is the author's choice of 7 December 2026, between `τ(e)`, `e as τ` and `convert⟨τ⟩(e)`: the target type applied like a function, which the readers already parse as a call and which, unlike Rust's `as`, does not suggest a cut. |
 | 7 December 2026 | Section 3 lists the wrapping operators `+%`, `-%`, `*%` and the saturating operators `+|`, `-|`, `*|` among the arithmetic operators, and [E-Arith] says what each gives and that they bind as `+`, `-` and `*`. | The plan's phase 5 (Numbers): `+%` wraps and `+|` saturates (plan section 5.2 names them as the total choice where a proof fails). [E-Arith] said only that these operators are total, and the fact logic ([I6], [A1], [A11]) had their meaning, but the core named none of them. The operators of subtraction and multiplication follow the plan's two by the same signs, as [A11] already speaks of them. |
+| 7 December 2026 | The grammar has the types `f32` and `f64` and the float literals `r`. [E-Float] says what a float is and what its literals, operators, comparisons and conversions to a float give; section 6.6 adds `total_order` and a decision that converts a float to an integer type; [C1] types them, says that a value compared whole holds no float, and keeps floats out of the keys of maps; [E-Compare], [R2], the table of kinds and section 6.1 refer to them. Section 10 no longer lists floating-point numbers as outside the core. | The plan's phase 5 (Numbers) lists floats, which neither v1 nor this document had. What they are is the author's choice of 7 December 2026 (section 11); the names of the alternatives of the two operations are not. |

@@ -8,7 +8,9 @@
 use crate::int::Int;
 use crate::oracle::{Config, RuntimeStep, Value, signature_holds};
 use crate::rng::{Rng, mix};
-use crate::typed::{self, BorrowMode, Comparison, Control, Expr, IntType, Program, Type, VarRef};
+use crate::typed::{
+    self, BorrowMode, Comparison, Control, Expr, Float, FloatType, IntType, Program, Type, VarRef,
+};
 use std::collections::{BTreeMap, VecDeque};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -257,11 +259,43 @@ impl<H: Host> Host for Arithmetic<H> {
     }
 }
 
+/// Draws a value of the float type `ty` ([E-Float]): half of the time one
+/// of the values where IEEE 754 is particular (the zeros, the infinities,
+/// NaN, the extremes and the subnormals), else a number of a few digits or
+/// any bits at all.
+pub fn draw_float(rng: &mut Rng, ty: FloatType) -> Value {
+    let special = [
+        0.0,
+        -0.0,
+        1.0,
+        -1.0,
+        0.5,
+        0.1,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NAN,
+        f64::MAX,
+        f64::MIN_POSITIVE,
+        5e-324,
+        f64::from(f32::MAX),
+        f64::from(f32::MIN_POSITIVE),
+        9_007_199_254_740_993.0,
+        -9_223_372_036_854_775_808.0,
+    ];
+    let value = match rng.below(4) {
+        0 | 1 => *rng.pick(&special),
+        2 => (rng.below(2_000_001) as f64 - 1_000_000.0) / 8.0,
+        _ => f64::from_bits(rng.word()),
+    };
+    Value::Float(ty, ty.round(Float::new(value)))
+}
+
 /// Draws a scalar value of `ty` that fits under `config`.
 pub fn draw_value(rng: &mut Rng, ty: &Type, arguments: &[Value], config: &Config) -> Value {
     match ty.deref_type() {
         Type::Bool => Value::Bool(rng.chance(1, 2)),
         Type::Int(int_ty) => Value::Int(draw_int(rng, *int_ty, arguments, config)),
+        Type::Float(float_ty) => draw_float(rng, *float_ty),
         Type::String => {
             let samples = ["", "a", "b", "ok", "hello", "key"];
             Value::String((*rng.pick(&samples)).to_string())
@@ -362,6 +396,7 @@ impl<'p> ValueDraw<'p> {
         Some(match ty.deref_type() {
             Type::Bool => Value::Bool(rng.chance(1, 2)),
             Type::Int(int_ty) => Value::Int(draw_int(rng, *int_ty, arguments, config)),
+            Type::Float(float_ty) => draw_float(rng, *float_ty),
             Type::String => {
                 let samples = ["", "a", "b", "ok", "hello", "key"];
                 Value::String((*rng.pick(&samples)).to_string())
@@ -907,6 +942,11 @@ fn push_value(words: &mut Vec<u64>, value: &Value) {
         Value::TaskSet(id) => {
             words.push(11);
             words.push(*id);
+        }
+        Value::Float(ty, value) => {
+            words.push(12);
+            words.push(*ty as u64);
+            words.push(value.bits());
         }
     }
 }

@@ -924,7 +924,8 @@ impl Kernel {
             | AtomTerm::PurePay(_, _, _, _)
             | AtomTerm::StrLit(_)
             | AtomTerm::StructCtor(_, _)
-            | AtomTerm::Trim(_) => Err(format!(
+            | AtomTerm::Trim(_)
+            | AtomTerm::Float { .. } => Err(format!(
                 "the theory says nothing of the term u{id} by itself"
             )),
         }
@@ -1071,6 +1072,14 @@ impl Kernel {
             ) => Some(same(&[s1, t1], &[s2, t2])),
             (AtomTerm::Trim(a), AtomTerm::Trim(b)) | (AtomTerm::Len(a), AtomTerm::Len(b)) => {
                 Some(same(&[a], &[b]))
+            }
+            // [S5]: a float operation is a function of its arguments ([I6]).
+            (AtomTerm::Float { op: f, args: a }, AtomTerm::Float { op: g, args: b })
+                if f == g && a.len() == b.len() =>
+            {
+                let a: Vec<&LinearTerm> = a.iter().collect();
+                let b: Vec<&LinearTerm> = b.iter().collect();
+                Some(same(&a, &b))
             }
             (
                 AtomTerm::Total {

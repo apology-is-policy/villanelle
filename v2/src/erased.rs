@@ -25,8 +25,8 @@ use crate::oracle::{
 use crate::syntax::escape_string;
 use crate::typed::{
     Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Command, Comparison, Control,
-    ControlBody, ControlId, Expr, IntType, Kind, Operation, Overflow, Place, PlaceStep, Program,
-    Selector, SiteId, Type, VarId, VarRef,
+    ControlBody, ControlId, Expr, Float, FloatType, IntType, Kind, Operation, Overflow, Place,
+    PlaceStep, Program, Selector, SiteId, Type, VarId, VarRef,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
@@ -122,6 +122,170 @@ struct Arith<'a> {
 
 enum Names<'a> {
     Arguments(&'a [Value]),
+}
+
+/// A float as the machine holds it: an `f32` in binary32, an `f64` in
+/// binary64 ([E-Float]).
+#[derive(Clone, Copy)]
+enum Real {
+    Single(f32),
+    Double(f64),
+}
+
+impl Arith<'_> {
+    fn real(self, value: &Value, ty: FloatType) -> Real {
+        let wide = match value {
+            Value::Float(_, value) => value.value(),
+            _ => 0.0,
+        };
+        match ty {
+            FloatType::F32 => Real::Single(wide as f32),
+            FloatType::F64 => Real::Double(wide),
+        }
+    }
+
+    fn real_value(self, real: Real) -> Value {
+        match real {
+            Real::Single(x) => Value::Float(FloatType::F32, Float::new(f64::from(x))),
+            Real::Double(x) => Value::Float(FloatType::F64, Float::new(x)),
+        }
+    }
+
+    /// `e₁ ⊕ e₂` on floats, as the machine computes it in the width of
+    /// their type.
+    fn float_arithmetic(
+        self,
+        op: Arithmetic,
+        left: &Value,
+        right: &Value,
+        ty: FloatType,
+    ) -> Result<Value, String> {
+        fn apply<
+            T: std::ops::Add<Output = T>
+                + std::ops::Sub<Output = T>
+                + std::ops::Mul<Output = T>
+                + std::ops::Div<Output = T>,
+        >(
+            op: Arithmetic,
+            a: T,
+            b: T,
+        ) -> Option<T> {
+            Some(match op {
+                Arithmetic::Add => a + b,
+                Arithmetic::Subtract => a - b,
+                Arithmetic::Multiply => a * b,
+                Arithmetic::Divide => a / b,
+                Arithmetic::Remainder => return None,
+            })
+        }
+        let result = match (self.real(left, ty), self.real(right, ty)) {
+            (Real::Single(a), Real::Single(b)) => apply(op, a, b).map(Real::Single),
+            (Real::Double(a), Real::Double(b)) => apply(op, a, b).map(Real::Double),
+            _ => unreachable!("operands of one float type"),
+        };
+        result
+            .map(|real| self.real_value(real))
+            .ok_or_else(|| "`%` of floats".to_string())
+    }
+
+    fn float_negate(self, operand: &Value, ty: FloatType) -> Value {
+        self.real_value(match self.real(operand, ty) {
+            Real::Single(x) => Real::Single(-x),
+            Real::Double(x) => Real::Double(-x),
+        })
+    }
+
+    /// `τ(e)` for a float type `τ`, as the machine converts: an integer
+    /// word by its sign, a float widened or narrowed.
+    fn to_float(self, operand: &Expr, value: &Value, ty: FloatType) -> Value {
+        let real = match operand.ty().deref_type() {
+            Type::Int(from) => {
+                let shape = self.shape(*from);
+                let word = self.word(value, *from);
+                match (shape.signed, ty) {
+                    (true, FloatType::F32) => Real::Single(shape.number(word) as f32),
+                    (true, FloatType::F64) => Real::Double(shape.number(word) as f64),
+                    (false, FloatType::F32) => Real::Single(shape.wrap(word) as f32),
+                    (false, FloatType::F64) => Real::Double(shape.wrap(word) as f64),
+                }
+            }
+            Type::Float(from) => match (self.real(value, *from), ty) {
+                (Real::Single(x), FloatType::F64) => Real::Double(f64::from(x)),
+                (Real::Double(x), FloatType::F32) => Real::Single(x as f32),
+                (real, _) => real,
+            },
+            other => unreachable!("a conversion to a float of a value of type {other}"),
+        };
+        self.real_value(real)
+    }
+
+    fn float_compare(
+        self,
+        comparison: Comparison,
+        left: &Value,
+        right: &Value,
+        ty: FloatType,
+    ) -> bool {
+        fn holds<T: PartialOrd>(comparison: Comparison, a: T, b: T) -> bool {
+            match comparison {
+                Comparison::Equal => a == b,
+                Comparison::NotEqual => a != b,
+                Comparison::Less => a < b,
+                Comparison::LessEqual => a <= b,
+                Comparison::Greater => a > b,
+                Comparison::GreaterEqual => a >= b,
+            }
+        }
+        match (self.real(left, ty), self.real(right, ty)) {
+            (Real::Single(a), Real::Single(b)) => holds(comparison, a, b),
+            (Real::Double(a), Real::Double(b)) => holds(comparison, a, b),
+            _ => unreachable!("operands of one float type"),
+        }
+    }
+
+    /// The alternative of `total_order` (section 6.6), by the total order
+    /// of IEEE 754, in which the one NaN of the core, of positive sign,
+    /// comes after every number.
+    fn total_order(self, left: &Value, right: &Value, ty: FloatType) -> usize {
+        let order = match (self.real(left, ty), self.real(right, ty)) {
+            (Real::Single(a), Real::Single(b)) => a.total_cmp(&b),
+            (Real::Double(a), Real::Double(b)) => a.total_cmp(&b),
+            _ => unreachable!("operands of one float type"),
+        };
+        match order {
+            std::cmp::Ordering::Less => 0,
+            std::cmp::Ordering::Equal => 1,
+            std::cmp::Ordering::Greater => 2,
+        }
+    }
+
+    /// The decision `Δ τ(x)` of a float (section 6.6), as the machine makes
+    /// it: the truncation compared with the powers of two that bound `τ`,
+    /// then converted.
+    fn truncate(self, operand: &Value, from: FloatType, to: IntType) -> Option<Value> {
+        let whole = match self.real(operand, from) {
+            Real::Single(x) => f64::from(x.trunc()),
+            Real::Double(x) => x.trunc(),
+        };
+        let shape = self.shape(to);
+        let (least, past) = if shape.signed {
+            (
+                -(2f64.powi(shape.bits as i32 - 1)),
+                2f64.powi(shape.bits as i32 - 1),
+            )
+        } else {
+            (0.0, 2f64.powi(shape.bits as i32))
+        };
+        // NaN fails both comparisons.
+        if !(whole >= least && whole < past) {
+            return None;
+        }
+        Some(if shape.signed {
+            self.int_value(whole as i64 as u64, to)
+        } else {
+            self.int_value(whole as u64, to)
+        })
+    }
 }
 
 impl Arith<'_> {
@@ -323,6 +487,17 @@ impl Arith<'_> {
                 let w = self.word(&self.eval(operand, names)?, from);
                 self.convert(w, from, *ty)
             }
+            Expr::Float(value, ty) => self.real_value(self.real(&Value::Float(*ty, *value), *ty)),
+            Expr::FloatArithmetic(op, left, right, ty) => {
+                let left = self.eval(left, names)?;
+                let right = self.eval(right, names)?;
+                self.float_arithmetic(*op, &left, &right, *ty)?
+            }
+            Expr::FloatNegate(operand, ty) => self.float_negate(&self.eval(operand, names)?, *ty),
+            Expr::ToFloat(operand, ty) => {
+                let value = self.eval(operand, names)?;
+                self.to_float(operand, &value, *ty)
+            }
             Expr::Total(overflow, op, left, right, ty) => {
                 let left = self.word(&self.eval(left, names)?, *ty);
                 let right = self.word(&self.eval(right, names)?, *ty);
@@ -365,7 +540,9 @@ impl Arith<'_> {
                 let l_ty = left.ty();
                 let l_val = self.eval(left, names)?;
                 let r_val = self.eval(right, names)?;
-                let res = if let Type::Int(int_ty) = l_ty.deref_type() {
+                let res = if let Type::Float(float_ty) = l_ty.deref_type() {
+                    self.float_compare(*comparison, &l_val, &r_val, *float_ty)
+                } else if let Type::Int(int_ty) = l_ty.deref_type() {
                     let shape = self.shape(*int_ty);
                     let lw = self.word(&l_val, *int_ty);
                     let rw = self.word(&r_val, *int_ty);
@@ -620,11 +797,14 @@ fn collect_consumed_vars(
         | Expr::Trim(base)
         | Expr::Not(base)
         | Expr::Negate(base, _)
-        | Expr::Convert(base, _) => {
+        | Expr::Convert(base, _)
+        | Expr::FloatNegate(base, _)
+        | Expr::ToFloat(base, _) => {
             collect_consumed_vars(program, body, base, false, out);
         }
         Expr::Index(base, idx, _)
         | Expr::Arithmetic(_, base, idx, _)
+        | Expr::FloatArithmetic(_, base, idx, _)
         | Expr::Total(_, _, base, idx, _)
         | Expr::Compare(_, base, idx)
         | Expr::And(base, idx)
@@ -646,6 +826,7 @@ fn collect_consumed_vars(
         }
         Expr::Boolean(_)
         | Expr::Integer(_, _)
+        | Expr::Float(_, _)
         | Expr::String(_)
         | Expr::Var(_, _)
         | Expr::Old(_, _)
@@ -1796,6 +1977,21 @@ impl<'a> Machine<'a> {
                 let w = self.arith.word(&self.eval_expr(operand)?, from);
                 self.arith.convert(w, from, *ty)
             }
+            Expr::Float(value, ty) => self
+                .arith
+                .real_value(self.arith.real(&Value::Float(*ty, *value), *ty)),
+            Expr::FloatArithmetic(op, left, right, ty) => {
+                let left = self.eval_expr(left)?;
+                let right = self.eval_expr(right)?;
+                self.arith.float_arithmetic(*op, &left, &right, *ty)?
+            }
+            Expr::FloatNegate(operand, ty) => {
+                self.arith.float_negate(&self.eval_expr(operand)?, *ty)
+            }
+            Expr::ToFloat(operand, ty) => {
+                let value = self.eval_expr(operand)?;
+                self.arith.to_float(operand, &value, *ty)
+            }
             Expr::Total(overflow, op, left, right, ty) => {
                 let left = self.arith.word(&self.eval_expr(left)?, *ty);
                 let right = self.arith.word(&self.eval_expr(right)?, *ty);
@@ -1839,7 +2035,10 @@ impl<'a> Machine<'a> {
                 let l_ty = left.ty();
                 let l_val = self.eval_expr(left)?;
                 let r_val = self.eval_expr(right)?;
-                let res = if let Type::Int(int_ty) = l_ty.deref_type() {
+                let res = if let Type::Float(float_ty) = l_ty.deref_type() {
+                    self.arith
+                        .float_compare(*comparison, &l_val, &r_val, *float_ty)
+                } else if let Type::Int(int_ty) = l_ty.deref_type() {
                     let shape = self.arith.shape(*int_ty);
                     let lw = self.arith.word(&l_val, *int_ty);
                     let rw = self.arith.word(&r_val, *int_ty);
@@ -2010,7 +2209,11 @@ impl<'a> Machine<'a> {
             Value::TaskSet(set_id) => {
                 self.stop_task_set(*set_id);
             }
-            Value::Bool(_) | Value::Int(_) | Value::String(_) | Value::Ref { .. } => {}
+            Value::Bool(_)
+            | Value::Int(_)
+            | Value::Float(..)
+            | Value::String(_)
+            | Value::Ref { .. } => {}
         }
     }
 
@@ -2683,6 +2886,21 @@ impl<'a> Machine<'a> {
                         Ok((0, vec![self.arith.int_value(shape.wrap(value as u64), ty)]))
                     }
                     _ => Ok((1, Vec::new())),
+                }
+            }
+            BuiltinOp::TotalOrder => {
+                let Type::Float(ty) = arguments[0].ty().deref_type().clone() else {
+                    return Err("`total_order` of a value that is no float".to_string());
+                };
+                Ok((self.arith.total_order(&vals[0], &vals[1], ty), Vec::new()))
+            }
+            BuiltinOp::Truncate(target) => {
+                let Type::Float(ty) = arguments[0].ty().deref_type().clone() else {
+                    return Err(format!("`{}` of a value that is no float", op.name()));
+                };
+                match self.arith.truncate(&vals[0], ty, target) {
+                    Some(value) => Ok((0, vec![value])),
+                    None => Ok((1, Vec::new())),
                 }
             }
         }

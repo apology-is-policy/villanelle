@@ -20,9 +20,10 @@ use crate::bdd::{self, Bdd, Formula};
 use crate::int::Int;
 use crate::kernel::{Kernel, Query};
 use crate::terms::{
-    AtomTerm, Certificate, End, Instance, LinearTerm, Part, Proof, Row, Step, TermId, TheoryLemma,
+    AtomTerm, Certificate, End, FloatOp, Instance, LinearTerm, Part, Proof, Row, Step, TermId,
+    TheoryLemma,
 };
-use crate::typed::{Arithmetic, IntType, Overflow, StructId};
+use crate::typed::{Arithmetic, Comparison, Float, FloatType, IntType, Overflow, StructId};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 
@@ -209,6 +210,50 @@ fn term_text(term: &AtomTerm) -> String {
             linear_text(left),
             linear_text(right)
         ),
+        AtomTerm::Float { op, args } => {
+            let mut text = match op {
+                FloatOp::Literal(value, ty) => {
+                    format!("float literal {} {:#x}", ty.name(), value.bits())
+                }
+                FloatOp::Arithmetic(arithmetic, ty) => {
+                    format!("float {} {}", arithmetic_word(*arithmetic), ty.name())
+                }
+                FloatOp::Negate(ty) => format!("float negate {}", ty.name()),
+                FloatOp::FromInt(ty) => format!("float from-int {}", ty.name()),
+                FloatOp::FromFloat(ty) => format!("float from-float {}", ty.name()),
+                FloatOp::Compare(comparison, ty) => {
+                    format!("float {} {}", comparison_word(*comparison), ty.name())
+                }
+            };
+            for arg in args {
+                text.push(' ');
+                text.push_str(&linear_text(arg));
+            }
+            text
+        }
+    }
+}
+
+/// The word of a float operator in the certificate text.
+fn arithmetic_word(op: Arithmetic) -> &'static str {
+    match op {
+        Arithmetic::Add => "add",
+        Arithmetic::Subtract => "subtract",
+        Arithmetic::Multiply => "multiply",
+        Arithmetic::Divide => "divide",
+        Arithmetic::Remainder => "remainder",
+    }
+}
+
+/// The word of a float comparison in the certificate text.
+fn comparison_word(comparison: Comparison) -> &'static str {
+    match comparison {
+        Comparison::Equal => "equal",
+        Comparison::NotEqual => "not-equal",
+        Comparison::Less => "less",
+        Comparison::LessEqual => "less-equal",
+        Comparison::Greater => "greater",
+        Comparison::GreaterEqual => "greater-equal",
     }
 }
 
@@ -778,6 +823,55 @@ impl<'a> Cursor<'a> {
                     left: self.linear()?,
                     right: self.linear()?,
                 }
+            }
+            "float" => {
+                let kind = self.word()?;
+                let ty_word = self.word()?;
+                let ty = FloatType::from_name(ty_word)
+                    .ok_or_else(|| format!("`{ty_word}` is not a float type"))?;
+                let arithmetic = [
+                    Arithmetic::Add,
+                    Arithmetic::Subtract,
+                    Arithmetic::Multiply,
+                    Arithmetic::Divide,
+                ]
+                .into_iter()
+                .find(|op| arithmetic_word(*op) == kind);
+                let comparison = [
+                    Comparison::Equal,
+                    Comparison::NotEqual,
+                    Comparison::Less,
+                    Comparison::LessEqual,
+                    Comparison::Greater,
+                    Comparison::GreaterEqual,
+                ]
+                .into_iter()
+                .find(|cmp| comparison_word(*cmp) == kind);
+                let op = match (kind, arithmetic, comparison) {
+                    ("literal", _, _) => {
+                        let word = self.word()?;
+                        let bits = word
+                            .strip_prefix("0x")
+                            .and_then(|hex| u64::from_str_radix(hex, 16).ok())
+                            .ok_or_else(|| format!("`{word}` is not the bits of a float"))?;
+                        let value = Float::from_bits(bits);
+                        if ty.round(value) != value {
+                            return Err(format!("`{word}` is not a value of {}", ty.name()));
+                        }
+                        FloatOp::Literal(value, ty)
+                    }
+                    ("negate", _, _) => FloatOp::Negate(ty),
+                    ("from-int", _, _) => FloatOp::FromInt(ty),
+                    ("from-float", _, _) => FloatOp::FromFloat(ty),
+                    (_, Some(op), _) => FloatOp::Arithmetic(op, ty),
+                    (_, _, Some(cmp)) => FloatOp::Compare(cmp, ty),
+                    _ => return Err(format!("`{kind}` is not a float operation")),
+                };
+                let mut args = Vec::new();
+                for _ in 0..op.arity() {
+                    args.push(self.linear()?);
+                }
+                AtomTerm::Float { op, args }
             }
             other => return Err(format!("`{other}` is not a form of term")),
         })

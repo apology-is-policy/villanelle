@@ -1,0 +1,75 @@
+┄ Floats in a program that the checker accepts whole ([E-Float], [I6]). A
+┄ float is opaque to the facts: each operation is a symbol, so what a test
+┄ of a comparison establishes is known again where the same comparison of
+┄ the same values is asked, and nothing else is.
+
+┄ The condition is the comparison that the test made.
+control below(x : f64, y : f64) ■ { below {value : f64} ⇐ value < y │ other }
+⊤ ▷ t : ? x < y
+t.true ▷ ■ below {x}
+⊤ ▷ ■ other
+
+┄ A copy is the value it copies, so its comparison is the same symbol.
+control copied(a : f32, b : f32) ■ { below {value : f32} ⇐ value < b │ other }
+⊤ ▷ c := a
+⊤ ▷ t : ? c < b
+t.true ▷ ■ below {a}
+⊤ ▷ ■ other
+
+┄ A precondition on floats, proved from a test of the same comparison.
+control positive(a : f64) ⊢ a > 0.0 ■ { result {value : f64} }
+⊤ ▷ ■ result {a}
+
+control caller(a : f64) ■ { result {value : f64} │ other }
+⊤ ▷ t : ? a > 0.0
+t.true ▷ p : Δ positive(a) ▸ result {value}
+p.result ▷ ■ result {value}
+⊤ ▷ ■ other
+
+┄ The same sum of the same operands is one value: the test of the first
+┄ sum proves the condition on the second.
+control sums(a : f64, b : f64) ■ { small {value : f64} ⇐ value ≤ 1.0 │ large }
+⊤ ▷ t : ? a + b ≤ 1.0
+t.true ▷ ■ small {a + b}
+⊤ ▷ ■ large
+
+┄ Arithmetic and conversions have no obligation.
+control mix(a : f64, b : f32, n : i64) ■ { result {value : f64, narrow : f32} }
+⊤ ▷ ■ result {(a ÷ f64(b) - f64(n)) * -0.5, f32(a) + b}
+
+┄ The integer that a decided conversion gives has the range of its type,
+┄ and a test bounds it further.
+control next(x : f32) ■ { result {value : u8} ⇐ value ≥ 1 │ outside }
+⊤ ▷ t : Δ u8(x) ▸ truncated {value} │ outside {}
+t.truncated ▷ u : ? value < 255
+u.true ▷ ■ result {value + 1}
+⊤ ▷ ■ outside
+
+control order(a : f64, b : f64) ■ { before │ equal │ after }
+⊤ ▷ o : Δ total_order(a, b) ▸ before {} │ equal {} │ after {}
+o.before ▷ ■ before
+o.equal ▷ ■ equal
+o.after ▷ ■ after
+
+//! run below(1.0, 2.0) => done below {1.0}
+//! run below(NaN, 2.0) => done other
+//! run copied(-0.5, 0.0) => done below {-0.5}
+//! run copied(NaN, 0.0) => done other
+//! run caller(0.5) => done result {0.5}
+//! run caller(-0.0) => done other
+//! run caller(NaN) => done other
+//! run sums(0.25, 0.75) => done small {1.0}
+//! run sums(0.5, 0.5000000000000001) => done small {1.0}
+//! run sums(0.5, 0.6) => done large
+//! run sums(NaN, 0.0) => done large
+//! run mix(1.0, 0.5, 3) => done result {0.5, 1.5}
+//! run mix(1.0, 0.0, 0) => done result {-inf, 1.0}
+//! run mix(1e300, 3e38, 9223372036854775807) => done result {-1.666666663612358e261, inf}
+//! run next(0.5) => done result {1}
+//! run next(254.9) => done result {255}
+//! run next(255.0) => done outside
+//! run next(-1.0) => done outside
+//! run next(inf) => done outside
+//! run order(1.0, NaN) => done before
+//! run order(NaN, -inf) => done after
+//! run order(-0.0, -0.0) => done equal

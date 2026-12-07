@@ -1,0 +1,5 @@
+┄ [C1] A float literal is no integer: `1.5` stands where a `u32` is wanted.
+control f() ■ { result {value : u32} }
+⊤ ▷ ■ result {1.5}
+
+//! reject C1

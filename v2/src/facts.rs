@@ -761,7 +761,8 @@ impl Solver {
             | AtomTerm::PureAlt(_, _)
             | AtomTerm::PurePay(_, _, _, _)
             | AtomTerm::StrLit(_)
-            | AtomTerm::Trim(_) => None,
+            | AtomTerm::Trim(_)
+            | AtomTerm::Float { .. } => None,
         }
     }
 
@@ -874,6 +875,16 @@ impl Solver {
                 args2: vec![a2.clone()],
                 iff: false,
             }),
+            // [S5]: a float operation is a function of its arguments.
+            (AtomTerm::Float { op: o1, args: a1 }, AtomTerm::Float { op: o2, args: a2 })
+                if o1 == o2 =>
+            {
+                Some(PairRule::Congruence {
+                    args1: a1.clone(),
+                    args2: a2.clone(),
+                    iff: false,
+                })
+            }
             (
                 AtomTerm::Total {
                     overflow: o1,

@@ -1,0 +1,6 @@
+┄ [C1] The wrapping and saturating operators take integers: a float has no
+┄ greatest value to wrap at.
+control f(a : f32, b : f32) ■ { result {value : f32} }
+⊤ ▷ ■ result {a +% b}
+
+//! reject C1

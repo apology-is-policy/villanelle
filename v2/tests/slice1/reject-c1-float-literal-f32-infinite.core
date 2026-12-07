@@ -1,0 +1,6 @@
+┄ [C1] A float literal is finite at its type: `1e39` is a value of `f64` and
+┄ no value of `f32`.
+control f() ■ { result {value : f32} }
+⊤ ▷ ■ result {1e39}
+
+//! reject C1

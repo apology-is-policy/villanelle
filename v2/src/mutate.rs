@@ -425,6 +425,7 @@ fn walk(expr: &mut Expr, visit: &mut dyn FnMut(&mut Expr)) {
     visit(expr);
     match expr {
         Expr::Integer(_)
+        | Expr::Float(_)
         | Expr::Boolean(_)
         | Expr::String(_)
         | Expr::Name(_)

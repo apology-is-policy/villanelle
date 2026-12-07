@@ -10,10 +10,10 @@ use crate::int::Int;
 use crate::syntax;
 use crate::typed::{
     Alternative, Arithmetic, Arm, Body, BodyId, BorrowMode, BoundaryDef, BoundaryId, BuiltinOp,
-    Command, Comparison, Control, ControlBody, ControlId, Expr, Function, FunctionId, IntType,
-    Kind, LoopHead, Operation, OutcomeDef, OutcomeId, Overflow, Parameter, Place, PlaceStep,
-    Program, ResourceDef, ResourceId, Selector, Site, SiteId, Statement, StructDef, StructId, Type,
-    Var, VarId, VarRef, VariantConstructor, VariantDef, VariantId,
+    Command, Comparison, Control, ControlBody, ControlId, Expr, FloatType, Function, FunctionId,
+    IntType, Kind, LoopHead, Operation, OutcomeDef, OutcomeId, Overflow, Parameter, Place,
+    PlaceStep, Program, ResourceDef, ResourceId, Selector, Site, SiteId, Statement, StructDef,
+    StructId, Type, Var, VarId, VarRef, VariantConstructor, VariantDef, VariantId,
 };
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -92,6 +92,30 @@ fn fail<T>(line: u32, clause: &'static str, message: impl Into<String>) -> Resul
 /// An integer literal that nothing else types is a `u32` (surface, section
 /// 13, choice 10).
 const DEFAULT_INTEGER: Type = Type::Int(IntType::U32);
+
+/// The type of an expression whose only types are those of its literals
+/// ([C1]): `f64` where a float literal is among its operands, else
+/// [`DEFAULT_INTEGER`].
+fn literal_default(expr: &syntax::Expr) -> Type {
+    if float_literal(expr) {
+        Type::Float(FloatType::F64)
+    } else {
+        DEFAULT_INTEGER
+    }
+}
+
+/// Whether a float literal gives `expr` its type: the literal, its
+/// negation, or arithmetic with one among its operands.
+fn float_literal(expr: &syntax::Expr) -> bool {
+    match expr {
+        syntax::Expr::Float(_) => true,
+        syntax::Expr::Unary(syntax::Unary::Negate, inner) => float_literal(inner),
+        syntax::Expr::Binary(operator, left, right) if operator.level() > 3 => {
+            float_literal(left) || float_literal(right)
+        }
+        _ => false,
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -211,6 +235,7 @@ impl Globals<'_> {
         match ty {
             Type::Bool => Ok(Type::Bool),
             Type::Int(i) => Ok(Type::Int(*i)),
+            Type::Float(f) => Ok(Type::Float(*f)),
             Type::String => Ok(Type::String),
             Type::Ref(mode, inner) => {
                 if in_outcome {
@@ -251,6 +276,9 @@ impl Globals<'_> {
             Type::Map(k, v) => {
                 let rk = self.resolve_type(k, false, in_outcome, line)?;
                 let rv = self.resolve_type(v, false, in_outcome, line)?;
+                if self.holds_float(&rk) {
+                    return float_key(line, &rk);
+                }
                 Ok(Type::Map(Box::new(rk), Box::new(rv)))
             }
             Type::OutcomeNamed(name) => {
@@ -347,7 +375,7 @@ impl Globals<'_> {
 
     fn is_clonable(&self, ty: &Type) -> bool {
         match ty.deref_type() {
-            Type::Bool | Type::Int(_) | Type::String => true,
+            Type::Bool | Type::Int(_) | Type::Float(_) | Type::String => true,
             Type::Struct(id, _) => self.structs[*id].clonable,
             Type::Variant(id, _) => self.variants[*id].clonable,
             Type::Resource(_, _)
@@ -358,6 +386,68 @@ impl Globals<'_> {
             Type::Vector(elem) | Type::Box(elem) => self.is_clonable(elem),
             Type::Map(k, v) => self.is_clonable(k) && self.is_clonable(v),
             Type::Ref(_, _) | Type::Named(_) | Type::Applied(..) => false,
+        }
+    }
+
+    /// Whether a float occurs in `ty`, in a component at any depth ([C1]:
+    /// no key of a map holds one). The fields of a struct or a variant
+    /// declared later than the type that names it may not be resolved yet;
+    /// `float_keys` asks again of every declared field once they are.
+    fn holds_float(&self, ty: &Type) -> bool {
+        fn holds(globals: &Globals<'_>, ty: &Type, seen: &mut Vec<Type>) -> bool {
+            match ty {
+                Type::Float(_) => true,
+                Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
+                    holds(globals, inner, seen)
+                }
+                Type::Map(key, value) => holds(globals, key, seen) || holds(globals, value, seen),
+                Type::Struct(id, _) => {
+                    if seen.contains(ty) {
+                        return false;
+                    }
+                    seen.push(ty.clone());
+                    let fields: Vec<Type> = globals.structs[*id]
+                        .fields
+                        .iter()
+                        .map(|field| field.ty.clone())
+                        .collect();
+                    fields.iter().any(|field| holds(globals, field, seen))
+                }
+                Type::Variant(id, _) => {
+                    if seen.contains(ty) {
+                        return false;
+                    }
+                    seen.push(ty.clone());
+                    let fields: Vec<Type> = globals.variants[*id]
+                        .constructors
+                        .iter()
+                        .flat_map(|constructor| constructor.fields.iter())
+                        .map(|field| field.ty.clone())
+                        .collect();
+                    fields.iter().any(|field| holds(globals, field, seen))
+                }
+                _ => false,
+            }
+        }
+        holds(self, ty, &mut Vec::new())
+    }
+
+    /// The key type of a map within `ty` that holds a float, without going
+    /// into the fields of a struct or a variant, which are asked of where
+    /// they are declared.
+    fn float_key_in(&self, ty: &Type) -> Option<Type> {
+        match ty {
+            Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
+                self.float_key_in(inner)
+            }
+            Type::Map(key, value) => {
+                if self.holds_float(key) {
+                    Some((**key).clone())
+                } else {
+                    self.float_key_in(key).or_else(|| self.float_key_in(value))
+                }
+            }
+            _ => None,
         }
     }
 
@@ -372,7 +462,9 @@ impl Globals<'_> {
 
     fn kind(&self, ty: &Type) -> Kind {
         match ty {
-            Type::Bool | Type::Int(_) | Type::Ref(BorrowMode::Shared, _) => Kind::Copy,
+            Type::Bool | Type::Int(_) | Type::Float(_) | Type::Ref(BorrowMode::Shared, _) => {
+                Kind::Copy
+            }
             Type::String | Type::Ref(BorrowMode::Exclusive, _) => Kind::Drop,
             Type::Struct(id, _) => self.structs[*id].kind,
             Type::Variant(id, _) => self.variants[*id].kind,
@@ -391,6 +483,7 @@ impl Globals<'_> {
         match ty {
             Type::Bool
             | Type::Int(_)
+            | Type::Float(_)
             | Type::String
             | Type::Ref(_, _)
             | Type::Tasks(_, _)
@@ -409,6 +502,7 @@ impl Globals<'_> {
         match ty {
             Type::Bool
             | Type::Int(_)
+            | Type::Float(_)
             | Type::String
             | Type::Ref(_, _)
             | Type::Tasks(_, _)
@@ -486,7 +580,7 @@ impl Typer<'_> {
     /// integer literals, `[]` or `∅`, which takes the type its place expects.
     fn kind(&self, expr: &syntax::Expr) -> Result<Option<Type>, Error> {
         Ok(match expr {
-            syntax::Expr::Integer(_) | syntax::Expr::EmptyMap => None,
+            syntax::Expr::Integer(_) | syntax::Expr::Float(_) | syntax::Expr::EmptyMap => None,
             syntax::Expr::Boolean(_) => Some(Type::Bool),
             syntax::Expr::String(_) => Some(Type::String),
             syntax::Expr::Name(name) => match self.scope.find(name) {
@@ -626,6 +720,9 @@ impl Typer<'_> {
                 if let Some(target) = self.conversion(name) {
                     return Ok(Some(Type::Int(target)));
                 }
+                if let Some(target) = self.float_conversion(name) {
+                    return Ok(Some(Type::Float(target)));
+                }
                 let name = self.instance(name, None, arguments)?;
                 Some(self.globals.function_types[self.function(&name)?].1.clone())
             }
@@ -686,8 +783,15 @@ impl Typer<'_> {
                 syntax::Expr::Vector(items) if items.is_empty() => {
                     return self.error("`[]` needs a vector type annotation");
                 }
-                syntax::Expr::Vector(_) => Type::Vector(Box::new(DEFAULT_INTEGER)),
-                _ => DEFAULT_INTEGER,
+                syntax::Expr::Vector(items) => {
+                    let element = if items.iter().any(float_literal) {
+                        Type::Float(FloatType::F64)
+                    } else {
+                        DEFAULT_INTEGER
+                    };
+                    Type::Vector(Box::new(element))
+                }
+                _ => literal_default(expr),
             },
         };
         self.build(expr, &ty)
@@ -709,6 +813,20 @@ impl Typer<'_> {
             }
         }
         Ok(Expr::Integer(value, *ty))
+    }
+
+    /// A float literal where `expected` is asked for ([C1], [E-Float]): the
+    /// value of that float type nearest to it, which must be finite.
+    fn float(&self, text: &str, expected: &Type) -> Result<Expr, Error> {
+        let Type::Float(ty) = expected else {
+            return self.error(format!(
+                "the float {text} stands where {expected} is expected"
+            ));
+        };
+        match ty.literal(text) {
+            Some(value) => Ok(Expr::Float(value, *ty)),
+            None => self.error(format!("{text} is not a finite value of {}", ty.name())),
+        }
     }
 
     fn integer_type(&self, expected: &Type, what: &str) -> Result<IntType, Error> {
@@ -1090,6 +1208,11 @@ impl Typer<'_> {
             None => Type::Int(target),
             Some(ty) => match ty.deref_type() {
                 Type::Int(source) => Type::Int(*source),
+                Type::Float(_) => {
+                    return self.error(format!(
+                        "a float becomes {name} only as the operation of a decision, `Δ {name}(…)`"
+                    ));
+                }
                 other => {
                     return self.error(format!(
                         "a conversion to {name} takes an integer, and its operand is {other}"
@@ -1099,6 +1222,53 @@ impl Typer<'_> {
         };
         let operand = self.build(&arguments[0], &source)?;
         Ok(Expr::Convert(Box::new(operand), target))
+    }
+
+    /// The float type to which the call `name(…)` converts its operand,
+    /// where `name` is a float type and no function of that name is declared
+    /// ([E-Float]).
+    fn float_conversion(&self, name: &str) -> Option<FloatType> {
+        if self.globals.function_ids.contains_key(name) {
+            return None;
+        }
+        FloatType::from_name(name)
+    }
+
+    /// `τ(e)` for a float type `τ` ([E-Float], [C1]): `e` is an integer or a
+    /// float of its own type; a float literal there is one of `τ`.
+    fn to_float(
+        &self,
+        target: FloatType,
+        arguments: &[syntax::Expr],
+        expected: &Type,
+    ) -> Result<Expr, Error> {
+        let name = target.name();
+        if *expected != Type::Float(target) {
+            return self.error(format!(
+                "`{name}(…)` yields {name}, and {expected} is expected"
+            ));
+        }
+        if arguments.len() != 1 {
+            return self.error(format!(
+                "a conversion to {name} takes 1 operand, and {} are given",
+                arguments.len()
+            ));
+        }
+        let source = match self.kind(&arguments[0])? {
+            None if float_literal(&arguments[0]) => Type::Float(target),
+            None => DEFAULT_INTEGER,
+            Some(ty) => match ty.deref_type() {
+                Type::Int(source) => Type::Int(*source),
+                Type::Float(source) => Type::Float(*source),
+                other => {
+                    return self.error(format!(
+                        "a conversion to {name} takes an integer or a float, and its operand is {other}"
+                    ));
+                }
+            },
+        };
+        let operand = self.build(&arguments[0], &source)?;
+        Ok(Expr::ToFloat(Box::new(operand), target))
     }
 
     /// The type whose limit `τ.min` or `τ.max` is, where `τ` is an integer
@@ -1176,6 +1346,7 @@ impl Typer<'_> {
 
         match expr {
             syntax::Expr::Integer(value) => self.literal(value.clone(), expected),
+            syntax::Expr::Float(text) => self.float(text, expected),
             syntax::Expr::Boolean(value) => {
                 if *expected != Type::Bool {
                     return self.error(format!("a bool stands where {expected} is expected"));
@@ -1398,6 +1569,10 @@ impl Typer<'_> {
                 Ok(Expr::Not(Box::new(self.build(operand, &Type::Bool)?)))
             }
             syntax::Expr::Unary(syntax::Unary::Negate, operand) => {
+                if let Type::Float(ty) = expected {
+                    let operand = self.build(operand, expected)?;
+                    return Ok(Expr::FloatNegate(Box::new(operand), *ty));
+                }
                 let ty = self.integer_type(expected, "a negation")?;
                 if let syntax::Expr::Integer(value) = &**operand {
                     return self.literal(value.negate(), expected);
@@ -1424,6 +1599,9 @@ impl Typer<'_> {
                 }
                 if let Some(target) = self.conversion(name) {
                     return self.convert(target, arguments, expected);
+                }
+                if let Some(target) = self.float_conversion(name) {
+                    return self.to_float(target, arguments, expected);
                 }
                 let name = &*self.instance(name, None, arguments)?;
                 let id = self.function(name)?;
@@ -1502,6 +1680,13 @@ impl Typer<'_> {
             _ => None,
         };
         if let Some((overflow, arithmetic)) = total {
+            if let Type::Float(ty) = expected {
+                return self.error(format!(
+                    "`{}` takes integers, and {} is expected",
+                    overflow.glyph(arithmetic),
+                    ty.name()
+                ));
+            }
             let ty = self.integer_type(expected, "arithmetic")?;
             return Ok(Expr::Total(
                 overflow,
@@ -1512,6 +1697,18 @@ impl Typer<'_> {
             ));
         }
         if let Some(arithmetic) = arithmetic {
+            if let Type::Float(ty) = expected {
+                if arithmetic == Arithmetic::Remainder {
+                    return self
+                        .error(format!("`%` takes integers, and {} is expected", ty.name()));
+                }
+                return Ok(Expr::FloatArithmetic(
+                    arithmetic,
+                    Box::new(self.build(left, expected)?),
+                    Box::new(self.build(right, expected)?),
+                    *ty,
+                ));
+            }
             let ty = self.integer_type(expected, "arithmetic")?;
             return Ok(Expr::Arithmetic(
                 arithmetic,
@@ -1545,6 +1742,9 @@ impl Typer<'_> {
                         ));
                     }
                     (Some(a), _) | (_, Some(a)) => a,
+                    (None, None) if float_literal(left) || float_literal(right) => {
+                        Type::Float(FloatType::F64)
+                    }
                     (None, None) => DEFAULT_INTEGER,
                 };
                 let comparison = match operator {
@@ -1556,12 +1756,15 @@ impl Typer<'_> {
                     _ => Comparison::GreaterEqual,
                 };
                 let ordered = !matches!(comparison, Comparison::Equal | Comparison::NotEqual);
+                // [E-Float]: floats compare and order as IEEE says, though a
+                // value that holds one does not compare whole ([C1]).
+                let float = matches!(operand.deref_type().unboxed(), Type::Float(_));
                 if ordered {
-                    if !matches!(operand, Type::Int(_)) {
+                    if !matches!(operand, Type::Int(_) | Type::Float(_)) {
                         return self
                             .error(format!("`{}` does not order {operand}s", operator.glyph()));
                     }
-                } else if !self.globals.is_comparable(&operand) {
+                } else if !float && !self.globals.is_comparable(&operand) {
                     return self.error(format!(
                         "`{}` cannot compare values of type {operand}",
                         operator.glyph()
@@ -2799,6 +3002,102 @@ impl<'g, 'a> Builder<'g, 'a> {
                     contract,
                 ))
             }
+            "total_order" => {
+                if arguments.len() != 2 {
+                    return fail(line, "C1", "`total_order` takes 2 arguments");
+                }
+                // [C1]: two floats of one type (section 6.6).
+                let ty = match (typer.kind(&arguments[0])?, typer.kind(&arguments[1])?) {
+                    (Some(a), Some(b)) if a != b => {
+                        return fail(
+                            line,
+                            "C1",
+                            format!("the operands of `total_order` have the types {a} and {b}"),
+                        );
+                    }
+                    (Some(a), _) | (_, Some(a)) => a,
+                    (None, None) => Type::Float(FloatType::F64),
+                };
+                if !matches!(ty, Type::Float(_)) {
+                    return fail(
+                        line,
+                        "C1",
+                        format!("`total_order` takes floats, and its operands have the type {ty}"),
+                    );
+                }
+                let left = typer.build(&arguments[0], &ty)?;
+                let right = typer.build(&arguments[1], &ty)?;
+                let contract: Vec<Alternative> = ["before", "equal", "after"]
+                    .into_iter()
+                    .map(|name| Alternative {
+                        name: name.to_string(),
+                        fields: Vec::new(),
+                        condition: None,
+                    })
+                    .collect();
+                Ok((
+                    0,
+                    Operation::Builtin {
+                        op: BuiltinOp::TotalOrder,
+                        target: None,
+                        contract: contract.clone(),
+                    },
+                    vec![left, right],
+                    contract,
+                ))
+            }
+            _ if IntType::from_name(operation).is_some() => {
+                // The conversion of a float to an integer type, decided
+                // (section 6.6, the author's choice of 7 December 2026).
+                let target = IntType::from_name(operation).expect("an integer type");
+                if arguments.len() != 1 {
+                    return fail(
+                        line,
+                        "C1",
+                        format!("a conversion to {operation} takes 1 operand"),
+                    );
+                }
+                let ty = match typer.kind(&arguments[0])? {
+                    Some(ty) => ty.deref_type().clone(),
+                    None => literal_default(&arguments[0]),
+                };
+                if !matches!(ty, Type::Float(_)) {
+                    return fail(
+                        line,
+                        "C1",
+                        format!(
+                            "`Δ {operation}(…)` decides the conversion of a float, and its operand is {ty}; an integer converts as an expression, `{operation}(…)`"
+                        ),
+                    );
+                }
+                let operand = typer.build(&arguments[0], &ty)?;
+                let contract = vec![
+                    Alternative {
+                        name: "truncated".to_string(),
+                        fields: vec![Parameter {
+                            name: "value".to_string(),
+                            ty: Type::Int(target),
+                            origins: Vec::new(),
+                        }],
+                        condition: None,
+                    },
+                    Alternative {
+                        name: "outside".to_string(),
+                        fields: Vec::new(),
+                        condition: None,
+                    },
+                ];
+                Ok((
+                    0,
+                    Operation::Builtin {
+                        op: BuiltinOp::Truncate(target),
+                        target: None,
+                        contract: contract.clone(),
+                    },
+                    vec![operand],
+                    contract,
+                ))
+            }
             _ => fail(line, "C1", format!("`{operation}` is not a control")),
         }
     }
@@ -3966,6 +4265,7 @@ fn marks_a_read(expr: &syntax::Expr, read: bool) -> bool {
     use syntax::Expr as E;
     match expr {
         E::Integer(_)
+        | E::Float(_)
         | E::Boolean(_)
         | E::String(_)
         | E::Name(_)
@@ -3996,6 +4296,7 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
     match expr {
         Expr::Boolean(_)
         | Expr::Integer(_, _)
+        | Expr::Float(_, _)
         | Expr::String(_)
         | Expr::Var(_, _)
         | Expr::Old(_, _)
@@ -4006,6 +4307,8 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
         Expr::Move(inner, _)
         | Expr::Negate(inner, _)
         | Expr::Convert(inner, _)
+        | Expr::FloatNegate(inner, _)
+        | Expr::ToFloat(inner, _)
         | Expr::Not(inner)
         | Expr::Field(inner, _, _, _)
         | Expr::Len(inner)
@@ -4030,6 +4333,7 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
             }
         }
         Expr::Arithmetic(_, left, right, _)
+        | Expr::FloatArithmetic(_, left, right, _)
         | Expr::Total(_, _, left, right, _)
         | Expr::Compare(_, left, right)
         | Expr::And(left, right)
@@ -4140,6 +4444,16 @@ fn check_type_cycles(
 
 /// Computes `kind`, `fault_releasable`, `holds_obligation`, `clonable`, and
 /// `comparable` for all structs, variants, and outcomes ([T1] to [T3]).
+/// [C1]: a float in the key type of a map is refused: a map orders its keys,
+/// and IEEE's comparisons are no order.
+fn float_key<T>(line: u32, key: &Type) -> Result<T, Error> {
+    fail(
+        line,
+        "C1",
+        format!("the key type {key} of a map holds a float, which has no order of its own"),
+    )
+}
+
 fn compute_type_properties(
     globals: &mut Globals<'_>,
     source_structs: &[&syntax::StructDecl],
@@ -4207,6 +4521,24 @@ fn compute_type_properties(
                 }
             }
             globals.outcomes[oid].fault_releasable = fault_rel;
+        }
+    }
+
+    // [C1]: no declared field is a map whose key holds a float. The fields
+    // are all resolved now, which they may not have been when a map type
+    // naming a struct declared after it was.
+    for (sid, st) in globals.structs.iter().enumerate() {
+        for field in &st.fields {
+            if let Some(key) = globals.float_key_in(&field.ty) {
+                return float_key(source_structs[sid].line, &key);
+            }
+        }
+    }
+    for (vid, var) in globals.variants.iter().enumerate() {
+        for field in var.constructors.iter().flat_map(|c| c.fields.iter()) {
+            if let Some(key) = globals.float_key_in(&field.ty) {
+                return float_key(source_variants[vid].line, &key);
+            }
         }
     }
 
@@ -5135,7 +5467,12 @@ pub fn resolve_with(
 fn syntax_mentions(expr: &syntax::Expr, name: &str) -> bool {
     use syntax::Expr as E;
     match expr {
-        E::Integer(_) | E::Boolean(_) | E::String(_) | E::EmptyMap | E::TasksEmpty(_) => false,
+        E::Integer(_)
+        | E::Float(_)
+        | E::Boolean(_)
+        | E::String(_)
+        | E::EmptyMap
+        | E::TasksEmpty(_) => false,
         E::Name(n) | E::Old(n) | E::Count(n) => n == name,
         E::Move(inner)
         | E::Borrow(_, inner)

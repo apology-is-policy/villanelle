@@ -1,0 +1,10 @@
+// [C1]: the key of a map in a field may be a struct declared after it; that
+// struct holds a float, so the field is refused all the same.
+struct table {entries : point ⇀ string}
+struct point {x : f64, y : f64}
+
+control c(t : table)
+    ■ { size {n : usize} }
+    ⊤ ▷ ■ size {len(t.entries)}
+
+//! reject C1

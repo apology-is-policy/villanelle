@@ -1,0 +1,8 @@
+┄ [C1] The decision `Δ i64(…)` converts a float; an integer converts as an
+┄ expression, `i64(n)`.
+control f(n : i32) ■ { truncated {value : i64} │ outside }
+⊤ ▷ t : Δ i64(n) ▸ truncated {value} │ outside {}
+t.truncated ▷ ■ truncated {value}
+⊤ ▷ ■ outside
+
+//! reject C1

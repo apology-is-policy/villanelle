@@ -5,7 +5,7 @@ use crate::differential::{Verdict, compare};
 use crate::host::{Answer, Arithmetic, Completion, Host, Scheduled, Script};
 use crate::int::Int;
 use crate::oracle::{Config, End, Event, RuntimeStep, Value};
-use crate::typed::{BorrowMode, Control, Program, Type};
+use crate::typed::{BorrowMode, Control, Float, FloatType, Program, Type};
 use crate::{erased, resolve, surface, text};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -97,6 +97,29 @@ fn pieces(text: &str) -> Result<Vec<Piece>, String> {
                 characters[index]
             ));
         }
+        // A float, `1.5` or `-2.5e-3`, is one word with its point.
+        let integral = {
+            let digits = characters[start..index]
+                .strip_prefix(&['-'])
+                .unwrap_or(&characters[start..index]);
+            !digits.is_empty() && digits.iter().all(char::is_ascii_digit)
+        };
+        if integral
+            && characters.get(index) == Some(&'.')
+            && characters.get(index + 1).is_some_and(char::is_ascii_digit)
+        {
+            index += 1;
+            while index < characters.len() {
+                let character = characters[index];
+                let sign =
+                    matches!(character, '-' | '+') && matches!(characters[index - 1], 'e' | 'E');
+                if character.is_ascii_alphanumeric() || sign {
+                    index += 1;
+                } else {
+                    break;
+                }
+            }
+        }
         // The name of an instance, `pair⟨u32, u8⟩`, is one word with its
         // types, as the core text writes it (oracle section 3).
         if characters.get(index) == Some(&'⟨') {
@@ -128,6 +151,9 @@ fn pieces(text: &str) -> Result<Vec<Piece>, String> {
 enum RawValue {
     Bool(bool),
     Int(Int),
+    /// A float as written (`1.5`, `-2.5e-3`, `NaN`, `inf`, `-inf`), read at
+    /// the type that the signature gives it.
+    Float(String),
     String(String),
     Vector(Vec<RawValue>),
     Map(Vec<(RawValue, RawValue)>),
@@ -285,6 +311,7 @@ fn resolve_raw_value(program: &Program, raw: &RawValue) -> Result<Value, String>
         )),
         RawValue::Bool(b) => Ok(Value::Bool(*b)),
         RawValue::Int(i) => Ok(Value::Int(i.clone())),
+        RawValue::Float(text) => float_value(text, FloatType::F64),
         RawValue::String(s) => Ok(Value::String(s.clone())),
         RawValue::Vector(items) => Ok(Value::Vector(
             items
@@ -400,12 +427,31 @@ fn resolve_outcome_raw(
     })
 }
 
+/// A float of a directive at the type `ty`: a literal's value ([E-Float]),
+/// or NaN or an infinity.
+fn float_value(text: &str, ty: FloatType) -> Result<Value, String> {
+    let value = match text {
+        "NaN" => Float::NAN,
+        "inf" => Float::new(f64::INFINITY),
+        "-inf" => Float::new(f64::NEG_INFINITY),
+        _ => ty
+            .literal(text)
+            .ok_or_else(|| format!("`{text}` is no finite value of {}", ty.name()))?,
+    };
+    Ok(Value::Float(ty, value))
+}
+
 fn resolve_raw_value_typed(
     program: &Program,
     raw: &RawValue,
     expected: Option<&Type>,
 ) -> Result<Value, String> {
     match raw {
+        RawValue::Float(text) => match expected.map(Type::deref_type) {
+            Some(Type::Float(ty)) => float_value(text, *ty),
+            Some(other) => Err(format!("`{text}` is no value of {other}")),
+            None => float_value(text, FloatType::F64),
+        },
         RawValue::Variant { name, ctor, fields } if name == "outcome" => {
             resolve_outcome_raw(program, ctor, fields, expected)
         }
@@ -756,6 +802,15 @@ impl Reader {
         match word.as_str() {
             "true" => Ok(RawValue::Bool(true)),
             "false" => Ok(RawValue::Bool(false)),
+            "NaN" | "inf" | "-inf" => Ok(RawValue::Float(word)),
+            number
+                if number.contains(['.', 'e', 'E'])
+                    && number
+                        .trim_start_matches('-')
+                        .starts_with(|c: char| c.is_ascii_digit()) =>
+            {
+                Ok(RawValue::Float(word))
+            }
             digits => Int::parse(digits)
                 .map(RawValue::Int)
                 .ok_or(format!("`{digits}` is not a value")),

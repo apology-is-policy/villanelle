@@ -764,6 +764,7 @@ fn collect_old_uses(expr: &Expr, len_old: &mut HashSet<String>, val_old: &mut Ha
             }
         }
         Expr::Integer(_)
+        | Expr::Float(_)
         | Expr::Boolean(_)
         | Expr::String(_)
         | Expr::Name(_)
@@ -1236,6 +1237,7 @@ fn is_var_used_in_expr(expr: &Expr, name: &str) -> bool {
         | Expr::Variant(_, _, args)
         | Expr::Vector(args) => args.iter().any(|a| is_var_used_in_expr(a, name)),
         Expr::Integer(_)
+        | Expr::Float(_)
         | Expr::Boolean(_)
         | Expr::String(_)
         | Expr::EmptyMap
@@ -1576,6 +1578,7 @@ fn subst_and_rename_expr(
 ) {
     match expr {
         Expr::Integer(_)
+        | Expr::Float(_)
         | Expr::Boolean(_)
         | Expr::String(_)
         | Expr::EmptyMap

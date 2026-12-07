@@ -132,6 +132,7 @@ impl Solver {
                     | SortTag::Vector(_)
                     | SortTag::Map(_, _)
                     | SortTag::Tasks(_)
+                    | SortTag::Float(_)
             )
         )
     }
@@ -555,7 +556,8 @@ impl Solver {
                     | AtomTerm::PurePay(_, _, _, _)
                     | AtomTerm::Index { .. }
                     | AtomTerm::Update { .. }
-                    | AtomTerm::Trim(_) => None,
+                    | AtomTerm::Trim(_)
+                    | AtomTerm::Float { .. } => None,
                 };
                 if let Some(v) = val
                     && int_model.get(&id) != Some(&v)

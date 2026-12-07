@@ -357,6 +357,10 @@ impl Binary {
 #[derive(Clone, Debug)]
 pub enum Expr {
     Integer(Int),
+    /// A float literal as written: digits with a decimal point, an
+    /// exponent or both ([E-Float]). Its type, and so its value, come from
+    /// its place ([C1]).
+    Float(String),
     Boolean(bool),
     String(String),
     Name(String),
@@ -450,6 +454,7 @@ fn print_expr(out: &mut String, expr: &Expr, minimum: u8) {
         Expr::Integer(value) => {
             let _ = write!(out, "{value}");
         }
+        Expr::Float(text) => out.push_str(text),
         Expr::Boolean(value) => {
             let _ = write!(out, "{value}");
         }

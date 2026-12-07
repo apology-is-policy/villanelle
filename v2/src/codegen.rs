@@ -34,7 +34,7 @@ use crate::int::Int;
 use crate::oracle::{Config, Event, HOST_SCOPE, RuntimePlace, RuntimeStep, Value};
 use crate::script;
 use crate::typed::{
-    Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Command, Comparison, Control,
+    self, Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Command, Comparison, Control,
     ControlBody, ControlId, Expr, Function, FunctionId, IntType, Kind, Operation, Overflow, Place,
     PlaceStep, Program, Selector, SiteId, Type, VarId, VarRef,
 };
@@ -182,6 +182,7 @@ const HEADER_MACROS: &[&str] = &[
 /// itself. `vn2 emit-c` asks it before [`emit_c_header`]; the module itself
 /// does not depend on these names.
 pub fn check_c_names(program: &Program) -> Result<(), String> {
+    refuse_floats(program)?;
     for s in &program.structs {
         let mut seen: HashMap<String, &str> = HashMap::new();
         for f in &s.fields {
@@ -631,6 +632,7 @@ fn rooted_in_name(expr: &Expr) -> bool {
 
 fn needs_drop(program: &Program, ty: &Type) -> bool {
     match ty {
+        Type::Float(_) => unreachable!("{}", FLOATS_REFUSED),
         Type::Bool | Type::Int(_) | Type::Ref(_, _) | Type::Resource(_, _) => false,
         Type::String | Type::Vector(_) | Type::Map(_, _) | Type::Box(_) => true,
         Type::Struct(sid, _) => program.structs[*sid]
@@ -807,6 +809,7 @@ fn is_unit_outcome(program: &Program, oid: usize) -> bool {
 
 fn llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
+        Type::Float(_) => unreachable!("{}", FLOATS_REFUSED),
         Type::Bool => "i1".to_string(),
         Type::Int(int_ty) => llvm_int_ty(*int_ty, usize_bits).to_string(),
         Type::String => "%vn2.string".to_string(),
@@ -903,6 +906,7 @@ fn c_header_scalar_ty(ty: &Type, usize_bits: u32) -> &'static str {
 
 fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
+        Type::Float(_) => unreachable!("{}", FLOATS_REFUSED),
         Type::Bool
         | Type::Int(_)
         | Type::Resource(_, _)
@@ -980,6 +984,7 @@ fn align_up(offset: usize, align: usize) -> usize {
 fn type_size_align(program: &Program, ty: &Type, usize_bits: u32) -> (usize, usize) {
     let u_bytes = if usize_bits <= 32 { 4 } else { 8 };
     match ty {
+        Type::Float(_) => unreachable!("{}", FLOATS_REFUSED),
         Type::Bool => (1, 1),
         Type::Int(it) => {
             let b = (int_bits(*it, usize_bits) as usize) / 8;
@@ -4065,6 +4070,10 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
 
     fn emit_expr(&mut self, expr: &Expr, access: &VarAccess<'_>) -> String {
         match expr {
+            Expr::Float(..)
+            | Expr::FloatArithmetic(..)
+            | Expr::FloatNegate(..)
+            | Expr::ToFloat(..) => unreachable!("{}", FLOATS_REFUSED),
             // [E-Box]: the value in storage of its own, asked of the host.
             Expr::Box(inner, _) => {
                 let held_ty = inner.ty().deref_type().clone();
@@ -6344,6 +6353,7 @@ fn emit_builtin_call(
 ) {
     let u = em.usize_ty();
     match op {
+        BuiltinOp::TotalOrder | BuiltinOp::Truncate(_) => unreachable!("{}", FLOATS_REFUSED),
         BuiltinOp::Push => {
             em.reg.needed_vec_grow = true;
             em.reg.needed_libc = true;
@@ -7383,7 +7393,119 @@ fn emit_pop_first(
 
 /// Emits the textual LLVM IR module for all functions, boundaries, and controls
 /// of `program`.
+/// Why a float never reaches the lowering: [`refuse_floats`] refuses a
+/// program with one first.
+const FLOATS_REFUSED: &str = "a program with a float is refused before it is lowered";
+
+/// STAND-IN (phase 5 Numbers, checkpoint F1): compiled code has no `f32` or
+/// `f64` yet, and refuses a program that names a float type or computes a
+/// float rather than lower it. Every float of a program is a literal, a
+/// conversion to a float or a value of a name, field or result of a float
+/// type, so the types and the expressions of the program find each one.
+fn refuse_floats(program: &Program) -> Result<(), String> {
+    fn has_float(ty: &Type) -> bool {
+        match ty {
+            Type::Float(_) => true,
+            Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) => has_float(inner),
+            Type::Map(key, value) => has_float(key) || has_float(value),
+            _ => false,
+        }
+    }
+    let floating = |expr: &Expr| typed::occurs(expr, &|part| has_float(&part.ty()));
+    let fields = program
+        .structs
+        .iter()
+        .flat_map(|s| s.fields.iter())
+        .chain(
+            program
+                .variants
+                .iter()
+                .flat_map(|v| v.constructors.iter().flat_map(|c| c.fields.iter())),
+        )
+        .chain(
+            program
+                .outcomes
+                .iter()
+                .flat_map(|o| o.alternatives.iter().flat_map(|a| a.fields.iter())),
+        )
+        .chain(program.functions.iter().flat_map(|f| f.parameters.iter()))
+        .chain(program.boundaries.iter().flat_map(|b| b.parameters.iter()))
+        .chain(program.controls.iter().flat_map(|c| {
+            c.parameters
+                .iter()
+                .chain(c.contract.iter().flat_map(|a| a.fields.iter()))
+        }));
+    let mut types: Vec<&Type> = fields.map(|field| &field.ty).collect();
+    types.extend(program.functions.iter().map(|f| &f.result));
+    let mut exprs: Vec<&Expr> = Vec::new();
+    for function in &program.functions {
+        exprs.push(&function.body);
+        exprs.extend(&function.precondition);
+    }
+    let mut bodies: Vec<&ControlBody> = Vec::new();
+    for control in &program.controls {
+        exprs.extend(&control.precondition);
+        exprs.extend(control.contract.iter().flat_map(|a| &a.condition));
+        bodies.extend(&control.body);
+    }
+    for boundary in &program.boundaries {
+        bodies.push(&boundary.body);
+        bodies.push(&boundary.contingency);
+    }
+    for body in bodies {
+        types.extend(body.vars.iter().map(|var| &var.ty));
+        for statement in body.bodies.iter().flat_map(|b| &b.statements) {
+            match &statement.command {
+                Command::Bind { value, .. }
+                | Command::Unpack { value, .. }
+                | Command::Assign { value, .. }
+                | Command::Oblige(value)
+                | Command::Test {
+                    condition: value, ..
+                }
+                | Command::Fault { message: value, .. } => exprs.push(value),
+                Command::AssignPlace { target, value } => {
+                    exprs.push(value);
+                    types.push(&target.ty);
+                    for step in &target.steps {
+                        if let PlaceStep::Index(at, _) = step {
+                            exprs.push(at);
+                        }
+                    }
+                }
+                Command::Capture { arguments, .. }
+                | Command::Decide { arguments, .. }
+                | Command::Loop {
+                    initial: arguments, ..
+                }
+                | Command::Supervise { arguments, .. }
+                | Command::Spawn { arguments, .. }
+                | Command::Again { arguments, .. }
+                | Command::Leave {
+                    payload: arguments, ..
+                }
+                | Command::Exit {
+                    payload: arguments, ..
+                } => exprs.extend(arguments),
+                Command::Boundary { .. }
+                | Command::Cancel { .. }
+                | Command::Impossible
+                | Command::Terminate(_)
+                | Command::Escalate
+                | Command::Recover { .. } => {}
+            }
+        }
+    }
+    if types.into_iter().any(has_float) || exprs.into_iter().any(floating) {
+        return Err(
+            "compiled code has no `f32` or `f64` yet: the program computes a float".to_string(),
+        );
+    }
+    Ok(())
+}
+
 pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
+    refuse_floats(program)?;
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     let term_tys = compute_control_terminate_tys(program);
@@ -8797,6 +8919,7 @@ pub fn emit_native_harness_with_frame_refusal(
     usize_bits: u32,
     refusal: Option<&crate::oracle::FrameRefusal>,
 ) -> Result<String, String> {
+    refuse_floats(program)?;
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;

@@ -156,6 +156,7 @@ impl Renamer<'_> {
     fn expr(&mut self, expr: &mut Expr) -> Result<(), Unnamed> {
         match expr {
             Expr::Integer(_)
+            | Expr::Float(_)
             | Expr::Boolean(_)
             | Expr::String(_)
             | Expr::Old(_)

@@ -218,6 +218,46 @@ fn the_text_of_the_total_operators_reads_back_and_a_changed_operator_is_refused(
     }
 }
 
+#[test]
+fn the_text_of_float_symbols_reads_back_and_a_changed_operation_is_refused() {
+    // [I6]: a float operation is a symbol by operator and type, so two
+    // comparisons are one value only where operator, type and arguments
+    // agree. The condition of `copied` rests on the pair instance of two
+    // `less` symbols at `f32`, whose first arguments are equal names.
+    let source = include_str!("slice1/checked_floats.core");
+    let program = load(source).expect("a program");
+    let report = check::check(&program).expect("an accepted program");
+    let text = report.certificate_text().expect("a text");
+    assert!(
+        text.contains("float literal f64 0x3ff0000000000000"),
+        "{text}"
+    );
+    assert!(text.contains("float add f64"), "{text}");
+    assert!(round_trip("checked_floats", &report) >= 40);
+    let written = "term u5 written float less f32 {1*u1} {1*u2}";
+    let changes = [
+        "term u5 written float less-equal f32 {1*u1} {1*u2}",
+        "term u5 written float less f64 {1*u1} {1*u2}",
+        "term u5 written float greater f32 {1*u1} {1*u2}",
+        "term u5 written float less f32 {1*u2} {1*u1}",
+    ];
+    assert!(
+        text.contains(written),
+        "the text has no `{written}`:\n{text}"
+    );
+    for changed in changes {
+        let out = text.replacen(written, changed, 1);
+        certificate::validate(&out).expect_err(&format!("a text with `{changed}` for `{written}`"));
+    }
+    // A literal is a value of its type: binary32 holds no `0.1` of binary64.
+    let out = text.replacen(
+        "float literal f64 0x3ff0000000000000",
+        "float literal f32 0x3fb999999999999a",
+        1,
+    );
+    certificate::validate(&out).expect_err("an `f32` literal that binary32 does not hold");
+}
+
 /// A text that no checker wrote. It states: for `x` of type `u8`, there is
 /// no value with `x > 300`. The range of `x` is an instance of [A1], and
 /// the lemma says that `x ≤ 255` and `x ≥ 301` do not hold together.

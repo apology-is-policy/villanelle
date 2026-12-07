@@ -149,8 +149,9 @@ checker reasons only from what is written.
   range ([A1]) and nothing else.
 - **[S2]** `Bool`; one sort for each struct type and each variant type; the
   sort `[σ]` of vectors over `σ`.
-- **[S3]** Every other type is an **uninterpreted sort**: `string`, maps,
-  resources, captured outcomes, task sets, and type parameters. The
+- **[S3]** Every other type is an **uninterpreted sort**: `string`, the
+  floats `f32` and `f64`, maps, resources, captured outcomes, task sets,
+  and type parameters. The
   logic knows that a value of such a sort equals itself and nothing more, apart
   from the measures of [A3].
 
@@ -240,9 +241,16 @@ piece of program text denotes at a statement.
 - **[I5] Products.** A product of two operands of which neither is constant is
   the symbol `mul`, with the bounds of [A9]. Its operands are ordered, so
   `a * b` and `b * a` are one term.
-- **[I6] Other operators.** A numeric conversion denotes the same integer.
-  That it fits is [P5], unless every value of the source type is a value of
-  the target type. The wrapping and saturating operators,
+- **[I6] Other operators.** A conversion between integer types denotes the
+  same integer. That it fits is [P5], unless every value of the source type
+  is a value of the target type. Every operation on floats is a symbol by
+  operator and types: a literal, `+`, `-`, `*`, `/`, `-e`, a conversion to a
+  float, and each comparison, `=` and `≠` included, which are symbols with
+  a `Bool` result and not the equality of the logic, since IEEE's `=` does
+  not hold of NaN and NaN ([E-Float] of the core). Nothing else is known of
+  a float: a decision on the same comparison of the same values gives the
+  same answer, by [S5], and a float operation has no obligation (the
+  author's choice of 7 December 2026). The wrapping and saturating operators,
   bitwise operators and shifts are symbols by operator and type, with the
   axioms of [A10] and [A11]. A comparison of integers is a linear formula.
   Equality at any other type is `=`. An ordering at another type is a symbol
@@ -1209,3 +1217,10 @@ it.
     guarded site with those of its parent in the decision diagram. The
     declaration-order diagram for slice 2 seed 4180 grew to 18,285,451
     nodes. See RC44 in the review.
+
+25. **7 December 2026, sections 3 and 4: floats.** The core has the
+    floats `f32` and `f64` ([E-Float]). [S3] counts them among the
+    uninterpreted sorts, and [I6] makes every operation on them a symbol,
+    a comparison included: the author chose a fact logic that knows
+    nothing of a float but that a symbol is a function. IEEE's `=` is not
+    the logic's `=`, which holds of every term and itself.

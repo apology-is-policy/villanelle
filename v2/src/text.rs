@@ -30,6 +30,8 @@ impl fmt::Display for ParseError {
 enum Tok {
     Name(String),
     Number(String),
+    /// A float literal: digits with a decimal point, an exponent or both.
+    Float(String),
     String(String),
     Top,
     Guard,
@@ -263,10 +265,35 @@ fn lex(source: &str) -> Result<Vec<Token>, ParseError> {
             }
             word(&characters[start..index].iter().collect::<String>())
         } else if character.is_ascii_digit() {
-            while index < characters.len() && characters[index].is_ascii_digit() {
+            let digits = |index: &mut usize| {
+                while *index < characters.len() && characters[*index].is_ascii_digit() {
+                    *index += 1;
+                }
+            };
+            digits(&mut index);
+            let digit_at = |at: usize| characters.get(at).is_some_and(char::is_ascii_digit);
+            let mut float = false;
+            // [E-Float]: `1.5`, `1e9`, `2.5e-3`. A decimal point is part of
+            // the literal only before a digit.
+            if characters.get(index) == Some(&'.') && digit_at(index + 1) {
                 index += 1;
+                digits(&mut index);
+                float = true;
             }
-            Tok::Number(characters[start..index].iter().collect())
+            if matches!(characters.get(index), Some('e' | 'E')) {
+                let sign = usize::from(matches!(characters.get(index + 1), Some('+' | '-')));
+                if digit_at(index + 1 + sign) {
+                    index += 1 + sign;
+                    digits(&mut index);
+                    float = true;
+                }
+            }
+            let text: String = characters[start..index].iter().collect();
+            if float {
+                Tok::Float(text)
+            } else {
+                Tok::Number(text)
+            }
         } else {
             let pair = |second: char| following == Some(second);
             let (tok, length) = match character {
@@ -1530,6 +1557,10 @@ impl Parser {
                 self.advance();
                 Ok(Expr::Integer(Int::parse(&digits).expect("digits")))
             }
+            Tok::Float(text) => {
+                self.advance();
+                Ok(Expr::Float(text))
+            }
             Tok::String(text) => {
                 self.advance();
                 Ok(Expr::String(text))
@@ -1624,7 +1655,7 @@ impl Parser {
 fn describe(tok: &Tok) -> String {
     match tok {
         Tok::Name(name) => format!("`{name}`"),
-        Tok::Number(digits) => format!("`{digits}`"),
+        Tok::Number(digits) | Tok::Float(digits) => format!("`{digits}`"),
         Tok::String(s) => format!("\"{s}\""),
         Tok::End => "the end of the text".to_string(),
         other => format!("{other:?}").to_lowercase(),

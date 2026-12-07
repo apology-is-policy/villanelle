@@ -1,0 +1,12 @@
+// [C1]: a value compared whole holds no float (the author's choice of 7
+// December 2026): IEEE's `=` does not hold of NaN and NaN, so the equality of
+// a struct with a float field would not be one.
+struct point {x : f64, y : f64}
+
+control c(a : point, b : point)
+    ■ { same │ different }
+    ⊤ ▷ t : ? a = b
+    t.true ▷ ■ same
+    ⊤ ▷ ■ different
+
+//! reject C1

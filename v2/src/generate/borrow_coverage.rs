@@ -307,6 +307,7 @@ impl Coverage {
                 }
             }
             Expr::Integer(_)
+            | Expr::Float(_)
             | Expr::Boolean(_)
             | Expr::String(_)
             | Expr::EmptyMap

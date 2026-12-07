@@ -1,0 +1,11 @@
+// [C1]: a variant that holds a float does not compare whole, however deep.
+variant reading {none {} │ some {value : f32}}
+struct sample {at : u32, reading : reading}
+
+control c(a : sample, b : sample)
+    ■ { same │ different }
+    ⊤ ▷ t : ? a ≠ b
+    t.true ▷ ■ different
+    ⊤ ▷ ■ same
+
+//! reject C1

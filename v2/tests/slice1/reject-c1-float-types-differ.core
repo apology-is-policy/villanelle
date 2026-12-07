@@ -1,0 +1,6 @@
+┄ [C1] Both operands of an arithmetic operator have one type: an `f32` and an
+┄ `f64` do not add without a conversion.
+control f(a : f32, b : f64) ■ { result {value : f64} }
+⊤ ▷ ■ result {a + b}
+
+//! reject C1

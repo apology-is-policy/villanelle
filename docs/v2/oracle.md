@@ -3537,6 +3537,88 @@ strengthened (no run overflowed an unsigned saturating product, and the
 products compared for congruence were one term). The Rails reader does not
 read the operators yet: its lexer is in `surface.rs`.
 
+### 16.39 Floats in the core, the oracle and the checker, 7 December 2026
+
+`f32` and `f64` are IEEE 754 binary32 and binary64 ([E-Float] of the core;
+what they are is the author's choice of 7 December 2026, core section 11).
+The core text reads a float literal (`1.5`, `1e9`, `2.5e-3`; `text.rs`
+`Tok::Float`, `syntax::Expr::Float` keeps the text as written), and
+`resolve` types it as `f64` unless the place it stands in wants `f32`, and
+refuses one that is not finite at its type. `typed::Float` is the bits of
+a binary64; an `f32` is the binary32 value widened, which is exact, and the
+core's one NaN is `Float::NAN`, so that equal values have equal bits and a
+`Value` derives `Ord` and `Hash` as before. `typed::FloatType` has the
+meaning on values (`round`, `from_int`, `literal`, `apply`, `negate`,
+`display`, which writes `1.5`, `-0.0`, `NaN`, `inf`), and `Float` has
+IEEE's comparison (`compare`), `total_order` and `truncated`. The typed core
+has `Expr::Float`, `FloatArithmetic`, `FloatNegate` and `ToFloat` (a
+conversion to a float type from an integer or a float), and the built-in
+decisions `BuiltinOp::TotalOrder` (`before`, `equal`, `after`) and
+`BuiltinOp::Truncate(τ)` (`truncated {value : τ}`, `outside`), which
+`resolve` reads from `Δ total_order(a, b)` and `Δ τ(x)` with a float
+operand. It refuses `%` and the total operators of floats, an integer type's
+conversion of a float as an expression, operands of two float types, a
+struct or variant that holds a float where it is compared whole, and a map
+whose key holds a float, also through a struct declared after the field
+(`Globals::float_key_in`, asked again of every declared field once all are
+resolved).
+
+The oracle has `Value::Float(τ, value)`, computes each operation with the
+meaning above in a body, a function and a formula, counts `E-Float`, and
+counts the two decisions as `E-Extern`, as checked arithmetic. A float
+operation is never stuck. The erased semantics computes as the machine:
+`f32` in binary32 and `f64` in binary64 (`Real`), an integer word converted
+by its sign, `total_cmp` for `total_order`, and the decision by comparing
+the truncation with the powers of two that bound the target. Run directives
+read `1.5`, `-2.5e-3`, `NaN`, `inf` and `-inf` at the type of the signature
+(`RawValue::Float`), and the seeded host draws floats (`host::draw_float`:
+half of the time a zero, an infinity, NaN, an extreme or a subnormal).
+
+The checker translates every float operation as a symbol by operator and
+type ([I6], `AtomTerm::Float` with `FloatOp`), with congruence ([S5]: the
+pair instance of two terms with the same operator and type) and nothing
+else: a float term has no arithmetic in the completion of a model, and a
+comparison of floats, `=` and `≠` included, is a symbol with a `Bool`
+result, read as `1 ≤ t`, never the equality of the logic. So a test of
+`x < y` proves a condition that asks `x < y` of the same values, and its
+false arm does not prove `x ≥ y`, which NaN breaks. A float operation has no
+obligation; its operands keep theirs. The certificate text writes the terms
+`float literal f64 0x3ff0000000000000`, `float add f64 l r`,
+`float less f32 l r`, `float negate`, `from-int` and `from-float`, and the
+reader refuses a literal that is no value of its type.
+
+STAND-IN: compiled code has no floats yet. `codegen::refuse_floats`
+refuses every program that names a float type or computes a float (the
+types of the program and every expression of its bodies, functions and
+signatures), in `emit_llvm`, the native harness and `check_c_names`, before
+anything is lowered, and the lowering's float arms are `unreachable!`.
+Floats in compiled code are the next checkpoint (F2).
+
+Tests: `tests/slice1/e-float.core` (74 runs, 70 compared with the erased
+semantics: every operator at both widths, the zeros, the infinities, NaN,
+subnormals, rounding of literals and of conversions, every comparison,
+`total_order` at both widths, the decision at `i64`, `u8` and `usize` at
+both widths, a checked operand stuck first, a function, a formula whose
+`=` is false for NaN, a precondition false for NaN), `checked_floats.core`
+(22 runs, 42 certificates, every control accepted), ten
+`tests/slice1/reject-c1-*.core` and five `tests/slice2/reject_c1_*.core`
+(compared whole, map keys), `a_float_is_opaque_and_its_comparisons_are_symbols_e_float_i6`
+(`tests/checker.rs`, 8 programs, each run in the oracle),
+`the_text_of_float_symbols_reads_back_and_a_changed_operation_is_refused`
+(`tests/certificate.rs`: the round trip, four texts with another operator,
+type or order of arguments in a pair instance, and an `f32` literal that
+binary32 does not hold, each refused), and
+`a_program_with_a_float_is_refused_by_compiled_code_for_now`
+(`tests/backend.rs`). `E-Float` is in the rules of `tests/conformance.rs`.
+Fourteen mutants of the code each fail one of these tests: `=` by the bits,
+`f32` computed in binary64, `total_order` without the sign of zero, an
+oracle decision that does not ask the range, an erased decision that
+admits `2^63`, a float comparison as a linear formula, float `=` as the
+equality of the logic, map keys with a float allowed (in a parameter and in
+a field of a later struct), structs with a float compared, a pair instance
+of two operators, a literal of the certificate text not checked, a codegen
+refusal that looks at types only, and `-inf` read as `inf`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -9,7 +9,10 @@
 //! steps of [V3], and a certificate is what [V2] lists.
 
 use crate::int::Int;
-use crate::typed::{Arithmetic, ControlId, IntType, Overflow, StructId, Type, VariantId};
+use crate::typed::{
+    Arithmetic, Comparison, ControlId, Float, FloatType, IntType, Overflow, StructId, Type,
+    VariantId,
+};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -153,6 +156,51 @@ pub enum AtomTerm {
         right: LinearTerm,
         ty: IntType,
     },
+    /// An operation on floats, a symbol by operator and types ([I6], [S5]):
+    /// the logic knows only that equal arguments give equal results.
+    Float { op: FloatOp, args: Vec<LinearTerm> },
+}
+
+/// The operations on floats that the checker writes as terms ([I6]). A
+/// comparison has a `Bool` result, read as `1 ≤ t`; the others are floats
+/// of the type they name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FloatOp {
+    /// A literal, by the bits of its value; no arguments.
+    Literal(Float, FloatType),
+    /// `s ⊕ t` for `+`, `-`, `*` or `/`.
+    Arithmetic(Arithmetic, FloatType),
+    /// `-t`.
+    Negate(FloatType),
+    /// The float of this type nearest to the integer `t`.
+    FromInt(FloatType),
+    /// The float of this type nearest to the float `t`.
+    FromFloat(FloatType),
+    /// IEEE's comparison of two floats of this type ([E-Float]).
+    Compare(Comparison, FloatType),
+}
+
+impl FloatOp {
+    /// The number of arguments of the operation.
+    pub fn arity(self) -> usize {
+        match self {
+            FloatOp::Literal(_, _) => 0,
+            FloatOp::Negate(_) | FloatOp::FromInt(_) | FloatOp::FromFloat(_) => 1,
+            FloatOp::Arithmetic(_, _) | FloatOp::Compare(_, _) => 2,
+        }
+    }
+
+    /// The type of the float it gives, or nothing for a comparison.
+    pub fn result(self) -> Option<FloatType> {
+        match self {
+            FloatOp::Literal(_, ty)
+            | FloatOp::Arithmetic(_, ty)
+            | FloatOp::Negate(ty)
+            | FloatOp::FromInt(ty)
+            | FloatOp::FromFloat(ty) => Some(ty),
+            FloatOp::Compare(_, _) => None,
+        }
+    }
 }
 
 /// Sort tag of a logical term for `[J3]` and `[M7]`.
@@ -170,6 +218,9 @@ pub enum SortTag {
     /// A task set of the control with this id: a value whose only measure
     /// is its count ([TK6]).
     Tasks(usize),
+    /// A float: uninterpreted ([S3] of the fact logic); the logic knows only
+    /// that the symbols of [I6] are functions.
+    Float(FloatType),
 }
 
 impl SortTag {
@@ -178,6 +229,7 @@ impl SortTag {
         match ty.deref_type().unboxed() {
             Type::Bool => Some(SortTag::Bool),
             Type::Int(_) => Some(SortTag::Int),
+            Type::Float(ty) => Some(SortTag::Float(*ty)),
             Type::String => Some(SortTag::String),
             Type::Struct(id, _) => Some(SortTag::Struct(*id)),
             Type::Variant(id, _) => Some(SortTag::Variant(*id)),

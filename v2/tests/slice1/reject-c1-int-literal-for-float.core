@@ -1,0 +1,6 @@
+┄ [C1] An integer literal is not a float: a float literal has a point or an
+┄ exponent, `2.0` or `2e0`.
+control f() ■ { result {value : f64} }
+⊤ ▷ ■ result {2}
+
+//! reject C1

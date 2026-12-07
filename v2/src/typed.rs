@@ -121,6 +121,179 @@ impl Kind {
     }
 }
 
+/// `f32` and `f64`: IEEE 754 binary32 and binary64 ([E-Float]).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum FloatType {
+    F32,
+    F64,
+}
+
+/// A value of `f32` or `f64` ([E-Float]): the bits of its binary64 form. A
+/// value of `f32` is one that binary32 holds, widened, which is exact. No
+/// step tells two NaNs apart, so every NaN is one value, [`Float::NAN`], and
+/// equal values have equal bits.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct Float(u64);
+
+impl Float {
+    /// The one NaN of the core, the quiet NaN of positive sign.
+    pub const NAN: Float = Float(0x7FF8_0000_0000_0000);
+
+    pub fn new(value: f64) -> Float {
+        if value.is_nan() {
+            Float::NAN
+        } else {
+            Float(value.to_bits())
+        }
+    }
+
+    pub fn from_bits(bits: u64) -> Float {
+        Float::new(f64::from_bits(bits))
+    }
+
+    pub fn bits(self) -> u64 {
+        self.0
+    }
+
+    pub fn value(self) -> f64 {
+        f64::from_bits(self.0)
+    }
+
+    /// IEEE's comparison ([E-Float]): false where either is NaN, but `≠`,
+    /// which is the negation of `=`. A value of `f32` compares as its
+    /// widening does.
+    pub fn compare(self, cmp: Comparison, other: Float) -> bool {
+        let (a, b) = (self.value(), other.value());
+        match cmp {
+            Comparison::Equal => a == b,
+            Comparison::NotEqual => a != b,
+            Comparison::Less => a < b,
+            Comparison::LessEqual => a <= b,
+            Comparison::Greater => a > b,
+            Comparison::GreaterEqual => a >= b,
+        }
+    }
+
+    /// `total_order` (section 6.6 of the core): NaN after every number and
+    /// equal to itself, `-0.0` before `0.0`, the numbers otherwise by value.
+    pub fn total_order(self, other: Float) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        let (a, b) = (self.value(), other.value());
+        match (a.is_nan(), b.is_nan()) {
+            (true, true) => Ordering::Equal,
+            (true, false) => Ordering::Greater,
+            (false, true) => Ordering::Less,
+            (false, false) => a
+                .partial_cmp(&b)
+                .expect("numbers")
+                .then_with(|| b.is_sign_negative().cmp(&a.is_sign_negative())),
+        }
+    }
+
+    /// The integer that the value truncated toward zero is, where the value
+    /// is a number ([E-Float], the decision of section 6.6).
+    pub fn truncated(self) -> Option<Int> {
+        let value = self.value();
+        if !value.is_finite() {
+            return None;
+        }
+        let whole = value.trunc();
+        // Every finite binary64 whose magnitude is below 2^127 is an integer
+        // that `i128` holds exactly once truncated; larger ones are no value
+        // of any integer type.
+        if whole.abs() >= 2f64.powi(127) {
+            return None;
+        }
+        Some(Int::from_i128(whole as i128))
+    }
+}
+
+impl FloatType {
+    pub const ALL: [FloatType; 2] = [FloatType::F32, FloatType::F64];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            FloatType::F32 => "f32",
+            FloatType::F64 => "f64",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<FloatType> {
+        FloatType::ALL.into_iter().find(|ty| ty.name() == name)
+    }
+
+    /// The value of this type nearest to `value`, ties to even.
+    pub fn round(self, value: Float) -> Float {
+        match self {
+            FloatType::F64 => value,
+            FloatType::F32 => Float::new(f64::from(value.value() as f32)),
+        }
+    }
+
+    /// The value of this type nearest to the integer `n`, ties to even
+    /// ([E-Float]). Rust's conversions round so, and from `i128` straight to
+    /// `f32` there is no second rounding.
+    pub fn from_int(self, n: &Int) -> Float {
+        let n = n.to_i128().expect("a value of an integer type");
+        match self {
+            FloatType::F64 => Float::new(n as f64),
+            FloatType::F32 => Float::new(f64::from(n as f32)),
+        }
+    }
+
+    /// The literal `text` at this type: the value nearest to the decimal
+    /// number it writes, or nothing where that is not finite ([C1]). Rust
+    /// rounds a parse correctly, and parses an `f32` directly.
+    pub fn literal(self, text: &str) -> Option<Float> {
+        let value = match self {
+            FloatType::F64 => text.parse::<f64>().ok()?,
+            FloatType::F32 => f64::from(text.parse::<f32>().ok()?),
+        };
+        value.is_finite().then(|| Float::new(value))
+    }
+
+    /// `a ⊕ b` at this type, as IEEE 754 gives it ([E-Float]). `Remainder`
+    /// is no float operator ([C1]).
+    pub fn apply(self, op: Arithmetic, a: Float, b: Float) -> Float {
+        match self {
+            FloatType::F64 => {
+                let (x, y) = (a.value(), b.value());
+                Float::new(match op {
+                    Arithmetic::Add => x + y,
+                    Arithmetic::Subtract => x - y,
+                    Arithmetic::Multiply => x * y,
+                    Arithmetic::Divide => x / y,
+                    Arithmetic::Remainder => unreachable!("no remainder of floats"),
+                })
+            }
+            FloatType::F32 => {
+                let (x, y) = (a.value() as f32, b.value() as f32);
+                Float::new(f64::from(match op {
+                    Arithmetic::Add => x + y,
+                    Arithmetic::Subtract => x - y,
+                    Arithmetic::Multiply => x * y,
+                    Arithmetic::Divide => x / y,
+                    Arithmetic::Remainder => unreachable!("no remainder of floats"),
+                }))
+            }
+        }
+    }
+
+    /// `-a`: the value with the other sign.
+    pub fn negate(self, a: Float) -> Float {
+        Float::new(-a.value())
+    }
+
+    /// The text of a value of this type: the shortest decimal that reads
+    /// back as it, as a literal does, and `NaN`, `inf` and `-inf`.
+    pub fn display(self, a: Float) -> String {
+        match self {
+            FloatType::F64 => format!("{:?}", a.value()),
+            FloatType::F32 => format!("{:?}", a.value() as f32),
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum BorrowMode {
     Shared,
@@ -131,6 +304,8 @@ pub enum BorrowMode {
 pub enum Type {
     Bool,
     Int(IntType),
+    /// `f32` or `f64` ([E-Float]).
+    Float(FloatType),
     String,
     /// Unresolved named type in `syntax::Program` before `resolve::resolve`.
     Named(String),
@@ -164,11 +339,13 @@ impl Type {
         if name == "string" {
             return Some(Type::String);
         }
-        IntType::from_name(name).map(Type::Int)
+        IntType::from_name(name)
+            .map(Type::Int)
+            .or_else(|| FloatType::from_name(name).map(Type::Float))
     }
 
     pub fn is_scalar(&self) -> bool {
-        matches!(self, Type::Bool | Type::Int(_))
+        matches!(self, Type::Bool | Type::Int(_) | Type::Float(_))
     }
 
     /// Unwraps a reference type `&τ` or `&~τ` to `τ` ([W8]).
@@ -195,6 +372,7 @@ impl fmt::Display for Type {
         match self {
             Type::Bool => formatter.write_str("bool"),
             Type::Int(ty) => formatter.write_str(ty.name()),
+            Type::Float(ty) => formatter.write_str(ty.name()),
             Type::String => formatter.write_str("string"),
             Type::Named(name)
             | Type::Struct(_, name)
@@ -300,7 +478,7 @@ pub enum Arithmetic {
     Remainder,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Comparison {
     Equal,
     NotEqual,
@@ -333,6 +511,8 @@ pub enum PlaceStep {
 pub enum Expr {
     Boolean(bool),
     Integer(Int, IntType),
+    /// A float literal, as the value of its type ([E-Float]).
+    Float(Float, FloatType),
     String(String),
     Var(VarRef, Type),
     /// Value of an `&~` parameter at entry in a contract condition (`old(y)`, [W7]).
@@ -358,6 +538,13 @@ pub enum Expr {
     /// `τ(e)`: the integer `e` as a value of the integer type `τ`
     /// ([E-Convert]). The source type is that of the operand.
     Convert(Box<Expr>, IntType),
+    /// `+`, `-`, `*` or `/` on floats of one type ([E-Float]).
+    FloatArithmetic(Arithmetic, Box<Expr>, Box<Expr>, FloatType),
+    /// `-e` of a float: the value with the other sign ([E-Float]).
+    FloatNegate(Box<Expr>, FloatType),
+    /// `τ(e)` for a float type `τ`: the integer or float `e` rounded to `τ`
+    /// ([E-Float]). The source type is that of the operand.
+    ToFloat(Box<Expr>, FloatType),
     Not(Box<Expr>),
     Arithmetic(Arithmetic, Box<Expr>, Box<Expr>, IntType),
     Compare(Comparison, Box<Expr>, Box<Expr>),
@@ -393,6 +580,10 @@ impl Expr {
             | Expr::Convert(_, ty)
             | Expr::Total(_, _, _, _, ty)
             | Expr::Arithmetic(_, _, _, ty) => Type::Int(*ty),
+            Expr::Float(_, ty)
+            | Expr::FloatArithmetic(_, _, _, ty)
+            | Expr::FloatNegate(_, ty)
+            | Expr::ToFloat(_, ty) => Type::Float(*ty),
             Expr::String(_) | Expr::Trim(_) => Type::String,
             Expr::Len(_) | Expr::Count(_) | Expr::UsizeMax => Type::Int(IntType::Usize),
             Expr::Var(_, ty)
@@ -658,6 +849,13 @@ pub enum BuiltinOp {
     CheckedSub,
     CheckedMul,
     CheckedDiv,
+    /// `total_order(a, b)` on floats of one type (section 6.6): `before`,
+    /// `equal` or `after`, NaN after every number.
+    TotalOrder,
+    /// `τ(x)` of a float `x`, decided (section 6.6): `truncated {value}`
+    /// where `x` truncated toward zero is a value of this integer type,
+    /// `outside` otherwise.
+    Truncate(IntType),
 }
 
 impl BuiltinOp {
@@ -689,6 +887,8 @@ impl BuiltinOp {
             BuiltinOp::CheckedSub => "checked_sub",
             BuiltinOp::CheckedMul => "checked_mul",
             BuiltinOp::CheckedDiv => "checked_div",
+            BuiltinOp::TotalOrder => "total_order",
+            BuiltinOp::Truncate(ty) => ty.name(),
         }
     }
 
@@ -701,7 +901,9 @@ impl BuiltinOp {
             | BuiltinOp::CheckedAdd
             | BuiltinOp::CheckedSub
             | BuiltinOp::CheckedMul
-            | BuiltinOp::CheckedDiv => true,
+            | BuiltinOp::CheckedDiv
+            | BuiltinOp::TotalOrder
+            | BuiltinOp::Truncate(_) => true,
             BuiltinOp::Insert => index == 1 || index == 2,
             BuiltinOp::SplitOff
             | BuiltinOp::Pop
@@ -953,7 +1155,9 @@ impl Program {
     /// Usage kind of `ty` (`copy < drop < must`, [T1]).
     pub fn kind(&self, ty: &Type) -> Kind {
         match ty {
-            Type::Bool | Type::Int(_) | Type::Ref(BorrowMode::Shared, _) => Kind::Copy,
+            Type::Bool | Type::Int(_) | Type::Float(_) | Type::Ref(BorrowMode::Shared, _) => {
+                Kind::Copy
+            }
             Type::String | Type::Ref(BorrowMode::Exclusive, _) => Kind::Drop,
             Type::Struct(id, _) => self.structs[*id].kind,
             Type::Variant(id, _) => self.variants[*id].kind,
@@ -973,6 +1177,7 @@ impl Program {
         match ty {
             Type::Bool
             | Type::Int(_)
+            | Type::Float(_)
             | Type::String
             | Type::Ref(_, _)
             | Type::Tasks(_, _)
@@ -996,6 +1201,7 @@ impl Program {
                 Type::Resource(_, _) => true,
                 Type::Bool
                 | Type::Int(_)
+                | Type::Float(_)
                 | Type::String
                 | Type::Tasks(_, _)
                 | Type::TasksNamed(_)
@@ -1052,6 +1258,7 @@ impl Program {
         match ty {
             Type::Bool
             | Type::Int(_)
+            | Type::Float(_)
             | Type::String
             | Type::Ref(_, _)
             | Type::Tasks(_, _)
@@ -1069,7 +1276,7 @@ impl Program {
     pub fn is_clonable(&self, ty: &Type) -> bool {
         let base = ty.deref_type();
         match base {
-            Type::Bool | Type::Int(_) | Type::String => true,
+            Type::Bool | Type::Int(_) | Type::Float(_) | Type::String => true,
             Type::Struct(id, _) => self.structs[*id].clonable,
             Type::Variant(id, _) => self.variants[*id].clonable,
             Type::Resource(_, _)
@@ -1174,13 +1381,15 @@ pub fn mentions_old(expr: &Expr, index: usize) -> bool {
     )
 }
 
-fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
+/// Whether `expr` or a part of it is one that `wanted` picks.
+pub fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
     if wanted(expr) {
         return true;
     }
     match expr {
         Expr::Boolean(_)
         | Expr::Integer(_, _)
+        | Expr::Float(_, _)
         | Expr::String(_)
         | Expr::EmptyMap(_)
         | Expr::TasksEmpty(_, _)
@@ -1201,9 +1410,12 @@ fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
         | Expr::Convert(inner, _)
+        | Expr::FloatNegate(inner, _)
+        | Expr::ToFloat(inner, _)
         | Expr::Not(inner) => occurs(inner, wanted),
         Expr::Index(left, right, _)
         | Expr::Arithmetic(_, left, right, _)
+        | Expr::FloatArithmetic(_, left, right, _)
         | Expr::Total(_, _, left, right, _)
         | Expr::Compare(_, left, right)
         | Expr::And(left, right)

@@ -1,0 +1,8 @@
+┄ [C1] `total_order` takes two floats of one type; integers are ordered by
+┄ `<`.
+control f(a : i32, b : i32) ■ { before │ other }
+⊤ ▷ o : Δ total_order(a, b) ▸ before {} │ equal {} │ after {}
+o.before ▷ ■ before
+⊤ ▷ ■ other
+
+//! reject C1

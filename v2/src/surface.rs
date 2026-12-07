@@ -212,6 +212,7 @@ fn too_many_blocks() -> String {
 fn expr_depth(expr: &Expr) -> usize {
     1 + match expr {
         Expr::Integer(_)
+        | Expr::Float(_)
         | Expr::Boolean(_)
         | Expr::String(_)
         | Expr::Name(_)
@@ -5696,6 +5697,7 @@ impl Elaborator {
                 Type::Ref(_, _)
                 | Type::Bool
                 | Type::Int(_)
+                | Type::Float(_)
                 | Type::String
                 | Type::TasksNamed(_)
                 | Type::Tasks(_, _) => false,
@@ -6062,7 +6064,7 @@ impl Elaborator {
 
     fn expr_type(&self, expr: &Expr, scopes: &[BodyScope]) -> Option<Type> {
         match expr {
-            Expr::Integer(_) | Expr::EmptyMap => None,
+            Expr::Integer(_) | Expr::Float(_) | Expr::EmptyMap => None,
             Expr::Boolean(_) => Some(Type::Bool),
             Expr::String(_) => Some(Type::String),
             Expr::Name(name) | Expr::Old(name) => scopes
@@ -10002,6 +10004,7 @@ fn rename_var(name: &mut String, renames: &HashMap<String, String>) {
 fn rename_expr(expr: &mut Expr, renames: &HashMap<String, String>) {
     match expr {
         Expr::Integer(_)
+        | Expr::Float(_)
         | Expr::Boolean(_)
         | Expr::String(_)
         | Expr::EmptyMap

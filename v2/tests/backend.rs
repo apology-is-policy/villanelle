@@ -1449,3 +1449,50 @@ fn main() {
         v2_best_ns as f64 / rs_best_ns as f64
     );
 }
+
+#[test]
+fn a_program_with_a_float_is_refused_by_compiled_code_for_now() {
+    // STAND-IN (phase 5 Numbers, checkpoint F1): compiled code has no `f32`
+    // or `f64` yet, and `codegen::refuse_floats` refuses every program that
+    // computes one, before any of it is lowered: the module, the harness
+    // and the C interface alike.
+    use villanelle_v2::codegen::{check_c_names, emit_native_harness_llvm};
+    let whole = villanelle_v2::load(include_str!("slice1/checked_floats.core"))
+        .expect("the checked floats read");
+    for bits in [32, 64] {
+        let refused = emit_llvm(&whole, bits).expect_err("a float is refused");
+        assert!(refused.contains("`f32` or `f64`"), "{refused}");
+        let refused = emit_native_harness_llvm(&whole, &[], bits).expect_err("in the harness too");
+        assert!(refused.contains("`f32` or `f64`"), "{refused}");
+    }
+    let refused = check_c_names(&whole).expect_err("and in the C interface");
+    assert!(refused.contains("`f32` or `f64`"), "{refused}");
+    // A float that no name, field or signature holds: in a test, in the
+    // operands of a decision, or converted to an integer at once.
+    for source in [
+        "control c(a : u32) ■ { yes │ no }
+⊤ ▷ t : ? f64(a) < 1.5
+t.true ▷ ■ yes
+⊤ ▷ ■ no
+",
+        "control c() ■ { before │ other }
+⊤ ▷ o : Δ total_order(1.5, 2.5) ▸ before {} │ equal {} │ after {}
+o.before ▷ ■ before
+⊤ ▷ ■ other
+",
+        "control c() ■ { truncated {value : i64} │ outside }
+⊤ ▷ t : Δ i64(-0.5) ▸ truncated {value} │ outside {}
+t.truncated ▷ ■ truncated {value}
+⊤ ▷ ■ outside
+",
+        "function half(a : u32) : bool := f32(a) * 0.5 < 1.0
+
+control c(a : u32) ■ { result {small : bool} }
+⊤ ▷ ■ result {half(a)}
+",
+    ] {
+        let program = villanelle_v2::load(source).expect("a program with a float");
+        let refused = emit_llvm(&program, 64).expect_err(source);
+        assert!(refused.contains("`f32` or `f64`"), "{refused}");
+    }
+}

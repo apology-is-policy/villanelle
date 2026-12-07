@@ -37,7 +37,7 @@ fn files() -> Vec<(String, String)> {
 }
 
 /// The rules of section 6 that a statement of slice 1 can apply.
-const RULES: [&str; 13] = [
+const RULES: [&str; 14] = [
     "E-Skip",
     "E-Bind",
     "E-Assign",
@@ -51,6 +51,7 @@ const RULES: [&str; 13] = [
     "E-Again",
     "E-Leave",
     "E-Convert",
+    "E-Float",
 ];
 
 /// The ways of being stuck that slice 1 has, as the row of the table of

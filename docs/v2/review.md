@@ -3971,6 +3971,20 @@ Approved by the author on 23 November 2026, in this order:
    `v2/tests/frame_storage.rs` agree in both interpreters and in 60 native
    comparisons at both widths and optimization levels (oracle section 16.28). The OS stack
    limit of a standalone native program remains unmeasured.
+   Numbers (plan, phase 5), added by Claude on 7 December 2026: the
+   conversions between integer types, `u64(x)` ([E-Convert]), and the
+   wrapping and saturating operators ([E-Arith], [A11]) are in the core
+   text, the oracle, the erased semantics, the checker, the certificates
+   and compiled code (oracle sections 16.37 and 16.38). Floats, `f32` and
+   `f64` as the author chose them on 7 December ([E-Float], [I6]), are in
+   the core text, the oracle, the erased semantics, the checker and the
+   certificates (oracle section 16.39). STAND-IN: compiled code refuses
+   every program with a float (`codegen::refuse_floats`, held by
+   `a_program_with_a_float_is_refused_by_compiled_code_for_now`), until
+   floats are lowered. Not yet done for any of the three: the Rails reader
+   (its lexer has neither the six operators nor float literals, and a
+   conversion is no receiver of a method form, [U12]), and the generator,
+   which draws none of them, so no campaign exercises them.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

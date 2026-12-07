@@ -1,0 +1,6 @@
+┄ [C1] A float becomes an integer only by the decision of section 6.6:
+┄ `i64(x)` of a float is no expression.
+control f(x : f64) ■ { result {value : i64} }
+⊤ ▷ ■ result {i64(x)}
+
+//! reject C1

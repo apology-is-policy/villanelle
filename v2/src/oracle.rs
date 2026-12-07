@@ -10,8 +10,8 @@ use crate::int::Int;
 use crate::syntax::escape_string;
 use crate::typed::{
     self, Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Command, Comparison, Control,
-    ControlBody, ControlId, Expr, Kind, Operation, OutcomeId, Place, PlaceStep, Program,
-    ResourceId, Selector, SiteId, StructId, Type, VarId, VarRef, VariantId,
+    ControlBody, ControlId, Expr, Float, FloatType, Kind, Operation, OutcomeId, Place, PlaceStep,
+    Program, ResourceId, Selector, SiteId, StructId, Type, VarId, VarRef, VariantId,
 };
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;
@@ -71,6 +71,9 @@ impl RuntimePlace {
 pub enum Value {
     Bool(bool),
     Int(Int),
+    /// A value of `f32` or `f64` ([E-Float]), with its type, which says how
+    /// it is written.
+    Float(FloatType, Float),
     String(String),
     Struct {
         ty: StructId,
@@ -165,6 +168,7 @@ impl fmt::Display for Value {
         match self {
             Value::Bool(value) => write!(formatter, "{value}"),
             Value::Int(value) => write!(formatter, "{value}"),
+            Value::Float(ty, value) => formatter.write_str(&ty.display(*value)),
             Value::String(value) => write!(formatter, "\"{}\"", escape_string(value)),
             Value::Struct { name, fields, .. } => {
                 write!(formatter, "{name} {{{}}}", list(fields))
@@ -330,6 +334,10 @@ impl Config {
                 let (least, greatest) = ty.bounds(&self.usize_max);
                 *value >= least && *value <= greatest
             }
+            // A float of its type, which an `f32` is only if binary32 holds it.
+            (Value::Float(value_ty, value), Type::Float(ty)) => {
+                value_ty == ty && ty.round(*value) == *value
+            }
             (Value::String(_), Type::String) => true,
             (Value::Struct { ty: sid, .. }, Type::Struct(exp_sid, _)) => sid == exp_sid,
             (Value::Variant { ty: vid, .. }, Type::Variant(exp_vid, _)) => vid == exp_vid,
@@ -354,6 +362,10 @@ impl Config {
             (Value::Int(value), Type::Int(ty)) => {
                 let (least, greatest) = ty.bounds(&self.usize_max);
                 *value >= least && *value <= greatest
+            }
+            // A float of its type, which an `f32` is only if binary32 holds it.
+            (Value::Float(value_ty, value), Type::Float(ty)) => {
+                value_ty == ty && ty.round(*value) == *value
             }
             (Value::String(_), Type::String) => true,
             (
@@ -1188,8 +1200,42 @@ fn boolean(value: Value) -> Result<bool, Fail> {
     }
 }
 
+fn float(value: Value) -> Result<Float, Fail> {
+    match value {
+        Value::Float(_, value) => Ok(value),
+        _ => fail(10, "E-Float", "a non-float stands where a float is needed"),
+    }
+}
+
+/// `e₁ ⊕ e₂` on floats of type `ty` ([E-Float]): IEEE 754, never stuck.
+fn float_arithmetic(
+    op: Arithmetic,
+    ty: FloatType,
+    left: Value,
+    right: Value,
+) -> Result<Value, Fail> {
+    if op == Arithmetic::Remainder {
+        return fail(10, "E-Float", "`%` applied to floats");
+    }
+    Ok(Value::Float(ty, ty.apply(op, float(left)?, float(right)?)))
+}
+
+/// `τ(e)` for a float type `τ` ([E-Float]): the integer or float nearest,
+/// ties to even, never stuck.
+fn to_float(ty: FloatType, operand: Value) -> Result<Value, Fail> {
+    Ok(Value::Float(
+        ty,
+        match operand {
+            Value::Int(n) => ty.from_int(&n),
+            Value::Float(_, value) => ty.round(value),
+            _ => return fail(10, "E-Float", "a conversion to a float of a non-number"),
+        },
+    ))
+}
+
 fn compare(comparison: Comparison, left: &Value, right: &Value) -> Result<bool, Fail> {
     Ok(match (left, right) {
+        (Value::Float(_, a), Value::Float(_, b)) => a.compare(comparison, *b),
         (Value::Int(a), Value::Int(b)) => match comparison {
             Comparison::Equal => a == b,
             Comparison::NotEqual => a != b,
@@ -1231,12 +1277,22 @@ impl Evaluator<'_> {
         Ok(match expr {
             Expr::Boolean(value) => Value::Bool(*value),
             Expr::Integer(value, _) => Value::Int(value.clone()),
+            Expr::Float(value, ty) => Value::Float(*ty, *value),
             Expr::String(value) => Value::String(value.clone()),
             Expr::Var(var, _) => env.get(*var)?,
             Expr::Old(idx, _) => env.get_old(*idx)?,
             Expr::Move(inner, _) | Expr::Box(inner, _) | Expr::Unbox(inner, _) => {
                 self.value(inner, env)?
             }
+            Expr::FloatArithmetic(op, left, right, ty) => {
+                let left = self.value(left, env)?;
+                let right = self.value(right, env)?;
+                float_arithmetic(*op, *ty, left, right)?
+            }
+            Expr::FloatNegate(operand, ty) => {
+                Value::Float(*ty, ty.negate(float(self.value(operand, env)?)?))
+            }
+            Expr::ToFloat(operand, ty) => to_float(*ty, self.value(operand, env)?)?,
             Expr::Borrow(_, place, _) => {
                 let mut current = env.get(VarRef::Local(place.root))?;
                 for step in &place.steps {
@@ -1465,12 +1521,24 @@ impl Evaluator<'_> {
         Ok(match expr {
             Expr::Boolean(value) => Value::Bool(*value),
             Expr::Integer(value, _) => Value::Int(value.clone()),
+            Expr::Float(value, ty) => Value::Float(*ty, *value),
             Expr::String(value) => Value::String(value.clone()),
             Expr::Var(var, _) => env.get(*var)?,
             Expr::Old(idx, _) => env.get_old(*idx)?,
             Expr::Move(inner, _) | Expr::Box(inner, _) | Expr::Unbox(inner, _) => {
                 self.term(inner, env)?
             }
+            // A float operation is total ([E-Float]): a term has the value
+            // that a run computes.
+            Expr::FloatArithmetic(op, left, right, ty) => {
+                let left = self.term(left, env)?;
+                let right = self.term(right, env)?;
+                float_arithmetic(*op, *ty, left, right)?
+            }
+            Expr::FloatNegate(operand, ty) => {
+                Value::Float(*ty, ty.negate(float(self.term(operand, env)?)?))
+            }
+            Expr::ToFloat(operand, ty) => to_float(*ty, self.term(operand, env)?)?,
             Expr::Borrow(_, place, _) => {
                 let mut current = env.get(VarRef::Local(place.root))?;
                 for step in &place.steps {
@@ -1774,6 +1842,7 @@ fn collect_resources(value: &Value, out: &mut Vec<(ResourceId, u64)>) {
         }
         Value::Bool(_)
         | Value::Int(_)
+        | Value::Float(..)
         | Value::String(_)
         | Value::Ref { .. }
         | Value::TaskSet(_) => {}
@@ -1841,7 +1910,11 @@ impl<'a> Machine<'a> {
             Value::Map(entries) => entries
                 .iter()
                 .any(|(k, v)| self.contains_obligation(k) || self.contains_obligation(v)),
-            Value::Bool(_) | Value::Int(_) | Value::String(_) | Value::Ref { .. } => false,
+            Value::Bool(_)
+            | Value::Int(_)
+            | Value::Float(..)
+            | Value::String(_)
+            | Value::Ref { .. } => false,
         }
     }
 
@@ -2324,7 +2397,24 @@ impl<'a> Machine<'a> {
         let value = match expr {
             Expr::Boolean(v) => Value::Bool(*v),
             Expr::Integer(v, _) => Value::Int(v.clone()),
+            Expr::Float(v, ty) => Value::Float(*ty, *v),
             Expr::String(v) => Value::String(v.clone()),
+            Expr::FloatArithmetic(op, left, right, ty) => {
+                let left = self.eval_expr(left, false)?;
+                let right = self.eval_expr(right, false)?;
+                self.count("E-Float");
+                float_arithmetic(*op, *ty, left, right)?
+            }
+            Expr::FloatNegate(operand, ty) => {
+                let operand = float(self.eval_expr(operand, false)?)?;
+                self.count("E-Float");
+                Value::Float(*ty, ty.negate(operand))
+            }
+            Expr::ToFloat(operand, ty) => {
+                let operand = self.eval_expr(operand, false)?;
+                self.count("E-Float");
+                to_float(*ty, operand)?
+            }
             Expr::Var(VarRef::Local(id), expr_ty) => {
                 let var_name = self.body().vars[*id].name.clone();
                 let var_ty = self.body().vars[*id].ty.clone();
@@ -2851,7 +2941,11 @@ impl<'a> Machine<'a> {
                 }
                 Ok(())
             }
-            Value::Bool(_) | Value::Int(_) | Value::String(_) | Value::Ref { .. } => Ok(()),
+            Value::Bool(_)
+            | Value::Int(_)
+            | Value::Float(..)
+            | Value::String(_)
+            | Value::Ref { .. } => Ok(()),
         }
     }
 
@@ -4095,6 +4189,33 @@ impl<'a> Machine<'a> {
                     Ok((0, vec![result]))
                 } else {
                     Ok((1, Vec::new()))
+                }
+            }
+            BuiltinOp::TotalOrder => {
+                // Section 6.6: NaN after every number, `-0.0` before `0.0`.
+                let right = float(vals.remove(1))?;
+                let left = float(vals.remove(0))?;
+                self.count("E-Extern");
+                Ok((
+                    match left.total_order(right) {
+                        std::cmp::Ordering::Less => 0,
+                        std::cmp::Ordering::Equal => 1,
+                        std::cmp::Ordering::Greater => 2,
+                    },
+                    Vec::new(),
+                ))
+            }
+            BuiltinOp::Truncate(target) => {
+                // Section 6.6: the value truncated toward zero where it is
+                // a value of the target, `outside` where it is not or the
+                // operand is no number.
+                let operand = float(vals.remove(0))?;
+                self.count("E-Extern");
+                match operand.truncated().map(Value::Int) {
+                    Some(value) if self.config.fits(&value, &Type::Int(target)) => {
+                        Ok((0, vec![value]))
+                    }
+                    _ => Ok((1, Vec::new())),
                 }
             }
         }

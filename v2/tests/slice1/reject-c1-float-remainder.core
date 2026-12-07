@@ -1,0 +1,5 @@
+┄ [C1] `mod` takes integers: there is no remainder of floats.
+control f(a : f64, b : f64) ■ { result {value : f64} }
+⊤ ▷ ■ result {a mod b}
+
+//! reject C1
