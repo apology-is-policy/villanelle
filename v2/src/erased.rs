@@ -25,8 +25,8 @@ use crate::oracle::{
 use crate::syntax::escape_string;
 use crate::typed::{
     Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Command, Comparison, Control,
-    ControlBody, ControlId, Expr, IntType, Kind, Operation, Place, PlaceStep, Program, Selector,
-    SiteId, Type, VarId, VarRef,
+    ControlBody, ControlId, Expr, IntType, Kind, Operation, Overflow, Place, PlaceStep, Program,
+    Selector, SiteId, Type, VarId, VarRef,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
@@ -161,6 +161,50 @@ impl Arith<'_> {
         self.int_value(self.shape(to).wrap(extended), to)
     }
 
+    /// A total operator on the words of type `ty`, as the machine computes
+    /// it ([E-Arith], [A11]): the word of the result, cut to the type, or the
+    /// bound of the type that the number of the result passes.
+    fn total(
+        self,
+        overflow: Overflow,
+        op: Arithmetic,
+        left: u64,
+        right: u64,
+        ty: IntType,
+    ) -> Value {
+        let shape = self.shape(ty);
+        let word = match (overflow, op) {
+            (Overflow::Wrap, Arithmetic::Add) => left.wrapping_add(right),
+            (Overflow::Wrap, Arithmetic::Subtract) => left.wrapping_sub(right),
+            (Overflow::Wrap, _) => left.wrapping_mul(right),
+            (Overflow::Saturate, _) => {
+                let number = |word: u64| {
+                    if shape.signed {
+                        i128::from(shape.number(word))
+                    } else {
+                        i128::from(shape.wrap(word))
+                    }
+                };
+                let (a, b) = (number(left), number(right));
+                let exact = match op {
+                    Arithmetic::Add => a + b,
+                    Arithmetic::Subtract => a - b,
+                    _ => a * b,
+                };
+                let (least, greatest) = if shape.signed {
+                    (
+                        -(1i128 << (shape.bits - 1)),
+                        (1i128 << (shape.bits - 1)) - 1,
+                    )
+                } else {
+                    (0, (1i128 << shape.bits) - 1)
+                };
+                exact.clamp(least, greatest) as u64
+            }
+        };
+        self.int_value(shape.wrap(word), ty)
+    }
+
     fn int_value(self, word: u64, ty: IntType) -> Value {
         let shape = self.shape(ty);
         if shape.signed {
@@ -278,6 +322,11 @@ impl Arith<'_> {
                 let from = source_int(operand);
                 let w = self.word(&self.eval(operand, names)?, from);
                 self.convert(w, from, *ty)
+            }
+            Expr::Total(overflow, op, left, right, ty) => {
+                let left = self.word(&self.eval(left, names)?, *ty);
+                let right = self.word(&self.eval(right, names)?, *ty);
+                self.total(*overflow, *op, left, right, *ty)
             }
             Expr::Negate(operand, ty) => {
                 let w = self.word(&self.eval(operand, names)?, *ty);
@@ -576,6 +625,7 @@ fn collect_consumed_vars(
         }
         Expr::Index(base, idx, _)
         | Expr::Arithmetic(_, base, idx, _)
+        | Expr::Total(_, _, base, idx, _)
         | Expr::Compare(_, base, idx)
         | Expr::And(base, idx)
         | Expr::Or(base, idx) => {
@@ -1745,6 +1795,11 @@ impl<'a> Machine<'a> {
                 let from = source_int(operand);
                 let w = self.arith.word(&self.eval_expr(operand)?, from);
                 self.arith.convert(w, from, *ty)
+            }
+            Expr::Total(overflow, op, left, right, ty) => {
+                let left = self.arith.word(&self.eval_expr(left)?, *ty);
+                let right = self.arith.word(&self.eval_expr(right)?, *ty);
+                self.arith.total(*overflow, *op, left, right, *ty)
             }
             Expr::Negate(operand, ty) => {
                 let w = self.arith.word(&self.eval_expr(operand)?, *ty);

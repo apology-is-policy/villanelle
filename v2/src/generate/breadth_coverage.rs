@@ -166,6 +166,7 @@ impl Coverage {
             | typed::Expr::Unbox(inner, _) => self.comparisons(inner),
             typed::Expr::Index(left, right, _)
             | typed::Expr::Arithmetic(_, left, right, _)
+            | typed::Expr::Total(_, _, left, right, _)
             | typed::Expr::Compare(_, left, right)
             | typed::Expr::And(left, right)
             | typed::Expr::Or(left, right) => {

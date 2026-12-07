@@ -1,0 +1,60 @@
+┄ [E-Arith] The total operators in a program that the checker accepts
+┄ whole, so that compiled code runs them too, at every width and sign, and
+┄ facts of [A11] that the conditions rest on.
+control wrap(a : u8, b : u8) ■ { result {sum : u8, difference : u8, product : u8} }
+⊤ ▷ ■ result {a +% b, a -% b, a *% b}
+
+control wrap_signed(a : i32, b : i32) ■ { result {sum : i32, difference : i32, product : i32} }
+⊤ ▷ ■ result {a +% b, a -% b, a *% b}
+
+control saturate(a : u16, b : u16) ■ { result {sum : u16, difference : u16, product : u16} }
+⊤ ▷ ■ result {a +| b, a -| b, a *| b}
+
+control saturate_signed(a : i64, b : i64) ■ { result {sum : i64, difference : i64, product : i64} }
+⊤ ▷ ■ result {a +| b, a -| b, a *| b}
+
+control small_signed(a : i8, b : i8) ■ { result {product : i8, sum : i8} }
+⊤ ▷ ■ result {a *| b, a +% b}
+
+control address(a : usize, b : usize) ■ { result {next : usize, capped : usize, low : usize} }
+⊤ ▷ ■ result {a +% b, a +| b, a -| b}
+
+┄ Where the sum is in range, the wrapping and the saturating sums are the
+┄ sum ([A11]); past the greatest value the saturating sum is that value,
+┄ and the wrapping one comes round to the least.
+control exact(a : u8, b : u8) ⊢ a ≤ 100 ∧ b ≤ 100 ■ { result {wrapped : u8, capped : u8} ⇐ wrapped = a + b ∧ capped = a + b }
+⊤ ▷ ■ result {a +% b, a +| b}
+
+control above(a : u8) ⊢ a ≥ 200 ■ { result {capped : u8, wrapped : u8} ⇐ capped = 255 ∧ wrapped = a + 100 - 256 }
+⊤ ▷ ■ result {a +| 100, a +% 100}
+
+control round(a : usize) ⊢ a = usize.max ■ { result {next : usize} ⇐ next = 0 }
+⊤ ▷ ■ result {a +% 1}
+
+┄ A counter that wraps needs no bound, as a hash or a sequence number.
+control mix(hash : u32, byte : u8) ■ { result {value : u32} }
+⊤ ▷ ■ result {hash *% 16777619 +% u32(byte)}
+
+//! run wrap(200, 100) => done result {44, 100, 32}
+//! run wrap(0, 1) => done result {1, 255, 0}
+//! run wrap_signed(2147483647, 1) => done result {-2147483648, 2147483646, 2147483647}
+//! run wrap_signed(-2147483648, -1) => done result {2147483647, -2147483647, -2147483648}
+//! run wrap_signed(65536, 65536) => done result {131072, 0, 0}
+//! run saturate(65535, 1) => done result {65535, 65534, 65535}
+//! run saturate(1, 2) => done result {3, 0, 2}
+//! run saturate(256, 255) => done result {511, 1, 65280}
+//! run saturate(256, 256) => done result {512, 0, 65535}
+//! run saturate_signed(9223372036854775807, 1) => done result {9223372036854775807, 9223372036854775806, 9223372036854775807}
+//! run saturate_signed(-9223372036854775808, 1) => done result {-9223372036854775807, -9223372036854775808, -9223372036854775808}
+//! run saturate_signed(-9223372036854775808, -1) => done result {-9223372036854775808, -9223372036854775807, 9223372036854775807}
+//! run saturate_signed(4294967296, -4294967296) => done result {0, 8589934592, -9223372036854775808}
+//! run small_signed(-128, -1) => done result {127, 127}
+//! run small_signed(64, -3) => done result {-128, 61}
+//! run small_signed(-11, 11) => done result {-121, 0}
+//! run address(4294967295, 1) => done result {4294967296, 4294967296, 4294967294}
+//! run address(0, 1) => done result {1, 1, 0}
+//! run exact(100, 100) => done result {200, 200}
+//! run exact(0, 7) => done result {7, 7}
+//! run above(255) => done result {255, 99}
+//! run above(200) => done result {255, 44}
+//! run mix(2166136261, 97) => done result {84696448}

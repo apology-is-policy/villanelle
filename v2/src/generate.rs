@@ -318,6 +318,12 @@ impl Coverage {
                     Binary::Multiply => "binary-mul",
                     Binary::Divide => "binary-div",
                     Binary::Remainder => "binary-mod",
+                    Binary::WrapAdd => "binary-wrap-add",
+                    Binary::WrapSubtract => "binary-wrap-sub",
+                    Binary::WrapMultiply => "binary-wrap-mul",
+                    Binary::SatAdd => "binary-sat-add",
+                    Binary::SatSubtract => "binary-sat-sub",
+                    Binary::SatMultiply => "binary-sat-mul",
                 });
                 self.observe_expr(left);
                 self.observe_expr(right);

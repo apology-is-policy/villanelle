@@ -1339,6 +1339,11 @@ impl Evaluator<'_> {
                 Value::String(s.trim().to_string())
             }
             Expr::Not(operand) => Value::Bool(!boolean(self.value(operand, env)?)?),
+            Expr::Total(overflow, op, left, right, ty) => {
+                let left = integer(self.value(left, env)?)?;
+                let right = integer(self.value(right, env)?)?;
+                Value::Int(overflow.apply(*op, &left, &right, *ty, &self.config.usize_max))
+            }
             Expr::Convert(operand, ty) => {
                 let value = integer(self.value(operand, env)?)?;
                 if !self
@@ -1559,6 +1564,12 @@ impl Evaluator<'_> {
             // A conversion denotes the same integer ([I6]); a formula carries
             // no obligation ([E-Formula]).
             Expr::Convert(operand, _) => Value::Int(integer(self.term(operand, env)?)?),
+            // A total operator has a value for all its operands ([E-Formula]).
+            Expr::Total(overflow, op, left, right, ty) => {
+                let left = integer(self.term(left, env)?)?;
+                let right = integer(self.term(right, env)?)?;
+                Value::Int(overflow.apply(*op, &left, &right, *ty, &self.config.usize_max))
+            }
             Expr::Arithmetic(operator, left, right, _) => {
                 let left = integer(self.term(left, env)?)?;
                 let right = integer(self.term(right, env)?)?;
@@ -2528,6 +2539,11 @@ impl<'a> Machine<'a> {
                 Value::String(s.trim().to_string())
             }
             Expr::Not(operand) => Value::Bool(!boolean(self.eval_expr(operand, false)?)?),
+            Expr::Total(overflow, op, left, right, ty) => {
+                let left = integer(self.eval_expr(left, false)?)?;
+                let right = integer(self.eval_expr(right, false)?)?;
+                Value::Int(overflow.apply(*op, &left, &right, *ty, &self.config.usize_max))
+            }
             Expr::Convert(operand, ty) => {
                 let value = integer(self.eval_expr(operand, false)?)?;
                 if !self

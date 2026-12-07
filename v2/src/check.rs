@@ -401,6 +401,13 @@ fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
             Box::new(unfold_functions(program, r)),
             *ty,
         ),
+        Expr::Total(overflow, op, l, r, ty) => Expr::Total(
+            *overflow,
+            *op,
+            Box::new(unfold_functions(program, l)),
+            Box::new(unfold_functions(program, r)),
+            *ty,
+        ),
         Expr::Compare(cmp, l, r) => Expr::Compare(
             *cmp,
             Box::new(unfold_functions(program, l)),
@@ -472,6 +479,13 @@ fn subst_parameters(expr: &Expr, args: &[Expr]) -> Expr {
         Expr::Convert(inner, ty) => Expr::Convert(Box::new(subst_parameters(inner, args)), *ty),
         Expr::Not(inner) => Expr::Not(Box::new(subst_parameters(inner, args))),
         Expr::Arithmetic(op, l, r, ty) => Expr::Arithmetic(
+            *op,
+            Box::new(subst_parameters(l, args)),
+            Box::new(subst_parameters(r, args)),
+            *ty,
+        ),
+        Expr::Total(overflow, op, l, r, ty) => Expr::Total(
+            *overflow,
             *op,
             Box::new(subst_parameters(l, args)),
             Box::new(subst_parameters(r, args)),
@@ -940,6 +954,21 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
         Expr::Negate(inner, _) => translate_term(program, solver, inner, env).negate(),
         // [I6]: a conversion denotes the same integer.
         Expr::Convert(inner, _) => translate_term(program, solver, inner, env),
+        // [I6]: a total operator is a symbol by operator and type, with the
+        // instances of [A1] and [A11].
+        Expr::Total(overflow, op, l, r, ty) => {
+            let left = translate_term(program, solver, l, env);
+            let right = translate_term(program, solver, r, env);
+            let id = solver.intern_term(AtomTerm::Total {
+                overflow: *overflow,
+                op: *op,
+                left,
+                right,
+                ty: *ty,
+            });
+            solver.instantiate_all();
+            LinearTerm::var(id)
+        }
         Expr::Arithmetic(Arithmetic::Add, l, r, _) => {
             let tl = translate_term(program, solver, l, env);
             let tr = translate_term(program, solver, r, env);
@@ -1531,6 +1560,25 @@ fn check_expr_obligations(
             solver.add_fact(guard, fits);
             Ok(())
         }
+        // A total operator has no obligation of its own ([E-Arith]); its
+        // operands have theirs, left first ([P7]).
+        Expr::Total(_, _, left, right, _) => {
+            for operand in [left, right] {
+                check_expr_obligations(
+                    program,
+                    solver,
+                    operand,
+                    guard,
+                    env,
+                    control,
+                    line,
+                    visible_vars,
+                    in_loop,
+                    certificates,
+                )?;
+            }
+            Ok(())
+        }
         Expr::Arithmetic(op, left, right, ty) => {
             check_expr_obligations(
                 program,
@@ -1858,6 +1906,7 @@ fn check_expr_pure_ownership(
             check_expr_pure_ownership(program, param_types, inner, false, control, line)
         }
         Expr::Arithmetic(_, l, r, _)
+        | Expr::Total(_, _, l, r, _)
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
         | Expr::Or(l, r) => {
@@ -2011,6 +2060,7 @@ fn collect_read_vars(expr: &Expr, out: &mut Vec<VarId>) {
         | Expr::Not(inner) => collect_read_vars(inner, out),
         Expr::Index(l, r, _)
         | Expr::Arithmetic(_, l, r, _)
+        | Expr::Total(_, _, l, r, _)
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
         | Expr::Or(l, r) => {
@@ -2873,6 +2923,7 @@ impl<'a> BodyChecker<'a> {
             | Expr::Not(inner) => self.check_read_expr(inner, r_i, line, visible_vars, in_loop),
             Expr::Index(l, r, _)
             | Expr::Arithmetic(_, l, r, _)
+            | Expr::Total(_, _, l, r, _)
             | Expr::Compare(_, l, r)
             | Expr::And(l, r)
             | Expr::Or(l, r) => {
@@ -6340,6 +6391,7 @@ fn max_param_index(expr: &Expr) -> usize {
         | Expr::Not(inner) => max_param_index(inner),
         Expr::Index(l, r, _)
         | Expr::Arithmetic(_, l, r, _)
+        | Expr::Total(_, _, l, r, _)
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
         | Expr::Or(l, r) => max_param_index(l).max(max_param_index(r)),
@@ -6888,6 +6940,7 @@ fn collect_expr_mentions(expr: &Expr, out: &mut BTreeSet<VarId>) {
         | Expr::Not(inner) => collect_expr_mentions(inner, out),
         Expr::Index(l, r, _)
         | Expr::Arithmetic(_, l, r, _)
+        | Expr::Total(_, _, l, r, _)
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
         | Expr::Or(l, r) => {
@@ -7905,6 +7958,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 Ok(Vec::new())
             }
             Expr::Arithmetic(_, l, r, _)
+            | Expr::Total(_, _, l, r, _)
             | Expr::Compare(_, l, r)
             | Expr::And(l, r)
             | Expr::Or(l, r) => {

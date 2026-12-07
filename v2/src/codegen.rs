@@ -35,8 +35,8 @@ use crate::oracle::{Config, Event, HOST_SCOPE, RuntimePlace, RuntimeStep, Value}
 use crate::script;
 use crate::typed::{
     Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Command, Comparison, Control,
-    ControlBody, ControlId, Expr, Function, FunctionId, IntType, Kind, Operation, Place, PlaceStep,
-    Program, Selector, SiteId, Type, VarId, VarRef,
+    ControlBody, ControlId, Expr, Function, FunctionId, IntType, Kind, Operation, Overflow, Place,
+    PlaceStep, Program, Selector, SiteId, Type, VarId, VarRef,
 };
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -373,6 +373,7 @@ fn cheap(expr: &Expr, fixed: &dyn Fn(VarId) -> bool) -> bool {
         Expr::Boolean(_) | Expr::Integer(..) | Expr::UsizeMax => true,
         Expr::Var(VarRef::Local(var), ty) => scalar(ty) && fixed(*var),
         Expr::Negate(inner, _) | Expr::Convert(inner, _) | Expr::Not(inner) => cheap(inner, fixed),
+        Expr::Total(_, _, left, right, _) => cheap(left, fixed) && cheap(right, fixed),
         Expr::Arithmetic(op, left, right, _) => {
             matches!(
                 op,
@@ -4432,6 +4433,11 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 let _ = writeln!(self.code, "  {reg} = xor i1 {v}, true");
                 reg
             }
+            Expr::Total(overflow, op, left, right, int_ty) => {
+                let l = self.emit_expr(left, access);
+                let r = self.emit_expr(right, access);
+                self.emit_total(*overflow, *op, &l, &r, *int_ty)
+            }
             Expr::Convert(inner, target) => {
                 let v = self.emit_expr(inner, access);
                 let source = match inner.ty().deref_type() {
@@ -6653,6 +6659,86 @@ fn vector_tail_bit(usize_bits: u32) -> String {
 /// Sums, differences and products by the intrinsics of LLVM; a quotient
 /// overflows only as `min / -1` of a signed type, and the divisor is never
 /// zero, since the checker requires it ([P3]).
+impl IrEmitter<'_, '_> {
+    /// `l op r` by a total operator at `int_ty` ([E-Arith], [A11]): the
+    /// machine's own wrapping instruction, `llvm.{s,u}{add,sub}.sat`, or a
+    /// product with its overflow bit and the bound that the signs of the
+    /// operands choose.
+    fn emit_total(
+        &mut self,
+        overflow: Overflow,
+        op: Arithmetic,
+        l: &str,
+        r: &str,
+        int_ty: IntType,
+    ) -> String {
+        let ll = llvm_int_ty(int_ty, self.reg.usize_bits);
+        let signed = int_ty.is_signed();
+        let sign = if signed { "s" } else { "u" };
+        let reg = self.fresh_reg();
+        match (overflow, op) {
+            (Overflow::Wrap, _) => {
+                let instr = match op {
+                    Arithmetic::Add => "add",
+                    Arithmetic::Subtract => "sub",
+                    _ => "mul",
+                };
+                let _ = writeln!(self.code, "  {reg} = {instr} {ll} {l}, {r}");
+            }
+            (Overflow::Saturate, Arithmetic::Add | Arithmetic::Subtract) => {
+                let name = if op == Arithmetic::Add { "add" } else { "sub" };
+                let intrinsic = format!("@llvm.{sign}{name}.sat.{ll}");
+                self.reg
+                    .needed_intrinsics
+                    .insert(format!("declare {ll} {intrinsic}({ll}, {ll})"));
+                let _ = writeln!(
+                    self.code,
+                    "  {reg} = call {ll} {intrinsic}({ll} {l}, {ll} {r})"
+                );
+            }
+            (Overflow::Saturate, _) => {
+                let intrinsic = format!("@llvm.{sign}mul.with.overflow.{ll}");
+                self.reg
+                    .needed_intrinsics
+                    .insert(format!("declare {{{ll}, i1}} {intrinsic}({ll}, {ll})"));
+                let (pair, value, overflowed) =
+                    (self.fresh_reg(), self.fresh_reg(), self.fresh_reg());
+                let _ = writeln!(
+                    self.code,
+                    "  {pair} = call {{{ll}, i1}} {intrinsic}({ll} {l}, {ll} {r})"
+                );
+                let _ = writeln!(self.code, "  {value} = extractvalue {{{ll}, i1}} {pair}, 0");
+                let _ = writeln!(
+                    self.code,
+                    "  {overflowed} = extractvalue {{{ll}, i1}} {pair}, 1"
+                );
+                let bound = if signed {
+                    // The product is negative where the signs differ.
+                    let bits: u32 = ll[1..].parse().expect("an integer type of LLVM");
+                    let least = format!("-{}", 1u128 << (bits - 1));
+                    let greatest = (1u128 << (bits - 1)) - 1;
+                    let (signs, negative, bound) =
+                        (self.fresh_reg(), self.fresh_reg(), self.fresh_reg());
+                    let _ = writeln!(self.code, "  {signs} = xor {ll} {l}, {r}");
+                    let _ = writeln!(self.code, "  {negative} = icmp slt {ll} {signs}, 0");
+                    let _ = writeln!(
+                        self.code,
+                        "  {bound} = select i1 {negative}, {ll} {least}, {ll} {greatest}"
+                    );
+                    bound
+                } else {
+                    "-1".to_string()
+                };
+                let _ = writeln!(
+                    self.code,
+                    "  {reg} = select i1 {overflowed}, {ll} {bound}, {ll} {value}"
+                );
+            }
+        }
+        reg
+    }
+}
+
 fn emit_checked_arithmetic(
     em: &mut IrEmitter<'_, '_>,
     body: &ControlBody,

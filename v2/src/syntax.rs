@@ -291,6 +291,16 @@ pub enum Binary {
     Multiply,
     Divide,
     Remainder,
+    /// `+%`, `-%`, `*%`: the result modulo the number of values of the type
+    /// ([E-Arith], [A11]).
+    WrapAdd,
+    WrapSubtract,
+    WrapMultiply,
+    /// `+|`, `-|`, `*|`: the result, or the bound of the type that it passes
+    /// ([E-Arith], [A11]).
+    SatAdd,
+    SatSubtract,
+    SatMultiply,
 }
 
 impl Binary {
@@ -305,8 +315,17 @@ impl Binary {
             | Binary::LessEqual
             | Binary::Greater
             | Binary::GreaterEqual => 3,
-            Binary::Add | Binary::Subtract => 4,
-            Binary::Multiply | Binary::Divide | Binary::Remainder => 5,
+            Binary::Add
+            | Binary::Subtract
+            | Binary::WrapAdd
+            | Binary::WrapSubtract
+            | Binary::SatAdd
+            | Binary::SatSubtract => 4,
+            Binary::Multiply
+            | Binary::Divide
+            | Binary::Remainder
+            | Binary::WrapMultiply
+            | Binary::SatMultiply => 5,
         }
     }
 
@@ -325,6 +344,12 @@ impl Binary {
             Binary::Multiply => "*",
             Binary::Divide => "÷",
             Binary::Remainder => "mod",
+            Binary::WrapAdd => "+%",
+            Binary::WrapSubtract => "-%",
+            Binary::WrapMultiply => "*%",
+            Binary::SatAdd => "+|",
+            Binary::SatSubtract => "-|",
+            Binary::SatMultiply => "*|",
         }
     }
 }

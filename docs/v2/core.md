@@ -204,7 +204,9 @@ Place         p ::= x | p.x | p[e]
 `op` ranges over the built-in operations on vectors, maps, strings and integers
 that have several outcomes or an effect. `outcome` decides a captured outcome value and `V`
 decides which constructor a variant has, given the variant or a borrow of it.
-`⊕` ranges over arithmetic, comparison and Boolean operators. `[ē]` is a vector
+`⊕` ranges over arithmetic, comparison and Boolean operators. Arithmetic
+includes the total operators: `+%`, `-%` and `*%` wrap, and `+|`, `-|` and
+`*|` saturate ([E-Arith]). `[ē]` is a vector
 of the given elements and `∅` the empty map. `p[e]` indexes a
 vector; a map is reached only through operations. `len(p)` applies to vectors,
 strings and maps. `τ(e)`, for an integer type `τ`, is the integer `e` as a
@@ -480,6 +482,13 @@ term of a formula.
   result is not a value of `τ`, and for division when the divisor is zero.
   Division truncates toward zero, and the remainder has the sign of the
   dividend. The wrapping and saturating operators are total and never stuck.
+  `e₁ +% e₂`, `e₁ -% e₂` and `e₁ *% e₂` are the mathematical result modulo
+  the number of values of `τ` (`2ᴺ` for `uN` and `iN`, `usize.max + 1` for
+  `usize`), as the value of `τ` that is congruent to it. `e₁ +| e₂`,
+  `e₁ -| e₂` and `e₁ *| e₂` are the mathematical result where it is a
+  value of `τ`, and otherwise the bound of `τ` that it passes. Their
+  operands are evaluated as those of any operator, with their own
+  obligations, and they bind as `+`, `-` and `*` do.
 - **[E-Bool]** `e₁ ∧ e₂` evaluates `e₁` and, only when it is true, `e₂`.
   `e₁ ∨ e₂` evaluates `e₂` only when `e₁` is false. Expressions have no
   effects ([W5]), so the order shows in one thing: the left operand can keep
@@ -1656,7 +1665,8 @@ began on 3 December 2026 with the forms those programs use: the limits of a
 type ([E-Limit]), the recursion of controls (section 6.6), equality on
 structs and variants ([E-Compare], [C1]) and `box⟨τ⟩` ([E-Box], [T1],
 [W13], [C1]) are in the core. The numbers of phase 5 follow: conversions
-between the integer types ([E-Convert], since 7 December 2026).
+between the integer types ([E-Convert]) and the wrapping and saturating
+operators ([E-Arith]), since 7 December 2026.
 
 ## 11. Choices made in this draft
 
@@ -1856,3 +1866,4 @@ and what asked for it:
 | 4 December 2026 | [E-Fn], [E-Call] and [E-Exhaust] specify the result when storage for a function or control call frame is unavailable. The execution ends `exhausted` before entering the callee. Theorem 4 accounts for storage requests eliminated by expansion. | The author's decision of 4 December 2026 (section 11). The previous exhaustion rule named values and tasks. |
 | 4 December 2026 | [L2a] specifies the end of loop liveness at a control exit. | Phase 5 seed 8564 was refused for a possible restart after the control had returned (review finding RC41). |
 | 7 December 2026 | The grammar of expressions has `τ(e)`. [E-Convert] says that a conversion between integer types keeps the number and is stuck where the number is not a value of the target, and that `τ(e)` is a call where a function `τ` is declared; [C1] types it; [R2] says what release code does with it. Section 10 no longer lists numeric conversions as outside the core. | The plan's phase 5 (Numbers) asks for explicit conversions, and [P5] and the fact logic ([I3], [I6], [A9]) had their obligation and their meaning, but the core had no form for them. The spelling is the author's choice of 7 December 2026, between `τ(e)`, `e as τ` and `convert⟨τ⟩(e)`: the target type applied like a function, which the readers already parse as a call and which, unlike Rust's `as`, does not suggest a cut. |
+| 7 December 2026 | Section 3 lists the wrapping operators `+%`, `-%`, `*%` and the saturating operators `+|`, `-|`, `*|` among the arithmetic operators, and [E-Arith] says what each gives and that they bind as `+`, `-` and `*`. | The plan's phase 5 (Numbers): `+%` wraps and `+|` saturates (plan section 5.2 names them as the total choice where a proof fails). [E-Arith] said only that these operators are total, and the fact logic ([I6], [A1], [A11]) had their meaning, but the core named none of them. The operators of subtraction and multiplication follow the plan's two by the same signs, as [A11] already speaks of them. |

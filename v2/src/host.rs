@@ -614,6 +614,7 @@ pub fn integer_literals(formula: &Expr, out: &mut Vec<i128>) {
         | Expr::Not(inner) => integer_literals(inner, out),
         Expr::Index(left, right, _)
         | Expr::Arithmetic(_, left, right, _)
+        | Expr::Total(_, _, left, right, _)
         | Expr::Compare(_, left, right)
         | Expr::And(left, right)
         | Expr::Or(left, right) => {

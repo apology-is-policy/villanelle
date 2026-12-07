@@ -22,7 +22,7 @@ use crate::kernel::{Kernel, Query};
 use crate::terms::{
     AtomTerm, Certificate, End, Instance, LinearTerm, Part, Proof, Row, Step, TermId, TheoryLemma,
 };
-use crate::typed::{IntType, StructId};
+use crate::typed::{Arithmetic, IntType, Overflow, StructId};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 
@@ -196,6 +196,19 @@ fn term_text(term: &AtomTerm) -> String {
             linear_text(value)
         ),
         AtomTerm::Trim(t) => format!("trim {}", linear_text(t)),
+        AtomTerm::Total {
+            overflow,
+            op,
+            left,
+            right,
+            ty,
+        } => format!(
+            "total {} {} {} {}",
+            quote(overflow.glyph(*op)),
+            ty.name(),
+            linear_text(left),
+            linear_text(right)
+        ),
     }
 }
 
@@ -744,6 +757,28 @@ impl<'a> Cursor<'a> {
                 value: self.linear()?,
             },
             "trim" => AtomTerm::Trim(self.linear()?),
+            "total" => {
+                let glyph = self.text()?;
+                let (overflow, op) = match glyph.as_str() {
+                    "+%" => (Overflow::Wrap, Arithmetic::Add),
+                    "-%" => (Overflow::Wrap, Arithmetic::Subtract),
+                    "*%" => (Overflow::Wrap, Arithmetic::Multiply),
+                    "+|" => (Overflow::Saturate, Arithmetic::Add),
+                    "-|" => (Overflow::Saturate, Arithmetic::Subtract),
+                    "*|" => (Overflow::Saturate, Arithmetic::Multiply),
+                    other => return Err(format!("{other:?} is not a total operator")),
+                };
+                let Some(ty) = self.int_type()? else {
+                    return Err("a total operator has an integer type".to_string());
+                };
+                AtomTerm::Total {
+                    overflow,
+                    op,
+                    ty,
+                    left: self.linear()?,
+                    right: self.linear()?,
+                }
+            }
             other => return Err(format!("`{other}` is not a form of term")),
         })
     }

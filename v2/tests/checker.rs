@@ -2027,6 +2027,109 @@ t.false ▷ ■ far
 }
 
 #[test]
+fn a_total_operator_has_no_obligation_and_the_facts_of_a11_e_arith_i6() {
+    // Phase 5, Numbers. The checked sum overflows and is refused; the
+    // wrapping and saturating sums of the same operands are accepted.
+    stuck_and_rejected(
+        "P5",
+        "control next(a : u8) ■ { result {value : u8} }
+⊤ ▷ ■ result {a + 1}
+
+//! run next(255) => stuck X7 E-Arith
+",
+    );
+    done_and_accepted(
+        "P5",
+        "control next(a : u8) ■ { result {wrapped : u8, capped : u8} }
+⊤ ▷ ■ result {a +% 1, a +| 1}
+
+//! run next(255) => done result {0, 255}
+",
+    );
+    // The operands keep their obligations.
+    stuck_and_rejected(
+        "P5",
+        "control next(a : u8, b : u8) ■ { result {value : u8} }
+⊤ ▷ ■ result {(a * 2) +% b}
+
+//! run next(128, 0) => stuck X7 E-Arith
+",
+    );
+    // [A11]: in range, a wrapping sum is the sum; past the greatest value it
+    // is the sum less the number of values, and not the sum.
+    done_and_accepted(
+        "P4",
+        "control sum(a : u8, b : u8) ⊢ a ≤ 100 ∧ b ≤ 100 ■ { result {value : u8} ⇐ value = a + b }
+⊤ ▷ ■ result {a +% b}
+
+//! run sum(100, 100) => done result {200}
+",
+    );
+    stuck_and_rejected(
+        "P4",
+        "control sum(a : u8, b : u8) ⊢ a ≤ 200 ∧ b ≤ 100 ■ { result {value : u8} ⇐ value = a + b }
+⊤ ▷ ■ result {a +% b}
+
+//! run sum(200, 100) => stuck X7 E-Exit
+",
+    );
+    done_and_accepted(
+        "P4",
+        "control sum(a : u8, b : u8) ⊢ a ≥ 200 ∧ b ≥ 100 ■ { result {value : u8} ⇐ value = a + b - 256 }
+⊤ ▷ ■ result {a +% b}
+
+//! run sum(255, 255) => done result {254}
+",
+    );
+    // A saturating difference stops at the least value, and only there.
+    done_and_accepted(
+        "P4",
+        "control left(a : i8, b : i8) ⊢ b ≥ 0 ■ { result {value : i8} ⇐ value ≤ a ∧ value ≥ -128 }
+⊤ ▷ ■ result {a -| b}
+
+//! run left(-128, 127) => done result {-128}
+",
+    );
+    stuck_and_rejected(
+        "P4",
+        "control left(a : i8, b : i8) ⊢ b ≥ 0 ■ { result {value : i8} ⇐ value = a - b }
+⊤ ▷ ■ result {a -| b}
+
+//! run left(-128, 1) => stuck X7 E-Exit
+",
+    );
+    // `usize` wraps at `usize.max + 1`, whatever the target ([A2]).
+    done_and_accepted(
+        "P4",
+        "control round(a : usize) ⊢ a = usize.max ■ { result {value : usize} ⇐ value = 0 }
+⊤ ▷ ■ result {a +% 1}
+
+//! run round(4294967295) usize 32 => done result {0}
+",
+    );
+    // A wrapping product has only the range of its type ([A1]), and two
+    // products of equal operands are one value (congruence): `c` is a name
+    // of its own, equal to `b`.
+    done_and_accepted(
+        "P4",
+        "control twice(a : u16, b : u16) ■ { result {first : u16, second : u16} ⇐ first = second }
+⊤ ▷ c := b
+⊤ ▷ ■ result {a *% b, a *% c}
+
+//! run twice(300, 300) => done result {24464, 24464}
+",
+    );
+    stuck_and_rejected(
+        "P4",
+        "control twice(a : u16, b : u16) ■ { result {first : u16, second : u16} ⇐ first = second }
+⊤ ▷ ■ result {a *% b, b *% (a +% 1)}
+
+//! run twice(300, 300) => stuck X7 E-Exit
+",
+    );
+}
+
+#[test]
 fn a_recursive_call_is_checked_against_the_contract_of_its_callee_e_call_p3_p4() {
     // Phase 5 (corpus, section 5): a control may invoke itself, and the
     // contract is all that the caller knows of the call, at every depth.

@@ -3491,6 +3491,52 @@ Open: the Rails elaborator types the receiver of a method form by its own
 bound to a conversion is the receiver of one. The fix is an arm in
 `surface.rs`.
 
+### 16.38 Wrapping and saturating operators, 7 December 2026
+
+`+%`, `-%`, `*%` wrap and `+|`, `-|`, `*|` saturate ([E-Arith] of the core,
+[A11] of the fact logic). The core text reads them (`text.rs`, tokens
+`WrapPlus` to `SatStar`; `syntax::Binary::WrapAdd` to `SatMultiply`, at the
+level of `+` and `*`), and `resolve` builds
+`typed::Expr::Total(overflow, op, left, right, τ)` with both operands of one
+integer type. `typed::Overflow::apply` is their meaning on mathematical
+integers (modulo the number of values of `τ`, or the bound that the result
+passes), which the oracle uses in a body, a function and a formula, and the
+model completion of the checker too. The erased semantics computes on words
+(`Arith::total`: the machine's wrapping instruction, or a clamp of the
+numbers in `i128`). The checker gives a total operator no obligation of its
+own, checks its operands, and translates it as the term
+`AtomTerm::Total`, which the checker writes ([RC17]: its range rests on its
+type), with the instance of [A1] and [A11] (`Solver::instantiate_a11`, and
+`Kernel::of_total` row for row) and congruence with a term of the same
+operator and type; the certificate text writes it
+`total "+|" u8 left right`. A wrapping or saturating product has only the
+range of its type, and a counterexample that rests on one says so ([M3]).
+Compiled code emits `add`, `sub` and `mul` for the wrapping operators,
+`llvm.{s,u}{add,sub}.sat` for saturating sums and differences, and for a
+saturating product `llvm.{s,u}mul.with.overflow` with the bound that the
+signs of the operands choose.
+
+Tests: `tests/slice1/e-arith-total.core` (27 runs: every operator at `u8`,
+`i8`, `u64`, `i64` and `usize` at both widths, its binding, a checked
+operand that is stuck first, a function and a formula),
+`checked_total.core` (23 runs, 56 certificates; compiled at both widths,
+-O0 and -O2, in `total_operators_run_in_compiled_code_as_in_the_oracle_e_arith`
+of `tests/backend.rs`, which asks for each intrinsic in the IR),
+`the_text_of_the_total_operators_reads_back_and_a_changed_operator_is_refused`
+(`tests/certificate.rs`: the round trip, and four texts with another
+operator or type refused by the kernel), and
+`a_total_operator_has_no_obligation_and_the_facts_of_a11_e_arith_i6`
+(`tests/checker.rs`, 11 programs, each run in the oracle). Ten mutants of
+the code each fail one of these tests (a saturating sum by the other sign,
+the bounds of a signed product exchanged, an unsigned product saturating
+to zero, `apply` that does not clamp, an erased clamp of unsigned numbers,
+an instance of the solver or of the kernel that differs from [A11], the
+certificate text of another operator, no congruence, `+|` read as `+%`);
+the first run of them found two tests that could not fail, both since
+strengthened (no run overflowed an unsigned saturating product, and the
+products compared for congruence were one term). The Rails reader does not
+read the operators yet: its lexer is in `surface.rs`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

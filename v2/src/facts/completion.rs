@@ -441,6 +441,26 @@ impl Solver {
                     AtomTerm::Mul { left, right, .. } => {
                         Some(left.eval(int_model).times(&right.eval(int_model)))
                     }
+                    // [A11]: the value that the operator gives its operands.
+                    AtomTerm::Total {
+                        overflow,
+                        op,
+                        left,
+                        right,
+                        ty,
+                    } => {
+                        let usize_max = int_model
+                            .get(&self.usize_max_term)
+                            .cloned()
+                            .unwrap_or_else(|| u32_max.clone());
+                        Some(overflow.apply(
+                            *op,
+                            &left.eval(int_model),
+                            &right.eval(int_model),
+                            *ty,
+                            &usize_max,
+                        ))
+                    }
                     AtomTerm::Len(base) => base
                         .as_var()
                         .and_then(|bid| match &self.terms[bid] {

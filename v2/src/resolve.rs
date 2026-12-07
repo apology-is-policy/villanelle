@@ -11,9 +11,9 @@ use crate::syntax;
 use crate::typed::{
     Alternative, Arithmetic, Arm, Body, BodyId, BorrowMode, BoundaryDef, BoundaryId, BuiltinOp,
     Command, Comparison, Control, ControlBody, ControlId, Expr, Function, FunctionId, IntType,
-    Kind, LoopHead, Operation, OutcomeDef, OutcomeId, Parameter, Place, PlaceStep, Program,
-    ResourceDef, ResourceId, Selector, Site, SiteId, Statement, StructDef, StructId, Type, Var,
-    VarId, VarRef, VariantConstructor, VariantDef, VariantId,
+    Kind, LoopHead, Operation, OutcomeDef, OutcomeId, Overflow, Parameter, Place, PlaceStep,
+    Program, ResourceDef, ResourceId, Selector, Site, SiteId, Statement, StructDef, StructId, Type,
+    Var, VarId, VarRef, VariantConstructor, VariantDef, VariantId,
 };
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -1492,6 +1492,25 @@ impl Typer<'_> {
             B::Remainder => Some(Arithmetic::Remainder),
             _ => None,
         };
+        let total = match operator {
+            B::WrapAdd => Some((Overflow::Wrap, Arithmetic::Add)),
+            B::WrapSubtract => Some((Overflow::Wrap, Arithmetic::Subtract)),
+            B::WrapMultiply => Some((Overflow::Wrap, Arithmetic::Multiply)),
+            B::SatAdd => Some((Overflow::Saturate, Arithmetic::Add)),
+            B::SatSubtract => Some((Overflow::Saturate, Arithmetic::Subtract)),
+            B::SatMultiply => Some((Overflow::Saturate, Arithmetic::Multiply)),
+            _ => None,
+        };
+        if let Some((overflow, arithmetic)) = total {
+            let ty = self.integer_type(expected, "arithmetic")?;
+            return Ok(Expr::Total(
+                overflow,
+                arithmetic,
+                Box::new(self.build(left, expected)?),
+                Box::new(self.build(right, expected)?),
+                ty,
+            ));
+        }
         if let Some(arithmetic) = arithmetic {
             let ty = self.integer_type(expected, "arithmetic")?;
             return Ok(Expr::Arithmetic(
@@ -4011,6 +4030,7 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
             }
         }
         Expr::Arithmetic(_, left, right, _)
+        | Expr::Total(_, _, left, right, _)
         | Expr::Compare(_, left, right)
         | Expr::And(left, right)
         | Expr::Or(left, right) => {

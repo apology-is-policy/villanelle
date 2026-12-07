@@ -9,7 +9,7 @@
 //! steps of [V3], and a certificate is what [V2] lists.
 
 use crate::int::Int;
-use crate::typed::{ControlId, IntType, StructId, Type, VariantId};
+use crate::typed::{Arithmetic, ControlId, IntType, Overflow, StructId, Type, VariantId};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -144,6 +144,15 @@ pub enum AtomTerm {
     },
     /// Uninterpreted `trim(s)` on strings ([S5]).
     Trim(LinearTerm),
+    /// `s +% t`, `s +| t` and the other total operators at the integer type
+    /// `ty` ([I6], [A1], [A11]); `op` is `Add`, `Subtract` or `Multiply`.
+    Total {
+        overflow: Overflow,
+        op: Arithmetic,
+        left: LinearTerm,
+        right: LinearTerm,
+        ty: IntType,
+    },
 }
 
 /// Sort tag of a logical term for `[J3]` and `[M7]`.

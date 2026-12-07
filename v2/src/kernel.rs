@@ -33,7 +33,7 @@ use crate::int::Int;
 use crate::terms::{
     AtomTerm, Certificate, End, Instance, LinearTerm, Part, Proof, Row, Step, TermId, TheoryLemma,
 };
-use crate::typed::{IntType, StructId};
+use crate::typed::{Arithmetic, IntType, Overflow, StructId};
 use std::collections::{BTreeMap, HashMap};
 
 /// What the kernel is asked: whether `goal`, the premises and the theory have
@@ -906,6 +906,19 @@ impl Kernel {
                 }
                 Ok(all)
             }
+            // [A1] and [A11]; the range rests on the type of the term.
+            AtomTerm::Total {
+                overflow,
+                op,
+                left,
+                right,
+                ty,
+            } => {
+                self.written(query, id)?;
+                let operator = (*overflow, *op, *ty);
+                let (left, right) = (left.clone(), right.clone());
+                self.of_total(query, &u, operator, &left, &right)
+            }
             AtomTerm::Var { .. }
             | AtomTerm::PureAlt(_, _)
             | AtomTerm::PurePay(_, _, _, _)
@@ -915,6 +928,66 @@ impl Kernel {
                 "the theory says nothing of the term u{id} by itself"
             )),
         }
+    }
+
+    /// The least and the greatest value of `ty` as terms, and the number of
+    /// its values ([A1], [A2], [A11]).
+    fn type_ends(&self, ty: IntType) -> Result<(LinearTerm, LinearTerm, LinearTerm), String> {
+        if ty == IntType::Usize {
+            let greatest = variable(self.find(&AtomTerm::UsizeMax)?);
+            let count = sum(&greatest, &number(1));
+            return Ok((number(0), greatest, count));
+        }
+        let (least, greatest) = ty.literal_bounds();
+        let count = greatest.minus(&least).plus(&one());
+        Ok((constant(least), constant(greatest), constant(count)))
+    }
+
+    /// [A1] and [A11] for `u = s op t`, a total operator at `ty`: with
+    /// operands in the range of `ty`, the result is in it, and a wrapping
+    /// sum or difference is `s ± t + j·m` for one `j` among `-1`, `0` and
+    /// `1`; a saturating sum or difference, for any operands, is `s ± t`
+    /// where that is in the range and the bound that it passes otherwise.
+    fn of_total(
+        &mut self,
+        query: &Query,
+        u: &LinearTerm,
+        (overflow, op, ty): (Overflow, Arithmetic, IntType),
+        s: &LinearTerm,
+        t: &LinearTerm,
+    ) -> Result<Formula, String> {
+        let (least, greatest, count) = self.type_ends(ty)?;
+        let exact = if op == Arithmetic::Add {
+            sum(s, t)
+        } else {
+            difference(s, t)
+        };
+        if overflow == Overflow::Saturate && op != Arithmetic::Multiply {
+            let fits = self.between(query, &least, &exact, &greatest)?;
+            let same = self.eq(query, u, &exact)?;
+            let kept = self.diagram.implies(fits, same);
+            let above = self.lt(query, &greatest, &exact)?;
+            let at_greatest = self.eq(query, u, &greatest)?;
+            let high = self.diagram.implies(above, at_greatest);
+            let below = self.lt(query, &exact, &least)?;
+            let at_least = self.eq(query, u, &least)?;
+            let low = self.diagram.implies(below, at_least);
+            let ends = self.diagram.and(high, low);
+            return Ok(self.diagram.and(kept, ends));
+        }
+        let left = self.within(query, s, ty)?;
+        let right = self.within(query, t, ty)?;
+        let operands = self.diagram.and(left, right);
+        let mut then = self.within(query, u, ty)?;
+        if op != Arithmetic::Multiply {
+            let same = self.eq(query, u, &exact)?;
+            let down = self.eq(query, u, &difference(&exact, &count))?;
+            let up = self.eq(query, u, &sum(&exact, &count))?;
+            let one = self.diagram.or(same, down);
+            let one = self.diagram.or(one, up);
+            then = self.diagram.and(then, one);
+        }
+        Ok(self.diagram.implies(operands, then))
     }
 
     /// The condition of a row of [A8]: the sign of the divisor `t`, which is
@@ -999,6 +1072,22 @@ impl Kernel {
             (AtomTerm::Trim(a), AtomTerm::Trim(b)) | (AtomTerm::Len(a), AtomTerm::Len(b)) => {
                 Some(same(&[a], &[b]))
             }
+            (
+                AtomTerm::Total {
+                    overflow: o1,
+                    op: p1,
+                    left: s1,
+                    right: t1,
+                    ty: y1,
+                },
+                AtomTerm::Total {
+                    overflow: o2,
+                    op: p2,
+                    left: s2,
+                    right: t2,
+                    ty: y2,
+                },
+            ) if o1 == o2 && p1 == p2 && y1 == y2 => Some(same(&[s1, t1], &[s2, t2])),
             (AtomTerm::PureAlt(f, a), AtomTerm::PureAlt(g, b)) if f == g => Some(Rule::Same {
                 left: a.clone(),
                 right: b.clone(),

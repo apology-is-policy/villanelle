@@ -21,7 +21,7 @@ pub use crate::terms::{
     AtomTerm, Certificate, End, Instance, LinearTerm, Part, Proof, Row, SortTag, Step, TermId,
     TheoryAtomId, TheoryLemma, div_ceil, div_floor, gcd,
 };
-use crate::typed::{IntType, StructId, Type};
+use crate::typed::{Arithmetic, IntType, Overflow, StructId, Type};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 
@@ -456,6 +456,7 @@ impl Solver {
                         | AtomTerm::Field { .. }
                         | AtomTerm::Index { .. }
                         | AtomTerm::Mul { .. }
+                        | AtomTerm::Total { .. }
                         | AtomTerm::VariantCtor { .. }
                 );
                 if (self.given[idx] || !rests_on_checker) && self.instantiated_terms.insert(idx) {
@@ -747,6 +748,13 @@ impl Solver {
                 }
                 Some(conj)
             }
+            AtomTerm::Total {
+                overflow,
+                op,
+                left,
+                right,
+                ty,
+            } => Some(self.instantiate_a11(&u, overflow, op, &left, &right, ty)),
             AtomTerm::Var { .. }
             | AtomTerm::Field { .. }
             | AtomTerm::Index { .. }
@@ -755,6 +763,75 @@ impl Solver {
             | AtomTerm::StrLit(_)
             | AtomTerm::Trim(_) => None,
         }
+    }
+
+    /// The least and the greatest value of `ty` as terms, and the number of
+    /// its values ([A1], [A2], [A11]).
+    fn type_ends(&self, ty: IntType) -> (LinearTerm, LinearTerm, LinearTerm) {
+        if ty == IntType::Usize {
+            let greatest = LinearTerm::var(self.usize_max_term);
+            let count = greatest.add(&LinearTerm::from_i128(1));
+            (LinearTerm::from_i128(0), greatest, count)
+        } else {
+            let (least, greatest) = ty.literal_bounds();
+            let count = greatest.minus(&least).plus(&Int::from_u64(1));
+            (
+                LinearTerm::constant(least),
+                LinearTerm::constant(greatest),
+                LinearTerm::constant(count),
+            )
+        }
+    }
+
+    /// [A1] and [A11] for `u = s op t`, a total operator at `ty`. With
+    /// operands in the range of `ty`, the result is in it, and a wrapping
+    /// sum or difference is `s ± t + j·m` for one `j` among `-1`, `0` and
+    /// `1`. A saturating sum or difference, for any operands, is `s ± t`
+    /// where that is in the range and the bound that it passes otherwise.
+    /// Kept row for row as `Kernel::of_total`.
+    fn instantiate_a11(
+        &mut self,
+        u: &LinearTerm,
+        overflow: Overflow,
+        op: Arithmetic,
+        s: &LinearTerm,
+        t: &LinearTerm,
+        ty: IntType,
+    ) -> Formula {
+        let (least, greatest, count) = self.type_ends(ty);
+        let exact = if op == Arithmetic::Add {
+            s.add(t)
+        } else {
+            s.sub(t)
+        };
+        if overflow == Overflow::Saturate && op != Arithmetic::Multiply {
+            let from_least = self.le(&least, &exact);
+            let to_greatest = self.le(&exact, &greatest);
+            let fits = self.bdd.and(from_least, to_greatest);
+            let same = self.eq(u, &exact);
+            let kept = self.bdd.implies(fits, same);
+            let above = self.lt(&greatest, &exact);
+            let at_greatest = self.eq(u, &greatest);
+            let high = self.bdd.implies(above, at_greatest);
+            let below = self.lt(&exact, &least);
+            let at_least = self.eq(u, &least);
+            let low = self.bdd.implies(below, at_least);
+            let ends = self.bdd.and(high, low);
+            return self.bdd.and(kept, ends);
+        }
+        let left = self.int_range_formula(s, ty);
+        let right = self.int_range_formula(t, ty);
+        let operands = self.bdd.and(left, right);
+        let mut then = self.int_range_formula(u, ty);
+        if op != Arithmetic::Multiply {
+            let same = self.eq(u, &exact);
+            let down = self.eq(u, &exact.sub(&count));
+            let up = self.eq(u, &exact.add(&count));
+            let one = self.bdd.or(same, down);
+            let one = self.bdd.or(one, up);
+            then = self.bdd.and(then, one);
+        }
+        self.bdd.implies(operands, then)
     }
 
     fn instantiate_term_pair(&mut self, i: TermId, j: TermId) {
@@ -795,6 +872,26 @@ impl Solver {
             (AtomTerm::Trim(a1), AtomTerm::Trim(a2)) => Some(PairRule::Congruence {
                 args1: vec![a1.clone()],
                 args2: vec![a2.clone()],
+                iff: false,
+            }),
+            (
+                AtomTerm::Total {
+                    overflow: o1,
+                    op: p1,
+                    left: s1,
+                    right: t1,
+                    ty: y1,
+                },
+                AtomTerm::Total {
+                    overflow: o2,
+                    op: p2,
+                    left: s2,
+                    right: t2,
+                    ty: y2,
+                },
+            ) if o1 == o2 && p1 == p2 && y1 == y2 => Some(PairRule::Congruence {
+                args1: vec![s1.clone(), t1.clone()],
+                args2: vec![s2.clone(), t2.clone()],
                 iff: false,
             }),
             (AtomTerm::PureAlt(c1, a1), AtomTerm::PureAlt(c2, a2)) if c1 == c2 => {
@@ -1587,6 +1684,32 @@ impl Solver {
                             "depends on `*`, which the linear logic bounds only by declared intervals"
                                 .to_string(),
                         );
+                        break;
+                    }
+                }
+                AtomTerm::Total {
+                    overflow,
+                    op: Arithmetic::Multiply,
+                    left,
+                    right,
+                    ty,
+                } => {
+                    let usize_max = int_model
+                        .get(&self.usize_max_term)
+                        .cloned()
+                        .unwrap_or_else(|| Int::power_of_two(32).minus(&Int::from_u64(1)));
+                    let real = overflow.apply(
+                        Arithmetic::Multiply,
+                        &left.eval(&int_model),
+                        &right.eval(&int_model),
+                        *ty,
+                        &usize_max,
+                    );
+                    if *chosen != real {
+                        assumed_remark = Some(format!(
+                            "depends on `{}`, which the logic bounds only by the range of its type",
+                            overflow.glyph(Arithmetic::Multiply)
+                        ));
                         break;
                     }
                 }

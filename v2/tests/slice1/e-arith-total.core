@@ -1,0 +1,65 @@
+┄ [E-Arith] The wrapping operators `+%`, `-%` and `*%` give the result
+┄ modulo the number of values of the type, and the saturating operators
+┄ `+|`, `-|` and `*|` the bound of the type that the result passes. Both
+┄ are total: no operand makes them stuck. Their operands keep their own
+┄ obligations, and they bind as `+`, `-` and `*` do.
+control wrap(a : u8, b : u8) ■ { result {sum : u8, difference : u8, product : u8} }
+⊤ ▷ ■ result {a +% b, a -% b, a *% b}
+
+control wrap_signed(a : i8, b : i8) ■ { result {sum : i8, difference : i8, product : i8} }
+⊤ ▷ ■ result {a +% b, a -% b, a *% b}
+
+control saturate(a : u8, b : u8) ■ { result {sum : u8, difference : u8, product : u8} }
+⊤ ▷ ■ result {a +| b, a -| b, a *| b}
+
+control saturate_signed(a : i8, b : i8) ■ { result {sum : i8, difference : i8, product : i8} }
+⊤ ▷ ■ result {a +| b, a -| b, a *| b}
+
+control wide(a : u64, b : i64) ■ { result {product : u64, difference : i64, bound : i64} }
+⊤ ▷ ■ result {a *% 2, b -% 1, b *| 2}
+
+┄ `usize` wraps at the width of the run's addresses ([A2]).
+control address(a : usize) ■ { result {next : usize, capped : usize} }
+⊤ ▷ ■ result {a +% 1, a +| 1}
+
+┄ `a +% b * c` is `a +% (b * c)`, and the product is checked.
+control binding(a : u8, b : u8, c : u8) ■ { result {value : u8} }
+⊤ ▷ ■ result {a +% b * c}
+
+┄ The operand `a + 1` is checked before the sum wraps.
+control operand(a : u8, b : u8) ■ { result {value : u8} }
+⊤ ▷ ■ result {(a + 1) +% b}
+
+┄ In a function and in a formula a total operator has the same value.
+function mix(a : u16, b : u16) : u16 := (a *% b) -| 7
+
+control formula(a : u16, b : u16) ■ { result {value : u16} ⇐ value = (a *% b) -| 7 }
+⊤ ▷ ■ result {mix(a, b)}
+
+//! run wrap(200, 100) => done result {44, 100, 32}
+//! run wrap(1, 2) => done result {3, 255, 2}
+//! run wrap(16, 17) => done result {33, 255, 16}
+//! run wrap(255, 255) => done result {254, 0, 1}
+//! run wrap_signed(127, 1) => done result {-128, 126, 127}
+//! run wrap_signed(-128, 1) => done result {-127, 127, -128}
+//! run wrap_signed(-128, -1) => done result {127, -127, -128}
+//! run wrap_signed(100, -100) => done result {0, -56, -16}
+//! run saturate(200, 100) => done result {255, 100, 255}
+//! run saturate(1, 2) => done result {3, 0, 2}
+//! run saturate(16, 15) => done result {31, 1, 240}
+//! run saturate(16, 16) => done result {32, 0, 255}
+//! run saturate_signed(100, 100) => done result {127, 0, 127}
+//! run saturate_signed(-100, 100) => done result {0, -128, -128}
+//! run saturate_signed(-128, -1) => done result {-128, -127, 127}
+//! run saturate_signed(64, -3) => done result {61, 67, -128}
+//! run wide(18446744073709551615, -9223372036854775808) => done result {18446744073709551614, 9223372036854775807, -9223372036854775808}
+//! run wide(3, 9223372036854775807) => done result {6, 9223372036854775806, 9223372036854775807}
+//! run address(18446744073709551615) => done result {0, 18446744073709551615}
+//! run address(4294967295) usize 32 => done result {0, 4294967295}
+//! run address(4294967295) => done result {4294967296, 4294967296}
+//! run binding(250, 3, 4) => done result {6}
+//! run binding(1, 16, 16) => stuck X7 E-Arith
+//! run operand(254, 10) => done result {9}
+//! run operand(255, 10) => stuck X7 E-Arith
+//! run formula(300, 300) => done result {24457}
+//! run formula(1, 3) => done result {0}

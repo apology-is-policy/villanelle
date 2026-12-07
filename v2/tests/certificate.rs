@@ -178,6 +178,46 @@ fn the_text_of_generated_programs_reads_back_and_validates() {
     assert!(lemmas >= 10, "{lemmas} lemmas");
 }
 
+#[test]
+fn the_text_of_the_total_operators_reads_back_and_a_changed_operator_is_refused() {
+    // [A11]: the kernel makes the instance of a total operator from its
+    // term, so the operator and the type written in the text decide what
+    // it grants. The facts of `above` rest on saturation at `u8`, and those
+    // of `round` on wrapping at `usize`.
+    let source = include_str!("slice1/checked_total.core");
+    let program = load(source).expect("a program");
+    let report = check::check(&program).expect("an accepted program");
+    let text = report.certificate_text().expect("a text");
+    assert!(text.contains("total \"+|\" u8"), "{text}");
+    assert!(round_trip("checked_total", &report) >= 50);
+    let changes = [
+        (
+            "total \"+|\" u8 {1*u1} {100}",
+            "total \"+%\" u8 {1*u1} {100}",
+        ),
+        (
+            "total \"+|\" u8 {1*u1} {100}",
+            "total \"+|\" u16 {1*u1} {100}",
+        ),
+        (
+            "total \"+%\" usize {1*u1} {1}",
+            "total \"+|\" usize {1*u1} {1}",
+        ),
+        (
+            "total \"+%\" usize {1*u1} {1}",
+            "total \"-%\" usize {1*u1} {1}",
+        ),
+    ];
+    for (written, changed) in changes {
+        assert!(
+            text.contains(written),
+            "the text has no `{written}`:\n{text}"
+        );
+        let out = text.replace(written, changed);
+        certificate::validate(&out).expect_err(&format!("a text with `{changed}` for `{written}`"));
+    }
+}
+
 /// A text that no checker wrote. It states: for `x` of type `u8`, there is
 /// no value with `x > 300`. The range of `x` is an instance of [A1], and
 /// the lemma says that `x ≤ 255` and `x ≥ 301` do not hold together.

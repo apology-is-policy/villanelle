@@ -237,7 +237,61 @@ pub enum VarRef {
     Field(usize),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// What a total operator gives where the mathematical result is not a
+/// value of its type ([A11]).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum Overflow {
+    /// The result modulo the number of values of the type.
+    Wrap,
+    /// The bound of the type that the result passes.
+    Saturate,
+}
+
+impl Overflow {
+    /// The glyph of the operator with `op`, `+%` or `*|`.
+    pub fn glyph(self, op: Arithmetic) -> &'static str {
+        match (self, op) {
+            (Overflow::Wrap, Arithmetic::Add) => "+%",
+            (Overflow::Wrap, Arithmetic::Subtract) => "-%",
+            (Overflow::Wrap, _) => "*%",
+            (Overflow::Saturate, Arithmetic::Add) => "+|",
+            (Overflow::Saturate, Arithmetic::Subtract) => "-|",
+            (Overflow::Saturate, _) => "*|",
+        }
+    }
+
+    /// The value of `a op b` at the type `ty`, for operands that are values
+    /// of `ty` ([E-Arith], [A11]): the mathematical result where it is a value
+    /// of `ty`; otherwise that result modulo the number of values of `ty`,
+    /// or the bound of `ty` that it passes. `usize_max` is the greatest
+    /// `usize` of the run ([A2]).
+    pub fn apply(self, op: Arithmetic, a: &Int, b: &Int, ty: IntType, usize_max: &Int) -> Int {
+        let exact = match op {
+            Arithmetic::Add => a.plus(b),
+            Arithmetic::Subtract => a.minus(b),
+            _ => a.times(b),
+        };
+        let (least, greatest) = ty.bounds(usize_max);
+        match self {
+            Overflow::Saturate => exact.clamp(least, greatest),
+            Overflow::Wrap => {
+                let count = greatest.minus(&least).plus(&Int::from_u64(1));
+                let (_, rest) = exact
+                    .minus(&least)
+                    .divide(&count)
+                    .expect("a type has values");
+                let rest = if rest.is_negative() {
+                    rest.plus(&count)
+                } else {
+                    rest
+                };
+                least.plus(&rest)
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Arithmetic {
     Add,
     Subtract,
@@ -297,6 +351,10 @@ pub enum Expr {
     Clone(Box<Expr>, Type),
     Trim(Box<Expr>),
     Negate(Box<Expr>, IntType),
+    /// `e₁ +% e₂`, `e₁ +| e₂` and the others: a total operator, by what it
+    /// does where the mathematical result is not a value of the type
+    /// ([E-Arith], [A11]). The operator is `Add`, `Subtract` or `Multiply`.
+    Total(Overflow, Arithmetic, Box<Expr>, Box<Expr>, IntType),
     /// `τ(e)`: the integer `e` as a value of the integer type `τ`
     /// ([E-Convert]). The source type is that of the operand.
     Convert(Box<Expr>, IntType),
@@ -333,6 +391,7 @@ impl Expr {
             Expr::Integer(_, ty)
             | Expr::Negate(_, ty)
             | Expr::Convert(_, ty)
+            | Expr::Total(_, _, _, _, ty)
             | Expr::Arithmetic(_, _, _, ty) => Type::Int(*ty),
             Expr::String(_) | Expr::Trim(_) => Type::String,
             Expr::Len(_) | Expr::Count(_) | Expr::UsizeMax => Type::Int(IntType::Usize),
@@ -1145,6 +1204,7 @@ fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         | Expr::Not(inner) => occurs(inner, wanted),
         Expr::Index(left, right, _)
         | Expr::Arithmetic(_, left, right, _)
+        | Expr::Total(_, _, left, right, _)
         | Expr::Compare(_, left, right)
         | Expr::And(left, right)
         | Expr::Or(left, right) => occurs(left, wanted) || occurs(right, wanted),
