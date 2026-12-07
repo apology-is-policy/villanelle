@@ -428,8 +428,22 @@ fn resolve_outcome_raw(
 }
 
 /// A float of a directive at the type `ty`: a literal's value ([E-Float]),
-/// or NaN or an infinity.
+/// or NaN or an infinity; or, as compiled code writes it, `f64x` or `f32x`
+/// and the bits of its binary64 form, which must be a value of `ty`.
 fn float_value(text: &str, ty: FloatType) -> Result<Value, String> {
+    if let Some(bits) = text
+        .strip_prefix(match ty {
+            FloatType::F32 => "f32x",
+            FloatType::F64 => "f64x",
+        })
+        .and_then(|hex| u64::from_str_radix(hex, 16).ok())
+    {
+        let value = Float::from_bits(bits);
+        if ty.round(value) != value {
+            return Err(format!("`{text}` is no value of {}", ty.name()));
+        }
+        return Ok(Value::Float(ty, value));
+    }
     let value = match text {
         "NaN" => Float::NAN,
         "inf" => Float::new(f64::INFINITY),
@@ -803,6 +817,10 @@ impl Reader {
             "true" => Ok(RawValue::Bool(true)),
             "false" => Ok(RawValue::Bool(false)),
             "NaN" | "inf" | "-inf" => Ok(RawValue::Float(word)),
+            // Compiled code writes a float as the bits of its binary64 form.
+            bits if bits.starts_with("f32x") || bits.starts_with("f64x") => {
+                Ok(RawValue::Float(word))
+            }
             number
                 if number.contains(['.', 'e', 'E'])
                     && number

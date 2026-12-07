@@ -1451,48 +1451,57 @@ fn main() {
 }
 
 #[test]
-fn a_program_with_a_float_is_refused_by_compiled_code_for_now() {
-    // STAND-IN (phase 5 Numbers, checkpoint F1): compiled code has no `f32`
-    // or `f64` yet, and `codegen::refuse_floats` refuses every program that
-    // computes one, before any of it is lowered: the module, the harness
-    // and the C interface alike.
-    use villanelle_v2::codegen::{check_c_names, emit_native_harness_llvm};
-    let whole = villanelle_v2::load(include_str!("slice1/checked_floats.core"))
-        .expect("the checked floats read");
-    for bits in [32, 64] {
-        let refused = emit_llvm(&whole, bits).expect_err("a float is refused");
-        assert!(refused.contains("`f32` or `f64`"), "{refused}");
-        let refused = emit_native_harness_llvm(&whole, &[], bits).expect_err("in the harness too");
-        assert!(refused.contains("`f32` or `f64`"), "{refused}");
+fn floats_run_in_compiled_code_as_in_the_oracle_e_float() {
+    // Phase 5, Numbers (the author's choice of 7 December 2026). IEEE 754
+    // at the width of the type, with no flag that lets LLVM reassociate,
+    // contract or assume a number ([R2]); `≠` is `une`, true for NaN; a
+    // NaN is written as the one NaN of the core, whatever the machine
+    // gave. Every run of the rule file that ends, and the file that the
+    // checker accepts whole, at both widths of `usize`, -O0 and -O2.
+    let checked = include_str!("slice1/checked_floats.core");
+    let (program, specs) = villanelle_v2::script::native_runs(checked).expect("native runs");
+    assert_eq!(specs.len(), 22);
+    villanelle_v2::check::check(&program).expect("the checker accepts the file");
+    for width in [64, 32] {
+        verify_native_specs(&program, &specs, width);
     }
-    let refused = check_c_names(&whole).expect_err("and in the C interface");
-    assert!(refused.contains("`f32` or `f64`"), "{refused}");
-    // A float that no name, field or signature holds: in a test, in the
-    // operands of a decision, or converted to an integer at once.
-    for source in [
-        "control c(a : u32) ■ { yes │ no }
-⊤ ▷ t : ? f64(a) < 1.5
-t.true ▷ ■ yes
-⊤ ▷ ■ no
-",
-        "control c() ■ { before │ other }
-⊤ ▷ o : Δ total_order(1.5, 2.5) ▸ before {} │ equal {} │ after {}
-o.before ▷ ■ before
-⊤ ▷ ■ other
-",
-        "control c() ■ { truncated {value : i64} │ outside }
-⊤ ▷ t : Δ i64(-0.5) ▸ truncated {value} │ outside {}
-t.truncated ▷ ■ truncated {value}
-⊤ ▷ ■ outside
-",
-        "function half(a : u32) : bool := f32(a) * 0.5 < 1.0
-
-control c(a : u32) ■ { result {small : bool} }
-⊤ ▷ ■ result {half(a)}
-",
-    ] {
-        let program = villanelle_v2::load(source).expect("a program with a float");
-        let refused = emit_llvm(&program, 64).expect_err(source);
-        assert!(refused.contains("`f32` or `f64`"), "{refused}");
+    let rules = include_str!("slice1/e-float.core");
+    let (rule_program, rule_specs) =
+        villanelle_v2::script::native_runs(rules).expect("native runs");
+    assert_eq!(rule_specs.len(), 72);
+    for width in [64, 32] {
+        verify_native_specs(&rule_program, &rule_specs, width);
+        let ir = emit_llvm(&rule_program, width).expect("emits");
+        for wanted in [
+            "fadd double",
+            "fsub float",
+            "fmul double",
+            "fdiv float",
+            "fneg double",
+            "fcmp oeq double",
+            "fcmp une double",
+            "fcmp olt double",
+            "fcmp ole double",
+            "fcmp ogt float",
+            "fcmp oge double",
+            "sitofp i64",
+            "uitofp i64",
+            "fpext float",
+            "fptrunc double",
+            "@llvm.trunc.f32",
+            "@llvm.fptosi.sat.i64.f64",
+            "@llvm.fptoui.sat.i8.f32",
+        ] {
+            assert!(ir.contains(wanted), "no `{wanted}` at {width} bits");
+        }
+        for flag in [
+            "fast", "reassoc", "contract", "nnan", "ninf", "nsz", "arcp", "afn",
+        ] {
+            assert!(
+                !ir.lines().any(|line| line.contains(" = f")
+                    && line.split_whitespace().any(|word| word == flag)),
+                "a float instruction carries `{flag}` at {width} bits"
+            );
+        }
     }
 }

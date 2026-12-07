@@ -62,6 +62,13 @@ o.after ▷ ■ after
 ┄ Section 6.6: a float becomes an integer only by a decision, which
 ┄ selects `truncated` where the float truncated toward zero is a value of
 ┄ the type, and `outside` for NaN, the infinities and every other number.
+┄ A NaN that `-e` gave is the one NaN too, after every number.
+control order_negated(a : f64, b : f64) ■ { before │ equal │ after }
+⊤ ▷ o : Δ total_order(-a, b) ▸ before {} │ equal {} │ after {}
+o.before ▷ ■ before
+o.equal ▷ ■ equal
+o.after ▷ ■ after
+
 control to_i64(x : f64) ■ { truncated {value : i64} │ outside }
 ⊤ ▷ t : Δ i64(x) ▸ truncated {value} │ outside {}
 t.truncated ▷ ■ truncated {value}
@@ -145,6 +152,10 @@ p.result ▷ ■ result {value}
 //! run order(NaN, NaN) => done equal
 //! run order32(1.5, -1.5) => done after
 //! run order32(NaN, NaN) => done equal
+//! run order_negated(NaN, 1.0) => done after
+//! run order_negated(NaN, NaN) => done equal
+//! run order_negated(0.0, 0.0) => done before
+//! run order_negated(-1.0, 1.0) => done equal
 //! run to_i64(2.9) => done truncated {2}
 //! run to_i64(-2.9) => done truncated {-2}
 //! run to_i64(-0.5) => done truncated {0}

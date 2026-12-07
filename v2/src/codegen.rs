@@ -34,9 +34,9 @@ use crate::int::Int;
 use crate::oracle::{Config, Event, HOST_SCOPE, RuntimePlace, RuntimeStep, Value};
 use crate::script;
 use crate::typed::{
-    self, Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Command, Comparison, Control,
-    ControlBody, ControlId, Expr, Function, FunctionId, IntType, Kind, Operation, Overflow, Place,
-    PlaceStep, Program, Selector, SiteId, Type, VarId, VarRef,
+    Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Command, Comparison, Control,
+    ControlBody, ControlId, Expr, Float, FloatType, Function, FunctionId, IntType, Kind, Operation,
+    Overflow, Place, PlaceStep, Program, Selector, SiteId, Type, VarId, VarRef,
 };
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -182,7 +182,6 @@ const HEADER_MACROS: &[&str] = &[
 /// itself. `vn2 emit-c` asks it before [`emit_c_header`]; the module itself
 /// does not depend on these names.
 pub fn check_c_names(program: &Program) -> Result<(), String> {
-    refuse_floats(program)?;
     for s in &program.structs {
         let mut seen: HashMap<String, &str> = HashMap::new();
         for f in &s.fields {
@@ -632,8 +631,9 @@ fn rooted_in_name(expr: &Expr) -> bool {
 
 fn needs_drop(program: &Program, ty: &Type) -> bool {
     match ty {
-        Type::Float(_) => unreachable!("{}", FLOATS_REFUSED),
-        Type::Bool | Type::Int(_) | Type::Ref(_, _) | Type::Resource(_, _) => false,
+        Type::Bool | Type::Int(_) | Type::Float(_) | Type::Ref(_, _) | Type::Resource(_, _) => {
+            false
+        }
         Type::String | Type::Vector(_) | Type::Map(_, _) | Type::Box(_) => true,
         Type::Struct(sid, _) => program.structs[*sid]
             .fields
@@ -807,9 +807,24 @@ fn is_unit_outcome(program: &Program, oid: usize) -> bool {
         .all(|a| a.fields.is_empty())
 }
 
+/// The LLVM type of a float type: binary32 and binary64 ([E-Float]).
+fn llvm_float_ty(ty: FloatType) -> &'static str {
+    match ty {
+        FloatType::F32 => "float",
+        FloatType::F64 => "double",
+    }
+}
+
+/// A float as a constant of LLVM: the hexadecimal binary64 form, which LLVM
+/// takes for a `float` too where binary32 holds the value, as it holds every
+/// value of `f32` ([E-Float]).
+fn llvm_float_constant(value: Float) -> String {
+    format!("0x{:016X}", value.bits())
+}
+
 fn llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
-        Type::Float(_) => unreachable!("{}", FLOATS_REFUSED),
+        Type::Float(float_ty) => llvm_float_ty(*float_ty).to_string(),
         Type::Bool => "i1".to_string(),
         Type::Int(int_ty) => llvm_int_ty(*int_ty, usize_bits).to_string(),
         Type::String => "%vn2.string".to_string(),
@@ -844,7 +859,7 @@ fn llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
 fn is_c_scalar_by_val(program: &Program, ty: &Type) -> bool {
     matches!(
         ty,
-        Type::Bool | Type::Int(_) | Type::Resource(_, _) | Type::Ref(_, _)
+        Type::Bool | Type::Int(_) | Type::Float(_) | Type::Resource(_, _) | Type::Ref(_, _)
     ) || matches!(ty, Type::Variant(vid, _) if is_unit_variant(program, *vid))
         || matches!(ty, Type::Outcome(oid, _) if is_unit_outcome(program, *oid))
 }
@@ -863,7 +878,12 @@ fn borrow_attributes(program: &Program, ty: &Type, usize_bits: u32) -> String {
         return String::new();
     };
     match **inner {
-        Type::Bool | Type::Int(_) | Type::String | Type::Vector(_) | Type::Map(..) => {
+        Type::Bool
+        | Type::Int(_)
+        | Type::Float(_)
+        | Type::String
+        | Type::Vector(_)
+        | Type::Map(..) => {
             let (size, align) = type_size_align(program, inner, usize_bits);
             format!("align {align} dereferenceable({size}) ")
         }
@@ -898,6 +918,8 @@ fn c_header_scalar_ty(ty: &Type, usize_bits: u32) -> &'static str {
                 "uint64_t"
             }
         }
+        Type::Float(FloatType::F32) => "float",
+        Type::Float(FloatType::F64) => "double",
         Type::Resource(_, _) | Type::Ref(_, _) => "void *",
         Type::Variant(_, _) | Type::Outcome(_, _) => "int32_t",
         _ => "void *",
@@ -906,9 +928,9 @@ fn c_header_scalar_ty(ty: &Type, usize_bits: u32) -> &'static str {
 
 fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
-        Type::Float(_) => unreachable!("{}", FLOATS_REFUSED),
         Type::Bool
         | Type::Int(_)
+        | Type::Float(_)
         | Type::Resource(_, _)
         | Type::Variant(_, _)
         | Type::Outcome(_, _) => {
@@ -984,7 +1006,8 @@ fn align_up(offset: usize, align: usize) -> usize {
 fn type_size_align(program: &Program, ty: &Type, usize_bits: u32) -> (usize, usize) {
     let u_bytes = if usize_bits <= 32 { 4 } else { 8 };
     match ty {
-        Type::Float(_) => unreachable!("{}", FLOATS_REFUSED),
+        Type::Float(FloatType::F32) => (4, 4),
+        Type::Float(FloatType::F64) => (8, 8),
         Type::Bool => (1, 1),
         Type::Int(it) => {
             let b = (int_bits(*it, usize_bits) as usize) / 8;
@@ -4070,10 +4093,54 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
 
     fn emit_expr(&mut self, expr: &Expr, access: &VarAccess<'_>) -> String {
         match expr {
-            Expr::Float(..)
-            | Expr::FloatArithmetic(..)
-            | Expr::FloatNegate(..)
-            | Expr::ToFloat(..) => unreachable!("{}", FLOATS_REFUSED),
+            // [E-Float]: IEEE 754 at the type's width, with no flag that
+            // lets LLVM reassociate, contract or assume ([R2]).
+            Expr::Float(value, _) => llvm_float_constant(*value),
+            Expr::FloatArithmetic(op, left, right, float_ty) => {
+                let l = self.emit_expr(left, access);
+                let r = self.emit_expr(right, access);
+                let instr = match op {
+                    Arithmetic::Add => "fadd",
+                    Arithmetic::Subtract => "fsub",
+                    Arithmetic::Multiply => "fmul",
+                    Arithmetic::Divide => "fdiv",
+                    Arithmetic::Remainder => unreachable!("no remainder of floats ([C1])"),
+                };
+                let reg = self.fresh_reg();
+                let _ = writeln!(
+                    self.code,
+                    "  {reg} = {instr} {} {l}, {r}",
+                    llvm_float_ty(*float_ty)
+                );
+                reg
+            }
+            Expr::FloatNegate(inner, float_ty) => {
+                let v = self.emit_expr(inner, access);
+                let reg = self.fresh_reg();
+                let _ = writeln!(self.code, "  {reg} = fneg {} {v}", llvm_float_ty(*float_ty));
+                reg
+            }
+            Expr::ToFloat(inner, target) => {
+                let v = self.emit_expr(inner, access);
+                let to = llvm_float_ty(*target);
+                let (instr, from) = match inner.ty().deref_type() {
+                    Type::Int(source) => (
+                        if source.is_signed() {
+                            "sitofp"
+                        } else {
+                            "uitofp"
+                        },
+                        llvm_int_ty(*source, self.reg.usize_bits),
+                    ),
+                    Type::Float(source) if source == target => return v,
+                    Type::Float(FloatType::F32) => ("fpext", "float"),
+                    Type::Float(FloatType::F64) => ("fptrunc", "double"),
+                    other => unreachable!("a conversion to a float of a value of type {other}"),
+                };
+                let reg = self.fresh_reg();
+                let _ = writeln!(self.code, "  {reg} = {instr} {from} {v} to {to}");
+                reg
+            }
             // [E-Box]: the value in storage of its own, asked of the host.
             Expr::Box(inner, _) => {
                 let held_ty = inner.ty().deref_type().clone();
@@ -4524,6 +4591,27 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             Expr::Compare(cmp, left, right) => {
                 let op_ty = left.ty();
                 let deref = op_ty.deref_type().clone();
+                if let Type::Float(float_ty) = deref {
+                    // [E-Float]: ordered comparisons, false where either is
+                    // NaN, and `≠` the negation of `=`, true for NaN.
+                    let l = self.emit_expr(left, access);
+                    let r = self.emit_expr(right, access);
+                    let pred = match cmp {
+                        Comparison::Equal => "oeq",
+                        Comparison::NotEqual => "une",
+                        Comparison::Less => "olt",
+                        Comparison::LessEqual => "ole",
+                        Comparison::Greater => "ogt",
+                        Comparison::GreaterEqual => "oge",
+                    };
+                    let reg = self.fresh_reg();
+                    let _ = writeln!(
+                        self.code,
+                        "  {reg} = fcmp {pred} {} {l}, {r}",
+                        llvm_float_ty(float_ty)
+                    );
+                    return reg;
+                }
                 if deref.is_scalar() {
                     let l = self.emit_expr(left, access);
                     let r = self.emit_expr(right, access);
@@ -6353,7 +6441,10 @@ fn emit_builtin_call(
 ) {
     let u = em.usize_ty();
     match op {
-        BuiltinOp::TotalOrder | BuiltinOp::Truncate(_) => unreachable!("{}", FLOATS_REFUSED),
+        BuiltinOp::TotalOrder => emit_total_order(em, body, arguments, out_slots, on_done),
+        BuiltinOp::Truncate(target) => {
+            emit_truncate(em, body, target, arguments, out_slots, on_done)
+        }
         BuiltinOp::Push => {
             em.reg.needed_vec_grow = true;
             em.reg.needed_libc = true;
@@ -6811,6 +6902,136 @@ fn emit_checked_arithmetic(
     let _ = writeln!(em.code, "  store {ll} {value}, ptr {}", out_slots[0][0]);
     let tag = em.fresh_reg();
     let _ = writeln!(em.code, "  {tag} = zext i1 {overflow} to i32");
+    on_done(em, &tag, out_slots, Vec::new());
+}
+
+/// The bits of a float as an integer of its width, with every NaN the one
+/// NaN of the core ([E-Float]): the machine may give a NaN another sign or
+/// payload (x86 gives `0/0` the sign), which no step of the core tells.
+fn emit_float_bits(em: &mut IrEmitter<'_, '_>, value: &str, float_ty: FloatType) -> String {
+    let (fty, ity, nan) = match float_ty {
+        FloatType::F32 => ("float", "i32", "2143289344"),
+        FloatType::F64 => ("double", "i64", "9221120237041090560"),
+    };
+    let (bits, is_nan, canonical) = (em.fresh_reg(), em.fresh_reg(), em.fresh_reg());
+    let _ = writeln!(em.code, "  {bits} = bitcast {fty} {value} to {ity}");
+    let _ = writeln!(em.code, "  {is_nan} = fcmp uno {fty} {value}, {value}");
+    let _ = writeln!(
+        em.code,
+        "  {canonical} = select i1 {is_nan}, {ity} {nan}, {ity} {bits}"
+    );
+    canonical
+}
+
+/// `total_order(a, b)` (section 6.6): the total order of IEEE 754 on the
+/// bits, each NaN taken as the one NaN of the core, of positive sign, which
+/// comes after every number. A negative value's bits other than the sign
+/// are flipped, and the keys compare as signed integers.
+fn emit_total_order(
+    em: &mut IrEmitter<'_, '_>,
+    body: &ControlBody,
+    arguments: &[Expr],
+    out_slots: &[Vec<String>],
+    on_done: impl FnOnce(&mut IrEmitter<'_, '_>, &str, &[Vec<String>], Vec<ReadOperand>),
+) {
+    let Type::Float(float_ty) = arguments[0].ty().deref_type().clone() else {
+        unreachable!("`total_order` of a value that is no float");
+    };
+    let (ity, shift) = match float_ty {
+        FloatType::F32 => ("i32", 31),
+        FloatType::F64 => ("i64", 63),
+    };
+    let left = em.emit_expr(&arguments[0], &VarAccess::ControlSlots(body));
+    let right = em.emit_expr(&arguments[1], &VarAccess::ControlSlots(body));
+    let mut keys = Vec::new();
+    for value in [left, right] {
+        let bits = emit_float_bits(em, &value, float_ty);
+        let (sign, rest, key) = (em.fresh_reg(), em.fresh_reg(), em.fresh_reg());
+        let _ = writeln!(em.code, "  {sign} = ashr {ity} {bits}, {shift}");
+        let _ = writeln!(em.code, "  {rest} = lshr {ity} {sign}, 1");
+        let _ = writeln!(em.code, "  {key} = xor {ity} {bits}, {rest}");
+        keys.push(key);
+    }
+    let (less, equal, later, tag) = (
+        em.fresh_reg(),
+        em.fresh_reg(),
+        em.fresh_reg(),
+        em.fresh_reg(),
+    );
+    let _ = writeln!(
+        em.code,
+        "  {less} = icmp slt {ity} {}, {}",
+        keys[0], keys[1]
+    );
+    let _ = writeln!(
+        em.code,
+        "  {equal} = icmp eq {ity} {}, {}",
+        keys[0], keys[1]
+    );
+    let _ = writeln!(em.code, "  {later} = select i1 {equal}, i32 1, i32 2");
+    let _ = writeln!(em.code, "  {tag} = select i1 {less}, i32 0, i32 {later}");
+    on_done(em, &tag, out_slots, Vec::new());
+}
+
+/// The decision `Δ τ(x)` of a float (section 6.6): `truncated` where the
+/// float truncated toward zero lies between the powers of two that bound
+/// `τ`, which are exact in both widths, and `outside` otherwise, NaN
+/// included, since it fails both comparisons. The conversion saturates, so
+/// that it has a value on the path that does not take it.
+fn emit_truncate(
+    em: &mut IrEmitter<'_, '_>,
+    body: &ControlBody,
+    target: IntType,
+    arguments: &[Expr],
+    out_slots: &[Vec<String>],
+    on_done: impl FnOnce(&mut IrEmitter<'_, '_>, &str, &[Vec<String>], Vec<ReadOperand>),
+) {
+    let Type::Float(float_ty) = arguments[0].ty().deref_type().clone() else {
+        unreachable!("a decided conversion of a value that is no float");
+    };
+    let fty = llvm_float_ty(float_ty);
+    let bits = int_bits(target, em.reg.usize_bits) as i32;
+    let ity = llvm_int_ty(target, em.reg.usize_bits);
+    let (least, past) = if target.is_signed() {
+        (-(2f64.powi(bits - 1)), 2f64.powi(bits - 1))
+    } else {
+        (0.0, 2f64.powi(bits))
+    };
+    let (least, past) = (
+        llvm_float_constant(Float::new(least)),
+        llvm_float_constant(Float::new(past)),
+    );
+    let suffix = match float_ty {
+        FloatType::F32 => "f32",
+        FloatType::F64 => "f64",
+    };
+    let trunc = format!("@llvm.trunc.{suffix}");
+    let convert = format!(
+        "@llvm.fpto{}i.sat.{ity}.{suffix}",
+        if target.is_signed() { "s" } else { "u" }
+    );
+    em.reg
+        .needed_intrinsics
+        .insert(format!("declare {fty} {trunc}({fty})"));
+    em.reg
+        .needed_intrinsics
+        .insert(format!("declare {ity} {convert}({fty})"));
+    let x = em.emit_expr(&arguments[0], &VarAccess::ControlSlots(body));
+    let (whole, above, below, inside, value, tag) = (
+        em.fresh_reg(),
+        em.fresh_reg(),
+        em.fresh_reg(),
+        em.fresh_reg(),
+        em.fresh_reg(),
+        em.fresh_reg(),
+    );
+    let _ = writeln!(em.code, "  {whole} = call {fty} {trunc}({fty} {x})");
+    let _ = writeln!(em.code, "  {above} = fcmp oge {fty} {whole}, {least}");
+    let _ = writeln!(em.code, "  {below} = fcmp olt {fty} {whole}, {past}");
+    let _ = writeln!(em.code, "  {inside} = and i1 {above}, {below}");
+    let _ = writeln!(em.code, "  {value} = call {ity} {convert}({fty} {whole})");
+    let _ = writeln!(em.code, "  store {ity} {value}, ptr {}", out_slots[0][0]);
+    let _ = writeln!(em.code, "  {tag} = select i1 {inside}, i32 0, i32 1");
     on_done(em, &tag, out_slots, Vec::new());
 }
 
@@ -7393,119 +7614,7 @@ fn emit_pop_first(
 
 /// Emits the textual LLVM IR module for all functions, boundaries, and controls
 /// of `program`.
-/// Why a float never reaches the lowering: [`refuse_floats`] refuses a
-/// program with one first.
-const FLOATS_REFUSED: &str = "a program with a float is refused before it is lowered";
-
-/// STAND-IN (phase 5 Numbers, checkpoint F1): compiled code has no `f32` or
-/// `f64` yet, and refuses a program that names a float type or computes a
-/// float rather than lower it. Every float of a program is a literal, a
-/// conversion to a float or a value of a name, field or result of a float
-/// type, so the types and the expressions of the program find each one.
-fn refuse_floats(program: &Program) -> Result<(), String> {
-    fn has_float(ty: &Type) -> bool {
-        match ty {
-            Type::Float(_) => true,
-            Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) => has_float(inner),
-            Type::Map(key, value) => has_float(key) || has_float(value),
-            _ => false,
-        }
-    }
-    let floating = |expr: &Expr| typed::occurs(expr, &|part| has_float(&part.ty()));
-    let fields = program
-        .structs
-        .iter()
-        .flat_map(|s| s.fields.iter())
-        .chain(
-            program
-                .variants
-                .iter()
-                .flat_map(|v| v.constructors.iter().flat_map(|c| c.fields.iter())),
-        )
-        .chain(
-            program
-                .outcomes
-                .iter()
-                .flat_map(|o| o.alternatives.iter().flat_map(|a| a.fields.iter())),
-        )
-        .chain(program.functions.iter().flat_map(|f| f.parameters.iter()))
-        .chain(program.boundaries.iter().flat_map(|b| b.parameters.iter()))
-        .chain(program.controls.iter().flat_map(|c| {
-            c.parameters
-                .iter()
-                .chain(c.contract.iter().flat_map(|a| a.fields.iter()))
-        }));
-    let mut types: Vec<&Type> = fields.map(|field| &field.ty).collect();
-    types.extend(program.functions.iter().map(|f| &f.result));
-    let mut exprs: Vec<&Expr> = Vec::new();
-    for function in &program.functions {
-        exprs.push(&function.body);
-        exprs.extend(&function.precondition);
-    }
-    let mut bodies: Vec<&ControlBody> = Vec::new();
-    for control in &program.controls {
-        exprs.extend(&control.precondition);
-        exprs.extend(control.contract.iter().flat_map(|a| &a.condition));
-        bodies.extend(&control.body);
-    }
-    for boundary in &program.boundaries {
-        bodies.push(&boundary.body);
-        bodies.push(&boundary.contingency);
-    }
-    for body in bodies {
-        types.extend(body.vars.iter().map(|var| &var.ty));
-        for statement in body.bodies.iter().flat_map(|b| &b.statements) {
-            match &statement.command {
-                Command::Bind { value, .. }
-                | Command::Unpack { value, .. }
-                | Command::Assign { value, .. }
-                | Command::Oblige(value)
-                | Command::Test {
-                    condition: value, ..
-                }
-                | Command::Fault { message: value, .. } => exprs.push(value),
-                Command::AssignPlace { target, value } => {
-                    exprs.push(value);
-                    types.push(&target.ty);
-                    for step in &target.steps {
-                        if let PlaceStep::Index(at, _) = step {
-                            exprs.push(at);
-                        }
-                    }
-                }
-                Command::Capture { arguments, .. }
-                | Command::Decide { arguments, .. }
-                | Command::Loop {
-                    initial: arguments, ..
-                }
-                | Command::Supervise { arguments, .. }
-                | Command::Spawn { arguments, .. }
-                | Command::Again { arguments, .. }
-                | Command::Leave {
-                    payload: arguments, ..
-                }
-                | Command::Exit {
-                    payload: arguments, ..
-                } => exprs.extend(arguments),
-                Command::Boundary { .. }
-                | Command::Cancel { .. }
-                | Command::Impossible
-                | Command::Terminate(_)
-                | Command::Escalate
-                | Command::Recover { .. } => {}
-            }
-        }
-    }
-    if types.into_iter().any(has_float) || exprs.into_iter().any(floating) {
-        return Err(
-            "compiled code has no `f32` or `f64` yet: the program computes a float".to_string(),
-        );
-    }
-    Ok(())
-}
-
 pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
-    refuse_floats(program)?;
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     let term_tys = compute_control_terminate_tys(program);
@@ -8049,6 +8158,14 @@ fn emit_harness_value_into(
                 if v.is_zero() { "false" } else { "true" }
             );
         }
+        (Value::Float(_, value), Type::Float(float_ty)) => {
+            let _ = writeln!(
+                ir,
+                "  store {} {}, ptr {dst_ptr}",
+                llvm_float_ty(*float_ty),
+                llvm_float_constant(*value)
+            );
+        }
         (Value::String(s), Type::String) => {
             let g = reg.intern_bytes(s.as_bytes());
             let n = s.len();
@@ -8496,6 +8613,16 @@ fn emit_printers(
         out,
         "@h_fmt_i64 = private unnamed_addr constant [5 x i8] c\"%lld\\00\""
     );
+    // A float is written as the bits of its binary64 form, which
+    // `script::parse_native_end` reads back ([E-Float]).
+    let _ = writeln!(
+        out,
+        "@h_fmt_f32 = private unnamed_addr constant [12 x i8] c\"f32x%016llx\\00\""
+    );
+    let _ = writeln!(
+        out,
+        "@h_fmt_f64 = private unnamed_addr constant [12 x i8] c\"f64x%016llx\\00\""
+    );
     let _ = writeln!(
         out,
         "@h_fmt_sep = private unnamed_addr constant [3 x i8] c\", \\00\""
@@ -8611,6 +8738,23 @@ fn emit_printers(
                     "@h_fmt_u64"
                 };
                 let _ = writeln!(out, "  call i32 (ptr, ...) @printf(ptr {fmt}, i64 {val64})");
+            }
+            Type::Float(float_ty) => {
+                // Any NaN the machine gave reads back as the one NaN of the
+                // core (`Float::from_bits`).
+                let (fmt, wide) = match float_ty {
+                    FloatType::F32 => {
+                        let _ = writeln!(out, "  %v = load float, ptr %p");
+                        let _ = writeln!(out, "  %w = fpext float %v to double");
+                        ("@h_fmt_f32", "%w")
+                    }
+                    FloatType::F64 => {
+                        let _ = writeln!(out, "  %v = load double, ptr %p");
+                        ("@h_fmt_f64", "%v")
+                    }
+                };
+                let _ = writeln!(out, "  %bits = bitcast double {wide} to i64");
+                let _ = writeln!(out, "  call i32 (ptr, ...) @printf(ptr {fmt}, i64 %bits)");
             }
             Type::String => {
                 let _ = writeln!(out, "  call void @vn2_print_escaped_str(ptr %p)");
@@ -8919,7 +9063,6 @@ pub fn emit_native_harness_with_frame_refusal(
     usize_bits: u32,
     refusal: Option<&crate::oracle::FrameRefusal>,
 ) -> Result<String, String> {
-    refuse_floats(program)?;
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;

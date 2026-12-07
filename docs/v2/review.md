@@ -3977,11 +3977,10 @@ Approved by the author on 23 November 2026, in this order:
    text, the oracle, the erased semantics, the checker, the certificates
    and compiled code (oracle sections 16.37 and 16.38). Floats, `f32` and
    `f64` as the author chose them on 7 December ([E-Float], [I6]), are in
-   the core text, the oracle, the erased semantics, the checker and the
-   certificates (oracle section 16.39). STAND-IN: compiled code refuses
-   every program with a float (`codegen::refuse_floats`, held by
-   `a_program_with_a_float_is_refused_by_compiled_code_for_now`), until
-   floats are lowered. Not yet done for any of the three: the Rails reader
+   the core text, the oracle, the erased semantics, the checker, the
+   certificates (oracle section 16.39) and compiled code (oracle section
+   16.40), where the stand-in that refused them for a checkpoint is gone;
+   no C host passes a float yet. Not yet done for any of the three: the Rails reader
    (its lexer has neither the six operators nor float literals, and a
    conversion is no receiver of a method form, [U12]), and the generator,
    which draws none of them, so no campaign exercises them.

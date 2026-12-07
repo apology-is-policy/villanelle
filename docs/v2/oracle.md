@@ -3587,12 +3587,9 @@ obligation; its operands keep theirs. The certificate text writes the terms
 `float less f32 l r`, `float negate`, `from-int` and `from-float`, and the
 reader refuses a literal that is no value of its type.
 
-STAND-IN: compiled code has no floats yet. `codegen::refuse_floats`
-refuses every program that names a float type or computes a float (the
-types of the program and every expression of its bodies, functions and
-signatures), in `emit_llvm`, the native harness and `check_c_names`, before
-anything is lowered, and the lowering's float arms are `unreachable!`.
-Floats in compiled code are the next checkpoint (F2).
+At this checkpoint compiled code refused every program with a float, a
+stand-in (`codegen::refuse_floats`) that section 16.40 replaced the same
+day.
 
 Tests: `tests/slice1/e-float.core` (74 runs, 70 compared with the erased
 semantics: every operator at both widths, the zeros, the infinities, NaN,
@@ -3609,7 +3606,8 @@ both widths, a checked operand stuck first, a function, a formula whose
 type or order of arguments in a pair instance, and an `f32` literal that
 binary32 does not hold, each refused), and
 `a_program_with_a_float_is_refused_by_compiled_code_for_now`
-(`tests/backend.rs`). `E-Float` is in the rules of `tests/conformance.rs`.
+(`tests/backend.rs`, replaced by section 16.40). `E-Float` is in the rules
+of `tests/conformance.rs`.
 Fourteen mutants of the code each fail one of these tests: `=` by the bits,
 `f32` computed in binary64, `total_order` without the sign of zero, an
 oracle decision that does not ask the range, an erased decision that
@@ -3618,6 +3616,41 @@ equality of the logic, map keys with a float allowed (in a parameter and in
 a field of a later struct), structs with a float compared, a pair instance
 of two operators, a literal of the certificate text not checked, a codegen
 refusal that looks at types only, and `-inf` read as `inf`.
+
+### 16.40 Floats in compiled code, 7 December 2026
+
+Compiled code computes `f32` in LLVM's `float` and `f64` in `double`, with
+`fadd`, `fsub`, `fmul`, `fdiv` and `fneg` and no fast-math flag, so that
+LLVM neither reassociates, contracts nor assumes a number ([R2]). A
+literal is the hexadecimal binary64 constant, which LLVM takes for a
+`float` too since binary32 holds every value of `f32`. The comparisons are
+`fcmp oeq`, `olt`, `ole`, `ogt`, `oge`, and `une` for `≠`, true for NaN. A
+conversion to a float is `sitofp` or `uitofp` by the sign of the integer
+(at the width of `usize` of the target), `fpext` or `fptrunc` between the
+float types. `total_order` takes the bits of each operand, with every NaN
+the one NaN of the core (`emit_float_bits`: the machine may give a NaN the
+sign, as x86 gives `0/0`, and `-e` of NaN has it everywhere), flips the
+bits other than the sign of a negative value, and compares the keys as
+signed integers. The decision `Δ τ(x)` truncates by `llvm.trunc`, selects
+`truncated` where the truncation lies between the powers of two that bound
+`τ` (exact in both widths; NaN fails both comparisons), and converts by
+`llvm.fptosi.sat` or `llvm.fptoui.sat`, which have a value on the path
+that does not take it. The harness writes a float as `f64x` or `f32x` and
+the 16 hexadecimal digits of its binary64 bits, and `script.rs` reads them
+back (`float_value`; any NaN reads as the one NaN). The C header writes
+`float` and `double`, passed by value; no test drives a float through a C
+host yet.
+
+Tests: `floats_run_in_compiled_code_as_in_the_oracle_e_float`
+(`tests/backend.rs`): the 22 runs of `checked_floats.core` and the 72 runs
+of `e-float.core` that end at the default width, at both widths of
+`usize`, -O0 and -O2, against the oracle and the erased semantics, with
+each instruction asked for in the IR and none of the fast-math flags on a
+float instruction. `e-float.core` gained `order_negated` (a NaN that `-e`
+gave is the one NaN). Eight mutants each fail the test: `one` for `≠`, no
+canonical NaN in `total_order`, unsigned key comparison, the upper bound
+of the decision inclusive, the lower exclusive, `sitofp` and `uitofp`
+exchanged, `-e` as `0.0 - e` (which loses `-0.0`), and `fast` on `fadd`.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
