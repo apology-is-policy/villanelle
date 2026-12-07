@@ -3631,11 +3631,17 @@ float types. `total_order` takes the bits of each operand, with every NaN
 the one NaN of the core (`emit_float_bits`: the machine may give a NaN the
 sign, as x86 gives `0/0`, and `-e` of NaN has it everywhere), flips the
 bits other than the sign of a negative value, and compares the keys as
-signed integers. The decision `Δ τ(x)` truncates by `llvm.trunc`, selects
-`truncated` where the truncation lies between the powers of two that bound
-`τ` (exact in both widths; NaN fails both comparisons), and converts by
-`llvm.fptosi.sat` or `llvm.fptoui.sat`, which have a value on the path
-that does not take it. The harness writes a float as `f64x` or `f32x` and
+signed integers. The decision `Δ τ(x)` selects `truncated` where
+`least - 1 < x < past`, `least` and `past` the integers that bound `τ`
+(NaN fails both comparisons), and converts by `llvm.fptosi.sat` or
+`llvm.fptoui.sat`, which truncate toward zero and have a value on the path
+that does not take it. No truncation is computed: `x` truncated toward
+zero is below the integer `past` exactly where `x` is, and at least
+`least` exactly where `x > least - 1`. `least - 1` is `-1` for an unsigned
+type, and an odd integer for a signed one, a value of the float type where
+it has no more bits than the significand (`i8`, `i16` at `f32`; `i32` too
+at `f64`); where it has more, no float lies strictly between it and
+`least`, and the comparison is `x ≥ least`. The harness writes a float as `f64x` or `f32x` and
 the 16 hexadecimal digits of its binary64 bits, and `script.rs` reads them
 back (`float_value`; any NaN reads as the one NaN). The C header writes
 `float` and `double`, passed by value; no test drives a float through a C
@@ -3651,6 +3657,21 @@ gave is the one NaN). Eight mutants each fail the test: `one` for `≠`, no
 canonical NaN in `total_order`, unsigned key comparison, the upper bound
 of the decision inclusive, the lower exclusive, `sitofp` and `uitofp`
 exchanged, `-e` as `0.0 - e` (which loses `-0.0`), and `fast` on `fadd`.
+
+Found by the workflow the same day (run 47862221111): the first lowering
+of the decision truncated by `llvm.trunc`, which is an instruction on
+arm64 but a call of libm's `truncf` or `trunc` on x86-64 without SSE4.1,
+and the harness links no libm, so the test could not link on Linux. macOS
+links libm with the C library, so the local gate did not see it. The
+lowering above asks nothing of libm, and the test asks that the IR name
+none of `llvm.trunc`, `floor`, `ceil`, `round`, `rint` and `nearbyint`.
+The kept IR of the test, compiled for `x86_64-unknown-linux-gnu` at -O0
+and -O2, has no undefined symbol of libm. `e-float.core` gained `to_i8`
+and `to_i32` at `f32` and `to_i32_wide` at `f64`, each at the least value
+of the type and the float below it (89 runs; 83 of them in the test).
+Four mutants each fail the test: `x ≥ least` at every signed type, `x >
+least - 1` at every signed type (at `i64`, `least - 1` rounds to `least`),
+the upper bound inclusive, and `x ≥ 0` at an unsigned type.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

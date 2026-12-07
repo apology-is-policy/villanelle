@@ -1468,7 +1468,7 @@ fn floats_run_in_compiled_code_as_in_the_oracle_e_float() {
     let rules = include_str!("slice1/e-float.core");
     let (rule_program, rule_specs) =
         villanelle_v2::script::native_runs(rules).expect("native runs");
-    assert_eq!(rule_specs.len(), 72);
+    assert_eq!(rule_specs.len(), 83);
     for width in [64, 32] {
         verify_native_specs(&rule_program, &rule_specs, width);
         let ir = emit_llvm(&rule_program, width).expect("emits");
@@ -1488,11 +1488,22 @@ fn floats_run_in_compiled_code_as_in_the_oracle_e_float() {
             "uitofp i64",
             "fpext float",
             "fptrunc double",
-            "@llvm.trunc.f32",
             "@llvm.fptosi.sat.i64.f64",
             "@llvm.fptoui.sat.i8.f32",
         ] {
             assert!(ir.contains(wanted), "no `{wanted}` at {width} bits");
+        }
+        // These become calls of libm on a target without an instruction for
+        // them (x86-64 before SSE4.1), and nothing links libm.
+        for libm in [
+            "@llvm.trunc.",
+            "@llvm.floor.",
+            "@llvm.ceil.",
+            "@llvm.round.",
+            "@llvm.rint.",
+            "@llvm.nearbyint.",
+        ] {
+            assert!(!ir.contains(libm), "`{libm}` at {width} bits");
         }
         for flag in [
             "fast", "reassoc", "contract", "nnan", "ninf", "nsz", "arcp", "afn",

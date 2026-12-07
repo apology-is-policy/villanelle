@@ -3980,7 +3980,10 @@ Approved by the author on 23 November 2026, in this order:
    the core text, the oracle, the erased semantics, the checker, the
    certificates (oracle section 16.39) and compiled code (oracle section
    16.40), where the stand-in that refused them for a checkpoint is gone;
-   no C host passes a float yet. Not yet done for any of the three: the Rails reader
+   its first lowering of the decision `Δ i64(x)` called libm's `truncf` on
+   x86-64 and did not link on Linux (workflow run 47862221111), and the
+   lowering that replaced it the same day asks nothing of libm; no C host
+   passes a float yet. Not yet done for any of the three: the Rails reader
    (its lexer has neither the six operators nor float literals, and a
    conversion is no receiver of a method form, [U12]), and the generator,
    which draws none of them, so no campaign exercises them.

@@ -6992,44 +6992,58 @@ fn emit_truncate(
     let fty = llvm_float_ty(float_ty);
     let bits = int_bits(target, em.reg.usize_bits) as i32;
     let ity = llvm_int_ty(target, em.reg.usize_bits);
-    let (least, past) = if target.is_signed() {
-        (-(2f64.powi(bits - 1)), 2f64.powi(bits - 1))
-    } else {
-        (0.0, 2f64.powi(bits))
+    // The float truncated toward zero is a value of the type exactly where
+    // `least - 1 < x < past` (both ends integers), so no truncation is
+    // computed: `llvm.trunc` is a call of libm's `trunc` on a target
+    // without an instruction for it (x86-64 before SSE4.1), and a module
+    // asks for nothing of libm. `least - 1` is odd, so it is a value of
+    // the float type where it has at most as many bits as the significand;
+    // where it is not, no float lies strictly between it and `least`, and
+    // `x >= least` says the same.
+    let precision = match float_ty {
+        FloatType::F32 => 24,
+        FloatType::F64 => 53,
     };
-    let (least, past) = (
-        llvm_float_constant(Float::new(least)),
+    let past = if target.is_signed() {
+        2f64.powi(bits - 1)
+    } else {
+        2f64.powi(bits)
+    };
+    let (above_op, bound) = if !target.is_signed() {
+        ("ogt", -1.0)
+    } else if bits <= precision {
+        ("ogt", -(2f64.powi(bits - 1)) - 1.0)
+    } else {
+        ("oge", -(2f64.powi(bits - 1)))
+    };
+    let (bound, past) = (
+        llvm_float_constant(Float::new(bound)),
         llvm_float_constant(Float::new(past)),
     );
     let suffix = match float_ty {
         FloatType::F32 => "f32",
         FloatType::F64 => "f64",
     };
-    let trunc = format!("@llvm.trunc.{suffix}");
     let convert = format!(
         "@llvm.fpto{}i.sat.{ity}.{suffix}",
         if target.is_signed() { "s" } else { "u" }
     );
     em.reg
         .needed_intrinsics
-        .insert(format!("declare {fty} {trunc}({fty})"));
-    em.reg
-        .needed_intrinsics
         .insert(format!("declare {ity} {convert}({fty})"));
     let x = em.emit_expr(&arguments[0], &VarAccess::ControlSlots(body));
-    let (whole, above, below, inside, value, tag) = (
-        em.fresh_reg(),
+    let (above, below, inside, value, tag) = (
         em.fresh_reg(),
         em.fresh_reg(),
         em.fresh_reg(),
         em.fresh_reg(),
         em.fresh_reg(),
     );
-    let _ = writeln!(em.code, "  {whole} = call {fty} {trunc}({fty} {x})");
-    let _ = writeln!(em.code, "  {above} = fcmp oge {fty} {whole}, {least}");
-    let _ = writeln!(em.code, "  {below} = fcmp olt {fty} {whole}, {past}");
+    let _ = writeln!(em.code, "  {above} = fcmp {above_op} {fty} {x}, {bound}");
+    let _ = writeln!(em.code, "  {below} = fcmp olt {fty} {x}, {past}");
     let _ = writeln!(em.code, "  {inside} = and i1 {above}, {below}");
-    let _ = writeln!(em.code, "  {value} = call {ity} {convert}({fty} {whole})");
+    // The saturating conversion truncates toward zero.
+    let _ = writeln!(em.code, "  {value} = call {ity} {convert}({fty} {x})");
     let _ = writeln!(em.code, "  store {ity} {value}, ptr {}", out_slots[0][0]);
     let _ = writeln!(em.code, "  {tag} = select i1 {inside}, i32 0, i32 1");
     on_done(em, &tag, out_slots, Vec::new());

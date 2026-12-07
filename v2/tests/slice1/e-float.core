@@ -84,6 +84,23 @@ control to_usize(x : f64) ■ { truncated {value : usize} │ outside }
 t.truncated ▷ ■ truncated {value}
 t.outside ▷ ■ outside
 
+┄ At a signed type the least value is in range and the integer below it
+┄ is not, whether or not the float type holds that integer exactly.
+control to_i8(x : f32) ■ { truncated {value : i8} │ outside }
+⊤ ▷ t : Δ i8(x) ▸ truncated {value} │ outside {}
+t.truncated ▷ ■ truncated {value}
+t.outside ▷ ■ outside
+
+control to_i32(x : f32) ■ { truncated {value : i32} │ outside }
+⊤ ▷ t : Δ i32(x) ▸ truncated {value} │ outside {}
+t.truncated ▷ ■ truncated {value}
+t.outside ▷ ■ outside
+
+control to_i32_wide(x : f64) ■ { truncated {value : i32} │ outside }
+⊤ ▷ t : Δ i32(x) ▸ truncated {value} │ outside {}
+t.truncated ▷ ■ truncated {value}
+t.outside ▷ ■ outside
+
 ┄ The operands of a float operator keep their own obligations: the integer
 ┄ sum is checked before it is converted.
 control operand(a : u8, b : f64) ■ { result {value : f64} }
@@ -175,6 +192,17 @@ p.result ▷ ■ result {value}
 //! run to_usize(4294967296.0) usize 32 => done outside
 //! run to_usize(4294967296.0) => done truncated {4294967296}
 //! run to_usize(18446744073709551616.0) => done outside
+//! run to_i8(-128.9) => done truncated {-128}
+//! run to_i8(-129.0) => done outside
+//! run to_i8(127.9) => done truncated {127}
+//! run to_i8(128.0) => done outside
+//! run to_i32(-2147483648.0) => done truncated {-2147483648}
+//! run to_i32(-2147483904.0) => done outside
+//! run to_i32(2147483520.0) => done truncated {2147483520}
+//! run to_i32(2147483648.0) => done outside
+//! run to_i32_wide(-2147483648.9) => done truncated {-2147483648}
+//! run to_i32_wide(-2147483649.0) => done outside
+//! run to_i32_wide(2147483647.9) => done truncated {2147483647}
 //! run operand(1, 0.5) => done result {1.0}
 //! run operand(255, 0.5) => stuck X7 E-Arith
 //! run formula(1.5, 3.0) => done result {5.0}
