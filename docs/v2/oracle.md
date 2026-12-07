@@ -852,6 +852,10 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   all 900 programs, reaches every listed construct and gives 109,950
   agreeing oracle and erased runs. Over the first 20 seeds with
   `--native`, 4,752 compiled runs agree, including 70 exhausted runs.
+
+  On 7 December one program of slice 5 in four gained the conversions
+  between integer types and the wrapping and saturating operators of
+  phase 5 Numbers, with eight constructs more (section 16.42).
 - **Fuzzing (`fuzz`, `vn2 fuzz`).** `vn2 fuzz --seed N --count N` takes the
   program of each seed through the reader, the oracle and the erased
   semantics on entries that satisfy its precondition, and asks the checker.
@@ -3707,6 +3711,74 @@ a `u32`). Eleven mutants each fail a test: `+|` read as `+%`, `*%` as
 `u32` for float literals in an inferred contract and in a binding, no
 check that a float literal fits, `u32` for `total_order` of literals, no
 decision `Δ τ(x)`, and `Δ τ(x)` of an integer passed on to the core.
+
+### 16.42 Numbers in generated programs, 7 December 2026
+
+The generator of slice 5 (`generate::valid_breadth`, `vn2 fuzz --slice 5`)
+writes the conversions between integer types and the six wrapping and
+saturating operators of sections 16.37 and 16.38, in one program in four
+(`v2/src/generate/valid/numbers.rs`). The programs are chosen by a flag
+drawn from a random source of their own (`Generator.figures`), from which
+every choice of these forms is drawn, so that every other program of
+slice 5, and every program of slices 1 to 4, is the program it was: the
+first 600 programs of each slice were compared text for text before and
+after, and 133 of those of slice 5 changed. Where such a program proposes
+an integer expression of depth one or more, one time in five it writes
+`τ(e)` for an integer `e` of another type, most often the type of a name,
+known to lie in `τ` on every target (`gen_int_in`), or a total operator on
+two operands. What the generator knows of each (`Lib::int`,
+`numbers::total`) is what the fact logic knows: a conversion is the term
+of its operand ([I6]), with its value and its declared interval, and is
+written only where [P5] holds, with its operand evaluated at its own type
+(a literal alone takes `τ`, [C1]); `+%` and `-%` are the exact result
+where that is known to lie in the type ([A11]) and the range of the type
+otherwise ([A1]); `+|` and `-|` are the exact result moved into the type,
+for any operands, where for `usize` an exact result past 32 bits may be
+`usize.max = 2³² - 1`; `*%` and `*|` lie in the type; a wrapping result or
+a product of operands not known to lie in the type is unknown; and no
+result of a total operator has a declared interval ([A9]) or is a
+constant ([I3]). `Lib::anchor` gives `τ(e)` the type `τ`, as `resolve`
+does.
+
+`generate::BREADTH_CONSTRUCTS` has 21: `convert-widening` (every value of
+the source is one of the target, so no proof is asked), `convert-narrowing`
+(a proof by [P5]), `wrap-add`, `wrap-sub`, `wrap-mul`, `sat-add`, `sat-sub`
+and `sat-mul`, counted in the typed program. With the release build, seeds
+1 to 900 of `vn2 fuzz --slice 5 --seconds 30` give 131,862 runs with no
+stuck run and no difference from the erased semantics, every construct
+reached and all 900 programs accepted; `--count 300 --native` gives 87,360
+compiled runs that end as the oracle's (168,850 allocations, 1,632 runs
+`exhausted`); and `--count 40 --seconds 10 --mutants` tries 15,380
+mutants, of which `resolve` refuses 2,325, the checker rejects 2,716,
+among them all 1,829 with a stuck run, and accepts 10,339 with no stuck
+run; no finding and no check out of time in any of the three.
+
+Tests: `the_interval_of_a_total_operator_holds_for_its_values_on_both_targets`
+(a unit test of `numbers.rs`: for every operator and integer type, operands
+in intervals near the ends of the type, past 32 bits for `usize`, and
+unknown, on a 32-bit and a 64-bit target, the value that `Overflow::apply`
+gives lies in the interval of `numbers::total`) and
+`a_total_operator_is_known_as_the_fact_logic_knows_it_a11` (the exact
+intervals of seven cases); the harness tests of slice 5 (seeds 1 to 60
+reach every construct, and seeds 1 to 20, which hold each, are accepted by
+the checker); and `a_conversion_is_evaluated_at_its_operands_type_and_proved_to_fit_p5`
+(`Lib::int` and `Lib::anchor` on conversions, which the generator writes
+only where they fit, so that no campaign meets one that does not). Nine
+mutants each fail a test: a wrapping sum known exactly where it does not
+fit, the least end of a saturated `usize` not cut at 32 bits, a wrapping
+product known exactly, a wrapping result of unknown operands known, a
+declared interval for a total operator, a conversion not proved to fit,
+its operand evaluated without obligations, or at the target's type, and a
+conversion without a type of its own. The audit of slice 5 was drawn again
+(`tests/audit/slice5.txt`): 70 explanations stand, and the 30 mutants
+drawn from the ten changed programs among seeds 1 to 40 are explained
+anew, all equivalent, three with a sentence on storage. Seeds 3618 and
+9622 of slice 5 are among the changed programs, and they held two of the
+five search findings of RC42 (review section 5): the five programs are
+kept as text (`tests/kernels/rc42_seed*.core`), and
+`the_five_phase_five_search_findings_are_decided_rc42` tries each with the
+entries and hosts of its seed through `fuzz::one_of`, which tries a given
+program as `fuzz::one` tries the program of a seed. Not yet: floats.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

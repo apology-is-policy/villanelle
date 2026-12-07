@@ -1,0 +1,219 @@
+// Review finding RC42 of docs/v2/review.md: the program of seed 6258 of
+// slice 5 as the generator wrote it from 4 December 2026, when RC42 was
+// found, until one program in four gained the numbers of phase 5 on 7
+// December. `the_five_phase_five_search_findings_are_decided_rc42`
+// (tests/harness.rs) tries it with the entries and hosts its seed draws.
+extern resource rs0
+
+contingent extern control k0(p0 : rs0) ■ { done {} }
+
+struct st0 {m0 : bool, m1 : bool}
+
+copy struct st1 {m0 : u8}
+
+struct st2 {m0 : rs0, m1 : st0, m2 : u32}
+
+variant vt0 { high {m0 : st0, m1 : u8} │ right {m0 : u32, m1 : u8} }
+
+variant vt1 { hit {m0 : rs0, m1 : u8} │ right {} │ none {m0 : u32} }
+
+variant branching { leaf {value : u32} │ fork {child0 : box⟨branching⟩, child1 : box⟨branching⟩} }
+
+contingent control read_leaf(tree : box⟨branching⟩) ■ { found {value : u32} }
+⊤ ▷ shape : Δ branching(tree) ▸ leaf {value} │ fork {child0, child1}
+shape.leaf ▷ ■ found {value}
+shape.fork ▷ child : Δ read_leaf(▾child0) ▸ found {result}
+child.found ▷ ■ found {result}
+
+function f0(a0 : u32, a1 : u32, a2 : bool) ⊢ a1 ≤ 22 : u8 := 9
+
+function f1(a0 : u8) ⊢ ¬(a0 < 250) : u8 := a0 mod 4
+
+extern control e0(p0 : u32, p1 : bool, p2 : u8) ■ { high {r0 : u8, r1 : u8} ⇐ p0 < 1 ∧ r0 ≤ 2 ∧ p2 ≤ r1 │ none {r0 : vt1} ⇐ p0 ≥ 1 │ done {r0 : bool, r1 : usize} }
+
+extern control e1(p0 : bool) ■ { more {r0 : st2, r1 : u8} }
+
+extern control e2(p0 : u32, p1 : u32) ■ { low {r0 : rs0} } uses net
+
+extern async control q0(p0 : i32) ■ { miss {r0 : u32} } uses log
+
+extern async control q1(p0 : st1, p1 : bool, p2 : u32) ■ { some {} │ miss {r0 : [u8], r1 : bool} │ right {r0 : u8} │ cancelled {} }
+
+async control g0(p0 : u32, p1 : bool, p2 : usize, p3 : &st1) ⊢ p2 ≤ 3 ■ { none {r0 : u8} │ cancelled {} } faults uses net
+⊤ ▷ ~v1 := capture e2(1, u32.max ÷ 3 mod 7)
+⊤ ▷ d3 : Δ outcome(v1) ▸ low {v2}
+⊤ ▷ d4 : Δ k0(v2) ▸ done {}
+⊤ ▷ d5 : Δ await q1(st1 {p3.m0}, p3 = p3, p0) ▸ some {} │ miss {v6, v7} │ right {v8} │ cancelled {}
+⊤ ▷ v9 := p2
+d3.low ∨ d4.done ▷ t10 : ? p2 ≥ v9
+d4.done ∧ d5.right ∨ d5.right ▷ ■ cancelled {}
+⊤ ▷ ■ cancelled {}
+
+async control g1(p0 : u8, p1 : &[u8]) ⊢ len(p1) ≥ 1 ■ { done {r0 : string, r1 : string} │ low {r0 : u8} ⇐ 16 ≥ r0 } faults uses console.write, log, net
+⊤ ▷ st1 {v1} := st1 {p0 mod 7 * (u8.min mod 9)}
+⊤ ▷ s2 : ↻ l3(~i4 : u64 := 4, ~x5 : u8 := 8 - p1[0] mod 9) {
+    ⊤ ▷ t6 : ? i4 > 0
+    ⊤ ▷ ⊢ i4 ≥ 0 ∧ i4 ≤ 18446744073709551615
+    ⊤ ▷ d7 : Δ await q1(st1 {p1[0]}, p0 ÷ 4 ≥ 4, 2 mod 4) ▸ some {} │ miss {v8, v9} │ right {v10} │ cancelled {}
+    ⊤ ▷ r11 : &[u8] := p1
+    d7.cancelled ▷ t12 : ? len(p1) < len(r11)
+    d7.cancelled ∧ t12.true ▷ v13 : u8 := r11[len(p1)]
+    d7.cancelled ▷ d15 : Δ checked_sub(v1, f1(p0 mod 6 + 250) * 1) ▸ difference {v14} │ overflow {}
+    d7.cancelled ∨ ¬t6.false ▷ v16 : vt0 := vt0.high {st0 {x5 < 8, u32.max = 3}, u8.max}
+    d7.cancelled ∨ ¬t6.false ▷ □ miss {v16, i4 > 0}
+    t6.false ∨ d7.miss ∧ t6.false ▷ fault ""
+} ▸ miss {v17, v18}
+s2.miss ▷ h1 : st1 := st1 {p1[0]}
+s2.miss ▷ d19 : Δ await g0(4 + 6 mod 7, 1 < u32.min, len(p1) mod 3 * (9 mod 8), &h1) ▸ none {v20} │ cancelled {}
+d19.cancelled ▷ d21 : Δ await q0(-6) ▸ miss {v22}
+⊤ ▷ ~u23 : tasks⟨g0⟩ := tasks⟨g0⟩()
+⊤ ▷ h2 : st1 := st1 {p1[0]}
+⊤ ▷ spawn g0(3 mod 4 * (8 mod 5) mod 1, p1[0] ≥ p0 ∨ true, usize.min, &h2) into u23
+⊤ ▷ h3 : st1 := st1 {p1[0] mod 5}
+⊤ ▷ spawn g0(u32.min mod 8, p1[0] mod 5 + v1 = p1[0] ÷ 3 + p1[0] mod 5, 1, &h3) into u23
+⊤ ▷ h4 : string := "b"
+⊤ ▷ d24 : Δ emit(&h4) ▸ done {}
+⊤ ▷ v25 := 6 ÷ 6 ≠ 2 + 8 ∧ p1[0] > 6 ∨ false
+d24.done ∧ s2.miss ▷ v26 : u64 := 2
+d24.done ∧ s2.miss ▷ v27 : outcome⟨e0⟩ := capture e0(2 ÷ 8, v18, u8.max)
+d24.done ∧ s2.miss ▷ d28 : Δ e0(8 - 3, f0(3, 0, v25) ≠ 9, v1) ▸ high {v29, v30} │ none {v31} │ done {v32, v33}
+d24.done ∧ s2.miss ∧ d28.high ▷ ⊥
+d24.done ∧ s2.miss ▷ d38 : Δ vt0(v17) ▸ high {v34, v35} │ right {v36, v37}
+⊤ ▷ d44 : Δ outcome(v27) ▸ high {v39, v40} │ none {v41} │ done {v42, v43}
+d44.none ▷ ⊥
+d28.none ▷ d48 : Δ vt1(▾v31) ▸ hit {v45, v46} │ right {} │ none {v47}
+d48.hit ▷ d49 : Δ k0(v45) ▸ done {}
+⊤ ▷ s50 : ↻ l51() {
+    ⊤ ▷ d52 : Δ await next(u23) ▸ none {v53} │ cancelled {} │ empty {}
+    d52.empty ▷ □ drained {}
+    ⊤ ▷ ↑ l51()
+} ▸ drained {}
+⊤ ▷ ■ low {(p1[0] - 0) mod 9 * (f0((5 - 0) ÷ 4, 6 ÷ 5, p1[0] ≤ p0) mod 7)}
+
+boundary w0() {
+    ⊤ ▷ h5 : string := "ok"
+    ⊤ ▷ d1 : Δ emit(&h5) ▸ done {}
+    d1.done ▷ d3 : Δ checked_div(u32.min + 0 ÷ 9, u32.max) ▸ quotient {v2} │ overflow {}
+    ⊤ ▷ ~v4 := st0 {4294967294 > u32.min, 1 ≤ 1 + 1}
+    d1.done ▷ ~v5 : bool := 0 ≤ u32.max
+    d1.done ▷ ~v6 := 5 mod 3 * (7 mod 8) ≥ 2 mod 1
+    ⊤ ▷ terminate
+} contingency(m7 : string) {
+    ⊤ ▷ ⊥
+}
+
+pub control c0(depth28 : u8) ⊢ depth28 ≤ 4 ■ { left {r0 : string, r1 : st1} │ right {r0 : u32} │ more {r0 : i16, r1 : u8} } faults uses net
+⊤ ▷ descend29 : ? depth28 ≥ 2
+descend29.true ▷ rec30 : Δ c0(depth28 - 2) ▸ left {result31, result32} │ right {result33} │ more {result34, result35}
+rec30.left ▷ ■ left {result31, result32}
+rec30.right ▷ ■ right {result33}
+rec30.more ▷ ■ more {result34, result35}
+⊤ ▷ v1 : u32 := 9
+⊤ ▷ v2 : u8 := f1(254)
+⊤ ▷ s3 : ↻ l4(~i5 : u8 := 0, ~x6 : u32 := v1) {
+    ⊢ i5 < 2 ∧ x6 ≤ 65
+    ⊤ ▷ t7 : ? i5 < 1
+    t7.false ▷ x6 ← (u32.min ÷ u32.max + x6) mod 5
+    t7.false ▷ t8 : ? 0 ≠ 0 * (v2 + v2)
+    ⊤ ▷ t9 : ? (v2 + i5) ÷ 6 ≠ v2
+    ⊤ ▷ ~v10 : u32 := x6
+    ⊤ ▷ ⊢ v10 = x6
+    ⊤ ▷ v11 : string := "a"
+    ¬t9.false ∨ t7.false ▷ v12 := x6
+    ¬t9.false ∨ t7.false ▷ h6 : st1 := st1 {f1(u8.max)}
+    ¬t9.false ∨ t7.false ▷ d13 : Δ run g0(v1 + 8 mod 3 * (v1 mod 8), 1 > v2 mod 5, 4 * (0 mod 3), &h6) ▸ none {v14} │ cancelled {}
+    d13.cancelled ∧ t7.true ▷ ↑ l4(i5 + 1, (v12 + v10) ÷ 9)
+    ⊤ ▷ □ ok {v10 = 7 mod 4 * (v10 mod 7) + v10 mod 6}
+} ▸ ok {v15}
+⊤ ▷ ~v16 : u32 ⇀ string := ∅
+s3.ok ▷ v17 := v2 - u8.min - v2
+s3.ok ▷ v18 : u8 := 3
+s3.ok ▷ t19 : ? f0(v1, v1, v18 ≤ 3) - 2 mod 7 < 5 ÷ 9 mod (v18 - v17)
+s3.ok ∧ t19.true ▷ ⊥
+s3.ok ▷ d20 : Δ e1(3 < 5) ▸ more {v21, v22}
+d20.more ▷ ~v23 : u8 := 2
+⊤ ▷ st2 {v24, v25, v26} := ▾v21
+⊤ ▷ d27 : Δ k0(v24) ▸ done {}
+⊤ ▷ ■ left {"a", st1 {v18 + v17}}
+
+pub contingent control c1(p0 : rs0, p1 : &rs0, p2 : &~st2) ■ { stop {r0 : rs0} │ left {r0 : st1} } uses console.write
+⊤ ▷ r1 : &u32 := &p2.m2
+⊤ ▷ d3 : Δ checked_add(p2.m2 mod 2, p2.m2 mod 2 * 2) ▸ sum {v2} │ overflow {}
+⊤ ▷ v4 : u8 := (4 + 0) ÷ (3 ÷ 9 + 1 ÷ 1)
+⊤ ▷ supervise w0()
+⊤ ▷ s5 : ↻ l6(~i7 : u8 := 4, ~x8 : st2 := st2 {p0, st0 {p2.m1 ≠ p2.m1, 9 * 2 ≤ 9}, 3 + 5}, ~x9 : u8 := f1(250)) {
+    ⊤ ▷ t10 : ? i7 > 0
+    ⊤ ▷ p2.m1.m1 ← x8.m1 ≠ p2.m1
+    ¬t10.false ▷ supervise w0()
+    ¬t10.false ▷ t11 : ? 8 - 2 ≠ 0
+    t10.false ▷ p2.m1 ← clone(x8.m1)
+    t10.false ▷ d12 : Δ e0(8 - 1, p2.m1 = p2.m1, i7 ÷ 1) ▸ high {v13, v14} │ none {v15} │ done {v16, v17}
+    t10.false ∧ d12.high ▷ ⊥
+    t10.false ▷ r18 : &u8 := &v4
+    d12.none ∧ t10.false ▷ d22 : Δ vt1(v15) ▸ hit {v19, v20} │ right {} │ none {v21}
+    d12.none ∧ t10.false ∧ d22.hit ▷ d23 : Δ k0(▾v19) ▸ done {}
+    d12.none ∧ t10.false ▷ st2 {v24, v25, v26} := x8
+    d12.none ∧ t10.false ▷ d27 : Δ k0(▾v24) ▸ done {}
+    d12.none ∧ t10.false ▷ □ high {}
+    ⊤ ▷ v28 : usize := 5 * 8 * 3
+    ⊤ ▷ □ left {x8, v28}
+} ▸ high {} │ left {v29, v30}
+⊤ ▷ v31 := v4
+⊤ ▷ v32 : st0 := clone(p2.m1)
+s5.left ▷ st2 {v33, v34, v35} := v29
+s5.left ▷ d36 : Δ k0(v33) ▸ done {}
+⊤ ▷ b58 : boundary {
+    ⊤ ▷ s37 : ↻ l38(~i39 : u8 := 4, x40 : u16 := u16.max mod 8 * (6 mod 5), x41 : u8 := v31 mod 5 * (v4 mod 4) ÷ 1) {
+        ⊢ i39 ≤ 4
+        ⊤ ▷ t42 : ? i39 ≠ 0
+        ¬t42.true ▷ d43 : Δ run q1(st1 {3}, ¬(0 ≤ x40), 0) ▸ some {} │ miss {v44, v45} │ right {v46} │ cancelled {}
+        t42.true ▷ p2.m1.m1 ← 1 - 0 > 4
+        t42.true ▷ t47 : ? ¬(p2.m1 ≠ p2.m1 ∧ v4 < 3)
+        t42.true ∧ t47.false ▷ ⊥
+        t42.true ▷ tree49 : Δ read_leaf(box(branching.fork {box(branching.fork {box(branching.leaf {0 ÷ 4}), box(branching.fork {box(branching.leaf {p2.m2 mod 9 * (4294967294 mod 9)}), box(branching.leaf {p2.m2 ÷ 1})})}), box(branching.fork {box(branching.fork {box(branching.leaf {7}), box(branching.leaf {0 mod 3})}), box(branching.fork {box(branching.leaf {1}), box(branching.leaf {p2.m2})})})})) ▸ found {leaf48}
+        ⊤ ▷ ~v50 : u8 := v31
+        ⊤ ▷ ⊢ v50 = v31
+        d43.some ▷ v51 := f0(8, 2 + 7 mod 5 * (8 mod 6), i39 = 0) - i39 ÷ 6 mod 7 * (i39 ÷ 7 mod 6)
+        t42.false ∧ d43.right ▷ □ left {}
+        t42.false ▷ v52 : usize := 0 mod 5 mod 4
+        t42.false ▷ □ hit {9 + (x41 mod 8 - i39), v52}
+        ⊤ ▷ □ left {}
+    } ▸ left {} │ hit {v53, v54}
+    ¬s37.hit ▷ v55 := (v4 - v4) mod 4 ÷ v4
+    ¬s37.hit ▷ v56 := f1(254)
+    ¬s37.hit ▷ v57 : bool := 6 < 3
+} contingency [v31, v32] {
+    ⊤ ▷ ⊥
+}
+⊤ ▷ ~v59 : string := "hello"
+b58.done ∧ d3.overflow ▷ ■ left {st1 {u8.max - v4}}
+⊤ ▷ ■ left {st1 {f1(v4 mod 6 + 250)}}
+
+pub control c2(depth33 : u32) ⊢ depth33 ≤ 5 ■ { hit {r0 : vt0} } faults uses console.write, log, net
+⊤ ▷ descend34 : ? depth33 ≥ 1
+descend34.true ▷ rec35 : Δ c2(depth33 - 1) ▸ hit {result36}
+rec35.hit ▷ ■ hit {result36}
+⊤ ▷ h7 : [u8] := [7, 8]
+⊤ ▷ d1 : Δ run g1(3 mod 2, &h7) ▸ done {v2, v3} │ low {v4}
+⊤ ▷ ~v5 : u8 := 7 ÷ 6 ÷ 4 mod 2
+d1.done ▷ d6 : Δ e2(0, 4 + 1) ▸ low {v7}
+d1.done ▷ d9 : Δ checked_add(f0(9 + 7 + 3 ÷ 1, 2, 5 * 7 = 2 ÷ 3) - (v5 + v5), v5) ▸ sum {v8} │ overflow {}
+d1.done ▷ d10 : Δ run q1(st1 {v5 + 1}, true, 7) ▸ some {} │ miss {v11, v12} │ right {v13} │ cancelled {}
+d1.done ▷ d14 : Δ k0(v7) ▸ done {}
+d1.done ▷ h8 : st1 := st1 {v5 * 2}
+d1.done ▷ d15 : Δ run g0(7, 5 ≥ v5 mod 7, 4 mod 6 mod 1, &h8) ▸ none {v16} │ cancelled {}
+d1.done ▷ t17 : ? f1(v5 mod 6 + 250) = 3 mod 7 * (u8.min mod 6) + v5
+d1.low ▷ v18 := capture e0(4, u8.min + v4 > 5, 255)
+d1.low ▷ t19 : ? 9 + 0 ≤ 3
+d1.low ▷ supervise w0()
+d1.low ▷ t20 : ? false ∧ 7 ÷ 3 ≥ 8
+d1.low ∧ t20.true ▷ ⊥
+d1.low ▷ t21 : ? v5 ≠ v4 ∧ 0 ≥ v4 * 2
+d1.low ∧ t21.true ▷ ⊥
+d14.done ∧ ¬d15.none ▷ ■ hit {vt0.right {1, v5}}
+d14.done ▷ ■ hit {vt0.right {8 + 0, 4 mod 8 * (v16 mod 2)}}
+⊤ ▷ d27 : Δ outcome(▾v18) ▸ high {v22, v23} │ none {v24} │ done {v25, v26}
+d27.high ▷ ⊥
+d27.none ▷ d31 : Δ vt1(▾v24) ▸ hit {v28, v29} │ right {} │ none {v30}
+d31.hit ▷ d32 : Δ k0(▾v28) ▸ done {}
+⊤ ▷ ■ hit {vt0.high {st0 {v5 = v4, v5 ≠ v5}, v4}}

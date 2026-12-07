@@ -1,0 +1,103 @@
+// Review finding RC42 of docs/v2/review.md: the program of seed 3618 of
+// slice 5 as the generator wrote it from 4 December 2026, when RC42 was
+// found, until one program in four gained the numbers of phase 5 on 7
+// December. `the_five_phase_five_search_findings_are_decided_rc42`
+// (tests/harness.rs) tries it with the entries and hosts its seed draws.
+extern resource rs0 on fault release
+
+contingent extern control k0(p0 : rs0) ■ { done {} }
+
+extern resource rs1
+
+contingent extern control k1(p0 : rs1) ■ { done {} }
+
+struct st0 {m0 : i32, m1 : rs0, m2 : string}
+
+struct st1 {m0 : rs1}
+
+variant vt0 { none {m0 : string, m1 : u32} │ left {m0 : u32, m1 : string} │ high {m0 : string, m1 : i32} }
+
+variant vt1 { right {m0 : bool, m1 : string} │ done {} }
+
+function f0(a0 : i32, a1 : u32, a2 : bool) ⊢ a1 ≥ 26 : bool := a0 ÷ 16 mod 7 * ((a0 mod 2 - a0 mod 3) mod 3) > -2 mod 6 + a0 mod 6
+
+extern control e0(p0 : u8, p1 : vt1) ■ { ok {} ⇐ p0 < 255 │ none {} ⇐ 255 ≤ p0 │ hit {r0 : u32} }
+
+extern async control q0(p0 : i32, p1 : u32) ⊢ ¬(p0 < -7) ∧ p0 < -5 ■ { stop {r0 : i32} ⇐ r0 ≥ p0 │ cancelled {} }
+
+pub async control g0(p0 : i32, p1 : &~[u32], p2 : i32) ⊢ 18 ≤ p0 ∧ len(p1) ≥ 1 ■ { done {r0 : i32, r1 : u32} │ more {} │ stop {} } faults
+⊤ ▷ r1 : &[u32] := &p1
+⊤ ▷ v2 : i32 := p2 ÷ 100 - (2147483647 mod 4 - p0 mod 5 * (p2 mod 8) mod 5)
+⊤ ▷ v3 : i32 := 4 * (p2 mod 6) mod 2 * (-3 * (p2 mod 5) mod 7) ÷ 5
+⊤ ▷ ⊢ v3 = 4 * (p2 mod 6) mod 2 * (-3 * (p2 mod 5) mod 7) ÷ 5
+⊤ ▷ d4 : Δ await q0(-6, 4294967294 ÷ 1) ▸ stop {v5} │ cancelled {}
+⊤ ▷ b20 : boundary {
+    ⊤ ▷ b17 : boundary {
+        ⊤ ▷ s6 : ↻ l7(~i9 : i16 := 0, x10 : i32 := v2 + v3 + v2 mod 6, x11 : i32 := v2 mod 9 + v3 ÷ 3) {
+            ⊤ ▷ t12 : ? i9 < 4
+            t12.true ∨ t12.true ▷ t13 : ? ¬(x11 mod 3 + -7 ≠ -7)
+            t12.true ∨ t12.true ▷ d14 : Δ await q0(-6, (7 - 5) mod 6) ▸ stop {v15} │ cancelled {}
+            t12.false ▷ □ low {}
+            t13.true ▷ ↑ l7(i9 + 1, x11 mod 1 - (v2 mod 4 + p2 mod 3), -3 * (p2 mod 7))
+            ⊤ ▷ □ low {}
+        } ▸ low {}
+        s6.low ▷ t16 : ? f0(-(v2 ÷ 3), 27, v2 = -21474843 ∨ v3 = 2)
+    } contingency (m18 : string) {
+        ⊤ ▷ ⊥
+    }
+    b17.done ▷ ~v19 := (p2 ÷ 3 - 9) mod 8 ≥ v3 ÷ p0 + (p0 ÷ 16 + v2 ÷ 100)
+    b17.done ▷ v19 ← v3 mod 4 * (v3 mod 5) ÷ 8 = v2
+    b17.done ▷ v19 ← v3 ≠ -4 ∨ 3 + 5 ≠ 1 - u32.min
+    ⊤ ▷ fault "stop"
+} contingency [v2] (m21 : string) {
+    ⊤ ▷ r22 : &string := &m21
+    ⊤ ▷ fault "a"
+}
+
+async control g1(p2 : u32) ■ { low {r0 : i32, r1 : string} ⇐ 2147483645 ≤ r0 │ miss {r0 : u32, r1 : vt0} │ cancelled {} }
+⊤ ▷ v1 : i32 := 2147483646
+⊤ ▷ ~v2 : i32 := i32.min mod 5 * ((-9 + v1) mod 3) ÷ 8
+⊤ ▷ d3 : Δ e0(2 ÷ 5 mod 5 * (6 mod 4 mod 4), vt1.done {}) ▸ ok {} │ none {} │ hit {v4}
+⊤ ▷ t5 : ? f0(v2 mod 7 * (v1 mod 5) * 2, p2 mod 4 + 26, -v1 < -2147483647)
+t5.false ▷ ⊥
+⊤ ▷ v6 := p2 mod 7
+t5.true ∧ d3.ok ▷ ■ low {2147483647, "key"}
+⊤ ▷ ■ miss {p2, vt0.none {"hello", 8}}
+
+control c0(p0 : &rs1, p1 : &rs0, p2 : usize) ■ { none {r0 : outcome⟨e0⟩, r1 : st1} │ high {} }
+⊤ ▷ v1 : i32 ⇀ u32 := ∅
+⊤ ▷ ■ high {}
+
+pub control c1(depth8 : i32) ⊢ depth8 ≥ 0 ∧ depth8 ≤ 5 ■ { hit {r0 : u32} │ left {r0 : u64} ⇐ r0 ≤ 1 } faults uses io
+⊤ ▷ descend9 : ? depth8 ≥ 2
+descend9.true ▷ rec10 : Δ c1(depth8 - 2) ▸ hit {result11} │ left {result12}
+rec10.hit ▷ ■ hit {result11}
+rec10.left ▷ ■ left {result12}
+⊤ ▷ b4 : boundary {
+    ⊤ ▷ v1 : i32 := 1
+    ⊤ ▷ ~v2 : u32 := 8 - 0 * 6 + 2
+    ⊤ ▷ ⊢ v2 = 8 - 0 * 6 + 2
+    ⊤ ▷ v3 := v1 - (-8 + v1) - (v1 + v1) * 5
+} contingency {
+    ⊤ ▷ ⊥
+}
+⊤ ▷ v5 : u32 := 4 * (0 + 8)
+⊤ ▷ t6 : ? 1 > 9
+⊤ ▷ v7 : i32 := -4
+⊤ ▷ ■ left {9 mod (1 * 3)}
+
+control c2(depth11 : i32) ⊢ depth11 ≤ 4 ∧ 0 ≤ depth11 ■ { miss {} }
+⊤ ▷ descend12 : ? depth11 ≥ 2
+descend12.true ▷ rec13 : Δ c2(depth11 - 2) ▸ miss {}
+rec13.miss ▷ ■ miss {}
+⊤ ▷ v1 : vt0 := vt0.high {"ok", 2147483646 - i32.max}
+⊤ ▷ t2 : ? 4294967294 < usize.max
+⊤ ▷ v3 : u32 := 0 mod 2 * ((0 + 6) mod 6)
+⊤ ▷ ~v4 : [i32] := [-9 * -3, -8 mod 2 * (-5 mod 5), -2]
+⊤ ▷ ~v5 : i32 := -(i32.min + --1)
+⊤ ▷ ⊢ v5 = -(i32.min + --1)
+⊤ ▷ d6 : Δ run q0(v5 mod 2 - 7, v3) ▸ stop {v7} │ cancelled {}
+d6.stop ∧ ¬t2.false ▷ ~v8 : i64 := -9223372036854775807 ÷ (-2 mod 8 * (-5 mod 2)) mod (-8 + 2)
+d6.stop ∧ ¬t2.false ▷ v9 := v3 - v3
+⊤ ▷ r10 : &~[i32] := &~v4
+⊤ ▷ ■ miss {}

@@ -46,6 +46,7 @@ mod boxes;
 mod breadth;
 mod data;
 mod faults;
+mod numbers;
 mod recursion;
 mod tasks;
 
@@ -431,9 +432,13 @@ impl Lib<'_> {
                 Type::Int(ty) => Some(*ty),
                 _ => None,
             },
-            Expr::Call(function, _) => match &self.function(function)?.result {
-                Type::Int(ty) => Some(*ty),
-                _ => None,
+            // [E-Convert]: `τ(e)` has the type `τ`.
+            Expr::Call(function, _) => match self.function(function) {
+                Some(sig) => match &sig.result {
+                    Type::Int(ty) => Some(*ty),
+                    _ => None,
+                },
+                None => numbers::conversion(function),
             },
             Expr::Unary(Unary::Negate, inner) => self.anchor(inner, env),
             Expr::Binary(operator, left, right) if operator.level() >= 4 => {
@@ -558,6 +563,17 @@ impl Lib<'_> {
                 }),
                 _ => None,
             },
+            // The operands of a total operator are evaluated with their
+            // obligations, and its result needs none ([E-Arith]). Its type is
+            // that of the place, or of a name among its operands ([C1]).
+            Expr::Binary(operator, left, right) if numbers::is_total(*operator) => {
+                let a = self.int(left, env, fit)?;
+                let b = self.int(right, env, fit)?;
+                Some(match fit.or_else(|| self.anchor(expr, env)) {
+                    Some(ty) => numbers::total(*operator, a, b, ty),
+                    None => Val::unknown(),
+                })
+            }
             Expr::Binary(operator, left, right) => {
                 let a = self.int(left, env, fit)?;
                 let b = self.int(right, env, fit)?;
@@ -656,6 +672,21 @@ impl Lib<'_> {
                     _ => return None,
                 };
                 fits(val)
+            }
+            // [E-Convert], [I6]: `τ(e)` is the term `e`, evaluated as an
+            // integer of its own type, or as one of `τ` where it is literals
+            // alone, and it is a value of `τ` ([P5]).
+            Expr::Call(function, arguments) if self.function(function).is_none() => {
+                let target = numbers::conversion(function)?;
+                let [operand] = arguments.as_slice() else {
+                    return None;
+                };
+                let source = self.anchor(operand, env).unwrap_or(target);
+                let val = self.int(operand, env, fit.map(|_| source))?;
+                match fit {
+                    Some(_) if !val.flow.within(fit_range(target)) => None,
+                    _ => Some(val),
+                }
             }
             Expr::Call(function, arguments) => {
                 let sig = self.function(function)?;
@@ -1082,6 +1113,12 @@ struct Generator<'r> {
     breadth: bool,
     wide: Rng,
     tree: Option<boxes::Tree>,
+    /// Whether the program has the conversions and the total operators of
+    /// phase 5 too (`numbers.rs`), and a source of its own for every choice
+    /// of one, so that the programs of slice 5 without them are those they
+    /// were.
+    numbers: bool,
+    figures: Rng,
 }
 
 fn conjunction(parts: Vec<Expr>) -> Option<Expr> {
@@ -1365,6 +1402,12 @@ impl Generator<'_> {
     fn propose_int(&mut self, env: &Env, ty: IntType, depth: u8) -> Expr {
         if depth == 0 || self.rng.chance(1, 4) {
             return self.atom(env, ty);
+        }
+        if self.numbers
+            && self.figures.chance(1, 5)
+            && let Some(number) = self.number(env, ty, depth)
+        {
+            return number;
         }
         let signed = ty.is_signed();
         match self.rng.below(12) {
@@ -3741,6 +3784,8 @@ pub fn valid(rng: &mut Rng) -> Program {
         breadth: false,
         wide: Rng::new(0),
         tree: None,
+        numbers: false,
+        figures: Rng::new(0),
     };
     let mut declarations = Vec::new();
     for index in 0..generator.rng.index(3) {
@@ -3781,7 +3826,9 @@ pub fn valid_tasks(rng: &mut Rng) -> Program {
 }
 
 /// As [`valid_tasks`], with the forms of phase 5 that the corpus uses: the
-/// limits of a type, checked arithmetic, data equality, recursive calls and boxed trees.
+/// limits of a type, checked arithmetic, data equality, recursive calls and
+/// boxed trees; and in one program in four the conversions and the
+/// wrapping and saturating operators of phase 5 Numbers (`numbers.rs`).
 pub fn valid_breadth(rng: &mut Rng) -> Program {
     with_data(rng, true, true, true)
 }
@@ -3795,6 +3842,9 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
     let captures = Rng::new(mix(&[rng.clone().word(), 0x63617074]));
     let bulk = Rng::new(mix(&[rng.clone().word(), 0x62756c6b]));
     let wide = Rng::new(mix(&[rng.clone().word(), 0x77696465]));
+    // One program of slice 5 in four has the numbers of phase 5.
+    let mut figures = Rng::new(mix(&[rng.clone().word(), 0x6e756d62]));
+    let numbers = breadth && figures.chance(1, 4);
     let mut generator = Generator {
         rng,
         functions: Vec::new(),
@@ -3832,6 +3882,8 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
         breadth,
         wide,
         tree: None,
+        numbers,
+        figures,
     };
     let mut declarations = generator.declare_types();
     if breadth && generator.wide.chance(2, 3) {

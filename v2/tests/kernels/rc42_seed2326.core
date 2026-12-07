@@ -1,0 +1,184 @@
+// Review finding RC42 of docs/v2/review.md: the program of seed 2326 of
+// slice 5 as the generator wrote it from 4 December 2026, when RC42 was
+// found, until one program in four gained the numbers of phase 5 on 7
+// December. `the_five_phase_five_search_findings_are_decided_rc42`
+// (tests/harness.rs) tries it with the entries and hosts its seed draws.
+extern resource rs0
+
+contingent extern control k0(p0 : rs0) ■ { done {} }
+
+extern resource rs1
+
+contingent extern control k1(p0 : rs1) ■ { done {} }
+
+copy struct st0 {m0 : bool}
+
+struct st1 {m0 : st0, m1 : [u8]}
+
+variant vt0 { some {m0 : u32} │ low {m0 : u8} │ right {m0 : usize} }
+
+variant branching { leaf {value : u64} │ fork {child0 : box⟨branching⟩, child1 : box⟨branching⟩, child2 : box⟨branching⟩} }
+
+contingent control read_leaf(tree : box⟨branching⟩) ■ { found {value : u64} }
+⊤ ▷ shape : Δ branching(tree) ▸ leaf {value} │ fork {child0, child1, child2}
+shape.leaf ▷ ■ found {value}
+shape.fork ▷ child : Δ read_leaf(▾child1) ▸ found {result}
+child.found ▷ ■ found {result}
+
+extern control e0(p0 : usize, p1 : u64) ■ { right {} ⇐ p1 < 18446744073709551615 │ more {} ⇐ p1 ≥ 18446744073709551615 } uses log
+
+extern control e1(p0 : i8) ■ { low {} ⇐ p0 ≤ -127 │ done {} ⇐ ¬(p0 < -126) } faults uses io
+
+extern control e2(p0 : &vt0, p1 : &st0) ■ { some {r0 : rs0, r1 : outcome⟨e0⟩, r2 : &vt0 ∈ p0} } uses log
+
+extern async control q0(p0 : [bool], p1 : vt0, p2 : u32) ■ { none {} ⇐ p2 ≤ 4294967294 │ right {r0 : bool} ⇐ p2 ≥ 4294967295 } faults uses net
+
+pub async control g0(p0 : bool) ■ { done {r0 : usize, r1 : st1} │ high {r0 : u16} │ some {r0 : vt0, r1 : u64} ⇐ r1 ≤ 0 │ cancelled {} } faults uses console.write
+⊤ ▷ ~v1 : string ⇀ string := ∅
+⊤ ▷ h1 : string := "b"
+⊤ ▷ d2 : Δ emit(&h1) ▸ done {}
+⊤ ▷ ~v3 : string := "a"
+⊤ ▷ ■ some {vt0.low {0}, 0 * 5}
+
+control c0(p0 : outcome⟨k1⟩, p1 : u8, p2 : u64, p3 : i8) ■ { low {} │ more {r0 : outcome⟨k0⟩} } faults uses log, net
+⊤ ▷ r1 : &i8 := &p3
+⊤ ▷ s2 : ↻ l3(~i4 : i32 := 0, x5 : u8 := p1, x6 : outcome⟨k1⟩ := p0) {
+    ⊤ ▷ t7 : ? 1 > i4
+    t7.true ▷ b11 : boundary {
+        ⊤ ▷ t8 : ? x5 = p1 mod 3 + x5 ÷ 2
+        ⊤ ▷ r9 : &i8 := &r1
+        t8.true ▷ d10 : Δ outcome(▾x6) ▸ done {}
+        t8.true ▷ fault "a"
+        ⊤ ▷ ↑ l3(i4 + 1, p1, x6)
+    } contingency (m12 : string) {
+        ⊤ ▷ ~v13 : usize := len(m12)
+        ⊤ ▷ ⊢ v13 = len(m12)
+        ⊤ ▷ terminate 76
+    }
+    t7.true ∧ b11.done ▷ ⊥
+    ⊤ ▷ d14 : Δ run q0([i32.min ≥ i4, x5 = 4, ¬(7 = p1)], vt0.right {4 mod 9 * (1 mod 8)}, 4) ▸ none {} │ right {v15}
+    d14.right ▷ ⊥
+    t7.false ∧ d14.none ▷ v16 : st1 := st1 {st0 {i4 ≠ 0}, [u8.max, p1, u8.min]}
+    t7.false ∧ d14.none ▷ b27 : boundary {
+        ⊤ ▷ t17 : ? v16.m0 = v16.m0
+        ⊤ ▷ r18 : &u64 := &p2
+        ⊤ ▷ b24 : boundary {
+            t7.false ▷ t19 : ? i4 > 1
+            ¬t19.false ▷ st1 {v20, v21} := ▾v16
+            ¬t19.false ▷ ~v22 : u64 ⇀ usize := ∅
+            t19.false ▷ d23 : Δ outcome(x6) ▸ done {}
+            t19.false ▷ fault "hello"
+        } contingency [p3, x5] (m25 : string) {
+            ⊤ ▷ v26 : u64 := 2 ÷ 8
+            ⊤ ▷ escalate
+        }
+    } contingency [p2] (m28 : string) {
+        ⊤ ▷ s29 : ↻ l30(~i31 : i8 := 0, ~x32 : string := ▾m28, x33 : bool := p2 ≥ 8) {
+            ⊢ i31 ≥ 0 ∧ i31 ≤ 4
+            ⊤ ▷ t34 : ? i31 < 4
+            ⊤ ▷ ~v35 : st1 := st1 {st0 {i31 = i8.max}, [3, 7]}
+            ⊤ ▷ ~v36 : u64 := p2
+            ⊤ ▷ ~v37 : [usize] := [6 - usize.min, 6, len(x32) mod 6 + 0]
+            t34.true ∨ t34.false ▷ v38 := v36 ÷ 7 + p2 mod 8 * 3 + p2 mod 8
+            t34.true ∨ t34.false ▷ ⊢ v38 = v36 ÷ 7 + p2 mod 8 * 3 + p2 mod 8
+            t34.true ∨ t34.false ▷ v37[2] ← (2 + 6) ÷ 3
+            t34.true ▷ v36 ← u64.max mod 4 * (18446744073709551615 mod 8) - v38 mod 3 - 5
+            t34.true ▷ ~v39 : [string] := [x32, "", "ok"]
+            t34.false ∨ ¬t34.false ▷ v40 : [st0] := [st0 {v36 ≥ u64.max}]
+            t34.false ∨ ¬t34.false ▷ □ hit {▾v35, v40}
+        } ▸ hit {v41, v42}
+        s29.hit ▷ t43 : ? p2 = p2 ÷ 4 mod 4
+        s29.hit ▷ ~v44 : vt0 := vt0.low {u8.min}
+        t43.false ∧ s29.hit ∨ ¬t43.false ▷ terminate 185
+    }
+    t7.false ∧ d14.none ▷ t45 : ? x5 mod 3 + p1 mod 8 ≥ 2 ∨ 9 ≠ p2 mod 9
+    t7.false ∧ d14.none ∧ t45.false ▷ ⊥
+    t7.false ∧ d14.none ▷ ~v46 := p2 ÷ 4 mod 3 + (p2 ÷ 3 + p2 mod 3 * (u64.max mod 2)) ÷ 3
+    t7.false ∧ d14.none ▷ ⊢ v46 = p2 ÷ 4 mod 3 + (p2 ÷ 3 + p2 mod 3 * (u64.max mod 2)) ÷ 3
+    t45.true ▷ h2 : vt0 := vt0.right {7 + 5}
+    t45.true ▷ h3 : st0 := st0 {v46 ≠ 2049638230412172405}
+    t45.true ▷ d47 : Δ e2(&h2, &h3) ▸ some {v48, v49, v50}
+    ⊤ ▷ v51 : [string] := ["b", "ok", "b"]
+    ⊤ ▷ d52 : Δ k0(▾v48) ▸ done {}
+    ⊤ ▷ d53 : Δ outcome(v49) ▸ right {} │ more {}
+    ⊤ ▷ d54 : Δ outcome(▾x6) ▸ done {}
+    ⊤ ▷ □ done {v51, p1 ≥ x5}
+} ▸ done {v55, v56}
+s2.done ▷ v57 : u8 := p1 mod 6 ÷ 9 - (u8.min + 0 mod 9)
+s2.done ▷ r58 : &u8 := &v57
+s2.done ▷ ~v59 := 6 < 7
+s2.done ▷ r60 : &string := &v55[2]
+s2.done ▷ t61 : ? (2 + 6) mod 8 * (3 ÷ 1 mod 6) = 6 + u32.min + 4294967294 mod 8 * (6 mod 2)
+s2.done ▷ r62 : &~bool := &~v59
+s2.done ▷ ⊢ v57 * 4 ÷ 9 ≤ (p1 mod 2 + 254) ÷ 5
+⊤ ▷ v63 : string ⇀ u64 := ∅
+⊤ ▷ ■ low {}
+
+boundary w0() {
+    ⊤ ▷ ~v1 : string := "key"
+    ⊤ ▷ ⊢ 6 mod 7 * ((u32.max - 9) mod 2) ≤ 4294967295 ∧ 3 ≥ 0 + 7 ÷ 3 ∧ 0 ÷ 1 ≤ 1 ÷ 8 ÷ 3
+    ⊤ ▷ ~v2 : string ⇀ string := ∅
+    ⊤ ▷ r3 : &string := &v1
+    ⊤ ▷ ~v4 : st1 := st1 {st0 {r3 = v1}, [u8.min, 0]}
+    ⊤ ▷ s5 : ↻ l6(~i7 : u8 := 0, x8 : u8 := 255 mod 9) {
+        ⊢ i7 ≤ 3
+        ⊤ ▷ t9 : ? 3 > i7
+        t9.true ▷ ~v10 : bool := v1 = r3
+        t9.true ▷ ~v11 : u64 := 3
+        ¬t9.false ▷ fault "not yet"
+        ⊤ ▷ □ stop {5 * (2 ÷ 2) < i7 - i7}
+    } ▸ stop {v12}
+    ⊤ ▷ r13 : &u8 := &v4.m1[1]
+    ⊤ ▷ ⊢ 0 mod 2 * (1 mod 7) ≤ 2 ÷ 4 ÷ 6 ∧ 7 ≥ 0 ∨ 1 ÷ 9 ≠ 6 + 4 ∧ 1 > 4 * 1
+    ⊤ ▷ terminate
+} contingency(m14 : string) {
+    ⊤ ▷ terminate
+}
+
+control c1(p0 : &[u8], p1 : &[i16], p2 : &~st1) ■ { some {r0 : outcome⟨k1⟩, r1 : u8} │ left {} │ stop {r0 : outcome⟨k1⟩, r1 : bool} } uses log
+⊤ ▷ ~v1 : bool := 4 = u32.max
+⊤ ▷ b9 : boundary {
+    ⊤ ▷ t2 : ? p2.m0 = p2.m0
+    ¬t2.true ▷ p2.m1 ← clone(p0)
+    ⊤ ▷ h4 : vt0 := vt0.right {0 + 7}
+    ⊤ ▷ h5 : st0 := st0 {127 ≠ i8.max}
+    ⊤ ▷ d3 : Δ e2(&h4, &h5) ▸ some {v4, v5, v6}
+    ⊤ ▷ d7 : Δ k0(▾v4) ▸ done {}
+    ⊤ ▷ d8 : Δ outcome(v5) ▸ right {} │ more {}
+} contingency (m10 : string) {
+    ⊤ ▷ ⊥
+}
+⊤ ▷ v11 := (u8.max - 7 - 1) ÷ 7
+⊤ ▷ v12 : st1 := st1 {st0 {0 mod 3 * (8 mod 5) ≠ 5 * 0}, clone(p0)}
+b9.done ▷ supervise w0()
+b9.done ▷ s13 : ↻ l14(i15 : u32 := 0, x16 : usize := 0 * (7 - 7), ~x17 : u64 := 20) {
+    ⊢ i15 < 3 ∧ x16 ≤ 7 ∧ 19 ≤ x17
+    ⊤ ▷ t18 : ? 2 > i15
+    t18.false ▷ ~v19 := x16 mod 9 * (3 mod 9 mod 7)
+    ⊤ ▷ d20 : Δ e0(x16 ÷ 4 ÷ 8, x17 ÷ 3 + x17 mod 7) ▸ right {} │ more {}
+    ⊤ ▷ p2.m0.m0 ← v12.m0 ≠ p2.m0
+    ⊤ ▷ s21 : ↻ l22(~i23 : i32 := 4, x24 : usize := len(p0) mod 7 - x16 * 0, x25 : bool := 0 + 4 ≤ 2 ÷ 9) {
+        ⊢ i23 ≤ 4 ∧ i23 ≥ 0 ∧ x24 ≤ 7
+        ⊤ ▷ t26 : ? i23 > 0
+        ¬t26.true ▷ r27 : &[u8] := p0
+        ¬t26.true ▷ ■ left {}
+        ⊤ ▷ □ ok {4}
+    } ▸ ok {v28}
+    s21.ok ∧ b9.done ▷ v29 : u8 ⇀ st1 := ∅
+    ⊤ ▷ v30 : bool := 3 ≥ 2
+    ⊤ ▷ ~v31 : string ⇀ st0 := ∅
+    ⊤ ▷ □ done {}
+} ▸ done {}
+s13.done ▷ d33 : Δ checked_mul(v11 mod 5 mod 7, v11 mod v11) ▸ product {v32} │ overflow {}
+d33.overflow ▷ ⊢ ¬(6 ÷ 7 = 7)
+d33.overflow ▷ s34 : ↻ l35(~i36 : u32 := 0, x37 : vt0 := vt0.low {v11}) {
+    ⊤ ▷ t38 : ? i36 < 3
+    t38.true ▷ supervise w0()
+    ⊤ ▷ t39 : ? true ∨ (v11 < v11 ∨ v12.m0 ≠ p2.m0)
+    t39.false ▷ ⊥
+    b9.done ▷ ⊢ v11 ≥ 35 ∧ v11 ≤ 35
+    t38.true ∧ ¬t39.false ▷ ↑ l35(i36 + 1, clone(x37))
+    ⊤ ▷ v40 : u64 := 6 + 5 + 5
+    ⊤ ▷ □ ok {v40, v11}
+} ▸ ok {v41, v42}
+b9.done ∨ b9.done ▷ ■ left {}

@@ -2,15 +2,16 @@
 //! and their count.
 //!
 //! A limit and a decision on checked arithmetic are seen in the syntax. What
-//! a comparison compares is a matter of types, so the program is resolved
-//! and its comparisons are counted in the typed program by the type of their
-//! operands.
+//! a comparison compares and what a conversion converts are matters of
+//! types, so the program is resolved and its comparisons, conversions and
+//! total operators are counted in the typed program.
 
 use super::Coverage;
-use crate::typed::{self, Type};
+use crate::int::Int;
+use crate::typed::{self, Arithmetic, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 13] = [
+pub const BREADTH_CONSTRUCTS: [&str; 21] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -24,10 +25,29 @@ pub const BREADTH_CONSTRUCTS: [&str; 13] = [
     "recursive-call",
     "box-build",
     "boxed-self-field",
+    "convert-widening",
+    "convert-narrowing",
+    "wrap-add",
+    "wrap-sub",
+    "wrap-mul",
+    "sat-add",
+    "sat-sub",
+    "sat-mul",
 ];
 
+/// Whether every value of `source` is a value of `target` on every target
+/// ([E-Convert]), so that the conversion is widening and asks for no proof;
+/// otherwise it is narrowing, and [P5] asks that its value fits.
+fn widening(source: IntType, target: IntType) -> bool {
+    let widest = Int::power_of_two(64).minus(&Int::from_u64(1));
+    let (source_low, source_high) = source.bounds(&widest);
+    let (target_low, target_high) = target.literal_bounds();
+    target_low <= source_low && source_high <= target_high
+}
+
 impl Coverage {
-    /// Classify data equality by the resolved operand type. The fuzz harness
+    /// Classify data equality by the resolved operand type, a conversion by
+    /// its two types and a total operator by its kind. The fuzz harness
     /// already resolves each generated program as part of the comparison.
     pub(crate) fn observe_typed(&mut self, program: &typed::Program) {
         for (id, variant) in program.variants.iter().enumerate() {
@@ -41,7 +61,7 @@ impl Coverage {
         }
         for function in &program.functions {
             for expr in function.precondition.iter().chain([&function.body]) {
-                self.comparisons(expr);
+                self.expressions(expr);
             }
         }
         for (id, control) in program.controls.iter().enumerate() {
@@ -61,7 +81,7 @@ impl Coverage {
                     .iter()
                     .filter_map(|alt| alt.condition.as_ref()),
             ) {
-                self.comparisons(expr);
+                self.expressions(expr);
             }
         }
         let bodies = program
@@ -76,20 +96,20 @@ impl Coverage {
             );
         for body in bodies.flat_map(|unit| &unit.bodies) {
             if let Some(invariant) = body.head.as_ref().and_then(|head| head.invariant.as_ref()) {
-                self.comparisons(invariant);
+                self.expressions(invariant);
             }
             for statement in &body.statements {
-                self.command_comparisons(&statement.command);
+                self.command_expressions(&statement.command);
             }
         }
     }
 
-    fn command_comparisons(&mut self, command: &typed::Command) {
+    fn command_expressions(&mut self, command: &typed::Command) {
         use typed::Command as C;
         match command {
             C::AssignPlace { target, value } => {
-                self.place_comparisons(target);
-                self.comparisons(value);
+                self.place_expressions(target);
+                self.expressions(value);
             }
             C::Bind { value, .. }
             | C::Unpack { value, .. }
@@ -98,7 +118,7 @@ impl Coverage {
             | C::Test {
                 condition: value, ..
             }
-            | C::Fault { message: value, .. } => self.comparisons(value),
+            | C::Fault { message: value, .. } => self.expressions(value),
             C::Capture {
                 arguments: items, ..
             }
@@ -118,7 +138,7 @@ impl Coverage {
             | C::Leave { payload: items, .. }
             | C::Exit { payload: items, .. } => {
                 for item in items {
-                    self.comparisons(item);
+                    self.expressions(item);
                 }
             }
             C::Boundary { .. }
@@ -130,15 +150,37 @@ impl Coverage {
         }
     }
 
-    fn place_comparisons(&mut self, place: &typed::Place) {
+    fn place_expressions(&mut self, place: &typed::Place) {
         for step in &place.steps {
             if let typed::PlaceStep::Index(index, _) = step {
-                self.comparisons(index);
+                self.expressions(index);
             }
         }
     }
 
-    fn comparisons(&mut self, expr: &typed::Expr) {
+    /// The comparisons of data, the conversions and the total operators in
+    /// `expr`.
+    fn expressions(&mut self, expr: &typed::Expr) {
+        match expr {
+            typed::Expr::Convert(inner, target) => {
+                if let Type::Int(source) = inner.ty().deref_type() {
+                    self.hit(if widening(*source, *target) {
+                        "convert-widening"
+                    } else {
+                        "convert-narrowing"
+                    });
+                }
+            }
+            typed::Expr::Total(overflow, op, _, _, _) => self.hit(match (overflow, op) {
+                (Overflow::Wrap, Arithmetic::Add) => "wrap-add",
+                (Overflow::Wrap, Arithmetic::Subtract) => "wrap-sub",
+                (Overflow::Wrap, _) => "wrap-mul",
+                (Overflow::Saturate, Arithmetic::Add) => "sat-add",
+                (Overflow::Saturate, Arithmetic::Subtract) => "sat-sub",
+                (Overflow::Saturate, _) => "sat-mul",
+            }),
+            _ => {}
+        }
         if let typed::Expr::Compare(
             typed::Comparison::Equal | typed::Comparison::NotEqual,
             left,
@@ -153,7 +195,7 @@ impl Coverage {
             }
         }
         match expr {
-            typed::Expr::Borrow(_, place, _) => self.place_comparisons(place),
+            typed::Expr::Borrow(_, place, _) => self.place_expressions(place),
             typed::Expr::Move(inner, _)
             | typed::Expr::Field(inner, _, _, _)
             | typed::Expr::Len(inner)
@@ -163,22 +205,22 @@ impl Coverage {
             | typed::Expr::Convert(inner, _)
             | typed::Expr::Not(inner)
             | typed::Expr::Box(inner, _)
-            | typed::Expr::Unbox(inner, _) => self.comparisons(inner),
+            | typed::Expr::Unbox(inner, _) => self.expressions(inner),
             typed::Expr::Index(left, right, _)
             | typed::Expr::Arithmetic(_, left, right, _)
             | typed::Expr::Total(_, _, left, right, _)
             | typed::Expr::Compare(_, left, right)
             | typed::Expr::And(left, right)
             | typed::Expr::Or(left, right) => {
-                self.comparisons(left);
-                self.comparisons(right);
+                self.expressions(left);
+                self.expressions(right);
             }
             typed::Expr::Struct(_, items, _)
             | typed::Expr::Variant(_, _, items, _)
             | typed::Expr::Vector(items, _)
             | typed::Expr::Call(_, items, _) => {
                 for item in items {
-                    self.comparisons(item);
+                    self.expressions(item);
                 }
             }
             _ => {}

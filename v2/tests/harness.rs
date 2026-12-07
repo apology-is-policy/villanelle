@@ -459,7 +459,9 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// runs to an end and gives the same observation under the erased
 /// semantics, and it reaches every construct of [`BREADTH_CONSTRUCTS`]: a
 /// limit of each kind, each of the four checked operations and a comparison
-/// of a string, a struct and a variant, and a call to the enclosing control.
+/// of a string, a struct and a variant, a call to the enclosing control, a
+/// boxed tree, a widening and a narrowing conversion and each of the six
+/// wrapping and saturating operators.
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -1515,7 +1517,10 @@ fn generated_boxed_trees_return_the_selected_leaf() {
 
 /// Phase 5 RC42. All five programs run in the oracle and erased semantics.
 /// Seed 3618 exhausted the preliminary integer search. The other four grew
-/// diagrams for loop histories or for the obligation of a task set.
+/// diagrams for loop histories or for the obligation of a task set. The
+/// programs are kept as text (`tests/kernels/rc42_seed*.core`), since the
+/// generator writes others for seeds 3618 and 9622 since 7 December, and
+/// each is tried with the entries and hosts that its seed draws.
 #[test]
 fn the_five_phase_five_search_findings_are_decided_rc42() {
     let options = fuzz::Options {
@@ -1523,14 +1528,18 @@ fn the_five_phase_five_search_findings_are_decided_rc42() {
         seconds: 120,
         ..fuzz::Options::default()
     };
-    for (seed, runs) in [
-        (2326, 144),
-        (3618, 180),
-        (6258, 216),
-        (9622, 144),
-        (9760, 216),
+    for (seed, source, runs) in [
+        (2326, include_str!("kernels/rc42_seed2326.core"), 144),
+        (3618, include_str!("kernels/rc42_seed3618.core"), 180),
+        (6258, include_str!("kernels/rc42_seed6258.core"), 216),
+        (9622, include_str!("kernels/rc42_seed9622.core"), 144),
+        (9760, include_str!("kernels/rc42_seed9760.core"), 216),
     ] {
-        let report = fuzz::campaign(seed, 1, &options);
+        let mut report = fuzz::Report {
+            slice: 5,
+            ..fuzz::Report::default()
+        };
+        fuzz::one_of(seed, text::parse(source).unwrap(), &options, &mut report);
         assert!(
             report.findings.is_empty(),
             "seed {seed}: {:?}",

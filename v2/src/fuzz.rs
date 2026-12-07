@@ -300,7 +300,13 @@ pub fn program_in(seed: u64, slice: u8) -> crate::syntax::Program {
 /// Tries the program of `seed`, and its mutants if asked, and adds what it
 /// sees to `report`.
 pub fn one(seed: u64, options: &Options, report: &mut Report) {
-    let tree = program_in(seed, options.slice);
+    one_of(seed, program_in(seed, options.slice), options, report);
+}
+
+/// Tries `tree` as [`one`] tries the program of `seed`, with the entries,
+/// hosts and mutants that `seed` draws: so a program that the generator no
+/// longer writes for its seed, kept as text, is tried as it was.
+pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report: &mut Report) {
     let printed = tree.print();
     report.programs += 1;
     report.coverage.observe_syntax(&tree);

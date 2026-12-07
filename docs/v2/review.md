@@ -110,15 +110,20 @@ the draw. Each has an explanation in `v2/tests/audit/slice1.txt` through
 | 2 | 128 | 11 | 17 | 98 | 2 | 0 |
 | 3 | 153 | 25 | 28 | 92 | 8 | 0 |
 | 4 | 143 | 19 | 24 | 89 | 11 | 0 |
-| 5 | 160 | 35 | 25 | 88 | 12 | 0 |
+| 5 | 155 | 31 | 24 | 89 | 11 | 0 |
 
 The phase 5 sample was drawn on 4 December 2026 with
 `vn2 audit --slice 5 --seeds 40 --count 100 --draw 1`.
-Its 100 accepted mutants ran beside their originals on 148,000 pairs of
-entries and hosts. There were 2,004 different observations and no stuck
-run. Seven mutants yielded a different observation in the draw. Five
-others changed an entry or exit contract. Each of the 100 has its own
-explanation in `v2/tests/audit/slice5.txt`.
+It was drawn again on 7 December, when one program of slice 5 in four
+gained the conversions and the total operators (oracle section 16.42): the
+30 mutants drawn from the ten changed programs among seeds 1 to 40 are
+explained anew, all equivalent, and two entries of unchanged programs fell
+past the end of the draw, one of them valid. Its 100 accepted mutants ran
+beside their originals on 147,408 pairs of entries and hosts. There were
+2,004 different observations and no stuck run. Seven mutants yielded a
+different observation in the draw. Four others changed an entry or exit
+contract. Each of the 100 has its own explanation in
+`v2/tests/audit/slice5.txt`.
 
 On 4 December the author chose to record ordinary equivalence and
 distinguishing storage refusals separately. The ordinary class compares
@@ -141,6 +146,11 @@ On 4 December 2026 the standing campaign of the phase 5 forms
 including all 1,956 for which the oracle found a stuck run. It accepted
 11,100 with no observed stuck run. All 40 original programs checked, with
 5,496 oracle runs. The 900-seed construct coverage is given below.
+On 7 December, with conversions and the total operators in one program in
+four (oracle section 16.42), the same command tried 15,380 mutants:
+resolution refused 2,325 and the checker rejected 2,716, including all
+1,829 with a stuck run, and accepted 10,339 with no stuck run; all 40
+programs checked, with 5,466 oracle runs.
 The longer run (`vn2 fuzz --slice 5 --seed 1 --count 10000 --seconds 10`)
 reached every listed construct. All 1,469,844 oracle and erased runs agreed
 and none was stuck. Before RC41 the checker accepted 9,994 programs. After
@@ -1400,7 +1410,12 @@ seed 2326. Both host replies return normally, and replacing the return by
 `⊥` is stuck at X6 and rejected by [P6]. Running
 `vn2 fuzz --slice 5 --seed N --count 1 --seconds 10` on the five original
 seeds accepted all five with 900 agreeing oracle and erased runs. The suite
-holds them in `the_five_phase_five_search_findings_are_decided_rc42`.
+holds them in `the_five_phase_five_search_findings_are_decided_rc42`. Since
+7 December the generator writes other programs for seeds 3618 and 9622
+(oracle section 16.42), so the five programs are kept as text in
+`v2/tests/kernels/rc42_seed*.core`, and the test tries each with the
+entries and hosts that its seed draws (`fuzz::one_of`), as it tried them
+before: the same run counts and the same verdicts.
 
 **RC43.** Found and closed on 4 December 2026. The first long slice 2 campaign with the RC42 search changes
 timed out on seed 2584. The published checker checked the stored program
@@ -3988,9 +4003,12 @@ Approved by the author on 23 November 2026, in this order:
    float literals, a conversion as the receiver of a method form ([U12]),
    and `Δ total_order(a, b)` and `Δ τ(x)` of a float, held by
    `tests/slice1_surface/numbers.rails` (19 runs, checked whole, compiled at
-   both widths, -O0 and -O2) and by refusals in `tests/surface.rs`. Not yet
-   done for any of the three: the generator, which draws none of them, so
-   no campaign exercises them.
+   both widths, -O0 and -O2) and by refusals in `tests/surface.rs`. The
+   generator of slice 5 writes the conversions and the six total operators
+   in one program in four since 7 December (oracle section 16.42), with what
+   the fact logic knows of each, so the campaigns of slice 5 exercise them
+   in the oracle, the erased semantics, the checker and compiled code. It
+   writes no float yet.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

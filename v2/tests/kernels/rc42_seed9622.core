@@ -1,0 +1,129 @@
+// Review finding RC42 of docs/v2/review.md: the program of seed 9622 of
+// slice 5 as the generator wrote it from 4 December 2026, when RC42 was
+// found, until one program in four gained the numbers of phase 5 on 7
+// December. `the_five_phase_five_search_findings_are_decided_rc42`
+// (tests/harness.rs) tries it with the entries and hosts its seed draws.
+struct st0 {m0 : i64, m1 : string, m2 : bool}
+
+contingent extern control e0() ■ { ok {} │ high {r0 : u32} │ right {r0 : u16, r1 : i64} } uses io
+
+contingent extern control e1(p0 : u16) ■ { ok {r0 : u16} } uses net
+
+extern control e2() ■ { left {} │ stop {r0 : u32} ⇐ r0 ≥ 5 ∧ r0 ≤ 24 } uses log
+
+extern async control q0(p0 : [i64]) ■ { low {r0 : u16, r1 : st0} │ some {r0 : string, r1 : u16} │ high {} } uses net
+
+async control g0(p0 : string ⇀ bool, p1 : u16, p2 : u16, p3 : bool) ■ { more {r0 : u16, r1 : u16} │ left {} │ high {r0 : u16} ⇐ r0 ≤ 7 } uses io, log
+⊤ ▷ ~v1 : st0 := st0 {-9, "a", true}
+⊤ ▷ v1 ← st0 {v1.m0 + v1.m0, "a", v1.m1 ≠ v1.m1}
+⊤ ▷ d3 : Δ checked_sub(9223372036854775806 mod 3 * (3 mod 6) - 1, v1.m0) ▸ difference {v2} │ overflow {}
+⊤ ▷ ~v4 := 5 mod 1 mod 9
+⊤ ▷ ~v5 := capture e0()
+⊤ ▷ d6 : Δ e2() ▸ left {} │ stop {v7}
+d3.overflow ∧ d6.left ▷ d11 : Δ outcome(▾v5) ▸ ok {} │ high {v8} │ right {v9, v10}
+d3.overflow ∧ d6.left ▷ ■ high {p2 mod 8}
+d3.difference ∨ d3.overflow ∧ d6.stop ▷ d15 : Δ outcome(▾v5) ▸ ok {} │ high {v12} │ right {v13, v14}
+d3.difference ∨ d3.overflow ∧ d6.stop ▷ ■ left {}
+
+pub async control g1(p0 : u16, p1 : i64, p2 : bool, p3 : i32) ■ { stop {r0 : usize} ⇐ r0 ≥ 5 │ miss {r0 : usize} │ hit {r0 : u16, r1 : u8} } uses io, log
+⊤ ▷ v1 : string ⇀ i64 := ∅
+⊤ ▷ ~u2 : tasks⟨g0⟩ := tasks⟨g0⟩()
+⊤ ▷ spawn g0(∅, p0 ÷ 6 mod 4 * (p0 mod 5), p0 mod 8, p0 ≥ p0 ∨ 4294967295 ≠ 3 mod 5 * (5 mod 6)) into u2
+⊤ ▷ spawn g0(∅, p0, p0, p0 ÷ 6 ≠ 10920) into u2
+⊤ ▷ d3 : Δ e2() ▸ left {} │ stop {v4}
+⊤ ▷ s5 : ↻ l6() {
+    ⊤ ▷ d7 : Δ await next(u2) ▸ more {v8, v9} │ left {} │ high {v10} │ empty {}
+    d7.empty ▷ □ drained {}
+    ⊤ ▷ ↑ l6()
+} ▸ drained {}
+⊤ ▷ ■ stop {6 + 0 - 1}
+
+async control g2(p0 : &string, p1 : &[u16], p2 : [string], p3 : u32) ⊢ len(p1) ≥ 2 ■ { done {r0 : string, r1 : i64} │ left {r0 : string, r1 : u32, r2 : &string ∈ p0} │ some {r0 : st0} │ cancelled {} } uses io, log, net
+⊤ ▷ v1 : [bool] := []
+⊤ ▷ s2 : ↻ l3(~i4 : i16 := 0, x5 : bool := p0 = p0, x6 : u32 ⇀ string := ∅) {
+    ⊤ ▷ t7 : ? i4 ≥ 3
+    ⊤ ▷ r8 : &[bool] := &v1
+    t7.true ∨ t7.false ▷ v9 : [u16] := []
+    ¬t7.true ▷ v10 : string := "b"
+    ¬t7.true ▷ □ miss {v10, x5}
+    ⊤ ▷ □ left {}
+} ▸ miss {v11, v12} │ left {}
+⊤ ▷ d13 : Δ await g1(p1[0], 0, p3 mod 4 * 3 < 7, 7 + (6 + -9)) ▸ stop {v14} │ miss {v15} │ hit {v16, v17}
+s2.left ∧ d13.miss ▷ ~u18 : tasks⟨g1⟩ := tasks⟨g1⟩()
+s2.left ∧ d13.miss ▷ spawn g1(p1[1], -3, p3 mod 4 ≤ p3 mod 6, 6 - 8 - (1 - 3)) into u18
+s2.left ▷ ~u19 : tasks⟨g0⟩ := tasks⟨g0⟩()
+s2.left ▷ spawn g0(∅, 1 * 3, 3 mod 9, 4294967295 > p3) into u19
+s2.left ▷ spawn g0(∅, 5, 8 mod 8, p3 mod 5 * (1 mod 8) < p3 mod 3 * (p3 mod 4)) into u19
+s2.left ▷ d20 : Δ await q0([-6 ÷ 5]) ▸ low {v21, v22} │ some {v23, v24} │ high {}
+d13.stop ∧ s2.miss ▷ ~u25 : tasks⟨g0⟩ := tasks⟨g0⟩()
+d13.stop ∧ s2.miss ▷ spawn g0(∅, p1[0], 8 + 3 - 6 mod 9, 5 ≤ 4 ∧ p3 ≥ p3) into u25
+d13.stop ∧ s2.miss ▷ ~u26 : tasks⟨g1⟩ := tasks⟨g1⟩()
+d13.stop ∧ s2.miss ▷ spawn g1(0, 8, v11 ≠ v11 ∧ p0 = v11, 7) into u26
+⊤ ▷ ~v27 : outcome⟨g1⟩ := capture await g1(5, 9 ÷ 6 + 3 ÷ 9223372036854775806, 7 - 6 < 8, 4)
+s2.miss ∧ d13.stop ▷ d28 : Δ await next(u25) ▸ more {v29, v30} │ left {} │ high {v31} │ empty {}
+s2.miss ∧ d13.stop ▷ d32 : Δ await next(u25) ▸ more {v33, v34} │ left {} │ high {v35} │ empty {}
+s2.miss ∧ d13.stop ∧ d32.left ▷ ⊥
+⊤ ▷ d40 : Δ outcome(v27) ▸ stop {v36} │ miss {v37} │ hit {v38, v39}
+s2.left ▷ s41 : ↻ l42() {
+    ⊤ ▷ d43 : Δ await next(u19) ▸ more {v44, v45} │ left {} │ high {v46} │ empty {}
+    d43.empty ▷ □ drained {}
+    ⊤ ▷ ↑ l42()
+} ▸ drained {}
+d32.empty ▷ s47 : ↻ l48() {
+    ⊤ ▷ d49 : Δ await next(u26) ▸ stop {v50} │ miss {v51} │ hit {v52, v53} │ empty {}
+    d49.empty ▷ □ drained {}
+    ⊤ ▷ ↑ l48()
+} ▸ drained {}
+s2.left ∧ d13.miss ∧ d20.low ∧ d40.stop ∧ s41.drained ▷ d54 : Δ await next(u18) ▸ stop {v55} │ miss {v56} │ hit {v57, v58} │ empty {}
+s2.left ∧ d13.miss ∧ d20.low ∧ d40.stop ∧ s41.drained ∧ d54.empty ▷ ⊥
+s2.left ∧ d13.miss ∧ d20.low ∧ d40.stop ∧ s41.drained ▷ d59 : Δ await next(u18) ▸ stop {v60} │ miss {v61} │ hit {v62, v63} │ empty {}
+s2.left ∧ d13.miss ∧ d20.low ∧ d40.stop ∧ s41.drained ∧ d59.miss ▷ ⊥
+s2.left ∧ d13.miss ∧ d20.low ∧ d40.stop ∧ s41.drained ∧ d59.hit ▷ ⊥
+s2.left ∧ d13.miss ∧ d20.low ∧ d40.miss ∧ s41.drained ▷ d64 : Δ await next(u18) ▸ stop {v65} │ miss {v66} │ hit {v67, v68} │ empty {}
+s2.left ∧ d13.miss ∧ d20.low ∧ d40.miss ∧ s41.drained ▷ d69 : Δ await next(u18) ▸ stop {v70} │ miss {v71} │ hit {v72, v73} │ empty {}
+s2.left ∧ d13.miss ∧ d20.low ∧ d40.miss ∧ s41.drained ∧ d69.stop ▷ ⊥
+s2.left ∧ d13.miss ∧ d20.low ∧ d40.miss ∧ s41.drained ∧ d69.hit ▷ ⊥
+s2.left ∧ d13.miss ∧ d20.low ∧ d40.hit ∧ s41.drained ▷ d74 : Δ await next(u18) ▸ stop {v75} │ miss {v76} │ hit {v77, v78} │ empty {}
+s2.left ∧ d13.miss ∧ d20.low ∧ d40.hit ∧ s41.drained ▷ d79 : Δ await next(u18) ▸ stop {v80} │ miss {v81} │ hit {v82, v83} │ empty {}
+s2.left ∧ d13.miss ∧ d20.low ∧ d40.hit ∧ s41.drained ∧ d79.stop ▷ ⊥
+s2.left ∧ d13.miss ∧ d20.some ∧ d40.stop ∧ s41.drained ▷ d84 : Δ await next(u18) ▸ stop {v85} │ miss {v86} │ hit {v87, v88} │ empty {}
+s2.left ∧ d13.miss ∧ d20.some ∧ d40.stop ∧ s41.drained ∧ d84.empty ▷ ⊥
+s2.left ∧ d13.miss ∧ d20.some ∧ d40.stop ∧ s41.drained ▷ d89 : Δ await next(u18) ▸ stop {v90} │ miss {v91} │ hit {v92, v93} │ empty {}
+s2.left ∧ d13.miss ∧ d20.some ∧ d40.stop ∧ s41.drained ∧ d89.stop ▷ ⊥
+s2.left ∧ d13.miss ∧ d20.some ∧ d40.stop ∧ s41.drained ∧ d89.miss ▷ ⊥
+s2.left ∧ d13.miss ∧ d20.some ∧ d40.stop ∧ s41.drained ∧ d89.hit ▷ ⊥
+s2.left ∧ d13.miss ∧ d20.some ∧ d40.miss ∧ s41.drained ▷ d94 : Δ await next(u18) ▸ stop {v95} │ miss {v96} │ hit {v97, v98} │ empty {}
+s2.left ∧ d13.miss ∧ d20.some ∧ d40.miss ∧ s41.drained ▷ d99 : Δ await next(u18) ▸ stop {v100} │ miss {v101} │ hit {v102, v103} │ empty {}
+s2.left ∧ d13.miss ∧ d20.some ∧ d40.hit ∧ s41.drained ▷ d104 : Δ await next(u18) ▸ stop {v105} │ miss {v106} │ hit {v107, v108} │ empty {}
+s2.left ∧ d13.miss ∧ d20.some ∧ d40.hit ∧ s41.drained ∧ d104.empty ▷ ⊥
+s2.left ∧ d13.miss ∧ d20.some ∧ d40.hit ∧ s41.drained ▷ d109 : Δ await next(u18) ▸ stop {v110} │ miss {v111} │ hit {v112, v113} │ empty {}
+s2.left ∧ d13.miss ∧ d20.some ∧ d40.hit ∧ s41.drained ∧ d109.hit ▷ ⊥
+s2.left ∧ d13.miss ∧ d20.high ∧ d40.stop ∧ s41.drained ▷ d114 : Δ await next(u18) ▸ stop {v115} │ miss {v116} │ hit {v117, v118} │ empty {}
+s2.left ∧ d13.miss ∧ d20.high ∧ d40.stop ∧ s41.drained ▷ d119 : Δ await next(u18) ▸ stop {v120} │ miss {v121} │ hit {v122, v123} │ empty {}
+s2.left ∧ d13.miss ∧ d20.high ∧ d40.stop ∧ s41.drained ∧ d119.hit ▷ ⊥
+s2.left ∧ d13.miss ∧ d20.high ∧ d40.miss ∧ s41.drained ▷ s124 : ↻ l125() {
+    ⊤ ▷ d126 : Δ await next(u18) ▸ stop {v127} │ miss {v128} │ hit {v129, v130} │ empty {}
+    d126.empty ▷ □ drained {}
+    ⊤ ▷ ↑ l125()
+} ▸ drained {}
+s2.left ∧ d13.miss ∧ d20.high ∧ d40.hit ∧ s41.drained ▷ d131 : Δ await next(u18) ▸ stop {v132} │ miss {v133} │ hit {v134, v135} │ empty {}
+s2.left ∧ d13.miss ∧ d20.high ∧ d40.hit ∧ s41.drained ∧ d131.empty ▷ ⊥
+s2.left ∧ d13.miss ∧ d20.high ∧ d40.hit ∧ s41.drained ▷ d136 : Δ await next(u18) ▸ stop {v137} │ miss {v138} │ hit {v139, v140} │ empty {}
+s2.left ∧ d13.miss ∧ d20.high ∧ d40.hit ∧ s41.drained ∧ d136.stop ▷ ⊥
+⊤ ▷ ■ some {st0 {-3 mod 4, "key", p0 = p0}}
+
+control c0(p0 : bool, p1 : bool, depth12 : u16) ⊢ depth12 < 4 ■ { high {} │ left {r0 : string} }
+⊤ ▷ descend13 : ? depth12 ≥ 2
+descend13.true ▷ rec14 : Δ c0(p0, p1, depth12 - 2) ▸ high {} │ left {result15}
+rec14.high ▷ ■ high {}
+rec14.left ▷ ■ left {result15}
+⊤ ▷ s1 : ↻ l2(~i3 : usize := 0, ~x4 : i64 := -4 - -5 - (7 - -7)) {
+    ⊤ ▷ t5 : ? i3 ≥ 4
+    t5.false ▷ r6 : &bool := &p1
+    t5.false ▷ d8 : Δ checked_add(1 * ((x4 mod 9 - x4 ÷ 16) mod 2), x4 mod 4 * (x4 mod 8) ÷ 5) ▸ sum {v7} │ overflow {}
+    ⊤ ▷ □ more {x4 < -9223372036854775808}
+} ▸ more {v9}
+⊤ ▷ v10 : i64 := (0 ÷ 5 - (-5 - -2)) mod -7
+⊤ ▷ ~v11 := (7 * 1 + 5 * 5) mod 6
+⊤ ▷ ⊢ v11 = (7 * 1 + 5 * 5) mod 6
+⊤ ▷ ■ high {}
