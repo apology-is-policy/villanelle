@@ -312,6 +312,31 @@ adopt it for `k ⇀ v` once the Numbers of this phase are in the crate:
 - `pop_first` keeps the array's O(1) tail;
 - C hosts get accessor functions.
 
+The integer conversions, spelled `u64(x)` by the author's choice of 7
+December 2026, and the operators `+% -% *%` and `+| -| *|` are in the crate
+since that day. For the floats of Numbers, which neither v1 nor the core had,
+the author chose the same day:
+
+- `f32` and `f64` are IEEE 754 binary32 and binary64, rounded to nearest
+  with ties to even. NaN and the infinities are values, and `+`, `-`, `×`
+  and `÷` on floats are total and carry no obligation. Compiled code
+  computes exactly as IEEE says (no reassociation or contraction), so the
+  oracle and compiled code agree bit for bit;
+- `=`, `<` and the other comparisons of floats are IEEE's: NaN is equal to
+  nothing, itself included, and `-0.0 = 0.0`. A type that holds a float is
+  not compared as a whole and is not the key of a map, as Rust's `Eq` and
+  `Ord` exclude it, and a built-in `total_order(a, b)` orders floats for
+  sorting;
+- the fact logic knows nothing of a float but that a pure decision on the
+  same values gives the same answer. A float operation has no obligation
+  to prove, so nothing is lost;
+- a float becomes an integer only by a decision, `Δ i64(x)`: one
+  alternative gives `x` truncated toward zero, the other takes NaN, the
+  infinities and the values out of range, as checked arithmetic hides no
+  failure. `i64(x)` of a float as an expression is refused. An integer
+  becomes a float, and an `f64` an `f32`, rounded to nearest, and is
+  never stuck.
+
 ### Phase 6. Algebra at compile time
 
 - **Symbolic automata.** The checker already computes, for each instruction, the
