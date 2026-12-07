@@ -3,8 +3,19 @@
 On 5 December 2026 the author asked to be involved before any collection
 representation or algorithm is chosen, with the relevant research, benchmark
 workloads and results, the tradeoffs and a recommendation. This is that
-review, for discussion. Nothing in it is decided; nothing in the crate or the
-library changed.
+review. The author answered its four questions on 7 December 2026, choosing
+each recommendation (recorded in phase 5 of the [plan](../../docs/redesign-plan.md)):
+
+- the library's `ordering.sort` is powersort;
+- the phase 5 exit measures that sort against the same algorithm written in
+  Rust (within 1.2×), as phase 4 measured its kernels, and keeps the gap to
+  Rust's own sort recorded, in place of "stable merge sort in about 40 lines";
+- a counted B+tree with array leaves is measured on the workloads below
+  before the representation of the built-in map is chosen;
+- if the map's representation changes, C hosts get accessor functions.
+
+Sequences stay flat vectors. Nothing in the crate or the library has changed
+yet.
 
 Phase 5 of the [plan](../../docs/redesign-plan.md) ends when "the collection
 library is rewritten idiomatically (stable merge sort in about 40 lines)".
@@ -358,6 +369,8 @@ compiler, not of the representation (review, RB6). No new measurement was
 made for this choice.
 
 ## Questions for the author
+
+Answered on 7 December 2026: the recommendation of each (above).
 
 1. The library's sort. Powersort (recommended)? Or keep the natural merge,
    or meet the exit with the 40-line `corpus` merge, or port driftsort?

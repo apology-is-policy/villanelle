@@ -265,8 +265,9 @@ precisely phase 6 can analyze it.
 - **Value-position decisions**: `delta` as an expression when every arm yields a
   value of one type.
 
-Exit: the collection library is rewritten idiomatically (stable merge sort in
-about 40 lines); the phase 8 application compiles.
+Exit: the collection library is rewritten idiomatically, its stable sort
+within 1.2× of the same algorithm written in Rust, with the gap to Rust's own
+sort recorded; the phase 8 application compiles.
 
 On 3 December 2026 the author let this phase begin with the forms that the
 corpus programs of the parser and the interpreter use: recursion, `box<τ>`,
@@ -275,6 +276,28 @@ The exit of phase 2 (the oracle runs the whole paper corpus) and the corpus part
 of the exit of phase 4 wait for them. Each goes through the specification, the
 oracle, the checker and the backend in the order of the slices; the rest of the
 phase follows.
+
+On 7 December 2026 the author chose, from the measurements of
+`experiments/collections_review` (the review the author asked for on 5
+December, before any collection representation or algorithm is chosen):
+
+- the library's stable sort is powersort: natural runs, each shorter than 32
+  extended by insertion, merged in the order of Munro and Wild's powersort,
+  with one buffer of half the length;
+- the exit asks that sort to be within 1.2× of the same algorithm written in
+  Rust, as phase 4 asked of its kernels, and keeps the gap to Rust's own sort
+  recorded. Before, it asked for "stable merge sort in about 40 lines". The
+  merge of that length does no run detection and took 7 to 53 times Rust's
+  time on sorted, reversed and equal input;
+- before the representation of the built-in map is chosen, a counted B+tree
+  is measured on the same workloads. Its leaves are sorted arrays, so a map
+  of one leaf is the array of today, and its inner nodes hold counts for
+  `entry_at`. Today's sorted array won scans, `pop_first`, `entry_at` and
+  memory, and lost random inserts, removes and churn to a B-tree (13 to 52
+  times at 32,768 entries);
+- if the map's representation changes, C hosts get accessor functions and
+  the layout becomes private to compiled code;
+- sequences stay flat vectors.
 
 ### Phase 6. Algebra at compile time
 
