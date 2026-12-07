@@ -299,6 +299,19 @@ December, before any collection representation or algorithm is chosen):
   the layout becomes private to compiled code;
 - sequences stay flat vectors.
 
+The counted B+tree was measured the same day (`experiments/collections_review`,
+"The counted B+tree"). At 4,096 and 32,768 entries it took 0.70 to 0.81 times
+`BTreeMap`'s time on random updates of u32 keys and 1.04 to 1.27 times for
+string keys, 3 to 43 times less than the sorted array. Its scans took 1.1 to
+2.8 times the array's time, and `entry_at` 15 to 29 ns. The author chose to
+adopt it for `k ⇀ v` once the Numbers of this phase are in the crate:
+
+- leaves of 64 entries;
+- the search within a node chosen per key type and measured again in the
+  crate;
+- `pop_first` keeps the array's O(1) tail;
+- C hosts get accessor functions.
+
 ### Phase 6. Algebra at compile time
 
 - **Symbolic automata.** The checker already computes, for each instruction, the

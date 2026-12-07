@@ -489,8 +489,9 @@ What the counted B+tree does, at 4,096 and 32,768 entries:
   separately and gives it room for 65 entries. A map of up to 64 entries uses
   the array's memory and makes its allocations.
 
-Recommendation, for discussion: adopt the counted B+tree for `k ⇀ v`, with
-leaves of 64. Its in-node search would be chosen per key type when the crate
+The author chose on 7 December 2026 to adopt it, once phase 5 Numbers is in
+the crate (plan, phase 5). The recommendation was to adopt the counted B+tree
+for `k ⇀ v`, with leaves of 64. Its in-node search would be chosen per key type when the crate
 implements it, and measured there again: bisection gave the best lookups for
 keys held in the entry, and linear search the best updates. Its `pop_first`
 would keep the array's tail. With the accessor functions the author chose,
