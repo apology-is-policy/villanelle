@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::Command as ProcessCommand;
 use villanelle_v2::codegen::{
     NativeRunSpec, emit_c_header, emit_llvm, emit_native_harness_llvm, run_native_batch,
-    run_native_ir,
+    run_native_counted, run_native_ir,
 };
 use villanelle_v2::host::{Answer, Script};
 use villanelle_v2::int::Int;
@@ -127,6 +127,7 @@ fn verify_native_specs(
             },
             End::Faulted(msg) => erased::End::Faulted(msg.clone()),
             End::Terminated(status) => erased::End::Terminated(*status),
+            End::Exhausted => erased::End::Exhausted,
             other => panic!(
                 "{label} run {idx} ({}, usize={usize_bits}) did not finish cleanly in oracle: {other}",
                 spec.entry
@@ -1288,6 +1289,7 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
             "checked_bulk.core",
             "checked_equality.core",
             "checked_faults_and_boundaries.core",
+            "checked_map_tree.core",
             "checked_nested_boundaries.core",
             "checked_pop_first.core",
             "checked_release_order.core",
@@ -1297,7 +1299,7 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
             "scripted_outcome_types.core",
         ]
     );
-    assert_eq!(runs, 239);
+    assert_eq!(runs, 288);
 }
 
 /// `ir` with no string freed by the program: the calls that release a
@@ -1360,22 +1362,27 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     }
     // Of `checked_box.core` only `temporaries` allocates strings (`trim`);
     // the others are literals, which own no storage. Of
-    // `checked_arithmetic.core` only `describe` does, in both its runs.
-    assert_eq!((runs, seen), (478, 50));
-    // The allocations of the twelve files, at `-O0` and at `-O2`
+    // `checked_arithmetic.core` only `describe` does, in both its runs. Of
+    // `checked_map_tree.core` only `names` does: its keys and the
+    // separators copied from them are strings of `trim`.
+    assert_eq!((runs, seen), (576, 58));
+    // The allocations of the thirteen files, at `-O0` and at `-O2`
     // (`checked_arithmetic.core` makes 3, the strings of `trim` in
     // `describe`; `checked_box.core` makes 69: one for each box that a run or its host
     // builds, a clone of one included, its three vector literals, the
     // storage of a map and the three strings of `trim`;
     // `checked_equality.core` makes 4: the strings that `trim` builds for
-    // a comparison). A tail
-    // that needs room moves to the front of its storage, with no allocation
-    // (oracle section 16.20): `checked_pop_first.core` made 25 and
-    // `checked_take.core` 40 while a tail was copied into a new buffer.
+    // a comparison; `checked_map_tree.core` makes 971: the arrays, leaves
+    // and nodes of the counted B+tree that a map becomes past four entries
+    // in the harness, oracle section 16.45, and the strings of `names`). A
+    // tail that needs room moves to the front of its storage, with no
+    // allocation (oracle section 16.20): `checked_pop_first.core` made 25
+    // and `checked_take.core` 40 while a tail was copied into a new buffer.
     assert_eq!(
         made,
         [
-            3, 3, 69, 69, 34, 34, 4, 4, 21, 21, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0, 0, 0, 0
+            3, 3, 69, 69, 34, 34, 4, 4, 21, 21, 971, 971, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0, 0,
+            0, 0
         ]
     );
 }
@@ -2051,4 +2058,123 @@ fn boxes_run_in_compiled_code_as_the_oracle_runs_them_e_box() {
             verify_native_specs(label, &program, &specs, bits);
         }
     }
+}
+
+/// The counted B+tree of a map (oracle section 16.45), in the native
+/// harness, whose leaves and inner nodes hold at most four entries and
+/// children: maps built, thinned, walked by `entry_at`, drained by
+/// `pop_first`, half drained and changed, churned, replaced in, cloned, and
+/// maps of owned strings, at both widths, at `-O0` and `-O2`, end as the
+/// oracle's and the erased semantics' runs do, with every allocation given
+/// back (the harness counts them), and every tree that the harness prints
+/// of the shape the helpers keep (`@vn2_map_valid_<mid>`). The production
+/// lowering keeps a map a sorted array until the C interface reads a tree
+/// through accessors.
+#[test]
+fn a_map_past_one_leaf_is_a_counted_b_plus_tree_in_compiled_code_16_45() {
+    let label = "checked_map_tree.core";
+    let (program, specs) =
+        script::native_runs(include_str!("slice2/checked_map_tree.core")).expect("the file reads");
+    assert_eq!(specs.len(), 49);
+    for bits in [32, 64] {
+        let harness = emit_native_harness_llvm(&program, &specs, bits).unwrap();
+        for helper in [
+            "@vn2_map_branch_",
+            "@vn2_map_node_split_",
+            "@vn2_map_leaf_merge_",
+            "@vn2_map_node_share_",
+            "@vn2_map_seek_",
+            "@vn2_map_pop_tree_",
+            "@vn2_map_clone_node_",
+            "@vn2_map_valid_",
+        ] {
+            assert!(harness.contains(helper), "{bits} bits: no {helper}");
+        }
+        let production = emit_llvm(&program, bits).unwrap();
+        assert!(!production.contains("map_node"), "{bits} bits");
+        verify_native_specs(label, &program, &specs, bits);
+    }
+    // Each request of a run for storage, refused, ends it `exhausted`
+    // ([E-Exhaust]), the requests for leaves, nodes, separators and the
+    // levels of a branch among them, with its trace so far; a run after it
+    // that is not refused ends as before. The runs that make trees with
+    // splits and merges, and the one of owned strings.
+    let chosen = [
+        "build(19)",
+        "thin(40, 30)",
+        "drain(19)",
+        "half_drain(19, 3, 9)",
+        "twin(19, 10)",
+        "names(9)",
+    ];
+    let mut asked_in_all = Vec::new();
+    for (bits, level) in [(64, 0), (32, 2)] {
+        let mut asked_here = 0;
+        let mut tried = 0;
+        for (index, spec) in specs.iter().enumerate() {
+            let short = if spec.entry == "names" {
+                format!("names({})", spec.arguments.first().map_or(0, map_len))
+            } else {
+                format!("{}({})", spec.entry, args_text(&spec.arguments))
+            };
+            if !chosen.contains(&short.as_str()) || spec.capacity.is_some() {
+                continue;
+            }
+            let given = run_native_counted(&program, std::slice::from_ref(spec), bits, level)
+                .unwrap_or_else(|error| panic!("{short}: {error}"));
+            let whole = (given.runs[0].0.to_string(), given.runs[0].1.clone());
+            let refusing: Vec<_> = (0..=given.asked)
+                .flat_map(|refusal| {
+                    [
+                        NativeRunSpec {
+                            refusal: Some(refusal),
+                            ..spec.clone()
+                        },
+                        spec.clone(),
+                    ]
+                })
+                .collect();
+            let refused = run_native_counted(&program, &refusing, bits, level)
+                .unwrap_or_else(|error| panic!("{short}: {error}"));
+            for (at, (end, trace)) in refused.runs.iter().enumerate() {
+                let run = (end.to_string(), trace.clone());
+                let request = at as u64 / 2;
+                if at % 2 == 1 || request == given.asked {
+                    assert_eq!(
+                        run, whole,
+                        "{short} run {index}, {bits} bits, after {request}"
+                    );
+                } else {
+                    assert_eq!(
+                        run.0, "exhausted",
+                        "{short}, {bits} bits, request {request}"
+                    );
+                    assert!(whole.1.starts_with(&run.1), "{short}, request {request}");
+                }
+            }
+            asked_here += given.asked;
+            tried += 1;
+        }
+        assert_eq!(tried, chosen.len(), "{bits} bits");
+        asked_in_all.push(asked_here);
+    }
+    // The requests of the six runs: the same at both widths and levels.
+    assert_eq!(asked_in_all, [113, 113]);
+}
+
+/// The number of entries of a map value written by the script.
+fn map_len(value: &Value) -> usize {
+    match value {
+        Value::Map(entries) => entries.len(),
+        _ => 0,
+    }
+}
+
+/// The arguments of a run of integers, as a directive writes them.
+fn args_text(arguments: &[Value]) -> String {
+    arguments
+        .iter()
+        .map(|value| value.to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
 }

@@ -3891,6 +3891,123 @@ checker accepts and compiled code runs at both widths and both levels (27
 runs). The first run of each fails with the old `erased.rs`. The three
 seeds give no finding now, and the whole campaign 1,472,901 runs that agree.
 
+### 16.45 The counted B+tree of a map in the native harness, 8 December 2026
+
+The author chose on 7 December 2026 that a map `k ⇀ v` becomes a counted
+B+tree past one leaf (plan, phase 5), and on 8 December a finger in the
+root node for walks by position. The design for compiled code is in
+`experiments/collections_review/README.md`, "How the crate will hold it".
+This is its first step: the native harness builds trees, and the
+production lowering keeps every map a sorted array, since the C interface
+still reads a map as one; the accessors that let a host read a tree, the
+order of production (leaves of 64, inner nodes of 32) and the measurements
+are the second step. Nothing of the oracle, the erased semantics or the
+checker changes.
+
+A map value is `{data, len, cap}` as before, and `len` is the number of
+entries. A tree has `cap` equal to the tail bit alone, which no array has,
+since a tail is at least one entry on (section 16.18); then `data` is the
+root node. A node (`%vn2.map_node.<mid>`) holds the finger (the data of
+the leaf that `entry_at` reached last, the position of its first entry and
+its number of entries), its number of children, its separators, and each
+child's data, count and `cap`, as a map value: a child whose `cap` is the
+mark is a node, and any other a leaf, an array in storage for the most
+entries of a leaf, its own buffer or a tail. Separator `j - 1` is no more
+than any key under child `j` and more than any key under child `j - 1`; it
+is a copy of a key, a clone where the key owns storage. Only the root's
+finger is set, and every insert, remove and `pop_first` forgets it.
+
+The tree is a template of LLVM text, `v2/src/codegen/map_tree.ll`,
+instantiated once for each map type by `codegen::emit_map_tree`, which
+replaces its names (the map's types, the order, the mark) and emits three
+hooks: a copy of a key into a separator, the drop of a separator, and, in
+the instrumented profile, the capacity of the run before a key is added
+([E-Exhaust]). The array's helpers are emitted as before, named
+`@vn2_map_flat_*` where a map may be a tree, and the tree's `get`,
+`insert` and `remove` call them for a map that is an array. An insert that
+adds a key to an array of the most entries of a leaf makes it a tree of
+leaves at least half full under nodes at least half full; a leaf or a node
+that a key would make too full splits, and a root that splits gets a new
+root; a leaf or a node that falls short merges with a neighbour where both
+fit in one and shares with it otherwise; a root of one child gives way to
+it, so a tree of one leaf is an array again. `pop_first` takes the least
+entry out of the first leaf, which becomes a tail as an array does, so it
+stays O(1) but for a merge. `entry_at` reads its position in the leaf of
+the finger where it is there, and otherwise descends by the counts and
+moves the finger. Equality and the printer of the harness read a map
+through `entry_at`, so two maps of different shapes compare by their
+entries; a clone copies the nodes, each leaf into storage of its own and
+each separator by the hook; a drop or a release walks the nodes.
+
+The native harness uses an order of its own, `HARNESS_MAP_ORDER`: at most
+four entries in a leaf and four children in a node, and at least two of
+either (the author's order has a quarter; half makes a child that falls
+short both merge and share), so a map of five entries is a tree and one of
+nineteen has three levels in every native test and campaign. Before the
+harness prints a map that is a tree, it asks `@vn2_map_valid_<mid>`
+whether the tree has the shape the helpers keep: every node of 2 (the
+root) or the fewest to the most children, and no finger but the root's;
+every leaf of the fewest to the most entries, in ascending order, all at
+one depth; every count the number of entries under its child; every
+separator no more than each key under the child after it and more than
+each key under the child before it. A tree of another shape prints as no
+value, so the run differs from the oracle's. A tree that is unbalanced but
+answers right is seen only so.
+
+Tests: `tests/slice2/checked_map_tree.core` (49 runs, which the checker
+accepts whole, 332 certificates) builds maps of keys in scrambled orders,
+thins them, walks them by `entry_at`, drains them by `pop_first`, half
+drains and changes them, reads one position before and after an insert, a
+remove and a `pop_first` (`revisit`, which a finger that a change did not
+forget would read wrong), churns, replaces, clones, makes maps of strings
+that own their text (re-keyed by `trim`, since a string of the host or a
+literal owns none), and has seven runs at a capacity, on the path that
+makes a tree and on a tree. Its results were computed by a model of the
+maps written apart from the crate, and agree with the oracle's and the
+erased semantics'. In compiled code
+(`a_map_past_one_leaf_is_a_counted_b_plus_tree_in_compiled_code_16_45` in
+`tests/backend_slice2.rs`) every run ends as the oracle's and the erased
+semantics' at both widths, at `-O0` and `-O2`, with every allocation given
+back; each of the 113 requests for storage of six of its runs, refused,
+ends the run `exhausted` with its trace so far, at 64 bits `-O0` and 32
+bits `-O2`; and the production lowering of the file names no node. The
+file is among the checked files that compiled code runs whole, where it
+makes 971 allocations, the same at both levels, and the runs of `names`
+show a string release taken out of what was compiled. The allocations of
+every other checked file are as they were. One count pinned by another
+test moved: `maps(9)` of `tests/slice4/checked_refused_storage.core` makes
+a map of five entries, which is a tree in the harness, so the requests
+that `a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17`
+refuses in turn there are 17 where they were 12: its fifth key asks for
+the level of the branch, two leaves and a node where the array asked to
+grow, and its clone for a node and two leaves where it asked for one
+array. The production lowering of
+every kernel under `experiments/`, every checked file, every Rails file of
+the suites and every kernel of `tests/kernels`, and their C headers, at
+both widths, are byte for byte those of the crate before (524 emissions).
+
+Seventeen mutants of the tree each fail these tests: a count not kept; a
+finger kept after an insert, a remove or a `pop_first`; a separator that
+is not a copy of a key that owns storage, and separators that a clone
+shares; a merge of leaves or of nodes that does nothing; a share of leaves
+that does nothing, which leaves every answer right and is seen only by the
+check of the shape, in `thin(6, 1)` and `thin(12, 13)`; a tail not moved
+to the front of its storage; the counts of a share of nodes not moved; a
+merged leaf not released; the capacity not asked on a tree, nor where an
+array becomes one; a refused node not checked; a `pop_first` that leaves
+no tail; and a check of the shape that asks for full leaves. A store that
+forgot the finger of a node that collapse made the root could not be seen,
+since only a root's finger is ever set and the insert that makes a root a
+child forgets it first; it is gone. AddressSanitizer found nothing in the
+harness of the file at both widths and both levels, nor in a batch of its
+refusals, and `leaks` nothing for the runs that end; the four runs that
+end `exhausted` leave their storage, as [E-Exhaust] says.
+
+The native campaigns of slices 2 to 5, seeds 1 to 300 each, give their
+reports byte for byte as before, the counts of allocations included: no
+generated run makes a map of more than four entries, so they hold the path
+of an array in this code and not the tree (review RG17).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

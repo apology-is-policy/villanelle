@@ -644,6 +644,19 @@ interpreters, checking their constructors to the final leaf.
 `a_box_cycle_without_a_leaf_supplies_no_entry` checks the refusal for a
 recursive variant and a declared outcome. Both tests fail on the old host.
 
+**RG17. Open since 8 December 2026 (found by Claude).** No generated run
+makes a map of more than four entries, so no campaign builds the counted
+B+tree of the native harness (oracle section 16.45): the seeded hosts draw
+maps of at most two entries, and a generated program adds few keys. The
+native campaigns of slices 2 to 5 (seeds 1 to 300 each) gave their
+reports byte for byte as before the trees, the counts of allocations
+included, where a single tree would have added the allocations of its
+leaves and nodes. They hold the path of an array in the code that may
+make a tree, and not the tree, which only
+`tests/slice2/checked_map_tree.core` holds so far. A repair draws larger
+maps, or adds keys in loops, from a random source of its own, so that the
+programs and runs that draw none stay as they are.
+
 ## 5. Checker (`check.rs`, `facts.rs`, `kernel.rs`, `bdd.rs`)
 
 Each program below is accepted by `vn2 check` and stuck in the oracle.
@@ -3964,6 +3977,7 @@ A finding is closed here with the date and the test that holds it.
 | RG14 | Closed 1 December 2026. The generator captures an `await` or a `run` now and then (`Generator.captures`, one in sixteen), and looks up the signature of a captured async control (`Generator::captured_signature`); `generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs` (`v2/tests/harness.rs`) asks for `capture-await` and `capture-run`, and fails without the captures |
 | RG15 | Closed 2 December 2026. The generator writes the bulk operations `split_off`, `append` and `pop_first` in place of `pop`, `push` and an operation on a map one time in two (`Generator.bulk`); `generate::DATA_CONSTRUCTS` lists them, and the harness tests of slices 2 to 4 ask for every construct (section 4) |
 | RG16 | Closed 4 December 2026. The differential harness draws the contents of a box and bounds recursive draws through variants and outcomes. Two regressions in `v2/tests/boxed_host.rs` (section 4). |
+| RG17 | Open since 8 December 2026. No generated run makes a map of more than four entries, so no campaign builds the counted B+tree of the native harness; the native campaigns of slices 2 to 5 gave their reports byte for byte as before it, allocations included (section 4) |
 | RB1 | Closed 23 November 2026. `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (`v2/tests/backend_slice2.rs`) compiles the files of `v2/tests/slice2/` that the checker accepts whole, `erased_nested_ownership.core` and `checked_faults_and_boundaries.core`, and compares the 36 runs of their directives with the oracle at `-O0` and `-O2`, end and trace; 19 of them differed before. `vn2 fuzz --slice 2 --native` gave no difference on 300 programs |
 | RB2 | Closed 23 November 2026 (with RO4). The controls `retries` and `collects` of `checked_faults_and_boundaries.core`, in the same test |
 | RB3 | Closed 23 November 2026. The controls `passes_on`, `keeps_message`, `faults_again`, `retries_with_text` and `supervises` of the same file, whose messages own memory, in the same test |
@@ -4078,6 +4092,20 @@ Approved by the author on 23 November 2026, in this order:
    float literals alone the type `u32`, where [C1] gives `f64`; fixed the
    same day, with a test that accepts and one that refuses. No float is
    borrowed, held in data or passed to a function in a generated program.
+   The counted B+tree that the author chose for `k ⇀ v` on 7 and 8
+   December (plan, phase 5), added by Claude on 8 December 2026, is in
+   compiled code for the native harness (oracle section 16.45): a map of
+   more than four entries there is a tree with leaves and nodes of at
+   most four, a finger in its root and the O(1) tail of `pop_first`, held
+   by `tests/slice2/checked_map_tree.core` (49 runs, checked whole,
+   compiled at both widths, `-O0` and `-O2`, with each request for
+   storage of six runs refused in turn) and by a check of each tree's
+   shape before the harness prints it; no generated program makes a map
+   large enough to be a tree (RG17). That is draft for the language:
+   the production lowering keeps every map a sorted array until C hosts
+   read a tree through accessor functions, and the order of 64 and 32 and
+   the measurements against the array and `BTreeMap` are owed with that
+   second step.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

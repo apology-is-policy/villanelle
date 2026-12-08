@@ -1437,6 +1437,30 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
 // Type / runtime helper registry
 // ---------------------------------------------------------------------------
 
+/// The order of the counted B+tree of a map `k ⇀ v` (oracle section
+/// 16.45): the most and the fewest entries of a leaf, and the most and the
+/// fewest children of an inner node. A map of at most `leaf_max` entries
+/// is a sorted array; one more makes it a tree.
+#[derive(Clone, Copy)]
+struct MapOrder {
+    leaf_max: u32,
+    leaf_min: u32,
+    inner_max: u32,
+    inner_min: u32,
+}
+
+/// The order of the native harness: small, so that a map of five entries
+/// is a tree and one of nineteen has three levels, in every native test
+/// and campaign; and the fewest half the most (the author's order has a
+/// quarter), so that a child that falls short both merges with a
+/// neighbour and shares with one.
+const HARNESS_MAP_ORDER: MapOrder = MapOrder {
+    leaf_max: 4,
+    leaf_min: 2,
+    inner_max: 4,
+    inner_min: 2,
+};
+
 struct RuntimeRegistry<'a> {
     program: &'a Program,
     usize_bits: u32,
@@ -1457,6 +1481,9 @@ struct RuntimeRegistry<'a> {
     instrumented: bool,
     /// The named frame for a deterministic host refusal in the native harness.
     refused_frame: Option<String>,
+    /// The order of the counted B+tree that a map becomes past one leaf
+    /// (oracle section 16.45), or none where a map stays a sorted array.
+    map_tree: Option<MapOrder>,
     needed_libc: bool,
     needed_str: bool,
     needed_vec_grow: bool,
@@ -1496,6 +1523,7 @@ impl<'a> RuntimeRegistry<'a> {
             has_root_cancel: root_cancel::needed(program),
             instrumented: false,
             refused_frame: None,
+            map_tree: None,
             needed_libc: false,
             needed_str: false,
             needed_vec_grow: false,
@@ -1571,6 +1599,12 @@ impl<'a> RuntimeRegistry<'a> {
         // A map that `pop_first` leaves is a tail ([`vector_tail_bit`]):
         // insert and drop release its storage through `@vn2_vec_release`.
         self.needed_vec_release = true;
+        // The separators of a tree are copies of keys, and a key that owns
+        // storage is cloned into one and dropped with it.
+        if self.map_tree.is_some() && needs_drop(self.program, k) {
+            self.require_clone(kt);
+            self.require_drop(kt);
+        }
         let id = self.registered_maps.len();
         self.registered_maps.push(key.clone());
         self.map_ids.insert(key, id);
@@ -1960,6 +1994,21 @@ fn emit_type_decls(out: &mut String, reg: &RuntimeRegistry<'_>, include_slice2: 
         let k_ll = llvm_ty(program, k, reg.usize_bits);
         let v_ll = llvm_ty(program, v, reg.usize_bits);
         let _ = writeln!(out, "%vn2.map_entry.{mid} = type {{ {k_ll}, {v_ll} }}");
+        // A node of the tree (`codegen/map_tree.ll`): the finger, the number
+        // of children, the separators and the children, with room for one
+        // more child and separator while it splits; and the record of a
+        // split.
+        if let Some(order) = reg.map_tree {
+            let (most, room) = (order.inner_max, order.inner_max + 1);
+            let _ = writeln!(
+                out,
+                "%vn2.map_node.{mid} = type {{ ptr, {u}, {u}, {u}, [{most} x {k_ll}], [{room} x ptr], [{room} x {u}], [{room} x {u}] }}"
+            );
+            let _ = writeln!(
+                out,
+                "%vn2.map_split.{mid} = type {{ {k_ll}, ptr, {u}, {u} }}"
+            );
+        }
     }
     if emit_agg || !reg.str_literals.is_empty() {
         let _ = writeln!(out);
@@ -2650,8 +2699,21 @@ fn emit_type_eq(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize) {
             let _ = writeln!(out, "  %more = icmp ult {u} %i, %la");
             let _ = writeln!(out, "  br i1 %more, label %elem, label %ret_t");
             let _ = writeln!(out, "elem:");
-            let _ = writeln!(out, "  %ea = getelementptr {entry_ty}, ptr %da, {u} %i");
-            let _ = writeln!(out, "  %eb = getelementptr {entry_ty}, ptr %db, {u} %i");
+            if reg.map_tree.is_some() {
+                // Two maps are equal where their entries are, in order,
+                // whatever the shapes of their trees.
+                let _ = writeln!(
+                    out,
+                    "  %ea = call fastcc ptr @vn2_map_entry_at_any_{mid}(ptr %a, {u} %i)"
+                );
+                let _ = writeln!(
+                    out,
+                    "  %eb = call fastcc ptr @vn2_map_entry_at_any_{mid}(ptr %b, {u} %i)"
+                );
+            } else {
+                let _ = writeln!(out, "  %ea = getelementptr {entry_ty}, ptr %da, {u} %i");
+                let _ = writeln!(out, "  %eb = getelementptr {entry_ty}, ptr %db, {u} %i");
+            }
             let _ = writeln!(
                 out,
                 "  %ka = getelementptr {entry_ty}, ptr %ea, i32 0, i32 0"
@@ -2914,6 +2976,8 @@ fn emit_type_clone(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize) {
     let ty = &reg.registered_types[tid];
     let u = reg.usize_ty;
     let ll = llvm_ty(program, ty, reg.usize_bits);
+    // Functions that follow this one: the copy of one leaf of a map.
+    let mut after = String::new();
     let _ = writeln!(
         out,
         "define internal fastcc {ll} @vn2_clone_{tid}(ptr %p) nounwind {{"
@@ -3000,6 +3064,33 @@ fn emit_type_clone(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize) {
             let _ = writeln!(out, "  %m = load %vn2.map, ptr %p");
             let _ = writeln!(out, "  %data = extractvalue %vn2.map %m, 0");
             let _ = writeln!(out, "  %len = extractvalue %vn2.map %m, 1");
+            if let Some(order) = reg.map_tree {
+                // A tree is copied node by node, each leaf into storage for
+                // a leaf (`codegen/map_tree.ll`).
+                let tree = vector_tail_bit(reg.usize_bits);
+                let _ = writeln!(
+                    out,
+                    "  %cap = extractvalue %vn2.map %m, 2\n  %is_tree = icmp eq {u} %cap, {tree}\n  br i1 %is_tree, label %tree, label %flat\ntree:\n  %copy = call fastcc ptr @vn2_map_clone_node_{mid}(ptr %data, ptr @vn2_clone_mapleaf_{tid})\n  %t0 = insertvalue %vn2.map undef, ptr %copy, 0\n  %t1 = insertvalue %vn2.map %t0, {u} %len, 1\n  %t2 = insertvalue %vn2.map %t1, {u} {tree}, 2\n  ret %vn2.map %t2\nflat:"
+                );
+                let most = order.leaf_max;
+                let _ = writeln!(
+                    after,
+                    "define internal fastcc ptr @vn2_clone_mapleaf_{tid}(ptr %data, {u} %len) nounwind {{\nentry:\n  %sp = getelementptr {entry_ty}, ptr null, {u} {most}\n  %bytes = ptrtoint ptr %sp to i64\n  %nbuf = call ptr @malloc(i64 %bytes)"
+                );
+                emit_storage_check(&mut after, "%nbuf", "%bytes", "nbuf");
+                if needs_drop(program, k) || needs_drop(program, v) {
+                    let _ = writeln!(
+                        after,
+                        "  br label %cl_loop\ncl_loop:\n  %i = phi {u} [ 0, %nbuf_given ], [ %ni, %cl_body ]\n  %cont = icmp ult {u} %i, %len\n  br i1 %cont, label %cl_body, label %cl_done\ncl_body:\n  %sk = getelementptr {entry_ty}, ptr %data, {u} %i, i32 0\n  %sv = getelementptr {entry_ty}, ptr %data, {u} %i, i32 1\n  %dk = getelementptr {entry_ty}, ptr %nbuf, {u} %i, i32 0\n  %dv = getelementptr {entry_ty}, ptr %nbuf, {u} %i, i32 1\n  %ck = call fastcc {k_ll} @vn2_clone_{ktid}(ptr %sk)\n  %cv = call fastcc {v_ll} @vn2_clone_{vtid}(ptr %sv)\n  store {k_ll} %ck, ptr %dk\n  store {v_ll} %cv, ptr %dv\n  %ni = add {u} %i, 1\n  br label %cl_loop\ncl_done:"
+                    );
+                } else {
+                    let _ = writeln!(
+                        after,
+                        "  %lsp = getelementptr {entry_ty}, ptr null, {u} %len\n  %lbytes = ptrtoint ptr %lsp to i64\n  call ptr @memcpy(ptr %nbuf, ptr %data, i64 %lbytes)"
+                    );
+                }
+                let _ = writeln!(after, "  ret ptr %nbuf\n}}\n");
+            }
             let _ = writeln!(out, "  %is_z = icmp eq {u} %len, 0");
             let _ = writeln!(out, "  br i1 %is_z, label %ret_z, label %do_alloc");
             let _ = writeln!(out, "ret_z:");
@@ -3136,6 +3227,7 @@ fn emit_type_clone(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize) {
         }
     }
     let _ = writeln!(out, "}}\n");
+    out.push_str(&after);
 }
 
 fn emit_type_cleanup(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize, is_release: bool) {
@@ -3144,6 +3236,8 @@ fn emit_type_cleanup(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize, is
     let u = reg.usize_ty;
     let ll = llvm_ty(program, ty, reg.usize_bits);
     let fname = if is_release { "release" } else { "drop" };
+    // Functions that follow this one: the release of one leaf of a map.
+    let mut after = String::new();
     let _ = writeln!(
         out,
         "define internal fastcc void @vn2_{fname}_{tid}(ptr %p) nounwind {{"
@@ -3222,45 +3316,68 @@ fn emit_type_cleanup(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize, is
             let _ = writeln!(out, "  %data = extractvalue %vn2.map %m, 0");
             let _ = writeln!(out, "  %len = extractvalue %vn2.map %m, 1");
             let _ = writeln!(out, "  %cap = extractvalue %vn2.map %m, 2");
+            // The entries and storage of an array, from %data, %len, %cap.
+            let mut leaf = String::new();
             if predicate(program, k) || predicate(program, v) {
-                let _ = writeln!(out, "  %i_slot = alloca {u}");
-                let _ = writeln!(out, "  store {u} 0, ptr %i_slot");
-                let _ = writeln!(out, "  br label %d_loop");
-                let _ = writeln!(out, "d_loop:");
-                let _ = writeln!(out, "  %i = load {u}, ptr %i_slot");
-                let _ = writeln!(out, "  %cont = icmp ult {u} %i, %len");
-                let _ = writeln!(out, "  br i1 %cont, label %d_body, label %d_free");
-                let _ = writeln!(out, "d_body:");
-                let _ = writeln!(out, "  %ep = getelementptr {entry_ty}, ptr %data, {u} %i");
+                let _ = writeln!(leaf, "  %i_slot = alloca {u}");
+                let _ = writeln!(leaf, "  store {u} 0, ptr %i_slot");
+                let _ = writeln!(leaf, "  br label %d_loop");
+                let _ = writeln!(leaf, "d_loop:");
+                let _ = writeln!(leaf, "  %i = load {u}, ptr %i_slot");
+                let _ = writeln!(leaf, "  %cont = icmp ult {u} %i, %len");
+                let _ = writeln!(leaf, "  br i1 %cont, label %d_body, label %d_free");
+                let _ = writeln!(leaf, "d_body:");
+                let _ = writeln!(leaf, "  %ep = getelementptr {entry_ty}, ptr %data, {u} %i");
                 if predicate(program, k) {
                     let ktid = reg.type_ids[k.deref_type()];
                     let _ = writeln!(
-                        out,
+                        leaf,
                         "  %kp = getelementptr {entry_ty}, ptr %ep, i32 0, i32 0"
                     );
-                    let _ = writeln!(out, "  call fastcc void @vn2_{fname}_{ktid}(ptr %kp)");
+                    let _ = writeln!(leaf, "  call fastcc void @vn2_{fname}_{ktid}(ptr %kp)");
                 }
                 if predicate(program, v) {
                     let vtid = reg.type_ids[v.deref_type()];
                     let _ = writeln!(
-                        out,
+                        leaf,
                         "  %vp = getelementptr {entry_ty}, ptr %ep, i32 0, i32 1"
                     );
-                    let _ = writeln!(out, "  call fastcc void @vn2_{fname}_{vtid}(ptr %vp)");
+                    let _ = writeln!(leaf, "  call fastcc void @vn2_{fname}_{vtid}(ptr %vp)");
                 }
-                let _ = writeln!(out, "  %ni = add {u} %i, 1");
-                let _ = writeln!(out, "  store {u} %ni, ptr %i_slot");
-                let _ = writeln!(out, "  br label %d_loop");
-                let _ = writeln!(out, "d_free:");
+                let _ = writeln!(leaf, "  %ni = add {u} %i, 1");
+                let _ = writeln!(leaf, "  store {u} %ni, ptr %i_slot");
+                let _ = writeln!(leaf, "  br label %d_loop");
+                let _ = writeln!(leaf, "d_free:");
             }
             // The storage, of a tail too (`pop_first`).
-            let _ = writeln!(out, "  %esp = getelementptr {entry_ty}, ptr null, i32 1");
-            let _ = writeln!(out, "  %stride = ptrtoint ptr %esp to i64");
+            let _ = writeln!(leaf, "  %esp = getelementptr {entry_ty}, ptr null, i32 1");
+            let _ = writeln!(leaf, "  %stride = ptrtoint ptr %esp to i64");
             let _ = writeln!(
-                out,
+                leaf,
                 "  call fastcc void @vn2_vec_release(ptr %data, {u} %cap, i64 %stride)"
             );
-            let _ = writeln!(out, "  ret void");
+            let _ = writeln!(leaf, "  ret void");
+            if reg.map_tree.is_some() {
+                // A tree releases each leaf by the function of an array's
+                // entries and storage, and each separator as a key
+                // (`codegen/map_tree.ll`).
+                let tree = vector_tail_bit(reg.usize_bits);
+                let key = if predicate(program, k) {
+                    format!("@vn2_{fname}_{}", reg.type_ids[k.deref_type()])
+                } else {
+                    "null".to_string()
+                };
+                let _ = writeln!(
+                    out,
+                    "  %is_tree = icmp eq {u} %cap, {tree}\n  br i1 %is_tree, label %tree, label %flat\ntree:\n  call fastcc void @vn2_map_free_{mid}(ptr %data, ptr @vn2_{fname}_mapleaf_{tid}, ptr {key})\n  ret void\nflat:\n  call fastcc void @vn2_{fname}_mapleaf_{tid}(ptr %data, {u} %len, {u} %cap)\n  ret void"
+                );
+                let _ = write!(
+                    after,
+                    "define internal fastcc void @vn2_{fname}_mapleaf_{tid}(ptr %data, {u} %len, {u} %cap) nounwind {{\nentry:\n{leaf}}}\n\n"
+                );
+            } else {
+                out.push_str(&leaf);
+            }
         }
         Type::Struct(sid, _) => {
             for (fi, f) in program.structs[*sid].fields.iter().enumerate() {
@@ -3315,6 +3432,7 @@ fn emit_type_cleanup(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize, is
         }
     }
     let _ = writeln!(out, "}}\n");
+    out.push_str(&after);
 }
 
 fn emit_tagged_cleanup<'a>(
@@ -3377,11 +3495,18 @@ fn emit_map_ops(
     let v_ll = llvm_ty(program, v, reg.usize_bits);
     let entry_ty = format!("%vn2.map_entry.{mid}");
     let u = reg.usize_ty;
+    // Where a map may be a tree, these are the helpers of a sorted array,
+    // which those of the tree (`codegen/map_tree.ll`) call for one.
+    let p = if reg.map_tree.is_some() {
+        "vn2_map_flat_"
+    } else {
+        "vn2_map_"
+    };
 
     // @vn2_map_find_<mid>(ptr %m, ptr %key, ptr %out_found) -> <u_ty> (index where key is or belongs)
     let _ = writeln!(
         out,
-        "define internal fastcc {u} @vn2_map_find_{mid}(ptr %m, ptr %k, ptr %found) nounwind {{"
+        "define internal fastcc {u} @{p}find_{mid}(ptr %m, ptr %k, ptr %found) nounwind {{"
     );
     let _ = writeln!(out, "entry:");
     let _ = writeln!(out, "  %dp = getelementptr %vn2.map, ptr %m, i32 0, i32 0");
@@ -3431,43 +3556,46 @@ fn emit_map_ops(
     let _ = writeln!(out, "  ret {u} %lv");
     let _ = writeln!(out, "}}\n");
 
-    // @vn2_map_get_<mid>(ptr %m, ptr %k, ptr %v_out) -> i32 (0 = found, 1 = missing)
-    let _ = writeln!(
-        out,
-        "define internal fastcc i32 @vn2_map_get_{mid}(ptr %m, ptr %k, ptr %v_out) nounwind {{"
-    );
-    let _ = writeln!(out, "entry:");
-    let _ = writeln!(out, "  %found = alloca i1");
-    let _ = writeln!(
-        out,
-        "  %idx = call fastcc {u} @vn2_map_find_{mid}(ptr %m, ptr %k, ptr %found)"
-    );
-    let _ = writeln!(out, "  %ok = load i1, ptr %found");
-    let _ = writeln!(out, "  br i1 %ok, label %hit, label %miss");
-    let _ = writeln!(out, "hit:");
-    let _ = writeln!(out, "  %dp = getelementptr %vn2.map, ptr %m, i32 0, i32 0");
-    let _ = writeln!(out, "  %data = load ptr, ptr %dp");
-    let _ = writeln!(out, "  %ep = getelementptr {entry_ty}, ptr %data, {u} %idx");
-    let _ = writeln!(
-        out,
-        "  %vp = getelementptr {entry_ty}, ptr %ep, i32 0, i32 1"
-    );
-    let _ = writeln!(out, "  store ptr %vp, ptr %v_out");
-    let _ = writeln!(out, "  ret i32 0");
-    let _ = writeln!(out, "miss:");
-    let _ = writeln!(out, "  ret i32 1");
-    let _ = writeln!(out, "}}\n");
+    // @vn2_map_get_<mid>(ptr %m, ptr %k, ptr %v_out) -> i32 (0 = found, 1 = missing);
+    // a tree's is `@vn2_map_lookup_<mid>`'s.
+    if reg.map_tree.is_none() {
+        let _ = writeln!(
+            out,
+            "define internal fastcc i32 @{p}get_{mid}(ptr %m, ptr %k, ptr %v_out) nounwind {{"
+        );
+        let _ = writeln!(out, "entry:");
+        let _ = writeln!(out, "  %found = alloca i1");
+        let _ = writeln!(
+            out,
+            "  %idx = call fastcc {u} @{p}find_{mid}(ptr %m, ptr %k, ptr %found)"
+        );
+        let _ = writeln!(out, "  %ok = load i1, ptr %found");
+        let _ = writeln!(out, "  br i1 %ok, label %hit, label %miss");
+        let _ = writeln!(out, "hit:");
+        let _ = writeln!(out, "  %dp = getelementptr %vn2.map, ptr %m, i32 0, i32 0");
+        let _ = writeln!(out, "  %data = load ptr, ptr %dp");
+        let _ = writeln!(out, "  %ep = getelementptr {entry_ty}, ptr %data, {u} %idx");
+        let _ = writeln!(
+            out,
+            "  %vp = getelementptr {entry_ty}, ptr %ep, i32 0, i32 1"
+        );
+        let _ = writeln!(out, "  store ptr %vp, ptr %v_out");
+        let _ = writeln!(out, "  ret i32 0");
+        let _ = writeln!(out, "miss:");
+        let _ = writeln!(out, "  ret i32 1");
+        let _ = writeln!(out, "}}\n");
+    }
 
     // @vn2_map_insert_<mid>(ptr %m, ptr %k, ptr %v, ptr %prev_out) -> i32 (0 = inserted, 1 = replaced)
     let _ = writeln!(
         out,
-        "define internal fastcc i32 @vn2_map_insert_{mid}(ptr %m, ptr %k, ptr %v, ptr %prev_out) nounwind {{"
+        "define internal fastcc i32 @{p}insert_{mid}(ptr %m, ptr %k, ptr %v, ptr %prev_out) nounwind {{"
     );
     let _ = writeln!(out, "entry:");
     let _ = writeln!(out, "  %found = alloca i1");
     let _ = writeln!(
         out,
-        "  %idx = call fastcc {u} @vn2_map_find_{mid}(ptr %m, ptr %k, ptr %found)"
+        "  %idx = call fastcc {u} @{p}find_{mid}(ptr %m, ptr %k, ptr %found)"
     );
     let _ = writeln!(out, "  %ok = load i1, ptr %found");
     let _ = writeln!(out, "  br i1 %ok, label %replace, label %insert_new");
@@ -3598,13 +3726,13 @@ fn emit_map_ops(
     // @vn2_map_remove_<mid>(ptr %m, ptr %k, ptr %prev_out) -> i32 (0 = removed, 1 = missing)
     let _ = writeln!(
         out,
-        "define internal fastcc i32 @vn2_map_remove_{mid}(ptr %m, ptr %k, ptr %prev_out) nounwind {{"
+        "define internal fastcc i32 @{p}remove_{mid}(ptr %m, ptr %k, ptr %prev_out) nounwind {{"
     );
     let _ = writeln!(out, "entry:");
     let _ = writeln!(out, "  %found = alloca i1");
     let _ = writeln!(
         out,
-        "  %idx = call fastcc {u} @vn2_map_find_{mid}(ptr %m, ptr %k, ptr %found)"
+        "  %idx = call fastcc {u} @{p}find_{mid}(ptr %m, ptr %k, ptr %found)"
     );
     let _ = writeln!(out, "  %ok = load i1, ptr %found");
     let _ = writeln!(out, "  br i1 %ok, label %do_rem, label %miss");
@@ -3650,6 +3778,107 @@ fn emit_map_ops(
     let _ = writeln!(out, "miss:");
     let _ = writeln!(out, "  ret i32 1");
     let _ = writeln!(out, "}}\n");
+    if let Some(order) = reg.map_tree {
+        emit_map_tree(out, reg, mid, order);
+    }
+}
+
+/// The counted B+tree of map `mid` (oracle section 16.45): the hooks that
+/// the template `codegen/map_tree.ll` calls, and the template instantiated
+/// for the map's types and `order`. The helpers named as those of a sorted
+/// array (`@vn2_map_get_<mid>`, `@vn2_map_insert_<mid>`,
+/// `@vn2_map_remove_<mid>`) are the template's, and call the array's
+/// (`@vn2_map_flat_*`) for a map that is one.
+fn emit_map_tree(out: &mut String, reg: &RuntimeRegistry<'_>, mid: usize, order: MapOrder) {
+    let program = reg.program;
+    let (ref k, _) = reg.registered_maps[mid];
+    let (k_ll, v_ll) = {
+        let (k, v) = &reg.registered_maps[mid];
+        (
+            llvm_ty(program, k, reg.usize_bits),
+            llvm_ty(program, v, reg.usize_bits),
+        )
+    };
+    let ktid = reg.type_ids[k.deref_type()];
+    let u = reg.usize_ty;
+    let owned = needs_drop(program, k);
+
+    // A separator is a copy of a key: a clone where the key owns storage.
+    let _ = writeln!(
+        out,
+        "define internal fastcc {k_ll} @vn2_map_key_copy_{mid}(ptr %k) nounwind {{\nentry:"
+    );
+    if owned {
+        let _ = writeln!(
+            out,
+            "  %c = call fastcc {k_ll} @vn2_clone_{ktid}(ptr %k)\n  ret {k_ll} %c"
+        );
+    } else {
+        let _ = writeln!(out, "  %c = load {k_ll}, ptr %k\n  ret {k_ll} %c");
+    }
+    let _ = writeln!(out, "}}\n");
+    let _ = writeln!(
+        out,
+        "define internal fastcc void @vn2_map_key_drop_{mid}(ptr %k) nounwind {{\nentry:"
+    );
+    if owned {
+        let _ = writeln!(out, "  call fastcc void @vn2_drop_{ktid}(ptr %k)");
+    }
+    let _ = writeln!(out, "  ret void\n}}\n");
+    // In the instrumented profile, a key that is not there is not added to
+    // a map at the capacity of the run ([E-Exhaust],
+    // `IrEmitter::exhaust_past_capacity`), as the array's insert asks.
+    let _ = writeln!(
+        out,
+        "define internal fastcc void @vn2_map_room_{mid}(ptr %m, ptr %k) nounwind {{\nentry:"
+    );
+    if reg.instrumented {
+        let _ = writeln!(
+            out,
+            "  %lp = getelementptr %vn2.map, ptr %m, i32 0, i32 1\n  %len = load {u}, ptr %lp\n  %wide_len = zext {u} %len to i128\n  %need = add i128 %wide_len, 1\n  %capacity = load i64, ptr @vn2_capacity\n  %wide_capacity = zext i64 %capacity to i128\n  %over = icmp ugt i128 %need, %wide_capacity\n  br i1 %over, label %ask, label %room\nask:\n  %at = call fastcc ptr @vn2_map_lookup_{mid}(ptr %m, ptr %k)\n  %absent = icmp eq ptr %at, null\n  br i1 %absent, label %exhausted, label %room\nexhausted:\n  call void @vn2_exhaust()\n  unreachable\nroom:"
+        );
+    }
+    let _ = writeln!(out, "  ret void\n}}\n");
+
+    let tree = vector_tail_bit(reg.usize_bits);
+    let tail1 = format!("-{}", (1u64 << (reg.usize_bits - 1)) - 1);
+    let template = include_str!("codegen/map_tree.ll");
+    let mut text = String::with_capacity(template.len());
+    for line in template.lines() {
+        // The comments are the template's, once.
+        if line.trim_start().starts_with(';') {
+            continue;
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+    let replacements = [
+        ("$IMAX1", (order.inner_max + 1).to_string()),
+        ("$IMAX", order.inner_max.to_string()),
+        ("$IMIN", order.inner_min.to_string()),
+        ("$IHALF", (order.inner_max / 2).to_string()),
+        ("$LMAX", order.leaf_max.to_string()),
+        ("$LMIN", order.leaf_min.to_string()),
+        ("$LHALF", (order.leaf_max / 2).to_string()),
+        ("$TAIL1", tail1),
+        ("$TREE", tree),
+        ("$MID", mid.to_string()),
+        ("$KT", ktid.to_string()),
+        ("$K", k_ll),
+        ("$V", v_ll),
+        ("$U", u.to_string()),
+        ("$E", format!("%vn2.map_entry.{mid}")),
+        ("$N", format!("%vn2.map_node.{mid}")),
+        ("$S", format!("%vn2.map_split.{mid}")),
+    ];
+    for (name, value) in &replacements {
+        text = text.replace(name, value);
+    }
+    debug_assert!(
+        !text.contains('$'),
+        "a name of the map template was not replaced"
+    );
+    out.push_str(&text);
 }
 
 // ---------------------------------------------------------------------------
@@ -6698,10 +6927,28 @@ fn emit_builtin_call(
             let _ = writeln!(em.code, "  br label %{fin_lbl}");
             let _ = writeln!(em.code, "{hit_lbl}:");
             let ep = em.fresh_reg();
-            let _ = writeln!(
-                em.code,
-                "  {ep} = getelementptr {entry_ty}, ptr {data}, {u} {pos}"
-            );
+            if em.reg.map_tree.is_some() {
+                // A tree reads the position through its finger, or descends
+                // to it by the counts (`codegen/map_tree.ll`).
+                let cp = em.fresh_reg();
+                let cap = em.fresh_reg();
+                let is_tree = em.fresh_reg();
+                let tree_lbl = em.fresh_label("eat_tree");
+                let flat_lbl = em.fresh_label("eat_flat");
+                let entry_lbl = em.fresh_label("eat_entry");
+                let tep = em.fresh_reg();
+                let fep = em.fresh_reg();
+                let tree = vector_tail_bit(em.reg.usize_bits);
+                let _ = writeln!(
+                    em.code,
+                    "  {cp} = getelementptr %vn2.map, ptr {m_ptr}, i32 0, i32 2\n  {cap} = load {u}, ptr {cp}\n  {is_tree} = icmp eq {u} {cap}, {tree}\n  br i1 {is_tree}, label %{tree_lbl}, label %{flat_lbl}\n{tree_lbl}:\n  {tep} = call fastcc ptr @vn2_map_entry_at_{mid}(ptr {data}, {u} {pos})\n  br label %{entry_lbl}\n{flat_lbl}:\n  {fep} = getelementptr {entry_ty}, ptr {data}, {u} {pos}\n  br label %{entry_lbl}\n{entry_lbl}:\n  {ep} = phi ptr [ {tep}, %{tree_lbl} ], [ {fep}, %{flat_lbl} ]"
+                );
+            } else {
+                let _ = writeln!(
+                    em.code,
+                    "  {ep} = getelementptr {entry_ty}, ptr {data}, {u} {pos}"
+                );
+            }
             let kp = em.fresh_reg();
             let vp = em.fresh_reg();
             let _ = writeln!(
@@ -7554,6 +7801,19 @@ fn emit_pop_first(
     let own_lbl = em.fresh_label("pop_first_own");
     let go_lbl = em.fresh_label("pop_first_go");
     let _ = writeln!(em.code, "  {cap0} = load {u}, ptr {cp}");
+    if em.reg.map_tree.is_some() {
+        // A tree takes its least entry out of its first leaf, which becomes
+        // a tail as an array does (`codegen/map_tree.ll`).
+        let is_tree = em.fresh_reg();
+        let tree_lbl = em.fresh_label("pop_first_tree");
+        let flat_lbl = em.fresh_label("pop_first_flat");
+        let tree = vector_tail_bit(em.reg.usize_bits);
+        let _ = writeln!(
+            em.code,
+            "  {is_tree} = icmp eq {u} {cap0}, {tree}\n  br i1 {is_tree}, label %{tree_lbl}, label %{flat_lbl}\n{tree_lbl}:\n  call fastcc void @vn2_map_pop_tree_{mid}(ptr {m_ptr}, ptr {}, ptr {})\n  store i32 0, ptr {tag_slot}\n  br label %{done_lbl}\n{flat_lbl}:",
+            out_slots[0][0], out_slots[0][1]
+        );
+    }
     let _ = writeln!(em.code, "  {is_static} = icmp eq {u} {cap0}, 0");
     let _ = writeln!(
         em.code,
@@ -8560,25 +8820,33 @@ fn emit_host_place(
                     tmp_id,
                     Refs::Nothing,
                 );
-                let _ = writeln!(ir, "  %hpq_{id} = alloca i1");
-                let _ = writeln!(
-                    ir,
-                    "  %hpi_{id} = call fastcc {u} @vn2_map_find_{mid}(ptr {at}, ptr %hpk_{id}, ptr %hpq_{id})"
-                );
+                if reg.map_tree.is_some() {
+                    // The entry of the key, in a tree or an array.
+                    let _ = writeln!(
+                        ir,
+                        "  %hpe_{id} = call fastcc ptr @vn2_map_lookup_{mid}(ptr {at}, ptr %hpk_{id})"
+                    );
+                } else {
+                    let _ = writeln!(ir, "  %hpq_{id} = alloca i1");
+                    let _ = writeln!(
+                        ir,
+                        "  %hpi_{id} = call fastcc {u} @vn2_map_find_{mid}(ptr {at}, ptr %hpk_{id}, ptr %hpq_{id})"
+                    );
+                    let _ = writeln!(
+                        ir,
+                        "  %hpd_{id} = getelementptr %vn2.map, ptr {at}, i32 0, i32 0"
+                    );
+                    let _ = writeln!(ir, "  %hpb_{id} = load ptr, ptr %hpd_{id}");
+                    let _ = writeln!(
+                        ir,
+                        "  %hpe_{id} = getelementptr %vn2.map_entry.{mid}, ptr %hpb_{id}, {u} %hpi_{id}"
+                    );
+                }
                 if needs_drop(program, k_ty) {
                     let ktid = reg.intern_type(k_ty);
                     reg.require_drop(ktid);
                     let _ = writeln!(ir, "  call fastcc void @vn2_drop_{ktid}(ptr %hpk_{id})");
                 }
-                let _ = writeln!(
-                    ir,
-                    "  %hpd_{id} = getelementptr %vn2.map, ptr {at}, i32 0, i32 0"
-                );
-                let _ = writeln!(ir, "  %hpb_{id} = load ptr, ptr %hpd_{id}");
-                let _ = writeln!(
-                    ir,
-                    "  %hpe_{id} = getelementptr %vn2.map_entry.{mid}, ptr %hpb_{id}, {u} %hpi_{id}"
-                );
                 let (field, ty) = match step {
                     RuntimeStep::MapKey(_) => (0, k_ty),
                     _ => (1, v_ty),
@@ -8939,6 +9207,15 @@ fn emit_printers(
                 let vtid = reg.type_ids[v.deref_type()];
                 let mid = reg.map_ids[&((**k).clone(), (**v).clone())];
                 let entry_ty = format!("%vn2.map_entry.{mid}");
+                if reg.map_tree.is_some() {
+                    // A tree of another shape than the helpers keep prints
+                    // as no value, so that the run differs from the
+                    // oracle's (oracle section 16.45).
+                    let _ = writeln!(
+                        out,
+                        "  %valid = call fastcc i1 @vn2_map_valid_{mid}(ptr %p)\n  br i1 %valid, label %well, label %malformed\nmalformed:\n  call i32 @putchar(i32 63)\n  ret void\nwell:"
+                    );
+                }
                 let _ = writeln!(out, "  call i32 @putchar(i32 123)");
                 let _ = writeln!(out, "  %m = load %vn2.map, ptr %p");
                 let _ = writeln!(out, "  %data = extractvalue %vn2.map %m, 0");
@@ -8957,7 +9234,14 @@ fn emit_printers(
                 let _ = writeln!(out, "  call i32 (ptr, ...) @printf(ptr @h_fmt_sep)");
                 let _ = writeln!(out, "  br label %pr");
                 let _ = writeln!(out, "pr:");
-                let _ = writeln!(out, "  %ep = getelementptr {entry_ty}, ptr %data, {u} %i");
+                if reg.map_tree.is_some() {
+                    let _ = writeln!(
+                        out,
+                        "  %ep = call fastcc ptr @vn2_map_entry_at_any_{mid}(ptr %p, {u} %i)"
+                    );
+                } else {
+                    let _ = writeln!(out, "  %ep = getelementptr {entry_ty}, ptr %data, {u} %i");
+                }
                 let _ = writeln!(
                     out,
                     "  %kp = getelementptr {entry_ty}, ptr %ep, i32 0, i32 0"
@@ -9080,6 +9364,7 @@ pub fn emit_native_harness_with_frame_refusal(
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;
+    reg.map_tree = Some(HARNESS_MAP_ORDER);
     reg.refused_frame = refusal.map(|frame| frame.callee.clone());
     let term_tys = compute_control_terminate_tys(program);
     let mut body_out = String::new();

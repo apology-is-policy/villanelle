@@ -3201,10 +3201,16 @@ fn a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17() {
             .iter()
             .map(|(name, source)| refused_at_each_request(name, source, bits, optimization))
             .collect();
+        // `maps(9)` of `checked_refused_storage.core` makes a map of five
+        // entries, a counted B+tree in the harness (oracle section 16.45):
+        // its fifth key asks for the level of the branch, two leaves and a
+        // node where an array asked to grow, and its clone for a node and
+        // two leaves where it asked for an array, five requests more than
+        // the 12 of the array.
         assert_eq!(
             counts,
             [
-                (6, 12),
+                (6, 17),
                 (29, 5),
                 (23, 1),
                 (26, 12),

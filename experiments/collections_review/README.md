@@ -554,10 +554,11 @@ the C header, and is planned after phase 5 Numbers.
 
 ### How the crate will hold it (design, 8 December 2026)
 
-This is the design for compiled code, written before the code. Nothing in it
-is in the crate yet. It decides only what the author's choices leave open,
-and changes no program's meaning. The oracle, the erased semantics and the
-checker do not change.
+This is the design for compiled code, written before the code. Its first step,
+the trees of the native harness, is in the crate since 8 December 2026 (oracle
+section 16.45); the second is not. It decides only what the author's choices
+leave open, and changes no program's meaning. The oracle, the erased semantics
+and the checker do not change.
 
 - **The map value stays `{data, len, cap}`.** `len` is always the number of
   entries, so `len(m)` is unchanged. A tree is marked by `cap` holding the

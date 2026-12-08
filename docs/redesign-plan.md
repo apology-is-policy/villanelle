@@ -323,7 +323,12 @@ forgets it at every change, so that the next position reads that leaf. In
 the prototype a walk then takes 1.0 to 2.9 ns a step and a random
 `entry_at` no more than before. The finger is a write behind the shared
 borrow that `entry_at` takes; no program observes it, and it holds while
-the tasks of a run share one thread. A map of one leaf has none.
+the tasks of a run share one thread. A map of one leaf has none. The first
+of the two steps of the design (`experiments/collections_review`, "How the
+crate will hold it"), trees in the native harness with leaves and nodes of
+four, is in the crate since 8 December 2026 (oracle section 16.45); the
+second, trees in programs with C accessors and the order of 64 and 32,
+waits for its measurements.
 
 The integer conversions, spelled `u64(x)` by the author's choice of 7
 December 2026, and the operators `+% -% *%` and `+| -| *|` are in the crate

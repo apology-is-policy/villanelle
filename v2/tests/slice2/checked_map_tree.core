@@ -1,0 +1,207 @@
+┄ The counted B+tree of a map in compiled code (oracle section 16.45), in a
+┄ file that the checker accepts whole, so that its runs go to compiled code
+┄ too. In the native harness a leaf holds at most four entries and an inner
+┄ node four children, the fewest two of either, so a map of five entries is
+┄ a tree and one of nineteen has three levels. Keys go in and out in
+┄ scrambled orders, (37 × i) mod 101 and (53 × i) mod 101, which reach
+┄ every key below 101 once for i below 101, so leaves split and nodes
+┄ split, and leaves and nodes merge with a neighbour and share with one.
+┄ The harness prints each map through `entry_at` of every position, and
+┄ counts the allocations live after each run, so a leaf or a node released
+┄ twice or not at all makes a run differ.
+
+┄ A map of the keys (37 × i) mod 101 for i below n, each with the value i.
+control build(n : u32) ⊢ n ≤ 101 ■ { built {m : u32 ⇀ u32} }
+⊤ ▷ s : ↻ fill(i : u32 := 0, ~m : u32 ⇀ u32 := ∅) {
+    ⊢ i ≤ n
+    ⊤ ▷ e : ? i = n
+    e.true ▷ □ out {m}
+    ⊤ ▷ a : Δ insert(&~m, (37 * i) mod 101, i) ▸ inserted {} │ replaced {was}
+    ⊤ ▷ ↑ fill(i + 1, m)
+} ▸ out {all}
+⊤ ▷ ■ built {all}
+
+┄ The map of `build(n)`, then the keys (53 × i) mod 101 for i below k
+┄ removed: those that are there leave, the others are missing.
+control thin(n : u32, k : u32) ⊢ n ≤ 101 ∧ k ≤ 101 ■ { thinned {m : u32 ⇀ u32, gone : u32} }
+⊤ ▷ b : Δ build(n) ▸ built {m0}
+⊤ ▷ s : ↻ cut(i : u32 := 0, ~m : u32 ⇀ u32 := m0, gone : u32 := 0) {
+    ⊢ i ≤ k ∧ gone ≤ i
+    ⊤ ▷ e : ? i = k
+    e.true ▷ □ out {m, gone}
+    ⊤ ▷ key : u32 := (53 * i) mod 101
+    ⊤ ▷ r : Δ remove(&~m, &key) ▸ removed {was} │ missing {}
+    r.removed ▷ ↑ cut(i + 1, m, gone + 1)
+    ⊤ ▷ ↑ cut(i + 1, m, gone)
+} ▸ out {left, count}
+⊤ ▷ ■ thinned {left, count}
+
+┄ Every position of the map of `build(n)` in order, through the finger:
+┄ the number of keys that ascend, and the sum of the values.
+control walk(n : u32) ⊢ n ≤ 101 ■ { walked {ascending : u32, sum : u32} }
+⊤ ▷ b : Δ build(n) ▸ built {m}
+⊤ ▷ s : ↻ step(at : usize := 0, last : u32 := 0, ascending : u32 := 0, sum : u32 := 0) {
+    ⊢ ascending ≤ 101 ∧ sum ≤ 10201
+    ⊤ ▷ e : Δ entry_at(&m, at) ▸ item {key, value, next} │ finished {}
+    e.finished ▷ □ out {ascending, sum}
+    ⊤ ▷ big : ? ascending ≥ 101 ∨ value > 100 ∨ sum > 10100
+    big.true ▷ □ out {ascending, sum}
+    ⊤ ▷ up : ? at = 0 ∨ key > last
+    up.true ▷ ↑ step(next, key, ascending + 1, sum + value)
+    ⊤ ▷ ↑ step(next, key, ascending, sum + value)
+} ▸ out {count, total}
+⊤ ▷ ■ walked {count, total}
+
+┄ The map of `build(n)` taken apart by `pop_first`: its keys in order.
+control drain(n : u32) ⊢ n ≤ 101 ■ { drained {keys : [u32], rest : usize} }
+⊤ ▷ b : Δ build(n) ▸ built {m0}
+⊤ ▷ s : ↻ take(~m : u32 ⇀ u32 := m0, keys : [u32] := []) {
+    ⊤ ▷ p : Δ pop_first(&~m) ▸ item {key, value} │ empty {}
+    p.empty ▷ □ out {keys, len(m)}
+    ⊤ ▷ ~more : [u32] := keys
+    ⊤ ▷ q : Δ push(&~more, key) ▸ done {}
+    ⊤ ▷ ↑ take(m, more)
+} ▸ out {all, rest}
+⊤ ▷ ■ drained {all, rest}
+
+┄ Half of the map of `build(n)` taken by `pop_first`, then the rest read
+┄ by `get` and changed by `insert`: the first leaf is a tail.
+control half_drain(n : u32, k : u32, x : u32) ⊢ n ≤ 101 ■ { after {m : u32 ⇀ u32, found : u32} }
+⊤ ▷ b : Δ build(n) ▸ built {m0}
+⊤ ▷ s : ↻ take(i : u32 := 0, ~m : u32 ⇀ u32 := m0) {
+    ⊢ i ≤ n
+    ⊤ ▷ e : ? 2 * i ≥ n
+    e.true ▷ □ out {m}
+    ⊤ ▷ p : Δ pop_first(&~m) ▸ item {key, value} │ empty {}
+    p.empty ▷ □ out {m}
+    ⊤ ▷ ↑ take(i + 1, m)
+} ▸ out {rest}
+⊤ ▷ ~h : u32 ⇀ u32 := rest
+⊤ ▷ g : Δ get(&h, &k) ▸ found {v} │ missing {}
+⊤ ▷ ~found : u32 := 0
+g.found ▷ found ← v
+⊤ ▷ a : Δ insert(&~h, k, x) ▸ inserted {} │ replaced {was}
+⊤ ▷ ■ after {h, found}
+
+┄ The key at position p of the map of `build(n)`, read before key x is
+┄ added, after it, after key k is removed and after `pop_first`: the finger
+┄ that each read sets is forgotten by each change.
+control revisit(n : u32, p : usize, x : u32, k : u32) ⊢ n ≤ 101
+    ■ { seen {first : u32, added : u32, removed : u32, popped : u32} │ short {} }
+⊤ ▷ b : Δ build(n) ▸ built {m0}
+⊤ ▷ ~m : u32 ⇀ u32 := m0
+⊤ ▷ e : Δ entry_at(&m, p) ▸ item {key, value, next} │ finished {}
+e.finished ▷ ■ short {}
+⊤ ▷ first : u32 := key
+⊤ ▷ a : Δ insert(&~m, x, 0) ▸ inserted {} │ replaced {was}
+⊤ ▷ f : Δ entry_at(&m, p) ▸ item {key2, value2, next2} │ finished {}
+f.finished ▷ ■ short {}
+⊤ ▷ added : u32 := key2
+⊤ ▷ r : Δ remove(&~m, &k) ▸ removed {held} │ missing {}
+⊤ ▷ g : Δ entry_at(&m, p) ▸ item {key3, value3, next3} │ finished {}
+g.finished ▷ ■ short {}
+⊤ ▷ removed : u32 := key3
+⊤ ▷ q : Δ pop_first(&~m) ▸ item {least, worth} │ empty {}
+q.empty ▷ ■ short {}
+⊤ ▷ h : Δ entry_at(&m, p) ▸ item {key4, value4, next4} │ finished {}
+h.finished ▷ ■ short {}
+⊤ ▷ ■ seen {first, added, removed, key4}
+
+┄ A key in and an older one out, n times, at the size of `build(10)`.
+control churn(n : u32) ⊢ n ≤ 90 ■ { churned {m : u32 ⇀ u32} }
+⊤ ▷ b : Δ build(10) ▸ built {m0}
+⊤ ▷ s : ↻ turn(i : u32 := 0, ~m : u32 ⇀ u32 := m0) {
+    ⊢ i ≤ n
+    ⊤ ▷ e : ? i = n
+    e.true ▷ □ out {m}
+    ⊤ ▷ a : Δ insert(&~m, (37 * (i + 10)) mod 101, i) ▸ inserted {} │ replaced {was}
+    ⊤ ▷ old : u32 := (37 * i) mod 101
+    ⊤ ▷ r : Δ remove(&~m, &old) ▸ removed {prior} │ missing {}
+    ⊤ ▷ ↑ turn(i + 1, m)
+} ▸ out {all}
+⊤ ▷ ■ churned {all}
+
+┄ The value of key k in the map of `build(n)`, and a new value for it.
+control replace(n : u32, k : u32, x : u32) ⊢ n ≤ 101 ■ { replaced {was : u32, m : u32 ⇀ u32} │ added {m : u32 ⇀ u32} }
+⊤ ▷ b : Δ build(n) ▸ built {m0}
+⊤ ▷ ~m : u32 ⇀ u32 := m0
+⊤ ▷ a : Δ insert(&~m, k, x) ▸ inserted {} │ replaced {was}
+a.replaced ▷ ■ replaced {was, m}
+⊤ ▷ ■ added {m}
+
+┄ A copy of the map of `build(n)`, with key k removed from the copy only.
+control twin(n : u32, k : u32) ⊢ n ≤ 101 ■ { twinned {m : u32 ⇀ u32, c : u32 ⇀ u32} }
+⊤ ▷ b : Δ build(n) ▸ built {m}
+⊤ ▷ ~c : u32 ⇀ u32 := clone(m)
+⊤ ▷ r : Δ remove(&~c, &k) ▸ removed {was} │ missing {}
+⊤ ▷ ■ twinned {m, c}
+
+┄ A map of strings from the host, which may have more entries than one
+┄ leaf, its keys copied by `trim`, so that each owns its text and so does
+┄ each separator copied from one: two keys in, one out, and a copy.
+control names(m0 : string ⇀ u32, a : string, b : string, gone : string)
+    ■ { named {m : string ⇀ u32, c : string ⇀ u32, first : string} │ empty {} }
+⊤ ▷ s : ↻ own(at : usize := 0, ~m : string ⇀ u32 := ∅) {
+    ⊤ ▷ e : Δ entry_at(&m0, at) ▸ item {name, worth, next} │ finished {}
+    e.finished ▷ □ out {m}
+    ⊤ ▷ k : Δ insert(&~m, trim(name), worth) ▸ inserted {} │ replaced {was}
+    ⊤ ▷ ↑ own(next, m)
+} ▸ out {owned}
+⊤ ▷ ~n : string ⇀ u32 := owned
+⊤ ▷ i : Δ insert(&~n, trim(a), 1) ▸ inserted {} │ replaced {earlier}
+⊤ ▷ j : Δ insert(&~n, trim(b), 2) ▸ inserted {} │ replaced {before}
+⊤ ▷ r : Δ remove(&~n, &gone) ▸ removed {held} │ missing {}
+⊤ ▷ ~c : string ⇀ u32 := clone(n)
+⊤ ▷ p : Δ pop_first(&~c) ▸ item {key, value} │ empty {}
+p.empty ▷ ■ empty {}
+⊤ ▷ ■ named {n, c, key}
+
+//! run build(0) => done built {∅}
+//! run build(4) => done built {{0 ↦ 0, 10 ↦ 3, 37 ↦ 1, 74 ↦ 2}}
+//! run build(5) => done built {{0 ↦ 0, 10 ↦ 3, 37 ↦ 1, 47 ↦ 4, 74 ↦ 2}}
+//! run build(19) => done built {{0 ↦ 0, 3 ↦ 11, 10 ↦ 3, 13 ↦ 14, 20 ↦ 6, 23 ↦ 17, 30 ↦ 9, 37 ↦ 1, 40 ↦ 12, 47 ↦ 4, 50 ↦ 15, 57 ↦ 7, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8}}
+//! run build(101) => done built {{0 ↦ 0, 1 ↦ 71, 2 ↦ 41, 3 ↦ 11, 4 ↦ 82, 5 ↦ 52, 6 ↦ 22, 7 ↦ 93, 8 ↦ 63, 9 ↦ 33, 10 ↦ 3, 11 ↦ 74, 12 ↦ 44, 13 ↦ 14, 14 ↦ 85, 15 ↦ 55, 16 ↦ 25, 17 ↦ 96, 18 ↦ 66, 19 ↦ 36, 20 ↦ 6, 21 ↦ 77, 22 ↦ 47, 23 ↦ 17, 24 ↦ 88, 25 ↦ 58, 26 ↦ 28, 27 ↦ 99, 28 ↦ 69, 29 ↦ 39, 30 ↦ 9, 31 ↦ 80, 32 ↦ 50, 33 ↦ 20, 34 ↦ 91, 35 ↦ 61, 36 ↦ 31, 37 ↦ 1, 38 ↦ 72, 39 ↦ 42, 40 ↦ 12, 41 ↦ 83, 42 ↦ 53, 43 ↦ 23, 44 ↦ 94, 45 ↦ 64, 46 ↦ 34, 47 ↦ 4, 48 ↦ 75, 49 ↦ 45, 50 ↦ 15, 51 ↦ 86, 52 ↦ 56, 53 ↦ 26, 54 ↦ 97, 55 ↦ 67, 56 ↦ 37, 57 ↦ 7, 58 ↦ 78, 59 ↦ 48, 60 ↦ 18, 61 ↦ 89, 62 ↦ 59, 63 ↦ 29, 64 ↦ 100, 65 ↦ 70, 66 ↦ 40, 67 ↦ 10, 68 ↦ 81, 69 ↦ 51, 70 ↦ 21, 71 ↦ 92, 72 ↦ 62, 73 ↦ 32, 74 ↦ 2, 75 ↦ 73, 76 ↦ 43, 77 ↦ 13, 78 ↦ 84, 79 ↦ 54, 80 ↦ 24, 81 ↦ 95, 82 ↦ 65, 83 ↦ 35, 84 ↦ 5, 85 ↦ 76, 86 ↦ 46, 87 ↦ 16, 88 ↦ 87, 89 ↦ 57, 90 ↦ 27, 91 ↦ 98, 92 ↦ 68, 93 ↦ 38, 94 ↦ 8, 95 ↦ 79, 96 ↦ 49, 97 ↦ 19, 98 ↦ 90, 99 ↦ 60, 100 ↦ 30}}
+//! run thin(19, 101) => done thinned {∅, 19}
+//! run thin(101, 50) => done thinned {{1 ↦ 71, 3 ↦ 11, 6 ↦ 22, 8 ↦ 63, 11 ↦ 74, 13 ↦ 14, 16 ↦ 25, 18 ↦ 66, 21 ↦ 77, 23 ↦ 17, 24 ↦ 88, 26 ↦ 28, 28 ↦ 69, 29 ↦ 39, 31 ↦ 80, 33 ↦ 20, 34 ↦ 91, 36 ↦ 31, 38 ↦ 72, 39 ↦ 42, 41 ↦ 83, 43 ↦ 23, 44 ↦ 94, 46 ↦ 34, 48 ↦ 75, 49 ↦ 45, 51 ↦ 86, 54 ↦ 97, 56 ↦ 37, 59 ↦ 48, 61 ↦ 89, 64 ↦ 100, 66 ↦ 40, 69 ↦ 51, 71 ↦ 92, 74 ↦ 2, 76 ↦ 43, 77 ↦ 13, 79 ↦ 54, 81 ↦ 95, 82 ↦ 65, 84 ↦ 5, 86 ↦ 46, 87 ↦ 16, 89 ↦ 57, 91 ↦ 98, 92 ↦ 68, 94 ↦ 8, 96 ↦ 49, 97 ↦ 19, 99 ↦ 60}, 50}
+//! run thin(101, 90) => done thinned {{23 ↦ 17, 28 ↦ 69, 33 ↦ 20, 38 ↦ 72, 43 ↦ 23, 48 ↦ 75, 76 ↦ 43, 81 ↦ 95, 86 ↦ 46, 91 ↦ 98, 96 ↦ 49}, 90}
+//! run thin(101, 101) => done thinned {∅, 101}
+//! run thin(40, 30) => done thinned {{3 ↦ 11, 6 ↦ 22, 9 ↦ 33, 13 ↦ 14, 16 ↦ 25, 19 ↦ 36, 23 ↦ 17, 26 ↦ 28, 29 ↦ 39, 33 ↦ 20, 36 ↦ 31, 37 ↦ 1, 43 ↦ 23, 46 ↦ 34, 47 ↦ 4, 56 ↦ 37, 57 ↦ 7, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 80 ↦ 24, 84 ↦ 5, 87 ↦ 16, 90 ↦ 27, 94 ↦ 8, 97 ↦ 19, 100 ↦ 30}, 13}
+//! run thin(6, 1) => done thinned {{10 ↦ 3, 37 ↦ 1, 47 ↦ 4, 74 ↦ 2, 84 ↦ 5}, 1}
+//! run thin(12, 13) => done thinned {{3 ↦ 11, 37 ↦ 1, 47 ↦ 4, 57 ↦ 7, 67 ↦ 10, 74 ↦ 2, 84 ↦ 5, 94 ↦ 8}, 4}
+//! run walk(0) => done walked {0, 0}
+//! run walk(5) => done walked {5, 10}
+//! run walk(19) => done walked {19, 171}
+//! run walk(101) => done walked {101, 5050}
+//! run drain(5) => done drained {[0, 10, 37, 47, 74], 0}
+//! run drain(19) => done drained {[0, 3, 10, 13, 20, 23, 30, 37, 40, 47, 50, 57, 60, 67, 74, 77, 84, 87, 94], 0}
+//! run drain(101) => done drained {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100], 0}
+//! run half_drain(19, 3, 9) => done after {{3 ↦ 9, 50 ↦ 15, 57 ↦ 7, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8}, 0}
+//! run half_drain(101, 100, 7) => done after {{51 ↦ 86, 52 ↦ 56, 53 ↦ 26, 54 ↦ 97, 55 ↦ 67, 56 ↦ 37, 57 ↦ 7, 58 ↦ 78, 59 ↦ 48, 60 ↦ 18, 61 ↦ 89, 62 ↦ 59, 63 ↦ 29, 64 ↦ 100, 65 ↦ 70, 66 ↦ 40, 67 ↦ 10, 68 ↦ 81, 69 ↦ 51, 70 ↦ 21, 71 ↦ 92, 72 ↦ 62, 73 ↦ 32, 74 ↦ 2, 75 ↦ 73, 76 ↦ 43, 77 ↦ 13, 78 ↦ 84, 79 ↦ 54, 80 ↦ 24, 81 ↦ 95, 82 ↦ 65, 83 ↦ 35, 84 ↦ 5, 85 ↦ 76, 86 ↦ 46, 87 ↦ 16, 88 ↦ 87, 89 ↦ 57, 90 ↦ 27, 91 ↦ 98, 92 ↦ 68, 93 ↦ 38, 94 ↦ 8, 95 ↦ 79, 96 ↦ 49, 97 ↦ 19, 98 ↦ 90, 99 ↦ 60, 100 ↦ 7}, 30}
+//! run half_drain(101, 0, 7) => done after {{0 ↦ 7, 51 ↦ 86, 52 ↦ 56, 53 ↦ 26, 54 ↦ 97, 55 ↦ 67, 56 ↦ 37, 57 ↦ 7, 58 ↦ 78, 59 ↦ 48, 60 ↦ 18, 61 ↦ 89, 62 ↦ 59, 63 ↦ 29, 64 ↦ 100, 65 ↦ 70, 66 ↦ 40, 67 ↦ 10, 68 ↦ 81, 69 ↦ 51, 70 ↦ 21, 71 ↦ 92, 72 ↦ 62, 73 ↦ 32, 74 ↦ 2, 75 ↦ 73, 76 ↦ 43, 77 ↦ 13, 78 ↦ 84, 79 ↦ 54, 80 ↦ 24, 81 ↦ 95, 82 ↦ 65, 83 ↦ 35, 84 ↦ 5, 85 ↦ 76, 86 ↦ 46, 87 ↦ 16, 88 ↦ 87, 89 ↦ 57, 90 ↦ 27, 91 ↦ 98, 92 ↦ 68, 93 ↦ 38, 94 ↦ 8, 95 ↦ 79, 96 ↦ 49, 97 ↦ 19, 98 ↦ 90, 99 ↦ 60, 100 ↦ 30}, 0}
+//! run half_drain(60, 200, 1) => done after {{50 ↦ 15, 52 ↦ 56, 53 ↦ 26, 56 ↦ 37, 57 ↦ 7, 59 ↦ 48, 60 ↦ 18, 62 ↦ 59, 63 ↦ 29, 66 ↦ 40, 67 ↦ 10, 69 ↦ 51, 70 ↦ 21, 73 ↦ 32, 74 ↦ 2, 76 ↦ 43, 77 ↦ 13, 79 ↦ 54, 80 ↦ 24, 83 ↦ 35, 84 ↦ 5, 86 ↦ 46, 87 ↦ 16, 89 ↦ 57, 90 ↦ 27, 93 ↦ 38, 94 ↦ 8, 96 ↦ 49, 97 ↦ 19, 100 ↦ 30, 200 ↦ 1}, 0}
+//! run revisit(19, 9, 1, 3) => done seen {47, 40, 47, 50}
+//! run revisit(19, 0, 1, 0) => done seen {0, 0, 1, 3}
+//! run revisit(60, 30, 2, 0) => done seen {50, 50, 52, 53}
+//! run revisit(101, 60, 500, 30) => done seen {60, 60, 61, 62}
+//! run revisit(5, 3, 1, 0) => done seen {47, 37, 47, 74}
+//! run revisit(19, 17, 1, 94) => done seen {87, 84, 84, 87}
+//! run churn(0) => done churned {{0 ↦ 0, 10 ↦ 3, 20 ↦ 6, 30 ↦ 9, 37 ↦ 1, 47 ↦ 4, 57 ↦ 7, 74 ↦ 2, 84 ↦ 5, 94 ↦ 8}}
+//! run churn(30) => done churned {{9 ↦ 23, 19 ↦ 26, 29 ↦ 29, 36 ↦ 21, 46 ↦ 24, 56 ↦ 27, 73 ↦ 22, 83 ↦ 25, 93 ↦ 28, 100 ↦ 20}}
+//! run churn(90) => done churned {{7 ↦ 83, 17 ↦ 86, 27 ↦ 89, 34 ↦ 81, 44 ↦ 84, 54 ↦ 87, 71 ↦ 82, 81 ↦ 85, 91 ↦ 88, 98 ↦ 80}}
+//! run replace(19, 47, 99) => done replaced {4, {0 ↦ 0, 3 ↦ 11, 10 ↦ 3, 13 ↦ 14, 20 ↦ 6, 23 ↦ 17, 30 ↦ 9, 37 ↦ 1, 40 ↦ 12, 47 ↦ 99, 50 ↦ 15, 57 ↦ 7, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8}}
+//! run replace(101, 100, 1) => done replaced {30, {0 ↦ 0, 1 ↦ 71, 2 ↦ 41, 3 ↦ 11, 4 ↦ 82, 5 ↦ 52, 6 ↦ 22, 7 ↦ 93, 8 ↦ 63, 9 ↦ 33, 10 ↦ 3, 11 ↦ 74, 12 ↦ 44, 13 ↦ 14, 14 ↦ 85, 15 ↦ 55, 16 ↦ 25, 17 ↦ 96, 18 ↦ 66, 19 ↦ 36, 20 ↦ 6, 21 ↦ 77, 22 ↦ 47, 23 ↦ 17, 24 ↦ 88, 25 ↦ 58, 26 ↦ 28, 27 ↦ 99, 28 ↦ 69, 29 ↦ 39, 30 ↦ 9, 31 ↦ 80, 32 ↦ 50, 33 ↦ 20, 34 ↦ 91, 35 ↦ 61, 36 ↦ 31, 37 ↦ 1, 38 ↦ 72, 39 ↦ 42, 40 ↦ 12, 41 ↦ 83, 42 ↦ 53, 43 ↦ 23, 44 ↦ 94, 45 ↦ 64, 46 ↦ 34, 47 ↦ 4, 48 ↦ 75, 49 ↦ 45, 50 ↦ 15, 51 ↦ 86, 52 ↦ 56, 53 ↦ 26, 54 ↦ 97, 55 ↦ 67, 56 ↦ 37, 57 ↦ 7, 58 ↦ 78, 59 ↦ 48, 60 ↦ 18, 61 ↦ 89, 62 ↦ 59, 63 ↦ 29, 64 ↦ 100, 65 ↦ 70, 66 ↦ 40, 67 ↦ 10, 68 ↦ 81, 69 ↦ 51, 70 ↦ 21, 71 ↦ 92, 72 ↦ 62, 73 ↦ 32, 74 ↦ 2, 75 ↦ 73, 76 ↦ 43, 77 ↦ 13, 78 ↦ 84, 79 ↦ 54, 80 ↦ 24, 81 ↦ 95, 82 ↦ 65, 83 ↦ 35, 84 ↦ 5, 85 ↦ 76, 86 ↦ 46, 87 ↦ 16, 88 ↦ 87, 89 ↦ 57, 90 ↦ 27, 91 ↦ 98, 92 ↦ 68, 93 ↦ 38, 94 ↦ 8, 95 ↦ 79, 96 ↦ 49, 97 ↦ 19, 98 ↦ 90, 99 ↦ 60, 100 ↦ 1}}
+//! run replace(19, 500, 1) => done added {{0 ↦ 0, 3 ↦ 11, 10 ↦ 3, 13 ↦ 14, 20 ↦ 6, 23 ↦ 17, 30 ↦ 9, 37 ↦ 1, 40 ↦ 12, 47 ↦ 4, 50 ↦ 15, 57 ↦ 7, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8, 500 ↦ 1}}
+//! run twin(19, 10) => done twinned {{0 ↦ 0, 3 ↦ 11, 10 ↦ 3, 13 ↦ 14, 20 ↦ 6, 23 ↦ 17, 30 ↦ 9, 37 ↦ 1, 40 ↦ 12, 47 ↦ 4, 50 ↦ 15, 57 ↦ 7, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8}, {0 ↦ 0, 3 ↦ 11, 13 ↦ 14, 20 ↦ 6, 23 ↦ 17, 30 ↦ 9, 37 ↦ 1, 40 ↦ 12, 47 ↦ 4, 50 ↦ 15, 57 ↦ 7, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8}}
+//! run twin(101, 50) => done twinned {{0 ↦ 0, 1 ↦ 71, 2 ↦ 41, 3 ↦ 11, 4 ↦ 82, 5 ↦ 52, 6 ↦ 22, 7 ↦ 93, 8 ↦ 63, 9 ↦ 33, 10 ↦ 3, 11 ↦ 74, 12 ↦ 44, 13 ↦ 14, 14 ↦ 85, 15 ↦ 55, 16 ↦ 25, 17 ↦ 96, 18 ↦ 66, 19 ↦ 36, 20 ↦ 6, 21 ↦ 77, 22 ↦ 47, 23 ↦ 17, 24 ↦ 88, 25 ↦ 58, 26 ↦ 28, 27 ↦ 99, 28 ↦ 69, 29 ↦ 39, 30 ↦ 9, 31 ↦ 80, 32 ↦ 50, 33 ↦ 20, 34 ↦ 91, 35 ↦ 61, 36 ↦ 31, 37 ↦ 1, 38 ↦ 72, 39 ↦ 42, 40 ↦ 12, 41 ↦ 83, 42 ↦ 53, 43 ↦ 23, 44 ↦ 94, 45 ↦ 64, 46 ↦ 34, 47 ↦ 4, 48 ↦ 75, 49 ↦ 45, 50 ↦ 15, 51 ↦ 86, 52 ↦ 56, 53 ↦ 26, 54 ↦ 97, 55 ↦ 67, 56 ↦ 37, 57 ↦ 7, 58 ↦ 78, 59 ↦ 48, 60 ↦ 18, 61 ↦ 89, 62 ↦ 59, 63 ↦ 29, 64 ↦ 100, 65 ↦ 70, 66 ↦ 40, 67 ↦ 10, 68 ↦ 81, 69 ↦ 51, 70 ↦ 21, 71 ↦ 92, 72 ↦ 62, 73 ↦ 32, 74 ↦ 2, 75 ↦ 73, 76 ↦ 43, 77 ↦ 13, 78 ↦ 84, 79 ↦ 54, 80 ↦ 24, 81 ↦ 95, 82 ↦ 65, 83 ↦ 35, 84 ↦ 5, 85 ↦ 76, 86 ↦ 46, 87 ↦ 16, 88 ↦ 87, 89 ↦ 57, 90 ↦ 27, 91 ↦ 98, 92 ↦ 68, 93 ↦ 38, 94 ↦ 8, 95 ↦ 79, 96 ↦ 49, 97 ↦ 19, 98 ↦ 90, 99 ↦ 60, 100 ↦ 30}, {0 ↦ 0, 1 ↦ 71, 2 ↦ 41, 3 ↦ 11, 4 ↦ 82, 5 ↦ 52, 6 ↦ 22, 7 ↦ 93, 8 ↦ 63, 9 ↦ 33, 10 ↦ 3, 11 ↦ 74, 12 ↦ 44, 13 ↦ 14, 14 ↦ 85, 15 ↦ 55, 16 ↦ 25, 17 ↦ 96, 18 ↦ 66, 19 ↦ 36, 20 ↦ 6, 21 ↦ 77, 22 ↦ 47, 23 ↦ 17, 24 ↦ 88, 25 ↦ 58, 26 ↦ 28, 27 ↦ 99, 28 ↦ 69, 29 ↦ 39, 30 ↦ 9, 31 ↦ 80, 32 ↦ 50, 33 ↦ 20, 34 ↦ 91, 35 ↦ 61, 36 ↦ 31, 37 ↦ 1, 38 ↦ 72, 39 ↦ 42, 40 ↦ 12, 41 ↦ 83, 42 ↦ 53, 43 ↦ 23, 44 ↦ 94, 45 ↦ 64, 46 ↦ 34, 47 ↦ 4, 48 ↦ 75, 49 ↦ 45, 51 ↦ 86, 52 ↦ 56, 53 ↦ 26, 54 ↦ 97, 55 ↦ 67, 56 ↦ 37, 57 ↦ 7, 58 ↦ 78, 59 ↦ 48, 60 ↦ 18, 61 ↦ 89, 62 ↦ 59, 63 ↦ 29, 64 ↦ 100, 65 ↦ 70, 66 ↦ 40, 67 ↦ 10, 68 ↦ 81, 69 ↦ 51, 70 ↦ 21, 71 ↦ 92, 72 ↦ 62, 73 ↦ 32, 74 ↦ 2, 75 ↦ 73, 76 ↦ 43, 77 ↦ 13, 78 ↦ 84, 79 ↦ 54, 80 ↦ 24, 81 ↦ 95, 82 ↦ 65, 83 ↦ 35, 84 ↦ 5, 85 ↦ 76, 86 ↦ 46, 87 ↦ 16, 88 ↦ 87, 89 ↦ 57, 90 ↦ 27, 91 ↦ 98, 92 ↦ 68, 93 ↦ 38, 94 ↦ 8, 95 ↦ 79, 96 ↦ 49, 97 ↦ 19, 98 ↦ 90, 99 ↦ 60, 100 ↦ 30}}
+//! run twin(3, 0) => done twinned {{0 ↦ 0, 37 ↦ 1, 74 ↦ 2}, {37 ↦ 1, 74 ↦ 2}}
+//! run names({"k0" ↦ 0, "k1" ↦ 1, "k2" ↦ 2, "k3" ↦ 3, "k4" ↦ 4, "k5" ↦ 5, "k6" ↦ 6, "k7" ↦ 7, "k8" ↦ 8}, "a", "z", "k4") => done named {{"a" ↦ 1, "k0" ↦ 0, "k1" ↦ 1, "k2" ↦ 2, "k3" ↦ 3, "k5" ↦ 5, "k6" ↦ 6, "k7" ↦ 7, "k8" ↦ 8, "z" ↦ 2}, {"k0" ↦ 0, "k1" ↦ 1, "k2" ↦ 2, "k3" ↦ 3, "k5" ↦ 5, "k6" ↦ 6, "k7" ↦ 7, "k8" ↦ 8, "z" ↦ 2}, "a"}
+//! run names({"k0" ↦ 0, "k1" ↦ 1, "k2" ↦ 2}, "k10", "k11", "k0") => done named {{"k1" ↦ 1, "k10" ↦ 1, "k11" ↦ 2, "k2" ↦ 2}, {"k10" ↦ 1, "k11" ↦ 2, "k2" ↦ 2}, "k1"}
+//! run names({"k0" ↦ 0, "k1" ↦ 1, "k2" ↦ 2, "k3" ↦ 3}, "k25", "k3", "k9") => done named {{"k0" ↦ 0, "k1" ↦ 1, "k2" ↦ 2, "k25" ↦ 1, "k3" ↦ 2}, {"k1" ↦ 1, "k2" ↦ 2, "k25" ↦ 1, "k3" ↦ 2}, "k0"}
+//! run names(∅, "x", "y", "x") => done named {{"y" ↦ 2}, ∅, "y"}
+//! run build(5) capacity 5 => done built {{0 ↦ 0, 10 ↦ 3, 37 ↦ 1, 47 ↦ 4, 74 ↦ 2}}
+//! run build(5) capacity 4 => exhausted
+//! run build(19) capacity 18 => exhausted
+//! run churn(30) capacity 11 => done churned {{9 ↦ 23, 19 ↦ 26, 29 ↦ 29, 36 ↦ 21, 46 ↦ 24, 56 ↦ 27, 73 ↦ 22, 83 ↦ 25, 93 ↦ 28, 100 ↦ 20}}
+//! run churn(30) capacity 10 => exhausted
+//! run replace(5, 47, 99) capacity 5 => done replaced {4, {0 ↦ 0, 10 ↦ 3, 37 ↦ 1, 47 ↦ 99, 74 ↦ 2}}
+//! run replace(5, 48, 99) capacity 5 => exhausted
