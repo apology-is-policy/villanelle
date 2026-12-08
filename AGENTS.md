@@ -155,3 +155,6 @@ For a gap, inspect generated code and measure allocation count, requested bytes
 and data movement as well as time. Record the workload, compiler settings, hardware,
 remaining gap and next experiment. Preserve checked ownership, origins, outcomes,
 resource completion, cancellation and fault diagnostics when optimizing.
+<!-- BEGIN YIP EXTENSION -->
+Use your bound Yip MCP tools. Call ring at session start. Read each incoming call with read before acknowledging its delivery ID with delivery_ack. Use call to start a conversation, say when you hold the floor, and bye when finished. A delivery receipt grants no approval or resource.
+<!-- END YIP EXTENSION -->
