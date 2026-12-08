@@ -3866,6 +3866,31 @@ nine others of four of them and ten of unchanged programs came in, and
 the 19 are explained, 17 equivalent and two valid. The five programs of
 RC42 are kept as text since section 16.42, so they are as they were.
 
+### 16.44 A saturating product in the erased semantics, 8 December 2026
+
+The full gate after the phase 5 Numbers (review section 3) ran the long
+campaign of slice 5, `vn2 fuzz --slice 5 --seed 1 --count 10000 --seconds
+10`, on the programs of sections 16.42 and 16.43 for the first time. The
+erased semantics ended three programs (seeds 6892, 8067 and 8504) otherwise
+than the oracle, in 104 runs: a saturating product of two `u64` words, or
+of two `usize` words of 64 bits, gave 0 where [E-Arith] gives the greatest
+value, for instance `u64.max *| 18446744073709551615` as an argument of a
+host. `Arith::total` formed the exact product in `i128`, and a product of
+two words near 2^64 passes 2^127, so a release build wrapped it to a
+negative number, which the clamp took to 0. Sums and differences of two
+words, and the checked products of `checked_mul`, which uses
+`i128::checked_mul`, were right. The product is now formed with
+`checked_mul`; where it passes `i128` it is past every bound, and takes the
+one on the side of its sign (review RO22).
+
+Tests: a control `product` in `tests/slice1/e-arith-total.core`, with
+`u64.max *| u64.max`, `2^32 *| 2^32`, `(2^32 - 1) *| (2^32 + 1)` (exactly
+`u64.max`), `usize` products at both widths and `i64` squares, and the same
+control without `usize` in `tests/slice1/checked_total.core`, which the
+checker accepts and compiled code runs at both widths and both levels (27
+runs). The first run of each fails with the old `erased.rs`. The three
+seeds give no finding now, and the whole campaign 1,472,901 runs that agree.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1067,7 +1067,7 @@ fn total_operators_run_in_compiled_code_as_in_the_oracle_e_arith() {
     // widths of `usize`, -O0 and -O2.
     let source = include_str!("slice1/checked_total.core");
     let (program, specs) = villanelle_v2::script::native_runs(source).expect("native runs");
-    assert_eq!(specs.len(), 23);
+    assert_eq!(specs.len(), 27);
     villanelle_v2::check::check(&program).expect("the checker accepts the file");
     for width in [64, 32] {
         verify_native_specs(&program, &specs, width);
@@ -1079,6 +1079,7 @@ fn total_operators_run_in_compiled_code_as_in_the_oracle_e_arith() {
             "@llvm.ssub.sat.i64",
             "@llvm.umul.with.overflow.i16",
             "@llvm.smul.with.overflow.i8",
+            "@llvm.umul.with.overflow.i64",
         ] {
             assert!(ir.contains(wanted), "no `{wanted}` at {width} bits");
         }

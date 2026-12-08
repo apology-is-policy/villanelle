@@ -241,6 +241,32 @@ campaigns above every slice or phase accepted 10,000 programs and reached
 all listed constructs. The number of runs in each row stayed the same.
 Slice 2 seed 4180 now checks within the ten-second deadline.
 
+The full gate of 8 December 2026 ran the same twenty commands on a
+release build of `a7cfe3e`, after the phase 5 Numbers, and compared each
+report with Astra's at `c22cece`. Seventeen were byte-identical: the 600
+printed programs of slice 1, the checked campaigns of slices 1 to 4, the
+four native campaigns, the four mutant campaigns and the long campaigns of
+slices 2 to 4. The other three:
+
+- **Slice 1, seeds 1 to 10,000:** 9,999 accepted. Seed 326 passed ten
+  seconds. Its text and its search are those of `c22cece` (352 queries,
+  891 theory checks, 10,751,350 nodes of diagrams with either build), and
+  alone it takes 6.1 seconds of the processor and 914 MB. It took 123
+  seconds of the clock while the machine's swap held 18 of its 19.4 GB, so
+  its cost is the memory of its diagrams, not a change of the checker.
+- **Phase 5, seeds 1 to 10,000:** the programs that the numbers changed
+  (oracle sections 16.42 and 16.43) found RO22 (section 6), 104 differences
+  of the erased semantics in seeds 6892, 8067 and 8504. With the repair all
+  1,472,901 runs agree, every construct is reached, and 9,998 programs are
+  accepted. Seed 4087 passed ten seconds and is accepted alone in 1.0
+  second. Seed 3085, a program of the numbers without a float, passed ten
+  seconds in the second run and not the first. Alone it is accepted after
+  13.0 seconds of the processor, with 2,007,877 nodes of diagrams and 908
+  MB. At `c22cece` the seed was another program, checked in 0.01 seconds.
+  Its cost is left open.
+- **The phase 5 mutants:** byte-identical to the campaign of `a7cfe3e`
+  (above), with its one mutant of seed 4 not decided in ten seconds.
+
 The short gate ran 396 Rust tests and 1,624 conformance runs on 293
 files, including 1,291 comparisons with erased semantics. Of the nineteen
 surface files in the certificate gate, seventeen produced byte-identical
@@ -1861,6 +1887,25 @@ The new file allocates nothing at either level. Removing string releases
 from the compiled programs still exposes 50 runs with live allocations
 among the 478 runs at `-O0` and `-O2` (`cargo test --test backend_slice2`,
 13 passed, 0 failed).
+
+**RO22.** Found by the full gate of 8 December 2026 and closed the same
+day. The erased semantics computed a saturating product `a *| b` wrongly
+where both operands are words of 64 bits whose product passes 2^127: the
+exact product was formed in `i128`, which a release build wraps, so that
+`u64.max *| u64.max` gave 0 where [E-Arith] gives `u64.max` (`Arith::total`
+in `v2/src/erased.rs`, written with the total operators on 7 December). The
+oracle computes the number exactly and compiled code asks
+`llvm.umul.with.overflow`, so both were right. Seeds 6892, 8067 and 8504 of
+`vn2 fuzz --slice 5 --seed 1 --count 10000` gave 104 differences, each a
+`u64` or `usize` result of 0 against the greatest value; the campaigns of
+seeds 1 to 900 had written no such product. The product is now formed with
+`checked_mul`, and one that passes `i128` takes the bound on the side of
+its sign. Tests: the control `product` of `tests/slice1/e-arith-total.core`
+(five runs, a `usize` at both widths among them) and of
+`tests/slice1/checked_total.core` (four runs, compiled too: the native test
+of the total operators has 27 runs and asks for
+`@llvm.umul.with.overflow.i64`); each fails with the old `erased.rs`. With
+the repair the 1,472,901 runs of the same campaign agree.
 
 ## 7. Backend and expansion (`codegen.rs`, `expand.rs`)
 
@@ -3869,6 +3914,7 @@ A finding is closed here with the date and the test that holds it.
 | RO19 | Closed 3 December 2026. The work of an access of the oracle grows with the tags of its own root, not with every tag of the run (`TagTable::by_root`, `children` in `v2/src/oracle.rs`). `a_deep_recursion_runs_in_time_linear_in_its_depth` (`v2/tests/conformance.rs`: 200,000 activations in two minutes at most, about 4 s in a debug build); the borrow suites of slices 3 and 4 hold the answers, which did not change |
 | RO20 | Closed 3 December 2026. A built-in operation captured at two types has an outcome type for each, that of its own contract ([C4]), where both had the type of the first (`intern_outcome_for_contract` in `v2/src/resolve.rs`). Test: `captures` of `v2/tests/slice2/op_checked.core` (`checked_mul` at `u8` and at `usize`) and of `checked_arithmetic.core` (`checked_add` at `u8` and at `i64`), in the oracle, the checker and compiled code; refused by [C1] before |
 | RO21 | Closed 4 December 2026. Run directives resolve nominal outcomes from their declared type. Test `scripted_outcomes_are_read_in_the_declared_type_ro21` in `v2/tests/conformance.rs`. |
+| RO22 | Closed 8 December 2026. The erased semantics forms a saturating product of two words with `checked_mul`; one past `i128` takes the bound of its sign, where `u64.max *| u64.max` gave 0. Tests: the control `product` of `v2/tests/slice1/e-arith-total.core` and of `checked_total.core` (compiled too), each failing with the old `erased.rs`. |
 | RC1 | Closed 24 November 2026. A loop renames at its entry every place its body lends exclusively ([I9]), a borrow bound in the body among them. `a_loop_renames_what_its_body_lends_exclusively_i9` (`v2/tests/checker_slice3.rs`): the six programs of the review (an assertion on a later turn, an overflow, an index past the end, a write through a field of a view, the precondition of a call through the borrow, an assertion after the loop), each stuck in the oracle and refused ([P1], [P3], [P5]) where it was accepted with validated certificates, and three of them with an invariant that says what the borrow writes, which run to their end and are accepted |
 | RC2 | Closed 23 November 2026. A captured operation writes its `&~` operand at the capture: the place gets a fresh name there, and the conditions of the alternative relate the collection before and after when the outcome is decided ([I12] of the [fact logic](facts.md), which says so since that day). `a_captured_operation_writes_where_it_is_captured_i12_b5` (`v2/tests/checker_slice2.rs`) holds it with the program of the finding and three more that are stuck in the oracle and refused, and four that end and are accepted with what the alternative says of the length |
 | RC3 | Closed 23 November 2026. The record of a capture goes with the value: an assignment to the name drops it, a bind or an assignment of a captured outcome carries it to the new name, and a loop that assigns the name drops it at its entry. `the_facts_of_a_capture_go_with_the_captured_value_i12` holds it, with a program that is stuck and refused for the assignment and one for the loop |

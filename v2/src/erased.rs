@@ -350,11 +350,6 @@ impl Arith<'_> {
                     }
                 };
                 let (a, b) = (number(left), number(right));
-                let exact = match op {
-                    Arithmetic::Add => a + b,
-                    Arithmetic::Subtract => a - b,
-                    _ => a * b,
-                };
                 let (least, greatest) = if shape.signed {
                     (
                         -(1i128 << (shape.bits - 1)),
@@ -362,6 +357,18 @@ impl Arith<'_> {
                     )
                 } else {
                     (0, (1i128 << shape.bits) - 1)
+                };
+                // A sum or difference of two words fits in i128; a product of
+                // two u64 words may not, and then it passes the bound on the
+                // side of its sign.
+                let exact = match op {
+                    Arithmetic::Add => a + b,
+                    Arithmetic::Subtract => a - b,
+                    _ => a.checked_mul(b).unwrap_or(if (a < 0) != (b < 0) {
+                        least
+                    } else {
+                        greatest
+                    }),
                 };
                 exact.clamp(least, greatest) as u64
             }

@@ -16,6 +16,11 @@ control saturate_signed(a : i64, b : i64) ■ { result {sum : i64, difference : 
 control small_signed(a : i8, b : i8) ■ { result {product : i8, sum : i8} }
 ⊤ ▷ ■ result {a *| b, a +% b}
 
+┄ A saturating product of two words of 64 bits can pass 2^127: its bound
+┄ is still the one that the signs of its operands choose.
+control product(a : u64, b : u64, d : i64) ■ { result {whole : u64, signed : i64} }
+⊤ ▷ ■ result {a *| b, d *| d}
+
 control address(a : usize, b : usize) ■ { result {next : usize, capped : usize, low : usize} }
 ⊤ ▷ ■ result {a +% b, a +| b, a -| b}
 
@@ -51,6 +56,10 @@ control mix(hash : u32, byte : u8) ■ { result {value : u32} }
 //! run small_signed(-128, -1) => done result {127, 127}
 //! run small_signed(64, -3) => done result {-128, 61}
 //! run small_signed(-11, 11) => done result {-121, 0}
+//! run product(18446744073709551615, 18446744073709551615, -9223372036854775808) => done result {18446744073709551615, 9223372036854775807}
+//! run product(4294967295, 4294967297, -3037000499) => done result {18446744073709551615, 9223372030926249001}
+//! run product(4294967296, 4294967296, 3037000500) => done result {18446744073709551615, 9223372036854775807}
+//! run product(0, 18446744073709551615, 0) => done result {0, 0}
 //! run address(4294967295, 1) => done result {4294967296, 4294967296, 4294967294}
 //! run address(0, 1) => done result {1, 1, 0}
 //! run exact(100, 100) => done result {200, 200}

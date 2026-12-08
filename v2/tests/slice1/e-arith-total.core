@@ -18,6 +18,11 @@ control saturate_signed(a : i8, b : i8) ■ { result {sum : i8, difference : i8,
 control wide(a : u64, b : i64) ■ { result {product : u64, difference : i64, bound : i64} }
 ⊤ ▷ ■ result {a *% 2, b -% 1, b *| 2}
 
+┄ A product that saturates may pass every bound of 64 bits and more: the
+┄ number of `a *| b` is exact, however large.
+control product(a : u64, b : u64, c : usize, d : i64) ■ { result {whole : u64, address : usize, signed : i64} }
+⊤ ▷ ■ result {a *| b, c *| c, d *| d}
+
 ┄ `usize` wraps at the width of the run's addresses ([A2]).
 control address(a : usize) ■ { result {next : usize, capped : usize} }
 ⊤ ▷ ■ result {a +% 1, a +| 1}
@@ -54,6 +59,11 @@ control formula(a : u16, b : u16) ■ { result {value : u16} ⇐ value = (a *% b
 //! run saturate_signed(64, -3) => done result {61, 67, -128}
 //! run wide(18446744073709551615, -9223372036854775808) => done result {18446744073709551614, 9223372036854775807, -9223372036854775808}
 //! run wide(3, 9223372036854775807) => done result {6, 9223372036854775806, 9223372036854775807}
+//! run product(18446744073709551615, 18446744073709551615, 18446744073709551615, -9223372036854775808) => done result {18446744073709551615, 18446744073709551615, 9223372036854775807}
+//! run product(4294967296, 4294967296, 4294967296, 3037000500) => done result {18446744073709551615, 18446744073709551615, 9223372036854775807}
+//! run product(4294967295, 4294967297, 65536, -3037000499) => done result {18446744073709551615, 4294967296, 9223372030926249001}
+//! run product(4294967295, 4294967297, 65536, -3037000499) usize 32 => done result {18446744073709551615, 4294967295, 9223372030926249001}
+//! run product(0, 18446744073709551615, 0, 0) => done result {0, 0, 0}
 //! run address(18446744073709551615) => done result {0, 18446744073709551615}
 //! run address(4294967295) usize 32 => done result {0, 4294967295}
 //! run address(4294967295) => done result {4294967296, 4294967296}
