@@ -13,10 +13,20 @@
 //        measure it before the representation is chosen); its nodes are
 //        searched by bisection
 // bplus_linear  the same tree, its nodes searched from their start
+// bplus_finger  bplus, with a finger: the leaf that entry_at reached last
+//        (its entries and the position of its first), kept beside the root
+//        and forgotten at every change, so that entry_at at the next
+//        position does not descend again
+//
+// walk is entry_at at every position in order, the one ordered scan a
+// Villanelle program can write: the core reads a map by position and has no
+// iterator. BTreeMap is left out of it, since its entry_at walks the entries.
 //
 // ns_per_entry is per operation: per key inserted, looked up, removed or
 // popped, per entry scanned, per position read.
-// Usage: maps [TRIALS]   prints CSV on stdout
+// Usage: maps [TRIALS [OPERATION...]]   prints CSV on stdout; with operations
+// named, only those are measured
+use std::cell::Cell;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::collections::BTreeMap;
 use std::hint::black_box;
@@ -174,14 +184,23 @@ struct Inner<K> {
     counts: Vec<usize>,
 }
 
-struct BPlus<K, S> {
+// FINGER: whether entry_at keeps the leaf it reached last.
+struct BPlus<K, S, const FINGER: bool = false> {
     root: Node<K>,
     len: usize,
+    // The first entry of the leaf entry_at reached last, the position of that
+    // entry and the leaf's length; length 0 for none. Every change resets it.
+    finger: Cell<(*const (K, u32), usize, usize)>,
     search: std::marker::PhantomData<S>,
 }
-impl<K, S> Default for BPlus<K, S> {
+impl<K, S, const FINGER: bool> Default for BPlus<K, S, FINGER> {
     fn default() -> Self {
-        BPlus { root: Node::Leaf(Vec::new()), len: 0, search: std::marker::PhantomData }
+        BPlus {
+            root: Node::Leaf(Vec::new()),
+            len: 0,
+            finger: Cell::new((std::ptr::null(), 0, 0)),
+            search: std::marker::PhantomData,
+        }
     }
 }
 
@@ -308,6 +327,25 @@ impl<K: Key> Node<K> {
             }
         }
     }
+    // The leaf that holds position i, and the position of its first entry.
+    fn leaf_at(&self, mut i: usize) -> Option<(&Vec<(K, u32)>, usize)> {
+        let mut node = self;
+        let mut base = 0;
+        loop {
+            match node {
+                Node::Leaf(e) => return (i < e.len()).then_some((e, base)),
+                Node::Inner(n) => {
+                    let mut c = 0;
+                    while i >= *n.counts.get(c)? {
+                        i -= n.counts[c];
+                        base += n.counts[c];
+                        c += 1;
+                    }
+                    node = &n.children[c];
+                }
+            }
+        }
+    }
     fn get<S: Search>(&self, k: &K) -> Option<u32> {
         let mut node = self;
         loop {
@@ -378,7 +416,10 @@ impl<K: Key> Inner<K> {
     }
 }
 
-impl<K: Key, S> BPlus<K, S> {
+impl<K: Key, S, const FINGER: bool> BPlus<K, S, FINGER> {
+    fn forget(&mut self) {
+        self.finger.set((std::ptr::null(), 0, 0));
+    }
     fn collapse(&mut self) {
         if let Node::Inner(n) = &mut self.root {
             if n.children.len() == 1 {
@@ -388,8 +429,9 @@ impl<K: Key, S> BPlus<K, S> {
     }
 }
 
-impl<K: Key, S: Search> Map<K> for BPlus<K, S> {
+impl<K: Key, S: Search, const FINGER: bool> Map<K> for BPlus<K, S, FINGER> {
     fn insert(&mut self, k: K, v: u32) -> Option<u32> {
+        self.forget();
         let (old, split) = self.root.insert::<S>(k, v);
         if old.is_none() {
             self.len += 1;
@@ -408,19 +450,34 @@ impl<K: Key, S: Search> Map<K> for BPlus<K, S> {
         self.root.get::<S>(k)
     }
     fn remove(&mut self, k: &K) -> Option<u32> {
+        self.forget();
         let removed = self.root.remove_where::<S>(Some(k))?;
         self.len -= 1;
         self.collapse();
         Some(removed.1)
     }
     fn pop_first(&mut self) -> Option<(K, u32)> {
+        self.forget();
         let removed = self.root.remove_where::<S>(None)?;
         self.len -= 1;
         self.collapse();
         Some(removed)
     }
     fn entry_at(&self, i: usize) -> Option<(&K, u32)> {
-        self.root.entry_at(i)
+        if !FINGER {
+            return self.root.entry_at(i);
+        }
+        let (data, base, n) = self.finger.get();
+        if i.wrapping_sub(base) < n {
+            // SAFETY: the finger was set from a leaf of this tree, and every
+            // change to the tree goes through &mut self and resets it.
+            let e = unsafe { &*data.add(i - base) };
+            return Some((&e.0, e.1));
+        }
+        let (leaf, base) = self.root.leaf_at(i)?;
+        self.finger.set((leaf.as_ptr(), base, leaf.len()));
+        let e = &leaf[i - base];
+        Some((&e.0, e.1))
     }
     fn scan(&self) -> u64 {
         self.root.scan()
@@ -461,8 +518,18 @@ impl MakeKey for String {
     }
 }
 
-const OPS: [&str; 8] =
-    ["insert_random", "insert_ascending", "get", "scan", "pop_first", "remove_random", "entry_at", "churn"];
+const OPS: [&str; 9] = [
+    "insert_random",
+    "insert_ascending",
+    "get",
+    "scan",
+    "pop_first",
+    "remove_random",
+    "entry_at",
+    "churn",
+    "walk",
+];
+const WALK: usize = 8;
 
 struct Workload<K> {
     present: Vec<K>, // the keys in the map, in random order
@@ -521,7 +588,7 @@ fn run<K: Key, M: Map<K>>(op: usize, w: &Workload<K>, copies: usize) -> (f64, u6
             elapsed = start.elapsed();
             check = maps.iter().map(|m| m.len() as u64).sum();
         }
-        2 | 3 | 6 => {
+        2 | 3 | 6 | WALK => {
             let m: M = build(&w.present);
             let rounds = copies;
             let start = Instant::now();
@@ -534,6 +601,11 @@ fn run<K: Key, M: Map<K>>(op: usize, w: &Workload<K>, copies: usize) -> (f64, u6
                         }
                     }
                     3 => check = check.wrapping_add(m.scan()),
+                    WALK => {
+                        for i in 0..n {
+                            check = check.wrapping_add(m.entry_at(i).map_or(0, |e| u64::from(e.1)));
+                        }
+                    }
                     _ => {
                         for &i in &w.positions {
                             check = check.wrapping_add(m.entry_at(i).map_or(0, |e| u64::from(e.1)));
@@ -579,14 +651,15 @@ fn run<K: Key, M: Map<K>>(op: usize, w: &Workload<K>, copies: usize) -> (f64, u6
     (elapsed.as_nanos() as f64 / (copies * per) as f64, check)
 }
 
-const MAPS: [&str; 4] = ["flat", "btree", "bplus", "bplus_linear"];
+const MAPS: [&str; 5] = ["flat", "btree", "bplus", "bplus_linear", "bplus_finger"];
 
 fn run_map<K: Key>(which: usize, op: usize, w: &Workload<K>, copies: usize) -> (f64, u64) {
     match which {
         0 => run::<K, Flat<K>>(op, w, copies),
         1 => run::<K, Tree<K>>(op, w, copies),
         2 => run::<K, BPlus<K, Bisect>>(op, w, copies),
-        _ => run::<K, BPlus<K, Linear>>(op, w, copies),
+        3 => run::<K, BPlus<K, Linear>>(op, w, copies),
+        _ => run::<K, BPlus<K, Bisect, true>>(op, w, copies),
     }
 }
 
@@ -605,7 +678,7 @@ fn memory<K: Key, M: Map<K>>(keys: &[K]) -> (usize, usize) {
     result
 }
 
-fn bench<K: MakeKey>(key_name: &str, trials: usize) {
+fn bench<K: MakeKey>(key_name: &str, trials: usize, only: &[String]) {
     for &n in &[8usize, 64, 512, 4096, 32768] {
         let w: Workload<K> = workload(n, 0xc0ffee ^ n as u64);
         let copies = (131_072 / n).max(4);
@@ -614,27 +687,35 @@ fn bench<K: MakeKey>(key_name: &str, trials: usize) {
             memory::<K, Tree<K>>(&w.present),
             memory::<K, BPlus<K, Bisect>>(&w.present),
             memory::<K, BPlus<K, Linear>>(&w.present),
+            memory::<K, BPlus<K, Bisect, true>>(&w.present),
         ];
         let mut rng = Lcg(n as u64);
         for (op, name) in OPS.iter().enumerate() {
+            if !only.is_empty() && !only.iter().any(|o| o == name) {
+                continue;
+            }
             let mut samples: Vec<Vec<f64>> = vec![Vec::new(); MAPS.len()];
-            let mut checks = [0u64; 4];
-            let mut order = [0usize, 1, 2, 3];
+            let mut checks = [None; MAPS.len()];
+            let mut order: Vec<usize> = (0..MAPS.len()).filter(|&m| op != WALK || m != 1).collect();
             for trial in 0..trials {
                 shuffle(&mut order, &mut rng);
                 for &which in &order {
                     let (ns, c) = run_map::<K>(which, op, &w, copies);
-                    checks[which] = c;
+                    checks[which] = Some(c);
                     if trial > 0 {
                         samples[which].push(ns);
                     }
                 }
             }
+            let first = checks[0];
             assert!(
-                checks.iter().all(|&c| c == checks[0]),
+                checks.iter().flatten().all(|&c| Some(c) == first),
                 "{name} {key_name} {n}: the maps disagree: {checks:?}"
             );
             for (which, label) in MAPS.iter().enumerate() {
+                if samples[which].is_empty() {
+                    continue;
+                }
                 let v = &mut samples[which];
                 v.sort_by(|a, b| a.partial_cmp(b).unwrap());
                 println!(
@@ -651,15 +732,16 @@ fn bench<K: MakeKey>(key_name: &str, trials: usize) {
 // Every operation of the B+tree against the flat map, on random operations
 // at sizes that make the tree two and three levels deep.
 fn self_test() {
-    self_test_with::<Bisect>();
-    self_test_with::<Linear>();
+    self_test_with::<Bisect, false>();
+    self_test_with::<Linear, false>();
+    self_test_with::<Bisect, true>();
 }
 
-fn self_test_with<S: Search>() {
+fn self_test_with<S: Search, const FINGER: bool>() {
     let mut rng = Lcg(7);
     for &n in &[1usize, 70, 3000, 70_000] {
         let mut flat = Flat::<u32>::default();
-        let mut tree = BPlus::<u32, S>::default();
+        let mut tree = BPlus::<u32, S, FINGER>::default();
         for step in 0..4 * n {
             let k = rng.below(2 * n) as u32;
             match rng.below(10) {
@@ -668,8 +750,12 @@ fn self_test_with<S: Search>() {
                 7 => assert_eq!(flat.pop_first(), tree.pop_first()),
                 8 => assert_eq!(flat.get(&k), tree.get(&k)),
                 _ => {
+                    // a stretch of positions, so that a finger is used
+                    // between the changes of the steps around it
                     let i = rng.below(flat.len() + 1);
-                    assert_eq!(flat.entry_at(i), tree.entry_at(i));
+                    for j in i..(i + rng.below(80)).min(flat.len() + 1) {
+                        assert_eq!(flat.entry_at(j), tree.entry_at(j));
+                    }
                 }
             }
             assert_eq!(flat.len(), tree.len());
@@ -684,8 +770,10 @@ fn self_test_with<S: Search>() {
 
 fn main() {
     let trials: usize = std::env::args().nth(1).map(|t| t.parse().unwrap()).unwrap_or(9);
+    let only: Vec<String> = std::env::args().skip(2).collect();
+    assert!(only.iter().all(|o| OPS.contains(&o.as_str())), "operations: {OPS:?}");
     self_test();
     println!("map,key,operation,n,ns_per_entry,bytes_per_entry,allocations_to_build");
-    bench::<u32>("u32", trials);
-    bench::<String>("string", trials);
+    bench::<u32>("u32", trials, &only);
+    bench::<String>("string", trials, &only);
 }

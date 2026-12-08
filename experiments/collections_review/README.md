@@ -471,7 +471,9 @@ What the counted B+tree does, at 4,096 and 32,768 entries:
   that cost.
 - **Scans stay close to the array's.** They take 1.1 to 1.8 times the array's
   time for u32 and 1.6 to 2.8 times for strings, and are 2.5 to 8 times faster
-  than `BTreeMap`'s.
+  than `BTreeMap`'s. These scans walk the tree natively, which a Villanelle
+  program cannot do: it walks a map by `entry_at` at each position ("Walks
+  by position" below).
 - **`entry_at` is O(log n),** at 15 to 29 ns, against 0.6 to 0.9 ns in the
   array and 2,110 to 33,152 ns in `BTreeMap`, which walks the entries.
 - **`get`** takes 1.14 to 1.27 times the array's time for u32 by bisection,
@@ -488,6 +490,57 @@ What the counted B+tree does, at 4,096 and 32,768 entries:
   entries (the array 14, `BTreeMap` 4,381). The prototype allocates each leaf
   separately and gives it room for 65 entries. A map of up to 64 entries uses
   the array's memory and makes its allocations.
+
+### Walks by position
+
+The scans above walk each structure natively, through its own iterator. A
+Villanelle program cannot: the core reads a map in order only by `entry_at`
+at positions 0, 1, 2 and on (the library's `traversal.entry_at` does just
+that), and has no iterator. On the counted tree each of those positions
+descends from the root by counts. This was measured on 8 December 2026,
+after the author's choice below, as the operation `walk` of
+[`maps.rs`](maps.rs): `entry_at` at every position in order, per position.
+`BTreeMap` is left out, since its `entry_at` walks the entries. A fifth map,
+`bplus_finger`, is `bplus` with a finger. The tree keeps the leaf that
+`entry_at` reached last and the position of its first entry, so that
+`entry_at` of a position in that leaf reads it directly, and it forgets the
+finger at every insert, remove and `pop_first`. The self-test runs it
+against the flat map with stretches of up to 80 consecutive positions
+between changes. Three deliberate breaks each fail it: the finger kept
+after an insert, kept after a `pop_first`, and one position past its leaf.
+Two runs, of 9 and 15 trials, at load averages of 12 to 23
+([results](results/maps-walk.csv), the second):
+
+```sh
+./maps 15 walk entry_at > experiments/collections_review/results/maps-walk.csv
+```
+
+| Operation | Key | Entries | `flat` | `bplus` | `bplus_finger` |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `walk` | u32 | 512 | 0.56 | 9.44 | 1.14 |
+| `walk` | u32 | 4,096 | 0.80 | 23.18 | 1.88 |
+| `walk` | u32 | 32,768 | 0.80 | 27.12 | 2.21 |
+| `walk` | string | 512 | 0.62 | 8.98 | 1.13 |
+| `walk` | string | 4,096 | 0.53 | 14.97 | 1.20 |
+| `walk` | string | 32,768 | 0.95 | 34.30 | 2.89 |
+| `entry_at` | u32 | 4,096 | 1.06 | 28.75 | 20.83 |
+| `entry_at` | u32 | 32,768 | 1.45 | 53.52 | 50.76 |
+| `entry_at` | string | 4,096 | 1.00 | 26.04 | 19.62 |
+| `entry_at` | string | 32,768 | 1.34 | 42.80 | 43.38 |
+
+Without a finger a walk takes 9 to 55 ns a position past one leaf (both
+runs), 15 to 59 times the array. With it a walk takes 0.05 to 0.13 times
+that, 1.0 to 2.9 ns a position. A random `entry_at` took 0.61 to 1.01
+times the time without a finger in the second run. In the first run one
+case, string keys at 32,768 entries, took 1.58 times, and the rest 0.61 to
+0.90.
+
+The finger is a write behind the shared borrow that `entry_at` takes. No
+program observes it, and the oracle, the erased semantics and the checker
+do not change. It is safe while the tasks of a run share one thread, as
+they do now; tasks that run in parallel would need one per thread, or an
+atomic one. The author chose it on 8 December 2026. It lives in the root
+node of a tree, not in the map value, and a map of one leaf has none.
 
 The author chose on 7 December 2026 to adopt it, once phase 5 Numbers is in
 the crate (plan, phase 5). The recommendation was to adopt the counted B+tree

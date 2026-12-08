@@ -312,6 +312,19 @@ adopt it for `k ⇀ v` once the Numbers of this phase are in the crate:
 - `pop_first` keeps the array's O(1) tail;
 - C hosts get accessor functions.
 
+The scans of that measurement walked the tree natively, which no Villanelle
+program can do: the core reads a map in order only by `entry_at` at each
+position, and on the tree every position descends from the root, 9 to 55 ns
+a step at 512 to 32,768 entries against 0.5 to 1 ns on the array
+(`experiments/collections_review`, "Walks by position", 8 December 2026).
+On 8 December 2026 the author chose a finger: the root of a tree keeps the
+leaf that `entry_at` reached last and the position of its first entry, and
+forgets it at every change, so that the next position reads that leaf. In
+the prototype a walk then takes 1.0 to 2.9 ns a step and a random
+`entry_at` no more than before. The finger is a write behind the shared
+borrow that `entry_at` takes; no program observes it, and it holds while
+the tasks of a run share one thread. A map of one leaf has none.
+
 The integer conversions, spelled `u64(x)` by the author's choice of 7
 December 2026, and the operators `+% -% *%` and `+| -| *|` are in the crate
 since that day. For the floats of Numbers, which neither v1 nor the core had,
