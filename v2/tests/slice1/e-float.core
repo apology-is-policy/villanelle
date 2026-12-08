@@ -122,6 +122,16 @@ control calls_positive(a : f64) ■ { result {value : f64} }
 ⊤ ▷ p : Δ positive(a) ▸ result {value}
 p.result ▷ ■ result {value}
 
+┄ Where every `□` of a loop leaves a float literal alone, nothing expects a
+┄ type of the payload, and the literal is an `f64` ([C1]).
+control leaves(a : f64) ■ { result {value : f64} }
+⊤ ▷ s : ↻ once() {
+    ⊤ ▷ t : ? a < 1.0
+    t.true ▷ □ out {2.5}
+    t.false ▷ □ out {0.5}
+} ▸ out {v}
+⊤ ▷ ■ result {v - a}
+
 //! run arith(0.1, 0.2) => done result {0.30000000000000004, -0.1, 0.020000000000000004, 0.5}
 //! run arith(1.0, 0.0) => done result {1.0, 1.0, 0.0, inf}
 //! run arith(-1.0, 0.0) => done result {-1.0, -1.0, -0.0, -inf}
@@ -211,3 +221,6 @@ p.result ▷ ■ result {value}
 //! run positive(NaN) => not-an-execution
 //! run calls_positive(0.5) => done result {0.5}
 //! run calls_positive(NaN) => stuck X7 E-Call
+//! run leaves(0.5) => done result {2.0}
+//! run leaves(2.0) => done result {-1.5}
+//! run leaves(NaN) => done result {NaN}

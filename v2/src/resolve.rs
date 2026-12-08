@@ -4143,7 +4143,29 @@ impl<'g, 'a> Builder<'g, 'a> {
                         _ => {}
                     }
                 }
-                row.push(decided.unwrap_or(DEFAULT_INTEGER));
+                // Where no `□` gives the place a type, nothing expects one,
+                // and a literal has its own: `u32`, or `f64` for a float
+                // ([C1]). The `□` of the alternative agree on it ([C3]).
+                if decided.is_none() {
+                    for leave in &leaves {
+                        let own = literal_default(&leave.payload[place]);
+                        match &decided {
+                            Some(a) if *a != own => {
+                                return fail(
+                                    leave.line,
+                                    "C3",
+                                    format!(
+                                        "the `□ {}` statements differ in a payload type: {a} and {own}",
+                                        arm.alternative
+                                    ),
+                                );
+                            }
+                            None => decided = Some(own),
+                            _ => {}
+                        }
+                    }
+                }
+                row.push(decided.expect("a `□` of the alternative"));
             }
             types.push(row);
         }

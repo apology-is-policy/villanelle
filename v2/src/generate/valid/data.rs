@@ -96,7 +96,9 @@ impl Types {
     /// The usage kind of a type ([T1]).
     pub(super) fn kind(&self, ty: &Type) -> Kind {
         match ty {
-            Type::Bool | Type::Int(_) | Type::Ref(BorrowMode::Shared, _) => Kind::Copy,
+            Type::Bool | Type::Int(_) | Type::Float(_) | Type::Ref(BorrowMode::Shared, _) => {
+                Kind::Copy
+            }
             Type::String | Type::Ref(BorrowMode::Exclusive, _) => Kind::Drop,
             Type::Vector(item) => Kind::Drop.max(self.kind(item)),
             Type::Map(key, value) => Kind::Drop.max(self.kind(key)).max(self.kind(value)),
@@ -536,8 +538,12 @@ impl Generator<'_> {
 
     // Types.
 
-    /// A type for a name, a parameter or a field: one of slice 1, or data.
+    /// A type for a name, a parameter or a field: one of slice 1, or data;
+    /// a float now and then in a program with floats (`floats.rs`).
     pub(super) fn value_type(&mut self) -> Type {
+        if self.floats && self.fractions.chance(1, 6) {
+            return Type::Float(self.float_type());
+        }
         if self.data && self.rng.chance(1, 3) {
             self.data_type()
         } else {

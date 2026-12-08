@@ -271,6 +271,8 @@ impl Generator<'_> {
                     *held == BorrowMode::Exclusive && slot.lent.is_none(),
                 ),
                 Type::Bool | Type::Int(_) => (slot.ty.clone(), slot.mutable),
+                // No float is borrowed (`floats.rs`).
+                Type::Float(_) => continue,
                 other if self.types.kind(other) == Kind::Must => continue,
                 other => (other.clone(), slot.mutable),
             };

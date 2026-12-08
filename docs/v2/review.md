@@ -110,7 +110,7 @@ the draw. Each has an explanation in `v2/tests/audit/slice1.txt` through
 | 2 | 128 | 11 | 17 | 98 | 2 | 0 |
 | 3 | 153 | 25 | 28 | 92 | 8 | 0 |
 | 4 | 143 | 19 | 24 | 89 | 11 | 0 |
-| 5 | 155 | 31 | 24 | 89 | 11 | 0 |
+| 5 | 164 | 33 | 31 | 87 | 13 | 0 |
 
 The phase 5 sample was drawn on 4 December 2026 with
 `vn2 audit --slice 5 --seeds 40 --count 100 --draw 1`.
@@ -118,12 +118,17 @@ It was drawn again on 7 December, when one program of slice 5 in four
 gained the conversions and the total operators (oracle section 16.42): the
 30 mutants drawn from the ten changed programs among seeds 1 to 40 are
 explained anew, all equivalent, and two entries of unchanged programs fell
-past the end of the draw, one of them valid. Its 100 accepted mutants ran
-beside their originals on 147,408 pairs of entries and hosts. There were
-2,004 different observations and no stuck run. Seven mutants yielded a
-different observation in the draw. Four others changed an entry or exit
-contract. Each of the 100 has its own explanation in
-`v2/tests/audit/slice5.txt`.
+past the end of the draw, one of them valid. It was drawn again on 8
+December, when some programs of slice 5 gained floats (oracle section
+16.43): the 19 mutants drawn from the five changed programs among seeds 1
+to 40 left the draw, all equivalent; nine others of four of those
+programs and ten of unchanged programs, which the longer walk of the draw
+now reaches, came in, and they are explained, 17 equivalent and two
+valid. Its 100 accepted mutants ran beside their originals on 149,120
+pairs of entries and hosts. There were 2,772 different observations and
+no stuck run. Nine mutants yielded a different observation in the draw.
+Four others changed an entry or exit contract. Each of the 100 has its
+own explanation in `v2/tests/audit/slice5.txt`.
 
 On 4 December the author chose to record ordinary equivalence and
 distinguishing storage refusals separately. The ordinary class compares
@@ -137,7 +142,7 @@ outcome and both lengths. In the length probes it states the invariant
 that the one-pass loop keeps its initial counter. The opposite length
 assertion fails in each program
 (`the_audit_separates_an_unused_vector_from_its_storage_request`).
-The sample marks 22 storage differences inferred from the core. The
+The sample marks 23 storage differences inferred from the core. The
 four earlier samples retain the classifications recorded for those draws.
 
 On 4 December 2026 the standing campaign of the phase 5 forms
@@ -151,6 +156,16 @@ four (oracle section 16.42), the same command tried 15,380 mutants:
 resolution refused 2,325 and the checker rejected 2,716, including all
 1,829 with a stuck run, and accepted 10,339 with no stuck run; all 40
 programs checked, with 5,466 oracle runs.
+On 8 December, with floats in half of those programs (oracle section
+16.43), it tried 14,846 mutants: resolution refused 2,245 and the checker
+rejected 2,718, including all 1,844 with a stuck run, and accepted 9,882
+with no stuck run; all 40 programs checked, with 5,526 oracle runs. One
+mutant of seed 4 was not decided in 10 seconds: an obligation over
+products of remainders, a saturating sum and a conversion, with no float.
+Alone the checker refuses it at the limit of [J6] after 16.7 seconds
+(100,763 splits), and the oracle finds it stuck, so the verdict is right.
+Its cost is left open: RC35 (closed on 3 December) made another mutant over
+products of remainders fast, and this one still reaches the limit.
 The longer run (`vn2 fuzz --slice 5 --seed 1 --count 10000 --seconds 10`)
 reached every listed construct. All 1,469,844 oracle and erased runs agreed
 and none was stuck. Before RC41 the checker accepted 9,994 programs. After
@@ -4007,8 +4022,16 @@ Approved by the author on 23 November 2026, in this order:
    generator of slice 5 writes the conversions and the six total operators
    in one program in four since 7 December (oracle section 16.42), with what
    the fact logic knows of each, so the campaigns of slice 5 exercise them
-   in the oracle, the erased semantics, the checker and compiled code. It
-   writes no float yet.
+   in the oracle, the erased semantics, the checker and compiled code.
+   Since 8 December it writes floats too, in half of those programs
+   (oracle section 16.43): names, parameters and payload fields of `f32`
+   and `f64`, their arithmetic, comparisons and conversions, and the
+   decisions `Δ total_order(a, b)` and `Δ τ(x)`, with nothing known of a
+   float or of a comparison of floats, as the fact logic knows nothing of
+   them. Its first campaign found that `resolve` gave a loop's payload of
+   float literals alone the type `u32`, where [C1] gives `f64`; fixed the
+   same day, with a test that accepts and one that refuses. No float is
+   borrowed, held in data or passed to a function in a generated program.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

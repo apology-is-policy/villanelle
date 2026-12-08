@@ -3,15 +3,16 @@
 //!
 //! A limit and a decision on checked arithmetic are seen in the syntax. What
 //! a comparison compares and what a conversion converts are matters of
-//! types, so the program is resolved and its comparisons, conversions and
-//! total operators are counted in the typed program.
+//! types, so the program is resolved and its comparisons, conversions,
+//! total operators, floats and decisions on floats are counted in the typed
+//! program.
 
 use super::Coverage;
 use crate::int::Int;
-use crate::typed::{self, Arithmetic, IntType, Overflow, Type};
+use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 21] = [
+pub const BREADTH_CONSTRUCTS: [&str; 29] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -33,6 +34,14 @@ pub const BREADTH_CONSTRUCTS: [&str; 21] = [
     "sat-add",
     "sat-sub",
     "sat-mul",
+    "float-arith",
+    "float-negate",
+    "float-from-int",
+    "float-between",
+    "float-compare",
+    "float-f32",
+    "total-order",
+    "truncate",
 ];
 
 /// Whether every value of `source` is a value of `target` on every target
@@ -106,6 +115,17 @@ impl Coverage {
 
     fn command_expressions(&mut self, command: &typed::Command) {
         use typed::Command as C;
+        if let C::Decide {
+            op_kind: typed::Operation::Builtin { op, .. },
+            ..
+        } = command
+        {
+            match op {
+                BuiltinOp::TotalOrder => self.hit("total-order"),
+                BuiltinOp::Truncate(_) => self.hit("truncate"),
+                _ => {}
+            }
+        }
         match command {
             C::AssignPlace { target, value } => {
                 self.place_expressions(target);
@@ -158,9 +178,33 @@ impl Coverage {
         }
     }
 
-    /// The comparisons of data, the conversions and the total operators in
-    /// `expr`.
+    /// The comparisons of data, the conversions, the total operators and
+    /// the floats in `expr`.
     fn expressions(&mut self, expr: &typed::Expr) {
+        match expr {
+            typed::Expr::FloatArithmetic(_, _, _, ty)
+            | typed::Expr::FloatNegate(_, ty)
+            | typed::Expr::ToFloat(_, ty)
+                if *ty == FloatType::F32 =>
+            {
+                self.hit("float-f32")
+            }
+            _ => {}
+        }
+        match expr {
+            typed::Expr::FloatArithmetic(..) => self.hit("float-arith"),
+            typed::Expr::FloatNegate(..) => self.hit("float-negate"),
+            typed::Expr::ToFloat(inner, _) => self.hit(match inner.ty().deref_type() {
+                Type::Float(_) => "float-between",
+                _ => "float-from-int",
+            }),
+            typed::Expr::Compare(_, left, _)
+                if matches!(left.ty().deref_type(), Type::Float(_)) =>
+            {
+                self.hit("float-compare")
+            }
+            _ => {}
+        }
         match expr {
             typed::Expr::Convert(inner, target) => {
                 if let Type::Int(source) = inner.ty().deref_type() {
@@ -205,10 +249,13 @@ impl Coverage {
             | typed::Expr::Convert(inner, _)
             | typed::Expr::Not(inner)
             | typed::Expr::Box(inner, _)
-            | typed::Expr::Unbox(inner, _) => self.expressions(inner),
+            | typed::Expr::Unbox(inner, _)
+            | typed::Expr::FloatNegate(inner, _)
+            | typed::Expr::ToFloat(inner, _) => self.expressions(inner),
             typed::Expr::Index(left, right, _)
             | typed::Expr::Arithmetic(_, left, right, _)
             | typed::Expr::Total(_, _, left, right, _)
+            | typed::Expr::FloatArithmetic(_, left, right, _)
             | typed::Expr::Compare(_, left, right)
             | typed::Expr::And(left, right)
             | typed::Expr::Or(left, right) => {

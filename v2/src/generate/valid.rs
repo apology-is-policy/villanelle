@@ -46,6 +46,7 @@ mod boxes;
 mod breadth;
 mod data;
 mod faults;
+mod floats;
 mod numbers;
 mod recursion;
 mod tasks;
@@ -211,6 +212,7 @@ impl Know {
     fn top(ty: &Type) -> Know {
         match ty {
             Type::Int(int_ty) => Know::Int(Val::value(*int_ty, Range::ALL)),
+            Type::Float(_) => Know::Opaque,
             _ => Know::Bool(Tri::Unknown),
         }
     }
@@ -784,6 +786,14 @@ impl Lib<'_> {
                 };
                 Some(first.or(second))
             }
+            // [E-Float]: a comparison of floats is a symbol of the logic
+            // ([I6]); its operands ask what their integers ask.
+            Expr::Binary(operator, left, right)
+                if operator.level() == 3
+                    && self.float_comparison(left, right, env, evaluated).is_some() =>
+            {
+                self.float_comparison(left, right, env, evaluated).flatten()
+            }
             Expr::Binary(operator, left, right) if operator.level() == 3 => {
                 let ty = self
                     .anchor(left, env)
@@ -1119,6 +1129,11 @@ struct Generator<'r> {
     /// were.
     numbers: bool,
     figures: Rng,
+    /// Whether the program has the floats of phase 5 too (`floats.rs`), and
+    /// a source of its own for every choice of one, so that the programs of
+    /// slice 5 without them are those they were.
+    floats: bool,
+    fractions: Rng,
 }
 
 fn conjunction(parts: Vec<Expr>) -> Option<Expr> {
@@ -1600,6 +1615,12 @@ impl Generator<'_> {
     }
 
     fn comparison(&mut self, env: &Env, depth: u8) -> Expr {
+        if self.floats
+            && self.fractions.chance(1, 4)
+            && let Some(comparison) = self.compare_floats(env, depth)
+        {
+            return comparison;
+        }
         if self.breadth
             && self.wide.chance(1, 4)
             && let Some(equality) = self.data_equality(env)
@@ -1649,6 +1670,7 @@ impl Generator<'_> {
                 let (expr, val) = self.gen_int(env, *int_ty, depth);
                 (expr, Know::Int(val))
             }
+            Type::Float(float_ty) => (self.gen_float(env, *float_ty, depth), Know::Opaque),
             _ => {
                 let (expr, tri) = self.gen_bool(env, depth.min(2));
                 (expr, Know::Bool(tri))
@@ -3786,6 +3808,8 @@ pub fn valid(rng: &mut Rng) -> Program {
         tree: None,
         numbers: false,
         figures: Rng::new(0),
+        floats: false,
+        fractions: Rng::new(0),
     };
     let mut declarations = Vec::new();
     for index in 0..generator.rng.index(3) {
@@ -3845,6 +3869,9 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
     // One program of slice 5 in four has the numbers of phase 5.
     let mut figures = Rng::new(mix(&[rng.clone().word(), 0x6e756d62]));
     let numbers = breadth && figures.chance(1, 4);
+    // Half of those have its floats.
+    let mut fractions = Rng::new(mix(&[rng.clone().word(), 0x666c6f74]));
+    let floats = numbers && fractions.chance(1, 2);
     let mut generator = Generator {
         rng,
         functions: Vec::new(),
@@ -3884,6 +3911,8 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
         tree: None,
         numbers,
         figures,
+        floats,
+        fractions,
     };
     let mut declarations = generator.declare_types();
     if breadth && generator.wide.chance(2, 3) {

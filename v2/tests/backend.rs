@@ -1483,7 +1483,7 @@ fn floats_run_in_compiled_code_as_in_the_oracle_e_float() {
     let rules = include_str!("slice1/e-float.core");
     let (rule_program, rule_specs) =
         villanelle_v2::script::native_runs(rules).expect("native runs");
-    assert_eq!(rule_specs.len(), 83);
+    assert_eq!(rule_specs.len(), 86);
     for width in [64, 32] {
         verify_native_specs(&rule_program, &rule_specs, width);
         let ir = emit_llvm(&rule_program, width).expect("emits");

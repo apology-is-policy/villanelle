@@ -1,0 +1,11 @@
+┄ [C3] A float literal alone and an integer literal alone give the payload
+┄ of one alternative two types, `f64` and `u32` ([C1]).
+control f(a : u32) ■ { ok }
+⊤ ▷ s : ↻ once() {
+    ⊤ ▷ t : ? a < 1
+    t.true ▷ □ out {1.5}
+    t.false ▷ □ out {1}
+} ▸ out {v}
+⊤ ▷ ■ ok
+
+//! reject C3

@@ -84,6 +84,9 @@ impl Generator<'_> {
 
     /// A statement of phase 5, or `false` where none could be written.
     pub(super) fn breadth_step(&mut self, selector: &Selector, running: &[usize]) -> bool {
+        if self.floats && self.fractions.chance(1, 3) {
+            return self.float_step(selector, running);
+        }
         if let Some(tree) = self.tree
             && self.wide.chance(1, 3)
         {

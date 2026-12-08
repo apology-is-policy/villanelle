@@ -856,6 +856,8 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   On 7 December one program of slice 5 in four gained the conversions
   between integer types and the wrapping and saturating operators of
   phase 5 Numbers, with eight constructs more (section 16.42).
+  On 8 December half of those gained floats, with eight constructs more
+  (section 16.43).
 - **Fuzzing (`fuzz`, `vn2 fuzz`).** `vn2 fuzz --seed N --count N` takes the
   program of each seed through the reader, the oracle and the erased
   semantics on entries that satisfy its precondition, and asks the checker.
@@ -3779,6 +3781,90 @@ kept as text (`tests/kernels/rc42_seed*.core`), and
 `the_five_phase_five_search_findings_are_decided_rc42` tries each with the
 entries and hosts of its seed through `fuzz::one_of`, which tries a given
 program as `fuzz::one` tries the program of a seed. Not yet: floats.
+
+### 16.43 Floats in generated programs, 8 December 2026
+
+The generator of slice 5 writes the floats of sections 16.39 to 16.41 in
+half of the programs that have the numbers of section 16.42
+(`v2/src/generate/valid/floats.rs`). The flag (`Generator.floats`) and
+every choice of a float are drawn from a random source of their own
+(`Generator.fractions`), so that a program in which no float is chosen is
+the program it was: the first 600 programs of each slice were compared
+text for text before and after, slices 1 to 4 are unchanged, and 61 of
+those of slice 5 changed, each of them to hold floats. A float enters a
+program as the type of a name, a loop parameter, a parameter of a control
+or a boundary, or a payload field (`Generator::value_type`, one time in
+six in such a program), never as that of a function, a field of data, an
+element or a key, and it is never borrowed. Its expressions are literals
+(twelve of `f64` and eleven of `f32`, among them an inexact one, values
+past the significand of each type, one near the greatest value and a
+subnormal one), names, `+ - * ÷`, negation, a conversion of an integer
+evaluated at its own type, and a conversion between `f32` and `f64`; an
+expression of `f32` names one or is a conversion, since literals alone are
+`f64` ([C1]). A comparison of floats stands where a Boolean does, and one
+step of phase 5 in three is a decision `Δ total_order(a, b) ▸ before │
+equal │ after` or `Δ τ(x) ▸ truncated {v} │ outside`. What the generator
+knows (`Lib::float`, `Lib::float_comparison`) is what the fact logic
+knows: nothing of a float (`Know::Opaque`), and nothing of a comparison of
+floats, which is a symbol even where it compares a value with itself
+([I6]; `x = x` is false of a NaN); every alternative of the two decisions
+is reachable, and the value that `truncated` gives lies in its type ([A9]).
+
+The first campaign found a defect of `resolve` from section 16.39: where
+every `□` of a loop leaves a float literal alone in a place of its
+payload, nothing expects a type there and [C1] gives the literal `f64`,
+but `resolve` gave every such place `u32` and refused the program (seeds
+69 and 527). It now gives the place the type of its literals, and refuses
+by [C3] where the `□` of one alternative leave a float literal alone and
+an integer literal alone. Tests: the control `leaves` of
+`tests/slice1/e-float.core` (three runs, compiled too, so the native float
+test has 86 runs of that file) and
+`tests/slice1/reject-c3-leave-float-and-integer-literals.core`; both fail
+without the change.
+
+`generate::BREADTH_CONSTRUCTS` has 29: `float-arith`, `float-negate`,
+`float-from-int`, `float-between`, `float-compare`, `float-f32` (an
+expression of `f32`), `total-order` and `truncate`, counted in the typed
+program. With the release build, seeds 1 to 900 of `vn2 fuzz --slice 5
+--seconds 30` give 132,156 runs with no stuck run and no difference from
+the erased semantics, every construct reached and all 900 programs
+accepted; `--count 300 --native` gives 87,528 compiled runs that end as
+the oracle's (164,482 allocations, 1,572 runs `exhausted`); and `--count
+40 --seconds 10 --mutants` tries 14,846 mutants, of which `resolve`
+refuses 2,245, the checker rejects 2,718, among them all 1,844 with a
+stuck run, and accepts 9,882 with no stuck run. One mutant was not
+decided in time: a ShiftLiteral of seed 4 (`(…) mod 6` to `mod 7` in an
+obligation of `g1` over products of remainders, a saturating sum and a
+conversion to `i16`, no float among them). Alone it takes 16.7 seconds and
+reaches the limit of [J6] (100,763 splits), so the checker refuses it, and
+the oracle finds a stuck run of it; with `--seconds 60` the campaign of
+that seed rejects it. Its verdict is right; its cost is left open (review
+section 3, the slice 5 mutants).
+
+Tests: `every_float_literal_of_the_generator_is_a_finite_value_of_its_type`
+and `a_comparison_of_floats_is_unknown_and_asks_what_its_integers_ask_i6`
+(unit tests of `floats.rs`: a comparison of floats is unknown, of a value
+with itself too, and refines nothing; floats of two types do not compare;
+an integer converted to a float asks what it asks at its own type); the
+harness tests of slice 5, whose checker test takes seed 23 beside seeds 1
+to 20, since no program of the first 20 decides on a float, and seed 63,
+where the value that `truncated` gives is used. Thirteen mutants each fail
+a test: a comparison of floats known true, floats of two types compared,
+an integer converted to a float without its obligations, a literal alone
+of `f32` not converted, a value of `truncated` known to be 0 (the checker
+refuses the conversion of it to `i8` that seed 63 then writes, by [P5]),
+`total_order` always `before`, a comparison of floats that is no Boolean
+to the generator, none counted, the type, the comparison or the decision
+of a float drawn from the main source (each changes programs that hold
+no float, and the audit sees it), the loop payload of section 16.39
+typed `u32` again, and a float that is no copy value, with which the two
+harness tests of slice 5 do not end in ten minutes (why the generator
+does not end then was not traced). The
+audit of slice 5 was drawn again (`tests/audit/slice5.txt`): the 19
+mutants of the five changed programs among seeds 1 to 40 left the draw,
+nine others of four of them and ten of unchanged programs came in, and
+the 19 are explained, 17 equivalent and two valid. The five programs of
+RC42 are kept as text since section 16.42, so they are as they were.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

@@ -460,8 +460,11 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// semantics, and it reaches every construct of [`BREADTH_CONSTRUCTS`]: a
 /// limit of each kind, each of the four checked operations and a comparison
 /// of a string, a struct and a variant, a call to the enclosing control, a
-/// boxed tree, a widening and a narrowing conversion and each of the six
-/// wrapping and saturating operators.
+/// boxed tree, a widening and a narrowing conversion, each of the six
+/// wrapping and saturating operators, and of the floats their arithmetic, a
+/// negation, a conversion from an integer and one between `f32` and `f64`,
+/// a comparison, an expression of `f32`, `Δ total_order` and a decided
+/// conversion of a float to an integer.
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -597,11 +600,16 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 }
 
 /// The checker accepts the programs with the forms of phase 5 that the
-/// generator calls valid: those of the first 20 seeds, which hold every
-/// construct of [`BREADTH_CONSTRUCTS`]. Among the obligations are those of
-/// the operands of checked arithmetic and the precondition of
-/// `checked_div` ([P3]), and the facts of a sum and a difference that the
-/// rest of a body relies on.
+/// generator calls valid: those of the first 20 seeds and of seeds 23 and
+/// 63, which hold every construct of [`BREADTH_CONSTRUCTS`] (seed 23 the
+/// decisions on floats, `Δ total_order(a, b)` and `Δ τ(x)`, which no program
+/// of the first 20 has). Seed 63 uses the value that `truncated` gives: a
+/// generator that took it to be 0 writes a conversion of it to `i8` there,
+/// which the checker refuses by [P5]. Among the obligations are those of the
+/// operands of checked
+/// arithmetic and the precondition of `checked_div` ([P3]), those of an
+/// integer converted to a float, and the facts of a sum and a difference
+/// that the rest of a body relies on.
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -616,7 +624,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut accepted = 0;
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
-    for seed in 1..=20 {
+    for seed in (1..=20).chain([23, 63]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
         coverage.observe(&fuzz::program_in(seed, 5));
@@ -627,7 +635,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
         );
     }
     assert!(findings.is_empty(), "{}", findings.join("\n"));
-    assert_eq!(accepted, 20);
+    assert_eq!(accepted, 22);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }
