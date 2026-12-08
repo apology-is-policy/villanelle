@@ -552,6 +552,58 @@ the C interface stops depending on the layout. The checker, the oracle and
 the erased semantics do not change. The work is in `codegen`, the harness and
 the C header, and is planned after phase 5 Numbers.
 
+### How the crate will hold it (design, 8 December 2026)
+
+This is the design for compiled code, written before the code. Nothing in it
+is in the crate yet. It decides only what the author's choices leave open,
+and changes no program's meaning. The oracle, the erased semantics and the
+checker do not change.
+
+- **The map value stays `{data, len, cap}`.** `len` is always the number of
+  entries, so `len(m)` is unchanged. A tree is marked by `cap` holding the
+  tail bit alone. A tail always has an offset of at least one, because
+  `pop_first` moves it one entry on, so no array has that `cap`. Then `data`
+  is the root node. Any other `cap` is today's sorted array: its own buffer,
+  storage of the host, or a tail. That covers a map of one leaf, and also a
+  longer array that a host or the harness gives, which stays valid.
+- **A node** holds the finger (the data of the leaf `entry_at` reached last,
+  the position of its first entry and its length). It also holds its number
+  of children, its separators, and three parallel arrays: each child's
+  `data`, number of entries (the count) and `cap`, as a map value. A child
+  is a node where its `cap` is the marker, or else a leaf. Each array has
+  room for one child more than the most, which a node uses while it splits.
+  Only the root's finger is ever set, and every insert, remove and
+  `pop_first` clears it.
+- **A leaf** is a sorted array of entries in storage for 64 of them. Its
+  `cap` is that of its own buffer, or a tail's. `pop_first` makes the first
+  leaf a tail, so it stays O(1), as the array's does. A leaf that needs room
+  at its end first moves a tail to the front of its storage.
+- **Separators** are copies of keys. A key that owns storage is cloned into
+  one and dropped with it, since a key can leave its leaf while its
+  separator still bounds the leaf.
+- **Growth and shrinking.** Adding a key to an array of 64 entries or more
+  makes it a tree, with leaves at least half full under nodes at least half
+  full. A root of one child gives way to it. A tree whose root holds one leaf
+  is an array again.
+- **The code** is one LLVM template for the tree, `codegen/map_tree.ll`,
+  instantiated for each map type. Hooks emitted by the crate copy and drop a
+  key, and ask a run's capacity. The array's helpers stay as they are, and
+  the tree's call them for a map that is an array. The helpers that read a
+  map in order (equality, the printer of the harness) do so through
+  `entry_at`, so two maps of different shapes compare by their entries. A
+  copy and a release walk the nodes.
+- **Tests.** The native harness uses an order of its own: leaves of 4 and
+  nodes of 4, the fewest half of either. Then every native test and every
+  native campaign that makes a map of five entries makes a tree, and both
+  merging and sharing happen. The author's order (64, 32 and a quarter) is
+  that of a program and of the C interface.
+- **In two steps.** In the first, only the harness builds trees, and a
+  program's code is unchanged. In the second, programs build them too, and C
+  hosts read a map through accessor functions. The C tests and the
+  `ordered_maps` driver, which read the array's layout today, move to the
+  accessors then. The kernels are measured against Rust before that step is
+  pushed.
+
 ## 3. Sequences
 
 **Recommendation: no change.** Keep the flat vector, with the O(1) `take` and
