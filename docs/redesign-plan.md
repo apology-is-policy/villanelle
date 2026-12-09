@@ -326,9 +326,10 @@ borrow that `entry_at` takes; no program observes it, and it holds while
 the tasks of a run share one thread. A map of one leaf has none. The first
 of the two steps of the design (`experiments/collections_review`, "How the
 crate will hold it"), trees in the native harness with leaves and nodes of
-four, is in the crate since 8 December 2026 (oracle section 16.45); the
-second, trees in programs with C accessors and the order of 64 and 32,
-waits for its measurements.
+four, is in the crate since 8 December 2026 (oracle section 16.45); of
+the second, the C accessors are in the crate since 9 December 2026 (oracle
+section 16.46), and trees in programs with the order of 64 and 32 wait for
+their measurements.
 
 The integer conversions, spelled `u64(x)` by the author's choice of 7
 December 2026, and the operators `+% -% *%` and `+| -| *|` are in the crate

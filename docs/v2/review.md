@@ -4176,10 +4176,11 @@ Approved by the author on 23 November 2026, in this order:
    program of slice 5 in two changes a copy of one (RG17, closed). That is
    draft for the
    language:
-   the production lowering keeps every map a sorted array until C hosts
-   read a tree through accessor functions, and the order of 64 and 32 and
-   the measurements against the array and `BTreeMap` are owed with that
-   second step.
+   C hosts read and drop a map through the accessor functions of its type
+   since 9 December (oracle section 16.46), and the production lowering
+   keeps every map a sorted array until the order of 64 and 32 and the
+   measurements against the array and `BTreeMap`, the rest of that second
+   step.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

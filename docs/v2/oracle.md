@@ -2628,7 +2628,8 @@ releases its storage through `@vn2_vec_release` with the stride of an
 entry. `get`, `entry_at` and `remove` read and move entries within
 `data` and need no change. The C header has `vn2_map_storage(m, entry)`,
 which gives the pointer a host frees, and the driver of
-`experiments/ordered_maps` frees so.
+`experiments/ordered_maps` frees so. (Withdrawn on 9 December 2026: a host
+drops a map by the accessor functions of its type, section 16.46.)
 
 `v2/tests/slice2/checked_pop_first.core` (6 controls, 23 runs, accepted
 whole) starts each path from a tail. It pops a tail of a tail, reads one by
@@ -3901,7 +3902,7 @@ This is its first step: the native harness builds trees, and the
 production lowering keeps every map a sorted array, since the C interface
 still reads a map as one; the accessors that let a host read a tree, the
 order of production (leaves of 64, inner nodes of 32) and the measurements
-are the second step. Nothing of the oracle, the erased semantics or the
+are the second step (the accessors since 9 December, section 16.46). Nothing of the oracle, the erased semantics or the
 checker changes.
 
 A map value is `{data, len, cap}` as before, and `len` is the number of
@@ -4085,6 +4086,74 @@ remove gives none and is held by `checked_map_tree.core` alone: it
 misleads only a seek of a position in its leaf after a removal before
 that leaf, where the run shows what the seek found. Review RG17 has the
 check written for it and left out, and what the changes cost the checker.
+
+### 16.46 The accessor functions of a map in the C interface, 9 December 2026
+
+The author chose on 7 December 2026 that C hosts read a map through
+accessor functions once its representation changes (plan, phase 5). This is
+the first part of the second step of the design of section 16.45: the
+functions are in the module and the header, and the hosts of the
+repository use them. The production lowering still keeps every map a
+sorted array, so that what a host reads and frees is as before; the order
+of production, which makes a map past one leaf a tree in programs too, is
+the next part.
+
+The maps that a host can meet are those that the parameters and the fields
+of the results of the controls name, defined and extern, through vectors,
+borrows, boxes, maps and the fields of structs, variants and outcome types
+(`codegen::c_map_types`, in that order). For each, the header declares the
+entry type and two functions, named after the types of the key and the
+value:
+
+```c
+typedef struct vn2_map_string_pair_entry { struct vn2_string key; struct vn2_struct_pair value; } vn2_map_string_pair_entry;
+const vn2_map_string_pair_entry *vn2_map_string_pair_entry_at(const vn2_map *m, uint64_t position);
+void vn2_map_string_pair_drop(vn2_map *m);
+```
+
+`<prefix>_entry_at` gives the address of the entry at a position that the
+map has; for a tree it is the helper of `entry_at` of the program, which
+reads the finger and moves it. `<prefix>_drop` drops the map as the module
+drops one: its keys and values, then its storage, of a tail too. The word
+of a type in the prefix is the type as the core writes it for a scalar and
+`string`, `vec_<τ>`, `box_<τ>`, `map_<k>_<v>` and `ref_<τ>`, and the name
+of a declared type by `symbol_name`. Two maps whose prefixes are one (`a ⇀
+b_c` and `a_b ⇀ c`) are refused, by `check_symbol_names`, since their
+functions would be one symbol. The functions have the C calling convention
+and are `weak_odr`: every module of a host that names the map defines them
+alike, and the linker keeps one. A host still gives a map as a sorted
+array of its entries in `data`, `len` and `cap`, as a vector; the helpers
+take an array longer than a leaf as section 16.45 says. `vn2_map_storage`
+is gone from the header, since the storage of a tree is not one block, so a
+host that freed a map by it fails to compile instead of leaking a tree.
+
+`tests/maps_host.c` gives `extend` of `MAPS_TO_A_HOST` (`backend.rs`) a map
+`string ⇀ pair` of 0, 1, 3, 40 and 100 entries, reads the map that comes
+back, one key more, by `vn2_map_string_pair_entry_at`, finds every entry in
+order with the value it gave, and drops the map by
+`vn2_map_string_pair_drop`; the module's requests and the host's go to
+counting functions, which find nothing live after the drop. It is compiled
+at both widths, `-O0` and `-O2`, with `-Wall -Wextra -Werror`. The same
+test asks the header and the module for the functions of six maps reached
+through a vector, a borrowed struct, a box, a variant and a vector of maps,
+and the refusal of two maps with one prefix. The host of section 16.17
+(`tests/tails_host.c`) reads the maps of `least` and `refill` by their
+functions and drops them by them, its checking allocator finding each free
+at the start of a block and nothing live; it still prints the kind of a
+map's storage, which the test reads from the representation and a host
+need not know. The driver of `experiments/ordered_maps` digests and drops
+its maps by them: its allocations, bytes, counts and digests are those of
+the driver before, on every workload at 8, 64 and 4,096 entries. Eight
+breaks each fail one of the tests: an entry one position on, a drop that
+does nothing, a drop that frees the storage alone, no refusal of two
+prefixes, the entry type with the key's type for the value, and maps
+missed through a vector, through the fields of a struct and in the
+results of a control. The IR of the 110 programs of the experiments and
+the checked files and Rails files of the suite, at both widths, is the
+IR before for 200 of the 220 emissions and the IR before with the
+functions added for the other 20, six of them with the drop of the map,
+which no code of theirs had needed. The native harness, which no C host
+links, has none of them.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

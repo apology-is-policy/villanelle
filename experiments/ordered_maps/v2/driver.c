@@ -98,11 +98,9 @@ void vn2_m_free(void *p) {
     free(p);
 }
 
-/* An entry of the module's map: %vn2.map_entry.0 = { %vn2.string, i32 }. */
-typedef struct {
-    vn2_string key;
-    uint32_t value;
-} entry;
+/* An entry of the module's map string ⇀ u32, which the host reads and drops
+ * by the accessor functions of its type. */
+typedef vn2_map_string_u32_entry entry;
 
 typedef int32_t (*insert_call)(const vn2_vec *, vn2_map *);
 typedef int32_t (*lookup_call)(const vn2_map *, const vn2_vec *, uint64_t *, uint32_t *);
@@ -119,22 +117,21 @@ static const uint64_t PRIME = 1099511628211ULL;
 
 /* FNV-1a over the bytes of each key and then its value, in order. */
 static uint64_t map_digest(const vn2_map *map) {
-    const entry *entries = map->data;
     uint64_t h = 14695981039346656037ULL;
     for (uint64_t i = 0; i < map->len; i++) {
-        for (uint64_t b = 0; b < entries[i].key.len; b++) {
-            h = (h ^ (uint8_t)entries[i].key.data[b]) * PRIME;
+        const entry *e = vn2_map_string_u32_entry_at(map, i);
+        for (uint64_t b = 0; b < e->key.len; b++) {
+            h = (h ^ (uint8_t)e->key.data[b]) * PRIME;
         }
-        h = (h ^ entries[i].value) * PRIME;
+        h = (h ^ e->value) * PRIME;
     }
     return h;
 }
 
 static uint64_t total_of(const vn2_map *map) {
-    const entry *entries = map->data;
     uint64_t total = 0;
     for (uint64_t i = 0; i < map->len; i++) {
-        total += entries[i].value;
+        total += vn2_map_string_u32_entry_at(map, i)->value;
     }
     return total;
 }
@@ -144,15 +141,7 @@ static uint64_t digest_of(const answer *a) {
     return (uint64_t)a->tag + a->count * PRIME + a->total * 31 + a->third;
 }
 
-static void release_map(vn2_map *map) {
-    entry *entries = map->data;
-    for (uint64_t i = 0; i < map->len; i++) {
-        if (entries[i].key.cap != 0) {
-            free((void *)entries[i].key.data);
-        }
-    }
-    free(vn2_map_storage(map, sizeof(entry)));
-}
+static void release_map(vn2_map *map) { vn2_map_string_u32_drop(map); }
 
 static vn2_string text(const char *s, const char *suffix) {
     size_t a = strlen(s), b = strlen(suffix);

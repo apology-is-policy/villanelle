@@ -351,7 +351,8 @@ bytes include the 33 bytes of each key's text)
   harness's values and printer; host places through maps (`emit_host_place`);
   and the C interface. A C host now reads a map as
   `vn2_map {data, len, cap}`, an array of entries (with `vn2_map_storage` for
-  a tail), and the C tests rely on that layout. A tree needs accessor
+  a tail), and the C tests rely on that layout. (Since 9 December 2026 a host
+  reads and drops a map by accessor functions instead.) A tree needs accessor
   functions in the header. The oracle, the erased semantics and the checker do
   not depend on the representation: they see a map as a value with its facts.
 - **Not decided by the data here:** how large the maps of real programs are.
@@ -556,7 +557,9 @@ the C header, and is planned after phase 5 Numbers.
 
 This is the design for compiled code, written before the code. Its first step,
 the trees of the native harness, is in the crate since 8 December 2026 (oracle
-section 16.45); the second is not. It decides only what the author's choices
+section 16.45); of the second, the accessor functions of the C interface are
+in the crate since 9 December 2026 (oracle section 16.46), and trees in
+programs are not. It decides only what the author's choices
 leave open, and changes no program's meaning. The oracle, the erased semantics
 and the checker do not change.
 
@@ -598,6 +601,11 @@ and the checker do not change.
   native campaign that makes a map of five entries makes a tree, and both
   merging and sharing happen. The author's order (64, 32 and a quarter) is
   that of a program and of the C interface.
+- **The C interface.** A host gives a map as a sorted array of its entries,
+  as before, and reads and drops one that the module gives it only through
+  the functions of its type: `vn2_map_<k>_<v>_entry_at(m, position)` and
+  `vn2_map_<k>_<v>_drop(m)`, with the entry type `vn2_map_<k>_<v>_entry`
+  (oracle section 16.46). In the crate since 9 December 2026.
 - **In two steps.** In the first, only the harness builds trees, and a
   program's code is unchanged. In the second, programs build them too, and C
   hosts read a map through accessor functions. The C tests and the

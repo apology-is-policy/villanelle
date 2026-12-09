@@ -90,7 +90,20 @@ pub fn check_symbol_names(program: &Program) -> Result<(), String> {
     distinct(
         "resources",
         program.resources.iter().map(|r| r.name.as_str()),
-    )
+    )?;
+    // The accessor functions of two maps of the C interface would be one
+    // function (oracle section 16.46).
+    let mut seen: HashMap<String, String> = HashMap::new();
+    for (k, v) in c_map_types(program) {
+        let prefix = map_accessor_prefix(program, &k, &v);
+        let ty = Type::Map(Box::new(k), Box::new(v)).to_string();
+        if let Some(other) = seen.insert(prefix.clone(), ty.clone()) {
+            return Err(format!(
+                "the maps `{other}` and `{ty}` have one name of their accessor functions, `{prefix}`"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The words of C (C11 and C23), which are no names of a C program.
@@ -1271,7 +1284,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         let _ = writeln!(out, "#ifndef VN2_VEC_TAIL");
         let _ = writeln!(
             out,
-            "/* A vector whose cap has this bit is a tail, the rest of a buffer that `take`\n   consumed from the front: its storage begins cap & ~VN2_VEC_TAIL elements\n   before data. vn2_vec_storage gives the pointer to free (NULL for none), and\n   vn2_map_storage that of a map that `pop_first` left, counted in entries. */"
+            "/* A vector whose cap has this bit is a tail, the rest of a buffer that `take`\n   consumed from the front: its storage begins cap & ~VN2_VEC_TAIL elements\n   before data. vn2_vec_storage gives the pointer to free (NULL for none). */"
         );
         let _ = writeln!(
             out,
@@ -1281,12 +1294,6 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         let _ = writeln!(
             out,
             "static inline void *vn2_vec_storage(const vn2_vec *v, size_t element) {{\n    if (v->cap & VN2_VEC_TAIL) {{\n        return (char *)v->data - (size_t)(v->cap & ~VN2_VEC_TAIL) * element;\n    }}\n    return v->cap != 0 ? v->data : NULL;\n}}"
-        );
-        // A map that `pop_first` left is a tail in the same way, counted in
-        // entries.
-        let _ = writeln!(
-            out,
-            "static inline void *vn2_map_storage(const vn2_map *m, size_t entry) {{\n    return vn2_vec_storage((const vn2_vec *)m, entry);\n}}"
         );
         let _ = writeln!(out, "#endif");
         let mut visited = vec![false; program.structs.len()];
@@ -1365,6 +1372,31 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         if has_emit_builtin(program) {
             let _ = writeln!(out, "void vn2_builtin_emit(const struct vn2_string *text);");
         }
+        // A host gives a map as a sorted array of entries (data, len and
+        // cap as a vector's), and reads and drops a map the module gives it
+        // only through the accessor functions of its type, since the module
+        // holds a map past one leaf as a tree (oracle section 16.46).
+        let maps = c_map_types(program);
+        if !maps.is_empty() {
+            let _ = writeln!(
+                out,
+                "/* A host gives a map as a sorted array of its entries in data, len and cap, as\n   a vector, and reads and drops a map the module gives only by the functions of\n   its type: <prefix>_entry_at gives the entry at a position the map has, and\n   <prefix>_drop drops the map, its keys and values and its storage. */"
+            );
+        }
+        for (k, v) in &maps {
+            let prefix = map_accessor_prefix(program, k, v);
+            let _ = writeln!(
+                out,
+                "typedef struct {prefix}_entry {{ {} key; {} value; }} {prefix}_entry;",
+                c_header_value_ty(program, k, usize_bits),
+                c_header_value_ty(program, v, usize_bits)
+            );
+            let _ = writeln!(
+                out,
+                "const {prefix}_entry *{prefix}_entry_at(const vn2_map *m, {usize_c} position);"
+            );
+            let _ = writeln!(out, "void {prefix}_drop(vn2_map *m);");
+        }
         let _ = writeln!(out);
     }
 
@@ -1431,6 +1463,136 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         let _ = writeln!(out);
     }
     out
+}
+
+/// The word of a type in the names of the C interface that are made of
+/// types, the accessor functions of a map ([`map_accessor_prefix`]): a
+/// scalar or `string` as it is written, `vec_<τ>`, `box_<τ>` and
+/// `map_<k>_<v>`, and a declared type by [`symbol_name`] of its name.
+fn type_word(program: &Program, ty: &Type) -> String {
+    match ty {
+        Type::Bool => "bool".to_string(),
+        Type::Int(t) => t.name().to_string(),
+        Type::Float(f) => f.name().to_string(),
+        Type::String => "string".to_string(),
+        Type::Vector(e) => format!("vec_{}", type_word(program, e)),
+        Type::Box(e) => format!("box_{}", type_word(program, e)),
+        Type::Map(k, v) => format!("map_{}_{}", type_word(program, k), type_word(program, v)),
+        Type::Ref(_, inner) => format!("ref_{}", type_word(program, inner)),
+        Type::Struct(sid, _) => symbol_name(&program.structs[*sid].name).into_owned(),
+        Type::Variant(vid, _) => symbol_name(&program.variants[*vid].name).into_owned(),
+        Type::Outcome(oid, _) => symbol_name(&program.outcomes[*oid].name).into_owned(),
+        Type::Resource(rid, _) => symbol_name(&program.resources[*rid].name).into_owned(),
+        Type::Tasks(id, _) => format!("tasks_{}", symbol_name(&program.controls[*id].name)),
+        other => symbol_name(&other.to_string()).into_owned(),
+    }
+}
+
+/// The prefix of the accessor functions of the map `k ⇀ v` in the C
+/// interface: `vn2_map_<k>_<v>` by [`type_word`].
+fn map_accessor_prefix(program: &Program, k: &Type, v: &Type) -> String {
+    format!(
+        "vn2_map_{}_{}",
+        type_word(program, k),
+        type_word(program, v)
+    )
+}
+
+/// The map types that a C host can meet, in the order in which the
+/// parameters and the fields of the results of the controls (defined and
+/// extern, in the order of the program) name them, through vectors, boxes,
+/// maps and the fields of structs, variants and outcome types. Each has
+/// accessor functions in the module and the header (oracle section 16.46):
+/// a host reads a map by them and releases one by them, since a map past
+/// one leaf is a tree.
+pub fn c_map_types(program: &Program) -> Vec<(Type, Type)> {
+    fn visit(program: &Program, ty: &Type, seen: &mut HashSet<Type>, maps: &mut Vec<(Type, Type)>) {
+        let ty = ty.deref_type();
+        if !seen.insert(ty.clone()) {
+            return;
+        }
+        match ty {
+            Type::Vector(e) | Type::Box(e) | Type::Ref(_, e) => visit(program, e, seen, maps),
+            Type::Map(k, v) => {
+                visit(program, k, seen, maps);
+                visit(program, v, seen, maps);
+                maps.push(((**k).clone(), (**v).clone()));
+            }
+            Type::Struct(sid, _) => {
+                for f in &program.structs[*sid].fields {
+                    visit(program, &f.ty, seen, maps);
+                }
+            }
+            Type::Variant(vid, _) => {
+                for c in &program.variants[*vid].constructors {
+                    for f in &c.fields {
+                        visit(program, &f.ty, seen, maps);
+                    }
+                }
+            }
+            Type::Outcome(oid, _) => {
+                for a in &program.outcomes[*oid].alternatives {
+                    for f in &a.fields {
+                        visit(program, &f.ty, seen, maps);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut seen = HashSet::new();
+    let mut maps = Vec::new();
+    for control in &program.controls {
+        for p in &control.parameters {
+            visit(program, &p.ty, &mut seen, &mut maps);
+        }
+        for alt in &control.contract {
+            for f in &alt.fields {
+                visit(program, &f.ty, &mut seen, &mut maps);
+            }
+        }
+    }
+    maps
+}
+
+/// The accessor functions of the maps of [`c_map_types`] (oracle section
+/// 16.46), with the C calling convention, for a host: `<prefix>_entry_at`
+/// gives the address of the entry at a position, which the map has (a
+/// tree descends to it, and moves its finger, as `entry_at` does), and
+/// `<prefix>_drop` drops a map as the module drops one, its keys and values
+/// and its storage. They are `weak_odr`: every module of a host that names
+/// the map defines them alike, and the linker keeps one.
+fn emit_map_accessors(out: &mut String, reg: &mut RuntimeRegistry<'_>) {
+    let program = reg.program;
+    let u = reg.usize_ty;
+    for (k, v) in c_map_types(program) {
+        let prefix = map_accessor_prefix(program, &k, &v);
+        let ty = Type::Map(Box::new(k.clone()), Box::new(v.clone()));
+        let tid = reg.intern_type(&ty);
+        reg.require_drop(tid);
+        let mid = reg.map_ids[&(k.clone(), v.clone())];
+        let _ = writeln!(
+            out,
+            "define weak_odr ptr @{prefix}_entry_at(ptr %m, {u} %pos) nounwind {{\nentry:"
+        );
+        if reg.map_tree.is_some() {
+            let _ = writeln!(
+                out,
+                "  %e = call fastcc ptr @vn2_map_entry_at_any_{mid}(ptr %m, {u} %pos)"
+            );
+        } else {
+            let _ = writeln!(out, "  %data = load ptr, ptr %m");
+            let _ = writeln!(
+                out,
+                "  %e = getelementptr %vn2.map_entry.{mid}, ptr %data, {u} %pos"
+            );
+        }
+        let _ = writeln!(out, "  ret ptr %e\n}}\n");
+        let _ = writeln!(
+            out,
+            "define weak_odr void @{prefix}_drop(ptr %m) nounwind {{\nentry:\n  call fastcc void @vn2_drop_{tid}(ptr %m)\n  ret void\n}}\n"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -7947,6 +8109,7 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     let awaited = defined_await_targets(program).collect::<BTreeSet<_>>();
     emit_await_continuations(&mut body_out, program, &term_tys, usize_bits, &awaited);
     emit_program_bodies(&mut body_out, program, &mut reg, &term_tys, usize_bits)?;
+    emit_map_accessors(&mut body_out, &mut reg);
 
     let host_waits = host_wait::targets(program);
     host_wait::emit_support(

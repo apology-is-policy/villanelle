@@ -511,6 +511,165 @@ int main(void) {
     }
 }
 
+/// The program of `tests/maps_host.c`: `extend` adds a key to the map a
+/// host gives it and gives the map back.
+const MAPS_TO_A_HOST: &str = "struct pair {a : u8, b : u64}
+
+control extend(m : string ⇀ pair, k : string, b : u64) ■ { extended {m : string ⇀ pair} }
+⊤ ▷ ~n : string ⇀ pair := m
+⊤ ▷ i : Δ insert(&~n, k, pair {7, b}) ▸ inserted {} │ replaced {was}
+⊤ ▷ ■ extended {n}
+";
+
+/// A C host reads a map that the module gives it, and drops it, only
+/// through the accessor functions of its type (oracle section 16.46):
+/// `vn2_map_string_pair_entry_at` and `vn2_map_string_pair_drop`, with the
+/// entry type `vn2_map_string_pair_entry` of the header. The host gives
+/// sorted arrays of 0 to 100 entries, which the module extends by one key;
+/// it finds every entry in order with the value it gave, and its counting
+/// allocator nothing live after the drop. Two maps whose accessor
+/// functions would have one name are refused.
+#[test]
+fn a_c_host_reads_and_drops_a_map_by_the_accessor_functions_of_its_type_16_46() {
+    let program = villanelle_v2::load(MAPS_TO_A_HOST).unwrap_or_else(|error| panic!("{error}"));
+    let directory = std::env::temp_dir().join(format!("vn2-map-accessors-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory");
+    std::fs::write(directory.join("host.c"), include_str!("maps_host.c")).expect("written");
+    let expected = [
+        (0, "0: 0 1 k003=7,77 right live 0\n"),
+        (1, "1: 0 2 k000=0,1000 k003=7,77 right live 0\n"),
+        (
+            3,
+            "3: 0 4 k000=0,1000 k002=1,1001 k003=7,77 k004=2,1002 right live 0\n",
+        ),
+        (40, "40: 0 41 right live 0\n"),
+        (100, "100: 0 101 right live 0\n"),
+    ];
+    for bits in [64, 32] {
+        let header = emit_c_header(&program, bits);
+        let usize_c = if bits == 32 { "uint32_t" } else { "uint64_t" };
+        for declared in [
+            "typedef struct vn2_map_string_pair_entry { struct vn2_string key; struct vn2_struct_pair value; } vn2_map_string_pair_entry;".to_string(),
+            format!("const vn2_map_string_pair_entry *vn2_map_string_pair_entry_at(const vn2_map *m, {usize_c} position);"),
+            "void vn2_map_string_pair_drop(vn2_map *m);".to_string(),
+        ] {
+            assert!(header.contains(&declared), "{declared}\n{header}");
+        }
+        assert!(!header.contains("vn2_map_storage"), "{header}");
+        std::fs::write(directory.join("module.h"), header).expect("written");
+        let ir = emit_llvm(&program, bits)
+            .unwrap_or_else(|error| panic!("{error}"))
+            .replace("@malloc(", "@t_malloc(")
+            .replace("@realloc(", "@t_realloc(")
+            .replace("@free(", "@t_free(");
+        std::fs::write(directory.join("module.ll"), ir).expect("written");
+        for level in ["-O0", "-O2"] {
+            let binary = directory.join(format!("maps_{bits}{level}"));
+            let built = ProcessCommand::new("clang")
+                .current_dir(&directory)
+                .args([level, "-Wno-override-module", "-x", "ir", "module.ll"])
+                .args([
+                    "-x", "c", "-std=c11", "-Wall", "-Wextra", "-Werror", "host.c",
+                ])
+                .args(["-I.", "-o"])
+                .arg(&binary)
+                .output()
+                .expect("clang runs");
+            assert!(
+                built.status.success(),
+                "{bits} bits {level}: {}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+            for (n, line) in expected {
+                let ran = ProcessCommand::new(&binary)
+                    .arg(n.to_string())
+                    .output()
+                    .expect("it runs");
+                assert!(ran.status.success(), "{bits} bits {level} {n}: {ran:?}");
+                assert_eq!(
+                    String::from_utf8_lossy(&ran.stdout),
+                    line,
+                    "{bits} bits {level}"
+                );
+            }
+        }
+    }
+    std::fs::remove_dir_all(&directory).expect("removed");
+
+    // A map that a host meets through a vector, a struct, a borrow, a box,
+    // a variant or another map has its accessor functions too, declared in
+    // the header and defined in the module.
+    let nested = "struct holder {m : u16 ⇀ u8}
+
+variant shape {flat {m : i8 ⇀ i8} │ none {}}
+
+extern control nested(v : [u8 ⇀ u32], h : &holder, b : box⟨u32 ⇀ u64⟩, s : shape) ■ { done {m : u8 ⇀ [u16 ⇀ bool]} }
+";
+    let program = villanelle_v2::load(nested).unwrap_or_else(|error| panic!("{error}"));
+    let header = emit_c_header(&program, 64);
+    let ir = emit_llvm(&program, 64).unwrap_or_else(|error| panic!("{error}"));
+    let declared: Vec<&str> = header
+        .lines()
+        .filter_map(|line| {
+            line.split_once(" *")?
+                .1
+                .strip_suffix("_entry_at(const vn2_map *m, uint64_t position);")
+        })
+        .collect();
+    assert_eq!(
+        declared,
+        [
+            "vn2_map_u8_u32",
+            "vn2_map_u16_u8",
+            "vn2_map_u32_u64",
+            "vn2_map_i8_i8",
+            "vn2_map_u16_bool",
+            "vn2_map_u8_vec_map_u16_bool",
+        ],
+        "{header}"
+    );
+    for prefix in declared {
+        assert!(
+            header.contains(&format!("void {prefix}_drop(vn2_map *m);")),
+            "{header}"
+        );
+        assert!(
+            ir.contains(&format!(
+                "define weak_odr ptr @{prefix}_entry_at(ptr %m, i64 %pos)"
+            )),
+            "{prefix}"
+        );
+        assert!(
+            ir.contains(&format!("define weak_odr void @{prefix}_drop(ptr %m)")),
+            "{prefix}"
+        );
+    }
+
+    let colliding = "struct a {x : u8}
+
+struct b_c {x : u8}
+
+struct a_b {x : u8}
+
+struct c {x : u8}
+
+control one(m : a ⇀ b_c) ■ { done {n : usize} }
+⊤ ▷ n : usize := len(m)
+⊤ ▷ ■ done {n}
+
+control two(m : a_b ⇀ c) ■ { done {n : usize} }
+⊤ ▷ n : usize := len(m)
+⊤ ▷ ■ done {n}
+";
+    let program = villanelle_v2::load(colliding).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        emit_llvm(&program, 64).err().as_deref(),
+        Some(
+            "the maps `a ⇀ b_c` and `a_b ⇀ c` have one name of their accessor functions, `vn2_map_a_b_c`"
+        )
+    );
+}
+
 #[test]
 fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
     // 1. `spend.rails` with checked arithmetic host.

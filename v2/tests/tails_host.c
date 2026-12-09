@@ -1,8 +1,9 @@
 /* A C host of `slice2_surface/tails_to_a_host.rails` (review finding RB15).
  * The module's requests go to a checking allocator: each block has guard
  * bytes after it, a free must name the start of a live block, and nothing is
- * live at the end. The host frees each vector and map the module gives it by
- * its storage, which for a tail is not its data. */
+ * live at the end. The host frees each vector the module gives it by its
+ * storage, which for a tail is not its data, and reads and drops each map by
+ * the accessor functions of its type. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -85,20 +86,26 @@ static void show(const vn2_vec *v) {
 }
 
 /* An entry of a map u32 ⇀ u32: the key, then the value. */
-typedef struct { uint32_t key, value; } entry;
+typedef vn2_map_u32_u32_entry entry;
 
-/* A map of the keys 1..n, each with ten times its key as its value. */
+/* A map of the keys 1..n, each with ten times its key as its value, given as
+ * a sorted array of its entries. */
 static vn2_map make_map(uint32_t n) {
     if (n == 0) return (vn2_map){NULL, 0, 0};
     entry *e = t_malloc(n * sizeof(entry));
     for (uint32_t i = 0; i < n; i++) e[i] = (entry){i + 1, 10 * (i + 1)};
     return (vn2_map){e, n, n};
 }
-/* Prints a map the module gave, says what its storage is, and frees it. */
-static void show_map(const vn2_map *m) {
-    const entry *e = m->data;
+/* Prints a map the module gave by its accessor functions, says what its
+ * storage is, and drops it by them. What the storage is the test reads from
+ * the representation, which a host need not know: a map of up to one leaf is
+ * an array, which `pop_first` leaves a tail. */
+static void show_map(vn2_map *m) {
     printf("{");
-    for (uint64_t i = 0; i < m->len; i++) printf(i ? ", %u: %u" : "%u: %u", e[i].key, e[i].value);
+    for (uint64_t i = 0; i < m->len; i++) {
+        const entry *e = vn2_map_u32_u32_entry_at(m, i);
+        printf(i ? ", %u: %u" : "%u: %u", e->key, e->value);
+    }
     if (m->cap & VN2_VEC_TAIL) {
         printf("} tail\n");
     } else if (m->cap != 0) {
@@ -106,7 +113,7 @@ static void show_map(const vn2_map *m) {
     } else {
         printf("} none\n");
     }
-    t_free(vn2_map_storage(m, sizeof(entry)));
+    vn2_map_u32_u32_drop(m);
 }
 
 int main(void) {
