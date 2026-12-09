@@ -325,6 +325,11 @@ impl Coverage {
                 self.borrow_expr(left, names);
                 self.borrow_expr(right, names);
             }
+            Expr::Cond(condition, chosen, other) => {
+                self.borrow_expr(condition, names);
+                self.borrow_expr(chosen, names);
+                self.borrow_expr(other, names);
+            }
             Expr::Struct(_, items)
             | Expr::Variant(_, _, items)
             | Expr::Vector(items)

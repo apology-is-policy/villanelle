@@ -1,0 +1,98 @@
+┄ [E-Cond] `? e₁ → e₂ │ e₃` evaluates the condition and then only the
+┄ branch it chooses: the value is that branch's. A branch may rely on its
+┄ condition, as the right operand of `∧` relies on the left one ([E-Bool]),
+┄ and a branch that the condition does not choose is never stuck.
+control larger(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {? a ≥ b → a │ b}
+
+control share(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {? b ≠ 0 → a ÷ b │ 0}
+
+control eager(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {? b = 0 → a ÷ b │ 0}
+
+┄ The second branch may be a conditional, which chains; a conditional in
+┄ the condition or the first branch is bracketed.
+control sign(a : i32) ■ { result {value : i8} }
+⊤ ▷ ■ result {? a < 0 → -1 │ ? a = 0 → 0 │ 1}
+
+control nested(a : u8, b : u8) ■ { result {value : u8} }
+⊤ ▷ ■ result {? (? a > b → a │ b) ≥ 100 → 100 │ (? a > b → b │ a)}
+
+┄ A branch has the obligations of its operator under its condition only:
+┄ `delay * 2` fits only where the condition holds.
+control doubled(delay : u32, limit : u32) ■ { result {value : u32} }
+⊤ ▷ next : u32 := ? delay ≤ limit ÷ 2 → delay * 2 │ limit
+⊤ ▷ ■ result {next}
+
+control doubled_eagerly(delay : u32, limit : u32) ■ { result {value : u32} }
+⊤ ▷ next : u32 := ? delay ≥ limit ÷ 2 → delay * 2 │ limit
+⊤ ▷ ■ result {next}
+
+┄ A conditional of `bool`, a conditional in a test, and one in an operand
+┄ of an operator, bracketed there.
+control either(a : bool, b : bool, c : bool) ■ { yes │ no }
+⊤ ▷ t : ? (? a → b │ c)
+t.true ▷ ■ yes
+t.false ▷ ■ no
+
+control offset(a : u16, wide : bool) ■ { result {value : u16} }
+⊤ ▷ ■ result {a + (? wide → 1000 │ 1)}
+
+┄ A function can branch. In a formula its body stands for the call, and
+┄ the arithmetic of a formula is that of the integers ([E-Formula]): there
+┄ `a + 1` is 256 where `a` is 255.
+function clamp(value : u32, limit : u32) : u32 := ? value > limit → limit │ value
+
+control limited(a : u32) ■ { result {value : u32} ⇐ value ≤ 10 ∧ value = clamp(a, 10) }
+⊤ ▷ ■ result {clamp(a, 10)}
+
+control past(a : u8) ⊢ (? a = 255 → a + 1 │ 0) ≠ 256 ■ { ok }
+⊤ ▷ ■ ok
+
+┄ Floats have conditionals too.
+control nearer(x : f64, y : f64) ■ { result {value : f64} }
+⊤ ▷ ■ result {? x < y → x │ y}
+
+┄ A conditional in the operand of a loop's `↑`: the counter steps by two
+┄ while below the limit and by one after.
+control steps(limit : u8) ■ { done {count : u8} }
+⊤ ▷ s : ↻ walk(i : u8 := 0, n : u8 := 0) {
+    ⊢ i ≤ limit
+    ⊤ ▷ t : ? i = limit
+    t.true ▷ □ out {n}
+    t.false ▷ ↑ walk(? i + 2 ≤ limit → i + 2 │ i + 1, n + 1)
+} ▸ out {count}
+⊤ ▷ ■ done {count}
+
+//! run larger(3, 9) => done result {9}
+//! run larger(9, 3) => done result {9}
+//! run larger(4, 4) => done result {4}
+//! run share(9, 3) => done result {3}
+//! run share(9, 0) => done result {0}
+//! run eager(9, 3) => done result {0}
+//! run eager(9, 0) => stuck X7 E-Arith
+//! run sign(-7) => done result {-1}
+//! run sign(0) => done result {0}
+//! run sign(12) => done result {1}
+//! run nested(150, 3) => done result {100}
+//! run nested(30, 70) => done result {30}
+//! run doubled(100, 4294967295) => done result {200}
+//! run doubled(3000000000, 4000000000) => done result {4000000000}
+//! run doubled_eagerly(3000000000, 4000000000) => stuck X7 E-Arith
+//! run doubled_eagerly(10, 30) => done result {30}
+//! run either(true, true, false) => done yes
+//! run either(true, false, true) => done no
+//! run either(false, false, true) => done yes
+//! run offset(5, true) => done result {1005}
+//! run offset(5, false) => done result {6}
+//! run offset(65000, true) => stuck X7 E-Arith
+//! run limited(4) => done result {4}
+//! run limited(40) => done result {10}
+//! run past(7) => done ok
+//! run past(255) => not-an-execution
+//! run nearer(1.5, 2.5) => done result {1.5}
+//! run nearer(2.5, -0.0) => done result {-0.0}
+//! run nearer(NaN, 1.0) => done result {1.0}
+//! run steps(5) => done done {3}
+//! run steps(0) => done done {0}

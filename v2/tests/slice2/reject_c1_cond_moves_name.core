@@ -1,0 +1,7 @@
+// [C1] A branch of a conditional of a type that is not `copy` is no name:
+// it would move the name on the histories where the condition chose it, and
+// no site records that choice. `clone(a)` builds a value for it.
+control pick(flag : bool, a : string, b : string) ■ { result {text : string} }
+⊤ ▷ ■ result {? flag → a │ b}
+
+//! reject C1

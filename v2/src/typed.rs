@@ -565,6 +565,9 @@ pub enum Expr {
     /// or an index, or the place of `len` ([C1]). It is the value of the
     /// box ([E-Box]).
     Unbox(Box<Expr>, Type),
+    /// `? e₁ → e₂ │ e₃` of this type: the value of the branch that the
+    /// condition chooses, which alone is evaluated ([E-Cond], [C1]).
+    Cond(Box<Expr>, Box<Expr>, Box<Expr>, Type),
 }
 
 impl Expr {
@@ -600,6 +603,7 @@ impl Expr {
             | Expr::Call(_, _, ty)
             | Expr::Box(_, ty)
             | Expr::Unbox(_, ty)
+            | Expr::Cond(_, _, _, ty)
             | Expr::TasksEmpty(_, ty) => ty.clone(),
         }
     }
@@ -1420,6 +1424,9 @@ pub fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         | Expr::Compare(_, left, right)
         | Expr::And(left, right)
         | Expr::Or(left, right) => occurs(left, wanted) || occurs(right, wanted),
+        Expr::Cond(condition, chosen, other, _) => {
+            occurs(condition, wanted) || occurs(chosen, wanted) || occurs(other, wanted)
+        }
         Expr::Struct(_, items, _)
         | Expr::Variant(_, _, items, _)
         | Expr::Vector(items, _)

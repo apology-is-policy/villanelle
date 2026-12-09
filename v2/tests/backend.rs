@@ -1251,6 +1251,36 @@ fn total_operators_run_in_compiled_code_as_in_the_oracle_e_arith() {
 }
 
 #[test]
+fn conditionals_run_in_compiled_code_as_in_the_oracle_e_cond() {
+    // Phase 5, value-position decisions. Compiled code branches on the
+    // condition and evaluates the chosen branch only, so `? b ≠ 0 → a ÷ b
+    // │ 0` never divides by zero: every run of the rule file that ends and
+    // every run of the checked file and of the Rails file, as the reader
+    // gives it to the core, at both widths, -O0 and -O2.
+    let checked = include_str!("slice1/checked_cond.core");
+    let (program, _) = villanelle_v2::script::native_runs(checked).expect("native runs");
+    villanelle_v2::check::check(&program).expect("the checker accepts the file");
+    let rails = include_str!("slice1_surface/conditionals.rails");
+    let tree = surface::elaborate(rails).expect("conditionals.rails reads");
+    let runs: Vec<&str> = rails
+        .lines()
+        .filter(|line| line.starts_with("//! run"))
+        .collect();
+    let printed = format!("{}\n{}\n", tree.print(), runs.join("\n"));
+    for (label, source, count) in [
+        ("checked_cond", checked, 30),
+        ("e-cond", include_str!("slice1/e-cond.core"), 27),
+        ("conditionals.rails", printed.as_str(), 15),
+    ] {
+        let (program, specs) = villanelle_v2::script::native_runs(source).expect("native runs");
+        assert_eq!(specs.len(), count, "{label}");
+        for width in [64, 32] {
+            verify_native_specs(&program, &specs, width);
+        }
+    }
+}
+
+#[test]
 fn signed_remainder_handles_the_smallest_dividend_rb20() {
     let source = include_str!("slice1/checked_remainder.core");
     let (program, specs) = villanelle_v2::script::native_runs(source).expect("native runs");

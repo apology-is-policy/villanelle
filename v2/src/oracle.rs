@@ -1478,6 +1478,15 @@ impl Evaluator<'_> {
             Expr::Or(left, right) => {
                 Value::Bool(boolean(self.value(left, env)?)? || boolean(self.value(right, env)?)?)
             }
+            // [E-Cond]: only the branch that the condition chooses is
+            // evaluated.
+            Expr::Cond(condition, chosen, other, _) => {
+                if boolean(self.value(condition, env)?)? {
+                    self.value(chosen, env)?
+                } else {
+                    self.value(other, env)?
+                }
+            }
             Expr::Call(id, arguments, _) => {
                 let function = &self.program.functions[*id];
                 let mut values = Vec::new();
@@ -1665,6 +1674,13 @@ impl Evaluator<'_> {
                 let left = boolean(self.term(left, env)?)?;
                 let right = boolean(self.term(right, env)?)?;
                 Value::Bool(left || right)
+            }
+            Expr::Cond(condition, chosen, other, _) => {
+                if boolean(self.term(condition, env)?)? {
+                    self.term(chosen, env)?
+                } else {
+                    self.term(other, env)?
+                }
             }
             Expr::Call(id, arguments, _) => {
                 let mut values = Vec::new();
@@ -2716,6 +2732,14 @@ impl<'a> Machine<'a> {
             Expr::Or(left, right) => Value::Bool(
                 boolean(self.eval_expr(left, false)?)? || boolean(self.eval_expr(right, false)?)?,
             ),
+            // [E-Cond]: the condition is read, and the branch it chooses is
+            // evaluated as the conditional is, consumed or read; the other
+            // branch is not evaluated.
+            Expr::Cond(condition, chosen, other, _) => {
+                let holds = boolean(self.eval_expr(condition, false)?)?;
+                self.count("E-Cond");
+                self.eval_expr(if holds { chosen } else { other }, consumed)?
+            }
             Expr::Call(id, arguments, _) => {
                 let function = &self.program.functions[*id];
                 let mut values = Vec::with_capacity(arguments.len());

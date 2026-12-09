@@ -4248,6 +4248,56 @@ line for line: 87,048 compiled runs end as the oracle's, 2,036 of them given
 a map of more than one leaf and 790 a tree, 168,792 allocations, no
 finding.
 
+### 16.48 The conditional expression, 9 December 2026
+
+The first of the value-position decisions of phase 5, by the author's
+choices of 9 December 2026 (plan, phase 5): `? c → a │ b` (core [E-Cond],
+[C1], [P7]; fact logic [I14]; surface section 4.3). `syntax::Expr::Cond`
+and `typed::Expr::Cond` hold it; the core text and Rails read `?`, `→` and
+`│` (word form `if c => a | b`) and print it at the loosest level, so that
+the second branch chains and a conditional elsewhere is bracketed.
+
+- `resolve.rs` (`Typer::conditional`): a `bool` condition, two branches of
+  the expected type, no borrow or view type, and, through
+  `Typer::names_or_moves`, no branch that is a place of a type that is not
+  `copy` or moves a name, through a constructor's fields or otherwise.
+  Availability and the history bits of release are formulas over sites,
+  and the condition of an expression is none.
+- The oracle and the erased semantics evaluate the condition and the
+  chosen branch only, consumed or read as the conditional is; the oracle
+  counts `E-Cond`.
+- The checker owes the obligations of each branch under its condition
+  (`check_expr_obligations`). A conditional of `bool` is the formula
+  `(c ∧ φ₁) ∨ (¬c ∧ φ₂)`, any other a fresh term `_cond` defined by
+  `add_def_linear` in each case, with no interval of its type: in a formula
+  a branch is a term of the integers, and with the interval `? a = 255 →
+  a + 1 │ 0` at `u8` would make the case `a = 255` contradictory.
+- Compiled code branches on the condition, stores the chosen branch into a
+  temporary and reads it after the join. A conditional of a type that is
+  not `copy` is never rooted in a name, so a reader that does not consume
+  it destroys it as any temporary ([E-Temp]).
+
+Tests: `tests/slice1/e-cond.core` (31 runs, 27 compared with the erased
+semantics; `share(9, 0)` is done only if the first branch is not evaluated,
+`eager(9, 0)` is stuck by its branch), `tests/slice1/checked_cond.core` (30
+runs, accepted whole, 89 certificates), `tests/slice2/checked_cond_data.core` (15
+runs: strings, structs and vectors consumed and read in place),
+`tests/slice1_surface/conditionals.rails` (15 runs, 38 certificates, kept
+by the formatter as written), refusals `reject-c1-cond-condition`,
+`reject-c1-cond-branch-types`, `reject_c1_cond_moves_name`,
+`reject_c1_cond_moves_field`, `reject_c1_cond_field_place`,
+`reject_c1_cond_borrow` and `reject_c1_cond_view`, the checker test
+`a_conditional_owes_each_branch_only_under_its_condition_e_cond_p5_i14`
+(six pairs of a program accepted and one stuck and refused), and the native
+tests `conditionals_run_in_compiled_code_as_in_the_oracle_e_cond` (the two
+slice 1 files and the Rails file, both widths, `-O0` and `-O2`) and
+`conditionals_of_data_run_in_compiled_code_as_the_oracle_runs_them_e_cond`
+(allocations counted). Seven breaks each fail one of these tests: the
+oracle or compiled code evaluating both branches, the erased semantics
+taking the other branch, the checker owing the first branch everywhere or
+giving the conditional's term the interval of its type, `resolve` letting a
+branch move a name, and the Rails reader without the conditional.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

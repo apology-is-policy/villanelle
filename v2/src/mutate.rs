@@ -444,6 +444,11 @@ fn walk(expr: &mut Expr, visit: &mut dyn FnMut(&mut Expr)) {
             walk(left, visit);
             walk(right, visit);
         }
+        Expr::Cond(condition, chosen, other) => {
+            walk(condition, visit);
+            walk(chosen, visit);
+            walk(other, visit);
+        }
         Expr::Struct(_, items)
         | Expr::Variant(_, _, items)
         | Expr::Vector(items)

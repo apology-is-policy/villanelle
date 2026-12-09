@@ -398,6 +398,9 @@ fn cheap(expr: &Expr, fixed: &dyn Fn(VarId) -> bool) -> bool {
             scalar(&left.ty()) && cheap(left, fixed) && cheap(right, fixed)
         }
         Expr::And(left, right) | Expr::Or(left, right) => cheap(left, fixed) && cheap(right, fixed),
+        Expr::Cond(condition, chosen, other, ty) => {
+            scalar(ty) && cheap(condition, fixed) && cheap(chosen, fixed) && cheap(other, fixed)
+        }
         _ => false,
     }
 }
@@ -5103,6 +5106,35 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 let _ = writeln!(self.code, "{end_lbl}:");
                 let reg = self.fresh_reg();
                 let _ = writeln!(self.code, "  {reg} = load i1, ptr {tmp}");
+                reg
+            }
+            // [E-Cond]: only the branch that the condition chooses is
+            // evaluated, so a branch whose obligation holds only under its
+            // condition is never executed outside it. A branch of a type
+            // that is not copy is a value built for the conditional ([C1]),
+            // which the conditional's reader consumes or destroys.
+            Expr::Cond(condition, chosen, other, ty) => {
+                let ll = self.llvm_ty(ty.deref_type());
+                let tmp = self.alloc_temp(&ll);
+                let c = self.emit_expr(condition, access);
+                let then_lbl = self.fresh_label("cond_then");
+                let else_lbl = self.fresh_label("cond_else");
+                let end_lbl = self.fresh_label("cond_end");
+                let _ = writeln!(
+                    self.code,
+                    "  br i1 {c}, label %{then_lbl}, label %{else_lbl}"
+                );
+                let _ = writeln!(self.code, "{then_lbl}:");
+                let first = self.emit_expr(chosen, access);
+                let _ = writeln!(self.code, "  store {ll} {first}, ptr {tmp}");
+                let _ = writeln!(self.code, "  br label %{end_lbl}");
+                let _ = writeln!(self.code, "{else_lbl}:");
+                let second = self.emit_expr(other, access);
+                let _ = writeln!(self.code, "  store {ll} {second}, ptr {tmp}");
+                let _ = writeln!(self.code, "  br label %{end_lbl}");
+                let _ = writeln!(self.code, "{end_lbl}:");
+                let reg = self.fresh_reg();
+                let _ = writeln!(self.code, "  {reg} = load {ll}, ptr {tmp}");
                 reg
             }
             Expr::Or(left, right) => {

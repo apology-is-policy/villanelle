@@ -1,0 +1,6 @@
+┄ [C1] The condition of a conditional is a `bool`: a number is no
+┄ condition.
+control f(a : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {? a → 1 │ 2}
+
+//! reject C1

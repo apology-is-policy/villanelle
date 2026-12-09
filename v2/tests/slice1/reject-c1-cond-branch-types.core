@@ -1,0 +1,5 @@
+┄ [C1] The two branches of a conditional have one type, the conditional's.
+control f(a : u32, flag : bool) ■ { result {value : u32} }
+⊤ ▷ ■ result {? a > 3 → a │ flag}
+
+//! reject C1

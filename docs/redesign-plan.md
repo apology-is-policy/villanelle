@@ -363,6 +363,23 @@ the author chose the same day:
   becomes a float, and an `f64` an `f32`, rounded to nearest, and is
   never stuck.
 
+Value-position decisions come next, then closures, then views and iteration.
+For value-position decisions (corpus limits O2 and O3) the author chose on 9
+December 2026:
+
+- a conditional expression `? c → a │ b`, pure, in functions, formulas and
+  control bodies, whose branches carry their obligations only under their
+  condition, so that a function can branch;
+- a decision whose arms give values, `x := Δ ω(ā)` with `├ a {p} → e`,
+  only on the right of a bind or an assignment. It elaborates to the decision
+  and one guarded bind for each arm, so the core does not change, and an arm
+  may end with `■`, `□`, `↑` or `⊥` instead;
+- `x := ω(ā)` binds the one field of the one alternative of an operation
+  that has exactly that, and stops compiling when the operation gains an
+  alternative or a field;
+- the value of an arm is one expression after `→`; an arm that needs
+  statements first is an ordinary decision with paths.
+
 ### Phase 6. Algebra at compile time
 
 - **Symbolic automata.** The checker already computes, for each instruction, the

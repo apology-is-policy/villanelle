@@ -109,6 +109,7 @@ fn literal_default(expr: &syntax::Expr) -> Type {
 pub(crate) fn float_literal(expr: &syntax::Expr) -> bool {
     match expr {
         syntax::Expr::Float(_) => true,
+        syntax::Expr::Cond(_, chosen, other) => float_literal(chosen) || float_literal(other),
         syntax::Expr::Unary(syntax::Unary::Negate, inner) => float_literal(inner),
         syntax::Expr::Binary(operator, left, right) if operator.level() > 3 => {
             float_literal(left) || float_literal(right)
@@ -713,6 +714,15 @@ impl Typer<'_> {
                     (None, None) => None,
                 }
             }
+            syntax::Expr::Cond(_, chosen, other) => match (self.kind(chosen)?, self.kind(other)?) {
+                (Some(a), Some(b)) if a != b => {
+                    return self.error(format!(
+                        "the branches of a conditional have the types {a} and {b}"
+                    ));
+                }
+                (Some(a), _) | (_, Some(a)) => Some(a),
+                (None, None) => None,
+            },
             syntax::Expr::Call(name, arguments) => {
                 if !self.globals.function_ids.contains_key(name.as_str()) && name == "trim" {
                     return Ok(Some(Type::String));
@@ -1582,6 +1592,9 @@ impl Typer<'_> {
             syntax::Expr::Binary(operator, left, right) => {
                 self.binary(*operator, left, right, expected)
             }
+            syntax::Expr::Cond(condition, chosen, other) => {
+                self.conditional(condition, chosen, other, expected)
+            }
             syntax::Expr::Call(name, arguments) => {
                 if !self.globals.function_ids.contains_key(name.as_str()) && name == "trim" {
                     if *expected != Type::String {
@@ -1651,6 +1664,68 @@ impl Typer<'_> {
                 }
                 Ok(Expr::Count(vid))
             }
+        }
+    }
+
+    /// `? e₁ → e₂ │ e₃` where `expected` is expected ([C1], [E-Cond]): a
+    /// `bool` condition and two branches of the expected type. A conditional
+    /// lends nothing, so its type holds no borrow or view; and where its type
+    /// is not `copy`, its branches are values built for it, not places, since
+    /// a branch is consumed where the conditional is and nothing records
+    /// which branch moved its name.
+    fn conditional(
+        &self,
+        condition: &syntax::Expr,
+        chosen: &syntax::Expr,
+        other: &syntax::Expr,
+        expected: &Type,
+    ) -> Result<Expr, Error> {
+        if self.globals.contains_borrow_or_view(expected) {
+            return self.error(format!(
+                "a conditional stands where {expected} is expected; a conditional lends nothing"
+            ));
+        }
+        let condition = self.build(condition, &Type::Bool)?;
+        let chosen = self.build(chosen, expected)?;
+        let other = self.build(other, expected)?;
+        if self.mode == Mode::Expression
+            && (self.names_or_moves(&chosen, true) || self.names_or_moves(&other, true))
+        {
+            return self.error(format!(
+                "a branch of a conditional of type {expected} names a place or moves a name; \
+                 where its type is not copy, its branches are values built for it"
+            ));
+        }
+        Ok(Expr::Cond(
+            Box::new(condition),
+            Box::new(chosen),
+            Box::new(other),
+            expected.clone(),
+        ))
+    }
+
+    /// Whether `expr`, consumed where `consumed` says, is a place of a type
+    /// that is not `copy` or moves a name ([C1]). A branch of a conditional
+    /// is consumed where the conditional is, and no site records which
+    /// branch the condition chose, so a branch may do neither; operators,
+    /// functions, `len` and `clone` read their operands.
+    fn names_or_moves(&self, expr: &Expr, consumed: bool) -> bool {
+        match expr {
+            Expr::Var(_, ty)
+            | Expr::Old(_, ty)
+            | Expr::Move(_, ty)
+            | Expr::Borrow(_, _, ty)
+            | Expr::Field(_, _, _, ty)
+            | Expr::Index(_, _, ty)
+            | Expr::Unbox(_, ty) => consumed && self.globals.kind(ty) != Kind::Copy,
+            Expr::Struct(_, items, _) | Expr::Variant(_, _, items, _) | Expr::Vector(items, _) => {
+                items.iter().any(|item| self.names_or_moves(item, true))
+            }
+            Expr::Box(inner, _) => self.names_or_moves(inner, true),
+            Expr::Cond(_, chosen, other, _) => {
+                self.names_or_moves(chosen, consumed) || self.names_or_moves(other, consumed)
+            }
+            _ => false,
         }
     }
 
@@ -4308,6 +4383,10 @@ fn marks_a_read(expr: &syntax::Expr, read: bool) -> bool {
         E::Index(left, right) | E::Binary(_, left, right) => {
             marks_a_read(left, true) || marks_a_read(right, true)
         }
+        // A branch is consumed where the conditional is ([E-Cond]).
+        E::Cond(condition, chosen, other) => {
+            marks_a_read(condition, true) || marks_a_read(chosen, read) || marks_a_read(other, read)
+        }
         E::Call(_, arguments) => arguments
             .iter()
             .any(|argument| marks_a_read(argument, true)),
@@ -4362,6 +4441,11 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
         | Expr::Or(left, right) => {
             calls(left, out);
             calls(right, out);
+        }
+        Expr::Cond(condition, chosen, other, _) => {
+            calls(condition, out);
+            calls(chosen, out);
+            calls(other, out);
         }
         Expr::Call(id, arguments, _) => {
             out.push(*id);
@@ -5504,6 +5588,9 @@ fn syntax_mentions(expr: &syntax::Expr, name: &str) -> bool {
         | E::Box(inner)
         | E::Unary(_, inner) => syntax_mentions(inner, name),
         E::Index(a, b) | E::Binary(_, a, b) => syntax_mentions(a, name) || syntax_mentions(b, name),
+        E::Cond(c, a, b) => {
+            syntax_mentions(c, name) || syntax_mentions(a, name) || syntax_mentions(b, name)
+        }
         E::Struct(_, items) | E::Variant(_, _, items) | E::Vector(items) | E::Call(_, items) => {
             items.iter().any(|item| syntax_mentions(item, name))
         }

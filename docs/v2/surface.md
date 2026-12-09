@@ -473,7 +473,7 @@ Expr   ::= literal | name | Expr . name | Place [ Expr ] | QName ( Expr,* )
          | Expr . name ( Expr,* ) | name { Expr,* } | name . name [{ Expr,* }]
          | [ Expr,* ] | ∅ | len ( Place ) | clone ( Place )
          | ( Expr ) | ¬ Expr | - Expr
-         | Expr op Expr
+         | Expr op Expr | ? Expr → Expr │ Expr
 Place  ::= name | Place . name | Place [ Expr ]
 ```
 
@@ -481,6 +481,15 @@ A constructor without fields may leave out its braces: `op.add`. It is told
 from the field of a value by its first name, which is a variant type and not
 a value. In `{ Field,* }`, a name after `∈` that is followed by `:` begins
 the next field, and any other name there is one more origin.
+
+A conditional `? c → a │ b` is the value of `a` where `c` holds and of `b`
+where it does not, and only that branch is evaluated (core, [E-Cond], the
+author's choice of 9 December 2026); its word form is `if c => a | b`. It
+binds more loosely than every operator: the second branch may be a
+conditional, which chains, as `? a < 0 → -1 │ ? a = 0 → 0 │ 1`, and a
+conditional in the condition, in the first branch or in an operand is
+bracketed. The formatter writes it on one line. Where its type is not
+`copy`, its branches are values built for it (core, [C1]).
 
 Operators, loosest first: `∨`; `∧`; `= ≠ < ≤ > ≥` (not associative);
 `+ - +% -% +| -|`; `* ÷ mod *% *|`; unary `¬` and `-`. `+%`, `-%` and `*%`
@@ -1209,3 +1218,4 @@ and what asked for it:
 | 7 December 2026 | Keep a precondition’s trailing comment with the final predicate token when the formula wraps at boolean operators. | The predicate’s first line can move independently of its final operand. |
 | 7 December 2026 | At flat declaration widths of 99, 100 and 101 columns, retain trailing comments on declarations with both flat and continued inputs. | A generated line can separate the end of the contract from the start of the declaration. |
 | 7 December 2026 | Section 4.3 gives the wrapping and saturating operators `+% -% *%` and `+\| -\| *\|` their levels, float literals their form, a conversion `τ(x)` its type (so `u64(w).checked_mul(h)` is a method form, [U12]), and `Δ total_order(a, b)` and `Δ τ(x)` of a float their place; [G3] types a float literal that nothing else types as `f64`, in an inferred contract and in a binding; `f32` and `f64` are names of built-in types (section 4). | Phase 5 Numbers of the plan: the core gained conversions, the total operators and floats on 7 December, and the Rails reader had none of them (review, course item 5). |
+| 9 December 2026 | Section 4.3 has the conditional `? c → a │ b` in the grammar of expressions, its word form, its level and how it chains. | The author's choice of 9 December 2026 for the value-position decisions of phase 5 (core, [E-Cond]). |

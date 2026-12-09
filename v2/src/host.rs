@@ -669,6 +669,11 @@ pub fn integer_literals(formula: &Expr, out: &mut Vec<i128>) {
             integer_literals(left, out);
             integer_literals(right, out);
         }
+        Expr::Cond(condition, chosen, other, _) => {
+            integer_literals(condition, out);
+            integer_literals(chosen, out);
+            integer_literals(other, out);
+        }
         Expr::Struct(_, items, _)
         | Expr::Variant(_, _, items, _)
         | Expr::Vector(items, _)

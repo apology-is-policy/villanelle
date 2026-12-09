@@ -36,6 +36,7 @@ enum Tok {
     Top,
     Guard,
     Arms,
+    Arrow,
     Delta,
     Exit,
     Leave,
@@ -301,6 +302,7 @@ fn lex(source: &str) -> Result<Vec<Token>, ParseError> {
                 '▷' => (Tok::Guard, 1),
                 '▸' => (Tok::Arms, 1),
                 'Δ' => (Tok::Delta, 1),
+                '→' => (Tok::Arrow, 1),
                 '■' => (Tok::Exit, 1),
                 '□' => (Tok::Leave, 1),
                 '↻' => (Tok::Loop, 1),
@@ -360,6 +362,7 @@ fn lex(source: &str) -> Result<Vec<Token>, ParseError> {
                 '!' if pair('=') => (Tok::NotEqual, 2),
                 '!' => (Tok::Not, 1),
                 '=' if pair('=') => (Tok::Equal, 2),
+                '=' if pair('>') => (Tok::Arrow, 2),
                 '=' => (Tok::Equal, 1),
                 other => {
                     return Err(ParseError {
@@ -1429,7 +1432,22 @@ impl Parser {
         })
     }
 
+    /// An expression: a conditional `? e₁ → e₂ │ e₃` ([E-Cond]), or an
+    /// operator expression. A conditional in the condition or the first
+    /// branch is bracketed; the second branch may be one, which chains.
     fn expr(&mut self) -> Parsed<Expr> {
+        if self.eat(&Tok::Test) {
+            let condition = self.binary(1)?;
+            self.expect(Tok::Arrow, "`→` after the condition")?;
+            let chosen = self.binary(1)?;
+            self.expect(Tok::Bar, "`│` before the other branch")?;
+            let other = self.expr()?;
+            return Ok(Expr::Cond(
+                Box::new(condition),
+                Box::new(chosen),
+                Box::new(other),
+            ));
+        }
         self.binary(1)
     }
 

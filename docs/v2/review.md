@@ -4195,6 +4195,15 @@ Approved by the author on 23 November 2026, in this order:
    type of key, the author's choice after the paired measurements against
    the sorted array and `BTreeMap` (oracle section 16.47,
    `experiments/ordered_maps`).
+   Value-position decisions, the next item of the phase, by the author's
+   choices of 9 December 2026: the conditional expression `? c → a │ b`
+   ([E-Cond], [C1], [P7] of the core, [I14] of the fact logic) is in the
+   core text, Rails, the oracle, the erased semantics, the checker and
+   compiled code since 9 December 2026 (oracle section 16.48), with a test
+   for each clause, a checker test that pairs each obligation with a stuck
+   run, and native runs at both widths. The generator writes none yet. The
+   decision that gives a value in a bind or an assignment and the short
+   form `x := ω(ā)` follow.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

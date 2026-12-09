@@ -395,11 +395,15 @@ pub enum Expr {
     TasksEmpty(String),
     /// `count(x)` member count of a task set ([W11], [TK1]).
     Count(String),
+    /// `? e₁ → e₂ │ e₃`: the value of `e₂` where `e₁` is true and of `e₃`
+    /// where it is false; only that branch is evaluated ([E-Cond]).
+    Cond(Box<Expr>, Box<Expr>, Box<Expr>),
 }
 
 // Printing. The output is the glyph form, and reading it back gives the same
 // tree.
 
+const CONDITIONAL_LEVEL: u8 = 0;
 const UNARY_LEVEL: u8 = 6;
 const POSTFIX_LEVEL: u8 = 7;
 
@@ -409,6 +413,7 @@ fn expr_level(expr: &Expr) -> u8 {
         Expr::Unary(_, _) | Expr::Move(_) | Expr::Borrow(_, _) => UNARY_LEVEL,
         Expr::Integer(value) if value.is_negative() => UNARY_LEVEL,
         Expr::Field(_, _) | Expr::Index(_, _) => POSTFIX_LEVEL,
+        Expr::Cond(_, _, _) => CONDITIONAL_LEVEL,
         _ => 8,
     }
 }
@@ -544,6 +549,17 @@ fn print_expr(out: &mut String, expr: &Expr, minimum: u8) {
         }
         Expr::Count(set) => {
             let _ = write!(out, "count({set})");
+        }
+        // The condition and the first branch are written above the level of
+        // a conditional, so that a conditional within them is bracketed; the
+        // second branch may be one, which chains.
+        Expr::Cond(condition, chosen, other) => {
+            out.push_str("? ");
+            print_expr(out, condition, 1);
+            out.push_str(" → ");
+            print_expr(out, chosen, 1);
+            out.push_str(" │ ");
+            print_expr(out, other, CONDITIONAL_LEVEL);
         }
     }
     if level < minimum {

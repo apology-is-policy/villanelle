@@ -595,6 +595,12 @@ impl Arith<'_> {
                     self.eval(right, names)?
                 }
             }
+            Expr::Cond(condition, chosen, other, _) => {
+                let Value::Bool(holds) = self.eval(condition, names)? else {
+                    return Err("the condition of a conditional is no bool".to_string());
+                };
+                self.eval(if holds { chosen } else { other }, names)?
+            }
             Expr::Call(id, arguments, _) => {
                 let mut vals = Vec::with_capacity(arguments.len());
                 for argument in arguments {
@@ -818,6 +824,12 @@ fn collect_consumed_vars(
         | Expr::Or(base, idx) => {
             collect_consumed_vars(program, body, base, false, out);
             collect_consumed_vars(program, body, idx, false, out);
+        }
+        // [C1]: a branch moves no name, so a conditional consumes none.
+        Expr::Cond(condition, chosen, other, _) => {
+            collect_consumed_vars(program, body, condition, false, out);
+            collect_consumed_vars(program, body, chosen, consumed, out);
+            collect_consumed_vars(program, body, other, consumed, out);
         }
         Expr::Call(_, args, _) => {
             for a in args {
@@ -2090,6 +2102,12 @@ impl<'a> Machine<'a> {
                 } else {
                     self.eval_expr(right)?
                 }
+            }
+            Expr::Cond(condition, chosen, other, _) => {
+                let Value::Bool(holds) = self.eval_expr(condition)? else {
+                    return Err("the condition of a conditional is no bool".to_string());
+                };
+                self.eval_expr(if holds { chosen } else { other })?
             }
             Expr::Call(id, arguments, _) => {
                 let mut vals = Vec::with_capacity(arguments.len());

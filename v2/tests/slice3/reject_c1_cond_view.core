@@ -1,0 +1,8 @@
+// [C1] Nor is a conditional of a view: it would lend either pair of places.
+view struct pair {left : &u32, right : &u32}
+
+control pick(flag : bool, a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ v : pair := ? flag → pair {&a, &b} │ pair {&b, &a}
+⊤ ▷ ■ result {v.left}
+
+//! reject C1

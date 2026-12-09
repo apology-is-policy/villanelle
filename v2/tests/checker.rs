@@ -2394,3 +2394,128 @@ fn a_fresh_tick_budget_does_not_inherit_the_sampling_phase_rc45() {
         report.revalidate().expect("kernel validates");
     }
 }
+
+#[test]
+fn a_conditional_owes_each_branch_only_under_its_condition_e_cond_p5_i14() {
+    // Phase 5, value-position decisions (the author's choice of 9 December
+    // 2026). A branch is evaluated where the condition chose it, so its
+    // division and its overflow are owed there only ([P7], [E-Cond]).
+    done_and_accepted(
+        "P5",
+        "control share(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {? b ≠ 0 → a ÷ b │ 0}
+
+//! run share(9, 0) => done result {0}
+//! run share(9, 3) => done result {3}
+",
+    );
+    stuck_and_rejected(
+        "P5",
+        "control share(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {? b = 0 → a ÷ b │ 0}
+
+//! run share(9, 0) => stuck X7 E-Arith
+",
+    );
+    done_and_accepted(
+        "P5",
+        "control doubled(delay : u32, limit : u32) ■ { result {value : u32} }
+⊤ ▷ next : u32 := ? delay ≤ limit ÷ 2 → delay * 2 │ limit
+⊤ ▷ ■ result {next}
+
+//! run doubled(3000000000, 4000000000) => done result {4000000000}
+",
+    );
+    stuck_and_rejected(
+        "P5",
+        "control doubled(delay : u32, limit : u32) ■ { result {value : u32} }
+⊤ ▷ next : u32 := ? delay ≥ limit ÷ 2 → delay * 2 │ limit
+⊤ ▷ ■ result {next}
+
+//! run doubled(3000000000, 4000000000) => stuck X7 E-Arith
+",
+    );
+    // [I14]: the value is the first branch where the condition holds and
+    // the second where it does not; nothing more.
+    done_and_accepted(
+        "P1",
+        "control larger(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ x : u32 := ? a ≥ b → a │ b
+⊤ ▷ ⊢ x ≥ a ∧ x ≥ b ∧ (x = a ∨ x = b)
+⊤ ▷ ■ result {x}
+
+//! run larger(1, 2) => done result {2}
+",
+    );
+    stuck_and_rejected(
+        "P1",
+        "control larger(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ x : u32 := ? a ≥ b → a │ b
+⊤ ▷ ⊢ x = a
+⊤ ▷ ■ result {x}
+
+//! run larger(1, 2) => stuck X7 E-Oblige
+",
+    );
+    // A function that branches stands for its body in a formula.
+    done_and_accepted(
+        "P4",
+        "function clamp(value : u32, limit : u32) : u32 := ? value > limit → limit │ value
+
+control limited(a : u32) ■ { result {value : u32} ⇐ value ≤ 10 ∧ value = clamp(a, 10) }
+⊤ ▷ ■ result {clamp(a, 10)}
+
+//! run limited(40) => done result {10}
+",
+    );
+    stuck_and_rejected(
+        "P4",
+        "function clamp(value : u32, limit : u32) : u32 := ? value > limit → value │ limit
+
+control limited(a : u32) ■ { result {value : u32} ⇐ value ≤ 10 }
+⊤ ▷ ■ result {clamp(a, 10)}
+
+//! run limited(40) => stuck X7 E-Exit
+",
+    );
+    // In a formula a branch is a term of the integers ([S4]): the term of
+    // the conditional has no interval of its type, or `a + 1` could not be
+    // 256 and the obligation below would be proved where it is false.
+    done_and_accepted(
+        "P1",
+        "control past(a : u8) ■ { ok }
+⊤ ▷ ⊢ (? a = 255 → a + 1 │ 0) ≤ 256
+⊤ ▷ ■ ok
+
+//! run past(255) => done ok
+",
+    );
+    stuck_and_rejected(
+        "P1",
+        "control past(a : u8) ■ { ok }
+⊤ ▷ ⊢ (? a = 255 → a + 1 │ 0) ≠ 256
+⊤ ▷ ■ ok
+
+//! run past(255) => stuck X7 E-Oblige
+",
+    );
+    // A conditional of `bool` is `(c ∧ φ₁) ∨ (¬c ∧ φ₂)`.
+    done_and_accepted(
+        "P1",
+        "control either(a : u32) ■ { ok }
+⊤ ▷ ⊢ (? a > 3 → a > 2 │ a < 4)
+⊤ ▷ ■ ok
+
+//! run either(4) => done ok
+",
+    );
+    stuck_and_rejected(
+        "P1",
+        "control either(a : u32) ■ { ok }
+⊤ ▷ ⊢ (? a > 3 → a > 5 │ a < 4)
+⊤ ▷ ■ ok
+
+//! run either(4) => stuck X7 E-Oblige
+",
+    );
+}

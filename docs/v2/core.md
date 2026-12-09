@@ -198,6 +198,7 @@ Operand       o ::= e | &p | &~p
 Expression    e ::= n | r | true | false | "…" | x | e.x | S {ē} | V.c {ē} | [ē] | ∅
                   | fn⟨τ̄⟩(ē) | e ⊕ e | ⊖ e | len(p) | p[e] | clone(p) | W {ō}
                   | tasks⟨f⟩() | count(x) | τ.min | τ.max | τ(e) | box(e)
+                  | ? e → e │ e
 Place         p ::= x | p.x | p[e]
 ```
 
@@ -515,6 +516,15 @@ term of a formula.
   effects ([W5]), so the order shows in one thing: the left operand can keep
   the right one from being evaluated where it would be stuck, as in
   `b ≠ 0 ∧ a ÷ b > 1`. `¬` and the comparisons evaluate their operands.
+- **[E-Cond]** `? e₁ → e₂ │ e₃` evaluates `e₁`, and then `e₂` where it is
+  true and `e₃` where it is false; the value is that of the branch
+  evaluated, and the other branch is not evaluated, so a branch may rely on
+  its condition as the right operand of `∧` relies on the left one, as in
+  `? b ≠ 0 → a ÷ b │ 0`. The branch is evaluated as the conditional is:
+  consumed where the conditional is consumed, and read where it is read
+  (the author's choice of 9 December 2026). The second branch may be a
+  conditional, which chains; a conditional in the condition, in the first
+  branch or in an operand of an operator is bracketed.
 - **[E-Compare]** `e₁ = e₂` reads both operands and is true when their values
   are equal: the same boolean, integer or text, or two values built by the
   same constructor of one struct or variant from fields that are equal, field
@@ -1153,7 +1163,15 @@ causes an error, and every reported error comes with a feasible history.
   negation of a literal is a literal. A float literal has the float type
   that its place expects, and `f64` where nothing expects one, and must be
   finite in that type; an integer literal is not a float. A limit `τ.min`
-  or `τ.max` has the type `τ` ([E-Limit]). A conversion `τ(e)` has the
+  or `τ.max` has the type `τ` ([E-Limit]). A conditional `? e₁ → e₂ │ e₃`
+  has a `bool` condition and two branches of one type, its own
+  ([E-Cond]). It lends nothing, so its type holds no borrow and is no
+  view. Where its type is not `copy`, neither branch is a place or a borrow,
+  and neither moves a name, through the fields of a constructor or
+  otherwise: a branch is a value built for the conditional, such as a
+  literal, a constructor of such values, `clone(p)` or a call, since no site
+  records which branch the condition chose and so which name would have
+  moved. A conversion `τ(e)` has the
   type `τ`. For an integer type `τ` its one operand is an integer of any
   integer type, and a literal there is a literal of `τ` ([E-Convert]); a
   float is its operand only where the conversion is the operation of a
@@ -1380,7 +1398,8 @@ Each of these is an entailment by [N2], on the histories that run the statement.
   one statement are proved in the order of evaluation, each a fact for the next.
   The obligations of the right operand of `∧` are proved where the left
   operand is true, and those of the right operand of `∨` where it is false
-  ([E-Bool]).
+  ([E-Bool]); those of the first branch of a conditional where its
+  condition is true, and those of the second where it is false ([E-Cond]).
 - **[P8]** A function body is checked as one expression under the function's
   precondition, with [P5] for its primitives and with [O3] and [O3a]; by
   [W5a] it owns nothing. A call of a function in an expression is checked by
@@ -1720,7 +1739,9 @@ structs and variants ([E-Compare], [C1]) and `box⟨τ⟩` ([E-Box], [T1],
 [W13], [C1]) are in the core. The numbers of phase 5 follow: conversions
 between the integer types ([E-Convert]) and the wrapping and saturating
 operators ([E-Arith]), since 7 December 2026, and the floats `f32` and
-`f64` ([E-Float], the operations of section 6.6, [C1]).
+`f64` ([E-Float], the operations of section 6.6, [C1]). The conditional
+expression of value-position decisions ([E-Cond], [C1], [P7]) follows,
+since 9 December 2026.
 
 ## 11. Choices made in this draft
 
@@ -1942,3 +1963,4 @@ and what asked for it:
 | 7 December 2026 | The grammar of expressions has `τ(e)`. [E-Convert] says that a conversion between integer types keeps the number and is stuck where the number is not a value of the target, and that `τ(e)` is a call where a function `τ` is declared; [C1] types it; [R2] says what release code does with it. Section 10 no longer lists numeric conversions as outside the core. | The plan's phase 5 (Numbers) asks for explicit conversions, and [P5] and the fact logic ([I3], [I6], [A9]) had their obligation and their meaning, but the core had no form for them. The spelling is the author's choice of 7 December 2026, between `τ(e)`, `e as τ` and `convert⟨τ⟩(e)`: the target type applied like a function, which the readers already parse as a call and which, unlike Rust's `as`, does not suggest a cut. |
 | 7 December 2026 | Section 3 lists the wrapping operators `+%`, `-%`, `*%` and the saturating operators `+|`, `-|`, `*|` among the arithmetic operators, and [E-Arith] says what each gives and that they bind as `+`, `-` and `*`. | The plan's phase 5 (Numbers): `+%` wraps and `+|` saturates (plan section 5.2 names them as the total choice where a proof fails). [E-Arith] said only that these operators are total, and the fact logic ([I6], [A1], [A11]) had their meaning, but the core named none of them. The operators of subtraction and multiplication follow the plan's two by the same signs, as [A11] already speaks of them. |
 | 7 December 2026 | The grammar has the types `f32` and `f64` and the float literals `r`. [E-Float] says what a float is and what its literals, operators, comparisons and conversions to a float give; section 6.6 adds `total_order` and a decision that converts a float to an integer type; [C1] types them, says that a value compared whole holds no float, and keeps floats out of the keys of maps; [E-Compare], [R2], the table of kinds and section 6.1 refer to them. Section 10 no longer lists floating-point numbers as outside the core. | The plan's phase 5 (Numbers) lists floats, which neither v1 nor this document had. What they are is the author's choice of 7 December 2026 (section 11); the names of the alternatives of the two operations are not. |
+| 9 December 2026 | The grammar of expressions has the conditional `? e → e │ e`. [E-Cond] says that only the branch the condition chooses is evaluated, and that it is consumed or read as the conditional is; [C1] types it and says that it lends nothing and, where its type is not `copy`, has values built for it as branches; [P7] says that a branch's obligations are owed under its condition. Section 10 lists it. | The author's choices of 9 December 2026 for the value-position decisions of phase 5 (plan, phase 5; corpus limits O2 and O3): a conditional expression, pure, in functions, formulas and control bodies, so that a function can branch. The restriction on branches of a type that is not `copy` is this document's: the history bits of [R4] and the availability of [O1] are formulas over sites, and a condition inside an expression is none. |

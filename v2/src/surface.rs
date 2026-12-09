@@ -230,6 +230,9 @@ fn expr_depth(expr: &Expr) -> usize {
         Expr::Index(left, right) | Expr::Binary(_, left, right) => {
             expr_depth(left).max(expr_depth(right))
         }
+        Expr::Cond(condition, chosen, other) => expr_depth(condition)
+            .max(expr_depth(chosen))
+            .max(expr_depth(other)),
         Expr::Struct(_, items)
         | Expr::Variant(_, _, items)
         | Expr::Vector(items)
@@ -2814,7 +2817,7 @@ impl Parser {
 
     fn expr(&mut self) -> Result<Expr, Error> {
         self.nesting += 1;
-        let expr = self.nested(|parser| parser.binary(1));
+        let expr = self.nested(|parser| parser.conditional());
         self.nesting -= 1;
         let expr = expr?;
         if self.nesting == 0 {
@@ -2904,6 +2907,28 @@ impl Parser {
             Tok::SatStar => Binary::SatMultiply,
             _ => return None,
         })
+    }
+
+    /// `? e₁ → e₂ │ e₃` ([G8], core [E-Cond]), or an operator expression. A
+    /// conditional in the condition or the first branch is bracketed; the
+    /// second branch may be one, which chains. A conditional in an operand
+    /// of an operator is bracketed too.
+    fn conditional(&mut self) -> Result<Expr, Error> {
+        if !self.eat(&Tok::Test) {
+            return self.binary(1);
+        }
+        let condition = self.binary(1)?;
+        self.expect(Tok::Arrow, "G8", "`→` after the condition of a conditional")?;
+        let chosen = self.binary(1)?;
+        self.expect(
+            Tok::Bar,
+            "G8",
+            "`│` before the second branch of a conditional",
+        )?;
+        let other = self.nested(|parser| parser.conditional())?;
+        let expr = Expr::Cond(Box::new(condition), Box::new(chosen), Box::new(other));
+        self.within_depth(&expr)?;
+        Ok(expr)
     }
 
     fn binary(&mut self, level: u8) -> Result<Expr, Error> {
@@ -6198,6 +6223,9 @@ impl Elaborator {
                         .map(|t| t.deref_type().clone())
                 }
             }
+            Expr::Cond(_, chosen, other) => self
+                .expr_type(chosen, scopes)
+                .or_else(|| self.expr_type(other, scopes)),
             Expr::Call(func, arguments) => {
                 if !self.functions.contains_key(func) {
                     if func == "trim" {
@@ -10219,6 +10247,11 @@ fn rename_expr(expr: &mut Expr, renames: &HashMap<String, String>) {
             rename_expr(left, renames);
             rename_expr(right, renames);
         }
+        Expr::Cond(condition, chosen, other) => {
+            rename_expr(condition, renames);
+            rename_expr(chosen, renames);
+            rename_expr(other, renames);
+        }
         Expr::Call(_, args)
         | Expr::Struct(_, args)
         | Expr::Variant(_, _, args)
@@ -12923,6 +12956,7 @@ fn surface_expr_level(expr: &Expr) -> u8 {
         Expr::Unary(_, _) | Expr::Move(_) | Expr::Borrow(_, _) => 6,
         Expr::Integer(v) if v.is_negative() => 6,
         Expr::Field(_, _) | Expr::Index(_, _) => 7,
+        Expr::Cond(_, _, _) => 0,
         _ => 8,
     }
 }
@@ -13044,6 +13078,14 @@ fn format_surface_expr_prec(out: &mut String, expr: &Expr, minimum: u8) {
         Expr::Count(name) => {
             out.push_str(name);
             out.push_str(".count()");
+        }
+        Expr::Cond(condition, chosen, other) => {
+            out.push_str("? ");
+            format_surface_expr_prec(out, condition, 1);
+            out.push_str(" → ");
+            format_surface_expr_prec(out, chosen, 1);
+            out.push_str(" │ ");
+            format_surface_expr_prec(out, other, 0);
         }
         Expr::String(value) => out.push_str(&string_literal(value)),
         other => out.push_str(&other.to_string()),

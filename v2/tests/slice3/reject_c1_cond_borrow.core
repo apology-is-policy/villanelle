@@ -1,0 +1,8 @@
+// [C1] A conditional lends nothing: where a borrow is expected, `&p`,
+// `&~p` or a name or a field of a view of that type stands, and a
+// conditional of borrows is none of them.
+control larger(flag : bool, a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ r : &u32 := ? flag → &a │ &b
+⊤ ▷ ■ result {r}
+
+//! reject C1

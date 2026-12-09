@@ -332,6 +332,12 @@ piece of program text denotes at a statement.
 - **[I13] Formulas as values.** A Boolean expression that stands where a term
   is needed (an argument of a symbol or of an operation, a field, a payload)
   is named: a fresh name `b` of sort `Bool`, with the fact `b ↔ φ`.
+- **[I14] Conditionals.** A conditional `? c → e₁ │ e₂` of type `bool` is the
+  formula `(c ∧ φ₁) ∨ (¬c ∧ φ₂)`. Any other is named: a fresh name `t` of the
+  sort of its type, with the facts `c ⇒ t = t₁` and `¬c ⇒ t = t₂`, and no
+  interval of its type, since in a formula its branches are terms of the
+  integers ([I2]) and `t` may be a sum that no type holds. The facts define
+  `t` in every model, so nothing is assumed that a run could refute.
 
 ## 5. The theory
 
@@ -1224,3 +1230,12 @@ it.
     a comparison included: the author chose a fact logic that knows
     nothing of a float but that a symbol is a function. IEEE's `=` is not
     the logic's `=`, which holds of every term and itself.
+
+26. **9 December 2026, section 4: conditionals.** The core has the
+    conditional expression `? c → e₁ │ e₂` (core, [E-Cond]), the
+    author's choice for the value-position decisions of phase 5. [I14]
+    gives its term: a formula where it is a `bool`, and otherwise a fresh
+    name defined by the two cases. The name has no interval of its type,
+    because a formula computes in the integers: with the interval, the
+    case `a = 255` of `? a = 255 → a + 1 │ 0` at `u8` would be
+    contradictory, and the checker would prove the false `≠ 256` there.

@@ -1,0 +1,50 @@
+// [E-Cond], [C1] A conditional of a type that is not `copy`: its branches
+// are values built for it (literals, constructors, `clone`), never a name
+// or a component of one, so a conditional moves nothing. Where it is
+// consumed, the value of the chosen branch moves into its place; where it
+// is read, as the place of `len` or an operand of `=`, it is a temporary
+// destroyed when its reader is done ([E-Temp]). The branch that the
+// condition does not choose builds nothing.
+
+struct label {name : string, size : u32}
+
+control word(short : bool) ■ { result {text : string} }
+⊤ ▷ ■ result {? short → "yes" │ "affirmative"}
+
+control build(n : u32, name : string) ■ { result {value : label} }
+⊤ ▷ ■ result {? n > 10 → label {clone(name), n} │ label {"small", 0}}
+
+control pick(flag : bool, a : string, b : string) ■ { result {text : string} }
+⊤ ▷ ■ result {? flag → clone(a) │ clone(b)}
+
+control measure(short : bool) ■ { result {size : usize} }
+⊤ ▷ ■ result {len(? short → "ab" │ "abcde")}
+
+control matches(flag : bool, s : string) ■ { same │ different }
+⊤ ▷ t : ? (? flag → "x" │ "y") = s
+t.true ▷ ■ same
+t.false ▷ ■ different
+
+control values(flag : bool) ■ { result {items : [u32]} }
+⊤ ▷ ~items : [u32] := ? flag → [1, 2, 3] │ []
+⊤ ▷ p : Δ push(&~items, 4) ▸ done {}
+⊤ ▷ ■ result {items}
+
+control field(n : u32) ■ { result {size : u32} }
+⊤ ▷ ■ result {(? n > 5 → label {"big", n} │ label {"small", 0}).size}
+
+//! run word(true) => done result {"yes"}
+//! run word(false) => done result {"affirmative"}
+//! run build(20, "wide") => done result {label {"wide", 20}}
+//! run build(3, "wide") => done result {label {"small", 0}}
+//! run pick(true, "a", "b") => done result {"a"}
+//! run pick(false, "a", "b") => done result {"b"}
+//! run measure(true) => done result {2}
+//! run measure(false) => done result {5}
+//! run matches(true, "x") => done same
+//! run matches(false, "x") => done different
+//! run matches(false, "y") => done same
+//! run values(true) => done result {[1, 2, 3, 4]}
+//! run values(false) => done result {[4]}
+//! run field(9) => done result {9}
+//! run field(2) => done result {0}

@@ -1287,6 +1287,7 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
             "checked_arithmetic.core",
             "checked_box.core",
             "checked_bulk.core",
+            "checked_cond_data.core",
             "checked_equality.core",
             "checked_faults_and_boundaries.core",
             "checked_map_tree.core",
@@ -1299,7 +1300,9 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
             "scripted_outcome_types.core",
         ]
     );
-    assert_eq!(runs, 305);
+    // `checked_cond_data.core` (15 runs) since 9 December 2026: conditionals
+    // of strings, structs and vectors, which the checker accepts whole.
+    assert_eq!(runs, 320);
 }
 
 /// `ir` with no string freed by the program: the calls that release a
@@ -1365,12 +1368,17 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     // `checked_arithmetic.core` only `describe` does, in both its runs. Of
     // `checked_map_tree.core` only `names` does: its keys and the
     // separators copied from them are strings of `trim`.
-    assert_eq!((runs, seen), (610, 58));
-    // The allocations of the thirteen files, at `-O0` and at `-O2`
+    // `checked_cond_data.core` adds 30 runs and no leak: its strings are
+    // literals and clones of literals the host gives, and `clone` of a
+    // string that owns no storage owns none.
+    assert_eq!((runs, seen), (640, 58));
+    // The allocations of the fourteen files, at `-O0` and at `-O2`
     // (`checked_arithmetic.core` makes 3, the strings of `trim` in
     // `describe`; `checked_box.core` makes 69: one for each box that a run or its host
     // builds, a clone of one included, its three vector literals, the
     // storage of a map and the three strings of `trim`;
+    // `checked_cond_data.core` makes 2: the vector literal of `values` and
+    // the storage that `push` asks for an empty one;
     // `checked_equality.core` makes 4: the strings that `trim` builds for
     // a comparison; `checked_map_tree.core` makes 1,141: the arrays, leaves
     // and nodes of the counted B+tree that a map becomes past four entries
@@ -1384,8 +1392,8 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     assert_eq!(
         made,
         [
-            3, 3, 69, 69, 34, 34, 4, 4, 21, 21, 1141, 1141, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0,
-            0, 0, 0
+            3, 3, 69, 69, 34, 34, 2, 2, 4, 4, 21, 21, 1141, 1141, 50, 50, 19, 19, 2, 2, 7, 7, 32,
+            32, 0, 0, 0, 0
         ]
     );
 }
@@ -2073,6 +2081,22 @@ fn boxes_run_in_compiled_code_as_the_oracle_runs_them_e_box() {
             emit_llvm(&program, bits).unwrap_or_else(|e| panic!("{label}, {bits} bits: {e}"));
             verify_native_specs(label, &program, &specs, bits);
         }
+    }
+}
+
+/// [E-Cond] A conditional of a type that is not `copy` in compiled code:
+/// the chosen branch builds the value, which moves where the conditional is
+/// consumed and is destroyed where it is read ([E-Temp]); the other branch
+/// builds nothing. Every run, at both widths, at `-O0` and `-O2`, ends with
+/// the oracle's end and trace and the erased semantics', and leaves no
+/// allocation live.
+#[test]
+fn conditionals_of_data_run_in_compiled_code_as_the_oracle_runs_them_e_cond() {
+    let source = include_str!("slice2/checked_cond_data.core");
+    let (program, specs) = script::native_runs(source).expect("the file reads");
+    assert_eq!(specs.len(), 15);
+    for bits in [32, 64] {
+        verify_native_specs("checked_cond_data.core", &program, &specs, bits);
     }
 }
 

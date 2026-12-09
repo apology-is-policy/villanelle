@@ -433,6 +433,12 @@ fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
             Box::new(unfold_functions(program, l)),
             Box::new(unfold_functions(program, r)),
         ),
+        Expr::Cond(c, l, r, ty) => Expr::Cond(
+            Box::new(unfold_functions(program, c)),
+            Box::new(unfold_functions(program, l)),
+            Box::new(unfold_functions(program, r)),
+            ty.clone(),
+        ),
         Expr::Call(fn_id, args, _) => {
             let unfolded_args: Vec<Expr> =
                 args.iter().map(|a| unfold_functions(program, a)).collect();
@@ -526,6 +532,12 @@ fn subst_parameters(expr: &Expr, args: &[Expr]) -> Expr {
         Expr::Or(l, r) => Expr::Or(
             Box::new(subst_parameters(l, args)),
             Box::new(subst_parameters(r, args)),
+        ),
+        Expr::Cond(c, l, r, ty) => Expr::Cond(
+            Box::new(subst_parameters(c, args)),
+            Box::new(subst_parameters(l, args)),
+            Box::new(subst_parameters(r, args)),
+            ty.clone(),
         ),
         Expr::Call(id, call_args, ty) => Expr::Call(
             *id,
@@ -1090,8 +1102,29 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
             solver.instantiate_all();
             LinearTerm::var(id)
         }
+        // [I14]: the term of a conditional that is not a formula is a fresh
+        // name, equal to the term of the first branch where the condition
+        // holds and to that of the second where it does not. It has no
+        // interval of its own: in a formula its branches are terms of the
+        // mathematical integers ([S4]).
+        Expr::Cond(c, l, r, ty) if *ty != Type::Bool => {
+            let holds = translate_formula(program, solver, c, env);
+            let tl = translate_term(program, solver, l, env);
+            let tr = translate_term(program, solver, r, env);
+            let id = solver.fresh_var("_cond".to_string(), None, false);
+            solver.register_sort(id, ty.deref_type());
+            solver.instantiate_all();
+            let fails = solver.bdd.not(holds);
+            solver.add_def_linear(holds, id, tl);
+            solver.add_def_linear(fails, id, tr);
+            LinearTerm::var(id)
+        }
         // [I13]: A Boolean formula used where a value term is needed.
-        Expr::Not(_) | Expr::Compare(_, _, _) | Expr::And(_, _) | Expr::Or(_, _) => {
+        Expr::Not(_)
+        | Expr::Compare(_, _, _)
+        | Expr::And(_, _)
+        | Expr::Or(_, _)
+        | Expr::Cond(_, _, _, _) => {
             let phi = translate_formula(program, solver, &unfolded, env);
             let b_id = solver.fresh_var("_bool".to_string(), None, false);
             let b_term = LinearTerm::var(b_id);
@@ -1146,6 +1179,16 @@ fn translate_formula(program: &Program, solver: &mut Solver, expr: &Expr, env: &
             let fl = translate_formula(program, solver, l, env);
             let fr = translate_formula(program, solver, r, env);
             solver.bdd.or(fl, fr)
+        }
+        // [I14]: `(c ∧ φ₁) ∨ (¬c ∧ φ₂)`.
+        Expr::Cond(c, l, r, _) => {
+            let fc = translate_formula(program, solver, c, env);
+            let fl = translate_formula(program, solver, l, env);
+            let fr = translate_formula(program, solver, r, env);
+            let first = solver.bdd.and(fc, fl);
+            let not_c = solver.bdd.not(fc);
+            let second = solver.bdd.and(not_c, fr);
+            solver.bdd.or(first, second)
         }
         Expr::Compare(cmp, l, r) => {
             // [I6]: a comparison of floats, `=` included, is a symbol with a
@@ -1731,6 +1774,50 @@ fn check_expr_obligations(
                 certificates,
             )
         }
+        // [P7], [E-Cond]: a branch is evaluated where the condition chose
+        // it, so its obligations are owed there only.
+        Expr::Cond(condition, chosen, other, _) => {
+            check_expr_obligations(
+                program,
+                solver,
+                condition,
+                guard,
+                env,
+                control,
+                line,
+                visible_vars,
+                in_loop,
+                certificates,
+            )?;
+            let holds = translate_formula(program, solver, condition, env);
+            let chosen_guard = solver.bdd.and(guard, holds);
+            check_expr_obligations(
+                program,
+                solver,
+                chosen,
+                chosen_guard,
+                env,
+                control,
+                line,
+                visible_vars,
+                in_loop,
+                certificates,
+            )?;
+            let fails = solver.bdd.not(holds);
+            let other_guard = solver.bdd.and(guard, fails);
+            check_expr_obligations(
+                program,
+                solver,
+                other,
+                other_guard,
+                env,
+                control,
+                line,
+                visible_vars,
+                in_loop,
+                certificates,
+            )
+        }
         // [P7], [E-Bool]: The right operand of `∧` is evaluated where the left
         // operand is true, and that of `∨` where the left operand is false.
         Expr::And(left, right) => {
@@ -1984,6 +2071,11 @@ fn check_expr_pure_ownership(
             check_expr_pure_ownership(program, param_types, l, false, control, line)?;
             check_expr_pure_ownership(program, param_types, r, false, control, line)
         }
+        Expr::Cond(c, l, r, _) => {
+            check_expr_pure_ownership(program, param_types, c, false, control, line)?;
+            check_expr_pure_ownership(program, param_types, l, consumed, control, line)?;
+            check_expr_pure_ownership(program, param_types, r, consumed, control, line)
+        }
         Expr::Call(fn_id, args, _) => {
             let callee_params = &program.functions[*fn_id].parameters;
             for (i, arg) in args.iter().enumerate() {
@@ -2139,6 +2231,11 @@ fn collect_read_vars(expr: &Expr, out: &mut Vec<VarId>) {
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
         | Expr::Or(l, r) => {
+            collect_read_vars(l, out);
+            collect_read_vars(r, out);
+        }
+        Expr::Cond(c, l, r, _) => {
+            collect_read_vars(c, out);
             collect_read_vars(l, out);
             collect_read_vars(r, out);
         }
@@ -3008,6 +3105,11 @@ impl<'a> BodyChecker<'a> {
             | Expr::Compare(_, l, r)
             | Expr::And(l, r)
             | Expr::Or(l, r) => {
+                self.check_read_expr(l, r_i, line, visible_vars, in_loop)?;
+                self.check_read_expr(r, r_i, line, visible_vars, in_loop)
+            }
+            Expr::Cond(c, l, r, _) => {
+                self.check_read_expr(c, r_i, line, visible_vars, in_loop)?;
                 self.check_read_expr(l, r_i, line, visible_vars, in_loop)?;
                 self.check_read_expr(r, r_i, line, visible_vars, in_loop)
             }
@@ -6489,6 +6591,9 @@ fn max_param_index(expr: &Expr) -> usize {
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
         | Expr::Or(l, r) => max_param_index(l).max(max_param_index(r)),
+        Expr::Cond(c, l, r, _) => max_param_index(c)
+            .max(max_param_index(l))
+            .max(max_param_index(r)),
         Expr::Struct(_, items, _)
         | Expr::Variant(_, _, items, _)
         | Expr::Vector(items, _)
@@ -7042,6 +7147,11 @@ fn collect_expr_mentions(expr: &Expr, out: &mut BTreeSet<VarId>) {
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
         | Expr::Or(l, r) => {
+            collect_expr_mentions(l, out);
+            collect_expr_mentions(r, out);
+        }
+        Expr::Cond(c, l, r, _) => {
+            collect_expr_mentions(c, out);
             collect_expr_mentions(l, out);
             collect_expr_mentions(r, out);
         }
@@ -8068,6 +8178,18 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 collect_expr_mentions(r, &mut llater);
                 let lctx = ctx.with_later(&llater);
                 self.eval_loan_expr(l, false, &lctx, active_temps, line)?;
+                self.eval_loan_expr(r, false, ctx, active_temps, line)?;
+                Ok(Vec::new())
+            }
+            // A conditional lends nothing ([C1]); its operands are read,
+            // the condition while the branches are still to come.
+            Expr::Cond(c, l, r, _) => {
+                let mut later = ctx.later_in_stmt.clone();
+                collect_expr_mentions(l, &mut later);
+                collect_expr_mentions(r, &mut later);
+                let cctx = ctx.with_later(&later);
+                self.eval_loan_expr(c, false, &cctx, active_temps, line)?;
+                self.eval_loan_expr(l, false, ctx, active_temps, line)?;
                 self.eval_loan_expr(r, false, ctx, active_temps, line)?;
                 Ok(Vec::new())
             }

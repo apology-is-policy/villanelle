@@ -1,0 +1,86 @@
+┄ [E-Cond] Conditionals in a program that the checker accepts whole, so
+┄ that compiled code runs them too: only the chosen branch is evaluated, a
+┄ branch relies on its condition, and the fact logic knows the value of a
+┄ conditional in each case ([I14]).
+control larger(a : u32, b : u32) ■ { result {value : u32} ⇐ value ≥ a ∧ value ≥ b }
+⊤ ▷ ■ result {? a ≥ b → a │ b}
+
+control share(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {? b ≠ 0 → a ÷ b │ 0}
+
+┄ The value of a conditional is never zero here, so it divides.
+control per(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ d : u32 := ? b = 0 → 1 │ b
+⊤ ▷ ■ result {a ÷ d}
+
+control sign(a : i32) ■ { result {value : i8} }
+⊤ ▷ ■ result {? a < 0 → -1 │ ? a = 0 → 0 │ 1}
+
+control nested(a : u8, b : u8) ■ { result {value : u8} }
+⊤ ▷ ■ result {? (? a > b → a │ b) ≥ 100 → 100 │ (? a > b → b │ a)}
+
+control doubled(delay : u32, limit : u32) ■ { result {value : u32} ⇐ value ≤ limit }
+⊤ ▷ next : u32 := ? delay ≤ limit ÷ 2 → delay * 2 │ limit
+⊤ ▷ ⊢ delay ≤ limit ÷ 2 ∨ next = limit
+⊤ ▷ ■ result {next}
+
+control either(a : bool, b : bool, c : bool) ■ { yes │ no }
+⊤ ▷ t : ? (? a → b │ c)
+t.true ▷ ■ yes
+t.false ▷ ■ no
+
+control offset(a : u16, wide : bool) ⊢ a ≤ 60000 ■ { result {value : u16} }
+⊤ ▷ ■ result {a + (? wide → 1000 │ 1)}
+
+function clamp(value : u32, limit : u32) : u32 := ? value > limit → limit │ value
+
+control limited(a : u32) ■ { result {value : u32} ⇐ value ≤ 10 ∧ value = clamp(a, 10) }
+⊤ ▷ ■ result {clamp(a, 10)}
+
+control nearer(x : f64, y : f64) ■ { result {value : f64} }
+⊤ ▷ ■ result {? x < y → x │ y}
+
+control wide(a : i64, b : u8) ■ { result {value : i64} }
+⊤ ▷ ■ result {? b > 127 → a -| 1000 │ a +| i64(b)}
+
+┄ The counter steps by two while that stays within the limit, and by one
+┄ after; the invariant holds through both branches.
+control steps(limit : u8) ⊢ limit ≤ 200 ■ { done {count : u8} ⇐ count ≤ limit }
+⊤ ▷ s : ↻ walk(i : u8 := 0, n : u8 := 0) {
+    ⊢ i ≤ limit ∧ n ≤ i
+    ⊤ ▷ t : ? i = limit
+    t.true ▷ □ out {n}
+    t.false ▷ ↑ walk(? i + 2 ≤ limit → i + 2 │ i + 1, n + 1)
+} ▸ out {count}
+⊤ ▷ ■ done {count}
+
+//! run larger(3, 9) => done result {9}
+//! run larger(9, 3) => done result {9}
+//! run share(9, 0) => done result {0}
+//! run share(9, 3) => done result {3}
+//! run per(9, 0) => done result {9}
+//! run per(9, 2) => done result {4}
+//! run sign(-7) => done result {-1}
+//! run sign(0) => done result {0}
+//! run sign(12) => done result {1}
+//! run nested(150, 3) => done result {100}
+//! run nested(30, 70) => done result {30}
+//! run doubled(100, 4294967295) => done result {200}
+//! run doubled(3000000000, 4000000000) => done result {4000000000}
+//! run either(true, true, false) => done yes
+//! run either(true, false, true) => done no
+//! run either(false, false, true) => done yes
+//! run either(false, true, false) => done no
+//! run offset(5, true) => done result {1005}
+//! run offset(60000, false) => done result {60001}
+//! run limited(4) => done result {4}
+//! run limited(40) => done result {10}
+//! run nearer(1.5, 2.5) => done result {1.5}
+//! run nearer(2.5, -0.0) => done result {-0.0}
+//! run nearer(NaN, 1.0) => done result {1.0}
+//! run wide(-9223372036854775000, 200) => done result {-9223372036854775808}
+//! run wide(9223372036854775800, 100) => done result {9223372036854775807}
+//! run wide(5, 7) => done result {12}
+//! run steps(5) => done done {3}
+//! run steps(0) => done done {0}
+//! run steps(200) => done done {100}

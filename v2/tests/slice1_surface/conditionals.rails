@@ -1,0 +1,54 @@
+┄ Conditionals in Rails form (phase 5, value-position decisions): `? c → a │ b`
+┄ is the value of `a` where `c` holds and of `b` where it does not, and only
+┄ that branch is evaluated (core, [E-Cond]). A branch may rely on its
+┄ condition, a function can branch, and the second branch may be a
+┄ conditional, which chains.
+function clamp(value: u32, limit: u32): u32 := ? value > limit → limit │ value
+
+pub control limited(a: u32) ■ result {value: u32} ⇐ value ≤ 10 ∧ value = clamp(a, 10)
+│ ■ result {clamp(a, 10)}
+╵
+
+pub control share(a: u32, b: u32) ■ result {value: u32}
+│ ■ result {? b ≠ 0 → a ÷ b │ 0}
+╵
+
+pub control sign(a: i32) ■ result {value: i8}
+│ ■ result {? a < 0 → -1 │ ? a = 0 → 0 │ 1}
+╵
+
+┄ The retry client's doubling, capped delay as one binding.
+pub control doubled(delay: u32, limit: u32) ■ result {value: u32} ⇐ value ≤ limit
+│ next := ? delay ≤ limit ÷ 2 → delay * 2 │ limit
+│ ⊢ delay ≤ limit ÷ 2 ∨ next = limit
+│ ■ result {next}
+╵
+
+pub control offset(a: u16, wide: bool) ⊢ a ≤ 60000 ■ result {value: u16}
+│ ■ result {a + (? wide → 1000 │ 1)}
+╵
+
+pub control word(short: bool) ■ result {text: string}
+│ ■ result {? short → "yes" │ "affirmative"}
+╵
+
+pub control half(x: f64) ■ result {value: f64}
+│ h := ? x < 0.0 → -0.5 │ 0.5
+│ ■ result {x * h}
+╵
+
+//! run limited(40) => done result {10}
+//! run limited(4) => done result {4}
+//! run share(9, 0) => done result {0}
+//! run share(9, 3) => done result {3}
+//! run sign(-7) => done result {-1}
+//! run sign(0) => done result {0}
+//! run sign(5) => done result {1}
+//! run doubled(3000000000, 4000000000) => done result {4000000000}
+//! run doubled(7, 100) => done result {14}
+//! run offset(5, true) => done result {1005}
+//! run offset(5, false) => done result {6}
+//! run word(true) => done result {"yes"}
+//! run word(false) => done result {"affirmative"}
+//! run half(3.0) => done result {1.5}
+//! run half(-3.0) => done result {1.5}

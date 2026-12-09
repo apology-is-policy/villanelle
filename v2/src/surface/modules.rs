@@ -1060,6 +1060,11 @@ impl Renamer<'_> {
                 self.expr(left, line)?;
                 self.expr(right, line)
             }
+            Expr::Cond(condition, chosen, other) => {
+                self.expr(condition, line)?;
+                self.expr(chosen, line)?;
+                self.expr(other, line)
+            }
             Expr::Vector(items) => {
                 for item in items {
                     self.expr(item, line)?;

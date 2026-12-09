@@ -1,0 +1,8 @@
+// [C1] A component of a name is a place too: a branch `held.name` would
+// move a string out of `held`.
+struct label {name : string}
+
+control name_of(flag : bool, held : label) ■ { result {text : string} }
+⊤ ▷ ■ result {? flag → held.name │ "none"}
+
+//! reject C1

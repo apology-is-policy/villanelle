@@ -320,6 +320,11 @@ impl Coverage {
                 self.expressions(left);
                 self.expressions(right);
             }
+            typed::Expr::Cond(condition, chosen, other, _) => {
+                self.expressions(condition);
+                self.expressions(chosen);
+                self.expressions(other);
+            }
             typed::Expr::Struct(_, items, _)
             | typed::Expr::Variant(_, _, items, _)
             | typed::Expr::Vector(items, _)

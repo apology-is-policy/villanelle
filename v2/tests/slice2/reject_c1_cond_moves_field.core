@@ -1,0 +1,8 @@
+// [C1] Nor does a branch move a name through a constructor: `label {name}`
+// consumes `name` where the condition chooses it.
+struct label {name : string}
+
+control wrap(flag : bool, name : string) ■ { result {value : label} }
+⊤ ▷ ■ result {? flag → label {name} │ label {"none"}}
+
+//! reject C1
