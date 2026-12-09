@@ -21,7 +21,7 @@
 //! its seed alone.
 
 use crate::check;
-use crate::codegen::{NativeRunSpec, run_native_batch, run_native_counted};
+use crate::codegen::{self, NativeRunSpec, run_native_batch, run_native_counted};
 use crate::counts::{self, Counts};
 use crate::differential::{Order, Verdict, compare, depends_on_order};
 use crate::erased;
@@ -134,6 +134,12 @@ pub struct Report {
     /// Of the compiled runs that end as the oracle's, those that end
     /// `exhausted` ([E-Exhaust]).
     pub native_exhausted: u64,
+    /// Of the compiled runs that end as the oracle's, those given a map of
+    /// more than one leaf of the native harness by an entry argument or an
+    /// answer of the host, and those given one that the harness holds as a
+    /// tree ([`codegen::harness_holds_as_tree`], oracle section 16.45).
+    pub native_long_maps: u64,
+    pub native_trees: u64,
     pub mutants: u64,
     /// Mutants that `resolve` refuses.
     pub refused: u64,
@@ -577,6 +583,22 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
                         report.native_waiting_dependent += u64::from(order.waiting);
                         report.native_exhausted +=
                             u64::from(matches!(native_end, erased::End::Exhausted));
+                        let mut given = LongMaps::default();
+                        for value in &spec.arguments {
+                            given.note(value);
+                        }
+                        for (_, answer) in &spec.answers {
+                            if let Completion::Returned { payload, .. } = &answer.completion {
+                                for value in payload {
+                                    given.note(value);
+                                }
+                            }
+                            for (_, value) in &answer.writes {
+                                given.note(value);
+                            }
+                        }
+                        report.native_long_maps += u64::from(given.long);
+                        report.native_trees += u64::from(given.tree);
                     }
                 }
             }
@@ -678,6 +700,45 @@ pub fn host_of(program: &crate::typed::Program, seed: u64, slice: u8) -> Seeded<
 
 /// Counts the places that a host lent in `value`, a payload value, by the
 /// last step to each.
+/// Whether the values given to a compiled run hold a map of more than one
+/// leaf of the native harness, and one that it holds as a tree.
+#[derive(Default)]
+struct LongMaps {
+    long: bool,
+    tree: bool,
+}
+
+impl LongMaps {
+    fn note(&mut self, value: &Value) {
+        match value {
+            Value::Map(entries) => {
+                self.long |= codegen::harness_passes_a_leaf(entries.len());
+                self.tree |= codegen::harness_holds_as_tree(entries.len());
+                for (key, item) in entries {
+                    self.note(key);
+                    self.note(item);
+                }
+            }
+            Value::Struct { fields, .. } | Value::Variant { fields, .. } => {
+                for field in fields {
+                    self.note(field);
+                }
+            }
+            Value::Vector(items) => {
+                for item in items {
+                    self.note(item);
+                }
+            }
+            Value::Outcome { payload, .. } => {
+                for item in payload {
+                    self.note(item);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 fn note_places(value: &Value, out: &mut BTreeMap<&'static str, u64>) {
     match value {
         Value::Ref { place, .. } if place.scope == HOST_SCOPE => {
@@ -776,6 +837,12 @@ impl Report {
                 out.push_str(&format!(
                     "{} of the compiled runs end `exhausted`\n",
                     self.native_exhausted
+                ));
+            }
+            if self.native_long_maps > 0 {
+                out.push_str(&format!(
+                    "{} of the compiled runs were given a map of more than one leaf, {} of them one held as a tree\n",
+                    self.native_long_maps, self.native_trees
                 ));
             }
         }

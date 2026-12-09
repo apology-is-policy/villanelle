@@ -454,6 +454,19 @@ impl<'p> ValueDraw<'p> {
                     let v = self.value(rng, v_ty, arguments, next_res)?;
                     entries.insert(k, v);
                 }
+                // One map in three has from 3 to 24 entries more, as many as
+                // the keys drawn allow, so that compiled code holds some maps
+                // of more than one leaf as trees (oracle section 16.45). They
+                // are drawn from a source of their own, taken from a copy of
+                // `rng`, so that every other value is the one drawn before.
+                let mut wide = Rng::new(mix(&[rng.clone().word(), 0x6d617073]));
+                if wide.chance(1, 3) {
+                    for _ in 0..3 + wide.below(22) {
+                        let k = self.value(&mut wide, k_ty, arguments, next_res)?;
+                        let v = self.value(&mut wide, v_ty, arguments, next_res)?;
+                        entries.insert(k, v);
+                    }
+                }
                 Value::Map(entries)
             }
             Type::Resource(rid, name) => {

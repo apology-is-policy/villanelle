@@ -156,6 +156,44 @@ control names(m0 : string ⇀ u32, a : string, b : string, gone : string)
 p.empty ▷ ■ empty {}
 ⊤ ▷ ■ named {n, c, key}
 
+┄ A map that an entry gives (oracle section 16.45, RG17). One of more than
+┄ four entries is a tree in the harness where its number of entries is odd,
+┄ and a sorted array longer than a leaf where it is even, as a C host gives
+┄ one, so that the helpers find, read by position, remove, insert, pop and
+┄ clone in both.
+control given(m0 : u32 ⇀ u32, k : u32, p : usize, x : u32)
+    ■ { seen {m : u32 ⇀ u32, found : u32, at : u32, least : u32, c : u32 ⇀ u32} │ short {} }
+⊤ ▷ ~m : u32 ⇀ u32 := m0
+⊤ ▷ g : Δ get(&m, &k) ▸ found {v} │ missing {}
+⊤ ▷ ~found : u32 := 0
+g.found ▷ found ← v
+⊤ ▷ e : Δ entry_at(&m, p) ▸ item {key, value, next} │ finished {}
+e.finished ▷ ■ short {}
+⊤ ▷ at : u32 := key
+⊤ ▷ r : Δ remove(&~m, &k) ▸ removed {held} │ missing {}
+⊤ ▷ a : Δ insert(&~m, x, 0) ▸ inserted {} │ replaced {was}
+⊤ ▷ q : Δ pop_first(&~m) ▸ item {first, worth} │ empty {}
+q.empty ▷ ■ short {}
+⊤ ▷ ~c : u32 ⇀ u32 := clone(m)
+⊤ ▷ ■ seen {m, found, at, first, c}
+
+┄ A map that a host gives, held as an entry's is: one is changed and
+┄ returned, and one is released as it came.
+extern control fetch(n : u32) ■ { gave {m : u32 ⇀ u32} }
+
+control fetched(n : u32, k : u32) ■ { seen {m : u32 ⇀ u32, found : u32, rest : usize} }
+⊤ ▷ f : Δ fetch(n) ▸ gave {m0}
+⊤ ▷ ~m : u32 ⇀ u32 := m0
+⊤ ▷ r : Δ remove(&~m, &k) ▸ removed {held} │ missing {}
+⊤ ▷ ~found : u32 := 0
+r.removed ▷ found ← held
+⊤ ▷ rest : usize := len(m)
+⊤ ▷ ■ seen {m, found, rest}
+
+control dropped(n : u32) ■ { kept {n : usize} }
+⊤ ▷ f : Δ fetch(n) ▸ gave {m0}
+⊤ ▷ ■ kept {len(m0)}
+
 //! run build(0) => done built {∅}
 //! run build(4) => done built {{0 ↦ 0, 10 ↦ 3, 37 ↦ 1, 74 ↦ 2}}
 //! run build(5) => done built {{0 ↦ 0, 10 ↦ 3, 37 ↦ 1, 47 ↦ 4, 74 ↦ 2}}
@@ -205,3 +243,18 @@ p.empty ▷ ■ empty {}
 //! run churn(30) capacity 10 => exhausted
 //! run replace(5, 47, 99) capacity 5 => done replaced {4, {0 ↦ 0, 10 ↦ 3, 37 ↦ 1, 47 ↦ 99, 74 ↦ 2}}
 //! run replace(5, 48, 99) capacity 5 => exhausted
+//! run given({0 ↦ 0, 10 ↦ 3, 37 ↦ 1, 47 ↦ 4, 74 ↦ 2}, 37, 2, 38) => done seen {{10 ↦ 3, 38 ↦ 0, 47 ↦ 4, 74 ↦ 2}, 1, 37, 0, {10 ↦ 3, 38 ↦ 0, 47 ↦ 4, 74 ↦ 2}}
+//! run given({0 ↦ 0, 10 ↦ 3, 37 ↦ 1, 47 ↦ 4, 74 ↦ 2, 84 ↦ 5}, 74, 5, 0) => done seen {{10 ↦ 3, 37 ↦ 1, 47 ↦ 4, 84 ↦ 5}, 2, 84, 0, {10 ↦ 3, 37 ↦ 1, 47 ↦ 4, 84 ↦ 5}}
+//! run given({0 ↦ 0, 10 ↦ 3, 20 ↦ 6, 37 ↦ 1, 47 ↦ 4, 74 ↦ 2, 84 ↦ 5}, 47, 6, 100) => done seen {{10 ↦ 3, 20 ↦ 6, 37 ↦ 1, 74 ↦ 2, 84 ↦ 5, 100 ↦ 0}, 4, 84, 0, {10 ↦ 3, 20 ↦ 6, 37 ↦ 1, 74 ↦ 2, 84 ↦ 5, 100 ↦ 0}}
+//! run given({0 ↦ 0, 3 ↦ 11, 10 ↦ 3, 13 ↦ 14, 20 ↦ 6, 23 ↦ 17, 30 ↦ 9, 37 ↦ 1, 40 ↦ 12, 47 ↦ 4, 50 ↦ 15, 57 ↦ 7, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8}, 46, 17, 47) => done seen {{3 ↦ 11, 10 ↦ 3, 13 ↦ 14, 20 ↦ 6, 23 ↦ 17, 30 ↦ 9, 37 ↦ 1, 40 ↦ 12, 47 ↦ 0, 50 ↦ 15, 57 ↦ 7, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8}, 0, 87, 0, {3 ↦ 11, 10 ↦ 3, 13 ↦ 14, 20 ↦ 6, 23 ↦ 17, 30 ↦ 9, 37 ↦ 1, 40 ↦ 12, 47 ↦ 0, 50 ↦ 15, 57 ↦ 7, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8}}
+//! run given({0 ↦ 0, 3 ↦ 11, 10 ↦ 3, 13 ↦ 14, 20 ↦ 6, 23 ↦ 17, 30 ↦ 9, 37 ↦ 1, 40 ↦ 12, 47 ↦ 4, 50 ↦ 15, 57 ↦ 7, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8, 97 ↦ 19}, 57, 0, 3) => done seen {{3 ↦ 0, 10 ↦ 3, 13 ↦ 14, 20 ↦ 6, 23 ↦ 17, 30 ↦ 9, 37 ↦ 1, 40 ↦ 12, 47 ↦ 4, 50 ↦ 15, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8, 97 ↦ 19}, 7, 0, 0, {3 ↦ 0, 10 ↦ 3, 13 ↦ 14, 20 ↦ 6, 23 ↦ 17, 30 ↦ 9, 37 ↦ 1, 40 ↦ 12, 47 ↦ 4, 50 ↦ 15, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8, 97 ↦ 19}}
+//! run given({0 ↦ 0, 3 ↦ 11, 10 ↦ 3, 13 ↦ 14, 20 ↦ 6, 23 ↦ 17, 30 ↦ 9, 37 ↦ 1, 40 ↦ 12, 47 ↦ 4, 50 ↦ 15, 57 ↦ 7, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8}, 100, 3, 37) => done seen {{3 ↦ 11, 10 ↦ 3, 13 ↦ 14, 20 ↦ 6, 23 ↦ 17, 30 ↦ 9, 37 ↦ 0, 40 ↦ 12, 47 ↦ 4, 50 ↦ 15, 57 ↦ 7, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8}, 0, 13, 0, {3 ↦ 11, 10 ↦ 3, 13 ↦ 14, 20 ↦ 6, 23 ↦ 17, 30 ↦ 9, 37 ↦ 0, 40 ↦ 12, 47 ↦ 4, 50 ↦ 15, 57 ↦ 7, 60 ↦ 18, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 84 ↦ 5, 87 ↦ 16, 94 ↦ 8}}
+//! run given({0 ↦ 0, 10 ↦ 3, 37 ↦ 1, 74 ↦ 2}, 0, 3, 50) => done seen {{37 ↦ 1, 50 ↦ 0, 74 ↦ 2}, 0, 74, 10, {37 ↦ 1, 50 ↦ 0, 74 ↦ 2}}
+//! run given({0 ↦ 0, 37 ↦ 1, 74 ↦ 2}, 5, 3, 6) => done short {}
+//! run given({0 ↦ 0, 10 ↦ 3, 20 ↦ 6, 37 ↦ 1, 47 ↦ 4, 57 ↦ 7, 74 ↦ 2, 84 ↦ 5, 94 ↦ 8}, 0, 0, 0) => done seen {{10 ↦ 3, 20 ↦ 6, 37 ↦ 1, 47 ↦ 4, 57 ↦ 7, 74 ↦ 2, 84 ↦ 5, 94 ↦ 8}, 0, 0, 0, {10 ↦ 3, 20 ↦ 6, 37 ↦ 1, 47 ↦ 4, 57 ↦ 7, 74 ↦ 2, 84 ↦ 5, 94 ↦ 8}}
+//! run fetched(7, 58) with [fetch -> gave {{0 ↦ 0, 5 ↦ 2, 10 ↦ 4, 15 ↦ 6, 53 ↦ 1, 58 ↦ 3, 63 ↦ 5}}] => done seen {{0 ↦ 0, 5 ↦ 2, 10 ↦ 4, 15 ↦ 6, 53 ↦ 1, 63 ↦ 5}, 3, 6}
+//! run fetched(8, 0) with [fetch -> gave {{0 ↦ 0, 5 ↦ 2, 10 ↦ 4, 15 ↦ 6, 53 ↦ 1, 58 ↦ 3, 63 ↦ 5, 68 ↦ 7}}] => done seen {{5 ↦ 2, 10 ↦ 4, 15 ↦ 6, 53 ↦ 1, 58 ↦ 3, 63 ↦ 5, 68 ↦ 7}, 0, 7}
+//! run fetched(21, 50) with [fetch -> gave {{0 ↦ 0, 5 ↦ 2, 10 ↦ 4, 15 ↦ 6, 20 ↦ 8, 25 ↦ 10, 30 ↦ 12, 35 ↦ 14, 40 ↦ 16, 45 ↦ 18, 50 ↦ 20, 53 ↦ 1, 58 ↦ 3, 63 ↦ 5, 68 ↦ 7, 73 ↦ 9, 78 ↦ 11, 83 ↦ 13, 88 ↦ 15, 93 ↦ 17, 98 ↦ 19}}] => done seen {{0 ↦ 0, 5 ↦ 2, 10 ↦ 4, 15 ↦ 6, 20 ↦ 8, 25 ↦ 10, 30 ↦ 12, 35 ↦ 14, 40 ↦ 16, 45 ↦ 18, 53 ↦ 1, 58 ↦ 3, 63 ↦ 5, 68 ↦ 7, 73 ↦ 9, 78 ↦ 11, 83 ↦ 13, 88 ↦ 15, 93 ↦ 17, 98 ↦ 19}, 20, 20}
+//! run dropped(5) with [fetch -> gave {{0 ↦ 0, 5 ↦ 2, 10 ↦ 4, 53 ↦ 1, 58 ↦ 3}}] => done kept {5}
+//! run dropped(9) with [fetch -> gave {{0 ↦ 0, 5 ↦ 2, 10 ↦ 4, 15 ↦ 6, 20 ↦ 8, 53 ↦ 1, 58 ↦ 3, 63 ↦ 5, 68 ↦ 7}}] => done kept {9}
+//! run dropped(6) with [fetch -> gave {{0 ↦ 0, 5 ↦ 2, 10 ↦ 4, 53 ↦ 1, 58 ↦ 3, 63 ↦ 5}}] => done kept {6}

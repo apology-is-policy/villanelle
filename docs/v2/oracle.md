@@ -3954,25 +3954,28 @@ each key under the child before it. A tree of another shape prints as no
 value, so the run differs from the oracle's. A tree that is unbalanced but
 answers right is seen only so.
 
-Tests: `tests/slice2/checked_map_tree.core` (49 runs, which the checker
-accepts whole, 332 certificates) builds maps of keys in scrambled orders,
+Tests: `tests/slice2/checked_map_tree.core` (64 runs, which the checker
+accepts whole, 385 certificates) builds maps of keys in scrambled orders,
 thins them, walks them by `entry_at`, drains them by `pop_first`, half
 drains and changes them, reads one position before and after an insert, a
 remove and a `pop_first` (`revisit`, which a finger that a change did not
 forget would read wrong), churns, replaces, clones, makes maps of strings
 that own their text (re-keyed by `trim`, since a string of the host or a
-literal owns none), and has seven runs at a capacity, on the path that
-makes a tree and on a tree. Its results were computed by a model of the
+literal owns none), has seven runs at a capacity, on the path that makes
+a tree and on a tree, and since RG17 fifteen runs of maps that an entry
+and a host give (`given`, `fetched`, `dropped`). Its results were computed
+by a model of the
 maps written apart from the crate, and agree with the oracle's and the
 erased semantics'. In compiled code
 (`a_map_past_one_leaf_is_a_counted_b_plus_tree_in_compiled_code_16_45` in
 `tests/backend_slice2.rs`) every run ends as the oracle's and the erased
 semantics' at both widths, at `-O0` and `-O2`, with every allocation given
-back; each of the 113 requests for storage of six of its runs, refused,
+back; each of the 130 requests for storage of nine of its runs, refused,
 ends the run `exhausted` with its trace so far, at 64 bits `-O0` and 32
 bits `-O2`; and the production lowering of the file names no node. The
 file is among the checked files that compiled code runs whole, where it
-makes 971 allocations, the same at both levels, and the runs of `names`
+makes 1,129 allocations (971 before the runs of RG17), the same at both
+levels, and the runs of `names`
 show a string release taken out of what was compiled. The allocations of
 every other checked file are as they were. One count pinned by another
 test moved: `maps(9)` of `tests/slice4/checked_refused_storage.core` makes
@@ -4003,10 +4006,56 @@ harness of the file at both widths and both levels, nor in a batch of its
 refusals, and `leaks` nothing for the runs that end; the four runs that
 end `exhausted` leave their storage, as [E-Exhaust] says.
 
-The native campaigns of slices 2 to 5, seeds 1 to 300 each, give their
+The native campaigns of slices 2 to 5, seeds 1 to 300 each, gave their
 reports byte for byte as before, the counts of allocations included: no
-generated run makes a map of more than four entries, so they hold the path
-of an array in this code and not the tree (review RG17).
+generated run made a map of more than four entries, so they held the path
+of an array in this code and not the tree (review RG17, closed in part on
+9 December 2026). Since then one map in three that a seeded host or an
+entry draws has from 3 to 24 entries more, as many as its keys allow
+(`host::ValueDraw`), drawn from a source of its own that is taken from a
+copy of theirs, so that every other value of a run is the one drawn
+before. The harness gives a map of more than four entries that an entry
+or a host passes as a tree where its number of entries is odd, made by the
+branch of the template with storage of the host's, which is never asked
+nor refused (`@vn2_h_hosting`), and as a sorted array longer than a leaf
+where it is even, as a C host gives a map
+(`codegen::harness_holds_as_tree`), so that the helpers meet both; and
+`vn2 fuzz --native` counts the compiled runs given a map of more than one
+leaf, and those given one held as a tree. In the native campaigns of
+seeds 1 to 300 every compiled run ends as the oracle's, with 0 findings:
+
+| Slice | Compiled runs | Given a map past a leaf | As a tree | Allocations (before) |
+| --- | ---: | ---: | ---: | ---: |
+| 2 | 23,512 | 604 | 264 | 28,680 (26,370) |
+| 3 | 25,656 | 790 | 342 | 32,202 (28,596) |
+| 4 | 69,804 | 2,136 | 1,010 | 107,252 (98,558) |
+| 5 | 87,528 | 2,092 | 836 | 171,570 (164,482) |
+
+The numbers of runs and of compiled runs are as before; of the oracle's
+counts, only those of runs whose larger map changes what they do moved
+(slice 4: four faults more and five runs fewer that end `exhausted`; slice
+5: one cancelled root fewer). Seed 31 of slice 4, whose compiled runs a
+test pins, gives 50 compiled runs a map past a leaf and 14 a tree, and
+makes 702 allocations where it made 568, every other count as it was.
+`a_map_draws_its_larger_part_from_a_source_of_its_own_rg17`
+(`tests/harness.rs`) draws 300 maps and finds what follows each on the
+host's source as it was, and 100 maps past a leaf, 59 of them trees. Six
+breaks of this each fail one of those tests or the test of
+`checked_map_tree.core`: no tree given, the host's storage asked and
+refusable, its storage never the program's again after a tree is given,
+trees of an even count, the larger part drawn from the host's own source,
+and no larger maps. The generated runs read the trees they are given and
+seldom change one: a build that ends a run where it reaches an operation
+of the tree finds, in the 39 programs of slice 2 among seeds 1 to 300
+whose runs get a map past a leaf, seeks by position in 7 and lookups in 4,
+and no insert, remove, rebalance, `pop_first` or clone of a tree (in
+slices 3 to 5, seeds 1 to 100, 73 such programs: inserts into a tree in 2,
+a `pop_first` of one in 1, a clone in 1, no remove nor rebalance), since
+the generator changes only maps that a program binds itself. A count not
+kept by an insert, a share of leaves that does nothing and a finger kept
+after a remove give the native campaign of slice 2 no finding, so the
+changes of a tree are held by `checked_map_tree.core` alone (RG17, open in
+part).
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

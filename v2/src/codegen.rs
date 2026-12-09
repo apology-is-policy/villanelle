@@ -1461,6 +1461,21 @@ const HARNESS_MAP_ORDER: MapOrder = MapOrder {
     inner_min: 2,
 };
 
+/// Whether the native harness gives a map of `len` entries that a host
+/// or an entry passes as a tree: one of more than one leaf of
+/// [`HARNESS_MAP_ORDER`] with an odd number of entries. Any other is a
+/// sorted array, as a C host gives a map, so that the helpers meet arrays
+/// longer than a leaf as well as trees (oracle section 16.45).
+pub fn harness_holds_as_tree(len: usize) -> bool {
+    len > HARNESS_MAP_ORDER.leaf_max as usize && len % 2 == 1
+}
+
+/// Whether a map of `len` entries is longer than one leaf of the native
+/// harness, a tree or an array ([`harness_holds_as_tree`]).
+pub fn harness_passes_a_leaf(len: usize) -> bool {
+    len > HARNESS_MAP_ORDER.leaf_max as usize
+}
+
 struct RuntimeRegistry<'a> {
     program: &'a Program,
     usize_bits: u32,
@@ -8677,6 +8692,18 @@ fn emit_harness_value_into(
                 let _ = writeln!(ir, "  store ptr %mbuf_{did}, ptr %mp0_{did}");
                 let _ = writeln!(ir, "  store {u} {n}, ptr %mp1_{did}");
                 let _ = writeln!(ir, "  store {u} {n}, ptr %mp2_{did}");
+                // A map of more than one leaf is given as a tree where its
+                // number of entries is odd, and as a sorted array otherwise,
+                // so that the helpers meet both (`harness_holds_as_tree`).
+                // The tree is made by the host: its storage is never refused.
+                if reg.map_tree.is_some() && harness_holds_as_tree(n) {
+                    let _ = writeln!(ir, "  store i1 true, ptr @vn2_h_hosting");
+                    let _ = writeln!(
+                        ir,
+                        "  call fastcc void @vn2_map_branch_{mid}(ptr {dst_ptr})"
+                    );
+                    let _ = writeln!(ir, "  store i1 false, ptr @vn2_h_hosting");
+                }
             }
         }
         // A value of an outcome type that an entry is given or a host
@@ -10253,6 +10280,7 @@ fn count_allocations(ir: &str) -> String {
 @vn2_h_made = internal global i64 0
 @vn2_h_asked = internal global i64 0
 @vn2_h_refuse = internal global i64 -1
+@vn2_h_hosting = internal global i1 false
 @h_fmt_live = private unnamed_addr constant [11 x i8] c\"LIVE %lld\\0A\\00\"
 @h_fmt_made = private unnamed_addr constant [11 x i8] c\"MADE %lld\\0A\\00\"
 @h_fmt_asked = private unnamed_addr constant [12 x i8] c\"ASKED %lld\\0A\\00\"
@@ -10269,6 +10297,9 @@ entry:
 
 define internal ptr @vn2_h_malloc(i64 %n) nounwind {
 entry:
+  %hosting = load i1, ptr @vn2_h_hosting
+  br i1 %hosting, label %ask, label %check
+check:
   %refused = call i1 @vn2_h_refused()
   br i1 %refused, label %none, label %ask
 none:

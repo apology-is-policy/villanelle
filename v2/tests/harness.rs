@@ -1430,7 +1430,11 @@ fn mutations_of_the_loans_of_a_set_are_stuck_and_rejected() {
 /// waiting operation. Since 3 December 2026 the 48 runs with a capacity
 /// are compiled too ([E-Exhaust]), and 12 of the compiled runs end
 /// `exhausted`: 288 compiled runs, 568 allocations, 10 that depend on the
-/// ready task of a turn and 24 on the waiting operation. Needs `clang`.
+/// ready task of a turn and 24 on the waiting operation. Since its hosts
+/// draw larger maps (RG17, oracle section 16.45), 50 of the compiled runs
+/// are given a map of more than one leaf of the harness and 14 of them one
+/// held as a tree, whose leaves and nodes make the allocations 702; every
+/// other count is as it was. Needs `clang`.
 #[test]
 fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
     let options = fuzz::Options {
@@ -1444,10 +1448,11 @@ fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
     assert_eq!(report.accepted, 1);
     assert!(report.cancelled_roots > 0, "the host cancelled no root");
     assert_eq!(report.native_runs, 288);
-    assert_eq!(report.native_allocations, 568);
+    assert_eq!(report.native_allocations, 702);
     assert_eq!(report.native_turn_dependent, 10);
     assert_eq!(report.native_waiting_dependent, 24);
     assert_eq!(report.native_exhausted, 12);
+    assert_eq!((report.native_long_maps, report.native_trees), (50, 14));
 }
 
 /// Supply the generated tree reader with two-level trees. The leaf values
@@ -1571,4 +1576,44 @@ fn the_slice_two_history_timeout_replays_both_interpreters_rc44() {
     assert!(report.findings.is_empty(), "{:?}", report.findings);
     assert_eq!((report.programs, report.accepted, report.runs), (1, 1, 4));
     assert!(report.search.nodes < 4_000_000, "{}", report.search);
+}
+
+/// A seeded host and an entry draw one map in three with from 3 to 24
+/// entries more than before, from a source of their own taken from a copy
+/// of theirs (RG17, oracle section 16.45): what they draw after a map is
+/// what they drew before, so a run that draws no map, and every value of a
+/// run but its maps, is as it was; and some of the maps are longer than a
+/// leaf of the native harness, a tree there where their number of entries
+/// is odd.
+#[test]
+fn a_map_draws_its_larger_part_from_a_source_of_its_own_rg17() {
+    use villanelle_v2::codegen::{harness_holds_as_tree, harness_passes_a_leaf};
+    use villanelle_v2::host::draw_value_in_program;
+    use villanelle_v2::oracle::Value;
+    use villanelle_v2::typed::{IntType, Type};
+    let source = "control f(m : u32 ⇀ u32) ■ { ok {} }\n⊤ ▷ ■ ok {}\n";
+    let program = resolve::resolve(&text::parse(source).unwrap()).unwrap();
+    let ty = program.controls[0].parameters[0].ty.clone();
+    let word = Type::Int(IntType::U32);
+    let config = Config::default();
+    let (mut long, mut trees) = (0, 0);
+    for seed in 0..300 {
+        let mut drawn = Rng::new(seed);
+        let mut opened = 0;
+        let value = draw_value_in_program(&program, &mut drawn, &ty, &[], &config, &mut opened)
+            .expect("a map of words is drawn");
+        // The draw of before on the same source: up to two keys and values.
+        let mut before = Rng::new(seed);
+        let len = before.below(3);
+        for _ in 0..2 * len {
+            draw_value_in_program(&program, &mut before, &word, &[], &config, &mut opened);
+        }
+        assert_eq!(drawn.word(), before.word(), "seed {seed}");
+        let Value::Map(entries) = value else {
+            panic!("seed {seed}: no map");
+        };
+        long += usize::from(harness_passes_a_leaf(entries.len()));
+        trees += usize::from(harness_holds_as_tree(entries.len()));
+    }
+    assert_eq!((long, trees), (100, 59));
 }

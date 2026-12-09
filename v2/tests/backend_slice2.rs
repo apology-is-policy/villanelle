@@ -6,10 +6,10 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::process::Command as ProcessCommand;
 use villanelle_v2::codegen::{
-    NativeRunSpec, emit_c_header, emit_llvm, emit_native_harness_llvm, run_native_batch,
-    run_native_counted, run_native_ir,
+    NativeRunSpec, emit_c_header, emit_llvm, emit_native_harness_llvm, harness_holds_as_tree,
+    run_native_batch, run_native_counted, run_native_ir,
 };
-use villanelle_v2::host::{Answer, Script};
+use villanelle_v2::host::{Answer, Completion, Script};
 use villanelle_v2::int::Int;
 use villanelle_v2::oracle::{Config, End, Value, run};
 use villanelle_v2::syntax::{Command as SynCommand, Declaration, Statement as SynStatement};
@@ -1299,7 +1299,7 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
             "scripted_outcome_types.core",
         ]
     );
-    assert_eq!(runs, 288);
+    assert_eq!(runs, 303);
 }
 
 /// `ir` with no string freed by the program: the calls that release a
@@ -1365,24 +1365,26 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     // `checked_arithmetic.core` only `describe` does, in both its runs. Of
     // `checked_map_tree.core` only `names` does: its keys and the
     // separators copied from them are strings of `trim`.
-    assert_eq!((runs, seen), (576, 58));
+    assert_eq!((runs, seen), (606, 58));
     // The allocations of the thirteen files, at `-O0` and at `-O2`
     // (`checked_arithmetic.core` makes 3, the strings of `trim` in
     // `describe`; `checked_box.core` makes 69: one for each box that a run or its host
     // builds, a clone of one included, its three vector literals, the
     // storage of a map and the three strings of `trim`;
     // `checked_equality.core` makes 4: the strings that `trim` builds for
-    // a comparison; `checked_map_tree.core` makes 971: the arrays, leaves
+    // a comparison; `checked_map_tree.core` makes 1,129: the arrays, leaves
     // and nodes of the counted B+tree that a map becomes past four entries
-    // in the harness, oracle section 16.45, and the strings of `names`). A
+    // in the harness, oracle section 16.45, those of the maps that entries
+    // and a host give it, a tree where it has an odd number of entries and
+    // more than four (RG17), and the strings of `names`; 971 before those). A
     // tail that needs room moves to the front of its storage, with no
     // allocation (oracle section 16.20): `checked_pop_first.core` made 25
     // and `checked_take.core` 40 while a tail was copied into a new buffer.
     assert_eq!(
         made,
         [
-            3, 3, 69, 69, 34, 34, 4, 4, 21, 21, 971, 971, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0, 0,
-            0, 0
+            3, 3, 69, 69, 34, 34, 4, 4, 21, 21, 1129, 1129, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0,
+            0, 0, 0
         ]
     );
 }
@@ -2075,9 +2077,30 @@ fn a_map_past_one_leaf_is_a_counted_b_plus_tree_in_compiled_code_16_45() {
     let label = "checked_map_tree.core";
     let (program, specs) =
         script::native_runs(include_str!("slice2/checked_map_tree.core")).expect("the file reads");
-    assert_eq!(specs.len(), 49);
+    assert_eq!(specs.len(), 64);
+    // The maps that entries and hosts give of more than one leaf and an odd
+    // number of entries, which the harness gives as trees (RG17).
+    let mut given_trees = 0;
+    for spec in &specs {
+        let mut values: Vec<&Value> = spec.arguments.iter().collect();
+        for (_, answer) in &spec.answers {
+            if let Completion::Returned { payload, .. } = &answer.completion {
+                values.extend(payload);
+            }
+        }
+        given_trees += values
+            .iter()
+            .filter(|value| harness_holds_as_tree(map_len(value)))
+            .count();
+    }
+    assert_eq!(given_trees, 10);
     for bits in [32, 64] {
         let harness = emit_native_harness_llvm(&program, &specs, bits).unwrap();
+        assert_eq!(
+            harness.matches("store i1 true, ptr @vn2_h_hosting").count(),
+            given_trees,
+            "{bits} bits"
+        );
         for helper in [
             "@vn2_map_branch_",
             "@vn2_map_node_split_",
@@ -2098,25 +2121,26 @@ fn a_map_past_one_leaf_is_a_counted_b_plus_tree_in_compiled_code_16_45() {
     // ([E-Exhaust]), the requests for leaves, nodes, separators and the
     // levels of a branch among them, with its trace so far; a run after it
     // that is not refused ends as before. The runs that make trees with
-    // splits and merges, and the one of owned strings.
+    // splits and merges, the one of owned strings, and those given a tree
+    // of three levels and an array longer than a leaf by an entry and a
+    // tree by a host, whose storage the harness makes and never refuses.
     let chosen = [
         "build(19)",
         "thin(40, 30)",
         "drain(19)",
         "half_drain(19, 3, 9)",
         "twin(19, 10)",
-        "names(9)",
+        "names(9, \"a\", \"z\", \"k4\")",
+        "given(19, 46, 17, 47)",
+        "given(20, 57, 0, 3)",
+        "fetched(21, 50)",
     ];
     let mut asked_in_all = Vec::new();
     for (bits, level) in [(64, 0), (32, 2)] {
         let mut asked_here = 0;
         let mut tried = 0;
         for (index, spec) in specs.iter().enumerate() {
-            let short = if spec.entry == "names" {
-                format!("names({})", spec.arguments.first().map_or(0, map_len))
-            } else {
-                format!("{}({})", spec.entry, args_text(&spec.arguments))
-            };
+            let short = format!("{}({})", spec.entry, args_text(&spec.arguments));
             if !chosen.contains(&short.as_str()) || spec.capacity.is_some() {
                 continue;
             }
@@ -2158,8 +2182,10 @@ fn a_map_past_one_leaf_is_a_counted_b_plus_tree_in_compiled_code_16_45() {
         assert_eq!(tried, chosen.len(), "{bits} bits");
         asked_in_all.push(asked_here);
     }
-    // The requests of the six runs: the same at both widths and levels.
-    assert_eq!(asked_in_all, [113, 113]);
+    // The requests of the nine runs: the same at both widths and levels. The
+    // six that were chosen first make 113; the three given maps make 17,
+    // none for the storage of a tree that the harness gives.
+    assert_eq!(asked_in_all, [130, 130]);
 }
 
 /// The number of entries of a map value written by the script.
@@ -2170,11 +2196,15 @@ fn map_len(value: &Value) -> usize {
     }
 }
 
-/// The arguments of a run of integers, as a directive writes them.
+/// The arguments of a run as a directive writes them, a map as its number
+/// of entries.
 fn args_text(arguments: &[Value]) -> String {
     arguments
         .iter()
-        .map(|value| value.to_string())
+        .map(|value| match value {
+            Value::Map(entries) => entries.len().to_string(),
+            other => other.to_string(),
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }

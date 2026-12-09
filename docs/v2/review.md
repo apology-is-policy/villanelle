@@ -644,18 +644,42 @@ interpreters, checking their constructors to the final leaf.
 `a_box_cycle_without_a_leaf_supplies_no_entry` checks the refusal for a
 recursive variant and a declared outcome. Both tests fail on the old host.
 
-**RG17. Open since 8 December 2026 (found by Claude).** No generated run
-makes a map of more than four entries, so no campaign builds the counted
-B+tree of the native harness (oracle section 16.45): the seeded hosts draw
-maps of at most two entries, and a generated program adds few keys. The
-native campaigns of slices 2 to 5 (seeds 1 to 300 each) gave their
-reports byte for byte as before the trees, the counts of allocations
-included, where a single tree would have added the allocations of its
-leaves and nodes. They hold the path of an array in the code that may
-make a tree, and not the tree, which only
-`tests/slice2/checked_map_tree.core` holds so far. A repair draws larger
-maps, or adds keys in loops, from a random source of its own, so that the
-programs and runs that draw none stay as they are.
+**RG17. Open since 8 December 2026, in part closed on 9 December (found by
+Claude).** No generated run made a map of more than four entries, so no
+campaign built the counted B+tree of the native harness (oracle section
+16.45): the seeded hosts drew maps of at most two entries, and a generated
+program adds few keys. The native campaigns of slices 2 to 5 (seeds 1 to
+300 each) gave their reports byte for byte as before the trees, the counts
+of allocations included. Closed on 9 December: one map in three that a
+seeded host or an entry draws has from 3 to 24 entries more, drawn from a
+source of its own taken from a copy of theirs, so that every other value
+of a run is as it was; and the harness gives such a map as a tree where
+its number of entries is odd and as a sorted array longer than a leaf
+where it is even, as a C host gives one. The native campaigns of seeds 1
+to 300 give 604, 790, 2,136 and 2,092 compiled runs of slices 2 to 5 a map
+past a leaf, 264, 342, 1,010 and 836 of them a tree, and every compiled
+run ends as the oracle's (oracle section 16.45 has the table). Held by
+`a_map_draws_its_larger_part_from_a_source_of_its_own_rg17` and
+`compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices`
+(`tests/harness.rs`, which count the long maps and the trees) and by the
+fifteen runs of given maps in `checked_map_tree.core`; six breaks of the
+repair (no tree given, the host's storage asked, its storage never the
+program's again, trees of an even count, the larger part drawn from the
+host's source, no larger maps) each fail one of them. Open: generated runs
+seldom change a tree, and none removes from one. A build that ends a run
+where it reaches an operation of the tree, run on the 39 programs of slice
+2 among seeds 1 to 300 whose runs are given a map past a leaf, finds seeks
+by position in 7 of them and lookups in 4, and no insert into a tree, no
+array that an insert makes a tree, no remove, rebalance, `pop_first` or
+clone of a tree (in slices 3 to 5, seeds 1 to 100, 73 such programs:
+inserts into a tree in 2, a `pop_first` of one in 1, a clone in 1, no
+remove nor rebalance): the generator writes the operations that change a
+map only on a map that a program binds to a name of its own, and those are
+small. So a count not kept by an insert, a share of leaves that does
+nothing and a finger kept after a remove, each of which a test of
+`checked_map_tree.core` sees, give the native campaign of slice 2 no
+finding. A repair writes, in some programs of slice 5 and from a source of
+their own, a name of its own for a copy of a given map and changes it.
 
 ## 5. Checker (`check.rs`, `facts.rs`, `kernel.rs`, `bdd.rs`)
 
@@ -3977,7 +4001,7 @@ A finding is closed here with the date and the test that holds it.
 | RG14 | Closed 1 December 2026. The generator captures an `await` or a `run` now and then (`Generator.captures`, one in sixteen), and looks up the signature of a captured async control (`Generator::captured_signature`); `generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs` (`v2/tests/harness.rs`) asks for `capture-await` and `capture-run`, and fails without the captures |
 | RG15 | Closed 2 December 2026. The generator writes the bulk operations `split_off`, `append` and `pop_first` in place of `pop`, `push` and an operation on a map one time in two (`Generator.bulk`); `generate::DATA_CONSTRUCTS` lists them, and the harness tests of slices 2 to 4 ask for every construct (section 4) |
 | RG16 | Closed 4 December 2026. The differential harness draws the contents of a box and bounds recursive draws through variants and outcomes. Two regressions in `v2/tests/boxed_host.rs` (section 4). |
-| RG17 | Open since 8 December 2026. No generated run makes a map of more than four entries, so no campaign builds the counted B+tree of the native harness; the native campaigns of slices 2 to 5 gave their reports byte for byte as before it, allocations included (section 4) |
+| RG17 | Open since 8 December 2026, in part closed on 9 December. No generated run made a map of more than four entries; one map in three that a host or an entry draws now has 3 to 24 entries more, from a source of its own, and the harness gives one past a leaf as a tree where its count is odd: the native campaigns of slices 2 to 5 give 264 to 1,010 compiled runs a tree, every one as the oracle's. Open: generated runs seldom change a tree and never remove from one (an insert, a `pop_first` or a clone of a tree in 4 of 112 programs measured), so three mutants of the tree give the campaign of slice 2 no finding (section 4) |
 | RB1 | Closed 23 November 2026. `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (`v2/tests/backend_slice2.rs`) compiles the files of `v2/tests/slice2/` that the checker accepts whole, `erased_nested_ownership.core` and `checked_faults_and_boundaries.core`, and compares the 36 runs of their directives with the oracle at `-O0` and `-O2`, end and trace; 19 of them differed before. `vn2 fuzz --slice 2 --native` gave no difference on 300 programs |
 | RB2 | Closed 23 November 2026 (with RO4). The controls `retries` and `collects` of `checked_faults_and_boundaries.core`, in the same test |
 | RB3 | Closed 23 November 2026. The controls `passes_on`, `keeps_message`, `faults_again`, `retries_with_text` and `supervises` of the same file, whose messages own memory, in the same test |
@@ -4097,11 +4121,13 @@ Approved by the author on 23 November 2026, in this order:
    compiled code for the native harness (oracle section 16.45): a map of
    more than four entries there is a tree with leaves and nodes of at
    most four, a finger in its root and the O(1) tail of `pop_first`, held
-   by `tests/slice2/checked_map_tree.core` (49 runs, checked whole,
+   by `tests/slice2/checked_map_tree.core` (64 runs, checked whole,
    compiled at both widths, `-O0` and `-O2`, with each request for
-   storage of six runs refused in turn) and by a check of each tree's
-   shape before the harness prints it; no generated program makes a map
-   large enough to be a tree (RG17). That is draft for the language:
+   storage of nine runs refused in turn) and by a check of each tree's
+   shape before the harness prints it; since 9 December the native
+   campaigns give generated programs maps that are trees, which they read
+   and seldom change (RG17, open in part). That is draft for the
+   language:
    the production lowering keeps every map a sorted array until C hosts
    read a tree through accessor functions, and the order of 64 and 32 and
    the measurements against the array and `BTreeMap` are owed with that
