@@ -110,7 +110,7 @@ the draw. Each has an explanation in `v2/tests/audit/slice1.txt` through
 | 2 | 128 | 11 | 17 | 98 | 2 | 0 |
 | 3 | 153 | 25 | 28 | 92 | 8 | 0 |
 | 4 | 143 | 19 | 24 | 89 | 11 | 0 |
-| 5 | 161 | 31 | 30 | 87 | 13 | 0 |
+| 5 | 137 | 19 | 18 | 93 | 7 | 0 |
 
 The phase 5 sample was drawn on 4 December 2026 with
 `vn2 audit --slice 5 --seeds 40 --count 100 --draw 1`.
@@ -129,9 +129,16 @@ in two gained changes to a copy of a map (RG17): the 17 mutants drawn from
 the five changed programs among seeds 1 to 40 and one of an unchanged
 program, which fell past the end of the draw, left it; 18 mutants of the
 changed programs came in and are explained, 17 equivalent and one valid.
-Its 100 accepted mutants ran beside their originals on 148,784 pairs of
-entries and hosts. There were 3,156 different observations and no stuck
-run. Ten mutants yielded a different observation in the draw. Three
+It was drawn again on 9 December, when one program of slice 5 in four
+gained conditional expressions (oracle section 16.50): the 30 mutants drawn
+from nine changed programs among seeds 1 to 40 and 14 of unchanged
+programs, which fell past the end of the draw (137 draws where there had
+been 161), left it; 44 mutants of nine changed programs came in and are
+explained, 42 equivalent and two valid. One line that a helper wrote gave a
+test a request for storage; a test makes no value, and the line says so.
+Its 100 accepted mutants ran beside their originals on 164,448 pairs of
+entries and hosts. There were 1,605 different observations and no stuck
+run. Five mutants yielded a different observation in the draw. Two
 others changed an entry or exit contract. Each of the 100 has its
 own explanation in `v2/tests/audit/slice5.txt`.
 
@@ -168,8 +175,12 @@ with no stuck run; all 40 programs checked, with 5,526 oracle runs. On 9
 December, with changes to a copy of a map in half of the programs (RG17),
 it tried 14,831 mutants: resolution refused 2,275 and the checker rejected
 2,673, including all 1,795 with a stuck run, and accepted 9,882 with no
-stuck run; all 40 programs checked, with 5,460 oracle runs. In both, one
-mutant of seed 4 was not decided in 10 seconds: an obligation over
+stuck run; all 40 programs checked, with 5,460 oracle runs. On 9
+December, with conditional expressions in one program in four (oracle
+section 16.50), it tried 16,801 mutants: resolution refused 2,403 and the
+checker rejected 2,671, including all 1,879 with a stuck run, and accepted
+11,726 with no stuck run; all 40 programs checked, with 5,538 oracle runs.
+In each, one mutant of seed 4 was not decided in 10 seconds: an obligation over
 products of remainders, a saturating sum and a conversion, with no float.
 Alone the checker refuses it at the limit of [J6] after 16.7 seconds
 (100,763 splits), and the oracle finds it stuck, so the verdict is right.
@@ -1688,6 +1699,22 @@ phase regardless of preceding work on the same thread. Held by
 `4,095 != 4,096`, and verifies same-thread repeatability on a checked
 program after `0` and `4,095` prior counted operations) and by the WASM
 repeatability check in `editors/web/src/test/rails_and_wasm.test.ts`.
+
+**RC46. Two valid programs of slice 5 reach the limit of [J6].** Found on 9
+December 2026 by the full gate (`vn2 fuzz --slice 5 --seed 1 --count 10000
+--seconds 10`), open. The checker refuses seed 3338 at `w0` ("whether a
+history is feasible") and seed 4762 at `g2` ("proof obligation may not
+hold"): each reaches the two million steps of [J6]. No run of either is
+stuck, so the refusal is a cost of the search, not a wrong verdict. Seed
+3338 changes a copy of a map (RG17): its program has had that text since
+`9592842`, whose campaigns tried seeds 1 to 900 only, and the checker of
+`17b436b` refuses it too. Seed 4762 has had 21 conditional expressions since
+the generator began writing them on 9 December (oracle section 16.50); the
+checker of `17b436b` accepts the program it had before. The two seeds that
+timed out in the full gate of 8 December (3085 and 4087) changed with the
+conditionals and are accepted in 0.03 seconds. Owed: the queries that take
+the steps, traced as for RC35 and RC38, and a repair measured on the
+kernels, these two seeds and the long campaigns of every slice.
 
 ## 6. Oracle and erased interpreter, slices 2 to 4
 
@@ -4042,6 +4069,7 @@ A finding is closed here with the date and the test that holds it.
 | RC43 | Closed 4 December 2026. The early Omega test keeps its allowance on slice 2 seed 2584. `an_early_omega_test_leaves_steps_for_the_next_round_rc43` validates both an integer refutation and a model of the reduced rows (section 5). |
 | RC44 | Closed 4 December 2026. The ten-second release campaign checks seed 4180. `guarded_sites_share_their_parents_diagram_rc44` bounds the nodes for eight interleaved decisions. `the_witness_gives_interleaved_sites_in_program_order_m2` checks a stuck run and the order of its history (section 5). |
 | RC45 | Closed 5 December 2026. `set_tick_limit` resets `TICKS` to `0` alongside `TOTAL_TICKS`, so a fresh tick budget does not inherit the preceding check's 4,096-call sampling phase. Held by `a_fresh_tick_budget_does_not_inherit_the_sampling_phase_rc45` in `v2/tests/checker.rs` and the WASM repeatability check in `editors/web/src/test/rails_and_wasm.test.ts` (section 5). |
+| RC46 | Open since 9 December 2026. Slice 5 seeds 3338 (since `9592842`, a copy of a map changed) and 4762 (since conditionals were drawn) are refused at the limit of [J6]; no run is stuck. A trace of the costly queries and a repair are owed (section 5) |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |
@@ -4201,7 +4229,12 @@ Approved by the author on 23 November 2026, in this order:
    core text, Rails, the oracle, the erased semantics, the checker and
    compiled code since 9 December 2026 (oracle section 16.48), with a test
    for each clause, a checker test that pairs each obligation with a stuck
-   run, and native runs at both widths. The generator writes none yet. The
+   run, and native runs at both widths. The generator of slice 5 writes it
+   in one program in four since the same day (oracle section 16.50), each
+   branch drawn where its condition chooses it; its first campaign found
+   that the generator took a conditional of two equal literals for that
+   literal, where the checker gives it a fresh term, and the checker
+   refused two programs by [P5], rightly; fixed the same day. The
    decision that gives a value in a bind or an assignment ([U26] of the
    surface) and the short form `x := ω(ā)` ([U6]) are in Rails since the
    same day (oracle section 16.49): the reader gives the core the decision

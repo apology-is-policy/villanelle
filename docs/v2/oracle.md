@@ -857,7 +857,9 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   between integer types and the wrapping and saturating operators of
   phase 5 Numbers, with eight constructs more (section 16.42).
   On 8 December half of those gained floats, with eight constructs more
-  (section 16.43).
+  (section 16.43). On 9 December one program in two gained changes to a
+  copy of a map (section 16.45 and review RG17), and one in four
+  conditional expressions, with one construct more (section 16.50).
 - **Fuzzing (`fuzz`, `vn2 fuzz`).** `vn2 fuzz --seed N --count N` takes the
   program of each seed through the reader, the oracle and the erased
   semantics on entries that satisfy its precondition, and asks the checker.
@@ -4355,6 +4357,84 @@ left out, the arms of one line or of the vertical form read as routes, the
 vertical form not found, `x := ω(ā)` read as an expression, an operation
 taken as an arm's value, the formatter without the slot, an assignment made
 a bind, and the short form without its written type.
+
+### 16.50 Conditionals in generated programs, 9 December 2026
+
+The generator of slice 5 writes the conditional expression of section
+16.48 in one program in four (`v2/src/generate/valid/conditionals.rs`).
+The flag (`Generator.conditionals`) is drawn from a copy of the program's
+random source, and the choice of writing one from a source of its own
+(`Generator.choices`), so that a program without conditionals is the
+program it was: the first 600 programs of each slice were compared text
+for text before and after, slices 1 to 4 are unchanged, and 140 of those
+of slice 5 changed, each of them to hold conditionals (2,325 in all).
+Where such a program proposes an integer expression below the top of its
+tree, one time in six it is `? c → a │ b`: a condition drawn as any
+Boolean, and each branch drawn as an operand on the history narrowed by
+the condition having the value that chooses it (`Lib::chosen_by`, through
+`Lib::refine`), so that a branch may rely on its condition. What the
+generator knows (`Lib::conditional`) is what the fact logic knows ([I14]):
+the condition is evaluated with its obligations, and each branch with its
+own on the history that chooses it ([P7]), or on the history as it is
+where the narrowing finds that the condition cannot choose it, which asks
+more than [P7]; the value is the hull of what is known of the two
+branches, with no declared interval ([A9]) and no constant ([I3]).
+
+The first campaign found that the generator took a conditional whose two
+branches are one literal to be that literal. The checker gives every
+conditional a fresh term, which is no constant, so a remainder by it is
+one by a term ([A8]) and a product of remainders of it is bounded by the
+declared intervals of its factors ([A9]); it refused seeds 454 and 484 by
+[P5], rightly. The generator now gives a conditional no constant.
+
+`generate::BREADTH_CONSTRUCTS` has 31: `conditional`, counted in the typed
+program. With the release build, seeds 1 to 900 of `vn2 fuzz --slice 5
+--seconds 10` give 132,024 runs with no stuck run and no difference from
+the erased semantics, every construct reached and all 900 programs
+accepted; the search splits 67,028 times where it split 5,843 times
+before, 42,452 of them in seed 41 (40 conditionals; checked in 1.2
+seconds). `--count 300 --native` gives 86,256 compiled runs that end as
+the oracle's (169,690 allocations, 1,934 runs `exhausted`), and `--count
+40 --seconds 10 --mutants` tries 16,801 mutants, of which `resolve`
+refuses 2,403, the checker rejects 2,671, among them all 1,879 with a stuck
+run, and accepts 11,726 with no stuck run; the one mutant not decided in
+time is the ShiftLiteral of seed 4 of section 16.43, which has no
+conditional. The audit of slice 5 was drawn again (review section 3): 44
+mutants of nine changed programs came in, 42 equivalent and two valid.
+
+Tests: `a_conditional_is_known_as_the_hull_of_its_branches_each_under_its_condition_i14`
+and `a_conditional_that_names_a_mutable_name_changes_with_it` (unit tests
+of `conditionals.rs`: a branch that relies on its condition, the other
+branch without it, a formula, two equal literals that are no constant and
+a remainder by them, the anchor, a condition that overflows, a branch that
+the condition cannot choose, and the names whose definitions a Boolean
+keeps); `generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them`
+reaches `conditional` in seeds 1 to 60; and
+`the_checker_accepts_generated_programs_with_the_forms_of_phase_five`
+checks seeds 1, 11, 12 and 18, which hold conditionals, and seed 69 in
+place of seed 23, which held the decisions on floats until conditionals
+were written in its program. Eleven breaks each fail one of these tests
+or the audit's: a conditional of two equal literals taken for that
+literal, a branch evaluated without its condition or with the other
+branch's, the condition's obligations left out, the value of the first
+branch alone, the declared intervals of the branches taken for the
+conditional's, no anchor, a conditional taken as unchanging whatever it
+names, none drawn, the flag drawn from the program's random source itself
+(slices 2 to 4 change), and the construct not counted.
+
+The full gate of the tenth checkpoint after `f913cc9` ran the twenty
+standing campaigns on a release build of this change and compared them
+with those of 8 December. Nine are byte for byte the same: every campaign
+of slice 1 (the long one with the timeout of seed 326, as before), the two
+of slice 2 and the mutants of slices 2 and 3. The reports
+of slices 3 and 4, the native campaigns of slices 2 to 4, the mutants of
+slice 4 and the long campaigns of slices 2 to 4 differ in counts of runs
+(faults, `exhausted`, places lent, allocations, maps past a leaf), as the
+longer maps that hosts draw since `86502df` (RG17) make them; a build of
+`17b436b` gives the same report of slice 3, and every verdict but a
+stuck-run count of slice 4's mutants (2,258 where it was 2,259) is as it
+was. The long campaign of slice 5 accepts 9,998 of 10,000 programs as
+before; the two it refuses now reach the limit of [J6] (review RC46, open).
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

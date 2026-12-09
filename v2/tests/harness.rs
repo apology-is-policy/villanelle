@@ -464,8 +464,8 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// wrapping and saturating operators, and of the floats their arithmetic, a
 /// negation, a conversion from an integer and one between `f32` and `f64`,
 /// a comparison, an expression of `f32`, `Δ total_order` and a decided
-/// conversion of a float to an integer; and a key that `entry_at` found in a
-/// copy of a map removed from it (RG17).
+/// conversion of a float to an integer; a key that `entry_at` found in a
+/// copy of a map removed from it (RG17); and a conditional expression.
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -601,11 +601,13 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 }
 
 /// The checker accepts the programs with the forms of phase 5 that the
-/// generator calls valid: those of the first 20 seeds and of seeds 23, 28
-/// and 63, which hold every construct of [`BREADTH_CONSTRUCTS`] (seed 23 the
-/// decisions on floats, `Δ total_order(a, b)` and `Δ τ(x)`, and seed 28 the
+/// generator calls valid: those of the first 20 seeds and of seeds 28, 63
+/// and 69, which hold every construct of [`BREADTH_CONSTRUCTS`] (seed 69 the
+/// decisions on floats, `Δ total_order(a, b)` and `Δ τ(x)`, which seed 23
+/// held until conditionals were written in its program, and seed 28 the
 /// removal of a key that `entry_at` found in a copy of a map, which no
-/// program of the first 20 has). Seed 63 uses the value that `truncated` gives: a
+/// program of the first 20 has; seeds 1, 11, 12 and 18 hold conditional
+/// expressions). Seed 63 uses the value that `truncated` gives: a
 /// generator that took it to be 0 writes a conversion of it to `i8` there,
 /// which the checker refuses by [P5]. Among the obligations are those of the
 /// operands of checked
@@ -626,7 +628,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut accepted = 0;
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
-    for seed in (1..=20).chain([23, 28, 63]) {
+    for seed in (1..=20).chain([28, 63, 69]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
         coverage.observe(&fuzz::program_in(seed, 5));

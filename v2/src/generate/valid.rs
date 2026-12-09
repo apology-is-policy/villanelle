@@ -45,6 +45,7 @@ mod borrows;
 mod boxes;
 mod breadth;
 mod changes;
+mod conditionals;
 mod data;
 mod faults;
 mod floats;
@@ -456,6 +457,10 @@ impl Lib<'_> {
                 _ => None,
             },
             Expr::Len(_) => Some(IntType::Usize),
+            // [C1]: the branches of a conditional have one type.
+            Expr::Cond(_, chosen, other) => {
+                self.anchor(chosen, env).or_else(|| self.anchor(other, env))
+            }
             _ => None,
         }
     }
@@ -697,6 +702,10 @@ impl Lib<'_> {
                 // [I8]: the call is the body on the argument terms. Its own
                 // obligations were proved where the function is declared.
                 self.int(&sig.body, &inner, None)
+            }
+            // [E-Cond], [I14], [P7] (`conditionals.rs`).
+            Expr::Cond(condition, chosen, other) => {
+                self.conditional(condition, chosen, other, env, fit)
             }
             _ => None,
         }
@@ -1140,6 +1149,11 @@ struct Generator<'r> {
     /// slice 5 without it are those they were.
     changes: bool,
     edits: Rng,
+    /// Whether the program has the conditional expression of phase 5
+    /// (`conditionals.rs`), and a source of its own for every choice of
+    /// one, so that the programs of slice 5 without it are those they were.
+    conditionals: bool,
+    choices: Rng,
     /// A name that the operands of the next call take where a parameter is
     /// a borrow of its type (`changes.rs`).
     offer: Option<String>,
@@ -1432,6 +1446,9 @@ impl Generator<'_> {
             && let Some(number) = self.number(env, ty, depth)
         {
             return number;
+        }
+        if self.conditionals && self.choices.chance(1, 6) {
+            return self.conditional(env, ty, depth);
         }
         let signed = ty.is_signed();
         match self.rng.below(12) {
@@ -2151,6 +2168,11 @@ impl Generator<'_> {
             Expr::Index(base, index) => Self::unchanging(base, env) && Self::unchanging(index, env),
             Expr::Binary(_, left, right) => {
                 Self::unchanging(left, env) && Self::unchanging(right, env)
+            }
+            Expr::Cond(condition, chosen, other) => {
+                Self::unchanging(condition, env)
+                    && Self::unchanging(chosen, env)
+                    && Self::unchanging(other, env)
             }
             Expr::Call(_, arguments) => arguments
                 .iter()
@@ -3826,6 +3848,8 @@ pub fn valid(rng: &mut Rng) -> Program {
         fractions: Rng::new(0),
         changes: false,
         edits: Rng::new(0),
+        conditionals: false,
+        choices: Rng::new(0),
         offer: None,
     };
     let mut declarations = Vec::new();
@@ -3869,9 +3893,10 @@ pub fn valid_tasks(rng: &mut Rng) -> Program {
 /// As [`valid_tasks`], with the forms of phase 5 that the corpus uses: the
 /// limits of a type, checked arithmetic, data equality, recursive calls and
 /// boxed trees; in one program in four the conversions and the wrapping and
-/// saturating operators of phase 5 Numbers (`numbers.rs`); and in one in two
-/// changes to a copy of a map that the run may be given long (`changes.rs`,
-/// RG17).
+/// saturating operators of phase 5 Numbers (`numbers.rs`), and in half of
+/// those floats (`floats.rs`); in one in two changes to a copy of a map that
+/// the run may be given long (`changes.rs`, RG17); and in one in four
+/// conditional expressions (`conditionals.rs`).
 pub fn valid_breadth(rng: &mut Rng) -> Program {
     with_data(rng, true, true, true)
 }
@@ -3894,6 +3919,9 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
     // One in two changes copies of its maps.
     let mut edits = Rng::new(mix(&[rng.clone().word(), 0x63686e67]));
     let changes = breadth && edits.chance(1, 2);
+    // One in four has conditional expressions.
+    let mut choices = Rng::new(mix(&[rng.clone().word(), 0x636f6e64]));
+    let conditionals = breadth && choices.chance(1, 4);
     let mut generator = Generator {
         rng,
         functions: Vec::new(),
@@ -3937,6 +3965,8 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
         fractions,
         changes,
         edits,
+        conditionals,
+        choices,
         offer: None,
     };
     let mut declarations = generator.declare_types();

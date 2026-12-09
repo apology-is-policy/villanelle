@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 30] = [
+pub const BREADTH_CONSTRUCTS: [&str; 31] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -43,6 +43,7 @@ pub const BREADTH_CONSTRUCTS: [&str; 30] = [
     "total-order",
     "truncate",
     "remove-found-key",
+    "conditional",
 ];
 
 /// Whether every value of `source` is a value of `target` on every target
@@ -321,6 +322,7 @@ impl Coverage {
                 self.expressions(right);
             }
             typed::Expr::Cond(condition, chosen, other, _) => {
+                self.hit("conditional");
                 self.expressions(condition);
                 self.expressions(chosen);
                 self.expressions(other);
