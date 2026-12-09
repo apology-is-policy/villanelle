@@ -91,6 +91,17 @@ pub(super) fn stands_for_parameter(name: &str) -> bool {
     resolve::stands_for_parameter(name)
 }
 
+/// Whether the instance of `template` at `arguments` is its abstract
+/// instance, at the resources that stand for its own type parameters
+/// (`‹f.p›`, [U24]).
+pub(super) fn is_abstract(template: &str, arguments: &[Type]) -> bool {
+    let own = format!("‹{template}.");
+    !arguments.is_empty()
+        && arguments
+            .iter()
+            .all(|argument| matches!(argument, Type::Named(name) if name.starts_with(&own)))
+}
+
 /// The name of the control `m` of the implementation of `trait_name` for
 /// `ty`: `t⟨τ⟩.m` ([U25]).
 pub(super) fn implementation_control(trait_name: &str, ty: &Type, control: &str) -> String {

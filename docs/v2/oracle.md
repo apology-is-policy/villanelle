@@ -4756,6 +4756,40 @@ resolved type of a struct rather than its name, which makes the same
 instance, since the identifiers of declared types do not change from one
 round of instances to the next.
 
+### 16.55 The marks of generic code, 9 December 2026
+
+RS19, closed in part (review section 8). [U11] says that generic code moves
+a value of a type parameter unmarked and that the call that instantiates it
+carries the mark; the reader asked the template's types instead.
+
+- `Elaborator::slot_holds_obligation`: a slot whose declared type names a
+  type parameter of the declaration called (`names_type_parameter`: a name
+  that no declaration declares, or `S<τ̄>` as only a template writes it)
+  takes the mark that the type of the value given asks for.
+- The hidden name of an expression that is not a place, given for such an
+  `&τ`, has the expression's own type, so `count_of([5, 6, 7])` for
+  `source: &[item]` binds `[u32]`; `[]`, which has no type of its own, is
+  refused there, as anywhere without a written type.
+- `Elaborator.unmarked`: the instances at types that the program writes,
+  which `make_instances` records (`generics::is_abstract` tells the
+  abstract instance, at the template's own stand-ins, which is held to the
+  marks); an instance is not held to them again.
+
+Left open: a payload binder of a generic callee has the template's type in
+the caller, so `unwrap(▾b)` for `b: boxed<t>` given back at a resource is
+refused; it waits for RS21.
+
+`tests/generics/resources.rails` (3 runs, 51 certificates),
+`reject_u11_unmarked_instance_argument.rails` and
+`reject_u11_marked_parameter_value.rails` (`v2/tests/generics.rs`).
+Five of six mutants each fail these tests (scratch break runner):
+instances held to the marks, the abstract instance not held to them, the
+mark taken from the slot's type alone, the hidden name given the template's
+type, and no type parameter seen inside a vector. Not reached: `S<τ̄>` taken
+for no type parameter; a slot of a generic struct type is given a value of
+an instance type, which is not declared when the body of a declaration that
+is not generic is elaborated (RS21).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

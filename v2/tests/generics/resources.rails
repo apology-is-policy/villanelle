@@ -1,0 +1,41 @@
+┄ A generic control used at a resource ([U11], [U24], RS19): its text moves
+┄ a value of its type parameter unmarked, as generic code does, and the call
+┄ that instantiates it at a resource carries the mark; a literal given for
+┄ a borrowed parameter of a type parameter is bound to a hidden name of its
+┄ own type.
+extern resource ticket
+
+extern control open() ■ opened {t: ticket}
+
+extern control close(t: ticket) ■ closed
+
+control pass<t>(x: t) ■ done {value: t}
+│ ■ done {x}
+╵
+
+control count_of<item>(source: &[item]) ■ counted {n: usize}
+│ ■ counted {len(source)}
+╵
+
+control round() ■ done
+│ Δ open()
+│ └ opened {t}
+│ Δ pass(▾t)
+│ └ done {value}
+│ close(▾value)
+│ ■ done
+╵
+
+control plain(x: u32) ■ done {value: u32}
+│ Δ pass(x)
+│ └ done {value} → ■ done {value}
+╵
+
+control counted() ■ done {n: usize}
+│ Δ count_of([5, 6, 7])
+│ └ counted {n} → ■ done {n}
+╵
+
+//! run round() with [open -> opened {ticket#1}; close -> closed] => done done trace [open() -> opened {ticket#1}; close(ticket#1) -> closed]
+//! run plain(4) => done done {4}
+//! run counted() => done done {3}

@@ -1,0 +1,7 @@
+┄ [U11]: generic code moves a value of a type parameter unmarked; the mark
+┄ is the call's that instantiates it.
+control pass<t>(x: t) ■ done {value: t}
+│ ■ done {▾x}
+╵
+
+//! reject U11

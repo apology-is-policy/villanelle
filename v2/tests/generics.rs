@@ -12,6 +12,16 @@ const DIR: &str = "tests/generics";
 /// so that a refusal for another reason fails.
 const REFUSALS: &[(&str, &str, &str)] = &[
     (
+        "reject_u11_unmarked_instance_argument.rails",
+        "U11",
+        "line 12: moving a value whose type holds an obligation requires the move mark `▾`",
+    ),
+    (
+        "reject_u11_marked_parameter_value.rails",
+        "U11",
+        "line 4: `▾` is only written when moving a value whose type holds an obligation",
+    ),
+    (
         "reject_u20_not_given.rails",
         "U20",
         "line 7: the type parameter `item` of `make` is not given by the types of its arguments",
@@ -305,6 +315,7 @@ const RUNS: &[(&str, usize)] = &[
     ("private_items.rails", 2),
     ("conditions.rails", 5),
     ("boxes.rails", 2),
+    ("resources.rails", 3),
 ];
 
 fn entries() -> Vec<String> {

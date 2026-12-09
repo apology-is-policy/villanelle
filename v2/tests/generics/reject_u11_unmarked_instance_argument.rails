@@ -1,0 +1,18 @@
+┄ [U11]: the call that instantiates a generic control at a resource carries
+┄ the mark, though the parameter's type is a type parameter (RS19).
+extern resource ticket
+
+extern control close(t: ticket) ■ closed
+
+control pass<t>(x: t) ■ done {value: t}
+│ ■ done {x}
+╵
+
+control round(t: ticket) ■ done
+│ Δ pass(t)
+│ └ done {value}
+│ close(▾value)
+│ ■ done
+╵
+
+//! reject U11

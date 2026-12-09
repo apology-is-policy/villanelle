@@ -6069,6 +6069,10 @@ struct Elaborator {
     /// The type parameters of each instance that a trait bounds ([U20]),
     /// by the name of the instance.
     bounds: HashMap<String, generics::Bounds>,
+    /// The instances at types that the program writes: their text is their
+    /// template's, which its abstract instance holds to the marks of [U11],
+    /// so an instance is not held to them again (RS19).
+    unmarked: HashSet<String>,
 }
 
 impl Elaborator {
@@ -6270,6 +6274,45 @@ impl Elaborator {
         inner(self, ty, &mut HashSet::new())
     }
 
+    /// Whether the slot of type `expected` takes `expr` with the mark `▾`
+    /// ([U11]): by the type of the slot, or, where it names a type parameter
+    /// of a generic callee, by the type of the value given, since the call
+    /// that instantiates the declaration carries the mark (RS19).
+    fn slot_holds_obligation(&self, expr: &Expr, expected: &Type, scopes: &[BodyScope]) -> bool {
+        if !self.names_type_parameter(expected) {
+            return self.holds_obligation(expected);
+        }
+        let given = match expr {
+            Expr::Move(inner) => self.expr_type(inner, scopes),
+            other => self.expr_type(other, scopes),
+        };
+        given.is_some_and(|ty| self.holds_obligation(&ty))
+    }
+
+    /// Whether `ty`, a type of a parameter or a field as a generic
+    /// declaration writes it, names one of its type parameters: a name that
+    /// no declaration of the program declares, or a generic struct or
+    /// variant with its types (`S<τ̄>`), which only a template still writes
+    /// so ([U24]).
+    fn names_type_parameter(&self, ty: &Type) -> bool {
+        match ty {
+            Type::Named(name) => {
+                !(self.structs.contains_key(name)
+                    || self.variants.contains_key(name)
+                    || self.resources.contains(name)
+                    || self.outcomes.contains_key(name))
+            }
+            Type::Applied(..) => true,
+            Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
+                self.names_type_parameter(inner)
+            }
+            Type::Map(key, value) => {
+                self.names_type_parameter(key) || self.names_type_parameter(value)
+            }
+            _ => false,
+        }
+    }
+
     fn is_place_expr(expr: &Expr) -> bool {
         matches!(expr, Expr::Name(_) | Expr::Field(_, _) | Expr::Index(_, _))
     }
@@ -6386,19 +6429,27 @@ impl Elaborator {
                     Ok(Expr::Borrow(BorrowMode::Shared, Box::new(other.clone())))
                 }
                 other => {
-                    // [U11]: a non-place expression passed to `&τ` is first bound to a hidden name.
+                    // [U11]: a non-place expression passed to `&τ` is first bound to a hidden name,
+                    // of the type of the parameter, or of its own type where the parameter's names
+                    // a type parameter of a generic callee, which the instance gives (RS19).
                     let checked =
                         self.check_arg_into(other, inner_ty, selection, ctx, out, line)?;
+                    let bound = if self.names_type_parameter(inner_ty) {
+                        self.expr_type(other, &ctx.scopes)
+                    } else {
+                        Some((**inner_ty).clone())
+                    };
                     let tmp = ctx.fresh_hidden_var();
-                    ctx.current_scope_mut()
-                        .vars
-                        .insert(tmp.clone(), (**inner_ty).clone());
+                    ctx.current_scope_mut().vars.insert(
+                        tmp.clone(),
+                        bound.clone().unwrap_or_else(|| (**inner_ty).clone()),
+                    );
                     out.push(Statement {
                         selector: selection.clone(),
                         command: Command::Bind {
                             mutable: false,
                             name: tmp.clone(),
-                            ty: Some((**inner_ty).clone()),
+                            ty: bound,
                             value: checked,
                         },
                         line,
@@ -6407,13 +6458,14 @@ impl Elaborator {
                 }
             },
             _ => {
-                let ob = self.holds_obligation(expected);
+                let ob = self.slot_holds_obligation(expr, expected, &ctx.scopes);
+                let marks = !self.unmarked.contains(&ctx.control_name);
                 match expr {
                     Expr::Borrow(BorrowMode::Exclusive, _) => {
                         fail(line, "U11", "`~` is only written for an `&~` borrow slot")
                     }
                     Expr::Move(inner) => {
-                        if !ob {
+                        if !ob && marks {
                             return fail(
                                 line,
                                 "U11",
@@ -6467,7 +6519,7 @@ impl Elaborator {
                         Ok(expr.clone())
                     }
                     other => {
-                        if ob && Self::is_place_expr(other) {
+                        if ob && marks && Self::is_place_expr(other) {
                             return fail(
                                 line,
                                 "U11",
@@ -11257,6 +11309,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         elaborated_controls: HashMap::new(),
         warnings: Vec::new(),
         bounds: HashMap::new(),
+        unmarked: HashSet::new(),
     };
     for (index, decl) in top_decls.iter().enumerate() {
         elaborator
@@ -11362,6 +11415,9 @@ fn make_instances(
             let (decl, bounds) = instances
                 .instantiate(&name, &template, &arguments)
                 .map_err(|error| within(index, error))?;
+            if !generics::is_abstract(&template, &arguments) {
+                elaborator.unmarked.insert(name.clone());
+            }
             if !bounds.is_empty() {
                 elaborator.bounds.insert(name.clone(), bounds);
             }
