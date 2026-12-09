@@ -417,6 +417,8 @@ Mask     ::= Path | ¬ Path | Mask ∧ Mask | Mask ∨ Mask | ( Mask )
 Path     ::= name | name . name
 
 Stmt     ::= [~] name [: Type] := Arg                       bind
+           | [~] name [: Type] := [name :] Δ Operand Arms   bind the value of a decision ([U26])
+           | Place ← [name :] Δ Operand Arms                assign the value of a decision ([U26])
            | [~] name := capture [await | run] Call         capture a completed outcome
            | name { name,* } := Expr                        take a struct apart
            | Place ← (Expr | ▾ Place)                       assign
@@ -448,6 +450,7 @@ Arm      ::= (name [{ Pattern,* }] | …name) [→ Target]
 Pattern  ::= [~] name [: Type]
 Target   ::= name | Terminator | ■ | {Stmt*}
            | name [{ Arg,* }]                               in an adapter only
+           | Expr                                           in a decision that gives a value only ([U26])
 ```
 
 - **[G5]** In `Mask`, `¬` binds tighter than `∧`, and `∧` tighter than `∨`. `¬`
@@ -578,6 +581,8 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   | `Δ p arms`, `p` a variant | A decision on the variant through a shared borrow; `Δ ~p` through an exclusive one; `Δ ▾p` by value |
   | `Δ ▾x arms`, `x` a captured outcome | `σ ▷ d : Δ outcome(x) ▸ …` |
   | `ω(ā)` | `σ ▷ d : Δ ω(ā′) ▸ a {}`; the operation must have exactly one alternative, and its payload, if any, is dropped |
+  | `[~] x [: τ] := ω(ā)`, `ω` an operation | `σ ▷ d : Δ ω(ā′) ▸ a {x}`; the operation must have exactly one alternative, with exactly one field, which binds `x` as the pattern `[~] x [: τ]` would ([U8]) |
+  | `x := Δ … arms` and `p ← Δ … arms` | [U26] |
   | A loop | `σ ▷ ℓ : ↻ ℓ(…) ⊢ φ {body under ⊤} ▸ …` ([U9]) |
 
 - **[U7] Acknowledgement.** The arms of a decision name every alternative of
@@ -596,6 +601,7 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   | A terminator | That terminator |
   | `■` alone | `■ a {ȳ}`: exit with the same alternative and its payload |
   | A block | The statements of the block |
+  | A value `e`, in a decision that gives a value | The bind or assignment of `e` ([U26]) |
   | A group arm with a target | The same target for each alternative it stands for |
 
 - **[U9] Loops.** The loop statement lists the alternatives that the `□`
@@ -627,6 +633,29 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   expansion (the index, the increment and the invariant) are proved from the
   test and the invariant in every case; a body that shortens `p` fails the
   invariant at `↑` and is rejected there.
+- **[U26] Decisions that give a value.** A decision on the right of a bind
+  or of an assignment gives the value of the arm that its history takes
+  (the author's choice of 9 December 2026). Each arm gives one expression,
+  `├ a {p} → e`, or ends with a terminator (`■`, `■ b {ē}`, `□`, `↑`,
+  `fault`, `⊥`, and in a contingency `escalate`, `recover` and
+  `terminate`); one arm at least gives a value, and none has a path, a
+  block or no target. An arm that needs statements before its value
+  belongs to an ordinary decision with paths, and the call of an operation
+  is no expression, so it is not the value of an arm. Under `σ`,
+  `[~] x [: τ] := Δ ω(ā) arms` is the decision of [U6], then for each arm
+  that gives `e`, `d.a ▷ [~] x [: τ] := e`, and for each arm that ends, its
+  terminator under `d.a`; `p ← Δ ω(ā) arms` has `d.a ▷ p ← e` instead. The
+  core has nothing of its own for it: [W4] lets one body bind a name in
+  several statements of one type and mutability, and the history that goes
+  on past the decision has taken exactly one arm that gives a value. The
+  arms give one type: where `x` has no written type, an arm that gives
+  only literals takes the type of the arms that do not, as a field of an
+  inferred contract does ([G3]), and arms of two types, or only literals
+  of integers and of floats, are errors of this clause. The decision may
+  be on a call, a captured outcome, a variant or a `bool`, as [U6] says,
+  and its arms acknowledge the alternatives as [U7] says; a group arm with
+  a value gives it for each alternative it stands for. The arms that give
+  a value have no path name ([U2]); a mask names them qualified, `d.a`.
 
 ## 7. Elaboration of calls and exits
 
@@ -1219,3 +1248,4 @@ and what asked for it:
 | 7 December 2026 | At flat declaration widths of 99, 100 and 101 columns, retain trailing comments on declarations with both flat and continued inputs. | A generated line can separate the end of the contract from the start of the declaration. |
 | 7 December 2026 | Section 4.3 gives the wrapping and saturating operators `+% -% *%` and `+\| -\| *\|` their levels, float literals their form, a conversion `τ(x)` its type (so `u64(w).checked_mul(h)` is a method form, [U12]), and `Δ total_order(a, b)` and `Δ τ(x)` of a float their place; [G3] types a float literal that nothing else types as `f64`, in an inferred contract and in a binding; `f32` and `f64` are names of built-in types (section 4). | Phase 5 Numbers of the plan: the core gained conversions, the total operators and floats on 7 December, and the Rails reader had none of them (review, course item 5). |
 | 9 December 2026 | Section 4.3 has the conditional `? c → a │ b` in the grammar of expressions, its word form, its level and how it chains. | The author's choice of 9 December 2026 for the value-position decisions of phase 5 (core, [E-Cond]). |
+| 9 December 2026 | [U26] gives decisions that give a value, `x := Δ ω(ā)` and `p ← Δ ω(ā)` with arms `├ a {p} → e`, their grammar (section 4.2) and their elaboration to the decision and one guarded bind or assignment for each arm; [U6] gives `x := ω(ā)` for an operation with one alternative of one field; [U8] lists the value as a target. | The author's choice of 9 December 2026 for the value-position decisions of phase 5 (plan, phase 5; corpus findings O2 and O3). |

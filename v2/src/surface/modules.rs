@@ -11,8 +11,8 @@
 
 use super::{
     ArmTarget, Error, ImportDecl, LeaveOut, Pattern, SurfaceCall, SurfaceContract,
-    SurfaceContractEntry, SurfaceControl, SurfaceItem, SurfaceOperand, SurfaceStmt, TopDecl, fail,
-    parse_surface_file, source_identifiers,
+    SurfaceContractEntry, SurfaceControl, SurfaceItem, SurfaceOperand, SurfaceStmt, TopDecl,
+    ValueSlot, fail, parse_surface_file, source_identifiers,
 };
 use crate::syntax::{CallMode, Expr, LoopParameter, Parameter, Place, PlaceStep};
 use crate::typed::Type;
@@ -24,7 +24,7 @@ use std::path::{Component, Path, PathBuf};
 /// core program, as a control of an imported file does, so that it is called
 /// by its name while the method form reaches the built-in ([U12]). A host
 /// declaration with one takes the built-in's place, as in a core program.
-const BUILTIN_OPERATIONS: [&str; 15] = [
+pub(super) const BUILTIN_OPERATIONS: [&str; 15] = [
     "push",
     "pop",
     "take",
@@ -1232,9 +1232,21 @@ impl Renamer<'_> {
                 line,
                 operand,
                 arms,
+                gives,
                 ..
             } => {
                 let line = *line;
+                match gives {
+                    None => {}
+                    Some(ValueSlot::Bind { name, ty, .. }) => {
+                        self.binder(name, line)?;
+                        if let Some(ty) = ty {
+                            self.ty(ty, line)?;
+                        }
+                    }
+                    Some(ValueSlot::Assign(name)) => self.binder(name, line)?,
+                    Some(ValueSlot::AssignPlace(target)) => self.place(target, line)?,
+                }
                 match operand {
                     SurfaceOperand::Call(call) => self.call(call, line)?,
                     SurfaceOperand::AwaitNext(_) => {}
@@ -1263,6 +1275,7 @@ impl Renamer<'_> {
                     match &mut arm.target {
                         ArmTarget::None | ArmTarget::Name(_) | ArmTarget::SameExit => {}
                         ArmTarget::AdaptExit(_, payload) => self.exprs(payload, arm.line)?,
+                        ArmTarget::Value(value) => self.expr(value, arm.line)?,
                         ArmTarget::Stmt(stmt) => self.stmt(stmt)?,
                         ArmTarget::Block(stmts) => self.stmts(stmts)?,
                     }

@@ -2261,3 +2261,39 @@ fn args_text(arguments: &[Value]) -> String {
         .collect::<Vec<_>>()
         .join(", ")
 }
+
+/// [U26] Decisions that give a value, and `x := ω(ā)` ([U6]), in compiled
+/// code: the reader gives the core the decision and one guarded bind or
+/// assignment for each arm that gives a value, so compiled code has nothing
+/// of its own to do. Every run of both Rails files, scalars and data, as the
+/// reader gives them to the core, at both widths, at `-O0` and `-O2`, ends
+/// with the oracle's end and trace and the erased semantics', and leaves no
+/// allocation live.
+#[test]
+fn decisions_that_give_a_value_run_in_compiled_code_as_the_oracle_runs_them_u26() {
+    for (label, rails, count) in [
+        (
+            "slice1_surface/value_decisions.rails",
+            include_str!("slice1_surface/value_decisions.rails"),
+            28,
+        ),
+        (
+            "slice2_surface/value_decisions.rails",
+            include_str!("slice2_surface/value_decisions.rails"),
+            14,
+        ),
+    ] {
+        let tree = surface::elaborate(rails).unwrap_or_else(|e| panic!("{label}: {e}"));
+        let runs: Vec<&str> = rails
+            .lines()
+            .filter(|line| line.starts_with("//! run"))
+            .collect();
+        let printed = format!("{}\n{}\n", tree.print(), runs.join("\n"));
+        let (program, specs) = script::native_runs(&printed).expect("the file reads");
+        assert_eq!(specs.len(), count, "{label}");
+        check::check(&program).unwrap_or_else(|e| panic!("{label}: {e}"));
+        for bits in [32, 64] {
+            verify_native_specs(label, &program, &specs, bits);
+        }
+    }
+}

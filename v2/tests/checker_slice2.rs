@@ -772,7 +772,8 @@ fn slice_two_surface_files_and_core_stuck_controls_conform() {
             surface_count += 1;
         }
     }
-    assert_eq!(surface_count, 10);
+    // Eleven since `value_decisions.rails` ([U26]).
+    assert_eq!(surface_count, 11);
     assert!(total_certs >= 100);
 
     // Check individual stuck controls extracted from `tests/slice2/*.core` against

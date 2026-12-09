@@ -1,0 +1,126 @@
+┄ Decisions that give a value ([U26]) and `x := ω(ā)` ([U6]), the author's
+┄ choice of 9 December 2026 for the value-position decisions of phase 5. An
+┄ arm gives one expression or ends with a terminator; the core has the
+┄ decision and one guarded bind or assignment for each arm that gives one.
+pub outcome trouble
+├ empty
+└ failed {code: u32}
+
+extern control parse(text: u32) ■ number {value: u16} │ …trouble
+
+extern control join(a: u32, b: u32) ■ joined {all: u32}
+
+pub control reading(text: u32) ■ result {value: u16} │ invalid {code: u32}
+│ n := Δ parse(text)
+│ ├ number {value} → value
+│ ├ empty          → 0
+│ └ failed {code}  → ■ invalid {code}
+│ ■ result {n}
+╵
+
+pub control reading_line(text: u32) ■ result {value: u16} │ failed {code: u32}
+│ n := Δ parse(text): number {value} → value │ empty → 7 │ failed {code} → ■
+│ ■ result {n}
+╵
+
+┄ The literals come first, and take the type of the arm after them.
+pub control reading_late(text: u32) ■ result {value: u16}
+│ n := Δ parse(text): empty → 0 │ failed → 1 │ number {value} → value
+│ ■ result {n}
+╵
+
+pub control widened(text: u32) ■ result {value: u32}
+│ n: u32 := Δ parse(text)
+│ ├ number {value} → u32(value) + 1
+│ └ …trouble       → 0
+│ ■ result {n}
+╵
+
+pub control counted(text: u32, start: u32) ⊢ start ≤ 1000 ■ result {value: u32}
+│ ~total := start
+│ total ← Δ parse(text)
+│ ├ number {value} → total + u32(value)
+│ ├ empty          → total
+│ └ failed         → 0
+│ ■ result {total}
+╵
+
+pub control bumped(text: u32) ■ result {value: u16}
+│ ~n := Δ parse(text): number {value} → value │ empty → 0 │ failed → 1
+│ ? n < 100 → n ← n + 1
+│ ■ result {n}
+╵
+
+pub control larger(a: u32, b: u32) ■ result {value: u32} ⇐ value ≥ a ∧ value ≥ b
+│ m := Δ a < b: true → b │ false → a
+│ ■ result {m}
+╵
+
+pub control same(a: u32) ■ result {value: u32} ⇐ value = a
+│ m := Δ a ≤ a: true → a │ false → ⊥
+│ ■ result {m}
+╵
+
+pub control first_number(limit: u32) ⊢ limit ≤ 100 ■ found {value: u16, at: u32} │ none
+│ ↻ scan(i: u32 := 0)
+│ ║ ⊢ i ≤ limit
+│ ║ ? i = limit → □ missed
+│ ║ n := Δ parse(i)
+│ ║ ├ number {value} → value
+│ ║ ├ empty          → ↑ scan(i + 1)
+│ ║ └ failed         → □ missed
+│ ║ □ hit {n, at: i}
+╞═ hit:    ■ found {n, at}
+╞═ missed: ■ none
+╵
+
+pub control joined(a: u32, b: u32) ■ result {value: u32}
+│ all := join(a, b)
+│ ■ result {all}
+╵
+
+pub control joined_again(a: u32) ■ result {value: u32} ⇐ value < 7
+│ ~all: u32 := join(a, a)
+│ all ← all mod 7
+│ ■ result {all}
+╵
+
+control double(a: u32) ⊢ a ≤ 1000 ■ doubled {value: u32} ⇐ value = a * 2
+│ ■ doubled {a * 2}
+╵
+
+pub control quadruple(a: u32) ⊢ a ≤ 100 ■ result {value: u32} ⇐ value = a * 4
+│ twice := double(a)
+│ four := double(twice)
+│ ■ result {four}
+╵
+
+//! check
+//! run reading(1) with [parse -> number {41}] => done result {41}
+//! run reading(1) with [parse -> empty] => done result {0}
+//! run reading(1) with [parse -> failed {9}] => done invalid {9}
+//! run reading_line(1) with [parse -> number {3}] => done result {3}
+//! run reading_line(1) with [parse -> empty] => done result {7}
+//! run reading_line(1) with [parse -> failed {5}] => done failed {5}
+//! run reading_late(1) with [parse -> number {41}] => done result {41}
+//! run reading_late(1) with [parse -> failed {6}] => done result {1}
+//! run widened(1) with [parse -> number {65535}] => done result {65536}
+//! run widened(1) with [parse -> empty] => done result {0}
+//! run widened(1) with [parse -> failed {8}] => done result {0}
+//! run counted(1, 10) with [parse -> number {5}] => done result {15}
+//! run counted(1, 10) with [parse -> empty] => done result {10}
+//! run counted(1, 10) with [parse -> failed {2}] => done result {0}
+//! run bumped(1) with [parse -> number {50}] => done result {51}
+//! run bumped(1) with [parse -> number {500}] => done result {500}
+//! run bumped(1) with [parse -> empty] => done result {1}
+//! run bumped(1) with [parse -> failed {3}] => done result {2}
+//! run larger(3, 9) => done result {9}
+//! run larger(9, 3) => done result {9}
+//! run same(4) => done result {4}
+//! run first_number(5) with [parse -> empty; parse -> empty; parse -> number {12}] => done found {12, 2}
+//! run first_number(5) with [parse -> empty; parse -> failed {1}] => done none
+//! run first_number(2) with [parse -> empty; parse -> empty] => done none
+//! run first_number(0) => done none
+//! run joined(2, 3) with [join -> joined {23}] => done result {23}
+//! run joined_again(2) with [join -> joined {30}] => done result {2}
+//! run quadruple(25) => done result {100}

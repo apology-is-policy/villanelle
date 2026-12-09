@@ -21,7 +21,9 @@
 //! the bounds that [`Instances::instantiate`] gives.
 
 use super::{ArmTarget, Error, Generic, ImplementDecl, SurfaceContract, SurfaceContractEntry};
-use super::{SurfaceControl, SurfaceItem, SurfaceStmt, TopDecl, TraitDecl, TraitItem, fail};
+use super::{
+    SurfaceControl, SurfaceItem, SurfaceStmt, TopDecl, TraitDecl, TraitItem, ValueSlot, fail,
+};
 use crate::resolve;
 use crate::syntax::{Parameter, ResourceDecl};
 use crate::typed::Type;
@@ -829,7 +831,12 @@ fn statement(stmt: &mut SurfaceStmt, visit: &mut Visit<'_>) -> Result<(), Error>
             None => Ok(()),
         },
         SurfaceStmt::Test { body, .. } => statements(body, visit),
-        SurfaceStmt::Decide { arms, .. } => {
+        SurfaceStmt::Decide {
+            line, arms, gives, ..
+        } => {
+            if let Some(ValueSlot::Bind { ty: Some(ty), .. }) = gives {
+                visit(ty, *line)?;
+            }
             for arm in arms {
                 for pattern in arm.patterns.iter_mut().flatten() {
                     if let Some(ty) = &mut pattern.ty {
@@ -842,7 +849,8 @@ fn statement(stmt: &mut SurfaceStmt, visit: &mut Visit<'_>) -> Result<(), Error>
                     ArmTarget::None
                     | ArmTarget::Name(_)
                     | ArmTarget::AdaptExit(..)
-                    | ArmTarget::SameExit => {}
+                    | ArmTarget::SameExit
+                    | ArmTarget::Value(_) => {}
                 }
             }
             Ok(())

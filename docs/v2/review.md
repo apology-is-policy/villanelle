@@ -4202,8 +4202,15 @@ Approved by the author on 23 November 2026, in this order:
    compiled code since 9 December 2026 (oracle section 16.48), with a test
    for each clause, a checker test that pairs each obligation with a stuck
    run, and native runs at both widths. The generator writes none yet. The
-   decision that gives a value in a bind or an assignment and the short
-   form `x := ω(ā)` follow.
+   decision that gives a value in a bind or an assignment ([U26] of the
+   surface) and the short form `x := ω(ā)` ([U6]) are in Rails since the
+   same day (oracle section 16.49): the reader gives the core the decision
+   and one guarded bind or assignment for each arm, so the oracle, the
+   erased semantics, the checker and compiled code take them as they are.
+   A test reads, runs, checks and compiles two Rails files of them at both
+   widths, and another refuses each form the clauses exclude. The
+   generator writes neither: it writes core programs, and both are forms
+   of the reader.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

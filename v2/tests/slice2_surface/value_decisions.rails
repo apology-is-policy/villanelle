@@ -1,0 +1,59 @@
+┄ Decisions that give a value with data ([U26]): a variant decided, a
+┄ string given, a field of a struct assigned, a map read and a borrow given
+┄ (a bind of a borrow writes its type, [U11]).
+struct tally {count: u32, label: string}
+
+variant shape
+├ circle {radius: u32}
+├ square {side: u32}
+└ empty
+
+pub control area(s: shape) ■ result {value: u32}
+│ a := Δ s
+│ ├ circle {radius} → ? radius ≤ 1000 → 3 * radius │ 0
+│ ├ square {side}   → ? side ≤ 60000 → side + side │ 0
+│ └ empty           → 0
+│ ■ result {a}
+╵
+
+pub control named(s: shape) ■ result {text: string}
+│ t := Δ s: circle → "round" │ square → "square" │ empty → ""
+│ ■ result {t}
+╵
+
+pub control relabel(n: u32, s: shape) ■ result {value: tally}
+│ ~t := tally {n, "none"}
+│ t.label ← Δ s: circle → "round" │ square → "square" │ empty → ■ result {t}
+│ t.count ← Δ n < 10: true → n + 1 │ false → n
+│ ■ result {t}
+╵
+
+pub control looked_up(key: u32) ■ result {text: string}
+│ ~m: u32 ⇀ string := ∅
+│ Δ insert(~m, 1, "one"): inserted │ replaced → ⊥
+│ t := Δ get(m, key): found {value} → clone(value) │ missing → "?"
+│ ■ result {t}
+╵
+
+pub control length_of(key: u32) ■ result {value: usize}
+│ ~m: u32 ⇀ string := ∅
+│ Δ insert(~m, 2, "two"): inserted │ replaced → ⊥
+│ r: &string := Δ get(m, key): found {value} → value │ missing → ■ result {0}
+│ ■ result {len(r)}
+╵
+
+//! check
+//! run area(shape.circle {10}) => done result {30}
+//! run area(shape.circle {2000}) => done result {0}
+//! run area(shape.square {7}) => done result {14}
+//! run area(shape.empty) => done result {0}
+//! run named(shape.circle {1}) => done result {"round"}
+//! run named(shape.square {1}) => done result {"square"}
+//! run named(shape.empty) => done result {""}
+//! run relabel(3, shape.circle {1}) => done result {tally {4, "round"}}
+//! run relabel(30, shape.square {1}) => done result {tally {30, "square"}}
+//! run relabel(3, shape.empty) => done result {tally {3, "none"}}
+//! run looked_up(1) => done result {"one"}
+//! run looked_up(2) => done result {"?"}
+//! run length_of(2) => done result {3}
+//! run length_of(1) => done result {0}

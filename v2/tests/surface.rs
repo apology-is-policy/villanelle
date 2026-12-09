@@ -5234,3 +5234,174 @@ control half() ■ result {value: u32}
         "{error}"
     );
 }
+
+/// The refusals of a decision that gives a value ([U26]) and of `x := ω(ā)`
+/// ([U6]), the author's choice of 9 December 2026: each arm gives one
+/// expression or ends, one arm at least gives a value, the arms give one
+/// type, and the short form takes an operation with one alternative of one
+/// field.
+#[test]
+fn decisions_that_give_a_value_refuse_arms_without_one_u26_u6() {
+    const PARSE: &str = "\
+extern control parse(text: u32) ■ number {value: u16} │ empty │ failed {code: u32}
+extern control join(a: u32, b: u32) ■ joined {all: u32}
+extern control pair(a: u32) ■ both {left: u32, right: u32}
+extern control ping(a: u32) ■ sent
+";
+    let rejecting: &[(&str, &str, &str)] = &[
+        // An arm with neither a value nor a terminator.
+        (
+            "U26",
+            "gives none",
+            "\
+control a(t: u32) ■ result {value: u16}
+│ n := Δ parse(t): number {value} │ empty → 0 │ failed → 1
+│ ■ result {n}
+╵
+",
+        ),
+        // A vertical arm without a target.
+        (
+            "U26",
+            "gives none",
+            "\
+control a(t: u32) ■ result {value: u16}
+│ n := Δ parse(t)
+│ ├ number {value} → value
+│ ├ empty
+│ └ failed → 1
+│ ■ result {n}
+╵
+",
+        ),
+        // An arm that opens a block.
+        (
+            "U26",
+            "one expression",
+            "\
+control a(t: u32) ■ result {value: u16}
+│ n := Δ parse(t)
+│ ├ number {value} →
+│ │ ┆ ⊢ value ≥ 0
+│ ├ empty → 0
+│ └ failed → 1
+│ ■ result {n}
+╵
+",
+        ),
+        // The call of an operation is no expression.
+        (
+            "U26",
+            "is an operation",
+            "\
+control a(t: u32) ■ result {value: u32}
+│ n := Δ parse(t): number → join(t, t) │ empty → 0 │ failed → 1
+│ ■ result {n}
+╵
+",
+        ),
+        // No arm gives a value.
+        (
+            "U26",
+            "no arm",
+            "\
+control a(t: u32) ■ number │ other
+│ n := Δ parse(t): number → ■ number │ empty → ■ other │ failed → ■ other
+╵
+",
+        ),
+        // Arms of two types.
+        (
+            "U26",
+            "types u16 and string",
+            "\
+control a(t: u32) ■ result {value: u16}
+│ n := Δ parse(t): number {value} → value │ empty → \"none\" │ failed → 0
+│ ■ result {n}
+╵
+",
+        ),
+        // Only literals, of integers and of floats.
+        (
+            "U26",
+            "of integers and of floats",
+            "\
+control a(t: u32) ■ result {value: f64}
+│ n := Δ parse(t): number → 1 │ empty → 2.5 │ failed → 0
+│ ■ result {n}
+╵
+",
+        ),
+        // The short form of an operation with three alternatives.
+        (
+            "U6",
+            "has 3 alternatives",
+            "\
+control a(t: u32) ■ result {value: u16}
+│ n := parse(t)
+│ ■ result {n}
+╵
+",
+        ),
+        // ... of an alternative with two fields.
+        (
+            "U6",
+            "has 2 fields",
+            "\
+control a(t: u32) ■ result {value: u32}
+│ n := pair(t)
+│ ■ result {n}
+╵
+",
+        ),
+        // ... and with none.
+        (
+            "U6",
+            "has 0 fields",
+            "\
+control a(t: u32) ■ done
+│ n := ping(t)
+│ ■ done
+╵
+",
+        ),
+        // ... and of a built-in operation with two alternatives.
+        (
+            "U6",
+            "has 2 alternatives",
+            "\
+control a(x: i64, y: i64) ■ result {value: i64}
+│ n := checked_add(x, y)
+│ ■ result {n}
+╵
+",
+        ),
+        // A written type that is not the field's.
+        (
+            "U8",
+            "not u64",
+            "\
+control a(t: u32) ■ result {value: u64}
+│ n: u64 := join(t, t)
+│ ■ result {n}
+╵
+",
+        ),
+    ];
+    for (clause, message, body) in rejecting {
+        let source = format!("{PARSE}\n{body}//! reject {clause}\n");
+        let report = script::check_surface(&source);
+        assert!(
+            report.failures.is_empty(),
+            "{:?}\n{source}",
+            report.failures
+        );
+        assert_eq!(
+            report.rejected.as_deref(),
+            Some(*clause),
+            "expected rejection by [{clause}]\n{source}"
+        );
+        let error = surface::elaborate(&source).expect_err("the reader refuses it");
+        assert!(error.to_string().contains(message), "{error}\n{source}");
+    }
+}

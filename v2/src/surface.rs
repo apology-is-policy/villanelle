@@ -690,11 +690,42 @@ fn starts_test(text: &str) -> Option<&str> {
 }
 
 /// Whether `text` is a decision header without horizontal `: arms`.
+/// What follows the top-level `:=` or `←` of a statement, where it comes
+/// before any `Δ`: the decision of one that gives a value ([U26]).
+fn after_value_slot(text: &str) -> Option<&str> {
+    let mut depth = 0i32;
+    for (index, ch) in unquoted(text) {
+        match ch {
+            '(' | '{' | '[' => depth += 1,
+            ')' | '}' | ']' => depth -= 1,
+            'Δ' if depth == 0 => return None,
+            'd' if depth == 0
+                && text[index..].starts_with("delta")
+                && !text[..index].ends_with(|c: char| c.is_alphanumeric() || c == '_')
+                && !text[index + 5..].starts_with(|c: char| c.is_alphanumeric() || c == '_') =>
+            {
+                return None;
+            }
+            ':' if depth == 0 && text[index..].starts_with(":=") => {
+                return Some(text[index + 2..].trim_start());
+            }
+            '←' if depth == 0 => return Some(text[index + '←'.len_utf8()..].trim_start()),
+            '<' if depth == 0 && text[index..].starts_with("<-") => {
+                return Some(text[index + 2..].trim_start());
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 fn is_vertical_decision(text: &str) -> bool {
     fn word<'a>(s: &'a str, name: &str) -> Option<&'a str> {
         s.strip_prefix(name)
             .filter(|rest| !rest.starts_with(|ch: char| ch.is_ascii_alphanumeric() || ch == '_'))
     }
+    // A decision that gives a value has its slot before it ([U26]).
+    let text = after_value_slot(text).unwrap_or(text);
     let operand = if let Some(rest) = text
         .strip_prefix('■')
         .or_else(|| word(text, "exit"))
@@ -1982,6 +2013,47 @@ enum ArmTarget {
     Stmt(Box<SurfaceStmt>),
     /// `→ { Stmt* }` (`[U8]`).
     Block(Vec<SurfaceStmt>),
+    /// `→ e` in a decision that gives a value (`[U26]`).
+    Value(Expr),
+}
+
+/// What a decision that gives a value writes (`[U26]`): `[~] x [: τ] := Δ …`,
+/// `x ← Δ …` or `p ← Δ …`.
+#[derive(Clone, Debug)]
+enum ValueSlot {
+    Bind {
+        mutable: bool,
+        name: String,
+        ty: Option<Type>,
+    },
+    Assign(String),
+    AssignPlace(Place),
+}
+
+impl ValueSlot {
+    /// The statement that an arm giving `value` stands for, under the
+    /// alternative of its arm.
+    fn statement(&self, line: u32, value: Expr) -> SurfaceStmt {
+        match self {
+            Self::Bind { mutable, name, ty } => SurfaceStmt::Bind {
+                line,
+                mutable: *mutable,
+                name: name.clone(),
+                ty: ty.clone(),
+                value,
+            },
+            Self::Assign(name) => SurfaceStmt::Assign {
+                line,
+                name: name.clone(),
+                value,
+            },
+            Self::AssignPlace(target) => SurfaceStmt::AssignPlace {
+                line,
+                target: target.clone(),
+                value,
+            },
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -2073,6 +2145,8 @@ enum SurfaceStmt {
         operand: SurfaceOperand,
         written_operand: Option<String>,
         arms: Vec<SurfaceArm>,
+        /// The name or place that the decision gives a value to (`[U26]`).
+        gives: Option<ValueSlot>,
     },
     Forward {
         line: u32,
@@ -2168,6 +2242,9 @@ struct Parser {
     /// The expressions, brackets and prefix operators that the parser is
     /// within ([G13]).
     nesting: usize,
+    /// Whether the arms being read belong to a decision that gives a value,
+    /// so that `→ e` is a value and not a route (`[U26]`).
+    giving: bool,
 }
 
 impl Parser {
@@ -2179,6 +2256,7 @@ impl Parser {
             allow_brace_literal: true,
             parameter_breaks: Vec::new(),
             nesting: 0,
+            giving: false,
         }
     }
 
@@ -3437,6 +3515,26 @@ impl Parser {
 
     fn arm_after_arrow(&mut self, adapter: bool, allow_block: bool) -> Result<ArmTarget, Error> {
         let line = self.line();
+        // In a decision that gives a value, an arm gives one expression or
+        // ends with a terminator (`[U26]`).
+        if self.giving
+            && !adapter
+            && !matches!(
+                self.peek(),
+                Tok::LeftBrace
+                    | Tok::Exit
+                    | Tok::Impossible
+                    | Tok::Leave
+                    | Tok::Again
+                    | Tok::Fault
+                    | Tok::Assume
+                    | Tok::Terminate
+                    | Tok::Escalate
+                    | Tok::Recover
+            )
+        {
+            return Ok(ArmTarget::Value(self.expr()?));
+        }
         if self.peek() == &Tok::LeftBrace {
             if !allow_block {
                 return fail(
@@ -3605,12 +3703,120 @@ impl Parser {
             operand,
             written_operand,
             arms,
+            gives: None,
         })
+    }
+
+    /// Whether a decision begins here: `Δ`, or `name : Δ` for a named site.
+    fn at_decision(&self) -> bool {
+        self.peek() == &Tok::Delta
+            || (matches!(self.peek(), Tok::Name(_))
+                && self.peek_next() == &Tok::Colon
+                && self.tokens.get(self.pos + 2).map(|t| &t.tok) == Some(&Tok::Delta))
+    }
+
+    /// The name or place that a decision gives a value to, read with its
+    /// `:=` or `←` where a decision follows them (`[U26]`); the position is
+    /// left as it was otherwise.
+    fn value_slot(&mut self) -> Option<ValueSlot> {
+        let saved = self.pos;
+        match self.slot_prefix() {
+            Ok(Some(slot)) if self.at_decision() => Some(slot),
+            _ => {
+                self.pos = saved;
+                None
+            }
+        }
+    }
+
+    fn slot_prefix(&mut self) -> Result<Option<ValueSlot>, Error> {
+        let mutable = self.eat(&Tok::Tilde);
+        let Tok::Name(name) = self.peek().clone() else {
+            return Ok(None);
+        };
+        self.advance();
+        if self.eat(&Tok::Bind) {
+            return Ok(Some(ValueSlot::Bind {
+                mutable,
+                name,
+                ty: None,
+            }));
+        }
+        if self.peek() == &Tok::Colon && self.peek_next() != &Tok::Delta {
+            self.advance();
+            let ty = self.ty("G8")?;
+            if !self.eat(&Tok::Bind) {
+                return Ok(None);
+            }
+            return Ok(Some(ValueSlot::Bind {
+                mutable,
+                name,
+                ty: Some(ty),
+            }));
+        }
+        if mutable {
+            return Ok(None);
+        }
+        if self.eat(&Tok::Assign) {
+            return Ok(Some(ValueSlot::Assign(name)));
+        }
+        let mut steps = Vec::new();
+        loop {
+            if self.eat(&Tok::Dot) {
+                steps.push(PlaceStep::Field(self.name("G8", "a field name")?));
+            } else if self.eat(&Tok::LeftBracket) {
+                let index = self.expr()?;
+                self.expect(Tok::RightBracket, "G8", "`]`")?;
+                steps.push(PlaceStep::Index(index));
+            } else {
+                break;
+            }
+        }
+        if !steps.is_empty() && self.eat(&Tok::Assign) {
+            return Ok(Some(ValueSlot::AssignPlace(Place { root: name, steps })));
+        }
+        Ok(None)
+    }
+
+    /// The site name and `Δ` of a decision, after the slot that it gives a
+    /// value to.
+    fn decision_site(&mut self) -> Result<Option<String>, Error> {
+        let site = if let Tok::Name(name) = self.peek().clone()
+            && self.peek_next() == &Tok::Colon
+        {
+            self.advance();
+            self.advance();
+            Some(name)
+        } else {
+            None
+        };
+        self.expect(Tok::Delta, "Y7", "`Δ`")?;
+        Ok(site)
+    }
+
+    /// `x := Δ ω(ā): a {p} → e │ …` and the forms with `←`, on one line or
+    /// in braces (`[U26]`).
+    fn value_decision(&mut self, line: u32, slot: ValueSlot) -> Result<SurfaceStmt, Error> {
+        let site = self.decision_site()?;
+        let giving = std::mem::replace(&mut self.giving, true);
+        let decision = self.decision_after_prefix(line, site, false, true);
+        self.giving = giving;
+        let mut decision = decision?;
+        if let SurfaceStmt::Decide { arms, gives, .. } = &mut decision {
+            check_value_arms(line, arms)?;
+            *gives = Some(slot);
+        }
+        Ok(decision)
     }
 
     fn simple_stmt(&mut self) -> Result<SurfaceStmt, Error> {
         let _nest = Nest::enter(self.line())?;
         let line = self.line();
+        if matches!(self.peek(), Tok::Name(_) | Tok::Tilde)
+            && let Some(slot) = self.value_slot()
+        {
+            return self.value_decision(line, slot);
+        }
         match self.peek().clone() {
             Tok::Oblige => {
                 self.advance();
@@ -4183,6 +4389,66 @@ fn extract_loop_invariant(items: &mut Vec<SurfaceItem>) -> Option<LoopInvariant>
     })
 }
 
+/// Each arm of a decision that gives a value gives one expression or ends
+/// with a terminator, and one arm at least gives a value (`[U26]`).
+fn check_value_arms(line: u32, arms: &[SurfaceArm]) -> Result<(), Error> {
+    fn ends(stmt: &SurfaceStmt) -> bool {
+        match stmt {
+            SurfaceStmt::Written { stmt, .. } => ends(stmt),
+            SurfaceStmt::Exit { .. }
+            | SurfaceStmt::ExitOutcome { .. }
+            | SurfaceStmt::Leave { .. }
+            | SurfaceStmt::Again { .. }
+            | SurfaceStmt::Fault { .. }
+            | SurfaceStmt::Terminate { .. }
+            | SurfaceStmt::Escalate { .. }
+            | SurfaceStmt::Recover { .. }
+            | SurfaceStmt::Impossible { .. } => true,
+            _ => false,
+        }
+    }
+    let mut gives = false;
+    for arm in arms {
+        match &arm.target {
+            ArmTarget::Value(_) => gives = true,
+            ArmTarget::SameExit => {}
+            ArmTarget::Stmt(stmt) if ends(stmt) => {}
+            ArmTarget::None => {
+                return fail(
+                    arm.line,
+                    "U26",
+                    format!(
+                        "the arm `{}` of a decision that gives a value gives none: write `→ e`, or end it with a terminator",
+                        arm.name
+                    ),
+                );
+            }
+            ArmTarget::Block(_) => {
+                return fail(
+                    arm.line,
+                    "U26",
+                    "an arm of a decision that gives a value gives one expression; one that needs statements first belongs to a decision with paths",
+                );
+            }
+            _ => {
+                return fail(
+                    arm.line,
+                    "U26",
+                    "an arm of a decision that gives a value gives one expression or ends with a terminator",
+                );
+            }
+        }
+    }
+    if !gives {
+        return fail(
+            line,
+            "U26",
+            "no arm of a decision that gives a value gives one",
+        );
+    }
+    Ok(())
+}
+
 fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
     let _nest = Nest::enter(item.line())?;
     match item {
@@ -4232,17 +4498,13 @@ fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
         RawItem::Decision { line, header, arms } => {
             let mut parser = Parser::new(lex_fragment(&header, line)?);
             let adapter = parser.eat(&Tok::Exit);
-            let site = if !adapter
-                && let Tok::Name(name) = parser.peek().clone()
-                && parser.peek_next() == &Tok::Colon
-            {
-                parser.advance();
-                parser.advance();
-                Some(name)
-            } else {
+            let gives = if adapter { None } else { parser.value_slot() };
+            let site = if adapter {
+                parser.expect(Tok::Delta, "Y7", "`Δ`")?;
                 None
+            } else {
+                parser.decision_site()?
             };
-            parser.expect(Tok::Delta, "Y7", "`Δ`")?;
             let operand = parser.parse_operand(false)?;
             if parser.peek() != &Tok::End {
                 return fail(line, "Y7", "unexpected tokens in decision header");
@@ -4250,6 +4512,7 @@ fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
             let mut parsed_arms = Vec::new();
             for raw_arm in arms {
                 let mut arm_parser = Parser::new(lex_fragment(&raw_arm.header, raw_arm.line)?);
+                arm_parser.giving = gives.is_some();
                 let (arm_line, is_group, name, patterns) = arm_parser.arm_head()?;
                 let target = if let Some(block_items) = raw_arm.block {
                     if arm_parser.peek() != &Tok::End {
@@ -4289,6 +4552,9 @@ fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
                     target,
                 });
             }
+            if gives.is_some() {
+                check_value_arms(line, &parsed_arms)?;
+            }
             Ok(SurfaceStmt::Decide {
                 line,
                 vertical: true,
@@ -4297,6 +4563,7 @@ fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
                 operand,
                 written_operand: None,
                 arms: parsed_arms,
+                gives,
             })
         }
         RawItem::Loop { line, header, body } => {
@@ -7962,6 +8229,211 @@ impl Elaborator {
         }))
     }
 
+    /// Whether `ω(ā)` in `x := ω(ā)` is an operation, which the bind
+    /// decides, and not an expression ([U6]).
+    fn is_operation(&self, operation: &str, arguments: &[Expr]) -> bool {
+        if self.functions.contains_key(operation) || operation == "trim" {
+            return false;
+        }
+        if arguments.len() == 1
+            && matches!(
+                Type::from_name(operation),
+                Some(Type::Int(_) | Type::Float(_))
+            )
+        {
+            return false;
+        }
+        self.controls.contains_key(operation)
+            || modules::BUILTIN_OPERATIONS.contains(&operation)
+            || operation == "total_order"
+    }
+
+    /// `x := ω(ā)` binds the one field of the one alternative of `ω`
+    /// ([U6]): the decision `Δ ω(ā′) ▸ a {x}`.
+    #[allow(clippy::too_many_arguments)]
+    fn elaborate_short_bind(
+        &mut self,
+        line: u32,
+        mutable: bool,
+        name: &str,
+        ty: Option<&Type>,
+        operation: &str,
+        arguments: &[Expr],
+        selection: &Selector,
+        ctx: &mut ControlElab,
+        out: &mut Vec<Statement>,
+    ) -> Result<(), Error> {
+        let (core_operation, checked, contract) = if self.controls.contains_key(operation) {
+            let contract = self.ensure_contract(operation, line)?;
+            let param_types: Vec<Type> = self.controls[operation]
+                .parameters
+                .iter()
+                .map(|p| p.ty.clone())
+                .collect();
+            let checked =
+                self.check_args_against_into(arguments, &param_types, selection, ctx, out, line)?;
+            (operation.to_string(), checked, contract)
+        } else if let Some(resolved) = self.resolve_builtin_call(
+            &SurfaceCall::Direct {
+                mode: CallMode::Sync,
+                operation: operation.to_string(),
+                arguments: arguments.to_vec(),
+            },
+            selection,
+            ctx,
+            out,
+            line,
+        )? {
+            resolved
+        } else {
+            return fail(line, "C1", format!("`{operation}` is not a control"));
+        };
+        let [alternative] = contract.alternatives.as_slice() else {
+            return fail(
+                line,
+                "U6",
+                format!(
+                    "`{name} := {operation}(…)` binds the one field of the one alternative of an operation that has exactly that, and `{operation}` has {} alternatives; decide it with `Δ`",
+                    contract.alternatives.len()
+                ),
+            );
+        };
+        if alternative.fields.len() != 1 {
+            return fail(
+                line,
+                "U6",
+                format!(
+                    "`{name} := {operation}(…)` binds the one field of the one alternative of an operation that has exactly that, and `{}` of `{operation}` has {} fields; decide it with `Δ`",
+                    alternative.name,
+                    alternative.fields.len()
+                ),
+            );
+        }
+        let arm = SurfaceArm {
+            line,
+            written_head: None,
+            written: None,
+            is_group: false,
+            name: alternative.name.clone(),
+            patterns: Some(vec![Pattern {
+                mutable,
+                name: name.to_string(),
+                ty: ty.cloned(),
+            }]),
+            // No path name: the history goes on, as after a call statement.
+            target: ArmTarget::Block(Vec::new()),
+        };
+        let core_operation = core_operation.as_str();
+        self.elaborate_resolved_decision(
+            line,
+            None,
+            false,
+            CallMode::Sync,
+            core_operation,
+            core_operation,
+            &checked,
+            &contract,
+            &[arm],
+            selection,
+            ctx,
+            out,
+        )
+    }
+
+    /// The binds that the arms of a decision giving a value to `name` make
+    /// ([U26]) give it one type, as the core asks of every binder ([W4]):
+    /// an arm that gives only literals takes the type of the other arms,
+    /// as a field of an inferred contract does ([G3]).
+    fn type_value_binds(
+        &self,
+        line: u32,
+        name: &str,
+        start: usize,
+        ctx: &mut ControlElab,
+        out: &mut [Statement],
+    ) -> Result<(), Error> {
+        fn literal_only(expr: &Expr) -> bool {
+            match expr {
+                Expr::Integer(_) | Expr::Float(_) => true,
+                Expr::Unary(Unary::Negate, inner) => literal_only(inner),
+                Expr::Binary(operator, left, right) if operator.level() > 3 => {
+                    literal_only(left) && literal_only(right)
+                }
+                Expr::Cond(_, chosen, other) => literal_only(chosen) && literal_only(other),
+                _ => false,
+            }
+        }
+        let binds: Vec<usize> = (start..out.len())
+            .filter(|&index| {
+                matches!(&out[index].command, Command::Bind { name: bound, ty: None, .. } if bound == name)
+            })
+            .collect();
+        let mut known: Option<Type> = None;
+        for &index in &binds {
+            let Command::Bind { value, .. } = &out[index].command else {
+                unreachable!()
+            };
+            if literal_only(value) {
+                continue;
+            }
+            let Some(ty) = self.expr_type(value, &ctx.scopes) else {
+                continue;
+            };
+            let ty = if matches!(value, Expr::Borrow(_, _)) {
+                ty
+            } else {
+                ty.deref_type().clone()
+            };
+            match &known {
+                None => known = Some(ty),
+                Some(first) if *first != ty => {
+                    return fail(
+                        line,
+                        "U26",
+                        format!(
+                            "the arms of the decision give `{name}` values of the types {} and {}",
+                            format_surface_type(first),
+                            format_surface_type(&ty)
+                        ),
+                    );
+                }
+                Some(_) => {}
+            }
+        }
+        let literals: Vec<usize> = binds
+            .iter()
+            .copied()
+            .filter(|&index| {
+                matches!(&out[index].command, Command::Bind { value, .. } if literal_only(value))
+            })
+            .collect();
+        if let Some(ty) = known {
+            for index in literals {
+                if let Command::Bind { ty: bound, .. } = &mut out[index].command {
+                    *bound = Some(ty.clone());
+                }
+            }
+            ctx.current_scope_mut().vars.insert(name.to_string(), ty);
+        } else {
+            let floats = literals
+                .iter()
+                .filter(|&&index| {
+                    matches!(&out[index].command, Command::Bind { value, .. } if resolve::float_literal(value))
+                })
+                .count();
+            if floats != 0 && floats != literals.len() {
+                return fail(
+                    line,
+                    "U26",
+                    format!(
+                        "the arms of the decision give `{name}` only literals, of integers and of floats; write its type"
+                    ),
+                );
+            }
+        }
+        Ok(())
+    }
+
     fn elaborate_stmt(
         &mut self,
         stmt: &SurfaceStmt,
@@ -7974,6 +8446,62 @@ impl Elaborator {
                 return self.elaborate_stmt(stmt, selection, ctx, out);
             }
             SurfaceStmt::Blank | SurfaceStmt::Comment(_) => {}
+            SurfaceStmt::Bind {
+                line,
+                mutable,
+                name,
+                ty,
+                value: Expr::Call(operation, arguments),
+            } if self.is_operation(operation, arguments) => {
+                self.elaborate_short_bind(
+                    *line,
+                    *mutable,
+                    name,
+                    ty.as_ref(),
+                    operation,
+                    arguments,
+                    selection,
+                    ctx,
+                    out,
+                )?;
+            }
+            SurfaceStmt::Decide {
+                line,
+                gives: Some(slot),
+                ..
+            } => {
+                // [U26]: the decision, then one guarded bind or assignment
+                // for each arm that gives a value.
+                let mut lowered = stmt.clone();
+                let SurfaceStmt::Decide { arms, gives, .. } = &mut lowered else {
+                    unreachable!()
+                };
+                *gives = None;
+                for arm in arms {
+                    if let ArmTarget::Value(value) = &arm.target {
+                        // [U26]: the value of an arm is one expression, and
+                        // the call of an operation is none.
+                        if let Expr::Call(operation, arguments) = value
+                            && self.is_operation(operation, arguments)
+                        {
+                            return fail(
+                                arm.line,
+                                "U26",
+                                format!(
+                                    "the value of an arm is one expression, and `{operation}(…)` is an operation; decide it with paths"
+                                ),
+                            );
+                        }
+                        arm.target =
+                            ArmTarget::Block(vec![slot.statement(arm.line, value.clone())]);
+                    }
+                }
+                let start = out.len();
+                self.elaborate_stmt(&lowered, selection, ctx, out)?;
+                if let ValueSlot::Bind { name, ty: None, .. } = slot {
+                    self.type_value_binds(*line, name, start, ctx, out)?;
+                }
+            }
             SurfaceStmt::Bind {
                 line,
                 mutable,
@@ -9044,6 +9572,7 @@ impl Elaborator {
                     }
                 }
                 ArmTarget::None | ArmTarget::AdaptExit(_, _) => unreachable!(),
+                ArmTarget::Value(_) => unreachable!("a value arm is lowered first ([U26])"),
             }
         }
         Ok(())
@@ -9461,6 +9990,7 @@ impl Elaborator {
                     ArmTarget::Block(_) => {
                         return fail(exp.line, "U13", "an adapter arm cannot open a block");
                     }
+                    ArmTarget::Value(_) => unreachable!("a value arm is lowered first ([U26])"),
                 }
                 continue;
             }
@@ -9540,6 +10070,7 @@ impl Elaborator {
                     }
                 }
                 ArmTarget::AdaptExit(_, _) => unreachable!(),
+                ArmTarget::Value(_) => unreachable!("a value arm is lowered first ([U26])"),
             }
         }
         Ok(())
@@ -13200,7 +13731,47 @@ fn format_arm_target_inline(target: &ArmTarget) -> Option<String> {
         ArmTarget::SameExit => Some("■".to_string()),
         ArmTarget::Stmt(stmt) => Some(format_simple_stmt_inline(stmt)),
         ArmTarget::Block(_) => None,
+        ArmTarget::Value(value) => Some(format_surface_expr(value)),
     }
+}
+
+/// `x := `, `~x: τ := `, `x ← ` or `p ← ` before a decision that gives a
+/// value ([U26]).
+fn format_value_slot(slot: &ValueSlot) -> String {
+    match slot {
+        ValueSlot::Bind { mutable, name, ty } => {
+            let mut text = String::new();
+            if *mutable {
+                text.push('~');
+            }
+            text.push_str(name);
+            if let Some(ty) = ty {
+                text.push_str(&format!(": {}", format_surface_type(ty)));
+            }
+            text.push_str(" := ");
+            text
+        }
+        ValueSlot::Assign(name) => format!("{name} ← "),
+        ValueSlot::AssignPlace(target) => format!("{} ← ", format_place_inline(target)),
+    }
+}
+
+/// The head of a decision: what it gives a value to, `■`, its site and its
+/// operand.
+fn decision_head(
+    gives: Option<&ValueSlot>,
+    site: Option<&String>,
+    adapter: bool,
+    operand: &SurfaceOperand,
+) -> String {
+    let mut head = gives.map(format_value_slot).unwrap_or_default();
+    if adapter {
+        head.push_str("■ ");
+    } else if let Some(site) = site {
+        head.push_str(&format!("{site}: "));
+    }
+    head.push_str(&format!("Δ {}", format_surface_operand(operand)));
+    head
 }
 
 fn format_surface_call(call: &SurfaceCall) -> String {
@@ -13400,15 +13971,10 @@ fn format_simple_stmt_inline(stmt: &SurfaceStmt) -> String {
             adapter,
             operand,
             arms,
+            gives,
             ..
         } => {
-            let mut head = String::new();
-            if *adapter {
-                head.push_str("■ ");
-            } else if let Some(s) = site {
-                head.push_str(&format!("{s}: "));
-            }
-            head.push_str(&format!("Δ {}", format_surface_operand(operand)));
+            let head = decision_head(gives.as_ref(), site.as_ref(), *adapter, operand);
             let arm_strs: Vec<String> = arms
                 .iter()
                 .map(|arm| {
@@ -13699,14 +14265,9 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             arms,
             line,
             written_operand,
+            gives,
         } => {
-            let mut head = String::new();
-            if *adapter {
-                head.push_str("■ ");
-            } else if let Some(s) = site {
-                head.push_str(&format!("{s}: "));
-            }
-            head.push_str(&format!("Δ {}", format_surface_operand(operand)));
+            let head = decision_head(gives.as_ref(), site.as_ref(), *adapter, operand);
 
             let has_block = arms
                 .iter()

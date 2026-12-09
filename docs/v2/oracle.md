@@ -4298,6 +4298,64 @@ taking the other branch, the checker owing the first branch everywhere or
 giving the conditional's term the interval of its type, `resolve` letting a
 branch move a name, and the Rails reader without the conditional.
 
+### 16.49 Decisions that give a value and `x := ω(ā)`, 9 December 2026
+
+The rest of the value-position decisions of phase 5, by the author's
+choices of 9 December 2026 (plan, phase 5): a decision on the right of a
+bind or an assignment whose arms give values, `x := Δ ω(ā)` with
+`├ a {p} → e` or on one line (surface [U26]), and `x := ω(ā)` for an
+operation with one alternative of one field ([U6]). Both are forms of the
+Rails reader; the core and everything after it are unchanged.
+
+- `surface.rs` reads a statement whose `:=` or `←` is followed by `Δ` (or
+  by `name : Δ`) as a decision with `gives`, a `ValueSlot` (`Bind`,
+  `Assign`, `AssignPlace`), and its arms, read with `Parser.giving`, as
+  `ArmTarget::Value` unless they begin with a terminator. A vertical
+  decision is found by `after_value_slot` before `is_vertical_decision`
+  looks for `Δ`. `check_value_arms` refuses an arm with no target, a path
+  or a block, and a decision of which no arm gives a value.
+- `Elaborator::elaborate_stmt` lowers each value arm to a block holding the
+  slot's bind or assignment of its value, which the decision elaborates
+  under the arm's alternative as any block, refuses the call of an
+  operation as a value, and `type_value_binds` gives the binds of a slot
+  with no written type one type: an arm of literals only takes the type of
+  the others, and two types, or literals of integers and of floats only,
+  are refused by [U26].
+- A bind whose value is the call of an operation (`is_operation`: a control,
+  a built-in operation or `total_order`, not a function, a conversion or
+  `trim`) is `elaborate_short_bind`: the decision with one arm that binds
+  its one field to the name, through `elaborate_resolved_decision`, so a
+  written type is held against the field's ([U8]) and `~x` is bound as a
+  pattern is.
+
+The formatter writes the slot before the decision (`decision_head`) and a
+value after the arrow of its arm, on one line where it fits and in the
+vertical form otherwise or where it was written so. A bind of a borrow
+writes its type, `r: &string := Δ get(m, k): found {value} → value │ …`,
+as any bind does ([U11]): without it the bind takes the value behind the
+borrow, which the checker refuses ([O3]).
+
+Tests: `tests/slice1_surface/value_decisions.rails` (28 runs, 133
+certificates: vertical, one line, literals before the arm that types them,
+a written type, `~`, an assignment, a
+decision on a `bool`, a group arm, `■` alone, `⊥`, `□` and `↑` in a loop,
+`x := ω(ā)` of an extern and of a defined control) and
+`tests/slice2_surface/value_decisions.rails` (14 runs, 62 certificates: a
+variant, strings, a field assigned, a map read, a borrow given), both in
+canonical form; `decisions_that_give_a_value_refuse_arms_without_one_u26_u6`
+(`tests/surface.rs`, twelve refusals, each with its clause and message);
+`decisions_that_give_a_value_run_in_compiled_code_as_the_oracle_runs_them_u26`
+(`tests/backend_slice2.rs`, both files as the reader gives them to the
+core, accepted by the checker, at both widths, `-O0` and `-O2`, with the
+oracle's end and trace and the erased semantics'). Thirteen breaks each
+fail one of these tests: the arms' binds left out, the literals left
+untyped (seen only once an arm of literals comes before the arm that types
+it), the check of two types, of an arm with no target and of a field count
+left out, the arms of one line or of the vertical form read as routes, the
+vertical form not found, `x := ω(ā)` read as an expression, an operation
+taken as an arm's value, the formatter without the slot, an assignment made
+a bind, and the short form without its written type.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
