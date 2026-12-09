@@ -3382,9 +3382,13 @@ fn emit_type_cleanup(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize, is
                 } else {
                     "null".to_string()
                 };
+                // The harness checks the shape of a tree before it releases
+                // it, as before it prints one, so that a change that left a
+                // tree of another shape than the helpers keep ends the run
+                // otherwise, though no run prints the tree (review RG17).
                 let _ = writeln!(
                     out,
-                    "  %is_tree = icmp eq {u} %cap, {tree}\n  br i1 %is_tree, label %tree, label %flat\ntree:\n  call fastcc void @vn2_map_free_{mid}(ptr %data, ptr @vn2_{fname}_mapleaf_{tid}, ptr {key})\n  ret void\nflat:\n  call fastcc void @vn2_{fname}_mapleaf_{tid}(ptr %data, {u} %len, {u} %cap)\n  ret void"
+                    "  %is_tree = icmp eq {u} %cap, {tree}\n  br i1 %is_tree, label %tree, label %flat\ntree:\n  %valid = call fastcc i1 @vn2_map_valid_{mid}(ptr %p)\n  br i1 %valid, label %well, label %malformed\nmalformed:\n  call void @vn2_h_malformed()\n  unreachable\nwell:\n  call fastcc void @vn2_map_free_{mid}(ptr %data, ptr @vn2_{fname}_mapleaf_{tid}, ptr {key})\n  ret void\nflat:\n  call fastcc void @vn2_{fname}_mapleaf_{tid}(ptr %data, {u} %len, {u} %cap)\n  ret void"
                 );
                 let _ = write!(
                     after,
@@ -8906,6 +8910,14 @@ fn emit_printers(
     let _ = writeln!(out, "declare i32 @fflush(ptr)");
     let _ = writeln!(out, "declare i32 @putchar(i32)");
     let _ = writeln!(out, "declare void @exit(i32)");
+    if reg.map_tree.is_some() {
+        // A tree of another shape than the helpers keep, found where it is
+        // released: the run ends at once, with no end that the oracle gives.
+        let _ = writeln!(
+            out,
+            "@h_fmt_malformed = private unnamed_addr constant [16 x i8] c\"MALFORMED TREE\\0A\\00\"\n\ndefine internal void @vn2_h_malformed() cold noreturn nounwind {{\n  call i32 (ptr, ...) @printf(ptr @h_fmt_malformed)\n  call void @exit(i32 87)\n  unreachable\n}}"
+        );
+    }
     let _ = writeln!(
         out,
         "@h_fmt_true = private unnamed_addr constant [5 x i8] c\"true\\00\""

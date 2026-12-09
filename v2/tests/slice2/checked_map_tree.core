@@ -36,6 +36,23 @@ control thin(n : u32, k : u32) ⊢ n ≤ 101 ∧ k ≤ 101 ■ { thinned {m : u3
 } ▸ out {left, count}
 ⊤ ▷ ■ thinned {left, count}
 
+┄ As `thin`, but the run shows only the length of what is left, so that
+┄ in compiled code only the check of its shape at its release sees a leaf
+┄ that a share left short (RG17).
+control unseen(n : u32, k : u32) ⊢ n ≤ 101 ∧ k ≤ 101 ■ { thinned {rest : usize, gone : u32} }
+⊤ ▷ b : Δ build(n) ▸ built {m0}
+⊤ ▷ s : ↻ cut(i : u32 := 0, ~m : u32 ⇀ u32 := m0, gone : u32 := 0) {
+    ⊢ i ≤ k ∧ gone ≤ i
+    ⊤ ▷ e : ? i = k
+    e.true ▷ □ out {m, gone}
+    ⊤ ▷ key : u32 := (53 * i) mod 101
+    ⊤ ▷ r : Δ remove(&~m, &key) ▸ removed {was} │ missing {}
+    r.removed ▷ ↑ cut(i + 1, m, gone + 1)
+    ⊤ ▷ ↑ cut(i + 1, m, gone)
+} ▸ out {left, count}
+⊤ ▷ rest : usize := len(left)
+⊤ ▷ ■ thinned {rest, count}
+
 ┄ Every position of the map of `build(n)` in order, through the finger:
 ┄ the number of keys that ascend, and the sum of the values.
 control walk(n : u32) ⊢ n ≤ 101 ■ { walked {ascending : u32, sum : u32} }
@@ -206,6 +223,8 @@ control dropped(n : u32) ■ { kept {n : usize} }
 //! run thin(40, 30) => done thinned {{3 ↦ 11, 6 ↦ 22, 9 ↦ 33, 13 ↦ 14, 16 ↦ 25, 19 ↦ 36, 23 ↦ 17, 26 ↦ 28, 29 ↦ 39, 33 ↦ 20, 36 ↦ 31, 37 ↦ 1, 43 ↦ 23, 46 ↦ 34, 47 ↦ 4, 56 ↦ 37, 57 ↦ 7, 67 ↦ 10, 74 ↦ 2, 77 ↦ 13, 80 ↦ 24, 84 ↦ 5, 87 ↦ 16, 90 ↦ 27, 94 ↦ 8, 97 ↦ 19, 100 ↦ 30}, 13}
 //! run thin(6, 1) => done thinned {{10 ↦ 3, 37 ↦ 1, 47 ↦ 4, 74 ↦ 2, 84 ↦ 5}, 1}
 //! run thin(12, 13) => done thinned {{3 ↦ 11, 37 ↦ 1, 47 ↦ 4, 57 ↦ 7, 67 ↦ 10, 74 ↦ 2, 84 ↦ 5, 94 ↦ 8}, 4}
+//! run unseen(6, 1) => done thinned {5, 1}
+//! run unseen(12, 13) => done thinned {8, 4}
 //! run walk(0) => done walked {0, 0}
 //! run walk(5) => done walked {5, 10}
 //! run walk(19) => done walked {19, 171}

@@ -273,7 +273,19 @@ pub(super) struct Spot {
 }
 
 impl Spot {
-    fn length(&self, env: &Env) -> Range {
+    /// The place that the name `root` is, of the type `ty`.
+    pub(super) fn name(root: &str, ty: &Type, mutable: bool) -> Spot {
+        Spot {
+            expr: name(root),
+            root: root.to_string(),
+            steps: Vec::new(),
+            fields: Vec::new(),
+            ty: ty.clone(),
+            mutable,
+        }
+    }
+
+    pub(super) fn length(&self, env: &Env) -> Range {
         let mut know = match env.get(&self.root) {
             Some(slot) => &slot.know,
             None => return Range::new(0, POS),
@@ -1412,7 +1424,7 @@ impl Generator<'_> {
     }
 
     /// Writes a decision on a built-in operation and gives its site.
-    fn operation(
+    pub(super) fn operation(
         &mut self,
         selector: &Selector,
         operation: &str,
@@ -1645,7 +1657,7 @@ impl Generator<'_> {
 
     /// `Δ pop_first(&~m)`: the entry of the least key leaves the map, or it
     /// is empty (RG15).
-    fn pop_first_op(
+    pub(super) fn pop_first_op(
         &mut self,
         selector: &Selector,
         running: &[usize],
@@ -1799,7 +1811,7 @@ impl Generator<'_> {
 
     /// Reads a payload borrow of a copy type once, where the alternative
     /// that gave it occurred ([W8]): `x : τ := borrowed`.
-    fn copy_out(
+    pub(super) fn copy_out(
         &mut self,
         selector: &Selector,
         site: &str,
@@ -1907,70 +1919,104 @@ impl Generator<'_> {
                 self.split(selector, running, &site, &["item", "finished"], outcomes);
                 self.copy_out(selector, &site, "item", &value, value_ty);
             }
-            3 | 4 => {
-                let Some((key, _)) = self.value(&mut ctx, key_ty, 1) else {
-                    return false;
-                };
-                let Some((value, _)) = self.value(&mut ctx, value_ty, 2) else {
-                    return false;
-                };
-                let previous = self.fresh("v");
-                let arms = vec![arm("inserted", &[]), arm("replaced", &[&previous])];
-                let arguments = vec![lend(BorrowMode::Exclusive), key, value];
-                let site = self.operation(selector, "insert", arguments, arms);
-                self.apply(running, &ctx);
-                self.written_through(running, &spot.root);
-                let outcomes = envs(self)
-                    .into_iter()
-                    .map(|env| {
-                        let length = spot.length(&env);
-                        let mut inserted = env.clone();
-                        spot.set(&mut inserted, Know::Sized(add(length, Range::point(1))));
-                        let replaced = (length.hi >= 1).then(|| {
-                            let mut env = env;
-                            let stays = Range::new(length.lo.max(1), length.hi);
-                            spot.set(&mut env, Know::Sized(stays));
-                            let slot = self.slot(value_ty, false, self.types.top(value_ty));
-                            env.insert(previous.clone(), slot);
-                            env
-                        });
-                        vec![Some(inserted), replaced]
-                    })
-                    .collect();
-                self.split(
-                    selector,
-                    running,
-                    &site,
-                    &["inserted", "replaced"],
-                    outcomes,
-                );
-            }
+            3 | 4 => return self.insert_op(selector, running, ctx, &spot),
             _ => {
                 let Some(key) = self.read_operand(&mut ctx, key_ty) else {
                     return false;
                 };
-                let previous = self.fresh("v");
-                let arms = vec![arm("removed", &[&previous]), arm("missing", &[])];
-                let arguments = vec![lend(BorrowMode::Exclusive), key];
-                self.bind_hidden(selector, &mut ctx);
-                let site = self.operation(selector, "remove", arguments, arms);
-                self.apply(running, &ctx);
-                self.written_through(running, &spot.root);
-                // The contract of `remove` says nothing of the length.
-                let outcomes = envs(self)
-                    .into_iter()
-                    .map(|mut env| {
-                        spot.set(&mut env, Know::Sized(Range::new(0, POS)));
-                        let mut removed = env.clone();
-                        let slot = self.slot(value_ty, false, self.types.top(value_ty));
-                        removed.insert(previous.clone(), slot);
-                        vec![Some(removed), Some(env)]
-                    })
-                    .collect();
-                self.split(selector, running, &site, &["removed", "missing"], outcomes);
+                self.remove_op(selector, running, ctx, &spot, key);
             }
         }
         true
+    }
+
+    /// `Δ insert(&~m, k, v)`: the map has one entry more, or the value of
+    /// the key is replaced and given back.
+    pub(super) fn insert_op(
+        &mut self,
+        selector: &Selector,
+        running: &[usize],
+        mut ctx: Ctx,
+        spot: &Spot,
+    ) -> bool {
+        let Type::Map(key_ty, value_ty) = &spot.ty else {
+            return false;
+        };
+        let Some((key, _)) = self.value(&mut ctx, key_ty, 1) else {
+            return false;
+        };
+        let Some((value, _)) = self.value(&mut ctx, value_ty, 2) else {
+            return false;
+        };
+        let previous = self.fresh("v");
+        let arms = vec![arm("inserted", &[]), arm("replaced", &[&previous])];
+        let lent = Expr::Borrow(BorrowMode::Exclusive, Box::new(spot.expr.clone()));
+        let arguments = vec![lent, key, value];
+        let site = self.operation(selector, "insert", arguments, arms);
+        self.apply(running, &ctx);
+        self.written_through(running, &spot.root);
+        let outcomes = running
+            .iter()
+            .map(|&index| {
+                let env = self.scope().live[index].env.clone();
+                let length = spot.length(&env);
+                let mut inserted = env.clone();
+                spot.set(&mut inserted, Know::Sized(add(length, Range::point(1))));
+                let replaced = (length.hi >= 1).then(|| {
+                    let mut env = env;
+                    let stays = Range::new(length.lo.max(1), length.hi);
+                    spot.set(&mut env, Know::Sized(stays));
+                    let slot = self.slot(value_ty, false, self.types.top(value_ty));
+                    env.insert(previous.clone(), slot);
+                    env
+                });
+                vec![Some(inserted), replaced]
+            })
+            .collect();
+        self.split(
+            selector,
+            running,
+            &site,
+            &["inserted", "replaced"],
+            outcomes,
+        );
+        true
+    }
+
+    /// `Δ remove(&~m, key)`: the entry of the key leaves the map and its
+    /// value is given back, or the map has none.
+    pub(super) fn remove_op(
+        &mut self,
+        selector: &Selector,
+        running: &[usize],
+        mut ctx: Ctx,
+        spot: &Spot,
+        key: Expr,
+    ) {
+        let Type::Map(_, value_ty) = &spot.ty else {
+            return;
+        };
+        let previous = self.fresh("v");
+        let arms = vec![arm("removed", &[&previous]), arm("missing", &[])];
+        let lent = Expr::Borrow(BorrowMode::Exclusive, Box::new(spot.expr.clone()));
+        let arguments = vec![lent, key];
+        self.bind_hidden(selector, &mut ctx);
+        let site = self.operation(selector, "remove", arguments, arms);
+        self.apply(running, &ctx);
+        self.written_through(running, &spot.root);
+        // The contract of `remove` says nothing of the length.
+        let outcomes = running
+            .iter()
+            .map(|&index| {
+                let mut env = self.scope().live[index].env.clone();
+                spot.set(&mut env, Know::Sized(Range::new(0, POS)));
+                let mut removed = env.clone();
+                let slot = self.slot(value_ty, false, self.types.top(value_ty));
+                removed.insert(previous.clone(), slot);
+                vec![Some(removed), Some(env)]
+            })
+            .collect();
+        self.split(selector, running, &site, &["removed", "missing"], outcomes);
     }
 
     /// `t : ? i < len(v)` and, where it is true, `x := v[i]`: the index is

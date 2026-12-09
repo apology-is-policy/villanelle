@@ -44,6 +44,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod borrows;
 mod boxes;
 mod breadth;
+mod changes;
 mod data;
 mod faults;
 mod floats;
@@ -1134,6 +1135,14 @@ struct Generator<'r> {
     /// slice 5 without them are those they were.
     floats: bool,
     fractions: Rng,
+    /// Whether the program changes copies of its maps (`changes.rs`), and a
+    /// source of its own for every choice of it, so that the programs of
+    /// slice 5 without it are those they were.
+    changes: bool,
+    edits: Rng,
+    /// A name that the operands of the next call take where a parameter is
+    /// a borrow of its type (`changes.rs`).
+    offer: Option<String>,
 }
 
 fn conjunction(parts: Vec<Expr>) -> Option<Expr> {
@@ -2371,6 +2380,11 @@ impl Generator<'_> {
             // An operand sees the names as the operands before it left
             // them ([O0]).
             let env = ctx.env.clone();
+            if let Some(argument) = self.take_offer(ctx, ty, callee.pre[position]) {
+                data::mentioned(&argument, &mut ctx.read);
+                arguments.push(argument);
+                continue;
+            }
             let argument = match ty {
                 Type::Int(int_ty) => {
                     let mut target = callee.pre[position];
@@ -3810,6 +3824,9 @@ pub fn valid(rng: &mut Rng) -> Program {
         figures: Rng::new(0),
         floats: false,
         fractions: Rng::new(0),
+        changes: false,
+        edits: Rng::new(0),
+        offer: None,
     };
     let mut declarations = Vec::new();
     for index in 0..generator.rng.index(3) {
@@ -3851,8 +3868,10 @@ pub fn valid_tasks(rng: &mut Rng) -> Program {
 
 /// As [`valid_tasks`], with the forms of phase 5 that the corpus uses: the
 /// limits of a type, checked arithmetic, data equality, recursive calls and
-/// boxed trees; and in one program in four the conversions and the
-/// wrapping and saturating operators of phase 5 Numbers (`numbers.rs`).
+/// boxed trees; in one program in four the conversions and the wrapping and
+/// saturating operators of phase 5 Numbers (`numbers.rs`); and in one in two
+/// changes to a copy of a map that the run may be given long (`changes.rs`,
+/// RG17).
 pub fn valid_breadth(rng: &mut Rng) -> Program {
     with_data(rng, true, true, true)
 }
@@ -3872,6 +3891,9 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
     // Half of those have its floats.
     let mut fractions = Rng::new(mix(&[rng.clone().word(), 0x666c6f74]));
     let floats = numbers && fractions.chance(1, 2);
+    // One in two changes copies of its maps.
+    let mut edits = Rng::new(mix(&[rng.clone().word(), 0x63686e67]));
+    let changes = breadth && edits.chance(1, 2);
     let mut generator = Generator {
         rng,
         functions: Vec::new(),
@@ -3913,6 +3935,9 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
         figures,
         floats,
         fractions,
+        changes,
+        edits,
+        offer: None,
     };
     let mut declarations = generator.declare_types();
     if breadth && generator.wide.chance(2, 3) {

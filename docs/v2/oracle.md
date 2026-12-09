@@ -4009,8 +4009,8 @@ end `exhausted` leave their storage, as [E-Exhaust] says.
 The native campaigns of slices 2 to 5, seeds 1 to 300 each, gave their
 reports byte for byte as before, the counts of allocations included: no
 generated run made a map of more than four entries, so they held the path
-of an array in this code and not the tree (review RG17, closed in part on
-9 December 2026). Since then one map in three that a seeded host or an
+of an array in this code and not the tree (review RG17, closed on 9
+December 2026). Since then one map in three that a seeded host or an
 entry draws has from 3 to 24 entries more, as many as its keys allow
 (`host::ValueDraw`), drawn from a source of its own that is taken from a
 copy of theirs, so that every other value of a run is the one drawn
@@ -4053,9 +4053,38 @@ slices 3 to 5, seeds 1 to 100, 73 such programs: inserts into a tree in 2,
 a `pop_first` of one in 1, a clone in 1, no remove nor rebalance), since
 the generator changes only maps that a program binds itself. A count not
 kept by an insert, a share of leaves that does nothing and a finger kept
-after a remove give the native campaign of slice 2 no finding, so the
-changes of a tree are held by `checked_map_tree.core` alone (RG17, open in
-part).
+after a remove gave the native campaign of slice 2 no finding.
+
+So one program of slice 5 in two binds a copy of a map, one that its run
+may have been given where there is one, and changes it one to four
+times: an insert first, then inserts, removals of keys that `entry_at`
+found, `pop_first` and seeks (`generate/valid/changes.rs`, from a source
+of its own, so that slices 1 to 4 and the other programs of slice 5 keep
+their text); where an extern control with an effect takes a map of its
+type, the copy is given to it, whose event shows it. The harness checks
+the shape of a tree where it releases one as where it prints one
+(`@vn2_h_malformed` prints `MALFORMED TREE` and ends the process), so that
+a tree that a change left of another shape ends the run though nothing
+shows the tree; `unseen` in `checked_map_tree.core` thins a map as `thin`
+does and shows only its length (66 runs, 433 certificates; 1,141
+allocations). Of seeds 1 to 600 of slice 5, 68 programs change, all
+accepted, every compiled run as the oracle's; 28 of them have runs given
+a map past a leaf (672 compiled runs, 272 a tree). Seeds 1 to 900 of
+slice 5 give 132,162 runs, all 900 programs accepted, every construct
+reached; seeds 1 to 300 natively 87,048 compiled runs as the oracle's
+(168,792 allocations; 2,036 given a map past a leaf, 790 a tree), 0
+findings; the mutants of seeds 1 to 40 are 14,831, every one with a stuck
+run rejected, and the one not decided in 10 seconds is seed 4's of before
+(review section 3). In those 28 the build
+that ends a run at an operation finds inserts into a tree in 7, arrays
+that an insert makes trees in 4, removals from a tree in 4, rebalances in
+4, a `pop_first` of a tree in 2 and clones of a tree in 7; the count not
+kept gives 12 findings in 4 of them and the share that does nothing 2 in
+1, which only the check at the release sees. The finger kept after a
+remove gives none and is held by `checked_map_tree.core` alone: it
+misleads only a seek of a position in its leaf after a removal before
+that leaf, where the run shows what the seek found. Review RG17 has the
+check written for it and left out, and what the changes cost the checker.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

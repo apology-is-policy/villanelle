@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 29] = [
+pub const BREADTH_CONSTRUCTS: [&str; 30] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -42,6 +42,7 @@ pub const BREADTH_CONSTRUCTS: [&str; 29] = [
     "float-f32",
     "total-order",
     "truncate",
+    "remove-found-key",
 ];
 
 /// Whether every value of `source` is a value of `target` on every target
@@ -52,6 +53,54 @@ fn widening(source: IntType, target: IntType) -> bool {
     let (source_low, source_high) = source.bounds(&widest);
     let (target_low, target_high) = target.literal_bounds();
     target_low <= source_low && source_high <= target_high
+}
+
+/// Whether a unit removes from a map a key that `entry_at` gave
+/// (`changes.rs`): `Δ entry_at(&m, i) ▸ item {k, v, n}`, `x := k` or `x :=
+/// clone(k)`, and `Δ remove(&~m, &x)`.
+fn removes_a_found_key(unit: &typed::ControlBody) -> bool {
+    use std::collections::BTreeSet;
+    let statements = || unit.bodies.iter().flat_map(|body| &body.statements);
+    let mut keys = BTreeSet::new();
+    for statement in statements() {
+        if let typed::Command::Decide {
+            op_kind:
+                typed::Operation::Builtin {
+                    op: BuiltinOp::EntryAt,
+                    ..
+                },
+            arms,
+            ..
+        } = &statement.command
+        {
+            keys.extend(
+                arms.iter()
+                    .filter(|arm| arm.vars.len() == 3)
+                    .map(|arm| arm.vars[0]),
+            );
+        }
+    }
+    let read = |expr: &typed::Expr| {
+        let expr = match expr {
+            typed::Expr::Clone(inner, _) => inner.as_ref(),
+            expr => expr,
+        };
+        matches!(expr, typed::Expr::Var(typed::VarRef::Local(id), _) if keys.contains(id))
+    };
+    let copies: BTreeSet<_> = statements()
+        .filter_map(|statement| match &statement.command {
+            typed::Command::Bind { var, value } if read(value) => Some(*var),
+            _ => None,
+        })
+        .collect();
+    statements().any(|statement| {
+        matches!(&statement.command, typed::Command::Decide {
+            op_kind: typed::Operation::Builtin { op: BuiltinOp::Remove, .. },
+            arguments,
+            ..
+        } if matches!(arguments.get(1), Some(typed::Expr::Borrow(_, place, _))
+            if place.steps.is_empty() && copies.contains(&place.root)))
+    })
 }
 
 impl Coverage {
@@ -103,6 +152,15 @@ impl Coverage {
                     .iter()
                     .flat_map(|boundary| [&boundary.body, &boundary.contingency]),
             );
+        for unit in program
+            .controls
+            .iter()
+            .filter_map(|control| control.body.as_ref())
+        {
+            if removes_a_found_key(unit) {
+                self.hit("remove-found-key");
+            }
+        }
         for body in bodies.flat_map(|unit| &unit.bodies) {
             if let Some(invariant) = body.head.as_ref().and_then(|head| head.invariant.as_ref()) {
                 self.expressions(invariant);

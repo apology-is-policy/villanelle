@@ -27,6 +27,9 @@
 //!   borrow name is compared as what it refers to. Its truth is unknown, so it
 //!   stands where a Boolean may have either value: a test, a Boolean bound
 //!   to a name, an argument.
+//! - In the programs that `Generator.changes` names, a copy of a map is bound
+//!   and changed: inserts, removals of keys that it holds, `pop_first` and
+//!   seeks by position (`changes.rs`).
 
 use super::{
     CallMode, Command, Env, Expr, Generator, IntType, Know, POS, Range, Selector, Type, Val, add,
@@ -84,6 +87,9 @@ impl Generator<'_> {
 
     /// A statement of phase 5, or `false` where none could be written.
     pub(super) fn breadth_step(&mut self, selector: &Selector, running: &[usize]) -> bool {
+        if self.changes && self.edits.chance(2, 3) && self.change_map(selector, running) {
+            return true;
+        }
         if self.floats && self.fractions.chance(1, 3) {
             return self.float_step(selector, running);
         }

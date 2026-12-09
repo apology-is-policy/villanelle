@@ -157,7 +157,8 @@ data of slice 2, `--slice 3` those with borrows and hosts that lend and write,
 of phase 5 that the generator writes so far (limits, checked arithmetic,
 equality of data, bounded recursive calls and boxed trees, and in one
 program in four conversions and the wrapping and saturating operators,
-and in half of those floats). A release build (`cargo run --release`) is
+and in half of those floats, and in one in two changes to a copy of a
+map that a run may be given long). A release build (`cargo run --release`) is
 some ten times faster. With
 `VN2_KEEP_IR=DIR` in the environment the IR of every compiled batch is kept
 in `DIR`. Inputs are `.core` (the core text form) or `.rails`.

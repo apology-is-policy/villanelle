@@ -110,7 +110,7 @@ the draw. Each has an explanation in `v2/tests/audit/slice1.txt` through
 | 2 | 128 | 11 | 17 | 98 | 2 | 0 |
 | 3 | 153 | 25 | 28 | 92 | 8 | 0 |
 | 4 | 143 | 19 | 24 | 89 | 11 | 0 |
-| 5 | 164 | 33 | 31 | 87 | 13 | 0 |
+| 5 | 161 | 31 | 30 | 87 | 13 | 0 |
 
 The phase 5 sample was drawn on 4 December 2026 with
 `vn2 audit --slice 5 --seeds 40 --count 100 --draw 1`.
@@ -124,10 +124,15 @@ December, when some programs of slice 5 gained floats (oracle section
 to 40 left the draw, all equivalent; nine others of four of those
 programs and ten of unchanged programs, which the longer walk of the draw
 now reaches, came in, and they are explained, 17 equivalent and two
-valid. Its 100 accepted mutants ran beside their originals on 149,120
-pairs of entries and hosts. There were 2,772 different observations and
-no stuck run. Nine mutants yielded a different observation in the draw.
-Four others changed an entry or exit contract. Each of the 100 has its
+valid. It was drawn again on 9 December, when one program of slice 5
+in two gained changes to a copy of a map (RG17): the 17 mutants drawn from
+the five changed programs among seeds 1 to 40 and one of an unchanged
+program, which fell past the end of the draw, left it; 18 mutants of the
+changed programs came in and are explained, 17 equivalent and one valid.
+Its 100 accepted mutants ran beside their originals on 148,784 pairs of
+entries and hosts. There were 3,156 different observations and no stuck
+run. Ten mutants yielded a different observation in the draw. Three
+others changed an entry or exit contract. Each of the 100 has its
 own explanation in `v2/tests/audit/slice5.txt`.
 
 On 4 December the author chose to record ordinary equivalence and
@@ -159,7 +164,11 @@ programs checked, with 5,466 oracle runs.
 On 8 December, with floats in half of those programs (oracle section
 16.43), it tried 14,846 mutants: resolution refused 2,245 and the checker
 rejected 2,718, including all 1,844 with a stuck run, and accepted 9,882
-with no stuck run; all 40 programs checked, with 5,526 oracle runs. One
+with no stuck run; all 40 programs checked, with 5,526 oracle runs. On 9
+December, with changes to a copy of a map in half of the programs (RG17),
+it tried 14,831 mutants: resolution refused 2,275 and the checker rejected
+2,673, including all 1,795 with a stuck run, and accepted 9,882 with no
+stuck run; all 40 programs checked, with 5,460 oracle runs. In both, one
 mutant of seed 4 was not decided in 10 seconds: an obligation over
 products of remainders, a saturating sum and a conversion, with no float.
 Alone the checker refuses it at the limit of [J6] after 16.7 seconds
@@ -644,13 +653,13 @@ interpreters, checking their constructors to the final leaf.
 `a_box_cycle_without_a_leaf_supplies_no_entry` checks the refusal for a
 recursive variant and a declared outcome. Both tests fail on the old host.
 
-**RG17. Open since 8 December 2026, in part closed on 9 December (found by
+**RG17. Open since 8 December 2026, closed on 9 December (found by
 Claude).** No generated run made a map of more than four entries, so no
 campaign built the counted B+tree of the native harness (oracle section
 16.45): the seeded hosts drew maps of at most two entries, and a generated
 program adds few keys. The native campaigns of slices 2 to 5 (seeds 1 to
 300 each) gave their reports byte for byte as before the trees, the counts
-of allocations included. Closed on 9 December: one map in three that a
+of allocations included. First part, 9 December: one map in three that a
 seeded host or an entry draws has from 3 to 24 entries more, drawn from a
 source of its own taken from a copy of theirs, so that every other value
 of a run is as it was; and the harness gives such a map as a tree where
@@ -665,21 +674,59 @@ run ends as the oracle's (oracle section 16.45 has the table). Held by
 fifteen runs of given maps in `checked_map_tree.core`; six breaks of the
 repair (no tree given, the host's storage asked, its storage never the
 program's again, trees of an even count, the larger part drawn from the
-host's source, no larger maps) each fail one of them. Open: generated runs
-seldom change a tree, and none removes from one. A build that ends a run
-where it reaches an operation of the tree, run on the 39 programs of slice
-2 among seeds 1 to 300 whose runs are given a map past a leaf, finds seeks
-by position in 7 of them and lookups in 4, and no insert into a tree, no
-array that an insert makes a tree, no remove, rebalance, `pop_first` or
-clone of a tree (in slices 3 to 5, seeds 1 to 100, 73 such programs:
-inserts into a tree in 2, a `pop_first` of one in 1, a clone in 1, no
-remove nor rebalance): the generator writes the operations that change a
-map only on a map that a program binds to a name of its own, and those are
-small. So a count not kept by an insert, a share of leaves that does
-nothing and a finger kept after a remove, each of which a test of
-`checked_map_tree.core` sees, give the native campaign of slice 2 no
-finding. A repair writes, in some programs of slice 5 and from a source of
-their own, a name of its own for a copy of a given map and changes it.
+host's source, no larger maps) each fail one of them. Second part, the same
+day: generated runs seldom changed a tree, and none removed from one. A
+build that ends a run where it reaches an operation of the tree, run on
+the 39 programs of slice 2 among seeds 1 to 300 whose runs are given a
+map past a leaf, found seeks by position in 7 of them and lookups in 4,
+and no insert into a tree, no array that an insert makes a tree, no
+remove, rebalance, `pop_first` or clone of a tree (in slices 3 to 5,
+seeds 1 to 100, 73 such programs: inserts into a tree in 2, a
+`pop_first` of one in 1, a clone in 1, no remove nor rebalance): the
+generator wrote the operations that change a map only on a map that a
+program binds to a name of its own, and those are small. So a count not
+kept by an insert, a share of leaves that does nothing and a finger kept
+after a remove, each of which a test of `checked_map_tree.core` sees,
+gave the native campaign of slice 2 no finding. Now one program of slice
+5 in two (`Generator.changes`, from a source of its own taken from a copy
+of the generator's, so that the programs of slices 1 to 4 and the other
+programs of slice 5 are as they were: 600 seeds of each slice compared
+text for text) binds a copy of a map, one that the run may have been
+given where there is one, and changes it one to four times, an insert
+first, then inserts, removals of keys that `entry_at` found, `pop_first`
+and seeks (`generate/valid/changes.rs`); where an extern control with an
+effect takes a map of its type, the copy is given to it, whose event
+then shows it. And the harness checks the shape of a tree where it
+releases one, as where it prints one, so that a tree that a change left
+of another shape ends the run though nothing shows it (oracle section
+16.45). Of seeds 1 to 600 of slice 5, 68 programs change; all are
+accepted, and their compiled runs end as the oracle's; 28 of them have
+runs given a map past a leaf (672 compiled runs, 272 of them a tree). The
+build that ends a run at an operation finds, in those 28, inserts into a
+tree in 7, arrays that an insert makes trees in 4, removals from a tree
+in 4, rebalances in 4, a `pop_first` of a tree in 2 and clones of a tree
+in 7. Run on their compiled runs, the count not kept gives 12 findings in
+4 programs and the share that does nothing 2 in 1 (seed 426, where only
+the check of the shape at the release sees it). The finger kept after a
+remove gives none in them: it misleads only a seek of a position in its
+leaf after a removal before that leaf, and only where the run shows what
+the seek found. A check written for it (the least key removed between two
+seeks of one position, the histories on which the keys differ marked by
+an event or ended) caught it in none of these programs, and with it the
+68 programs needed 34,227,181 nodes of diagrams, so it was left out; that
+defect is seen by `checked_map_tree.core` alone. The changes multiply the nodes of the
+checker's diagrams in the 68 programs by 2.6 (1,553,969 to 4,117,502;
+seed 414 the most, 265,410 to 761,238). Held by
+`generated_runs_change_copies_of_maps_that_are_trees_rg17` (seeds 426 and
+869, natively; the count not kept and the share that does nothing each
+fail it), the construct `remove-found-key` of the slice 5 tests in
+`tests/harness.rs`, and the two runs of `unseen` in
+`checked_map_tree.core`, which show only a length. Breaks of the repair
+each fail one of them: no program that changes a map, and the key that
+`entry_at` found passed to `remove` as the borrow itself, fail the three
+tests of slice 5 in `tests/harness.rs`; a share that does nothing fails the
+test of `checked_map_tree.core` with the check at the release and without
+it, and gives seed 426 two findings with it and none without.
 
 ## 5. Checker (`check.rs`, `facts.rs`, `kernel.rs`, `bdd.rs`)
 
@@ -4001,7 +4048,7 @@ A finding is closed here with the date and the test that holds it.
 | RG14 | Closed 1 December 2026. The generator captures an `await` or a `run` now and then (`Generator.captures`, one in sixteen), and looks up the signature of a captured async control (`Generator::captured_signature`); `generated_programs_with_tasks_run_to_an_end_and_reach_the_task_constructs` (`v2/tests/harness.rs`) asks for `capture-await` and `capture-run`, and fails without the captures |
 | RG15 | Closed 2 December 2026. The generator writes the bulk operations `split_off`, `append` and `pop_first` in place of `pop`, `push` and an operation on a map one time in two (`Generator.bulk`); `generate::DATA_CONSTRUCTS` lists them, and the harness tests of slices 2 to 4 ask for every construct (section 4) |
 | RG16 | Closed 4 December 2026. The differential harness draws the contents of a box and bounds recursive draws through variants and outcomes. Two regressions in `v2/tests/boxed_host.rs` (section 4). |
-| RG17 | Open since 8 December 2026, in part closed on 9 December. No generated run made a map of more than four entries; one map in three that a host or an entry draws now has 3 to 24 entries more, from a source of its own, and the harness gives one past a leaf as a tree where its count is odd: the native campaigns of slices 2 to 5 give 264 to 1,010 compiled runs a tree, every one as the oracle's. Open: generated runs seldom change a tree and never remove from one (an insert, a `pop_first` or a clone of a tree in 4 of 112 programs measured), so three mutants of the tree give the campaign of slice 2 no finding (section 4) |
+| RG17 | Closed on 9 December 2026. No generated run made a map of more than four entries; one map in three that a host or an entry draws now has 3 to 24 entries more, from a source of its own, and the harness gives one past a leaf as a tree where its count is odd. Generated runs seldom changed a tree; one program of slice 5 in two now changes a copy of a map (`generate/valid/changes.rs`), and the harness checks the shape of each tree it releases. In seeds 1 to 600, 28 changed programs have runs given a map past a leaf: inserts into a tree in 7, removals and rebalances in 4, `pop_first` in 2; a count not kept gives 12 findings and a share that does nothing 2. A finger kept after a remove gives none and is held by `checked_map_tree.core` alone (section 4) |
 | RB1 | Closed 23 November 2026. `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (`v2/tests/backend_slice2.rs`) compiles the files of `v2/tests/slice2/` that the checker accepts whole, `erased_nested_ownership.core` and `checked_faults_and_boundaries.core`, and compares the 36 runs of their directives with the oracle at `-O0` and `-O2`, end and trace; 19 of them differed before. `vn2 fuzz --slice 2 --native` gave no difference on 300 programs |
 | RB2 | Closed 23 November 2026 (with RO4). The controls `retries` and `collects` of `checked_faults_and_boundaries.core`, in the same test |
 | RB3 | Closed 23 November 2026. The controls `passes_on`, `keeps_message`, `faults_again`, `retries_with_text` and `supervises` of the same file, whose messages own memory, in the same test |
@@ -4124,9 +4171,10 @@ Approved by the author on 23 November 2026, in this order:
    by `tests/slice2/checked_map_tree.core` (64 runs, checked whole,
    compiled at both widths, `-O0` and `-O2`, with each request for
    storage of nine runs refused in turn) and by a check of each tree's
-   shape before the harness prints it; since 9 December the native
-   campaigns give generated programs maps that are trees, which they read
-   and seldom change (RG17, open in part). That is draft for the
+   shape before the harness prints or releases it; since 9 December the
+   native campaigns give generated programs maps that are trees, and one
+   program of slice 5 in two changes a copy of one (RG17, closed). That is
+   draft for the
    language:
    the production lowering keeps every map a sorted array until C hosts
    read a tree through accessor functions, and the order of 64 and 32 and

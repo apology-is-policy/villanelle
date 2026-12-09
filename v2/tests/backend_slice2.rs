@@ -1299,7 +1299,7 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
             "scripted_outcome_types.core",
         ]
     );
-    assert_eq!(runs, 303);
+    assert_eq!(runs, 305);
 }
 
 /// `ir` with no string freed by the program: the calls that release a
@@ -1365,25 +1365,26 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     // `checked_arithmetic.core` only `describe` does, in both its runs. Of
     // `checked_map_tree.core` only `names` does: its keys and the
     // separators copied from them are strings of `trim`.
-    assert_eq!((runs, seen), (606, 58));
+    assert_eq!((runs, seen), (610, 58));
     // The allocations of the thirteen files, at `-O0` and at `-O2`
     // (`checked_arithmetic.core` makes 3, the strings of `trim` in
     // `describe`; `checked_box.core` makes 69: one for each box that a run or its host
     // builds, a clone of one included, its three vector literals, the
     // storage of a map and the three strings of `trim`;
     // `checked_equality.core` makes 4: the strings that `trim` builds for
-    // a comparison; `checked_map_tree.core` makes 1,129: the arrays, leaves
+    // a comparison; `checked_map_tree.core` makes 1,141: the arrays, leaves
     // and nodes of the counted B+tree that a map becomes past four entries
     // in the harness, oracle section 16.45, those of the maps that entries
     // and a host give it, a tree where it has an odd number of entries and
-    // more than four (RG17), and the strings of `names`; 971 before those). A
+    // more than four (RG17), and the strings of `names`; 971 before those,
+    // 1,129 before the two runs of `unseen`). A
     // tail that needs room moves to the front of its storage, with no
     // allocation (oracle section 16.20): `checked_pop_first.core` made 25
     // and `checked_take.core` 40 while a tail was copied into a new buffer.
     assert_eq!(
         made,
         [
-            3, 3, 69, 69, 34, 34, 4, 4, 21, 21, 1129, 1129, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0,
+            3, 3, 69, 69, 34, 34, 4, 4, 21, 21, 1141, 1141, 50, 50, 19, 19, 2, 2, 7, 7, 32, 32, 0,
             0, 0, 0
         ]
     );
@@ -2069,7 +2070,9 @@ fn boxes_run_in_compiled_code_as_the_oracle_runs_them_e_box() {
 /// maps of owned strings, at both widths, at `-O0` and `-O2`, end as the
 /// oracle's and the erased semantics' runs do, with every allocation given
 /// back (the harness counts them), and every tree that the harness prints
-/// of the shape the helpers keep (`@vn2_map_valid_<mid>`). The production
+/// or releases of the shape the helpers keep (`@vn2_map_valid_<mid>`; the
+/// runs of `unseen` show only a length, so that only the check at the
+/// release sees a leaf that a share left short). The production
 /// lowering keeps a map a sorted array until the C interface reads a tree
 /// through accessors.
 #[test]
@@ -2077,7 +2080,7 @@ fn a_map_past_one_leaf_is_a_counted_b_plus_tree_in_compiled_code_16_45() {
     let label = "checked_map_tree.core";
     let (program, specs) =
         script::native_runs(include_str!("slice2/checked_map_tree.core")).expect("the file reads");
-    assert_eq!(specs.len(), 64);
+    assert_eq!(specs.len(), 66);
     // The maps that entries and hosts give of more than one leaf and an odd
     // number of entries, which the harness gives as trees (RG17).
     let mut given_trees = 0;

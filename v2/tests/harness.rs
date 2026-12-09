@@ -464,7 +464,8 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// wrapping and saturating operators, and of the floats their arithmetic, a
 /// negation, a conversion from an integer and one between `f32` and `f64`,
 /// a comparison, an expression of `f32`, `Δ total_order` and a decided
-/// conversion of a float to an integer.
+/// conversion of a float to an integer; and a key that `entry_at` found in a
+/// copy of a map removed from it (RG17).
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -600,10 +601,11 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 }
 
 /// The checker accepts the programs with the forms of phase 5 that the
-/// generator calls valid: those of the first 20 seeds and of seeds 23 and
-/// 63, which hold every construct of [`BREADTH_CONSTRUCTS`] (seed 23 the
-/// decisions on floats, `Δ total_order(a, b)` and `Δ τ(x)`, which no program
-/// of the first 20 has). Seed 63 uses the value that `truncated` gives: a
+/// generator calls valid: those of the first 20 seeds and of seeds 23, 28
+/// and 63, which hold every construct of [`BREADTH_CONSTRUCTS`] (seed 23 the
+/// decisions on floats, `Δ total_order(a, b)` and `Δ τ(x)`, and seed 28 the
+/// removal of a key that `entry_at` found in a copy of a map, which no
+/// program of the first 20 has). Seed 63 uses the value that `truncated` gives: a
 /// generator that took it to be 0 writes a conversion of it to `i8` there,
 /// which the checker refuses by [P5]. Among the obligations are those of the
 /// operands of checked
@@ -624,7 +626,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut accepted = 0;
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
-    for seed in (1..=20).chain([23, 63]) {
+    for seed in (1..=20).chain([23, 28, 63]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
         coverage.observe(&fuzz::program_in(seed, 5));
@@ -635,7 +637,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
         );
     }
     assert!(findings.is_empty(), "{}", findings.join("\n"));
-    assert_eq!(accepted, 22);
+    assert_eq!(accepted, 23);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }
@@ -1453,6 +1455,60 @@ fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
     assert_eq!(report.native_waiting_dependent, 24);
     assert_eq!(report.native_exhausted, 12);
     assert_eq!((report.native_long_maps, report.native_trees), (50, 14));
+}
+
+/// RG17 (`docs/v2/review.md`): one program of slice 5 in two binds a copy
+/// of a map that its runs may be given long and changes it (inserts, the
+/// removal of a key that `entry_at` found, `pop_first`, seeks), and calls a
+/// host that takes a map of its type with it
+/// (`generate/valid/changes.rs`). The program of seed 426 copies a
+/// parameter that 18 of its compiled runs are given as a tree, changes the
+/// copy and writes it back behind the parameter, whose referent an exit
+/// shows; the program of seed 869 gives its changed copy to the host `e0`,
+/// whose event shows it. Every compiled run, at both widths and at `-O0`
+/// and `-O2`, ends as the oracle's, and the harness checks the shape of
+/// each tree that it prints or releases. With the count of entries not
+/// kept by an insert, the campaign of seed 426 gives 4 findings, and with a
+/// share of leaves that does nothing 2, which only the check of the shape
+/// at the release sees (oracle section 16.45). Needs `clang`.
+#[test]
+fn generated_runs_change_copies_of_maps_that_are_trees_rg17() {
+    let options = fuzz::Options {
+        native: true,
+        slice: 5,
+        seconds: 60,
+        ..fuzz::Options::default()
+    };
+    for (seed, runs, long, trees) in [(426, 432, 36, 18), (869, 252, 40, 18)] {
+        let report = fuzz::campaign(seed, 1, &options);
+        assert!(
+            report.findings.is_empty(),
+            "seed {seed}: {:#?}",
+            report.findings
+        );
+        assert_eq!(report.accepted, 1, "seed {seed}");
+        assert_eq!(
+            (
+                report.native_runs,
+                report.native_long_maps,
+                report.native_trees
+            ),
+            (runs, long, trees),
+            "seed {seed}"
+        );
+    }
+    let changes = fuzz::program_in(426, 5).print();
+    assert!(
+        changes.contains("~v35 : i8 ⇀ u32 := clone(p3)")
+            && changes.contains("Δ remove(&~v35, &v42)")
+            && changes.contains("p3 ← ▾v35"),
+        "{changes}"
+    );
+    let shown = fuzz::program_in(869, 5).print();
+    assert!(
+        shown.contains("~v20 : string ⇀ u16 := clone(v8)") && shown.contains("Δ e0(v19, &~v20)"),
+        "{shown}"
+    );
 }
 
 /// Supply the generated tree reader with two-level trees. The leaf values
