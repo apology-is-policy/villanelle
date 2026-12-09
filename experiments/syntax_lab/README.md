@@ -1,9 +1,13 @@
 # Syntax lab
 
-Design material for the redesigned surface syntax. Nothing here compiles: the
-files under `syntax/v2/` are written in the proposed word spelling, and
-`rails/` holds the same programs in the **Rails** glyph form that the author
-adopted on 19 November 2026. See [the redesign plan](../../docs/redesign-plan.md#55-adopted-surface-rails).
+Design material for the redesigned surface syntax. The files under
+`syntax/v2/` are written in the proposed word spelling, and `rails/` holds
+the same programs in the **Rails** glyph form that the author adopted on 19
+November 2026. Most of it does not compile. `rails/search.txt` does: the v2
+crate reads, checks and runs it as it is written here, imported by
+`v2/tests/closures/first_match.rails`, a copy of `rails/first_match.txt` whose
+entry takes its readings and limit and returns what the reference emits
+(oracle section 16.54 of `docs/v2/oracle.md`). See [the redesign plan](../../docs/redesign-plan.md#55-adopted-surface-rails).
 
 | Path | Contents |
 | --- | --- |

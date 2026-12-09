@@ -4676,6 +4676,86 @@ control whose contract differs from the parameter's it would hide, an exit
 of `■ auto` that a call of a function parameter gives, and a lambda whose
 body the two printers write differently (`n.trim()`).
 
+### 16.54 Generic controls with callable parameters, 9 December 2026
+
+A generic control takes callable parameters ([U27], [U24] of the surface);
+the core has nothing new, since every instance is a closed declaration and
+section 16.51 closes it as any other.
+
+- Instances (`surface/generics.rs`): `substitute` and `close_type` go into
+  the types of a callable type (`Callable::types_mut`, `typed.rs`), so the
+  instance `first⟨u32⟩` of `first<item>(source: &[item], accepts: &item →
+  bool)` has `accepts : (&u32) → bool`, and a written `pair<t>` inside a
+  callable type is the instance `pair⟨u32⟩`. `unify` matches a callable type
+  part by part: its parameter types in order, then its result or the
+  payload types of each alternative in order (W14 asks for the order), and
+  `unresolve` gives the names of the types inside it.
+- Inference at a call (`resolve.rs`): `Builder::operand_types` gives the
+  types of the arguments of a call of a generic control. A lambda gives none
+  ([U27]: it gives a type parameter nothing), nor does the name of a generic
+  function or control; the name of another function or control gives its
+  callable type, so the control `usable` given for `test: (&item) ■ matched
+  │ skipped │ failed {reason: error}` gives `error = string`. Every other
+  argument gives its type as before (`Typer::kind`, `Typer::instance_at`).
+- A generic operand (`Builder::callable_operand`): a generic function or
+  control given by its name is the instance that the parameter types of the
+  callable type give, as a call's argument types give one: `always<t>(x:
+  &t)` for `&u32 → bool` is `always⟨u32⟩`. The instance must then be of the
+  callable type, as any named operand ([W14]).
+- The abstract instance: [W14] refuses a resource in a control type, and
+  the resource that stands for a type parameter (`‹f.p›`) is not one
+  (`resolve::stands_for_parameter`, which `surface/generics.rs` now asks
+  too); it is a type of the kind `must` ([U24]). An instance at a resource
+  is refused where it is resolved, by [W14].
+- Found with it and closed, RS20: `substitute`, `close_type` and `unify` had
+  no arm for `box<…>`, so `struct holder<t> {inner: box<t>}` was refused at
+  every use. Found with it and open: RS19 ([U11] at an instance whose type
+  argument holds an obligation) and RS21 (a decision on a value of a
+  generic variant type in a control that is not generic); review section 8.
+  RS19 also refuses an expression that is not a place given for a borrowed
+  parameter of a type parameter, which is why no test gives `[]` for the
+  source of `first`.
+
+`v2/tests/closures/first_match.rails` is the reference program of the syntax
+lab with the entry taking its readings and limit; it imports
+`experiments/syntax_lab/rails/search.txt` as it is written there (7 runs;
+49 certificates for the instances and 87 for the abstract instances).
+`generic_operands.rails` gives a generic function and a generic control by
+their names, named functions and controls whose types give a type
+parameter, also through a struct payload, a generic struct in a callable
+type of a generic control and of one that is not, a callable parameter
+passed on from one generic control to another, type parameters that only
+the result or the parameter types of a named function give, and a lambda
+over strings (19 runs; 128 and 219 certificates). `v2/tests/closures.rs` runs both in the
+oracle, the erased semantics and compiled code at both widths and both
+levels, reads the instances that the printed core program names, checks
+`search.txt` alone (38 certificates for its abstract instances), and
+refuses six misuses each by its clause: a type parameter that only a
+lambda would give ([U20]), an instance whose control type holds a resource
+(the same program with a struct is accepted), a generic control or
+function whose instance is not of the callable type, a named function of
+another type than the other arguments give, and a function type of a bare
+type parameter in the abstract instance ([W14]).
+`tests/generics/boxes.rails` holds RS20.
+
+Sixteen of eighteen mutants each fail these tests (scratch break runner):
+`substitute` or `close_type` without the callable arm, `unify` without it,
+without the result of a function type or without the parameter types of a
+callable type, `substitute`, `close_type` or `unify` without the box arm
+(RS20), a lambda whose type is asked of it, a generic name whose type is
+asked of it, a named function or control that gives nothing, a named
+control that gives no payload types, no instance of a generic operand, and
+a stand-in that counts as a resource in a control type, or no resource that
+does. Two of them were caught only once `generic_operands.rails` had a case
+for them: a type parameter that only the result of a function gives
+(`produce<t>(f: () → t)`), and one that only its parameter types give
+(`ignores<t>(f: &t → bool)`, a control that does not call `f`, since RS19
+refuses `[]` for a borrowed source). Two are equivalent: `unresolve`
+without the callable arm or the box arm binds a type parameter to the
+resolved type of a struct rather than its name, which makes the same
+instance, since the identifiers of declared types do not change from one
+round of instances to the next.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

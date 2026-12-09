@@ -890,3 +890,169 @@ control claims(x: u32) ■ result {value: u32} ⇐ value = x ÷ 2
         );
     }
 }
+
+/// [U27], [U24]: callable parameters of generic controls. The reference
+/// program `first_match` runs on `search.txt` of the syntax lab, imported as
+/// it is written there: a lambda that captures a local is given for
+/// `accepts: &item → bool`, whose type the other argument gives, and a
+/// control for `test: (&item) ■ matched │ skipped │ failed {reason: error}`,
+/// whose type gives `error`. The other file gives a generic function and a
+/// generic control by their names, each the instance that the parameter
+/// types of the callable type give, type parameters that only a control's
+/// payload, a function's result or a function's parameter types give, a
+/// generic struct in a callable type, a callable parameter passed on from one
+/// generic control to another, and a lambda over strings. Every run ends as the oracle and the
+/// erased semantics say, in compiled code at both widths too; the checker
+/// accepts each file whole, each instance and each generic declaration once,
+/// as its abstract instance, in which a type parameter in a control type is
+/// no resource ([W14]); and so it accepts the reference `search.txt` alone.
+#[test]
+fn generic_controls_take_callable_parameters_and_the_reference_programs_run_u27_u24() {
+    for (name, runs, certificates) in [
+        ("first_match.rails", 7, [49, 87]),
+        ("generic_operands.rails", 19, [128, 219]),
+    ] {
+        let path = rails_path(name);
+        let source = std::fs::read_to_string(&path).expect("a test file");
+        let report = script::check_surface_entry(&path, &source);
+        assert!(
+            report.failures.is_empty(),
+            "{name}: {}",
+            report.failures.join("\n")
+        );
+        assert_eq!((report.runs, report.compared), (runs, runs), "{name}");
+        let (program, templates) = villanelle_v2::load_surface_file_with_templates(&path)
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert!(templates.is_some(), "{name}: generic declarations");
+        let checked = villanelle_v2::check_with_templates(&program, templates.as_ref())
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        let counts: Vec<usize> = checked.iter().map(|c| c.certificates.len()).collect();
+        assert_eq!(counts, certificates, "{name}");
+        for bits in [32, 64] {
+            let printed = printed_with_runs(&path, &source);
+            assert_eq!(verify_native(name, &printed, bits), runs, "{name}");
+        }
+    }
+    let printed = printed_with_runs(&rails_path("generic_operands.rails"), "");
+    for used in [
+        "always⟨u32⟩)",
+        "keep⟨u32⟩)",
+        "Δ outcome_of⟨u32, bool⟩(&x, checked)",
+        "Δ outcome_of⟨u32, reason⟩(&x, coded)",
+        "Δ first_pair⟨u32⟩(&values, left_small)",
+        "Δ produce⟨u32⟩(seven)",
+        "Δ ignores⟨u32⟩(even)",
+        "Δ search__first⟨u32⟩(source, accepts)",
+        "Δ search__first⟨string⟩(&texts, text ↦ len(text) ≥ least)",
+    ] {
+        assert!(printed.contains(used), "{used} in\n{printed}");
+    }
+    let reference = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../experiments/syntax_lab/rails/search.txt");
+    let (program, templates) =
+        villanelle_v2::load_surface_file_with_templates(&reference.to_string_lossy())
+            .unwrap_or_else(|error| panic!("{error}"));
+    let checked = villanelle_v2::check_with_templates(&program, templates.as_ref())
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(checked.last().map(|c| c.certificates.len()), Some(38));
+}
+
+/// [U27], [U20], [W14]: what a generic control with a callable parameter
+/// refuses. A lambda gives a type parameter nothing; an instance whose
+/// control type holds a resource is refused, though its abstract instance
+/// is not, and the same program with a struct is accepted; a generic control
+/// or function given by its name is the instance that the parameter types
+/// give, refused when that instance is not of the callable type; a named
+/// function is held to the type the other arguments give; and in the
+/// abstract instance a parameter of a function type of a type parameter is
+/// not `copy`.
+#[test]
+fn each_misuse_of_a_callable_parameter_of_a_generic_control_is_refused_u27() {
+    let resource = "\
+extern resource ticket
+
+control issue(x: &u32) ■ ok │ bad {reason: ticket}
+│ ■ ok
+╵
+
+control g<e>(x: u32, test: (&u32) ■ ok │ bad {reason: e}) ■ fine │ bad {reason: e}
+│ Δ test(x)
+│ ├ ok  → ■ fine
+│ └ bad → ■
+╵
+
+control c(x: u32) ■ fine │ bad {reason: ticket}
+│ Δ g(x, issue)
+│ ├ fine → ■ fine
+│ └ bad  → ■
+╵
+";
+    let refused: &[(&str, &str, String)] = &[
+        (
+            "U20",
+            "the type parameter `t` of `only` is not given by the types of its arguments",
+            "control only<t>(f: &t → bool) ■ done\n│ ■ done\n╵\n\n\
+             control c() ■ done\n│ only(x ↦ true)\n│ ■ done\n╵\n"
+                .to_string(),
+        ),
+        (
+            "W14",
+            "a control type holds the resource type ticket",
+            resource.to_string(),
+        ),
+        (
+            "W14",
+            "the control `keep⟨u32⟩` is not of its type",
+            "control keep<t>(x: &t) ■ skipped │ matched\n│ ■ matched\n╵\n\n\
+             control decide_by(value: &u32, test: (&u32) ■ matched │ skipped) ■ yes │ no\n\
+             │ Δ test(value)\n│ ├ matched → ■ yes\n│ └ skipped → ■ no\n╵\n\n\
+             control c(x: u32) ■ yes │ no\n│ Δ decide_by(x, keep)\n│ ├ yes → ■ yes\n│ └ no  → ■ no\n╵\n"
+                .to_string(),
+        ),
+        (
+            "W14",
+            "the function `wrap⟨u32⟩` is not of the type (&u32) → bool",
+            "function wrap<t>(x: &t): u32 := 0\n\n\
+             control count(values: &[u32], accepts: &u32 → bool) ■ done\n│ ■ done\n╵\n\n\
+             control c(values: [u32]) ■ done\n│ count(values, wrap)\n│ ■ done\n╵\n"
+                .to_string(),
+        ),
+        (
+            "W14",
+            "the function `wide` is not of the type (&u32) → bool",
+            "function wide(x: &u16): bool := x > 3\n\n\
+             control same<t>(a: &t, f: &t → bool) ■ yes │ no\n│ ? f(a) → ■ yes\n│ ■ no\n╵\n\n\
+             control c(x: u32) ■ yes │ no\n│ Δ same(x, wide)\n│ ├ yes → ■ yes\n│ └ no  → ■ no\n╵\n"
+                .to_string(),
+        ),
+        (
+            "W14",
+            "the type ‹by_value.t›, which is not `copy` or `&τ`",
+            "control by_value<t>(x: &t, f: t → bool) ■ done\n│ ■ done\n╵\n".to_string(),
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (clause, message, source) in refused {
+        let error = match villanelle_v2::load_surface_with_templates(source) {
+            Err(error) => error,
+            Ok((program, templates)) => {
+                match villanelle_v2::check_with_templates(&program, templates.as_ref()) {
+                    Err(error) => error.to_string(),
+                    Ok(_) => String::from("accepted"),
+                }
+            }
+        };
+        if !error.contains(message) || !error.contains(&format!("[{clause}]")) {
+            failures.push(format!(
+                "[{clause}] `{message}` expected in {error}:\n{source}"
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+    // The same program with a struct for the resource is accepted.
+    let with_struct = resource.replace("extern resource ticket", "struct ticket {n: u32}");
+    let (program, templates) =
+        villanelle_v2::load_surface_with_templates(&with_struct).unwrap_or_else(|e| panic!("{e}"));
+    let checked = villanelle_v2::check_with_templates(&program, templates.as_ref());
+    assert!(checked.is_ok(), "{}", checked.err().unwrap());
+}

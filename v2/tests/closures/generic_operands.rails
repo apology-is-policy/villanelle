@@ -1,0 +1,168 @@
+┄ Callable parameters of generic controls ([U27], [U24]). The types of a
+┄ callable parameter come from the other arguments, or from a named
+┄ function or control given for it; a lambda gives a type parameter
+┄ nothing. A generic function or control given by its name is the instance
+┄ that the parameter types of the callable type give.
+import "../../../experiments/syntax_lab/rails/search.txt" as search
+
+function always<t>(x: &t): bool := true
+
+function even(x: &u32): bool := x mod 2 = 0
+
+function seven(): u32 := 7
+
+control keep<t>(x: &t) ■ matched │ skipped
+│ ■ matched
+╵
+
+control odd(x: &u32) ■ matched │ skipped
+│ ? x mod 2 = 1 → ■ matched
+│ ■ skipped
+╵
+
+struct pair<t> {left: t, right: t}
+
+struct reason {code: u32}
+
+function left_small(p: &pair<u32>): bool := p.left < 10
+
+control coded(x: &u32) ■ passed │ noted {why: reason}
+│ ? x < 10 → ■ passed
+│ ■ noted {reason {x mod 7}}
+╵
+
+control checked(x: &u32) ■ passed │ noted {why: bool}
+│ ? x < 10 → ■ passed
+│ ■ noted {x > 100}
+╵
+
+┄ `note` is given by the control given for `test` alone.
+control outcome_of<item, note>(value: &item, test: (&item) ■ passed │ noted {why: note})
+    ■ passed │ noted {why: note}
+│ Δ test(value)
+│ ├ passed → ■ passed
+│ └ noted  → ■
+╵
+
+control decide_by<item>(value: &item, test: (&item) ■ matched │ skipped) ■ yes │ no
+│ Δ test(value)
+│ ├ matched → ■ yes
+│ └ skipped → ■ no
+╵
+
+┄ A generic struct in a callable type, of a generic control and of one
+┄ that is not.
+control first_pair<t>(values: &[pair<t>], small: &pair<t> → bool)
+    ■ found {value: &pair<t> ∈ values}
+    ■ missing
+│ Δ search.first(values, small)
+│ ├ found {value} → ■ found {value}
+│ └ missing       → ■ missing
+╵
+
+control right_of(p: &pair<u32>, small: &pair<u32> → bool) ■ done {value: u32} │ none
+│ ? small(p) → ■ done {p.right}
+│ ■ none
+╵
+
+┄ `t` is given by the result of the function given for `f` alone.
+control produce<t>(f: () → t) ■ made {value: t}
+│ ■ made {f()}
+╵
+
+┄ `t` is given by the parameter type of the function given for `f` alone,
+┄ which the control does not call.
+control ignores<t>(f: &t → bool) ■ done
+│ ■ done
+╵
+
+┄ A callable parameter passed on from one generic control to another.
+control first_of<item>(source: &[item], accepts: &item → bool)
+    ■ found {value: &item ∈ source} │ missing
+│ Δ search.first(source, accepts)
+│ ├ found {value} → ■ found {value}
+│ └ missing       → ■ missing
+╵
+
+pub control first_any(values: [u32]) ■ done {value: u32} │ none
+│ Δ search.first(values, always)
+│ ├ found {value}
+│ └ missing → ■ none
+│ ■ done {value}
+╵
+
+pub control first_even(values: [u32]) ■ done {value: u32} │ none
+│ Δ first_of(values, even)
+│ ├ found {value}
+│ └ missing → ■ none
+│ ■ done {value}
+╵
+
+pub control kept(x: u32) ■ yes │ no
+│ Δ decide_by(x, keep)
+│ ├ yes → ■ yes
+│ └ no  → ■ no
+╵
+
+pub control odd_one(x: u32) ■ yes │ no
+│ Δ decide_by(x, odd)
+│ ├ yes → ■ yes
+│ └ no  → ■ no
+╵
+
+pub control noted(x: u32) ■ passed │ noted {why: bool}
+│ Δ outcome_of(x, checked)
+│ ├ passed → ■ passed
+│ └ noted  → ■
+╵
+
+pub control small_pair(a: u32, b: u32) ■ done {value: u32} │ none
+│ values: [pair<u32>] := [pair {a, b}, pair {b, a}]
+│ Δ first_pair(values, left_small)
+│ ├ found {value}
+│ └ missing → ■ none
+│ forward right_of(value, left_small)
+╵
+
+pub control coded_note(x: u32) ■ passed │ noted {why: reason}
+│ Δ outcome_of(x, coded)
+│ ├ passed → ■ passed
+│ └ noted  → ■
+╵
+
+pub control made() ■ done {value: u32}
+│ Δ produce(seven)
+│ └ made {value} → ■ done {value}
+╵
+
+pub control ignored() ■ done
+│ ignores(even)
+│ ■ done
+╵
+
+pub control words(texts: [string], least: usize) ■ done {text: string} │ none
+│ Δ search.first(texts, text ↦ len(text) ≥ least)
+│ ├ found {value}
+│ └ missing → ■ none
+│ ■ done {clone(value)}
+╵
+
+//! run first_any([5, 6]) => done done {5}
+//! run first_any([]) => done none
+//! run first_even([5, 7, 8, 10]) => done done {8}
+//! run first_even([5, 7]) => done none
+//! run kept(3) => done yes
+//! run odd_one(3) => done yes
+//! run odd_one(4) => done no
+//! run noted(4) => done passed
+//! run noted(50) => done noted {false}
+//! run noted(500) => done noted {true}
+//! run words(["a", "abc", "abcd"], 3) => done done {"abc"}
+//! run words(["a"], 2) => done none
+//! run small_pair(12, 3) => done done {12}
+//! run small_pair(4, 30) => done done {30}
+//! run small_pair(40, 30) => done none
+//! run coded_note(3) => done passed
+//! run coded_note(30) => done noted {reason {2}}
+//! run made() => done done {7}
+//! run ignored() => done done

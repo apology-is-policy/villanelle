@@ -1,0 +1,36 @@
+┄ A type parameter in a box ([U24], [E-Box]): an instance holds a box of the
+┄ type given, and a recursive generic variant holds boxes of its own
+┄ instance (RS20).
+struct holder<t> {inner: box<t>}
+
+variant chain<t>
+├ end {value: t}
+└ link {value: t, next: box<chain<t>>}
+
+control read(x: &u32) ■ done {value: u32}
+│ ■ done {x}
+╵
+
+control unboxed(x: u32) ■ done {value: u32}
+│ h := holder {box(x)}
+│ forward read(h.inner)
+╵
+
+control depth<t>(c: &chain<t>)
+    ■ counted {n: u32} ⇐ n ≤ 1000
+    ■ deep
+│ Δ c
+│ ├ end → ■ counted {1}
+│ └ link {value, next}
+│ Δ depth(next): counted {below} │ deep → ■ deep
+│ ? below < 1000 → ■ counted {below + 1}
+│ ■ deep
+╵
+
+control three(x: u32) ■ counted {n: u32} │ deep
+│ c := chain.link {x, box(chain.link {x, box(chain.end {x})})}
+│ forward depth(c)
+╵
+
+//! run unboxed(7) => done done {7}
+//! run three(5) => done counted {3}

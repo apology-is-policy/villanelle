@@ -759,7 +759,14 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   them, and it gives a type parameter nothing ([U20], [U24]): the callable
   type of a generic control is given by the other arguments. The name of a
   function or control written as an argument for a callable parameter names
-  it, and an instance of a generic one is inferred from the callable type.
+  it; one that is not generic gives the type parameters of the callable type
+  as the type of an argument does, and an instance of a generic one is the
+  one that the parameter types of the callable type give, as the types of a
+  call's arguments give one. In the abstract instance of a generic control
+  a type parameter in a callable type is a type of the kind `must`, as
+  everywhere ([U24]), and not a resource, which a control type does not
+  hold ([W14]); an instance whose control type holds a resource is an error
+  where the instance is used.
   Neither a lambda nor a callable name is written anywhere else. As every
   name of a file does ([U22]), such a name, `f` or `a.f` of an import,
   names the declaration of that file, unless the declaration that holds the
@@ -1287,3 +1294,4 @@ and what asked for it:
 | 9 December 2026 | [U26] gives decisions that give a value, `x := Δ ω(ā)` and `p ← Δ ω(ā)` with arms `├ a {p} → e`, their grammar (section 4.2) and their elaboration to the decision and one guarded bind or assignment for each arm; [U6] gives `x := ω(ā)` for an operation with one alternative of one field; [U8] lists the value as a target. | The author's choice of 9 December 2026 for the value-position decisions of phase 5 (plan, phase 5; corpus findings O2 and O3). |
 | 9 December 2026 | Sections 4.1 and 4.3 have callable parameter types, written `&item → bool`, `(&a, &b) → τ` and `(&item) ■ K`, and lambdas `value ↦ e` as arguments; [U27] says what they elaborate to; section 11 no longer lists callable parameters as outside. | The author's choices of 9 December 2026 for the closures of phase 5 (plan, phase 5; core, [W14], [W15], section 4.3). The spellings are those of the reference programs `first_match` and `search`, which section 11 said stand as shown there. |
 | 9 December 2026 | Section 4.1 gives the contract of a control type its own rule, `CAlt (│ CAlt)*`: alternatives with the names and types of their payloads, without a condition, a group or a declared outcome, each once; section 4.3 says that a control type brackets even one parameter type, that a lambda may have none, `() ↦ e`, and how the formatter writes both; [U27] says that a name given for a callable parameter names the declaration of its file unless a value of that name is bound before it. | The reader of Rails (oracle section 16.53). The grammar had `Contract` after `■`, which allows `auto`, a group, a declared outcome and conditions; the plan has the type give the alternatives and the types of their payloads, and [W14] of the core forbids a condition. Left as written, a name given for a callable parameter in an imported file would name the entry file's declaration of that name, as the control of a bind `x := ω(ā)` in an imported file did (RS18, found with it). |
+| 9 December 2026 | [U27] says what a named function or control gives the type parameters of a generic control, that a generic one given by its name is the instance that the parameter types of the callable type give, and that a type parameter in a callable type is no resource in the abstract instance, while an instance whose control type holds one is an error. | Generic controls with callable parameters and the reference programs `first_match` and `search` (oracle section 16.54). `search.txt` has `failed {reason: error}` in a control type; the abstract instance stood a resource in for `error`, which [W14] refused, while [U24] says the type of a parameter is a type of the kind `must`, which need not be a resource. "Inferred from the callable type" did not say which part of it; the parameter types, as for a call, are what the crate infers from. |

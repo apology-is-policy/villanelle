@@ -26,7 +26,7 @@ use super::{
 };
 use crate::resolve;
 use crate::syntax::{Parameter, ResourceDecl};
-use crate::typed::Type;
+use crate::typed::{CallableResult, Type};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 
@@ -88,7 +88,7 @@ fn instance_name(template: &str, arguments: &[Type]) -> String {
 /// or an associated type in an abstract instance (`‹f.p›`), which no
 /// program can write.
 pub(super) fn stands_for_parameter(name: &str) -> bool {
-    name.starts_with('‹')
+    resolve::stands_for_parameter(name)
 }
 
 /// The name of the control `m` of the implementation of `trait_name` for
@@ -519,10 +519,18 @@ impl Instances {
                     format!("`{name}` is generic, and a type names it with its types: `{name}<…>`"),
                 )
             }
-            Type::Vector(inner) | Type::Ref(_, inner) => self.close_type(inner, line),
+            Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) => {
+                self.close_type(inner, line)
+            }
             Type::Map(key, value) => {
                 self.close_type(key, line)?;
                 self.close_type(value, line)
+            }
+            Type::Callable(callable) => {
+                for ty in callable.types_mut() {
+                    self.close_type(ty, line)?;
+                }
+                Ok(())
             }
             _ => Ok(()),
         }
@@ -605,10 +613,18 @@ fn substitute(ty: &mut Type, map: &HashMap<String, Type>, line: u32) -> Result<(
             }
             Ok(())
         }
-        Type::Vector(inner) | Type::Ref(_, inner) => substitute(inner, map, line),
+        Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) => {
+            substitute(inner, map, line)
+        }
         Type::Map(key, value) => {
             substitute(key, map, line)?;
             substitute(value, map, line)
+        }
+        Type::Callable(callable) => {
+            for ty in callable.types_mut() {
+                substitute(ty, map, line)?;
+            }
+            Ok(())
         }
         _ => Ok(()),
     }
@@ -626,6 +642,8 @@ fn unresolve(ty: &Type) -> Type {
         Type::Vector(inner) => Type::Vector(Box::new(unresolve(inner))),
         Type::Map(key, value) => Type::Map(Box::new(unresolve(key)), Box::new(unresolve(value))),
         Type::Ref(mode, inner) => Type::Ref(*mode, Box::new(unresolve(inner))),
+        Type::Box(inner) => Type::Box(Box::new(unresolve(inner))),
+        Type::Callable(callable) => Type::Callable(Box::new(callable.map_types(unresolve))),
         other => other.clone(),
     }
 }
@@ -657,6 +675,35 @@ fn unify(
         (Type::Map(pattern_key, pattern_value), Type::Map(key, value)) => {
             unify(pattern_key, key, parameters, bound, of);
             unify(pattern_value, value, parameters, bound, of);
+        }
+        (Type::Box(pattern), Type::Box(actual)) => unify(pattern, actual, parameters, bound, of),
+        // A callable type is matched part by part: its parameter types in
+        // order, and the result or each alternative's payload types in
+        // order ([U27]); a part that does not match gives nothing, and the
+        // operand is refused once the instance is made.
+        (Type::Callable(pattern), Type::Callable(actual)) => {
+            if pattern.parameters.len() == actual.parameters.len() {
+                for (pattern, actual) in pattern.parameters.iter().zip(&actual.parameters) {
+                    unify(pattern, actual, parameters, bound, of);
+                }
+            }
+            match (&pattern.result, &actual.result) {
+                (CallableResult::Function(pattern), CallableResult::Function(actual)) => {
+                    unify(pattern, actual, parameters, bound, of);
+                }
+                (CallableResult::Control(patterns), CallableResult::Control(actuals))
+                    if patterns.len() == actuals.len() =>
+                {
+                    for ((_, patterns), (_, actuals)) in patterns.iter().zip(actuals) {
+                        if patterns.len() == actuals.len() {
+                            for ((_, pattern), (_, actual)) in patterns.iter().zip(actuals) {
+                                unify(pattern, actual, parameters, bound, of);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
         }
         (Type::Applied(name, patterns), Type::Named(instance)) => {
             if let Some((template, arguments)) = of.get(instance)

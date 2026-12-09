@@ -43,6 +43,13 @@ pub trait Instances {
     fn instance_of(&self, instance: &str, name: &str) -> bool;
 }
 
+/// Whether the resource type `name` is the one that stands for a type
+/// parameter or an associated type in the abstract instance of a generic
+/// declaration (`‹f.p›`, [U24]), which no program can write.
+pub(crate) fn stands_for_parameter(name: &str) -> bool {
+    name.starts_with('‹')
+}
+
 /// A program without generic declarations.
 struct Closed;
 
@@ -284,11 +291,14 @@ impl Globals<'_> {
     }
 
     /// Whether a resource type occurs in `ty`, as the type itself, behind a
-    /// borrow or in a component ([I10], [W14]).
+    /// borrow or in a component ([W14]). The resource that stands for a type
+    /// parameter in an abstract instance does not: it is a type of the kind
+    /// `must` ([U24]), and an instance at a resource is refused where the
+    /// instance is resolved ([U27]).
     fn resource_occurs(&self, ty: &Type) -> bool {
         fn occurs(globals: &Globals<'_>, ty: &Type, seen: &mut Vec<Type>) -> bool {
             match ty {
-                Type::Resource(_, _) => true,
+                Type::Resource(_, name) => !stands_for_parameter(name),
                 Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
                     occurs(globals, inner, seen)
                 }
@@ -726,8 +736,19 @@ impl Typer<'_> {
         for argument in arguments {
             types.push(self.kind(argument)?);
         }
-        match self.globals.instances.instance(name, member, &types) {
-            Ok(instance) => Ok(Cow::Owned(instance)),
+        self.instance_at(name, member, &types).map(Cow::Owned)
+    }
+
+    /// The instance of the generic declaration `name` whose parameters, or
+    /// the fields of the constructor `member`, take values of `types`.
+    fn instance_at(
+        &self,
+        name: &str,
+        member: Option<&str>,
+        types: &[Option<Type>],
+    ) -> Result<String, Error> {
+        match self.globals.instances.instance(name, member, types) {
+            Ok(instance) => Ok(instance),
             Err((clause, message)) => fail(self.line, clause, message),
         }
     }
@@ -2489,6 +2510,61 @@ impl<'g, 'a> Builder<'g, 'a> {
         Ok(built)
     }
 
+    /// The types that the arguments of a call of a generic control give its
+    /// type parameters ([U24], [U27]): a lambda gives none, nor does the
+    /// name of a generic function or control, whose instance the callable
+    /// type gives; the name of another function or control gives its
+    /// callable type.
+    fn operand_types(
+        &self,
+        arguments: &[syntax::Expr],
+        line: u32,
+    ) -> Result<Vec<Option<Type>>, Error> {
+        let typer = self.typer(Mode::Expression, line);
+        let mut types = Vec::with_capacity(arguments.len());
+        for argument in arguments {
+            types.push(match argument {
+                syntax::Expr::Lambda(..) => None,
+                syntax::Expr::Name(name) if self.find(name).is_none() => {
+                    if self.globals.instances.is_generic(name) {
+                        None
+                    } else if let Some(&function) = self.globals.function_ids.get(name.as_str()) {
+                        let (parameters, result) = &self.globals.function_types[function];
+                        Some(Type::Callable(Box::new(Callable {
+                            parameters: parameters.clone(),
+                            result: CallableResult::Function(result.clone()),
+                        })))
+                    } else if let Some(&control) = self.globals.control_ids.get(name.as_str()) {
+                        let given = &self.controls[control];
+                        Some(Type::Callable(Box::new(Callable {
+                            parameters: given.parameters.iter().map(|p| p.ty.clone()).collect(),
+                            result: CallableResult::Control(
+                                given
+                                    .contract
+                                    .iter()
+                                    .map(|alternative| {
+                                        (
+                                            alternative.name.clone(),
+                                            alternative
+                                                .fields
+                                                .iter()
+                                                .map(|field| (field.name.clone(), field.ty.clone()))
+                                                .collect(),
+                                        )
+                                    })
+                                    .collect(),
+                            ),
+                        })))
+                    } else {
+                        typer.kind(argument)?
+                    }
+                }
+                _ => typer.kind(argument)?,
+            });
+        }
+        Ok(types)
+    }
+
     /// The operand for a parameter of the callable type `ty` ([W14]): a
     /// lambda for a function type ([W15]), a function or a control named,
     /// or a parameter of the calling control of that type.
@@ -2524,6 +2600,19 @@ impl<'g, 'a> Builder<'g, 'a> {
             }
             return Ok(Expr::Var(var, var_ty));
         }
+        // A generic function or control given by its name is the instance
+        // that the parameter types of the callable type give, as a call's
+        // arguments give one ([U24], [U27]).
+        let instance;
+        let name = if self.globals.instances.is_generic(name) {
+            let types: Vec<Option<Type>> = callable.parameters.iter().cloned().map(Some).collect();
+            instance = self
+                .typer(Mode::Expression, line)
+                .instance_at(name, None, &types)?;
+            &instance
+        } else {
+            name
+        };
         if let Some(&function) = self.globals.function_ids.get(name.as_str()) {
             let CallableResult::Function(result) = &callable.result else {
                 return fail(
@@ -2771,10 +2860,10 @@ impl<'g, 'a> Builder<'g, 'a> {
         let operation = if mode != syntax::CallMode::AwaitNext
             && self.globals.instances.is_generic(operation)
         {
+            let types = self.operand_types(arguments, line)?;
             instance = self
                 .typer(Mode::Expression, line)
-                .instance(operation, None, arguments)?
-                .into_owned();
+                .instance_at(operation, None, &types)?;
             instance.as_str()
         } else {
             operation

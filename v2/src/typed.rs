@@ -374,6 +374,21 @@ impl Callable {
         }
     }
 
+    /// Every type in the callable type, to change in place: the parameter
+    /// types, then the result or the payload types in order.
+    pub fn types_mut(&mut self) -> Vec<&mut Type> {
+        let mut types: Vec<&mut Type> = self.parameters.iter_mut().collect();
+        match &mut self.result {
+            CallableResult::Function(ty) => types.push(ty),
+            CallableResult::Control(alternatives) => types.extend(
+                alternatives
+                    .iter_mut()
+                    .flat_map(|(_, fields)| fields.iter_mut().map(|(_, ty)| ty)),
+            ),
+        }
+        types
+    }
+
     /// Applies `map` to every type in the callable type.
     pub fn map_types(&self, mut map: impl FnMut(&Type) -> Type) -> Callable {
         Callable {

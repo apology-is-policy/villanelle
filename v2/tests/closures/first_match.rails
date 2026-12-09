@@ -1,0 +1,38 @@
+┄ The reference program `first_match` (experiments/syntax_lab/rails/
+┄ first_match.txt) on the generic controls of `search.txt`, imported as it
+┄ is written there ([U27], [U24]): a lambda that captures `limit` for
+┄ `accepts: &item → bool`, whose type `first` gives from `readings`, and the
+┄ control `usable` for `test: (&item) ■ matched │ skipped │ failed {reason:
+┄ error}`, whose type gives `error`. The entry takes the readings and the
+┄ limit, and returns what the reference program emits.
+import "../../../experiments/syntax_lab/rails/search.txt" as search
+
+control usable(value: &u32) ■ matched │ skipped │ failed {reason: string}
+│ ? value = 0 → ■ failed {"sensor offline"}
+│ ? value ≥ 25 → ■ matched
+│ ■ skipped
+╵
+
+control main(readings: [u32], limit: u32)
+    ■ done {first: u32, reading: u32} │ unexpected
+│ Δ search.first(readings, value ↦ value ≥ limit)
+│ ├ found {value}
+│ └ missing → ■ unexpected
+│ first := value
+│
+│ Δ search.try_first(readings, usable)
+│ ├ found {reading}
+│ ├ missing → ■ unexpected
+│ └ failed {reason} →
+│   ┆ emit(reason)
+│   ┆ ■ unexpected
+│ ■ done {first, reading}
+╵
+
+//! run main([3, 17, 29, 0], 10) => done done {17, 29}
+//! run main([3, 0, 29], 1) => done unexpected trace [emit("sensor offline") -> done {}]
+//! run main([3, 17], 30) => done unexpected
+//! run main([4, 9], 1) => done unexpected
+//! run main([30, 0], 5) => done done {30, 30}
+//! run main([0, 40], 0) => done unexpected trace [emit("sensor offline") -> done {}]
+//! run main([], 0) => done unexpected
