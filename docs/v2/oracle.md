@@ -860,7 +860,9 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   On 8 December half of those gained floats, with eight constructs more
   (section 16.43). On 9 December one program in two gained changes to a
   copy of a map (section 16.45 and review RG17), and one in four
-  conditional expressions, with one construct more (section 16.50).
+  conditional expressions, with one construct more (section 16.50). On
+  the same day one in four gained closures, with nine constructs more
+  (section 16.58).
 - **Fuzzing (`fuzz`, `vn2 fuzz`).** `vn2 fuzz --seed N --count N` takes the
   program of each seed through the reader, the oracle and the erased
   semantics on entries that satisfy its precondition, and asks the checker.
@@ -4853,6 +4855,94 @@ substituted and not closed, closed and not substituted, instances named and
 not declared, those made in the bodies or in the instances left out of the
 program, an associated type substituted (the corpus library and the trait
 tests), and a type with a parameter that no argument gives closed.
+
+### 16.58 Closures in generated programs, 9 December 2026
+
+The generator of slice 5 writes the closures of sections 16.51 to 16.53 in
+one program in four (`v2/src/generate/valid/closures.rs`). The flag
+(`Generator.closures`) is drawn from a copy of the program's random source,
+and every choice of the closures from a source of its own
+(`Generator.lambdas`), so that a program without them is the program it
+was: the first 600 programs of each slice were compared text for text
+before and after, slices 1 to 4 are unchanged, and 157 of those of slice 5
+changed, each of them to hold closures. Such a program has:
+
+- one or two **choosers** (`j0`, `j1`) before its controls: defined controls
+  of one or two integer or Boolean parameters that test them and give one
+  of two or three alternatives, each with no payload or one integer. A
+  chooser is pure and has no precondition, no condition and no `faults`, so
+  it is an operand for a parameter of its control type ([W14]); it is
+  called and entered as any control;
+- in two of three of its controls that are not async, not entries, do not
+  fault and are not contingent, one callable parameter after the others: of
+  the type of a callable parameter of a control before it (so that it may
+  be passed on), of a function with no precondition, of a chooser, or a
+  function type of integers and Booleans of its own. The first statement
+  of the body uses it, and so may later ones outside contingencies: `v :=
+  x(ē)` for a function type, the name with the interval of its type and no
+  more ([I8]), and `Δ x(ē)` for a control type, every alternative possible
+  and each payload any value of its type ([I10]). Nothing the signature
+  says depends on it;
+- a control written last, with no callable parameter, so that those with
+  one have a caller more; such a control is invoked by decisions only
+  ([W14]): the host enters none (`generate::entry_runs` skips it), no named
+  boundary invokes one, and the generator captures none of their outcomes
+  nor gives their outcome type to a value.
+
+The operand for a callable parameter is, one time in two where there is
+one, a parameter of the calling control of the same type, passed on; then,
+for a function type, one time in two a function of that type with no
+precondition by name, and otherwise a lambda; for a control type, a chooser
+of that type by name. A lambda's parameters are fresh names with the
+intervals of their types, and its body is an expression of the result type
+over them and over the integers and Booleans that the operation can read
+and that no operand before it lends exclusively; one lambda in four
+captures nothing. Its obligations hold for every value of its parameters
+and wherever the operation is, as [P9] asks, and the names it reads are lent
+shared for the operation ([L1]). A decision step of its own
+(`Step::Invoke`) invokes a control with a callable parameter where one may
+be invoked.
+
+`generate::BREADTH_CONSTRUCTS` has 40: `function-parameter`,
+`control-parameter`, `apply-parameter`, `decide-parameter`,
+`lambda-operand`, `lambda-capture`, `function-operand`, `control-operand`
+and `pass-on-operand`, counted in the typed program. With the release
+build, seeds 1 to 900 of `vn2 fuzz --slice 5 --seconds 20` give 143,340
+runs with no stuck run and no difference from the erased semantics, every
+construct reached and all 900 programs accepted. `--count 300 --native`
+gives 94,140 compiled runs that end as the oracle's (171,954 allocations,
+1,954 runs `exhausted`; the controls with a callable parameter are
+compiled as closed instances only, section 16.51), and `--count 40
+--seconds 10 --mutants` tries 18,145 mutants, of which `resolve` refuses
+2,586, the checker rejects 2,872, among them all 1,962 with a stuck run,
+and accepts 12,687 with no stuck run; every mutant was decided in time.
+The audit of slice 5 was drawn again (review section 3): 34
+mutants of 13 programs came in, 33 equivalent and one valid.
+
+Tests: `generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them`
+reaches the nine constructs in seeds 1 to 63 (seed 63 holds the one
+function given by name), and
+`the_checker_accepts_generated_programs_with_the_forms_of_phase_five`
+checks seed 49 too, which passes a parameter on, besides seeds 2 (a control
+parameter, a decision on it and a chooser given by name), 13 and 14; and
+`the_closures_of_the_first_900_programs_of_slice_five_resolve_w14_w15`
+resolves the first 900 programs and asks for at least five of each shape
+of operand and parameter among them, which seeds 1 to 63 hold one or two
+of. Of 13 breaks, the tests catch eight: a lambda's parameters taken to
+be 1, a call of a function parameter taken to give 0, a control parameter
+taken to give its first alternative, the host entering a control with a
+callable parameter, a parameter of another type passed on, a named
+boundary invoking such a control, a chooser of another type given, and a
+callable parameter read as a name (the generator then loops, and the
+harness tests hang). Two change none of the first 900 programs, so no test
+can see them there: a function with a precondition given by name (none has
+the type of a callable parameter there; `resolve` refuses one by [W14])
+and a lambda reading a name that an operand before it lends exclusively.
+Two lift restrictions of what is written rather than guards, and every
+test passes with either lifted: an outcome of such a control captured, and
+a lambda that captures floats and data; neither is written yet. The
+thirteenth showed that the lending of what a lambda captures was dead code
+(the lambda is the last operand, and it captures copies), and it is gone.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 31] = [
+pub const BREADTH_CONSTRUCTS: [&str; 40] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -44,6 +44,15 @@ pub const BREADTH_CONSTRUCTS: [&str; 31] = [
     "truncate",
     "remove-found-key",
     "conditional",
+    "function-parameter",
+    "control-parameter",
+    "apply-parameter",
+    "decide-parameter",
+    "lambda-operand",
+    "lambda-capture",
+    "function-operand",
+    "control-operand",
+    "pass-on-operand",
 ];
 
 /// Whether every value of `source` is a value of `target` on every target
@@ -124,6 +133,14 @@ impl Coverage {
             }
         }
         for (id, control) in program.controls.iter().enumerate() {
+            for parameter in &control.parameters {
+                if let Type::Callable(callable) = &parameter.ty {
+                    self.hit(match callable.result {
+                        typed::CallableResult::Function(_) => "function-parameter",
+                        typed::CallableResult::Control(_) => "control-parameter",
+                    });
+                }
+            }
             if let Some(unit) = &control.body {
                 for statement in unit.bodies.iter().flat_map(|body| &body.statements) {
                     if matches!(statement.command, typed::Command::Decide {
@@ -184,6 +201,13 @@ impl Coverage {
                 BuiltinOp::Truncate(_) => self.hit("truncate"),
                 _ => {}
             }
+        }
+        if let C::Decide {
+            op_kind: typed::Operation::Parameter { .. },
+            ..
+        } = command
+        {
+            self.hit("decide-parameter");
         }
         match command {
             C::AssignPlace { target, value } => {
@@ -335,6 +359,28 @@ impl Coverage {
                     self.expressions(item);
                 }
             }
+            // The body of a lambda is that of the function it is lifted
+            // to, which is seen among the functions.
+            typed::Expr::Apply(_, items, _) => {
+                self.hit("apply-parameter");
+                for item in items {
+                    self.expressions(item);
+                }
+            }
+            typed::Expr::Lambda(_, captures, _) => {
+                self.hit("lambda-operand");
+                if !captures.is_empty() {
+                    self.hit("lambda-capture");
+                }
+                for capture in captures {
+                    self.expressions(capture);
+                }
+            }
+            typed::Expr::Callee(typed::Callee::Function(_), _) => self.hit("function-operand"),
+            typed::Expr::Callee(typed::Callee::Control(_), _) => self.hit("control-operand"),
+            // A name of a callable type is read only as an operand, where
+            // it is passed on ([W14]).
+            typed::Expr::Var(_, Type::Callable(_)) => self.hit("pass-on-operand"),
             _ => {}
         }
     }

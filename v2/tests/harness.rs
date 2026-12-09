@@ -465,7 +465,12 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// negation, a conversion from an integer and one between `f32` and `f64`,
 /// a comparison, an expression of `f32`, `Δ total_order` and a decided
 /// conversion of a float to an integer; a key that `entry_at` found in a
-/// copy of a map removed from it (RG17); and a conditional expression.
+/// copy of a map removed from it (RG17); a conditional expression; and of
+/// the closures a parameter of a function type and one of a control type,
+/// a call of the first and a decision on the second, a lambda with and
+/// without captures, a function and a control given by name and a
+/// parameter passed on. Seed 63 holds the one function given by name in
+/// the first 63 programs.
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -474,7 +479,7 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         slice: 5,
         ..fuzz::Options::default()
     };
-    let report = fuzz::campaign_without_checker(1, 60, &options);
+    let report = fuzz::campaign_without_checker(1, 63, &options);
     let failures: Vec<String> = report
         .findings
         .iter()
@@ -495,6 +500,41 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
     assert!(
         report.rules.contains("E-Box"),
         "no generated run evaluated a box"
+    );
+}
+
+/// The closures that the generator of slice 5 writes resolve in each of the
+/// first 900 programs ([W14], [W15]), which hold every shape of them often
+/// enough: a function given by name has no precondition and the type of
+/// the parameter, a chooser given by name and a parameter passed on have
+/// the type of the parameter they are given for, and a lambda reads only
+/// names that no operand before it lends exclusively. Seeds 1 to 63 hold
+/// one function given by name and one parameter passed on; these hold more.
+#[test]
+fn the_closures_of_the_first_900_programs_of_slice_five_resolve_w14_w15() {
+    let mut coverage = Coverage::new();
+    for seed in 1..=900 {
+        let program = fuzz::program_in(seed, 5);
+        if let Err(error) = resolve::resolve(&program) {
+            panic!("seed {seed}: {error}");
+        }
+        coverage.observe(&program);
+    }
+    let count = |construct: &str| coverage.counts.get(construct).copied().unwrap_or(0);
+    let counts: Vec<(&str, u64)> = [
+        "function-parameter",
+        "control-parameter",
+        "lambda-capture",
+        "function-operand",
+        "control-operand",
+        "pass-on-operand",
+    ]
+    .into_iter()
+    .map(|construct| (construct, count(construct)))
+    .collect();
+    assert!(
+        counts.iter().all(|&(_, seen)| seen >= 5),
+        "too few: {counts:?}"
     );
 }
 
@@ -601,8 +641,10 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 }
 
 /// The checker accepts the programs with the forms of phase 5 that the
-/// generator calls valid: those of the first 20 seeds and of seeds 28, 63
-/// and 69, which hold every construct of [`BREADTH_CONSTRUCTS`] (seed 69 the
+/// generator calls valid: those of the first 20 seeds and of seeds 28, 49,
+/// 63 and 69, which hold every construct of [`BREADTH_CONSTRUCTS`] (seed 49
+/// a parameter of a callable type passed on, seed 63 a function given for
+/// one by name, seed 2 the decision on a control parameter; seed 69 the
 /// decisions on floats, `Δ total_order(a, b)` and `Δ τ(x)`, which seed 23
 /// held until conditionals were written in its program, and seed 28 the
 /// removal of a key that `entry_at` found in a copy of a map, which no
@@ -628,7 +670,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut accepted = 0;
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
-    for seed in (1..=20).chain([28, 63, 69]) {
+    for seed in (1..=20).chain([28, 49, 63, 69]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
         coverage.observe(&fuzz::program_in(seed, 5));
@@ -639,7 +681,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
         );
     }
     assert!(findings.is_empty(), "{}", findings.join("\n"));
-    assert_eq!(accepted, 23);
+    assert_eq!(accepted, 24);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }

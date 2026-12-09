@@ -1592,7 +1592,8 @@ pub fn entry_runs(
 ) -> Vec<(String, Vec<Value>)> {
     let mut out = Vec::new();
     for control in &program.controls {
-        if control.body.is_none() {
+        // [W14]: the host invokes no control with a callable parameter.
+        if control.body.is_none() || control.takes_callable() {
             continue;
         }
         let hints = hints_of(control.precondition.as_ref(), &[]);

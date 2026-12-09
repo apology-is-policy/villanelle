@@ -613,7 +613,7 @@ impl Generator<'_> {
     pub(super) fn capturable(&self) -> Vec<String> {
         self.callables
             .iter()
-            .filter(|sig| !lends(sig))
+            .filter(|sig| !lends(sig) && !super::closures::takes_callable(sig))
             .map(|sig| sig.name.clone())
             .collect()
     }

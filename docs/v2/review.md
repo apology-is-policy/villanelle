@@ -110,7 +110,7 @@ the draw. Each has an explanation in `v2/tests/audit/slice1.txt` through
 | 2 | 128 | 11 | 17 | 98 | 2 | 0 |
 | 3 | 153 | 25 | 28 | 92 | 8 | 0 |
 | 4 | 143 | 19 | 24 | 89 | 11 | 0 |
-| 5 | 137 | 19 | 18 | 93 | 7 | 0 |
+| 5 | 145 | 27 | 18 | 94 | 6 | 0 |
 
 The phase 5 sample was drawn on 4 December 2026 with
 `vn2 audit --slice 5 --seeds 40 --count 100 --draw 1`.
@@ -136,9 +136,15 @@ programs, which fell past the end of the draw (137 draws where there had
 been 161), left it; 44 mutants of nine changed programs came in and are
 explained, 42 equivalent and two valid. One line that a helper wrote gave a
 test a request for storage; a test makes no value, and the line says so.
-Its 100 accepted mutants ran beside their originals on 164,448 pairs of
-entries and hosts. There were 1,605 different observations and no stuck
-run. Five mutants yielded a different observation in the draw. Two
+It was drawn again on 9 December, when one program of slice 5 in four
+gained closures (oracle section 16.58): the 34 mutants drawn from changed
+programs among seeds 1 to 40 left it, and 34 came in, 29 of eight changed
+programs (2, 3, 6, 13, 14, 29, 37, 38) and five of unchanged programs
+that the draw now reaches (145 draws where there had been 137); they are
+explained, 33 equivalent and one valid.
+Its 100 accepted mutants ran beside their originals on 174,080 pairs of
+entries and hosts. There were 1,094 different observations and no stuck
+run. Four mutants yielded a different observation in the draw. Two
 others changed an entry or exit contract. Each of the 100 has its
 own explanation in `v2/tests/audit/slice5.txt`.
 
@@ -180,7 +186,13 @@ December, with conditional expressions in one program in four (oracle
 section 16.50), it tried 16,801 mutants: resolution refused 2,403 and the
 checker rejected 2,671, including all 1,879 with a stuck run, and accepted
 11,726 with no stuck run; all 40 programs checked, with 5,538 oracle runs.
-In each, one mutant of seed 4 was not decided in 10 seconds: an obligation over
+On 9 December, with closures in one program in four (oracle section
+16.58), it tried 18,145 mutants: resolution refused 2,586 and the checker
+rejected 2,872, including all 1,962 with a stuck run, and accepted 12,687
+with no stuck run; all 40 programs checked, with 5,976 oracle runs.
+In each before this last, one mutant of seed 4 was not decided in 10
+seconds (in the last its unchanged program's mutants were all decided in
+them, under a lighter load): an obligation over
 products of remainders, a saturating sum and a conversion, with no float.
 Alone the checker refuses it at the limit of [J6] after 16.7 seconds
 (100,763 splits), and the oracle finds it stuck, so the verdict is right.
@@ -4425,9 +4437,17 @@ Approved by the author on 23 November 2026, in this order:
    parameter types give, and a callable parameter passed on between generic
    controls (19 runs, 128 and 219 certificates); both run in compiled code
    at both widths and both levels, and six misuses are refused each by its
-   clause. RS19, RS20 and RS21 were found with it and closed. Not yet measured: no generated program has a callable
-   parameter, so no campaign holds the checker of them against the oracle;
-   the generator does not write them yet.
+   clause. RS19, RS20 and RS21 were found with it and closed. Since the
+   same day the generator of slice 5 writes them in one program in four
+   (oracle section 16.58): choosers, controls with a parameter of a
+   function or a control type that call or decide on it, and the lambdas,
+   functions, choosers and parameters passed on given for them. Seeds 1 to
+   900 give 143,340 runs with no stuck run and no difference from the
+   erased semantics, and the checker accepts all 900 programs; 300 of them
+   run in compiled code as in the oracle (94,140 runs); 18,145 mutants of
+   40 of them leave no stuck mutant accepted. Not yet: mutation kinds of
+   their own (the kinds there are change the bodies of lambdas and of
+   choosers like any other expression).
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

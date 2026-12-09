@@ -45,6 +45,7 @@ mod borrows;
 mod boxes;
 mod breadth;
 mod changes;
+mod closures;
 mod conditionals;
 mod data;
 mod faults;
@@ -293,6 +294,9 @@ struct FnSig {
     pre: Vec<Range>,
     result: Type,
     body: Expr,
+    /// Whether the function has no precondition, so that it may be given
+    /// for a parameter of its type ([W14], `closures.rs`).
+    free: bool,
 }
 
 /// One end of the interval that a condition gives a payload field.
@@ -1052,6 +1056,8 @@ enum Step {
     Run,
     Set,
     Breadth,
+    Apply,
+    Invoke,
 }
 
 struct Generator<'r> {
@@ -1157,6 +1163,17 @@ struct Generator<'r> {
     /// A name that the operands of the next call take where a parameter is
     /// a borrow of its type (`changes.rs`).
     offer: Option<String>,
+    /// Whether the program has the closures of phase 5 (`closures.rs`), and
+    /// a source of its own for every choice of them, so that the programs
+    /// of slice 5 without them are those they were; the callable parameters
+    /// of the control being written, and the choosers written so far.
+    closures: bool,
+    lambdas: Rng,
+    applicable: Vec<(String, crate::typed::Callable)>,
+    choosers: Vec<Sig>,
+    /// Whether the control being written is the caller written last in a
+    /// program with closures, which has no callable parameter itself.
+    calling: bool,
 }
 
 fn conjunction(parts: Vec<Expr>) -> Option<Expr> {
@@ -2044,6 +2061,13 @@ impl Generator<'_> {
         if self.breadth && room {
             choices.push((3, Step::Breadth));
         }
+        // A callable parameter is used outside contingencies ([W14]).
+        if room && !self.applicable.is_empty() && matches!(self.unit, Unit::Control) {
+            choices.push((4, Step::Apply));
+        }
+        if room && self.closures && !self.invocable().is_empty() {
+            choices.push((6, Step::Invoke));
+        }
         let total: u64 = choices.iter().map(|(weight, _)| weight).sum();
         let mut drawn = self.rng.below(total);
         let mut chosen = Step::Bind;
@@ -2086,6 +2110,8 @@ impl Generator<'_> {
             Step::Run => self.run_op(selector, running),
             Step::Set => self.set_step(selector, running),
             Step::Breadth => self.breadth_step(selector, running),
+            Step::Apply => self.apply_step(selector, running),
+            Step::Invoke => self.invoke(selector, running),
         };
         if !done {
             self.bind(selector, running);
@@ -2429,6 +2455,7 @@ impl Generator<'_> {
                     self.gen_int_in(&env, *int_ty, target)?.0
                 }
                 Type::Bool => self.gen_bool(&env, 1).0,
+                Type::Callable(callable) => self.callable_operand(ctx, callable)?,
                 other => self.operand_for(ctx, other, callee.pre[position])?,
             };
             data::mentioned(&argument, &mut ctx.read);
@@ -3312,6 +3339,7 @@ impl Generator<'_> {
             pre,
             result,
             body,
+            free: function.precondition.is_none(),
         });
         function
     }
@@ -3598,6 +3626,12 @@ impl Generator<'_> {
         } else if self.borrows {
             self.lend_parameters(&mut params);
         }
+        // [W14]: a control that is invoked by decisions only may have a
+        // callable parameter (`closures.rs`).
+        if self.closures && !self.calling && !self.asynchronous && !entry && !faults && !contingent
+        {
+            self.callable_parameter(&mut params, &mut pre);
+        }
         let order = self.order(&params, &pre);
         let names = {
             let count = 1 + self.rng.index(3);
@@ -3647,6 +3681,10 @@ impl Generator<'_> {
         self.parameters = params.iter().map(|(n, _)| n.clone()).collect();
         let mut env = Env::new();
         for ((parameter, ty), range) in params.iter().zip(&pre) {
+            // A callable parameter is used by calling it, never read.
+            if matches!(ty, Type::Callable(_)) {
+                continue;
+            }
             let know = match ty.deref_type() {
                 Type::Int(int_ty) => Know::Int(Val::value(*int_ty, *range)),
                 Type::Vector(_) => Know::Sized(*range),
@@ -3678,9 +3716,14 @@ impl Generator<'_> {
             work: None,
             outer_atoms: Vec::new(),
         });
+        // A callable parameter is used first of all.
+        if !self.applicable.is_empty() {
+            self.apply_step(&Selector::Top, &[0]);
+        }
         let budget = 3 + self.rng.index(10);
         self.fill(budget);
         let body = self.scopes.pop().expect("the scope of the control");
+        self.applicable.clear();
 
         // The conditions of the contract: what held at every exit with the
         // alternative, stated in full, in part or not at all.
@@ -3851,6 +3894,11 @@ pub fn valid(rng: &mut Rng) -> Program {
         conditionals: false,
         choices: Rng::new(0),
         offer: None,
+        closures: false,
+        lambdas: Rng::new(0),
+        applicable: Vec::new(),
+        choosers: Vec::new(),
+        calling: false,
     };
     let mut declarations = Vec::new();
     for index in 0..generator.rng.index(3) {
@@ -3896,7 +3944,9 @@ pub fn valid_tasks(rng: &mut Rng) -> Program {
 /// saturating operators of phase 5 Numbers (`numbers.rs`), and in half of
 /// those floats (`floats.rs`); in one in two changes to a copy of a map that
 /// the run may be given long (`changes.rs`, RG17); and in one in four
-/// conditional expressions (`conditionals.rs`).
+/// conditional expressions (`conditionals.rs`); and in one in four
+/// closures: callable parameters, lambdas and the functions and controls
+/// given for them (`closures.rs`).
 pub fn valid_breadth(rng: &mut Rng) -> Program {
     with_data(rng, true, true, true)
 }
@@ -3922,6 +3972,9 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
     // One in four has conditional expressions.
     let mut choices = Rng::new(mix(&[rng.clone().word(), 0x636f6e64]));
     let conditionals = breadth && choices.chance(1, 4);
+    // One in four has closures.
+    let mut lambdas = Rng::new(mix(&[rng.clone().word(), 0x636c6f73]));
+    let closures = breadth && lambdas.chance(1, 4);
     let mut generator = Generator {
         rng,
         functions: Vec::new(),
@@ -3968,6 +4021,11 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
         conditionals,
         choices,
         offer: None,
+        closures,
+        lambdas,
+        applicable: Vec::new(),
+        choosers: Vec::new(),
+        calling: false,
     };
     let mut declarations = generator.declare_types();
     if breadth && generator.wide.chance(2, 3) {
@@ -3989,14 +4047,26 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
             declarations.push(Declaration::Control(generator.async_control(index)));
         }
     }
+    // The choosers stand before the controls that take them (`closures.rs`).
+    if generator.closures {
+        for index in 0..1 + generator.lambdas.index(2) {
+            declarations.push(Declaration::Control(generator.chooser(index)));
+        }
+    }
     // A named boundary stands before the controls that supervise it.
     let mut boundaries = 0;
+    let mut written = 0;
     for index in 0..1 + generator.rng.index(3) {
         if generator.rng.chance(1, 3) {
             declarations.push(Declaration::Boundary(generator.boundary(boundaries)));
             boundaries += 1;
         }
         declarations.push(Declaration::Control(generator.control(index)));
+        written = index + 1;
+    }
+    // A control with a callable parameter has a caller after it.
+    if generator.closures && generator.callables.iter().any(closures::takes_callable) {
+        declarations.push(Declaration::Control(generator.caller(written)));
     }
     Program { declarations }
 }

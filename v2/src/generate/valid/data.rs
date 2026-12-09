@@ -2147,6 +2147,7 @@ impl Generator<'_> {
             .iter()
             .all(|(_, ty)| !matches!(ty, Type::Ref(BorrowMode::Exclusive, _)))
             && !super::borrows::lends(sig)
+            && !super::closures::takes_callable(sig)
     }
 
     /// Writes `x := capture f(ō)` on the histories `running`, invoked as

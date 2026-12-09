@@ -159,6 +159,9 @@ impl Generator<'_> {
             .iter()
             .filter(|sig| match self.unit {
                 Unit::Contingency(_) => sig.contingent && !sig.faults,
+                // [W14]: no named boundary invokes a control with a callable
+                // parameter.
+                Unit::Named if super::closures::takes_callable(sig) => false,
                 _ => !sig.faults || permitted,
             })
             .cloned()
