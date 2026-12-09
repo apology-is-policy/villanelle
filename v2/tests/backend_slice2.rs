@@ -1645,8 +1645,11 @@ fn main() {
 /// storage and owns it (`own`, with its capacity: the elements taken and
 /// those left, then twice that, or the length needed where that is more,
 /// where it needs more room), a static vector or map comes back as a tail of
-/// a copy while its static storage is as it was (`fixed`), and the host has
-/// freed every vector and map by its storage (`live 0`).
+/// a copy while its static storage is as it was (`fixed`), a map longer than
+/// a leaf that the host gives stays an array through `pop_first` and a
+/// replacement and becomes a tree where an insert adds a key (`tree`, oracle
+/// section 16.47), and the host has freed every vector by its storage and
+/// every map by the accessor functions of its type (`live 0`).
 const TAILS_SEEN_BY_THE_HOST: &str = "\
 rest 0: 1 0 
 rest 1: 0 1 [] tail
@@ -1676,7 +1679,11 @@ rest static 3: 0 1 [2, 3] tail
 least static 1: 0 1 10 {} tail
 least static 2: 0 1 10 {2: 20} tail
 least static 3: 0 1 10 {2: 20, 3: 30} tail
-fixed 1 2 3 1 20 30
+least static 70: 0 1 10 {2: 20, 3: 30, .., 70: 700} 69 tail
+refill 70 200: 0 1 {2: 20, 3: 30, .., 200: 10} 70 tree
+refill 70 5: 1 1 50 {2: 20, 3: 30, .., 70: 700} 69 tail
+refill static 70 200: 0 1 {2: 20, 3: 30, .., 200: 10} 70 tree
+fixed 1 2 3 1 20 30 1 700
 live 0
 ";
 
@@ -1684,10 +1691,10 @@ live 0
 /// The tail of a vector, and the map that `pop_first` leaves, is the rest of
 /// the same buffer, marked by the top bit of its capacity, and the C
 /// interface says how a host frees one (`VN2_VEC_TAIL`, `vn2_vec_storage`,
-/// `vn2_map_storage`). The host's allocator checks every request of the
-/// module: a free of a pointer that starts no block (a tail freed at its
-/// data), a write past the end of a block (a tail taken to have room) and a
-/// block left live all fail the run. A static vector or map that the host
+/// and for a map the accessor functions of oracle section 16.46). The host's
+/// allocator checks every request of the module: a free of a pointer that
+/// starts no block (a tail freed at its data), a write past the end of a
+/// block (a tail taken to have room) and a block left live all fail the run. A static vector or map that the host
 /// gives (capacity 0) is copied into a buffer of its own on its first `take`
 /// or `pop_first`, so the host frees what comes back as any other tail and
 /// finds its static storage as it was (oracle section 16.21).
@@ -1847,9 +1854,15 @@ fn a_capacity_never_passes_isize_max_rb17() {
     // `push` onto a vector, with a buffer of its own or static, whose
     // doubled length would take the bit (it asks for `isize.max` elements at
     // 32 bits; their size wraps at 64), onto a vector of `isize.max`
-    // elements, `append` of two lengths that add up to more, and `insert`
-    // into such maps (at 32 bits; it reads only the entries that its search
-    // reads). Before, the capacity took the bit, and was a tail's.
+    // elements, and `append` of two lengths that add up to more. Before, the
+    // capacity took the bit, and was a tail's. A map grows as an array only
+    // within one leaf of 64 entries, so its capacity never comes near the
+    // bit: `insert` into a map of `isize.max / 2` or `isize.max` entries that
+    // a host gives (at 32 bits; it reads only the entries that its search
+    // reads) makes it a tree, whose first request, the level of its leaves
+    // (`len / 32` children of 16 bytes), the host's allocator refuses above
+    // 256 MiB (oracle section 16.47). Until maps were trees, the insert
+    // doubled the array to `isize.max` entries.
     let program = villanelle_v2::load_surface(REFUSED).unwrap();
     check::check(&program).unwrap().revalidate().unwrap();
     let dir = std::env::temp_dir().join(format!("vn2_rb17_capacity_{}", std::process::id()));
@@ -1869,9 +1882,9 @@ fn a_capacity_never_passes_isize_max_rb17() {
                 ("push-static-half", "malloc 8589934588\ntrapped\n"),
                 ("push-full", "trapped\n"),
                 ("append-past", "trapped\n"),
-                ("insert-half", "realloc 17179869176\ntrapped\n"),
-                ("insert-static-half", "malloc 17179869176\ntrapped\n"),
-                ("insert-full", "trapped\n"),
+                ("insert-half", "malloc 536870912\ntrapped\n"),
+                ("insert-static-half", "malloc 536870912\ntrapped\n"),
+                ("insert-full", "malloc 1073741808\ntrapped\n"),
             ]
         } else {
             &[
@@ -2073,8 +2086,9 @@ fn boxes_run_in_compiled_code_as_the_oracle_runs_them_e_box() {
 /// or releases of the shape the helpers keep (`@vn2_map_valid_<mid>`; the
 /// runs of `unseen` show only a length, so that only the check at the
 /// release sees a leaf that a share left short). The production
-/// lowering keeps a map a sorted array until the C interface reads a tree
-/// through accessors.
+/// lowering builds the same trees with leaves of 64 entries and inner nodes
+/// of 32 children (oracle section 16.47), and leaves the check of their
+/// shape out.
 #[test]
 fn a_map_past_one_leaf_is_a_counted_b_plus_tree_in_compiled_code_16_45() {
     let label = "checked_map_tree.core";
@@ -2117,7 +2131,19 @@ fn a_map_past_one_leaf_is_a_counted_b_plus_tree_in_compiled_code_16_45() {
             assert!(harness.contains(helper), "{bits} bits: no {helper}");
         }
         let production = emit_llvm(&program, bits).unwrap();
-        assert!(!production.contains("map_node"), "{bits} bits");
+        let word = if bits == 32 { "i32" } else { "i64" };
+        for (shape, present) in [
+            (
+                format!("type {{ ptr, {word}, {word}, {word}, [32 x i32], [33 x ptr]"),
+                true,
+            ),
+            (format!("%small = icmp ult {word} %len, 64"), true),
+            ("@vn2_map_branch_".to_string(), true),
+            ("@vn2_map_valid_".to_string(), false),
+            ("@vn2_h_malformed".to_string(), false),
+        ] {
+            assert_eq!(production.contains(&shape), present, "{bits} bits: {shape}");
+        }
         verify_native_specs(label, &program, &specs, bits);
     }
     // Each request of a run for storage, refused, ends it `exhausted`

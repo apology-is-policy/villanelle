@@ -35,8 +35,9 @@ static uint64_t calls, requested, live, peak;
  * only then, and pass every request through otherwise. */
 static int counting;
 
-/* The requested size of each live block of the counted call. */
-enum { BLOCKS = 1 << 16 };
+/* The requested size of each live block of the counted call: the keys of
+ * two maps of 32,768 strings and their storage, for an insert. */
+enum { BLOCKS = 1 << 18 };
 static void *block_at[BLOCKS];
 static uint64_t block_size[BLOCKS];
 static size_t blocks;

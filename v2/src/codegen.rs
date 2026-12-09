@@ -1611,6 +1611,16 @@ struct MapOrder {
     inner_min: u32,
 }
 
+/// The order of a program and of the C interface (oracle section 16.47):
+/// leaves of 64 entries, inner nodes of 32 children, and the fewest a
+/// quarter of either, the author's choice of 7 December 2026.
+const PRODUCTION_MAP_ORDER: MapOrder = MapOrder {
+    leaf_max: 64,
+    leaf_min: 16,
+    inner_max: 32,
+    inner_min: 8,
+};
+
 /// The order of the native harness: small, so that a map of five entries
 /// is a tree and one of nineteen has three levels, in every native test
 /// and campaign; and the fewest half the most (the author's order has a
@@ -3548,9 +3558,17 @@ fn emit_type_cleanup(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize, is
                 // it, as before it prints one, so that a change that left a
                 // tree of another shape than the helpers keep ends the run
                 // otherwise, though no run prints the tree (review RG17).
+                // A program does not.
+                let check = if reg.instrumented {
+                    format!(
+                        "  %valid = call fastcc i1 @vn2_map_valid_{mid}(ptr %p)\n  br i1 %valid, label %well, label %malformed\nmalformed:\n  call void @vn2_h_malformed()\n  unreachable\nwell:\n"
+                    )
+                } else {
+                    String::new()
+                };
                 let _ = writeln!(
                     out,
-                    "  %is_tree = icmp eq {u} %cap, {tree}\n  br i1 %is_tree, label %tree, label %flat\ntree:\n  %valid = call fastcc i1 @vn2_map_valid_{mid}(ptr %p)\n  br i1 %valid, label %well, label %malformed\nmalformed:\n  call void @vn2_h_malformed()\n  unreachable\nwell:\n  call fastcc void @vn2_map_free_{mid}(ptr %data, ptr @vn2_{fname}_mapleaf_{tid}, ptr {key})\n  ret void\nflat:\n  call fastcc void @vn2_{fname}_mapleaf_{tid}(ptr %data, {u} %len, {u} %cap)\n  ret void"
+                    "  %is_tree = icmp eq {u} %cap, {tree}\n  br i1 %is_tree, label %tree, label %flat\ntree:\n{check}  call fastcc void @vn2_map_free_{mid}(ptr %data, ptr @vn2_{fname}_mapleaf_{tid}, ptr {key})\n  ret void\nflat:\n  call fastcc void @vn2_{fname}_mapleaf_{tid}(ptr %data, {u} %len, {u} %cap)\n  ret void"
                 );
                 let _ = write!(
                     after,
@@ -4026,6 +4044,11 @@ fn emit_map_tree(out: &mut String, reg: &RuntimeRegistry<'_>, mid: usize, order:
     let template = include_str!("codegen/map_tree.ll");
     let mut text = String::with_capacity(template.len());
     for line in template.lines() {
+        // The check of a tree's shape, from `; @harness` to the end, is the
+        // native harness's alone.
+        if line.trim() == "; @harness" && !reg.instrumented {
+            break;
+        }
         // The comments are the template's, once.
         if line.trim_start().starts_with(';') {
             continue;
@@ -8072,6 +8095,8 @@ fn emit_pop_first(
 pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
+    // A map past one leaf is a counted B+tree (oracle section 16.47).
+    reg.map_tree = Some(PRODUCTION_MAP_ORDER);
     let term_tys = compute_control_terminate_tys(program);
 
     let mut decls_out = String::new();

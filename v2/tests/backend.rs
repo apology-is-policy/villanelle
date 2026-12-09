@@ -525,9 +525,10 @@ control extend(m : string ⇀ pair, k : string, b : u64) ■ { extended {m : str
 /// through the accessor functions of its type (oracle section 16.46):
 /// `vn2_map_string_pair_entry_at` and `vn2_map_string_pair_drop`, with the
 /// entry type `vn2_map_string_pair_entry` of the header. The host gives
-/// sorted arrays of 0 to 100 entries, which the module extends by one key;
-/// it finds every entry in order with the value it gave, and its counting
-/// allocator nothing live after the drop. Two maps whose accessor
+/// sorted arrays of 0 to 5,000 entries, which the module extends by one key,
+/// an array up to one leaf of 64 entries and a tree past it (oracle section
+/// 16.47); it finds every entry in order with the value it gave, and its
+/// counting allocator nothing live after the drop. Two maps whose accessor
 /// functions would have one name are refused.
 #[test]
 fn a_c_host_reads_and_drops_a_map_by_the_accessor_functions_of_its_type_16_46() {
@@ -536,14 +537,18 @@ fn a_c_host_reads_and_drops_a_map_by_the_accessor_functions_of_its_type_16_46() 
     std::fs::create_dir_all(&directory).expect("a directory");
     std::fs::write(directory.join("host.c"), include_str!("maps_host.c")).expect("written");
     let expected = [
-        (0, "0: 0 1 k003=7,77 right live 0\n"),
-        (1, "1: 0 2 k000=0,1000 k003=7,77 right live 0\n"),
+        (0, "0: 0 1 k00003=7,77 array right live 0\n"),
+        (1, "1: 0 2 k00000=0,1000 k00003=7,77 array right live 0\n"),
         (
             3,
-            "3: 0 4 k000=0,1000 k002=1,1001 k003=7,77 k004=2,1002 right live 0\n",
+            "3: 0 4 k00000=0,1000 k00002=1,1001 k00003=7,77 k00004=2,1002 array right live 0\n",
         ),
-        (40, "40: 0 41 right live 0\n"),
-        (100, "100: 0 101 right live 0\n"),
+        (40, "40: 0 41 array right live 0\n"),
+        (63, "63: 0 64 array right live 0\n"),
+        (64, "64: 0 65 tree right live 0\n"),
+        (100, "100: 0 101 tree right live 0\n"),
+        (1000, "1000: 0 1001 tree right live 0\n"),
+        (5000, "5000: 0 5001 tree right live 0\n"),
     ];
     for bits in [64, 32] {
         let header = emit_c_header(&program, bits);

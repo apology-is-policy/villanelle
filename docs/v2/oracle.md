@@ -3902,7 +3902,8 @@ This is its first step: the native harness builds trees, and the
 production lowering keeps every map a sorted array, since the C interface
 still reads a map as one; the accessors that let a host read a tree, the
 order of production (leaves of 64, inner nodes of 32) and the measurements
-are the second step (the accessors since 9 December, section 16.46). Nothing of the oracle, the erased semantics or the
+are the second step (the accessors and the order since 9 December,
+sections 16.46 and 16.47). Nothing of the oracle, the erased semantics or the
 checker changes.
 
 A map value is `{data, len, cap}` as before, and `len` is the number of
@@ -4096,7 +4097,7 @@ functions are in the module and the header, and the hosts of the
 repository use them. The production lowering still keeps every map a
 sorted array, so that what a host reads and frees is as before; the order
 of production, which makes a map past one leaf a tree in programs too, is
-the next part.
+the next part (section 16.47).
 
 The maps that a host can meet are those that the parameters and the fields
 of the results of the controls name, defined and extern, through vectors,
@@ -4154,6 +4155,98 @@ IR before for 200 of the 220 emissions and the IR before with the
 functions added for the other 20, six of them with the drop of the map,
 which no code of theirs had needed. The native harness, which no C host
 links, has none of them.
+
+### 16.47 Maps past one leaf are trees in programs, 9 December 2026
+
+The second part of the second step of section 16.45: since 9 December 2026
+the production lowering, of a program and of the C interface, holds a map
+past one leaf as a counted B+tree too, with the author's order of 7
+December 2026: leaves of at most 64 entries and at least 16, inner nodes of
+at most 32 children and at least 8 (`codegen::PRODUCTION_MAP_ORDER`, which
+`emit_llvm` sets; the native harness keeps the order of four of section
+16.45). Nothing of the oracle, the erased semantics or the checker changes.
+
+**The search within a node.** The author chose that the search within a
+leaf and an inner node be measured in the crate for each type of key. Two
+builds of the crate, one searching each node by halves and one from its
+first key, and the sorted array of `6c1084e`, were measured against Rust's
+sorted vector and `BTreeMap` on the kernels of `experiments/ordered_maps`,
+with string keys and with u32 keys (its README, "The counted B+tree in
+compiled code"). From the first key an insert took 0.63 to 0.83 times as long
+as by halves at 512 to 32,768 entries with u32 keys and 0.68 to 0.99 times
+with strings, a lookup 0.77 to 0.93 times at 4,096 and 32,768 entries and
+1.21 and 1.09 times at 512. The author chose on 9 December 2026 to search
+every node from its first key, for every type of key: `@vn2_map_leaf_find`
+gives the first entry whose key is no less than the key sought, and
+`@vn2_map_child` counts the separators no more than it, both from the first
+on, in the harness as in a program. An array, a map of up to one leaf or one
+that a host gave longer, is searched by the bisection of the array's
+helpers, which `@vn2_map_lookup` now calls where the map is not a tree
+(before, it searched an array as a leaf).
+
+**The check of a tree's shape is the harness's.** The release of a tree
+asked `@vn2_map_valid_<mid>` and called `@vn2_h_malformed` where it failed
+(RG17); the first build of production found that a program did so too, and
+the C host failed to link. The release asks it only in the instrumented
+profile now, and `emit_map_tree` leaves the functions of the check out of a
+program: the template marks them `; @harness`, and they are its last lines.
+
+**What a host sees.** A map of up to 64 entries is an array, as before. An
+insert of a new key into a map of 64 entries or more, an array that a host
+gave among them, makes it a tree (`@vn2_map_branch`, section 16.45), and the
+host reads it by the accessor functions of section 16.46. A `pop_first` and
+a replacement leave an array an array, of any length, a static one copied
+first (section 16.21). Tests:
+
+- `tests/maps_host.c` (`a_c_host_reads_and_drops_a_map_by_the_accessor_functions_of_its_type_16_46`,
+  `backend.rs`) gives maps `string ⇀ pair` of 0, 1, 3, 40, 63, 64, 100,
+  1,000 and 5,000 entries, keys `k00000`, `k00002` and so on, which sort
+  as text up to 99,999 (with three digits they did not past 999, and the
+  host found them out of order), and reads the representation it is given
+  back: an array up to 64 entries, a tree from 65, every entry in order
+  with its value, nothing live after the drop, at both widths, `-O0` and
+  `-O2`.
+- `tests/tails_host.c` (`a_host_frees_the_tails_that_compiled_code_gives_it_by_their_storage_rb15`,
+  `backend_slice2.rs`) gives maps of 70 entries: `pop_first` of a static
+  one leaves an array of 69 in a copy, `refill` of one of its own or a
+  static one (a `pop_first` and an insert) a tree of 70, and of an existing
+  key an array; its checking allocator finds each free at the start of a
+  block and nothing live, and the static storage as it was.
+- `a_capacity_never_passes_isize_max_rb17` (`backend_slice2.rs`): its three
+  map cases give maps of `isize.max / 2` and `isize.max` entries at 32
+  bits, as before, which an insert made arrays of `isize.max` entries
+  before, and makes trees now; the first request, the level of 2^25 and
+  2^26 - 1 leaves, is refused, and the program traps (review RB17 says why
+  the expectations changed and the limit of the host's allocator with them).
+- `a_map_past_one_leaf_is_a_counted_b_plus_tree_in_compiled_code_16_45`
+  asks of the production lowering of `checked_map_tree.core` at both widths
+  a node with room for 32 separators and 33 children, one of each more than
+  a node keeps, for the moment before a split, the leaf of 64 entries
+  (`icmp ult %len, 64`), the branch, and no shape check: before, it asked
+  that the production lowering name no node.
+
+The kernels of `experiments/ordered_maps` emit, at both widths, the IR of
+the build that was measured but for the two functions of the shape check,
+and compile at `-O3` to the same assembly, byte for byte. Of the 131 programs of the
+experiments and of the suite's checked files, Rails files and kernels, at
+both widths, the IR of the 26 that name a map changes, and the IR of every
+other and every C header is that of `6c1084e`, byte for byte (472 of 524
+emissions).
+
+Seven of eight breaks each fail one of these tests or more: no trees in a
+program (all four tests); the shape check in a program's release (the C
+hosts do not link); the functions of the check left in a program; a leaf's
+search that goes on past an equal key, and a node's that stops before a
+separator equal to the key (the harness's runs of trees end otherwise than
+the oracle's); leaves of 32 (a host's map of 63 entries comes back a tree,
+and the capacity cases ask for twice the leaves); inner nodes of 16. The
+eighth, an array searched as a leaf, from its first key, gives the same
+answers more slowly, and no test sees it. Over seeds 1 to 300 of slice 5
+(`vn2 fuzz --slice 5 --native`), where the trees of the harness now search
+from the first key, the report is that of the campaign that closed RG17,
+line for line: 87,048 compiled runs end as the oracle's, 2,036 of them given
+a map of more than one leaf and 790 a tree, 168,792 allocations, no
+finding.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

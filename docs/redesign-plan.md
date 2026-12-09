@@ -328,8 +328,15 @@ of the two steps of the design (`experiments/collections_review`, "How the
 crate will hold it"), trees in the native harness with leaves and nodes of
 four, is in the crate since 8 December 2026 (oracle section 16.45); of
 the second, the C accessors are in the crate since 9 December 2026 (oracle
-section 16.46), and trees in programs with the order of 64 and 32 wait for
-their measurements.
+section 16.46), and trees in programs and the C interface with leaves of 64
+and inner nodes of 32 since the same day (oracle section 16.47). The search
+within a node was measured in the crate first (`experiments/ordered_maps`,
+"The counted B+tree in compiled code"): searched from the first key rather
+than by halves, an insert took 0.63 to 0.83 times as long at 512 to 32,768
+entries with u32 keys and 0.68 to 0.99 times with string keys, a lookup 0.77
+to 0.93 times at 4,096 and 32,768 entries and 1.21 and 1.09 times at 512. On
+9 December 2026 the author chose to search every leaf and inner node from
+its first key, for every type of key.
 
 The integer conversions, spelled `u64(x)` by the author's choice of 7
 December 2026, and the operators `+% -% *%` and `+| -| *|` are in the crate

@@ -547,7 +547,12 @@ The author chose on 7 December 2026 to adopt it, once phase 5 Numbers is in
 the crate (plan, phase 5). The recommendation was to adopt the counted B+tree
 for `k ⇀ v`, with leaves of 64. Its in-node search would be chosen per key type when the crate
 implements it, and measured there again: bisection gave the best lookups for
-keys held in the entry, and linear search the best updates. Its `pop_first`
+keys held in the entry, and linear search the best updates. Measured in the
+crate on 9 December 2026 (`experiments/ordered_maps`, "The counted B+tree in
+compiled code"), linear search gave the faster inserts for both key types and
+the faster lookups at 4,096 and 32,768 entries, and bisection the faster
+lookups only near 512, so the author chose linear search for every type of
+key. Its `pop_first`
 would keep the array's tail. With the accessor functions the author chose,
 the C interface stops depending on the layout. The checker, the oracle and
 the erased semantics do not change. The work is in `codegen`, the harness and
@@ -558,8 +563,9 @@ the C header, and is planned after phase 5 Numbers.
 This is the design for compiled code, written before the code. Its first step,
 the trees of the native harness, is in the crate since 8 December 2026 (oracle
 section 16.45); of the second, the accessor functions of the C interface are
-in the crate since 9 December 2026 (oracle section 16.46), and trees in
-programs are not. It decides only what the author's choices
+in the crate since 9 December 2026 (oracle section 16.46), and so are trees
+in programs with the author's order (oracle section 16.47). It decides only
+what the author's choices
 leave open, and changes no program's meaning. The oracle, the erased semantics
 and the checker do not change.
 
@@ -611,7 +617,7 @@ and the checker do not change.
   hosts read a map through accessor functions. The C tests and the
   `ordered_maps` driver, which read the array's layout today, move to the
   accessors then. The kernels are measured against Rust before that step is
-  pushed.
+  pushed. Both steps are in the crate since 9 December 2026.
 
 ## 3. Sequences
 

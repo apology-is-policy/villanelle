@@ -142,6 +142,132 @@ to 0.34 times as long as one of the tree, and a lookup of 4,096 keys 1.17
 times. A map that is not a sorted array is a question of representation for
 the crate. The gap stays recorded until it is closed (review, RB6).
 
+### The counted B+tree in compiled code (9 December 2026)
+
+Since 9 December 2026 a map of the v2 crate past one leaf of 64 entries is a
+counted B+tree, with inner nodes of 32 children, a finger in its root and the
+O(1) tail of `pop_first` in its leaves (oracle sections 16.45 to 16.47, the
+author's choices of 7 and 8 December). Before the order of a program was set,
+the search within a leaf and an inner node was measured in the crate, as the
+author asked, on two kernels: [`v2/maps.rails`](v2/maps.rails) with the string
+keys above at 8, 64, 512, 4,096 and 32,768 entries, and
+[`v2/maps_u32.rails`](v2/maps_u32.rails) (97 certificates, 11 runs), the same
+four workloads over `u32 ⇀ u32`, keys held in the entry, at 64 to 32,768
+entries. Its keys are i times 2,654,435,769, wrapping, in a shuffled order,
+and half its probes miss; [`v2/driver_u32.c`](v2/driver_u32.c),
+[`v2/maps_u32.rs`](v2/maps_u32.rs) and
+[`v2/measure_u32.py`](v2/measure_u32.py) are its driver, Rust baselines and
+script. Three builds of vn2: `array`, the sorted array of `6c1084e`; `bisect`
+and `linear`, `6c1084e` with the production order, searching each node by
+halves or from its first key. The IR that the `linear` build emits for both
+kernels, at both widths, is that of the commit that holds these results but
+for the two functions of the check of a tree's shape, which nothing calls and
+the commit leaves out of a program; compiled at `-O3`, both give the same
+assembly, byte for byte.
+Two paired rounds, the builds in one order and then the other, each with five
+trials (the first discarded), under a load average of 8 to 14 from other
+work. A Villanelle time is the median of the four measured beside the two
+baselines in the two rounds; [`v2/tabulate.py`](v2/tabulate.py) writes the
+table and [`results/v2/b-plus-tree/medians.csv`](results/v2/b-plus-tree/medians.csv)
+from every [round](results/v2/b-plus-tree).
+
+```sh
+python3 -B experiments/ordered_maps/v2/measure.py PATH/TO/vn2 DIR --trials 5
+python3 -B experiments/ordered_maps/v2/measure_u32.py PATH/TO/vn2 DIR --trials 5
+python3 -B experiments/ordered_maps/v2/tabulate.py
+```
+
+| Keys | Workload | Entries | Array ns | Tree, linear ns | Tree, bisection ns | Linear / bisection | Linear / array | Linear / `BTreeMap` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| string | insert | 8 | 277 | 284 | 271 | 1.05 | 1.03 | 0.95 |
+| string | insert | 64 | 5,130 | 5,325 | 5,195 | 1.03 | 1.04 | 1.29 |
+| string | insert | 512 | 89,095 | 68,288 | 69,106 | 0.99 | 0.77 | 1.17 |
+| string | insert | 4,096 | 2,650,432 | 729,674 | 874,048 | 0.83 | 0.28 | 1.08 |
+| string | insert | 32,768 | 189,610,198 | 7,335,766 | 10,758,386 | 0.68 | 0.04 | 1.03 |
+| string | lookup | 8 | 99 | 105 | 115 | 0.91 | 1.06 | 0.77 |
+| string | lookup | 64 | 2,651 | 2,759 | 2,841 | 0.97 | 1.04 | 1.72 |
+| string | lookup | 512 | 38,564 | 52,308 | 48,105 | 1.09 | 1.36 | 1.81 |
+| string | lookup | 4,096 | 523,382 | 603,803 | 649,660 | 0.93 | 1.15 | 1.34 |
+| string | lookup | 32,768 | 7,531,534 | 7,027,887 | 7,815,393 | 0.90 | 0.93 | 1.17 |
+| string | scan | 8 | 7 | 9 | 8 | 1.12 | 1.24 | 0.51 |
+| string | scan | 64 | 36 | 36 | 42 | 0.84 | 0.99 | 0.37 |
+| string | scan | 512 | 306 | 688 | 754 | 0.91 | 2.25 | 0.88 |
+| string | scan | 4,096 | 2,375 | 6,866 | 7,622 | 0.90 | 2.89 | 0.83 |
+| string | scan | 32,768 | 18,522 | 66,556 | 64,714 | 1.03 | 3.59 | 0.74 |
+| string | drain | 8 | 98 | 90 | 90 | 1.00 | 0.92 | 0.44 |
+| string | drain | 64 | 675 | 703 | 802 | 0.88 | 1.04 | 0.31 |
+| string | drain | 512 | 6,541 | 9,933 | 11,072 | 0.90 | 1.52 | 0.45 |
+| string | drain | 4,096 | 65,306 | 90,181 | 112,986 | 0.80 | 1.38 | 0.44 |
+| string | drain | 32,768 | 485,417 | 843,016 | 790,182 | 1.07 | 1.74 | 0.53 |
+| u32 | insert | 64 | 1,732 | 1,522 | 1,578 | 0.96 | 0.88 | 1.14 |
+| u32 | insert | 512 | 22,671 | 11,993 | 14,431 | 0.83 | 0.53 | 0.79 |
+| u32 | insert | 4,096 | 759,204 | 185,036 | 268,095 | 0.69 | 0.24 | 0.63 |
+| u32 | insert | 32,768 | 45,183,568 | 1,789,031 | 2,856,594 | 0.63 | 0.04 | 0.63 |
+| u32 | lookup | 64 | 309 | 314 | 322 | 0.97 | 1.02 | 0.74 |
+| u32 | lookup | 512 | 5,839 | 7,907 | 6,533 | 1.21 | 1.35 | 1.32 |
+| u32 | lookup | 4,096 | 92,475 | 131,754 | 171,096 | 0.77 | 1.42 | 0.69 |
+| u32 | lookup | 32,768 | 1,591,975 | 1,534,784 | 1,978,332 | 0.78 | 0.96 | 0.69 |
+| u32 | scan | 64 | 37 | 27 | 41 | 0.68 | 0.73 | 0.30 |
+| u32 | scan | 512 | 251 | 592 | 676 | 0.88 | 2.36 | 0.87 |
+| u32 | scan | 4,096 | 2,201 | 5,916 | 6,879 | 0.86 | 2.69 | 0.86 |
+| u32 | scan | 32,768 | 15,940 | 255,371 | 91,453 | 2.79 | 16.02 | 3.27 |
+| u32 | drain | 64 | 53 | 73 | 73 | 1.00 | 1.37 | 0.05 |
+| u32 | drain | 512 | 370 | 1,878 | 2,112 | 0.89 | 5.08 | 0.16 |
+| u32 | drain | 4,096 | 3,416 | 23,661 | 24,218 | 0.98 | 6.93 | 0.21 |
+| u32 | drain | 32,768 | 23,089 | 213,193 | 253,641 | 0.84 | 9.23 | 0.27 |
+
+Times are per call of the workload, not per entry. A map of up to 64 entries
+is an array in all three builds, so the rows of 8 and 64 entries differ only
+by the code around the same array (the drain of 64 u32 keys, 73 against 53
+ns, is the largest such difference).
+
+**The search within a node.** From the first key, an insert took 0.63 to 0.83
+times as long as by halves at 512 to 32,768 entries with u32 keys and 0.68 to
+0.99 times with strings, and a lookup 0.77 to 0.93 times at 4,096 and 32,768
+entries; by halves a lookup was faster only at 512 entries, 1.21 and 1.09
+times. The author chose on 9 December 2026 to search every node from its
+first key, for every type of key (plan, phase 5). A scan and a drain do not
+search.
+
+**Against the array and `BTreeMap`.** An insert into the tree took 0.04
+times the array's time at 32,768 entries and 0.24 to 0.28 at 4,096, where the
+array shifts its entries; against `BTreeMap`, 0.63 to 0.79 times with u32
+keys from 512 entries on and 1.03 to 1.17 times with strings. A lookup took
+0.93 to 1.42 times the array's time, and against `BTreeMap` 0.69 times with
+u32 keys at 4,096 and 32,768 entries, 1.32 at 512, and 1.17 to 1.81 times with
+strings, where the array is slower than `BTreeMap` too (1.16 to 1.65). A scan
+by `entry_at` reads the finger at each position and descends from the root
+once a leaf: 2.25 to 3.59 times the array's time, 0.74 to 0.88 times
+`BTreeMap`'s. A drain by `pop_first` takes the first entry of the first leaf
+by its tail, and merges or shares a leaf that gets short: 1.38 to 1.74 times
+the array's time with strings and 5.1 to 9.2 times with u32 keys, where the
+array's drain is a pointer step, and 0.16 to 0.53 times `BTreeMap`'s. Its 221
+allocations for 32,768 strings are the separators that a share copies, clones
+of keys. An insert of 32,768 u32 keys makes 779 allocations and needs
+410,296 bytes at its peak (the array 14 and 262,144, `BTreeMap` 4,368 and
+503,616); of 32,768 strings, 34,282 and 2,703,130 (the array 32,782 and
+2,162,688, `BTreeMap` 37,164 and 2,537,696). The same tree in Rust (the
+prototype of `experiments/collections_review`) was not measured in this
+harness, so the phase 4 criterion, the same algorithm and representation in
+Rust, is not measured for the tree.
+
+**The scan of 32,768 u32 keys.** Its row is not a measure of the tree: in 9
+of the 20 trials of the two tree builds a call took 450 to 660 µs, in the
+others 54 to 123 µs, while the array's and `BTreeMap`'s trials kept within
+twice their least. Run alone afterwards at a load of 9, the scan of the
+bisection build took 54 to 112 µs in 32 runs as the system placed them, and
+in six runs of a build with a counter in the descent each run descended
+95,460 times for its 129 scans, 740 a scan, once a leaf, as the finger
+should. Under
+`taskpolicy -b`, which keeps a process on the efficiency cores, it took 120
+to 312 µs, the array's 31 to 98 µs (15 to 16 as placed) and `BTreeMap`'s
+116 to 486 µs (73 to 93 as placed). The slow trials are of that order, and
+nothing in the tree's code depends on the run, so they are taken for
+processes placed on the efficiency cores; that the tree's trials met it more
+often than the others' was not explained. As placed, the tree's scan of
+32,768 entries takes about 60 µs, 3.8 times the array's and 0.75 times
+`BTreeMap`'s, as the scans of strings do.
+
 ## Reproducing the experiment
 
 Run from the repository root with Rust, Python 3 and a native Villanelle 0.286 compiler.

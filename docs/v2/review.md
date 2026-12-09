@@ -3497,6 +3497,18 @@ the C host `v2/tests/capacity_host.c` gives vectors and maps longer than
 the storage it has); eight breaks each fail it, among them the old
 formula at each of the five places.
 
+Since 9 December 2026 a map grows as an array only within one leaf of 64
+entries (oracle section 16.47), so the doubling of a map's capacity cannot
+come near the bit. The three map cases of the test give maps of
+`isize.max / 2` and `isize.max` entries at 32 bits, as before, but their
+insert makes each a tree, whose first request, the level of its leaves
+(2^25 and 2^26 - 1 children of 16 bytes), the host's allocator refuses: it
+refuses above 256 MiB now instead of 1 GiB, so that it refuses that request
+before any leaf is made (the vector cases ask for 8 GiB or wrap, and are as
+before). The old expectations, a doubling to `isize.max` entries, were those
+of an array that grows past a leaf, which no map does now; the guard of
+`emit_grown_capacity` stays on the array's path within a leaf.
+
 **RB18. The checks of RB17 made the loops that push slower. Found and
 closed on 3 December 2026.** Found while a candidate for the gap of
 `sequence_storage` was measured (RB6): the shape of the corpus library took
@@ -4177,10 +4189,12 @@ Approved by the author on 23 November 2026, in this order:
    draft for the
    language:
    C hosts read and drop a map through the accessor functions of its type
-   since 9 December (oracle section 16.46), and the production lowering
-   keeps every map a sorted array until the order of 64 and 32 and the
-   measurements against the array and `BTreeMap`, the rest of that second
-   step.
+   since 9 December (oracle section 16.46), and since the same day a
+   program holds a map past one leaf as a tree too, with leaves of 64
+   entries and inner nodes of 32 searched from the first key for every
+   type of key, the author's choice after the paired measurements against
+   the sorted array and `BTreeMap` (oracle section 16.47,
+   `experiments/ordered_maps`).
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

@@ -97,21 +97,33 @@ static vn2_map make_map(uint32_t n) {
     return (vn2_map){e, n, n};
 }
 /* Prints a map the module gave by its accessor functions, says what its
- * storage is, and drops it by them. What the storage is the test reads from
- * the representation, which a host need not know: a map of up to one leaf is
- * an array, which `pop_first` leaves a tail. */
+ * storage is, and drops it by them. A map of more than four entries is
+ * printed as its first two, `..` and its last, with its length after, and
+ * `wrong` where its keys do not ascend. What the storage is the test reads
+ * from the representation, which a host need not know: a map of up to one
+ * leaf is an array, which `pop_first` leaves a tail, and one that grows past
+ * a leaf a tree (oracle section 16.47). */
 static void show_map(vn2_map *m) {
     printf("{");
     for (uint64_t i = 0; i < m->len; i++) {
         const entry *e = vn2_map_u32_u32_entry_at(m, i);
-        printf(i ? ", %u: %u" : "%u: %u", e->key, e->value);
+        if (i > 0 && e->key <= vn2_map_u32_u32_entry_at(m, i - 1)->key) printf("wrong ");
+        if (m->len <= 4 || i < 2 || i + 1 == m->len) {
+            printf(i ? ", %u: %u" : "%u: %u", e->key, e->value);
+        } else if (i == 2) {
+            printf(", ..");
+        }
     }
-    if (m->cap & VN2_VEC_TAIL) {
-        printf("} tail\n");
+    printf("}");
+    if (m->len > 4) printf(" %llu", (unsigned long long)m->len);
+    if (m->cap == VN2_VEC_TAIL) {
+        printf(" tree\n");
+    } else if (m->cap & VN2_VEC_TAIL) {
+        printf(" tail\n");
     } else if (m->cap != 0) {
-        printf("} own %llu\n", (unsigned long long)m->cap);
+        printf(" own %llu\n", (unsigned long long)m->cap);
     } else {
-        printf("} none\n");
+        printf(" none\n");
     }
     vn2_map_u32_u32_drop(m);
 }
@@ -187,8 +199,36 @@ int main(void) {
         printf("least static %u: %d %u %u ", n, tag, key, value);
         show_map(&rest);
     }
-    printf("fixed %u %u %u %u %u %u\n", fixed[0], fixed[1], fixed[2], fixed_entries[0].key,
-           fixed_entries[1].value, fixed_entries[2].value);
+    /* A map longer than a leaf that a host gives stays an array through
+     * `pop_first`, a static one copied first, and becomes a tree where an
+     * insert adds a key to it; a replacement leaves it an array. */
+    static entry long_entries[70];
+    for (uint32_t i = 0; i < 70; i++) long_entries[i] = (entry){i + 1, 10 * (i + 1)};
+    {
+        vn2_map m = {long_entries, 70, 0}, rest = {0};
+        uint32_t key = 0, value = 0;
+        int32_t tag = vn2_call_least(&m, &key, &value, &rest);
+        printf("least static 70: %d %u %u ", tag, key, value);
+        show_map(&rest);
+    }
+    uint32_t long_keys[] = {200, 5, 200};
+    for (int c = 0; c < 3; c++) {
+        vn2_map m = c < 2 ? make_map(70) : (vn2_map){long_entries, 70, 0};
+        vn2_map filled = {0}, replaced = {0};
+        uint32_t first = 0, rfirst = 0, previous = 0;
+        int32_t tag = vn2_call_refill(&m, long_keys[c], &first, &filled, &rfirst, &previous, &replaced);
+        printf("refill %s70 %u: %d ", c < 2 ? "" : "static ", long_keys[c], tag);
+        if (tag == VN2_REFILL_FILLED) {
+            printf("%u ", first);
+            show_map(&filled);
+        } else {
+            printf("%u %u ", rfirst, previous);
+            show_map(&replaced);
+        }
+    }
+    printf("fixed %u %u %u %u %u %u %u %u\n", fixed[0], fixed[1], fixed[2], fixed_entries[0].key,
+           fixed_entries[1].value, fixed_entries[2].value, long_entries[0].key,
+           long_entries[69].value);
     printf("live %d\n", live);
     return 0;
 }

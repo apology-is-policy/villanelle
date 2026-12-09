@@ -33,42 +33,36 @@
 ; ---------------------------------------------------------------------------
 ; Searches
 
-; Where key %k is among the %len entries at %data, or where it belongs.
+; Where key %k is among the %len entries at %data, or where it belongs: the
+; first entry whose key is no less than %k, searched from the first entry on
+; (the author's choice of 9 December 2026, oracle section 16.47).
 define internal fastcc $U @vn2_map_leaf_find_$MID(ptr %data, $U %len, ptr %k, ptr %found) nounwind {
 entry:
   store i1 false, ptr %found
   br label %loop
 loop:
-  %lo = phi $U [ 0, %entry ], [ %next, %right ], [ %lo, %left ]
-  %hi = phi $U [ %len, %entry ], [ %hi, %right ], [ %mid, %left ]
-  %more = icmp ult $U %lo, %hi
+  %i = phi $U [ 0, %entry ], [ %i1, %next ]
+  %more = icmp ult $U %i, %len
   br i1 %more, label %probe, label %miss
 probe:
-  %diff = sub $U %hi, %lo
-  %half = lshr $U %diff, 1
-  %mid = add $U %lo, %half
-  %ep = getelementptr $E, ptr %data, $U %mid
+  %ep = getelementptr $E, ptr %data, $U %i
   %kp = getelementptr $E, ptr %ep, i32 0, i32 0
   %c = call fastcc i32 @vn2_cmp_$KT(ptr %kp, ptr %k)
-  %eq = icmp eq i32 %c, 0
-  br i1 %eq, label %hit, label %step
-hit:
-  store i1 true, ptr %found
-  ret $U %mid
-step:
   %lt = icmp slt i32 %c, 0
-  br i1 %lt, label %right, label %left
-right:
-  %next = add $U %mid, 1
+  br i1 %lt, label %next, label %stop
+next:
+  %i1 = add $U %i, 1
   br label %loop
-left:
-  br label %loop
+stop:
+  %eq = icmp eq i32 %c, 0
+  store i1 %eq, ptr %found
+  ret $U %i
 miss:
-  ret $U %lo
+  ret $U %i
 }
 
 ; The child of %node under which key %k is: the number of separators that
-; are no more than it.
+; are no more than it, counted from the first on.
 define internal fastcc $U @vn2_map_child_$MID(ptr %node, ptr %k) nounwind {
 entry:
   %np = getelementptr $N, ptr %node, i32 0, i32 3
@@ -76,28 +70,23 @@ entry:
   %seps = sub $U %n, 1
   br label %loop
 loop:
-  %lo = phi $U [ 0, %entry ], [ %next, %right ], [ %lo, %left ]
-  %hi = phi $U [ %seps, %entry ], [ %hi, %right ], [ %mid, %left ]
-  %more = icmp ult $U %lo, %hi
+  %j = phi $U [ 0, %entry ], [ %j1, %next ]
+  %more = icmp ult $U %j, %seps
   br i1 %more, label %probe, label %done
 probe:
-  %diff = sub $U %hi, %lo
-  %half = lshr $U %diff, 1
-  %mid = add $U %lo, %half
-  %sp = getelementptr $N, ptr %node, i32 0, i32 4, $U %mid
+  %sp = getelementptr $N, ptr %node, i32 0, i32 4, $U %j
   %c = call fastcc i32 @vn2_cmp_$KT(ptr %sp, ptr %k)
   %le = icmp sle i32 %c, 0
-  br i1 %le, label %right, label %left
-right:
-  %next = add $U %mid, 1
-  br label %loop
-left:
+  br i1 %le, label %next, label %done
+next:
+  %j1 = add $U %j, 1
   br label %loop
 done:
-  ret $U %lo
+  ret $U %j
 }
 
-; The entry of key %k in map %m, a tree or an array, or null.
+; The entry of key %k in map %m, a tree or an array, or null: an array, a map
+; of up to one leaf or one a host gave, by the bisection of the array helpers.
 define internal fastcc ptr @vn2_map_lookup_$MID(ptr %m, ptr %k) nounwind {
 entry:
   %found = alloca i1
@@ -106,7 +95,14 @@ entry:
   %len0 = load $U, ptr %lp
   %cp = getelementptr %vn2.map, ptr %m, i32 0, i32 2
   %cap0 = load $U, ptr %cp
-  br label %descend
+  %rooted = icmp eq $U %cap0, $TREE
+  br i1 %rooted, label %descend, label %array
+array:
+  %ai = call fastcc $U @vn2_map_flat_find_$MID(ptr %m, ptr %k, ptr %found)
+  %aok = load i1, ptr %found
+  %aep = getelementptr $E, ptr %data0, $U %ai
+  %ar = select i1 %aok, ptr %aep, ptr null
+  ret ptr %ar
 descend:
   %data = phi ptr [ %data0, %entry ], [ %cd, %inner ]
   %len = phi $U [ %len0, %entry ], [ %cl, %inner ]
@@ -1404,6 +1400,12 @@ leaf:
   %kp = getelementptr $E, ptr %data, $U %at, i32 0
   ret ptr %kp
 }
+
+; ---------------------------------------------------------------------------
+; The check of a tree's shape, which the native harness alone asks for:
+; `codegen::emit_map_tree` leaves the lines from `@harness` to the end out of
+; a program.
+; @harness
 
 ; Whether the tree under %node, of %count entries, at %depth, is of the
 ; shape the helpers keep: a node of 2 (the root) or $IMIN to $IMAX

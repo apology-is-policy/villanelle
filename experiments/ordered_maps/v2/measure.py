@@ -37,7 +37,7 @@ HEADERS = ["host", "origin", "accept", "content-type", "content-length", "connec
 # Calls per run for 4,096 keys, for each REPETITIONS: more for fewer keys.
 WEIGHTS = {"insert": 1, "lookup": 4, "scan": 64, "drain": 1}
 CASES = {f"{operation} {n} {baseline}": (operation, n, baseline)
-         for operation in WEIGHTS for n in (8, 4096) for baseline in ("flat", "btree")}
+         for operation in WEIGHTS for n in (8, 64, 512, 4096, 32768) for baseline in ("flat", "btree")}
 
 
 def scaled(operation, n, repetitions):

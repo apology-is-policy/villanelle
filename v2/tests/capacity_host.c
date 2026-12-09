@@ -6,7 +6,7 @@
  * ends `exhausted` past it or where a size in bytes would wrap
  * ([E-Exhaust]): the module traps, and the host takes the trap, says so and
  * exits with 86. The allocator prints each request and refuses those of
- * more than 1 GiB, which ends the module by a trap too. The first argument
+ * more than 256 MiB, which ends the module by a trap too. The first argument
  * names the case. */
 #include <signal.h>
 #include <stdio.h>
@@ -16,7 +16,7 @@
 #include <unistd.h>
 #include "capacity.h"
 
-#define LIMIT ((uint64_t)1 << 30)
+#define LIMIT ((uint64_t)1 << 28)
 /* The capacity whose double takes the bit of a tail, and `isize.max`. */
 #define HALF (VN2_VEC_TAIL >> 1)
 #define MAX (VN2_VEC_TAIL - 1)
@@ -66,9 +66,11 @@ int main(int argc, char **argv) {
         vn2_call_grow(&v, 9, &more);
     } else if (strncmp(c, "insert-", 7) == 0) {
         /* A map whose keys are all 0, in pages that are read and never
-         * written: key 1 goes after them. Of HALF entries with a buffer of
-         * its own or static, it grows to `isize.max` entries; of
-         * `isize.max` entries it has no room to grow. */
+         * written: key 1 goes after them. Longer than a leaf, of HALF or
+         * `isize.max` entries, with a buffer of its own or static, it does
+         * not grow as an array but becomes a tree, whose level of leaves is
+         * the first request (oracle section 16.47); the allocator refuses
+         * it. */
         uint64_t len = strcmp(c, "insert-full") == 0 ? MAX : HALF;
         uint64_t cap = strcmp(c, "insert-static-half") == 0 ? 0 : len;
         size_t bytes = (size_t)len * 2 * sizeof(uint32_t);
