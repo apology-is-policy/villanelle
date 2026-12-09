@@ -329,6 +329,110 @@ pub enum Type {
     /// of `τ`; a place of this type is read, lent and decided as the `τ`
     /// inside it ([C1]).
     Box(Box<Type>),
+    /// `(τ̄) → τ` or `(τ̄) ■ K`: the type of a callable parameter of a control,
+    /// and of nothing else ([W14]).
+    Callable(Box<Callable>),
+}
+
+/// A callable type ([W14]): the types of its parameters, and the result of a
+/// function or the contract of a control.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct Callable {
+    pub parameters: Vec<Type>,
+    pub result: CallableResult,
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum CallableResult {
+    /// `(τ̄) → τ`: a function to `τ`.
+    Function(Type),
+    /// `(τ̄) ■ K`: a control with the contract `K`, each alternative with the
+    /// names and the types of its payload fields. `K` has no condition.
+    Control(Vec<(String, Vec<(String, Type)>)>),
+}
+
+impl Callable {
+    /// The contract of a control type, as the alternatives of an operation.
+    pub fn contract(&self) -> Vec<Alternative> {
+        match &self.result {
+            CallableResult::Function(_) => Vec::new(),
+            CallableResult::Control(alternatives) => alternatives
+                .iter()
+                .map(|(name, fields)| Alternative {
+                    name: name.clone(),
+                    fields: fields
+                        .iter()
+                        .map(|(field, ty)| Parameter {
+                            name: field.clone(),
+                            ty: ty.clone(),
+                            origins: Vec::new(),
+                        })
+                        .collect(),
+                    condition: None,
+                })
+                .collect(),
+        }
+    }
+
+    /// Applies `map` to every type in the callable type.
+    pub fn map_types(&self, mut map: impl FnMut(&Type) -> Type) -> Callable {
+        Callable {
+            parameters: self.parameters.iter().map(&mut map).collect(),
+            result: match &self.result {
+                CallableResult::Function(ty) => CallableResult::Function(map(ty)),
+                CallableResult::Control(alternatives) => CallableResult::Control(
+                    alternatives
+                        .iter()
+                        .map(|(name, fields)| {
+                            (
+                                name.clone(),
+                                fields
+                                    .iter()
+                                    .map(|(field, ty)| (field.clone(), map(ty)))
+                                    .collect(),
+                            )
+                        })
+                        .collect(),
+                ),
+            },
+        }
+    }
+}
+
+impl fmt::Display for Callable {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("(")?;
+        for (index, parameter) in self.parameters.iter().enumerate() {
+            if index > 0 {
+                formatter.write_str(", ")?;
+            }
+            write!(formatter, "{parameter}")?;
+        }
+        formatter.write_str(")")?;
+        match &self.result {
+            CallableResult::Function(ty) => write!(formatter, " → {ty}"),
+            CallableResult::Control(alternatives) => {
+                formatter.write_str(" ■ {")?;
+                for (index, (name, fields)) in alternatives.iter().enumerate() {
+                    if index > 0 {
+                        formatter.write_str(" │ ")?;
+                    }
+                    formatter.write_str(name)?;
+                    if !fields.is_empty() {
+                        formatter.write_str(" {")?;
+                        for (position, (field, ty)) in fields.iter().enumerate() {
+                            if position > 0 {
+                                formatter.write_str(", ")?;
+                            }
+                            write!(formatter, "{field} : {ty}")?;
+                        }
+                        formatter.write_str("}")?;
+                    }
+                }
+                formatter.write_str("}")
+            }
+        }
+    }
 }
 
 impl Type {
@@ -399,6 +503,7 @@ impl fmt::Display for Type {
             Type::Map(k, v) => write!(formatter, "{k} ⇀ {v}"),
             Type::Ref(BorrowMode::Shared, inner) => write!(formatter, "&{inner}"),
             Type::Ref(BorrowMode::Exclusive, inner) => write!(formatter, "&~{inner}"),
+            Type::Callable(callable) => write!(formatter, "{callable}"),
         }
     }
 }
@@ -568,6 +673,25 @@ pub enum Expr {
     /// `? e₁ → e₂ │ e₃` of this type: the value of the branch that the
     /// condition chooses, which alone is evaluated ([E-Cond], [C1]).
     Cond(Box<Expr>, Box<Expr>, Box<Expr>, Type),
+    /// `x(ē)`: a call of the parameter `x` of a function type, of this
+    /// result type ([W14]). Its arguments are those of a function ([W5a]).
+    Apply(VarRef, Vec<Expr>, Type),
+    /// A lambda, as the operand for a callable parameter of this type
+    /// ([W15]): the function it is lifted to, whose parameters are the
+    /// lambda's and then one for each name it captures, and the operands
+    /// that lend those names, `&z` or a name of shared borrow type
+    /// (section 4.3 of the core).
+    Lambda(FunctionId, Vec<Expr>, Type),
+    /// A function or a control named as the operand for a callable
+    /// parameter of this type ([W14]).
+    Callee(Callee, Type),
+}
+
+/// What a callable parameter is given by name ([W14]).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum Callee {
+    Function(FunctionId),
+    Control(ControlId),
 }
 
 impl Expr {
@@ -604,6 +728,9 @@ impl Expr {
             | Expr::Box(_, ty)
             | Expr::Unbox(_, ty)
             | Expr::Cond(_, _, _, ty)
+            | Expr::Apply(_, _, ty)
+            | Expr::Lambda(_, _, ty)
+            | Expr::Callee(_, ty)
             | Expr::TasksEmpty(_, ty) => ty.clone(),
         }
     }
@@ -613,7 +740,9 @@ impl Expr {
     pub fn lends(&self) -> bool {
         match self {
             Expr::Borrow(_, _, _) => true,
-            Expr::Struct(_, fields, _) => fields.iter().any(Expr::lends),
+            Expr::Struct(_, fields, _) | Expr::Lambda(_, fields, _) => {
+                fields.iter().any(Expr::lends)
+            }
             _ => false,
         }
     }
@@ -696,6 +825,11 @@ pub struct Function {
     pub precondition: Option<Expr>,
     pub result: Type,
     pub body: Expr,
+    /// For a lambda lifted to a function ([W15]), the number of the
+    /// lambda's own parameters; the parameters after them stand for the
+    /// names it captures. Such a function is checked where the lambda is
+    /// written ([P9]), and not as itself.
+    pub lambda: Option<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -723,6 +857,14 @@ pub struct Control {
 }
 
 impl Control {
+    /// Whether the control takes a callable parameter ([W14]): it runs as
+    /// the closed instances that its operands give (section 4.3).
+    pub fn takes_callable(&self) -> bool {
+        self.parameters
+            .iter()
+            .any(|parameter| matches!(parameter.ty, Type::Callable(_)))
+    }
+
     /// Whether this extern async control is cancellable (`[W12]`): lists `cancelled`.
     pub fn is_cancellable(&self) -> bool {
         self.is_async && self.body.is_none() && self.contract.iter().any(|a| a.name == "cancelled")
@@ -942,6 +1084,13 @@ pub enum Operation {
         id: VariantId,
         borrow: Option<BorrowMode>,
     },
+    /// Decides the parameter `x` of a control type ([W14]), with the
+    /// contract of that type. It occurs only in a control with callable
+    /// parameters, which runs as its closed instances (section 4.3).
+    Parameter {
+        var: VarId,
+        contract: Vec<Alternative>,
+    },
 }
 
 impl Operation {
@@ -954,6 +1103,7 @@ impl Operation {
             Operation::Builtin { op, .. } => op.name(),
             Operation::Outcome(_) => "outcome",
             Operation::Variant { id, .. } => &program.variants[*id].name,
+            Operation::Parameter { .. } => "a parameter of control type",
         }
     }
 
@@ -971,7 +1121,9 @@ impl Operation {
                 });
                 alts
             }
-            Operation::Builtin { contract, .. } => contract.clone(),
+            Operation::Builtin { contract, .. } | Operation::Parameter { contract, .. } => {
+                contract.clone()
+            }
             Operation::Outcome(id) => program.outcomes[*id].alternatives.clone(),
             Operation::Variant { id, borrow } => program.variants[*id]
                 .constructors
@@ -1159,9 +1311,13 @@ impl Program {
     /// Usage kind of `ty` (`copy < drop < must`, [T1]).
     pub fn kind(&self, ty: &Type) -> Kind {
         match ty {
-            Type::Bool | Type::Int(_) | Type::Float(_) | Type::Ref(BorrowMode::Shared, _) => {
-                Kind::Copy
-            }
+            // A callable parameter is only called ([W14]); its operand is
+            // given by the closed program (section 4.3 of the core).
+            Type::Bool
+            | Type::Int(_)
+            | Type::Float(_)
+            | Type::Ref(BorrowMode::Shared, _)
+            | Type::Callable(_) => Kind::Copy,
             Type::String | Type::Ref(BorrowMode::Exclusive, _) => Kind::Drop,
             Type::Struct(id, _) => self.structs[*id].kind,
             Type::Variant(id, _) => self.variants[*id].kind,
@@ -1180,6 +1336,7 @@ impl Program {
     pub fn is_fault_releasable(&self, ty: &Type) -> bool {
         match ty {
             Type::Bool
+            | Type::Callable(_)
             | Type::Int(_)
             | Type::Float(_)
             | Type::String
@@ -1203,6 +1360,8 @@ impl Program {
         fn occurs(program: &Program, ty: &Type, seen: &mut Vec<Type>) -> bool {
             match ty {
                 Type::Resource(_, _) => true,
+                // A control type holds no resource ([W14]).
+                Type::Callable(_) => false,
                 Type::Bool
                 | Type::Int(_)
                 | Type::Float(_)
@@ -1261,6 +1420,7 @@ impl Program {
     pub fn holds_obligation(&self, ty: &Type) -> bool {
         match ty {
             Type::Bool
+            | Type::Callable(_)
             | Type::Int(_)
             | Type::Float(_)
             | Type::String
@@ -1290,7 +1450,7 @@ impl Program {
             | Type::TasksNamed(_) => false,
             Type::Vector(elem) | Type::Box(elem) => self.is_clonable(elem),
             Type::Map(k, v) => self.is_clonable(k) && self.is_clonable(v),
-            Type::Ref(_, _) | Type::Named(_) | Type::Applied(..) => false,
+            Type::Ref(_, _) | Type::Named(_) | Type::Applied(..) | Type::Callable(_) => false,
         }
     }
 
@@ -1400,6 +1560,7 @@ pub fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         | Expr::Count(_)
         | Expr::UsizeMax
         | Expr::Old(_, _)
+        | Expr::Callee(_, _)
         | Expr::Var(_, _) => false,
         Expr::Borrow(_, place, _) => place.steps.iter().any(|step| match step {
             PlaceStep::Index(at, _) => occurs(at, wanted),
@@ -1430,6 +1591,8 @@ pub fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         Expr::Struct(_, items, _)
         | Expr::Variant(_, _, items, _)
         | Expr::Vector(items, _)
+        | Expr::Apply(_, items, _)
+        | Expr::Lambda(_, items, _)
         | Expr::Call(_, items, _) => items.iter().any(|item| occurs(item, wanted)),
     }
 }

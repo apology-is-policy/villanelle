@@ -213,6 +213,9 @@ pub fn check_c_names(program: &Program) -> Result<(), String> {
         .map(|m| (m.to_string(), format!("the header's own `{m}`")))
         .collect();
     for (cid, control) in program.controls.iter().enumerate() {
+        if control.takes_callable() {
+            continue;
+        }
         let mut seen: HashMap<String, String> = HashMap::new();
         let mut slots: Vec<(String, String)> = control
             .parameters
@@ -645,8 +648,16 @@ fn rooted_in_name(expr: &Expr) -> bool {
     }
 }
 
+/// Compiled code is emitted for the closed program (section 4.3 of the
+/// core), in which no control that is emitted takes a callable parameter
+/// and no expression calls one ([`crate::closing`]).
+fn closed_away() -> ! {
+    unreachable!("compiled code is emitted for the closed program")
+}
+
 fn needs_drop(program: &Program, ty: &Type) -> bool {
     match ty {
+        Type::Callable(_) => closed_away(),
         Type::Bool | Type::Int(_) | Type::Float(_) | Type::Ref(_, _) | Type::Resource(_, _) => {
             false
         }
@@ -840,6 +851,7 @@ fn llvm_float_constant(value: Float) -> String {
 
 fn llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
+        Type::Callable(_) => closed_away(),
         Type::Float(float_ty) => llvm_float_ty(*float_ty).to_string(),
         Type::Bool => "i1".to_string(),
         Type::Int(int_ty) => llvm_int_ty(*int_ty, usize_bits).to_string(),
@@ -944,6 +956,7 @@ fn c_header_scalar_ty(ty: &Type, usize_bits: u32) -> &'static str {
 
 fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
+        Type::Callable(_) => closed_away(),
         Type::Bool
         | Type::Int(_)
         | Type::Float(_)
@@ -1022,6 +1035,7 @@ fn align_up(offset: usize, align: usize) -> usize {
 fn type_size_align(program: &Program, ty: &Type, usize_bits: u32) -> (usize, usize) {
     let u_bytes = if usize_bits <= 32 { 4 } else { 8 };
     match ty {
+        Type::Callable(_) => closed_away(),
         Type::Float(FloatType::F32) => (4, 4),
         Type::Float(FloatType::F64) => (8, 8),
         Type::Bool => (1, 1),
@@ -1222,6 +1236,9 @@ fn compute_control_terminate_tys(program: &Program) -> Vec<Option<Type>> {
 /// `vn2.string`/`vec`/`map`/aggregate structs, `extern` host adapters, fault
 /// release hooks, and public defined control entry points.
 pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
+    // Compiled code is that of the closed program (section 4.3 of the core).
+    let closed = crate::closing::closed(program);
+    let program = &*closed;
     let usize_c = if usize_bits <= 32 {
         "uint32_t"
     } else {
@@ -1405,6 +1422,10 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
 
     let term_tys = compute_control_terminate_tys(program);
     for (cid, control) in program.controls.iter().enumerate() {
+        // A control with callable parameters runs as its instances.
+        if control.takes_callable() {
+            continue;
+        }
         let upper_ctrl = symbol_name(&control.name).to_ascii_uppercase();
         for (alt_idx, alt) in control.contract.iter().enumerate() {
             let upper_alt = alt.name.to_ascii_uppercase();
@@ -1545,7 +1566,7 @@ pub fn c_map_types(program: &Program) -> Vec<(Type, Type)> {
     }
     let mut seen = HashSet::new();
     let mut maps = Vec::new();
-    for control in &program.controls {
+    for control in program.controls.iter().filter(|c| !c.takes_callable()) {
         for p in &control.parameters {
             visit(program, &p.ty, &mut seen, &mut maps);
         }
@@ -4529,6 +4550,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
 
     fn emit_expr(&mut self, expr: &Expr, access: &VarAccess<'_>) -> String {
         match expr {
+            Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => closed_away(),
             // [E-Float]: IEEE 754 at the type's width, with no flag that
             // lets LLVM reassociate, contract or assume ([R2]).
             Expr::Float(value, _) => llvm_float_constant(*value),
@@ -6505,6 +6527,7 @@ fn emit_operation_call(
     }
 
     match op_kind {
+        Operation::Parameter { .. } => closed_away(),
         Operation::AwaitNext(_, _) => unreachable!("handled before allocating output slots"),
         Operation::Control(cid) | Operation::RunControl(cid) | Operation::AwaitControl(cid) => {
             let callee = &program.controls[*cid];
@@ -8125,6 +8148,9 @@ fn emit_pop_first(
 /// Emits the textual LLVM IR module for all functions, boundaries, and controls
 /// of `program`.
 pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
+    // Compiled code is that of the closed program (section 4.3 of the core).
+    let closed = crate::closing::closed(program);
+    let program = &*closed;
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     // A map past one leaf is a counted B+tree (oracle section 16.47).
@@ -8283,7 +8309,7 @@ fn emit_program_bodies<'a>(
 
     // Defined controls (`@vn2_ctrl_<id>`) and C-ABI wrappers (`@vn2_call_<name>`).
     for (id, control) in program.controls.iter().enumerate() {
-        if let Some(body) = &control.body {
+        if let Some(body) = control.body.as_ref().filter(|_| !control.takes_callable()) {
             let params = control_parameters(control);
             let fslot = if control.faults {
                 Some("%out_fault".to_string())
@@ -9620,6 +9646,19 @@ pub fn emit_native_harness_with_frame_refusal(
     usize_bits: u32,
     refusal: Option<&crate::oracle::FrameRefusal>,
 ) -> Result<String, String> {
+    // Compiled code is that of the closed program (section 4.3 of the core).
+    let closed = crate::closing::closed(program);
+    let program = &*closed;
+    if let Some(spec) = specs.iter().find(|spec| {
+        program
+            .control(&spec.entry)
+            .is_some_and(|id| program.controls[id].takes_callable())
+    }) {
+        return Err(format!(
+            "`{}` takes a callable parameter, and is invoked only by a decision or a capture in a defined control ([W14])",
+            spec.entry
+        ));
+    }
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;
@@ -9635,7 +9674,7 @@ pub fn emit_native_harness_with_frame_refusal(
 
     // 2. Register harness print types & string literals into the SAME `reg`.
     let mut used_print = BTreeSet::new();
-    for ctrl in &program.controls {
+    for ctrl in program.controls.iter().filter(|c| !c.takes_callable()) {
         reg.intern_bytes(ctrl.name.as_bytes());
         for p in &ctrl.parameters {
             register_print_type(&mut reg, &p.ty, &mut used_print);
@@ -10676,6 +10715,9 @@ pub fn run_native_ir(
     ir: &str,
     opt_level: u8,
 ) -> Result<NativeBatch, String> {
+    // Compiled code is that of the closed program (section 4.3 of the core).
+    let closed = crate::closing::closed(program);
+    let program = &*closed;
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let id = COUNTER.fetch_add(1, Ordering::Relaxed);
     let pid = std::process::id();

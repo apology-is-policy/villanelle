@@ -398,6 +398,9 @@ pub enum Expr {
     /// `? e₁ → e₂ │ e₃`: the value of `e₂` where `e₁` is true and of `e₃`
     /// where it is false; only that branch is evaluated ([E-Cond]).
     Cond(Box<Expr>, Box<Expr>, Box<Expr>),
+    /// `x̄ ↦ e`: a lambda, written only as the operand for a callable
+    /// parameter ([W15]).
+    Lambda(Vec<String>, Box<Expr>),
 }
 
 // Printing. The output is the glyph form, and reading it back gives the same
@@ -413,7 +416,7 @@ fn expr_level(expr: &Expr) -> u8 {
         Expr::Unary(_, _) | Expr::Move(_) | Expr::Borrow(_, _) => UNARY_LEVEL,
         Expr::Integer(value) if value.is_negative() => UNARY_LEVEL,
         Expr::Field(_, _) | Expr::Index(_, _) => POSTFIX_LEVEL,
-        Expr::Cond(_, _, _) => CONDITIONAL_LEVEL,
+        Expr::Cond(_, _, _) | Expr::Lambda(_, _) => CONDITIONAL_LEVEL,
         _ => 8,
     }
 }
@@ -560,6 +563,17 @@ fn print_expr(out: &mut String, expr: &Expr, minimum: u8) {
             print_expr(out, chosen, 1);
             out.push_str(" │ ");
             print_expr(out, other, CONDITIONAL_LEVEL);
+        }
+        Expr::Lambda(parameters, body) => {
+            if let [one] = parameters.as_slice() {
+                out.push_str(one);
+            } else {
+                out.push('(');
+                out.push_str(&parameters.join(", "));
+                out.push(')');
+            }
+            out.push_str(" ↦ ");
+            print_expr(out, body, CONDITIONAL_LEVEL);
         }
     }
     if level < minimum {

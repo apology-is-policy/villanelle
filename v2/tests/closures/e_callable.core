@@ -1,0 +1,215 @@
+// [W14], [W15], section 4.3 of the core: a control may take a parameter of a
+// callable type. The operand for it is a function or a control named, a
+// lambda `x̄ ↦ e`, or a parameter of the calling control of that type. A
+// call of such a control runs the closed instance that its operands give:
+// in it, `x(ē)` calls the function given, with the names a lambda captured
+// lent shared after `ē`, and a decision on a parameter of control type is
+// one on the control given, at the same site.
+
+function double(x : u32) : u32 := x * 2
+
+function plus(a : u32, b : u32) : u32 := a + b
+
+// A function parameter called twice, and named in the condition: the
+// condition calls what the parameter stands for ([E-Formula], [I8]).
+control apply_twice(f : (u32) → u32, x : u32)
+    ■ { result {value : u32} ⇐ value = f(f(x)) }
+⊤ ▷ ■ result {f(f(x))}
+
+// The condition says `f(x)`, and the body gives `x`: true only where `f`
+// leaves `x` as it is.
+control claims(f : (u32) → u32, x : u32)
+    ■ { result {value : u32} ⇐ value = f(x) }
+⊤ ▷ ■ result {x}
+
+control first(values : &[u32], accepts : (u32) → bool)
+    ■ { found {at : usize} │ none }
+⊤ ▷ l : ↻ scan(i : usize := 0) {
+    ⊤ ▷ d : ? i < len(values)
+    d.false ▷ □ missing {}
+    ⊤ ▷ t : ? accepts(values[i])
+    t.true ▷ □ hit {i}
+    ⊤ ▷ ↑ scan(i + 1)
+} ▸ hit {at} │ missing
+l.hit ▷ ■ found {at}
+⊤ ▷ ■ none
+
+control fold(values : &[u32], start : u32, step : (u32, u32) → u32)
+    ■ { total {value : u32} }
+⊤ ▷ l : ↻ scan(i : usize := 0, sum : u32 := start) {
+    ⊤ ▷ d : ? i < len(values)
+    d.false ▷ □ out {sum}
+    ⊤ ▷ ↑ scan(i + 1, step(sum, values[i]))
+} ▸ out {value}
+⊤ ▷ ■ total {value}
+
+control classify(x : u32) ■ { small │ large }
+⊤ ▷ t : ? x < 10
+t.true ▷ ■ small
+⊤ ▷ ■ large
+
+// A parameter of control type is decided at a site of its own.
+control count_small(values : &[u32], test : (u32) ■ { small │ large })
+    ■ { counted {n : usize} }
+⊤ ▷ l : ↻ scan(i : usize := 0, n : usize := 0) {
+    ⊤ ▷ d : ? i < len(values)
+    d.false ▷ □ out {n}
+    ⊤ ▷ c : Δ test(values[i]) ▸ small │ large
+    c.small ▷ ↑ scan(i + 1, n + 1)
+    ⊤ ▷ ↑ scan(i + 1, n)
+} ▸ out {total}
+⊤ ▷ ■ counted {total}
+
+// Parameters passed on, of either kind: the callee's instance is the one
+// for what they stand for.
+control count_twice(values : &[u32], test : (u32) ■ { small │ large })
+    ■ { counted {n : usize} }
+⊤ ▷ a : Δ count_small(values, test) ▸ counted {first}
+⊤ ▷ b : Δ count_small(values, test) ▸ counted {second}
+⊤ ▷ ■ counted {first + second}
+
+control apply_four(f : (u32) → u32, x : u32) ⊢ x ≤ 1000
+    ■ { result {value : u32} }
+⊤ ▷ a : Δ apply_twice(f, x) ▸ result {once}
+⊤ ▷ b : Δ apply_twice(f, once) ▸ result {twice}
+⊤ ▷ ■ result {twice}
+
+// A control with a callable parameter that invokes itself, passing the
+// parameter on: one instance, which calls itself.
+control repeat(f : (u32) → u32, n : u32, x : u32) ■ { result {value : u32} }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ result {x}
+⊤ ▷ r : Δ repeat(f, n - 1, f(x)) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+// Named operands: a function and a control.
+control by_double(x : u32) ■ { result {value : u32} }
+⊤ ▷ r : Δ apply_twice(double, x) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+control smalls(values : [u32]) ■ { counted {n : usize} }
+⊤ ▷ r : Δ count_small(&values, classify) ▸ counted {n}
+⊤ ▷ ■ counted {n}
+
+control smalls_twice(values : [u32]) ■ { counted {n : usize} }
+⊤ ▷ r : Δ count_twice(&values, classify) ▸ counted {n}
+⊤ ▷ ■ counted {n}
+
+control sum(values : [u32]) ■ { total {value : u32} }
+⊤ ▷ r : Δ fold(&values, 0, plus) ▸ total {value}
+⊤ ▷ ■ total {value}
+
+// Lambdas that capture a copy name, and two of them for one control: two
+// instances.
+control by_lambda(x : u32, k : u32) ■ { result {value : u32} }
+⊤ ▷ r : Δ apply_twice(y ↦ y + k, x) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+control both(x : u32, k : u32) ■ { results {added : u32, scaled : u32} }
+⊤ ▷ a : Δ apply_twice(y ↦ y + k, x) ▸ result {added}
+⊤ ▷ b : Δ apply_twice(y ↦ y * k, x) ▸ result {scaled}
+⊤ ▷ ■ results {added, scaled}
+
+// A lambda that captures names that are not copy: a vector and a string,
+// lent shared for the call ([E-Operands]); both are there after it.
+control above(values : [u32], limits : [u32], name : string)
+    ■ { found {at : usize, rest : usize, letters : usize} │ none }
+⊤ ▷ r : Δ first(&values, v ↦ usize(v) > len(limits) + len(name)) ▸ found {at} │ none
+r.found ▷ ■ found {at, len(limits), len(name)}
+⊤ ▷ ■ none
+
+// A lambda that captures a borrow, a box and a payload name.
+control within(values : &[u32], bound : u32) ■ { found {at : usize} │ none }
+⊤ ▷ held := box(bound)
+⊤ ▷ c : Δ apply_twice(double, 0) ▸ result {zero}
+⊤ ▷ r : Δ first(values, v ↦ usize(v) < len(values) + usize(zero) ∧ v ≠ held) ▸ found {at} │ none
+r.found ▷ ■ found {at}
+⊤ ▷ ■ none
+
+control fold_by_lambda(values : [u32], scale : u32) ■ { total {value : u32} }
+⊤ ▷ r : Δ fold(&values, 0, (sum, v) ↦ sum + v * scale) ▸ total {value}
+⊤ ▷ ■ total {value}
+
+// A lambda written in a loop body captures the loop's parameter.
+control nested(values : [u32]) ■ { total {value : u32} }
+⊤ ▷ l : ↻ turn(k : u32 := 0, sum : u32 := 0) {
+    ⊤ ▷ d : ? k = 3
+    d.true ▷ □ out {sum}
+    ⊤ ▷ r : Δ fold(&values, 0, (s, v) ↦ s + v + k) ▸ total {part}
+    ⊤ ▷ ↑ turn(k + 1, sum + part)
+} ▸ out {value}
+⊤ ▷ ■ total {value}
+
+control four_times(x : u32, k : u32) ■ { result {value : u32} }
+⊤ ▷ r : Δ apply_four(y ↦ y + k, x) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+control repeated(x : u32, k : u32, n : u32) ■ { result {value : u32} }
+⊤ ▷ r : Δ repeat(y ↦ y + k, n, x) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+// A capture of a control with a callable parameter: the outcome is that of
+// the instance.
+control captured(x : u32, k : u32) ■ { result {value : u32} }
+⊤ ▷ o := capture apply_twice(y ↦ y + k, x)
+⊤ ▷ d : Δ outcome(o) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+// The body of a lambda runs where the instance calls it: a division by a
+// captured zero is stuck there ([E-Arith]).
+control divided(x : u32, k : u32) ■ { result {value : u32} }
+⊤ ▷ r : Δ apply_twice(y ↦ y / k, x) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+control kept(x : u32) ■ { result {value : u32} }
+⊤ ▷ r : Δ claims(y ↦ y, x) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+control broken(x : u32) ■ { result {value : u32} }
+⊤ ▷ r : Δ claims(double, x) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+// A lambda lends where a capture lends, so it is evaluated after the
+// operands that lend nothing ([E-Operands]): the move of `name` comes
+// first, whatever the order in which they are written.
+control takes(accepts : (u32) → bool, s : string) ■ { kept {n : usize} }
+⊤ ▷ t : ? accepts(3)
+t.true ▷ ■ kept {len(s)}
+⊤ ▷ ■ kept {0}
+
+control moves_then_lends(name : string) ■ { kept {n : usize} }
+⊤ ▷ r : Δ takes(v ↦ usize(v) < len(name), name) ▸ kept {n}
+⊤ ▷ ■ kept {n}
+
+control lends_a_copy(name : string) ■ { kept {n : usize} }
+⊤ ▷ other := clone(name)
+⊤ ▷ r : Δ takes(v ↦ usize(v) < len(name), other) ▸ kept {n}
+⊤ ▷ ■ kept {n}
+
+//! run by_double(3) => done result {12}
+//! run by_double(1073741824) => stuck X7 E-Arith
+//! run smalls([1, 50, 9, 20, 3]) => done counted {3}
+//! run smalls([]) => done counted {0}
+//! run smalls_twice([1, 50, 9, 20, 3]) => done counted {6}
+//! run sum([1, 2, 3, 4]) => done total {10}
+//! run by_lambda(3, 4) => done result {11}
+//! run by_lambda(4294967290, 4) => stuck X7 E-Arith
+//! run both(3, 4) => done results {11, 48}
+//! run above([1, 5, 9, 2], [7, 7], "ab") => done found {1, 2, 2}
+//! run above([1, 5, 9, 2], [7, 7, 7, 7], "abcde") => done none
+//! run within([5, 0, 1, 7], 0) => done found {2}
+//! run within([5, 9, 9], 9) => done none
+//! run fold_by_lambda([1, 2, 3], 10) => done total {60}
+//! run nested([1, 2]) => done total {15}
+//! run four_times(1, 2) => done result {9}
+//! run repeated(1, 3, 4) => done result {13}
+//! run repeated(7, 3, 0) => done result {7}
+//! run captured(3, 4) => done result {11}
+//! run divided(12, 2) => done result {3}
+//! run divided(12, 0) => stuck X7 E-Arith
+//! run kept(5) => done result {5}
+//! run broken(5) => stuck X7 E-Exit
+//! run broken(0) => done result {0}
+//! run moves_then_lends("abcd") => stuck X2 E-Var
+//! run lends_a_copy("abcd") => done kept {4}
+//! run lends_a_copy("ab") => done kept {0}

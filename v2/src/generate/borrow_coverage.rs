@@ -330,6 +330,7 @@ impl Coverage {
                 self.borrow_expr(chosen, names);
                 self.borrow_expr(other, names);
             }
+            Expr::Lambda(_, body) => self.borrow_expr(body, names),
             Expr::Struct(_, items)
             | Expr::Variant(_, _, items)
             | Expr::Vector(items)

@@ -233,6 +233,7 @@ fn expr_depth(expr: &Expr) -> usize {
         Expr::Cond(condition, chosen, other) => expr_depth(condition)
             .max(expr_depth(chosen))
             .max(expr_depth(other)),
+        Expr::Lambda(_, body) => expr_depth(body),
         Expr::Struct(_, items)
         | Expr::Variant(_, _, items)
         | Expr::Vector(items)
@@ -6058,7 +6059,8 @@ impl Elaborator {
                 | Type::Float(_)
                 | Type::String
                 | Type::TasksNamed(_)
-                | Type::Tasks(_, _) => false,
+                | Type::Tasks(_, _)
+                | Type::Callable(_) => false,
                 Type::Vector(elem) | Type::Box(elem) => inner(elab, elem, seen),
                 Type::Map(k, v) => inner(elab, k, seen) || inner(elab, v, seen),
                 Type::Named(name) => {
@@ -6439,6 +6441,7 @@ impl Elaborator {
                 .expr_type(inner, scopes)
                 .map(|t| Type::Ref(*mode, Box::new(t.deref_type().clone()))),
             Expr::Len(_) | Expr::Count(_) => Some(Type::Int(IntType::Usize)),
+            Expr::Lambda(_, _) => None,
             Expr::TasksEmpty(prod) => {
                 if prod.is_empty() {
                     None
@@ -10782,6 +10785,15 @@ fn rename_expr(expr: &mut Expr, renames: &HashMap<String, String>) {
             rename_expr(condition, renames);
             rename_expr(chosen, renames);
             rename_expr(other, renames);
+        }
+        // The parameters of a lambda are its own names ([W15]).
+        Expr::Lambda(parameters, body) => {
+            let outer: HashMap<String, String> = renames
+                .iter()
+                .filter(|(name, _)| !parameters.contains(name))
+                .map(|(name, renamed)| (name.clone(), renamed.clone()))
+                .collect();
+            rename_expr(body, &outer);
         }
         Expr::Call(_, args)
         | Expr::Struct(_, args)

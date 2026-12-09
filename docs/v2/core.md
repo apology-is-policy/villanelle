@@ -317,15 +317,15 @@ Well-formedness:
   view, and `K` has no condition. A parameter `x` of callable type is used
   only by calling it, `x(ē)` for a function type and a decision on `x` for
   a control type, and as the operand for a callable parameter of the
-  same type; it is never read otherwise, bound, captured or passed to
-  anything else. The operand for a parameter of callable type `π` is one of
+  same type; it is never read otherwise, bound, captured, taken into the
+  care of a boundary or passed to anything else. The operand for a parameter of callable type `π` is one of
   these, and occurs nowhere else:
   - for `(τ̄) → τ`, a function `fn⟨τ̄′⟩` with no precondition whose
     parameter types are `τ̄` and whose result is `τ`, or a lambda ([W15]);
   - for `(τ̄) ■ K`, a defined control `f⟨τ̄′⟩` that is not `async`, is pure
     (fact logic, [I10]), has no precondition, no condition, no `faults` and
     no callable parameter, whose parameter types are `τ̄` and whose contract
-    has the alternatives of `K`, in any order, each with the payload types
+    has the alternatives of `K` in their order, each with the payload types
     of `K` in their order;
   - a parameter of the calling control that has the type `π`.
 
@@ -402,24 +402,26 @@ for the **closed program**, in which every callable parameter is replaced by
 its operand, as the author chose on 9 December 2026: each call names a closed
 instance, which calls directly, and no closure is a value.
 
-- A lambda `x̄ ↦ e` of a control is a function of the closed program: its
-  parameters are `x̄`, then one for each name `z` that it captures, in the
-  order of their first mention in `e`, of type `&τ` for a name of type `τ`,
-  or of `z`'s own type where that is a shared borrow; its body is `e`.
+- A lambda `x̄ ↦ e` of a control is a function `λ` of the closed program:
+  its parameters are `x̄`, then one for each name `z` that it captures, in
+  the order of their first mention in `e`, of type `&τ` for a name of type
+  `τ` (the `τ` inside it for a box, [W13]), or of `z`'s own type where that
+  is a shared borrow; its body is `e`. Its captures are the fields `z̄` of a
+  view struct `W_λ` of those types, and `W₀` is a view struct with no field.
 - A decision or capture on a control `f` whose operands for its callable
-  parameters are `c̄` invokes the instance `f{c̄}`. In its body each call of a
-  callable parameter calls the operand given for it: `x(ē)` becomes `fn(ē)`
-  for a function, and the call of the lambda's function on `ē` and the names
-  it captured for a lambda; a decision on `x` becomes one on the control `g`,
-  at the same site. In its signature, each callable parameter
-  given a lambda becomes one parameter for each name the lambda captures,
-  of the lambda function's type for it, and one given a named function or
-  control none. At the call, the operand of the lambda becomes the operands
-  for those parameters, in order: `&z` for a captured name `z`, or `z` itself
-  for a name of shared borrow type ([W8]).
+  parameters are `c̄` invokes the instance `f{c̄}`. In its signature each
+  callable parameter `x` keeps its place and has the type `W_λ` where it is
+  given a lambda and `W₀` where it is given a named function or control.
+  In its body each call of a callable parameter calls the operand given
+  for it: `x(ē)` becomes `fn(ē)` for a function, and `λ(ē, x.z₁, …, x.zₖ)`
+  for a lambda; a decision on `x` becomes one on the control `g`, at the
+  same site, with its arms in their order. At the call, the operand of the
+  lambda becomes the view `W_λ {ō}`, with `&z` for a captured name `z`, or
+  `z` itself for a name of shared borrow type ([W8]), and a named function
+  or control becomes `W₀ {}`.
 - A callable parameter passed on passes on what it stands for: in the
   instance `f{c̄}`, the operand `x` for a parameter of a callee stands for
-  the operand that `c̄` gives `x`, and for the parameters of its captures.
+  the operand that `c̄` gives `x`, and passes on its view.
 
 A lambda calls no callable parameter ([W14]), so a lambda is one function of
 the closed program whatever instance it is in, and a program has finitely
@@ -627,8 +629,8 @@ term of a formula.
 - **[E-Borrow]** An operand `&p` or `&~p` resolves `p` to a place and creates a
   borrow of it by [B3].
 - **[E-Operands]** An operand **lends** when it is `&p` or `&~p`, a view
-  constructor with a field that lends, or a lambda that captures a name
-  (section 4.3). Where a command or a view constructor
+  constructor with a field that lends, or a lambda with a capture that
+  lends, as the view it becomes does (section 4.3). Where a command or a view constructor
   takes several operands, those that do not lend are evaluated first, left to
   right, and those that lend afterwards, left to right. Expressions have no
   effects ([W5]), so only the bookkeeping can tell: every read of a statement
@@ -2027,7 +2029,9 @@ document's: a control with a callable parameter is not `async`, a lambda
 calls no callable parameter and captures no exclusive borrow and no view,
 and a decision on a control parameter is not captured. Each keeps the
 closed program of section 4.3 one function per lambda; none is needed by
-the reference programs.
+the reference programs. The views of section 4.3 are this document's too:
+with one parameter in the place of each callable parameter, an instance
+keeps the names and the order of the parameters of its control.
 
 ## 12. Changes after acceptance
 
@@ -2088,3 +2092,4 @@ and what asked for it:
 | 7 December 2026 | The grammar has the types `f32` and `f64` and the float literals `r`. [E-Float] says what a float is and what its literals, operators, comparisons and conversions to a float give; section 6.6 adds `total_order` and a decision that converts a float to an integer type; [C1] types them, says that a value compared whole holds no float, and keeps floats out of the keys of maps; [E-Compare], [R2], the table of kinds and section 6.1 refer to them. Section 10 no longer lists floating-point numbers as outside the core. | The plan's phase 5 (Numbers) lists floats, which neither v1 nor this document had. What they are is the author's choice of 7 December 2026 (section 11); the names of the alternatives of the two operations are not. |
 | 9 December 2026 | The grammar of expressions has the conditional `? e → e │ e`. [E-Cond] says that only the branch the condition chooses is evaluated, and that it is consumed or read as the conditional is; [C1] types it and says that it lends nothing and, where its type is not `copy`, has values built for it as branches; [P7] says that a branch's obligations are owed under its condition. Section 10 lists it. | The author's choices of 9 December 2026 for the value-position decisions of phase 5 (plan, phase 5; corpus limits O2 and O3): a conditional expression, pure, in functions, formulas and control bodies, so that a function can branch. The restriction on branches of a type that is not `copy` is this document's: the history bits of [R4] and the availability of [O1] are formulas over sites, and a condition inside an expression is none. |
 | 9 December 2026 | Section 3 has callable parameter types `(τ̄) → τ` and `(τ̄) ■ K`, lambdas `x̄ ↦ e`, named functions and controls as operands, the call `x(ē)` and a decision on a parameter. [W14] and [W15] say where they occur and what an operand for a callable parameter is; section 4.3 gives the closed program that runs; [E-Operands] and [L1] say that a lambda lends what it captures shared; [C1] types them; [P8] and [P9] say where a lambda's body is checked; section 7.2 and the fact logic's [I8] say what a call of a function parameter denotes; sections 10 and 11. | The author's choices of 9 December 2026 for the closures of phase 5 (plan, phase 5): non-escaping closures as anonymous instances, control parameters that are pure and named, a lambda's obligations from its types and the facts where it is written, and contracts that mention a function parameter. The reference programs `first_match` and `search` take callable parameters. |
+| 9 December 2026 | [W14] asks that a control given for a parameter of control type list the alternatives of its type in their order, and says that a callable parameter is not taken into the care of a boundary. Section 4.3 gives an instance one parameter of a view type in the place of each callable parameter, the view of a lambda's captures or the empty view, where it gave one parameter for each capture. [E-Operands] says that a lambda lends where a capture lends. | The crate (oracle section 16.51): an arm names an alternative by its place in the contract, so a decision on a parameter becomes one on the control given only where the orders agree; a parameter of control type taken into the care of a boundary would be called in its contingency; one parameter for each callable parameter keeps the names of the instance those of its control, and a capture of a name of borrow type lends nothing. |

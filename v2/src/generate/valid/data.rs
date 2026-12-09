@@ -253,6 +253,7 @@ pub(super) fn mentioned(expr: &Expr, out: &mut BTreeSet<String>) {
             mentioned(chosen, out);
             mentioned(other, out);
         }
+        Expr::Lambda(_, body) => mentioned(body, out),
         Expr::Struct(_, items)
         | Expr::Variant(_, _, items)
         | Expr::Vector(items)

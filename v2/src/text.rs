@@ -11,7 +11,7 @@ use crate::syntax::{
     Function, LoopParameter, OutcomeDecl, Parameter, Place, PlaceStep, Program, ResourceDecl,
     Selector, Statement, StructDecl, Unary, VariantConstructor, VariantDecl,
 };
-use crate::typed::{BorrowMode, Type};
+use crate::typed::{BorrowMode, Callable, CallableResult, Type};
 use std::fmt;
 
 #[derive(Clone, Debug)]
@@ -57,6 +57,8 @@ enum Tok {
     Move,
     EmptyMap,
     MapArrow,
+    /// `↦` of a lambda ([W15]).
+    MapsTo,
     In,
     LeftParen,
     RightParen,
@@ -324,6 +326,7 @@ fn lex(source: &str) -> Result<Vec<Token>, ParseError> {
                 '▾' => (Tok::Move, 1),
                 '∅' => (Tok::EmptyMap, 1),
                 '⇀' => (Tok::MapArrow, 1),
+                '↦' => (Tok::MapsTo, 1),
                 '∈' => (Tok::In, 1),
                 '⟨' => (Tok::LeftAngle, 1),
                 '⟩' => (Tok::RightAngle, 1),
@@ -350,6 +353,7 @@ fn lex(source: &str) -> Result<Vec<Token>, ParseError> {
                 '|' if pair('>') => (Tok::Guard, 2),
                 '|' if pair('|') => (Tok::Or, 2),
                 '|' if pair('=') && characters.get(index + 2) == Some(&'>') => (Tok::MapArrow, 3),
+                '|' if pair('-') && characters.get(index + 2) == Some(&'>') => (Tok::MapsTo, 3),
                 '|' => (Tok::Bar, 1),
                 '&' if pair('&') => (Tok::And, 2),
                 '&' => (Tok::Amp, 1),
@@ -542,6 +546,9 @@ impl Parser {
     }
 
     fn ty(&mut self) -> Parsed<Type> {
+        if self.peek() == &Tok::LeftParen {
+            return self.callable_ty();
+        }
         if self.eat(&Tok::And) {
             let mode = if self.eat(&Tok::Tilde) {
                 BorrowMode::Exclusive
@@ -569,6 +576,38 @@ impl Parser {
             return Ok(Type::Map(Box::new(left), Box::new(right)));
         }
         Ok(left)
+    }
+
+    /// `(τ̄) → τ` or `(τ̄) ■ K`, a callable type ([W14]).
+    fn callable_ty(&mut self) -> Parsed<Type> {
+        self.expect(Tok::LeftParen, "`(`")?;
+        let mut parameters = Vec::new();
+        while !self.eat(&Tok::RightParen) {
+            if !parameters.is_empty() {
+                self.expect(Tok::Comma, "`,`")?;
+            }
+            parameters.push(self.ty()?);
+        }
+        let result = if self.eat(&Tok::Arrow) {
+            CallableResult::Function(self.ty()?)
+        } else if self.eat(&Tok::Exit) {
+            let mut alternatives = Vec::new();
+            for alternative in self.contract_alternatives(false)? {
+                if alternative.condition.is_some() {
+                    return self.error("a callable type has no condition ([W14])");
+                }
+                let fields = alternative
+                    .fields
+                    .into_iter()
+                    .map(|field| (field.name, field.ty))
+                    .collect();
+                alternatives.push((alternative.name, fields));
+            }
+            CallableResult::Control(alternatives)
+        } else {
+            return self.error("expected `→` or `■` after the parameter types of a callable type");
+        };
+        Ok(Type::Callable(Box::new(Callable { parameters, result })))
     }
 
     fn base_ty(&mut self) -> Parsed<Type> {
@@ -1096,9 +1135,47 @@ impl Parser {
             if !out.is_empty() {
                 self.expect(Tok::Comma, "`,`")?;
             }
-            out.push(self.expr()?);
+            out.push(self.argument()?);
         }
         Ok(out)
+    }
+
+    /// An argument: an expression, or a lambda `x ↦ e` or `(x̄) ↦ e` ([W15]).
+    fn argument(&mut self) -> Parsed<Expr> {
+        if matches!(self.peek(), Tok::Name(_)) && self.peek_at(1) == &Tok::MapsTo {
+            let parameter = self.name("a parameter of the lambda")?;
+            self.advance();
+            return Ok(Expr::Lambda(vec![parameter], Box::new(self.expr()?)));
+        }
+        if self.peek() == &Tok::LeftParen {
+            let mut offset = 1;
+            let mut names = 0;
+            loop {
+                match self.peek_at(offset) {
+                    Tok::Name(_) if offset == 1 || self.peek_at(offset - 1) == &Tok::Comma => {
+                        names += 1;
+                        offset += 1;
+                    }
+                    Tok::Comma if names > 0 && matches!(self.peek_at(offset - 1), Tok::Name(_)) => {
+                        offset += 1;
+                    }
+                    Tok::RightParen if self.peek_at(offset + 1) == &Tok::MapsTo => {
+                        self.advance();
+                        let mut parameters = Vec::new();
+                        while !self.eat(&Tok::RightParen) {
+                            if !parameters.is_empty() {
+                                self.expect(Tok::Comma, "`,`")?;
+                            }
+                            parameters.push(self.name("a parameter of the lambda")?);
+                        }
+                        self.expect(Tok::MapsTo, "`↦`")?;
+                        return Ok(Expr::Lambda(parameters, Box::new(self.expr()?)));
+                    }
+                    _ => break,
+                }
+            }
+        }
+        self.expr()
     }
 
     fn command(&mut self) -> Parsed<Command> {
@@ -1346,11 +1423,13 @@ impl Parser {
                 arguments,
             });
         }
+        // The value of a bind is an operand: a lambda reads here, and
+        // `resolve` refuses it ([W15]).
         Ok(Command::Bind {
             mutable,
             name,
             ty,
-            value: self.expr()?,
+            value: self.argument()?,
         })
     }
 

@@ -243,7 +243,8 @@ impl SortTag {
             | Type::Applied(..)
             | Type::OutcomeNamed(_)
             | Type::TasksNamed(_)
-            | Type::Ref(_, _) => None,
+            | Type::Ref(_, _)
+            | Type::Callable(_) => None,
         }
     }
 

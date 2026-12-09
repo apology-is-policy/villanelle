@@ -65,6 +65,9 @@ pub enum Reason {
     /// The decision is in an `async` control and the callee holds `run`
     /// ([W10]).
     RunIntoAsync,
+    /// The callee takes a callable parameter: it runs as the closed instance
+    /// that the operands give ([W14], section 4.3 of the core).
+    Callable,
 }
 
 impl std::fmt::Display for Kept {
@@ -73,6 +76,7 @@ impl std::fmt::Display for Kept {
             Reason::Recursive => "it reaches itself through decisions",
             Reason::ExitInBoundary => "it has an exit inside a boundary",
             Reason::RunIntoAsync => "it holds `run` and the decision is in an async control",
+            Reason::Callable => "it takes a callable parameter",
         };
         write!(
             f,
@@ -325,6 +329,8 @@ fn kept_decisions(
                     Reason::ExitInBoundary
                 } else if into_async && contains_run(&callee.body) {
                     Reason::RunIntoAsync
+                } else if takes_callable(callee) {
+                    Reason::Callable
                 } else {
                     unreachable!("the decision on `{operation}` in `{holder}` is expanded")
                 };
@@ -382,7 +388,16 @@ fn is_expandable_callee(
             && !c.is_async
             && !has_exit_in_boundary(&c.body)
             && !(into_async && contains_run(&c.body))
+            && !takes_callable(c)
     })
+}
+
+/// Whether a control takes a callable parameter ([W14]).
+fn takes_callable(control: &Control) -> bool {
+    control
+        .parameters
+        .iter()
+        .any(|parameter| matches!(parameter.ty, Type::Callable(_)))
 }
 
 /// Whether `statements` contain `run`, as a decision or a capture.
@@ -760,6 +775,7 @@ fn collect_old_uses(expr: &Expr, len_old: &mut HashSet<String>, val_old: &mut Ha
             collect_old_uses(l, len_old, val_old);
             collect_old_uses(r, len_old, val_old);
         }
+        Expr::Lambda(_, body) => collect_old_uses(body, len_old, val_old),
         Expr::Call(_, args)
         | Expr::Struct(_, args)
         | Expr::Variant(_, _, args)
@@ -1242,6 +1258,9 @@ fn is_var_used_in_expr(expr: &Expr, name: &str) -> bool {
                 || is_var_used_in_expr(l, name)
                 || is_var_used_in_expr(r, name)
         }
+        Expr::Lambda(parameters, body) => {
+            !parameters.iter().any(|parameter| parameter == name) && is_var_used_in_expr(body, name)
+        }
         Expr::Call(_, args)
         | Expr::Struct(_, args)
         | Expr::Variant(_, _, args)
@@ -1638,6 +1657,15 @@ fn subst_and_rename_expr(
             subst_and_rename_expr(c, var_map, old_exc);
             subst_and_rename_expr(l, var_map, old_exc);
             subst_and_rename_expr(r, var_map, old_exc);
+        }
+        // The parameters of a lambda are its own names ([W15]).
+        Expr::Lambda(parameters, body) => {
+            let outer: HashMap<String, String> = var_map
+                .iter()
+                .filter(|(name, _)| !parameters.contains(name))
+                .map(|(name, renamed)| (name.clone(), renamed.clone()))
+                .collect();
+            subst_and_rename_expr(body, &outer, old_exc);
         }
         Expr::Call(_, args)
         | Expr::Struct(_, args)

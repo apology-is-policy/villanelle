@@ -449,6 +449,7 @@ fn walk(expr: &mut Expr, visit: &mut dyn FnMut(&mut Expr)) {
             walk(chosen, visit);
             walk(other, visit);
         }
+        Expr::Lambda(_, body) => walk(body, visit),
         Expr::Struct(_, items)
         | Expr::Variant(_, _, items)
         | Expr::Vector(items)

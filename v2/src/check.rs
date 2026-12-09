@@ -189,6 +189,7 @@ impl CheckedProgram {
 
 /// Checks every function, named boundary, and defined control of `program`.
 pub fn check(program: &Program) -> Result<CheckedProgram, Error> {
+    refuse_callables(program)?;
     let mut certificates = Proofs::default();
     let mut warnings = Vec::new();
     for (id, function) in program.functions.iter().enumerate() {
@@ -231,6 +232,7 @@ pub fn check(program: &Program) -> Result<CheckedProgram, Error> {
 /// the named boundaries are checked first, as `check` does, and an error in
 /// one of them is the error of the whole.
 pub fn check_each(program: &Program) -> Result<Vec<(String, Option<Error>)>, Error> {
+    refuse_callables(program)?;
     let mut certificates = Proofs::default();
     let mut warnings = Vec::new();
     for (id, function) in program.functions.iter().enumerate() {
@@ -343,8 +345,50 @@ fn unfold_place(program: &Program, place: &Place) -> Place {
 }
 
 /// Unfolds non-recursive function calls in `expr` ([I8]).
+/// STAND-IN until the checker of callable parameters (closures, phase 5):
+/// a program in which a control takes a callable parameter ([W14]) is
+/// refused, by [P8] and [P9], which the checker does not apply yet. The
+/// oracle, the erased semantics and compiled code run such programs as
+/// their closed instances (section 4.3 of the core).
+fn refuse_callables(program: &Program) -> Result<(), Error> {
+    for control in &program.controls {
+        if let Some(parameter) = control
+            .parameters
+            .iter()
+            .find(|parameter| matches!(parameter.ty, Type::Callable(_)))
+        {
+            let line = control
+                .body
+                .as_ref()
+                .and_then(|body| body.bodies.first())
+                .and_then(|body| body.statements.first())
+                .map_or(0, |statement| statement.line);
+            return Err(Error {
+                control: control.name.clone(),
+                line,
+                clause: "P9",
+                message: format!(
+                    "the parameter `{}` has a callable type, which the checker does not check yet (a stand-in until the checker of closures)",
+                    parameter.name
+                ),
+                counterexample: None,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// STAND-IN until the checker of callable parameters: [`check`] and
+/// [`check_each`] refuse a program with a callable parameter ([W14]) before
+/// they look at a body, so no walker meets a call of a parameter, a lambda
+/// or a named operand for one.
+fn callables_refused() -> ! {
+    unreachable!("a program with callable parameters is refused before it is checked")
+}
+
 fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
     match expr {
+        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
         Expr::Boolean(_)
         | Expr::Integer(_, _)
         | Expr::Float(_, _)
@@ -450,6 +494,7 @@ fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
 
 fn subst_parameters(expr: &Expr, args: &[Expr]) -> Expr {
     match expr {
+        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
         Expr::Boolean(_)
         | Expr::Integer(_, _)
         | Expr::Float(_, _)
@@ -880,6 +925,7 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
         return LinearTerm::constant(c);
     }
     match &unfolded {
+        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
         Expr::Boolean(b) => LinearTerm::from_i128(i128::from(*b)),
         Expr::Integer(n, _) => LinearTerm::constant(n.clone()),
         Expr::String(s) => {
@@ -1449,6 +1495,7 @@ fn check_expr_obligations(
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
     match expr {
+        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
         Expr::Boolean(_)
         | Expr::Integer(_, _)
         | Expr::Float(_, _)
@@ -1934,6 +1981,7 @@ fn check_expr_pure_ownership(
     line: u32,
 ) -> Result<(), Error> {
     match expr {
+        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
         Expr::Boolean(_)
         | Expr::Integer(_, _)
         | Expr::Float(_, _)
@@ -2187,6 +2235,7 @@ fn check_function(
 
 fn collect_read_vars(expr: &Expr, out: &mut Vec<VarId>) {
     match expr {
+        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
         Expr::Boolean(_)
         | Expr::Integer(_, _)
         | Expr::Float(_, _)
@@ -3008,6 +3057,7 @@ impl<'a> BodyChecker<'a> {
         in_loop: bool,
     ) -> Result<(), Error> {
         match expr {
+            Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
             Expr::Boolean(_)
             | Expr::Integer(_, _)
             | Expr::Float(_, _)
@@ -5421,6 +5471,7 @@ impl<'a> BodyChecker<'a> {
         post: &mut [LinearTerm],
     ) -> Result<(), Error> {
         match op_kind {
+            Operation::Parameter { .. } => callables_refused(),
             // [TK2]: the set is available; the task gives up its turn here
             // ([TK4], [TK5]).
             Operation::AwaitNext(set, _) => {
@@ -5547,6 +5598,7 @@ impl<'a> BodyChecker<'a> {
     ) {
         let contract_alt = &decision.contract[arm.alternative];
         match decision.operation {
+            Operation::Parameter { .. } => callables_refused(),
             Operation::AwaitNext(set, producer) => {
                 self.next_facts(at, *set, *producer, atom, arm.alternative, field_terms);
             }
@@ -6552,6 +6604,7 @@ fn outcome_control(program: &Program, outcome: OutcomeId) -> Option<ControlId> {
 
 fn max_param_index(expr: &Expr) -> usize {
     match expr {
+        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
         Expr::Boolean(_)
         | Expr::Integer(_, _)
         | Expr::Float(_, _)
@@ -7105,6 +7158,7 @@ fn decompose_place_expr<'e>(
 
 fn collect_expr_mentions(expr: &Expr, out: &mut BTreeSet<VarId>) {
     match expr {
+        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
         Expr::Boolean(_)
         | Expr::Integer(_, _)
         | Expr::Float(_, _)
@@ -7887,6 +7941,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         line: u32,
     ) -> Result<Vec<(usize, Formula)>, Error> {
         match expr {
+            Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
             Expr::Boolean(_)
             | Expr::Integer(_, _)
             | Expr::Float(_, _)

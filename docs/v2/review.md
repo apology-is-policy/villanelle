@@ -4249,7 +4249,16 @@ Approved by the author on 23 November 2026, in this order:
    parameters of function and control types and lambdas that capture by
    shared loans, are specified in the core ([W14], [W15], section 4.3,
    [C1], [L1], [P9]), the fact logic ([I8], [I10]) and Rails ([U27]) since
-   that day. No layer of the crate has them yet.
+   that day. Since the same day they are in the core text, `resolve`, the
+   oracle, the erased semantics and compiled code, which run the closed
+   program of section 4.3 of the core (`v2/src/closing.rs`, oracle section
+   16.51): a test runs 27 runs of `v2/tests/closures/e_callable.core` in
+   both semantics, the 22 that end also in compiled code at both widths and
+   both levels, and refuses 41 programs each by its clause ([W14], [W15],
+   [C1]). STAND-IN: the checker refuses a program with a callable
+   parameter, by [P9] (`check::refuse_callables`), until it checks them;
+   nothing that relies on it is verified. The Rails reader ([U27]) and the
+   generator do not write them yet.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

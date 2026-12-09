@@ -199,6 +199,7 @@ impl Renamer<'_> {
                 self.expr(chosen)?;
                 self.expr(other)
             }
+            Expr::Lambda(_, body) => self.expr(body),
             Expr::Struct(name, fields)
             | Expr::Variant(name, _, fields)
             | Expr::Call(name, fields) => {

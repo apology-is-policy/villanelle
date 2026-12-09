@@ -1275,6 +1275,7 @@ impl Evaluator<'_> {
     /// `e ⇓ v` in a pure read context (such as inside a function body).
     fn value(&self, expr: &Expr, env: &dyn Env) -> Result<Value, Fail> {
         Ok(match expr {
+            Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => closed_away(),
             Expr::Boolean(value) => Value::Bool(*value),
             Expr::Integer(value, _) => Value::Int(value.clone()),
             Expr::Float(value, ty) => Value::Float(*ty, *value),
@@ -1528,6 +1529,7 @@ impl Evaluator<'_> {
     /// integers, total, and with no obligation of its own.
     fn term(&self, expr: &Expr, env: &dyn Env) -> Result<Value, Fail> {
         Ok(match expr {
+            Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => closed_away(),
             Expr::Boolean(value) => Value::Bool(*value),
             Expr::Integer(value, _) => Value::Int(value.clone()),
             Expr::Float(value, ty) => Value::Float(*ty, *value),
@@ -2411,6 +2413,7 @@ impl<'a> Machine<'a> {
                 | Expr::Call(_, _, _)
         );
         let value = match expr {
+            Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => closed_away(),
             Expr::Boolean(v) => Value::Bool(*v),
             Expr::Integer(v, _) => Value::Int(v.clone()),
             Expr::Float(v, ty) => Value::Float(*ty, *v),
@@ -4251,6 +4254,7 @@ impl<'a> Machine<'a> {
         arguments: &[Expr],
     ) -> Result<Option<Answered>, Fail> {
         match op_kind {
+            Operation::Parameter { .. } => closed_away(),
             Operation::Control(callee_id) => {
                 let arg_values = self.eval_operands(arguments)?;
                 let callee = &self.program.controls[*callee_id];
@@ -5539,6 +5543,10 @@ pub fn run(
     host: &mut dyn Host,
     config: &Config,
 ) -> Run {
+    // A control with callable parameters runs as its closed instances
+    // (section 4.3 of the core).
+    let closed = crate::closing::closed(program);
+    let program = &*closed;
     let frames = FrameRequests::new(config);
     let mut machine = Machine {
         frames: &frames,
@@ -5585,6 +5593,11 @@ pub fn run(
     let control = &program.controls[id];
     if control.body.is_none() {
         return refuse(format!("`{entry}` is an extern control"));
+    }
+    if control.takes_callable() {
+        return refuse(format!(
+            "`{entry}` takes a callable parameter, and is invoked only by a decision or a capture in a defined control ([W14])"
+        ));
     }
     let typed = arguments.len() == control.parameters.len()
         && arguments
@@ -5675,4 +5688,10 @@ pub fn run(
         steps: machine.steps,
         rules: machine.rules,
     }
+}
+
+/// The semantics runs the closed program (section 4.3 of the core), in
+/// which no body calls a callable parameter ([`crate::closing`]).
+fn closed_away() -> ! {
+    unreachable!("a run is of the closed program")
 }

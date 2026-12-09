@@ -397,6 +397,7 @@ impl Arith<'_> {
 
     fn eval(self, expr: &Expr, names: &Names) -> Result<Value, String> {
         Ok(match expr {
+            Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => closed_away(),
             Expr::Boolean(value) => Value::Bool(*value),
             Expr::Integer(value, ty) => {
                 self.int_value(self.word(&Value::Int(value.clone()), *ty), *ty)
@@ -714,6 +715,7 @@ fn may_fault(program: &Program, command: &Command, tasks: bool) -> bool {
         | Command::Decide {
             op_kind: operation, ..
         } => match operation {
+            Operation::Parameter { .. } => closed_away(),
             Operation::Control(control)
             | Operation::AwaitControl(control)
             | Operation::RunControl(control)
@@ -779,6 +781,7 @@ fn collect_consumed_vars(
     out: &mut Vec<VarId>,
 ) {
     match expr {
+        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => closed_away(),
         Expr::Var(VarRef::Local(id), expr_ty) => {
             if consumed {
                 match &body.vars[*id].ty {
@@ -922,6 +925,7 @@ fn compute_body_availability(
                 arguments,
                 ..
             } => match operation {
+                Operation::Parameter { .. } => closed_away(),
                 Operation::Control(cid)
                 | Operation::AwaitControl(cid)
                 | Operation::RunControl(cid) => {
@@ -1852,6 +1856,7 @@ impl<'a> Machine<'a> {
 
     fn eval_expr(&self, expr: &Expr) -> Result<Value, String> {
         Ok(match expr {
+            Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => closed_away(),
             Expr::Boolean(value) => Value::Bool(*value),
             Expr::Integer(value, ty) => self
                 .arith
@@ -2939,6 +2944,7 @@ impl<'a> Machine<'a> {
     ) -> Result<Option<Result<(usize, Vec<Value>), End>>, String> {
         let program = self.program;
         match op_kind {
+            Operation::Parameter { .. } => closed_away(),
             Operation::Control(callee_id) => {
                 let values = self.eval_operands(arguments)?;
                 let callee = &program.controls[*callee_id];
@@ -3792,6 +3798,10 @@ pub fn run(
     host: &mut dyn Host,
     config: &Config,
 ) -> Run {
+    // A control with callable parameters runs as its closed instances
+    // (section 4.3 of the core).
+    let closed = crate::closing::closed(program);
+    let program = &*closed;
     let refuse = |detail: String| Run {
         end: End::NotAnExecution(detail),
         trace: Vec::new(),
@@ -3808,6 +3818,11 @@ pub fn run(
     let control = &program.controls[id];
     if control.body.is_none() {
         return refuse(format!("`{entry}` is an extern control"));
+    }
+    if control.takes_callable() {
+        return refuse(format!(
+            "`{entry}` takes a callable parameter, and is invoked only by a decision or a capture in a defined control ([W14])"
+        ));
     }
     if arguments.len() != control.parameters.len() {
         return refuse(format!(
@@ -3900,4 +3915,10 @@ pub fn run(
         trace: machine.trace,
         steps,
     }
+}
+
+/// The semantics runs the closed program (section 4.3 of the core), in
+/// which no body calls a callable parameter ([`crate::closing`]).
+fn closed_away() -> ! {
+    unreachable!("a run is of the closed program")
 }

@@ -15,6 +15,7 @@
 //! | `terms`, `lia`, `rational` | Terms, rows and proofs; the theory check on integers; the rationals of its simplex method |
 //! | `counts` | The work of the search as counts, so that it is measured without a clock |
 //! | `check` | The Phase 3 checker: coverage, acknowledgement, availability, obligations and effects |
+//! | `closing` | The closed program: a control with callable parameters as the instances its operands give (section 4.3 of the core) |
 //! | `expand` | Theorem 4 call expansion: in-place expansion of decisions on defined controls |
 //! | `codegen` | The Phase 4 typed LLVM IR and C ABI backend under the erased semantics ([R1] to [R3]) |
 //! | `oracle`, `host` | The instrumented semantics and the hosts of a run |
@@ -31,6 +32,7 @@ pub mod audit;
 pub mod bdd;
 pub mod certificate;
 pub mod check;
+pub mod closing;
 pub mod codegen;
 pub mod counts;
 pub mod differential;

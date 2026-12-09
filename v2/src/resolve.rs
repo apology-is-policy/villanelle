@@ -10,13 +10,14 @@ use crate::int::Int;
 use crate::syntax;
 use crate::typed::{
     Alternative, Arithmetic, Arm, Body, BodyId, BorrowMode, BoundaryDef, BoundaryId, BuiltinOp,
-    Command, Comparison, Control, ControlBody, ControlId, Expr, FloatType, Function, FunctionId,
-    IntType, Kind, LoopHead, Operation, OutcomeDef, OutcomeId, Overflow, Parameter, Place,
-    PlaceStep, Program, ResourceDef, ResourceId, Selector, Site, SiteId, Statement, StructDef,
-    StructId, Type, Var, VarId, VarRef, VariantConstructor, VariantDef, VariantId,
+    Callable, CallableResult, Callee, Command, Comparison, Control, ControlBody, ControlId, Expr,
+    FloatType, Function, FunctionId, IntType, Kind, LoopHead, Operation, OutcomeDef, OutcomeId,
+    Overflow, Parameter, Place, PlaceStep, Program, ResourceDef, ResourceId, Selector, Site,
+    SiteId, Statement, StructDef, StructId, Type, Var, VarId, VarRef, VariantConstructor,
+    VariantDef, VariantId,
 };
 use std::borrow::Cow;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
@@ -164,6 +165,69 @@ impl Scope for SignatureScope<'_> {
     }
 }
 
+/// The names of the body of a lambda ([W15]): its own parameters, and the
+/// names of the body around the operation, which it captures. The function
+/// the lambda is lifted to takes a captured name as a shared borrow, after
+/// the lambda's own parameters (section 4.3 of the core).
+struct LambdaScope<'s> {
+    globals: &'s Globals<'s>,
+    outer: &'s dyn Scope,
+    parameters: Vec<(String, Type)>,
+    /// The captured names in the order of their first mention, with their
+    /// types in the body around the lambda.
+    captures: RefCell<Vec<(VarId, Type)>>,
+    /// Why a name may not be captured, for the first such name.
+    refusal: RefCell<Option<Error>>,
+    line: u32,
+}
+
+impl LambdaScope<'_> {
+    fn refuse(&self, clause: &'static str, message: String) {
+        self.refusal.borrow_mut().get_or_insert(Error {
+            line: self.line,
+            clause,
+            message,
+        });
+    }
+}
+
+impl Scope for LambdaScope<'_> {
+    fn find(&self, name: &str) -> Option<(VarRef, Type)> {
+        if let Some(index) = self.parameters.iter().position(|(own, _)| own == name) {
+            return Some((VarRef::Parameter(index), self.parameters[index].1.clone()));
+        }
+        let (VarRef::Local(var), ty) = self.outer.find(name)? else {
+            return None;
+        };
+        let refused = match &ty {
+            Type::Callable(_) => {
+                Some(("W14", "a callable parameter, which a lambda does not call"))
+            }
+            Type::Ref(BorrowMode::Exclusive, _) => Some(("W15", "an exclusive borrow")),
+            Type::Tasks(_, _) | Type::TasksNamed(_) => Some(("W15", "a task set")),
+            _ if self.globals.is_view(&ty) => Some(("W15", "a view")),
+            _ => None,
+        };
+        if let Some((clause, what)) = refused {
+            self.refuse(clause, format!("a lambda captures `{name}`, {what}"));
+            return None;
+        }
+        let mut captures = self.captures.borrow_mut();
+        let index = match captures.iter().position(|(earlier, _)| *earlier == var) {
+            Some(index) => index,
+            None => {
+                captures.push((var, ty.clone()));
+                captures.len() - 1
+            }
+        };
+        let lifted = match ty {
+            Type::Ref(BorrowMode::Shared, _) => ty,
+            other => Type::Ref(BorrowMode::Shared, Box::new(other.unboxed().clone())),
+        };
+        Some((VarRef::Parameter(self.parameters.len() + index), lifted))
+    }
+}
+
 struct Globals<'a> {
     struct_ids: HashMap<&'a str, StructId>,
     variant_ids: HashMap<&'a str, VariantId>,
@@ -172,6 +236,12 @@ struct Globals<'a> {
     boundary_ids: HashMap<&'a str, BoundaryId>,
     function_ids: HashMap<&'a str, FunctionId>,
     function_types: Vec<(Vec<Type>, Type)>,
+    /// Whether each declared function has a precondition: such a function
+    /// is no operand for a callable parameter ([W14]).
+    function_preconditions: Vec<bool>,
+    /// The lambdas lifted to functions so far ([W15], section 4.3 of the
+    /// core), numbered after the declared functions.
+    lambdas: RefCell<Vec<Function>>,
     control_ids: HashMap<&'a str, ControlId>,
     structs: Vec<StructDef>,
     variants: Vec<VariantDef>,
@@ -213,6 +283,42 @@ impl Globals<'_> {
         }
     }
 
+    /// Whether a resource type occurs in `ty`, as the type itself, behind a
+    /// borrow or in a component ([I10], [W14]).
+    fn resource_occurs(&self, ty: &Type) -> bool {
+        fn occurs(globals: &Globals<'_>, ty: &Type, seen: &mut Vec<Type>) -> bool {
+            match ty {
+                Type::Resource(_, _) => true,
+                Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
+                    occurs(globals, inner, seen)
+                }
+                Type::Map(key, value) => occurs(globals, key, seen) || occurs(globals, value, seen),
+                Type::Struct(id, _) | Type::Variant(id, _) | Type::Outcome(id, _) => {
+                    if seen.contains(ty) {
+                        return false;
+                    }
+                    seen.push(ty.clone());
+                    let fields: Vec<&Parameter> = match ty {
+                        Type::Struct(_, _) => globals.structs[*id].fields.iter().collect(),
+                        Type::Variant(_, _) => globals.variants[*id]
+                            .constructors
+                            .iter()
+                            .flat_map(|constructor| constructor.fields.iter())
+                            .collect(),
+                        _ => globals.outcomes[*id]
+                            .alternatives
+                            .iter()
+                            .flat_map(|alternative| alternative.fields.iter())
+                            .collect(),
+                    };
+                    fields.iter().any(|field| occurs(globals, &field.ty, seen))
+                }
+                _ => false,
+            }
+        }
+        occurs(self, ty, &mut Vec::new())
+    }
+
     fn has_exclusive_borrow(&self, ty: &Type) -> bool {
         match ty {
             Type::Ref(BorrowMode::Exclusive, _) => true,
@@ -238,6 +344,13 @@ impl Globals<'_> {
             Type::Int(i) => Ok(Type::Int(*i)),
             Type::Float(f) => Ok(Type::Float(*f)),
             Type::String => Ok(Type::String),
+            // A callable type is the type of a parameter of a control and of
+            // nothing else ([W14]); `resolve_parameter_type` takes it there.
+            Type::Callable(_) => fail(
+                line,
+                "W14",
+                "a callable type is only the type of a parameter of a control",
+            ),
             Type::Ref(mode, inner) => {
                 if in_outcome {
                     return fail(
@@ -374,8 +487,71 @@ impl Globals<'_> {
         }
     }
 
+    /// A callable type with its types resolved, held to [W14]: a function's
+    /// parameters are `copy` or shared borrows and its result no borrow or
+    /// view ([W5a]); a control's types hold no resource and its payloads no
+    /// borrow or view.
+    fn resolve_callable(&self, callable: &Callable, line: u32) -> Result<Type, Error> {
+        let mut failure = None;
+        let resolved = callable.map_types(|ty| match self.resolve_type(ty, true, false, line) {
+            Ok(ty) => ty,
+            Err(error) => {
+                failure.get_or_insert(error);
+                Type::Bool
+            }
+        });
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        let refuse = |message: String| fail(line, "W14", message);
+        match &resolved.result {
+            CallableResult::Function(result) => {
+                for ty in &resolved.parameters {
+                    if self.kind(ty) != Kind::Copy {
+                        return refuse(format!(
+                            "a parameter of a function type has the type {ty}, which is not `copy` or `&τ`"
+                        ));
+                    }
+                }
+                if self.contains_borrow_or_view(result) {
+                    return refuse(format!(
+                        "the result of a function type is {result}, a borrow or a view"
+                    ));
+                }
+            }
+            CallableResult::Control(alternatives) => {
+                let mut names: Vec<&str> = Vec::new();
+                for (name, fields) in alternatives {
+                    if names.contains(&name.as_str()) {
+                        return refuse(format!("the control type lists `{name}` twice"));
+                    }
+                    names.push(name);
+                    for (field, ty) in fields {
+                        if self.contains_borrow_or_view(ty) {
+                            return refuse(format!(
+                                "the payload field `{field}` of a control type is {ty}, a borrow or a view"
+                            ));
+                        }
+                    }
+                }
+                let types = resolved.parameters.iter().chain(
+                    alternatives
+                        .iter()
+                        .flat_map(|(_, fields)| fields.iter().map(|(_, ty)| ty)),
+                );
+                for ty in types {
+                    if self.resource_occurs(ty) {
+                        return refuse(format!("a control type holds the resource type {ty}"));
+                    }
+                }
+            }
+        }
+        Ok(Type::Callable(Box::new(resolved)))
+    }
+
     fn is_clonable(&self, ty: &Type) -> bool {
         match ty.deref_type() {
+            Type::Callable(_) => false,
             Type::Bool | Type::Int(_) | Type::Float(_) | Type::String => true,
             Type::Struct(id, _) => self.structs[*id].clonable,
             Type::Variant(id, _) => self.variants[*id].clonable,
@@ -463,9 +639,11 @@ impl Globals<'_> {
 
     fn kind(&self, ty: &Type) -> Kind {
         match ty {
-            Type::Bool | Type::Int(_) | Type::Float(_) | Type::Ref(BorrowMode::Shared, _) => {
-                Kind::Copy
-            }
+            Type::Bool
+            | Type::Int(_)
+            | Type::Float(_)
+            | Type::Ref(BorrowMode::Shared, _)
+            | Type::Callable(_) => Kind::Copy,
             Type::String | Type::Ref(BorrowMode::Exclusive, _) => Kind::Drop,
             Type::Struct(id, _) => self.structs[*id].kind,
             Type::Variant(id, _) => self.variants[*id].kind,
@@ -483,6 +661,7 @@ impl Globals<'_> {
     fn is_fault_releasable(&self, ty: &Type) -> bool {
         match ty {
             Type::Bool
+            | Type::Callable(_)
             | Type::Int(_)
             | Type::Float(_)
             | Type::String
@@ -502,6 +681,7 @@ impl Globals<'_> {
     fn holds_obligation(&self, ty: &Type) -> bool {
         match ty {
             Type::Bool
+            | Type::Callable(_)
             | Type::Int(_)
             | Type::Float(_)
             | Type::String
@@ -568,6 +748,49 @@ impl Typer<'_> {
             return Ok(Cow::Owned(instance.clone()));
         }
         self.instance(name, member, fields)
+    }
+
+    /// A parameter of control type called in an expression: it is an
+    /// operation, and occurs only in a decision ([W14]).
+    fn applied_control<T>(&self, name: &str) -> Result<T, Error> {
+        fail(
+            self.line,
+            "W14",
+            format!("`{name}` is a parameter of control type, and is called only by a decision"),
+        )
+    }
+
+    /// `x(ē)`, a call of the parameter `x` of function type ([W14], [C1]):
+    /// its arguments are those of a function with its parameter types
+    /// ([W5a]).
+    fn apply(
+        &self,
+        name: &str,
+        var: VarRef,
+        callable: &Callable,
+        arguments: &[syntax::Expr],
+        expected: &Type,
+    ) -> Result<Expr, Error> {
+        let CallableResult::Function(result) = &callable.result else {
+            return self.applied_control(name);
+        };
+        if result != expected {
+            return self.error(format!(
+                "`{name}` yields {result}, and {expected} is expected"
+            ));
+        }
+        if callable.parameters.len() != arguments.len() {
+            return self.error(format!(
+                "`{name}` takes {} arguments, and {} are given",
+                callable.parameters.len(),
+                arguments.len()
+            ));
+        }
+        let mut built = Vec::with_capacity(arguments.len());
+        for (argument, ty) in arguments.iter().zip(&callable.parameters) {
+            built.push(self.function_argument(name, argument, ty)?);
+        }
+        Ok(Expr::Apply(var, built, result.clone()))
     }
 
     fn function(&self, name: &str) -> Result<FunctionId, Error> {
@@ -724,6 +947,12 @@ impl Typer<'_> {
                 (None, None) => None,
             },
             syntax::Expr::Call(name, arguments) => {
+                if let Some((_, Type::Callable(callable))) = self.scope.find(name) {
+                    return match &callable.result {
+                        CallableResult::Function(result) => Ok(Some(result.clone())),
+                        CallableResult::Control(_) => self.applied_control(name),
+                    };
+                }
                 if !self.globals.function_ids.contains_key(name.as_str()) && name == "trim" {
                     return Ok(Some(Type::String));
                 }
@@ -744,7 +973,18 @@ impl Typer<'_> {
                 );
             }
             syntax::Expr::Count(_) => Some(Type::Int(IntType::Usize)),
+            syntax::Expr::Lambda(_, _) => return self.misplaced_lambda(),
         })
+    }
+
+    /// A lambda written anywhere but as the operand for a callable
+    /// parameter ([W15]).
+    fn misplaced_lambda<T>(&self) -> Result<T, Error> {
+        fail(
+            self.line,
+            "W15",
+            "a lambda is written only as the operand for a parameter of function type",
+        )
     }
 
     /// Like `kind`, but preserves borrow types on names and view fields for `□` ([W8], [W9]).
@@ -1382,6 +1622,15 @@ impl Typer<'_> {
                         ),
                     );
                 }
+                if matches!(ty, Type::Callable(_)) {
+                    return fail(
+                        self.line,
+                        "W14",
+                        format!(
+                            "`{name}` has a callable type: it is called, or passed on as the operand for a callable parameter, and is no value"
+                        ),
+                    );
+                }
                 // [W8]: A name of borrow type stands for the value it refers to
                 // everywhere a value is expected.
                 let val_ty = ty.deref_type();
@@ -1596,6 +1845,9 @@ impl Typer<'_> {
                 self.conditional(condition, chosen, other, expected)
             }
             syntax::Expr::Call(name, arguments) => {
+                if let Some((var, Type::Callable(callable))) = self.scope.find(name) {
+                    return self.apply(name, var, &callable, arguments, expected);
+                }
                 if !self.globals.function_ids.contains_key(name.as_str()) && name == "trim" {
                     if *expected != Type::String {
                         return self
@@ -1642,6 +1894,7 @@ impl Typer<'_> {
                 "W11",
                 "`tasks⟨f⟩()` may only initialize a `~x : tasks⟨f⟩` local",
             ),
+            syntax::Expr::Lambda(_, _) => self.misplaced_lambda(),
             syntax::Expr::Count(set_name) => {
                 if *expected != Type::Int(IntType::Usize) {
                     return self.error(format!(
@@ -2177,6 +2430,10 @@ impl<'g, 'a> Builder<'g, 'a> {
         let typer = self.typer(Mode::Expression, line);
         let mut built = Vec::with_capacity(arguments.len());
         for (argument, ty) in arguments.iter().zip(types) {
+            if let Type::Callable(callable) = ty {
+                built.push(self.callable_operand(argument, callable, ty, line)?);
+                continue;
+            }
             if let Type::Ref(BorrowMode::Exclusive, inner) = ty {
                 // [W8]: A name or view field of type `&~τ` passes the borrow
                 // itself and is moved; the name may carry the move mark.
@@ -2230,6 +2487,258 @@ impl<'g, 'a> Builder<'g, 'a> {
             }
         }
         Ok(built)
+    }
+
+    /// The operand for a parameter of the callable type `ty` ([W14]): a
+    /// lambda for a function type ([W15]), a function or a control named,
+    /// or a parameter of the calling control of that type.
+    fn callable_operand(
+        &self,
+        argument: &syntax::Expr,
+        callable: &Callable,
+        ty: &Type,
+        line: u32,
+    ) -> Result<Expr, Error> {
+        let name = match argument {
+            syntax::Expr::Lambda(parameters, body) => {
+                return self.lambda(parameters, body, callable, ty, line);
+            }
+            syntax::Expr::Name(name) => name,
+            _ => {
+                return fail(
+                    line,
+                    "W14",
+                    format!(
+                        "the operand for a parameter of type {ty} is a lambda, a function, a control or a parameter of that type"
+                    ),
+                );
+            }
+        };
+        if let Some((var, var_ty)) = self.find(name) {
+            if var_ty != *ty {
+                return fail(
+                    line,
+                    "W14",
+                    format!("`{name}` has the type {var_ty}, and {ty} is expected"),
+                );
+            }
+            return Ok(Expr::Var(var, var_ty));
+        }
+        if let Some(&function) = self.globals.function_ids.get(name.as_str()) {
+            let CallableResult::Function(result) = &callable.result else {
+                return fail(
+                    line,
+                    "W14",
+                    format!("`{name}` is a function, and a control of type {ty} is expected"),
+                );
+            };
+            let (parameters, given) = &self.globals.function_types[function];
+            if parameters != &callable.parameters || given != result {
+                return fail(
+                    line,
+                    "W14",
+                    format!("the function `{name}` is not of the type {ty}"),
+                );
+            }
+            if self.globals.function_preconditions[function] {
+                return fail(
+                    line,
+                    "W14",
+                    format!("the function `{name}` has a precondition, and is given for {ty}"),
+                );
+            }
+            return Ok(Expr::Callee(Callee::Function(function), ty.clone()));
+        }
+        if let Some(&control) = self.globals.control_ids.get(name.as_str()) {
+            let CallableResult::Control(alternatives) = &callable.result else {
+                return fail(
+                    line,
+                    "W14",
+                    format!("`{name}` is a control, and a function of type {ty} is expected"),
+                );
+            };
+            self.control_operand(name, control, &callable.parameters, alternatives, line)?;
+            return Ok(Expr::Callee(Callee::Control(control), ty.clone()));
+        }
+        fail(line, "C1", format!("`{name}` is not in scope"))
+    }
+
+    /// [W14]: a control given for a parameter of control type is defined,
+    /// not `async`, with no precondition, no condition, no `faults` and no
+    /// callable parameter, and of the type of the parameter, with the
+    /// alternatives in their order; that it is pure the whole program says
+    /// (`check_control_operands`).
+    fn control_operand(
+        &self,
+        name: &str,
+        control: ControlId,
+        parameters: &[Type],
+        alternatives: &[(String, Vec<(String, Type)>)],
+        line: u32,
+    ) -> Result<(), Error> {
+        let given = &self.controls[control];
+        let refuse = |why: &str| {
+            fail(
+                line,
+                "W14",
+                format!("the control `{name}` {why}, and is given for a parameter of control type"),
+            )
+        };
+        if self.control_is_external[control] {
+            return refuse("is an extern control");
+        }
+        if given.is_async {
+            return refuse("is `async`");
+        }
+        if given.precondition.is_some() {
+            return refuse("has a precondition");
+        }
+        if given
+            .contract
+            .iter()
+            .any(|alternative| alternative.condition.is_some())
+        {
+            return refuse("has a condition");
+        }
+        if given.faults {
+            return refuse("says `faults`");
+        }
+        if given
+            .parameters
+            .iter()
+            .any(|parameter| matches!(parameter.ty, Type::Callable(_)))
+        {
+            return refuse("takes a callable parameter");
+        }
+        let same_parameters = given.parameters.len() == parameters.len()
+            && given
+                .parameters
+                .iter()
+                .zip(parameters)
+                .all(|(parameter, ty)| parameter.ty == *ty);
+        let same_contract =
+            given.contract.len() == alternatives.len()
+                && given.contract.iter().zip(alternatives).all(
+                    |(alternative, (wanted, fields))| {
+                        alternative.name == *wanted
+                            && alternative.fields.len() == fields.len()
+                            && alternative
+                                .fields
+                                .iter()
+                                .zip(fields)
+                                .all(|(field, (_, ty))| field.ty == *ty)
+                    },
+                );
+        if !same_parameters || !same_contract {
+            return refuse("is not of its type");
+        }
+        self.invocable(control, line)
+    }
+
+    /// A lambda `x̄ ↦ e` as the operand for a parameter of function type
+    /// ([W15]): it is lifted to a function whose parameters are the
+    /// lambda's and then one for each name it captures, and stands for
+    /// that function and the operands that lend those names (section 4.3).
+    fn lambda(
+        &self,
+        parameters: &[String],
+        body: &syntax::Expr,
+        callable: &Callable,
+        ty: &Type,
+        line: u32,
+    ) -> Result<Expr, Error> {
+        let CallableResult::Function(result) = &callable.result else {
+            return fail(
+                line,
+                "W15",
+                format!(
+                    "a lambda is given only for a parameter of function type, and {ty} is a control type"
+                ),
+            );
+        };
+        if parameters.len() != callable.parameters.len() {
+            return fail(
+                line,
+                "W15",
+                format!(
+                    "a lambda for {ty} has {} parameters, and {} are written",
+                    callable.parameters.len(),
+                    parameters.len()
+                ),
+            );
+        }
+        for (index, parameter) in parameters.iter().enumerate() {
+            if parameters[..index].contains(parameter) {
+                return fail(
+                    line,
+                    "W15",
+                    format!("the lambda names its parameter `{parameter}` twice"),
+                );
+            }
+        }
+        let scope = LambdaScope {
+            globals: self.globals,
+            outer: self,
+            parameters: parameters
+                .iter()
+                .cloned()
+                .zip(callable.parameters.iter().cloned())
+                .collect(),
+            captures: RefCell::new(Vec::new()),
+            refusal: RefCell::new(None),
+            line,
+        };
+        let built = Typer {
+            globals: self.globals,
+            scope: &scope,
+            mode: Mode::Expression,
+            line,
+        }
+        .build(body, result);
+        if let Some(refusal) = scope.refusal.take() {
+            return Err(refusal);
+        }
+        let built = built?;
+        let mut lifted: Vec<Parameter> = scope
+            .parameters
+            .iter()
+            .map(|(name, ty)| Parameter {
+                name: name.clone(),
+                ty: ty.clone(),
+                origins: Vec::new(),
+            })
+            .collect();
+        let typer = self.typer(Mode::Expression, line);
+        let mut operands = Vec::new();
+        for (var, var_ty) in scope.captures.take() {
+            let name = self.vars[var].name.clone();
+            let operand = match &var_ty {
+                Type::Ref(BorrowMode::Shared, _) => Expr::Var(VarRef::Local(var), var_ty),
+                _ => {
+                    let (place, _) = typer.lent_place(&syntax::Expr::Name(name.clone()))?;
+                    let lent = Type::Ref(BorrowMode::Shared, Box::new(place.ty.clone()));
+                    Expr::Borrow(BorrowMode::Shared, place, lent)
+                }
+            };
+            lifted.push(Parameter {
+                name,
+                ty: operand.ty(),
+                origins: Vec::new(),
+            });
+            operands.push(operand);
+        }
+        let mut lambdas = self.globals.lambdas.borrow_mut();
+        let id = self.globals.function_types.len() + lambdas.len();
+        let name = format!("λ{}", lambdas.len() + 1);
+        lambdas.push(Function {
+            name,
+            parameters: lifted,
+            precondition: None,
+            result: result.clone(),
+            body: built,
+            lambda: Some(parameters.len()),
+        });
+        Ok(Expr::Lambda(id, operands, ty.clone()))
     }
 
     /// [F5]: a control that holds `terminate n` is an entry control, and no
@@ -2402,7 +2911,59 @@ impl<'g, 'a> Builder<'g, 'a> {
             syntax::CallMode::Sync => {}
         }
 
+        if let Some((VarRef::Local(var), Type::Callable(callable))) = self.find(operation) {
+            if !matches!(callable.result, CallableResult::Control(_)) {
+                return fail(
+                    line,
+                    "W14",
+                    format!(
+                        "`{operation}` is a parameter of function type, called as `{operation}(ē)`"
+                    ),
+                );
+            }
+            if is_capture {
+                return fail(
+                    line,
+                    "W14",
+                    format!(
+                        "`{operation}` is a parameter of control type, decided and not captured"
+                    ),
+                );
+            }
+            let built_args = self.arguments(
+                &format!("`{operation}`"),
+                arguments,
+                &callable.parameters,
+                "C1",
+                line,
+            )?;
+            let contract = callable.contract();
+            return Ok((
+                0,
+                Operation::Parameter {
+                    var,
+                    contract: contract.clone(),
+                },
+                built_args,
+                contract,
+            ));
+        }
+
         if let Some(callee) = self.globals.control_ids.get(operation).copied() {
+            if self.control.is_none()
+                && self.controls[callee]
+                    .parameters
+                    .iter()
+                    .any(|parameter| matches!(parameter.ty, Type::Callable(_)))
+            {
+                return fail(
+                    line,
+                    "W14",
+                    format!(
+                        "`{operation}` takes a callable parameter, and is invoked only in a defined control"
+                    ),
+                );
+            }
             if self.controls[callee].is_async {
                 return fail(
                     line,
@@ -4013,6 +4574,15 @@ impl<'g, 'a> Builder<'g, 'a> {
                     format!("task set `{cap}` cannot be moved into a boundary contingency"),
                 );
             }
+            if matches!(ty, Type::Callable(_)) {
+                return fail(
+                    line,
+                    "W14",
+                    format!(
+                        "`{cap}` has a callable type, and is not taken into the care of a boundary"
+                    ),
+                );
+            }
             capture_vars.push(var);
             capture_types.push((cap.clone(), ty));
         }
@@ -4352,6 +4922,64 @@ fn resolve_parameters(
     Ok(out)
 }
 
+/// The parameters of a control: those of [`resolve_parameters`], and of a
+/// defined control that is not `async` also those of a callable type
+/// ([W14]).
+fn resolve_control_parameters(
+    globals: &Globals<'_>,
+    control: &syntax::Control,
+) -> Result<Vec<Parameter>, Error> {
+    let line = control.line;
+    let (callables, plain): (Vec<_>, Vec<_>) = control
+        .parameters
+        .iter()
+        .enumerate()
+        .partition(|(_, parameter)| matches!(parameter.ty, Type::Callable(_)));
+    if callables.is_empty() {
+        return resolve_parameters(
+            globals,
+            &control.parameters,
+            true,
+            false,
+            line,
+            "the parameter",
+        );
+    }
+    if control.external || control.is_async {
+        return fail(
+            line,
+            "W14",
+            format!(
+                "`{}` takes a callable parameter, and only a defined control that is not `async` does",
+                control.name
+            ),
+        );
+    }
+    let plain: Vec<syntax::Parameter> = plain.into_iter().map(|(_, p)| p.clone()).collect();
+    let mut resolved =
+        resolve_parameters(globals, &plain, true, false, line, "the parameter")?.into_iter();
+    let mut out: Vec<Parameter> = Vec::with_capacity(control.parameters.len());
+    for parameter in &control.parameters {
+        if out.iter().any(|earlier| earlier.name == parameter.name) {
+            return fail(
+                line,
+                "W4",
+                format!("the parameter `{}` is named twice", parameter.name),
+            );
+        }
+        let ty = match &parameter.ty {
+            Type::Callable(callable) => globals.resolve_callable(callable, line)?,
+            _ => resolved.next().expect("a resolved parameter").ty,
+        };
+        out.push(Parameter {
+            name: parameter.name.clone(),
+            ty,
+            origins: Vec::new(),
+        });
+    }
+    Ok(out)
+}
+
 /// Whether a move mark of the text form stands on an expression that is
 /// read. Its position decides whether an expression is consumed ([E-Var]):
 /// the value of a bind, an operand given by value, a payload, a field of a
@@ -4390,6 +5018,8 @@ fn marks_a_read(expr: &syntax::Expr, read: bool) -> bool {
         E::Call(_, arguments) => arguments
             .iter()
             .any(|argument| marks_a_read(argument, true)),
+        // A lambda reads what it captures ([W15]).
+        E::Lambda(_, body) => marks_a_read(body, true),
     }
 }
 
@@ -4453,6 +5083,12 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
                 calls(argument, out);
             }
         }
+        Expr::Apply(_, arguments, _) | Expr::Lambda(_, arguments, _) => {
+            for argument in arguments {
+                calls(argument, out);
+            }
+        }
+        Expr::Callee(_, _) => {}
     }
 }
 
@@ -4753,6 +5389,8 @@ pub fn resolve_with(
         boundary_ids: HashMap::new(),
         function_ids: HashMap::new(),
         function_types: Vec::new(),
+        function_preconditions: Vec::new(),
+        lambdas: RefCell::new(Vec::new()),
         control_ids: HashMap::new(),
         structs: Vec::new(),
         variants: Vec::new(),
@@ -5006,12 +5644,16 @@ pub fn resolve_with(
                 .collect(),
             result.clone(),
         ));
+        globals
+            .function_preconditions
+            .push(function.precondition.is_some());
         functions.push(Function {
             name: function.name.clone(),
             parameters,
             precondition: None,
             result,
             body: Expr::Boolean(false),
+            lambda: None,
         });
     }
 
@@ -5026,14 +5668,7 @@ pub fn resolve_with(
         {
             return fail(line, "C1", format!("`{}` is declared twice", control.name));
         }
-        let parameters = resolve_parameters(
-            &globals,
-            &control.parameters,
-            true,
-            false,
-            line,
-            "the parameter",
-        )?;
+        let parameters = resolve_control_parameters(&globals, control)?;
         let mut contract: Vec<Alternative> = Vec::new();
         for alternative in &control.contract {
             if contract
@@ -5558,7 +6193,9 @@ pub fn resolve_with(
     for (control, body) in controls.iter_mut().zip(bodies) {
         control.body = body;
     }
-    Ok(Program {
+    // The lambdas follow the declared functions ([W15], section 4.3).
+    functions.extend(globals.lambdas.take());
+    let program = Program {
         structs: globals.structs,
         variants: globals.variants,
         resources: globals.resources,
@@ -5566,7 +6203,40 @@ pub fn resolve_with(
         boundaries,
         functions,
         controls,
-    })
+    };
+    check_control_operands(&program)?;
+    Ok(program)
+}
+
+/// [W14]: a control given for a callable parameter is pure ([I10]), which
+/// only the whole program says.
+fn check_control_operands(program: &Program) -> Result<(), Error> {
+    for control in &program.controls {
+        let Some(body) = &control.body else {
+            continue;
+        };
+        for statement in body.bodies.iter().flat_map(|body| &body.statements) {
+            let arguments = match &statement.command {
+                Command::Decide { arguments, .. } | Command::Capture { arguments, .. } => arguments,
+                _ => continue,
+            };
+            for argument in arguments {
+                if let Expr::Callee(Callee::Control(given), _) = argument
+                    && !program.control_is_pure(*given)
+                {
+                    return fail(
+                        statement.line,
+                        "W14",
+                        format!(
+                            "`{}` is given for a parameter of control type, and is not pure",
+                            program.controls[*given].name
+                        ),
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Whether a formula of the core text mentions the name `name` ([W7]).
@@ -5593,6 +6263,9 @@ fn syntax_mentions(expr: &syntax::Expr, name: &str) -> bool {
         }
         E::Struct(_, items) | E::Variant(_, _, items) | E::Vector(items) | E::Call(_, items) => {
             items.iter().any(|item| syntax_mentions(item, name))
+        }
+        E::Lambda(parameters, body) => {
+            !parameters.iter().any(|parameter| parameter == name) && syntax_mentions(body, name)
         }
     }
 }

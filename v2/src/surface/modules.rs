@@ -15,7 +15,7 @@ use super::{
     ValueSlot, fail, parse_surface_file, source_identifiers,
 };
 use crate::syntax::{CallMode, Expr, LoopParameter, Parameter, Place, PlaceStep};
-use crate::typed::Type;
+use crate::typed::{CallableResult, Type};
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
@@ -939,6 +939,22 @@ impl Renamer<'_> {
                 self.ty(value, line)
             }
             Type::Ref(_, inner) => self.ty(inner, line),
+            Type::Callable(callable) => {
+                for parameter in &mut callable.parameters {
+                    self.ty(parameter, line)?;
+                }
+                match &mut callable.result {
+                    CallableResult::Function(result) => self.ty(result, line),
+                    CallableResult::Control(alternatives) => {
+                        for (_, fields) in alternatives {
+                            for (_, ty) in fields {
+                                self.ty(ty, line)?;
+                            }
+                        }
+                        Ok(())
+                    }
+                }
+            }
             Type::Bool
             | Type::Int(_)
             | Type::Float(_)
@@ -1065,6 +1081,7 @@ impl Renamer<'_> {
                 self.expr(chosen, line)?;
                 self.expr(other, line)
             }
+            Expr::Lambda(_, body) => self.expr(body, line),
             Expr::Vector(items) => {
                 for item in items {
                     self.expr(item, line)?;

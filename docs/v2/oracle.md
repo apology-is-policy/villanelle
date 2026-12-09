@@ -40,6 +40,7 @@ can be read on its own. Nothing in it is built for speed.
 | `counts` | The work of the search as counts for each thread, which `vn2 check --counts` prints; nothing reads them to decide anything (section 10) |
 | `terms`, `lia`, `rational` | The terms, rows, proofs, names of instances and certificates that the search and the kernel both read; the theory check for the rows of a candidate, which answers with a model, a proof or the counted limit of [J6], and whose last part, the Omega test (`lia/omega.rs`), decides rows without bounds (section 7 of the [fact logic](facts.md) has a note on the method); and the rationals of its simplex method |
 | `check` | The phase 3 checker: coverage ([K1] to [K8]), conditional facts and SSA renaming ([N1] to [N5]), acknowledgement ([C2]), availability ([O1], [O2], [O4], [O6]), obligations ([P1] to [P8]), effects ([F3]) and impossible-arm warnings ([U16]) (section 10). `check_body_inner` goes through the statements of a body and keeps the histories that reach each ([K2], [K3]); a statement is checked by the method of its command (`check_bind`, `check_decide`, `check_loop`, `check_boundary` and the others) |
+| `closing` | The closed program of section 4.3 of the core: each control with callable parameters as the instances that its operands give, which the oracle, the erased semantics and compiled code run (section 16.51) |
 | `expand` | Theorem 4 call expansion: in-place expansion of decisions on defined controls, lifting loop exits and preserving checking and observations (section 11) |
 | `codegen` | The phase 4 typed LLVM IR and C ABI backend under the erased semantics ([R1] to [R3]), with native `-O0`/`-O2`/`-O3` compilation and differential execution (section 11) |
 | `oracle` | Section 6 of the core, one function for each rule |
@@ -4435,6 +4436,88 @@ longer maps that hosts draw since `86502df` (RG17) make them; a build of
 stuck-run count of slice 4's mutants (2,258 where it was 2,259) is as it
 was. The long campaign of slice 5 accepts 9,998 of 10,000 programs as
 before; the two it refuses now reach the limit of [J6] (review RC46, open).
+
+### 16.51 Callable parameters as closed instances, 9 December 2026
+
+The closures that the author chose on 9 December 2026 (plan, phase 5) are
+in the core text, `resolve`, the oracle, the erased semantics and compiled
+code. The checker refuses them for now, a stand-in named in the code
+(`check::refuse_callables`, clause [P9]); the Rails reader ([U27]) and the
+generator do not write them yet.
+
+The core text writes a callable type `(τ̄) → τ` or `(τ̄) ■ K` as the type of
+a parameter of a control, a lambda `x ↦ e` or `(x̄) ↦ e` (word form `|->`)
+as an operand, `x(ē)` for a call of a parameter of function type, and a
+decision on a parameter of control type as on any operation
+(`typed::Type::Callable`, `typed::Expr::Apply`, `Expr::Lambda`,
+`Expr::Callee`, `Operation::Parameter`). `resolve` holds them to [W14] and
+[W15]: where a callable type occurs and what its types may be, that a
+callable parameter is only called or passed on, and what an operand for one
+is. It lifts each lambda to a function of the program, numbered after the
+declared ones (`λ1`, `λ2`, …; `Function.lambda` is the number of its own
+parameters): the body is typed with the lambda's parameters and the names
+it captures, in the order of their first mention, each taken as a shared
+borrow (`LambdaScope`), and the operand is the function with the operands
+that lend those names, `&z` or a name of shared borrow type. A control
+given for a parameter of control type is checked against the type, with its
+alternatives in their order, and its purity ([I10]) once the program is
+whole (`check_control_operands`).
+
+`closing::closed` gives the closed program of section 4.3 of the core,
+which the oracle, the erased semantics and every entry of compiled code run
+in the place of the program. It keeps every control, function and name at
+its index and appends a view struct for the captures of each lambda, an
+empty view, and the instances `f{c̄}` that a run can reach, made from the
+calls of the controls that take no callable parameter and then from the
+instances themselves. In an instance a callable parameter keeps its place
+with the type of the view; `x(ē)` calls the function given, with the fields
+of the view after `ē` for a lambda; a decision on a parameter is one on the
+control given, at the same site; a parameter passed on passes its view, and
+the callee's instance is the one for what it stands for, so a recursion
+through a callable parameter is one instance that calls itself. The
+precondition and the conditions of an instance call what its parameters
+stand for, which the oracle evaluates as it evaluates any function
+([E-Formula]). A control that takes a callable parameter keeps its
+parameters and the body `⊥`; nothing invokes it, no run may start in it
+(`not-an-execution`), and compiled code emits none (`Control::takes_callable`).
+`expand` keeps the calls of such controls (`Reason::Callable`).
+
+Three questions that the code asked of the specification are answered there
+(core, change row of 9 December): the alternatives of a control given for a
+parameter of control type are those of the type in their order, since an
+arm names an alternative by its place; a callable parameter is not taken
+into the care of a boundary, so no contingency calls one; and an instance
+has one parameter of the view type in the place of each callable parameter,
+not one for each capture, which keeps the names of the instance those of
+its control. [E-Operands] says that a lambda lends where a capture lends.
+
+`v2/tests/closures/e_callable.core` has 27 runs (22 compared with the erased
+semantics; stuck by `X2 E-Var`, `X7 E-Arith` and `X7 E-Exit`): functions,
+controls and lambdas given, captures of copy names, a vector, a string, a
+borrow, a box, a payload and a loop parameter, two lambdas for one control,
+lambdas of two parameters, parameters passed on, a recursion that passes
+its parameter on, a capture of the outcome of such a call, a condition that
+calls the parameter and holds or breaks with what it is given, a division
+by a captured zero in a lambda's body, and a move that comes before the
+loan of a lambda written first ([E-Operands]). `v2/tests/closures.rs` runs
+them, reads them back as they print, holds 41 refusals each to its clause
+([W14], [W15], [C1]), checks that no run starts in a control with a callable
+parameter, that expansion keeps their calls and runs the program, that the
+checker refuses them by the stand-in, and that compiled code runs the 22
+runs that end at both widths and at -O0 and -O2 as both semantics do.
+Sixteen mutants were tried; fourteen fail these tests: one instance
+whatever the operands, a lambda called without its captures or with them
+in reverse, a parameter passed on that stands for another function, the
+conditions of an instance left without the call, the alternatives taken in
+any order, impure controls given, a callable parameter taken into care, a
+lambda that captures an exclusive borrow, a function with a precondition
+given, no word form, expansion of such a call, compiled code of the
+program and not of the closed one, and the checker without the stand-in.
+Two are equivalent for runs, and wait for the checker: a captured name
+typed in the lambda's body as the value and not as the borrow (a name of
+borrow type stands for its value, [W8]), and a lambda that does not lend
+in `Expr::lends`, since the closed program lends through the view that it
+becomes.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
