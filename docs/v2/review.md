@@ -4009,11 +4009,29 @@ mutants without the box arm of `substitute`, of `close_type` or of `unify`
 each fail it.
 
 **RS19.** Found on 9 December 2026, with generic controls that take
-callable parameters; closed in part the same day. Open: a payload binder of
-a generic callee has the template's type in the caller, so a value of an
-instance type that holds an obligation, `b: boxed<t>` given back at a
-resource, cannot be passed on with the mark (`unwrap(▾b)` is refused); the
-reader would need the types of the instance there. Closed: a slot whose type names a type parameter
+callable parameters; closed the same day in two steps. The second: a
+payload binder of a generic callee had the template's type in the caller,
+so a value of an instance type that holds an obligation, `b: boxed<t>`
+given back at a resource, could not be passed on with the mark
+(`unwrap(▾b)` was refused), a variant given back could not be decided on,
+and a binder could not write the instance's type. Now the contract of a
+call of a generic control has the payload types of the instance that the
+types of the arguments give (`Elaborator::contract_at`,
+`generics::Instances::instance_types`, in `defined_signature`, which every
+call with binders asks): each type whose type parameters the arguments all
+give is the type they stand for, closed to the instance it names, which is
+made and declared there and elaborated into the program with the others;
+one that a lambda alone gives, or that names an associated type, stays as
+the template writes it. `tests/generics/binders.rails` (5 runs, 166
+certificates): a boxed ticket given back and given on with the mark, a
+variant given back and decided by `Δ ▾c`, a binder written `{b: boxed<u32>}`,
+a bind `c := offer(x)`, and a generic control that calls two others, used at
+a resource. Eight mutants each fail
+the suite: the template's contract at every call, types substituted and not
+closed, closed and not substituted, instances named and not declared, those
+made in the bodies or in the instances left out of the program, an
+associated type substituted, and a type with a parameter that no argument
+gives closed. The first step: a slot whose type names a type parameter
 of the declaration called takes the mark that the value given asks for
 (`Elaborator::slot_holds_obligation`, `names_type_parameter`); the hidden
 name of an expression that is not a place, given for such an `&τ`, has the
@@ -4232,7 +4250,7 @@ A finding is closed here with the date and the test that holds it.
 | RS12 | Closed 3 December 2026; in part since 1 December 2026. [Y1] takes `)` in the first column to close a parameter list, as the corpus and the reference programs write it. A payload field may have the name of a parameter where the condition of its alternative does not mention it ([W7] of the core says so now); `resolve` refused it. `host.txt` is replaced by Rails. `ordering.txt` binds `segment` where it bound `run` (corpus, section 9), which the reader refuses as a name. `next`, `view` and `release` are names where no word of the grammar can stand, as the author chose on 1 December 2026 (section 4 of the [surface](surface.md)); the reader took them so, and refuses an `async control` named `next` now ([G7b]); `contextual_words_are_names_and_next_names_no_async_control_g7b` (`v2/tests/surface.rs`) uses each such word as a field, a parameter, a payload field, a local and a control. Since 2 December 2026 `prelude.txt` says that it is a listing of the signatures of controls, at types that it leaves open, and `each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle_rs12` (`v2/tests/corpus.rs`) reads each of its 13 entries as the signature of a control that passes the operation on, at `u8`, `u16` and `u32` for `t`, `k` and `v`. The checker accepts that program, so it proves each condition of the prelude from what it knows of the operation; 19 runs through it take each alternative of each operation in the oracle, which holds the condition at each exit (26 with the bulk operations, 34 since checked arithmetic is built in: two runs of each of its four entries). Found with it: the checker gave `get`, `remove` and `entry_at` conditions that the prelude did not state (a map that `get` finds a key in has an entry; `removed` leaves a map one shorter and `missing` as long; `entry_at` gives `next = position + 1` below the length, and `finished` at or past it), while section 6.6 of the core gives each built-in operation the contract of the prelude. They are true of the operations, and the prelude states them now (corpus, section 9). Read and not tested: the checker knows nothing else of the operations (`apply_builtin_facts` and `shape_facts` in `check.rs`), beyond what [B5] says of a collection that an alternative leaves as it was. Nine mutants each fail the test (four wrong conditions in the prelude, three facts taken from the checker, `entry_at` of the oracle and `checked_add` of the host). Checked arithmetic, which the prelude lists with the built-in operations and `interpreter.txt` calls without declaring it, while section 6.6 of the core did not list it and the programs of the crate declare it as `extern control`: the author chose on 2 December 2026 that it is built in, and section 6.6 of the core lists it now. Since 3 December 2026 the crate provides it as built-in operations: the readers, `resolve`, the oracle, the erased semantics, the checker and compiled code (oracle section 16.32), and `interpreter.txt` reads; a program that declares one as an `extern control` still has that declaration take the built-in operation's place ([U23] of the surface) |
 | RS13 | Closed 1 December 2026 by the author's choice: the grammar lists `outcome < QName >` ([surface](surface.md), section 14), and a decision on a name of that type takes the alternatives of the control it names. `v2/tests/slice2_surface/outcome_types.rails` (4 runs: a struct and a variant that hold a captured outcome, a parameter that names a later control; the checker accepts it) and `a_captured_outcome_has_the_type_outcome_of_its_control_rs13` (`v2/tests/surface.rs`, refusals by [T6] and [C1]) |
 | RS18 | Found and closed 9 December 2026. A bind `x := ω(ā)` in a file that another imports decided the entry file's control of the name `ω` where there was one, and a bind of `a.ω` was refused by [U22]: the reader of modules renamed the name of a call in an expression only as a function's. `a_bind_of_an_operation_decides_the_control_of_its_own_file_rs18` (`v2/tests/modules.rs`) and `callable_parameters_in_rails_read_check_and_run_as_the_core_u27` (`v2/tests/closures.rs`); a mutant without the fix fails both |
-| RS19 | Found 9 December 2026; closed in part the same day (marks at a call and in an instance, the hidden name of a literal: `generic_declarations_run_as_their_instances_u24` with `tests/generics/resources.rails` and two `reject_u11_*` files; mutants each fail it); open: a payload binder of a generic callee has the template's type in the caller. The elaborator reads a generic callee's parameter types as the template writes them. In an instance at a type that holds an obligation, the template's unmarked move of a value of a parameter type is refused by [U11], and the call that instantiates it is refused when it carries the mark, against [U11]; no such control can be used at a resource. An expression that is not a place, given for a borrowed parameter of a type parameter, is refused (`first_of([5, 6])` for `source: &[item]`) |
+| RS19 | Found and closed 9 December 2026, in two steps (marks at a call and in an instance, the hidden name of a literal: `tests/generics/resources.rails` and two `reject_u11_*` files; the types of the binders of a generic callee: `tests/generics/binders.rails`; both in `generic_declarations_run_as_their_instances_u24`, and mutants of each step fail it). The elaborator read a generic callee's parameter and payload types as the template writes them. In an instance at a type that holds an obligation, the template's unmarked move of a value of a parameter type was refused by [U11], and the call that instantiates it was refused when it carried the mark, against [U11]; no such control could be used at a resource. An expression that is not a place, given for a borrowed parameter of a type parameter, was refused (`first_of([5, 6])` for `source: &[item]`). A binder of a value given back at a resource could not be given on with the mark, nor a variant given back decided on |
 | RS20 | Found and closed 9 December 2026. An instance did not replace a type parameter inside `box<…>`, nor close `S<τ̄>` inside one, and inference did not look into a box. `generic_declarations_run_as_their_instances_u24` with `tests/generics/boxes.rails` (`v2/tests/generics.rs`); mutants without the box arm of `substitute`, `close_type` or `unify` each fail it |
 | RS21 | Found and closed 9 December 2026. A decision on a value of a generic variant type in a control that is not generic was taken for a Boolean decision and refused ([U8]): the instances that written types name were declared only after the bodies were elaborated. `generic_declarations_run_as_their_instances_u24` with `tests/generics/instances_in_bodies.rails` (`v2/tests/generics.rs`); mutants without the early declaration, or that leave its instances out of the program, fail it |
 | RS17 | Found and closed 5 December 2026. `decl_host_declarations_reject_file_visibility` rejects an explicit file-visibility marker on a host resource and a host control. |
@@ -4407,8 +4425,7 @@ Approved by the author on 23 November 2026, in this order:
    parameter types give, and a callable parameter passed on between generic
    controls (19 runs, 128 and 219 certificates); both run in compiled code
    at both widths and both levels, and six misuses are refused each by its
-   clause. RS20 and RS21 were found with it and closed; RS19, found with
-   it, is closed in part. Not yet measured: no generated program has a callable
+   clause. RS19, RS20 and RS21 were found with it and closed. Not yet measured: no generated program has a callable
    parameter, so no campaign holds the checker of them against the oracle;
    the generator does not write them yet.
 6. An independent second review of the task rules (RD2). Made on 23

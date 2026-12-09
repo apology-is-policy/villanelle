@@ -6073,6 +6073,12 @@ struct Elaborator {
     /// template's, which its abstract instance holds to the marks of [U11],
     /// so an instance is not held to them again (RS19).
     unmarked: HashSet<String>,
+    /// The generic declarations of the program and their instances ([U24]).
+    instances: Rc<generics::Instances>,
+    /// The instances made and declared while the bodies are elaborated, for
+    /// the types of the binders of a generic callee (RS19): each with the
+    /// index of its template, to be elaborated into the program.
+    early: Vec<(usize, TopDecl)>,
 }
 
 impl Elaborator {
@@ -6164,10 +6170,13 @@ impl Elaborator {
 
     /// The types of the parameters and the contract of `operation` where it
     /// is a parameter of control type ([U27]), which a control of that name
-    /// does not hide, or a defined control; `None` otherwise.
+    /// does not hide, or a defined control; `None` otherwise. The contract
+    /// of a generic control has the payload types of the instance that the
+    /// types of `arguments` give ([`Elaborator::contract_at`], RS19).
     fn defined_signature(
         &mut self,
         operation: &str,
+        arguments: &[Expr],
         scopes: &[BodyScope],
         line: u32,
     ) -> Result<Option<(Vec<Type>, ResolvedContract)>, Error> {
@@ -6201,12 +6210,50 @@ impl Elaborator {
             return Ok(None);
         }
         let contract = self.ensure_contract(operation, line)?;
+        let contract = self.contract_at(operation, arguments, scopes, contract, line)?;
         let parameters = self.controls[operation]
             .parameters
             .iter()
             .map(|p| p.ty.clone())
             .collect();
         Ok(Some((parameters, contract)))
+    }
+
+    /// The contract of a call of the generic control `operation` with
+    /// `arguments`, its payload types those of the instance that the types
+    /// of the arguments give, so that the caller's binders hold the values as
+    /// the instance gives them ([U24], RS19); any other contract as it is.
+    /// The instances that those types name are made and declared here, and
+    /// elaborated into the program with the others.
+    fn contract_at(
+        &mut self,
+        operation: &str,
+        arguments: &[Expr],
+        scopes: &[BodyScope],
+        mut contract: ResolvedContract,
+        line: u32,
+    ) -> Result<ResolvedContract, Error> {
+        if self.controls[operation].generics.is_empty() {
+            return Ok(contract);
+        }
+        let given: Vec<Option<Type>> = arguments
+            .iter()
+            .map(|argument| match argument {
+                Expr::Move(inner) => self.expr_type(inner, scopes),
+                other => self.expr_type(other, scopes),
+            })
+            .collect();
+        let mut types: Vec<&mut Type> = contract
+            .alternatives
+            .iter_mut()
+            .flat_map(|alternative| alternative.fields.iter_mut().map(|field| &mut field.ty))
+            .collect();
+        self.instances
+            .instance_types(operation, &given, &mut types, line)?;
+        let instances = Rc::clone(&self.instances);
+        let made = declare_pending(self, &instances, &[], &|_, error| error)?;
+        self.early.extend(made);
+        Ok(contract)
     }
 
     fn ensure_contract(&mut self, name: &str, call_line: u32) -> Result<ResolvedContract, Error> {
@@ -7036,9 +7083,11 @@ impl Elaborator {
             SurfaceCall::Method { .. } => CallMode::Sync,
         };
         let signature = match call {
-            SurfaceCall::Direct { operation, .. } => {
-                self.defined_signature(operation, &ctx.scopes, line)?
-            }
+            SurfaceCall::Direct {
+                operation,
+                arguments,
+                ..
+            } => self.defined_signature(operation, arguments, &ctx.scopes, line)?,
             SurfaceCall::Method { .. } => None,
         };
         let (op_name, core_args, contract) = match (call, signature) {
@@ -8512,7 +8561,7 @@ impl Elaborator {
         out: &mut Vec<Statement>,
     ) -> Result<(), Error> {
         let (core_operation, checked, contract) = if let Some((param_types, contract)) =
-            self.defined_signature(operation, &ctx.scopes, line)?
+            self.defined_signature(operation, arguments, &ctx.scopes, line)?
         {
             let checked =
                 self.check_args_against_into(arguments, &param_types, selection, ctx, out, line)?;
@@ -9299,7 +9348,7 @@ impl Elaborator {
                 // [U6]: ω(ā) is a decision on an operation that has exactly one
                 // alternative, and its payload, if any, is dropped.
                 let (core_op, core_args, contract) = if let Some((param_types, contract)) =
-                    self.defined_signature(operation, &ctx.scopes, *line)?
+                    self.defined_signature(operation, arguments, &ctx.scopes, *line)?
                 {
                     let checked = self.check_args_against_into(
                         arguments,
@@ -9461,9 +9510,11 @@ impl Elaborator {
                     let rewritten = self.trait_call(call, ctx);
                     let call = rewritten.as_ref().unwrap_or(call);
                     let signature = match call {
-                        SurfaceCall::Direct { operation, .. } => {
-                            self.defined_signature(operation, &ctx.scopes, *line)?
-                        }
+                        SurfaceCall::Direct {
+                            operation,
+                            arguments,
+                            ..
+                        } => self.defined_signature(operation, arguments, &ctx.scopes, *line)?,
                         SurfaceCall::Method { .. } => None,
                     };
                     if let SurfaceCall::Direct {
@@ -11294,6 +11345,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     }
     let within = |index: usize, error: Error| error.within(files[index].as_deref());
 
+    let instances = Rc::new(instances);
     let mut elaborator = Elaborator {
         source_names: Rc::new(source_names),
         surface_names,
@@ -11310,6 +11362,8 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         warnings: Vec::new(),
         bounds: HashMap::new(),
         unmarked: HashSet::new(),
+        instances: Rc::clone(&instances),
+        early: Vec::new(),
     };
     for (index, decl) in top_decls.iter().enumerate() {
         elaborator
@@ -11348,17 +11402,27 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
             declarations.push(declaration);
         }
     }
+    for (index, decl) in std::mem::take(&mut elaborator.early) {
+        if let Some(declaration) = elaborator
+            .elaborate_top(decl)
+            .map_err(|error| within(index, error))?
+        {
+            declarations.push(declaration);
+        }
+    }
 
     if instances.is_empty() {
         // [F3]: The effect of a private defined control is inferred as the
         // union of the effects of the operations it calls.
         infer_private_effects(&mut declarations, &HashMap::new());
+        let warnings = std::mem::take(&mut elaborator.warnings);
+        drop(elaborator);
         return Ok(Elaborated {
             program: Program { declarations },
             templates: None,
-            warnings: elaborator.warnings,
+            warnings,
             renamed,
-            instances,
+            instances: sole(instances),
         });
     }
 
@@ -11367,7 +11431,11 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     // Section 4 of the core: each generic declaration is checked once,
     // against its bounds, as its abstract instance, in a program of its own
     // beside the one that runs ([T1a]).
+    elaborator.instances = Rc::default();
+    let mut instances = sole(instances);
     let (resources, witnesses) = instances.abstract_instances()?;
+    let instances = Rc::new(instances);
+    elaborator.instances = Rc::clone(&instances);
     let mut base = program.declarations.clone();
     for decl in resources
         .into_iter()
@@ -11379,13 +11447,20 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         base.extend(elaborator.elaborate_top(decl)?);
     }
     let templates = make_instances(&mut elaborator, &instances, base, &within)?;
+    let warnings = std::mem::take(&mut elaborator.warnings);
+    drop(elaborator);
     Ok(Elaborated {
         program,
         templates: Some(templates),
-        warnings: elaborator.warnings,
+        warnings,
         renamed,
-        instances,
+        instances: sole(instances),
     })
+}
+
+/// The instances of a program that only one holder holds now.
+fn sole(instances: Rc<generics::Instances>) -> generics::Instances {
+    Rc::try_unwrap(instances).unwrap_or_else(|shared| (*shared).clone())
 }
 
 /// The program of `declarations` with the instances that its uses of the
@@ -11404,6 +11479,14 @@ fn make_instances(
         // so that one names the structs and variants of the others.
         let declared = declare_pending(elaborator, instances, &declarations, within)?;
         for (index, decl) in declared {
+            if let Some(declaration) = elaborator
+                .elaborate_top(decl)
+                .map_err(|error| within(index, error))?
+            {
+                made.push(declaration);
+            }
+        }
+        for (index, decl) in std::mem::take(&mut elaborator.early) {
             if let Some(declaration) = elaborator
                 .elaborate_top(decl)
                 .map_err(|error| within(index, error))?

@@ -4819,6 +4819,41 @@ parameter. A template takes such a value apart by `Δ ▾c`; unmarked, the
 decision lends it, and the abstract instance refuses a payload moved out of
 the loan ([O3]).
 
+### 16.57 The binders of a generic callee, 9 December 2026
+
+RS19, closed (review section 8): the part that 16.55 left open. A payload
+binder of a call of a generic control had the type that the template's
+contract writes, so `unwrap(▾b)` for `b: boxed<t>` given back at a resource
+was refused ([U11]: no obligation seen), `Δ ▾c` on a `choice<t>` given back
+was not read as a decision on a variant, and `{b: boxed<u32>}` was refused
+([U8]: another type than the contract's).
+
+- `generics::Instances::instance_types`: the types of the template's
+  parameters unified with those of the arguments ([U20], `unify`), each
+  payload type whose parameters are all given substituted and closed to
+  the instance that it names (`close_type`); one that names an associated
+  type `p.x`, or a parameter that no argument gives (a lambda gives none),
+  is left as it was.
+- `Elaborator::contract_at`, which `defined_signature` asks for every
+  defined control (decisions, binds, call statements, captures and
+  `forward`), applies it to a generic control's contract and
+  makes and declares the instances so named (`declare_pending`); they are
+  kept in `Elaborator.early` and elaborated into the program after the
+  bodies of the round (`elaborate_decls`, `make_instances`). The elaborator
+  holds the instances of the program behind an `Rc` for it; the abstract
+  instances are added while it holds none.
+
+`tests/generics/binders.rails` (5 runs, 166 certificates,
+`v2/tests/generics.rs`). A boxed ticket given back and given
+on with the mark, a variant given back and decided by `Δ ▾c`, a binder
+written `{b: boxed<u32>}`, a bind `c := offer(x)`, and a generic control
+that calls two others, used at a resource. Eight mutants each fail the
+suite (scratch break runner): the template's contract at every call, types
+substituted and not closed, closed and not substituted, instances named and
+not declared, those made in the bodies or in the instances left out of the
+program, an associated type substituted (the corpus library and the trait
+tests), and a type with a parameter that no argument gives closed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

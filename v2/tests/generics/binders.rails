@@ -1,0 +1,76 @@
+┄ The binders of a call of a generic control hold the values as its
+┄ instance gives them (RS19): a value given back at a resource is given on
+┄ with the mark, a variant given back is decided on, a binder may write the
+┄ type of the instance, and a bind of the one payload takes it.
+extern resource ticket
+
+extern control close(t: ticket) ■ closed
+
+struct boxed<t> {value: t}
+
+variant choice<item>: some {value: item} │ none
+
+control wrap<t>(x: t) ■ done {b: boxed<t>}
+│ ■ done {boxed {x}}
+╵
+
+control unwrap<t>(b: boxed<t>) ■ done {value: t}
+│ boxed {value} := b
+│ ■ done {value}
+╵
+
+control offer<t>(x: t) ■ made {c: choice<t>}
+│ ■ made {choice.some {x}}
+╵
+
+control twice<t>(x: t) ■ done {value: t}
+│ Δ wrap(x)
+│ └ done {b}
+│ Δ unwrap(b)
+│ └ done {value} → ■ done {value}
+╵
+
+control round(x: ticket) ■ done
+│ Δ wrap(▾x)
+│ └ done {b}
+│ Δ unwrap(▾b)
+│ └ done {value}
+│ close(▾value)
+│ ■ done
+╵
+
+control chosen(x: ticket) ■ done │ none
+│ Δ offer(▾x)
+│ └ made {c}
+│ Δ ▾c
+│ ├ none → ■ none
+│ └ some {value}
+│ close(▾value)
+│ ■ done
+╵
+
+control written(x: u32) ■ done {value: u32}
+│ Δ wrap(x)
+│ └ done {b: boxed<u32>}
+│ forward unwrap(b)
+╵
+
+control bound(x: u16) ■ some {value: u16} │ none
+│ c := offer(x)
+│ Δ c
+│ ├ some {value} → ■ some {value}
+│ └ none         → ■ none
+╵
+
+control passed(x: ticket) ■ done
+│ Δ twice(▾x)
+│ └ done {value}
+│ close(▾value)
+│ ■ done
+╵
+
+//! run round(ticket#1) with [close -> closed] => done done trace [close(ticket#1) -> closed]
+//! run chosen(ticket#2) with [close -> closed] => done done trace [close(ticket#2) -> closed]
+//! run written(6) => done done {6}
+//! run bound(8) => done some {8}
+//! run passed(ticket#3) with [close -> closed] => done done trace [close(ticket#3) -> closed]

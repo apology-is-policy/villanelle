@@ -547,6 +547,54 @@ impl Instances {
         }
     }
 
+    /// The types `types`, which the generic control `control` writes for
+    /// the payloads of its contract, as a caller's binders hold them: at the
+    /// instance that `given`, the types of the arguments where they are
+    /// known, gives ([U24], RS19). A type whose type parameters the
+    /// arguments all give is the type they stand for, each `S<τ̄>` in it
+    /// closed to the instance that it names; any other, and one that names
+    /// an associated type `p.x`, is left as the template writes it.
+    pub(super) fn instance_types(
+        &self,
+        control: &str,
+        given: &[Option<Type>],
+        types: &mut [&mut Type],
+        line: u32,
+    ) -> Result<(), Error> {
+        let Some(template) = self.templates.get(control) else {
+            return Ok(());
+        };
+        let TopDecl::Control(declaration) = &template.decl else {
+            return Ok(());
+        };
+        if declaration.parameters.len() != given.len() {
+            return Ok(());
+        }
+        let parameters: Vec<&str> = template.generics.iter().map(|g| g.name.as_str()).collect();
+        let mut bound = HashMap::new();
+        {
+            let made = self.made.borrow();
+            for (parameter, given) in declaration.parameters.iter().zip(given) {
+                if let Some(given) = given {
+                    unify(&parameter.ty, given, &parameters, &mut bound, &made.of);
+                }
+            }
+        }
+        for ty in types.iter_mut() {
+            if names_parameter(ty, &parameters, true) {
+                continue;
+            }
+            let mut instance = (**ty).clone();
+            substitute(&mut instance, &bound, line)?;
+            if names_parameter(&instance, &parameters, false) {
+                continue;
+            }
+            self.close_type(&mut instance, line)?;
+            **ty = instance;
+        }
+        Ok(())
+    }
+
     /// The instance `name` of the generic declaration `template` at
     /// `arguments`: the declaration with its parameters replaced, `p.x` by
     /// the type that the implementation of the bound of `p` gives, and its
@@ -638,6 +686,34 @@ fn substitute(ty: &mut Type, map: &HashMap<String, Type>, line: u32) -> Result<(
             Ok(())
         }
         _ => Ok(()),
+    }
+}
+
+/// Whether `ty` names one of `parameters` itself, or, with `members`, an
+/// associated type `p.x` of one instead ([U20]).
+fn names_parameter(ty: &Type, parameters: &[&str], members: bool) -> bool {
+    match ty {
+        Type::Named(name) => match name.split_once('.') {
+            Some((head, _)) => members && parameters.contains(&head),
+            None => !members && parameters.contains(&name.as_str()),
+        },
+        Type::Applied(_, arguments) => arguments
+            .iter()
+            .any(|argument| names_parameter(argument, parameters, members)),
+        Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) => {
+            names_parameter(inner, parameters, members)
+        }
+        Type::Map(key, value) => {
+            names_parameter(key, parameters, members) || names_parameter(value, parameters, members)
+        }
+        Type::Callable(callable) => {
+            let mut callable = (**callable).clone();
+            callable
+                .types_mut()
+                .into_iter()
+                .any(|ty| names_parameter(ty, parameters, members))
+        }
+        _ => false,
     }
 }
 
