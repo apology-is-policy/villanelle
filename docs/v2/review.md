@@ -4244,6 +4244,12 @@ Approved by the author on 23 November 2026, in this order:
    widths, and another refuses each form the clauses exclude. The
    generator writes neither: it writes core programs, and both are forms
    of the reader.
+   Closures, the next item, by the author's choices of 9 December 2026:
+   closures that do not escape the call, as closed instances, with
+   parameters of function and control types and lambdas that capture by
+   shared loans, are specified in the core ([W14], [W15], section 4.3,
+   [C1], [L1], [P9]), the fact logic ([I8], [I10]) and Rails ([U27]) since
+   that day. No layer of the crate has them yet.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

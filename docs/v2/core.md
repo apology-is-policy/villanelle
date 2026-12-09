@@ -159,9 +159,10 @@ Declaration   D ::= struct S⟨ᾱ⟩ {x̄ : τ̄}
                   | outcome O⟨ᾱ⟩ K
                   | extern resource R [on fault release]
                   | function fn⟨ᾱ⟩(x̄ : τ̄) [⊢ φ] : τ := e
-                  | [pub] [async] control f⟨ᾱ : C̄⟩(x̄ : τ̄) Sig := B
+                  | [pub] [async] control f⟨ᾱ : C̄⟩(x̄ : π̄) Sig := B
                   | extern [async] control f(x̄ : τ̄) Sig
 Signature   Sig ::= [⊢ φ] ■ K [faults] [uses ε̄]
+Parameter type π ::= τ | (τ̄) → τ | (τ̄) ■ K      the last two callable ([W14])
 Contract      K ::= { a₁ {q̄₁} [⇐ φ₁] │ … │ aₙ {q̄ₙ} [⇐ φₙ] }
 Payload field q ::= x : τ  |  x : τ ∈ ȳ          the second for a borrow or view type
 
@@ -192,13 +193,13 @@ Command       c ::= [~]x [: τ] := o                     bind
                   | ⊥                                    impossible   (terminator)
                   | terminate | escalate | recover ↑ ℓ   in a boundary (terminators, [F5], [F6])
                   | terminate n                           end the execution (terminator, [F5])
-Operation     ω ::= f⟨τ̄⟩ | α.m | op | outcome | V
+Operation     ω ::= f⟨τ̄⟩ | α.m | op | outcome | V | x
                   | await f⟨τ̄⟩ | await next | run f⟨τ̄⟩
-Operand       o ::= e | &p | &~p
+Operand       o ::= e | &p | &~p | x̄ ↦ e | fn⟨τ̄⟩ | f⟨τ̄⟩
 Expression    e ::= n | r | true | false | "…" | x | e.x | S {ē} | V.c {ē} | [ē] | ∅
                   | fn⟨τ̄⟩(ē) | e ⊕ e | ⊖ e | len(p) | p[e] | clone(p) | W {ō}
                   | tasks⟨f⟩() | count(x) | τ.min | τ.max | τ(e) | box(e)
-                  | ? e → e │ e
+                  | ? e → e │ e | x(ē)
 Place         p ::= x | p.x | p[e]
 ```
 
@@ -218,6 +219,16 @@ a place of type `box⟨τ⟩` is used as the `τ` inside it ([E-Box], [C1]); it 
 how a variant contains itself ([T1]). An **operand** stands where a value is kept: it is an
 expression, or a borrow `&p` or `&~p` of a place. Borrows are written nowhere
 else.
+
+A parameter of a control may have a **callable type**: `(τ̄) → τ`, a function
+from the types `τ̄` to `τ`, or `(τ̄) ■ K`, a control with those parameters and
+the contract `K` ([W14]). The operand for it is a function `fn⟨τ̄⟩`, a
+control `f⟨τ̄⟩`, a parameter of that callable type, or, for a function type,
+a **lambda** `x̄ ↦ e` ([W15]): a function written where it is passed, whose
+parameters take their types from the callable type, and which may read the
+names around it. `x(ē)` calls a parameter `x` of function type, and a
+decision on the operation `x` calls a parameter of control type. Section 4.3
+says what a call of a control with callable parameters runs.
 
 The forms with `async`, `await`, `run`, `spawn`, `cancel`, `tasks` and `count`
 belong to tasks (sections 6.12 and 7.8). `await next` takes the name of a task
@@ -296,6 +307,39 @@ Well-formedness:
   contract of a producer has no alternative `empty`.
 - **[W13]** A borrow never refers to a box: `&box⟨τ⟩` and `&~box⟨τ⟩` are no
   types, since a box is lent as the `τ` inside it ([C1]).
+- **[W14] Callable types.** A callable type is the type of a parameter of a
+  defined control that is not `async`, and of nothing else: not of a
+  function, an extern control, a local, a loop parameter, a payload field, a
+  field or an element, nor a type argument or a part of another type. In
+  `(τ̄) → τ` each `τᵢ` has kind `copy` or is a shared borrow type and `τ` is
+  no borrow or view type, as for a function ([W5a]). In `(τ̄) ■ K` the
+  parameter and payload types hold no resource, the payloads no borrow or
+  view, and `K` has no condition. A parameter `x` of callable type is used
+  only by calling it, `x(ē)` for a function type and a decision on `x` for
+  a control type, and as the operand for a callable parameter of the
+  same type; it is never read otherwise, bound, captured or passed to
+  anything else. The operand for a parameter of callable type `π` is one of
+  these, and occurs nowhere else:
+  - for `(τ̄) → τ`, a function `fn⟨τ̄′⟩` with no precondition whose
+    parameter types are `τ̄` and whose result is `τ`, or a lambda ([W15]);
+  - for `(τ̄) ■ K`, a defined control `f⟨τ̄′⟩` that is not `async`, is pure
+    (fact logic, [I10]), has no precondition, no condition, no `faults` and
+    no callable parameter, whose parameter types are `τ̄` and whose contract
+    has the alternatives of `K`, in any order, each with the payload types
+    of `K` in their order;
+  - a parameter of the calling control that has the type `π`.
+
+  A control with a callable parameter is invoked only by a decision or a
+  capture in a defined control: not by the host, by a script or by a named
+  boundary.
+- **[W15] Lambdas.** A lambda `x̄ ↦ e` has one parameter for each type of
+  its function type, of that type, and its body `e` is an expression of the
+  result type that contains no lambda. Its parameters are names of the
+  lambda alone. Every other name that `e` mentions is a name of the body
+  around the operation, or a parameter of its control, that the lambda
+  **captures**: of a type that is not callable, not an exclusive borrow and
+  not a view. A captured name is read where the operation is ([O3]): it is
+  available there ([O1]), and the lambda moves nothing.
 
 A decision with one alternative and no payload is how the core writes a plain
 call such as `emit(e)`.
@@ -347,6 +391,41 @@ state a precondition `⊢ φ`, the permission `faults`, and the effects it `uses
 Generic definitions are checked once, against their bounds. The dynamic
 semantics is given for closed instances: every type parameter is replaced by a
 type and every capability call `α.m` by the control that implements it.
+
+### 4.3 Callable parameters
+
+A control with callable parameters is checked once, as a generic definition
+is (section 7): in its body a call of a function parameter is a symbol, and a
+decision on a control parameter is a decision on a pure operation whose
+answer is not known (fact logic, [S5], [I10]). The dynamic semantics is given
+for the **closed program**, in which every callable parameter is replaced by
+its operand, as the author chose on 9 December 2026: each call names a closed
+instance, which calls directly, and no closure is a value.
+
+- A lambda `x̄ ↦ e` of a control is a function of the closed program: its
+  parameters are `x̄`, then one for each name `z` that it captures, in the
+  order of their first mention in `e`, of type `&τ` for a name of type `τ`,
+  or of `z`'s own type where that is a shared borrow; its body is `e`.
+- A decision or capture on a control `f` whose operands for its callable
+  parameters are `c̄` invokes the instance `f{c̄}`. In its body each call of a
+  callable parameter calls the operand given for it: `x(ē)` becomes `fn(ē)`
+  for a function, and the call of the lambda's function on `ē` and the names
+  it captured for a lambda; a decision on `x` becomes one on the control `g`,
+  at the same site. In its signature, each callable parameter
+  given a lambda becomes one parameter for each name the lambda captures,
+  of the lambda function's type for it, and one given a named function or
+  control none. At the call, the operand of the lambda becomes the operands
+  for those parameters, in order: `&z` for a captured name `z`, or `z` itself
+  for a name of shared borrow type ([W8]).
+- A callable parameter passed on passes on what it stands for: in the
+  instance `f{c̄}`, the operand `x` for a parameter of a callee stands for
+  the operand that `c̄` gives `x`, and for the parameters of its captures.
+
+A lambda calls no callable parameter ([W14]), so a lambda is one function of
+the closed program whatever instance it is in, and a program has finitely
+many instances. A formula of the signature of `f{c̄}` that calls a function
+parameter calls the function that replaced it, which [E-Formula] evaluates
+as it evaluates any function.
 
 ## 5. Histories
 
@@ -547,8 +626,9 @@ term of a formula.
   execution ends `exhausted` before the function body starts ([E-Exhaust]).
 - **[E-Borrow]** An operand `&p` or `&~p` resolves `p` to a place and creates a
   borrow of it by [B3].
-- **[E-Operands]** An operand **lends** when it is `&p` or `&~p`, or a view
-  constructor with a field that lends. Where a command or a view constructor
+- **[E-Operands]** An operand **lends** when it is `&p` or `&~p`, a view
+  constructor with a field that lends, or a lambda that captures a name
+  (section 4.3). Where a command or a view constructor
   takes several operands, those that do not lend are evaluated first, left to
   right, and those that lend afterwards, left to right. Expressions have no
   effects ([W5]), so only the bookkeeping can tell: every read of a statement
@@ -1098,7 +1178,10 @@ Logical formulas are built from terms over **logical names**. Each binder
 introduces one. Every pure expression denotes a term: an operator or function
 outside the interpreted fragment denotes an uninterpreted symbol applied to the
 terms of its operands, so two evaluations on equal operands are equal. A place
-read through a shared borrow denotes the value it refers to. The interpreted
+read through a shared borrow denotes the value it refers to. A call of a
+function parameter is a symbol in the body of its control; where a caller
+reads the callee's precondition or conditions, it is the body of the operand
+given for the parameter (fact logic, [I8]). The interpreted
 fragment (linear integer arithmetic, equality, constructor tests, collection
 length), the denotation of every expression and the axioms are fixed in the
 [fact logic](facts.md).
@@ -1131,7 +1214,7 @@ for every `G ⇒ φ` in `Ψ`, `h ⊨ G` implies `ν ⊨ φ`.
   | A decision at site `d` on an operation with `a … ⇐ φₐ` | `d.a ⇒ φₐ`, over the arguments and the payload names |
   | A decision on a captured outcome | As for the captured operation, over the logical names its arguments had at the capture |
   | A decision at site `d` on a variant `x` | `d.c ⇒ x = V.c {ȳ}`, for the payload names `ȳ` of constructor `c` |
-  | A decision at site `d` on a pure operation | `d.a ⇒` the alternative and the payload are functions of the arguments (fact logic, [I10]) |
+  | A decision at site `d` on a pure operation | `d.a ⇒` the alternative and the payload are functions of the arguments (fact logic, [I10]); a decision on a control parameter is one ([W14]) |
   | An obligation proved at statement `i` | `Rᵢ ⇒ φ` |
   | The precondition of the control being checked | `⊤ ⇒ φ` |
   | The invariant of the loop whose body is being checked | `R_d ⇒ φ`, for the loop statement at site `d` |
@@ -1219,7 +1302,13 @@ are floats of one type. An operand is given by value, as `&p` or as `&~p`, as th
   a borrow parameter is a place and is written without `&` ([W5a]). An assignment, an exclusive borrow `&~p` and an
   operation that changes a collection's shape each need a **mutable place**:
   one whose root was bound with `~`, or that passes through an exclusive
-  borrow.
+  borrow. A call `x(ē)` of a parameter of type `(τ̄) → τ` has the type `τ`,
+  and its arguments are those of a function with the parameter types `τ̄`
+  ([W5a]); a decision on a parameter of type `(τ̄) ■ K` lists the
+  alternatives of `K` ([C2]) and takes operands of the types `τ̄`. The
+  operand for a callable parameter is typed by [W14], and a lambda's body,
+  with each parameter of the type that the callable type gives it and each
+  captured name of its own type, has the result type.
 - **[C2] Acknowledgement.** A decision lists exactly the alternatives of its
   operation's contract, each once, with one name for each payload field. An
   alternative that is missing, unknown or repeated is an error. The surface
@@ -1302,7 +1391,11 @@ every index of one collection overlaps every other.
 - **[L1] Creation.** `&p` or `&~p` at statement `i` creates a loan on `p` with
   `G = Rᵢ`. A borrow bound to a name is held by that name. A borrow passed as an
   argument is held by the operation, and by the payload names that the contract
-  derives from that parameter with `∈`. A decision on a variant through a
+  derives from that parameter with `∈`. A lambda given as an operand lends
+  each name it captures shared, as `&z` does, and the operation holds the
+  loan ([E-Operands], section 4.3); a captured name of shared borrow type
+  is copied, and the operation becomes a holder of every loan that name
+  holds. A decision on a variant through a
   borrow derives every payload name from that borrow ([E-Outcome]). A borrow
   written as an operand of `■`, `□` or `↑` is held by the payload field or the
   loop parameter it is given to, which the terminator uses ([L2]). Whenever a
@@ -1404,7 +1497,16 @@ Each of these is an entailment by [N2], on the histories that run the statement.
   precondition, with [P5] for its primitives and with [O3] and [O3a]; by
   [W5a] it owns nothing. A call of a function in an expression is checked by
   [P3]. A formula carries no obligations, so a call in a formula is not
-  ([E-Formula]).
+  ([E-Formula]). A call of a function parameter has no precondition to prove
+  ([W14]); its arguments carry their own obligations.
+- **[P9]** A lambda's body is checked at the statement that gives it, as one
+  expression by [P8], on the histories that run the statement and after the
+  operands before it: each captured name is the term it is there, with every
+  fact known of it, and each parameter of the lambda is a fresh name of its
+  type that nothing else is known of. The captured names cannot change while
+  the operation runs, since the operation holds them by shared loans
+  ([L1], [L3]). A function given for a function parameter was checked as
+  itself, and a control given for a control parameter as itself.
 
 ### 7.7 Faults and effects
 
@@ -1729,8 +1831,8 @@ carried over from v1's accepted decisions:
 
 Still outside this draft: the rules of trait declarations and coherence (the
 core's capabilities; their surface form is [G11] of the surface document, and
-their rules are v1's), modules and visibility, callable parameters and
-closures, text views, process entry and launch
+their rules are v1's), modules and visibility, closures that escape the
+call they are given to, text views, process entry and launch
 declarations. Recursion and `box⟨τ⟩` belong to phase 5; the
 [corpus](corpus.md) states what two of its programs assume of them. Phase 5
 began on 3 December 2026 with the forms those programs use: the limits of a
@@ -1741,7 +1843,9 @@ between the integer types ([E-Convert]) and the wrapping and saturating
 operators ([E-Arith]), since 7 December 2026, and the floats `f32` and
 `f64` ([E-Float], the operations of section 6.6, [C1]). The conditional
 expression of value-position decisions ([E-Cond], [C1], [P7]) follows,
-since 9 December 2026.
+since 9 December 2026, and callable parameters with lambdas that do not
+escape the call ([W14], [W15], section 4.3, [C1], [L1], [P9]), the closures
+of phase 5, since the same day.
 
 ## 11. Choices made in this draft
 
@@ -1906,6 +2010,25 @@ prove. The names of the alternatives (`truncated`, `outside`, and
 `before`, `equal`, `after`, those of the corpus comparator) are not the
 author's.
 
+On 9 December 2026 the author chose what the closures of phase 5 are, with
+each recommendation. Only closures that do not escape: a callable type is
+the type of a parameter ([W14]), its operand a named function or control or
+a lambda that holds what it reads by shared loans for the call ([L1]), and
+each call is a closed instance with no closure value (section 4.3); the
+other choices were closures that capture by move and may be bound, stored
+or spawned, and closures as values of code and environment. A parameter may
+have a control type, whose operand is a named pure control with no
+precondition and no condition. A lambda's obligations follow from the types
+of its parameters and from the facts of the names it captures ([P9]); the
+others were the types alone, or a precondition in the callable type. A
+contract may mention a function parameter, and a caller reads there the
+body of what it gave (fact logic, [I8]). Three restrictions are this
+document's: a control with a callable parameter is not `async`, a lambda
+calls no callable parameter and captures no exclusive borrow and no view,
+and a decision on a control parameter is not captured. Each keeps the
+closed program of section 4.3 one function per lambda; none is needed by
+the reference programs.
+
 ## 12. Changes after acceptance
 
 The author accepted this document on 20 November 2026. What changed afterwards,
@@ -1964,3 +2087,4 @@ and what asked for it:
 | 7 December 2026 | Section 3 lists the wrapping operators `+%`, `-%`, `*%` and the saturating operators `+|`, `-|`, `*|` among the arithmetic operators, and [E-Arith] says what each gives and that they bind as `+`, `-` and `*`. | The plan's phase 5 (Numbers): `+%` wraps and `+|` saturates (plan section 5.2 names them as the total choice where a proof fails). [E-Arith] said only that these operators are total, and the fact logic ([I6], [A1], [A11]) had their meaning, but the core named none of them. The operators of subtraction and multiplication follow the plan's two by the same signs, as [A11] already speaks of them. |
 | 7 December 2026 | The grammar has the types `f32` and `f64` and the float literals `r`. [E-Float] says what a float is and what its literals, operators, comparisons and conversions to a float give; section 6.6 adds `total_order` and a decision that converts a float to an integer type; [C1] types them, says that a value compared whole holds no float, and keeps floats out of the keys of maps; [E-Compare], [R2], the table of kinds and section 6.1 refer to them. Section 10 no longer lists floating-point numbers as outside the core. | The plan's phase 5 (Numbers) lists floats, which neither v1 nor this document had. What they are is the author's choice of 7 December 2026 (section 11); the names of the alternatives of the two operations are not. |
 | 9 December 2026 | The grammar of expressions has the conditional `? e → e │ e`. [E-Cond] says that only the branch the condition chooses is evaluated, and that it is consumed or read as the conditional is; [C1] types it and says that it lends nothing and, where its type is not `copy`, has values built for it as branches; [P7] says that a branch's obligations are owed under its condition. Section 10 lists it. | The author's choices of 9 December 2026 for the value-position decisions of phase 5 (plan, phase 5; corpus limits O2 and O3): a conditional expression, pure, in functions, formulas and control bodies, so that a function can branch. The restriction on branches of a type that is not `copy` is this document's: the history bits of [R4] and the availability of [O1] are formulas over sites, and a condition inside an expression is none. |
+| 9 December 2026 | Section 3 has callable parameter types `(τ̄) → τ` and `(τ̄) ■ K`, lambdas `x̄ ↦ e`, named functions and controls as operands, the call `x(ē)` and a decision on a parameter. [W14] and [W15] say where they occur and what an operand for a callable parameter is; section 4.3 gives the closed program that runs; [E-Operands] and [L1] say that a lambda lends what it captures shared; [C1] types them; [P8] and [P9] say where a lambda's body is checked; section 7.2 and the fact logic's [I8] say what a call of a function parameter denotes; sections 10 and 11. | The author's choices of 9 December 2026 for the closures of phase 5 (plan, phase 5): non-escaping closures as anonymous instances, control parameters that are pure and named, a lambda's obligations from its types and the facts where it is written, and contracts that mention a function parameter. The reference programs `first_match` and `search` take callable parameters. |

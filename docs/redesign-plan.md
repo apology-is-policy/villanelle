@@ -380,6 +380,34 @@ December 2026:
 - the value of an arm is one expression after `→`; an arm that needs
   statements first is an ordinary decision with paths.
 
+For closures the author chose on 9 December 2026:
+
+- non-escaping closures only in this step. A callable type is the type of a
+  parameter, `accepts: &item → bool`, and nothing else. Its argument is a
+  named function, or a lambda `value ↦ value ≥ limit` that holds what it
+  reads by shared borrow for the length of the call. Each call makes a
+  closed instance, as generics do: compiled code calls directly and has no
+  closure values. A closure is never bound to a name, stored, returned or
+  spawned; escaping closures, which capture by move, wait until a program
+  needs them;
+- a parameter may have a control type with outcomes, as the reference
+  program `try_first` writes it: `test: (&item) ■ matched │ skipped │ failed
+  {reason: error}`. The type gives the alternatives and the types of their
+  payloads. The argument is a named control with exactly that contract, with
+  no precondition and no conditions, no effects, no faults, and not `async`;
+  a decision on it is a site named after the parameter. Anonymous control
+  bodies are not in this step;
+- a lambda's body is one expression. Its obligations follow from the types
+  of its parameters and from the facts known where the lambda is written
+  about the names it captures, which cannot change during the call because
+  the lambda holds them by shared borrow. A callable type has no
+  precondition;
+- a contract may mention a function parameter, as `found ⇐ accepts(value)`.
+  The generic check treats its calls as a symbol, which gives the same
+  answer for the same arguments; at each call the formula holds the body of
+  the argument, so the caller of `first(readings, value ↦ value ≥ limit)`
+  learns `value ≥ limit` on `found`.
+
 ### Phase 6. Algebra at compile time
 
 - **Symbolic automata.** The checker already computes, for each instruction, the

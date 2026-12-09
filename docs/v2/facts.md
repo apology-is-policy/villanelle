@@ -197,7 +197,8 @@ spelling.
 - **[S5]** A **symbol** `g` is a function the logic does not interpret. There is
   one for each operator outside the fragment at each type it is used at, one
   for the alternative and for each payload field of every pure operation
-  ([I10]), and internal ones that section 5 introduces. A symbol is a function:
+  ([I10]), one for each function parameter in the body of its control
+  ([I8]), and internal ones that section 5 introduces. A symbol is a function:
   equal arguments give equal results. That is the only thing known about it,
   apart from the axioms of section 5.
 - **[S6]** An **atomic term** is one that linear arithmetic does not see into:
@@ -265,7 +266,19 @@ piece of program text denotes at a statement.
   `p`.
 - **[I8] Functions.** `fn(ē)` denotes the body of `fn` with the argument terms
   in place of its parameters. Functions are not recursive ([W5]), so this
-  ends. A function is transparent to the logic.
+  ends. A function is transparent to the logic. A call `x(ē)` of a function
+  parameter `x` ([W14] of the core) denotes, in the body of its control, the
+  symbol `x` applied to the argument terms: the control is checked once, for
+  every function it may be given, and the only fact about `x` is that equal
+  arguments give equal results ([S5]), with the interval of its result type
+  ([A9]). Where a formula of the control's signature is read at a call (its
+  precondition by [P3], a condition by [I10] and [I12]), `x(t̄)` denotes the
+  body of the operand given for `x`, with the terms `t̄` for its parameters:
+  of the function by the rule above; of a lambda, with each name it captures
+  as the term of that name at the statement of the call; and for a
+  parameter of the caller passed on, the caller's own symbol. A decision on
+  a control parameter is a decision on a pure operation ([I10]), with the
+  symbols `alt_x` and `pay_x.a` of the parameter.
 - **[I9] Writes.** A change to a place is a functional update of its root. For
   a place `y.π`, where `π` is a path of fields and indices, define
 
@@ -310,6 +323,12 @@ piece of program text denotes at a statement.
   the same payload. For an extern control this is part of what its signature
   asserts, and the trust report lists it ([T5]); a host that answers a pure
   extern control differently on equal arguments is not faithful ([E-Host]).
+  A decision on a control with callable parameters decides its instance
+  (core, section 4.3): its symbols are those of the control together with
+  the functions, controls and lambdas given for its callable parameters, and
+  the terms of the names that each lambda captures are among its arguments,
+  so that two decisions with different lambdas, or with one lambda that
+  captured different values, are not taken for one.
 - **[I11] Variants.** A decision at `d` on the variant `x`, or on a borrow of
   it, adds `d.c ⇒ x = V.c {ȳ}` for each constructor `c` with payload names `ȳ`.
 - **[I12] Captured outcomes.** A capture records the terms of its arguments
@@ -1239,3 +1258,17 @@ it.
     because a formula computes in the integers: with the interval, the
     case `a = 255` of `? a = 255 → a + 1 │ 0` at `u8` would be
     contradictory, and the checker would prove the false `≠ 256` there.
+27. **9 December 2026, sections 3 and 4: callable parameters.** The core
+    has parameters of function and control types, and lambdas as their
+    operands (the author's choices of 9 December 2026, plan phase 5).
+    [S5] has a symbol for each function parameter in the body of its
+    control, and [I8] says that a call of the parameter there is that
+    symbol, and that where a caller reads the control's precondition or
+    conditions it is the body of the operand given for it: a function's
+    body, or a lambda's with its captured names at the call. A decision on
+    a control parameter is a pure decision by [I10], and a decision on a
+    control with callable parameters decides its instance, whose symbols
+    name what was given for them. The control is then
+    checked once for every operand, as a generic definition is, and its
+    caller learns from `found ⇐ accepts(value)` what the lambda it gave
+    computes.

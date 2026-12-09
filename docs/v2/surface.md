@@ -351,7 +351,8 @@ ImplItem  ::= type name := Type | control name ( Param,* ) Sig {Body}
 Alts      ::= : Alt (│ Alt)*   |   one line for each, marked ├ and └
 Alt       ::= name [{ Field,* }] [↦ number]
 Field     ::= name : Type [∈ name,*]
-Param     ::= name : Type
+Param     ::= name : Type | name : Callable
+Callable  ::= Type → Type | ( Type,* ) → Type | ( Type,* ) ■ Contract
 Generics  ::= < (name [: QName]),* >
 QName     ::= name (. name)*
 Type      ::= bool | uN | iN | usize | string | name [< Type,* >] | name . name
@@ -472,13 +473,23 @@ Target   ::= name | Terminator | ■ | {Stmt*}
 ### 4.3 Expressions
 
 ```text
-Expr   ::= literal | name | Expr . name | Place [ Expr ] | QName ( Expr,* )
-         | Expr . name ( Expr,* ) | name { Expr,* } | name . name [{ Expr,* }]
+Expr   ::= literal | name | Expr . name | Place [ Expr ] | QName ( Arg,* )
+         | Expr . name ( Arg,* ) | name { Expr,* } | name . name [{ Expr,* }]
          | [ Expr,* ] | ∅ | len ( Place ) | clone ( Place )
          | ( Expr ) | ¬ Expr | - Expr
          | Expr op Expr | ? Expr → Expr │ Expr
 Place  ::= name | Place . name | Place [ Expr ]
+Arg    ::= Expr | name ↦ Expr | ( name,* ) ↦ Expr
 ```
+
+A callable type is written only for a parameter of a control ([U27]):
+`&item → bool` takes one parameter, `(&a, &b) → bool` several, and
+`(&item) ■ matched │ skipped` is a control whose contract follows `■` up to
+the `,` or `)` that ends the parameter. A lambda `value ↦ value ≥ limit`,
+with its parameters in brackets where it has several or none, is written
+only as the argument of a call for a parameter of function type; its body
+runs to the `,` or `)` that ends the argument, and its word form is
+`value |-> value >= limit`.
 
 A constructor without fields may leave out its braces: `op.add`. It is told
 from the field of a value by its first name, which is a variant type and not
@@ -731,6 +742,18 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   [U7] applies to `await next`: `empty` is named like any other alternative,
   and so is `cancelled` on an operation that lists it.
 
+- **[U27] Callable parameters.** A parameter of callable type, a lambda and a
+  named function or control given for one are the core's ([W14], [W15] and
+  section 4.3 of the core; the author's choices of 9 December 2026). A call
+  `x(ā)` of a parameter of function type is an expression, and `Δ x(ā)` on a
+  parameter of control type a decision whose site is named `x` ([U1]); a
+  call statement `x(ā)` decides it where its contract has one alternative
+  ([U6]). A lambda's parameters take the types that the callable type gives
+  them, and it gives a type parameter nothing ([U20], [U24]): the callable
+  type of a generic control is given by the other arguments. The name of a
+  function or control written as an argument for a callable parameter names
+  it, and an instance of a generic one is inferred from the callable type.
+  Neither a lambda nor a callable name is written anywhere else.
 - **[U20] Traits.** In a control with `name: t` among its generics, `name.item`
   is the core type `α.item` and `p.m(ā)`, for `p` of type `name` or a borrow
   of it, is the capability call `α.m(p, ā)`. An instance replaces both by the
@@ -996,7 +1019,9 @@ At statement 3 the index is in range because `end.false` and the invariant give
 `i < len(source)`. At statement 6 the same two facts give the invariant for
 `i + 1`. At statement 5 the payload borrow is derived from `source` alone,
 which is what the contract's `∈ source` requires ([L4]). The callable parameter
-`accepts` is outside draft 1; it is shown as the reference program has it.
+`accepts` is the core's ([U27]): statement 4 tests a symbol of the logic, and
+each call of `first` runs the instance that the function or lambda it is
+given makes.
 
 ### 10.3 Binary search
 
@@ -1017,7 +1042,7 @@ their rules come with the core's draft 2 or with phase 5.
 | --- | --- | --- |
 | Lexical fault boundaries | `fault boundary` and its contingency, as in v1. The named form is [G12]. | Draft 2 of this document, with a Rails drawing |
 | Recursion and owned boxes | A control that calls itself; `box<expr>`, `box(e)` | Phase 5. The corpus states what its parser and interpreter assume. |
-| Callable parameters and function values | `accepts: &item → bool`, `value ↦ value ≥ limit`, `test: (&item) ■ matched │ skipped` | Phase 5 |
+| Callable parameters and function values | `accepts: &item → bool`, `value ↦ value ≥ limit`, `test: (&item) ■ matched │ skipped` | Since 9 December 2026: [U27], for closures that do not escape the call; escaping closures later in phase 5 |
 | Resource protocols | `protocol a? ; (b │ c)` | Phase 6 |
 | Modules and visibility | `import "…" as name`, `pub` | Since 1 December 2026: [U21] to [U23], section 7 |
 | Process entry and status | `outcome process_result: done ↦ 0 │ missing ↦ 3` | Draft 2 of this document |
@@ -1249,3 +1274,4 @@ and what asked for it:
 | 7 December 2026 | Section 4.3 gives the wrapping and saturating operators `+% -% *%` and `+\| -\| *\|` their levels, float literals their form, a conversion `τ(x)` its type (so `u64(w).checked_mul(h)` is a method form, [U12]), and `Δ total_order(a, b)` and `Δ τ(x)` of a float their place; [G3] types a float literal that nothing else types as `f64`, in an inferred contract and in a binding; `f32` and `f64` are names of built-in types (section 4). | Phase 5 Numbers of the plan: the core gained conversions, the total operators and floats on 7 December, and the Rails reader had none of them (review, course item 5). |
 | 9 December 2026 | Section 4.3 has the conditional `? c → a │ b` in the grammar of expressions, its word form, its level and how it chains. | The author's choice of 9 December 2026 for the value-position decisions of phase 5 (core, [E-Cond]). |
 | 9 December 2026 | [U26] gives decisions that give a value, `x := Δ ω(ā)` and `p ← Δ ω(ā)` with arms `├ a {p} → e`, their grammar (section 4.2) and their elaboration to the decision and one guarded bind or assignment for each arm; [U6] gives `x := ω(ā)` for an operation with one alternative of one field; [U8] lists the value as a target. | The author's choice of 9 December 2026 for the value-position decisions of phase 5 (plan, phase 5; corpus findings O2 and O3). |
+| 9 December 2026 | Sections 4.1 and 4.3 have callable parameter types, written `&item → bool`, `(&a, &b) → τ` and `(&item) ■ K`, and lambdas `value ↦ e` as arguments; [U27] says what they elaborate to; section 11 no longer lists callable parameters as outside. | The author's choices of 9 December 2026 for the closures of phase 5 (plan, phase 5; core, [W14], [W15], section 4.3). The spellings are those of the reference programs `first_match` and `search`, which section 11 said stand as shown there. |
