@@ -1,0 +1,15 @@
+// [I10]: decisions on one control given two lambdas are decisions on two
+// instances, which may answer differently.
+
+control holds(test : (u32) → bool, x : u32) ■ { yes │ no }
+⊤ ▷ t : ? test(x)
+t.true ▷ ■ yes
+⊤ ▷ ■ no
+
+control two(x : u32) ■ { done }
+⊤ ▷ a : Δ holds(y ↦ y < 20, x) ▸ yes │ no
+⊤ ▷ b : Δ holds(y ↦ y < 10, x) ▸ yes │ no
+a.yes ∧ b.no ▷ ⊥
+⊤ ▷ ■ done
+
+//! run two(15) => stuck X6 E-Impossible

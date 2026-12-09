@@ -1,0 +1,12 @@
+// [P9]: a lambda divides by the name it captures, which may be zero where
+// it is given.
+
+control apply_twice(f : (u32) → u32, x : u32)
+    ■ { result {value : u32} ⇐ value = f(f(x)) }
+⊤ ▷ ■ result {f(f(x))}
+
+control divided(x : u32, k : u32) ■ { result {value : u32} }
+⊤ ▷ r : Δ apply_twice(y ↦ y / k, x) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+//! run divided(12, 0) => stuck X7 E-Arith

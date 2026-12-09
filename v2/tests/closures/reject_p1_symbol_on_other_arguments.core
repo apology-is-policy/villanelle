@@ -1,0 +1,14 @@
+// [I8], [S5]: a symbol gives equal results on equal arguments, and nothing
+// is known of it on others.
+
+control unequal(f : (u32) → u32, x : u32, y : u32) ■ { same }
+⊤ ▷ a := f(x)
+⊤ ▷ b := f(y)
+⊤ ▷ ⊢ a = b
+⊤ ▷ ■ same
+
+control caller(x : u32, y : u32) ■ { same }
+⊤ ▷ r : Δ unequal(z ↦ z, x, y) ▸ same
+⊤ ▷ ■ same
+
+//! run caller(1, 2) => stuck X7 E-Oblige

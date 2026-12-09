@@ -1,0 +1,13 @@
+// [P9], [P3]: a lambda calls a function whose precondition the facts where
+// it is given do not prove.
+
+function divide(a : u32, b : u32) ⊢ b ≥ 1 : u32 := a / b
+control apply_twice(f : (u32) → u32, x : u32)
+    ■ { result {value : u32} ⇐ value = f(f(x)) }
+⊤ ▷ ■ result {f(f(x))}
+
+control through(x : u32, k : u32) ■ { result {value : u32} }
+⊤ ▷ r : Δ apply_twice(y ↦ divide(y, k), x) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+//! run through(12, 0) => stuck X7 E-Fn

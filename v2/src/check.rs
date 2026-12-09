@@ -36,11 +36,11 @@ use crate::certificate::{self, Asked};
 use crate::facts::{AtomTerm, Certificate, Counterexample, Decision, LinearTerm, Solver, TermId};
 use crate::int::Int;
 use crate::kernel::Kernel;
-use crate::terms::FloatOp;
+use crate::terms::{FloatOp, ParameterSymbol};
 use crate::typed::{
-    Alternative, Arithmetic, Arm, BodyId, BorrowMode, BoundaryDef, BoundaryId, BuiltinOp, Command,
-    Comparison, Control, ControlBody, ControlId, Expr, Function, FunctionId, IntType, Kind,
-    LoopHead, Operation, OutcomeId, Place, PlaceStep, Program, Selector, SiteId, Statement,
+    Alternative, Arithmetic, Arm, BodyId, BorrowMode, BoundaryDef, BoundaryId, BuiltinOp, Callee,
+    Command, Comparison, Control, ControlBody, ControlId, Expr, Function, FunctionId, IntType,
+    Kind, LoopHead, Operation, OutcomeId, Place, PlaceStep, Program, Selector, SiteId, Statement,
     StructId, Type, VarId, VarRef,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -189,7 +189,6 @@ impl CheckedProgram {
 
 /// Checks every function, named boundary, and defined control of `program`.
 pub fn check(program: &Program) -> Result<CheckedProgram, Error> {
-    refuse_callables(program)?;
     let mut certificates = Proofs::default();
     let mut warnings = Vec::new();
     for (id, function) in program.functions.iter().enumerate() {
@@ -232,7 +231,6 @@ pub fn check(program: &Program) -> Result<CheckedProgram, Error> {
 /// the named boundaries are checked first, as `check` does, and an error in
 /// one of them is the error of the whole.
 pub fn check_each(program: &Program) -> Result<Vec<(String, Option<Error>)>, Error> {
-    refuse_callables(program)?;
     let mut certificates = Proofs::default();
     let mut warnings = Vec::new();
     for (id, function) in program.functions.iter().enumerate() {
@@ -275,6 +273,169 @@ struct Env {
     old_parameters: Vec<LinearTerm>,
     fields: Vec<LinearTerm>,
     constants: BTreeMap<VarId, Int>,
+    /// What each callable parameter of the control whose names these are
+    /// stands for, by the index of the parameter ([I8]); nothing for
+    /// another parameter.
+    callables: Vec<Option<Given>>,
+}
+
+/// What a callable parameter ([W14]) stands for where a formula or a body
+/// that calls it is read ([I8], [I10]).
+#[derive(Clone, Debug)]
+enum Given {
+    /// The parameter of this index of the control being checked: its calls
+    /// are its symbol, and a decision on it one on a pure operation whose
+    /// answer is not known ([S5], [I10]).
+    Symbol(usize),
+    /// A named function, whose body a call denotes ([I8]).
+    Function(FunctionId),
+    /// A lambda, whose body a call denotes, with the terms of the names it
+    /// captures at the statement of the call ([I8]).
+    Lambda(FunctionId, Vec<LinearTerm>),
+    /// A named control ([I10]).
+    Control(ControlId),
+    /// An operand that is not seen: a captured outcome that arrived as a
+    /// parameter or a payload ([I12]). A call of it is a fresh name each
+    /// time, of which nothing is known.
+    Unknown,
+}
+
+impl Given {
+    /// The term that stands for the operand among the arguments of the
+    /// symbols of a pure control with callable parameters ([I10]): one
+    /// integer for each named function, lambda, named control and
+    /// parameter passed on, and none for two of them.
+    fn key(&self) -> LinearTerm {
+        let (index, kind) = match self {
+            Given::Function(id) => (*id, 0),
+            Given::Lambda(id, _) => (*id, 1),
+            Given::Control(id) => (*id, 2),
+            Given::Symbol(index) => (*index, 3),
+            Given::Unknown => {
+                unreachable!("an operand that is not seen is no argument of a decision")
+            }
+        };
+        LinearTerm::constant(Int::from_u64(index as u64 * 4 + kind))
+    }
+
+    /// The terms that a lambda captured, which follow the operands among
+    /// the arguments of the symbols of a pure control ([I10]).
+    fn captured(&self) -> &[LinearTerm] {
+        match self {
+            Given::Lambda(_, captures) => captures,
+            _ => &[],
+        }
+    }
+}
+
+/// The index of the callable parameter that `var` names: in a body the
+/// parameters are its first names ([W14]).
+fn parameter_index(var: &VarRef) -> usize {
+    match var {
+        VarRef::Local(index) | VarRef::Parameter(index) => *index,
+        VarRef::Field(_) => unreachable!("no payload field has a callable type ([W14])"),
+    }
+}
+
+/// What each parameter of `callee` stands for, where it is invoked with
+/// the operands `arguments` in the names `env`: a callable parameter is
+/// given its operand ([I8]); another parameter nothing.
+fn given_operands(
+    program: &Program,
+    solver: &mut Solver,
+    callee: ControlId,
+    arguments: &[Expr],
+    env: &Env,
+) -> Vec<Option<Given>> {
+    let parameters = &program.controls[callee].parameters;
+    parameters
+        .iter()
+        .zip(arguments)
+        .map(|(parameter, argument)| {
+            if !matches!(parameter.ty, Type::Callable(_)) {
+                return None;
+            }
+            Some(match argument {
+                Expr::Lambda(function, captures, _) => Given::Lambda(
+                    *function,
+                    captures
+                        .iter()
+                        .map(|capture| translate_term(program, solver, capture, env))
+                        .collect(),
+                ),
+                Expr::Callee(Callee::Function(function), _) => Given::Function(*function),
+                Expr::Callee(Callee::Control(control), _) => Given::Control(*control),
+                Expr::Var(var, _) => env.callables[parameter_index(var)]
+                    .clone()
+                    .expect("a callable parameter passed on stands for its operand"),
+                other => unreachable!("an operand for a callable parameter: {other:?}"),
+            })
+        })
+        .collect()
+}
+
+/// Nothing known of the operands of the callable parameters of `control`,
+/// where its condition is read without them ([I12], [TK6]).
+fn unknown_callables(program: &Program, control: Option<ControlId>) -> Vec<Option<Given>> {
+    control.map_or_else(Vec::new, |control| {
+        program.controls[control]
+            .parameters
+            .iter()
+            .map(|parameter| matches!(parameter.ty, Type::Callable(_)).then_some(Given::Unknown))
+            .collect()
+    })
+}
+
+/// What a call `x(ē)` of a callable parameter denotes ([I8]).
+enum Applied {
+    /// The body of the function or lambda given, with the arguments `ē` for
+    /// its parameters, to be read in the names given.
+    Body(Box<(Expr, Env)>),
+    /// The symbol of a parameter of the control being checked.
+    Symbol(usize),
+    /// Nothing known.
+    Unknown,
+}
+
+/// What `var(arguments)` denotes in the names `env` ([I8]). The body of a
+/// lambda reads the names it captures as the parameters after those of
+/// `env`, which have the terms of the names at the call.
+fn applied(program: &Program, var: &VarRef, arguments: &[Expr], env: &Env) -> Applied {
+    let index = parameter_index(var);
+    let given = env
+        .callables
+        .get(index)
+        .cloned()
+        .flatten()
+        .expect("a called parameter stands for its operand");
+    match given {
+        Given::Symbol(index) => Applied::Symbol(index),
+        Given::Unknown => Applied::Unknown,
+        Given::Function(function) => Applied::Body(Box::new((
+            subst_parameters(&program.functions[function].body, arguments),
+            env.clone(),
+        ))),
+        Given::Lambda(function, captures) => {
+            let lambda = &program.functions[function];
+            let own = lambda.lambda.expect("a lambda");
+            let mut env = env.clone();
+            let base = env.parameters.len();
+            let mut substituted = arguments.to_vec();
+            // A lambda's body names no `old` ([W15]).
+            for (k, capture) in captures.into_iter().enumerate() {
+                env.parameters.push(capture);
+                substituted.push(Expr::Var(
+                    VarRef::Parameter(base + k),
+                    lambda.parameters[own + k].ty.clone(),
+                ));
+            }
+            Applied::Body(Box::new((
+                subst_parameters(&lambda.body, &substituted),
+                env,
+            )))
+        }
+        Given::Control(_) => unreachable!("a parameter of control type is decided, not called"),
+    }
 }
 
 impl Env {
@@ -344,51 +505,20 @@ fn unfold_place(program: &Program, place: &Place) -> Place {
     }
 }
 
-/// Unfolds non-recursive function calls in `expr` ([I8]).
-/// STAND-IN until the checker of callable parameters (closures, phase 5):
-/// a program in which a control takes a callable parameter ([W14]) is
-/// refused, by [P8] and [P9], which the checker does not apply yet. The
-/// oracle, the erased semantics and compiled code run such programs as
-/// their closed instances (section 4.3 of the core).
-fn refuse_callables(program: &Program) -> Result<(), Error> {
-    for control in &program.controls {
-        if let Some(parameter) = control
-            .parameters
-            .iter()
-            .find(|parameter| matches!(parameter.ty, Type::Callable(_)))
-        {
-            let line = control
-                .body
-                .as_ref()
-                .and_then(|body| body.bodies.first())
-                .and_then(|body| body.statements.first())
-                .map_or(0, |statement| statement.line);
-            return Err(Error {
-                control: control.name.clone(),
-                line,
-                clause: "P9",
-                message: format!(
-                    "the parameter `{}` has a callable type, which the checker does not check yet (a stand-in until the checker of closures)",
-                    parameter.name
-                ),
-                counterexample: None,
-            });
-        }
-    }
-    Ok(())
-}
-
-/// STAND-IN until the checker of callable parameters: [`check`] and
-/// [`check_each`] refuse a program with a callable parameter ([W14]) before
-/// they look at a body, so no walker meets a call of a parameter, a lambda
-/// or a named operand for one.
-fn callables_refused() -> ! {
-    unreachable!("a program with callable parameters is refused before it is checked")
-}
-
+/// Unfolds non-recursive function calls in `expr` ([I8]). A call of a
+/// callable parameter stays, with its arguments unfolded: what it denotes
+/// depends on the names it is read in ([`applied`]).
 fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
     match expr {
-        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
+        Expr::Apply(var, arguments, ty) => Expr::Apply(
+            *var,
+            arguments
+                .iter()
+                .map(|a| unfold_functions(program, a))
+                .collect(),
+            ty.clone(),
+        ),
+        Expr::Lambda(..) | Expr::Callee(..) => expr.clone(),
         Expr::Boolean(_)
         | Expr::Integer(_, _)
         | Expr::Float(_, _)
@@ -494,7 +624,9 @@ fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
 
 fn subst_parameters(expr: &Expr, args: &[Expr]) -> Expr {
     match expr {
-        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
+        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => {
+            unreachable!("the body of a function or a lambda holds no callable ([W14], [W15])")
+        }
         Expr::Boolean(_)
         | Expr::Integer(_, _)
         | Expr::Float(_, _)
@@ -925,7 +1057,38 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
         return LinearTerm::constant(c);
     }
     match &unfolded {
-        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
+        // [I8]: a call of a callable parameter; one with a `Bool` result is
+        // a formula, named below ([I13]).
+        Expr::Apply(var, arguments, ty) if *ty != Type::Bool => {
+            match applied(program, var, arguments, env) {
+                Applied::Body(given) => translate_term(program, solver, &given.0, &given.1),
+                Applied::Symbol(index) => {
+                    let args: Vec<LinearTerm> = arguments
+                        .iter()
+                        .map(|argument| translate_term(program, solver, argument, env))
+                        .collect();
+                    let id =
+                        solver.intern_term(AtomTerm::Parameter(ParameterSymbol::Call(index), args));
+                    solver.register_sort(id, ty);
+                    solver.instantiate_all();
+                    LinearTerm::var(id)
+                }
+                Applied::Unknown => {
+                    let id = solver.fresh_var("_call".to_string(), None, false);
+                    solver.register_sort(id, ty);
+                    LinearTerm::var(id)
+                }
+            }
+        }
+        // An operand for a callable parameter, among the arguments of a
+        // decision: the key of the operand ([I10]).
+        Expr::Lambda(function, _, _) => Given::Lambda(*function, Vec::new()).key(),
+        Expr::Callee(Callee::Function(function), _) => Given::Function(*function).key(),
+        Expr::Callee(Callee::Control(control), _) => Given::Control(*control).key(),
+        Expr::Var(var, Type::Callable(_)) => env.callables[parameter_index(var)]
+            .as_ref()
+            .expect("a callable parameter passed on stands for its operand")
+            .key(),
         Expr::Boolean(b) => LinearTerm::from_i128(i128::from(*b)),
         Expr::Integer(n, _) => LinearTerm::constant(n.clone()),
         Expr::String(s) => {
@@ -1166,7 +1329,8 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
             LinearTerm::var(id)
         }
         // [I13]: A Boolean formula used where a value term is needed.
-        Expr::Not(_)
+        Expr::Apply(_, _, _)
+        | Expr::Not(_)
         | Expr::Compare(_, _, _)
         | Expr::And(_, _)
         | Expr::Or(_, _)
@@ -1202,6 +1366,26 @@ fn translate_formula(program: &Program, solver: &mut Solver, expr: &Expr, env: &
     match &unfolded {
         Expr::Boolean(true) => bdd::TRUE,
         Expr::Boolean(false) => bdd::FALSE,
+        // [I8]: the body of the operand, or `1 ≤ t` for the symbol `t`.
+        Expr::Apply(var, arguments, _) => match applied(program, var, arguments, env) {
+            Applied::Body(given) => translate_formula(program, solver, &given.0, &given.1),
+            Applied::Symbol(index) => {
+                let args: Vec<LinearTerm> = arguments
+                    .iter()
+                    .map(|argument| translate_term(program, solver, argument, env))
+                    .collect();
+                let id =
+                    solver.intern_term(AtomTerm::Parameter(ParameterSymbol::Call(index), args));
+                solver.register_sort(id, &Type::Bool);
+                solver.instantiate_all();
+                solver.le(&LinearTerm::from_i128(1), &LinearTerm::var(id))
+            }
+            Applied::Unknown => {
+                let id = solver.fresh_var("_call".to_string(), None, false);
+                solver.register_sort(id, &Type::Bool);
+                solver.le(&LinearTerm::from_i128(1), &LinearTerm::var(id))
+            }
+        },
         Expr::Var(_, _)
         | Expr::Old(_, _)
         | Expr::Move(_, _)
@@ -1495,7 +1679,68 @@ fn check_expr_obligations(
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
     match expr {
-        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
+        // [P8]: a call of a function parameter has no precondition; its
+        // arguments carry their own obligations, in order.
+        Expr::Apply(_, arguments, _) => {
+            for argument in arguments {
+                check_expr_obligations(
+                    program,
+                    solver,
+                    argument,
+                    guard,
+                    env,
+                    control,
+                    line,
+                    visible_vars,
+                    in_loop,
+                    certificates,
+                )?;
+            }
+            Ok(())
+        }
+        // [P9]: a lambda's body is checked here, on the histories that run
+        // the statement and after the operands before it: each name it
+        // captures is the term that it is here, and each parameter of the
+        // lambda a fresh name of its type.
+        Expr::Lambda(function, captures, _) => {
+            let lambda = &program.functions[*function];
+            let own = lambda.lambda.expect("a lambda");
+            let mut parameters = Vec::new();
+            let mut visible = visible_vars.to_vec();
+            for parameter in &lambda.parameters[..own] {
+                let id = alloc_type_term_in(solver, parameter.name.clone(), &parameter.ty);
+                parameters.push(LinearTerm::var(id));
+                visible.push((
+                    parameter.name.clone(),
+                    id,
+                    *parameter.ty.deref_type() == Type::Bool,
+                ));
+            }
+            for capture in captures {
+                parameters.push(translate_term(program, solver, capture, env));
+            }
+            let lambda_env = Env {
+                locals: BTreeMap::new(),
+                parameters: parameters.clone(),
+                old_parameters: parameters,
+                fields: Vec::new(),
+                constants: BTreeMap::new(),
+                callables: Vec::new(),
+            };
+            check_expr_obligations(
+                program,
+                solver,
+                &lambda.body,
+                guard,
+                &lambda_env,
+                control,
+                line,
+                &visible,
+                in_loop,
+                certificates,
+            )
+        }
+        Expr::Callee(..) => Ok(()),
         Expr::Boolean(_)
         | Expr::Integer(_, _)
         | Expr::Float(_, _)
@@ -1951,6 +2196,7 @@ fn check_expr_obligations(
                     old_parameters: arg_terms,
                     fields: Vec::new(),
                     constants: BTreeMap::new(),
+                    callables: Vec::new(),
                 };
                 let pre_formula = translate_formula(program, solver, pre, &call_env);
                 require_formula(
@@ -1981,7 +2227,9 @@ fn check_expr_pure_ownership(
     line: u32,
 ) -> Result<(), Error> {
     match expr {
-        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
+        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => {
+            unreachable!("the body of a function or a lambda holds no callable ([W14], [W15])")
+        }
         Expr::Boolean(_)
         | Expr::Integer(_, _)
         | Expr::Float(_, _)
@@ -2180,6 +2428,20 @@ fn check_function(
     function: &Function,
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
+    let fn_param_tys: Vec<Type> = function.parameters.iter().map(|p| p.ty.clone()).collect();
+    if function.lambda.is_some() {
+        // [P9]: a lambda's body is checked at the statement that gives it,
+        // with the facts of the names it captures there. What it owns does
+        // not depend on the site ([P8]).
+        return check_expr_pure_ownership(
+            program,
+            &fn_param_tys,
+            &function.body,
+            true,
+            &function.name,
+            1,
+        );
+    }
     let mut solver = Solver::new(Vec::new());
     register_program_structs(program, &mut solver);
     let mut param_terms = Vec::new();
@@ -2201,6 +2463,7 @@ fn check_function(
         old_parameters: param_terms,
         fields: Vec::new(),
         constants: BTreeMap::new(),
+        callables: Vec::new(),
     };
 
     if let Some(pre) = &function.precondition {
@@ -2208,7 +2471,6 @@ fn check_function(
         solver.add_fact(bdd::TRUE, pre_formula);
     }
 
-    let fn_param_tys: Vec<Type> = function.parameters.iter().map(|p| p.ty.clone()).collect();
     check_expr_pure_ownership(
         program,
         &fn_param_tys,
@@ -2235,7 +2497,14 @@ fn check_function(
 
 fn collect_read_vars(expr: &Expr, out: &mut Vec<VarId>) {
     match expr {
-        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
+        // A callable parameter is not read by a call of it ([W14]); a
+        // lambda reads the names it captures ([W15]).
+        Expr::Apply(_, args, _) | Expr::Lambda(_, args, _) => {
+            for arg in args {
+                collect_read_vars(arg, out);
+            }
+        }
+        Expr::Callee(..) => {}
         Expr::Boolean(_)
         | Expr::Integer(_, _)
         | Expr::Float(_, _)
@@ -2557,6 +2826,9 @@ struct CapturedInfo {
     operation: Operation,
     old_args: Vec<LinearTerm>,
     post_args: Vec<LinearTerm>,
+    /// What the callable parameters of the control captured stand for
+    /// ([I8]).
+    callables: Vec<Option<Given>>,
 }
 
 #[derive(Clone)]
@@ -2632,10 +2904,44 @@ struct Deciding<'d> {
     /// The same after it ran: they differ where it wrote through an `&~`
     /// operand.
     post: Vec<LinearTerm>,
-    /// The control, where the operation is a pure one ([S5]).
-    pure: Option<ControlId>,
+    /// The symbols, where the operation is a pure one ([S5], [I10]), and
+    /// their arguments.
+    pure: Option<(Pure, Vec<LinearTerm>)>,
     /// Where the decided value is a captured outcome: its captures ([I12]).
     captures: Option<Vec<(Formula, CapturedInfo)>>,
+    /// What the callable parameters of the control decided stand for
+    /// ([I8]).
+    callables: Vec<Option<Given>>,
+}
+
+/// Whose symbols the alternative and the payload of a pure operation are
+/// ([I10]).
+#[derive(Clone, Copy)]
+enum Pure {
+    /// A control's, by its id.
+    Control(ControlId),
+    /// A control parameter's of the control being checked, by its index.
+    Parameter(usize),
+}
+
+impl Pure {
+    fn alternative(self, args: Vec<LinearTerm>) -> AtomTerm {
+        match self {
+            Pure::Control(control) => AtomTerm::PureAlt(control, args),
+            Pure::Parameter(index) => {
+                AtomTerm::Parameter(ParameterSymbol::Alternative(index), args)
+            }
+        }
+    }
+
+    fn payload(self, alternative: usize, field: usize, args: Vec<LinearTerm>) -> AtomTerm {
+        match self {
+            Pure::Control(control) => AtomTerm::PurePay(control, alternative, field, args),
+            Pure::Parameter(index) => {
+                AtomTerm::Parameter(ParameterSymbol::Payload(index, alternative, field), args)
+            }
+        }
+    }
 }
 
 /// The ownership of every name where a statement of the `B₁` of a lexical
@@ -2667,6 +2973,9 @@ struct BodyChecker<'a> {
     versions: Vec<Vec<(Formula, TermId)>>,
     /// Entry logical terms for the control/boundary parameters ([P4]).
     entry_parameters: Vec<LinearTerm>,
+    /// The symbols of the callable parameters of the control ([I8],
+    /// [I10]): it is checked once, for every operand it may be given.
+    own_callables: Vec<Option<Given>>,
     /// Constant local map ([I3]).
     constants: BTreeMap<VarId, Int>,
     /// Captured operation metadata for outcome variables ([I12]).
@@ -2891,6 +3200,10 @@ impl<'a> BodyChecker<'a> {
             }
             let term_id = self.current_version(var);
             locals.insert(var, LinearTerm::var(term_id));
+            // A callable parameter has no value to show ([W14]).
+            if matches!(self.body.vars[var].ty, Type::Callable(_)) {
+                continue;
+            }
             visible.push((
                 self.body.vars[var].name.clone(),
                 term_id,
@@ -2904,6 +3217,7 @@ impl<'a> BodyChecker<'a> {
                 old_parameters: self.entry_parameters.clone(),
                 fields: Vec::new(),
                 constants: self.constants.clone(),
+                callables: self.own_callables.clone(),
             },
             visible,
         )
@@ -3057,7 +3371,16 @@ impl<'a> BodyChecker<'a> {
         in_loop: bool,
     ) -> Result<(), Error> {
         match expr {
-            Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
+            // A call reads its arguments, and a lambda the names it
+            // captures, which are available where the operation is
+            // ([W15]).
+            Expr::Apply(_, args, _) | Expr::Lambda(_, args, _) => {
+                for arg in args {
+                    self.check_read_expr(arg, r_i, line, visible_vars, in_loop)?;
+                }
+                Ok(())
+            }
+            Expr::Callee(..) => Ok(()),
             Expr::Boolean(_)
             | Expr::Integer(_, _)
             | Expr::Float(_, _)
@@ -4741,6 +5064,7 @@ impl<'a> BodyChecker<'a> {
                 old_parameters: old,
                 fields: Vec::new(),
                 constants: BTreeMap::new(),
+                callables: Vec::new(),
             };
             let pre_formula = translate_formula(self.program, &mut self.solver, pre, &call_env);
             self.require(
@@ -5149,12 +5473,17 @@ impl<'a> BodyChecker<'a> {
             at.in_loop,
         )?;
         if let Some(pre) = &callee.precondition {
+            // [I8]: a call of a callable parameter in the precondition is
+            // the body of its operand, with the names a lambda captures as
+            // they are here.
+            let given = given_operands(self.program, &mut self.solver, cid, arguments, &at.env);
             let call_env = Env {
                 locals: BTreeMap::new(),
                 parameters: old.to_vec(),
                 old_parameters: old.to_vec(),
                 fields: Vec::new(),
                 constants: BTreeMap::new(),
+                callables: given,
             };
             let pre_formula = translate_formula(self.program, &mut self.solver, pre, &call_env);
             self.require(
@@ -5278,6 +5607,12 @@ impl<'a> BodyChecker<'a> {
             _ => {}
         }
 
+        let callables = match operation {
+            Operation::Control(cid) | Operation::AwaitControl(cid) | Operation::RunControl(cid) => {
+                given_operands(self.program, &mut self.solver, *cid, arguments, &at.env)
+            }
+            _ => Vec::new(),
+        };
         // [O1] on `var`.
         self.unbound(at, var, at.reach)?;
         let tid = self.alloc_var_term(var);
@@ -5289,6 +5624,7 @@ impl<'a> BodyChecker<'a> {
                 operation: operation.clone(),
                 old_args,
                 post_args,
+                callables,
             },
         ));
         Ok(Flow::On)
@@ -5331,14 +5667,31 @@ impl<'a> BodyChecker<'a> {
 
         let (arm_atoms, any_arm) = self.decision_atoms(at, site, arms.len());
 
-        let (is_pure, pure_cid) = match op_kind {
-            Operation::Control(cid) if self.program.control_is_pure(*cid) => (true, Some(*cid)),
-            _ => (false, None),
+        let callables = match op_kind {
+            Operation::Control(cid) | Operation::AwaitControl(cid) | Operation::RunControl(cid) => {
+                given_operands(self.program, &mut self.solver, *cid, arguments, &at.env)
+            }
+            _ => Vec::new(),
         };
-        let pure_alt_term = pure_cid.map(|cid| {
-            let id = self
-                .solver
-                .intern_term(AtomTerm::PureAlt(cid, old_arg_terms.clone()));
+        // [I10]: the symbols of a pure control take the operands, and after
+        // them the names that each lambda among them captures; those of a
+        // control parameter its operands.
+        let pure = match op_kind {
+            Operation::Control(cid) if self.program.control_is_pure(*cid) => {
+                let mut args = old_arg_terms.clone();
+                for given in callables.iter().flatten() {
+                    args.extend(given.captured().iter().cloned());
+                }
+                Some((Pure::Control(*cid), args))
+            }
+            Operation::Parameter { var, .. } => {
+                Some((Pure::Parameter(*var), old_arg_terms.clone()))
+            }
+            _ => None,
+        };
+        let is_pure = pure.is_some();
+        let pure_alt_term = pure.as_ref().map(|(symbols, args)| {
+            let id = self.solver.intern_term(symbols.alternative(args.clone()));
             self.solver.instantiate_all();
             LinearTerm::var(id)
         });
@@ -5361,8 +5714,9 @@ impl<'a> BodyChecker<'a> {
             contract,
             old: old_arg_terms,
             post: post_arg_terms,
-            pure: pure_cid,
+            pure,
             captures: outcome_captures,
+            callables,
         };
 
         // [TK6]: every alternative of the producer takes one member out of
@@ -5471,7 +5825,24 @@ impl<'a> BodyChecker<'a> {
         post: &mut [LinearTerm],
     ) -> Result<(), Error> {
         match op_kind {
-            Operation::Parameter { .. } => callables_refused(),
+            // A decision on a control parameter: the control given is pure,
+            // with no precondition, no faults and no condition ([W14]), so
+            // only its operands are checked.
+            Operation::Parameter { var, .. } => {
+                let Type::Callable(callable) = &self.body.vars[*var].ty else {
+                    unreachable!("a parameter of control type");
+                };
+                let parameter_types = callable.parameters.clone();
+                self.check_operands_o0(
+                    arguments,
+                    Some(&parameter_types),
+                    at.reach,
+                    &at.env,
+                    at.line,
+                    &at.visible,
+                    at.in_loop,
+                )?;
+            }
             // [TK2]: the set is available; the task gives up its turn here
             // ([TK4], [TK5]).
             Operation::AwaitNext(set, _) => {
@@ -5567,12 +5938,11 @@ impl<'a> BodyChecker<'a> {
                 }
             }
 
-            if let Some(cid) = decision.pure {
-                let pay_id = self.solver.intern_term(AtomTerm::PurePay(
-                    cid,
+            if let Some((symbols, args)) = &decision.pure {
+                let pay_id = self.solver.intern_term(symbols.payload(
                     arm.alternative,
                     field_idx,
-                    decision.old.clone(),
+                    args.clone(),
                 ));
                 self.solver.instantiate_all();
                 let eq = self.solver.eq(&v_term, &LinearTerm::var(pay_id));
@@ -5598,7 +5968,8 @@ impl<'a> BodyChecker<'a> {
     ) {
         let contract_alt = &decision.contract[arm.alternative];
         match decision.operation {
-            Operation::Parameter { .. } => callables_refused(),
+            // The contract of a control type has no condition ([W14]).
+            Operation::Parameter { .. } => {}
             Operation::AwaitNext(set, producer) => {
                 self.next_facts(at, *set, *producer, atom, arm.alternative, field_terms);
             }
@@ -5610,6 +5981,7 @@ impl<'a> BodyChecker<'a> {
                         old_parameters: decision.old.clone(),
                         fields: field_terms,
                         constants: BTreeMap::new(),
+                        callables: decision.callables.clone(),
                     };
                     let cond_formula =
                         translate_formula(self.program, &mut self.solver, cond, &cond_env);
@@ -5685,6 +6057,7 @@ impl<'a> BodyChecker<'a> {
                                 old_parameters: info.old_args.clone(),
                                 fields: field_terms.clone(),
                                 constants: BTreeMap::new(),
+                                callables: info.callables.clone(),
                             };
                             let cf =
                                 translate_formula(self.program, &mut self.solver, cond, &cond_env);
@@ -5737,6 +6110,7 @@ impl<'a> BodyChecker<'a> {
                 old_parameters,
                 fields: field_terms,
                 constants: BTreeMap::new(),
+                callables: unknown_callables(self.program, source),
             };
             let cf = translate_formula(self.program, &mut self.solver, &cond, &cond_env);
             let not_seen = self.solver.bdd.not(seen);
@@ -5814,6 +6188,7 @@ impl<'a> BodyChecker<'a> {
                 old_parameters,
                 fields: field_terms,
                 constants: BTreeMap::new(),
+                callables: unknown_callables(self.program, Some(producer)),
             };
             let cf = translate_formula(self.program, &mut self.solver, &cond, &cond_env);
             self.solver.add_fact(atom, cf);
@@ -6424,6 +6799,7 @@ impl<'a> BodyChecker<'a> {
                 old_parameters: self.entry_parameters.clone(),
                 fields: payload_terms,
                 constants: BTreeMap::new(),
+                callables: self.own_callables.clone(),
             };
             let cond_formula = translate_formula(self.program, &mut self.solver, cond, &exit_env);
             self.require(
@@ -6604,7 +6980,13 @@ fn outcome_control(program: &Program, outcome: OutcomeId) -> Option<ControlId> {
 
 fn max_param_index(expr: &Expr) -> usize {
     match expr {
-        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
+        // The callable parameter called is a parameter the formula names.
+        Expr::Apply(var, args, _) => args
+            .iter()
+            .map(max_param_index)
+            .fold(parameter_index(var) + 1, usize::max),
+        Expr::Lambda(_, args, _) => args.iter().map(max_param_index).max().unwrap_or(0),
+        Expr::Callee(..) => 0,
         Expr::Boolean(_)
         | Expr::Integer(_, _)
         | Expr::Float(_, _)
@@ -6733,6 +7115,7 @@ fn check_boundary(
         moved: vec![bdd::FALSE; var_count1],
         versions: vec![Vec::new(); var_count1],
         entry_parameters: Vec::new(),
+        own_callables: Vec::new(),
         constants: constants1,
         captured: BTreeMap::new(),
         local_borrows: BTreeMap::new(),
@@ -6797,6 +7180,7 @@ fn check_boundary(
         moved: vec![bdd::FALSE; var_count2],
         versions: vec![Vec::new(); var_count2],
         entry_parameters: Vec::new(),
+        own_callables: Vec::new(),
         constants: constants2,
         captured: BTreeMap::new(),
         local_borrows: BTreeMap::new(),
@@ -6872,6 +7256,14 @@ fn check_control(
         moved: vec![bdd::FALSE; var_count],
         versions: vec![Vec::new(); var_count],
         entry_parameters: Vec::new(),
+        own_callables: control
+            .parameters
+            .iter()
+            .enumerate()
+            .map(|(index, parameter)| {
+                matches!(parameter.ty, Type::Callable(_)).then_some(Given::Symbol(index))
+            })
+            .collect(),
         constants,
         captured: BTreeMap::new(),
         local_borrows: BTreeMap::new(),
@@ -7158,7 +7550,12 @@ fn decompose_place_expr<'e>(
 
 fn collect_expr_mentions(expr: &Expr, out: &mut BTreeSet<VarId>) {
     match expr {
-        Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
+        Expr::Apply(_, items, _) | Expr::Lambda(_, items, _) => {
+            for item in items {
+                collect_expr_mentions(item, out);
+            }
+        }
+        Expr::Callee(..) => {}
         Expr::Boolean(_)
         | Expr::Integer(_, _)
         | Expr::Float(_, _)
@@ -7941,7 +8338,23 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         line: u32,
     ) -> Result<Vec<(usize, Formula)>, Error> {
         match expr {
-            Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => callables_refused(),
+            // [L1]: a lambda lends each name it captures shared, as `&z`
+            // does, and gives the loans to what it is an operand of, as the
+            // view of its captures does (section 4.3); a captured name of
+            // shared borrow type gives the loans it holds.
+            Expr::Lambda(_, captures, _) => {
+                let per_capture = self.eval_loan_operands(captures, ctx, active_temps, line)?;
+                Ok(per_capture.into_iter().flatten().collect())
+            }
+            // The arguments of a call of a function parameter are accesses,
+            // as those of a function are (RC28), and its value holds no
+            // borrow ([W14]).
+            Expr::Apply(_, args, _) => {
+                let mut call_temps = active_temps.clone();
+                let _ = self.eval_loan_operands(args, ctx, &mut call_temps, line)?;
+                Ok(Vec::new())
+            }
+            Expr::Callee(..) => Ok(Vec::new()),
             Expr::Boolean(_)
             | Expr::Integer(_, _)
             | Expr::Float(_, _)

@@ -1,0 +1,12 @@
+// [I8], [P3]: a precondition that calls a function parameter is read, where
+// the control is invoked, as the body of the lambda given.
+
+control positive(f : (u32) → u32, x : u32) ⊢ f(x) ≥ 1
+    ■ { result {value : u32} ⇐ value = x / f(x) }
+⊤ ▷ ■ result {x / f(x)}
+
+control by_positive(x : u32, k : u32) ■ { result {value : u32} }
+⊤ ▷ r : Δ positive(y ↦ k, x) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+//! run by_positive(9, 0) => stuck X7 E-Call

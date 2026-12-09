@@ -1,0 +1,19 @@
+// [I10]: the payloads of decisions on a control parameter with other
+// operands may differ.
+
+control found(x : u32) ■ { hit {at : u32} │ miss }
+⊤ ▷ t : ? x < 10
+t.true ▷ ■ hit {x}
+⊤ ▷ ■ miss
+
+control halved(look : (u32) ■ { hit {at : u32} │ miss }, x : u32) ■ { done }
+⊤ ▷ a : Δ look(x) ▸ hit {p} │ miss
+⊤ ▷ b : Δ look(x / 2) ▸ hit {q} │ miss
+a.hit ∧ b.hit ▷ ⊢ p = q
+⊤ ▷ ■ done
+
+control caller(x : u32) ■ { done }
+⊤ ▷ r : Δ halved(found, x) ▸ done
+⊤ ▷ ■ done
+
+//! run caller(4) => stuck X7 E-Oblige

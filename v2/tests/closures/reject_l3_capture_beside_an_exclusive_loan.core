@@ -1,0 +1,13 @@
+// [L1], [L3]: a lambda lends what it captures shared for the call, beside
+// an exclusive loan of the same name.
+
+control grow(values : &~[u32], f : (u32) → bool) ■ { done {n : usize} }
+⊤ ▷ t : ? f(1)
+⊤ ▷ ■ done {len(values)}
+
+control caller(values : [u32]) ■ { done }
+⊤ ▷ ~v := values
+⊤ ▷ r : Δ grow(&~v, y ↦ len(v) = 0) ▸ done {n}
+⊤ ▷ ■ done
+
+//! run caller([1]) => stuck X4 B1

@@ -1215,6 +1215,9 @@ of another sort is counted by one ([J1]).
 | `mul {s} {t} a A b B` | `mul(s, t)`, with the declared interval `[a, A]` of `s` and `[b, B]` of `t` ([A9]). A bound that is not known is `none` |
 | `pure-alt F [ARGUMENTS]` | `alt_F(t̄)`, the alternative that the pure operation `F` takes ([I10]) |
 | `pure-pay F A I [ARGUMENTS]` | `pay_{F, A, I}(t̄)`, field `I` of the payload of its alternative `A` |
+| `parameter-call P [ARGUMENTS]` | `x(t̄)`, a call of the function parameter at index `P` of the control checked ([I8]) |
+| `parameter-alt P [ARGUMENTS]` | `alt_x(t̄)`, the alternative of a decision on the control parameter at index `P` ([I10]) |
+| `parameter-pay P A I [ARGUMENTS]` | `pay_x.A.I(t̄)`, field `I` of the payload of its alternative `A` |
 | `len {t}` | `len(t)` ([A3]) |
 | `str "text"` | A string literal |
 | `empty-map "key" "value"` | `∅`, with the types of its keys and of its values. A literal is a term of its type |
@@ -4441,8 +4444,8 @@ before; the two it refuses now reach the limit of [J6] (review RC46, open).
 
 The closures that the author chose on 9 December 2026 (plan, phase 5) are
 in the core text, `resolve`, the oracle, the erased semantics and compiled
-code. The checker refuses them for now, a stand-in named in the code
-(`check::refuse_callables`, clause [P9]); the Rails reader ([U27]) and the
+code. The checker refused them at first, by a stand-in, which section 16.52
+replaced with the checker of them; the Rails reader ([U27]) and the
 generator do not write them yet.
 
 The core text writes a callable type `(τ̄) → τ` or `(τ̄) ■ K` as the type of
@@ -4503,7 +4506,7 @@ loan of a lambda written first ([E-Operands]). `v2/tests/closures.rs` runs
 them, reads them back as they print, holds 41 refusals each to its clause
 ([W14], [W15], [C1]), checks that no run starts in a control with a callable
 parameter, that expansion keeps their calls and runs the program, that the
-checker refuses them by the stand-in, and that compiled code runs the 22
+checker refused them by the stand-in (until section 16.52), and that compiled code runs the 22
 runs that end at both widths and at -O0 and -O2 as both semantics do.
 Sixteen mutants were tried; fourteen fail these tests: one instance
 whatever the operands, a lambda called without its captures or with them
@@ -4518,6 +4521,81 @@ typed in the lambda's body as the value and not as the borrow (a name of
 borrow type stands for its value, [W8]), and a lambda that does not lend
 in `Expr::lends`, since the closed program lends through the view that it
 becomes.
+
+### 16.52 The checker of callable parameters, 9 December 2026
+
+The checker checks the programs of section 16.51 as section 4.3 of the core
+and [I8], [I10] and [P9] of the fact logic say; the stand-in is gone. It
+checks the program as written, not the closed one: a control with a callable
+parameter is checked once, for every operand it may be given.
+
+- `check::Env` has, for each callable parameter of the control whose names
+  it reads, what the parameter stands for (`Given`): in the control's own
+  body and signature its symbol (`Given::Symbol`); where a formula of a
+  callee's signature is read at an invocation, the operand given
+  (`given_operands`): a named function, a lambda with the terms of the
+  names it captures at the statement, a named control, or the caller's own
+  symbol for a parameter passed on. A captured outcome keeps them with its
+  operands ([I12]); where the capture is not seen nothing is known of them
+  (`Given::Unknown`, a fresh name for each call).
+- A call `x(ē)` is the term `AtomTerm::Parameter(ParameterSymbol::Call(i),
+  t̄)` for a symbol (`1 ≤ t` where its result is a `bool`), and otherwise
+  the body of the function or lambda given with the argument expressions
+  for its parameters, the names a lambda captures read as parameters after
+  those of the names read (`applied`). The application has no range of its
+  own (fact logic, change 28).
+- A decision on a control parameter is a pure decision with the symbols
+  `ParameterSymbol::Alternative(i)` and `Payload(i, a, f)` over its
+  operands; its control has no precondition, faults, effects or condition
+  to check ([W14]). A decision on a pure control with callable parameters
+  has the symbols of the control over its operands, in which each callable
+  operand is a number of its own (`Given::key`: four times the index of
+  the function, lambda, control or parameter passed on, plus its kind),
+  followed by the terms that each lambda captured ([I10]).
+- A lambda's body is checked where it is given ([P9]): in
+  `check_expr_obligations`, with a fresh name of its type for each of its
+  own parameters and the term of each captured name at the statement, on
+  the statement's histories, after the operands that lend nothing. A
+  lambda's ownership is checked as a function's (`check_function`), whose
+  facts it skips. The loan pass lends each captured name shared for the
+  operation, as the view of the captures does ([L1]), and a call of a
+  function parameter accesses its arguments as a function call does.
+- The search and the kernel pair two applications of one parameter symbol
+  as two of any symbol ([S5]); the certificate text writes them
+  `parameter-call`, `parameter-alt` and `parameter-pay` (section 10).
+
+`v2/tests/closures/checked_callable.core` is a file the checker accepts
+whole (200 certificates, validated again from their text): a condition and
+a precondition that call a function parameter and are read with a lambda
+or a function at the call, a symbol called twice on equal arguments, a
+lambda that divides by a captured name or calls a function with a
+precondition that the facts at its statement prove, decisions on a control
+parameter and on an instance taken twice, a parameter passed on and through
+a recursion, a lambda of two parameters whose body is a conditional,
+captures of a vector, a string and a borrow, and a captured outcome of an
+instance. Its 19 runs are done, compared with the erased semantics and run
+in compiled code at both widths, -O0 and -O2. Thirteen programs
+`reject_*.core` beside it are each stuck in a run and refused by their
+clause ([P4], [P1], [P5], [P3], [P6], [L3], [O2]), among them decisions on
+two instances given two controls or two lambdas, which are not taken for
+one; `reject_p5_lambda_parameter_is_any_value.core` has no stuck run and is
+refused by [P5], since a lambda's parameter is any value of its type
+([P9]).
+
+Fifteen mutants were tried (scratch break runner); fourteen fail these
+tests: a call of a parameter as a fresh name each time, the body of a
+lambda in a formula as a fresh name, no check of a lambda's body where it
+is given, its captured names fresh there, a callee's precondition read with
+nothing known of its operands, one key for every operand, no symbols for a
+decision on a control parameter, a lambda that lends nothing or reads
+nothing, a lambda checked as a function with fresh captures, a captured
+outcome without its operands, no pair rule for the symbols in the kernel or
+in the search, and a certificate text that reads a call as an alternative
+(caught by reading the text back term for term). One is equivalent: the
+captured terms left out of the arguments of an instance's symbols. A lambda
+is written at one statement, so no two decisions in a body share its key,
+and the captures distinguish nothing the key does not; [I10] states them,
+and they stay.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

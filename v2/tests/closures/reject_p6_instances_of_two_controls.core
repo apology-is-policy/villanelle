@@ -1,0 +1,25 @@
+// [I10]: decisions on one control given two other controls are decisions
+// on two instances, which may answer differently.
+
+control classify(x : u32) ■ { small │ large }
+⊤ ▷ t : ? x < 10
+t.true ▷ ■ small
+⊤ ▷ ■ large
+
+control wide(x : u32) ■ { small │ large }
+⊤ ▷ t : ? x < 20
+t.true ▷ ■ small
+⊤ ▷ ■ large
+
+control decide(test : (u32) ■ { small │ large }, x : u32) ■ { small │ large }
+⊤ ▷ a : Δ test(x) ▸ small │ large
+a.small ▷ ■ small
+⊤ ▷ ■ large
+
+control two(x : u32) ■ { done }
+⊤ ▷ a : Δ decide(wide, x) ▸ small │ large
+⊤ ▷ b : Δ decide(classify, x) ▸ small │ large
+a.small ∧ b.large ▷ ⊥
+⊤ ▷ ■ done
+
+//! run two(15) => stuck X6 E-Impossible

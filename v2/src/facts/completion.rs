@@ -557,7 +557,8 @@ impl Solver {
                     | AtomTerm::Index { .. }
                     | AtomTerm::Update { .. }
                     | AtomTerm::Trim(_)
-                    | AtomTerm::Float { .. } => None,
+                    | AtomTerm::Float { .. }
+                    | AtomTerm::Parameter(_, _) => None,
                 };
                 if let Some(v) = val
                     && int_model.get(&id) != Some(&v)

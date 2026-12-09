@@ -1,0 +1,13 @@
+// [W15], [O2], [E-Operands]: a lambda lends, so it is evaluated after the
+// operand that moves the name it captures.
+
+control takes(accepts : (u32) → bool, s : string) ■ { kept {n : usize} }
+⊤ ▷ t : ? accepts(3)
+t.true ▷ ■ kept {len(s)}
+⊤ ▷ ■ kept {0}
+
+control moves_then_lends(name : string) ■ { kept {n : usize} }
+⊤ ▷ r : Δ takes(v ↦ usize(v) < len(name), name) ▸ kept {n}
+⊤ ▷ ■ kept {n}
+
+//! run moves_then_lends("abcd") => stuck X2 E-Var

@@ -1,0 +1,14 @@
+// [I12], [I8]: a captured outcome of an instance has the condition read with
+// the lambda that its parameter stood for at the capture.
+
+control apply_twice(f : (u32) → u32, x : u32)
+    ■ { result {value : u32} ⇐ value = f(f(x)) }
+⊤ ▷ ■ result {f(f(x))}
+
+control captured(x : u32, k : u32) ⊢ k ≥ 1
+    ■ { result {value : u32} ⇐ value = x / k }
+⊤ ▷ o := capture apply_twice(y ↦ y / k, x)
+⊤ ▷ d : Δ outcome(▾o) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+//! run captured(12, 2) => stuck X7 E-Exit

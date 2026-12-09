@@ -1,0 +1,14 @@
+// [I8], [P4]: in the body of its control a call of a function parameter is a
+// symbol, so the condition `value = f(x)` does not hold of `x`.
+
+function half(x : u32) : u32 := x / 2
+
+control claims(f : (u32) → u32, x : u32)
+    ■ { result {value : u32} ⇐ value = f(x) }
+⊤ ▷ ■ result {x}
+
+control broken(x : u32) ■ { result {value : u32} }
+⊤ ▷ r : Δ claims(half, x) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+//! run broken(5) => stuck X7 E-Exit

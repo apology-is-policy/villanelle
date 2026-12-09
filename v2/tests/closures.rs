@@ -1,14 +1,15 @@
 //! Callable parameters and lambdas (phase 5, the author's choices of 9
 //! December 2026): [W14], [W15] and the closed program of section 4.3 of
-//! the core, in the oracle, the erased semantics and compiled code. The
-//! checker refuses them until it checks them ([P9]), a stand-in named in
-//! `check::refuse_callables`.
+//! the core, in the oracle, the erased semantics and compiled code, and the
+//! checker of them: a control with a callable parameter is checked once,
+//! with a symbol for each ([I8], [I10]), and each lambda where it is given
+//! ([P9]).
 
 use villanelle_v2::codegen::{NativeRunSpec, run_native_batch};
 use villanelle_v2::host::Script;
 use villanelle_v2::int::Int;
 use villanelle_v2::oracle::{Config, End, run};
-use villanelle_v2::{check, erased, expand, script, text};
+use villanelle_v2::{certificate, check, erased, expand, script, text};
 
 const CLAUSES: &str = include_str!("closures/e_callable.core");
 
@@ -38,21 +39,131 @@ fn the_core_text_of_callable_parameters_reads_back_as_it_prints() {
     assert_eq!(text::parse(&words).expect("reads").print(), first);
 }
 
-/// STAND-IN: the checker refuses a program with a callable parameter, by
-/// [P9], until it checks one.
+const CHECKED: &str = include_str!("closures/checked_callable.core");
+
+/// The checker accepts the file whose runs are all done, and the kernel
+/// validates every certificate again, from the checker's queries and from
+/// the text of [V5], whose terms include the symbols of callable parameters.
 #[test]
-fn the_checker_refuses_callable_parameters_until_it_checks_them() {
-    let program = villanelle_v2::load(CLAUSES).expect("resolves");
-    let error = match check::check(&program) {
-        Err(error) => error,
-        Ok(_) => panic!("accepted"),
-    };
-    assert_eq!(error.clause, "P9", "{error}");
-    assert_eq!(error.control, "apply_twice", "{error}");
-    let Err(each) = check::check_each(&program) else {
+fn the_checker_checks_a_control_with_callable_parameters_once_and_each_lambda_where_it_is_given_i8_i10_p9()
+ {
+    let report = script::check(CHECKED);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert_eq!((report.runs, report.compared), (19, 19));
+    assert!(report.stuck.is_empty());
+    let program = villanelle_v2::load(CHECKED).expect("resolves");
+    let checked = check::check(&program).unwrap_or_else(|error| panic!("{error}"));
+    checked
+        .revalidate()
+        .unwrap_or_else(|error| panic!("{error}"));
+    let text = checked.certificate_text().expect("written");
+    assert_eq!(certificate::validate(&text), Ok(checked.certificates.len()));
+    // The text reads back as the terms that the checker wrote.
+    let bodies = certificate::read(&text).expect("read");
+    let written: Vec<_> = (checked.bodies.iter().enumerate())
+        .filter(|(position, _)| checked.certificates.iter().any(|c| c.body == *position))
+        .map(|(_, solver)| &solver.terms)
+        .collect();
+    assert_eq!(bodies.len(), written.len());
+    for (body, terms) in bodies.iter().zip(written) {
+        assert_eq!(&body.terms, terms);
+    }
+    assert!(
+        checked.certificates.len() >= 190,
+        "{}",
+        checked.certificates.len()
+    );
+    for symbol in [
+        "parameter-call",
+        "parameter-alt",
+        "parameter-pay",
+        "pure-alt",
+    ] {
+        assert!(text.contains(symbol), "{symbol}");
+    }
+}
+
+/// Each program is stuck in a run of the oracle, and the checker refuses it
+/// by the clause named ([I8], [I10], [I12], [P9], [L1], [O2]).
+const STUCK_AND_REFUSED: &[(&str, &str, &str)] = &[
+    ("reject_p4_condition_of_a_symbol", "P4", "claims"),
+    ("reject_p1_symbol_on_other_arguments", "P1", "unequal"),
+    ("reject_p5_lambda_divides_by_a_capture", "P5", "divided"),
+    ("reject_p3_lambda_calls_a_function", "P3", "through"),
+    (
+        "reject_p3_precondition_calls_a_parameter",
+        "P3",
+        "by_positive",
+    ),
+    ("reject_p4_condition_read_with_a_lambda", "P4", "divided"),
+    (
+        "reject_p6_control_parameter_on_other_operands",
+        "P6",
+        "halved",
+    ),
+    ("reject_p6_instances_of_two_controls", "P6", "two"),
+    ("reject_p6_instances_of_two_lambdas", "P6", "two"),
+    ("reject_p1_payload_on_other_operands", "P1", "halved"),
+    ("reject_l3_capture_beside_an_exclusive_loan", "L3", "caller"),
+    (
+        "reject_o2_capture_of_a_moved_name",
+        "O2",
+        "moves_then_lends",
+    ),
+    (
+        "reject_p4_captured_outcome_of_an_instance",
+        "P4",
+        "captured",
+    ),
+];
+
+fn closures_file(name: &str) -> String {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/closures")
+        .join(format!("{name}.core"));
+    std::fs::read_to_string(path).expect("a file of the closures")
+}
+
+#[test]
+fn each_obligation_of_a_callable_parameter_is_refused_where_a_run_is_stuck() {
+    for (name, clause, control) in STUCK_AND_REFUSED {
+        let source = closures_file(name);
+        let report = script::check(&source);
+        assert!(
+            report.failures.is_empty(),
+            "{name}: {}",
+            report.failures.join("\n")
+        );
+        assert!(!report.stuck.is_empty(), "{name}: no run is stuck");
+        let program = villanelle_v2::load(&source).expect("resolves");
+        let Err(error) = check::check(&program) else {
+            panic!("{name}: accepted");
+        };
+        assert_eq!(
+            (error.clause, error.control.as_str()),
+            (*clause, *control),
+            "{name}: {error}"
+        );
+    }
+}
+
+/// [P9]: a parameter of a lambda is a fresh name of its type, whatever the
+/// operands of the control: the checker asks for more where no run is
+/// stuck, as the author chose.
+#[test]
+fn a_parameter_of_a_lambda_is_any_value_of_its_type_p9() {
+    let source = closures_file("reject_p5_lambda_parameter_is_any_value");
+    let report = script::check(&source);
+    assert!(report.failures.is_empty() && report.stuck.is_empty() && report.runs == 1);
+    let program = villanelle_v2::load(&source).expect("resolves");
+    let Err(error) = check::check(&program) else {
         panic!("accepted");
     };
-    assert_eq!(each.clause, "P9");
+    assert_eq!(
+        (error.clause, error.control.as_str()),
+        ("P5", "by_lambda"),
+        "{error}"
+    );
 }
 
 /// Theorem 4 expands no call of a control with a callable parameter: it runs
@@ -368,5 +479,6 @@ fn verify_native(label: &str, source: &str, usize_bits: u32) -> usize {
 fn callable_parameters_run_in_compiled_code_as_the_oracle_runs_them_w14_w15() {
     for bits in [32, 64] {
         assert_eq!(verify_native("e_callable", CLAUSES, bits), 22);
+        assert_eq!(verify_native("checked_callable", CHECKED, bits), 19);
     }
 }

@@ -4255,10 +4255,17 @@ Approved by the author on 23 November 2026, in this order:
    16.51): a test runs 27 runs of `v2/tests/closures/e_callable.core` in
    both semantics, the 22 that end also in compiled code at both widths and
    both levels, and refuses 41 programs each by its clause ([W14], [W15],
-   [C1]). STAND-IN: the checker refuses a program with a callable
-   parameter, by [P9] (`check::refuse_callables`), until it checks them;
-   nothing that relies on it is verified. The Rails reader ([U27]) and the
-   generator do not write them yet.
+   [C1]). Since the same day the checker checks them (oracle section
+   16.52; the stand-in that refused them by [P9] is gone): a control with a
+   callable parameter once, with a symbol for each ([I8], [I10]), and each
+   lambda where it is given ([P9]). A test accepts
+   `v2/tests/closures/checked_callable.core` whole (200 certificates, which
+   the kernel validates again from their text; 19 runs, also in compiled
+   code), and 13 programs that are stuck in a run are refused each by its
+   clause; one more, with no stuck run, is refused by [P5] as [P9] says.
+   Not yet measured: no generated program has a callable parameter, so no
+   campaign holds the checker of them against the oracle. The Rails reader
+   ([U27]) and the generator do not write them yet.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

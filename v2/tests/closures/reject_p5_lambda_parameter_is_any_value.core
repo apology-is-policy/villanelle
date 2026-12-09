@@ -1,0 +1,13 @@
+// [P9]: a parameter of a lambda is any value of its type, whatever the
+// operands of the control it is given to: `y + k` may overflow. No run is
+// stuck; the checker asks for more, as [P9] says.
+
+control apply_twice(f : (u32) → u32, x : u32)
+    ■ { result {value : u32} ⇐ value = f(f(x)) }
+⊤ ▷ ■ result {f(f(x))}
+
+control by_lambda(x : u32, k : u32) ⊢ x ≤ 1000 ∧ k ≤ 1000 ■ { result {value : u32} }
+⊤ ▷ r : Δ apply_twice(y ↦ y + k, x) ▸ result {v}
+⊤ ▷ ■ result {v}
+
+//! run by_lambda(3, 4) => done result {11}

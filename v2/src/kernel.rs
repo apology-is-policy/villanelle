@@ -925,7 +925,8 @@ impl Kernel {
             | AtomTerm::StrLit(_)
             | AtomTerm::StructCtor(_, _)
             | AtomTerm::Trim(_)
-            | AtomTerm::Float { .. } => Err(format!(
+            | AtomTerm::Float { .. }
+            | AtomTerm::Parameter(_, _) => Err(format!(
                 "the theory says nothing of the term u{id} by itself"
             )),
         }
@@ -1111,6 +1112,12 @@ impl Kernel {
                     one_to_one: false,
                 })
             }
+            // [S5]: a symbol of a callable parameter ([I8], [I10]).
+            (AtomTerm::Parameter(f, a), AtomTerm::Parameter(g, b)) if f == g => Some(Rule::Same {
+                left: a.clone(),
+                right: b.clone(),
+                one_to_one: false,
+            }),
             (AtomTerm::StrLit(a), AtomTerm::StrLit(b)) if a != b => Some(Rule::Different),
             (AtomTerm::StructCtor(s1, a), AtomTerm::StructCtor(s2, b)) if s1 == s2 => {
                 Some(Rule::Same {

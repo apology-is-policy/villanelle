@@ -159,6 +159,25 @@ pub enum AtomTerm {
     /// An operation on floats, a symbol by operator and types ([I6], [S5]):
     /// the logic knows only that equal arguments give equal results.
     Float { op: FloatOp, args: Vec<LinearTerm> },
+    /// A symbol of a callable parameter of the control being checked,
+    /// applied to `args` ([I8], [I10], [S5]): the logic knows only that
+    /// equal arguments give equal results.
+    Parameter(ParameterSymbol, Vec<LinearTerm>),
+}
+
+/// The symbols of a callable parameter ([W14]) in the body and the
+/// signature of its control. Each names the parameter by its index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ParameterSymbol {
+    /// `x(t̄)`, a call of a function parameter ([I8]). Its value is an
+    /// integer or a value of an uninterpreted sort; it has no range of its
+    /// own, and a call with a `Bool` result is read as `1 ≤ t`.
+    Call(usize),
+    /// `alt_x(t̄)`, the alternative of a decision on a control parameter
+    /// ([I10]).
+    Alternative(usize),
+    /// `pay_x.a.f(t̄)`: field `f` of the payload of alternative `a`.
+    Payload(usize, usize, usize),
 }
 
 /// The operations on floats that the checker writes as terms ([I6]). A

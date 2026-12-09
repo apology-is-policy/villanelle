@@ -20,8 +20,8 @@ use crate::bdd::{self, Bdd, Formula};
 use crate::int::Int;
 use crate::kernel::{Kernel, Query};
 use crate::terms::{
-    AtomTerm, Certificate, End, FloatOp, Instance, LinearTerm, Part, Proof, Row, Step, TermId,
-    TheoryLemma,
+    AtomTerm, Certificate, End, FloatOp, Instance, LinearTerm, ParameterSymbol, Part, Proof, Row,
+    Step, TermId, TheoryLemma,
 };
 use crate::typed::{Arithmetic, Comparison, Float, FloatType, IntType, Overflow, StructId};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -231,6 +231,18 @@ fn term_text(term: &AtomTerm) -> String {
             }
             text
         }
+        AtomTerm::Parameter(symbol, arguments) => match symbol {
+            ParameterSymbol::Call(parameter) => {
+                format!("parameter-call {parameter} {}", list_text(arguments))
+            }
+            ParameterSymbol::Alternative(parameter) => {
+                format!("parameter-alt {parameter} {}", list_text(arguments))
+            }
+            ParameterSymbol::Payload(parameter, alternative, field) => format!(
+                "parameter-pay {parameter} {alternative} {field} {}",
+                list_text(arguments)
+            ),
+        },
     }
 }
 
@@ -760,6 +772,16 @@ impl<'a> Cursor<'a> {
             "pure-pay" => {
                 AtomTerm::PurePay(self.count()?, self.count()?, self.count()?, self.linears()?)
             }
+            "parameter-call" => {
+                AtomTerm::Parameter(ParameterSymbol::Call(self.count()?), self.linears()?)
+            }
+            "parameter-alt" => {
+                AtomTerm::Parameter(ParameterSymbol::Alternative(self.count()?), self.linears()?)
+            }
+            "parameter-pay" => AtomTerm::Parameter(
+                ParameterSymbol::Payload(self.count()?, self.count()?, self.count()?),
+                self.linears()?,
+            ),
             "len" => AtomTerm::Len(self.linear()?),
             "str" => AtomTerm::StrLit(self.text()?),
             "empty-map" => AtomTerm::EmptyMap(self.text()?, self.text()?),

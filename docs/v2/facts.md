@@ -270,8 +270,12 @@ piece of program text denotes at a statement.
   parameter `x` ([W14] of the core) denotes, in the body of its control, the
   symbol `x` applied to the argument terms: the control is checked once, for
   every function it may be given, and the only fact about `x` is that equal
-  arguments give equal results ([S5]), with the interval of its result type
-  ([A9]). Where a formula of the control's signature is read at a call (its
+  arguments give equal results ([S5]). The application has no range and no
+  declared interval of its own ([A1], [A9]): a formula may apply `x` to
+  terms that no parameter type holds, where the body of the operand gives
+  no value of the result type, as `(y ↦ y + 1)(255)` at `u8` gives 256; a
+  name bound to a call of `x` has the range of its type, as every value
+  term has. Where a formula of the control's signature is read at a call (its
   precondition by [P3], a condition by [I10] and [I12]), `x(t̄)` denotes the
   body of the operand given for `x`, with the terms `t̄` for its parameters:
   of the function by the rule above; of a lambda, with each name it captures
@@ -1272,3 +1276,11 @@ it.
     checked once for every operand, as a generic definition is, and its
     caller learns from `found ⇐ accepts(value)` what the lambda it gave
     computes.
+28. **9 December 2026, [I8]: a call of a function parameter has no range.**
+    [I8] gave the application `x(t̄)` the interval of the result type. A
+    formula computes in the integers, and may apply `x` to terms outside
+    the types of its parameters; the body of the lambda `y ↦ y + 1` at
+    `u8` gives 256 at 255, so the interval would let the control prove a
+    formula that the closed program's formula finds false. The checker
+    gives the application no range, as it gives none to the result of a
+    checked operator, and a name bound to a call has its own.

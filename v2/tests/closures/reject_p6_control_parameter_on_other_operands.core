@@ -1,0 +1,19 @@
+// [I10]: decisions on a control parameter with other operands may have
+// other answers.
+
+control even(x : u32) ■ { small │ large }
+⊤ ▷ t : ? x mod 2 = 0
+t.true ▷ ■ small
+⊤ ▷ ■ large
+
+control halved(test : (u32) ■ { small │ large }, x : u32) ■ { done }
+⊤ ▷ a : Δ test(x) ▸ small │ large
+⊤ ▷ b : Δ test(x / 2) ▸ small │ large
+a.small ∧ b.large ▷ ⊥
+⊤ ▷ ■ done
+
+control caller(x : u32) ■ { done }
+⊤ ▷ r : Δ halved(even, x) ▸ done
+⊤ ▷ ■ done
+
+//! run caller(2) => stuck X6 E-Impossible
