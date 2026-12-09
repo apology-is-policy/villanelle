@@ -1,0 +1,209 @@
+┄ Callable parameters in Rails form (phase 5, closures, [U27]). A parameter of
+┄ function type, `u32 → u32` with one parameter and `(u32, u32) → u32` with
+┄ several, is called in an expression; one of control type,
+┄ `(u32) ■ small │ large`, is decided as a site named after it. The argument
+┄ for one is a lambda `x ↦ e`, a named function or control, or a parameter
+┄ passed on. The checker accepts every control, and every run is done.
+function half(x: u32): u32 := x ÷ 2
+
+function divide(a: u32, b: u32) ⊢ b ≥ 1: u32 := a ÷ b
+
+pub control apply_twice(f: u32 → u32, x: u32) ■ result {value: u32} ⇐ value = f(f(x))
+│ ■ result {f(f(x))}
+╵
+
+┄ The condition of `apply_twice`, read here, is the body of the lambda with
+┄ the value of `k`, which is not zero, so the lambda may divide by it.
+pub control divided(x: u32, k: u32) ⊢ k ≥ 1 ■ result {value: u32} ⇐ value = x ÷ k ÷ k
+│ v := apply_twice(y ↦ y ÷ k, x)
+│ ■ result {v}
+╵
+
+pub control halved(x: u32) ■ result {value: u32} ⇐ value = x ÷ 4
+│ v := apply_twice(half, x)
+│ ■ result {v}
+╵
+
+┄ A lambda that calls a function with a precondition, which the facts where
+┄ the lambda is written prove.
+pub control through(xs: &[u32], at: usize, k: u32)
+    ⊢ k ≥ 1 ∧ at < len(xs)
+    ■ result {value: u32} ⇐ value = xs[at] ÷ k ÷ k
+│ v := apply_twice(y ↦ divide(y, k), xs[at])
+│ ■ result {v}
+╵
+
+pub control classify(x: u32) ■ small │ large
+│ ? x < 10 → ■ small
+│ ■ large
+╵
+
+┄ A decision on a parameter of control type, in a loop.
+pub control count_small(values: &[u32], test: (u32) ■ small │ large)
+    ■ counted {n: usize} ⇐ n ≤ len(values)
+│ ↻ scan(i: usize := 0, n: usize := 0)
+│ ║ ⊢ n ≤ i ∧ i ≤ len(values)
+│ ║ ? i = len(values) → □ out {n}
+│ ║ Δ test(values[i])
+│ ║ ├ small → ↑ scan(i + 1, n + 1)
+│ ║ └ large → ↑ scan(i + 1, n)
+╞═ out: ■ counted {n}
+╵
+
+┄ A parameter passed on stands for what it was given.
+pub control count_twice(values: &[u32], test: (u32) ■ small │ large)
+    ■ counted {n: usize, second: usize} ⇐ n ≤ len(values) ∧ second ≤ len(values)
+│ first := count_small(values, test)
+│ second := count_small(values, test)
+│ ■ counted {first, second}
+╵
+
+pub control smalls(values: [u32]) ■ counted {n: usize} ⇐ n ≤ len(values)
+│ n := count_small(values, classify)
+│ ■ counted {n}
+╵
+
+pub control smalls_twice(values: [u32]) ■ counted {n: usize} ⇐ n ≤ len(values)
+│ Δ count_twice(values, classify): counted {n, other}
+│ ■ counted {other}
+╵
+
+pub control found(x: u32) ■ hit {at: u32} │ miss
+│ ? x < 10 → ■ hit {x}
+│ ■ miss
+╵
+
+┄ A control type whose alternative has a payload.
+pub control look_twice(look: (u32) ■ hit {at: u32} │ miss, x: u32) ■ seen {at: u32} │ unseen
+│ Δ look(x): hit {p} │ miss → ■ unseen
+│ ■ seen {p}
+╵
+
+pub control looked(x: u32) ■ seen {at: u32} │ unseen
+│ Δ look_twice(found, x)
+│ ├ seen {at} → ■ seen {at}
+│ └ unseen    → ■ unseen
+╵
+
+┄ A control of the name of a parameter of control type, with another
+┄ contract, does not hide the parameter in the control that has it.
+pub control look(x: u32, y: u32) ■ gone
+│ ■ gone
+╵
+
+┄ A parameter of function type of two parameters, given a lambda whose body
+┄ is a conditional.
+pub control fold(values: &[u32], start: u32, step: (u32, u32) → u32) ■ total {value: u32}
+│ ↻ scan(i: usize := 0, sum: u32 := start)
+│ ║ ⊢ i ≤ len(values)
+│ ║ ? i = len(values) → □ out {sum}
+│ ║ ↑ scan(i + 1, step(sum, values[i]))
+╞═ out: ■ total {sum}
+╵
+
+pub control largest(values: [u32]) ■ total {value: u32}
+│ value := fold(values, 0, (a, b) ↦ ? a < b → b │ a)
+│ ■ total {value}
+╵
+
+┄ A test that calls a parameter of function type to `bool`, given a lambda
+┄ that reads names that are not copy and one of borrow type.
+pub control first(values: &[u32], accepts: u32 → bool) ■ found {at: usize} │ none
+│ ↻ scan(i: usize := 0)
+│ ║ ⊢ i ≤ len(values)
+│ ║ ? i = len(values) → □ missing
+│ ║ ? accepts(values[i]) → □ hit {i}
+│ ║ ↑ scan(i + 1)
+╞═ hit:     ■ found {i}
+╞═ missing: ■ none
+╵
+
+pub control above(values: [u32], limits: [u32], name: string)
+    ■ found {at: usize, rest: usize} │ none
+│ seen: &[u32] := &limits
+│ Δ first(values, v ↦ usize(v) > len(seen) ∧ usize(v) > len(name))
+│ ├ found {at} → ■ found {at, len(limits)}
+│ └ none       → ■ none
+╵
+
+┄ A parameter of function type whose parameter is a borrow, and a Boolean
+┄ decision on a call of it.
+pub control any_at_least(values: &[u32], keep: &u32 → bool) ■ some │ none
+│ ↻ scan(i: usize := 0)
+│ ║ ⊢ i ≤ len(values)
+│ ║ ? i = len(values) → □ missing
+│ ║ Δ keep(values[i])
+│ ║ ├ true  → □ kept
+│ ║ └ false → ↑ scan(i + 1)
+╞═ kept:    ■ some
+╞═ missing: ■ none
+╵
+
+pub control at_least(values: [u32], limit: u32) ■ some │ none
+│ Δ any_at_least(values, v ↦ v ≥ limit)
+│ ├ some → ■ some
+│ └ none → ■ none
+╵
+
+┄ The type of a call of a parameter of function type is its result type:
+┄ the type of an exit of `■ auto` ([G3]), and of a name bound to it, so that
+┄ a decision on it is a Boolean one.
+control twice_of(f: u32 → u32, x: u32) ■ auto
+│ ■ result {f(f(x))}
+╵
+
+pub control quarter(x: u32) ■ result {value: u32}
+│ v := twice_of(half, x)
+│ ■ result {v}
+╵
+
+pub control first_kept(values: &[u32], keep: &u32 → bool) ⊢ len(values) ≥ 1 ■ kept │ dropped
+│ first := keep(values[0])
+│ Δ first: true → ■ kept │ false → ■ dropped
+╵
+
+pub control first_large(values: [u32]) ⊢ len(values) ≥ 1 ■ kept │ dropped
+│ Δ first_kept(values, v ↦ v ≥ 10): kept → ■ kept │ dropped → ■ dropped
+╵
+
+┄ A call statement decides a parameter of control type with one
+┄ alternative, and a lambda with no parameter.
+pub control tick(x: u32) ■ done
+│ ■ done
+╵
+
+pub control each(values: &[u32], visit: (u32) ■ done, base: () → u32)
+    ■ result {value: u32} ⇐ value = base()
+│ ↻ scan(i: usize := 0)
+│ ║ ⊢ i ≤ len(values)
+│ ║ ? i = len(values) → □ out
+│ ║ visit(values[i])
+│ ║ ↑ scan(i + 1)
+╞═ out: ■ result {base()}
+╵
+
+pub control visited(values: [u32], k: u32) ■ result {value: u32} ⇐ value = k
+│ v := each(values, tick, () ↦ k)
+│ ■ result {v}
+╵
+
+//! run divided(12, 2) => done result {3}
+//! run divided(7, 1) => done result {7}
+//! run halved(17) => done result {4}
+//! run through([5, 40], 1, 2) => done result {10}
+//! run smalls([1, 50, 9, 20, 3]) => done counted {3}
+//! run smalls([]) => done counted {0}
+//! run smalls_twice([1, 50, 9, 20, 3]) => done counted {3}
+//! run looked(4) => done seen {4}
+//! run looked(40) => done unseen
+//! run largest([3, 9, 2]) => done total {9}
+//! run largest([]) => done total {0}
+//! run above([1, 5, 9, 2], [7, 7], "ab") => done found {1, 2}
+//! run above([1, 5, 2], [7, 7], "abcdef") => done none
+//! run at_least([1, 5, 9], 9) => done some
+//! run at_least([1, 5, 9], 10) => done none
+//! run first_large([12, 1]) => done kept
+//! run first_large([1]) => done dropped
+//! run quarter(17) => done result {4}
+//! run visited([1, 2], 7) => done result {7}
+//! run visited([], 3) => done result {3}

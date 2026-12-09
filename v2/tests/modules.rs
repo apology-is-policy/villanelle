@@ -717,3 +717,67 @@ fn qualified_layout_width_boundaries() {
         }
     }
 }
+
+/// RS18: a bind `x := ω(ā)` decides the control `ω` ([U6]), which in a file
+/// that another imports is the control of that file, and `a.ω` the control
+/// of the file imported as `a`. Before, the reader renamed such a name only
+/// as a function: the bind of an imported file decided the entry file's
+/// control of the same name (the run below ended `result {10}`), and a bind
+/// of `util.outer` was refused by [U22].
+#[test]
+fn a_bind_of_an_operation_decides_the_control_of_its_own_file_rs18() {
+    const UTIL: &str = "\
+control inner(x: u32) ■ result {value: u32} ⇐ value = x
+│ ■ result {x}
+╵
+
+pub control outer(x: u32) ■ result {value: u32} ⇐ value = x
+│ v := inner(x)
+│ ■ result {v}
+╵
+";
+    const ENTRY: &str = "\
+import \"util.rails\" as util
+
+control inner(x: u32) ⊢ x < 100 ■ result {value: u32} ⇐ value = x + 1
+│ ■ result {x + 1}
+╵
+
+pub control main(x: u32) ⊢ x < 100 ■ result {value: u32} ⇐ value = x + x + 1
+│ v := util.outer(x)
+│ w := inner(x)
+│ ■ result {v + w}
+╵
+
+//! check
+//! run main(4) => done result {9}
+";
+    let files = [
+        ("entry.rails", ENTRY.to_string()),
+        ("util.rails", UTIL.to_string()),
+    ];
+    let report =
+        script::check_surface_with_files("entry.rails", ENTRY, &mut read_from_send(&files));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (1, 1));
+    let printed = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files))
+        .unwrap_or_else(|error| panic!("{error}"))
+        .closed_program()
+        .unwrap_or_else(|error| panic!("{error}"))
+        .print();
+    assert!(printed.contains("Δ util__inner(x)"), "{printed}");
+    assert!(printed.contains("Δ util__outer(x)"), "{printed}");
+}
+
+/// [`read_from`] for the readers that run on a stack of their own.
+fn read_from_send<'a>(
+    files: &'a [(&'a str, String)],
+) -> impl FnMut(&str) -> Result<String, String> + Send + 'a {
+    move |path: &str| {
+        files
+            .iter()
+            .find(|(name, _)| *name == path)
+            .map(|(_, text)| text.clone())
+            .ok_or_else(|| format!("no file `{path}`"))
+    }
+}

@@ -34,6 +34,7 @@ use crate::syntax::{
     PlaceStep, Program, Selector, Statement,
 };
 use crate::typed::{BorrowMode, IntType, Type};
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// The expansion of a program, and the decisions on defined controls that it
@@ -68,6 +69,9 @@ pub enum Reason {
     /// The callee takes a callable parameter: it runs as the closed instance
     /// that the operands give ([W14], section 4.3 of the core).
     Callable,
+    /// The callee decides on a control that a callable parameter of the
+    /// caller names: put in place, the parameter would take that decision.
+    Hidden,
 }
 
 impl std::fmt::Display for Kept {
@@ -77,6 +81,9 @@ impl std::fmt::Display for Kept {
             Reason::ExitInBoundary => "it has an exit inside a boundary",
             Reason::RunIntoAsync => "it holds `run` and the decision is in an async control",
             Reason::Callable => "it takes a callable parameter",
+            Reason::Hidden => {
+                "it decides on a control that a callable parameter of the caller names"
+            }
         };
         write!(
             f,
@@ -156,11 +163,13 @@ pub fn expansion(program: &Program) -> Result<Expansion, resolve::Error> {
         // Fresh names are visible in printed core. Allocate them in declaration
         // order in every round, independently of the lookup table's hash seed.
         for &name in &defined {
+            let hidden = hidden_by(&controls_by_name[name], &controls_by_name);
+            let visible = visible_to(&hidden, &snapshot);
             let control = controls_by_name.get_mut(name).expect("a defined control");
-            if has_defined_call(&control.body, &snapshot, control.is_async) {
+            if has_defined_call(&control.body, &visible, control.is_async) {
                 control.body = expand_body(
                     &control.body,
-                    &snapshot,
+                    &visible,
                     &program.declarations,
                     &mut fresh,
                     control.is_async,
@@ -219,6 +228,7 @@ pub fn expansion(program: &Program) -> Result<Expansion, resolve::Error> {
                     &c.body,
                     c.is_async,
                     &controls_by_name,
+                    &hidden_by(c, &controls_by_name),
                     &recursive,
                     &mut kept,
                 );
@@ -230,6 +240,7 @@ pub fn expansion(program: &Program) -> Result<Expansion, resolve::Error> {
                         body,
                         false,
                         &controls_by_name,
+                        &[],
                         &recursive,
                         &mut kept,
                     );
@@ -250,7 +261,8 @@ fn recursive_controls(controls: &HashMap<String, Control>) -> HashSet<String> {
             continue;
         }
         let mut out = Vec::new();
-        decided_controls(&control.body, controls, control.is_async, &mut out);
+        let visible = visible_to(&hidden_by(control, controls), controls);
+        decided_controls(&control.body, &visible, control.is_async, &mut out);
         callees.insert(name.as_str(), out);
     }
     let mut recursive = HashSet::new();
@@ -302,11 +314,13 @@ fn decided_controls(
 
 /// The plain decisions on defined controls left in `statements`, with the
 /// reason each was kept.
+#[allow(clippy::too_many_arguments)]
 fn kept_decisions(
     holder: &str,
     statements: &[Statement],
     into_async: bool,
     controls: &HashMap<String, Control>,
+    hidden: &[String],
     recursive: &HashSet<String>,
     kept: &mut Vec<Kept>,
 ) {
@@ -317,6 +331,10 @@ fn kept_decisions(
                 operation,
                 ..
             } => {
+                // A decision on a callable parameter of the holder.
+                if hidden.contains(operation) {
+                    continue;
+                }
                 let Some(callee) = controls
                     .get(operation)
                     .filter(|c| !c.external && !c.is_async)
@@ -331,6 +349,8 @@ fn kept_decisions(
                     Reason::RunIntoAsync
                 } else if takes_callable(callee) {
                     Reason::Callable
+                } else if decides_on(&callee.body, hidden) {
+                    Reason::Hidden
                 } else {
                     unreachable!("the decision on `{operation}` in `{holder}` is expanded")
                 };
@@ -342,13 +362,21 @@ fn kept_decisions(
                 });
             }
             Command::Loop { body, .. } => {
-                kept_decisions(holder, body, into_async, controls, recursive, kept);
+                kept_decisions(holder, body, into_async, controls, hidden, recursive, kept);
             }
             Command::Boundary {
                 body, contingency, ..
             } => {
-                kept_decisions(holder, body, into_async, controls, recursive, kept);
-                kept_decisions(holder, contingency, into_async, controls, recursive, kept);
+                kept_decisions(holder, body, into_async, controls, hidden, recursive, kept);
+                kept_decisions(
+                    holder,
+                    contingency,
+                    into_async,
+                    controls,
+                    hidden,
+                    recursive,
+                    kept,
+                );
             }
             _ => {}
         }
@@ -398,6 +426,50 @@ fn takes_callable(control: &Control) -> bool {
         .parameters
         .iter()
         .any(|parameter| matches!(parameter.ty, Type::Callable(_)))
+}
+
+/// The callable parameters of `control` that have the name of a control:
+/// in its body a decision on such a name decides the parameter ([W14]).
+fn hidden_by(control: &Control, controls: &HashMap<String, Control>) -> Vec<String> {
+    control
+        .parameters
+        .iter()
+        .filter(|parameter| {
+            matches!(parameter.ty, Type::Callable(_)) && controls.contains_key(&parameter.name)
+        })
+        .map(|parameter| parameter.name.clone())
+        .collect()
+}
+
+/// The controls of `controls` that a decision in a body where callable
+/// parameters hide the controls `hidden` ([`hidden_by`], of every control of
+/// the program) puts in place: neither a hidden one, nor one whose body
+/// decides on a hidden name, where the parameter would take the decision
+/// once the body is in place ([`Reason::Hidden`]).
+fn visible_to<'c>(
+    hidden: &[String],
+    controls: &'c HashMap<String, Control>,
+) -> Cow<'c, HashMap<String, Control>> {
+    if hidden.is_empty() {
+        return Cow::Borrowed(controls);
+    }
+    let mut visible = controls.clone();
+    visible.retain(|name, callee| !hidden.contains(name) && !decides_on(&callee.body, hidden));
+    Cow::Owned(visible)
+}
+
+/// Whether `statements` decide or capture an operation named in `names`.
+fn decides_on(statements: &[Statement], names: &[String]) -> bool {
+    statements.iter().any(|stmt| match &stmt.command {
+        Command::Decide { operation, .. } | Command::Capture { operation, .. } => {
+            names.contains(operation)
+        }
+        Command::Loop { body, .. } => decides_on(body, names),
+        Command::Boundary {
+            body, contingency, ..
+        } => decides_on(body, names) || decides_on(contingency, names),
+        _ => false,
+    })
 }
 
 /// Whether `statements` contain `run`, as a decision or a capture.

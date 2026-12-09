@@ -3,13 +3,13 @@
 //! the core, in the oracle, the erased semantics and compiled code, and the
 //! checker of them: a control with a callable parameter is checked once,
 //! with a symbol for each ([I8], [I10]), and each lambda where it is given
-//! ([P9]).
+//! ([P9]); and their Rails form ([U27] of the surface).
 
 use villanelle_v2::codegen::{NativeRunSpec, run_native_batch};
 use villanelle_v2::host::Script;
 use villanelle_v2::int::Int;
 use villanelle_v2::oracle::{Config, End, run};
-use villanelle_v2::{certificate, check, erased, expand, script, text};
+use villanelle_v2::{certificate, check, erased, expand, script, surface, text};
 
 const CLAUSES: &str = include_str!("closures/e_callable.core");
 
@@ -202,6 +202,90 @@ fn expansion_keeps_the_calls_of_controls_with_callable_parameters() {
             villanelle_v2::oracle::Value::Int(Int::from_u64(value))
         );
     }
+}
+
+/// A callable parameter hides the control of its name in its control's
+/// body ([W14]): Theorem 4 takes a decision on it for no call of that
+/// control, and puts in place no callee that decides on that control, where
+/// the parameter would take the decision (`expand::Reason::Hidden`); `look`
+/// reaches itself, so the decision on it stays in `probe`. The expanded
+/// program runs as the program does.
+#[test]
+fn expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14() {
+    const HIDDEN: &str = "\
+control look(x : u32) ■ { gone }
+⊤ ▷ t : ? x = 0
+t.true ▷ ■ gone
+⊤ ▷ r : Δ look(x - 1) ▸ gone
+⊤ ▷ ■ gone
+
+control probe(x : u32) ■ { fine {seen : u32} }
+⊤ ▷ g : Δ look(x) ▸ gone
+⊤ ▷ ■ fine {x}
+
+control found(x : u32) ■ { hit {at : u32} │ miss }
+⊤ ▷ t : ? x < 10
+t.true ▷ ■ hit {x}
+⊤ ▷ ■ miss
+
+control look_twice(look : (u32) ■ { hit {at : u32} │ miss }, x : u32) ■ { seen {at : u32} │ unseen }
+⊤ ▷ p : Δ probe(x) ▸ fine {y}
+⊤ ▷ d : Δ look(y) ▸ hit {at} │ miss
+d.miss ▷ ■ unseen
+⊤ ▷ ■ seen {at}
+
+control looked(x : u32) ■ { seen {at : u32} │ unseen }
+⊤ ▷ r : Δ look_twice(found, x) ▸ seen {at} │ unseen
+r.unseen ▷ ■ unseen
+⊤ ▷ ■ seen {at}
+";
+    let tree = text::parse(HIDDEN).expect("reads");
+    let expansion = expand::expansion(&tree).expect("expands");
+    let kept: Vec<(String, String, expand::Reason)> = expansion
+        .kept
+        .iter()
+        .map(|kept| (kept.holder.clone(), kept.callee.clone(), kept.reason))
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            ("look", "look", expand::Reason::Recursive),
+            ("probe", "look", expand::Reason::Recursive),
+            ("look_twice", "probe", expand::Reason::Hidden),
+            ("looked", "look_twice", expand::Reason::Callable),
+        ]
+        .map(|(holder, callee, reason)| (holder.to_string(), callee.to_string(), reason))
+    );
+    let original = villanelle_v2::resolve::resolve(&tree).expect("resolves");
+    let program = villanelle_v2::resolve::resolve(&expansion.program).expect("resolves");
+    for x in [4, 40] {
+        let arguments = vec![villanelle_v2::oracle::Value::Int(Int::from_u64(x))];
+        let expected = run(
+            &original,
+            "looked",
+            arguments.clone(),
+            &mut Script::default(),
+            &Config::default(),
+        );
+        let ran = run(
+            &program,
+            "looked",
+            arguments,
+            &mut Script::default(),
+            &Config::default(),
+        );
+        assert!(matches!(ran.end, End::Done { .. }), "{}", ran.end);
+        assert_eq!(format!("{}", ran.end), format!("{}", expected.end));
+    }
+    // In `callable.rails` the control `look` does not reach itself: the
+    // decision on the parameter `look` is still no call of it.
+    let tree = surface::elaborate(RAILS).expect("reads");
+    let expansion = expand::expansion(&tree).expect("expands");
+    assert!(
+        expansion.kept.iter().all(|kept| kept.callee != "look"),
+        "{:?}",
+        expansion.kept
+    );
 }
 
 /// The program, each with the clause that refuses it.
@@ -480,5 +564,329 @@ fn callable_parameters_run_in_compiled_code_as_the_oracle_runs_them_w14_w15() {
     for bits in [32, 64] {
         assert_eq!(verify_native("e_callable", CLAUSES, bits), 22);
         assert_eq!(verify_native("checked_callable", CHECKED, bits), 19);
+    }
+}
+
+const RAILS: &str = include_str!("closures/callable.rails");
+
+fn rails_path(name: &str) -> String {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/closures")
+        .join(name)
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// The core text of the program at `path`, with the runs of its file.
+fn printed_with_runs(path: &str, source: &str) -> String {
+    let elaborated = surface::elaborate_file(path).unwrap_or_else(|error| panic!("{error}"));
+    let tree = elaborated
+        .closed_program()
+        .unwrap_or_else(|error| panic!("{error}"));
+    let runs: Vec<&str> = source
+        .lines()
+        .filter(|line| line.starts_with("//! run"))
+        .collect();
+    format!("{}\n{}\n", tree.print(), runs.join("\n"))
+}
+
+/// [U27] Callable parameters in Rails: callable types `u32 → u32`,
+/// `(u32, u32) → u32`, `&u32 → bool`, `() → u32` and `(u32) ■ K`, lambdas of
+/// one, two and no parameters, named functions and controls, parameters
+/// passed on, a decision on a parameter of control type and on a call of
+/// one of function type to `bool`, and a call statement of one with one
+/// alternative. Every run ends as the oracle and the erased semantics say,
+/// in compiled code at both widths too; the checker accepts the file whole,
+/// and its certificates validate again from their text. Across files, a
+/// function of the entry file and `lib.halve` are given for a callable
+/// parameter of an imported control, and the imported file gives its own
+/// function and decides its own control in a bind, though the entry file
+/// declares the same names (RS18).
+#[test]
+fn callable_parameters_in_rails_read_check_and_run_as_the_core_u27() {
+    let report = script::check_surface(RAILS);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert_eq!((report.runs, report.compared), (20, 20));
+    let program = surface::elaborate_file(&rails_path("callable.rails"))
+        .unwrap_or_else(|error| panic!("{error}"))
+        .resolve()
+        .unwrap_or_else(|error| panic!("{error}"));
+    let checked = check::check(&program).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(checked.certificates.len(), 193);
+    let text = checked.certificate_text().expect("written");
+    assert_eq!(certificate::validate(&text), Ok(193));
+
+    let path = rails_path("modules.rails");
+    let source = std::fs::read_to_string(&path).expect("modules.rails");
+    let report = script::check_surface_entry(&path, &source);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert_eq!((report.runs, report.compared), (4, 4));
+    let program = surface::elaborate_file(&path)
+        .unwrap_or_else(|error| panic!("{error}"))
+        .resolve()
+        .unwrap_or_else(|error| panic!("{error}"));
+    let checked = check::check(&program).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(checked.certificates.len(), 53);
+
+    for bits in [32, 64] {
+        let printed = printed_with_runs(&rails_path("callable.rails"), RAILS);
+        assert_eq!(verify_native("callable.rails", &printed, bits), 20);
+        let printed = printed_with_runs(&path, &source);
+        assert_eq!(verify_native("modules.rails", &printed, bits), 4);
+    }
+}
+
+/// [U27], [G8], [G10]: the formatter writes a callable type and a lambda as
+/// Rails does, one parameter without brackets, and keeps the files as they
+/// are written; the word form reads as the glyphs.
+#[test]
+fn the_formatter_writes_callable_types_and_lambdas_in_rails_u27() {
+    assert_eq!(surface::format(RAILS).expect("formats"), RAILS);
+    for name in ["modules.rails", "lib/apply.rails"] {
+        let source = std::fs::read_to_string(rails_path(name)).expect("reads");
+        assert_eq!(
+            surface::format_file(&rails_path(name)).expect("formats"),
+            source,
+            "{name}"
+        );
+    }
+    let words = "\
+control apply(f: u32 -> u32, step: (u32, u32) => u32, test: (u32) exit small | large) exits out
+│ exit out
+╵
+
+control c(k: u32) where k >= 1 exits out
+│ delta apply(y |-> y / k, (a, b) |-> if a < b => b | a, classify): out
+│ exit out
+╵
+
+control named(test: &string -> bool) exits out
+│ exit out
+╵
+
+control d() exits out
+│ delta named(n |-> n.trim() == \"a\"): out
+│ exit out
+╵
+
+control classify(x: u32) exits small | large
+│ exit small
+╵
+";
+    let glyphs = "\
+control apply(f: u32 → u32, step: (u32, u32) → u32, test: (u32) ■ small │ large) ■ out
+│ ■ out
+╵
+
+control c(k: u32) ⊢ k ≥ 1 ■ out
+│ Δ apply(y ↦ y ÷ k, (a, b) ↦ ? a < b → b │ a, classify): out
+│ ■ out
+╵
+
+control named(test: &string → bool) ■ out
+│ ■ out
+╵
+
+control d() ■ out
+│ Δ named(n ↦ n.trim() = \"a\"): out
+│ ■ out
+╵
+
+control classify(x: u32) ■ small │ large
+│ ■ small
+╵
+";
+    assert_eq!(surface::format(words).expect("formats"), glyphs);
+    assert_eq!(surface::format(glyphs).expect("formats"), glyphs);
+    assert_eq!(
+        surface::elaborate(words).expect("reads").print(),
+        surface::elaborate(glyphs).expect("reads").print()
+    );
+}
+
+/// Each misuse of a callable type or a lambda in Rails, with the clause that
+/// refuses it and a part of its message: the reader's ([U27], [U7], [G8]),
+/// and the core's, which the elaborated program meets ([W14], [W15], [C1],
+/// [W10]).
+#[test]
+fn each_misuse_of_a_callable_parameter_in_rails_is_refused_u27() {
+    let refused: &[(&str, &str, &str)] = &[
+        (
+            "U27",
+            "in brackets",
+            "control c(f: u32 ■ a │ b) ■ out\n│ ■ out\n╵\n",
+        ),
+        (
+            "U27",
+            "expected `→` or `■`",
+            "control c(f: (u32)) ■ out\n│ ■ out\n╵\n",
+        ),
+        (
+            "U27",
+            "lists `a` twice",
+            "control c(f: (u32) ■ a │ a) ■ out\n│ ■ out\n╵\n",
+        ),
+        (
+            "U27",
+            "no outcome group",
+            "outcome g: a │ b\ncontrol c(f: (u32) ■ …g) ■ out\n│ ■ out\n╵\n",
+        ),
+        (
+            "W14",
+            "no condition",
+            "control c(f: (u32) ■ a {v: u32} ⇐ v > 1 │ b) ■ out\n│ ■ out\n╵\n",
+        ),
+        (
+            "G8",
+            "expected `:=`",
+            "function h(x: u32): u32 := x\ncontrol c() ■ out\n│ g: u32 → u32 := h\n│ ■ out\n╵\n",
+        ),
+        (
+            "U7",
+            "`medium` is not an alternative of `t`",
+            "control c(t: (u32) ■ small │ large, x: u32) ■ out\n│ Δ t(x): small │ medium\n│ ■ out\n╵\n",
+        ),
+        (
+            "U7",
+            "`done` is not an alternative of `bool`",
+            "control c(f: u32 → bool, x: u32) ■ out\n│ Δ f(x): done\n│ ■ out\n╵\n",
+        ),
+        (
+            "W14",
+            "only the type of a parameter of a control",
+            "function f(g: u32 → u32): u32 := 0\ncontrol c() ■ out\n│ ■ out\n╵\n",
+        ),
+        (
+            "W14",
+            "is no value",
+            "control c(f: u32 → u32) ■ out\n│ g := f\n│ ■ out\n╵\n",
+        ),
+        (
+            "W14",
+            "called only by a decision",
+            "control c(t: (u32) ■ done, x: u32) ■ r {v: bool}\n│ ■ r {t(x)}\n╵\n",
+        ),
+        (
+            "W14",
+            "decided and not captured",
+            "control c(t: (u32) ■ done, x: u32) ■ out\n│ o := capture t(x)\n│ Δ ▾o: done\n│ ■ out\n╵\n",
+        ),
+        (
+            "W14",
+            "has a precondition",
+            "function d(x: u32) ⊢ x ≥ 1: u32 := 10 ÷ x\ncontrol a(f: u32 → u32) ■ out\n│ ■ out\n╵\ncontrol c() ■ out\n│ Δ a(d): out\n│ ■ out\n╵\n",
+        ),
+        (
+            "W14",
+            "is not of its type",
+            "control k(x: u32) ■ large │ small\n│ ■ large\n╵\ncontrol a(t: (u32) ■ small │ large) ■ out\n│ ■ out\n╵\ncontrol c() ■ out\n│ Δ a(k): out\n│ ■ out\n╵\n",
+        ),
+        (
+            "W15",
+            "only as the operand for a parameter of function type",
+            "control k(x: u32) ■ out\n│ ■ out\n╵\ncontrol c() ■ out\n│ k(y ↦ y)\n│ ■ out\n╵\n",
+        ),
+        (
+            "W15",
+            "an exclusive borrow",
+            "control a(f: u32 → u32) ■ out\n│ ■ out\n╵\ncontrol c(r: &~u32) ■ out\n│ Δ a(y ↦ y + r): out\n│ ■ out\n╵\n",
+        ),
+        (
+            "W15",
+            "2 are written",
+            "control a(f: u32 → u32) ■ out\n│ ■ out\n╵\ncontrol c() ■ out\n│ Δ a((y, z) ↦ y): out\n│ ■ out\n╵\n",
+        ),
+        (
+            "C1",
+            "`f` yields u32, and bool is expected",
+            "control c(f: u32 → u32, x: u32) ■ out\n│ Δ f(x): true → ■ out │ false → ■ out\n╵\n",
+        ),
+        (
+            "W10",
+            "only in the body of an `async control`",
+            "control c(t: (u32) ■ done, x: u32) ■ out\n│ Δ await t(x): done\n│ ■ out\n╵\n",
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (clause, message, body) in refused {
+        let source = format!("{body}\n//! reject {clause}\n");
+        let report = script::check_surface(&source);
+        if !report.failures.is_empty() || report.rejected.as_deref() != Some(*clause) {
+            failures.push(format!(
+                "[{clause}] expected, {:?} {:?}:\n{source}",
+                report.rejected, report.failures
+            ));
+            continue;
+        }
+        let error = match surface::elaborate(&source) {
+            Err(error) => error.to_string(),
+            Ok(_) => villanelle_v2::load_surface(&source)
+                .err()
+                .unwrap_or_default(),
+        };
+        if !error.contains(message) {
+            failures.push(format!("`{message}` expected in {error}:\n{source}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// The obligations of a callable parameter in Rails are the core's: each
+/// program is stuck in a run of the oracle, and the checker refuses it by
+/// the clause named, in the control named ([P9], [P4]).
+#[test]
+fn a_program_in_rails_whose_lambda_is_stuck_is_refused_p9_p4() {
+    let apply = "\
+control apply_twice(f: u32 → u32, x: u32) ■ result {value: u32} ⇐ value = f(f(x))
+│ ■ result {f(f(x))}
+╵
+";
+    let programs: &[(&str, &str, &str)] = &[
+        // [P9]: the lambda divides by a name that may be zero where it is
+        // given.
+        (
+            "P5",
+            "divided",
+            "\
+control divided(x: u32, k: u32) ■ result {value: u32}
+│ v := apply_twice(y ↦ y ÷ k, x)
+│ ■ result {v}
+╵
+
+//! run divided(12, 0) => stuck X7 E-Arith
+",
+        ),
+        // [P4]: the condition, read with the lambda, does not hold.
+        (
+            "P4",
+            "claims",
+            "\
+control claims(x: u32) ■ result {value: u32} ⇐ value = x ÷ 2
+│ v := apply_twice(y ↦ y ÷ 2, x)
+│ ■ result {v}
+╵
+
+//! run claims(3) => stuck X7 E-Exit
+",
+        ),
+    ];
+    for (clause, control, body) in programs {
+        let source = format!("{apply}\n{body}");
+        let report = script::check_surface(&source);
+        assert!(
+            report.failures.is_empty(),
+            "{control}: {}",
+            report.failures.join("\n")
+        );
+        assert!(!report.stuck.is_empty(), "{control}: no run is stuck");
+        let program = villanelle_v2::load_surface(&source).expect("resolves");
+        let Err(error) = check::check(&program) else {
+            panic!("{control}: accepted");
+        };
+        assert_eq!(
+            (error.clause, error.control.as_str()),
+            (*clause, *control),
+            "{error}"
+        );
     }
 }

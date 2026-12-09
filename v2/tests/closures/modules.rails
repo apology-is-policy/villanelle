@@ -1,0 +1,38 @@
+┄ Callable parameters across files ([U27], [U21], [U22]): a function of the
+┄ entry file, and `lib.halve` of the file imported as `lib`, given for a
+┄ callable parameter of a control of that file. The imported file gives its
+┄ own function and decides its own control in a bind, though this file has
+┄ declarations of the same names (RS18).
+import "lib/apply.rails" as lib
+
+function third(x: u32): u32 := x mod 3
+
+control inner(x: u32) ⊢ x ≤ 1000 ■ result {value: u32} ⇐ value = x + 1
+│ ■ result {x + 1}
+╵
+
+pub control mine(x: u32) ■ result {value: u32} ⇐ value = x mod 3
+│ v := lib.apply(third, x)
+│ ■ result {v}
+╵
+
+pub control theirs(x: u32) ■ result {value: u32} ⇐ value = x ÷ 2
+│ v := lib.apply(lib.halve, x)
+│ ■ result {v}
+╵
+
+pub control thirds(x: u32) ■ result {value: u32} ⇐ value = x ÷ 3
+│ v := lib.thirds(x)
+│ ■ result {v}
+╵
+
+pub control shadowed(x: u32) ⊢ x ≤ 100 ■ result {value: u32} ⇐ value = x + 1
+│ v := lib.shadowed(x)
+│ w := inner(v)
+│ ■ result {w}
+╵
+
+//! run mine(10) => done result {1}
+//! run theirs(10) => done result {5}
+//! run thirds(10) => done result {3}
+//! run shadowed(10) => done result {11}

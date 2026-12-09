@@ -352,7 +352,8 @@ Alts      ::= : Alt (│ Alt)*   |   one line for each, marked ├ and └
 Alt       ::= name [{ Field,* }] [↦ number]
 Field     ::= name : Type [∈ name,*]
 Param     ::= name : Type | name : Callable
-Callable  ::= Type → Type | ( Type,* ) → Type | ( Type,* ) ■ Contract
+Callable  ::= Type → Type | ( Type,* ) → Type | ( Type,* ) ■ CAlt (│ CAlt)*
+CAlt      ::= name [{ name : Type,* }]
 Generics  ::= < (name [: QName]),* >
 QName     ::= name (. name)*
 Type      ::= bool | uN | iN | usize | string | name [< Type,* >] | name . name
@@ -483,13 +484,19 @@ Arg    ::= Expr | name ↦ Expr | ( name,* ) ↦ Expr
 ```
 
 A callable type is written only for a parameter of a control ([U27]):
-`&item → bool` takes one parameter, `(&a, &b) → bool` several, and
-`(&item) ■ matched │ skipped` is a control whose contract follows `■` up to
-the `,` or `)` that ends the parameter. A lambda `value ↦ value ≥ limit`,
-with its parameters in brackets where it has several or none, is written
-only as the argument of a call for a parameter of function type; its body
-runs to the `,` or `)` that ends the argument, and its word form is
-`value |-> value >= limit`.
+`&item → bool` takes one parameter, `(&a, &b) → bool` several, `() → u32`
+none, and `(&item) ■ matched │ skipped` is a control whose contract follows
+`■` up to the `,` or `)` that ends the parameter. A control type writes its
+parameter types in brackets, even one, and its contract lists its
+alternatives, each with the names and the types of its payload: it has no
+condition ([W14]), includes no outcome group and names no declared outcome,
+and it lists an alternative once. A lambda `value ↦ value ≥ limit`, with
+its parameters in brackets where it has several or none, `(a, b) ↦ e` and
+`() ↦ e`, is written only as the argument of a call for a parameter of
+function type; its body runs to the `,` or `)` that ends the argument, and
+its word form is `value |-> value >= limit`. The formatter writes a
+function type of one parameter and a lambda of one parameter without
+brackets.
 
 A constructor without fields may leave out its braces: `op.add`. It is told
 from the field of a value by its first name, which is a variant type and not
@@ -753,7 +760,11 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   type of a generic control is given by the other arguments. The name of a
   function or control written as an argument for a callable parameter names
   it, and an instance of a generic one is inferred from the callable type.
-  Neither a lambda nor a callable name is written anywhere else.
+  Neither a lambda nor a callable name is written anywhere else. As every
+  name of a file does ([U22]), such a name, `f` or `a.f` of an import,
+  names the declaration of that file, unless the declaration that holds the
+  call binds a value of that name before it, a parameter or a local: then
+  it is that value, as in the core.
 - **[U20] Traits.** In a control with `name: t` among its generics, `name.item`
   is the core type `α.item` and `p.m(ā)`, for `p` of type `name` or a borrow
   of it, is the capability call `α.m(p, ā)`. An instance replaces both by the
@@ -1275,3 +1286,4 @@ and what asked for it:
 | 9 December 2026 | Section 4.3 has the conditional `? c → a │ b` in the grammar of expressions, its word form, its level and how it chains. | The author's choice of 9 December 2026 for the value-position decisions of phase 5 (core, [E-Cond]). |
 | 9 December 2026 | [U26] gives decisions that give a value, `x := Δ ω(ā)` and `p ← Δ ω(ā)` with arms `├ a {p} → e`, their grammar (section 4.2) and their elaboration to the decision and one guarded bind or assignment for each arm; [U6] gives `x := ω(ā)` for an operation with one alternative of one field; [U8] lists the value as a target. | The author's choice of 9 December 2026 for the value-position decisions of phase 5 (plan, phase 5; corpus findings O2 and O3). |
 | 9 December 2026 | Sections 4.1 and 4.3 have callable parameter types, written `&item → bool`, `(&a, &b) → τ` and `(&item) ■ K`, and lambdas `value ↦ e` as arguments; [U27] says what they elaborate to; section 11 no longer lists callable parameters as outside. | The author's choices of 9 December 2026 for the closures of phase 5 (plan, phase 5; core, [W14], [W15], section 4.3). The spellings are those of the reference programs `first_match` and `search`, which section 11 said stand as shown there. |
+| 9 December 2026 | Section 4.1 gives the contract of a control type its own rule, `CAlt (│ CAlt)*`: alternatives with the names and types of their payloads, without a condition, a group or a declared outcome, each once; section 4.3 says that a control type brackets even one parameter type, that a lambda may have none, `() ↦ e`, and how the formatter writes both; [U27] says that a name given for a callable parameter names the declaration of its file unless a value of that name is bound before it. | The reader of Rails (oracle section 16.53). The grammar had `Contract` after `■`, which allows `auto`, a group, a declared outcome and conditions; the plan has the type give the alternatives and the types of their payloads, and [W14] of the core forbids a condition. Left as written, a name given for a callable parameter in an imported file would name the entry file's declaration of that name, as the control of a bind `x := ω(ā)` in an imported file did (RS18, found with it). |

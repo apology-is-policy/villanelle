@@ -448,6 +448,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             public: None,
             exposing: None,
             parameters: Vec::new(),
+            values: HashSet::new(),
         };
         for decl in &file.decls {
             let mut decl = decl.clone();
@@ -494,6 +495,10 @@ struct Renamer<'a> {
     /// The type parameters of the declaration being read ([U24]): a type
     /// `item` or `order.item` that names one is no declaration of a file.
     parameters: Vec<String>,
+    /// The names that the declaration being read has bound so far, its
+    /// parameters among them: such a name written as an operand is that
+    /// value, and no function or control of the file ([U27]).
+    values: HashSet<String>,
 }
 
 type Done = Result<(), Error>;
@@ -596,7 +601,7 @@ impl Renamer<'_> {
     }
 
     /// A name that a statement binds: never the name of an import ([U21]).
-    fn binder(&self, name: &str, line: u32) -> Done {
+    fn binder(&mut self, name: &str, line: u32) -> Done {
         if self.aliases.contains_key(name) {
             return fail(
                 line,
@@ -604,10 +609,40 @@ impl Renamer<'_> {
                 format!("`{name}` names an import and cannot name a value"),
             );
         }
+        self.values.insert(name.to_string());
+        Ok(())
+    }
+
+    /// The operands of a call of a control. A name of a function or a
+    /// control, of this file or `a.f` of an import, may be the operand for a
+    /// callable parameter ([U27]), and is renamed as its declaration is,
+    /// unless a value of that name is bound before it.
+    fn operands(&mut self, arguments: &mut [Expr], line: u32) -> Done {
+        const CALLABLE: [Kind; 2] = [Kind::Function, Kind::Control];
+        for argument in arguments {
+            match argument {
+                Expr::Name(name) if !self.values.contains(name.as_str()) => {
+                    self.rename(name, &CALLABLE, line)?;
+                }
+                Expr::Field(base, member) if matches!(base.as_ref(), Expr::Name(head) if self.aliases.contains_key(head.as_str())) =>
+                {
+                    let Expr::Name(head) = base.as_ref() else {
+                        unreachable!();
+                    };
+                    let qualified = format!("{head}.{member}");
+                    let core = self
+                        .qualified(&qualified, &CALLABLE, line)?
+                        .expect("an import");
+                    *argument = Expr::Name(core);
+                }
+                other => self.expr(other, line)?,
+            }
+        }
         Ok(())
     }
 
     fn decl(&mut self, decl: &mut TopDecl) -> Done {
+        self.values.clear();
         let names = |generics: &[super::Generic]| -> Vec<String> {
             generics
                 .iter()
@@ -1027,11 +1062,10 @@ impl Renamer<'_> {
                         format!("`{member}` is not a built-in method callable in an expression"),
                     );
                 }
-                self.rename(name, &[Kind::Function], line)?;
-                for argument in arguments {
-                    self.expr(argument, line)?;
-                }
-                Ok(())
+                // A function, or the control of a bind `x := ω(ā)` ([U6]):
+                // the elaborator tells them apart (RS18).
+                self.rename(name, &[Kind::Function, Kind::Control], line)?;
+                self.operands(arguments, line)
             }
             Expr::Struct(name, fields) => {
                 self.rename(name, &[Kind::Struct], line)?;
@@ -1130,7 +1164,7 @@ impl Renamer<'_> {
                     return fail(line, "U22", format!("`{operation}` names no control"));
                 }
                 self.rename(operation, &[Kind::Control], line)?;
-                self.exprs(arguments, line)
+                self.operands(arguments, line)
             }
             SurfaceCall::Method {
                 receiver,
@@ -1138,7 +1172,7 @@ impl Renamer<'_> {
                 ..
             } => {
                 self.expr(receiver, line)?;
-                self.exprs(arguments, line)
+                self.operands(arguments, line)
             }
         }
     }
@@ -1314,7 +1348,7 @@ impl Renamer<'_> {
                     return fail(*line, "U22", format!("`{operation}` names no control"));
                 }
                 self.rename(operation, &[Kind::Control], *line)?;
-                self.exprs(arguments, *line)
+                self.operands(arguments, *line)
             }
             SurfaceStmt::Spawn {
                 line,
@@ -1347,7 +1381,7 @@ impl Renamer<'_> {
                         .qualified(&qualified, &[Kind::Control], *line)?
                         .expect("an import");
                     let mut arguments = std::mem::take(arguments);
-                    self.exprs(&mut arguments, *line)?;
+                    self.operands(&mut arguments, *line)?;
                     *stmt = SurfaceStmt::Call {
                         line: *line,
                         mode: CallMode::Sync,
@@ -1357,7 +1391,7 @@ impl Renamer<'_> {
                     return Ok(());
                 }
                 self.expr(receiver, *line)?;
-                self.exprs(arguments, *line)
+                self.operands(arguments, *line)
             }
             SurfaceStmt::Loop {
                 line,

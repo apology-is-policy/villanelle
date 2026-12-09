@@ -1,0 +1,29 @@
+┄ A file that `modules.rails` imports. Its controls take a callable
+┄ parameter, and one gives it a function of this file; the entry file has a
+┄ function and a control of the same names, which these are not (RS18).
+pub function halve(x: u32): u32 := x ÷ 2
+
+function third(x: u32): u32 := x ÷ 3
+
+control inner(x: u32) ■ result {value: u32} ⇐ value = x
+│ ■ result {x}
+╵
+
+pub control apply(f: u32 → u32, x: u32) ■ result {value: u32} ⇐ value = f(x)
+│ ■ result {f(x)}
+╵
+
+┄ `third` is the function of this file, and `inner` the control of this file
+┄ that the bind decides ([U6]).
+pub control thirds(x: u32) ■ result {value: u32} ⇐ value = x ÷ 3
+│ v := apply(third, x)
+│ w := inner(v)
+│ ■ result {w}
+╵
+
+┄ A name bound before it is the value it holds.
+pub control shadowed(x: u32) ■ result {value: u32} ⇐ value = x
+│ third: u32 := x
+│ v := inner(third)
+│ ■ result {v}
+╵

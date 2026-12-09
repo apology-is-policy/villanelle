@@ -12,7 +12,7 @@ use crate::syntax::{
     Function, LoopParameter, OutcomeDecl as CoreOutcomeDecl, Parameter, Place, PlaceStep, Program,
     ResourceDecl, Selector, Statement, StructDecl, Unary, VariantConstructor, VariantDecl,
 };
-use crate::typed::{BorrowMode, FloatType, IntType, Type};
+use crate::typed::{BorrowMode, Callable, CallableResult, FloatType, IntType, Type};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
@@ -2543,7 +2543,7 @@ impl Parser {
             }
             let (name, written) = self.typed_name(clause, "a parameter name")?;
             breaks.push(written);
-            let ty = self.ty(clause)?;
+            let ty = self.parameter_ty(clause)?;
             out.push(Parameter {
                 name,
                 ty,
@@ -2552,6 +2552,90 @@ impl Parser {
         }
         self.parameter_breaks = breaks;
         Ok(out)
+    }
+
+    /// The type of a parameter: a type, or a callable type ([U27]), `τ → τ`
+    /// with one parameter, `(τ̄) → τ` with several or none, or `(τ̄) ■ K`.
+    /// Which parameters may have a callable type is the core's ([W14]).
+    fn parameter_ty(&mut self, clause: &'static str) -> Result<Type, Error> {
+        let line = self.line();
+        if self.eat(&Tok::LeftParen) {
+            let mut parameters = Vec::new();
+            while !self.eat(&Tok::RightParen) {
+                if !parameters.is_empty() {
+                    self.expect(Tok::Comma, "U27", "`,`")?;
+                }
+                parameters.push(self.ty("U27")?);
+            }
+            let result = if self.eat(&Tok::Arrow) {
+                CallableResult::Function(self.ty("U27")?)
+            } else if self.eat(&Tok::Exit) {
+                CallableResult::Control(self.callable_contract()?)
+            } else {
+                return fail(
+                    line,
+                    "U27",
+                    "expected `→` or `■` after the parameter types of a callable type",
+                );
+            };
+            return Ok(Type::Callable(Box::new(Callable { parameters, result })));
+        }
+        let ty = self.ty(clause)?;
+        if self.eat(&Tok::Arrow) {
+            let result = CallableResult::Function(self.ty("U27")?);
+            return Ok(Type::Callable(Box::new(Callable {
+                parameters: vec![ty],
+                result,
+            })));
+        }
+        if self.peek() == &Tok::Exit {
+            return fail(
+                line,
+                "U27",
+                "a control type writes its parameter types in brackets: `(τ̄) ■ K`",
+            );
+        }
+        Ok(ty)
+    }
+
+    /// The contract of a control type after its `■`: its alternatives, each
+    /// with the names and the types of its payload, and nothing else ([U27],
+    /// [W14]): no condition, no outcome group and no declared outcome.
+    fn callable_contract(&mut self) -> Result<CallableAlternatives, Error> {
+        let mut alternatives: CallableAlternatives = Vec::new();
+        loop {
+            let line = self.line();
+            if self.peek() == &Tok::Ellipsis {
+                return fail(
+                    line,
+                    "U27",
+                    "a control type lists its alternatives; it includes no outcome group",
+                );
+            }
+            let name = self.name("U27", "an alternative")?;
+            if alternatives.iter().any(|(listed, _)| *listed == name) {
+                return fail(
+                    line,
+                    "U27",
+                    format!("the control type lists `{name}` twice"),
+                );
+            }
+            let (fields, _) = self.fields_with_origins("U27", false)?;
+            if self.peek() == &Tok::When {
+                return fail(self.line(), "W14", "a control type has no condition");
+            }
+            alternatives.push((
+                name,
+                fields
+                    .into_iter()
+                    .map(|field| (field.name, field.ty))
+                    .collect(),
+            ));
+            if !self.eat(&Tok::Bar) {
+                break;
+            }
+        }
+        Ok(alternatives)
     }
 
     /// Called just after `parameters` has consumed its closing parenthesis.
@@ -3441,12 +3525,50 @@ impl Parser {
                 if !out.is_empty() {
                     self.expect(Tok::Comma, "G8", "`,`")?;
                 }
-                out.push(self.expr()?);
+                out.push(self.argument()?);
             }
             Ok(out)
         })();
         self.allow_brace_literal = prev;
         res
+    }
+
+    /// An argument: an expression, or a lambda `x ↦ e` or `(x̄) ↦ e`, whose
+    /// body runs to the `,` or `)` that ends the argument ([U27]). Where a
+    /// lambda may stand is the core's ([W14], [W15]).
+    fn argument(&mut self) -> Result<Expr, Error> {
+        fn token(parser: &Parser, offset: usize) -> &Tok {
+            &parser.tokens[(parser.pos + offset).min(parser.tokens.len() - 1)].tok
+        }
+        if matches!(self.peek(), Tok::Name(_)) && token(self, 1) == &Tok::MapsTo {
+            let parameter = self.name("U27", "a parameter of the lambda")?;
+            self.advance();
+            return Ok(Expr::Lambda(vec![parameter], Box::new(self.expr()?)));
+        }
+        if self.peek() == &Tok::LeftParen {
+            // `(` name,* `)` `↦`: the parameters of a lambda.
+            let mut offset = 1;
+            loop {
+                match token(self, offset) {
+                    Tok::Name(_) if matches!(token(self, offset + 1), Tok::Comma) => offset += 2,
+                    Tok::Name(_) if token(self, offset + 1) == &Tok::RightParen => offset += 1,
+                    _ => break,
+                }
+            }
+            if token(self, offset) == &Tok::RightParen && token(self, offset + 1) == &Tok::MapsTo {
+                self.advance();
+                let mut parameters = Vec::new();
+                while !self.eat(&Tok::RightParen) {
+                    if !parameters.is_empty() {
+                        self.expect(Tok::Comma, "U27", "`,`")?;
+                    }
+                    parameters.push(self.name("U27", "a parameter of the lambda")?);
+                }
+                self.advance();
+                return Ok(Expr::Lambda(parameters, Box::new(self.expr()?)));
+            }
+        }
+        self.expr()
     }
 
     fn payload(&mut self) -> Result<Vec<Expr>, Error> {
@@ -5923,6 +6045,10 @@ impl AutoField {
     }
 }
 
+/// The alternatives of a control type, each with the names and the types of
+/// its payload ([W14]).
+type CallableAlternatives = Vec<(String, Vec<(String, Type)>)>;
+
 struct Elaborator {
     source_names: Rc<HashSet<String>>,
     /// The name as its file writes it of each declaration that has another
@@ -6021,6 +6147,62 @@ impl Elaborator {
             groups,
             own_alternatives,
         })
+    }
+
+    /// The callable type of `name` where it is a parameter of callable type
+    /// of the control being elaborated ([U27]).
+    fn callable_parameter<'s>(name: &str, scopes: &'s [BodyScope]) -> Option<&'s Callable> {
+        match scopes.iter().rev().find_map(|scope| scope.vars.get(name))? {
+            Type::Callable(callable) => Some(callable),
+            _ => None,
+        }
+    }
+
+    /// The types of the parameters and the contract of `operation` where it
+    /// is a parameter of control type ([U27]), which a control of that name
+    /// does not hide, or a defined control; `None` otherwise.
+    fn defined_signature(
+        &mut self,
+        operation: &str,
+        scopes: &[BodyScope],
+        line: u32,
+    ) -> Result<Option<(Vec<Type>, ResolvedContract)>, Error> {
+        if let Some(callable) = Self::callable_parameter(operation, scopes) {
+            // A call of a parameter of function type is an expression.
+            let CallableResult::Control(alternatives) = &callable.result else {
+                return Ok(None);
+            };
+            let contract = ResolvedContract {
+                alternatives: alternatives
+                    .iter()
+                    .map(|(name, fields)| Alternative {
+                        name: name.clone(),
+                        fields: fields
+                            .iter()
+                            .map(|(field, ty)| Parameter {
+                                name: field.clone(),
+                                ty: ty.clone(),
+                                origins: Vec::new(),
+                            })
+                            .collect(),
+                        condition: None,
+                    })
+                    .collect(),
+                groups: Vec::new(),
+                own_alternatives: alternatives.iter().map(|(name, _)| name.clone()).collect(),
+            };
+            return Ok(Some((callable.parameters.clone(), contract)));
+        }
+        if !self.controls.contains_key(operation) {
+            return Ok(None);
+        }
+        let contract = self.ensure_contract(operation, line)?;
+        let parameters = self.controls[operation]
+            .parameters
+            .iter()
+            .map(|p| p.ty.clone())
+            .collect();
+        Ok(Some((parameters, contract)))
     }
 
     fn ensure_contract(&mut self, name: &str, call_line: u32) -> Result<ResolvedContract, Error> {
@@ -6497,6 +6679,14 @@ impl Elaborator {
                 .expr_type(chosen, scopes)
                 .or_else(|| self.expr_type(other, scopes)),
             Expr::Call(func, arguments) => {
+                // A call of a parameter of function type has its result
+                // type ([U27]).
+                if let Some(callable) = Self::callable_parameter(func, scopes) {
+                    return match &callable.result {
+                        CallableResult::Function(result) => Some(result.clone()),
+                        CallableResult::Control(_) => None,
+                    };
+                }
                 if !self.functions.contains_key(func) {
                     if func == "trim" {
                         return Some(Type::String);
@@ -6793,18 +6983,21 @@ impl Elaborator {
             SurfaceCall::Direct { mode, .. } => *mode,
             SurfaceCall::Method { .. } => CallMode::Sync,
         };
-        let (op_name, core_args, contract) = match call {
-            SurfaceCall::Direct {
-                operation,
-                arguments,
-                ..
-            } if self.controls.contains_key(operation) => {
-                let callee = self.ensure_contract(operation, line)?;
-                let param_types: Vec<Type> = self.controls[operation]
-                    .parameters
-                    .iter()
-                    .map(|p| p.ty.clone())
-                    .collect();
+        let signature = match call {
+            SurfaceCall::Direct { operation, .. } => {
+                self.defined_signature(operation, &ctx.scopes, line)?
+            }
+            SurfaceCall::Method { .. } => None,
+        };
+        let (op_name, core_args, contract) = match (call, signature) {
+            (
+                SurfaceCall::Direct {
+                    operation,
+                    arguments,
+                    ..
+                },
+                Some((param_types, callee)),
+            ) => {
                 let checked = self.check_args_against_into(
                     arguments,
                     &param_types,
@@ -6815,7 +7008,7 @@ impl Elaborator {
                 )?;
                 (operation.clone(), checked, callee)
             }
-            other => {
+            (other, _) => {
                 let Some(res) = self.resolve_builtin_call(other, selection, ctx, out, line)? else {
                     let SurfaceCall::Direct { operation, .. } = other else {
                         unreachable!();
@@ -8266,13 +8459,9 @@ impl Elaborator {
         ctx: &mut ControlElab,
         out: &mut Vec<Statement>,
     ) -> Result<(), Error> {
-        let (core_operation, checked, contract) = if self.controls.contains_key(operation) {
-            let contract = self.ensure_contract(operation, line)?;
-            let param_types: Vec<Type> = self.controls[operation]
-                .parameters
-                .iter()
-                .map(|p| p.ty.clone())
-                .collect();
+        let (core_operation, checked, contract) = if let Some((param_types, contract)) =
+            self.defined_signature(operation, &ctx.scopes, line)?
+        {
             let checked =
                 self.check_args_against_into(arguments, &param_types, selection, ctx, out, line)?;
             (operation.to_string(), checked, contract)
@@ -9057,13 +9246,9 @@ impl Elaborator {
             } => {
                 // [U6]: ω(ā) is a decision on an operation that has exactly one
                 // alternative, and its payload, if any, is dropped.
-                let (core_op, core_args, contract) = if self.controls.contains_key(operation) {
-                    let contract = self.ensure_contract(operation, *line)?;
-                    let param_types: Vec<Type> = self.controls[operation]
-                        .parameters
-                        .iter()
-                        .map(|p| p.ty.clone())
-                        .collect();
+                let (core_op, core_args, contract) = if let Some((param_types, contract)) =
+                    self.defined_signature(operation, &ctx.scopes, *line)?
+                {
                     let checked = self.check_args_against_into(
                         arguments,
                         &param_types,
@@ -9223,19 +9408,19 @@ impl Elaborator {
                 SurfaceOperand::Call(call) => {
                     let rewritten = self.trait_call(call, ctx);
                     let call = rewritten.as_ref().unwrap_or(call);
+                    let signature = match call {
+                        SurfaceCall::Direct { operation, .. } => {
+                            self.defined_signature(operation, &ctx.scopes, *line)?
+                        }
+                        SurfaceCall::Method { .. } => None,
+                    };
                     if let SurfaceCall::Direct {
                         mode,
                         operation,
                         arguments,
                     } = call
-                        && self.controls.contains_key(operation)
+                        && let Some((param_types, callee)) = signature
                     {
-                        let callee = self.ensure_contract(operation, *line)?;
-                        let param_types: Vec<Type> = self.controls[operation]
-                            .parameters
-                            .iter()
-                            .map(|p| p.ty.clone())
-                            .collect();
                         let checked_args = self.check_args_against_into(
                             arguments,
                             &param_types,
@@ -9280,7 +9465,8 @@ impl Elaborator {
                         operation,
                         arguments,
                     } = call
-                        && self.functions.contains_key(operation)
+                        && (self.functions.contains_key(operation)
+                            || Self::callable_parameter(operation, &ctx.scopes).is_some())
                     {
                         if *adapter {
                             return fail(
@@ -12889,6 +13075,42 @@ fn format_surface_type(ty: &Type) -> String {
             let arguments: Vec<String> = arguments.iter().map(format_surface_type).collect();
             format!("{name}<{}>", arguments.join(", "))
         }
+        // `τ → τ` with one parameter, `(τ̄) → τ` and `(τ̄) ■ K` ([U27]).
+        Type::Callable(callable) => {
+            let parameters: Vec<String> = callable
+                .parameters
+                .iter()
+                .map(format_surface_type)
+                .collect();
+            match &callable.result {
+                CallableResult::Function(result) if parameters.len() == 1 => {
+                    format!("{} → {}", parameters[0], format_surface_type(result))
+                }
+                CallableResult::Function(result) => {
+                    format!(
+                        "({}) → {}",
+                        parameters.join(", "),
+                        format_surface_type(result)
+                    )
+                }
+                CallableResult::Control(alternatives) => {
+                    let alternatives: Vec<String> = alternatives
+                        .iter()
+                        .map(|(name, fields)| {
+                            if fields.is_empty() {
+                                return name.clone();
+                            }
+                            let fields: Vec<String> = fields
+                                .iter()
+                                .map(|(field, ty)| format!("{field}: {}", format_surface_type(ty)))
+                                .collect();
+                            format!("{name} {{{}}}", fields.join(", "))
+                        })
+                        .collect();
+                    format!("({}) ■ {}", parameters.join(", "), alternatives.join(" │ "))
+                }
+            }
+        }
         other => other.to_string(),
     }
 }
@@ -13499,7 +13721,7 @@ fn surface_expr_level(expr: &Expr) -> u8 {
         Expr::Unary(_, _) | Expr::Move(_) | Expr::Borrow(_, _) => 6,
         Expr::Integer(v) if v.is_negative() => 6,
         Expr::Field(_, _) | Expr::Index(_, _) => 7,
-        Expr::Cond(_, _, _) => 0,
+        Expr::Cond(_, _, _) | Expr::Lambda(_, _) => 0,
         _ => 8,
     }
 }
@@ -13629,6 +13851,18 @@ fn format_surface_expr_prec(out: &mut String, expr: &Expr, minimum: u8) {
             format_surface_expr_prec(out, chosen, 1);
             out.push_str(" │ ");
             format_surface_expr_prec(out, other, 0);
+        }
+        // `x ↦ e`, and `(x̄) ↦ e` with several parameters or none ([U27]).
+        Expr::Lambda(parameters, body) => {
+            if let [parameter] = parameters.as_slice() {
+                out.push_str(parameter);
+            } else {
+                out.push('(');
+                out.push_str(&parameters.join(", "));
+                out.push(')');
+            }
+            out.push_str(" ↦ ");
+            format_surface_expr_prec(out, body, 0);
         }
         Expr::String(value) => out.push_str(&string_literal(value)),
         other => out.push_str(&other.to_string()),

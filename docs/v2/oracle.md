@@ -4597,6 +4597,85 @@ is written at one statement, so no two decisions in a body share its key,
 and the captures distinguish nothing the key does not; [I10] states them,
 and they stay.
 
+### 16.53 Callable parameters in Rails, 9 December 2026
+
+Rails reads and writes the callable parameters of sections 16.51 and 16.52
+([U27] of the surface); the core has nothing new.
+
+- The reader (`surface.rs`): `Parser::parameter_ty` reads the type of a
+  parameter, a type or a callable type: `τ → τ` with one parameter,
+  `(τ̄) → τ` with several or none, `(τ̄) ■ K` (`callable_contract`: the
+  alternatives with the names and types of their payloads; a condition is
+  refused by [W14], a group, a declared outcome and an alternative listed
+  twice by [U27]); a control type without brackets is refused. Which
+  parameters may have one is left to `resolve` ([W14]). `Parser::argument`
+  reads an argument of a call, an expression or a lambda `x ↦ e`,
+  `(x̄) ↦ e`, `() ↦ e`; where one may stand is left to `resolve` ([W15]).
+- The elaborator: `Elaborator::defined_signature` gives the parameter
+  types and the contract of a parameter of control type, which a control of
+  that name does not hide, or of a defined control, wherever the reader
+  took a control's: a decision, a capture, a call statement ([U6]) and a
+  bind `x := ω(ā)`. A decision on a call of a parameter of function type is
+  a Boolean decision, as on a function, and `expr_type` gives the call its
+  result type. Arguments for a callable parameter pass to the core as
+  written.
+- The formatter: `format_surface_type` writes a callable type, one
+  parameter of a function type without brackets, and
+  `format_surface_expr_prec` a lambda, one parameter without brackets.
+- Modules (`surface/modules.rs`): the renamer keeps the names that a
+  declaration binds, its parameters among them, in the order it reads
+  them (`Renamer.values`), and renames an operand of a call of a control
+  that is a name of a function or a control of the file, or `a.f` of an
+  import, as its declaration, where no value of that name is bound before
+  it (`Renamer::operands`). Found with it, RS18: the name of a call in an
+  expression was renamed only as a function's, so a bind `x := ω(ā)` in an
+  imported file decided the entry file's control of that name; it is
+  renamed as a function's or a control's now.
+- Expansion (`expand.rs`), found with it, RB22: a callable parameter hides
+  the control of its name in its control's body, so the body puts in place
+  neither that control nor one whose body decides on that name
+  (`hidden_by`, `visible_to`, `Reason::Hidden`); `vn2 expand` of
+  `callable.rails` panicked before.
+
+`v2/tests/closures/callable.rails` is accepted whole (193 certificates) and
+its 20 runs are done: function types of one, two and no parameters and of
+a borrow, control types with and without payloads and of one alternative,
+lambdas of one, two and no parameters that capture copy names, vectors, a
+string and a borrow, named functions and controls, parameters passed on, a
+decision on a control parameter that a control of its name does not hide,
+a Boolean decision on a call of a function parameter and on a name bound
+to one, an exit of `■ auto` that gives one, and a call statement of a
+control parameter.
+`tests/closures/modules.rails` and `tests/closures/lib/apply.rails` give a
+function of the entry file and `lib.halve` for a callable parameter of an
+imported control, and the imported file gives its own function and binds
+its own control, though the entry file declares both names, and binds a
+local of the name of its function before an operand (4 runs, 53
+certificates). `v2/tests/closures.rs` runs both in the oracle, the erased
+semantics and compiled code at both widths and both levels, holds the
+formatter to them and to the word form (`->`, `exit`, `|`, `|->`, `if`),
+refuses 19 misuses each by its clause, and refuses two programs in Rails
+whose lambda gets a run stuck ([P5], [P4]);
+`a_bind_of_an_operation_decides_the_control_of_its_own_file_rs18`
+(`v2/tests/modules.rs`) holds RS18.
+
+Twenty-two mutants each fail these tests (scratch break runner): no function
+type of one parameter, a control type read as a function type, an
+alternative listed twice or a condition let through, the payload of a
+control type dropped, no lambda of one parameter or of several, no
+signature of a parameter of control type, a control of its name taken
+before the parameter, no Boolean decision on a call of a function
+parameter, no type of such a call, a function type of one parameter or a
+lambda of one parameter written in brackets, a lambda written as the core
+writes it, the call of a bind renamed as a function only (RS18), no operand
+renamed, a bound name renamed too, no qualified operand, a binder not
+kept, and in expansion the hidden names taken without the recursive
+controls, nothing hidden, or a callee that decides on a hidden name put in
+place. Three of them were caught only once the tests had a case for them: a
+control whose contract differs from the parameter's it would hide, an exit
+of `■ auto` that a call of a function parameter gives, and a lambda whose
+body the two printers write differently (`n.trim()`).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
