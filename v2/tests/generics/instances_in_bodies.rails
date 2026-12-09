@@ -1,0 +1,73 @@
+┄ The instances that the written types of the declarations name are declared
+┄ before any body is read (RS21): a control that is not generic decides on a
+┄ value of one, through a borrow and by value, and reads the fields of one;
+┄ and a value of one that holds a resource is given to a generic control with
+┄ the mark that its own type asks for ([U11], RS19).
+extern resource ticket
+
+extern control open() ■ opened {t: ticket}
+
+extern control close(t: ticket) ■ closed
+
+variant choice<item>: some {value: item} │ none
+
+struct pair<t> {left: t, right: t}
+
+control is_some(c: &choice<u16>) ■ some {value: u16} │ none
+│ Δ c
+│ ├ some {value} → ■ some {value}
+│ └ none         → ■ none
+╵
+
+control taken(c: choice<u16>) ■ some {value: u16} │ none
+│ Δ c
+│ ├ some {value} → ■ some {value}
+│ └ none         → ■ none
+╵
+
+control sum(p: &pair<u32>) ■ done {n: u64}
+│ ■ done {u64(p.left) + u64(p.right)}
+╵
+
+control opened<t>(c: choice<t>) ■ held {value: t} │ empty
+│ Δ ▾c
+│ ├ some {value} → ■ held {value}
+│ └ none         → ■ empty
+╵
+
+control spend() ■ done │ none
+│ Δ open()
+│ └ opened {t}
+│ c: choice<ticket> := choice.some {▾t}
+│ Δ opened(▾c)
+│ ├ empty → ■ none
+│ └ held {value}
+│ close(▾value)
+│ ■ done
+╵
+
+control borrowed(x: u16) ■ some {value: u16} │ none
+│ c: choice<u16> := choice.some {x}
+│ forward is_some(&c)
+╵
+
+control nothing() ■ some {value: u16} │ none
+│ c: choice<u16> := choice.none
+│ forward taken(c)
+╵
+
+control small(x: u16) ■ held {value: u16} │ empty
+│ c: choice<u16> := choice.some {x}
+│ forward opened(c)
+╵
+
+control both(a: u32, b: u32) ■ done {n: u64}
+│ p := pair {a, b}
+│ forward sum(&p)
+╵
+
+//! run borrowed(7) => done some {7}
+//! run nothing() => done none
+//! run small(9) => done held {9}
+//! run both(4294967295, 3) => done done {4294967298}
+//! run spend() with [open -> opened {ticket#1}; close -> closed] => done done trace [open() -> opened {ticket#1}; close(ticket#1) -> closed]

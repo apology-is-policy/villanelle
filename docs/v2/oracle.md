@@ -4790,6 +4790,35 @@ for no type parameter; a slot of a generic struct type is given a value of
 an instance type, which is not declared when the body of a declaration that
 is not generic is elaborated (RS21).
 
+### 16.56 Instances declared before the bodies, 9 December 2026
+
+RS21, closed (review section 8). `elaborate_decls` (`surface.rs`) made the
+instances that the written types of the declarations name (`close` records
+them) only in the rounds of `make_instances`, after it had elaborated the
+bodies of those declarations; a body that is not generic did not see
+`choice⟨u16⟩` as a variant, so `Δ c` on `c: &choice<u16>` was read as a
+Boolean decision, and did not see a `choice⟨ticket⟩` hold an obligation.
+
+- `declare_pending` makes and declares every instance named and not yet
+  made, each with its contract, before any of them is elaborated, and
+  records an instance at types the program writes in `Elaborator.unmarked`;
+  `make_instances` uses it for each round.
+- `elaborate_decls` calls it after the declarations and their contracts are
+  declared and before any body is elaborated, and elaborates those
+  instances with the declarations.
+
+`tests/generics/instances_in_bodies.rails` (5 runs, 130 certificates,
+`v2/tests/generics.rs`). Controls that are not
+generic decide on a `choice<u16>` through a borrow and by value, read the
+fields of a `pair<u32>`, and give a `choice<ticket>` to a generic control
+with the mark that its type asks for, which reaches the `S<τ̄>` arm of
+`names_type_parameter` (16.55). Four mutants each fail the test (scratch
+break runner): no early declaration, its instances left out of the program,
+its instances held to the marks again, and `S<τ̄>` taken for no type
+parameter. A template takes such a value apart by `Δ ▾c`; unmarked, the
+decision lends it, and the abstract instance refuses a payload moved out of
+the loan ([O3]).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

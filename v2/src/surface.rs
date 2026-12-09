@@ -11329,12 +11329,18 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
             .check_conformance(signature, control)
             .map_err(|error| within(*index, error))?;
     }
+    // The instances that the written types of the declarations name are
+    // declared before any body is elaborated, so that a body reads a value
+    // of one as the struct or variant it is (RS21).
+    let named = declare_pending(&mut elaborator, &instances, &[], &within)?;
 
     let mut declarations = Vec::new();
-    for (index, decl) in top_decls.into_iter().enumerate() {
-        if templates[index] {
-            continue;
-        }
+    let bodies = top_decls
+        .into_iter()
+        .enumerate()
+        .filter(|(index, _)| !templates[*index])
+        .chain(named);
+    for (index, decl) in bodies {
         if let Some(declaration) = elaborator
             .elaborate_top(decl)
             .map_err(|error| within(index, error))?
@@ -11396,37 +11402,7 @@ fn make_instances(
     loop {
         // Every instance named so far is declared before any is elaborated,
         // so that one names the structs and variants of the others.
-        let mut declared = Vec::new();
-        while let Some((name, template, arguments)) = instances.next_pending() {
-            let index = instances.index_of(&template);
-            if instances.count() > generics::MAX_INSTANCES {
-                return Err(within(
-                    index,
-                    Error {
-                        line: line_of_decl(&template, &declarations),
-                        clause: "U24",
-                        message: format!(
-                            "the program needs more than {} instances of generic declarations, the last of `{template}`",
-                            generics::MAX_INSTANCES
-                        ),
-                    },
-                ));
-            }
-            let (decl, bounds) = instances
-                .instantiate(&name, &template, &arguments)
-                .map_err(|error| within(index, error))?;
-            if !generics::is_abstract(&template, &arguments) {
-                elaborator.unmarked.insert(name.clone());
-            }
-            if !bounds.is_empty() {
-                elaborator.bounds.insert(name.clone(), bounds);
-            }
-            elaborator
-                .declare(&decl)
-                .and_then(|()| elaborator.declare_contract(&decl))
-                .map_err(|error| within(index, error))?;
-            declared.push((index, decl));
-        }
+        let declared = declare_pending(elaborator, instances, &declarations, within)?;
         for (index, decl) in declared {
             if let Some(declaration) = elaborator
                 .elaborate_top(decl)
@@ -11444,6 +11420,50 @@ fn make_instances(
             return Ok(program);
         }
     }
+}
+
+/// Makes and declares every instance named so far and not yet made ([U24]),
+/// each with its contract, before any of them is elaborated, so that one
+/// names the structs and variants of the others. Gives each with the index
+/// of its template.
+fn declare_pending(
+    elaborator: &mut Elaborator,
+    instances: &generics::Instances,
+    declarations: &[Declaration],
+    within: &dyn Fn(usize, Error) -> Error,
+) -> Result<Vec<(usize, TopDecl)>, Error> {
+    let mut declared = Vec::new();
+    while let Some((name, template, arguments)) = instances.next_pending() {
+        let index = instances.index_of(&template);
+        if instances.count() > generics::MAX_INSTANCES {
+            return Err(within(
+                index,
+                Error {
+                    line: line_of_decl(&template, declarations),
+                    clause: "U24",
+                    message: format!(
+                        "the program needs more than {} instances of generic declarations, the last of `{template}`",
+                        generics::MAX_INSTANCES
+                    ),
+                },
+            ));
+        }
+        let (decl, bounds) = instances
+            .instantiate(&name, &template, &arguments)
+            .map_err(|error| within(index, error))?;
+        if !generics::is_abstract(&template, &arguments) {
+            elaborator.unmarked.insert(name.clone());
+        }
+        if !bounds.is_empty() {
+            elaborator.bounds.insert(name.clone(), bounds);
+        }
+        elaborator
+            .declare(&decl)
+            .and_then(|()| elaborator.declare_contract(&decl))
+            .map_err(|error| within(index, error))?;
+        declared.push((index, decl));
+    }
+    Ok(declared)
 }
 
 /// Whether the type `caller` can be the type `callee` of a declaration with

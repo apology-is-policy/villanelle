@@ -316,6 +316,7 @@ const RUNS: &[(&str, usize)] = &[
     ("conditions.rails", 5),
     ("boxes.rails", 2),
     ("resources.rails", 3),
+    ("instances_in_bodies.rails", 5),
 ];
 
 fn entries() -> Vec<String> {
