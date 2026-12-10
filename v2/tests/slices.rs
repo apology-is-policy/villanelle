@@ -307,3 +307,161 @@ fn verify_native(label: &str, source: &str, usize_bits: u32) -> usize {
     }
     specs.len()
 }
+
+const FOR_EACH: &str = include_str!("slices/for_each.rails");
+const FOR_EACH_BOUNDS: &str = include_str!("slices/stuck/for_each_bounds.rails");
+
+/// The forms of `∀` ([U10], the author's choice of 10 December 2026): the
+/// positions of a vector, the entries of a map in the order of their keys
+/// (through a borrow of either mode and in a local map), the elements of a
+/// vector by value (strings, and resources that each iteration closes),
+/// and ranges of integers (from an expression, signed, of literals alone,
+/// empty, nested). The checker accepts the file whole, the formatter keeps
+/// it, and the word forms of the headers read as the glyphs.
+#[test]
+fn each_form_of_for_each_reads_checks_and_runs_as_the_core_u10() {
+    let report = script::check_surface(FOR_EACH);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert_eq!((report.runs, report.compared), (23, 23));
+    let program = villanelle_v2::load_surface(FOR_EACH).unwrap_or_else(|error| panic!("{error}"));
+    let checked = check::check(&program).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(checked.certificates.len(), 313);
+    checked
+        .revalidate()
+        .unwrap_or_else(|error| panic!("{error}"));
+    let text = checked.certificate_text().expect("written");
+    assert_eq!(
+        villanelle_v2::certificate::validate(&text),
+        Ok(checked.certificates.len())
+    );
+    assert_eq!(surface::format(FOR_EACH).expect("formats"), FOR_EACH);
+    let words: String = FOR_EACH
+        .lines()
+        .map(|line| match line.find('∀') {
+            Some(at) if !line.starts_with('┄') => format!(
+                "{}{}",
+                &line[..at],
+                line[at..]
+                    .replacen('∀', "for", 1)
+                    .replacen(" ∈ ", " in ", 1)
+                    .replacen('▾', "move ", 1)
+            ),
+            _ => line.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    assert!(words.contains("for token in move tickets") && words.contains("for i in 0..n"));
+    assert_eq!(surface::format(&words).expect("formats"), FOR_EACH);
+}
+
+/// What each form lets the checker know ([U10]): `a ≤ i < b` in the body of
+/// a range, the index of a walk of a map within the map ([P2] where the body
+/// removes an entry), the elements a walk by value has not taken, which it
+/// owns ([O5] where it leaves with resources among them), and the vector,
+/// which it has moved ([O2]). The controls in which a run is stuck are those
+/// the checker refuses, by the clause that excludes the state of the run.
+#[test]
+fn the_checker_refuses_a_form_of_for_each_exactly_where_a_run_is_stuck_u10() {
+    let report = script::check_surface(FOR_EACH_BOUNDS);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert_eq!(report.runs, 13);
+    assert_eq!(
+        surface::format(FOR_EACH_BOUNDS).expect("formats"),
+        FOR_EACH_BOUNDS
+    );
+    let program =
+        villanelle_v2::load_surface(FOR_EACH_BOUNDS).unwrap_or_else(|error| panic!("{error}"));
+    let verdicts = check::check_each(&program).unwrap_or_else(|error| panic!("{error}"));
+    let refused: BTreeMap<String, &str> = verdicts
+        .iter()
+        .filter_map(|(control, error)| error.as_ref().map(|e| (control.clone(), e.clause)))
+        .collect();
+    let stuck: BTreeMap<String, String> = report
+        .stuck_in
+        .iter()
+        .map(|(control, states)| {
+            let state = states.iter().next().expect("a state");
+            (
+                control.clone(),
+                state.split(' ').take(2).collect::<Vec<_>>().join(" "),
+            )
+        })
+        .collect();
+    let excluded = |state: &str| match state {
+        "X7 E-Index" | "X7 E-Arith" => "P5",
+        "X7 E-Again" => "P2",
+        "X5 E-Scope" => "O5",
+        "X2 E-Var" => "O2",
+        other => panic!("no clause for {other}"),
+    };
+    let expected: BTreeMap<String, &str> = stuck
+        .iter()
+        .map(|(control, state)| (control.clone(), excluded(state)))
+        .collect();
+    assert_eq!(
+        stuck.keys().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "below_start",
+            "leaves_the_rest",
+            "past_end",
+            "read_after",
+            "shrinks"
+        ]
+    );
+    assert_eq!(refused, expected);
+}
+
+/// [U10]: the names of a `∀` and its collection agree: one name for the
+/// elements of a vector or for a range, two for positions or entries; a
+/// walk by value takes a vector; a range is of integers of one type.
+const FOR_EACH_REFUSED: &[(&str, &str)] = &[
+    ("names a key and a value", "table: &u16 ⇀ u32|∀ key ∈ table"),
+    (
+        "by value, found `u16 ⇀ u32`",
+        "table: u16 ⇀ u32|∀ key ∈ ▾table",
+    ),
+    ("it gives no position", "values: [u32]|∀ i, value ∈ ▾values"),
+    (
+        "by value, found `&[u32]`",
+        "values: &[u32]|∀ value ∈ ▾values",
+    ),
+    ("names one integer", "n: u32|∀ i, j ∈ 0..n"),
+    ("not `u8` and `u16`", "low: u8, high: u16|∀ i ∈ low..high"),
+    ("`flag` is `bool`", "flag: bool|∀ i ∈ 0..flag"),
+    ("`0.5` is a float", "n: u32|∀ i ∈ 0.5..n"),
+    ("requires a vector or a map, found `u32`", "n: u32|∀ i ∈ n"),
+    ("`∈`", "table: &u16 ⇀ u32|∀ a, b, c ∈ table"),
+];
+
+#[test]
+fn each_misuse_of_a_form_of_for_each_is_refused_u10() {
+    let mut failures = Vec::new();
+    for (message, case) in FOR_EACH_REFUSED {
+        let (parameters, header) = case.split_once('|').expect("a case");
+        let source =
+            format!("control c({parameters}) ■ done\n│ {header}\n│ ║ ■ done\n│ ■ done\n╵\n");
+        match villanelle_v2::load_surface(&source) {
+            Ok(_) => failures.push(format!("accepted, `{message}` expected:\n{source}")),
+            Err(error) if !error.contains("[U10]") || !error.contains(message) => {
+                failures.push(format!("{error}, `{message}` [U10] expected:\n{source}"));
+            }
+            Err(_) => {}
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// The forms of `∀` elaborate into loops of the core, which compiled code
+/// runs as the oracle and the erased semantics do: every run of both files
+/// that ends, at both widths, unoptimized and optimized.
+#[test]
+fn the_forms_of_for_each_run_in_compiled_code_as_in_the_oracle_u10() {
+    for bits in [32, 64] {
+        let printed = printed_with_runs(&rails_path("for_each.rails"), FOR_EACH);
+        assert_eq!(verify_native("for_each.rails", &printed, bits), 23);
+        let printed =
+            printed_with_runs(&rails_path("stuck/for_each_bounds.rails"), FOR_EACH_BOUNDS);
+        assert_eq!(verify_native("for_each_bounds.rails", &printed, bits), 8);
+    }
+}

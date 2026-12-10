@@ -1,0 +1,136 @@
+┄ The forms of `∀` ([U10], the author's choice of 10 December 2026): the
+┄ position of each element, the entries of a map in the order of their keys,
+┄ the elements of a vector by value, and a range of integers.
+
+extern resource ticket
+extern control close(token: ticket) ■ closed uses io
+
+control positions(values: &[u32]) ■ found {at: usize} │ absent
+│ ∀ i, item ∈ values
+│ ║ ? item = 7 → ■ found {i}
+│ ■ absent
+╵
+
+control last_even(values: &[u32]) ■ found {at: usize, value: u32} │ absent
+│ ~at: usize := 0
+│ ~seen: bool := false
+│ ∀ i, item ∈ values
+│ ║ at ← ? item mod 2 = 0 → i │ at
+│ ║ seen ← seen ∨ item mod 2 = 0
+│ ? ¬seen ∨ at ≥ len(values) → ■ absent
+│ ■ found {at, values[at]}
+╵
+
+control entries(table: &u16 ⇀ u32) ■ total {keys: u32, sum: u32} │ overflow
+│ ~keys: u32 := 0
+│ ~sum: u32 := 0
+│ ∀ key, value ∈ table
+│ ║ ? sum > 1000000 ∨ value > 1000000 ∨ keys > 1000000 → □ overflow
+│ ║ sum ← sum + value
+│ ║ keys ← keys + u32(key)
+╞═ overflow: ■ overflow
+│ ■ total {keys, sum}
+╵
+
+control first_above(table: &~u16 ⇀ u32, limit: u32) ■ found {key: u16} │ absent
+│ ∀ key, value ∈ table
+│ ║ ? value > limit → □ above {at: u16(key)}
+╞═ above: ■ found {at}
+│ ■ absent
+╵
+
+control keys_in_order() ■ listed {keys: [u16], values: [u32]}
+│ ~m: u16 ⇀ u32 := ∅
+│ Δ m.insert(30, 3): inserted │ replaced {a}
+│ Δ m.insert(10, 1): inserted │ replaced {b}
+│ Δ m.insert(20, 2): inserted │ replaced {c}
+│ ~keys: [u16] := []
+│ ~values: [u32] := []
+│ ∀ key, value ∈ m
+│ ║ keys.push(u16(key))
+│ ║ values.push(u32(value))
+│ ■ listed {keys, values}
+╵
+
+control owned(values: [string]) ■ joined {count: usize, last: string}
+│ ~count: usize := 0
+│ ~last: string := ""
+│ ∀ text ∈ ▾values
+│ ║ count ← count +| 1
+│ ║ last ← text
+│ ■ joined {count, last}
+╵
+
+control owned_until(values: [string], stop: string) ■ stopped {before: usize} │ through
+│ ~count: usize := 0
+│ ∀ text ∈ ▾values
+│ ║ ? text = stop → □ met
+│ ║ count ← count +| 1
+╞═ met: ■ stopped {count}
+│ ■ through
+╵
+
+control close_all(tickets: [ticket]) ■ closed {count: usize}
+│ ~count: usize := 0
+│ ∀ token ∈ ▾tickets
+│ ║ close(▾token)
+│ ║ count ← count +| 1
+│ ■ closed {count}
+╵
+
+control window(values: &[u32], from: usize) ■ total {sum: u64}
+│ ~sum: u64 := 0
+│ ∀ i ∈ from..len(values)
+│ ║ sum ← sum +| u64(values[i])
+│ ║ sum ← sum +| u64(i - from)
+│ ■ total {sum}
+╵
+
+control signed(low: i16, high: i16) ■ total {sum: i64}
+│ ~sum: i64 := 0
+│ ∀ i ∈ low..high
+│ ║ sum ← sum +| i64(i)
+│ ■ total {sum}
+╵
+
+control literals() ■ total {sum: u32}
+│ ~sum: u32 := 0
+│ ∀ i ∈ 0..5
+│ ║ sum ← sum +| i
+│ ∀ j ∈ 5..2
+│ ║ sum ← sum +| 100
+│ ■ total {sum}
+╵
+
+control pairs(n: u8) ■ counted {pairs: u32}
+│ ~count: u32 := 0
+│ ∀ i ∈ 0..n
+│ ║ ∀ j ∈ i..n
+│ ║ ║ count ← count +| 1
+│ ■ counted {count}
+╵
+
+//! check
+//! run positions([3, 7, 9]) => done found {1}
+//! run positions([]) => done absent
+//! run last_even([4, 1, 6, 3]) => done found {2, 6}
+//! run last_even([1, 3]) => done absent
+//! run entries({5 ↦ 30, 1 ↦ 10, 2 ↦ 20}) => done total {8, 60}
+//! run entries(∅) => done total {0, 0}
+//! run entries({1 ↦ 2000000}) => done overflow
+//! run first_above({1 ↦ 10, 4 ↦ 40, 9 ↦ 90}, 30) => done found {4}
+//! run first_above({1 ↦ 10}, 30) => done absent
+//! run keys_in_order() => done listed {[10, 20, 30], [1, 2, 3]}
+//! run owned(["a", "b", "c"]) => done joined {3, "c"}
+//! run owned([]) => done joined {0, ""}
+//! run owned_until(["a", "b", "c"], "b") => done stopped {1}
+//! run owned_until(["a"], "z") => done through
+//! run close_all([ticket#1, ticket#2]) with [close -> closed; close -> closed] => done closed {2} trace [close(ticket#1) -> closed; close(ticket#2) -> closed]
+//! run close_all([]) => done closed {0}
+//! run window([1, 2, 3, 4], 1) => done total {12}
+//! run window([1, 2, 3, 4], 9) => done total {0}
+//! run signed(-3, 2) => done total {-5}
+//! run signed(2, -3) => done total {0}
+//! run literals() => done total {10}
+//! run pairs(4) => done counted {10}
+//! run pairs(0) => done counted {0}

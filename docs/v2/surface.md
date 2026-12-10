@@ -434,7 +434,7 @@ Stmt     ::= [~] name [: Type] := Arg                       bind
            | [await | run] Call                             call with one outcome
            | supervise Call                                 run a named boundary
            | ↻ name [( LoopParam,* )] {[⊢ Formula] (Stmt | Label)*}   loop
-           | ∀ name ∈ Place {(Stmt | Label)*}               for each element
+           | ∀ name [, name] ∈ ([▾] Place | Expr .. Expr) {(Stmt | Label)*}   for each ([U10])
            | Terminator
 Terminator ::= ■ name [{ Arg,* }] | ■ ▾ name | □ [name [{ Out,* }]]
            | ↑ name [( Arg,* )] | fault Expr | ⊥
@@ -639,8 +639,21 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   that is the same, elaboration renames the inner one, so [W4] holds in the
   core. A `□` without a name is allowed when every `□` of the loop has none;
   the body then continues after the loop with nothing to tell apart.
-- **[U10] For each.** `∀ x ∈ p {B}` is a loop over the indices of the vector
-  `p`, with a hidden index `i`:
+- **[U10] For each.** `∀` walks a collection or a range of integers in one
+  of five forms; the last four are the author's choice of 10 December 2026
+  (plan, phase 5):
+
+  | Written | Binds in `B` |
+  | --- | --- |
+  | `∀ x ∈ p` | `x : &τ`, a shared borrow of each element of the vector `p` in order |
+  | `∀ i, x ∈ p` | the position `i : usize` of each element too |
+  | `∀ k, v ∈ m` | `k : &κ` and `v : &ν`, borrows of the key and the value of each entry of the map `m`, in the order of the keys |
+  | `∀ x ∈ ▾v` | `x : τ`, each element of the vector `v` by value, the first first |
+  | `∀ i ∈ a..b` | `i`, each integer from `a` up to `b`, without `b` |
+
+  Each elaborates into a loop of the core with a hidden name `ℓ` and a
+  hidden alternative `done` that ends it. `∀ x ∈ p {B}` is a loop over the
+  indices of the vector `p`, with a hidden index `i`:
 
   ```text
   ℓ : ↻ ℓ(i : usize := 0) ⊢ i ≤ len(p)
@@ -652,13 +665,68 @@ block around it, because `d.a` implies that `d` ran ([K4]).
       ▸ done {}
   ```
 
+  `∀ i, x ∈ p {B}` is the same loop with the index named `i`, which `B`
+  reads and cannot assign. `∀ k, v ∈ m {B}` walks the positions of the map
+  by `entry_at`, which gives the next position `n`:
+
+  ```text
+  ℓ : ↻ ℓ(i : usize := 0) ⊢ i ≤ len(m)
+        ⊤          ▷ d : Δ entry_at(&m, i) ▸ item {k, v, n} │ finished
+        d.finished ▷ □ done {}
+                     B
+        ⊤          ▷ ↑ ℓ(n)
+      ▸ done {}
+  ```
+
+  `∀ x ∈ ▾v {B}` takes each element off the front of the vector left, which
+  the loop holds:
+
+  ```text
+  ℓ : ↻ ℓ(rest : [τ] := ▾v)
+        ⊤       ▷ d : Δ take(▾rest) ▸ item {x, tail} │ empty
+        d.empty ▷ □ done {}
+                  B
+        ⊤       ▷ ↑ ℓ(▾tail)
+      ▸ done {}
+  ```
+
+  `∀ i ∈ a..b {B}` evaluates its ends once, before the loop, `a` first:
+
+  ```text
+  ⊤ ▷ lo : τ := a
+  ⊤ ▷ hi : τ := b
+  ℓ : ↻ ℓ(i : τ := lo) ⊢ lo ≤ i
+        ⊤      ▷ e : ? i ≥ hi
+        e.true ▷ □ done {}
+                 B
+        ⊤      ▷ ↑ ℓ(i + 1)
+      ▸ done {}
+  ```
+
+  The names `i` of the first form, `n`, `rest`, `tail`, `lo` and `hi` are
+  hidden as `done` is. `p` and `m` are places, of a vector or a map or of a
+  borrow of one, which every iteration reads. The ends of a range have one
+  integer type, the type of `i`; where both are integer literals it is
+  `u32` ([G3]). In the body `lo ≤ i < hi` is known, so `i + 1` fits, and a
+  range whose start is not below its end runs no iteration. `▾v` names a
+  vector and moves it: the mark is written whatever the type of the
+  elements, since it is what tells the walk by value from the first form,
+  and is not the mark of [U11]. After the loop `v` is moved ([O2]). The
+  elements that `B` has not taken when it leaves or exits are released with
+  the vector left, so a vector whose elements hold an obligation is walked
+  to its end ([O5]). Two names walk the positions of a vector or the
+  entries of a map, one name the elements of a vector or a range; any other
+  combination is refused, and so are a walk by value of anything but a
+  vector and a range of anything but integers.
+
   A history that reaches the end of `B` goes on to the next element. `B` may
   exit, and may leave with a named alternative. The `done` of the expansion
   is hidden: no name in a program equals it, so a `□ done` written in `B` is
-  an alternative of its own. The three obligations of the
-  expansion (the index, the increment and the invariant) are proved from the
-  test and the invariant in every case; a body that shortens `p` fails the
-  invariant at `↑` and is rejected there.
+  an alternative of its own. The obligations of the expansions (the index,
+  the increment and the invariant) are proved from the test, the
+  alternative and the invariant in every case; a body that shortens `p` or
+  removes an entry of `m` may fail the invariant at `↑` and is rejected
+  there ([P2]).
 - **[U26] Decisions that give a value.** A decision on the right of a bind
   or of an assignment gives the value of the arm that its history takes
   (the author's choice of 9 December 2026). Each arm gives one expression,
@@ -931,7 +999,7 @@ The stored text is the glyph form with its rails. Nobody is asked to type it.
 
   | Glyph | Word | Glyph | Word |
   | --- | --- | --- | --- |
-  | `Δ` | `delta` | `∀ x ∈ p` | `for x in p` |
+  | `Δ` | `delta` | `∀ x ∈ p`, `∀ i ∈ a..b` | `for x in p`, `for i in a..b` |
   | `→` | `=>` or `->` | `∈` | `in`, `from` |
   | `■` | `exit`, `exits` | `⊢` | `where` |
   | `□` | `leave` | `⇐` | `when` |
@@ -1124,8 +1192,8 @@ reference programs. The author accepted them with phase 1 on 20 November
    alternative, and the rule admits it.
 8. **`¬` applies to one path** ([G5]), with the warning of [U5]. This is the
    answer to Q4 of the core.
-9. **Mutating a vector inside `∀` is checked, not forbidden** ([U10]): the
-   invariant at `↑` decides.
+9. **Mutating a vector or a map inside `∀` is checked, not forbidden**
+   ([U10]): the invariant at `↑` decides.
 10. **`■ auto` is inferred callee first, and an integer literal that nothing
     else types is `u32`** ([G3]), as in v1. A group that is passed on whole
     stays a group in the inferred contract.
@@ -1311,3 +1379,4 @@ and what asked for it:
 | 9 December 2026 | [U27] says what a named function or control gives the type parameters of a generic control, that a generic one given by its name is the instance that the parameter types of the callable type give, and that a type parameter in a callable type is no resource in the abstract instance, while an instance whose control type holds one is an error. | Generic controls with callable parameters and the reference programs `first_match` and `search` (oracle section 16.54). `search.txt` has `failed {reason: error}` in a control type; the abstract instance stood a resource in for `error`, which [W14] refused, while [U24] says the type of a parameter is a type of the kind `must`, which need not be a resource. "Inferred from the callable type" did not say which part of it; the parameter types, as for a call, are what the crate infers from. |
 | 9 December 2026 | [U11] says that a slot whose type names a type parameter of the declaration called takes the mark that the value given asks for, that an expression that is not a place given for such an `&τ` is bound to a hidden name of its own type, and that an instance is held to the marks only in its abstract instance. | RS19 (review section 8): the reader asked the template's type, so a call that carried the mark at a resource was refused and one that did not was accepted, an instance at a resource was refused for the unmarked move that its abstract instance asks for, and a literal given for `source: &[item]` was bound at the type `[item]`. The sentence that the call carries the mark said so already. |
 | 10 December 2026 | Section 4.3 has the slice `p[e₁..e₂]`, written where a shared borrow of a vector is expected, with or without `&`; the formatter writes `..`. | The author's choice of 10 December 2026 for the views of phase 5 (plan, phase 5): `&[τ]` is the slice, `&p[e₁..e₂]` in the core ([E-Slice]). |
+| 10 December 2026 | [U10] has the forms `∀ i, x ∈ p`, `∀ k, v ∈ m`, `∀ x ∈ ▾v` and `∀ i ∈ a..b` with their elaborations, the grammar of section 4.2 the header `∀ name [, name] ∈ ([▾] Place \| Expr .. Expr)`, and note 9 the map. | The author's choice of 10 December 2026 for the iteration of phase 5 (plan, phase 5; corpus limit O1). |

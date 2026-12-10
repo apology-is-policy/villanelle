@@ -1,0 +1,88 @@
+┄ What the forms of `∀` let the checker know ([U10]): a range `a..b` gives
+┄ `a ≤ i < b` in the body, a walk of the entries of a map holds its index
+┄ within the map, and a walk of a vector by value owns the elements that it
+┄ has not taken, which the vector no longer holds. Each control that a run
+┄ gets stuck in is refused, by the clause that excludes the state of the run.
+
+extern resource ticket
+extern control close(token: ticket) ■ closed uses io
+
+control in_range(values: &[u32]) ■ total {sum: u64}
+│ ~sum: u64 := 0
+│ ∀ i ∈ 0..len(values)
+│ ║ sum ← sum +| u64(values[i])
+│ ■ total {sum}
+╵
+
+control past_end(values: &[u32], n: usize) ■ total {sum: u64}
+│ ~sum: u64 := 0
+│ ∀ i ∈ 0..n
+│ ║ sum ← sum +| u64(values[i])
+│ ■ total {sum}
+╵
+
+control from_start(values: &[u32], from: usize) ■ total {sum: u64}
+│ ~sum: u64 := 0
+│ ∀ i ∈ from..len(values)
+│ ║ sum ← sum +| u64(i - from)
+│ ■ total {sum}
+╵
+
+control below_start(values: &[u32], from: usize) ■ total {sum: u64}
+│ ~sum: u64 := 0
+│ ∀ i ∈ from..len(values)
+│ ║ sum ← sum +| u64(i - 1)
+│ ■ total {sum}
+╵
+
+control keeps(table: u16 ⇀ u32) ■ walked {left: usize}
+│ ~m: u16 ⇀ u32 := table
+│ ∀ key, value ∈ m
+│ ║ seen: u16 := u16(key)
+│ ║ Δ m.insert(seen, 0): inserted │ replaced {old}
+│ ■ walked {len(m)}
+╵
+
+control shrinks(table: u16 ⇀ u32) ■ walked {left: usize}
+│ ~m: u16 ⇀ u32 := table
+│ ∀ key, value ∈ m
+│ ║ seen: u16 := u16(key)
+│ ║ ? seen = 2 →
+│ ║ ┆ Δ m.remove(1): removed {old} │ missing
+│ ■ walked {len(m)}
+╵
+
+control closes_each(tickets: [ticket]) ■ closed
+│ ∀ token ∈ ▾tickets
+│ ║ close(▾token)
+│ ■ closed
+╵
+
+control leaves_the_rest(tickets: [ticket]) ■ closed
+│ ∀ token ∈ ▾tickets
+│ ║ close(▾token)
+│ ║ □ first
+╞═ first: ■ closed
+│ ■ closed
+╵
+
+control read_after(values: [u32]) ■ total {sum: u64, left: usize}
+│ ~sum: u64 := 0
+│ ∀ value ∈ ▾values
+│ ║ sum ← sum +| u64(value)
+│ ■ total {sum, len(values)}
+╵
+
+//! run in_range([1, 2, 3]) => done total {6}
+//! run past_end([1, 2, 3], 3) => done total {6}
+//! run past_end([1, 2, 3], 4) => stuck X7 E-Index
+//! run from_start([1, 2, 3], 1) => done total {1}
+//! run below_start([1, 2, 3], 1) => done total {1}
+//! run below_start([1, 2, 3], 0) => stuck X7 E-Arith
+//! run keeps({1 ↦ 10, 2 ↦ 20}) => done walked {2}
+//! run shrinks({1 ↦ 10, 3 ↦ 30}) => done walked {2}
+//! run shrinks({1 ↦ 10, 2 ↦ 20}) => stuck X7 E-Again
+//! run closes_each([ticket#1]) with [close -> closed] => done closed trace [close(ticket#1) -> closed]
+//! run leaves_the_rest([ticket#1]) with [close -> closed] => done closed trace [close(ticket#1) -> closed]
+//! run leaves_the_rest([ticket#1, ticket#2]) with [close -> closed] => stuck X5 E-Scope
+//! run read_after([1, 2]) => stuck X2 E-Var

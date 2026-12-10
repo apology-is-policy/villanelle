@@ -2184,10 +2184,14 @@ enum SurfaceStmt {
         invariant: Option<LoopInvariant>,
         body: Vec<SurfaceItem>,
     },
+    /// `∀ x ∈ p`, `∀ i, x ∈ p`, `∀ k, v ∈ m`, `∀ x ∈ ▾v` and `∀ i ∈ a..b`
+    /// ([U10]): one name or two, the collection (the start of a range), and
+    /// the end of a range.
     ForAll {
         line: u32,
-        var: String,
+        names: Vec<String>,
         collection: Expr,
+        until: Option<Expr>,
         body: Vec<SurfaceItem>,
     },
     Supervise {
@@ -4326,13 +4330,21 @@ impl Parser {
         }
     }
 
-    fn forall_header(&mut self) -> Result<(u32, String, Expr), Error> {
+    fn forall_header(&mut self) -> Result<ForAllHeader, Error> {
         let line = self.line();
         self.expect(Tok::ForAll, "Y4", "`∀`")?;
-        let var = self.name("U10", "an element name")?;
+        let mut names = vec![self.name("U10", "an element name")?];
+        if self.eat(&Tok::Comma) {
+            names.push(self.name("U10", "a second name")?);
+        }
         self.expect(Tok::In, "U10", "`∈`")?;
         let collection = self.expr()?;
-        Ok((line, var, collection))
+        let until = if self.eat(&Tok::Ellipsis) {
+            Some(self.expr()?)
+        } else {
+            None
+        };
+        Ok((line, names, collection, until))
     }
 
     fn loop_header(&mut self) -> Result<(u32, String, Vec<LoopParameter>), Error> {
@@ -4458,12 +4470,13 @@ impl Parser {
             self.allow_brace_literal = false;
             let header = self.forall_header();
             self.allow_brace_literal = prev;
-            let (line, var, collection) = header?;
+            let (line, names, collection, until) = header?;
             let body = self.plain_body_items()?;
             return Ok(SurfaceStmt::ForAll {
                 line,
-                var,
+                names,
                 collection,
+                until,
                 body,
             });
         }
@@ -4714,15 +4727,16 @@ fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
         RawItem::Loop { line, header, body } => {
             let mut parser = Parser::new(lex_fragment(&header, line)?);
             if parser.peek() == &Tok::ForAll {
-                let (_, var, collection) = parser.forall_header()?;
+                let (_, names, collection, until) = parser.forall_header()?;
                 if parser.peek() != &Tok::End {
                     return fail(line, "Y4", "unexpected tokens after `∀` header");
                 }
                 let items = parse_raw_items(body)?;
                 return Ok(SurfaceStmt::ForAll {
                     line,
-                    var,
+                    names,
                     collection,
+                    until,
                     body: items,
                 });
             }
@@ -9770,11 +9784,19 @@ impl Elaborator {
             }
             SurfaceStmt::ForAll {
                 line,
-                var,
+                names,
                 collection,
+                until,
                 body,
             } => {
-                self.elaborate_forall(*line, var, collection, body, selection, ctx, out)?;
+                let each = ForEach {
+                    line: *line,
+                    names,
+                    collection,
+                    until: until.as_ref(),
+                    body,
+                };
+                self.elaborate_forall(&each, selection, ctx, out)?;
             }
         }
         Ok(())
@@ -10614,45 +10636,138 @@ impl Elaborator {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn elaborate_forall(
-        &mut self,
-        line: u32,
-        var: &str,
-        collection: &Expr,
-        body: &[SurfaceItem],
-        selection: &Selector,
-        ctx: &mut ControlElab,
-        out: &mut Vec<Statement>,
-    ) -> Result<(), Error> {
-        // [U10]: `∀ x ∈ p {B}` elaborates into a loop over indices `0..len(p)`.
-        let elem_ty = match self
-            .expr_type(collection, &ctx.scopes)
-            .map(|t| t.deref_type().clone())
-        {
-            Some(Type::Vector(elem)) => *elem,
-            other => {
+    /// Which of the forms of [U10] a `∀` is, from its names, its collection
+    /// and the type of the collection.
+    fn walk_of(&self, each: &ForEach, ctx: &ControlElab) -> Result<Walk, Error> {
+        let line = each.line;
+        let names = each.names;
+        if let Some(until) = each.until {
+            if names.len() != 1 {
+                return fail(line, "U10", "`∀ i ∈ a..b` names one integer");
+            }
+            let ty = self.range_type(line, each.collection, until, ctx)?;
+            return Ok(Walk::Range(ty));
+        }
+        if let Expr::Move(inner) = each.collection {
+            let ty = self.expr_type(inner, &ctx.scopes);
+            let Some(Type::Vector(elem)) = ty else {
                 return fail(
                     line,
                     "U10",
                     format!(
-                        "`∀ {var} ∈ …` requires a vector, found {}",
-                        other
-                            .map(|t| format!("`{t}`"))
-                            .unwrap_or_else(|| "an unknown type".to_string())
+                        "`∀ {} ∈ ▾…` takes the elements of a vector by value, found {}",
+                        names[0],
+                        described(ty.as_ref())
                     ),
                 );
+            };
+            if names.len() != 1 {
+                return fail(
+                    line,
+                    "U10",
+                    "`∀ x ∈ ▾v` names one element; it gives no position",
+                );
+            }
+            return Ok(Walk::Values(*elem));
+        }
+        let ty = self
+            .expr_type(each.collection, &ctx.scopes)
+            .map(|t| t.deref_type().clone());
+        match (ty, names.len()) {
+            (Some(Type::Vector(elem)), 1) => Ok(Walk::Elements(*elem)),
+            (Some(Type::Vector(elem)), _) => Ok(Walk::Positions(*elem)),
+            (Some(Type::Map(key, value)), 2) => Ok(Walk::Entries(*key, *value)),
+            (Some(Type::Map(..)), _) => fail(
+                line,
+                "U10",
+                format!(
+                    "`∀ … ∈ {}` names a key and a value: `∀ k, v ∈ m`",
+                    format_surface_expr(each.collection)
+                ),
+            ),
+            (other, _) => fail(
+                line,
+                "U10",
+                format!(
+                    "`∀ {} ∈ …` requires a vector or a map, found {}",
+                    names.join(", "),
+                    described(other.as_ref())
+                ),
+            ),
+        }
+    }
+
+    /// The type of the integers of `a..b`: the type of either end, which the
+    /// other has too; `u32` where both are literals ([G3]).
+    fn range_type(
+        &self,
+        line: u32,
+        from: &Expr,
+        until: &Expr,
+        ctx: &ControlElab,
+    ) -> Result<Type, Error> {
+        let literal = |e: &Expr| match e {
+            Expr::Integer(_) => true,
+            Expr::Unary(Unary::Negate, inner) => matches!(**inner, Expr::Integer(_)),
+            _ => false,
+        };
+        let end_type = |e: &Expr| -> Result<Option<Type>, Error> {
+            if literal(e) {
+                return Ok(None);
+            }
+            match self.expr_type(e, &ctx.scopes) {
+                Some(ty @ Type::Int(_)) => Ok(Some(ty)),
+                other => fail(
+                    line,
+                    "U10",
+                    format!(
+                        "`∀ i ∈ a..b` takes a range of integers; `{}` is {}",
+                        format_surface_expr(e),
+                        match e {
+                            Expr::Float(_) => "a float".to_string(),
+                            _ => described(other.as_ref()),
+                        }
+                    ),
+                ),
             }
         };
+        match (end_type(from)?, end_type(until)?) {
+            (Some(a), Some(b)) if a != b => fail(
+                line,
+                "U10",
+                format!("the ends of `∀ i ∈ a..b` have one type, not `{a}` and `{b}`"),
+            ),
+            (Some(ty), _) | (None, Some(ty)) => Ok(ty),
+            (None, None) => Ok(Type::Int(IntType::U32)),
+        }
+    }
+
+    /// [U10]: each form of `∀` elaborates into a loop of the core whose
+    /// hidden parameter is an index, the integer of a range or the vector
+    /// left to take, with a hidden alternative that ends it.
+    fn elaborate_forall(
+        &mut self,
+        each: &ForEach,
+        selection: &Selector,
+        ctx: &mut ControlElab,
+        out: &mut Vec<Statement>,
+    ) -> Result<(), Error> {
+        let line = each.line;
+        let collection = each.collection;
+        let walk = self.walk_of(each, ctx)?;
 
         let loop_name = ctx.fresh_hidden_var();
         let core_site = ctx.allocate_site(None, &loop_name, line)?;
-        let idx_var = ctx.fresh_hidden_var();
+        let param = match walk {
+            Walk::Positions(_) | Walk::Range(_) => each.names[0].clone(),
+            _ => ctx.fresh_hidden_var(),
+        };
         let end_site = ctx.fresh_test_site();
         let done_alt = ctx.fresh_name("_done_");
 
         // Collect user `□` leaves in `body` so `B` may leave with named alternatives ([U10]).
         let mut leaves = Vec::new();
-        collect_loop_leaves(body, &mut leaves);
+        collect_loop_leaves(each.body, &mut leaves);
         let mut named_order: Vec<String> = Vec::new();
         let mut named_fields: HashMap<String, Vec<String>> = HashMap::new();
         for (leave_line, alt, outputs) in &leaves {
@@ -10678,7 +10793,10 @@ impl Elaborator {
             }
         }
 
-        let coll_origins = self.expr_origins(collection, &ctx.scopes);
+        let coll_origins = match walk {
+            Walk::Range(_) | Walk::Values(_) => Vec::new(),
+            _ => self.expr_origins(collection, &ctx.scopes),
+        };
         let mut loop_scope = BodyScope {
             sites: Vec::new(),
             paths: Vec::new(),
@@ -10688,69 +10806,214 @@ impl Elaborator {
             var_origins: HashMap::new(),
             loop_params: HashMap::new(),
         };
-        loop_scope
-            .vars
-            .insert(idx_var.clone(), Type::Int(IntType::Usize));
-        loop_scope.vars.insert(
-            var.to_string(),
-            Type::Ref(BorrowMode::Shared, Box::new(elem_ty)),
-        );
+        let usize_ty = Type::Int(IntType::Usize);
+        let shared = |ty: &Type| Type::Ref(BorrowMode::Shared, Box::new(ty.clone()));
+        // The names that the loop binds besides `param`, with their types:
+        // the element (a borrow, or the value taken), or the key and the value
+        // of an entry, then the hidden position after an entry or the rest of
+        // the vector after the element taken.
+        let mut bound: Vec<(String, Type)> = Vec::new();
+        let (param_ty, initial, invariant) = match &walk {
+            Walk::Elements(elem) | Walk::Positions(elem) => {
+                bound.push((each.names[each.names.len() - 1].clone(), shared(elem)));
+                (
+                    usize_ty.clone(),
+                    Expr::Integer(Int::zero()),
+                    Some(at_most_len(&param, collection)),
+                )
+            }
+            Walk::Entries(key, value) => {
+                bound.push((each.names[0].clone(), shared(key)));
+                bound.push((each.names[1].clone(), shared(value)));
+                bound.push((ctx.fresh_hidden_var(), usize_ty.clone()));
+                (
+                    usize_ty.clone(),
+                    Expr::Integer(Int::zero()),
+                    Some(at_most_len(&param, collection)),
+                )
+            }
+            Walk::Values(elem) => {
+                let rest = Type::Vector(Box::new(elem.clone()));
+                bound.push((each.names[0].clone(), elem.clone()));
+                bound.push((ctx.fresh_hidden_var(), rest.clone()));
+                (rest, collection.clone(), None)
+            }
+            Walk::Range(ty) => {
+                // The ends are evaluated once, before the loop, the start first.
+                let from = ctx.fresh_hidden_var();
+                let until = ctx.fresh_hidden_var();
+                for (name, value) in [(&from, collection), (&until, each.until.expect("a range"))] {
+                    out.push(Statement {
+                        selector: selection.clone(),
+                        command: Command::Bind {
+                            mutable: false,
+                            name: name.clone(),
+                            ty: Some(ty.clone()),
+                            value: value.clone(),
+                        },
+                        line,
+                    });
+                    ctx.current_scope_mut()
+                        .vars
+                        .insert(name.clone(), ty.clone());
+                }
+                bound.push((until, ty.clone()));
+                (
+                    ty.clone(),
+                    Expr::Name(from.clone()),
+                    Some(Expr::Binary(
+                        Binary::LessEqual,
+                        Box::new(Expr::Name(from)),
+                        Box::new(Expr::Name(param.clone())),
+                    )),
+                )
+            }
+        };
+        loop_scope.vars.insert(param.clone(), param_ty.clone());
+        for (name, ty) in &bound {
+            loop_scope.vars.insert(name.clone(), ty.clone());
+        }
         if !coll_origins.is_empty() {
-            loop_scope.var_origins.insert(var.to_string(), coll_origins);
+            for (name, ty) in &bound {
+                if matches!(ty, Type::Ref(..)) {
+                    loop_scope
+                        .var_origins
+                        .insert(name.clone(), coll_origins.clone());
+                }
+            }
         }
         ctx.scopes.push(loop_scope);
 
-        let user_stmts = self.elaborate_items(body, ctx)?;
+        let user_stmts = self.elaborate_items(each.body, ctx)?;
         let finished_loop_scope = ctx.scopes.pop().expect("a forall loop scope");
 
-        let mut core_body = vec![
-            Statement {
-                selector: Selector::Top,
-                command: Command::Test {
-                    site: end_site.clone(),
-                    condition: Expr::Binary(
-                        Binary::Equal,
-                        Box::new(Expr::Name(idx_var.clone())),
-                        Box::new(Expr::Len(Box::new(collection.clone()))),
-                    ),
-                },
-                line,
+        let ends = |alternative: &str| Statement {
+            selector: Selector::Atom(end_site.clone(), alternative.to_string()),
+            command: Command::Leave {
+                alternative: done_alt.clone(),
+                payload: Vec::new(),
             },
-            Statement {
-                selector: Selector::Atom(end_site, "true".to_string()),
-                command: Command::Leave {
-                    alternative: done_alt.clone(),
-                    payload: Vec::new(),
-                },
-                line,
-            },
-            Statement {
-                selector: Selector::Top,
-                command: Command::Bind {
-                    mutable: false,
-                    name: var.to_string(),
-                    ty: None,
-                    value: Expr::Borrow(
-                        BorrowMode::Shared,
-                        Box::new(Expr::Index(
-                            Box::new(collection.clone()),
-                            Box::new(Expr::Name(idx_var.clone())),
-                        )),
-                    ),
-                },
-                line,
-            },
-        ];
+            line,
+        };
+        let name = |n: &String| Expr::Name(n.clone());
+        let (mut core_body, next) = match &walk {
+            Walk::Elements(_) | Walk::Positions(_) => (
+                vec![
+                    Statement {
+                        selector: Selector::Top,
+                        command: Command::Test {
+                            site: end_site.clone(),
+                            condition: Expr::Binary(
+                                Binary::Equal,
+                                Box::new(name(&param)),
+                                Box::new(Expr::Len(Box::new(collection.clone()))),
+                            ),
+                        },
+                        line,
+                    },
+                    ends("true"),
+                    Statement {
+                        selector: Selector::Top,
+                        command: Command::Bind {
+                            mutable: false,
+                            name: bound[0].0.clone(),
+                            ty: None,
+                            value: Expr::Borrow(
+                                BorrowMode::Shared,
+                                Box::new(Expr::Index(
+                                    Box::new(collection.clone()),
+                                    Box::new(name(&param)),
+                                )),
+                            ),
+                        },
+                        line,
+                    },
+                ],
+                increment(&param),
+            ),
+            Walk::Entries(..) => {
+                let lent = match collection {
+                    Expr::Borrow(..) => collection.clone(),
+                    _ => Expr::Borrow(BorrowMode::Shared, Box::new(collection.clone())),
+                };
+                (
+                    vec![
+                        Statement {
+                            selector: Selector::Top,
+                            command: Command::Decide {
+                                site: end_site.clone(),
+                                mode: CallMode::Sync,
+                                operation: "entry_at".to_string(),
+                                arguments: vec![lent, name(&param)],
+                                arms: vec![
+                                    Arm {
+                                        alternative: "item".to_string(),
+                                        names: bound.iter().map(|(n, _)| n.clone()).collect(),
+                                    },
+                                    Arm {
+                                        alternative: "finished".to_string(),
+                                        names: Vec::new(),
+                                    },
+                                ],
+                            },
+                            line,
+                        },
+                        ends("finished"),
+                    ],
+                    name(&bound[2].0),
+                )
+            }
+            Walk::Values(_) => (
+                vec![
+                    Statement {
+                        selector: Selector::Top,
+                        command: Command::Decide {
+                            site: end_site.clone(),
+                            mode: CallMode::Sync,
+                            operation: "take".to_string(),
+                            arguments: vec![Expr::Move(Box::new(name(&param)))],
+                            arms: vec![
+                                Arm {
+                                    alternative: "item".to_string(),
+                                    names: bound.iter().map(|(n, _)| n.clone()).collect(),
+                                },
+                                Arm {
+                                    alternative: "empty".to_string(),
+                                    names: Vec::new(),
+                                },
+                            ],
+                        },
+                        line,
+                    },
+                    ends("empty"),
+                ],
+                Expr::Move(Box::new(name(&bound[1].0))),
+            ),
+            Walk::Range(_) => (
+                vec![
+                    Statement {
+                        selector: Selector::Top,
+                        command: Command::Test {
+                            site: end_site.clone(),
+                            condition: Expr::Binary(
+                                Binary::GreaterEqual,
+                                Box::new(name(&param)),
+                                Box::new(name(&bound[0].0)),
+                            ),
+                        },
+                        line,
+                    },
+                    ends("true"),
+                ],
+                increment(&param),
+            ),
+        };
         core_body.extend(user_stmts);
         core_body.push(Statement {
             selector: Selector::Top,
             command: Command::Again {
                 name: loop_name.clone(),
-                arguments: vec![Expr::Binary(
-                    Binary::Add,
-                    Box::new(Expr::Name(idx_var.clone())),
-                    Box::new(Expr::Integer(Int::from_u64(1))),
-                )],
+                arguments: vec![next],
             },
             line,
         });
@@ -10803,15 +11066,11 @@ impl Elaborator {
                 name: loop_name,
                 parameters: vec![LoopParameter {
                     mutable: false,
-                    name: idx_var.clone(),
-                    ty: Type::Int(IntType::Usize),
-                    initial: Expr::Integer(Int::zero()),
+                    name: param,
+                    ty: param_ty,
+                    initial,
                 }],
-                invariant: Some(Expr::Binary(
-                    Binary::LessEqual,
-                    Box::new(Expr::Name(idx_var)),
-                    Box::new(Expr::Len(Box::new(collection.clone()))),
-                )),
+                invariant,
                 body: core_body,
                 arms: core_arms,
             },
@@ -10819,6 +11078,57 @@ impl Elaborator {
         });
         Ok(())
     }
+}
+
+/// The header of a `∀` as it is read: its line, its names, its collection
+/// (the start of a range) and the end of a range ([U10]).
+type ForAllHeader = (u32, Vec<String>, Expr, Option<Expr>);
+
+/// A `∀` statement as the elaborator takes it ([U10]).
+struct ForEach<'a> {
+    line: u32,
+    names: &'a [String],
+    collection: &'a Expr,
+    until: Option<&'a Expr>,
+    body: &'a [SurfaceItem],
+}
+
+/// The form of a `∀` ([U10]), with the types that it binds.
+enum Walk {
+    /// `∀ x ∈ p`: a shared borrow of each element.
+    Elements(Type),
+    /// `∀ i, x ∈ p`: the position of each element and a borrow of it.
+    Positions(Type),
+    /// `∀ k, v ∈ m`: borrows of the key and the value of each entry.
+    Entries(Type, Type),
+    /// `∀ x ∈ ▾v`: each element by value.
+    Values(Type),
+    /// `∀ i ∈ a..b`: each integer from `a` up to `b`, without `b`.
+    Range(Type),
+}
+
+/// `i ≤ len(p)`, the invariant of a walk by position.
+fn at_most_len(index: &str, collection: &Expr) -> Expr {
+    Expr::Binary(
+        Binary::LessEqual,
+        Box::new(Expr::Name(index.to_string())),
+        Box::new(Expr::Len(Box::new(collection.clone()))),
+    )
+}
+
+/// `i + 1`.
+fn increment(name: &str) -> Expr {
+    Expr::Binary(
+        Binary::Add,
+        Box::new(Expr::Name(name.to_string())),
+        Box::new(Expr::Integer(Int::from_u64(1))),
+    )
+}
+
+/// A type as an error message names it.
+fn described(ty: Option<&Type>) -> String {
+    ty.map(|t| format!("`{t}`"))
+        .unwrap_or_else(|| "an unknown type".to_string())
 }
 
 struct ControlElab {
@@ -14896,13 +15206,19 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             format_items(rest, &loop_prefix, true, lines);
         }
         SurfaceStmt::ForAll {
-            var,
+            names,
             collection,
+            until,
             body,
             ..
         } => {
+            let until = until
+                .as_ref()
+                .map(|end| format!("..{}", format_surface_expr(end)))
+                .unwrap_or_default();
             lines.push(format!(
-                "{prefix}∀ {var} ∈ {}",
+                "{prefix}∀ {} ∈ {}{until}",
+                names.join(", "),
                 format_surface_expr(collection)
             ));
             let loop_prefix = format!("{prefix}║ ");

@@ -1409,12 +1409,18 @@ impl Renamer<'_> {
             }
             SurfaceStmt::ForAll {
                 line,
-                var,
+                names,
                 collection,
+                until,
                 body,
             } => {
-                self.binder(var, *line)?;
+                for name in names {
+                    self.binder(name, *line)?;
+                }
                 self.expr(collection, *line)?;
+                if let Some(until) = until {
+                    self.expr(until, *line)?;
+                }
                 self.items(body)
             }
             SurfaceStmt::Supervise {

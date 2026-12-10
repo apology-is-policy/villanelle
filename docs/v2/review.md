@@ -4533,8 +4533,17 @@ Approved by the author on 23 November 2026, in this order:
    by [C1]. Compiled code passes a shared borrow of a vector as its data and
    its length since RB23 was closed the same day; every run of the slice
    files that ends runs natively as in the oracle, and a C host gives and
-   takes slices. Not yet: the generator writes no slice, and no mutation
-   aims at one.
+   takes slices. The four forms of `∀` chosen the same day are in Rails
+   since then, each elaborated into a loop of the core (surface [U10],
+   oracle section 16.62): the positions of a vector, the entries of a map
+   in the order of their keys, a vector by value and a range of integers.
+   `v2/tests/slices/for_each.rails` (23 runs) reads, checks whole and
+   formats; `stuck/for_each_bounds.rails` (13 runs) is refused by the
+   checker in exactly the five controls where a run is stuck, by [P5],
+   [P2], [O5] and [O2]; ten misuses are refused by [U10]; every run of
+   both that ends runs natively as in the oracle. Not yet: the generator
+   writes no slice and no `∀` of the new forms, no mutation aims at either,
+   and the iterator trait is not begun.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

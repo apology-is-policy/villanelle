@@ -5139,6 +5139,56 @@ fewer instructions where a slice is passed within the module; the paired
 timings at a load of 12 to 34 decide nothing, and a timing on a quiet
 machine is owed (review RB23).
 
+### 16.62 The forms of `∀`, 10 December 2026
+
+Rails has the four forms of `∀` that the author chose on 10 December 2026
+(plan, phase 5; surface [U10]): the positions of a vector `∀ i, x ∈ p`, the
+entries of a map in the order of their keys `∀ k, v ∈ m`, the elements of a
+vector by value `∀ x ∈ ▾v` (corpus limit O1), and a range of integers
+`∀ i ∈ a..b`. Each elaborates into a loop of the core
+(`Elaborator::elaborate_forall`, with `walk_of` and `range_type` choosing
+the form, `ForEach` and `Walk` in `surface.rs`), so the core, the oracle,
+the erased semantics, the checker and compiled code are unchanged:
+
+- the positions are the loop of `∀ x ∈ p` with its index named;
+- the entries are a loop over positions that decides `entry_at(&m, i)` and
+  goes round with the position it gives, with the invariant `i ≤ len(m)`;
+- by value, the loop holds the vector left and decides `take` on it; the
+  vector is moved, and what is not taken is released with the vector left;
+- a range binds its ends once, before the loop, and tests `i ≥ b` with the
+  invariant `a ≤ i`; the type of `i` is that of either end, `u32` where
+  both are literals ([G3]).
+
+`SurfaceStmt::ForAll` holds one name or two and the end of a range; the
+reader takes `∀ i, x ∈ p`, `∀ x ∈ ▾v` and `∀ i ∈ a..b` (and their word
+forms `for i, x in p`, `for x in move v`, `for i in a..b`), and the
+formatter writes them back.
+
+`v2/tests/slices/for_each.rails` (23 runs, 313 certificates, accepted
+whole) has each form: positions found and the last even one, entries
+through a shared and an exclusive borrow and in a local map, strings and
+resources that each iteration closes by value, and ranges from an
+expression, signed, of literals, empty and nested.
+`v2/tests/slices/stuck/for_each_bounds.rails` (13 runs) holds what each
+form lets the checker know against the oracle: a range gives `a ≤ i < b`
+(an index and a subtraction proved), and the checker refuses exactly the
+five controls in which a run is stuck, by the clause that excludes the
+state: an index past a range not bounded by the length and a subtraction
+below its start ([P5]), a removal from the map that the walk is at the end
+of ([P2], the invariant at `↑`), a walk by value that leaves with
+resources not taken ([O5]) and a read of the vector after it ([O2]).
+`each_misuse_of_a_form_of_for_each_is_refused_u10` refuses ten headers by
+[U10]. Every run of both files that ends runs in compiled code as in the
+oracle and the erased semantics, at both widths, unoptimized and
+optimized (`the_forms_of_for_each_run_in_compiled_code_as_in_the_oracle_u10`,
+31 runs). Each of thirteen breaks of the elaboration fails one of these
+tests: the test of a range by `=`, a range without its invariant or
+starting one late, the entries without their invariant, skipping one or
+with the key and the value exchanged, a walk by value ending on its first
+alternative or taking a borrowed vector, positions naming the element
+first, literals of a range typed `u64`, ends of two types, a map walked
+with one name, and the formatter losing the end of a range.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
