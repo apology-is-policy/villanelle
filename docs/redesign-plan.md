@@ -408,6 +408,33 @@ For closures the author chose on 9 December 2026:
   the argument, so the caller of `first(readings, value ↦ value ≥ limit)`
   learns `value ≥ limit` on `found`.
 
+For views and iteration the author chose on 10 December 2026:
+
+- `&[τ]` is the slice: a shared borrow of all or part of a vector, as
+  Rust's `&[T]`. `&p[a..b]` makes one, with the obligation
+  `a ≤ b ≤ len(p)`, and `len`, indexing, `∀`, payload borrows and slicing
+  again read it as they read a vector, so a control that takes `&[τ]` takes
+  a slice. `&~[τ]` stays the exclusive borrow of a whole vector, which can
+  push and pop; exclusive slices wait. Compiled code passes a shared borrow
+  of a vector as its data and its length, where it passed a pointer to the
+  vector. The plan's separate type `slice<t>` is not made;
+- an iterator trait whose `next` takes the iterator by exclusive borrow and
+  gives borrowed items, with `∀` over any implementation. The reference
+  model is extended for it: a payload may derive from the shared borrows
+  that a view holds behind an exclusive borrow (`∈ it.values`), so that an
+  item outlives the call of `next` that gave it, as with Rust's
+  `Iterator<Item = &T>`;
+- the built-in `∀` takes, besides a vector or a slice by shared borrow, a
+  vector by value (`∀ x ∈ ▾v`, corpus limit O1), the entries of a map in
+  the order of their keys (`∀ k, v ∈ m`), a range of integers
+  (`∀ i ∈ a..b`, with `a ≤ i ≤ b` known in the body) and the position of
+  each element (`∀ i, x ∈ p`);
+- text views come later in this phase, with the text library and
+  interpolation (corpus limit O13), once the positions of a text are
+  chosen.
+
+Slices come first, then the forms of `∀`, then the iterator trait.
+
 ### Phase 6. Algebra at compile time
 
 - **Symbolic automata.** The checker already computes, for each instruction, the
