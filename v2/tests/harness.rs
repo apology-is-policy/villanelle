@@ -1633,20 +1633,55 @@ fn generated_boxed_trees_return_the_selected_leaf() {
 /// diagrams for loop histories or for the obligation of a task set. The
 /// programs are kept as text (`tests/kernels/rc42_seed*.core`), since the
 /// generator writes others for seeds 3618 and 9622 since 7 December, and
-/// each is tried with the entries and hosts that its seed draws.
+/// each is tried with the entries and hosts that its seed draws. The check
+/// of each is bounded by the counts of its search, at twice those of
+/// 10 December 2026, which do not depend on the load of the machine; the
+/// clock only guards against a check that does not end (review RC42).
 #[test]
 fn the_five_phase_five_search_findings_are_decided_rc42() {
     let options = fuzz::Options {
         slice: 5,
-        seconds: 120,
+        seconds: 1800,
         ..fuzz::Options::default()
     };
-    for (seed, source, runs) in [
-        (2326, include_str!("kernels/rc42_seed2326.core"), 144),
-        (3618, include_str!("kernels/rc42_seed3618.core"), 180),
-        (6258, include_str!("kernels/rc42_seed6258.core"), 216),
-        (9622, include_str!("kernels/rc42_seed9622.core"), 144),
-        (9760, include_str!("kernels/rc42_seed9760.core"), 216),
+    // Seed, program, runs, and the theory checks and nodes of diagrams of
+    // its check on 10 December 2026.
+    for (seed, source, runs, theory_checks, nodes) in [
+        (
+            2326,
+            include_str!("kernels/rc42_seed2326.core"),
+            144,
+            467,
+            1_362_733,
+        ),
+        (
+            3618,
+            include_str!("kernels/rc42_seed3618.core"),
+            180,
+            378,
+            90_891,
+        ),
+        (
+            6258,
+            include_str!("kernels/rc42_seed6258.core"),
+            216,
+            648,
+            2_498_234,
+        ),
+        (
+            9622,
+            include_str!("kernels/rc42_seed9622.core"),
+            144,
+            647,
+            961_372,
+        ),
+        (
+            9760,
+            include_str!("kernels/rc42_seed9760.core"),
+            216,
+            1382,
+            4_115_483,
+        ),
     ] {
         let mut report = fuzz::Report {
             slice: 5,
@@ -1659,6 +1694,13 @@ fn the_five_phase_five_search_findings_are_decided_rc42() {
             report.findings
         );
         assert_eq!((report.accepted, report.runs), (1, runs), "seed {seed}");
+        let work = &report.search;
+        assert!(
+            work.theory_checks <= 2 * theory_checks && work.nodes <= 2 * nodes,
+            "seed {seed}: {} theory checks, {} nodes of diagrams",
+            work.theory_checks,
+            work.nodes
+        );
     }
 }
 

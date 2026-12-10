@@ -1578,9 +1578,14 @@ load of the machine: on 10 December 2026, while a model checker of another
 project held three processors (a load of about 22), the debug check of
 seed 9760 took 120 seconds of the clock for 38 of the processor, with the
 counts of the search of `bf76ee5`, and the test failed in the short gate
-and alone; at a load of 10 it passed in 77 seconds. A bound on the counts
-of the search, which do not depend on the load, would hold what the test
-means; it is owed.
+and alone; at a load of 10 it passed in 77 seconds. It failed so again in
+the short gate of RB23 and alone, at a load of 18 to 25, while the check of
+seed 9760 did the same work in the builds before and after RB23 (686
+queries, 1,382 theory checks, 4,115,483 nodes of diagrams, 2.6 seconds of
+the processor in a release build). Since the same day the test bounds each
+check by the counts of its search, which do not depend on the load: at most
+twice the theory checks and the nodes of diagrams of 10 December 2026; the
+clock, 1,800 seconds, only guards against a check that does not end.
 
 **RC43.** Found and closed on 4 December 2026. The first long slice 2 campaign with the RC42 search changes
 timed out on seed 2584. The published checker checked the stored program
