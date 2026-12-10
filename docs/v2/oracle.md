@@ -5189,6 +5189,59 @@ alternative or taking a borrowed vector, positions naming the element
 first, literals of a range typed `u64`, ends of two types, a map walked
 with one name, and the formatter losing the end of a range.
 
+### 16.63 Mutable views, lent exclusively, 10 December 2026
+
+The first part of the iterator trait that the author chose on 10 December
+2026 (plan, phase 5): its `next` takes the iterator by exclusive borrow and
+advances it, so a view is mutable as far as an index in it. A name or a
+loop parameter of view type may be bound `~` ([W8]), and its fields that
+hold no borrow and no view are assigned where it is a mutable place; a view
+is lent exclusively as `&~V`, the type of a parameter of a control or of a
+control type and of nothing else, and never shared ([W6]). `resolve.rs`
+reads `&~V` (`Globals::lends_a_view`, `view_named`), refuses it in any
+other place (`refuse_lent_view`: binds, loop parameters, payload and view
+fields and the parameters of functions, through `resolve_parameters`, while
+`resolve_lending_parameters` takes the parameters of a control), and
+refuses `~` only on a borrow. The assignments refused as before need no
+change: a whole view and a field that holds a borrow or a view are refused
+by [W8], a field behind a shared borrow by [C1].
+
+The oracle, the erased semantics and compiled code needed no change: a
+view lent exclusively is a borrow of a place like any other, and compiled
+code passes the address of the view. The checker needed one ([L5], found by
+a run that was stuck): lending a view uses it, as passing it does, so the
+borrow reads what is behind each shared field and writes what is behind
+each exclusive one, and holds the loans of the view
+(`BodyChecker::lends_a_view` and the arm of `Expr::Borrow` in
+`eval_loan_expr`). The checker makes no access check behind the fields of
+a view it lends: a loan that one would meet was made after the view's,
+which was live then, since the statement mentions the view, and was
+refused where it was made. The first form of the change had the checks; a
+break that left them out and kept the loans failed no test, as this says,
+and is the code now. Without it the checker accepted `Δ two(~c, ~v)`, which
+lends a cursor over `v` and `v` itself exclusively, and the run was stuck
+reading through the cursor.
+
+`v2/tests/iterators/mutable_views.rails` (7 runs, 92 certificates,
+accepted whole) has a cursor advanced through `&~`, passed on and kept in
+a mutable local and a mutable loop parameter, a copy that keeps its own
+index, and a view holding an exclusive borrow written through two borrows.
+`v2/tests/iterators/stuck/mutable_views.rails` (10 runs) is refused by the
+checker exactly where a run is stuck, in the control or in the control
+that lent the view to the one where it is stuck: a read through a cursor
+out of range ([P5]), a push to the vector a cursor lends, a read of the
+vector a view lends exclusively, and a call that lends a view and its
+vector in either order ([L3]), and a view that moved ([O2]).
+`each_misuse_of_a_mutable_view_is_refused_w6_w8_c1` refuses thirteen
+programs, and every run of both files that ends runs in compiled code as in
+the oracle, at both widths, unoptimized and optimized (11 runs); example
+8.6 of the reference model, a cursor that advances, runs and checks as the
+document has it. Each of seven breaks of the first form fails one of these
+tests: views never mutable, a view lent shared, an exclusive borrow of a
+view in any parameter list, as a written local or as a loop parameter, and
+lending a view that holds none of its loans, with the access checks or
+without them.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

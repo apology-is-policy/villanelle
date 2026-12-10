@@ -1,0 +1,83 @@
+┄ Views that are mutable in their fields of kind `copy`, and lent
+┄ exclusively ([W6], [W8], the author's choice of 10 December 2026): a
+┄ cursor advanced through `&~`, passed on, and kept in a mutable local or
+┄ a mutable loop parameter; a copy that keeps its own index; and a view
+┄ that holds an exclusive borrow, written through two borrows.
+//! check
+
+view struct cursor {values: &[u32], at: usize}
+
+view struct tail {values: &~[u32], from: usize}
+
+control bump(it: &~cursor) ⊢ it.at < 100 ■ done ⇐ it.at = old(it).at + 1
+│ it.at ← it.at + 1
+│ ■ done
+╵
+
+control twice(it: &~cursor) ⊢ it.at < 50 ■ done ⇐ it.at = old(it).at + 2
+│ bump(~it)
+│ bump(~it)
+│ ■ done
+╵
+
+control peek(it: &~cursor) ■ found {value: u32} │ finished
+│ ? it.at ≥ len(it.values) → ■ finished
+│ value := it.values[it.at]
+│ it.at ← it.at + 1
+│ ■ found {value}
+╵
+
+control walk(values: [u32]) ■ done {at: usize}
+│ ~c: cursor := cursor {&values, 0}
+│ bump(~c)
+│ twice(~c)
+│ ■ done {c.at}
+╵
+//! run walk([]) => done done {3}
+
+control sum(values: [u32]) ■ done {total: u32}
+│ ~c: cursor := cursor {&values, 0}
+│ ↻ adding(total: u32 := 0)
+│ ║ Δ peek(~c): found {value} → ↑ adding(total +| value) │ finished → □ added {total}
+╞═ added: ■ done {total}
+╵
+//! run sum([4, 5, 6]) => done done {15}
+//! run sum([]) => done done {0}
+
+control counted(values: &[u32]) ■ done {seen: usize}
+│ ↻ counting(~c: cursor := cursor {values, 0})
+│ ║ ? c.at ≥ len(c.values) → □ counted {seen: c.at}
+│ ║ c.at ← c.at + 1
+│ ║ ↑ counting(c)
+╞═ counted: ■ done {seen}
+╵
+//! run counted([7, 8]) => done done {2}
+
+control copies(values: [u32]) ■ done {mine: usize, theirs: usize}
+│ ~c: cursor := cursor {&values, 2}
+│ d: cursor := c
+│ c.at ← 4
+│ ■ done {c.at, d.at}
+╵
+//! run copies([1]) => done done {4, 2}
+
+control clear(rest: &~tail) ⊢ rest.from ≤ len(rest.values) ■ done
+│ ↻ each(next: usize := rest.from)
+│ ║ ⊢ next ≤ len(rest.values)
+│ ║ ? next = len(rest.values) → □ cleared
+│ ║ rest.values[next] ← 0
+│ ║ ↑ each(next + 1)
+╞═ cleared: ■ done
+╵
+
+control wipe(numbers: [u32]) ■ done {numbers: [u32]}
+│ ~kept: [u32] := numbers
+│ ? len(kept) < 2 → ■ done {kept}
+│ ~t: tail := tail {~kept, 1}
+│ clear(~t)
+│ t.from ← 0
+│ clear(~t)
+│ ■ done {kept}
+╵
+//! run wipe([4, 5, 6]) => done done {[0, 0, 0]}
+//! run wipe([4]) => done done {[4]}

@@ -4547,7 +4547,24 @@ Approved by the author on 23 November 2026, in this order:
    that day (plan, phase 5): views mutable in their `copy` fields and lent
    as `&~V`, the origin `∈ it.*`, a built-in trait `iterator` with an
    associated type `item`, and `∀` over an implementation by value, with
-   only view structs implementing it.
+   only view structs implementing it. The first part is in the crate since
+   the same day (oracle section 16.63): a name or a loop parameter of view
+   type may be bound `~` and assigned in its fields of `copy` kind, and a
+   view is lent exclusively as `&~V` to a control ([W6], [W8]).
+   `v2/tests/iterators/mutable_views.rails` (7 runs) reads, checks whole
+   and formats; `stuck/mutable_views.rails` (10 runs) is refused in exactly
+   the controls where a run is stuck or that lent the view to the one
+   where it is, by [P5], [L3] and [O2]; thirteen misuses are refused by
+   [W6], [W8] and [C1]; every run of both that ends runs natively as in the
+   oracle. One defect of the checker was found with it and closed: lending
+   a view held none of its loans, so a call that lent a cursor and,
+   exclusively, the vector it borrows was accepted and stuck ([L5] says
+   now that lending a view uses it). One refusal of
+   `slice_three_core_well_formedness_and_kinds` (`v2/tests/slice3.rs`), a
+   view bound `~`, became legal by the author's choice; the case refuses
+   the assignment of a borrow field of a mutable view in its place, by
+   [W8] still. The origin `∈ it.*`, the trait and `∀` over an
+   implementation are not begun.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

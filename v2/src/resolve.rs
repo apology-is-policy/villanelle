@@ -265,6 +265,23 @@ impl Globals<'_> {
         matches!(ty, Type::Struct(id, _) if self.structs[*id].is_view)
     }
 
+    /// Whether `ty` is an exclusive borrow of a view, which is the type of a
+    /// parameter of a control and of nothing else ([W6]).
+    pub(crate) fn lends_a_view(&self, ty: &Type) -> bool {
+        matches!(ty, Type::Ref(BorrowMode::Exclusive, inner) if self.is_view(inner))
+    }
+
+    /// The view that a written type names, where it names one.
+    fn view_named(&self, ty: &Type) -> Option<Type> {
+        let id = match ty {
+            Type::Named(name) => *self.struct_ids.get(name.as_str())?,
+            Type::Struct(id, _) => *id,
+            _ => return None,
+        };
+        let view = &self.structs[id];
+        view.is_view.then(|| Type::Struct(id, view.name.clone()))
+    }
+
     /// [`Self::contains_borrow_or_view`] for a type as it is written, once the
     /// names of the declared types are known and before their fields are.
     fn written_borrow_or_view(&self, ty: &Type) -> bool {
@@ -386,7 +403,11 @@ impl Globals<'_> {
                         "a borrow may not refer to a box: a box is lent as the value inside it",
                     );
                 }
-                let resolved_inner = self.resolve_type(inner, false, false, line)?;
+                // A view is lent exclusively, and never shared ([W6]).
+                let resolved_inner = match (mode, self.view_named(inner)) {
+                    (BorrowMode::Exclusive, Some(view)) => view,
+                    _ => self.resolve_type(inner, false, false, line)?,
+                };
                 Ok(Type::Ref(*mode, Box::new(resolved_inner)))
             }
             Type::Vector(elem) => {
@@ -2348,11 +2369,13 @@ impl<'g, 'a> Builder<'g, 'a> {
             None => (false, raw_name),
         };
         let mutable = mutable || has_prefix;
-        if mutable && self.globals.contains_borrow_or_view(&ty) {
+        // A view may be mutable, and then its fields that hold no borrow are
+        // assigned; a borrow never is ([W8]).
+        if mutable && matches!(ty, Type::Ref(_, _)) {
             return fail(
                 line,
                 "W8",
-                format!("`{name}` has borrow or view type `{ty}` and cannot be declared mutable"),
+                format!("`{name}` has borrow type `{ty}` and cannot be declared mutable"),
             );
         }
         let current = self.frames.len() - 1;
@@ -4047,6 +4070,12 @@ impl<'g, 'a> Builder<'g, 'a> {
                     Some(t) => Some(self.globals.resolve_type(t, true, false, line)?),
                     None => None,
                 };
+                if let Some(written) = resolved_ty
+                    .as_ref()
+                    .filter(|t| self.globals.lends_a_view(t))
+                {
+                    return refuse_lent_view(line, written);
+                }
                 let known = self
                     .frames
                     .last()
@@ -4832,6 +4861,9 @@ impl<'g, 'a> Builder<'g, 'a> {
             let rty = self
                 .globals
                 .resolve_type(&parameter.ty, true, false, line)?;
+            if self.globals.lends_a_view(&rty) {
+                return refuse_lent_view(line, &rty);
+            }
             initial.push(
                 self.typer(Mode::Expression, line)
                     .build(&parameter.initial, &rty)?,
@@ -5050,6 +5082,33 @@ fn resolve_parameters(
     line: u32,
     what: &str,
 ) -> Result<Vec<Parameter>, Error> {
+    let out = resolve_lending_parameters(globals, parameters, allow_ref, in_outcome, line, what)?;
+    if let Some(parameter) = out.iter().find(|p| globals.lends_a_view(&p.ty)) {
+        return refuse_lent_view(line, &parameter.ty);
+    }
+    Ok(out)
+}
+
+/// [W6]: an exclusive borrow of a view is the type of a parameter of a
+/// control, and of nothing else.
+fn refuse_lent_view<T>(line: u32, ty: &Type) -> Result<T, Error> {
+    fail(
+        line,
+        "W6",
+        format!("`{ty}` lends a view, and only a parameter of a control has such a type"),
+    )
+}
+
+/// [`resolve_parameters`] where an exclusive borrow of a view may stand: the
+/// parameters of a control.
+fn resolve_lending_parameters(
+    globals: &Globals<'_>,
+    parameters: &[syntax::Parameter],
+    allow_ref: bool,
+    in_outcome: bool,
+    line: u32,
+    what: &str,
+) -> Result<Vec<Parameter>, Error> {
     let mut out: Vec<Parameter> = Vec::new();
     for parameter in parameters {
         if out.iter().any(|earlier| earlier.name == parameter.name) {
@@ -5083,7 +5142,7 @@ fn resolve_control_parameters(
         .enumerate()
         .partition(|(_, parameter)| matches!(parameter.ty, Type::Callable(_)));
     if callables.is_empty() {
-        return resolve_parameters(
+        return resolve_lending_parameters(
             globals,
             &control.parameters,
             true,
@@ -5104,7 +5163,8 @@ fn resolve_control_parameters(
     }
     let plain: Vec<syntax::Parameter> = plain.into_iter().map(|(_, p)| p.clone()).collect();
     let mut resolved =
-        resolve_parameters(globals, &plain, true, false, line, "the parameter")?.into_iter();
+        resolve_lending_parameters(globals, &plain, true, false, line, "the parameter")?
+            .into_iter();
     let mut out: Vec<Parameter> = Vec::with_capacity(control.parameters.len());
     for parameter in &control.parameters {
         if out.iter().any(|earlier| earlier.name == parameter.name) {

@@ -55,7 +55,8 @@ the borrow, or a borrow derived from it, are the loan's **holders**.
 - **[RM2] Second-class.** A borrow lives in a parameter, a local name, a loop
   parameter, a payload field, or a field of a view. It lives nowhere else: not
   in a struct, a variant, a vector, a map or a captured outcome, not as a type
-  argument, and not behind another borrow ([W6], [T6]).
+  argument, and not behind another borrow ([W6], [T6]). The one exception
+  is a view lent exclusively to a control, `&~V` (example 8.6).
 - **[RM3] Four sources.** A borrow is made by lending a place; by an operation
   whose contract says with `∈` which parameters a payload field comes from; by
   deciding a variant through a borrow, which yields borrows of its fields; and
@@ -875,7 +876,7 @@ whole vector ([B5]).
 ```text
 struct holder {front: window<u32>}                 a view inside a struct
 view struct owner {values: [u32], start: usize}    a view field that owns a vector
-control peek(view: &window<u32>) ■ done            a borrow of a view
+control peek(view: &window<u32>) ■ done            a shared borrow of a view
 names: [&string] := …                              borrows as elements
 kept := capture settings.get(key)                  a captured outcome with a borrow
 ```
@@ -921,6 +922,36 @@ parameter ([C1]). The view is used as one exclusive borrow ([L5]): it moves
 into `clear`, and for as long as a view of this type is live the vector can be
 touched only through it. To lend such a view again, a new one is built from
 its fields, `tail {~rest.values, rest.from}`.
+
+### 8.6 A cursor that advances
+
+A view may be bound `~`, and lent exclusively to a control as `&~V`; its
+fields that hold no borrow are assigned where it is a mutable place, and its
+borrow fields never are ([W6], [W8]). The author chose it on 10 December
+2026 for the iterator trait, whose `next` advances the iterator it is lent.
+
+```text
+view struct cursor {values: &[u32], at: usize}
+
+control peek(it: &~cursor) ■ found {value: u32} │ finished
+│ ? it.at ≥ len(it.values) → ■ finished
+│ value := it.values[it.at]
+│ it.at ← it.at + 1
+│ ■ found {value}
+╵
+
+control first_two(values: [u32]) ■ done {sum: u32}
+│ ~c: cursor := cursor {&values, 0}
+│ Δ peek(~c): found {a} │ finished → ■ done {0}
+│ Δ peek(~c): found {b} → ■ done {a +| b} │ finished → ■ done {a}
+╵
+```
+
+**Accepted.** `&~c` lends the view, and the borrow holds the loan of `c` on
+`values` ([L5]), which the call uses: a statement that also wrote `values`,
+or lent it exclusively, would be refused by [L3]. `it.at ← it.at + 1` writes
+a field of `copy` kind through the exclusive borrow; `it.values ← …` would
+be refused, by [W8] for a borrow and by [C1] for the vector behind it.
 
 ## 9. What is rejected, and what to write instead
 
@@ -1216,3 +1247,4 @@ and what asked for it:
 | Date | Change | Asked for by |
 | --- | --- | --- |
 | 23 November 2026 | `insert` has the alternative `replaced {previous: v}` in section 3, and the core form of example 6.3 names the payload. The surface forms are as they were: an arm without a pattern binds nothing ([U8]). | The oracle (review finding RO9): the corpus prelude gives `insert` that contract, and with the listing of section 3 the example was refused by [C2]. A map whose values hold obligations could not give up a replaced value in any other way. |
+| 10 December 2026 | [RM2] names its one exception, a view lent exclusively; example 8.4 calls the borrow it refuses a shared one; example 8.6 is new. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): views mutable in their fields of `copy` kind and lent exclusively (core [W6], [W8], [L5]). |

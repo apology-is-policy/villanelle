@@ -8412,6 +8412,17 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         Ok(())
     }
 
+    /// Whether `place` is a view that a name owns, reached by fields of
+    /// views only: a borrow of it lends the view.
+    fn lends_a_view(&self, place: &LoanPlace, ty: &Type) -> bool {
+        matches!(place.root, LoanRoot::Owned(_))
+            && self.bc.program.is_view(ty)
+            && place
+                .steps
+                .iter()
+                .all(|step| matches!(step, LoanStep::Field(_, _)))
+    }
+
     fn eval_loan_expr(
         &mut self,
         expr: &Expr,
@@ -8557,6 +8568,19 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 let mut ret = vec![(lid, ctx.r_i)];
                 if matches!(lp.root, LoanRoot::Behind(_, _)) {
                     let inherited = self.loans_for_holder(Holder::Var(place.root), ctx.r_i);
+                    self.attach_holder_loans(temp, &inherited, ctx.r_i);
+                    ret.extend(inherited);
+                } else if self.lends_a_view(&lp, &place.ty) {
+                    // [L5]: lending a view uses it, and the borrow holds the
+                    // loans that the view holds ([L1]), so the command uses
+                    // them ([L2]). No access behind its fields needs a check
+                    // of its own: a loan that one would meet was made after
+                    // the view's, which was live then, as this statement
+                    // mentions the view, and so was refused where it was made.
+                    let LoanRoot::Owned(view) = lp.root else {
+                        unreachable!("a view lent from a name it owns")
+                    };
+                    let inherited = self.loans_for_holder(Holder::Var(view), ctx.r_i);
                     self.attach_holder_loans(temp, &inherited, ctx.r_i);
                     ret.extend(inherited);
                 }

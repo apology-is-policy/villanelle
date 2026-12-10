@@ -417,7 +417,10 @@ control bad() ■ { ok {} }
     3 ⊤ ▷ ■ ok {}
 "#,
         ),
-        // [W8]: mutable view binding
+        // [W8]: a borrow field of a mutable view assigned. A view may be
+        // bound `~` since the author's choice of 10 December 2026, and is
+        // assigned only in its fields that hold no borrow; this case was a
+        // mutable view binding until then (review, course item 5).
         (
             "W8",
             r#"
@@ -425,7 +428,8 @@ view struct window {items : &[u32], start : usize, stop : usize}
 control bad() ■ { ok {} }
     1 ⊤ ▷ xs : [u32] := [1]
     2 ⊤ ▷ ~w : window := window {&xs, 0, 1}
-    3 ⊤ ▷ ■ ok {}
+    3 ⊤ ▷ w.items ← &xs
+    4 ⊤ ▷ ■ ok {}
 "#,
         ),
         // [W8]: assigning to a view binding

@@ -1,0 +1,117 @@
+┄ What a mutable view lets the checker know ([W6], [W8], [L3], [L5]): the
+┄ index of a cursor, which a read through it must keep in range ([P5]);
+┄ the vector it lends shared, which nothing writes while the cursor is
+┄ used ([L3]); the vector a view lends exclusively, which only the view
+┄ touches ([L3]); and a view that holds an exclusive borrow, which moves
+┄ ([O2]). The controls in which a run is stuck are those the checker
+┄ refuses, by the clause that excludes the state of the run.
+
+view struct cursor {values: &[u32], at: usize}
+
+view struct tail {values: &~[u32], from: usize}
+
+control look(it: &~cursor) ■ found {value: u32}
+│ value := it.values[it.at]
+│ it.at ← it.at +| 1
+│ ■ found {value}
+╵
+
+control peek(it: &~cursor) ■ found {value: u32} │ finished
+│ ? it.at ≥ len(it.values) → ■ finished
+│ value := it.values[it.at]
+│ it.at ← it.at + 1
+│ ■ found {value}
+╵
+
+control first(values: [u32]) ■ done {value: u32} │ empty
+│ ~c: cursor := cursor {&values, 0}
+│ Δ look(~c): found {value} → ■ done {value}
+╵
+//! run first([3]) => done done {3}
+//! run first([]) => stuck X7 E-Index
+
+control grows(values: [u32]) ■ done {value: u32} │ empty
+│ ~v: [u32] := values
+│ ~c: cursor := cursor {&v, 0}
+│ v.push(4)
+│ Δ peek(~c): found {value} → ■ done {value} │ finished → ■ empty
+╵
+//! run grows([3]) => stuck X4 B1
+
+control grown(values: [u32]) ■ done {value: u32} │ empty
+│ ~v: [u32] := values
+│ v.push(4)
+│ ~c: cursor := cursor {&v, 0}
+│ Δ peek(~c): found {value} → ■ done {value} │ finished → ■ empty
+╵
+//! run grown([3]) => done done {3}
+
+control zero(rest: &~tail) ■ done
+│ ? rest.from < len(rest.values) → rest.values[rest.from] ← 0
+│ ■ done
+╵
+
+control beside(values: [u32]) ■ done {seen: u32}
+│ ~kept: [u32] := values
+│ ? len(kept) = 0 → ■ done {0}
+│ ~t: tail := tail {~kept, 0}
+│ seen := kept[0]
+│ zero(~t)
+│ ■ done {seen}
+╵
+//! run beside([5]) => stuck X4 B1
+
+control after(values: [u32]) ■ done {seen: u32}
+│ ~kept: [u32] := values
+│ ? len(kept) = 0 → ■ done {0}
+│ ~t: tail := tail {~kept, 0}
+│ zero(~t)
+│ ? len(kept) = 0 → ■ done {1}
+│ seen := kept[0]
+│ ■ done {seen}
+╵
+//! run after([5]) => done done {0}
+
+control moves(values: [u32]) ■ done
+│ ~kept: [u32] := values
+│ ~t: tail := tail {~kept, 0}
+│ ~u: tail := t
+│ t.from ← 1
+│ zero(~u)
+│ ■ done
+╵
+//! run moves([5]) => stuck X2 E-Var
+
+control two(it: &~cursor, w: &~[u32]) ■ done {n: u32}
+│ ? len(it.values) = 0 → ■ done {0}
+│ n := it.values[0]
+│ ■ done {n}
+╵
+
+control owe(w: &~[u32], it: &~cursor) ■ done {n: u32}
+│ ? len(it.values) = 0 → ■ done {0}
+│ n := it.values[0]
+│ ■ done {n}
+╵
+
+control both(values: [u32]) ■ done {n: u32}
+│ ~v: [u32] := values
+│ ~c: cursor := cursor {&v, 0}
+│ Δ two(~c, ~v): done {n} → ■ done {n}
+╵
+//! run both([1]) => stuck X4 B1
+
+control owing(values: [u32]) ■ done {n: u32}
+│ ~v: [u32] := values
+│ ~c: cursor := cursor {&v, 0}
+│ Δ owe(~v, ~c): done {n} → ■ done {n}
+╵
+//! run owing([1]) => stuck X4 B1
+
+control apart(values: [u32]) ■ done {n: u32}
+│ ~v: [u32] := values
+│ ~w: [u32] := [9]
+│ ~c: cursor := cursor {&v, 0}
+│ Δ owe(~w, ~c): done {n} → ■ done {n}
+╵
+//! run apart([1]) => done done {1}

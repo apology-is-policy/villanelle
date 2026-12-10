@@ -264,7 +264,10 @@ Well-formedness:
 - **[W6]** Borrow types `&τ`, `&~τ` and view types occur only as the types of
   parameters, locals, loop parameters and payload fields, and as fields of view
   structs. They never occur inside `S`, `V`, `[τ]`, `⇀`, `box⟨τ⟩` or `outcome⟨K⟩`, never
-  as a type argument, and never as what a borrow refers to. The fields of a
+  as a type argument, and never as what a borrow refers to, but for one
+  case: a view is lent exclusively. `&~W` is the type of a parameter of a
+  control, and of a parameter of a control type, and of nothing else; no
+  view is lent shared. The fields of a
   view struct have borrow types, view types and types of kind `copy` only, so
   a view never owns anything that must be completed.
 - **[W7]** A contract lists each alternative once. A formula `⇐ φ` mentions only
@@ -278,9 +281,13 @@ Well-formedness:
   whose written type is a borrow type, and as a payload of `□` ([W9]).
   Everywhere else it stands for the value it refers to; an untyped bind
   expects a value. A field of a view that has borrow type is read in the same
-  two ways. `r ← e` writes the value of `e` through `r`. A name of borrow or
-  view type is never assigned: it borrows the same place for as long as it
-  lives.
+  two ways. `r ← e` writes the value of `e` through `r`. A name of borrow
+  type is never assigned and never bound `~`: it borrows the same place for
+  as long as it lives. A name of view type may be bound `~`, and so may a
+  loop parameter of view type. A view is never assigned whole, and no field
+  of a view that holds a borrow or a view is assigned, so its borrows too
+  stay where they are; its other fields are assigned where the view is a
+  mutable place ([C1]), in a name bound `~` or behind an exclusive borrow.
 - **[W9]** A loop statement lists the alternatives that the `□` statements of
   its body use, with a name for each payload field. A payload field of a loop
   has the type of the operand that leaves through it, so a name of borrow or
@@ -1482,7 +1489,10 @@ every index of one collection overlaps every other.
 - **[L5] Views.** A view is a holder of every loan its borrow fields hold. A
   use of the view uses each borrow field in that field's own mode: copying,
   moving or passing the view is a read of what is behind each shared field and
-  a write of what is behind each exclusive one ([L3]). A mention of any of its
+  a write of what is behind each exclusive one ([L3]). Lending the view,
+  `&~p`, uses it in the same way, and the borrow holds every loan that the
+  view holds, as a borrow made through a borrow holds that borrow's ([L1]),
+  so the command that uses the borrow uses them ([L2]). A mention of any of its
   fields is a mention of the view, and so a use of every loan it holds
   ([L2]).
 
@@ -1875,7 +1885,9 @@ since 9 December 2026, and callable parameters with lambdas that do not
 escape the call ([W14], [W15], section 4.3, [C1], [L1], [P9]), the closures
 of phase 5, since the same day. Of the views and iteration of phase 5,
 slices `&p[e₁..e₂]` ([E-Slice], section 6.1, [E-Index], [C1], [P5], [L1])
-are in the core since 10 December 2026; text views are not.
+are in the core since 10 December 2026, and so are views that are mutable
+in their fields of kind `copy` and lent exclusively ([W6], [W8], [L5]),
+the first part of the iterator trait; text views are not.
 
 ## 11. Choices made in this draft
 
@@ -2122,3 +2134,4 @@ and what asked for it:
 | 9 December 2026 | Section 3 has callable parameter types `(τ̄) → τ` and `(τ̄) ■ K`, lambdas `x̄ ↦ e`, named functions and controls as operands, the call `x(ē)` and a decision on a parameter. [W14] and [W15] say where they occur and what an operand for a callable parameter is; section 4.3 gives the closed program that runs; [E-Operands] and [L1] say that a lambda lends what it captures shared; [C1] types them; [P8] and [P9] say where a lambda's body is checked; section 7.2 and the fact logic's [I8] say what a call of a function parameter denotes; sections 10 and 11. | The author's choices of 9 December 2026 for the closures of phase 5 (plan, phase 5): non-escaping closures as anonymous instances, control parameters that are pure and named, a lambda's obligations from its types and the facts where it is written, and contracts that mention a function parameter. The reference programs `first_match` and `search` take callable parameters. |
 | 9 December 2026 | [W14] asks that a control given for a parameter of control type list the alternatives of its type in their order, and says that a callable parameter is not taken into the care of a boundary. Section 4.3 gives an instance one parameter of a view type in the place of each callable parameter, the view of a lambda's captures or the empty view, where it gave one parameter for each capture. [E-Operands] says that a lambda lends where a capture lends. | The crate (oracle section 16.51): an arm names an alternative by its place in the contract, so a decision on a parameter becomes one on the control given only where the orders agree; a parameter of control type taken into the care of a boundary would be called in its contingency; one parameter for each callable parameter keeps the names of the instance those of its control, and a capture of a name of borrow type lends nothing. |
 | 10 December 2026 | Section 3 has the slice `&p[e₁..e₂]`, a shared borrow of part of a vector of the type `&[τ]`. Section 6.1 has ranges of elements as places and says when a place lies within a range and when two places overlap; [E-Slice] says how a slice is made and when it is stuck; [E-Index] says how an index and `len` count through a slice; [C1] types it and refuses an exclusive slice; [P5] has its obligation; [L1] its loan; the row X7 of section 6.10 lists [E-Slice]; section 10. | The author's choice of 10 December 2026 for the views of phase 5 (plan, phase 5): `&[τ]` is the slice, a shared borrow of all or part of a vector, as Rust's `&[T]`, so that a control that takes `&[τ]` takes a slice; exclusive slices wait. |
+| 10 December 2026 | [W6] lets a view be lent exclusively, as `&~W`, the type of a parameter of a control or of a control type and of nothing else, and lends no view shared. [W8] lets a name and a loop parameter of view type be bound `~`, and assigns a view only in its fields that hold no borrow and no view. [L5] says that lending a view uses it as passing it does, and that the borrow holds the loans of the view. Section 10. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): its `next` takes the iterator by exclusive borrow and advances it, so a view must be mutable as far as an index in it. The checker accepted a statement that lent a view and, exclusively, the vector the view borrows, and the run was stuck (`v2/tests/iterators/stuck/mutable_views.rails`, `both` and `owing`): lending the view had held none of its loans. |
