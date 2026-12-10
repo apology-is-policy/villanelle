@@ -4543,7 +4543,11 @@ Approved by the author on 23 November 2026, in this order:
    [P2], [O5] and [O2]; ten misuses are refused by [U10]; every run of
    both that ends runs natively as in the oracle. Not yet: the generator
    writes no slice and no `∀` of the new forms, no mutation aims at either,
-   and the iterator trait is not begun.
+   and the iterator trait is not begun. The author chose its form later
+   that day (plan, phase 5): views mutable in their `copy` fields and lent
+   as `&~V`, the origin `∈ it.*`, a built-in trait `iterator` with an
+   associated type `item`, and `∀` over an implementation by value, with
+   only view structs implementing it.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

@@ -435,6 +435,30 @@ For views and iteration the author chose on 10 December 2026:
 
 Slices come first, then the forms of `∀`, then the iterator trait.
 
+For the iterator trait the author chose, later on 10 December 2026:
+
+- views become mutable as far as an iterator needs. A view may be bound
+  `~` and lent exclusively, as `&~V`; through `~` or `&~` its fields of
+  kind `copy` (an index) may be assigned, and its borrow fields are never
+  pointed elsewhere. A view still never sits behind a shared borrow or
+  inside a struct, a variant or a collection;
+- a payload field may write `∈ it.*`: it holds the loans of every shared
+  borrow field of the view behind `it`, and no loan on the view itself, so
+  an item outlives the call that gave it while the iterator is lent again.
+  `∈ it` keeps its meaning, a borrow into the view. An implementation
+  writes the origin of the trait's control, as [U25] asks of the rest of
+  its signature;
+- the trait is built in, in the prelude beside the built-in operations:
+  `iterator`, with an associated type `item` and the control
+  `next(it: &~self) ■ found {value: &item ∈ it.*} │ finished`. Programs
+  and the library implement it for their views, and `∀` and the bounds of
+  generic code name it;
+- `∀ x ∈ e` over an implementation copies or moves `e` into a hidden
+  mutable name and lends that to `next` each round, so nothing is left
+  over after the loop. Only view structs implement `iterator`, so a type
+  parameter that it bounds is an abstract view of the kind `drop`, which
+  generic code may walk and drop.
+
 ### Phase 6. Algebra at compile time
 
 - **Symbolic automata.** The checker already computes, for each instruction, the
