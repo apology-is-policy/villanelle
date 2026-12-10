@@ -4637,7 +4637,21 @@ Approved by the author on 23 November 2026, in this order:
    and closed: RS22, the method form passed the receiver of a control of a
    trait as written, so `it.next()` was refused (section 8); and RC48,
    older, a vector literal or a box of a view was accepted and its run
-   stuck (section 5). `∀` over an implementation is not begun.
+   stuck (section 5). `∀ x ∈ e` over an implementation is in Rails since
+   the same day (oracle section 16.66; surface [U10]): `e` is copied or
+   moved into a hidden mutable name, which a loop of the core without a
+   parameter lends to the control `next` of the implementation each round,
+   in generic code the control of the bound. `v2/tests/iterators/walks.rails`
+   (22 runs: a view of the kind `copy` walked twice and within its own
+   walk, a method called on an item, one of the kind `drop` moved, an item that leaves the walk through
+   the origin of the view, generic code that walks a bound parameter)
+   reads, checks whole with its abstract instances and formats;
+   `stuck/walks.rails` (7 runs) is refused exactly where a run is stuck, by
+   [O2] for a view walked after a walk moved it and by [L3] for a vector
+   grown or read in the body or an item read after its vector grew; six
+   misuses are refused by [U10], and every run that ends runs natively as
+   in the oracle. The generator draws none of the views, slices or `∀`
+   forms of phase 5 yet.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

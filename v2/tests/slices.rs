@@ -430,7 +430,10 @@ const FOR_EACH_REFUSED: &[(&str, &str)] = &[
     ("not `u8` and `u16`", "low: u8, high: u16|∀ i ∈ low..high"),
     ("`flag` is `bool`", "flag: bool|∀ i ∈ 0..flag"),
     ("`0.5` is a float", "n: u32|∀ i ∈ 0.5..n"),
-    ("requires a vector or a map, found `u32`", "n: u32|∀ i ∈ n"),
+    (
+        "requires a vector, a map or an iterator, found `u32`",
+        "n: u32|∀ i ∈ n",
+    ),
     ("`∈`", "table: &u16 ⇀ u32|∀ a, b, c ∈ table"),
 ];
 

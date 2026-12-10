@@ -5406,6 +5406,63 @@ the checker gives an item `∈ it.*` the loans of every borrow of the view
 (section 16.64). The shared field states what an item derives from, as
 [T4] has it.
 
+### 16.66 `∀` over an implementation of `iterator`, 10 December 2026
+
+The fourth part of the iterator trait that the author chose on 10 December
+2026 (plan, phase 5): `∀ x ∈ e`, where the type `V` of `e` implements
+`iterator`, copies or moves `e` into a hidden mutable name and lends that to
+`next` each round (surface [U10]). The elaborator gives
+
+```text
+⊤ ▷ ~h := e
+ℓ : ↻ ℓ()
+      ⊤          ▷ d : Δ iterator⟨V⟩.next(&~h) ▸ found {x} │ finished
+      d.finished ▷ □ done {}
+                   B
+      ⊤          ▷ ↑ ℓ()
+    ▸ done {}
+```
+
+with `h`, `ℓ`, `d` and `done` hidden. `walk_of` takes the form where the
+contract of `iterator⟨V⟩.next` is known (`Elaborator::iterator_next`, which
+gives the control and the type of the item from the payload of `found`): a
+view of the program, the instance of a generic view, a view of an imported
+file, and in generic code a type parameter that `iterator` bounds, whose
+control is the witness of the abstract instance and the implementation's in
+each instance ([U24]). A loop of the core may have no parameter, so the
+walk carries nothing round; nothing changed in the core, the oracle, the
+erased semantics, the checker or the backend. The checker sees an owned
+view lent exclusively in a loop, as section 16.64 has it: each item holds
+the loans of what the view lends and none on `h`, so it outlives the round
+and may leave the loop in a payload, and what `h` lends exclusively is free
+after the loop, where `h` is used no more.
+
+A walk of a borrow of an iterator is refused, though lending the borrow to
+`next` in place of `h` would work: the author's choice says that `e` is
+copied or moved, and a loop that decides on `next` walks a borrow. So is a
+mark `▾` on an iterator, which is always walked by value, and a second name.
+
+Tests (`v2/tests/iterators.rs`, four new): `v2/tests/iterators/walks.rails`
+(22 runs, all compared with the erased semantics; 289 certificates for the
+program and 314 for the program of the abstract instances) walks a view of
+the kind `copy` twice and within its own walk, a method called on an item, one of the kind `drop`
+whose exclusive borrow is read after the walk, an item that leaves the walk
+through the origin of the view, a body that exits, and generic code that
+walks a bound parameter at three views; the test asks that each of the 14
+loops of the closed program have no parameter and that each lend a hidden
+name to the `next` of its view. `stuck/walks.rails` (7 runs) is refused
+exactly where a run is stuck: a view of the kind `drop` walked again after
+a walk moved it ([O2], stuck `X2 E-Var`), the vector that a walk lends
+grown in its body and the vector that it lends exclusively read there
+([L3]; the runs are stuck `X4 B1` in the `next` that the walk calls next,
+which keeps its contract), and an item read after its vector grew ([L3],
+stuck `X4 B1`). Six misuses are refused by [U10], and every run of both
+files that ends runs natively as in the oracle at both widths. Each of
+eleven breaks of the change fails a test; the last, an item given the type
+of the view in the elaborator's scope, failed none until the method call on
+an item was added to `walks.rails`, since only an expression that the
+elaborator types reads it.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

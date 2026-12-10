@@ -3,7 +3,8 @@
 //! exclusively ([W6], [W8]), and items that outlive the call that gave them,
 //! the origin `∈ it.*` ([T4], [L1], [L4]), and the trait of the prelude,
 //! `iterator`, which only views implement, walked by generic code checked
-//! once against an abstract view ([U24], [U25]).
+//! once against an abstract view ([U24], [U25]), and `∀` over each
+//! implementation ([U10]).
 
 use std::collections::BTreeMap;
 
@@ -18,6 +19,8 @@ const ITEMS: &str = include_str!("iterators/items.rails");
 const ITEMS_STUCK: &str = include_str!("iterators/stuck/items.rails");
 const TRAIT: &str = include_str!("iterators/trait.rails");
 const TRAIT_STUCK: &str = include_str!("iterators/stuck/trait.rails");
+const WALKS: &str = include_str!("iterators/walks.rails");
+const WALKS_STUCK: &str = include_str!("iterators/stuck/walks.rails");
 
 /// A view bound `~` is assigned in its fields of kind `copy`, and lent as
 /// `&~V` to a control that advances it, passes it on and reads through it
@@ -614,8 +617,8 @@ control stolen(values: [u32]) ■ done {took: bool}
 }
 
 /// The checker's verdict on each control of a program, and on each abstract
-/// instance in the program of the abstract instances: the refused ones and
-/// their clauses.
+/// instance in the program of the abstract instances, where it has one: the
+/// refused ones and their clauses.
 fn refusals(
     source: &str,
 ) -> (
@@ -631,8 +634,9 @@ fn refusals(
             .filter_map(|(control, error)| error.map(|e| (control, e.clause)))
             .collect::<BTreeMap<_, _>>()
     };
-    let templates = templates.expect("generic declarations");
-    let mut abstract_refused = refused(&templates);
+    let mut abstract_refused = templates
+        .map(|templates| refused(&templates))
+        .unwrap_or_default();
     abstract_refused.retain(|control, _| control.contains('‹'));
     (refused(&program), abstract_refused)
 }
@@ -926,5 +930,165 @@ control stale(v: [u32]) ■ done {{x: u32}}
                 && error.contains("[W6]"),
             "{made}: {error}"
         );
+    }
+}
+
+/// `∀ x ∈ e` over a view that implements `iterator` ([U10]): a view of the
+/// kind `copy` copied, so that it is walked twice and within its own walk, a
+/// view of the kind `drop` moved, whose exclusive borrow is free after the
+/// walk, an item that leaves the walk through the origin of the view, a body
+/// that exits, and generic code that walks a type parameter the trait
+/// bounds, checked once at its abstract view. Each walk binds a hidden
+/// mutable name before a loop with no parameter, which lends it to the
+/// control `next` of the implementation each round. The checker accepts the
+/// file whole and the formatter keeps it.
+#[test]
+fn a_walk_of_an_iterator_lends_a_hidden_copy_of_it_to_next_each_round_u10() {
+    let report = script::check_surface(WALKS);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert_eq!((report.runs, report.compared), (22, 22));
+    let (program, templates) =
+        villanelle_v2::load_surface_with_templates(WALKS).unwrap_or_else(|error| panic!("{error}"));
+    let templates = templates.expect("generic declarations");
+    let checked = villanelle_v2::check_with_templates(&program, Some(&templates))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let certificates: Vec<usize> = checked.iter().map(|c| c.certificates.len()).collect();
+    assert_eq!(certificates, [289, 314]);
+    for checked in &checked {
+        checked
+            .revalidate()
+            .unwrap_or_else(|error| panic!("{error}"));
+    }
+    assert_eq!(surface::format(WALKS).expect("formats"), WALKS);
+    let printed = printed_with_runs(&rails_path("walks.rails"), WALKS);
+    let lent = |view: &str| {
+        printed
+            .matches(&format!("Δ iterator⟨{view}⟩.next(&~_v"))
+            .count()
+    };
+    assert_eq!(
+        (lent("cursor"), lent("words"), lent("marked")),
+        (9, 2, 3),
+        "{printed}"
+    );
+    let loops: Vec<&str> = printed.lines().filter(|line| line.contains('↻')).collect();
+    assert_eq!(loops.len(), 14, "{printed}");
+    assert!(loops.iter().all(|line| line.ends_with("() {")), "{loops:?}");
+    assert!(printed.contains("⊤ ▷ ~_v1 := c\n"), "{printed}");
+}
+
+/// Where a walk of an iterator is refused, a run is stuck: a view of the kind
+/// `drop` walked after a walk moved it ([O2]), the vector that a walk lends
+/// grown in its body, the vector that it lends exclusively read there, and an
+/// item read after its vector grew ([L3]). No other control is refused.
+#[test]
+fn the_checker_refuses_a_walk_of_an_iterator_exactly_where_a_run_is_stuck_o2_l3() {
+    let report = script::check_surface(WALKS_STUCK);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert_eq!(report.runs, 7);
+    assert_eq!(surface::format(WALKS_STUCK).expect("formats"), WALKS_STUCK);
+    let stuck: BTreeMap<&str, Vec<&str>> = report
+        .stuck_in
+        .iter()
+        .map(|(control, states)| {
+            (
+                control.as_str(),
+                states.iter().map(|state| &state[..5]).collect(),
+            )
+        })
+        .collect();
+    // `grows` and `reads` are stuck in the `next` that they call, which keeps
+    // its contract, once their body ended the borrow that the walk lends.
+    assert_eq!(
+        stuck,
+        BTreeMap::from([
+            ("iterator⟨cursor⟩.next", vec!["X4 B1"]),
+            ("iterator⟨marked⟩.next", vec!["X4 B1"]),
+            ("kept", vec!["X4 B1"]),
+            ("moved", vec!["X2 E-"]),
+        ])
+    );
+    let (refused, abstract_refused) = refusals(WALKS_STUCK);
+    assert_eq!(
+        refused,
+        BTreeMap::from([
+            ("grows".to_string(), "L3"),
+            ("kept".to_string(), "L3"),
+            ("moved".to_string(), "O2"),
+            ("reads".to_string(), "L3"),
+        ])
+    );
+    assert!(abstract_refused.is_empty(), "{abstract_refused:?}");
+}
+
+/// [U10] for a walk of an iterator: it names one item, takes the iterator by
+/// value without the mark `▾`, and walks no borrow of one, in generic code
+/// either; a view that implements no `iterator`, and a struct, are walked by
+/// no form.
+const WALKS_REFUSED: &[(&str, &str)] = &[
+    (
+        "names one item of an iterator; it gives no position",
+        "control f(values: [u32]) ■ done\n│ c := cursor {&values, 0}\n│ ∀ i, x ∈ c\n│ ║ ? x = 0 → ■ done\n│ ■ done\n╵",
+    ),
+    (
+        "walks an iterator by value without `▾`: write `∀ x ∈ c`",
+        "control f(values: [u32]) ■ done\n│ c := cursor {&values, 0}\n│ ∀ x ∈ ▾c\n│ ║ ? x = 0 → ■ done\n│ ■ done\n╵",
+    ),
+    (
+        "copies or moves the iterator `e`, and `it` is a borrow of one",
+        "control f(it: &~cursor) ■ done\n│ ∀ x ∈ it\n│ ║ ? x = 0 → ■ done\n│ ■ done\n╵",
+    ),
+    (
+        "copies or moves the iterator `e`, and `it` is a borrow of one",
+        "control f<p: iterator>(it: &~p) ■ done\n│ ∀ x ∈ it\n│ ║ □ out\n╞═ out: ■ done\n│ ■ done\n╵",
+    ),
+    (
+        "requires a vector, a map or an iterator, found `plain`",
+        "view struct plain {values: &[u32], at: usize}\n\ncontrol f(values: [u32]) ■ done\n│ v := plain {&values, 0}\n│ ∀ x ∈ v\n│ ║ ? x = 0 → ■ done\n│ ■ done\n╵",
+    ),
+    (
+        "requires a vector, a map or an iterator, found `pair`",
+        "struct pair {a: u32, b: u32}\n\ncontrol f() ■ done\n│ v := pair {1, 2}\n│ ∀ x ∈ v\n│ ║ ? x = 0 → ■ done\n│ ■ done\n╵",
+    ),
+];
+
+#[test]
+fn each_misuse_of_a_walk_of_an_iterator_is_refused_u10() {
+    let declarations = "view struct cursor {values: &[u32], at: usize}
+
+implement iterator for cursor
+│ type item := u32
+│ control next(it: &~cursor) ■ found {value: &u32 ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.values) → ■ finished
+│ │ value: &u32 := it.values[it.at]
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+";
+    let mut failures = Vec::new();
+    for (message, case) in WALKS_REFUSED {
+        let source = format!("{declarations}{case}\n");
+        match villanelle_v2::load_surface_with_templates(&source) {
+            Ok(_) => failures.push(format!("accepted, `{message}` expected:\n{source}")),
+            Err(error) if !error.contains("[U10]") || !error.contains(message) => {
+                failures.push(format!("{error}, `{message}` [U10] expected:\n{source}"));
+            }
+            Err(_) => {}
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// Compiled code runs the walks of iterators as the oracle does, read back
+/// from the core text.
+#[test]
+fn walks_of_iterators_run_in_compiled_code_as_in_the_oracle_u10() {
+    let printed = printed_with_runs(&rails_path("walks.rails"), WALKS);
+    let stuck = printed_with_runs(&rails_path("stuck/walks.rails"), WALKS_STUCK);
+    for bits in [32, 64] {
+        assert_eq!(verify_native("walks.rails", &printed, bits), 22);
+        assert_eq!(verify_native("stuck/walks.rails", &stuck, bits), 3);
     }
 }

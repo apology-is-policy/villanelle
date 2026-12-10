@@ -643,9 +643,9 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   that is the same, elaboration renames the inner one, so [W4] holds in the
   core. A `□` without a name is allowed when every `□` of the loop has none;
   the body then continues after the loop with nothing to tell apart.
-- **[U10] For each.** `∀` walks a collection or a range of integers in one
-  of five forms; the last four are the author's choice of 10 December 2026
-  (plan, phase 5):
+- **[U10] For each.** `∀` walks a collection, a range of integers or an
+  iterator in one of six forms; the last five are the author's choices of
+  10 December 2026 (plan, phase 5):
 
   | Written | Binds in `B` |
   | --- | --- |
@@ -654,6 +654,7 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   | `∀ k, v ∈ m` | `k : &κ` and `v : &ν`, borrows of the key and the value of each entry of the map `m`, in the order of the keys |
   | `∀ x ∈ ▾v` | `x : τ`, each element of the vector `v` by value, the first first |
   | `∀ i ∈ a..b` | `i`, each integer from `a` up to `b`, without `b` |
+  | `∀ x ∈ e` | `x : &item`, each item that the control `next` of the implementation of `iterator` for the type of `e` gives, in order ([U25]) |
 
   Each elaborates into a loop of the core with a hidden name `ℓ` and a
   hidden alternative `done` that ends it. `∀ x ∈ p {B}` is a loop over the
@@ -707,8 +708,22 @@ block around it, because `d.a` implies that `d` ran ([K4]).
       ▸ done {}
   ```
 
-  The names `i` of the first form, `n`, `rest`, `tail`, `lo` and `hi` are
-  hidden as `done` is. `p` and `m` are places, of a vector or a map or of a
+  `∀ x ∈ e {B}`, where the type `V` of `e` implements `iterator`, copies
+  or moves `e` into a hidden mutable name `h`, which a loop without a
+  parameter lends to `next` each round:
+
+  ```text
+  ⊤ ▷ ~h := e
+  ℓ : ↻ ℓ()
+        ⊤          ▷ d : Δ iterator⟨V⟩.next(&~h) ▸ found {x} │ finished
+        d.finished ▷ □ done {}
+                     B
+        ⊤          ▷ ↑ ℓ()
+      ▸ done {}
+  ```
+
+  The names `i` of the first form, `n`, `rest`, `tail`, `lo`, `hi` and `h`
+  are hidden as `done` is. `p` and `m` are places, of a vector or a map or of a
   borrow of one, which every iteration reads. The ends of a range have one
   integer type, the type of `i`; where both are integer literals it is
   `u32` ([G3]). In the body `lo ≤ i < hi` is known, so `i + 1` fits, and a
@@ -718,10 +733,19 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   and is not the mark of [U11]. After the loop `v` is moved ([O2]). The
   elements that `B` has not taken when it leaves or exits are released with
   the vector left, so a vector whose elements hold an obligation is walked
-  to its end ([O5]). Two names walk the positions of a vector or the
-  entries of a map, one name the elements of a vector or a range; any other
-  combination is refused, and so are a walk by value of anything but a
-  vector and a range of anything but integers.
+  to its end ([O5]). `e` is a view whose type implements `iterator`, or in
+  generic code a value of a type parameter that `iterator` bounds, whose
+  walk names the control of the bound ([U24]). It is copied where its type
+  is of the kind `copy`, so it is where it was after the loop and may be
+  walked again, and moved otherwise, so that nothing is left of it after the
+  loop ([O2]). Each item outlives the round that gave it ([T4] of the
+  core), and may leave the loop in a payload. The walk of an iterator is
+  always by value: a mark `▾` on it is refused, and so is a walk of a borrow
+  of one, `&V` or `&~V`, which a loop that decides on `next` walks instead.
+  Two names walk the positions of a vector or the entries of a map, one
+  name the elements of a vector, a range or the items of an iterator; any
+  other combination is refused, and so are a walk by value of anything but
+  a vector, a range of anything but integers, and a walk of any other type.
 
   A history that reaches the end of `B` goes on to the next element. `B` may
   exit, and may leave with a named alternative. The `done` of the expansion
@@ -945,7 +969,8 @@ names the host answers to.
   and an exclusive borrow of its item, so that lending it reads and writes
   behind borrows as an implementation may ([L5] of the core). Generic code
   may move such a value, lend it exclusively from a name bound `~` or from
-  a parameter `&~p`, name it as the origin of an item, and drop it; it may
+  a parameter `&~p`, name it as the origin of an item, walk it with `∀`
+  ([U10]), and drop it; it may
   neither copy, clone nor lend it shared, nor put it in a vector, a box or
   a struct ([W6]).
 - **[U25] Traits and their implementations.** These are the rules of v1's
@@ -1400,3 +1425,4 @@ and what asked for it:
 | 10 December 2026 | [U10] has the forms `∀ i, x ∈ p`, `∀ k, v ∈ m`, `∀ x ∈ ▾v` and `∀ i ∈ a..b` with their elaborations, the grammar of section 4.2 the header `∀ name [, name] ∈ ([▾] Place \| Expr .. Expr)`, and note 9 the map. | The author's choice of 10 December 2026 for the iteration of phase 5 (plan, phase 5; corpus limit O1). |
 | 10 December 2026 | The grammar of section 4.2 has the origin `name.*` of a payload field, and section 4.3 says what it is. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): the origin `∈ it.*` (core [T4]). |
 | 10 December 2026 | [U25] has the trait of the prelude, `iterator`, which no file declares and only a view struct implements; [U24] says that a type parameter it bounds is an abstract view of the kind `drop`, and what generic code may do with one; [U12] says that the receiver of a control of a trait is lent as that control declares too. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5). The method form passed the receiver of a control of a trait as it was written, so a receiver `&~self` was refused by [U11] (review RS22). |
+| 10 December 2026 | [U10] has the sixth form, `∀ x ∈ e` over an implementation of `iterator`, with its elaboration: a hidden mutable copy of `e`, or `e` moved, lent to `next` by a loop without a parameter; a mark `▾` on an iterator and a walk of a borrow of one are refused. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): `∀` over an implementation by value. A borrow of an iterator could be lent to `next` in place of the hidden name, but the choice says that `e` is copied or moved; a loop that decides on `next` walks a borrow. |

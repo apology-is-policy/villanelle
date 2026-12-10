@@ -1,0 +1,77 @@
+┄ Where a walk of an iterator is refused, a run is stuck: a view of the kind
+┄ `drop` walked twice, a vector grown while the walk lends it, the vector
+┄ that the walk lends exclusively read in its body, and an item read after
+┄ its vector changed ([U10], [O2], [L3]).
+
+view struct cursor {values: &[u32], at: usize}
+
+view struct marked {values: &[u32], at: usize, seen: &~[u32]}
+
+implement iterator for cursor
+│ type item := u32
+│ control next(it: &~cursor) ■ found {value: &u32 ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.values) → ■ finished
+│ │ value: &u32 := it.values[it.at]
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+implement iterator for marked
+│ type item := u32
+│ control next(it: &~marked) ■ found {value: &u32 ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.values) → ■ finished
+│ │ value: &u32 := it.values[it.at]
+│ │ it.seen.push(value)
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+control moved(values: [u32]) ■ done {n: usize}
+│ ~log: [u32] := []
+│ m := marked {&values, 0, ~log}
+│ ~n: usize := 0
+│ ∀ x ∈ m
+│ ║ n ← n +| 1
+│ ∀ y ∈ m
+│ ║ n ← n +| 1
+│ ■ done {n}
+╵
+//! run moved([1]) => stuck X2 E-Var
+
+control grows(values: [u32]) ■ done {n: usize}
+│ ~w := values
+│ c := cursor {&w, 0}
+│ ~n: usize := 0
+│ ∀ x ∈ c
+│ ║ w.push(9)
+│ ║ n ← n +| 1
+│ ■ done {n}
+╵
+//! run grows([1]) => stuck X4 B1
+//! run grows([]) => done done {0}
+
+control reads(values: [u32]) ■ done {n: usize}
+│ ~log: [u32] := []
+│ m := marked {&values, 0, ~log}
+│ ~n: usize := 0
+│ ∀ x ∈ m
+│ ║ n ← n +| len(log)
+│ ■ done {n}
+╵
+//! run reads([1, 2]) => stuck X4 B1
+//! run reads([1]) => done done {1}
+
+control kept(values: [u32]) ■ done {value: u32} │ none
+│ ~w := values
+│ c := cursor {&w, 0}
+│ ∀ x ∈ c
+│ ║ □ hit {item: x}
+╞═ hit
+│ ┆ w.push(1)
+│ ┆ ■ done {item}
+│ ■ none
+╵
+//! run kept([4]) => stuck X4 B1
+//! run kept([]) => done none

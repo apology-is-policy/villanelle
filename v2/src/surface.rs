@@ -10680,6 +10680,21 @@ impl Elaborator {
         }
         if let Expr::Move(inner) = each.collection {
             let ty = self.expr_type(inner, &ctx.scopes);
+            if ty
+                .as_ref()
+                .is_some_and(|ty| self.iterator_next(ty).is_some())
+            {
+                return fail(
+                    line,
+                    "U10",
+                    format!(
+                        "`∀ {} ∈ …` walks an iterator by value without `▾`: write `∀ {} ∈ {}`",
+                        names[0],
+                        names[0],
+                        format_surface_expr(inner)
+                    ),
+                );
+            }
             let Some(Type::Vector(elem)) = ty else {
                 return fail(
                     line,
@@ -10700,9 +10715,40 @@ impl Elaborator {
             }
             return Ok(Walk::Values(*elem));
         }
-        let ty = self
-            .expr_type(each.collection, &ctx.scopes)
-            .map(|t| t.deref_type().clone());
+        let written = self.expr_type(each.collection, &ctx.scopes);
+        if let Some(written) = &written {
+            if let Some((operation, item)) = self.iterator_next(written) {
+                if names.len() != 1 {
+                    return fail(
+                        line,
+                        "U10",
+                        format!(
+                            "`∀ x ∈ {}` names one item of an iterator; it gives no position",
+                            format_surface_expr(each.collection)
+                        ),
+                    );
+                }
+                return Ok(Walk::Iterator {
+                    view: written.clone(),
+                    operation,
+                    item,
+                });
+            }
+            if let Type::Ref(_, behind) = written
+                && self.iterator_next(behind).is_some()
+            {
+                return fail(
+                    line,
+                    "U10",
+                    format!(
+                        "`∀ x ∈ e` copies or moves the iterator `e`, and `{}` is a borrow of one; \
+                         decide on its `next` in a loop",
+                        format_surface_expr(each.collection)
+                    ),
+                );
+            }
+        }
+        let ty = written.map(|t| t.deref_type().clone());
         match (ty, names.len()) {
             (Some(Type::Vector(elem)), 1) => Ok(Walk::Elements(*elem)),
             (Some(Type::Vector(elem)), _) => Ok(Walk::Positions(*elem)),
@@ -10719,7 +10765,7 @@ impl Elaborator {
                 line,
                 "U10",
                 format!(
-                    "`∀ {} ∈ …` requires a vector or a map, found {}",
+                    "`∀ {} ∈ …` requires a vector, a map or an iterator, found {}",
                     names.join(", "),
                     described(other.as_ref())
                 ),
@@ -10772,9 +10818,26 @@ impl Elaborator {
         }
     }
 
+    /// The control `next` of the implementation of `iterator` for `ty`, and
+    /// the type of the item that it gives, where `ty` implements it: a view
+    /// of the program, or in generic code a type parameter that `iterator`
+    /// bounds ([U10], [U25]).
+    fn iterator_next(&self, ty: &Type) -> Option<(String, Type)> {
+        let operation = generics::implementation_control(generics::ITERATOR, ty, "next");
+        let found = self
+            .contracts
+            .get(&operation)?
+            .alternatives
+            .iter()
+            .find(|alternative| alternative.name == "found")?;
+        let item = found.fields.first()?.ty.clone();
+        Some((operation, item))
+    }
+
     /// [U10]: each form of `∀` elaborates into a loop of the core whose
     /// hidden parameter is an index, the integer of a range or the vector
-    /// left to take, with a hidden alternative that ends it.
+    /// left to take, with a hidden alternative that ends it; a walk of an
+    /// iterator lends a hidden mutable name bound before the loop instead.
     fn elaborate_forall(
         &mut self,
         each: &ForEach,
@@ -10868,6 +10931,22 @@ impl Elaborator {
                 bound.push((ctx.fresh_hidden_var(), rest.clone()));
                 (rest, collection.clone(), None)
             }
+            Walk::Iterator { view, item, .. } => {
+                // The iterator is copied or moved into a hidden mutable name,
+                // which the loop lends to `next` each round.
+                out.push(Statement {
+                    selector: selection.clone(),
+                    command: Command::Bind {
+                        mutable: true,
+                        name: param.clone(),
+                        ty: None,
+                        value: collection.clone(),
+                    },
+                    line,
+                });
+                bound.push((each.names[0].clone(), item.clone()));
+                (view.clone(), Expr::Name(param.clone()), None)
+            }
             Walk::Range(ty) => {
                 // The ends are evaluated once, before the loop, the start first.
                 let from = ctx.fresh_hidden_var();
@@ -10926,7 +11005,7 @@ impl Elaborator {
             line,
         };
         let name = |n: &String| Expr::Name(n.clone());
-        let (mut core_body, next) = match &walk {
+        let (mut core_body, next): (Vec<Statement>, Option<Expr>) = match &walk {
             Walk::Elements(_) | Walk::Positions(_) => (
                 vec![
                     Statement {
@@ -10959,7 +11038,7 @@ impl Elaborator {
                         line,
                     },
                 ],
-                increment(&param),
+                Some(increment(&param)),
             ),
             Walk::Entries(..) => {
                 let lent = match collection {
@@ -10990,7 +11069,7 @@ impl Elaborator {
                         },
                         ends("finished"),
                     ],
-                    name(&bound[2].0),
+                    Some(name(&bound[2].0)),
                 )
             }
             Walk::Values(_) => (
@@ -11017,7 +11096,36 @@ impl Elaborator {
                     },
                     ends("empty"),
                 ],
-                Expr::Move(Box::new(name(&bound[1].0))),
+                Some(Expr::Move(Box::new(name(&bound[1].0)))),
+            ),
+            Walk::Iterator { operation, .. } => (
+                vec![
+                    Statement {
+                        selector: Selector::Top,
+                        command: Command::Decide {
+                            site: end_site.clone(),
+                            mode: CallMode::Sync,
+                            operation: operation.clone(),
+                            arguments: vec![Expr::Borrow(
+                                BorrowMode::Exclusive,
+                                Box::new(name(&param)),
+                            )],
+                            arms: vec![
+                                Arm {
+                                    alternative: "found".to_string(),
+                                    names: vec![bound[0].0.clone()],
+                                },
+                                Arm {
+                                    alternative: "finished".to_string(),
+                                    names: Vec::new(),
+                                },
+                            ],
+                        },
+                        line,
+                    },
+                    ends("finished"),
+                ],
+                None,
             ),
             Walk::Range(_) => (
                 vec![
@@ -11035,7 +11143,7 @@ impl Elaborator {
                     },
                     ends("true"),
                 ],
-                increment(&param),
+                Some(increment(&param)),
             ),
         };
         core_body.extend(user_stmts);
@@ -11043,7 +11151,7 @@ impl Elaborator {
             selector: Selector::Top,
             command: Command::Again {
                 name: loop_name.clone(),
-                arguments: vec![next],
+                arguments: next.into_iter().collect(),
             },
             line,
         });
@@ -11089,17 +11197,23 @@ impl Elaborator {
             });
         }
 
+        // A walk of an iterator carries nothing round: the hidden name that
+        // it lends is bound before the loop.
+        let parameters = match walk {
+            Walk::Iterator { .. } => Vec::new(),
+            _ => vec![LoopParameter {
+                mutable: false,
+                name: param,
+                ty: param_ty,
+                initial,
+            }],
+        };
         out.push(Statement {
             selector: selection.clone(),
             command: Command::Loop {
                 site: core_site,
                 name: loop_name,
-                parameters: vec![LoopParameter {
-                    mutable: false,
-                    name: param,
-                    ty: param_ty,
-                    initial,
-                }],
+                parameters,
                 invariant,
                 body: core_body,
                 arms: core_arms,
@@ -11135,6 +11249,14 @@ enum Walk {
     Values(Type),
     /// `∀ i ∈ a..b`: each integer from `a` up to `b`, without `b`.
     Range(Type),
+    /// `∀ x ∈ e` over a view that implements `iterator`: each item that
+    /// the control `next` of the implementation gives, from a hidden
+    /// mutable copy of `e` or `e` moved.
+    Iterator {
+        view: Type,
+        operation: String,
+        item: Type,
+    },
 }
 
 /// `i ≤ len(p)`, the invariant of a walk by position.

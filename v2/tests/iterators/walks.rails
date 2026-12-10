@@ -1,0 +1,175 @@
+┄ `∀ x ∈ e` over a view that implements `iterator` ([U10]): the view is
+┄ copied or moved into a hidden mutable name, which the loop lends to `next`
+┄ each round, and `x` is each item, a shared borrow of what the view lends.
+
+view struct cursor {values: &[u32], at: usize}
+
+view struct words {texts: &[string], at: usize}
+
+view struct marked {values: &[u32], at: usize, seen: &~[u32]}
+
+implement iterator for cursor
+│ type item := u32
+│ control next(it: &~cursor) ■ found {value: &u32 ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.values) → ■ finished
+│ │ value: &u32 := it.values[it.at]
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+implement iterator for words
+│ type item := string
+│ control next(it: &~words) ■ found {value: &string ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.texts) → ■ finished
+│ │ value: &string := it.texts[it.at]
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+┄ Each item given is written down in the vector that `seen` lends.
+implement iterator for marked
+│ type item := u32
+│ control next(it: &~marked) ■ found {value: &u32 ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.values) → ■ finished
+│ │ value: &u32 := it.values[it.at]
+│ │ it.seen.push(value)
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+control sum(values: [u32]) ■ done {total: u32}
+│ c := cursor {&values, 0}
+│ ~total: u32 := 0
+│ ∀ x ∈ c
+│ ║ total ← total +| x
+│ ■ done {total}
+╵
+//! run sum([1, 2, 3]) => done done {6}
+//! run sum([]) => done done {0}
+//! run sum([4000000000, 4000000000]) => done done {4294967295}
+
+┄ An item is a borrow of the type of the items, on which a method is found.
+control bumped(values: [u32]) ■ done {total: u32} │ overflow
+│ c := cursor {&values, 0}
+│ ~total: u32 := 0
+│ ∀ x ∈ c
+│ ║ Δ x.checked_add(1): sum {s} │ overflow → ■ overflow
+│ ║ total ← total +| s
+│ ■ done {total}
+╵
+//! run bumped([1, 2]) => done done {5}
+//! run bumped([1, 4294967295]) => done overflow
+
+┄ A view of the kind `copy` is copied: it is where it was after the walk.
+control twice(values: [u32]) ■ done {n: usize}
+│ c := cursor {&values, 0}
+│ ~n: usize := 0
+│ ∀ x ∈ c
+│ ║ n ← n +| 1
+│ ∀ y ∈ c
+│ ║ n ← n +| 1
+│ ■ done {n}
+╵
+//! run twice([5, 6]) => done done {4}
+
+┄ Each round of the outer walk copies the view for the inner one.
+control pairs(values: [u32]) ■ done {n: usize}
+│ c := cursor {&values, 0}
+│ ~n: usize := 0
+│ ∀ x ∈ c
+│ ║ ∀ y ∈ c
+│ ║ ║ n ← ? x < y → n +| 1 │ n
+│ ■ done {n}
+╵
+//! run pairs([1, 2, 3]) => done done {3}
+//! run pairs([2, 2]) => done done {0}
+
+┄ An item outlives the walk that gave it, through the origin of the view.
+control first_above(values: &[u32], limit: u32) ■ found {value: &u32 ∈ values} │ absent
+│ c := cursor {values, 0}
+│ ∀ x ∈ c
+│ ║ ? x > limit → □ above {item: x}
+╞═ above: ■ found {item}
+│ ■ absent
+╵
+//! run first_above([1, 5, 9], 4) => done found {5}
+//! run first_above([1, 2], 4) => done absent
+
+control limited(values: [u32], limit: u32) ■ under {total: u32} │ over {value: u32}
+│ c := cursor {&values, 0}
+│ ~total: u32 := 0
+│ ∀ x ∈ c
+│ ║ ? x > limit → ■ over {x}
+│ ║ total ← total +| x
+│ ■ under {total}
+╵
+//! run limited([1, 2], 5) => done under {3}
+//! run limited([1, 7, 2], 5) => done over {7}
+
+┄ A view of the kind `drop` is moved; what it lends exclusively is free again
+┄ after the walk.
+control logged_sum(values: [u32]) ■ done {total: u32, seen: [u32]}
+│ ~log: [u32] := []
+│ m := marked {&values, 0, ~log}
+│ ~total: u32 := 0
+│ ∀ x ∈ m
+│ ║ total ← total +| x
+│ ■ done {total, log}
+╵
+//! run logged_sum([3, 4]) => done done {7, [3, 4]}
+//! run logged_sum([]) => done done {0, []}
+
+┄ Generic code walks a type parameter that `iterator` bounds, an abstract
+┄ view of the kind `drop` ([U24]).
+control tally<p: iterator>(source: p) ■ counted {n: usize}
+│ ~n: usize := 0
+│ ∀ x ∈ source
+│ ║ n ← n +| 1
+│ ■ counted {n}
+╵
+
+control first<p: iterator>(source: p) ■ got {value: &p.item ∈ source} │ empty
+│ ∀ x ∈ source
+│ ║ □ hit {item: x}
+╞═ hit: ■ got {item}
+│ ■ empty
+╵
+
+control numbers(values: [u32]) ■ done {n: usize}
+│ c := cursor {&values, 0}
+│ ■ Δ tally(c): counted {n} → done {n}
+╵
+//! run numbers([4, 5, 6]) => done done {3}
+//! run numbers([]) => done done {0}
+
+control texts(values: [string]) ■ done {n: usize}
+│ w := words {&values, 0}
+│ ■ Δ tally(w): counted {n} → done {n}
+╵
+//! run texts(["a", "b"]) => done done {2}
+
+control first_text(values: [string]) ■ done {value: string} │ none
+│ w := words {&values, 0}
+│ Δ first(w): got {v} → ■ done {clone(v)} │ empty → ■ none
+╵
+//! run first_text(["one", "two"]) => done done {"one"}
+//! run first_text([]) => done none
+
+control logged(values: [u32]) ■ done {n: usize, seen: [u32]}
+│ ~log: [u32] := []
+│ m := marked {&values, 0, ~log}
+│ Δ tally(m): counted {n}
+│ ■ done {n, log}
+╵
+//! run logged([7, 8]) => done done {2, [7, 8]}
+
+control first_logged(values: [u32]) ■ done {value: u32, seen: [u32]} │ none
+│ ~log: [u32] := []
+│ m := marked {&values, 0, ~log}
+│ Δ first(m): got {v} → ■ done {v, log} │ empty → ■ none
+╵
+//! run first_logged([7, 8]) => done done {7, [7]}
+//! run first_logged([]) => done none
