@@ -1,0 +1,113 @@
+┄ Where an item `∈ it.*` is refused, a run is stuck (core [L3], [L4]).
+
+view struct cursor {values: &[u32], at: usize}
+
+view struct tail {values: &~[u32], from: usize}
+
+control next(it: &~cursor) ■ found {value: &u32 ∈ it.*} │ finished
+│ ? it.at ≥ len(it.values) → ■ finished
+│ value: &u32 := it.values[it.at]
+│ it.at ← it.at + 1
+│ ■ found {value}
+╵
+
+┄ The vector grows while an item is still used.
+control grows(values: [u32]) ■ done {sum: u32}
+│ ~v: [u32] := values
+│ ~c: cursor := cursor {&v, 0}
+│ Δ next(~c): found {a} │ finished → ■ done {0}
+│ v.push(1)
+│ ■ done {a +| 0}
+╵
+//! run grows([4]) => stuck X4 B1
+
+┄ The same item held round a loop that pushes.
+control round(values: [u32]) ■ done {sum: u32}
+│ ~v: [u32] := values
+│ ~c: cursor := cursor {&v, 0}
+│ Δ next(~c): found {a} │ finished → ■ done {0}
+│ ↻ turn(k: usize := 0, held: &u32 := a)
+│ ║ ? k ≥ 2 → □ out {n: held +| 0}
+│ ║ v.push(1)
+│ ║ ↑ turn(k + 1, held)
+╞═ out: ■ done {n}
+╵
+//! run round([4]) => stuck X4 B1
+
+┄ An index of the cursor is no item of what it borrows.
+control index(it: &~cursor) ■ found {value: &usize ∈ it.*}
+│ value: &usize := it.at
+│ ■ found {value}
+╵
+
+control stale(values: [u32]) ■ done {n: usize}
+│ ~c: cursor := cursor {&values, 0}
+│ Δ index(~c): found {a}
+│ Δ next(~c): found {b} → ■ done {a} │ finished → ■ done {a}
+╵
+//! run stale([4, 5]) => stuck X4 B1
+
+┄ An item through the exclusive borrow of a view, which a later call writes.
+control first(it: &~tail) ■ found {value: &u32 ∈ it.*} │ finished
+│ ? it.from ≥ len(it.values) → ■ finished
+│ value: &u32 := it.values[it.from]
+│ ■ found {value}
+╵
+
+control zero(it: &~tail) ■ done
+│ ? it.from ≥ len(it.values) → ■ done
+│ it.values[it.from] ← 0
+│ ■ done
+╵
+
+control kept(values: [u32]) ■ done {n: u32}
+│ ~v: [u32] := values
+│ ~t: tail := tail {~v, 0}
+│ Δ first(~t): found {a} │ finished → ■ done {0}
+│ zero(~t)
+│ ■ done {a +| 0}
+╵
+//! run kept([4]) => stuck X4 B1
+
+┄ A use of the cursor writes what its exclusive borrow lends, which an item
+┄ borrowed through it still refers to.
+control inner(it: &~tail) ■ done {n: u32}
+│ ? it.from ≥ len(it.values) → ■ done {0}
+│ a: &u32 := it.values[it.from]
+│ zero(~it)
+│ ■ done {a +| 0}
+╵
+
+control outer(values: [u32]) ■ done {n: u32}
+│ ~v: [u32] := values
+│ ~t: tail := tail {~v, 0}
+│ Δ inner(~t): done {n} → ■ done {n}
+╵
+//! run outer([4]) => stuck X4 B1
+
+┄ An item carried to the next round, while the vector grows in that round.
+control carry(values: [u32]) ■ done {n: u32}
+│ ~v: [u32] := values
+│ ~w: [u32] := [7]
+│ ↻ walk(k: usize := 0, held: &u32 := w[0])
+│ ║ ? k ≥ 2 → □ out {n: held +| 0}
+│ ║ ? k = 1 → v.push(1)
+│ ║ ~c: cursor := cursor {&v, 0}
+│ ║ Δ next(~c): found {x} │ finished → □ out {n: 0}
+│ ║ ? k = 0 → ↑ walk(k + 1, x)
+│ ║ ↑ walk(k + 1, held)
+╞═ out: ■ done {n}
+╵
+//! run carry([4]) => stuck X4 B1
+
+┄ Lending a view writes what its exclusive borrow lends, which a borrow made
+┄ through the view still refers to (RC47).
+control through(values: [u32]) ■ done {n: u32}
+│ ~v: [u32] := values
+│ ~t: tail := tail {~v, 0}
+│ ? len(t.values) = 0 → ■ done {0}
+│ a: &u32 := t.values[0]
+│ zero(~t)
+│ ■ done {a +| 0}
+╵
+//! run through([4]) => stuck X4 B1

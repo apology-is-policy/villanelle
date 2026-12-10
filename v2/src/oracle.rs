@@ -239,6 +239,40 @@ pub(crate) fn lent_within(
     }
 }
 
+/// The borrow that the place `lent` of a borrow `(mode, lent, tag)` lies
+/// behind, where `lent` goes into the view behind an `&~V` and through one
+/// of the borrows that it holds: a place within what that borrow refers to,
+/// reached through its tag ([B3]), in the mode of both borrows. `read` gives
+/// the value at a place of the store.
+pub(crate) fn through_stored_borrows<E>(
+    read: impl Fn(&RuntimePlace) -> Result<Value, E>,
+    (mut mode, mut lent, mut tag): (BorrowMode, RuntimePlace, TagId),
+) -> (BorrowMode, RuntimePlace, TagId) {
+    'outer: loop {
+        for cut in 0..lent.steps.len() {
+            let prefix = RuntimePlace {
+                scope: lent.scope,
+                var: lent.var,
+                steps: lent.steps[..cut].to_vec(),
+            };
+            if let Ok(Value::Ref {
+                mode: stored_mode,
+                place,
+                tag: stored_tag,
+            }) = read(&prefix)
+            {
+                if stored_mode == BorrowMode::Shared {
+                    mode = BorrowMode::Shared;
+                }
+                lent = place.extended(&lent.steps[cut..]);
+                tag = stored_tag;
+                continue 'outer;
+            }
+        }
+        return (mode, lent, tag);
+    }
+}
+
 impl fmt::Display for Value {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -2183,7 +2217,10 @@ impl<'a> Machine<'a> {
                 let Type::Ref(_, referent_ty) = ty else {
                     return Err("a borrow stands where the contract has a value".to_string());
                 };
-                let (lender, lent, parent) = lent_within(arguments, place)?;
+                let (lender, lent, parent) = through_stored_borrows(
+                    |at| self.read_place(at),
+                    lent_within(arguments, place)?,
+                );
                 if *mode == BorrowMode::Exclusive && lender != BorrowMode::Exclusive {
                     return Err(format!(
                         "an exclusive borrow within argument {}, which was lent shared",
@@ -3972,6 +4009,26 @@ impl<'a> Machine<'a> {
                 let mut allowed_sources = Vec::new();
                 for &oidx in &field.origins {
                     collect_refs(&arguments[oidx], &mut allowed_sources);
+                }
+                // The borrows that the view behind an argument `&~V` holds:
+                // all of them for `∈ y`, the shared ones for `∈ y.*`.
+                for (&index, shared_only) in field
+                    .origins
+                    .iter()
+                    .map(|i| (i, false))
+                    .chain(field.held.iter().map(|i| (i, true)))
+                {
+                    if let Value::Ref { place, .. } = &arguments[index]
+                        && let Ok(view) = self.read_place(place)
+                    {
+                        let mut stored = Vec::new();
+                        collect_refs(&view, &mut stored);
+                        allowed_sources.extend(
+                            stored
+                                .into_iter()
+                                .filter(|(mode, _, _)| !shared_only || *mode == BorrowMode::Shared),
+                        );
+                    }
                 }
                 for (rmode, rplace, rtag) in &frefs {
                     if !self.tags.is_alive(*rtag) {

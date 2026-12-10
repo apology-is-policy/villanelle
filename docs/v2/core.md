@@ -164,7 +164,8 @@ Declaration   D ::= struct S⟨ᾱ⟩ {x̄ : τ̄}
 Signature   Sig ::= [⊢ φ] ■ K [faults] [uses ε̄]
 Parameter type π ::= τ | (τ̄) → τ | (τ̄) ■ K      the last two callable ([W14])
 Contract      K ::= { a₁ {q̄₁} [⇐ φ₁] │ … │ aₙ {q̄ₙ} [⇐ φₙ] }
-Payload field q ::= x : τ  |  x : τ ∈ ȳ          the second for a borrow or view type
+Payload field q ::= x : τ  |  x : τ ∈ ō          the second for a borrow or view type
+Origin        o ::= y  |  y.*                     the second for y : &~V ([T4])
 
 Type          τ ::= bool | uN | iN | usize | f32 | f64 | string
                   | S⟨τ̄⟩ | V⟨τ̄⟩ | [τ] | τ ⇀ τ | box⟨τ⟩ | R | outcome⟨K⟩
@@ -389,8 +390,14 @@ A contract is a closed set of alternatives. Each alternative has a payload and
 may state a condition `⇐ φ` that holds whenever it occurs. A signature may also
 state a precondition `⊢ φ`, the permission `faults`, and the effects it `uses`.
 
-- **[T4]** A borrowed payload field `x : &τ ∈ ȳ` names the borrow or view
+- **[T4]** A borrowed payload field `x : &τ ∈ ō` names the borrow or view
   parameters it may be derived from. A payload borrow has no other origin.
+  The origin `y.*` names the shared borrows that the view behind a parameter
+  `y : &~V` holds, and not the view: a field that names it holds no
+  exclusive borrow, and it derives from what those borrows refer to, which
+  the caller lent before the call and which nothing in the call can change,
+  since a borrow field of a view is never assigned ([W8]). The origin `y`
+  of such a parameter is the view and everything it lends.
 - **[T5]** An `extern` signature is trusted. Its conditions, payload types,
   effects and resource behavior are assumptions about the host, listed in the
   trust report. A defined control's signature is checked against its body.
@@ -772,11 +779,15 @@ admits `(W′, fault(message), ū)`.
 - **[E-Extern]** A decision on an extern control takes one step of the host
   relation. On normal completion it appends the event `(f, v̄, a, v̄′)` to the
   trace when `f` has an effect. If the precondition of `f` is false for `v̄`, stuck. A borrow that the
-  host returns in a field `∈ ȳ` is a reborrow, by [B3], of a place within one of
-  the arguments `ȳ`: the host names the argument and the place within what it
+  host returns in a field `∈ ō` is a reborrow, by [B3], of a place within one of
+  the arguments `ō`: the host names the argument and the place within what it
   lends, and the step makes the borrow, with a tag under the tag of that
-  argument. The mode is the one the field declares, and an exclusive borrow
-  comes only from an argument that was lent exclusively. A value that the host
+  argument. Where the place goes into the view behind an argument `&~V` and
+  through one of the borrows that the view holds, the borrow is made through
+  that borrow, with a tag under its tag. For `∈ y.*` the place is within what
+  a shared borrow of the view behind `y` refers to. The mode is the one the
+  field declares, and an exclusive borrow comes only from an argument that was
+  lent exclusively, through no shared borrow. A value that the host
   leaves behind an argument lent exclusively is written there by the step, a
   write access through the tag of that argument ([B1], [B2]), before the borrows
   of the payload are made; the event holds the arguments as they were at the
@@ -798,7 +809,8 @@ admits `(W′, fault(message), ū)`.
 - **[E-Host]** If the host yields an alternative outside the contract, a payload
   of the wrong type, a value behind an argument that is of the wrong type, that
   changes what an argument of kind `must` refers to, or that stands behind an
-  argument that was not lent exclusively, a borrow that is not such a reborrow,
+  argument that was not lent exclusively, a borrow that is not such a reborrow
+  (for `∈ y.*`, one that does not go through a shared borrow of the view),
   payload borrows that are not all alive together when it completes (an
   exclusive one overlaps no other), or a payload for which `φₐ` is false, the
   configuration ends in `host-violation`. So it does when the host answers an
@@ -1423,7 +1435,10 @@ every index of one collection overlaps every other.
 - **[L1] Creation.** `&p` or `&~p` at statement `i` creates a loan on `p` with
   `G = Rᵢ`. A borrow bound to a name is held by that name. A borrow passed as an
   argument is held by the operation, and by the payload names that the contract
-  derives from that parameter with `∈`. A lambda given as an operand lends
+  derives from that parameter with `∈`. A payload name derived with `∈ y.*`
+  holds the loans that the borrow passed for `y` holds, and not the loan on
+  the view, nor a loan that the view's name holds as a parameter: the loans
+  of the borrows of the view. A lambda given as an operand lends
   each name it captures shared, as `&z` does, and the operation holds the
   loan ([E-Operands], section 4.3); a captured name of shared borrow type
   is copied, and the operation becomes a holder of every loan that name
@@ -1434,6 +1449,10 @@ every index of one collection overlaps every other.
   borrow flows into a name, by a bind, a copy, a loop parameter or a derived
   payload, that name becomes a holder of every loan its source holds. A borrow made through a borrow `r` is a loan
   on `*r`, and its holder also becomes a holder of every loan that `r` holds.
+  Behind a parameter `y : &~V`, each borrow field of the view is a place of
+  its own, as in a view that a name owns ([L5]): a borrow made through it is
+  a loan behind that field, and behind a shared field it holds, of the loans
+  of `y`, only the origin of `y.*` ([L2]).
   A slice `&p[e₁..e₂]` is a shared loan on the place `p[e₁]`, which, as every
   index of one collection overlaps every other, covers each element of `p`.
 - **[L2] Liveness.** A statement evaluates its operands in the order of
@@ -1448,7 +1467,8 @@ every index of one collection overlaps every other.
   disjunction of `Rⱼ` over those statements. A loan is **live after an access**
   on `G`, conjoined with the disjunction of those conditions for its holders.
   The origin of a borrow parameter is a loan that is live throughout the
-  control. A function applied in an operand, and `len`, use a borrow among
+  control, and so is the origin `y.*` of a parameter `y : &~V`, a shared loan
+  that `y` holds. A function applied in an operand, and `len`, use a borrow among
   their arguments where they are applied; their value carries no borrow, so
   the command does not use it. Their arguments are accesses like any other
   part of the statement, made while the borrows of the operands before them
@@ -1483,7 +1503,10 @@ every index of one collection overlaps every other.
   which the loan is live after the access.
 - **[L4] Escape.** A borrow or view in a payload field of `■ a {ō}` holds loans
   only on places behind the parameters that the field names with `∈`, and
-  loans that those parameters hold. Loans on the control's own names cannot be
+  loans that those parameters hold. For an origin `y.*` these are the places
+  behind the shared borrows of the view behind `y`, and the origin of `y.*`:
+  not the view, its fields that hold no borrow, nor what an exclusive borrow
+  of it refers to. Loans on the control's own names cannot be
   live there, because the exit ends their scope ([L3]); the same holds for `□`
   and `↑` and the names of the loop scopes they end.
 - **[L5] Views.** A view is a holder of every loan its borrow fields hold. A
@@ -1494,7 +1517,8 @@ every index of one collection overlaps every other.
   view holds, as a borrow made through a borrow holds that borrow's ([L1]),
   so the command that uses the borrow uses them ([L2]). A mention of any of its
   fields is a mention of the view, and so a use of every loan it holds
-  ([L2]).
+  ([L2]). A use of a parameter `y : &~V` likewise uses each borrow of the view
+  behind it in that borrow's own mode, as well as the view.
 
 Two consequences are worth stating. Two payload fields may derive from one
 exclusive parameter only if they borrow places that do not overlap, because
@@ -1887,7 +1911,8 @@ of phase 5, since the same day. Of the views and iteration of phase 5,
 slices `&p[e₁..e₂]` ([E-Slice], section 6.1, [E-Index], [C1], [P5], [L1])
 are in the core since 10 December 2026, and so are views that are mutable
 in their fields of kind `copy` and lent exclusively ([W6], [W8], [L5]),
-the first part of the iterator trait; text views are not.
+the first part of the iterator trait, and the origin `y.*` ([T4], [L1],
+[L2], [L4], [E-Extern]), its second; text views are not.
 
 ## 11. Choices made in this draft
 
@@ -2135,3 +2160,4 @@ and what asked for it:
 | 9 December 2026 | [W14] asks that a control given for a parameter of control type list the alternatives of its type in their order, and says that a callable parameter is not taken into the care of a boundary. Section 4.3 gives an instance one parameter of a view type in the place of each callable parameter, the view of a lambda's captures or the empty view, where it gave one parameter for each capture. [E-Operands] says that a lambda lends where a capture lends. | The crate (oracle section 16.51): an arm names an alternative by its place in the contract, so a decision on a parameter becomes one on the control given only where the orders agree; a parameter of control type taken into the care of a boundary would be called in its contingency; one parameter for each callable parameter keeps the names of the instance those of its control, and a capture of a name of borrow type lends nothing. |
 | 10 December 2026 | Section 3 has the slice `&p[e₁..e₂]`, a shared borrow of part of a vector of the type `&[τ]`. Section 6.1 has ranges of elements as places and says when a place lies within a range and when two places overlap; [E-Slice] says how a slice is made and when it is stuck; [E-Index] says how an index and `len` count through a slice; [C1] types it and refuses an exclusive slice; [P5] has its obligation; [L1] its loan; the row X7 of section 6.10 lists [E-Slice]; section 10. | The author's choice of 10 December 2026 for the views of phase 5 (plan, phase 5): `&[τ]` is the slice, a shared borrow of all or part of a vector, as Rust's `&[T]`, so that a control that takes `&[τ]` takes a slice; exclusive slices wait. |
 | 10 December 2026 | [W6] lets a view be lent exclusively, as `&~W`, the type of a parameter of a control or of a control type and of nothing else, and lends no view shared. [W8] lets a name and a loop parameter of view type be bound `~`, and assigns a view only in its fields that hold no borrow and no view. [L5] says that lending a view uses it as passing it does, and that the borrow holds the loans of the view. Section 10. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): its `next` takes the iterator by exclusive borrow and advances it, so a view must be mutable as far as an index in it. The checker accepted a statement that lent a view and, exclusively, the vector the view borrows, and the run was stuck (`v2/tests/iterators/stuck/mutable_views.rails`, `both` and `owing`): lending the view had held none of its loans. |
+| 10 December 2026 | The grammar has the origin `y.*` of a payload field. [T4] says what it names; [L1] what a payload derived from it holds, and that the borrow fields of the view behind an `&~V` parameter are places of their own; [L2] that its origin is live throughout; [L4] what such a payload may hold; [L5] that a use of the parameter uses the view's borrows; [E-Extern] and [E-Host] how a host gives one, and that a place named through a borrow of the view behind an argument is reached through that borrow. Section 10. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): `next` gives an item that outlives the call that gave it while the iterator is lent again, as with Rust's `Iterator<Item = &T>`. With `∈ it` an item holds the loan on the cursor, so a second call of `next` is refused while the first item is used. The text of [L5] on lending a view was right; the checker had departed from it (review RC47). |

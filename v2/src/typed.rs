@@ -366,6 +366,7 @@ impl Callable {
                             name: field.clone(),
                             ty: ty.clone(),
                             origins: Vec::new(),
+                            held: Vec::new(),
                         })
                         .collect(),
                     condition: None,
@@ -785,6 +786,10 @@ pub struct Parameter {
     pub ty: Type,
     /// Indices into the enclosing control's parameters for `∈ y₁, y₂` ([T4], [W9]).
     pub origins: Vec<usize>,
+    /// Indices of the parameters `y` of type `&~V` for `∈ y.*` ([T4]): the
+    /// field holds the loans of the shared borrows of the view behind `y`,
+    /// and no loan on the view.
+    pub held: Vec<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -1171,6 +1176,7 @@ impl Operation {
                                 name: f.name.clone(),
                                 ty: Type::Ref(*mode, Box::new(f.ty.unboxed().clone())),
                                 origins: vec![0],
+                                held: Vec::new(),
                             },
                         })
                         .collect(),

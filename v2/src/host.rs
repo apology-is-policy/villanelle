@@ -1052,6 +1052,14 @@ impl Wanted<'_> {
             (Type::Struct(id, _), Value::Struct { fields, .. }) => {
                 let definitions = &self.program.structs[*id].fields;
                 for (index, (definition, field)) in definitions.iter().zip(fields).enumerate() {
+                    // The fields of the view behind an `&~V` lend what their
+                    // borrows do: an exclusive borrow comes through no shared
+                    // one ([E-Extern]).
+                    if self.mode == BorrowMode::Exclusive
+                        && matches!(definition.ty, Type::Ref(BorrowMode::Shared, _))
+                    {
+                        continue;
+                    }
                     steps.push(RuntimeStep::Field(index));
                     self.within(definition.ty.deref_type(), field, steps, out);
                     steps.pop();
@@ -1121,6 +1129,26 @@ impl Wanted<'_> {
             _ => {}
         }
     }
+
+    /// The places within what the shared borrows of the view `value`, of
+    /// the type `ty`, lend: where a payload `∈ y.*` may refer to ([T4]).
+    fn held(&self, ty: &Type, value: &Value, steps: &mut Vec<RuntimeStep>, out: &mut Vec<Named>) {
+        if let (Type::Struct(id, _), Value::Struct { fields, .. }) = (ty, value)
+            && self.program.structs[*id].is_view
+        {
+            let definitions = &self.program.structs[*id].fields;
+            for (index, (definition, field)) in definitions.iter().zip(fields).enumerate() {
+                steps.push(RuntimeStep::Field(index));
+                match &definition.ty {
+                    Type::Ref(BorrowMode::Shared, referent) => {
+                        self.within(referent, field, steps, out);
+                    }
+                    other => self.held(other, field, steps, out),
+                }
+                steps.pop();
+            }
+        }
+    }
 }
 
 /// One call of the seeded host while it answers the borrows of a payload:
@@ -1144,12 +1172,26 @@ impl Seeded<'_> {
         rng: &mut Rng,
         lending: &mut Lending<'_>,
         ty: &Type,
-        origins: &[usize],
+        (origins, held): (&[usize], &[usize]),
         next_res: &mut u64,
     ) -> Option<(Value, Value)> {
         match ty {
             Type::Ref(mode, wanted) => {
                 let mut places = Vec::new();
+                for &origin in held {
+                    let wanted = Wanted {
+                        program: self.program,
+                        argument: origin,
+                        mode: *mode,
+                        ty: wanted,
+                    };
+                    wanted.held(
+                        lending.control.parameters[origin].ty.deref_type(),
+                        &lending.arguments[origin],
+                        &mut Vec::new(),
+                        &mut places,
+                    );
+                }
                 for &origin in origins {
                     let wanted = Wanted {
                         program: self.program,
@@ -1188,7 +1230,7 @@ impl Seeded<'_> {
                 let mut referred = Vec::new();
                 for field in &self.program.structs[*id].fields {
                     let (value, referent) = if self.program.contains_borrow_or_view(&field.ty) {
-                        self.lend(rng, lending, &field.ty, origins, next_res)?
+                        self.lend(rng, lending, &field.ty, (origins, held), next_res)?
                     } else {
                         let value = draw_value_in_program(
                             self.program,
@@ -1307,7 +1349,7 @@ impl Host for Seeded<'_> {
                     &mut rng,
                     &mut lending,
                     &field.ty,
-                    &field.origins,
+                    (&field.origins, &field.held),
                     &mut res_counter,
                 ) {
                     Some((value, referent)) => {

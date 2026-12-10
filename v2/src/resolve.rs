@@ -2872,6 +2872,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                 name: name.clone(),
                 ty: ty.clone(),
                 origins: Vec::new(),
+                held: Vec::new(),
             })
             .collect();
         let typer = self.typer(Mode::Expression, line);
@@ -2890,6 +2891,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                 name,
                 ty: operand.ty(),
                 origins: Vec::new(),
+                held: Vec::new(),
             });
             operands.push(operand);
         }
@@ -3259,6 +3261,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                                 name: f.name.clone(),
                                 ty: Type::Ref(mode, Box::new(f.ty.unboxed().clone())),
                                 origins: vec![0],
+                                held: Vec::new(),
                             },
                         })
                         .collect(),
@@ -3389,6 +3392,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                             name: "value".to_string(),
                             ty: elem_ty,
                             origins: Vec::new(),
+                            held: Vec::new(),
                         }],
                         condition: None,
                     },
@@ -3426,11 +3430,13 @@ impl<'g, 'a> Builder<'g, 'a> {
                                 name: "head".to_string(),
                                 ty: *elem_ty,
                                 origins: Vec::new(),
+                                held: Vec::new(),
                             },
                             Parameter {
                                 name: "tail".to_string(),
                                 ty: vec_ty,
                                 origins: Vec::new(),
+                                held: Vec::new(),
                             },
                         ],
                         condition: None,
@@ -3470,6 +3476,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                             name: "tail".to_string(),
                             ty: vec_ty,
                             origins: Vec::new(),
+                            held: Vec::new(),
                         }],
                         condition: None,
                     },
@@ -3533,11 +3540,13 @@ impl<'g, 'a> Builder<'g, 'a> {
                                 name: "key".to_string(),
                                 ty: k_ty,
                                 origins: Vec::new(),
+                                held: Vec::new(),
                             },
                             Parameter {
                                 name: "value".to_string(),
                                 ty: v_ty,
                                 origins: Vec::new(),
+                                held: Vec::new(),
                             },
                         ],
                         condition: None,
@@ -3576,6 +3585,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                             name: "value".to_string(),
                             ty: Type::Ref(BorrowMode::Shared, v_ty),
                             origins: vec![0],
+                            held: Vec::new(),
                         }],
                         condition: None,
                     },
@@ -3619,6 +3629,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                             name: "previous".to_string(),
                             ty: v_ty,
                             origins: Vec::new(),
+                            held: Vec::new(),
                         }],
                         condition: None,
                     },
@@ -3654,6 +3665,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                             name: "previous".to_string(),
                             ty: v_ty,
                             origins: Vec::new(),
+                            held: Vec::new(),
                         }],
                         condition: None,
                     },
@@ -3691,16 +3703,19 @@ impl<'g, 'a> Builder<'g, 'a> {
                                 name: "key".to_string(),
                                 ty: Type::Ref(BorrowMode::Shared, k_ty),
                                 origins: vec![0],
+                                held: Vec::new(),
                             },
                             Parameter {
                                 name: "value".to_string(),
                                 ty: Type::Ref(BorrowMode::Shared, v_ty),
                                 origins: vec![0],
+                                held: Vec::new(),
                             },
                             Parameter {
                                 name: "next".to_string(),
                                 ty: Type::Int(IntType::Usize),
                                 origins: Vec::new(),
+                                held: Vec::new(),
                             },
                         ],
                         condition: None,
@@ -3788,6 +3803,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                             name: "value".to_string(),
                             ty,
                             origins: Vec::new(),
+                            held: Vec::new(),
                         }],
                         condition: None,
                     },
@@ -3884,6 +3900,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                             name: "value".to_string(),
                             ty: Type::Int(target),
                             origins: Vec::new(),
+                            held: Vec::new(),
                         }],
                         condition: None,
                     },
@@ -5123,6 +5140,7 @@ fn resolve_lending_parameters(
             name: parameter.name.clone(),
             ty,
             origins: Vec::new(),
+            held: Vec::new(),
         });
     }
     Ok(out)
@@ -5182,6 +5200,7 @@ fn resolve_control_parameters(
             name: parameter.name.clone(),
             ty,
             origins: Vec::new(),
+            held: Vec::new(),
         });
     }
     Ok(out)
@@ -5968,6 +5987,44 @@ pub fn resolve_with(
                 }
                 let field_exc = globals.has_exclusive_borrow(&field.ty);
                 for origin_name in &syn_field.origins {
+                    // `∈ y.*`: the shared borrows that the view behind `y`
+                    // holds, and no loan on the view ([T4]).
+                    if let Some(base) = origin_name.strip_suffix(".*") {
+                        let Some(pidx) = parameters.iter().position(|p| p.name == base) else {
+                            return fail(
+                                line,
+                                "T4",
+                                format!(
+                                    "origin `{origin_name}` on payload `{}` is not a parameter of `{}`",
+                                    field.name, control.name
+                                ),
+                            );
+                        };
+                        if !globals.lends_a_view(&parameters[pidx].ty) {
+                            return fail(
+                                line,
+                                "T4",
+                                format!(
+                                    "origin `{origin_name}` on payload `{}` names `{base}`, which does not lend a view exclusively (`&~V`)",
+                                    field.name
+                                ),
+                            );
+                        }
+                        if field_exc {
+                            return fail(
+                                line,
+                                "T4",
+                                format!(
+                                    "exclusive payload `{}` cannot originate from `{origin_name}`, the shared borrows of a view",
+                                    field.name
+                                ),
+                            );
+                        }
+                        if !field.held.contains(&pidx) {
+                            field.held.push(pidx);
+                        }
+                        continue;
+                    }
                     let Some(pidx) = parameters.iter().position(|p| p.name == *origin_name) else {
                         return fail(
                             line,

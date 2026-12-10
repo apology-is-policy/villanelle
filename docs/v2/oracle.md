@@ -5213,12 +5213,11 @@ a run that was stuck): lending a view uses it, as passing it does, so the
 borrow reads what is behind each shared field and writes what is behind
 each exclusive one, and holds the loans of the view
 (`BodyChecker::lends_a_view` and the arm of `Expr::Borrow` in
-`eval_loan_expr`). The checker makes no access check behind the fields of
-a view it lends: a loan that one would meet was made after the view's,
-which was live then, since the statement mentions the view, and was
-refused where it was made. The first form of the change had the checks; a
-break that left them out and kept the loans failed no test, as this says,
-and is the code now. Without it the checker accepted `Δ two(~c, ~v)`, which
+`eval_loan_expr`). This section said at first that no access check behind
+the fields of a lent view was needed, since a loan that one would meet was
+refused where it was made, and the code left them out; that overlooked a
+borrow made through the view itself, which goes through it and is refused
+nowhere, and the checks are back since section 16.64 (review RC47). Without it the checker accepted `Δ two(~c, ~v)`, which
 lends a cursor over `v` and `v` itself exclusively, and the run was stuck
 reading through the cursor.
 
@@ -5241,6 +5240,90 @@ tests: views never mutable, a view lent shared, an exclusive borrow of a
 view in any parameter list, as a written local or as a loop parameter, and
 lending a view that holds none of its loans, with the access checks or
 without them.
+
+### 16.64 Items that outlive the call that gave them, 10 December 2026
+
+The second part of the iterator trait that the author chose on 10 December
+2026 (plan, phase 5): a payload field may write `∈ it.*`, the shared
+borrows of the view behind a parameter `it : &~V`, and not the view, so
+that an item of the iterator outlives the call of `next` that gave it while
+the iterator is lent again ([T4], [L1], [L4]). Both readers take the origin
+(`text.rs` and `surface.rs`, `origin_name`), and a syntax origin stays a
+string, `"it.*"`; `typed::Parameter` has `held` beside `origins`, the
+parameters named with `.*`, which `resolve.rs` fills where the parameter
+lends a view exclusively and the field holds no exclusive borrow ([T4]).
+[U25] compares the origins of an implementation by position, `.*`
+included.
+
+The checker gives each parameter `y : &~V` a second loan that is live
+throughout, `LoanRoot::ParamHeld(y)`, shared and held by `y`: the loans of
+the borrows of the view, which the caller made before the call. Behind
+such a parameter each borrow field of the view is a place of its own, as in
+a view a name owns (`lent_view` in `place_to_loan_place` and
+`decompose_place_expr`), so `it.values[i]` is a place behind `it.values`
+and `it.at` one behind `it`, and the two do not overlap; a use of the
+parameter uses each borrow of the view in its own mode ([L5]). A borrow
+made through a shared borrow field of the view holds, of the loans of
+`it`, only `ParamHeld(it)` (`inherited_behind`), and [L4] lets a field
+`∈ it.*` hold that loan and loans behind the shared fields of the view.
+At a call, a payload `∈ y.*` holds the loans of the operand for `y` but
+those on the view itself (`held_through`, `operand_root`, `on_the_view`),
+in the loan pass and in the pass that carries loans round loops; the fact
+pass records the roots as for `∈ y`. The loans of every borrow of the view
+are given to the payload, those of an exclusive field too, where the rule
+gives only the shared ones: sound, since a loan held longer only refuses
+more, and a view with both kinds of field and an item `∈ it.*` is not yet
+in any program. The pass that carries loans round loops also gave the
+borrow of an owned view `&~c` none of the loans of `c`, as the loan pass
+had not before 16.63; it gives them now. And lending a view, owned or
+behind an `&~V`, makes an access behind each of its borrows in that
+borrow's mode again (RC47): `a := &t.values[0]` and then `zero(~t)` was
+accepted and stuck.
+
+The oracle and the erased semantics needed one change, for hosts: a place
+that a host names through a borrow that the view behind an argument
+`&~V` holds is reached through that borrow, with a tag under its tag and
+in the lesser of the two modes (`oracle::through_stored_borrows`, used by
+`Machine::lend` and `erased::lend`); before, the oracle looked for the
+place within the view itself and found a borrow where it wanted a value.
+[E-Host] takes as sources of `∈ y` the borrows of the view behind `y` as
+well as `y`, and of `∈ y.*` its shared borrows only. The seeded host names
+places behind the shared borrows of the view for `∈ y.*` (`Wanted::held`)
+and no exclusive place through a shared borrow. A borrow made in a
+defined control through a borrow field of the view already took that
+field's tag ([B3]), so an item survives the caller lending the cursor
+again. Compiled code needed no change: a payload borrow is an address, and
+the native stub of a host already went through a borrow it met on the way.
+
+`v2/tests/iterators/items.rails` (24 runs, 108 certificates, accepted
+whole) keeps an item while the cursor is lent again, carries the largest
+round a loop that lends the cursor each round, gives an item on through a
+control that lends the cursor on twice, and has hosts that give an item
+`∈ it.*`, a place within the view or through its borrows `∈ it`, and an
+exclusive borrow through the exclusive borrow of a view, with four answers
+that are host violations: a place in the view under `∈ it.*`, a value where
+a borrow belongs, an exclusive borrow through a shared one, and an item of
+a view that holds no shared borrow. `v2/tests/iterators/stuck/items.rails`
+(7 runs) is refused exactly where a run is stuck or in the control whose
+payload broke the caller's run: a push to the vector while an item is used,
+in a statement, round a loop and carried to the next round, and a view,
+owned or behind an `&~V`, lent while a borrow made through its exclusive
+borrow is used ([L3], [L5], RC47), an index of the cursor given as an item
+and an item through an exclusive borrow of a view, which a later call
+writes ([L4]). With `∈ it` the second call of `next` while the first item
+is used is refused by [L3]; five misuses of `.*` are refused by [T4];
+every run that ends runs in compiled code as in the oracle, at both widths,
+unoptimized and optimized (20 runs), from the core text that writes
+`∈ it.*`; example 8.7 of the reference model runs and checks as the
+document has it; the seeded host gives items `∈ it.*` over 40 seeds and
+no exclusive place through a shared borrow, as the erased semantics runs
+them. Each of 22 breaks fails one of these tests but one: [L4]'s condition
+that a loan behind the view lies behind a shared borrow of it, for `.*`, is
+equivalent, since a loan behind anything else in the view comes with the
+origin of `it`, which [L4] refuses for `.*`; the condition stays, as the
+rule says it. A use of the parameter itself is reached only from the core
+text, which can pass `zero(it)` where Rails reborrows, and the test runs
+that form too.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

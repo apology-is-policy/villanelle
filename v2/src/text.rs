@@ -686,13 +686,13 @@ impl Parser {
             let ty = self.ty()?;
             let mut origins = Vec::new();
             if allow_origins && self.eat_origin_keyword() {
-                origins.push(self.name("an origin parameter name")?);
+                origins.push(self.origin_name()?);
                 while self.peek() == &Tok::Comma
                     && matches!(self.peek_at(1), Tok::Name(_))
                     && self.peek_at(2) != &Tok::Colon
                 {
                     self.advance();
-                    origins.push(self.name("an origin parameter name")?);
+                    origins.push(self.origin_name()?);
                 }
             }
             out.push(Parameter { name, ty, origins });
@@ -702,6 +702,18 @@ impl Parser {
 
     fn parameters(&mut self) -> Parsed<Vec<Parameter>> {
         self.field_list(Tok::LeftParen, Tok::RightParen)
+    }
+
+    /// An origin of a payload field: a parameter `y`, or `y.*`, the shared
+    /// borrows of the view behind `y` ([T4]).
+    fn origin_name(&mut self) -> Parsed<String> {
+        let name = self.name("an origin parameter name")?;
+        if self.peek() == &Tok::Dot && self.peek_at(1) == &Tok::Star {
+            self.advance();
+            self.advance();
+            return Ok(format!("{name}.*"));
+        }
+        Ok(name)
     }
 
     fn contract_alternatives(&mut self, allow_origins: bool) -> Parsed<Vec<Alternative>> {

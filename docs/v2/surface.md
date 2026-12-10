@@ -350,7 +350,8 @@ TraitItem ::= type name | control name ( Param,* ) Sig
 ImplItem  ::= type name := Type | control name ( Param,* ) Sig {Body}
 Alts      ::= : Alt (│ Alt)*   |   one line for each, marked ├ and └
 Alt       ::= name [{ Field,* }] [↦ number]
-Field     ::= name : Type [∈ name,*]
+Field     ::= name : Type [∈ Origin,*]
+Origin    ::= name | name . *                    the second for name : &~V (core [T4])
 Param     ::= name : Type | name : Callable
 Callable  ::= Type → Type | ( Type,* ) → Type | ( Type,* ) ■ CAlt (│ CAlt)*
 CAlt      ::= name [{ name : Type,* }]
@@ -509,7 +510,10 @@ brackets.
 A constructor without fields may leave out its braces: `op.add`. It is told
 from the field of a value by its first name, which is a variant type and not
 a value. In `{ Field,* }`, a name after `∈` that is followed by `:` begins
-the next field, and any other name there is one more origin.
+the next field, and any other name there is one more origin. The origin
+`it.*` is the shared borrows of the view behind a parameter `it : &~V`, and
+not the view (core [T4]); a contract written `■ auto` infers the origin
+`it`, never `it.*`.
 
 A conditional `? c → a │ b` is the value of `a` where `c` holds and of `b`
 where it does not, and only that branch is evaluated (core, [E-Cond], the
@@ -1380,3 +1384,4 @@ and what asked for it:
 | 9 December 2026 | [U11] says that a slot whose type names a type parameter of the declaration called takes the mark that the value given asks for, that an expression that is not a place given for such an `&τ` is bound to a hidden name of its own type, and that an instance is held to the marks only in its abstract instance. | RS19 (review section 8): the reader asked the template's type, so a call that carried the mark at a resource was refused and one that did not was accepted, an instance at a resource was refused for the unmarked move that its abstract instance asks for, and a literal given for `source: &[item]` was bound at the type `[item]`. The sentence that the call carries the mark said so already. |
 | 10 December 2026 | Section 4.3 has the slice `p[e₁..e₂]`, written where a shared borrow of a vector is expected, with or without `&`; the formatter writes `..`. | The author's choice of 10 December 2026 for the views of phase 5 (plan, phase 5): `&[τ]` is the slice, `&p[e₁..e₂]` in the core ([E-Slice]). |
 | 10 December 2026 | [U10] has the forms `∀ i, x ∈ p`, `∀ k, v ∈ m`, `∀ x ∈ ▾v` and `∀ i ∈ a..b` with their elaborations, the grammar of section 4.2 the header `∀ name [, name] ∈ ([▾] Place \| Expr .. Expr)`, and note 9 the map. | The author's choice of 10 December 2026 for the iteration of phase 5 (plan, phase 5; corpus limit O1). |
+| 10 December 2026 | The grammar of section 4.2 has the origin `name.*` of a payload field, and section 4.3 says what it is. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): the origin `∈ it.*` (core [T4]). |

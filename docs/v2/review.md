@@ -1752,6 +1752,22 @@ seeds in the same places. Owed: the queries that take
 the steps, traced as for RC35 and RC38, and a repair measured on the
 kernels, these two seeds and the long campaigns of every slice.
 
+**RC47. Lending a view checked no access behind its borrows.** Found on 10
+December 2026 by the tests of the origin `∈ it.*`, closed the same day. A
+borrow made through the exclusive borrow of a view, `a := &t.values[0]`,
+goes through the view and so is refused nowhere; lending the view
+exclusively, `zero(~t)`, writes what that borrow lends, and the checker of
+`4e1fc7d` accepted a use of `a` after it while the run was stuck (`X4 B1`).
+[L5] says that lending a view uses each of its borrows in that borrow's
+own mode, as passing it does. The first form of `4e1fc7d` made those
+accesses; a break that left them out failed no test, and the reason given
+for dropping them (oracle section 16.63) overlooked borrows made through
+the view itself. The arm of `Expr::Borrow` in `eval_loan_expr` makes them
+again, for a view a name owns and for the view behind an `&~V`. Held by
+`through` and `inner` in `v2/tests/iterators/stuck/items.rails`
+(`the_checker_refuses_an_item_exactly_where_a_run_is_stuck_l3_l4`), each
+accepted and stuck without the change.
+
 ## 6. Oracle and erased interpreter, slices 2 to 4
 
 Each probe states what the core requires as a run directive. 21 of 56 fail.
@@ -4273,6 +4289,7 @@ A finding is closed here with the date and the test that holds it.
 | RC44 | Closed 4 December 2026. The ten-second release campaign checks seed 4180. `guarded_sites_share_their_parents_diagram_rc44` bounds the nodes for eight interleaved decisions. `the_witness_gives_interleaved_sites_in_program_order_m2` checks a stuck run and the order of its history (section 5). |
 | RC45 | Closed 5 December 2026. `set_tick_limit` resets `TICKS` to `0` alongside `TOTAL_TICKS`, so a fresh tick budget does not inherit the preceding check's 4,096-call sampling phase. Held by `a_fresh_tick_budget_does_not_inherit_the_sampling_phase_rc45` in `v2/tests/checker.rs` and the WASM repeatability check in `editors/web/src/test/rails_and_wasm.test.ts` (section 5). |
 | RC46 | Open since 9 December 2026. Slice 5 seeds 3338 (since `9592842`, a copy of a map changed) and 4762 (since conditionals were drawn) are refused at the limit of [J6]; no run is stuck. A trace of the costly queries and a repair are owed (section 5) |
+| RC47 | Closed 10 December 2026 (found the same day). Lending a view made no access behind its borrows, so a borrow made through the view's exclusive borrow survived a call that wrote behind it, accepted and stuck (since `4e1fc7d`). Held by `through` and `inner` of `v2/tests/iterators/stuck/items.rails` (section 5) |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |
@@ -4563,8 +4580,21 @@ Approved by the author on 23 November 2026, in this order:
    `slice_three_core_well_formedness_and_kinds` (`v2/tests/slice3.rs`), a
    view bound `~`, became legal by the author's choice; the case refuses
    the assignment of a borrow field of a mutable view in its place, by
-   [W8] still. The origin `∈ it.*`, the trait and `∀` over an
-   implementation are not begun.
+   [W8] still. The origin `∈ it.*` is in the crate since the same day
+   (oracle section 16.64): an item of the shared borrows of the view behind
+   `it` outlives the call of `next` that gave it while the cursor is lent
+   again ([T4], [L1], [L4]), in defined controls and from hosts.
+   `v2/tests/iterators/items.rails` (24 runs) reads, checks whole and
+   formats; `stuck/items.rails` (7 runs) is refused in exactly the controls
+   where a run is stuck or whose payload broke the caller's run, by [L3]
+   and [L4]; five misuses are refused by [T4]; every run that ends runs
+   natively as in the oracle, and the seeded host gives such items. The
+   One defect of `4e1fc7d` was found with it and closed, RC47: lending a
+   view made no access behind its borrows (section 5). The
+   checker gives a payload `∈ it.*` the loans of every borrow of the view,
+   where the rule gives those of its shared borrows only: sound, and no
+   program yet has a view with both kinds and such an item. The trait and
+   `∀` over an implementation are not begun.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

@@ -20,7 +20,7 @@ use crate::host::{Completion, Host};
 use crate::int::Int;
 use crate::oracle::{
     Config, Event, FrameRequests, HOST_SCOPE, RuntimePlace, RuntimeStep, ScopeId, TaskSetId, Value,
-    lent_within, list,
+    lent_within, list, through_stored_borrows,
 };
 use crate::syntax::escape_string;
 use crate::typed::{
@@ -1392,10 +1392,14 @@ struct TaskSet {
 
 /// [E-Extern]: a borrow in the payload of a host names a place within one
 /// of the arguments (`Value::within`); this is the borrow of that place.
-fn lend(arguments: &[Value], value: Value) -> Result<Value, String> {
+fn lend(
+    arguments: &[Value],
+    value: Value,
+    read: &dyn Fn(&RuntimePlace) -> Result<Value, String>,
+) -> Result<Value, String> {
     match value {
         Value::Ref { mode, place, .. } if place.scope == HOST_SCOPE => {
-            let (_, lent, _) = lent_within(arguments, &place)?;
+            let (_, lent, _) = through_stored_borrows(read, lent_within(arguments, &place)?);
             Ok(Value::Ref {
                 mode,
                 place: lent,
@@ -1407,7 +1411,7 @@ fn lend(arguments: &[Value], value: Value) -> Result<Value, String> {
             name,
             fields: fields
                 .into_iter()
-                .map(|field| lend(arguments, field))
+                .map(|field| lend(arguments, field, read))
                 .collect::<Result<_, _>>()?,
         }),
         other => Ok(other),
@@ -3631,7 +3635,11 @@ impl<'a> Machine<'a> {
         let payload: Vec<Value> = payload
             .iter()
             .zip(fields)
-            .map(|(value, field)| lend(arguments, arith.normalize(value, &field.ty)))
+            .map(|(value, field)| {
+                lend(arguments, arith.normalize(value, &field.ty), &|at| {
+                    self.read_place(at)
+                })
+            })
             .collect::<Result<_, _>>()?;
         if !callee_ctrl.is_pure(self.program) {
             let mut concrete_payload = Vec::with_capacity(payload.len());

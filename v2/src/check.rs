@@ -6012,7 +6012,7 @@ impl<'a> BodyChecker<'a> {
                         self.push_var_loan_root(var_id, g, root);
                     }
                 }
-                for &oidx in &field.origins {
+                for &oidx in field.origins.iter().chain(&field.held) {
                     if let Some(arg) = decision.arguments.get(oidx) {
                         self.record_expr_loan_roots(var_id, arg, atom);
                     }
@@ -7404,6 +7404,10 @@ enum LoanRoot {
     Owned(VarId),
     Behind(VarId, Vec<(StructId, usize)>),
     ParamOrigin(usize),
+    /// The shared borrows of the view behind a parameter of type `&~V`,
+    /// which the caller lent before the call and which nothing in it can
+    /// change: what a payload `∈ y.*` may hold ([T4], [L4]).
+    ParamHeld(usize),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -7507,13 +7511,14 @@ fn place_to_loan_place(program: &Program, body: &ControlBody, place: &Place) -> 
             })
             .collect()
     };
-    if matches!(root_ty, Type::Ref(_, _)) {
+    let lent_view = lent_view(program, root_ty);
+    if matches!(root_ty, Type::Ref(_, _)) && lent_view.is_none() {
         return LoanPlace {
             root: LoanRoot::Behind(place.root, Vec::new()),
             steps: convert_steps(&place.steps),
         };
     }
-    if program.is_view(root_ty) {
+    if program.is_view(root_ty) || lent_view.is_some() {
         let mut prefix = Vec::new();
         for (idx, step) in place.steps.iter().enumerate() {
             if let PlaceStep::Field(sid, fidx, fty) = step {
@@ -7529,9 +7534,47 @@ fn place_to_loan_place(program: &Program, body: &ControlBody, place: &Place) -> 
             }
         }
     }
+    // A place within the view behind an `&~V` that goes through none of
+    // its borrows is a place behind the parameter itself.
+    let root = if lent_view.is_some() {
+        LoanRoot::Behind(place.root, Vec::new())
+    } else {
+        LoanRoot::Owned(place.root)
+    };
     LoanPlace {
-        root: LoanRoot::Owned(place.root),
+        root,
         steps: convert_steps(&place.steps),
+    }
+}
+
+/// The name at the root of an operand for an `&~V` parameter: `&~p`, or a
+/// name of that type passed on.
+fn operand_root(argument: &Expr) -> Option<VarId> {
+    match argument {
+        Expr::Borrow(_, place, _) => Some(place.root),
+        Expr::Var(VarRef::Local(id), _) => Some(*id),
+        Expr::Move(inner, _) => operand_root(inner),
+        _ => None,
+    }
+}
+
+/// Whether a loan with the root `root` is a loan on the view that `view`
+/// holds or lends, rather than one that the view's borrows hold.
+fn on_the_view(root: &LoanRoot, view: VarId) -> bool {
+    match root {
+        LoanRoot::Owned(v) | LoanRoot::ParamOrigin(v) => *v == view,
+        LoanRoot::Behind(v, prefix) => *v == view && prefix.is_empty(),
+        LoanRoot::ParamHeld(_) => false,
+    }
+}
+
+/// The view behind a name of type `&~V` ([W6]), whose borrow fields are
+/// places of their own: a borrow through one of them is a borrow behind
+/// that field, as for a view that the name owns ([L1], [L5]).
+fn lent_view<'t>(program: &Program, ty: &'t Type) -> Option<&'t Type> {
+    match ty {
+        Type::Ref(BorrowMode::Exclusive, inner) if program.is_view(inner) => Some(inner),
+        _ => None,
     }
 }
 
@@ -7587,7 +7630,8 @@ fn decompose_place_expr<'e>(
         })
         .collect();
     let root_ty = &body.vars[root].ty;
-    if matches!(root_ty, Type::Ref(_, _)) {
+    let lent_view = lent_view(program, root_ty);
+    if matches!(root_ty, Type::Ref(_, _)) && lent_view.is_none() {
         return Some(DecomposedPlace {
             root,
             loan_place: LoanPlace {
@@ -7600,7 +7644,7 @@ fn decompose_place_expr<'e>(
         });
     }
     let mut prefix = Vec::new();
-    if program.is_view(root_ty) {
+    if program.is_view(root_ty) || lent_view.is_some() {
         for (idx, step) in raw_rev.iter().enumerate() {
             if let RawStep::Field(sid, fidx, decl_ty) = step {
                 prefix.push((*sid, *fidx));
@@ -7621,10 +7665,15 @@ fn decompose_place_expr<'e>(
             }
         }
     }
+    let loan_root = if lent_view.is_some() {
+        LoanRoot::Behind(root, Vec::new())
+    } else {
+        LoanRoot::Owned(root)
+    };
     Some(DecomposedPlace {
         root,
         loan_place: LoanPlace {
-            root: LoanRoot::Owned(root),
+            root: loan_root,
             steps: raw_field_steps.clone(),
         },
         raw_field_steps,
@@ -7825,6 +7874,20 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     holders: vec![(Holder::Var(pidx), bdd::TRUE)],
                 });
             }
+            // The loans of the shared borrows of the view behind an `&~V`
+            // parameter are live throughout too, apart from the loan on the
+            // view itself ([L2], [L4]).
+            if lent_view(bc.program, pty).is_some() {
+                loans.push(Loan {
+                    place: LoanPlace {
+                        root: LoanRoot::ParamHeld(pidx),
+                        steps: Vec::new(),
+                    },
+                    mode: BorrowMode::Shared,
+                    created_on: bdd::TRUE,
+                    holders: vec![(Holder::Var(pidx), bdd::TRUE)],
+                });
+            }
         }
         LoanChecker {
             bc,
@@ -7856,6 +7919,9 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             }
             LoanRoot::ParamOrigin(pidx) => {
                 format!("origin({})", self.bc.body.vars[*pidx].name)
+            }
+            LoanRoot::ParamHeld(pidx) => {
+                format!("origin({}.*)", self.bc.body.vars[*pidx].name)
             }
         };
         for step in &place.steps {
@@ -8423,6 +8489,48 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 .all(|step| matches!(step, LoanStep::Field(_, _)))
     }
 
+    /// Whether `prefix` goes through the fields of the view behind the
+    /// parameter `var`, of type `&~V`, to one of its shared borrows: what is
+    /// behind it, the caller lent before the call ([T4], `∈ y.*`).
+    fn behind_a_shared_field(&self, var: VarId, prefix: &[(StructId, usize)]) -> bool {
+        lent_view(self.bc.program, &self.bc.body.vars[var].ty).is_some()
+            && prefix.last().is_some_and(|&(sid, fidx)| {
+                matches!(
+                    self.bc.program.structs[sid].fields[fidx].ty,
+                    Type::Ref(BorrowMode::Shared, _)
+                )
+            })
+    }
+
+    /// The loans that a borrow made through `var` holds besides its own
+    /// ([L1]): every loan that `var` holds, or, behind a shared borrow of
+    /// the view behind an `&~V`, only the loans of those borrows.
+    fn inherited_behind(
+        &mut self,
+        var: VarId,
+        prefix: &[(StructId, usize)],
+        r_i: Formula,
+    ) -> Vec<(usize, Formula)> {
+        let mut loans = self.loans_for_holder(Holder::Var(var), r_i);
+        if self.behind_a_shared_field(var, prefix) {
+            loans.retain(|&(lid, _)| matches!(self.loans[lid].place.root, LoanRoot::ParamHeld(_)));
+        }
+        loans
+    }
+
+    /// The loans of the operand `argument` that a payload `∈ y.*` holds:
+    /// all but those on the view itself ([L1]).
+    fn held_through(&self, argument: &Expr, loans: &[(usize, Formula)]) -> Vec<(usize, Formula)> {
+        let Some(view) = operand_root(argument) else {
+            return loans.to_vec();
+        };
+        loans
+            .iter()
+            .copied()
+            .filter(|&(lid, _)| !on_the_view(&self.loans[lid].place.root, view))
+            .collect()
+    }
+
     fn eval_loan_expr(
         &mut self,
         expr: &Expr,
@@ -8476,6 +8584,23 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                         active_temps,
                         line,
                     )?;
+                    // [L5]: a use of the view behind an `&~V` uses each of
+                    // its borrows in that borrow's own mode.
+                    if let Some(view_ty) = lent_view(self.bc.program, &var_ty) {
+                        for (prefix, mode) in view_borrow_field_paths(self.bc.program, view_ty) {
+                            self.check_access(
+                                &LoanPlace {
+                                    root: LoanRoot::Behind(*id, prefix),
+                                    steps: Vec::new(),
+                                },
+                                is_write && mode == BorrowMode::Exclusive,
+                                Some(Holder::Var(*id)),
+                                ctx,
+                                active_temps,
+                                line,
+                            )?;
+                        }
+                    }
                     Ok(if is_ref_val {
                         self.loans_for_holder(Holder::Var(*id), ctx.r_i)
                     } else {
@@ -8556,6 +8681,56 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     active_temps,
                     line,
                 )?;
+                // [L5]: lending a view, owned or behind an `&~V`, uses each
+                // of its borrows in that borrow's own mode, as passing it
+                // does: a borrow made through one of them before, which goes
+                // through the view and so was refused nowhere, is met here
+                // (RC47).
+                if self.bc.program.is_view(&place.ty)
+                    && lp
+                        .steps
+                        .iter()
+                        .all(|step| matches!(step, LoanStep::Field(_, _)))
+                {
+                    let root = match &lp.root {
+                        LoanRoot::Owned(view) => Some(*view),
+                        LoanRoot::Behind(var, prefix)
+                            if prefix.is_empty()
+                                && lent_view(self.bc.program, &self.bc.body.vars[*var].ty)
+                                    .is_some() =>
+                        {
+                            Some(*var)
+                        }
+                        _ => None,
+                    };
+                    if let Some(root) = root {
+                        let at: Vec<(StructId, usize)> = lp
+                            .steps
+                            .iter()
+                            .filter_map(|step| match step {
+                                LoanStep::Field(sid, fidx) => Some((*sid, *fidx)),
+                                LoanStep::Elem => None,
+                            })
+                            .collect();
+                        for (sub, field_mode) in view_borrow_field_paths(self.bc.program, &place.ty)
+                        {
+                            let mut prefix = at.clone();
+                            prefix.extend(sub);
+                            self.check_access(
+                                &LoanPlace {
+                                    root: LoanRoot::Behind(root, prefix),
+                                    steps: Vec::new(),
+                                },
+                                *mode == BorrowMode::Exclusive
+                                    && field_mode == BorrowMode::Exclusive,
+                                Some(Holder::Var(root)),
+                                ctx,
+                                active_temps,
+                                line,
+                            )?;
+                        }
+                    }
+                }
                 let temp = self.fresh_temp();
                 active_temps.push(temp);
                 let lid = self.loans.len();
@@ -8566,17 +8741,13 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     holders: vec![(temp, ctx.r_i)],
                 });
                 let mut ret = vec![(lid, ctx.r_i)];
-                if matches!(lp.root, LoanRoot::Behind(_, _)) {
-                    let inherited = self.loans_for_holder(Holder::Var(place.root), ctx.r_i);
+                if let LoanRoot::Behind(var, prefix) = &lp.root {
+                    let inherited = self.inherited_behind(*var, prefix, ctx.r_i);
                     self.attach_holder_loans(temp, &inherited, ctx.r_i);
                     ret.extend(inherited);
                 } else if self.lends_a_view(&lp, &place.ty) {
-                    // [L5]: lending a view uses it, and the borrow holds the
-                    // loans that the view holds ([L1]), so the command uses
-                    // them ([L2]). No access behind its fields needs a check
-                    // of its own: a loan that one would meet was made after
-                    // the view's, which was live then, as this statement
-                    // mentions the view, and so was refused where it was made.
+                    // [L5]: the borrow of a view holds the loans that the
+                    // view holds ([L1]), so the command uses them ([L2]).
                     let LoanRoot::Owned(view) = lp.root else {
                         unreachable!("a view lent from a name it owns")
                     };
@@ -8603,10 +8774,16 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                         let ictx = ctx.with_later(&ilater);
                         self.eval_loan_expr(ie, false, &ictx, active_temps, line)?;
                     }
+                    // The view itself: owned by the name, or behind an `&~V`.
+                    let view_root =
+                        match lent_view(self.bc.program, &self.bc.body.vars[decomp.root].ty) {
+                            Some(_) => LoanRoot::Behind(decomp.root, Vec::new()),
+                            None => LoanRoot::Owned(decomp.root),
+                        };
                     if let Type::Ref(fmode, _) = expr_ty {
                         self.check_access(
                             &LoanPlace {
-                                root: LoanRoot::Owned(decomp.root),
+                                root: view_root,
                                 steps: decomp.raw_field_steps.clone(),
                             },
                             false,
@@ -8617,7 +8794,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                         )?;
                         self.check_access(
                             &LoanPlace {
-                                root: LoanRoot::Behind(decomp.root, decomp.view_prefix),
+                                root: LoanRoot::Behind(decomp.root, decomp.view_prefix.clone()),
                                 steps: Vec::new(),
                             },
                             *fmode == BorrowMode::Exclusive,
@@ -8626,12 +8803,16 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                             active_temps,
                             line,
                         )?;
-                        return Ok(self.loans_for_holder(Holder::Var(decomp.root), ctx.r_i));
+                        return Ok(self.inherited_behind(
+                            decomp.root,
+                            &decomp.view_prefix,
+                            ctx.r_i,
+                        ));
                     } else if self.bc.program.is_view(expr_ty) {
                         let is_write = consumed && self.bc.program.kind(expr_ty) != Kind::Copy;
                         self.check_access(
                             &LoanPlace {
-                                root: LoanRoot::Owned(decomp.root),
+                                root: view_root,
                                 steps: decomp.raw_field_steps,
                             },
                             is_write,
@@ -8834,7 +9015,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         let body = self.bc.body;
         let is_outside = |root: &LoanRoot| -> bool {
             match root {
-                LoanRoot::ParamOrigin(_) => true,
+                LoanRoot::ParamOrigin(_) | LoanRoot::ParamHeld(_) => true,
                 LoanRoot::Owned(v) | LoanRoot::Behind(v, _) => {
                     ancestors.contains(&body.vars[*v].body)
                 }
@@ -9058,6 +9239,22 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                                             env_map.entry(v).or_default(),
                                             items.clone(),
                                         );
+                                    }
+                                }
+                                for &hidx in &field.held {
+                                    if let (Some(items), Some(argument)) =
+                                        (arg_items.get(hidx), arguments.get(hidx))
+                                    {
+                                        let view = operand_root(argument);
+                                        let held: Vec<(LoanPlace, BorrowMode)> = items
+                                            .iter()
+                                            .filter(|(place, _)| {
+                                                view.is_none_or(|v| !on_the_view(&place.root, v))
+                                            })
+                                            .cloned()
+                                            .collect();
+                                        changed |=
+                                            extend_loan_pairs(env_map.entry(v).or_default(), held);
                                     }
                                 }
                             }
@@ -9430,6 +9627,14 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                                         self.attach_holder_loans(Holder::Var(var_id), src, g);
                                     }
                                 }
+                                for &hidx in &field.held {
+                                    if let (Some(src), Some(argument)) =
+                                        (arg_loans.get(hidx), arguments.get(hidx))
+                                    {
+                                        let src = self.held_through(argument, src);
+                                        self.attach_holder_loans(Holder::Var(var_id), &src, g);
+                                    }
+                                }
                             }
                         }
                     }
@@ -9581,8 +9786,17 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                                 let loan = &self.loans[lid];
                                 let allowed = match &loan.place.root {
                                     LoanRoot::ParamOrigin(pidx) => field.origins.contains(pidx),
-                                    LoanRoot::Behind(v, _) if *v < self.bc.param_types.len() => {
+                                    // `∈ y.*` takes what the view behind `y`
+                                    // lends shared, and `∈ y` all of it.
+                                    LoanRoot::ParamHeld(pidx) => {
+                                        field.origins.contains(pidx) || field.held.contains(pidx)
+                                    }
+                                    LoanRoot::Behind(v, prefix)
+                                        if *v < self.bc.param_types.len() =>
+                                    {
                                         field.origins.contains(v)
+                                            || (field.held.contains(v)
+                                                && self.behind_a_shared_field(*v, prefix))
                                     }
                                     LoanRoot::Behind(_, _) => true,
                                     LoanRoot::Owned(_) => false,
@@ -9697,10 +9911,38 @@ fn expr_structural_external_loans(
             if is_outside(&lp.root) {
                 out.push((lp.clone(), *mode));
             }
-            if matches!(lp.root, LoanRoot::Behind(_, _))
+            // [L1], [L5]: a borrow through a borrow, and the borrow of a view,
+            // hold what the borrow or the view holds; behind a shared borrow
+            // of the view behind an `&~V`, only what those borrows hold.
+            let lends_a_view = matches!(lp.root, LoanRoot::Owned(_))
+                && program.is_view(&place.ty)
+                && lp
+                    .steps
+                    .iter()
+                    .all(|step| matches!(step, LoanStep::Field(_, _)));
+            if (matches!(lp.root, LoanRoot::Behind(_, _)) || lends_a_view)
                 && let Some(inherited) = env.get(&place.root)
             {
-                out.extend(inherited.iter().cloned());
+                let shared_field = match &lp.root {
+                    LoanRoot::Behind(var, prefix) => {
+                        lent_view(program, &body.vars[*var].ty).is_some()
+                            && prefix.last().is_some_and(|&(sid, fidx)| {
+                                matches!(
+                                    program.structs[sid].fields[fidx].ty,
+                                    Type::Ref(BorrowMode::Shared, _)
+                                )
+                            })
+                    }
+                    _ => false,
+                };
+                out.extend(
+                    inherited
+                        .iter()
+                        .filter(|(place, _)| {
+                            !shared_field || matches!(place.root, LoanRoot::ParamHeld(_))
+                        })
+                        .cloned(),
+                );
             }
         }
         Expr::Var(VarRef::Local(id), ty) if program.contains_borrow_or_view(ty) => {

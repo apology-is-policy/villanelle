@@ -81,7 +81,9 @@ the borrow, or a borrow derived from it, are the loan's **holders**.
   changed in shape only if its root was bound with `~` or it is reached through
   an exclusive borrow ([C1]).
 - **[RM9] Leaving.** A borrow leaves a control only in a payload field whose
-  `∈` names the parameters it came from. It leaves a loop, or goes round one,
+  `∈` names the parameters it came from, or, where it came through a shared
+  borrow of the view behind a parameter `it : &~V`, names `it.*` (example
+  8.7). It leaves a loop, or goes round one,
   only if what it borrows outlives the iteration ([L4]).
 - **[RM10] Loops.** A borrow that goes from one iteration to the next is a loop
   parameter. It is treated as holding its loans through the whole body
@@ -953,6 +955,43 @@ or lent it exclusively, would be refused by [L3]. `it.at ← it.at + 1` writes
 a field of `copy` kind through the exclusive borrow; `it.values ← …` would
 be refused, by [W8] for a borrow and by [C1] for the vector behind it.
 
+### 8.7 Items that outlive the call that gave them
+
+A payload field may name `it.*`: the shared borrows of the view behind
+`it`, and not the view ([T4]). The author chose it on 10 December 2026 for
+the iterator trait, whose `next` gives an item that is still used when the
+iterator is lent again.
+
+```text
+view struct cursor {values: &[u32], at: usize}
+
+control next(it: &~cursor) ■ found {value: &u32 ∈ it.*} │ finished
+│ ? it.at ≥ len(it.values) → ■ finished
+│ value: &u32 := it.values[it.at]
+│ it.at ← it.at + 1
+│ ■ found {value}
+╵
+
+control first_two(values: [u32]) ■ done {sum: u32}
+│ ~c: cursor := cursor {&values, 0}
+│ Δ next(~c): found {a} │ finished → ■ done {0}
+│ Δ next(~c): found {b} → ■ done {a +| b} │ finished → ■ done {a}
+╵
+```
+
+**Accepted.** In `next`, `it.values[it.at]` is a place behind the shared
+borrow `values` of the view behind `it`, so the borrow holds, of the loans
+of `it`, only the origin of `it.*` ([L1]), and the payload names `it.*`
+([L4]). The assignment to `it.at` writes the view, which the item does not
+borrow. In `first_two`, `a` holds the loan of `c` on `values`, and not the
+loan on `c` ([L1]): the second call lends `c` again while `a` is still to be
+used, and nothing in that call can change what `a` refers to, since `values`
+is never assigned ([W8]) and lends shared. Written `∈ it`, the contract
+would let `a` hold the loan on `c`, and the second call would be refused by
+[L3]. `■ found {&it.at}` under `∈ it.*` would be refused by [L4], and so
+would an item borrowed through an exclusive borrow of a view, which a later
+call could write.
+
 ## 9. What is rejected, and what to write instead
 
 | Attempt | Rejected by | Write instead |
@@ -1248,3 +1287,4 @@ and what asked for it:
 | --- | --- | --- |
 | 23 November 2026 | `insert` has the alternative `replaced {previous: v}` in section 3, and the core form of example 6.3 names the payload. The surface forms are as they were: an arm without a pattern binds nothing ([U8]). | The oracle (review finding RO9): the corpus prelude gives `insert` that contract, and with the listing of section 3 the example was refused by [C2]. A map whose values hold obligations could not give up a replaced value in any other way. |
 | 10 December 2026 | [RM2] names its one exception, a view lent exclusively; example 8.4 calls the borrow it refuses a shared one; example 8.6 is new. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): views mutable in their fields of `copy` kind and lent exclusively (core [W6], [W8], [L5]). |
+| 10 December 2026 | [RM9] names the origin `it.*`; example 8.7 is new. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): an item outlives the call of `next` that gave it (core [T4], [L1], [L4]). |

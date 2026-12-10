@@ -2691,6 +2691,20 @@ impl Parser {
         matches!(get(1), Tok::Name(_)) && get(2) == &Tok::Colon
     }
 
+    /// An origin of a payload field: a parameter `y`, or `y.*`, the shared
+    /// borrows of the view behind `y` ([T4]).
+    fn origin_name(&mut self, clause: &'static str) -> Result<String, Error> {
+        let name = self.name(clause, "an origin parameter name")?;
+        if self.peek() == &Tok::Dot
+            && self.tokens.get(self.pos + 1).map(|t| &t.tok) == Some(&Tok::Star)
+        {
+            self.advance();
+            self.advance();
+            return Ok(format!("{name}.*"));
+        }
+        Ok(name)
+    }
+
     fn eat_origin_keyword(&mut self) -> bool {
         if self.eat(&Tok::In) {
             return true;
@@ -2779,14 +2793,14 @@ impl Parser {
                 if allow_origins && self.eat_origin_keyword() {
                     origin_layout.marker = marker;
                     origin_layout.names.push(self.line_break());
-                    origins.push(self.name(clause, "an origin parameter name")?);
+                    origins.push(self.origin_name(clause)?);
                     while self.peek() == &Tok::Comma {
                         let next1 = &self.tokens[(self.pos + 1).min(self.tokens.len() - 1)].tok;
                         let next2 = &self.tokens[(self.pos + 2).min(self.tokens.len() - 1)].tok;
                         if matches!(next1, Tok::Name(_)) && next2 != &Tok::Colon {
                             self.advance();
                             origin_layout.names.push(self.line_break());
-                            origins.push(self.name(clause, "an origin parameter name")?);
+                            origins.push(self.origin_name(clause)?);
                         } else {
                             break;
                         }
@@ -6929,12 +6943,16 @@ impl Elaborator {
                     let origins: Vec<String> = field
                         .origins
                         .iter()
-                        .map(
-                            |origin| match parameters.iter().position(|p| &p.name == origin) {
-                                Some(index) => format!("parameter {}", index + 1),
+                        .map(|origin| {
+                            let (base, suffix) = match origin.strip_suffix(".*") {
+                                Some(base) => (base, ".*"),
+                                None => (origin.as_str(), ""),
+                            };
+                            match parameters.iter().position(|p| p.name == base) {
+                                Some(index) => format!("parameter {}{suffix}", index + 1),
                                 None => origin.clone(),
-                            },
-                        )
+                            }
+                        })
                         .collect();
                     if origins.is_empty() {
                         format_surface_type(&field.ty)

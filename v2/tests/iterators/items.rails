@@ -1,0 +1,119 @@
+┄ Items that outlive the call of `next` that gave them: a payload `∈ it.*`
+┄ holds the loans of the shared borrows of the view behind `it`, and none on
+┄ the view (core [T4], [L1], [L4]).
+
+view struct cursor {values: &[u32], at: usize}
+
+view struct tail {values: &~[u32], from: usize}
+
+control next(it: &~cursor) ■ found {value: &u32 ∈ it.*} │ finished
+│ ? it.at ≥ len(it.values) → ■ finished
+│ value: &u32 := it.values[it.at]
+│ it.at ← it.at + 1
+│ ■ found {value}
+╵
+
+┄ The first item is still used when the cursor is lent again.
+control first_two(values: [u32]) ■ done {sum: u32}
+│ ~c: cursor := cursor {&values, 0}
+│ Δ next(~c): found {a} │ finished → ■ done {0}
+│ Δ next(~c): found {b} → ■ done {a +| b} │ finished → ■ done {a}
+╵
+//! run first_two([4, 5, 6]) => done done {9}
+//! run first_two([4]) => done done {4}
+//! run first_two([]) => done done {0}
+
+┄ The largest item goes round a loop that lends the cursor each round.
+control largest(values: [u32]) ■ done {best: u32}
+│ ~c: cursor := cursor {&values, 0}
+│ Δ next(~c): found {first} │ finished → ■ done {0}
+│ ↻ walk(best: &u32 := first)
+│ ║ Δ next(~c): found {x} │ finished → □ out {n: best +| 0}
+│ ║ ? x > best → ↑ walk(x)
+│ ║ ↑ walk(best)
+╞═ out: ■ done {n}
+╵
+//! run largest([3, 9, 2]) => done done {9}
+//! run largest([7]) => done done {7}
+//! run largest([]) => done done {0}
+
+┄ A control that lends the cursor on, twice, and gives the first item.
+control skip(it: &~cursor) ■ found {value: &u32 ∈ it.*} │ finished
+│ Δ next(~it): found {a} │ finished → ■ finished
+│ Δ next(~it): found {b} → ■ found {a} │ finished → ■ found {a}
+╵
+
+control skipping(values: [u32]) ■ done {sum: u32}
+│ ~c: cursor := cursor {&values, 0}
+│ Δ skip(~c): found {a} │ finished → ■ done {0}
+│ Δ skip(~c): found {b} → ■ done {a +| b} │ finished → ■ done {a}
+╵
+//! run skipping([1, 2, 3, 4]) => done done {4}
+//! run skipping([1, 2, 10]) => done done {11}
+//! run skipping([1]) => done done {1}
+//! run skipping([]) => done done {0}
+
+┄ A host gives an item through the shared borrow of the view.
+extern control pick(it: &~cursor) ■ found {value: &u32 ∈ it.*} │ finished uses io
+
+control picked(values: [u32]) ■ done {sum: u32}
+│ ~c: cursor := cursor {&values, 0}
+│ Δ pick(~c): found {a} │ finished → ■ done {0}
+│ Δ pick(~c): found {b} → ■ done {a +| b} │ finished → ■ done {a}
+╵
+//! run picked([4, 5]) with [pick -> found {&it.values[1]}; pick -> found {&it.values[0]}] => done done {9}
+//! run picked([4, 5]) with [pick -> found {&it.values[1]}; pick -> finished] => done done {5}
+//! run picked([4, 5]) with [pick -> finished] => done done {0}
+//! run picked([4, 5]) with [pick -> found {&it.at}] => violation
+//! run picked([4, 5]) with [pick -> found {9}] => violation
+
+┄ `∈ it` lets a host give a place in the view or through its borrows.
+extern control any(it: &~cursor) ■ found {value: &usize ∈ it} │ finished
+
+extern control element(it: &~cursor) ■ found {value: &u32 ∈ it} │ finished
+
+control positions(values: [u32]) ■ done {n: usize}
+│ ~c: cursor := cursor {&values, 3}
+│ Δ any(~c): found {a} → ■ done {a} │ finished → ■ done {0}
+╵
+//! run positions([4]) with [any -> found {&it.at}] => done done {3}
+//! run positions([4]) with [any -> finished] => done done {0}
+
+control elements(values: [u32]) ■ done {n: u32}
+│ ~c: cursor := cursor {&values, 0}
+│ Δ element(~c): found {a} → ■ done {a} │ finished → ■ done {0}
+╵
+//! run elements([4, 8]) with [element -> found {&it.values[1]}] => done done {8}
+
+┄ An exclusive borrow through the exclusive borrow of a view.
+extern control take(it: &~tail) ■ found {value: &~u32 ∈ it} │ finished
+
+extern control steal(it: &~cursor) ■ found {value: &~u32 ∈ it} │ finished
+
+control write(values: [u32]) ■ done {first: u32}
+│ ~v: [u32] := values
+│ ~t: tail := tail {~v, 0}
+│ Δ take(~t): found {a} → a ← 7 │ finished
+│ ? len(v) = 0 → ■ done {0}
+│ ■ done {v[0]}
+╵
+//! run write([4]) with [take -> found {&~it.values[0]}] => done done {7}
+//! run write([4]) with [take -> finished] => done done {4}
+
+control stolen(values: [u32]) ■ done
+│ ~c: cursor := cursor {&values, 0}
+│ Δ steal(~c): found {a} → ■ done │ finished → ■ done
+╵
+//! run stolen([4]) with [steal -> found {&~it.values[0]}] => violation
+//! run stolen([4]) with [steal -> found {&~it.at}] => done done
+
+┄ A view that holds no shared borrow gives no item `∈ it.*`.
+extern control peek(it: &~tail) ■ found {value: &u32 ∈ it.*} │ finished
+
+control peeked(values: [u32]) ■ done
+│ ~v: [u32] := values
+│ ~t: tail := tail {~v, 0}
+│ Δ peek(~t): found {a} → ■ done │ finished → ■ done
+╵
+//! run peeked([4]) with [peek -> found {&it.values[0]}] => violation
+//! run peeked([4]) with [peek -> finished] => done done
