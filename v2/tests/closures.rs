@@ -1056,3 +1056,214 @@ control c(x: u32) ■ fine │ bad {reason: ticket}
     let checked = villanelle_v2::check_with_templates(&program, templates.as_ref());
     assert!(checked.is_ok(), "{}", checked.err().unwrap());
 }
+
+/// Lambdas given as operands, for the mutation kinds of closures: `scaled`
+/// and `divided` read a captured name in arithmetic that holds for the
+/// value it has at the call, `compared` reads one in a comparison, and
+/// `lends` captures a vector beside an operand that lends another vector
+/// exclusively, `shares` one beside an operand that lends another shared,
+/// and `looped` captures a loop's parameter in a lambda that a capture
+/// gives.
+const CLOSING: &str = r#"
+control apply(f : (u32) → u32, x : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {f(x)}
+
+control holds(f : (u32) → bool, x : u32) ■ { yes │ no }
+⊤ ▷ t : ? f(x)
+t.true ▷ ■ yes
+⊤ ▷ ■ no
+
+control grow(values : &~[u32], f : (u32) → bool) ■ { done {n : usize} }
+⊤ ▷ t : ? f(1)
+⊤ ▷ ■ done {len(values)}
+
+control reads(values : &[u32], f : (u32) → bool) ■ { done {n : usize} }
+⊤ ▷ t : ? f(1)
+⊤ ▷ ■ done {len(values)}
+
+control scaled() ■ { done {v : u32} }
+⊤ ▷ k := 1000
+⊤ ▷ r : Δ apply(y ↦ k * 3, 4000000000) ▸ result {v}
+⊤ ▷ ■ done {v}
+
+control divided() ■ { done {v : u32} }
+⊤ ▷ k := 5
+⊤ ▷ r : Δ apply(y ↦ k + 100 / k, 0) ▸ result {v}
+⊤ ▷ ■ done {v}
+
+control compared() ■ { done }
+⊤ ▷ k := 7
+⊤ ▷ r : Δ holds(y ↦ y < k, 3) ▸ yes │ no
+⊤ ▷ ■ done
+
+control lends() ■ { done }
+⊤ ▷ ~v : [u32] := [1]
+⊤ ▷ w : [u32] := [2]
+⊤ ▷ r : Δ grow(&~v, y ↦ len(w) = 0) ▸ done {n}
+⊤ ▷ ■ done
+
+control shares() ■ { done }
+⊤ ▷ v : [u32] := [1]
+⊤ ▷ w : [u32] := [2]
+⊤ ▷ r : Δ reads(&v, y ↦ len(w) = 0) ▸ done {n}
+⊤ ▷ ■ done
+
+control looped() ■ { done }
+⊤ ▷ l : ↻ turn(k : u32 := 0) {
+    ⊢ k ≤ 3
+    ⊤ ▷ d : ? k = 3
+    d.true ▷ □ out {}
+    ⊤ ▷ o := capture holds(y ↦ y < k, 2)
+    ⊤ ▷ e : Δ outcome(o) ▸ yes │ no
+    ⊤ ▷ ↑ turn(k + 1)
+} ▸ out {}
+⊤ ▷ ■ done
+"#;
+
+/// The kinds of mutation of closures each break a rule of a lambda: a
+/// mutant of [`CLOSING`] of each kind is stuck in the controls listed and
+/// in no other, and the checker rejects every mutant of any kind that is
+/// stuck. A captured name or a literal read as a parameter of the lambda
+/// owes its obligations for the value the callee gives, `4000000000 * 3`
+/// and `100 / 0` here ([P9], X7), and is valid where it owes none (`y <
+/// y`); a capture or a literal of a type that no parameter has (`len(w) =
+/// 0`) gives no such mutant, and each read is a mutant of its own. A
+/// capture of the vector that another operand lends exclusively ends that
+/// loan, and the callee is stuck where it reads through it ([L3], X4);
+/// beside a shared loan it is no mutant. Lambdas in loops and in captures
+/// are reached. The program itself runs to its ends, and the checker
+/// accepts it.
+#[test]
+fn mutations_of_closures_are_stuck_and_rejected_p9_l3() {
+    use std::collections::{BTreeMap, BTreeSet};
+    use villanelle_v2::mutate::{Class, Kind, Mutant, classify, mutate};
+
+    let tree = text::parse(CLOSING).expect("the program reads");
+    let program = villanelle_v2::resolve::resolve(&tree).expect("the program resolves");
+    assert!(
+        check::check(&program).is_ok(),
+        "the checker accepts the program"
+    );
+    // A mutant whose loop no longer ends is not stuck; a small fuel says
+    // so soon.
+    let config = Config {
+        fuel: 10_000,
+        ..Config::default()
+    };
+    let runs: Vec<(String, Vec<villanelle_v2::oracle::Value>)> =
+        ["scaled", "divided", "compared", "lends", "shares", "looped"]
+            .into_iter()
+            .map(|entry| (entry.to_string(), Vec::new()))
+            .collect();
+    let whole = Mutant {
+        kind: Kind::LambdaParameter,
+        control: String::new(),
+        detail: String::new(),
+        program: tree.clone(),
+    };
+    assert!(
+        matches!(classify(&whole, &runs, 1, &config), Class::Unstuck),
+        "a run of the program is stuck"
+    );
+
+    let mutants = mutate(&tree);
+    // The kinds of closures come after every other.
+    let first = mutants
+        .iter()
+        .position(|mutant| matches!(mutant.kind, Kind::LambdaParameter | Kind::CaptureLent))
+        .expect("mutants of closures");
+    assert!(
+        mutants[first..]
+            .iter()
+            .all(|mutant| matches!(mutant.kind, Kind::LambdaParameter | Kind::CaptureLent)),
+        "a mutant of another kind after those of closures"
+    );
+    let mut stuck: BTreeMap<Kind, BTreeSet<String>> = BTreeMap::new();
+    let mut made: BTreeMap<Kind, Vec<String>> = BTreeMap::new();
+    let mut lambdas = Vec::new();
+    let printed = tree.print();
+    let printed: BTreeSet<&str> = printed.lines().collect();
+    for mutant in mutants {
+        if matches!(mutant.kind, Kind::LambdaParameter | Kind::CaptureLent) {
+            made.entry(mutant.kind)
+                .or_default()
+                .push(format!("{}: {}", mutant.control, mutant.detail));
+            let text = mutant.program.print();
+            let changed = text.lines().filter(|line| !printed.contains(line));
+            lambdas.extend(changed.map(|line| format!("{}: {}", mutant.control, line.trim())));
+        }
+        let Class::Stuck(state) = classify(&mutant, &runs, 1, &config) else {
+            continue;
+        };
+        stuck.entry(mutant.kind).or_default().insert(format!(
+            "{} X{} {}",
+            mutant.control, state.state, state.clause
+        ));
+        let resolved = villanelle_v2::resolve::resolve(&mutant.program).expect("it ran");
+        assert!(
+            check::check(&resolved).is_err(),
+            "{:?} in `{}` ({}) is stuck (X{} {}: {}) and the checker accepts it:\n{}",
+            mutant.kind,
+            mutant.control,
+            mutant.detail,
+            state.state,
+            state.clause,
+            state.detail,
+            mutant.program.print()
+        );
+    }
+    let states = |kind: Kind| -> Vec<String> {
+        stuck
+            .get(&kind)
+            .map(|set| set.iter().cloned().collect())
+            .unwrap_or_default()
+    };
+    assert_eq!(
+        made[&Kind::LambdaParameter],
+        [
+            "scaled: read 0, `k`, to the parameter `y` in the lambda for parameter 0 of `apply` \
+             (call 0)",
+            "scaled: read 1, `3`, to the parameter `y` in the lambda for parameter 0 of `apply` \
+             (call 0)",
+            "divided: read 0, `k`, to the parameter `y` in the lambda for parameter 0 of `apply` \
+             (call 0)",
+            "divided: read 1, `100`, to the parameter `y` in the lambda for parameter 0 of \
+             `apply` (call 0)",
+            "divided: read 2, `k`, to the parameter `y` in the lambda for parameter 0 of `apply` \
+             (call 0)",
+            "compared: read 0, `k`, to the parameter `y` in the lambda for parameter 0 of `holds` \
+             (call 0)",
+            "looped: read 0, `k`, to the parameter `y` in the lambda for parameter 0 of `holds` \
+             (call 0)",
+        ],
+        "{made:?}"
+    );
+    assert_eq!(
+        made[&Kind::CaptureLent],
+        [
+            "lends: read 0, `w`, to `v`, which operand 0 lends exclusively, in the lambda for \
+             parameter 1 of `grow` (call 0)"
+        ],
+        "{made:?}"
+    );
+    assert_eq!(
+        states(Kind::LambdaParameter),
+        ["divided X7 E-Arith", "scaled X7 E-Arith"],
+        "{stuck:?}"
+    );
+    assert_eq!(states(Kind::CaptureLent), ["lends X4 B1"], "{stuck:?}");
+    // Each mutant changes the one read it names.
+    assert_eq!(
+        lambdas,
+        [
+            "scaled: ⊤ ▷ r : Δ apply(y ↦ y * 3, 4000000000) ▸ result {v}",
+            "scaled: ⊤ ▷ r : Δ apply(y ↦ k * y, 4000000000) ▸ result {v}",
+            "divided: ⊤ ▷ r : Δ apply(y ↦ y + 100 ÷ k, 0) ▸ result {v}",
+            "divided: ⊤ ▷ r : Δ apply(y ↦ k + y ÷ k, 0) ▸ result {v}",
+            "divided: ⊤ ▷ r : Δ apply(y ↦ k + 100 ÷ y, 0) ▸ result {v}",
+            "compared: ⊤ ▷ r : Δ holds(y ↦ y < y, 3) ▸ yes {} │ no {}",
+            "lends: ⊤ ▷ r : Δ grow(&~v, y ↦ len(v) = 0) ▸ done {n}",
+            "looped: ⊤ ▷ o := capture holds(y ↦ y < y, 2)",
+        ]
+    );
+}

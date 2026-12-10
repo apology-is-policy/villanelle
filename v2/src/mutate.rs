@@ -35,6 +35,21 @@
 //! [`Kind::SwapStatements`] already; `cancel` and `count` change nothing a
 //! run can find wrong.
 //!
+//! For the closures of phase 5, each aimed at a lambda given as an operand:
+//! a name that its body reads where the call is, or an integer literal in
+//! it, replaced by a parameter of the lambda of its type, so that its body
+//! owes what it owes for every value of the parameter ([P9]); and a name
+//! that it reads replaced by the root of a place that another operand of
+//! the call lends exclusively, so that the lambda lends it shared beside
+//! that loan ([L1], [L3]). A lambda's body is mutated as
+//! any expression too. An operand of a callable type swapped for another of
+//! its type is no mutation here: in the programs that the generator writes
+//! no signature says what its callable parameter gives, so what the callee
+//! and the caller know of the operand is its type ([I8], [I10]), and no
+//! such mutant can be stuck. These kinds come
+//! after all others, so that the mutants of a program are those it had
+//! before them, at the same places, and then its mutants of closures.
+//!
 //! [`classify`] runs a mutant through `resolve` and the oracle across a set of
 //! inputs. The mutants that are stuck in the oracle are those that the checker
 //! of phase 3 must reject.
@@ -115,6 +130,16 @@ pub enum Kind {
     /// member or the host delivers at the `await` runs `⊥` ([TK5], [F1], X6),
     /// and a set available at the boundary is one that [TK5] forbids there.
     ContainAwait,
+    /// A name that the body of a lambda reads where the call is, or an
+    /// integer literal in it, is replaced by a parameter of the lambda of
+    /// its type: what the body owes must hold for every value the callee
+    /// gives it, and not only for the value read before ([P9], X7).
+    LambdaParameter,
+    /// A name that the body of a lambda reads is replaced by the root of a
+    /// place that another operand of the call lends exclusively, of its
+    /// type: the lambda lends it shared for the call beside the exclusive
+    /// loan, and one of the two ends the other ([L1], [L3], X4).
+    CaptureLent,
 }
 
 #[derive(Clone, Debug)]
@@ -1066,6 +1091,218 @@ fn collect_borrows(
     }
 }
 
+/// Calls `visit` on the name of the control and the operands of each
+/// decision and capture among the statements, in their order.
+fn walk_calls(statements: &mut [Statement], visit: &mut dyn FnMut(&str, &mut Vec<Expr>)) {
+    for statement in statements {
+        match &mut statement.command {
+            Command::Decide {
+                operation,
+                arguments,
+                ..
+            }
+            | Command::Capture {
+                operation,
+                arguments,
+                ..
+            } => visit(operation, arguments),
+            Command::Loop { body, .. } => walk_calls(body, visit),
+            Command::Boundary {
+                body, contingency, ..
+            } => {
+                walk_calls(body, visit);
+                walk_calls(contingency, visit);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Calls `visit` on the calls of a control or of a named boundary, as
+/// [`walk_calls`] does.
+fn walk_declaration_calls(
+    declaration: &mut Declaration,
+    visit: &mut dyn FnMut(&str, &mut Vec<Expr>),
+) {
+    match declaration {
+        Declaration::Control(control) => walk_calls(&mut control.body, visit),
+        Declaration::Boundary(boundary) => {
+            walk_calls(&mut boundary.body, visit);
+            walk_calls(&mut boundary.contingency, visit);
+        }
+        _ => {}
+    }
+}
+
+/// What a mutation may replace in the body of a lambda of the parameters
+/// `parameters`, as its text: a name that the body reads where the call is,
+/// whose type is known, or an integer literal; with whether it is a name.
+fn replaceable(
+    expr: &Expr,
+    parameters: &[String],
+    types: &BTreeMap<String, Type>,
+) -> Option<(String, bool)> {
+    match expr {
+        Expr::Name(read)
+            if !parameters.iter().any(|parameter| parameter == read)
+                && types.contains_key(read) =>
+        {
+            Some((read.clone(), true))
+        }
+        Expr::Integer(value) => Some((value.to_string(), false)),
+        _ => None,
+    }
+}
+
+/// The body of a lambda with what it reads at `occurrence` among what a
+/// mutation may replace, in the order of the walk, replaced by the name
+/// `with`.
+fn read_replaced(
+    body: &Expr,
+    parameters: &[String],
+    types: &BTreeMap<String, Type>,
+    occurrence: usize,
+    with: &str,
+) -> Expr {
+    let mut body = body.clone();
+    let mut at = 0;
+    walk(&mut body, &mut |expr| {
+        if replaceable(expr, parameters, types).is_some() {
+            if at == occurrence {
+                *expr = Expr::Name(with.to_string());
+            }
+            at += 1;
+        }
+    });
+    body
+}
+
+/// What the operands of one call of `operation`, of the parameter types
+/// `parameters`, can become by a mutation of a lambda among them: the kind,
+/// the operands, words for the change, and whether `resolve` must say that
+/// the types agree (a literal's type is not in the text).
+fn lambda_changes(
+    operation: &str,
+    arguments: &[Expr],
+    parameters: &[Type],
+    types: &BTreeMap<String, Type>,
+) -> Vec<(Kind, Vec<Expr>, String, bool)> {
+    let mut out = Vec::new();
+    for (position, argument) in arguments.iter().enumerate() {
+        let (Expr::Lambda(names, body), Some(Type::Callable(callable))) =
+            (argument, parameters.get(position))
+        else {
+            continue;
+        };
+        let mut reads = Vec::new();
+        walk(&mut (**body).clone(), &mut |expr| {
+            reads.extend(replaceable(expr, names, types));
+        });
+        let changed = |occurrence: usize, with: &str| {
+            let mut changed = arguments.to_vec();
+            changed[position] = Expr::Lambda(
+                names.clone(),
+                Box::new(read_replaced(body, names, types, occurrence, with)),
+            );
+            changed
+        };
+        for (occurrence, (read, is_name)) in reads.iter().enumerate() {
+            for (parameter, ty) in names.iter().zip(&callable.parameters) {
+                let agree = if *is_name {
+                    types.get(read) == Some(ty)
+                } else {
+                    matches!(ty, Type::Int(_))
+                };
+                if agree {
+                    out.push((
+                        Kind::LambdaParameter,
+                        changed(occurrence, parameter),
+                        format!(
+                            "read {occurrence}, `{read}`, to the parameter `{parameter}` in the \
+                             lambda for parameter {position} of `{operation}`"
+                        ),
+                        !is_name,
+                    ));
+                }
+            }
+            if !is_name {
+                continue;
+            }
+            for (other, operand) in arguments.iter().enumerate() {
+                let Expr::Borrow(BorrowMode::Exclusive, place) = operand else {
+                    continue;
+                };
+                let Some(root) = root_name(place) else {
+                    continue;
+                };
+                if root != read && types.get(root) == types.get(read) {
+                    out.push((
+                        Kind::CaptureLent,
+                        changed(occurrence, root),
+                        format!(
+                            "read {occurrence}, `{read}`, to `{root}`, which operand {other} \
+                             lends exclusively, in the lambda for parameter {position} of \
+                             `{operation}`"
+                        ),
+                        false,
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The mutants of a control or of a named boundary that change a lambda
+/// given as an operand of a call in it. `parameters` holds the parameter
+/// types of each defined control, and `types` the types of the names of
+/// the declaration.
+fn collect_from_lambdas(
+    program: &Program,
+    declaration: usize,
+    name: &str,
+    parameters: &BTreeMap<String, Vec<Type>>,
+    types: &BTreeMap<String, Type>,
+    out: &mut Vec<Mutant>,
+) {
+    let mut found = Vec::new();
+    let mut call = 0;
+    walk_declaration_calls(
+        &mut program.declarations[declaration].clone(),
+        &mut |operation, arguments| {
+            if let Some(callee) = parameters.get(operation) {
+                for change in lambda_changes(operation, arguments, callee, types) {
+                    found.push((call, change));
+                }
+            }
+            call += 1;
+        },
+    );
+    for (site, (kind, changed, detail, typed)) in found {
+        let mut mutated = program.clone();
+        let mut at = 0;
+        walk_declaration_calls(
+            &mut mutated.declarations[declaration],
+            &mut |_, arguments| {
+                if at == site {
+                    *arguments = changed.clone();
+                }
+                at += 1;
+            },
+        );
+        // A literal replaced by a parameter of another type is no mutant.
+        if typed && resolve::resolve(&mutated).is_err() {
+            continue;
+        }
+        out.push(Mutant {
+            kind,
+            control: name.to_string(),
+            detail: format!("{detail} (call {site})"),
+            program: mutated,
+        });
+    }
+}
+
 /// A name that no part of the program's text holds.
 fn fresh_name(program: &Program) -> String {
     let text = program.print();
@@ -1178,6 +1415,33 @@ pub fn mutate(program: &Program) -> Vec<Mutant> {
                 });
             }
             _ => {}
+        }
+    }
+    // The kinds of closures, after every other, so that the mutants made
+    // above keep their places.
+    let parameters: BTreeMap<String, Vec<Type>> = program
+        .declarations
+        .iter()
+        .filter_map(|declaration| match declaration {
+            Declaration::Control(control) if !control.external => Some((
+                control.name.clone(),
+                control
+                    .parameters
+                    .iter()
+                    .map(|parameter| parameter.ty.clone())
+                    .collect(),
+            )),
+            _ => None,
+        })
+        .collect();
+    for (declaration, item) in program.declarations.iter().enumerate() {
+        let name = match item {
+            Declaration::Control(control) if !control.external => &control.name,
+            Declaration::Boundary(boundary) => &boundary.name,
+            _ => continue,
+        };
+        if let Some(names) = types.get(name) {
+            collect_from_lambdas(program, declaration, name, &parameters, names, &mut out);
         }
     }
     out

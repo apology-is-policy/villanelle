@@ -141,7 +141,11 @@ gained closures (oracle section 16.58): the 34 mutants drawn from changed
 programs among seeds 1 to 40 left it, and 34 came in, 29 of eight changed
 programs (2, 3, 6, 13, 14, 29, 37, 38) and five of unchanged programs
 that the draw now reaches (145 draws where there had been 137); they are
-explained, 33 equivalent and one valid.
+explained, 33 equivalent and one valid. It was drawn again on 10
+December, with the two mutation kinds of closures (oracle section 16.59),
+which come after every other kind, so that each earlier mutant keeps its
+place and its key: the same 145 draws and the same 100 mutants, none of
+the new kinds among them.
 Its 100 accepted mutants ran beside their originals on 174,080 pairs of
 entries and hosts. There were 1,094 different observations and no stuck
 run. Four mutants yielded a different observation in the draw. Two
@@ -189,10 +193,15 @@ checker rejected 2,671, including all 1,879 with a stuck run, and accepted
 On 9 December, with closures in one program in four (oracle section
 16.58), it tried 18,145 mutants: resolution refused 2,586 and the checker
 rejected 2,872, including all 1,962 with a stuck run, and accepted 12,687
-with no stuck run; all 40 programs checked, with 5,976 oracle runs.
-In each before this last, one mutant of seed 4 was not decided in 10
-seconds (in the last its unchanged program's mutants were all decided in
-them, under a lighter load): an obligation over
+with no stuck run; all 40 programs checked, with 5,976 oracle runs. On 10
+December, with the mutation kinds of closures (oracle section 16.59), the
+full gate tried 18,170 mutants: resolution refused 2,586 and the checker
+rejected 2,885, including all 1,965 with a stuck run, and accepted 12,698
+with no stuck run; the 25 more are `LambdaParameter` mutants of seeds 13,
+37 and 38 (14 rejected, 4 of them with a stuck run, and 11 accepted).
+In each but the campaign of 9 December, one mutant of seed 4 was not
+decided in 10 seconds (on 9 December its unchanged program's mutants were
+all decided in them, under a lighter load): an obligation over
 products of remainders, a saturating sum and a conversion, with no float.
 Alone the checker refuses it at the limit of [J6] after 16.7 seconds
 (100,763 splits), and the oracle finds it stuck, so the verdict is right.
@@ -1563,7 +1572,15 @@ holds them in `the_five_phase_five_search_findings_are_decided_rc42`. Since
 (oracle section 16.42), so the five programs are kept as text in
 `v2/tests/kernels/rc42_seed*.core`, and the test tries each with the
 entries and hosts that its seed draws (`fuzz::one_of`), as it tried them
-before: the same run counts and the same verdicts.
+before: the same run counts and the same verdicts. The test bounds each
+check by 120 seconds of the clock in a debug build, so it depends on the
+load of the machine: on 10 December 2026, while a model checker of another
+project held three processors (a load of about 22), the debug check of
+seed 9760 took 120 seconds of the clock for 38 of the processor, with the
+counts of the search of `bf76ee5`, and the test failed in the short gate
+and alone; at a load of 10 it passed in 77 seconds. A bound on the counts
+of the search, which do not depend on the load, would hold what the test
+means; it is owed.
 
 **RC43.** Found and closed on 4 December 2026. The first long slice 2 campaign with the RC42 search changes
 timed out on seed 2584. The published checker checked the stored program
@@ -1724,7 +1741,9 @@ stuck, so the refusal is a cost of the search, not a wrong verdict. Seed
 the generator began writing them on 9 December (oracle section 16.50); the
 checker of `17b436b` accepts the program it had before. The two seeds that
 timed out in the full gate of 8 December (3085 and 4087) changed with the
-conditionals and are accepted in 0.03 seconds. Owed: the queries that take
+conditionals and are accepted in 0.03 seconds. The full gate of 10
+December, with closures in one program in four, refuses the same two
+seeds in the same places. Owed: the queries that take
 the steps, traced as for RC35 and RC38, and a repair measured on the
 kernels, these two seeds and the long campaigns of every slice.
 
@@ -4445,9 +4464,18 @@ Approved by the author on 23 November 2026, in this order:
    900 give 143,340 runs with no stuck run and no difference from the
    erased semantics, and the checker accepts all 900 programs; 300 of them
    run in compiled code as in the oracle (94,140 runs); 18,145 mutants of
-   40 of them leave no stuck mutant accepted. Not yet: mutation kinds of
-   their own (the kinds there are change the bodies of lambdas and of
-   choosers like any other expression).
+   40 of them leave no stuck mutant accepted (18,170 with the kinds
+   below, measured by the full gate of 10 December). Since 10 December two
+   mutation kinds aim at the rules of a lambda (oracle section 16.59):
+   `LambdaParameter` reads a parameter of the lambda where its body read a
+   captured name or an integer literal ([P9]), and `CaptureLent` reads the
+   root of a place that another operand lends exclusively where it read a
+   captured name ([L1], [L3]). A program of six callers holds them (a stuck
+   mutant of each kind, every stuck mutant rejected, seven breaks caught).
+   In generated programs they are few: 25 `LambdaParameter` mutants in
+   three of the nine programs with closures among seeds 1 to 40 (4 with a
+   stuck run, all rejected), and no `CaptureLent` mutant, since no operand
+   beside a generated lambda lends exclusively.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

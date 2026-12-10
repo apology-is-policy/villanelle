@@ -31,6 +31,10 @@
 ┄ left it, and 34 came in, 29 of eight changed programs (2, 3, 6, 13, 14,
 ┄ 29, 37, 38) and five of unchanged programs (1, 9, 12, 17, 35) that the
 ┄ longer draw reaches, explained here.
+┄ Drawn again on 10 December 2026, with the mutation kinds of closures
+┄ (`LambdaParameter`, `CaptureLent`), which come after every other kind:
+┄ the same 145 draws and the same 100 mutants; no mutant of the new kinds
+┄ is among them.
 
 seed 1, mutant 217, ShiftLiteral in `c0`: equivalent. v3 is the immutable u16 9, taken into the care of b15's contingency as it is, so the condition is 9 < 9 in the original and 9 < 8 in the mutant, both false, and v17 is [32766] at i16 in both. The work of b15 faults on every run, so the contingency runs in both, nothing reads v17, and t18 and escalate follow unchanged.
 

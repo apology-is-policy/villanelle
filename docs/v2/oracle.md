@@ -459,7 +459,20 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   `mutations_of_the_loans_of_a_set_are_stuck_and_rejected` holds it: of
   three mutants of each kind, the two before the first `await next` are
   stuck in the member (X4 [B1]), and the checker rejects every stuck
-  mutant. `mutate::classify`
+  mutant. Since 10 December 2026 there are two more, for the closures of
+  phase 5, each aimed at a lambda given as an operand (section 16.59):
+  `LambdaParameter` (a name that the body reads where the call is, or an
+  integer literal in it, becomes a parameter of the lambda of its type, so
+  that what the body owes must hold for every value the callee gives,
+  [P9], X7) and `CaptureLent` (a name that the body reads becomes the root
+  of a place that another operand of the call lends exclusively, of its
+  type, so that the lambda lends it shared beside that loan, [L1], [L3],
+  X4). They come after every other kind, so that a program keeps the
+  mutants it had at the same places. An operand of a callable type swapped
+  for another of its type is no kind: no generated signature says what its
+  callable parameter gives, so callee and caller know of the operand only
+  its type ([I8], [I10]). `mutations_of_closures_are_stuck_and_rejected_p9_l3`
+  (`v2/tests/closures.rs`) holds them. `mutate::classify`
   runs a mutant in the oracle; across 16 sets of numbers of the template,
   the stuck mutants reach all 15 stuck states of slice 1. They are the
   target rejection set for the phase 3 checker.
@@ -4943,6 +4956,85 @@ test passes with either lifted: an outcome of such a control captured, and
 a lambda that captures floats and data; neither is written yet. The
 thirteenth showed that the lending of what a lambda captures was dead code
 (the lambda is the last operand, and it captures copies), and it is gone.
+
+### 16.59 Mutations of closures, 10 December 2026
+
+`mutate.rs` has two kinds more, each aimed at a rule of a lambda given as an
+operand that a run can find broken:
+
+- `LambdaParameter`: a name that the body of the lambda reads where the call
+  is, or an integer literal in it, is replaced by a parameter of the lambda
+  of its type. What the body owes must then hold for every value the callee
+  gives it, not only for the value read before ([P9], X7). A name's type is
+  read from the program as `resolve` types it; a literal has no type in the
+  text, so a literal replaced by a parameter is kept only where `resolve`
+  takes the mutant. Each read is a mutant of its own.
+- `CaptureLent`: a name that the body reads is replaced by the root of a
+  place that another operand of the call lends exclusively, where the two
+  have one type. The lambda lends the name shared for the call beside the
+  exclusive loan ([L1], [L3]); whichever loan is made second ends the
+  other, and the callee is stuck where it uses the dead one (X4 [B1]).
+
+The mutants of these kinds come after all others, so that the mutants of a
+program are those it had, at the same places, and then those of its lambdas;
+the key of a mutant in the audit's draw (`audit::order`) depends on its
+place, so an entry of the audit stays the mutant it was. An operand of a
+callable type swapped for another of its type is no kind: no signature that
+the generator writes says what its callable parameter gives, so what the
+callee and the caller know of the operand is its type ([I8], [I10]), and no
+such mutant can be stuck. The body of a lambda is mutated as any expression
+besides (`ShiftLiteral`, `FlipComparison`).
+
+`mutations_of_closures_are_stuck_and_rejected_p9_l3` (`v2/tests/closures.rs`)
+has a program of six callers. `scaled` and `divided` read a captured name in
+arithmetic that holds for its value at the call, so the mutants
+`y ↦ y * 3` and `y ↦ k * y` with `4000000000`, and `y ↦ k + 100 ÷ y` with
+`0`, are stuck (X7 E-Arith), and `y ↦ k + y ÷ k` is valid. `compared` and
+`looped` (a lambda in a loop body, given in a `capture`) read one in a
+comparison (`y < y`, valid). In `lends`, the lambda's capture of a vector
+replaced by the vector that the first operand lends exclusively is stuck
+(X4 B1), and `shares`, beside a shared loan, has no such mutant. Neither
+`len(w) = y` (a literal of another type) nor `len(y) = 0` is made. The test
+names every mutant of the two kinds and the line each changes, and the
+checker rejects every stuck mutant of the program, of any kind. Of seven
+breaks of the code, the test catches seven: a captured name replaced by a
+parameter of another type, a literal kept where `resolve` refuses it, a
+capture beside a shared loan taken for one beside an exclusive loan, every
+read replaced instead of the one named, the mutants of closures put first,
+and the lambdas in loops and in captures not reached. Two filters are
+defensive and the test cannot see them: the parameters of a lambda are never
+its captures (no generated name of a lambda is a name of its control), and
+only literals of integer parameters are tried (`resolve` refuses the
+others anyway).
+
+In generated programs the kinds are few, since the generator's lambdas
+read few captured names and many literals, and no operand beside a lambda
+lends exclusively: of the nine programs with closures among seeds 1 to 40
+of slice 5, three have `LambdaParameter` mutants (seeds 13, 37 and 38, 25
+mutants: 14 rejected by the checker, 4 of them with a stuck run, and 11
+accepted), and none has a `CaptureLent` mutant. The mutants of every other
+kind of those nine programs are those of before, kind for kind.
+The audit of slice 5 was drawn again (review section 3): the same 145
+draws and the same 100 mutants, none of the new kinds among them.
+
+The full gate of the tenth checkpoint after `819456f` ran the twenty
+standing campaigns on a release build of this change and compared them
+with those of `819456f` (section 16.50). Eighteen are byte for byte the
+same: every campaign of slices 1 to 4, checked, native, mutant and long
+(the long one of slice 1 with the timeout of seed 326, as before). The two
+of slice 5 differ, as the closures of section 16.58 and the kinds above
+make them. Seeds 1 to 10,000 give 1,601,463 runs (1,472,307 before) with
+no stuck run and no difference from the erased semantics, every construct
+reached, and 9,997 programs accepted: the checker refuses seeds 3338 and
+4762 at the limit of [J6] in the same places as before (review RC46), and
+seed 1031, a program that the closures changed (it gained a chooser and
+holds no lambda), passed ten seconds under a load of about 20; alone it is accepted in 3.3 seconds of the processor. The
+mutants of seeds 1 to 40 are 18,170: `resolve` refuses 2,586, the checker
+rejects 2,885, among them all 1,965 with a stuck run, and accepts 12,698
+with no stuck run. The 25 more than at `bf76ee5` are the `LambdaParameter`
+mutants above; the mutant of seed 4 that took the checker past ten
+seconds in every campaign before `bf76ee5` (review section 3) did so
+again, and so it counts one rejection fewer.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
