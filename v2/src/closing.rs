@@ -354,8 +354,13 @@ impl<'p> Closer<'p> {
 
     fn place(&mut self, place: &mut Place, own: Option<&Own>) {
         for step in &mut place.steps {
-            if let PlaceStep::Index(index, _) = step {
-                self.expr(index, own);
+            match step {
+                PlaceStep::Index(index, _) => self.expr(index, own),
+                PlaceStep::Range(from, to, _) => {
+                    self.expr(from, own);
+                    self.expr(to, own);
+                }
+                PlaceStep::Field(..) | PlaceStep::Unbox(_) => {}
             }
         }
     }

@@ -857,6 +857,8 @@ impl Typer<'_> {
                 Some(*inner)
             }
             syntax::Expr::Move(inner) => self.kind(inner)?,
+            // A range has the type of the vector it is part of ([C1]).
+            syntax::Expr::Slice(base, _, _) => self.kind(base)?.map(|ty| ty.unboxed().clone()),
             syntax::Expr::Borrow(mode, inner) => {
                 let inner_ty = self.kind(inner)?.ok_or_else(|| Error {
                     line: self.line,
@@ -1146,8 +1148,49 @@ impl Typer<'_> {
 
     /// A place that is lent: a box is lent as the value inside it ([C1]).
     fn lent_place(&self, expr: &syntax::Expr) -> Result<(Place, bool), Error> {
+        if let syntax::Expr::Slice(base, from, to) = expr {
+            return self.range_place(base, from, to);
+        }
         let (place, through_exc) = self.resolve_place(expr)?;
         Ok((unbox_place(place), through_exc))
+    }
+
+    /// The place of a slice `&p[e₁..e₂]`: the range of the elements of the
+    /// vector `p` between its bounds ([E-Slice], [C1]). It keeps the type of
+    /// the vector, so that the slice has the type of a shared borrow of one.
+    fn range_place(
+        &self,
+        base: &syntax::Expr,
+        from: &syntax::Expr,
+        to: &syntax::Expr,
+    ) -> Result<(Place, bool), Error> {
+        let (place, through_exc) = self.resolve_place(base)?;
+        let mut place = unbox_place(place);
+        let Type::Vector(elem_ty) = &place.ty else {
+            return self.error(format!(
+                "a slice is taken of a vector, and this place has the type {}",
+                place.ty
+            ));
+        };
+        let elem_ty = (**elem_ty).clone();
+        let usize_ty = Type::Int(IntType::Usize);
+        let from = self.build(from, &usize_ty)?;
+        let to = self.build(to, &usize_ty)?;
+        place.steps.push(PlaceStep::Range(from, to, elem_ty));
+        Ok((place, through_exc))
+    }
+
+    /// [C1]: a range ends the place of a shared borrow, a slice, and is
+    /// part of no other place; an exclusive slice is not in this step.
+    fn refuse_range(&self, place: &Place, mode: BorrowMode) -> Result<(), Error> {
+        if is_range(place) {
+            let what = match mode {
+                BorrowMode::Shared => "a range stands only in a slice `&p[e₁..e₂]`",
+                BorrowMode::Exclusive => "a slice is a shared borrow: `&~p[e₁..e₂]` is refused",
+            };
+            return self.error(what);
+        }
+        Ok(())
     }
 
     /// The place that an assignment writes ([E-Assign]), its index
@@ -1254,6 +1297,9 @@ impl Typer<'_> {
                     ));
                 }
                 let (place, through_exc) = self.lent_place(inner)?;
+                if *mode == BorrowMode::Exclusive {
+                    self.refuse_range(&place, *mode)?;
+                }
                 if *mode == BorrowMode::Exclusive
                     && !self.scope.is_mutable(place.root)
                     && !through_exc
@@ -1336,6 +1382,7 @@ impl Typer<'_> {
                 "the argument of `{function}` for a parameter of type {ty} is a place"
             ));
         };
+        self.refuse_range(&place, BorrowMode::Shared)?;
         if place.ty != **inner {
             return self.error(format!(
                 "the argument of `{function}` has the type {}, and {inner} is expected",
@@ -1363,6 +1410,9 @@ impl Typer<'_> {
                     ));
                 }
                 let (place, through_exc) = self.lent_place(inner)?;
+                if *mode == BorrowMode::Exclusive {
+                    self.refuse_range(&place, *mode)?;
+                }
                 if *mode == BorrowMode::Exclusive
                     && !self.scope.is_mutable(place.root)
                     && !through_exc
@@ -1697,6 +1747,9 @@ impl Typer<'_> {
             }
             syntax::Expr::Borrow(_, _) => {
                 self.error(format!("a borrow stands where {expected} is expected"))
+            }
+            syntax::Expr::Slice(_, _, _) => {
+                self.error("a range stands only in a slice `&p[e₁..e₂]`")
             }
             syntax::Expr::Field(base, field) => {
                 if let Some(ty) = self.limit(base, field) {
@@ -2485,6 +2538,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                     );
                 };
                 let (place, through_exc) = typer.lent_place(place_expr)?;
+                typer.refuse_range(&place, BorrowMode::Exclusive)?;
                 if !self.is_mutable_place(&place, through_exc) {
                     return fail(
                         line,
@@ -3123,6 +3177,9 @@ impl<'g, 'a> Builder<'g, 'a> {
             let (borrow, arg) = match raw {
                 syntax::Expr::Borrow(mode, inner) => {
                     let (place, through_exc) = typer.lent_place(inner)?;
+                    if *mode == BorrowMode::Exclusive {
+                        typer.refuse_range(&place, *mode)?;
+                    }
                     if *mode == BorrowMode::Exclusive && !self.is_mutable_place(&place, through_exc)
                     {
                         return fail(
@@ -3210,6 +3267,7 @@ impl<'g, 'a> Builder<'g, 'a> {
         match argument {
             syntax::Expr::Borrow(BorrowMode::Exclusive, inner) => {
                 let (place, through_exc) = typer.lent_place(inner)?;
+                typer.refuse_range(&place, BorrowMode::Exclusive)?;
                 if !self.is_mutable_place(&place, through_exc) {
                     return fail(
                         line,
@@ -5097,6 +5155,9 @@ fn marks_a_read(expr: &syntax::Expr, read: bool) -> bool {
         | E::Len(inner)
         | E::Clone(inner)
         | E::Unary(_, inner) => marks_a_read(inner, true),
+        E::Slice(base, from, to) => {
+            marks_a_read(base, true) || marks_a_read(from, true) || marks_a_read(to, true)
+        }
         E::Index(left, right) | E::Binary(_, left, right) => {
             marks_a_read(left, true) || marks_a_read(right, true)
         }
@@ -5138,8 +5199,13 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
         | Expr::Trim(inner) => calls(inner, out),
         Expr::Borrow(_, place, _) => {
             for step in &place.steps {
-                if let PlaceStep::Index(idx, _) = step {
-                    calls(idx, out);
+                match step {
+                    PlaceStep::Index(idx, _) => calls(idx, out),
+                    PlaceStep::Range(from, to, _) => {
+                        calls(from, out);
+                        calls(to, out);
+                    }
+                    PlaceStep::Field(..) | PlaceStep::Unbox(_) => {}
                 }
             }
         }
@@ -6328,6 +6394,11 @@ fn check_control_operands(program: &Program) -> Result<(), Error> {
     Ok(())
 }
 
+/// Whether a place ends with the range of a slice ([E-Slice]).
+pub(crate) fn is_range(place: &Place) -> bool {
+    matches!(place.steps.last(), Some(PlaceStep::Range(..)))
+}
+
 /// Whether a formula of the core text mentions the name `name` ([W7]).
 fn syntax_mentions(expr: &syntax::Expr, name: &str) -> bool {
     use syntax::Expr as E;
@@ -6347,6 +6418,9 @@ fn syntax_mentions(expr: &syntax::Expr, name: &str) -> bool {
         | E::Box(inner)
         | E::Unary(_, inner) => syntax_mentions(inner, name),
         E::Index(a, b) | E::Binary(_, a, b) => syntax_mentions(a, name) || syntax_mentions(b, name),
+        E::Slice(base, from, to) => {
+            syntax_mentions(base, name) || syntax_mentions(from, name) || syntax_mentions(to, name)
+        }
         E::Cond(c, a, b) => {
             syntax_mentions(c, name) || syntax_mentions(a, name) || syntax_mentions(b, name)
         }

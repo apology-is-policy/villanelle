@@ -625,6 +625,22 @@ pub enum PlaceStep {
     /// semantics does not tell a box from its value, so the step names no
     /// component; compiled code follows the box to its storage.
     Unbox(Type),
+    /// The range of elements from the first bound up to the second, of
+    /// elements of this type, the last step of the place of a slice
+    /// `&p[e₁..e₂]` and of no other place ([E-Slice], [C1]).
+    Range(Expr, Expr, Type),
+}
+
+impl PlaceStep {
+    /// The expressions the step evaluates: an index, or the two bounds of
+    /// a range.
+    pub fn exprs(&self) -> Vec<&Expr> {
+        match self {
+            PlaceStep::Index(at, _) => vec![at],
+            PlaceStep::Range(from, to, _) => vec![from, to],
+            PlaceStep::Field(..) | PlaceStep::Unbox(_) => Vec::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1579,6 +1595,7 @@ pub fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         | Expr::Var(_, _) => false,
         Expr::Borrow(_, place, _) => place.steps.iter().any(|step| match step {
             PlaceStep::Index(at, _) => occurs(at, wanted),
+            PlaceStep::Range(from, to, _) => occurs(from, wanted) || occurs(to, wanted),
             PlaceStep::Field(_, _, _) | PlaceStep::Unbox(_) => false,
         }),
         Expr::Move(inner, _)

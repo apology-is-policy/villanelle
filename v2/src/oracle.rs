@@ -28,6 +28,9 @@ pub enum RuntimeStep {
     VariantField(usize, usize),
     MapValue(Value),
     MapKey(Value),
+    /// The elements from the first position up to the second, which end
+    /// the place of a slice ([E-Slice], section 6.1 of the core).
+    Range(usize, usize),
 }
 
 /// A live runtime location `(scope, var, steps)` referred to by a borrow.
@@ -53,17 +56,92 @@ impl RuntimePlace {
         out
     }
 
-    /// Whether `self` contains `other` (`self` is a prefix of `other`, §6.3).
-    pub fn contains(&self, other: &RuntimePlace) -> bool {
-        self.scope == other.scope
-            && self.var == other.var
-            && other.steps.len() >= self.steps.len()
-            && other.steps[..self.steps.len()] == self.steps[..]
+    /// The element `index` of the vector at `self`, or of the range that
+    /// ends `self`, counted from its first element ([E-Index]).
+    pub fn element(&self, index: usize) -> RuntimePlace {
+        let mut out = self.clone();
+        match out.steps.last_mut() {
+            Some(RuntimeStep::Range(from, _)) => {
+                let at = *from + index;
+                *out.steps.last_mut().expect("a last step") = RuntimeStep::Index(at);
+            }
+            _ => out.steps.push(RuntimeStep::Index(index)),
+        }
+        out
     }
 
-    /// Whether `self` and `other` overlap (one contains the other, §6.3).
+    /// The range `from..to` of the vector at `self`, or of the range that
+    /// ends `self`, a range of the same vector ([E-Slice]).
+    pub fn range(&self, from: usize, to: usize) -> RuntimePlace {
+        let mut out = self.clone();
+        match out.steps.last_mut() {
+            Some(RuntimeStep::Range(first, _)) => {
+                let base = *first;
+                *out.steps.last_mut().expect("a last step") =
+                    RuntimeStep::Range(base + from, base + to);
+            }
+            _ => out.steps.push(RuntimeStep::Range(from, to)),
+        }
+        out
+    }
+
+    /// `self` with the steps `steps` after it, an index into a range
+    /// counted from the range's first element.
+    pub fn extended(&self, steps: &[RuntimeStep]) -> RuntimePlace {
+        let mut out = self.clone();
+        for step in steps {
+            out = match step {
+                RuntimeStep::Index(index) => out.element(*index),
+                RuntimeStep::Range(from, to) => out.range(*from, *to),
+                other => out.with_step(other.clone()),
+            };
+        }
+        out
+    }
+
+    /// Whether `other` lies within `self` (section 6.1 of the core): `self`
+    /// is a prefix of it, or `self` ends with a range and `other` has, at
+    /// that step, an element or a range within it.
+    pub fn contains(&self, other: &RuntimePlace) -> bool {
+        if self.scope != other.scope
+            || self.var != other.var
+            || other.steps.len() < self.steps.len()
+        {
+            return false;
+        }
+        let Some((last, prefix)) = self.steps.split_last() else {
+            return true;
+        };
+        if other.steps[..prefix.len()] != *prefix {
+            return false;
+        }
+        match (last, &other.steps[prefix.len()]) {
+            (RuntimeStep::Range(from, to), RuntimeStep::Index(at)) => from <= at && at < to,
+            (RuntimeStep::Range(from, to), RuntimeStep::Range(first, end)) => {
+                from <= first && end <= to && first <= end
+            }
+            (mine, theirs) => mine == theirs,
+        }
+    }
+
+    /// Whether `self` and `other` overlap: one lies within the other, or
+    /// both are ranges of one vector that share an element (section 6.1).
     pub fn overlaps(&self, other: &RuntimePlace) -> bool {
-        self.contains(other) || other.contains(self)
+        if self.contains(other) || other.contains(self) {
+            return true;
+        }
+        if self.scope != other.scope
+            || self.var != other.var
+            || self.steps.len() != other.steps.len()
+        {
+            return false;
+        }
+        let (Some((RuntimeStep::Range(a, b), mine)), Some((RuntimeStep::Range(c, d), theirs))) =
+            (self.steps.split_last(), other.steps.split_last())
+        else {
+            return false;
+        };
+        mine == theirs && a.max(c) < b.min(d)
     }
 }
 
@@ -144,9 +222,7 @@ pub(crate) fn lent_within(
     loop {
         match current {
             Value::Ref { mode, place, tag } => {
-                let mut lent = place.clone();
-                lent.steps.extend(steps.iter().cloned());
-                return Ok((*mode, lent, *tag));
+                return Ok((*mode, place.extended(steps), *tag));
             }
             Value::Struct { fields, .. } => {
                 let Some((RuntimeStep::Field(index), rest)) = steps.split_first() else {
@@ -214,6 +290,7 @@ impl fmt::Display for Value {
                         RuntimeStep::VariantField(_, index) => write!(formatter, ".{index}")?,
                         RuntimeStep::MapValue(key) => write!(formatter, "[{key}]")?,
                         RuntimeStep::MapKey(key) => write!(formatter, "[key {key}]")?,
+                        RuntimeStep::Range(from, to) => write!(formatter, "[{from}..{to}]")?,
                     }
                 }
                 Ok(())
@@ -1039,6 +1116,18 @@ fn read_place_from_state(
                 }
                 current = key.clone();
             }
+            // The value at a range is the vector of its elements (section
+            // 6.1); a shape change kills the borrows of the range ([B5]).
+            RuntimeStep::Range(from, to) => {
+                let Value::Vector(mut items) = current else {
+                    return fail(10, "E-Slice", "range of a non-vector");
+                };
+                if from > to || *to > items.len() {
+                    return fail(4, "B1", "range out of the vector under borrow");
+                }
+                items.truncate(*to);
+                current = Value::Vector(items.split_off(*from));
+            }
         }
     }
     Ok(current)
@@ -1325,6 +1414,29 @@ impl Evaluator<'_> {
                             };
                             current = items.swap_remove(i as usize);
                         }
+                        PlaceStep::Range(from_expr, to_expr, _) => {
+                            let Value::Vector(mut items) = current else {
+                                return fail(10, "E-Slice", "slice of a non-vector");
+                            };
+                            let from = integer(self.value(from_expr, env)?)?;
+                            let to = integer(self.value(to_expr, env)?)?;
+                            let bounds = from
+                                .to_i128()
+                                .zip(to.to_i128())
+                                .filter(|&(f, t)| 0 <= f && f <= t && t <= items.len() as i128);
+                            let Some((from, to)) = bounds else {
+                                return fail(
+                                    7,
+                                    "E-Slice",
+                                    format!(
+                                        "the slice {from}..{to} is out of bounds for length {}",
+                                        items.len()
+                                    ),
+                                );
+                            };
+                            items.truncate(to as usize);
+                            current = Value::Vector(items.split_off(from as usize));
+                        }
                     }
                 }
                 current
@@ -1569,6 +1681,26 @@ impl Evaluator<'_> {
                                 {
                                     Some(i) => items.swap_remove(i as usize),
                                     None => self.default_formula_value(elem_ty),
+                                };
+                            }
+                        }
+                        // A slice out of range in a formula denotes the
+                        // empty vector, as an element out of range denotes
+                        // the default of its type ([E-Formula]).
+                        PlaceStep::Range(from_expr, to_expr, _) => {
+                            if let Value::Vector(mut items) = current {
+                                let from = integer(self.term(from_expr, env)?)?;
+                                let to = integer(self.term(to_expr, env)?)?;
+                                let bounds = from
+                                    .to_i128()
+                                    .zip(to.to_i128())
+                                    .filter(|&(f, t)| 0 <= f && f <= t && t <= items.len() as i128);
+                                current = match bounds {
+                                    Some((from, to)) => {
+                                        items.truncate(to as usize);
+                                        Value::Vector(items.split_off(from as usize))
+                                    }
+                                    None => Value::Vector(Vec::new()),
                                 };
                             }
                         }
@@ -2271,7 +2403,32 @@ impl<'a> Machine<'a> {
                             ),
                         );
                     };
-                    cur_place.steps.push(RuntimeStep::Index(i as usize));
+                    cur_place = cur_place.element(i as usize);
+                }
+                // [E-Slice]: the bounds, then the range of the vector, or
+                // of the range that the place already is.
+                PlaceStep::Range(from_expr, to_expr, _) => {
+                    let from_val = integer(self.eval_expr(from_expr, false)?)?;
+                    let to_val = integer(self.eval_expr(to_expr, false)?)?;
+                    self.tags.live(cur_tag)?;
+                    let current_val = self.read_place(&cur_place)?;
+                    let Value::Vector(items) = current_val else {
+                        return fail(10, "E-Slice", "slice of a non-vector");
+                    };
+                    let len = items.len() as i128;
+                    let (Some(from), Some(to)) = (from_val.to_i128(), to_val.to_i128()) else {
+                        return fail(7, "E-Slice", "the bounds of the slice are out of range");
+                    };
+                    if from < 0 || from > to || to > len {
+                        return fail(
+                            7,
+                            "E-Slice",
+                            format!(
+                                "the slice {from_val}..{to_val} is out of bounds for length {len}"
+                            ),
+                        );
+                    }
+                    cur_place = cur_place.range(from as usize, to as usize);
                 }
             }
         }
@@ -2321,7 +2478,7 @@ impl<'a> Machine<'a> {
                 Ok(Some((cur_place, cur_tag)))
             }
             Expr::Index(base, idx_expr, _) => {
-                let Some((mut cur_place, cur_tag)) = self.resolve_expr_place(base)? else {
+                let Some((cur_place, cur_tag)) = self.resolve_expr_place(base)? else {
                     return Ok(None);
                 };
                 let idx_val = integer(self.eval_expr(idx_expr, false)?)?;
@@ -2343,8 +2500,7 @@ impl<'a> Machine<'a> {
                         ),
                     );
                 };
-                cur_place.steps.push(RuntimeStep::Index(i as usize));
-                Ok(Some((cur_place, cur_tag)))
+                Ok(Some((cur_place.element(i as usize), cur_tag)))
             }
             Expr::Unbox(inner, _) => self.resolve_expr_place(inner),
             _ => Ok(None),
@@ -2496,7 +2652,11 @@ impl<'a> Machine<'a> {
             Expr::Borrow(mode, place, _) => {
                 let (rplace, parent_tag) = self.resolve_place(place)?;
                 let tag = self.create_borrow_tag(parent_tag, rplace.clone(), *mode)?;
-                self.count("E-Borrow");
+                self.count(if crate::resolve::is_range(place) {
+                    "E-Slice"
+                } else {
+                    "E-Borrow"
+                });
                 Value::Ref {
                     mode: *mode,
                     place: rplace,
@@ -5508,6 +5668,7 @@ fn update_nested(
             }
         }
         RuntimeStep::MapKey(_) => fail(4, "B1", "cannot assign through a map key borrow"),
+        RuntimeStep::Range(_, _) => fail(4, "B1", "cannot assign through a slice"),
     }
 }
 

@@ -842,7 +842,7 @@ fn collect_old_uses(expr: &Expr, len_old: &mut HashSet<String>, val_old: &mut Ha
             collect_old_uses(l, len_old, val_old);
             collect_old_uses(r, len_old, val_old);
         }
-        Expr::Cond(c, l, r) => {
+        Expr::Cond(c, l, r) | Expr::Slice(c, l, r) => {
             collect_old_uses(c, len_old, val_old);
             collect_old_uses(l, len_old, val_old);
             collect_old_uses(r, len_old, val_old);
@@ -1325,7 +1325,7 @@ fn is_var_used_in_expr(expr: &Expr, name: &str) -> bool {
         Expr::Binary(_, l, r) | Expr::Index(l, r) => {
             is_var_used_in_expr(l, name) || is_var_used_in_expr(r, name)
         }
-        Expr::Cond(c, l, r) => {
+        Expr::Cond(c, l, r) | Expr::Slice(c, l, r) => {
             is_var_used_in_expr(c, name)
                 || is_var_used_in_expr(l, name)
                 || is_var_used_in_expr(r, name)
@@ -1725,7 +1725,7 @@ fn subst_and_rename_expr(
             subst_and_rename_expr(l, var_map, old_exc);
             subst_and_rename_expr(r, var_map, old_exc);
         }
-        Expr::Cond(c, l, r) => {
+        Expr::Cond(c, l, r) | Expr::Slice(c, l, r) => {
             subst_and_rename_expr(c, var_map, old_exc);
             subst_and_rename_expr(l, var_map, old_exc);
             subst_and_rename_expr(r, var_map, old_exc);

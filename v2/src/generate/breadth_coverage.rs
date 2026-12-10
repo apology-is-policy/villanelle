@@ -255,8 +255,13 @@ impl Coverage {
 
     fn place_expressions(&mut self, place: &typed::Place) {
         for step in &place.steps {
-            if let typed::PlaceStep::Index(index, _) = step {
-                self.expressions(index);
+            match step {
+                typed::PlaceStep::Index(index, _) => self.expressions(index),
+                typed::PlaceStep::Range(from, to, _) => {
+                    self.expressions(from);
+                    self.expressions(to);
+                }
+                typed::PlaceStep::Field(..) | typed::PlaceStep::Unbox(_) => {}
             }
         }
     }

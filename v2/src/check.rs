@@ -479,6 +479,11 @@ fn subst_place(place: &Place, args: &[Expr]) -> Place {
                 PlaceStep::Index(idx, ty) => {
                     PlaceStep::Index(subst_parameters(idx, args), ty.clone())
                 }
+                PlaceStep::Range(from, to, ty) => PlaceStep::Range(
+                    subst_parameters(from, args),
+                    subst_parameters(to, args),
+                    ty.clone(),
+                ),
                 PlaceStep::Unbox(ty) => PlaceStep::Unbox(ty.clone()),
             })
             .collect(),
@@ -498,6 +503,11 @@ fn unfold_place(program: &Program, place: &Place) -> Place {
                 PlaceStep::Index(idx, ty) => {
                     PlaceStep::Index(unfold_functions(program, idx), ty.clone())
                 }
+                PlaceStep::Range(from, to, ty) => PlaceStep::Range(
+                    unfold_functions(program, from),
+                    unfold_functions(program, to),
+                    ty.clone(),
+                ),
                 PlaceStep::Unbox(ty) => PlaceStep::Unbox(ty.clone()),
             })
             .collect(),
@@ -977,9 +987,49 @@ fn translate_place(program: &Program, solver: &mut Solver, place: &Place, env: &
                 let idx_term = translate_term(program, solver, idx_expr, env);
                 cur = translate_index_term(solver, cur, idx_term, ety);
             }
+            PlaceStep::Range(from, to, ety) => {
+                let from = translate_term(program, solver, from, env);
+                let to = translate_term(program, solver, to, env);
+                cur = translate_slice_term(solver, cur, from, to, ety);
+            }
         }
     }
     cur
+}
+
+/// [I7]: a slice is a logical name of its own, whose length is the
+/// difference of its bounds where they are within the vector ([E-Slice]).
+/// The definition is guarded by the bounds, so that the fact that a length
+/// is never negative proves nothing of them before [P5] has.
+fn translate_slice_term(
+    solver: &mut Solver,
+    vector: LinearTerm,
+    from: LinearTerm,
+    to: LinearTerm,
+    element: &Type,
+) -> LinearTerm {
+    let id = solver.fresh_var("_slice".to_string(), None, false);
+    solver.register_sort(id, &Type::Vector(Box::new(element.clone())));
+    let vector_len = solver.intern_term(AtomTerm::Len(vector));
+    let slice_len = solver.intern_term(AtomTerm::Len(LinearTerm::var(id)));
+    solver.instantiate_all();
+    let within = slice_bounds(solver, &from, &to, &LinearTerm::var(vector_len));
+    solver.add_def_linear(within, slice_len, to.sub(&from));
+    LinearTerm::var(id)
+}
+
+/// `0 ≤ from ≤ to ≤ len`, the bounds of a slice ([P5]).
+fn slice_bounds(
+    solver: &mut Solver,
+    from: &LinearTerm,
+    to: &LinearTerm,
+    len: &LinearTerm,
+) -> Formula {
+    let low = solver.le(&LinearTerm::from_i128(0), from);
+    let ordered = solver.le(from, to);
+    let high = solver.le(to, len);
+    let both = solver.bdd.and(low, ordered);
+    solver.bdd.and(both, high)
 }
 
 /// Computes `upd(root_term, steps, new_val)` per `[I9]`.
@@ -996,6 +1046,7 @@ fn functional_update(
         return new_val;
     };
     match first {
+        PlaceStep::Range(..) => unreachable!("a range is part of no place that is written ([C1])"),
         PlaceStep::Unbox(inner) => {
             functional_update(program, solver, cur_term, inner, rest, new_val, env)
         }
@@ -1657,6 +1708,42 @@ fn check_place_obligations(
                 )?;
                 cur = translate_index_term(solver, cur, idx_term, ety);
             }
+            // [P5]: the bounds of a slice, after their own obligations.
+            PlaceStep::Range(from, to, ety) => {
+                for bound in [from, to] {
+                    check_expr_obligations(
+                        program,
+                        solver,
+                        bound,
+                        guard,
+                        env,
+                        control,
+                        line,
+                        visible_vars,
+                        in_loop,
+                        certificates,
+                    )?;
+                }
+                let from = translate_term(program, solver, from, env);
+                let to = translate_term(program, solver, to, env);
+                let len_id = solver.intern_term(AtomTerm::Len(cur.clone()));
+                solver.instantiate_all();
+                let within = slice_bounds(solver, &from, &to, &LinearTerm::var(len_id));
+                require_formula(
+                    solver,
+                    guard,
+                    within,
+                    control,
+                    line,
+                    "P5",
+                    "the bounds of the slice may be out of range",
+                    visible_vars,
+                    in_loop,
+                    certificates,
+                )?;
+                solver.add_fact(guard, within);
+                cur = translate_slice_term(solver, cur, from, to, ety);
+            }
         }
     }
     Ok(())
@@ -2259,10 +2346,8 @@ fn check_expr_pure_ownership(
         }
         Expr::Var(_, _) => Ok(()),
         Expr::Borrow(_, place, _) => {
-            for step in &place.steps {
-                if let PlaceStep::Index(idx, _) = step {
-                    check_expr_pure_ownership(program, param_types, idx, false, control, line)?;
-                }
+            for idx in place.steps.iter().flat_map(PlaceStep::exprs) {
+                check_expr_pure_ownership(program, param_types, idx, false, control, line)?;
             }
             Ok(())
         }
@@ -2524,10 +2609,8 @@ fn collect_read_vars(expr: &Expr, out: &mut Vec<VarId>) {
             if !out.contains(&place.root) {
                 out.push(place.root);
             }
-            for step in &place.steps {
-                if let crate::typed::PlaceStep::Index(idx, _) = step {
-                    collect_read_vars(idx, out);
-                }
+            for idx in place.steps.iter().flat_map(PlaceStep::exprs) {
+                collect_read_vars(idx, out);
             }
         }
         Expr::Move(inner, _)
@@ -3350,10 +3433,8 @@ impl<'a> BodyChecker<'a> {
             Expr::Box(inner, _) => self.check_consume_expr(inner, r_i, line, visible_vars, in_loop),
             Expr::Borrow(_, place, _) => {
                 self.check_available(place.root, r_i, line, visible_vars, in_loop)?;
-                for step in &place.steps {
-                    if let PlaceStep::Index(idx, _) = step {
-                        self.check_read_expr(idx, r_i, line, visible_vars, in_loop)?;
-                    }
+                for idx in place.steps.iter().flat_map(PlaceStep::exprs) {
+                    self.check_read_expr(idx, r_i, line, visible_vars, in_loop)?;
                 }
                 Ok(())
             }
@@ -3396,10 +3477,8 @@ impl<'a> BodyChecker<'a> {
             Expr::Var(_, _) => Ok(()),
             Expr::Borrow(_, place, _) => {
                 self.check_available(place.root, r_i, line, visible_vars, in_loop)?;
-                for step in &place.steps {
-                    if let PlaceStep::Index(idx, _) = step {
-                        self.check_read_expr(idx, r_i, line, visible_vars, in_loop)?;
-                    }
+                for idx in place.steps.iter().flat_map(PlaceStep::exprs) {
+                    self.check_read_expr(idx, r_i, line, visible_vars, in_loop)?;
                 }
                 Ok(())
             }
@@ -5250,7 +5329,9 @@ impl<'a> BodyChecker<'a> {
             self.bind_value(var, at.reach, value, &at.env);
         }
         self.bound_on(var, at.reach);
-        if let Expr::Borrow(_, place, _) = value {
+        if let Expr::Borrow(_, place, _) = value
+            && !crate::resolve::is_range(place)
+        {
             self.bind_local_borrow(var, at.reach, place, &at.env);
         } else if let Expr::Var(VarRef::Local(src), ty) = value
             && matches!(ty, Type::Ref(_, _))
@@ -6907,6 +6988,9 @@ fn freeze_place(program: &Program, solver: &mut Solver, place: &Place, env: &Env
                 Some(FrozenStep::Index(it, ty.clone()))
             }
             PlaceStep::Unbox(_) => None,
+            PlaceStep::Range(..) => {
+                unreachable!("a slice is not an abbreviation of a place ([I7])")
+            }
         })
         .collect();
     FrozenPlace {
@@ -7001,10 +7085,8 @@ fn max_param_index(expr: &Expr) -> usize {
         Expr::Borrow(_, place, _) => place
             .steps
             .iter()
-            .filter_map(|s| match s {
-                PlaceStep::Index(e, _) => Some(max_param_index(e)),
-                PlaceStep::Field(_, _, _) | PlaceStep::Unbox(_) => None,
-            })
+            .flat_map(PlaceStep::exprs)
+            .map(max_param_index)
             .max()
             .unwrap_or(0),
         Expr::Move(inner, _)
@@ -7417,6 +7499,9 @@ fn place_to_loan_place(program: &Program, body: &ControlBody, place: &Place) -> 
             .filter_map(|s| match s {
                 PlaceStep::Field(sid, fidx, _) => Some(LoanStep::Field(*sid, *fidx)),
                 PlaceStep::Index(_, _) => Some(LoanStep::Elem),
+                // [L1]: a slice is a loan on an element, which covers every
+                // element of the vector.
+                PlaceStep::Range(..) => Some(LoanStep::Elem),
                 // A box is its value: lending into it lends its place ([E-Box]).
                 PlaceStep::Unbox(_) => None,
             })
@@ -7573,10 +7658,8 @@ fn collect_expr_mentions(expr: &Expr, out: &mut BTreeSet<VarId>) {
         Expr::Var(_, _) => {}
         Expr::Borrow(_, place, _) => {
             out.insert(place.root);
-            for step in &place.steps {
-                if let PlaceStep::Index(idx, _) = step {
-                    collect_expr_mentions(idx, out);
-                }
+            for idx in place.steps.iter().flat_map(PlaceStep::exprs) {
+                collect_expr_mentions(idx, out);
             }
         }
         Expr::Move(inner, _)
@@ -8433,14 +8516,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             Expr::Var(_, _) => Ok(Vec::new()),
             Expr::Move(inner, _) => self.eval_loan_expr(inner, true, ctx, active_temps, line),
             Expr::Borrow(mode, place, _) => {
-                let idx_exprs: Vec<&Expr> = place
-                    .steps
-                    .iter()
-                    .filter_map(|s| match s {
-                        PlaceStep::Index(e, _) => Some(e),
-                        PlaceStep::Field(_, _, _) | PlaceStep::Unbox(_) => None,
-                    })
-                    .collect();
+                let idx_exprs: Vec<&Expr> = place.steps.iter().flat_map(PlaceStep::exprs).collect();
                 let root_borrow_or_view = self
                     .bc
                     .program
@@ -9265,14 +9341,8 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     let mut temps = Vec::new();
                     let target_has_ref_or_view =
                         self.bc.program.contains_borrow_or_view(&target.root_ty);
-                    let idx_exprs: Vec<&Expr> = target
-                        .steps
-                        .iter()
-                        .filter_map(|s| match s {
-                            PlaceStep::Index(e, _) => Some(e),
-                            PlaceStep::Field(_, _, _) | PlaceStep::Unbox(_) => None,
-                        })
-                        .collect();
+                    let idx_exprs: Vec<&Expr> =
+                        target.steps.iter().flat_map(PlaceStep::exprs).collect();
                     let mut value_later = BTreeSet::new();
                     if target_has_ref_or_view {
                         value_later.insert(target.root);

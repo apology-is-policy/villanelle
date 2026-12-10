@@ -469,7 +469,7 @@ fn walk(expr: &mut Expr, visit: &mut dyn FnMut(&mut Expr)) {
             walk(left, visit);
             walk(right, visit);
         }
-        Expr::Cond(condition, chosen, other) => {
+        Expr::Cond(condition, chosen, other) | Expr::Slice(condition, chosen, other) => {
             walk(condition, visit);
             walk(chosen, visit);
             walk(other, visit);

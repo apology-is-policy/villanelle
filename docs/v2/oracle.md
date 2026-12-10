@@ -5036,6 +5036,52 @@ mutants above; the mutant of seed 4 that took the checker past ten
 seconds in every campaign before `bf76ee5` (review section 3) did so
 again, and so it counts one rejection fewer.
 
+### 16.60 Slices, 10 December 2026
+
+The author chose on 10 December 2026 that `&[τ]` is the slice (plan, phase
+5): `&p[e₁..e₂]` is a shared borrow of the elements of the vector `p` from
+`e₁` up to, and not including, `e₂` ([E-Slice], section 6.1, [E-Index],
+[C1], [P5], [L1] of the core; [I7] of the fact logic).
+
+- The core text reads and writes `p[e₁..e₂]` (`syntax::Expr::Slice`, the
+  token `..`), and Rails reads it where a shared borrow is expected, with
+  or without `&`, and writes `..` for the `..` or the `…` that it read.
+- `resolve` makes the range the last step of the place of a shared borrow
+  (`typed::PlaceStep::Range`, `Typer::range_place`), with bounds of type
+  `usize`, and refuses an exclusive slice and a range anywhere else by
+  [C1] (`refuse_range`).
+- The oracle and the erased semantics have the runtime step
+  `RuntimeStep::Range`: the value at a range is the vector of its elements;
+  `RuntimePlace::element` and `range` count an index and a range through a
+  range from its first element, so that a place through a slice is one of
+  the vector; `contains` and `overlaps` follow section 6.1, so that a write
+  to an element within the range or a change of shape ends the slice
+  ([B2], [B5]) and a write outside it does not; a host lends within the
+  range it is given (`extended`). A slice is counted as `E-Slice`, and is
+  stuck `X7 E-Slice` where its bounds are out of order or past the end of
+  the vector or of the range that the place already is.
+- The checker gives a slice a fresh logical name whose length is `e₂ - e₁`,
+  guarded by the bounds, so that the fact that a length is never negative
+  proves nothing of them (`translate_slice_term`); asks [P5] of the bounds
+  (`check_place_obligations`); makes no abbreviation of a slice bound to a
+  name ([I7]); and gives it the loan of an element, which covers every
+  element of the vector ([L1]).
+- Compiled code refuses a slice by a stand-in (`codegen::refuse_slices`,
+  review RB23).
+
+`v2/tests/slices.rs` (6 tests) runs `v2/tests/slices/e_slice.core` (15
+runs, 9 compared with the erased semantics; stuck `X4 B1`, `X7 E-Index`,
+`X7 E-Slice`) and holds the checker to it: it refuses exactly the five
+controls with a stuck run, by [P5] for X7 and [L3] for X4, and
+`write_outside`, which no run gets stuck. `slices.rails` reads, checks
+(its certificates validate again from their text), runs and formats.
+Six misuses are refused by [C1], and an exclusive slice in Rails too.
+Thirteen of fifteen breaks of the code fail one of these tests. Of the
+other two, one takes away the guard on the length of a slice, which no
+statement reaches, since the checker proves the bounds before it knows the
+length, and the other changes how a host's step into a range is counted,
+which no host names.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

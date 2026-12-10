@@ -52,6 +52,8 @@ enum Tok {
     Colon,
     Comma,
     Dot,
+    /// `..`, between the bounds of a slice ([E-Slice]).
+    Range,
     Tilde,
     Amp,
     Move,
@@ -331,6 +333,7 @@ fn lex(source: &str) -> Result<Vec<Token>, ParseError> {
                 '⟨' => (Tok::LeftAngle, 1),
                 '⟩' => (Tok::RightAngle, 1),
                 ',' => (Tok::Comma, 1),
+                '.' if pair('.') => (Tok::Range, 2),
                 '.' => (Tok::Dot, 1),
                 '(' => (Tok::LeftParen, 1),
                 ')' => (Tok::RightParen, 1),
@@ -1639,6 +1642,12 @@ impl Parser {
             }
             if !self.first_on_line() && self.eat(&Tok::LeftBracket) {
                 let index = self.expr()?;
+                if self.eat(&Tok::Range) {
+                    let to = self.expr()?;
+                    self.expect(Tok::RightBracket, "`]`")?;
+                    left = Expr::Slice(Box::new(left), Box::new(index), Box::new(to));
+                    continue;
+                }
                 self.expect(Tok::RightBracket, "`]`")?;
                 left = Expr::Index(Box::new(left), Box::new(index));
                 continue;

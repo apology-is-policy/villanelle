@@ -230,9 +230,11 @@ fn expr_depth(expr: &Expr) -> usize {
         Expr::Index(left, right) | Expr::Binary(_, left, right) => {
             expr_depth(left).max(expr_depth(right))
         }
-        Expr::Cond(condition, chosen, other) => expr_depth(condition)
-            .max(expr_depth(chosen))
-            .max(expr_depth(other)),
+        Expr::Cond(condition, chosen, other) | Expr::Slice(condition, chosen, other) => {
+            expr_depth(condition)
+                .max(expr_depth(chosen))
+                .max(expr_depth(other))
+        }
         Expr::Lambda(_, body) => expr_depth(body),
         Expr::Struct(_, items)
         | Expr::Variant(_, _, items)
@@ -3351,8 +3353,15 @@ impl Parser {
             } else if tok.tok == Tok::LeftBracket {
                 self.advance();
                 let idx = self.expr()?;
-                self.expect(Tok::RightBracket, "G8", "`]`")?;
-                base = Expr::Index(Box::new(base), Box::new(idx));
+                // `p[e₁..e₂]`, the range of a slice ([E-Slice] of the core).
+                if self.eat(&Tok::Ellipsis) {
+                    let to = self.expr()?;
+                    self.expect(Tok::RightBracket, "G8", "`]`")?;
+                    base = Expr::Slice(Box::new(base), Box::new(idx), Box::new(to));
+                } else {
+                    self.expect(Tok::RightBracket, "G8", "`]`")?;
+                    base = Expr::Index(Box::new(base), Box::new(idx));
+                }
             } else {
                 break;
             }
@@ -3414,6 +3423,19 @@ impl Parser {
                     self.pos = saved;
                     return Ok(None);
                 };
+                if self.eat(&Tok::Ellipsis) {
+                    let Ok(to) = self.expr() else {
+                        self.pos = saved;
+                        return Ok(None);
+                    };
+                    if !self.eat(&Tok::RightBracket) {
+                        self.pos = saved;
+                        return Ok(None);
+                    }
+                    base = Expr::Slice(Box::new(base), Box::new(idx), Box::new(to));
+                    self.within_depth(&base)?;
+                    continue;
+                }
                 if !self.eat(&Tok::RightBracket) {
                     self.pos = saved;
                     return Ok(None);
@@ -6369,7 +6391,7 @@ impl Elaborator {
             Expr::Move(inner) | Expr::Borrow(_, inner) => Self::place_last_name(inner),
             Expr::Name(n) => Some(n.clone()),
             Expr::Field(_, f) => Some(f.clone()),
-            Expr::Index(base, _) => Self::place_last_name(base),
+            Expr::Index(base, _) | Expr::Slice(base, _, _) => Self::place_last_name(base),
             _ => None,
         }
     }
@@ -6398,7 +6420,8 @@ impl Elaborator {
                 Expr::Borrow(_, inner)
                 | Expr::Move(inner)
                 | Expr::Field(inner, _)
-                | Expr::Index(inner, _) => collect(elab, inner, scopes, out),
+                | Expr::Index(inner, _)
+                | Expr::Slice(inner, _, _) => collect(elab, inner, scopes, out),
                 Expr::Struct(sname, fields)
                     if elab.structs.get(sname).is_some_and(|s| s.is_view) =>
                 {
@@ -6472,7 +6495,8 @@ impl Elaborator {
                 {
                     Ok(expr.clone())
                 }
-                other if Self::is_place_expr(other) => {
+                // A range is lent as a slice ([E-Slice] of the core).
+                other if Self::is_place_expr(other) || matches!(other, Expr::Slice(..)) => {
                     Ok(Expr::Borrow(BorrowMode::Shared, Box::new(other.clone())))
                 }
                 other => {
@@ -6760,6 +6784,11 @@ impl Elaborator {
                     Type::Vector(elem) => Some(*elem),
                     _ => None,
                 }
+            }
+            // A range has the type of its vector ([E-Slice]).
+            Expr::Slice(base, _, _) => {
+                let base_ty = self.expr_type(base, scopes)?.deref_type().unboxed().clone();
+                matches!(base_ty, Type::Vector(_)).then_some(base_ty)
             }
             Expr::Unary(Unary::Not, _) => Some(Type::Bool),
             Expr::Unary(Unary::Negate, inner) => self
@@ -11070,7 +11099,7 @@ fn rename_expr(expr: &mut Expr, renames: &HashMap<String, String>) {
             rename_expr(left, renames);
             rename_expr(right, renames);
         }
-        Expr::Cond(condition, chosen, other) => {
+        Expr::Cond(condition, chosen, other) | Expr::Slice(condition, chosen, other) => {
             rename_expr(condition, renames);
             rename_expr(chosen, renames);
             rename_expr(other, renames);
@@ -13879,7 +13908,7 @@ fn surface_expr_level(expr: &Expr) -> u8 {
         Expr::Binary(op, _, _) => op.level(),
         Expr::Unary(_, _) | Expr::Move(_) | Expr::Borrow(_, _) => 6,
         Expr::Integer(v) if v.is_negative() => 6,
-        Expr::Field(_, _) | Expr::Index(_, _) => 7,
+        Expr::Field(_, _) | Expr::Index(_, _) | Expr::Slice(_, _, _) => 7,
         Expr::Cond(_, _, _) | Expr::Lambda(_, _) => 0,
         _ => 8,
     }
@@ -13914,6 +13943,14 @@ fn format_surface_expr_prec(out: &mut String, expr: &Expr, minimum: u8) {
             format_surface_expr_prec(out, base, 7);
             out.push('[');
             format_surface_expr_prec(out, idx, 0);
+            out.push(']');
+        }
+        Expr::Slice(base, from, to) => {
+            format_surface_expr_prec(out, base, 7);
+            out.push('[');
+            format_surface_expr_prec(out, from, 0);
+            out.push_str("..");
+            format_surface_expr_prec(out, to, 0);
             out.push(']');
         }
         Expr::Struct(name, fields) => {

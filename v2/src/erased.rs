@@ -841,8 +841,15 @@ fn collect_consumed_vars(
         }
         Expr::Borrow(_, place, _) => {
             for step in &place.steps {
-                if let PlaceStep::Index(idx, _) = step {
-                    collect_consumed_vars(program, body, idx, false, out);
+                match step {
+                    PlaceStep::Index(idx, _) => {
+                        collect_consumed_vars(program, body, idx, false, out)
+                    }
+                    PlaceStep::Range(from, to, _) => {
+                        collect_consumed_vars(program, body, from, false, out);
+                        collect_consumed_vars(program, body, to, false, out);
+                    }
+                    PlaceStep::Field(..) | PlaceStep::Unbox(_) => {}
                 }
             }
         }
@@ -1737,6 +1744,16 @@ impl<'a> Machine<'a> {
                     }
                     current = key.clone();
                 }
+                RuntimeStep::Range(from, to) => {
+                    let Value::Vector(mut items) = current else {
+                        return Err("range of a non-vector".to_string());
+                    };
+                    if from > to || *to > items.len() {
+                        return Err("dangling slice".to_string());
+                    }
+                    items.truncate(*to);
+                    current = Value::Vector(items.split_off(*from));
+                }
             }
         }
         Ok(current)
@@ -1847,7 +1864,14 @@ impl<'a> Machine<'a> {
                 PlaceStep::Index(idx_expr, _) => {
                     let v = self.eval_expr(idx_expr)?;
                     let idx = self.arith.word(&v, IntType::Usize) as usize;
-                    cur.steps.push(RuntimeStep::Index(idx));
+                    cur = cur.element(idx);
+                }
+                PlaceStep::Range(from_expr, to_expr, _) => {
+                    let from = self.eval_expr(from_expr)?;
+                    let to = self.eval_expr(to_expr)?;
+                    let from = self.arith.word(&from, IntType::Usize) as usize;
+                    let to = self.arith.word(&to, IntType::Usize) as usize;
+                    cur = cur.range(from, to);
                 }
             }
         }
@@ -3787,6 +3811,7 @@ fn update_nested_erased(
             }
         }
         RuntimeStep::MapKey(_) => Err("cannot assign through a map key borrow".to_string()),
+        RuntimeStep::Range(_, _) => Err("cannot assign through a slice".to_string()),
     }
 }
 

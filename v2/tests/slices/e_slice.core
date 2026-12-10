@@ -1,0 +1,127 @@
+// Slices ([E-Slice], section 6.1, [E-Index], [C1], [P5], [L1]): `&p[e₁..e₂]`
+// is a shared borrow of the elements of the vector `p` from `e₁` up to, and
+// not including, `e₂`, of the type `&[τ]`, so that a control that takes a
+// shared borrow of a vector takes a slice. An index through a slice counts
+// from its first element and is compared with its length; a slice of a
+// slice is a range of the same vector. A write to an element within the
+// range, or a change to the shape of the vector, ends the slice ([B2],
+// [B5]); a write to an element outside it does not, though the checker
+// refuses it ([L1]: the loan covers every element).
+
+control first_of(xs : &[u32]) ⊢ len(xs) > 0
+    ■ { got {v : u32} }
+    ⊤ ▷ ■ got {xs[0]}
+
+control size_of(xs : &[u32])
+    ■ { got {n : usize} }
+    ⊤ ▷ ■ got {len(xs)}
+
+// A slice in a payload derives from the parameter it was made from ([L4]).
+control middle(xs : &[u32]) ⊢ len(xs) ≥ 2
+    ■ { part {s : &[u32] ∈ xs} }
+    ⊤ ▷ ■ part {&xs[1..len(xs) - 1]}
+
+// A host lends an element of the range it was given.
+extern control pick(xs : &[u32])
+    ■ { one {v : &u32 ∈ xs} │ none }
+
+// A slice is passed where a borrow of a vector is expected, and an empty
+// slice has the length 0.
+control slices()
+    ■ { ok {a : u32, n : usize, c : [u32]} }
+    ⊤ ▷ v : [u32] := [4, 5, 6, 7]
+    ⊤ ▷ s : &[u32] := &v[1..3]
+    ⊤ ▷ d : Δ first_of(s) ▸ got {a}
+    ⊤ ▷ e : Δ size_of(&v[2..2]) ▸ got {n}
+    ⊤ ▷ ■ ok {a, n, clone(s)}
+
+// A slice of a slice counts from the first element of the outer one.
+control twice()
+    ■ { ok {a : u32, n : usize} }
+    ⊤ ▷ v : [u32] := [4, 5, 6, 7, 8]
+    ⊤ ▷ s : &[u32] := &v[1..5]
+    ⊤ ▷ t : &[u32] := &s[1..3]
+    ⊤ ▷ ■ ok {t[1], len(t)}
+
+control through_middle()
+    ■ { ok {c : [u32]} }
+    ⊤ ▷ v : [u32] := [4, 5, 6, 7]
+    ⊤ ▷ d : Δ middle(&v) ▸ part {s}
+    ⊤ ▷ ■ ok {clone(s)}
+
+// A slice of the whole vector, and of a field of a struct.
+control whole()
+    ■ { ok {n : usize, a : u32} }
+    ⊤ ▷ v : [u32] := [4, 5, 6]
+    ⊤ ▷ s : &[u32] := &v[0..len(v)]
+    ⊤ ▷ ■ ok {len(s), s[2]}
+
+control hosted()
+    ■ { ok {a : u32} }
+    ⊤ ▷ v : [u32] := [4, 5, 6, 7]
+    ⊤ ▷ d : Δ pick(&v[2..4]) ▸ one {x} │ none
+    d.one ▷ ■ ok {x}
+    d.none ▷ ■ ok {0}
+
+// X7: bounds in the wrong order, or past the end of the vector.
+control bounded(a : usize, b : usize)
+    ■ { ok {n : usize} }
+    ⊤ ▷ v : [u32] := [4, 5, 6]
+    ⊤ ▷ s : &[u32] := &v[a..b]
+    ⊤ ▷ ■ ok {len(s)}
+
+// X7: a slice of a slice is compared with the length of the outer one,
+// though the vector has the elements.
+control past_outer()
+    ■ { ok {n : usize} }
+    ⊤ ▷ v : [u32] := [4, 5, 6, 7]
+    ⊤ ▷ s : &[u32] := &v[0..2]
+    ⊤ ▷ t : &[u32] := &s[1..3]
+    ⊤ ▷ ■ ok {len(t)}
+
+// X7: an index is compared with the length of the slice.
+control past_slice()
+    ■ { ok {x : u32} }
+    ⊤ ▷ v : [u32] := [4, 5, 6]
+    ⊤ ▷ s : &[u32] := &v[0..1]
+    ⊤ ▷ ■ ok {s[1]}
+
+// X4: a write to an element within the range ends the slice.
+control write_inside()
+    ■ { ok {x : u32} }
+    ⊤ ▷ ~v : [u32] := [4, 5, 6]
+    ⊤ ▷ s : &[u32] := &v[0..2]
+    ⊤ ▷ v[1] ← 9
+    ⊤ ▷ ■ ok {s[0]}
+
+// A write to an element outside the range leaves the slice alive.
+control write_outside()
+    ■ { ok {x : u32} }
+    ⊤ ▷ ~v : [u32] := [4, 5, 6]
+    ⊤ ▷ s : &[u32] := &v[0..2]
+    ⊤ ▷ v[2] ← 9
+    ⊤ ▷ ■ ok {s[0]}
+
+// X4: a change to the shape of the vector ends the slice ([B5]).
+control push_under()
+    ■ { ok {x : u32} }
+    ⊤ ▷ ~v : [u32] := [4, 5, 6]
+    ⊤ ▷ s : &[u32] := &v[0..2]
+    ⊤ ▷ d : Δ push(&~v, 1) ▸ done {}
+    ⊤ ▷ ■ ok {s[0]}
+
+//! run slices() => done ok {5, 0, [5, 6]}
+//! run twice() => done ok {7, 2}
+//! run through_middle() => done ok {[5, 6]}
+//! run whole() => done ok {3, 6}
+//! run hosted() with [pick -> one {&xs[1]}] => done ok {7}
+//! run hosted() with [pick -> none] => done ok {0}
+//! run bounded(2, 1) => stuck X7 E-Slice
+//! run bounded(1, 4) => stuck X7 E-Slice
+//! run bounded(1, 3) => done ok {2}
+//! run bounded(3, 3) => done ok {0}
+//! run past_outer() => stuck X7 E-Slice
+//! run past_slice() => stuck X7 E-Index
+//! run write_inside() => stuck X4 B1
+//! run write_outside() => done ok {4}
+//! run push_under() => stuck X4 B1

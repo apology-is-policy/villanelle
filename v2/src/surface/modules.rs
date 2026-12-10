@@ -1110,7 +1110,7 @@ impl Renamer<'_> {
                 self.expr(left, line)?;
                 self.expr(right, line)
             }
-            Expr::Cond(condition, chosen, other) => {
+            Expr::Cond(condition, chosen, other) | Expr::Slice(condition, chosen, other) => {
                 self.expr(condition, line)?;
                 self.expr(chosen, line)?;
                 self.expr(other, line)

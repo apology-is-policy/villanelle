@@ -248,7 +248,7 @@ pub(super) fn mentioned(expr: &Expr, out: &mut BTreeSet<String>) {
             mentioned(left, out);
             mentioned(right, out);
         }
-        Expr::Cond(condition, chosen, other) => {
+        Expr::Cond(condition, chosen, other) | Expr::Slice(condition, chosen, other) => {
             mentioned(condition, out);
             mentioned(chosen, out);
             mentioned(other, out);

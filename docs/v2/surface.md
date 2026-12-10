@@ -481,7 +481,15 @@ Expr   ::= literal | name | Expr . name | Place [ Expr ] | QName ( Arg,* )
          | Expr op Expr | ? Expr → Expr │ Expr
 Place  ::= name | Place . name | Place [ Expr ]
 Arg    ::= Expr | name ↦ Expr | ( name,* ) ↦ Expr
+         | [&] Place [ Expr .. Expr ]
 ```
+
+A slice `p[e₁..e₂]` is written where a shared borrow of a vector is
+expected, as an argument, a payload field or the value of a bind whose
+written type is `&[τ]`, and lends the range as `&p[e₁..e₂]` does, which
+may be written too (core, [E-Slice]); a range is written nowhere else, and
+`~p[e₁..e₂]` is refused, since a slice is a shared borrow. The reader takes
+`…` for `..` there as it does in a group, and the formatter writes `..`.
 
 A callable type is written only for a parameter of a control ([U27]):
 `&item → bool` takes one parameter, `(&a, &b) → bool` several, `() → u32`
@@ -1302,3 +1310,4 @@ and what asked for it:
 | 9 December 2026 | Section 4.1 gives the contract of a control type its own rule, `CAlt (│ CAlt)*`: alternatives with the names and types of their payloads, without a condition, a group or a declared outcome, each once; section 4.3 says that a control type brackets even one parameter type, that a lambda may have none, `() ↦ e`, and how the formatter writes both; [U27] says that a name given for a callable parameter names the declaration of its file unless a value of that name is bound before it. | The reader of Rails (oracle section 16.53). The grammar had `Contract` after `■`, which allows `auto`, a group, a declared outcome and conditions; the plan has the type give the alternatives and the types of their payloads, and [W14] of the core forbids a condition. Left as written, a name given for a callable parameter in an imported file would name the entry file's declaration of that name, as the control of a bind `x := ω(ā)` in an imported file did (RS18, found with it). |
 | 9 December 2026 | [U27] says what a named function or control gives the type parameters of a generic control, that a generic one given by its name is the instance that the parameter types of the callable type give, and that a type parameter in a callable type is no resource in the abstract instance, while an instance whose control type holds one is an error. | Generic controls with callable parameters and the reference programs `first_match` and `search` (oracle section 16.54). `search.txt` has `failed {reason: error}` in a control type; the abstract instance stood a resource in for `error`, which [W14] refused, while [U24] says the type of a parameter is a type of the kind `must`, which need not be a resource. "Inferred from the callable type" did not say which part of it; the parameter types, as for a call, are what the crate infers from. |
 | 9 December 2026 | [U11] says that a slot whose type names a type parameter of the declaration called takes the mark that the value given asks for, that an expression that is not a place given for such an `&τ` is bound to a hidden name of its own type, and that an instance is held to the marks only in its abstract instance. | RS19 (review section 8): the reader asked the template's type, so a call that carried the mark at a resource was refused and one that did not was accepted, an instance at a resource was refused for the unmarked move that its abstract instance asks for, and a literal given for `source: &[item]` was bound at the type `[item]`. The sentence that the call carries the mark said so already. |
+| 10 December 2026 | Section 4.3 has the slice `p[e₁..e₂]`, written where a shared borrow of a vector is expected, with or without `&`; the formatter writes `..`. | The author's choice of 10 December 2026 for the views of phase 5 (plan, phase 5): `&[τ]` is the slice, `&p[e₁..e₂]` in the core ([E-Slice]). |

@@ -374,6 +374,9 @@ pub enum Expr {
     Field(Box<Expr>, String),
     /// `p[index]` ([E-Index]).
     Index(Box<Expr>, Box<Expr>),
+    /// `p[from..to]`, the range of a slice, which only a shared borrow
+    /// takes: `&p[from..to]` ([E-Slice], [C1]).
+    Slice(Box<Expr>, Box<Expr>, Box<Expr>),
     /// `S {ē}` ([E-Build]).
     Struct(String, Vec<Expr>),
     /// `V.c {ē}` ([E-Build]).
@@ -415,7 +418,7 @@ fn expr_level(expr: &Expr) -> u8 {
         Expr::Binary(operator, _, _) => operator.level(),
         Expr::Unary(_, _) | Expr::Move(_) | Expr::Borrow(_, _) => UNARY_LEVEL,
         Expr::Integer(value) if value.is_negative() => UNARY_LEVEL,
-        Expr::Field(_, _) | Expr::Index(_, _) => POSTFIX_LEVEL,
+        Expr::Field(_, _) | Expr::Index(_, _) | Expr::Slice(_, _, _) => POSTFIX_LEVEL,
         Expr::Cond(_, _, _) | Expr::Lambda(_, _) => CONDITIONAL_LEVEL,
         _ => 8,
     }
@@ -493,6 +496,14 @@ fn print_expr(out: &mut String, expr: &Expr, minimum: u8) {
             print_expr(out, base, POSTFIX_LEVEL);
             out.push('[');
             print_expr(out, index, 0);
+            out.push(']');
+        }
+        Expr::Slice(base, from, to) => {
+            print_expr(out, base, POSTFIX_LEVEL);
+            out.push('[');
+            print_expr(out, from, 0);
+            out.push_str("..");
+            print_expr(out, to, 0);
             out.push(']');
         }
         Expr::Struct(name, fields) => {

@@ -749,6 +749,7 @@ fn note_places(value: &Value, out: &mut BTreeMap<&'static str, u64>) {
                 Some(RuntimeStep::Index(_)) => "elements",
                 Some(RuntimeStep::MapValue(_)) => "values of maps",
                 Some(RuntimeStep::MapKey(_)) => "keys of maps",
+                Some(RuntimeStep::Range(_, _)) => "slices",
             };
             *out.entry(step).or_insert(0) += 1;
         }

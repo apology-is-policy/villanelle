@@ -195,7 +195,7 @@ Command       c ::= [~]x [: τ] := o                     bind
                   | terminate n                           end the execution (terminator, [F5])
 Operation     ω ::= f⟨τ̄⟩ | α.m | op | outcome | V | x
                   | await f⟨τ̄⟩ | await next | run f⟨τ̄⟩
-Operand       o ::= e | &p | &~p | x̄ ↦ e | fn⟨τ̄⟩ | f⟨τ̄⟩
+Operand       o ::= e | &p | &~p | &p[e..e] | x̄ ↦ e | fn⟨τ̄⟩ | f⟨τ̄⟩
 Expression    e ::= n | r | true | false | "…" | x | e.x | S {ē} | V.c {ē} | [ē] | ∅
                   | fn⟨τ̄⟩(ē) | e ⊕ e | ⊖ e | len(p) | p[e] | clone(p) | W {ō}
                   | tasks⟨f⟩() | count(x) | τ.min | τ.max | τ(e) | box(e)
@@ -218,7 +218,9 @@ value of `τ` ([E-Convert]), and for a float type the number `e` rounded to
 a place of type `box⟨τ⟩` is used as the `τ` inside it ([E-Box], [C1]); it is
 how a variant contains itself ([T1]). An **operand** stands where a value is kept: it is an
 expression, or a borrow `&p` or `&~p` of a place. Borrows are written nowhere
-else.
+else. A **slice** `&p[e₁..e₂]` is a shared borrow of the elements of the
+vector `p` from position `e₁` up to, and not including, position `e₂`
+([E-Slice]); it has the type of a shared borrow of a whole vector.
 
 A parameter of a control may have a **callable type**: `(τ̄) → τ`, a function
 from the types `τ̄` to `τ`, or `(τ̄) ■ K`, a control with those parameters and
@@ -469,13 +471,20 @@ Value   v ::= n | r | true | false | "…"
             | ref(m, π, t)                a borrow: mode m ∈ {shr, exc}, place π, tag t
             | W {v̄}                       a view
 Place   π ::= (ς, x) | π.x | π[n] | π[k]  a variable of scope instance ς, then a path
+            | π[n..n′]                    a range of elements, which ends a place
 Slot      ::= v | ◌                       available with value v, or moved
 ```
 
 Data has value semantics. There is no heap of shared objects: a value is a tree,
 each variable owns its tree, and the only way to refer to part of another
-variable's tree is a borrow. Two places **overlap** when one is a prefix of the
-other.
+variable's tree is a borrow. A **range** `π[n..n′]`, with `n ≤ n′`, stands
+for the elements `π[n]` to `π[n′ - 1]` of the vector at `π`; the value at it
+is the vector of those elements, and its element `k` is the place `π[n + k]`.
+A place **lies within** another when the other is a prefix of it, or when
+the other is the range `π[n..n′]` and it is `π[m]`, followed by any path,
+with `n ≤ m < n′`, or a range `π[m..m′]` with `n ≤ m ≤ m′ ≤ n′`. Two places
+**overlap** when one lies within the other, or when they are ranges of one
+vector that share an element.
 
 The values `r` of `f32` and `f64` are those of IEEE 754 ([E-Float]).
 
@@ -552,7 +561,10 @@ term of a formula.
   access to its place, through the owner tag or, when the path passes through
   a borrow, through that borrow's tag. A consumed component has kind `copy`
   ([O3]). An indexed place, wherever it is evaluated (read, borrowed or
-  assigned), is stuck when the index is not less than the length.
+  assigned), is stuck when the index is not less than the length. Through
+  a borrow of a range `π[n..n′]` ([E-Slice]) the index `k` counts from the
+  first element of the range and is compared with its length `n′ - n`: the
+  element is `π[n + k]`. `len(p)` of such a borrow is `n′ - n`.
 - **[E-Limit]** For an integer type `τ`, `τ.min` and `τ.max` are the least
   and the greatest value of `τ` (fact logic, [A1]), and `usize.max` is the
   greatest `usize` of the run ([A2]). `τ.min` is read so only where no name
@@ -628,6 +640,13 @@ term of a formula.
   execution ends `exhausted` before the function body starts ([E-Exhaust]).
 - **[E-Borrow]** An operand `&p` or `&~p` resolves `p` to a place and creates a
   borrow of it by [B3].
+- **[E-Slice]** A slice `&p[e₁..e₂]` resolves `p`, whose indices are
+  evaluated first, to the place `π` of a vector, then evaluates `e₁` and
+  `e₂` to `n` and `n′`, and creates a shared borrow of the range `π[n..n′]`
+  by [B3]. Where `p` is reached through a borrow of a range `π[m..m′]`, the
+  range is `π[m + n..m + n′]`, a range of the same vector. It is stuck when
+  `n > n′`, or when `n′` is greater than the length of the vector, or of the
+  range that `p` borrows.
 - **[E-Operands]** An operand **lends** when it is `&p` or `&~p`, a view
   constructor with a field that lends, or a lambda with a capture that
   lends, as the view it becomes does (section 4.3). Where a command or a view constructor
@@ -994,7 +1013,7 @@ excludes.
 | **X4** | An access goes through a dead tag, or writes through a shared one; a formula reads through a dead tag | [B1], [E-Formula] | Loans [L3], mutable places [C1] |
 | **X5** | A value that contains an obligation is destroyed or overwritten | [E-Scope], [E-Assign], [E-Temp] | Obligations [O4], [O5], temporaries [O3a], task sets [TK2] |
 | **X6** | `⊥` runs | [E-Impossible] | [P6] |
-| **X7** | A stated or implied condition is false: `⊢`, an invariant, a precondition, an outcome condition, an arithmetic range, a divisor, an index | [E-Oblige], [E-Arith], [E-Index], [E-Call], [E-Exit], [E-Loop], [E-Again] | Proof obligations [P1] to [P5] |
+| **X7** | A stated or implied condition is false: `⊢`, an invariant, a precondition, an outcome condition, an arithmetic range, a divisor, an index, the bounds of a slice | [E-Oblige], [E-Arith], [E-Index], [E-Slice], [E-Call], [E-Exit], [E-Loop], [E-Again] | Proof obligations [P1] to [P5] |
 | **X8** | A fault occurs or arrives where it is not permitted, or a fault or a stop meets an obligation that is not fault-releasable | [E-Fault], [E-Unwind], [E-Stop] | Fault permission [F1], [F2], tasks [TK4], [TK5] |
 | **X9** | An effect occurs outside an allowance | [E-Effect] | Effects [F3] |
 | **X10** | A value has the wrong shape, or a decision meets an unlisted alternative | [E-Decide] and typing | Typing [C1], acknowledgement [C2] |
@@ -1283,7 +1302,11 @@ causes an error, and every reported error comes with a feasible history.
   decision through a borrow lends a payload field of type `box⟨τ⟩` as `&τ`
   or `&~τ`. Elsewhere a box is a value of its own type: it is consumed where
   `box⟨τ⟩` is expected and not where `τ` is, and a value of `τ` is not
-  one of `box⟨τ⟩`. The other comparisons take integers, or floats of one
+  one of `box⟨τ⟩`. A slice `&p[e₁..e₂]` takes a place `p` of a vector type
+  `[τ]`, or of a borrow of one, and bounds of the type `usize`, and has the
+  type `&[τ]`: a slice stands wherever a shared borrow of a whole vector
+  does ([E-Slice]). An exclusive slice `&~p[e₁..e₂]` is refused, and a range
+  is part of no other place. The other comparisons take integers, or floats of one
   type. The two operands of
 `checked_add`, `checked_sub`, `checked_mul` and `checked_div` have one
 integer type, as those of an arithmetic operator, and the contract is the
@@ -1404,6 +1427,8 @@ every index of one collection overlaps every other.
   borrow flows into a name, by a bind, a copy, a loop parameter or a derived
   payload, that name becomes a holder of every loan its source holds. A borrow made through a borrow `r` is a loan
   on `*r`, and its holder also becomes a holder of every loan that `r` holds.
+  A slice `&p[e₁..e₂]` is a shared loan on the place `p[e₁]`, which, as every
+  index of one collection overlaps every other, covers each element of `p`.
 - **[L2] Liveness.** A statement evaluates its operands in the order of
   [E-Operands] and then runs its command, which uses every borrow among their
   values: an
@@ -1486,7 +1511,8 @@ Each of these is an entailment by [N2], on the histories that run the statement.
   entry.
 - **[P5]** A partial primitive: the result of integer arithmetic lies in its
   type; a divisor is not zero; an index is less than the length, wherever an
-  indexed place is read, borrowed or assigned; a conversion fits its target
+  indexed place is read, borrowed or assigned; the bounds of a slice
+  `&p[e₁..e₂]` satisfy `e₁ ≤ e₂ ≤ len(p)`; a conversion fits its target
   type, unless every value of the source type is a value of the target type.
 - **[P6]** `⊥` at statement `i`: `Θ ⊨ ¬Rᵢ`. No feasible history runs it.
 - **[P7]** A proved obligation is a fact afterwards, by [N4]. The obligations of
@@ -1847,7 +1873,9 @@ operators ([E-Arith]), since 7 December 2026, and the floats `f32` and
 expression of value-position decisions ([E-Cond], [C1], [P7]) follows,
 since 9 December 2026, and callable parameters with lambdas that do not
 escape the call ([W14], [W15], section 4.3, [C1], [L1], [P9]), the closures
-of phase 5, since the same day.
+of phase 5, since the same day. Of the views and iteration of phase 5,
+slices `&p[e₁..e₂]` ([E-Slice], section 6.1, [E-Index], [C1], [P5], [L1])
+are in the core since 10 December 2026; text views are not.
 
 ## 11. Choices made in this draft
 
@@ -2093,3 +2121,4 @@ and what asked for it:
 | 9 December 2026 | The grammar of expressions has the conditional `? e → e │ e`. [E-Cond] says that only the branch the condition chooses is evaluated, and that it is consumed or read as the conditional is; [C1] types it and says that it lends nothing and, where its type is not `copy`, has values built for it as branches; [P7] says that a branch's obligations are owed under its condition. Section 10 lists it. | The author's choices of 9 December 2026 for the value-position decisions of phase 5 (plan, phase 5; corpus limits O2 and O3): a conditional expression, pure, in functions, formulas and control bodies, so that a function can branch. The restriction on branches of a type that is not `copy` is this document's: the history bits of [R4] and the availability of [O1] are formulas over sites, and a condition inside an expression is none. |
 | 9 December 2026 | Section 3 has callable parameter types `(τ̄) → τ` and `(τ̄) ■ K`, lambdas `x̄ ↦ e`, named functions and controls as operands, the call `x(ē)` and a decision on a parameter. [W14] and [W15] say where they occur and what an operand for a callable parameter is; section 4.3 gives the closed program that runs; [E-Operands] and [L1] say that a lambda lends what it captures shared; [C1] types them; [P8] and [P9] say where a lambda's body is checked; section 7.2 and the fact logic's [I8] say what a call of a function parameter denotes; sections 10 and 11. | The author's choices of 9 December 2026 for the closures of phase 5 (plan, phase 5): non-escaping closures as anonymous instances, control parameters that are pure and named, a lambda's obligations from its types and the facts where it is written, and contracts that mention a function parameter. The reference programs `first_match` and `search` take callable parameters. |
 | 9 December 2026 | [W14] asks that a control given for a parameter of control type list the alternatives of its type in their order, and says that a callable parameter is not taken into the care of a boundary. Section 4.3 gives an instance one parameter of a view type in the place of each callable parameter, the view of a lambda's captures or the empty view, where it gave one parameter for each capture. [E-Operands] says that a lambda lends where a capture lends. | The crate (oracle section 16.51): an arm names an alternative by its place in the contract, so a decision on a parameter becomes one on the control given only where the orders agree; a parameter of control type taken into the care of a boundary would be called in its contingency; one parameter for each callable parameter keeps the names of the instance those of its control, and a capture of a name of borrow type lends nothing. |
+| 10 December 2026 | Section 3 has the slice `&p[e₁..e₂]`, a shared borrow of part of a vector of the type `&[τ]`. Section 6.1 has ranges of elements as places and says when a place lies within a range and when two places overlap; [E-Slice] says how a slice is made and when it is stuck; [E-Index] says how an index and `len` count through a slice; [C1] types it and refuses an exclusive slice; [P5] has its obligation; [L1] its loan; the row X7 of section 6.10 lists [E-Slice]; section 10. | The author's choice of 10 December 2026 for the views of phase 5 (plan, phase 5): `&[τ]` is the slice, a shared borrow of all or part of a vector, as Rust's `&[T]`, so that a control that takes `&[τ]` takes a slice; exclusive slices wait. |

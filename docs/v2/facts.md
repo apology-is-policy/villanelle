@@ -262,8 +262,10 @@ piece of program text denotes at a statement.
   that place's root, with any index as it was when the borrow was made. A
   name borrows one place for as long as it lives ([W8]). A borrow that arrives
   as a parameter, as a loop parameter or as a payload field is a logical name
-  of its own for the value behind it. `clone(p)` denotes the same term as
-  `p`.
+  of its own for the value behind it. A slice `&p[e₁..e₂]` (core, [E-Slice])
+  is a logical name of its own too, whose length is `e₂ - e₁`, at the terms
+  of its bounds where it is made; nothing is known of its elements.
+  `clone(p)` denotes the same term as `p`.
 - **[I8] Functions.** `fn(ē)` denotes the body of `fn` with the argument terms
   in place of its parameters. Functions are not recursive ([W5]), so this
   ends. A function is transparent to the logic. A call `x(ē)` of a function
@@ -1284,3 +1286,10 @@ it.
     formula that the closed program's formula finds false. The checker
     gives the application no range, as it gives none to the result of a
     checked operator, and a name bound to a call has its own.
+29. **10 December 2026, [I7]: slices.** The core has the slice
+    `&p[e₁..e₂]`, a shared borrow of part of a vector (the author's choice
+    of 10 December 2026, plan phase 5). [I7] makes a slice a logical name
+    of its own with the length `e₂ - e₁`: it is not an abbreviation of a
+    place, since no term of the logic is a range of elements. Its elements
+    are not related to those of `p`, which loses facts and admits nothing
+    false.

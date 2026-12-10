@@ -195,6 +195,7 @@ const HEADER_MACROS: &[&str] = &[
 /// itself. `vn2 emit-c` asks it before [`emit_c_header`]; the module itself
 /// does not depend on these names.
 pub fn check_c_names(program: &Program) -> Result<(), String> {
+    refuse_slices(program)?;
     for s in &program.structs {
         let mut seen: HashMap<String, &str> = HashMap::new();
         for f in &s.fields {
@@ -4425,7 +4426,8 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                     let _ = writeln!(self.code, "  {held} = load ptr, ptr {cur_ptr}");
                     cur_ptr = held;
                     cur_ty = inner.clone();
-                }
+                } // STAND-IN: `refuse_slices` keeps a range out of compiled code.
+                PlaceStep::Range(..) => unreachable!("a slice is refused before code is emitted"),
             }
         }
         let _ = cur_ty;
@@ -8147,10 +8149,73 @@ fn emit_pop_first(
 
 /// Emits the textual LLVM IR module for all functions, boundaries, and controls
 /// of `program`.
+/// STAND-IN (review RB23): compiled code refuses a program that makes a
+/// slice `&p[e₁..e₂]` ([E-Slice]) until a shared borrow of a vector is passed
+/// as its data and its length, as the author chose on 10 December 2026.
+fn refuse_slices(program: &Program) -> Result<(), String> {
+    let slicing = |expr: &Expr| {
+        crate::typed::occurs(
+            expr,
+            &|part| matches!(part, Expr::Borrow(_, place, _) if crate::resolve::is_range(place)),
+        )
+    };
+    let mut bodies: Vec<&ControlBody> = Vec::new();
+    for control in &program.controls {
+        bodies.extend(&control.body);
+    }
+    for boundary in &program.boundaries {
+        bodies.push(&boundary.body);
+        bodies.push(&boundary.contingency);
+    }
+    let mut exprs: Vec<&Expr> = Vec::new();
+    for body in bodies {
+        for statement in body.bodies.iter().flat_map(|b| &b.statements) {
+            match &statement.command {
+                Command::Bind { value, .. }
+                | Command::Unpack { value, .. }
+                | Command::Assign { value, .. }
+                | Command::Oblige(value)
+                | Command::Test {
+                    condition: value, ..
+                }
+                | Command::Fault { message: value, .. } => exprs.push(value),
+                Command::AssignPlace { value, .. } => exprs.push(value),
+                Command::Capture { arguments, .. }
+                | Command::Decide { arguments, .. }
+                | Command::Loop {
+                    initial: arguments, ..
+                }
+                | Command::Supervise { arguments, .. }
+                | Command::Spawn { arguments, .. }
+                | Command::Again { arguments, .. }
+                | Command::Leave {
+                    payload: arguments, ..
+                }
+                | Command::Exit {
+                    payload: arguments, ..
+                } => exprs.extend(arguments),
+                Command::Boundary { .. }
+                | Command::Cancel { .. }
+                | Command::Impossible
+                | Command::Terminate(_)
+                | Command::Escalate
+                | Command::Recover { .. } => {}
+            }
+        }
+    }
+    if exprs.into_iter().any(slicing) {
+        return Err(
+            "compiled code has no slices yet: the program makes a slice `&p[e₁..e₂]`".to_string(),
+        );
+    }
+    Ok(())
+}
+
 pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     // Compiled code is that of the closed program (section 4.3 of the core).
     let closed = crate::closing::closed(program);
     let program = &*closed;
+    refuse_slices(program)?;
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     // A map past one leaf is a counted B+tree (oracle section 16.47).
@@ -9659,6 +9724,7 @@ pub fn emit_native_harness_with_frame_refusal(
             spec.entry
         ));
     }
+    refuse_slices(program)?;
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;
