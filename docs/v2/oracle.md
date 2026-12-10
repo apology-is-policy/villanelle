@@ -5325,6 +5325,87 @@ rule says it. A use of the parameter itself is reached only from the core
 text, which can pass `zero(it)` where Rails reborrows, and the test runs
 that form too.
 
+### 16.65 The trait of the prelude, `iterator`, 10 December 2026
+
+The third part of the iterator trait that the author chose on 10 December
+2026 (plan, phase 5): the prelude declares one trait,
+
+```text
+trait iterator
+│ type item
+│ control next(it: &~self) ■ found {value: &item ∈ it.*} │ finished
+╵
+```
+
+which only view structs implement, so that a type parameter it bounds is an
+abstract view of the kind `drop` (surface [U24], [U25]). The text is
+`surface::ITERATOR_TRAIT`, and `prelude.txt` of the corpus lists it as it is
+written there (`the_prelude_lists_the_trait_that_the_crate_declares_u25`);
+`generics::Instances::add_prelude` reads it with the Rails reader and takes
+it before the traits of the program. Nothing changed in the core, the
+oracle, the erased semantics, the checker or the backend: an implementation
+is a control `iterator⟨V⟩.next` as any other, and the instances of generic
+code are closed as before.
+
+The elaborator refuses a file that declares a trait named `iterator`
+(`modules.rs`, where the written name is known) and an implementation of it
+for a type that is not a view struct or an instance of a generic one
+(`add_implementation`, given the views of the program). An implementation
+belongs to the file of its type, since the trait belongs to no file, which
+the rule of [U25] for files already gave.
+
+The abstract instance of a generic declaration had each type parameter as a
+host resource of the kind `must` ([U24]); a resource cannot be lent as
+`&~p`, which [W6] keeps for views, nor dropped, which the author allowed.
+For a parameter `p` of `f` bound by `iterator`, `abstract_instances` now
+declares a view struct `‹f.p›` instead, after the resource `‹f.p.item›`,
+with two fields that no program can name: `‹shared› : &‹f.p.item›` and
+`‹exclusive› : &~‹f.p.item›`. The exclusive borrow makes it of the kind
+`drop`, so generic code may drop it and may not copy it; lending it reads
+behind the shared borrow and writes behind the exclusive one ([L5]), as an
+implementation may; an item `∈ it.*` holds the loans of its borrows, as of
+any view. Generic code may move such a value, lend it from a name bound `~`
+or a parameter `&~p`, and name it as the origin of an item; it may not copy,
+clone or lend it shared, put it in a vector, name a field of it, or lend it
+from a name that is not mutable (`ABSTRACT_VIEWS` in `tests/iterators.rs`).
+
+The method form lends its receiver as the control declares ([U12]), and a
+control of a trait now does too: `trait_call` lends the receiver
+exclusively where the receiver of the control is `&~self`. Before, it
+passed the receiver as written, and the elaborator refused it by [U11]
+(review RS22).
+
+RC48, found while probing the abstract view, is closed with it: the typer
+applied [W6] to written types only, so `a := [c]` and `a := box(c)` for a
+view `c` were accepted, and a run that grew the vector the view borrows
+while `a` was used was stuck (`X4 B1`; checked with a build of `4e1fc7d`).
+`Typer::holds_no_borrow` refuses a vector literal and `box(…)` whose element
+type holds a borrow or a view.
+
+Tests (`v2/tests/iterators.rs`, seven new):
+`v2/tests/iterators/trait.rails` (13 runs, all compared with the erased
+semantics; 142 certificates for the program and 169 for the program of the
+abstract instances) has three views implementing `iterator`, one of the
+kind `drop` (`marked`, which writes each item down through an exclusive
+borrow), and generic code that walks a view by value, keeps an item across
+a call behind `&~p`, gives one through the origin of the view, and drops
+one; the test asks that each bound parameter be a view of the kind `drop`
+in the abstract instance. `stuck/trait.rails` (4 runs) is refused exactly
+where a run is stuck: generic code that uses a view after moving it is
+refused by [O2] in its abstract instance and in its instance at `marked`
+(stuck `X2 E-Var`), and accepted in its instance at a view of the kind
+`copy`, which runs; a caller that grows the vector while an item of an
+instance is used is refused by [L3] (stuck `X4 B1`). Eight misuses of the
+trait are refused by [U25], eight cases of generic code are accepted or
+refused as [U24] says, the RC48 programs are refused by [W6], and every
+run of both files that ends runs natively as in the oracle at both widths.
+Of eleven breaks of the change, ten fail a test. The eleventh makes both
+fields of the abstract view exclusive and fails none, and cannot: generic
+code names neither field, so no borrow is made behind the shared one, and
+the checker gives an item `∈ it.*` the loans of every borrow of the view
+(section 16.64). The shared field states what an item derives from, as
+[T4] has it.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

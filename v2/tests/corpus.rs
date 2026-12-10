@@ -579,11 +579,21 @@ const OPERATIONS: &[&str] = &[
 const STAND_INS: &[(&str, &str)] = &[("t", "u8"), ("k", "u16"), ("v", "u32")];
 
 /// The entries of the prelude: an entry begins in the first column, and the
-/// lines that go on with it are indented.
+/// lines that go on with it are indented. The trait `iterator`, from `trait`
+/// to the `╵` that closes its rail, is no entry: the crate declares its text
+/// (`tests/iterators.rs`).
 fn prelude_entries() -> Vec<String> {
     let text = std::fs::read_to_string(format!("{CORPUS}/prelude.txt")).expect("the prelude");
     let mut entries: Vec<String> = Vec::new();
+    let mut in_trait = false;
     for line in text.lines() {
+        if line.starts_with("trait ") {
+            in_trait = true;
+        }
+        if in_trait {
+            in_trait = !line.starts_with('╵');
+            continue;
+        }
         if line.trim().is_empty() || line.starts_with('┄') {
             continue;
         }

@@ -21,6 +21,8 @@ mod closed;
 mod generics;
 mod modules;
 
+pub use generics::ITERATOR_TRAIT;
+
 #[derive(Clone, Debug)]
 pub struct Error {
     pub line: u32,
@@ -1741,7 +1743,7 @@ impl DeclarationHead {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct StructLayout {
     head: DeclarationHead,
     fields: FieldListLayout,
@@ -6863,7 +6865,8 @@ impl Elaborator {
     /// The call of an implementation's control that the method call
     /// `r.m(ā)` is, in an instance where the type of `r`, or the type that it
     /// borrows, is a type parameter that a trait with a control `m` bounds
-    /// ([U12], [U20]). The receiver is the first argument.
+    /// ([U12], [U20]). The receiver is the first argument, lent exclusively
+    /// where the receiver of `m` is `&~self`, as [U12] lends it.
     fn trait_call(&self, call: &SurfaceCall, ctx: &ControlElab) -> Option<SurfaceCall> {
         let SurfaceCall::Method {
             receiver,
@@ -6877,8 +6880,17 @@ impl Elaborator {
         let ty = self.expr_type(receiver, &ctx.scopes)?.deref_type().clone();
         bounds.iter().find_map(|(bound, trait_name)| {
             let operation = generics::implementation_control(trait_name, bound, method);
-            (*bound == ty && self.controls.contains_key(&operation)).then(|| {
-                let mut all = vec![receiver.clone()];
+            let control = self.controls.get(&operation).filter(|_| *bound == ty)?;
+            let lends = control.parameters.first().is_some_and(|parameter| {
+                matches!(parameter.ty, Type::Ref(BorrowMode::Exclusive, _))
+            });
+            Some({
+                let receiver = match receiver {
+                    Expr::Borrow(..) => receiver.clone(),
+                    _ if lends => Expr::Borrow(BorrowMode::Exclusive, Box::new(receiver.clone())),
+                    _ => receiver.clone(),
+                };
+                let mut all = vec![receiver];
                 all.extend(arguments.iter().cloned());
                 SurfaceCall::Direct {
                     mode: CallMode::Sync,
@@ -11674,9 +11686,11 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         }
     }
 
-    // [G11], [U25]: the traits, then the implementations, each of whose
-    // controls is a control of the program, `t⟨τ⟩.m`, in the file of the
-    // implementation. A decision on one is a site named `m` ([U1]).
+    // [G11], [U25]: the trait of the prelude and those of the program, then
+    // the implementations, each of whose controls is a control of the
+    // program, `t⟨τ⟩.m`, in the file of the implementation. A decision on
+    // one is a site named `m` ([U1]).
+    instances.add_prelude()?;
     for (index, decl) in top_decls.iter().enumerate() {
         if let TopDecl::Trait(declaration) = decl {
             instances
@@ -11684,11 +11698,19 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
                 .map_err(|error| within_files(&files, index, error))?;
         }
     }
+    let views: HashSet<String> = top_decls
+        .iter()
+        .filter_map(|decl| match decl {
+            TopDecl::Struct(st, ..) if st.is_view => Some(st.name.clone()),
+            _ => None,
+        })
+        .collect();
+    let is_view = |name: &str| views.contains(name);
     let mut conformance = Vec::new();
     for index in 0..top_decls.len() {
         if let TopDecl::Implement(implementation) = &top_decls[index] {
             let made = instances
-                .add_implementation(implementation)
+                .add_implementation(implementation, &is_view)
                 .map_err(|error| within_files(&files, index, error))?;
             for (signature, control) in made {
                 let written = signature.name.clone();
@@ -11790,13 +11812,12 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     // beside the one that runs ([T1a]).
     elaborator.instances = Rc::default();
     let mut instances = sole(instances);
-    let (resources, witnesses) = instances.abstract_instances()?;
+    let (types, witnesses) = instances.abstract_instances()?;
     let instances = Rc::new(instances);
     elaborator.instances = Rc::clone(&instances);
     let mut base = program.declarations.clone();
-    for decl in resources
+    for decl in types
         .into_iter()
-        .map(|resource| TopDecl::Resource(resource, ResourceLayout::default()))
         .chain(witnesses.into_iter().map(TopDecl::Control))
     {
         elaborator.declare(&decl)?;

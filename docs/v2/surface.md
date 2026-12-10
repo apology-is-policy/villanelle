@@ -800,7 +800,8 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   built-in operations and functions of the type of `p`, and the controls of
   the traits that bound it. A control of a module is not found this way: it
   is called by its name. Where `p` is the name of an import, `p.m(ā)` is the
-  qualified call. The receiver is lent as `m` declares; an exclusive loan
+  qualified call. The receiver is lent as `m` declares, a control of a
+  trait as well; an exclusive loan
   needs a receiver that is a mutable place ([C1]): its root is bound with
   `~`, or it passes through an exclusive borrow.
 - **[U13] Adapters.** `■ Δ ω(ā) arms` decides `ω` and exits on every
@@ -938,7 +939,15 @@ names the host answers to.
   ([T1a]), each associated type of a bound is another, and each control of a
   bound is a signature that every implementation meets ([U25]). Generic code
   may therefore move and borrow a value of a parameter type, and neither
-  drop nor clone one.
+  drop nor clone one. A type parameter that the trait `iterator` bounds is
+  a view struct instead, of the kind `drop`, since only views implement
+  that trait ([U25]): its fields, which no program can name, are a shared
+  and an exclusive borrow of its item, so that lending it reads and writes
+  behind borrows as an implementation may ([L5] of the core). Generic code
+  may move such a value, lend it exclusively from a name bound `~` or from
+  a parameter `&~p`, name it as the origin of an item, and drop it; it may
+  neither copy, clone nor lend it shared, nor put it in a vector, a box or
+  a struct ([W6]).
 - **[U25] Traits and their implementations.** These are the rules of v1's
   traits (`docs/traits.md`), carried over on 1 December 2026. A trait
   declares each associated type and each control once. A control of a trait
@@ -963,7 +972,12 @@ names the host answers to.
   author's choice of 1 December 2026: a rule by which an implementation may
   ask less and promise more, proved at each implementation, would accept
   every program that this one accepts. A trait has at most one
-  implementation for a type in a program. An implementation is in the file
+  implementation for a type in a program. The prelude declares one trait,
+  `iterator`, with the associated type `item` and the control
+  `next(it: &~self) ■ found {value: &item ∈ it.*} │ finished` (the
+  author's choice of 10 December 2026; `prelude.txt` of the
+  [corpus](corpus.md)). No file declares a trait of that name, and only a
+  view struct, or an instance of a generic one, implements it. An implementation is in the file
   that declares its trait or the struct or variant that τ names; a built-in
   type belongs to no file, so its implementations are in the files of the
   traits. τ names no type parameter. A type given for a parameter that `t`
@@ -1385,3 +1399,4 @@ and what asked for it:
 | 10 December 2026 | Section 4.3 has the slice `p[e₁..e₂]`, written where a shared borrow of a vector is expected, with or without `&`; the formatter writes `..`. | The author's choice of 10 December 2026 for the views of phase 5 (plan, phase 5): `&[τ]` is the slice, `&p[e₁..e₂]` in the core ([E-Slice]). |
 | 10 December 2026 | [U10] has the forms `∀ i, x ∈ p`, `∀ k, v ∈ m`, `∀ x ∈ ▾v` and `∀ i ∈ a..b` with their elaborations, the grammar of section 4.2 the header `∀ name [, name] ∈ ([▾] Place \| Expr .. Expr)`, and note 9 the map. | The author's choice of 10 December 2026 for the iteration of phase 5 (plan, phase 5; corpus limit O1). |
 | 10 December 2026 | The grammar of section 4.2 has the origin `name.*` of a payload field, and section 4.3 says what it is. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): the origin `∈ it.*` (core [T4]). |
+| 10 December 2026 | [U25] has the trait of the prelude, `iterator`, which no file declares and only a view struct implements; [U24] says that a type parameter it bounds is an abstract view of the kind `drop`, and what generic code may do with one; [U12] says that the receiver of a control of a trait is lent as that control declares too. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5). The method form passed the receiver of a control of a trait as it was written, so a receiver `&~self` was refused by [U11] (review RS22). |

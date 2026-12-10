@@ -38,7 +38,8 @@ declares the built-in operations: each entry is the signature of a control
 without the word `control`, at types `t`, `k` and `v` that it leaves open.
 `v2/tests/corpus.rs` reads each entry as the signature of a control that
 passes the operation on, and holds it against the checker and the oracle
-(section 9).
+(section 9). The prelude also lists its one trait, `iterator` (surface
+[U25]), whose text the crate declares as it is written there.
 
 A rewrite keeps the module, its public controls and their outcomes, the
 private helpers, the algorithm, the names and the comments. Inside a control it
@@ -349,3 +350,4 @@ review, RS3), so the client's messages show their braces.
 | 3 December 2026 | `prelude.txt` no longer says that the crate does not provide checked arithmetic, and says that both operands have one integer type and that a quotient is truncated toward zero. | The crate provides `checked_add`, `checked_sub`, `checked_mul` and `checked_div` as built-in operations since this day (section 6.6 of the core, oracle section 16.32), so the interpreter reads, and every file of the corpus with it. `each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle_rs12` takes them among the operations: the checker proves the conditions of `sum` and `difference` and the precondition of `checked_div` through the declarations of the prelude, and eight runs take both alternatives of each. |
 | 9 December 2026 | The suggestions of findings O2 and O3 say what the language has for them since this day: `x := ω(ā)` and decisions that give a value (surface, [U6], [U26]), and the conditional expression (core, [E-Cond]). The programs keep their text. | The author's choice of 9 December 2026 for the value-position decisions of phase 5 (plan, phase 5). |
 | 10 December 2026 | The suggestion of finding O1 says what the language has for it since this day: `∀ x ∈ ▾v` (surface, [U10]). The programs keep their text. | The author's choice of 10 December 2026 for the iteration of phase 5 (plan, phase 5). |
+| 10 December 2026 | `prelude.txt` has the trait `iterator`, the one trait of the prelude, with the text that the crate declares. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5; surface [U25]). |

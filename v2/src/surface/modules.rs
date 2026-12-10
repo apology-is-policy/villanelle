@@ -386,6 +386,16 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 }
                 .within(label(index).as_deref()));
             }
+            if kind == Kind::Trait && name == super::generics::ITERATOR {
+                return Err(Error {
+                    line: line_of(decl),
+                    clause: "U25",
+                    message: format!(
+                        "`{name}` is the trait of the prelude, which no file declares"
+                    ),
+                }
+                .within(label(index).as_deref()));
+            }
             if table.contains_key(&name) {
                 // A second declaration of one name is the elaborator's or the
                 // resolver's to refuse, as in a program of one file.

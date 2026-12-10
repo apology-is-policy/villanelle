@@ -741,6 +741,20 @@ impl Typer<'_> {
         fail(self.line, "C1", message)
     }
 
+    /// [W6]: a borrow or a view is never inside another type, so neither a
+    /// vector literal nor `box(…)` holds one, whether or not its type is
+    /// written (RC48).
+    fn holds_no_borrow(&self, ty: &Type, holder: &str) -> Result<(), Error> {
+        if self.globals.contains_borrow_or_view(ty) {
+            return fail(
+                self.line,
+                "W6",
+                format!("{holder} holds no borrow and no view, and this one would hold `{ty}`"),
+            );
+        }
+        Ok(())
+    }
+
     /// The instance that a use of the generic declaration `name` names, with
     /// the types of `arguments` ([U20], [U24]); `name` itself where it is no
     /// generic declaration.
@@ -1874,6 +1888,7 @@ impl Typer<'_> {
                         "a vector literal stands where {expected} is expected"
                     ));
                 };
+                self.holds_no_borrow(elem_ty, "a vector")?;
                 let mut built = Vec::with_capacity(items.len());
                 for item in items {
                     built.push(self.build(item, elem_ty)?);
@@ -1913,6 +1928,7 @@ impl Typer<'_> {
                 let Type::Box(inner_ty) = expected else {
                     return self.error(format!("`box(…)` stands where {expected} is expected"));
                 };
+                self.holds_no_borrow(inner_ty, "a box")?;
                 let built = self.build(inner, inner_ty)?;
                 Ok(Expr::Box(Box::new(built), expected.clone()))
             }

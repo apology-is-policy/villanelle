@@ -1,0 +1,70 @@
+┄ Where generic code over an `iterator` is refused, a run is stuck: generic
+┄ code that uses a view after moving it, refused by its bound although the
+┄ instance of a view of the kind `copy` runs, and a caller that grows the
+┄ vector while an item of it is used ([U24], [O2], [L3]).
+
+view struct cursor {values: &[u32], at: usize}
+
+view struct marked {values: &[u32], at: usize, seen: &~[u32]}
+
+implement iterator for cursor
+│ type item := u32
+│ control next(it: &~cursor) ■ found {value: &u32 ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.values) → ■ finished
+│ │ value: &u32 := it.values[it.at]
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+implement iterator for marked
+│ type item := u32
+│ control next(it: &~marked) ■ found {value: &u32 ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.values) → ■ finished
+│ │ value: &u32 := it.values[it.at]
+│ │ it.seen.push(value)
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+control tally<p: iterator>(source: p) ■ counted {n: usize}
+│ ~it := source
+│ ↻ walk(n: usize := 0)
+│ ║ Δ it.next(): found {x} → ↑ walk(n +| 1) │ finished → □ out {n}
+╞═ out: ■ counted {n}
+╵
+
+control first<p: iterator>(source: p) ■ got {value: &p.item ∈ source} │ empty
+│ ~it := source
+│ Δ it.next(): found {x} → ■ got {x} │ finished → ■ empty
+╵
+
+┄ The view is moved, and walked after.
+control twice<p: iterator>(source: p) ■ done {n: usize}
+│ kept := source
+│ ■ Δ tally(source): counted {n} → done {n}
+╵
+
+control copied(values: [u32]) ■ done {n: usize}
+│ c := cursor {&values, 0}
+│ forward twice(c)
+╵
+//! run copied([1, 2]) => done done {2}
+
+control moved(values: [u32]) ■ done {n: usize}
+│ ~log: [u32] := []
+│ m := marked {&values, 0, ~log}
+│ forward twice(m)
+╵
+//! run moved([1, 2]) => stuck X2 E-Var
+
+control grows(values: [u32]) ■ done {x: u32} │ none
+│ ~w := values
+│ c := cursor {&w, 0}
+│ Δ first(c): got {v} │ empty → ■ none
+│ w.push(9)
+│ ■ done {v}
+╵
+//! run grows([1, 2]) => stuck X4 B1
+//! run grows([]) => done none

@@ -1,7 +1,9 @@
 //! Iteration through views (phase 5, the author's choices of 10 December
 //! 2026): views that are mutable in their fields of kind `copy` and lent
 //! exclusively ([W6], [W8]), and items that outlive the call that gave them,
-//! the origin `∈ it.*` ([T4], [L1], [L4]).
+//! the origin `∈ it.*` ([T4], [L1], [L4]), and the trait of the prelude,
+//! `iterator`, which only views implement, walked by generic code checked
+//! once against an abstract view ([U24], [U25]).
 
 use std::collections::BTreeMap;
 
@@ -14,6 +16,8 @@ const MUTABLE: &str = include_str!("iterators/mutable_views.rails");
 const MUTABLE_STUCK: &str = include_str!("iterators/stuck/mutable_views.rails");
 const ITEMS: &str = include_str!("iterators/items.rails");
 const ITEMS_STUCK: &str = include_str!("iterators/stuck/items.rails");
+const TRAIT: &str = include_str!("iterators/trait.rails");
+const TRAIT_STUCK: &str = include_str!("iterators/stuck/trait.rails");
 
 /// A view bound `~` is assigned in its fields of kind `copy`, and lent as
 /// `&~V` to a control that advances it, passes it on and reads through it
@@ -607,4 +611,320 @@ control stolen(values: [u32]) ■ done {took: bool}
         }
     }
     assert!(sums.len() > 3, "{sums:?}");
+}
+
+/// The checker's verdict on each control of a program, and on each abstract
+/// instance in the program of the abstract instances: the refused ones and
+/// their clauses.
+fn refusals(
+    source: &str,
+) -> (
+    BTreeMap<String, &'static str>,
+    BTreeMap<String, &'static str>,
+) {
+    let (program, templates) = villanelle_v2::load_surface_with_templates(source)
+        .unwrap_or_else(|error| panic!("{error}"));
+    let refused = |program: &villanelle_v2::typed::Program| {
+        check::check_each(program)
+            .unwrap_or_else(|error| panic!("{error}"))
+            .into_iter()
+            .filter_map(|(control, error)| error.map(|e| (control, e.clause)))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let templates = templates.expect("generic declarations");
+    let mut abstract_refused = refused(&templates);
+    abstract_refused.retain(|control, _| control.contains('‹'));
+    (refused(&program), abstract_refused)
+}
+
+/// The trait of the prelude, `iterator` ([U25]): three views implement it,
+/// and generic code walks each by value and behind an exclusive borrow, keeps
+/// an item across a call of `next`, gives one through the origin of the view,
+/// and drops a view. Each generic control is checked once, at an abstract
+/// view of the kind `drop` that stands for its parameter, and the runs of its
+/// instances end ([U24]). The checker accepts the file whole, the formatter
+/// keeps it, and the method form lends its receiver exclusively ([U12]).
+#[test]
+fn the_trait_of_the_prelude_is_implemented_by_views_and_walked_by_generic_code_u24_u25() {
+    let report = script::check_surface(TRAIT);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert_eq!((report.runs, report.compared), (13, 13));
+    let (program, templates) =
+        villanelle_v2::load_surface_with_templates(TRAIT).unwrap_or_else(|error| panic!("{error}"));
+    let templates = templates.expect("generic declarations");
+    let checked = villanelle_v2::check_with_templates(&program, Some(&templates))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let certificates: Vec<usize> = checked.iter().map(|c| c.certificates.len()).collect();
+    assert_eq!(certificates, [142, 169]);
+    for checked in &checked {
+        checked
+            .revalidate()
+            .unwrap_or_else(|error| panic!("{error}"));
+    }
+    // Each parameter bound by `iterator` is a view of the kind `drop` in the
+    // abstract instance, and no resource.
+    for control in ["first", "second", "tally", "unused"] {
+        let name = format!("‹{control}.p›");
+        let view = templates
+            .structs
+            .iter()
+            .find(|st| st.name == name)
+            .unwrap_or_else(|| panic!("no abstract view {name}"));
+        assert!(view.is_view, "{name}");
+        assert_eq!(view.kind, villanelle_v2::typed::Kind::Drop, "{name}");
+        assert!(
+            !templates.resources.iter().any(|r| r.name == name),
+            "{name}"
+        );
+        let item = format!("‹{control}.p.item›");
+        assert!(templates.resources.iter().any(|r| r.name == item), "{item}");
+    }
+    assert_eq!(surface::format(TRAIT).expect("formats"), TRAIT);
+    let printed = printed_with_runs(&rails_path("trait.rails"), TRAIT);
+    assert_eq!(
+        printed.matches("Δ iterator⟨cursor⟩.next(&~it)").count(),
+        3,
+        "{printed}"
+    );
+}
+
+/// The prelude lists the trait that the crate declares, as the crate writes
+/// it.
+#[test]
+fn the_prelude_lists_the_trait_that_the_crate_declares_u25() {
+    let prelude = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../docs/v2/corpus/prelude.txt"
+    ))
+    .expect("the prelude");
+    assert!(
+        prelude.contains(&format!("\n{}", surface::ITERATOR_TRAIT)),
+        "{prelude}"
+    );
+}
+
+/// Where generic code over an `iterator` is refused, a run is stuck: a view
+/// used after it was moved, refused in the abstract instance by [O2] although
+/// the instance of a view of the kind `copy` runs and is accepted, and an
+/// item of an instance used after its vector grew, refused in the caller by
+/// [L3]. No other control is refused.
+#[test]
+fn the_checker_refuses_generic_code_over_an_iterator_exactly_where_a_run_is_stuck_o2_l3() {
+    let report = script::check_surface(TRAIT_STUCK);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert_eq!(report.runs, 4);
+    assert_eq!(surface::format(TRAIT_STUCK).expect("formats"), TRAIT_STUCK);
+    let stuck: BTreeMap<&str, Vec<&str>> = report
+        .stuck_in
+        .iter()
+        .map(|(control, states)| {
+            (
+                control.as_str(),
+                states.iter().map(|state| &state[..5]).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        stuck,
+        BTreeMap::from([("grows", vec!["X4 B1"]), ("twice⟨marked⟩", vec!["X2 E-"])])
+    );
+    let (refused, abstract_refused) = refusals(TRAIT_STUCK);
+    assert_eq!(
+        refused,
+        BTreeMap::from([
+            ("grows".to_string(), "L3"),
+            ("twice⟨marked⟩".to_string(), "O2")
+        ])
+    );
+    assert_eq!(
+        abstract_refused,
+        BTreeMap::from([("twice⟨‹twice.p›⟩".to_string(), "O2")])
+    );
+}
+
+/// What generic code may do with a value of a parameter bound by `iterator`
+/// ([U24]): move it, lend it exclusively, give an item through its origin and
+/// drop it; and neither copy, clone nor lend it shared, nor put it in a
+/// vector, nor name a field of it, nor lend it from a name that is not
+/// mutable. Each case is the controls of `trait.rails` before the first
+/// generic one, and one more.
+const ABSTRACT_VIEWS: &[(&str, &str, &str)] = &[
+    (
+        "",
+        "",
+        "control unused<p: iterator>(source: p) ■ done\n│ ■ done\n╵",
+    ),
+    (
+        "",
+        "",
+        "control holds<p: iterator>(it: &~p) ■ done │ none\n│ Δ it.next(): found {x} → ■ done │ finished → ■ none\n╵",
+    ),
+    (
+        "O2",
+        "`source` may not be available",
+        "control twice<p: iterator>(source: p) ■ done\n│ a := source\n│ b := source\n│ ■ done\n╵",
+    ),
+    (
+        "C1",
+        "cannot be cloned",
+        "control cloned<p: iterator>(source: p) ■ done\n│ a := clone(source)\n│ ■ done\n╵",
+    ),
+    (
+        "W6",
+        "may not occur inside another type or borrow",
+        "control shared<p: iterator>(source: &p) ■ done\n│ ■ done\n╵",
+    ),
+    (
+        "W6",
+        "a vector holds no borrow and no view",
+        "control listed<p: iterator>(source: p) ■ done\n│ a := [source]\n│ ■ done\n╵",
+    ),
+    (
+        "C1",
+        "has no field `at`",
+        "control peek<p: iterator>(source: p) ■ done\n│ a := source.at\n│ ■ done\n╵",
+    ),
+    (
+        "C1",
+        "is not a mutable place",
+        "control fixed<p: iterator>(source: p) ■ done │ none\n│ Δ source.next(): found {x} → ■ done │ finished → ■ none\n╵",
+    ),
+];
+
+#[test]
+fn generic_code_moves_lends_and_drops_an_abstract_view_and_does_nothing_else_with_it_u24() {
+    let declarations = &TRAIT[..TRAIT.find("┄ The view is moved").expect("tally")];
+    let mut failures = Vec::new();
+    for (clause, message, case) in ABSTRACT_VIEWS {
+        let source = format!("{declarations}{case}\n");
+        let verdict =
+            villanelle_v2::load_surface_with_templates(&source).and_then(|(program, templates)| {
+                villanelle_v2::check_with_templates(&program, templates.as_ref())
+                    .map(|_| ())
+                    .map_err(|error| format!("{error} [{}]", error.clause))
+            });
+        match (verdict, clause.is_empty()) {
+            (Ok(()), true) => {}
+            (Err(error), true) => failures.push(format!("{error}, accepted expected:\n{case}")),
+            (Ok(()), false) => failures.push(format!("accepted, [{clause}] expected:\n{case}")),
+            (Err(error), false) => {
+                if !error.contains(&format!("[{clause}]")) || !error.contains(message) {
+                    failures.push(format!("{error}, `{message}` [{clause}] expected:\n{case}"));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// [U25] for the trait of the prelude: no file declares it, only a view
+/// struct implements it, an implementation writes its signature, the origin
+/// `∈ it.*` included, and gives its type, and a type given for a parameter
+/// that it bounds has an implementation.
+const TRAIT_REFUSED: &[(&str, &str, &str)] = &[
+    (
+        "U25",
+        "is the trait of the prelude",
+        "trait iterator\n│ type item\n╵",
+    ),
+    (
+        "U25",
+        "only a view struct implements `iterator`, and `pair` is none",
+        "struct pair {values: [u32], at: usize}\n\nimplement iterator for pair\n│ type item := u32\n│ control next(it: &~pair) ■ found {value: &u32 ∈ it.*} │ finished\n│ │ ■ finished\n│ ╵\n╵",
+    ),
+    (
+        "U25",
+        "only a view struct implements `iterator`, and `choice` is none",
+        "variant choice\n├ one\n└ two\n\nimplement iterator for choice\n│ type item := u32\n│ control next(it: &~choice) ■ found {value: &u32 ∈ it.*} │ finished\n│ │ ■ finished\n│ ╵\n╵",
+    ),
+    (
+        "U25",
+        "is in the file that declares the trait or the type",
+        "implement iterator for u32\n│ type item := u32\n│ control next(it: &~u32) ■ found {value: &u32 ∈ it.*} │ finished\n│ │ ■ finished\n│ ╵\n╵",
+    ),
+    (
+        "U25",
+        "the payload of `found` of `next` has the types (&u32 ∈ parameter 1), and the trait gives (&u32 ∈ parameter 1.*)",
+        "implement iterator for cursor\n│ type item := u32\n│ control next(it: &~cursor) ■ found {value: &u32 ∈ it} │ finished\n│ │ ■ finished\n│ ╵\n╵",
+    ),
+    (
+        "U25",
+        "gives no type `item` of `iterator`",
+        "implement iterator for cursor\n│ control next(it: &~cursor) ■ found {value: &u32 ∈ it.*} │ finished\n│ │ ■ finished\n│ ╵\n╵",
+    ),
+    (
+        "U25",
+        "the parameters of `next` have the types",
+        "implement iterator for cursor\n│ type item := u32\n│ control next(it: &cursor) ■ found {value: &u32 ∈ it.*} │ finished\n│ │ ■ finished\n│ ╵\n╵",
+    ),
+    (
+        "U25",
+        "`cursor` has no implementation of `iterator`",
+        "control unused<p: iterator>(source: p) ■ done\n│ ■ done\n╵\n\ncontrol main(values: [u32]) ■ done\n│ c := cursor {&values, 0}\n│ forward unused(c)\n╵",
+    ),
+];
+
+#[test]
+fn each_misuse_of_the_trait_of_the_prelude_is_refused_u25() {
+    let declarations = "view struct cursor {values: &[u32], at: usize}\n\n";
+    let mut failures = Vec::new();
+    for (clause, message, case) in TRAIT_REFUSED {
+        let source = format!("{declarations}{case}\n");
+        let wanted = format!("[{clause}]");
+        match villanelle_v2::load_surface_with_templates(&source) {
+            Ok(_) => failures.push(format!("accepted, `{message}` expected:\n{source}")),
+            Err(error) if !error.contains(&wanted) || !error.contains(message) => {
+                failures.push(format!("{error}, `{message}` {wanted} expected:\n{source}"));
+            }
+            Err(_) => {}
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// Compiled code runs the instances of generic code over the trait as the
+/// oracle does, read back from the core text.
+#[test]
+fn generic_code_over_an_iterator_runs_in_compiled_code_as_in_the_oracle_u24() {
+    let printed = printed_with_runs(&rails_path("trait.rails"), TRAIT);
+    let stuck = printed_with_runs(&rails_path("stuck/trait.rails"), TRAIT_STUCK);
+    for bits in [32, 64] {
+        assert_eq!(verify_native("trait.rails", &printed, bits), 13);
+        assert_eq!(verify_native("stuck/trait.rails", &stuck, bits), 2);
+    }
+}
+
+/// [W6]: a borrow or a view is inside no other type, so neither a vector
+/// literal nor `box(…)` holds a view, whether or not a type is written (RC48).
+/// Before, both programs were accepted where the type was left to the
+/// literal, and each run was stuck (X4 B1): the vector and the box held the
+/// view's borrow without its loan, so `push` killed it while it was used.
+#[test]
+fn a_vector_literal_or_a_box_holds_no_view_w6_rc48() {
+    let program = |made: &str| {
+        format!(
+            "view struct cursor {{values: &[u32], at: usize}}
+
+control stale(v: [u32]) ■ done {{x: u32}}
+│ ~w := v
+│ c := cursor {{&w, 0}}
+│ {made}
+│ w.push(7)
+│ ? len(a.values) = 0 → ■ done {{0}}
+│ ■ done {{a.values[0]}}
+╵
+"
+        )
+    };
+    for (made, holder) in [
+        ("l := [c]\n│ a := l[0]", "a vector"),
+        ("a := box(c)", "a box"),
+    ] {
+        let error = villanelle_v2::load_surface(&program(made)).expect_err(made);
+        assert!(
+            error.contains(&format!("{holder} holds no borrow and no view"))
+                && error.contains("[W6]"),
+            "{made}: {error}"
+        );
+    }
 }

@@ -19,16 +19,42 @@
 //! call `r.m(ā)` on a receiver of type `p` or a borrow of it is a call of
 //! that implementation's control ([U20]); the elaborator makes the call, by
 //! the bounds that [`Instances::instantiate`] gives.
+//!
+//! The prelude declares one trait, `iterator` ([`ITERATOR_TRAIT`]), which
+//! only view structs implement, so that a type parameter it bounds is an
+//! abstract view in the abstract instance ([U24], [U25]).
 
 use super::{ArmTarget, Error, Generic, ImplementDecl, SurfaceContract, SurfaceContractEntry};
 use super::{
-    SurfaceControl, SurfaceItem, SurfaceStmt, TopDecl, TraitDecl, TraitItem, ValueSlot, fail,
+    StructLayout, SurfaceControl, SurfaceItem, SurfaceStmt, TopDecl, TraitDecl, TraitItem,
+    ValueSlot, fail,
 };
 use crate::resolve;
-use crate::syntax::{Parameter, ResourceDecl};
-use crate::typed::{CallableResult, Type};
+use crate::syntax::{Parameter, ResourceDecl, StructDecl};
+use crate::typed::{BorrowMode, CallableResult, Type};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
+
+/// The name of the trait that the prelude declares ([U25]).
+pub(super) const ITERATOR: &str = "iterator";
+
+/// The trait `iterator` as the prelude writes it (`docs/v2/corpus/prelude.txt`;
+/// the author's choice of 10 December 2026): an item is a shared borrow that
+/// holds the loans of the shared borrows of the view, and none on the view
+/// itself ([T4] of the core), so that it outlives the call that gave it.
+pub const ITERATOR_TRAIT: &str = "\
+trait iterator
+│ type item
+│ control next(it: &~self) ■ found {value: &item ∈ it.*} │ finished
+╵
+";
+
+/// The names of the two fields of the abstract view that stands for a type
+/// parameter bound by `iterator`, which no program can write ([U24]).
+const ABSTRACT_FIELDS: [(&str, BorrowMode); 2] = [
+    ("‹shared›", BorrowMode::Shared),
+    ("‹exclusive›", BorrowMode::Exclusive),
+];
 
 /// At most this many instances in a program ([U24]): a generic control that
 /// calls itself at a larger type would otherwise make instances without end.
@@ -152,6 +178,17 @@ impl Instances {
         true
     }
 
+    /// Takes the trait of the prelude, `iterator` ([U25]).
+    pub(super) fn add_prelude(&mut self) -> Result<(), Error> {
+        let declarations = super::parse_surface_file(ITERATOR_TRAIT)?;
+        for declaration in &declarations {
+            if let TopDecl::Trait(declaration) = declaration {
+                self.add_trait(declaration)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Takes the trait `declaration` ([G11]).
     pub(super) fn add_trait(&mut self, declaration: &TraitDecl) -> Result<(), Error> {
         let trait_name = &declaration.name;
@@ -222,15 +259,31 @@ impl Instances {
     /// its controls as a control of the program, named `t⟨τ⟩.m`, with `self`
     /// and the associated types replaced, beside the signature of the
     /// trait's control under the same replacement.
+    /// Only a view struct, or an instance of a generic one, implements the
+    /// trait `iterator` of the prelude: `is_view` says whether the struct of
+    /// a name is one.
     pub(super) fn add_implementation(
         &mut self,
         implementation: &ImplementDecl,
+        is_view: &dyn Fn(&str) -> bool,
     ) -> Result<Vec<(SurfaceControl, SurfaceControl)>, Error> {
         let line = implementation.line;
         let trait_name = &implementation.trait_name;
         let Some(declared) = self.traits.get(trait_name).cloned() else {
             return fail(line, "U25", format!("`{trait_name}` is no trait"));
         };
+        if trait_name == ITERATOR
+            && !matches!(&implementation.ty, Type::Named(name) | Type::Applied(name, _) if is_view(name))
+        {
+            return fail(
+                line,
+                "U25",
+                format!(
+                    "only a view struct implements `{ITERATOR}`, and `{}` is none",
+                    super::format_surface_type(&implementation.ty)
+                ),
+            );
+        }
         let mut ty = implementation.ty.clone();
         self.close_type(&mut ty, line)?;
         let mut map: HashMap<String, Type> = HashMap::new();
@@ -356,14 +409,18 @@ impl Instances {
     /// fault-releasable ([T1a]); a bound `t` of `p` has an implementation for
     /// it, whose associated types `x` are resources `‹f.p.x›` and whose
     /// controls are host signatures: the trait's, with `self` and the
-    /// associated types replaced. Gives the resources and those controls;
+    /// associated types replaced. A parameter that `iterator` bounds is the
+    /// view struct `‹f.p›` instead, of the kind `drop`: a shared and an
+    /// exclusive borrow of its item, in fields that no program names, so
+    /// that lending it reads and writes behind borrows as an implementation
+    /// may ([U24]). Gives the declarations of those types and the controls;
     /// the instances are made as any other.
     pub(super) fn abstract_instances(
         &mut self,
-    ) -> Result<(Vec<ResourceDecl>, Vec<SurfaceControl>), Error> {
+    ) -> Result<(Vec<TopDecl>, Vec<SurfaceControl>), Error> {
         let mut names: Vec<String> = self.templates.keys().cloned().collect();
         names.sort();
-        let mut resources = Vec::new();
+        let mut types = Vec::new();
         let mut witnesses = Vec::new();
         for name in names {
             let template = self.templates[&name].clone();
@@ -371,11 +428,19 @@ impl Instances {
             let mut arguments = Vec::with_capacity(template.generics.len());
             for generic in &template.generics {
                 let ty = Type::Named(format!("‹{name}.{}›", generic.name));
-                resources.push(ResourceDecl {
-                    name: ty.to_string(),
-                    on_fault_release: false,
-                    line,
-                });
+                let resource = |name: String| {
+                    TopDecl::Resource(
+                        ResourceDecl {
+                            name,
+                            on_fault_release: false,
+                            line,
+                        },
+                        Default::default(),
+                    )
+                };
+                if generic.bound.as_deref() != Some(ITERATOR) {
+                    types.push(resource(ty.to_string()));
+                }
                 if let Some(bound) = &generic.bound {
                     let Some(declared) = self.traits.get(bound).cloned() else {
                         return fail(
@@ -391,12 +456,28 @@ impl Instances {
                     for member in &declared.types {
                         let member_type =
                             Type::Named(format!("‹{name}.{}.{member}›", generic.name));
-                        resources.push(ResourceDecl {
-                            name: member_type.to_string(),
-                            on_fault_release: false,
-                            line,
-                        });
+                        types.push(resource(member_type.to_string()));
                         map.insert(member.clone(), member_type);
+                    }
+                    if bound == ITERATOR {
+                        let item = Box::new(map["item"].clone());
+                        let fields = ABSTRACT_FIELDS
+                            .iter()
+                            .map(|&(field, mode)| Parameter {
+                                name: field.to_string(),
+                                ty: Type::Ref(mode, item.clone()),
+                                origins: Vec::new(),
+                            })
+                            .collect();
+                        let view = StructDecl {
+                            name: ty.to_string(),
+                            public: false,
+                            is_copy: false,
+                            is_view: true,
+                            fields,
+                            line,
+                        };
+                        types.push(TopDecl::Struct(view, Vec::new(), StructLayout::default()));
                     }
                     self.implementations
                         .insert((bound.clone(), ty.clone()), map.clone());
@@ -419,7 +500,7 @@ impl Instances {
             }
             self.need(&name, arguments);
         }
-        Ok((resources, witnesses))
+        Ok((types, witnesses))
     }
 
     /// Whether the program has no generic declaration.

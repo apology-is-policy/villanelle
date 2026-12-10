@@ -1,0 +1,123 @@
+┄ The trait of the prelude, `iterator` ([U25]): three views implement it, and
+┄ generic code walks each, checked once against the bound, as an abstract
+┄ view of the kind `drop` ([U24]). `marked` holds an exclusive borrow, so it
+┄ is of the kind `drop` itself, and is moved where the others are copied.
+
+view struct cursor {values: &[u32], at: usize}
+
+view struct words {texts: &[string], at: usize}
+
+view struct marked {values: &[u32], at: usize, seen: &~[u32]}
+
+implement iterator for cursor
+│ type item := u32
+│ control next(it: &~cursor) ■ found {value: &u32 ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.values) → ■ finished
+│ │ value: &u32 := it.values[it.at]
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+implement iterator for words
+│ type item := string
+│ control next(it: &~words) ■ found {value: &string ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.texts) → ■ finished
+│ │ value: &string := it.texts[it.at]
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+┄ Each item given is written down in the vector that `seen` lends.
+implement iterator for marked
+│ type item := u32
+│ control next(it: &~marked) ■ found {value: &u32 ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.values) → ■ finished
+│ │ value: &u32 := it.values[it.at]
+│ │ it.seen.push(value)
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+┄ The view is moved into a mutable name and lent to `next` each round; the
+┄ method form lends its receiver as `next` declares ([U12]).
+control tally<p: iterator>(source: p) ■ counted {n: usize}
+│ ~it := source
+│ ↻ walk(n: usize := 0)
+│ ║ Δ it.next(): found {x} → ↑ walk(n +| 1) │ finished → □ out {n}
+╞═ out: ■ counted {n}
+╵
+
+┄ An item outlives the next call of `next` behind an exclusive borrow.
+control second<p: iterator>(it: &~p) ■ found {value: &p.item ∈ it.*} │ finished
+│ Δ it.next(): found {a} │ finished → ■ finished
+│ Δ it.next(): found {b} → ■ found {b} │ finished → ■ found {a}
+╵
+
+┄ An item derives from what the view lends, and leaves through the origin of
+┄ the view given by value.
+control first<p: iterator>(source: p) ■ got {value: &p.item ∈ source} │ empty
+│ ~it := source
+│ Δ it.next(): found {x} → ■ got {x} │ finished → ■ empty
+╵
+
+┄ Generic code may drop a value of the abstract view.
+control unused<p: iterator>(source: p) ■ done
+│ ■ done
+╵
+
+control numbers(values: [u32]) ■ done {n: usize}
+│ c := cursor {&values, 0}
+│ ■ Δ tally(c): counted {n} → done {n}
+╵
+//! run numbers([4, 5, 6]) => done done {3}
+//! run numbers([]) => done done {0}
+
+control texts(values: [string]) ■ done {n: usize}
+│ w := words {&values, 0}
+│ ■ Δ tally(w): counted {n} → done {n}
+╵
+//! run texts(["a", "b"]) => done done {2}
+
+control second_number(values: [u32]) ■ done {value: u32} │ none
+│ ~c: cursor := cursor {&values, 0}
+│ Δ second(~c): found {v} → ■ done {v} │ finished → ■ none
+╵
+//! run second_number([4, 5, 6]) => done done {5}
+//! run second_number([4]) => done done {4}
+//! run second_number([]) => done none
+
+control first_text(values: [string]) ■ done {value: string} │ none
+│ w := words {&values, 0}
+│ Δ first(w): got {v} → ■ done {clone(v)} │ empty → ■ none
+╵
+//! run first_text(["one", "two"]) => done done {"one"}
+//! run first_text([]) => done none
+
+┄ A view of the kind `drop` is moved into the generic control.
+control logged(values: [u32]) ■ done {n: usize, seen: [u32]}
+│ ~log: [u32] := []
+│ m := marked {&values, 0, ~log}
+│ Δ tally(m): counted {n}
+│ ■ done {n, log}
+╵
+//! run logged([7, 8]) => done done {2, [7, 8]}
+//! run logged([]) => done done {0, []}
+
+control first_logged(values: [u32]) ■ done {value: u32, seen: [u32]} │ none
+│ ~log: [u32] := []
+│ m := marked {&values, 0, ~log}
+│ Δ first(m): got {v} → ■ done {v, log} │ empty → ■ none
+╵
+//! run first_logged([7, 8]) => done done {7, [7]}
+//! run first_logged([]) => done none
+
+control dropped(values: [u32]) ■ done
+│ ~log: [u32] := []
+│ m := marked {&values, 0, ~log}
+│ unused(m)
+│ ■ done
+╵
+//! run dropped([1]) => done done

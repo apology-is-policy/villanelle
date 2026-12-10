@@ -49,6 +49,18 @@ entry_at(map: &k ⇀ v, position: usize)
     ■ item {key: &k ∈ map, value: &v ∈ map, next: usize} ⇐ position < len(map) ∧ next = position + 1
     ■ finished ⇐ len(map) ≤ position
 
+┄ The trait of the prelude (the author's choice of 10 December 2026; [U25]
+┄ of the surface). Only view structs implement it, so a type parameter that
+┄ it bounds is an abstract view of the kind `drop` ([U24]). An item holds the
+┄ loans of the shared borrows of the view, and none on the view itself
+┄ (`∈ it.*`, [T4] of the core), so it outlives the call that gave it while
+┄ the iterator is lent again. This is the text of the trait, which the crate
+┄ declares as it is written here.
+trait iterator
+│ type item
+│ control next(it: &~self) ■ found {value: &item ∈ it.*} │ finished
+╵
+
 ┄ Text. The functions are effect-free and have one result.
 function trim(text: &string): string
 emit(text: &string) ■ done uses console.write
