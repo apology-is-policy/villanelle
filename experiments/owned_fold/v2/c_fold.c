@@ -6,7 +6,7 @@
 
 #include "module.h"
 
-int32_t vn2_call_fold(const struct vn2_vec *weights, uint32_t target, uint32_t *exhausted,
+int32_t vn2_call_fold(const struct vn2_slice *weights, uint32_t target, uint32_t *exhausted,
                       uint32_t *reached, uint32_t *offline, uint32_t *overflow) {
     const uint32_t *readings = weights->data;
     uint32_t state = 0;

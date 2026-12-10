@@ -103,8 +103,8 @@ void vn2_m_free(void *p) {
  * by the accessor functions of its type. */
 typedef vn2_map_string_u32_entry entry;
 
-typedef int32_t (*insert_call)(const vn2_vec *, vn2_map *);
-typedef int32_t (*lookup_call)(const vn2_map *, const vn2_vec *, uint64_t *, uint32_t *);
+typedef int32_t (*insert_call)(const vn2_slice *, vn2_map *);
+typedef int32_t (*lookup_call)(const vn2_map *, const vn2_slice *, uint64_t *, uint32_t *);
 typedef int32_t (*scan_call)(const vn2_map *, uint64_t *, uint32_t *, uint64_t *);
 typedef int32_t (*drain_call)(const vn2_map *, uint64_t *, uint32_t *);
 
@@ -189,7 +189,7 @@ static vn2_vec make_probes(const vn2_vec *keys) {
     return (vn2_vec){probes, keys->len, keys->len};
 }
 
-static vn2_map build(const vn2_vec *keys) {
+static vn2_map build(const vn2_slice *keys) {
     vn2_map map;
     if (vn2_call_insert_all(keys, &map) != 0) {
         abort();
@@ -210,6 +210,9 @@ int main(int argc, char **argv) {
     }
     vn2_vec keys = make_keys(n);
     vn2_vec probes = make_probes(&keys);
+    /* The controls borrow the keys and the probes as slices. */
+    vn2_slice key_slice = {keys.data, keys.len};
+    vn2_slice probe_slice = {probes.data, probes.len};
     insert_call volatile insert_hidden = vn2_call_insert_all;
     lookup_call volatile lookup_hidden = vn2_call_lookup_all;
     scan_call volatile scan_hidden = vn2_call_scan;
@@ -230,7 +233,7 @@ int main(int argc, char **argv) {
     /* One call of the operation through the counting functions, on a map
      * built through them too, so that they know its blocks. */
     counting = 1;
-    vn2_map counted_map = build(&keys);
+    vn2_map counted_map = build(&key_slice);
     answer counted = {0, 0, 0, 0};
     uint32_t total32 = 0;
     calls = requested = 0;
@@ -239,10 +242,10 @@ int main(int argc, char **argv) {
     vn2_map made;
     switch (kind) {
     case 0:
-        counted.tag = insert_hidden(&keys, &made);
+        counted.tag = insert_hidden(&key_slice, &made);
         break;
     case 1:
-        counted.tag = lookup_hidden(&counted_map, &probes, &counted.count, &total32);
+        counted.tag = lookup_hidden(&counted_map, &probe_slice, &counted.count, &total32);
         break;
     case 2:
         counted.tag = scan_hidden(&counted_map, &counted.count, &total32, &counted.third);
@@ -268,10 +271,10 @@ int main(int argc, char **argv) {
     answer *answers = malloc(repetitions * sizeof(answer));
     vn2_map shared = {NULL, 0, 0};
     if (kind == 1 || kind == 2) {
-        shared = build(&keys);
+        shared = build(&key_slice);
     } else if (kind == 3) {
         for (uint64_t r = 0; r < repetitions; r++) {
-            maps[r] = build(&keys);
+            maps[r] = build(&key_slice);
         }
     }
     for (uint64_t r = 0; r < repetitions; r++) {
@@ -281,13 +284,13 @@ int main(int argc, char **argv) {
     switch (kind) {
     case 0:
         for (uint64_t r = 0; r < repetitions; r++) {
-            answers[r].tag = insert_hidden(&keys, &maps[r]);
+            answers[r].tag = insert_hidden(&key_slice, &maps[r]);
         }
         break;
     case 1:
         for (uint64_t r = 0; r < repetitions; r++) {
             uint32_t total;
-            answers[r].tag = lookup_hidden(&shared, &probes, &answers[r].count, &total);
+            answers[r].tag = lookup_hidden(&shared, &probe_slice, &answers[r].count, &total);
             answers[r].total = total;
         }
         break;

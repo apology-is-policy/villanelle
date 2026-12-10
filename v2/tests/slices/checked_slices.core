@@ -1,0 +1,193 @@
+// Slices in compiled code (review RB23): a shared borrow of a vector is
+// passed as the data and the length of the elements it borrows, so that a
+// range of a vector ([E-Slice]) is passed as the whole of one is. Every
+// control is accepted by the checker, so the file runs in compiled code as
+// in the oracle; each control goes through one way in which compiled code
+// holds, passes or reads a slice.
+
+view struct window {items : &[u32], start : usize}
+
+variant chunk {full {items : [u32]} │ none {}}
+
+struct record {name : u32, items : [u32]}
+
+// A function is given its parameters as values of its own; its argument
+// for a borrow is a place, read where it is, or a borrow name ([C1]).
+function last(xs : &[u32]) ⊢ len(xs) ≥ 1 : u32 := xs[len(xs) - 1]
+
+function span(xs : &[u32]) : usize := len(xs)
+
+function at_start(w : window) ⊢ w.start < len(w.items) : u32 := w.items[w.start]
+
+control functions()
+    ■ { ok {a : u32, n : usize, b : u32} }
+    ⊤ ▷ v : [u32] := [4, 5, 6, 7]
+    ⊤ ▷ s : &[u32] := &v[1..3]
+    ⊤ ▷ e : &[u32] := &v[1..1]
+    ⊤ ▷ a : u32 := last(s)
+    ⊤ ▷ n : usize := span(e)
+    ⊤ ▷ w : window := window {&v[1..4], 2}
+    ⊤ ▷ ■ ok {a, n, at_start(w)}
+
+// A vector that a push has grown holds more than it has: a slice of it,
+// and a borrow of it given to a function, has its length.
+control pushed()
+    ■ { ok {n : usize, m : usize, c : [u32]} }
+    ⊤ ▷ ~v : [u32] := [1, 2, 3]
+    ⊤ ▷ d : Δ push(&~v, 4) ▸ done {}
+    ⊤ ▷ s : &[u32] := &v
+    ⊤ ▷ ■ ok {len(s), span(s), clone(s)}
+
+// A slice in a payload, made from a slice parameter, read by the caller.
+control tail_of(xs : &[u32]) ⊢ len(xs) ≥ 1
+    ■ { part {s : &[u32] ∈ xs} ⇐ len(s) + 1 = len(xs) }
+    ⊤ ▷ ■ part {&xs[1..len(xs)]}
+
+control payloads()
+    ■ { ok {a : u32, n : usize, c : [u32]} }
+    ⊤ ▷ v : [u32] := [4, 5, 6, 7]
+    ⊤ ▷ d : Δ tail_of(&v[1..4]) ▸ part {s}
+    ⊤ ▷ e : Δ tail_of(s) ▸ part {t}
+    ⊤ ▷ ■ ok {t[0], len(t), clone(s)}
+
+// The entry is given a slice of the vector of a run, and gives one back.
+control given(xs : &[u32]) ⊢ len(xs) ≥ 2
+    ■ { ok {s : &[u32] ∈ xs, n : usize} }
+    ⊤ ▷ ■ ok {&xs[0..2], len(xs)}
+
+// A loop walks a slice that it shortens at each `↑`.
+control walks(xs : &[u32])
+    ■ { ok {seen : usize} }
+    ⊤ ▷ s : ↻ walk(rest : &[u32] := xs, seen : usize := 0) {
+        ⊢ seen + len(rest) = len(xs)
+        ⊤ ▷ e : ? len(rest) = 0
+        e.true ▷ ■ ok {seen}
+        ⊤ ▷ ↑ walk(&rest[1..len(rest)], seen + 1)
+    }
+
+// A control calls itself on a shorter slice.
+control count_above(xs : &[u32], limit : u32)
+    ■ { counted {n : usize} ⇐ n ≤ len(xs) }
+    ⊤ ▷ e : ? len(xs) = 0
+    e.true ▷ ■ counted {0}
+    ⊤ ▷ d : Δ count_above(&xs[1..len(xs)], limit) ▸ counted {rest}
+    ⊤ ▷ a : ? xs[0] > limit
+    a.true ▷ ■ counted {rest + 1}
+    ⊤ ▷ ■ counted {rest}
+
+control recursion()
+    ■ { ok {n : usize, m : usize} }
+    ⊤ ▷ v : [u32] := [9, 1, 8, 2, 7, 3]
+    ⊤ ▷ d : Δ count_above(&v, 5) ▸ counted {n}
+    ⊤ ▷ e : Δ count_above(&v[2..5], 2) ▸ counted {m}
+    ⊤ ▷ ■ ok {n, m}
+
+// A map whose values are vectors lends a value as a slice.
+control lookups()
+    ■ { ok {a : usize, b : usize, c : u32, d : u32} }
+    ⊤ ▷ ~m : u32 ⇀ [u32] := ∅
+    ⊤ ▷ i1 : Δ insert(&~m, 3, [30, 31, 32]) ▸ inserted {} │ replaced {p1}
+    ⊤ ▷ i2 : Δ insert(&~m, 1, [10]) ▸ inserted {} │ replaced {p2}
+    ⊤ ▷ three : u32 := 3
+    ⊤ ▷ two : u32 := 2
+    ⊤ ▷ g : Δ get(&m, &three) ▸ found {value} │ missing {}
+    g.missing ▷ ■ ok {0, 0, 0, 0}
+    ⊤ ▷ h : Δ get(&m, &two) ▸ found {other} │ missing {}
+    h.found ▷ ■ ok {1, 1, 1, 1}
+    ⊤ ▷ k : Δ entry_at(&m, 0) ▸ item {key, items, next} │ finished {}
+    k.finished ▷ ■ ok {2, 2, 2, 2}
+    ⊤ ▷ z : ? len(value) > 2 ∧ len(items) > 0
+    z.false ▷ ■ ok {3, 3, 3, 3}
+    ⊤ ▷ ■ ok {len(value), len(items), value[2], items[0]}
+
+// A decision through a borrow lends a vector field as a slice.
+control fields(c : &chunk)
+    ■ { ok {n : usize} }
+    ⊤ ▷ d : Δ chunk(c) ▸ full {items} │ none {}
+    d.none ▷ ■ ok {0}
+    ⊤ ▷ ■ ok {len(items)}
+
+control decided()
+    ■ { ok {a : usize, b : usize} }
+    ⊤ ▷ c : chunk := chunk.full {[1, 2, 3]}
+    ⊤ ▷ e : chunk := chunk.none {}
+    ⊤ ▷ d1 : Δ fields(&c) ▸ ok {a}
+    ⊤ ▷ d2 : Δ fields(&e) ▸ ok {b}
+    ⊤ ▷ ■ ok {a, b}
+
+// A slice of a field, of an element, of what a box holds, and of an
+// empty vector.
+control places()
+    ■ { ok {a : u32, b : u32, c : u32, n : usize} }
+    ⊤ ▷ r : record := record {1, [5, 6, 7]}
+    ⊤ ▷ vv : [[u32]] := [[1], [2, 3, 4]]
+    ⊤ ▷ b : box⟨[u32]⟩ := box([8, 9])
+    ⊤ ▷ e : [u32] := []
+    ⊤ ▷ s1 : &[u32] := &r.items[1..3]
+    ⊤ ▷ z : ? len(vv[1]) ≥ 3
+    z.false ▷ ■ ok {0, 0, 0, 0}
+    ⊤ ▷ s2 : &[u32] := &vv[1][1..3]
+    ⊤ ▷ s3 : &[u32] := &b[1..2]
+    ⊤ ▷ s4 : &[u32] := &e[0..0]
+    ⊤ ▷ ■ ok {s1[1], s2[0], s3[0], len(s4)}
+
+// A host is given a slice, and lends an element of it.
+extern control pick(xs : &[u32])
+    ■ { one {v : &u32 ∈ xs} │ none {} }
+    uses io
+
+control hosted()
+    ■ { ok {a : u32} }
+    uses io
+    ⊤ ▷ v : [u32] := [4, 5, 6, 7]
+    ⊤ ▷ d : Δ pick(&v[1..4]) ▸ one {x} │ none {}
+    d.none ▷ ■ ok {0}
+    ⊤ ▷ ■ ok {x}
+
+// A host lends back the slice it is given, which the event of its call
+// shows, as it shows the argument.
+extern control echo(xs : &[u32])
+    ■ { all {s : &[u32] ∈ xs} }
+    uses io
+
+control lent_back()
+    ■ { ok {n : usize, c : [u32]} }
+    uses io
+    ⊤ ▷ v : [u32] := [4, 5, 6, 7]
+    ⊤ ▷ d : Δ echo(&v[1..3]) ▸ all {s}
+    ⊤ ▷ ■ ok {len(s), clone(s)}
+
+// Members of a set are given slices, which they read across turns.
+async control total(xs : &[u32]) ⊢ len(xs) ≤ 4
+    ■ { sum {n : usize} }
+    ⊤ ▷ ■ sum {len(xs)}
+
+async control members()
+    ■ { ok {a : usize, b : usize} }
+    ⊤ ▷ v : [u32] := [1, 2, 3, 4, 5]
+    ⊤ ▷ ~pool : tasks⟨total⟩ := tasks⟨total⟩()
+    ⊤ ▷ spawn total(&v[0..2]) into pool
+    ⊤ ▷ spawn total(&v[1..4]) into pool
+    ⊤ ▷ p : Δ await next(pool) ▸ sum {a} │ empty {}
+    p.empty ▷ ⊥
+    ⊤ ▷ q : Δ await next(pool) ▸ sum {b} │ empty {}
+    q.empty ▷ ⊥
+    ⊤ ▷ r : Δ await next(pool) ▸ sum {unused} │ empty {}
+    r.sum ▷ ⊥
+    ⊤ ▷ ■ ok {a, b}
+
+//! run functions() => done ok {6, 0, 7}
+//! run pushed() => done ok {4, 4, [1, 2, 3, 4]}
+//! run payloads() => done ok {7, 1, [6, 7]}
+//! run given([4, 5, 6]) => done ok {[4, 5], 3}
+//! run walks([1, 2, 3]) => done ok {3}
+//! run walks([]) => done ok {0}
+//! run recursion() => done ok {3, 2}
+//! run lookups() => done ok {3, 1, 32, 10}
+//! run decided() => done ok {3, 0}
+//! run places() => done ok {7, 3, 9, 0}
+//! run hosted() with [pick -> one {&xs[2]}] => done ok {7}
+//! run hosted() with [pick -> none] => done ok {0}
+//! run lent_back() with [echo -> all {&xs}] => done ok {2, [5, 6]}
+//! run members() => done ok {2, 3}
+//! run members() turns [1] => done ok {3, 2}

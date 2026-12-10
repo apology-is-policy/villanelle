@@ -1,0 +1,23 @@
+// A C host gives slices to compiled code and takes them back (review RB23):
+// a slice is `struct vn2_slice`, the data and the length of what it
+// borrows, given at an address as any aggregate is, and a field of a view
+// holds one.
+
+view struct window {items : &[u32], start : usize}
+
+control middle(xs : &[u32]) ⊢ len(xs) ≥ 2
+    ■ { part {s : &[u32] ∈ xs, n : usize} }
+    ⊤ ▷ ■ part {&xs[1..len(xs) - 1], len(xs)}
+
+control at(w : window) ⊢ w.start < len(w.items)
+    ■ { got {v : u32} }
+    ⊤ ▷ ■ got {w.items[w.start]}
+
+extern control pick(xs : &[u32])
+    ■ { one {v : &u32 ∈ xs} │ none {} }
+
+control picked(xs : &[u32]) ⊢ len(xs) ≥ 3
+    ■ { ok {v : u32} │ none {} }
+    ⊤ ▷ d : Δ pick(&xs[1..len(xs)]) ▸ one {x} │ none {}
+    d.none ▷ ■ none {}
+    ⊤ ▷ ■ ok {x}

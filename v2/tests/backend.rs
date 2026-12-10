@@ -1394,7 +1394,9 @@ fn a_borrowed_parameter_is_aligned_and_dereferenceable_for_the_call_rb6() {
     // map carries the `align` and `dereferenceable` of what it borrows, in
     // the control and in its C entry, so that LLVM loads the data and the
     // length of a borrowed vector before a loop whose body is not sure to
-    // run. A borrow of a struct carries none yet; `&~` keeps `noalias`.
+    // run. A borrow of a struct carries none yet; `&~` keeps `noalias`. A
+    // shared borrow of a vector is a slice since review RB23: its data and
+    // length are given, and there is nothing to load.
     let source = "struct pair {a : u32, b : u32}\n\
                   control reads(v : &[u32], n : &u32, k : &usize, f : &bool, w : &~string, \
                   m : &~u8 ⇀ u64, p : &pair) ■ { done {} }\n\
@@ -1419,16 +1421,22 @@ fn a_borrowed_parameter_is_aligned_and_dereferenceable_for_the_call_rb6() {
         ),
     ] {
         let ir = emit_llvm(&program, bits).expect("IR");
-        let parameters = format!(
-            "(ptr {vector} %p0, ptr align 4 dereferenceable(4) %p1, ptr {word} %p2, \
+        // A shared borrow of a vector is a slice, its data and its length
+        // (review RB23): the control is given the two words, and its C entry
+        // their address, as for any aggregate.
+        let rest = format!(
+            "ptr align 4 dereferenceable(4) %p1, ptr {word} %p2, \
              ptr align 1 dereferenceable(1) %p3, ptr noalias {vector} %p4, \
              ptr noalias {vector} %p5, ptr %p6"
         );
         let control = header(&ir, "define internal fastcc i32 @vn2_ctrl_0(");
-        assert!(control.contains(&parameters), "{bits}: {control}");
+        assert!(
+            control.contains(&format!("(%vn2.slice %p0, {rest}")),
+            "{bits}: {control}"
+        );
         let entry = header(&ir, "define i32 @vn2_call_reads(");
         assert!(
-            entry.contains(&parameters.replace("noalias ", "")),
+            entry.contains(&format!("(ptr %p0, {}", rest.replace("noalias ", ""))),
             "{bits}: {entry}"
         );
     }

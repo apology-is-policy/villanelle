@@ -3641,16 +3641,40 @@ The focused regression `signed_remainder_handles_the_smallest_dividend_rb20`
 (`v2/tests/backend.rs`) takes thirteen runs covering four signed widths,
 ordinary remainders of both signs, and the constant expression at issue.
 
-**RB23. Compiled code refuses a slice (stand-in).** Open since 10 December
-2026. A slice `&p[e₁..e₂]` ([E-Slice]) is in the core, the oracle, the
-erased semantics and the checker, and `codegen::refuse_slices` refuses a
-program that makes one, in `emit_llvm`, in the native harness and in
-`check_c_names` (`compiled_code_refuses_a_slice_for_now_rb23`,
-`v2/tests/slices.rs`). Compiled code passes a shared borrow of a vector as a
-pointer to the vector, and a slice is no vector in memory; the author chose
-on 10 December 2026 that compiled code passes a shared borrow of a vector as
-its data and its length (plan, phase 5), which gives a slice its
-representation and closes this.
+**RB23. Compiled code refused a slice (stand-in).** Opened and closed on 10
+December 2026. A slice `&p[e₁..e₂]` ([E-Slice]) came into the core, the
+oracle, the erased semantics and the checker with `codegen::refuse_slices`,
+which refused a program that makes one in `emit_llvm`, in the native harness
+and in `check_c_names`: compiled code passed a shared borrow of a vector as
+a pointer to the vector, and a slice is no vector in memory. The author
+chose on 10 December 2026 that compiled code passes a shared borrow of a
+vector as its data and its length (plan, phase 5), and it does now: `&[τ]`
+is `%vn2.slice = { ptr, usize }` in the module, two words that a control,
+a function, a view, a payload, a loop parameter and the frame of a task
+hold and pass, made from the vector at a place (from the elements of its
+range for a slice), and read where code reads a vector at an address
+through a header in the frame of the activation (`IrEmitter::slice_header`,
+which LLVM takes apart). A C host gives and takes `struct vn2_slice` at its
+address, as any aggregate. The stand-in is gone; its test is
+`compiled_code_runs_a_slice_as_its_data_and_length_rb23` (the clause file,
+`checked_slices.core` and `slices.rails`, both widths, -O0 and -O2, with the
+oracle's events) and `a_c_host_gives_and_takes_slices_as_their_data_and_length_rb23`
+(`v2/tests/slices.rs`). Two tests pinned the old representation and were
+changed with it: the parameters of `a_borrowed_parameter_is_aligned_and_dereferenceable_for_the_call_rb6`
+(`v2/tests/backend.rs`) and the layout of a view with a slice field in
+`slice_three_phase_4_ir_and_c_abi_erasure` (`v2/tests/backend_slice3.rs`).
+Measured against a build of `a41aeb1` (the rule of RB18): paired rounds of
+the six kernels that take a slice ran at a load of 12 to 34 and decide
+nothing (the ratios to the same Rust moved from 0.2 to 3.4 between rounds,
+for both builds); the machine code decides it in part. clang at `-O3` gives
+the modules of `first_match`, `ordered_bounds` and `owned_fold` the same
+instructions as before, immediates included, since their C entries load the
+data and the length from the same offsets. The controls that pass a slice
+within a module lose instructions: `stable_ordering` 889 to 815 (`merge` 173
+to 139, `copy_range` 63 to 50), `sequence_storage` 794 to 792; `lookup_all`
+of both `ordered_maps` programs differs only in its registers, and their
+other functions by 41 fewer and 4 more instructions. A paired timing of
+those four kernels on a quiet machine is owed.
 
 **RB22. Expansion took a decision on a callable parameter for a call.**
 Found and closed on 9 December 2026, with the Rails reader of callable
@@ -4283,7 +4307,7 @@ A finding is closed here with the date and the test that holds it.
 | RB18 | Found and closed 3 December 2026. The checks of RB17, inlined into each `push`, made the loops that push 13% to 41% slower (`sequence_storage`); a `push` grows through `@vn2_vec_grown`, by value, cold and out of line, and the vector stays in registers; test `a_loop_that_pushes_keeps_its_vector_in_registers_and_grows_out_of_line_rb6` (section 7). 3.5 to 5% by `take` against the vn2 of `246be26` is left, not explained |
 | RB19 | Found and closed 3 December 2026. A field read of a struct that no name holds left the rest of it live; the temporary is destroyed once the field is read ([E-Temp]), and a box that no name holds gives its storage back. Test: `temporaries` of `v2/tests/slice2/checked_box.core` in compiled code (section 7) |
 | RB20 | Closed 4 December 2026. Signed remainder by minus one gives zero, including at the signed minimum. `signed_remainder_handles_the_smallest_dividend_rb20` (`v2/tests/backend.rs`) tests all four signed widths, and the 228 native runs of seed 125 agree with the oracle after the repair. |
-| RB23 | Open since 10 December 2026. A stand-in: compiled code refuses a program that makes a slice, until a shared borrow of a vector is passed as its data and its length. `compiled_code_refuses_a_slice_for_now_rb23` (`v2/tests/slices.rs`) |
+| RB23 | Closed on 10 December 2026: compiled code passes a shared borrow of a vector as its data and its length, and a C host a `struct vn2_slice` at its address. `compiled_code_runs_a_slice_as_its_data_and_length_rb23`, `a_c_host_gives_and_takes_slices_as_their_data_and_length_rb23` (`v2/tests/slices.rs`) |
 | RB22 | Found and closed 9 December 2026. Expansion took a decision on a callable parameter for a call of the control of its name, and could put in place a callee that decides on that control, where the parameter takes the decision. `expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14` (`v2/tests/closures.rs`); three mutants each fail it |
 | RB21 | Found and closed 5 December 2026. `fresh_names_follow_declaration_order_rb21` and the signature-width matrix compare exact expansions. |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |
@@ -4506,8 +4530,11 @@ Approved by the author on 23 November 2026, in this order:
    run is stuck, by [P5] and [L3], and in one more where none is
    (`write_outside`: the loan of a slice covers every element, [L1]);
    `slices.rails` reads, checks, runs and formats; six misuses are refused
-   by [C1]. Compiled code refuses a slice by a stand-in (RB23). Not yet: the
-   generator writes no slice, and no mutation aims at one.
+   by [C1]. Compiled code passes a shared borrow of a vector as its data and
+   its length since RB23 was closed the same day; every run of the slice
+   files that ends runs natively as in the oracle, and a C host gives and
+   takes slices. Not yet: the generator writes no slice, and no mutation
+   aims at one.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

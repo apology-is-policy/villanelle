@@ -28,12 +28,12 @@ fn fold(weights: &[u32], target: u32) -> End {
     End::Exhausted(state)
 }
 
-/// A vector as the C interface of `vn2 emit-c` passes it.
+/// A shared borrow of a vector as the C interface of `vn2 emit-c` passes it:
+/// its data and its length (a slice).
 #[repr(C)]
-pub struct Vn2Vec {
+pub struct Vn2Slice {
     data: *const u32,
     len: usize,
-    cap: usize,
 }
 
 /// # Safety
@@ -42,7 +42,7 @@ pub struct Vn2Vec {
 /// slots are the caller's.
 #[no_mangle]
 pub unsafe extern "C" fn vn2_call_fold(
-    weights: *const Vn2Vec,
+    weights: *const Vn2Slice,
     target: u32,
     exhausted: *mut u32,
     reached: *mut u32,

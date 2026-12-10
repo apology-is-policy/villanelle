@@ -5066,8 +5066,8 @@ The author chose on 10 December 2026 that `&[τ]` is the slice (plan, phase
   (`check_place_obligations`); makes no abbreviation of a slice bound to a
   name ([I7]); and gives it the loan of an element, which covers every
   element of the vector ([L1]).
-- Compiled code refuses a slice by a stand-in (`codegen::refuse_slices`,
-  review RB23).
+- Compiled code refused a slice by a stand-in (`codegen::refuse_slices`,
+  review RB23) until section 16.61.
 
 `v2/tests/slices.rs` (6 tests) runs `v2/tests/slices/e_slice.core` (15
 runs, 9 compared with the erased semantics; stuck `X4 B1`, `X7 E-Index`,
@@ -5081,6 +5081,63 @@ other two, one takes away the guard on the length of a slice, which no
 statement reaches, since the checker proves the bounds before it knows the
 length, and the other changes how a host's step into a range is counted,
 which no host names.
+
+### 16.61 Slices in compiled code, 10 December 2026
+
+Compiled code passes a shared borrow of a vector as its data and its length,
+as the author chose on 10 December 2026 (plan, phase 5), which closes review
+RB23.
+
+- `&[τ]` is `%vn2.slice = { ptr, usize }` (`codegen::is_slice`,
+  `llvm_ty`), two words of the crate's layout (16 bytes at both widths); an
+  exclusive borrow of a vector stays its address, since a push may move its
+  storage.
+- A slice is made from the vector at a place, its data and its length
+  (`IrEmitter::slice_of`), and from a range of one, the address of the
+  first element of the range and its length (the `PlaceStep::Range` arm of
+  `emit_place_ptr`); a slice of a slice is a range of the same elements.
+- Where code reads a vector at an address (an index, `len`, `clone`, a
+  built-in, the harness's printer), a slice is given a header in the frame
+  of the activation with its data, its length and a capacity of its length
+  (`IrEmitter::slice_header`); nothing writes through a shared borrow, so
+  the header is only read, and LLVM takes it apart where nothing else sees
+  it. `borrow_target`, `load_borrow_target` and `borrow_at` go between the
+  two for any borrow.
+- Calls of functions and controls, `supervise`, the frames of tasks, view
+  fields, payloads, loop parameters, the payloads of `get` and `entry_at`
+  on a map whose values or keys are vectors, and a vector field that a
+  decision through a borrow lends hold and pass the two words.
+- A C host gives and takes a slice as `struct vn2_slice { const void *data;
+  usize len; }` at its address, as it does any aggregate; this keeps the C
+  interface free of the rules by which LLVM and C would place two words in
+  registers. A host control is given one so, and the native harness's stub
+  reads it as a vector at a header of its own.
+
+`v2/tests/slices/checked_slices.core` (15 runs, 197 certificates, accepted
+whole) goes through each of these, and
+`compiled_code_runs_a_slice_as_its_data_and_length_rb23` runs it with the
+clause file (9 runs) and `slices.rails` (1) in compiled code, at both
+widths, unoptimized and optimized, against the oracle and the erased
+semantics, events included; `a_c_host_gives_and_takes_slices_as_their_data_and_length_rb23`
+compiles `to_a_host.core` with the C host `v2/tests/slices_host.c`, which
+gives slices, takes one back that points into its elements, gives a view
+that holds one, and implements a host control that lends from one. Ten of
+eleven breaks of the new code each fail one of these tests: the length or
+the start of a range, the length read from the capacity of the vector,
+`get` making its slice on the other alternative, `entry_at`, a decision
+through a borrow and a host each storing an address where a slice belongs,
+the stub reading its argument as a vector, the C entry taking a slice by
+value, and the header without the length. The break of the capacity passed
+until the file borrowed a vector that a push had grown (`pushed`), whose
+capacity is past its length. The eleventh gives the header of a slice a
+capacity of 0, which nothing reads, since no operation through a shared
+borrow reads a capacity.
+The kernel drivers of `ordered_bounds`, `first_match`, `owned_fold` and
+`ordered_maps` give their vectors as slices now. Against a build of
+`a41aeb1`, clang gives three kernels the same machine code and the rest
+fewer instructions where a slice is passed within the module; the paired
+timings at a load of 12 to 34 decide nothing, and a timing on a quiet
+machine is owed (review RB23).
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

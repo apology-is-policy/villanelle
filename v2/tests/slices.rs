@@ -1,16 +1,20 @@
 //! Slices (phase 5, the author's choice of 10 December 2026): `&p[e₁..e₂]`
 //! is a shared borrow of part of a vector, of the type `&[τ]` ([E-Slice],
 //! section 6.1, [E-Index], [C1], [P5], [L1] of the core; [I7] of the fact
-//! logic), in the oracle, the erased semantics, the checker and Rails.
-//! Compiled code refuses a slice by a stand-in until a shared borrow of a
-//! vector is passed as its data and its length (review RB23).
+//! logic), in the oracle, the erased semantics, the checker, Rails and
+//! compiled code, which passes a shared borrow of a vector as its data and
+//! its length (review RB23).
 
 use std::collections::BTreeMap;
 
+use villanelle_v2::codegen::run_native_batch;
+use villanelle_v2::differential::{Verdict, compare};
+use villanelle_v2::host::{Scheduled, Script};
 use villanelle_v2::{check, codegen, script, surface, text};
 
 const CLAUSES: &str = include_str!("slices/e_slice.core");
 const RAILS: &str = include_str!("slices/slices.rails");
+const CHECKED: &str = include_str!("slices/checked_slices.core");
 
 #[test]
 fn a_slice_is_a_borrow_of_a_range_of_the_vector_e_slice() {
@@ -140,17 +144,166 @@ fn each_misuse_of_a_slice_is_refused_c1() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
-/// STAND-IN (review RB23): compiled code refuses a program that makes a
-/// slice, in the program, the harness and the C interface alike.
+/// Compiled code passes a shared borrow of a vector as its data and its
+/// length (the author's choice of 10 December 2026, review RB23): every run
+/// of the clause file that ends, and of the Rails file, ends in compiled
+/// code as in the oracle and the erased semantics, at both widths,
+/// unoptimized and optimized.
+/// `checked_slices.core` goes through each way in which compiled code holds,
+/// passes or reads a slice: a vector that a push has grown, functions, a
+/// field of a view, a payload, the
+/// entry's argument and payload, a loop and a recursive control on a slice
+/// that shortens, the values and keys of a map, a vector field lent by a
+/// decision through a borrow, a field, an element, a box and an empty
+/// vector, a host that lends from the slice it is given and one that lends
+/// it back, with the events of their calls, and members of a set. The
+/// checker accepts it whole.
 #[test]
-fn compiled_code_refuses_a_slice_for_now_rb23() {
-    let program = villanelle_v2::load(CLAUSES).expect("resolves");
-    let error = codegen::emit_llvm(&program, 64).expect_err("refused");
-    assert!(error.contains("no slices yet"), "{error}");
-    let error = codegen::check_c_names(&program).expect_err("refused");
-    assert!(error.contains("no slices yet"), "{error}");
-    // A program without one compiles as before.
-    let plain = "control c() ■ { out {n : usize} }\n⊤ ▷ v : [u32] := [1, 2]\n⊤ ▷ s : &[u32] := &v\n⊤ ▷ ■ out {len(s)}";
-    let program = villanelle_v2::load(plain).expect("resolves");
-    assert!(codegen::emit_llvm(&program, 64).is_ok());
+fn compiled_code_runs_a_slice_as_its_data_and_length_rb23() {
+    let program = villanelle_v2::load(CHECKED).expect("resolves");
+    let checked = check::check(&program).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(checked.certificates.len(), 197);
+    for bits in [32, 64] {
+        assert_eq!(verify_native("e_slice", CLAUSES, bits), 9);
+        assert_eq!(verify_native("checked_slices", CHECKED, bits), 15);
+        let printed = printed_with_runs(&rails_path("slices.rails"), RAILS);
+        assert_eq!(verify_native("slices.rails", &printed, bits), 1);
+    }
+}
+
+/// A C host gives compiled code slices and takes one back (review RB23): the
+/// header declares `struct vn2_slice`, the data and the length of what a
+/// slice borrows, which the C interface passes at its address as it does
+/// any aggregate, and which a field of a view holds; a host control is given
+/// one and lends an element of it. Both widths, unoptimized and optimized.
+#[test]
+fn a_c_host_gives_and_takes_slices_as_their_data_and_length_rb23() {
+    let program = villanelle_v2::load(include_str!("slices/to_a_host.core"))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(check::check(&program).is_ok());
+    let directory = std::env::temp_dir().join(format!("vn2-slices-host-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory");
+    std::fs::write(directory.join("host.c"), include_str!("slices_host.c")).expect("written");
+    let expected = "middle 0 4 6 5 8 within\nat 0 7\npicked 0 9\npicked 0 7\n";
+    for bits in [64, 32] {
+        let header = codegen::emit_c_header(&program, bits);
+        let usize_c = if bits == 32 { "uint32_t" } else { "uint64_t" };
+        for declared in [
+            format!("typedef struct vn2_slice {{ const void *data; {usize_c} len; }} vn2_slice;"),
+            format!(
+                "typedef struct vn2_struct_window {{ struct vn2_slice items; {usize_c} start; }} vn2_struct_window;"
+            ),
+            format!(
+                "int32_t vn2_call_middle(const struct vn2_slice * xs, struct vn2_slice *out_0_part_0, {usize_c} *out_0_part_1);"
+            ),
+            "int32_t vn2_ext_pick(const struct vn2_slice * xs, const uint32_t **out_0_one_0);"
+                .to_string(),
+        ] {
+            assert!(header.contains(&declared), "{declared}\n{header}");
+        }
+        std::fs::write(directory.join("module.h"), header).expect("written");
+        let ir = codegen::emit_llvm(&program, bits).unwrap_or_else(|error| panic!("{error}"));
+        std::fs::write(directory.join("module.ll"), ir).expect("written");
+        for level in ["-O0", "-O2"] {
+            let binary = directory.join(format!("slices_{bits}{level}"));
+            let built = std::process::Command::new("clang")
+                .current_dir(&directory)
+                .args([level, "-Wno-override-module", "-x", "ir", "module.ll"])
+                .args([
+                    "-x", "c", "-std=c11", "-Wall", "-Wextra", "-Werror", "host.c",
+                ])
+                .args(["-I.", "-o"])
+                .arg(&binary)
+                .output()
+                .expect("clang runs");
+            assert!(
+                built.status.success(),
+                "{bits} bits {level}: {}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+            let ran = std::process::Command::new(&binary)
+                .output()
+                .expect("it runs");
+            assert!(ran.status.success(), "{bits} bits {level}: {ran:?}");
+            assert_eq!(
+                String::from_utf8_lossy(&ran.stdout),
+                expected,
+                "{bits} bits {level}"
+            );
+        }
+    }
+    std::fs::remove_dir_all(&directory).expect("removed");
+}
+
+fn rails_path(name: &str) -> String {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/slices")
+        .join(name)
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// The core text of the program at `path`, with the runs of its file.
+fn printed_with_runs(path: &str, source: &str) -> String {
+    let elaborated = surface::elaborate_file(path).unwrap_or_else(|error| panic!("{error}"));
+    let tree = elaborated
+        .closed_program()
+        .unwrap_or_else(|error| panic!("{error}"));
+    let runs: Vec<&str> = source
+        .lines()
+        .filter(|line| line.starts_with("//! run"))
+        .collect();
+    format!("{}\n{}\n", tree.print(), runs.join("\n"))
+}
+
+/// Runs every run of `source` that ends in the oracle, the erased semantics
+/// and compiled code, unoptimized and optimized, with the host's answers
+/// and choices of the run, and asks that the three agree, events and all;
+/// gives the number of runs.
+fn verify_native(label: &str, source: &str, usize_bits: u32) -> usize {
+    let (program, specs) = script::native_runs(source).expect("native runs");
+    let mut expected = Vec::new();
+    for spec in &specs {
+        let mut host = Scheduled::new(Script {
+            answers: spec.answers.iter().cloned().collect(),
+        });
+        host.turns = spec.turns.iter().copied().collect();
+        host.waiting = spec.waiting.iter().copied().collect();
+        host.cancel_at_turn = spec.cancel_at_turn;
+        let comparison = compare(
+            &program,
+            &spec.entry,
+            spec.arguments.clone(),
+            &mut host,
+            &spec.config(usize_bits),
+        );
+        assert_eq!(
+            comparison.verdict,
+            Verdict::Same,
+            "{label} {} (usize {usize_bits}): {}",
+            spec.entry,
+            comparison.oracle.end
+        );
+        let erased = comparison.erased.expect("a compared run");
+        assert!(
+            erased.end.to_string().starts_with("done"),
+            "{label} {}: {}",
+            spec.entry,
+            erased.end
+        );
+        expected.push((erased.end.to_string(), erased.trace));
+    }
+    for level in [0, 2] {
+        let native = run_native_batch(&program, &specs, usize_bits, level)
+            .unwrap_or_else(|error| panic!("{label} (usize {usize_bits}, -O{level}):\n{error}"));
+        assert_eq!(native.len(), expected.len());
+        for ((end, trace), ((native_end, native_trace), spec)) in
+            expected.iter().zip(native.iter().zip(&specs))
+        {
+            let at = format!("{label} {} (usize {usize_bits}, -O{level})", spec.entry);
+            assert_eq!(&native_end.to_string(), end, "{at}");
+            assert_eq!(native_trace, trace, "{at}");
+        }
+    }
+    specs.len()
 }

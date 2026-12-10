@@ -62,11 +62,11 @@ void vn2_m_free(void *p) {
     free(p);
 }
 
-typedef int32_t (*fold_call)(const vn2_vec *, uint32_t, uint32_t *, uint32_t *, uint32_t *,
+typedef int32_t (*fold_call)(const vn2_slice *, uint32_t, uint32_t *, uint32_t *, uint32_t *,
                              uint32_t *);
 
 /* One fold through `call`: its alternative, and its total in `total`. */
-static int32_t fold(fold_call call, const vn2_vec *weights, uint32_t target, uint32_t *total) {
+static int32_t fold(fold_call call, const vn2_slice *weights, uint32_t target, uint32_t *total) {
     /* The callee writes the slot of the alternative it takes. */
     uint32_t outs[4];
     int32_t tag = call(weights, target, &outs[0], &outs[1], &outs[2], &outs[3]);
@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
     if (zero_at < n) {
         readings[zero_at] = 0;
     }
-    vn2_vec weights = {readings, n, n};
+    vn2_slice weights = {readings, n};
     fold_call volatile hidden = vn2_call_fold;
 
     calls = requested = 0;

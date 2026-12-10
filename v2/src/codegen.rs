@@ -195,7 +195,6 @@ const HEADER_MACROS: &[&str] = &[
 /// itself. `vn2 emit-c` asks it before [`emit_c_header`]; the module itself
 /// does not depend on these names.
 pub fn check_c_names(program: &Program) -> Result<(), String> {
-    refuse_slices(program)?;
     for s in &program.structs {
         let mut seen: HashMap<String, &str> = HashMap::new();
         for f in &s.fields {
@@ -850,9 +849,19 @@ fn llvm_float_constant(value: Float) -> String {
     format!("0x{:016X}", value.bits())
 }
 
+/// Whether a borrow of type `ty` is a slice: a shared borrow of a vector,
+/// which compiled code holds as the data and the length of the elements it
+/// borrows (`%vn2.slice`), not as the address of a vector (the author's
+/// choice of 10 December 2026, review RB23). It may borrow a range of a
+/// vector ([E-Slice]), which no vector holds.
+fn is_slice(ty: &Type) -> bool {
+    matches!(ty, Type::Ref(BorrowMode::Shared, inner) if matches!(**inner, Type::Vector(_)))
+}
+
 fn llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
         Type::Callable(_) => closed_away(),
+        _ if is_slice(ty) => "%vn2.slice".to_string(),
         Type::Float(float_ty) => llvm_float_ty(*float_ty).to_string(),
         Type::Bool => "i1".to_string(),
         Type::Int(int_ty) => llvm_int_ty(*int_ty, usize_bits).to_string(),
@@ -886,10 +895,14 @@ fn llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
 }
 
 fn is_c_scalar_by_val(program: &Program, ty: &Type) -> bool {
-    matches!(
-        ty,
-        Type::Bool | Type::Int(_) | Type::Float(_) | Type::Resource(_, _) | Type::Ref(_, _)
-    ) || matches!(ty, Type::Variant(vid, _) if is_unit_variant(program, *vid))
+    // A slice is two words, which a C host gives and takes by address as
+    // it does every aggregate.
+    !is_slice(ty)
+        && matches!(
+            ty,
+            Type::Bool | Type::Int(_) | Type::Float(_) | Type::Resource(_, _) | Type::Ref(_, _)
+        )
+        || matches!(ty, Type::Variant(vid, _) if is_unit_variant(program, *vid))
         || matches!(ty, Type::Outcome(oid, _) if is_unit_outcome(program, *oid))
 }
 
@@ -906,6 +919,10 @@ fn borrow_attributes(program: &Program, ty: &Type, usize_bits: u32) -> String {
     let Type::Ref(_, inner) = ty else {
         return String::new();
     };
+    if is_slice(ty) {
+        // Its data and its length are given, not an address.
+        return String::new();
+    }
     match **inner {
         Type::Bool
         | Type::Int(_)
@@ -990,6 +1007,7 @@ fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
             "struct vn2_struct_{}",
             symbol_name(&program.structs[*sid].name)
         ),
+        _ if is_slice(ty) => "struct vn2_slice".to_string(),
         Type::Ref(BorrowMode::Shared, inner) => {
             if **inner == Type::Bool {
                 "const uint8_t *".to_string()
@@ -1014,14 +1032,14 @@ fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
 
 fn c_header_param_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
-        Type::Ref(_, _) => c_header_value_ty(program, ty, usize_bits),
+        Type::Ref(_, _) if !is_slice(ty) => c_header_value_ty(program, ty, usize_bits),
         other if is_c_scalar_by_val(program, other) => c_header_scalar_ty(other, usize_bits).into(),
         other => format!("const {} *", c_header_value_ty(program, other, usize_bits)),
     }
 }
 
 fn c_header_out_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
-    if matches!(ty, Type::Ref(_, _)) {
+    if matches!(ty, Type::Ref(_, _)) && !is_slice(ty) {
         format!("{}*", c_header_value_ty(program, ty, usize_bits))
     } else {
         format!("{} *", c_header_value_ty(program, ty, usize_bits))
@@ -1044,6 +1062,8 @@ fn type_size_align(program: &Program, ty: &Type, usize_bits: u32) -> (usize, usi
             let b = (int_bits(*it, usize_bits) as usize) / 8;
             (b, b)
         }
+        // The data and the length of a slice.
+        _ if is_slice(ty) => (align_up(8 + u_bytes, 8), 8),
         Type::Resource(_, _)
         | Type::Ref(_, _)
         | Type::Box(_)
@@ -1297,6 +1317,10 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         );
         let _ = writeln!(
             out,
+            "typedef struct vn2_slice {{ const void *data; {usize_c} len; }} vn2_slice;"
+        );
+        let _ = writeln!(
+            out,
             "typedef struct vn2_map {{ void *data; {usize_c} len; {usize_c} cap; }} vn2_map;"
         );
         let _ = writeln!(out, "#endif");
@@ -1352,7 +1376,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
                 for f in &s.fields {
                     let fty = c_header_value_ty(program, &f.ty, usize_bits);
                     let fname = c_name(&f.name);
-                    if matches!(f.ty, Type::Ref(_, _)) {
+                    if matches!(f.ty, Type::Ref(_, _)) && !is_slice(&f.ty) {
                         let _ = write!(out, "{fty}{fname}; ");
                     } else {
                         let _ = write!(out, "{fty} {fname}; ");
@@ -2149,6 +2173,7 @@ fn emit_type_decls(out: &mut String, reg: &RuntimeRegistry<'_>, include_slice2: 
         let _ = writeln!(out, "%vn2.string = type {{ ptr, {u}, {u} }}");
         let _ = writeln!(out, "%vn2.vec = type {{ ptr, {u}, {u} }}");
         let _ = writeln!(out, "%vn2.map = type {{ ptr, {u}, {u} }}");
+        let _ = writeln!(out, "%vn2.slice = type {{ ptr, {u} }}");
     }
     for (sid, s) in program.structs.iter().enumerate() {
         if s.fields.is_empty() {
@@ -4240,6 +4265,71 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
         self.reg.usize_ty
     }
 
+    /// The address of a vector that holds what the slice `slice` borrows,
+    /// for the code that reads a vector at an address: a header in the
+    /// frame of this activation with the slice's data and length, and a
+    /// capacity of that length, which nothing grows through a shared borrow
+    /// (review RB23). Where nothing else sees it, LLVM takes it apart.
+    fn slice_header(&mut self, slice: &str) -> String {
+        let u = self.usize_ty();
+        let header = self.alloc_temp("%vn2.vec");
+        let data = self.fresh_reg();
+        let len = self.fresh_reg();
+        let at_data = self.fresh_reg();
+        let at_len = self.fresh_reg();
+        let at_cap = self.fresh_reg();
+        let _ = writeln!(
+            self.code,
+            "  {data} = extractvalue %vn2.slice {slice}, 0\n  {len} = extractvalue %vn2.slice {slice}, 1\n  {at_data} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 0\n  {at_len} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 1\n  {at_cap} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 2\n  store ptr {data}, ptr {at_data}\n  store {u} {len}, ptr {at_len}\n  store {u} {len}, ptr {at_cap}"
+        );
+        header
+    }
+
+    /// The slice of the elements of the vector at `header`.
+    fn slice_of(&mut self, header: &str) -> String {
+        let u = self.usize_ty();
+        let at_data = self.fresh_reg();
+        let at_len = self.fresh_reg();
+        let data = self.fresh_reg();
+        let len = self.fresh_reg();
+        let half = self.fresh_reg();
+        let slice = self.fresh_reg();
+        let _ = writeln!(
+            self.code,
+            "  {at_data} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 0\n  {at_len} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 1\n  {data} = load ptr, ptr {at_data}\n  {len} = load {u}, ptr {at_len}\n  {half} = insertvalue %vn2.slice poison, ptr {data}, 0\n  {slice} = insertvalue %vn2.slice {half}, {u} {len}, 1"
+        );
+        slice
+    }
+
+    /// What the borrow `value` of type `ty` refers to, as an address: a
+    /// borrow is one, and a slice is given a header ([`Self::slice_header`]).
+    fn borrow_target(&mut self, value: &str, ty: &Type) -> String {
+        if is_slice(ty) {
+            self.slice_header(value)
+        } else {
+            value.to_string()
+        }
+    }
+
+    /// What the borrow of type `ty` that is stored at `at` refers to, as
+    /// an address.
+    fn load_borrow_target(&mut self, at: &str, ty: &Type) -> String {
+        let ll = self.llvm_ty(ty);
+        let value = self.fresh_reg();
+        let _ = writeln!(self.code, "  {value} = load {ll}, ptr {at}");
+        self.borrow_target(&value, ty)
+    }
+
+    /// The borrow of type `ty` of what is at the address `target`: the
+    /// address, or for a slice the data and length of the vector there.
+    fn borrow_at(&mut self, target: &str, ty: &Type) -> String {
+        if is_slice(ty) {
+            self.slice_of(target)
+        } else {
+            target.to_string()
+        }
+    }
+
     /// In the instrumented profile of the harness, a step that would make a
     /// length or a count of `len + extra` (`extra` is one where `None`)
     /// greater than the capacity of the run ends the execution `exhausted`
@@ -4372,10 +4462,9 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
     fn emit_place_ptr(&mut self, place: &Place, access: &VarAccess<'_>) -> String {
         let mut cur_ptr = match access {
             VarAccess::ControlSlots(body) => {
-                if matches!(body.vars[place.root].ty, Type::Ref(_, _)) {
-                    let r = self.fresh_reg();
-                    let _ = writeln!(self.code, "  {r} = load ptr, ptr %slot_{}", place.root);
-                    r
+                let root_ty = &body.vars[place.root].ty;
+                if matches!(root_ty, Type::Ref(_, _)) {
+                    self.load_borrow_target(&format!("%slot_{}", place.root), root_ty)
                 } else {
                     format!("%slot_{}", place.root)
                 }
@@ -4393,9 +4482,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                         "  {gep} = getelementptr {s_ll}, ptr {cur_ptr}, i32 0, i32 {fidx}"
                     );
                     if matches!(fty, Type::Ref(_, _)) {
-                        let deref = self.fresh_reg();
-                        let _ = writeln!(self.code, "  {deref} = load ptr, ptr {gep}");
-                        cur_ptr = deref;
+                        cur_ptr = self.load_borrow_target(&gep, fty);
                     } else {
                         cur_ptr = gep;
                     }
@@ -4426,8 +4513,27 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                     let _ = writeln!(self.code, "  {held} = load ptr, ptr {cur_ptr}");
                     cur_ptr = held;
                     cur_ty = inner.clone();
-                } // STAND-IN: `refuse_slices` keeps a range out of compiled code.
-                PlaceStep::Range(..) => unreachable!("a slice is refused before code is emitted"),
+                }
+                // [E-Slice]: the elements from the first bound up to the
+                // second, as the vector that a slice of them is.
+                PlaceStep::Range(from, to, elem_ty) => {
+                    let from = self.emit_expr(from, access);
+                    let to = self.emit_expr(to, access);
+                    let u = self.usize_ty();
+                    let e_ll = self.llvm_ty(elem_ty);
+                    let at_data = self.fresh_reg();
+                    let data = self.fresh_reg();
+                    let first = self.fresh_reg();
+                    let len = self.fresh_reg();
+                    let half = self.fresh_reg();
+                    let slice = self.fresh_reg();
+                    let _ = writeln!(
+                        self.code,
+                        "  {at_data} = getelementptr %vn2.vec, ptr {cur_ptr}, i32 0, i32 0\n  {data} = load ptr, ptr {at_data}\n  {first} = getelementptr inbounds {e_ll}, ptr {data}, {u} {from}\n  {len} = sub {u} {to}, {from}\n  {half} = insertvalue %vn2.slice poison, ptr {first}, 0\n  {slice} = insertvalue %vn2.slice {half}, {u} {len}, 1"
+                    );
+                    cur_ptr = self.slice_header(&slice);
+                    cur_ty = Type::Vector(Box::new(elem_ty.clone()));
+                }
             }
         }
         let _ = cur_ty;
@@ -4440,10 +4546,9 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 let VarAccess::ControlSlots(body) = access else {
                     return None;
                 };
-                if matches!(body.vars[*id].ty, Type::Ref(_, _)) {
-                    let r = self.fresh_reg();
-                    let _ = writeln!(self.code, "  {r} = load ptr, ptr %slot_{id}");
-                    Some(r)
+                let ty = &body.vars[*id].ty;
+                if matches!(ty, Type::Ref(_, _)) {
+                    Some(self.load_borrow_target(&format!("%slot_{id}"), ty))
                 } else {
                     Some(format!("%slot_{id}"))
                 }
@@ -4452,8 +4557,9 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 let VarAccess::DirectParams(func) = access else {
                     return None;
                 };
-                if matches!(func.parameters[*idx].ty, Type::Ref(_, _)) {
-                    Some(format!("%p{idx}"))
+                let ty = &func.parameters[*idx].ty;
+                if matches!(ty, Type::Ref(_, _)) {
+                    Some(self.borrow_target(&format!("%p{idx}"), ty))
                 } else {
                     None
                 }
@@ -4477,15 +4583,13 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                             self.code,
                             "  {gep} = getelementptr {s_ll}, ptr {base_ptr}, i32 0, i32 {fidx}"
                         );
-                        let deref = self.fresh_reg();
-                        let _ = writeln!(self.code, "  {deref} = load ptr, ptr {gep}");
-                        Some(deref)
+                        Some(self.load_borrow_target(&gep, &decl_fty))
                     } else {
                         let b_val = self.emit_expr(base, access);
                         let deref = self.fresh_reg();
                         let _ =
                             writeln!(self.code, "  {deref} = extractvalue {s_ll} {b_val}, {fidx}");
-                        Some(deref)
+                        Some(self.borrow_target(&deref, &decl_fty))
                     }
                 } else {
                     let base_ptr = self.emit_expr_ptr_if_place(base, access)?;
@@ -4525,7 +4629,8 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             return ReadOperand::PlacePtr(p);
         }
         if matches!(expr.ty(), Type::Ref(_, _)) {
-            return ReadOperand::PlacePtr(self.emit_expr(expr, access));
+            let value = self.emit_expr(expr, access);
+            return ReadOperand::PlacePtr(self.borrow_target(&value, &expr.ty()));
         }
         let val = self.emit_expr(expr, access);
         let ty = expr.ty().deref_type().clone();
@@ -4697,27 +4802,30 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             Expr::EmptyMap(_) => "zeroinitializer".to_string(),
             Expr::Var(var_ref, var_ty) => match (var_ref, access) {
                 (VarRef::Parameter(idx), VarAccess::DirectParams(func)) => {
-                    if matches!(func.parameters[*idx].ty, Type::Ref(_, _))
-                        && !matches!(var_ty, Type::Ref(_, _))
-                    {
+                    let param_ty = &func.parameters[*idx].ty;
+                    if matches!(param_ty, Type::Ref(_, _)) && !matches!(var_ty, Type::Ref(_, _)) {
+                        let at = self.borrow_target(&format!("%p{idx}"), param_ty);
                         let ll = self.llvm_ty(var_ty);
                         let reg = self.fresh_reg();
-                        let _ = writeln!(self.code, "  {reg} = load {ll}, ptr %p{idx}");
+                        let _ = writeln!(self.code, "  {reg} = load {ll}, ptr {at}");
                         reg
                     } else {
                         format!("%p{idx}")
                     }
                 }
                 (VarRef::Local(id), VarAccess::ControlSlots(body)) => {
-                    if matches!(body.vars[*id].ty, Type::Ref(_, _)) {
-                        let ptr_r = self.fresh_reg();
-                        let _ = writeln!(self.code, "  {ptr_r} = load ptr, ptr %slot_{id}");
+                    let slot_ty = &body.vars[*id].ty;
+                    if matches!(slot_ty, Type::Ref(_, _)) {
                         if matches!(var_ty, Type::Ref(_, _)) {
-                            ptr_r
+                            let ll = self.llvm_ty(slot_ty);
+                            let borrow = self.fresh_reg();
+                            let _ = writeln!(self.code, "  {borrow} = load {ll}, ptr %slot_{id}");
+                            borrow
                         } else {
+                            let at = self.load_borrow_target(&format!("%slot_{id}"), slot_ty);
                             let ll = self.llvm_ty(var_ty);
                             let val_r = self.fresh_reg();
-                            let _ = writeln!(self.code, "  {val_r} = load {ll}, ptr {ptr_r}");
+                            let _ = writeln!(self.code, "  {val_r} = load {ll}, ptr {at}");
                             val_r
                         }
                     } else {
@@ -4730,7 +4838,10 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 _ => unreachable!("resolved body/function variable access mismatch"),
             },
             Expr::Move(inner, _) => self.emit_expr(inner, access),
-            Expr::Borrow(_, place, _) => self.emit_place_ptr(place, access),
+            Expr::Borrow(_, place, ty) => {
+                let target = self.emit_place_ptr(place, access);
+                self.borrow_at(&target, ty)
+            }
             Expr::Field(base, sid, fidx, fty) => {
                 let decl_fty = self.program.structs[*sid].fields[*fidx].ty.clone();
                 let s_ll = self.llvm_ty(&Type::Struct(*sid, String::new()));
@@ -4767,9 +4878,10 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                     r
                 };
                 if matches!(decl_fty, Type::Ref(_, _)) && !matches!(fty, Type::Ref(_, _)) {
+                    let at = self.borrow_target(&raw_val, &decl_fty);
                     let v_ll = self.llvm_ty(fty);
                     let deref = self.fresh_reg();
-                    let _ = writeln!(self.code, "  {deref} = load {v_ll}, ptr {raw_val}");
+                    let _ = writeln!(self.code, "  {deref} = load {v_ll}, ptr {at}");
                     deref
                 } else {
                     raw_val
@@ -5185,7 +5297,9 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                     if matches!(param.ty, Type::Ref(_, _)) {
                         let op = self.emit_read_operand(arg, access);
                         let ptr = self.read_operand_ptr(&op).to_string();
-                        arg_pieces.push(format!("ptr {ptr}"));
+                        let borrow = self.borrow_at(&ptr, &param.ty);
+                        let p_ll = self.llvm_ty(&param.ty);
+                        arg_pieces.push(format!("{p_ll} {borrow}"));
                         temp_ops.push(op);
                     } else {
                         let v = self.emit_expr(arg, access);
@@ -5534,7 +5648,7 @@ fn emit_body_unit<'a>(
         let mut sig_parts: Vec<String> = params_sig
             .iter()
             .map(|(n, ty)| {
-                if is_control && matches!(ty, Type::Ref(..)) {
+                if is_control && matches!(ty, Type::Ref(..)) && !is_slice(ty) {
                     let alias = if matches!(ty, Type::Ref(BorrowMode::Exclusive, _)) {
                         "noalias "
                     } else {
@@ -6165,7 +6279,9 @@ fn emit_body_unit<'a>(
                         if matches!(param.ty, Type::Ref(_, _)) {
                             let op = emitter.emit_read_operand(arg, &VarAccess::ControlSlots(body));
                             let ptr = emitter.read_operand_ptr(&op).to_string();
-                            call_args.push(format!("ptr {ptr}"));
+                            let borrow = emitter.borrow_at(&ptr, &param.ty);
+                            let ll = emitter.llvm_ty(&param.ty);
+                            call_args.push(format!("{ll} {borrow}"));
                             temp_drops.push(op);
                         } else {
                             let v = emitter.emit_expr(arg, &VarAccess::ControlSlots(body));
@@ -6569,7 +6685,18 @@ fn emit_operation_call(
             let mut call_args = Vec::new();
             for (i, param) in callee.parameters.iter().enumerate() {
                 let raw = results[i].take().unwrap();
-                if matches!(param.ty, Type::Ref(_, _)) {
+                if is_slice(&param.ty) {
+                    // A slice is its data and its length, which a host is
+                    // given at an address, as any aggregate (review RB23).
+                    let slice = em.borrow_at(&raw, &param.ty);
+                    if is_extern {
+                        let tmp = em.alloc_temp("%vn2.slice");
+                        let _ = writeln!(em.code, "  store %vn2.slice {slice}, ptr {tmp}");
+                        call_args.push(format!("ptr {tmp}"));
+                    } else {
+                        call_args.push(format!("%vn2.slice {slice}"));
+                    }
+                } else if matches!(param.ty, Type::Ref(_, _)) {
                     // A borrow is the place itself, a `bool` among the
                     // rest: a byte that holds 0 or 1. A host writes behind
                     // it, and what it lends from it is that place ([E-Extern]).
@@ -6891,7 +7018,7 @@ fn emit_operation_call(
                             "  {gp} = getelementptr {sub_ll}, ptr {pp}, i32 0, i32 {fi}"
                         );
                         let dst_s = &out_slots[k][fi];
-                        if borrow.is_some() {
+                        if let Some(mode) = borrow {
                             // A boxed field is lent as what the box holds
                             // ([C1]).
                             let mut at = gp;
@@ -6902,7 +7029,10 @@ fn emit_operation_call(
                                 at = r;
                                 held = inner;
                             }
-                            let _ = writeln!(em.code, "  store ptr {at}, ptr {dst_s}");
+                            let lent = Type::Ref(*mode, Box::new(held.clone()));
+                            let value = em.borrow_at(&at, &lent);
+                            let ll = em.llvm_ty(&lent);
+                            let _ = writeln!(em.code, "  store {ll} {value}, ptr {dst_s}");
                         } else {
                             let f_ll = em.llvm_ty(&f.ty);
                             let fv = em.fresh_reg();
@@ -7090,11 +7220,34 @@ fn emit_builtin_call(
             };
             let mid = em.reg.intern_map(&k_ty, &v_ty);
             let out_p = &out_slots[0][0];
+            let lent = Type::Ref(BorrowMode::Shared, v_ty.clone());
+            // The helper gives the address of the value; a vector is lent
+            // as a slice of it (review RB23).
+            let given = if is_slice(&lent) {
+                em.alloc_temp("ptr")
+            } else {
+                out_p.clone()
+            };
             let tag_reg = em.fresh_reg();
             let _ = writeln!(
                 em.code,
-                "  {tag_reg} = call fastcc i32 @vn2_map_get_{mid}(ptr {m_ptr}, ptr {k_ptr}, ptr {out_p})"
+                "  {tag_reg} = call fastcc i32 @vn2_map_get_{mid}(ptr {m_ptr}, ptr {k_ptr}, ptr {given})"
             );
+            if is_slice(&lent) {
+                let found = em.fresh_reg();
+                let slice_lbl = em.fresh_label("get_slice");
+                let on_lbl = em.fresh_label("get_on");
+                let at = em.fresh_reg();
+                let _ = writeln!(
+                    em.code,
+                    "  {found} = icmp eq i32 {tag_reg}, 0\n  br i1 {found}, label %{slice_lbl}, label %{on_lbl}\n{slice_lbl}:\n  {at} = load ptr, ptr {given}"
+                );
+                let slice = em.slice_of(&at);
+                let _ = writeln!(
+                    em.code,
+                    "  store %vn2.slice {slice}, ptr {out_p}\n  br label %{on_lbl}\n{on_lbl}:"
+                );
+            }
             on_done(em, &tag_reg, out_slots, vec![m_op, k_op]);
         }
         BuiltinOp::Insert => {
@@ -7220,8 +7373,15 @@ fn emit_builtin_call(
                 em.code,
                 "  {vp} = getelementptr {entry_ty}, ptr {ep}, i32 0, i32 1"
             );
-            let _ = writeln!(em.code, "  store ptr {kp}, ptr {}", out_slots[0][0]);
-            let _ = writeln!(em.code, "  store ptr {vp}, ptr {}", out_slots[0][1]);
+            for (at, ty, out) in [
+                (&kp, &k_ty, &out_slots[0][0]),
+                (&vp, &v_ty, &out_slots[0][1]),
+            ] {
+                let lent = Type::Ref(BorrowMode::Shared, ty.clone());
+                let value = em.borrow_at(at, &lent);
+                let ll = em.llvm_ty(&lent);
+                let _ = writeln!(em.code, "  store {ll} {value}, ptr {out}");
+            }
             let _ = (&k_ll, &v_ll);
             let next_p = em.fresh_reg();
             let _ = writeln!(em.code, "  {next_p} = add {u} {pos}, 1");
@@ -8149,73 +8309,10 @@ fn emit_pop_first(
 
 /// Emits the textual LLVM IR module for all functions, boundaries, and controls
 /// of `program`.
-/// STAND-IN (review RB23): compiled code refuses a program that makes a
-/// slice `&p[e₁..e₂]` ([E-Slice]) until a shared borrow of a vector is passed
-/// as its data and its length, as the author chose on 10 December 2026.
-fn refuse_slices(program: &Program) -> Result<(), String> {
-    let slicing = |expr: &Expr| {
-        crate::typed::occurs(
-            expr,
-            &|part| matches!(part, Expr::Borrow(_, place, _) if crate::resolve::is_range(place)),
-        )
-    };
-    let mut bodies: Vec<&ControlBody> = Vec::new();
-    for control in &program.controls {
-        bodies.extend(&control.body);
-    }
-    for boundary in &program.boundaries {
-        bodies.push(&boundary.body);
-        bodies.push(&boundary.contingency);
-    }
-    let mut exprs: Vec<&Expr> = Vec::new();
-    for body in bodies {
-        for statement in body.bodies.iter().flat_map(|b| &b.statements) {
-            match &statement.command {
-                Command::Bind { value, .. }
-                | Command::Unpack { value, .. }
-                | Command::Assign { value, .. }
-                | Command::Oblige(value)
-                | Command::Test {
-                    condition: value, ..
-                }
-                | Command::Fault { message: value, .. } => exprs.push(value),
-                Command::AssignPlace { value, .. } => exprs.push(value),
-                Command::Capture { arguments, .. }
-                | Command::Decide { arguments, .. }
-                | Command::Loop {
-                    initial: arguments, ..
-                }
-                | Command::Supervise { arguments, .. }
-                | Command::Spawn { arguments, .. }
-                | Command::Again { arguments, .. }
-                | Command::Leave {
-                    payload: arguments, ..
-                }
-                | Command::Exit {
-                    payload: arguments, ..
-                } => exprs.extend(arguments),
-                Command::Boundary { .. }
-                | Command::Cancel { .. }
-                | Command::Impossible
-                | Command::Terminate(_)
-                | Command::Escalate
-                | Command::Recover { .. } => {}
-            }
-        }
-    }
-    if exprs.into_iter().any(slicing) {
-        return Err(
-            "compiled code has no slices yet: the program makes a slice `&p[e₁..e₂]`".to_string(),
-        );
-    }
-    Ok(())
-}
-
 pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     // Compiled code is that of the closed program (section 4.3 of the core).
     let closed = crate::closing::closed(program);
     let program = &*closed;
-    refuse_slices(program)?;
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     // A map past one leaf is a counted B+tree (oracle section 16.47).
@@ -8282,7 +8379,10 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     // The aggregate types are declared wherever the module names one (review
     // finding RB14: a vector read only through a borrow registers nothing).
     let names_aggregate = [&decls_out, &body_out, &helpers_out].iter().any(|text| {
-        text.contains("%vn2.vec") || text.contains("%vn2.string") || text.contains("%vn2.map")
+        text.contains("%vn2.vec")
+            || text.contains("%vn2.string")
+            || text.contains("%vn2.map")
+            || text.contains("%vn2.slice")
     });
     emit_type_decls(&mut type_out, &reg, names_aggregate);
 
@@ -8694,6 +8794,49 @@ enum Refs<'a> {
     Nothing,
 }
 
+/// The data and length of the vector at `header`, as a slice, in harness
+/// code (as [`IrEmitter::slice_of`]); `name` is a fresh prefix of names.
+fn harness_slice_of(ir: &mut String, header: &str, u: &str, name: &str) -> String {
+    let _ = writeln!(
+        ir,
+        "  {name}.ad = getelementptr %vn2.vec, ptr {header}, i32 0, i32 0\n  {name}.al = getelementptr %vn2.vec, ptr {header}, i32 0, i32 1\n  {name}.d = load ptr, ptr {name}.ad\n  {name}.l = load {u}, ptr {name}.al\n  {name}.h = insertvalue %vn2.slice poison, ptr {name}.d, 0\n  {name}.s = insertvalue %vn2.slice {name}.h, {u} {name}.l, 1"
+    );
+    format!("{name}.s")
+}
+
+/// A vector at a fresh address that holds what the slice `slice` borrows,
+/// in harness code (as [`IrEmitter::slice_header`]).
+fn harness_slice_header(ir: &mut String, slice: &str, u: &str, name: &str) -> String {
+    let _ = writeln!(
+        ir,
+        "  {name} = alloca %vn2.vec\n  {name}.d = extractvalue %vn2.slice {slice}, 0\n  {name}.l = extractvalue %vn2.slice {slice}, 1\n  {name}.ad = getelementptr %vn2.vec, ptr {name}, i32 0, i32 0\n  {name}.al = getelementptr %vn2.vec, ptr {name}, i32 0, i32 1\n  {name}.ac = getelementptr %vn2.vec, ptr {name}, i32 0, i32 2\n  store ptr {name}.d, ptr {name}.ad\n  store {u} {name}.l, ptr {name}.al\n  store {u} {name}.l, ptr {name}.ac"
+    );
+    name.to_string()
+}
+
+/// What the borrow of type `ty` stored at `at` refers to, as an address, in
+/// harness code: the borrow, or a header for a slice.
+fn harness_borrow_target(ir: &mut String, at: &str, ty: &Type, u: &str, name: &str) -> String {
+    if is_slice(ty) {
+        let _ = writeln!(ir, "  {name}.v = load %vn2.slice, ptr {at}");
+        harness_slice_header(ir, &format!("{name}.v"), u, name)
+    } else {
+        let _ = writeln!(ir, "  {name} = load ptr, ptr {at}");
+        name.to_string()
+    }
+}
+
+/// Stores at `dst` the borrow of type `ty` of what is at `target`, in
+/// harness code.
+fn harness_store_borrow(ir: &mut String, target: &str, ty: &Type, dst: &str, u: &str, name: &str) {
+    if is_slice(ty) {
+        let slice = harness_slice_of(ir, target, u, name);
+        let _ = writeln!(ir, "  store %vn2.slice {slice}, ptr {dst}");
+    } else {
+        let _ = writeln!(ir, "  store ptr {target}, ptr {dst}");
+    }
+}
+
 /// Writes `val` to `dst_ptr`, with the borrows in it as `refs` says.
 #[allow(clippy::too_many_arguments)]
 fn emit_harness_value_into(
@@ -8711,7 +8854,8 @@ fn emit_harness_value_into(
         match (refs, val) {
             (Refs::Within(control), Value::Ref { place, .. }) if place.scope == HOST_SCOPE => {
                 let at = emit_host_place(ir, program, reg, control, place, tmp_id);
-                let _ = writeln!(ir, "  store ptr {at}, ptr {dst_ptr}");
+                let name = format!("%hsl_{}", next_tmp(tmp_id));
+                harness_store_borrow(ir, &at, ty, dst_ptr, u, &name);
             }
             (Refs::Slots, _) => {
                 let inner_ll = llvm_ty(program, inner, reg.usize_bits);
@@ -8724,7 +8868,8 @@ fn emit_harness_value_into(
                 let _ = writeln!(ir, "  {slot} = alloca {inner_ll}");
                 let _ = writeln!(ir, "  store {inner_ll} {zero}, ptr {slot}");
                 emit_harness_value_into(ir, program, reg, val, inner, &slot, tmp_id, refs);
-                let _ = writeln!(ir, "  store ptr {slot}, ptr {dst_ptr}");
+                let name = format!("%hsl_{}", next_tmp(tmp_id));
+                harness_store_borrow(ir, &slot, ty, dst_ptr, u, &name);
             }
             // The oracle accepts no other answer, and the native driver is
             // given only the runs that the oracle ends.
@@ -9108,8 +9253,7 @@ fn emit_host_place(
     for step in &place.steps {
         if let Type::Ref(_, referent) = &ty {
             let id = next_tmp(tmp_id);
-            let _ = writeln!(ir, "  %hpr_{id} = load ptr, ptr {at}");
-            at = format!("%hpr_{id}");
+            at = harness_borrow_target(ir, &at, &ty, u, &format!("%hpr_{id}"));
             ty = (**referent).clone();
         }
         unbox(ir, &mut at, &mut ty, tmp_id);
@@ -9415,8 +9559,14 @@ fn emit_printers(
                         "  %fp_{fi} = getelementptr {ll}, ptr %p, i32 0, i32 {fi}"
                     );
                     if matches!(f.ty, Type::Ref(_, _)) {
-                        let _ = writeln!(out, "  %fpd_{fi} = load ptr, ptr %fp_{fi}");
-                        let _ = writeln!(out, "  call void @vn2_print_val_{ftid}(ptr %fpd_{fi})");
+                        let at = harness_borrow_target(
+                            out,
+                            &format!("%fp_{fi}"),
+                            &f.ty,
+                            reg.usize_ty,
+                            &format!("%fpd_{fi}"),
+                        );
+                        let _ = writeln!(out, "  call void @vn2_print_val_{ftid}(ptr {at})");
                     } else {
                         let _ = writeln!(out, "  call void @vn2_print_val_{ftid}(ptr %fp_{fi})");
                     }
@@ -9724,7 +9874,6 @@ pub fn emit_native_harness_with_frame_refusal(
             spec.entry
         ));
     }
-    refuse_slices(program)?;
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;
@@ -9877,8 +10026,15 @@ scripted:
         }
         let mut params = Vec::new();
         for (idx, param) in control.parameters.iter().enumerate() {
+            // A slice is given at an address; the stub reads it at `%p`
+            // as a vector, the place that it lends from (review RB23).
+            let name = if is_slice(&param.ty) {
+                format!("%ps{idx}")
+            } else {
+                format!("%p{idx}")
+            };
             params.push(format!(
-                "{} %p{idx}",
+                "{} {name}",
                 c_abi_llvm_ty(program, &param.ty, usize_bits)
             ));
         }
@@ -9897,6 +10053,17 @@ scripted:
             params.join(", ")
         );
         let _ = writeln!(ext_code, "entry:");
+        for (idx, param) in control.parameters.iter().enumerate() {
+            if is_slice(&param.ty) {
+                harness_borrow_target(
+                    &mut ext_code,
+                    &format!("%ps{idx}"),
+                    &param.ty,
+                    reg.usize_ty,
+                    &format!("%p{idx}"),
+                );
+            }
+        }
 
         if let Some(op_kind) = checked_arith_kind(&control.name)
             && control.parameters.len() == 2
@@ -10156,7 +10323,13 @@ scripted:
                             let out_p = format!("%out_{alt_idx}_{fi}");
                             if matches!(field.ty, Type::Ref(_, _)) {
                                 let id = next_tmp(&mut h_tmp);
-                                let _ = writeln!(ext_code, "  %fvp_{id} = load ptr, ptr {out_p}");
+                                harness_borrow_target(
+                                    &mut ext_code,
+                                    &out_p,
+                                    &field.ty,
+                                    reg.usize_ty,
+                                    &format!("%fvp_{id}"),
+                                );
                                 if *field.ty.deref_type() == Type::Bool {
                                     let _ =
                                         writeln!(ext_code, "  %fb8_{id} = load i8, ptr %fvp_{id}");
@@ -10279,7 +10452,13 @@ scripted:
                     &mut h_tmp,
                     Refs::Slots,
                 );
-                call_args.push(format!("ptr {islot}"));
+                if is_slice(&param.ty) {
+                    let name = format!("%r{run_idx}_rsl_{pi}");
+                    let slice = harness_slice_of(&mut main_out, &islot, reg.usize_ty, &name);
+                    call_args.push(format!("%vn2.slice {slice}"));
+                } else {
+                    call_args.push(format!("ptr {islot}"));
+                }
             } else {
                 let ll = llvm_ty(program, &param.ty, usize_bits);
                 let slot = format!("%r{run_idx}_in_{pi}");
@@ -10411,8 +10590,13 @@ scripted:
                 let ftid = reg.type_ids[field.ty.deref_type()];
                 let slot = format!("%r{run_idx}_out_{alt_idx}_{fi}");
                 if matches!(field.ty, Type::Ref(_, _)) {
-                    let dp = format!("%r{run_idx}_dp_{alt_idx}_{fi}");
-                    let _ = writeln!(main_out, "  {dp} = load ptr, ptr {slot}");
+                    let dp = harness_borrow_target(
+                        &mut main_out,
+                        &slot,
+                        &field.ty,
+                        reg.usize_ty,
+                        &format!("%r{run_idx}_dp_{alt_idx}_{fi}"),
+                    );
                     let _ = writeln!(main_out, "  call void @vn2_print_val_{ftid}(ptr {dp})");
                 } else {
                     let _ = writeln!(main_out, "  call void @vn2_print_val_{ftid}(ptr {slot})");

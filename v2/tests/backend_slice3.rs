@@ -399,11 +399,14 @@ fn slice_three_phase_4_ir_and_c_abi_erasure() {
     let vl_hdr = emit_c_header(&vl_prog, 64);
 
     // [R1]: Flat `ptr` borrows and flat `view struct` layouts; zero tags, Value wrappers,
-    // or runtime moved flags.
-    assert!(vl_ir.contains("%vn2.struct.0 = type { ptr, i64, i64 }"));
+    // or runtime moved flags. A shared borrow of a vector is a slice, its data
+    // and its length (review RB23); an exclusive one is the vector's address.
+    assert!(vl_ir.contains("%vn2.struct.0 = type { %vn2.slice, i64, i64 }"));
     assert!(vl_ir.contains("%vn2.struct.1 = type { ptr, i64 }"));
-    assert!(vl_ir_32.contains("%vn2.struct.0 = type { ptr, i32, i32 }"));
+    assert!(vl_ir_32.contains("%vn2.struct.0 = type { %vn2.slice, i32, i32 }"));
     assert!(vl_ir_32.contains("%vn2.struct.1 = type { ptr, i32 }"));
+    assert!(vl_ir.contains("%vn2.slice = type { ptr, i64 }"));
+    assert!(vl_ir_32.contains("%vn2.slice = type { ptr, i32 }"));
     assert!(!bv_ir.contains("Tag"));
     assert!(!bv_ir.contains("Value"));
     assert!(!bv_ir.contains("moved_flag"));
@@ -446,8 +449,9 @@ fn slice_three_phase_4_ir_and_c_abi_erasure() {
     assert!(!vl_ir.contains("oob"));
 
     // Typed C ABI headers for views (`const` vs mutable borrow fields) & borrowed payloads.
-    assert!(vl_hdr.contains("const struct vn2_vec *items;"));
+    assert!(vl_hdr.contains("struct vn2_slice items;"));
     assert!(vl_hdr.contains("struct vn2_vec *items;"));
+    assert!(!vl_hdr.contains("const struct vn2_vec *items;"));
     assert!(bv_hdr.contains("const struct vn2_string **out_0_ok_0"));
     assert!(bv_hdr.contains("const struct vn2_string **out_0_found_0"));
 

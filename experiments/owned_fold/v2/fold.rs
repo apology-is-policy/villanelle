@@ -4,8 +4,10 @@
 // REPETITIONS calls through a function pointer hidden by `black_box`, as
 // driver.c times the compiled Villanelle kernel, with the same targets.
 // With INTERFACE `slots` the fold is called through the C interface that
-// `vn2 emit-c` gives the compiled kernel: the vector by reference to its
-// three words, the end as the result and the total through the slot of the
+// `vn2 emit-c` gives the compiled kernel: the borrowed vector as a slice,
+// its data and its length, by reference to those two words (since 10
+// December 2026; before, to the three words of the vector), the end as the
+// result and the total through the slot of the
 // end, which the caller then reads, as driver.c calls it. That measures
 // what the interface costs apart from the code of the fold.
 // Usage: fold N FIRST SECOND ZERO_AT TARGETS REPETITIONS [slots]
@@ -39,19 +41,19 @@ fn fold(weights: &[u32], target: u32) -> End {
     End::Exhausted(state)
 }
 
-/// A vector as the C interface of `vn2 emit-c` passes it.
+/// A shared borrow of a vector as the C interface of `vn2 emit-c` passes it:
+/// its data and its length (a slice).
 #[repr(C)]
-struct Vn2Vec {
+struct Vn2Slice {
     data: *const u32,
     len: usize,
-    cap: usize,
 }
 
-type SlotsFn = extern "C" fn(*const Vn2Vec, u32, *mut u32, *mut u32, *mut u32, *mut u32) -> i32;
+type SlotsFn = extern "C" fn(*const Vn2Slice, u32, *mut u32, *mut u32, *mut u32, *mut u32) -> i32;
 
 /// The fold behind the C interface of the compiled kernel.
 extern "C" fn fold_slots(
-    weights: *const Vn2Vec,
+    weights: *const Vn2Slice,
     target: u32,
     exhausted: *mut u32,
     reached: *mut u32,
@@ -76,7 +78,7 @@ extern "C" fn fold_slots(
 
 /// One fold through `call`, as `fold` in driver.c makes it: the callee
 /// writes the slot of the end it takes.
-fn fold_through(call: SlotsFn, weights: &Vn2Vec, target: u32) -> (u64, u32) {
+fn fold_through(call: SlotsFn, weights: &Vn2Slice, target: u32) -> (u64, u32) {
     let mut outs = [0u32; 4];
     let p = outs.as_mut_ptr();
     // SAFETY: the four pointers are to the elements of `outs`.
@@ -153,10 +155,9 @@ fn main() {
 
 /// The timing of `main` with the fold called through the C interface.
 fn through_slots(weights: &[u32], targets: &[u32]) {
-    let vector = Vn2Vec {
+    let vector = Vn2Slice {
         data: weights.as_ptr(),
         len: weights.len(),
-        cap: weights.len(),
     };
     let slots_fn: SlotsFn = fold_slots;
     #[cfg(allocation_counts)]

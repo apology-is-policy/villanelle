@@ -126,7 +126,8 @@ are those of the table above at 256 readings, the last and the exhausted ones
 at 4,096 too, and pseudorandom targets in `1..=n+1` drawn alike by both
 programs and the script. Each case is measured a second time with the Rust
 fold called through the C interface that `vn2 emit-c` gives the compiled
-kernel (`fold.rs` with `slots`): the vector by reference to its three words,
+kernel (`fold.rs` with `slots`): the vector by reference to its three words
+(since 10 December 2026 a slice, by reference to its data and its length),
 the end as the result and the total through the slot of the end, which the
 caller then reads, as `driver.c` calls the module. Each timing is 200,000
 folds, each a call through a function pointer the compiler cannot see
@@ -256,3 +257,11 @@ so that both loops start at the same address, the two compilers are within
 ([`placement-latch.csv`](../ordered_bounds/results/v2/placement-latch.csv)).
 The search in the shape of `partition_point` stays within 1.2× of Rust on
 every case (worst 1.104). The gap of this kernel is closed (review, RB6).
+
+Since 10 December 2026 compiled code passes a shared borrow of a vector as a
+slice, its data and its length, and the C interface gives a slice by
+reference to those two words (review RB23); `driver.c`, `c_fold.c`,
+`rust_fold.rs` and the `slots` mode of `fold.rs` pass one. The C entry of the
+fold loads the data and the length from the same offsets as before, and
+clang at `-O3` gives the module of the fold the same machine code,
+instruction for instruction, as the module of `a41aeb1`.

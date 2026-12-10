@@ -60,13 +60,13 @@ void vn2_m_free(void *p) {
     free(p);
 }
 
-typedef int32_t (*position_query)(const vn2_vec *, uint32_t, uint64_t *);
-typedef int32_t (*equal_query)(const vn2_vec *, uint32_t, uint64_t *, const uint32_t **,
+typedef int32_t (*position_query)(const vn2_slice *, uint32_t, uint64_t *);
+typedef int32_t (*equal_query)(const vn2_slice *, uint32_t, uint64_t *, const uint32_t **,
                                uint64_t *);
 
 /* One query: its index, and its value or -1. */
 static uint64_t ask(position_query volatile position, equal_query volatile equal,
-                    const vn2_vec *source, uint32_t needle, int64_t *value) {
+                    const vn2_slice *source, uint32_t needle, int64_t *value) {
     uint64_t index = 0;
     if (position != NULL) {
         if (position(source, needle, &index) != 0) {
@@ -130,7 +130,7 @@ int main(int argc, char **argv) {
     for (uint64_t i = 0; i < n; i++) {
         values[i] = (uint32_t)(i / 3);
     }
-    vn2_vec source = {values, n, n};
+    vn2_slice source = {values, n};
 
     calls = requested = 0;
     peak = live;

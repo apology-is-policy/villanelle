@@ -53,7 +53,7 @@ jobs:
             cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
             cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
           done
-          for f in tests/slice3_surface/*.rails tests/closures/*.rails; do
+          for f in tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails; do
             cargo run --locked --bin vn2 -- expand "$f" > /dev/null
             cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
             cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null

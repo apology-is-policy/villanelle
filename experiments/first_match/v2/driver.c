@@ -68,8 +68,8 @@ static void release(vn2_string *text) {
     }
 }
 
-typedef int32_t (*plain_search)(const vn2_vec *, uint32_t, const uint32_t **);
-typedef int32_t (*valid_search)(const vn2_vec *, uint32_t, const uint32_t **, vn2_string *);
+typedef int32_t (*plain_search)(const vn2_slice *, uint32_t, const uint32_t **);
+typedef int32_t (*valid_search)(const vn2_slice *, uint32_t, const uint32_t **, vn2_string *);
 
 int main(int argc, char **argv) {
     if (argc != 5) {
@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
     for (uint64_t i = 0; i < n; i++) {
         items[i] = (uint32_t)i;
     }
-    vn2_vec values = {items, n, n};
+    vn2_slice values = {items, n};
     plain_search volatile hidden_plain = vn2_call_find;
     valid_search volatile hidden_valid = vn2_call_find_valid;
 
