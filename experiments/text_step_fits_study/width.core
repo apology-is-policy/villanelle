@@ -1,0 +1,8 @@
+control available(at : usize, next : usize, end : usize, width : usize)
+    ⊢ at < next ∧ next ≤ end ∧ next - at = width
+    ■ {fits {}}
+    ⊤ ▷ ⊢ width ≤ end - at
+    ⊤ ▷ ■ fits {}
+
+//! run available(0, 4, 4, 4) => done fits {}
+//! run available(19, 21, 100, 2) => done fits {}

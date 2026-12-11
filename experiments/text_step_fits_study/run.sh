@@ -27,6 +27,16 @@ for version in before after; do
     cat "$out/$version-focus.txt"
 done
 cmp "$out/before.cert" "$out/after.cert"
+# Join the source-level contract to the scalar encoding width and the byte bound.
+python3 "$study/proof.py" | tee "$out/encoding-proof.txt"
+"$vn2" check v2/tests/text_ranges/step.core "$study/width.core" --certificates > "$out/width.cert"
+"$vn2" validate "$out/width.cert" | tee "$out/width-proof.txt"
+"$vn2" test v2/tests/text_ranges/step.core "$study/width.core" "$study/missing_next_bound.core" | tee "$out/width-runs.txt"
+if "$vn2" check "$study/missing_next_bound.core" > "$out/width-counterexample.txt" 2>&1; then
+    echo "expected the missing bound to invalidate the width proof" >&2
+    exit 1
+fi
+grep -F '[P1]' "$out/width-counterexample.txt"
 python3 "$study/modules.py" "$out"
 cd "$out"
 for version in before after; do
