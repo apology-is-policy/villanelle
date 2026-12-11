@@ -1,4 +1,4 @@
-name: Private adjacent merge reference
+name: Complete native public Powersort
 on: workflow_dispatch
 permissions:
   contents: read
@@ -6,20 +6,30 @@ env:
   RUSTUP_TOOLCHAIN: 1.97.1
   CARGO_INCREMENTAL: '0'
 jobs:
-  focused:
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cargo build --locked --bin vn2
-      - run: target/debug/vn2 format library/ordering.rails --write
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: |
+          df -h .
+          rustup toolchain install 1.97.1 --profile minimal
+          python3 experiments/collections_review/powersort_native/natural_controls.py --embed
+          cd v2
+          cargo build --locked --release --bin vn2
+      - working-directory: experiments/collections_review/powersort_native
+        run: bash natural_controls.sh ../../../v2/target/release/vn2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
         with:
-          name: formatted-ordering
-          path: v2/library/ordering.rails
-      - run: target/debug/vn2 check --certificates library/ordering.rails > "$RUNNER_TEMP/ordering.cert" && target/debug/vn2 validate "$RUNNER_TEMP/ordering.cert"
-      - if: always()
-        run: cargo test --locked --test library_ordering_merge --no-fail-fast
+          name: whole-powersort-evidence-${{ matrix.replica }}
+          path: |
+            experiments/collections_review/powersort_native/*.csv
+            experiments/collections_review/powersort_native/*.txt
+            experiments/collections_review/powersort_native/*.asm
+            experiments/collections_review/powersort_native/module.h
+            experiments/collections_review/powersort_native/module.ll
+            experiments/collections_review/powersort_native/counts.ll
