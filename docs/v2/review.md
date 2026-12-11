@@ -4723,8 +4723,10 @@ Approved by the author on 23 November 2026, in this order:
    section 16.72). The generator also declares iterator implementations
    and walks them. The 900-seed campaign drew 50 such implementations,
    exercising copied cursors and moved cursors with observable pulls
-   (oracle section 16.74). Map, integer range and by-value vector walks
-   still lack source draws. A field-directed mutator
+   (oracle section 16.74). It draws half-open integer walks with equal,
+   reversed, singleton and longer ranges, including signed and unsigned
+   64-bit limits. The same 900 seeds draw 58 such walks (oracle section
+   16.75). Map and by-value vector walks still lack source draws. A field-directed mutator
    now exercises the element loan of seed 111 before projection. The
    original finishes and the new borrow is refused by [L3] and stuck at
    [X4]. The 40-seed campaign and the 100-pair audit are recorded in

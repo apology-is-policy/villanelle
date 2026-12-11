@@ -5667,6 +5667,27 @@ at two optimization levels. The 93,864 compiled observations of the
 ordinary programs still agreed with the oracle. Both campaigns had zero
 findings.
 
+### 16.75 Half-open integer ranges in the source generator, 11 December 2026
+
+A slice 5 seed without a vector or declared iterator walk can now walk
+a half-open integer range. The draw varies signed and unsigned 8- and
+64-bit endpoints, inferred and written results, early exit and an
+additional emitted successor. Every draw runs equal bounds, reversed
+bounds, a singleton and a longer range. Some bodies assign the original
+upper-bound variable on every iteration. An explicit core loop keeps
+the initial bound, and the expected output is calculated over a Rust
+range with widened endpoints. Tests exercise both `i64.min` and
+`u64.max`. Replacing the upper bound by the lower bound keeps
+the mutant well typed but loses the singleton and longer outputs.
+
+`vn2 fuzz --slice 5 --seed 1 --count 900 --seconds 10` drew 58 ranges
+alongside the previous 107 source walks. The 165 source pairs checked
+and agreed on 1,106 input/width pairs. All 143,514 ordinary core runs
+agreed. With `--count 300 --native`, there were 21 ranges among 48
+source walks. All 330 input/width pairs and 660 compiled walk executions
+gave the expected results, alongside 93,864 matching compiled core
+observations. Both campaigns had zero findings.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
