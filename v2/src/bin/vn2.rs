@@ -357,22 +357,35 @@ fn audit_command(arguments: &[String]) -> Result<bool, String> {
         drawn.timed_out,
         drawn.gaps.len()
     );
-    if !drawn.limits.is_empty() {
-        println!(
-            "{} draws reached the checker search limit [J6]",
-            drawn.limits.len()
-        );
-        for limited in &drawn.limits {
+    for (records, heading, label, suffix) in [
+        (
+            &drawn.limits,
+            "draws reached the checker search limit [J6]",
+            "LIMIT",
+            "limit",
+        ),
+        (
+            &drawn.failures,
+            "draws ended in an internal checker failure",
+            "CHECKER FAILURE",
+            "checker-failure",
+        ),
+    ] {
+        if records.is_empty() {
+            continue;
+        }
+        println!("{} {heading}", records.len());
+        for record in records {
             println!(
-                "LIMIT: seed {}, mutant {}: {}",
-                limited.seed, limited.index, limited.detail
+                "{label}: seed {}, mutant {}: {}",
+                record.seed, record.index, record.detail
             );
             if let Some(dir) = &out {
                 let name = format!(
-                    "{dir}/seed{}-mutant{}-limit.core",
-                    limited.seed, limited.index
+                    "{dir}/seed{}-mutant{}-{suffix}.core",
+                    record.seed, record.index
                 );
-                std::fs::write(&name, &limited.source)
+                std::fs::write(&name, &record.source)
                     .map_err(|error| format!("{name}: {error}"))?;
             }
         }
@@ -380,7 +393,7 @@ fn audit_command(arguments: &[String]) -> Result<bool, String> {
     for gap in &drawn.gaps {
         println!("GAP: {gap}");
     }
-    Ok(drawn.gaps.is_empty() && drawn.limits.is_empty())
+    Ok(drawn.gaps.is_empty() && drawn.limits.is_empty() && drawn.failures.is_empty())
 }
 
 /// `vn2 fuzz [--seed N] [--count N] [--slice N] [--mutants] [--show] [--out DIR]`.
@@ -460,15 +473,16 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
                 fuzz::FindingLanguage::Core => "core",
                 fuzz::FindingLanguage::Rails => "rails",
             };
-            let replay =
-                if finding.language == fuzz::FindingLanguage::Rails || finding.kind == "limit" {
-                    format!(
-                        "--slice {} --seed {} --count 1 --fuel {} --seconds {}{mutants}{native}",
-                        options.slice, finding.seed, options.fuel, options.seconds
-                    )
-                } else {
-                    format!("--seed {} --count 1", finding.seed)
-                };
+            let replay = if finding.language == fuzz::FindingLanguage::Rails
+                || matches!(finding.kind, "limit" | "checker-error")
+            {
+                format!(
+                    "--slice {} --seed {} --count 1 --fuel {} --seconds {}{mutants}{native}",
+                    options.slice, finding.seed, options.fuel, options.seconds
+                )
+            } else {
+                format!("--seed {} --count 1", finding.seed)
+            };
             let path = format!("{stem}.{extension}");
             let text = format!(
                 "┄ vn2 fuzz {replay}: {}\n┄ {}\n{}",
