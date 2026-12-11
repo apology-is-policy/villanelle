@@ -556,6 +556,16 @@ through `r`. A tag has a mode, a place, a parent, and is alive or dead.
 Copying a shared borrow copies its tag. Moving an exclusive borrow moves its
 tag. Neither is an access.
 
+A C caller of a compiled control must supply arguments with the ownership
+and borrowing relations of the Rails signature. A by-value owner transfers
+to the callee. Shared borrows may overlap other shared borrows. An
+exclusive borrow requires exclusive access to its place until the call
+releases it. In particular a comparator borrowed by an operation on a
+whole collection must live outside every collection the call consumes
+or borrows exclusively, even if a row's address would stay stable. A
+caller can instead lend a separate comparator value. The C caller
+establishes these conditions before the call.
+
 ### 6.4 Expressions
 
 `e ⇓ v` evaluates an expression in the current activation. It can change slots
@@ -2180,3 +2190,4 @@ and what asked for it:
 | 11 December 2026 | Section 6.6 and the prelude specify checked indexed `swap`, with the outcomes `swapped` and `out_of_bounds`. | The author selected indexed exchange through an exclusive vector borrow and an unchanged vector on a bounds miss, including the case of two equal invalid indices. |
 | 11 December 2026 | Section 6.6 specifies which characters the prelude function `trim` removes. | The maintained host and both interpreters use Unicode whitespace. Native code recognized only four ASCII characters (RB25). |
 | 11 December 2026 | Section 3 describes the contextual declaration modifier `copy`. | The core reader refused its own printed text for a legal Rails field named `copy`. The round-trip and invalid modifier cases are in oracle section 16.113. |
+| 11 December 2026 | Section 6.3 states the ownership and borrowing obligations of callers of generated C entry points. | The author chose the same rules as Rails. A comparator borrowed by a whole-collection operation must be separate from the collections consumed or lent exclusively. |

@@ -6653,6 +6653,21 @@ contents after accounting for the two source differences. [Cross-platform
 reference and mutant
 runs](https://github.com/apology-is-policy/villanelle/actions/runs/48778358286)
 
+### 16.126 Ownership at native collection entry points, 11 December 2026
+
+The author chose the same ownership and borrowing rules at generated C entry
+points as in Rails. In particular a comparator is a separate shared input when
+a control takes a vector by value or lends the whole vector exclusively. The
+generated header states the caller’s obligation.
+
+Run `cargo test --test native_borrow_contract`. The two Rails callers that
+lend an independent rule return the expected value in the oracle and erased
+interpreter. Borrowing the rule from a row in the same vector makes the oracle
+stop at X4 B1 and the checker reject both calls under L3. A C caller uses
+separate rules to merge owning records in both directions. It recovers the
+original string allocations and checks the output order, at both target widths
+and `-O0` and `-O2`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

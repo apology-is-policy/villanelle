@@ -496,6 +496,28 @@ These campaigns had also missed the original counterexamples.
 [Checkpoint 50 campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/48766430145)
 and [campaigns with the correction](https://github.com/apology-is-policy/villanelle/actions/runs/48776583390).
 
+The public checked swap preserves its returned miss where that outcome is
+observable. Forwarding a miss to its immediate proved successor improves
+the full sort on the measured Neoverse N2 workloads (108 of 108 within
+1.2× matched Rust in each of two placements). The slowest measured x86
+case still took 1.566×. The full-sort speed exit remains open (oracle
+section 16.120). The author selected the Rails ownership contract at the
+C boundary. The separate-comparator case and two refused Rails cases
+are held in `v2/tests/native_borrow_contract.rs` (oracle section 16.126).
+
+The ported settings CLI now runs against real files and strict JSON,
+reports actual typed events and reads the process statuses of its two
+annotated entries from the source. Its HTTP list and lookup handlers
+return the maintained byte-level responses in process. Porting the full
+service and qualifying the phase 8 application remain open. See oracle
+sections 16.118–16.125.
+
+The full gate at checkpoint 60 repeated all twenty campaigns. Each
+exited zero with no retained witness. Their reports were byte-identical
+to checkpoint 50. The 10,000-seed campaigns exercise each slice on
+its normal generator path.
+[All campaign jobs and reports](https://github.com/apology-is-policy/villanelle/actions/runs/48778781737).
+
 ## 4. The generator and what rests on it
 
 **RG1. `generate::valid` is one fixed program** (`v2/src/generate.rs:452`).
