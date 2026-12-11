@@ -6076,6 +6076,23 @@ workload with nine-element descending runs made 4,086 comparisons and 2,043
 swaps and wrote 130,752 row bytes. It took 6,333 ns in Villanelle and 7,229 ns
 in Rust. These measurements cover preparation alone.
 
+### 16.92 A streaming schedule for natural runs, 11 December 2026
+
+The scheduler stores a starting position and boundary power for each pending
+run. An incoming boundary collapses deeper boundaries before its own record is
+pushed. A final request drains the stack. Each call returns at most one pair
+of adjacent runs to merge, so the caller can perform that merge immediately.
+The scheduler does not build a list of merge events in the sorting path.
+
+The tests compare each emitted triple and the high-water mark with an
+independent Cartesian-tree construction. They cover all 512 small compositions
+at both widths and full-width inputs that attain stack depth 32 or 64.
+Reversing only the incoming power comparison still gives a checked program but
+changes its merge order. A caller that omits the nonempty-run precondition is
+refused at [P3] and stuck at [X7]. Invalid pending records exercise the
+ordinary `invalid` outcome. Run `cargo test --test powersort_schedule` in the
+v2 crate.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
