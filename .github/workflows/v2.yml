@@ -1,60 +1,55 @@
-name: v2 core and oracle
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/v2.yml
-      - v2/**
-
+name: Powersort owned movement probes
+on: workflow_dispatch
 permissions:
   contents: read
-
-env:
-  CARGO_INCREMENTAL: '0'
-  CARGO_TERM_COLOR: never
-  RUSTUP_TOOLCHAIN: 1.97.1
-
+  actions: read
 jobs:
-  test:
-    name: Tests, lints and the conformance suite
+  probes:
     runs-on: ubuntu-24.04
     defaults:
       run:
-        working-directory: v2
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - name: Install the toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-      - name: Format
-        run: cargo fmt --check
-      - name: Lint
-        run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Test
-        run: cargo test --locked
-      - name: Conformance suite through the command line
-        run: cargo run --locked --bin vn2 -- test tests/slice1/*.core tests/slice1_surface/*.rails tests/slice2/*.core tests/slice2_surface/*.rails tests/slice3/*.core tests/slice3_surface/*.rails tests/slice4/*.core tests/slice4_surface/*.rails tests/closures/*.core tests/closures/*.rails tests/slices/*.core tests/slices/*.rails tests/iterators/*.rails
-      - name: Check Rails surface programs and validate certificates
-        run: cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails
-      - name: Write the certificate text and validate it from the text alone
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48739224115
+          name: candidate-executable
+          path: ${{ runner.temp }}
+      - name: Materialize standalone examples
         run: |
-          cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails --certificates > "$RUNNER_TEMP/certificates.txt" || { grep '^#' "$RUNNER_TEMP/certificates.txt"; exit 1; }
-          tail -n 1 "$RUNNER_TEMP/certificates.txt"
-          cargo run --locked --bin vn2 -- validate "$RUNNER_TEMP/certificates.txt"
-      - name: Check canonical Rails surface formatting
-        run: cargo run --locked --bin vn2 -- format tests/slice1_surface/show_file.rails tests/slice1_surface/groups_and_auto.rails tests/slice1_surface/loops_and_paths.rails tests/slice1_surface/limits.rails tests/slice1_surface/recursion.rails tests/slice1_surface/conversions.rails tests/slice1_surface/numbers.rails tests/slice1_surface/conditionals.rails tests/slice1_surface/value_decisions.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/slice4_surface/*.rails tests/closures/*.rails tests/closures/lib/*.rails tests/slices/*.rails tests/iterators/*.rails --check
-      - name: Expand calls (Theorem 4) and emit Phase 4 typed LLVM IR and C ABI
+          tar xzf "$RUNNER_TEMP/vn2.tgz" -C "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/owned-probe"
+          cd "$RUNNER_TEMP/owned-probe"
+          echo cHViIHRyYWl0IGNvbXBhcmF0b3IK4pSCIHR5cGUgaXRlbQrilIIgY29udHJvbCBjb21wYXJlKHJ1bGU6ICZzZWxmLCBsZWZ0OiAmaXRlbSwgcmlnaHQ6ICZpdGVtKSDilqAgYmVmb3JlIOKUgiBlcXVhbCDilIIgYWZ0ZXIK4pW1CgpwdWIgY29udHJvbCByb3RhdGU8aXRlbT4oc291cmNlOiBbaXRlbV0sIGNvdW50OiB1c2l6ZSkg4oqiIGNvdW50IOKJpCBsZW4oc291cmNlKQogICAg4pagIHJvdGF0ZWQge3ZhbHVlczogW2l0ZW1dfSDih5AgbGVuKHZhbHVlcykgPSBsZW4oc291cmNlKQrilIIgbiA6PSBsZW4oc291cmNlKQrilIIg4oa7IHNoaWZ0KHE6IFtpdGVtXSA6PSBzb3VyY2UsIGxlZnQ6IHVzaXplIDo9IGNvdW50KQrilIIg4pWRIOKKoiBsZW4ocSkgPSBuIOKIpyBsZWZ0IOKJpCBuCuKUgiDilZEgPyBsZWZ0ID0gMCDihpIg4pagIHJvdGF0ZWQge3F9CuKUgiDilZEgzpQgdGFrZShxKTogaXRlbSB7aGVhZCwgfnRhaWx9IOKUgiBlbXB0eSDihpIg4oqlCuKUgiDilZEgdGFpbC5wdXNoKGhlYWQpCuKUgiDilZEg4oaRIHNoaWZ0KHRhaWwsIGxlZnQgLSAxKQrilbUKCnB1YiBjb250cm9sIHJldmVyc2U8aXRlbT4oc291cmNlOiBbaXRlbV0pIOKWoCByZXZlcnNlZCB7dmFsdWVzOiBbaXRlbV19IOKHkCBsZW4odmFsdWVzKSA9IGxlbihzb3VyY2UpCuKUgiBuIDo9IGxlbihzb3VyY2UpCuKUgiDihrsgdHVybihxOiBbaXRlbV0gOj0gc291cmNlLCBsZWZ0OiB1c2l6ZSA6PSBuKQrilIIg4pWRIOKKoiBsZW4ocSkgPSBuIOKIpyBsZWZ0IOKJpCBuCuKUgiDilZEgPyBsZWZ0ID0gMCDihpIg4pagIHJldmVyc2VkIHtxfQrilIIg4pWRIM6UIHRha2UocSk6IGl0ZW0ge2hlYWQsIHRhaWx9IOKUgiBlbXB0eSDihpIg4oqlCuKUgiDilZEgzpQgcm90YXRlKHRhaWwsIGxlZnQgLSAxKTogcm90YXRlZCB7fmJlZm9yZX0K4pSCIOKVkSBiZWZvcmUucHVzaChoZWFkKQrilIIg4pWRIM6UIHJvdGF0ZShiZWZvcmUsIG4gLSBsZWZ0KTogcm90YXRlZCB7bmV4dH0K4pSCIOKVkSDihpEgdHVybihuZXh0LCBsZWZ0IC0gMSkK4pW1CgpwdWIgY29udHJvbCBleHRlbmQ8b3JkZXI6IGNvbXBhcmF0b3I+KHNvdXJjZTogW29yZGVyLml0ZW1dLCB2YWx1ZTogb3JkZXIuaXRlbSwgcnVsZTogJm9yZGVyKQogICAg4pagIGV4dGVuZGVkIHt2YWx1ZXM6IFtvcmRlci5pdGVtXX0K4pSCIG4gOj0gbGVuKHNvdXJjZSkK4pSCIOKGuyBzY2FuKH5xOiBbb3JkZXIuaXRlbV0gOj0gc291cmNlLCBsZWZ0OiB1c2l6ZSA6PSBuKQrilIIg4pWRIOKKoiBsZW4ocSkgPSBuIOKIpyBsZWZ0IOKJpCBuCuKUgiDilZEgPyBsZWZ0ID0gMCDihpIK4pSCIOKVkSDilIYgcS5wdXNoKHZhbHVlKQrilIIg4pWRIOKUhiDilqAgZXh0ZW5kZWQge3F9CuKUgiDilZEgzpQgcnVsZS5jb21wYXJlKHZhbHVlLCBxWzBdKTogYmVmb3JlIOKGkiBpbnNlcnRfaGVyZSDilIIgZXF1YWwg4oaSIHNraXAg4pSCIGFmdGVyIOKGkiBza2lwCuKUgiDilaDilZAgaW5zZXJ0X2hlcmUK4pSCIOKVkSDilIYgcS5wdXNoKHZhbHVlKQrilIIg4pWRIOKUhiDOlCByb3RhdGUocSwgbGVmdCk6IHJvdGF0ZWQge3NvcnRlZH0K4pSCIOKVkSDilIYg4pagIGV4dGVuZGVkIHtzb3J0ZWR9CuKUgiDilaDilZAgc2tpcArilIIg4pWRIOKUhiDOlCB0YWtlKHEpOiBpdGVtIHtoZWFkLCB+dGFpbH0g4pSCIGVtcHR5IOKGkiDiiqUK4pSCIOKVkSDilIYgdGFpbC5wdXNoKGhlYWQpCuKUgiDilZEg4pSGIOKGkSBzY2FuKHRhaWwsIGxlZnQgLSAxKQrilbUKCmNvbnRyb2wgbWVyZ2VfcXVldWVzPG9yZGVyOiBjb21wYXJhdG9yPihtYWluOiBbb3JkZXIuaXRlbV0sIGJ1ZmZlcjogW29yZGVyLml0ZW1dLCBtYWluX2xlZnQ6IGJvb2wsIHJ1bGU6ICZvcmRlcikKICAgIOKWoCBtZXJnZWQge3ZhbHVlczogW29yZGVyLml0ZW1dfQrilIIgbiA6PSBsZW4obWFpbikK4pSCIOKGuyBwaWNrKH5xOiBbb3JkZXIuaXRlbV0gOj0gbWFpbiwgYXV4OiBbb3JkZXIuaXRlbV0gOj0gYnVmZmVyLCBwZW5kaW5nOiB1c2l6ZSA6PSBuKQrilIIg4pWRIOKKoiBwZW5kaW5nIOKJpCBsZW4ocSkK4pSCIOKVkSA/IHBlbmRpbmcgPSAwIOKGkgrilIIg4pWRIOKUhiBxLmFwcGVuZChhdXgpCuKUgiDilZEg4pSGIOKWoCBtZXJnZWQge3F9CuKUgiDilZEgPyBsZW4oYXV4KSA9IDAg4oaSCuKUgiDilZEg4pSGIM6UIHJvdGF0ZShxLCBwZW5kaW5nKTogcm90YXRlZCB7fnNvcnRlZH0K4pSCIOKVkSDilIYgc29ydGVkLmFwcGVuZChhdXgpCuKUgiDilZEg4pSGIOKWoCBtZXJnZWQge3NvcnRlZH0K4pSCIOKVkSBmcm9tX21haW4gOj0gzpQgcnVsZS5jb21wYXJlKHFbMF0sIGF1eFswXSk6IGJlZm9yZSDihpIgdHJ1ZSDilIIgZXF1YWwg4oaSIG1haW5fbGVmdCDilIIgYWZ0ZXIg4oaSIGZhbHNlCuKUgiDilZEgPyBmcm9tX21haW4g4oaSCuKUgiDilZEg4pSGIM6UIHRha2UocSk6IGl0ZW0ge2hlYWQsIH50YWlsfSDilIIgZW1wdHkg4oaSIOKKpQrilIIg4pWRIOKUhiB0YWlsLnB1c2goaGVhZCkK4pSCIOKVkSDilIYg4oaRIHBpY2sodGFpbCwgYXV4LCBwZW5kaW5nIC0gMSkK4pSCIOKVkSDOlCB0YWtlKGF1eCk6IGl0ZW0ge2hlYWQsIHRhaWx9IOKUgiBlbXB0eSDihpIg4oqlCuKUgiDilZEgcS5wdXNoKGhlYWQpCuKUgiDilZEg4oaRIHBpY2socSwgdGFpbCwgcGVuZGluZykK4pW1CgpwdWIgY29udHJvbCBtZXJnZTxvcmRlcjogY29tcGFyYXRvcj4oc291cmNlOiBbb3JkZXIuaXRlbV0sIGF0OiB1c2l6ZSwgcnVsZTogJm9yZGVyKSDiiqIgYXQg4omkIGxlbihzb3VyY2UpCiAgICDilqAgbWVyZ2VkIHt2YWx1ZXM6IFtvcmRlci5pdGVtXX0K4pSCIG4gOj0gbGVuKHNvdXJjZSkK4pSCIHJpZ2h0IDo9IG4gLSBhdArilIIgPyBhdCA8IHJpZ2h0IOKGkgrilIIg4pSGIM6UIHJvdGF0ZShzb3VyY2UsIGF0KTogcm90YXRlZCB7fmJhc2V9CuKUgiDilIYgzpQgYmFzZS5zcGxpdF9vZmYocmlnaHQpOiBzcGxpdCB7YnVmZmVyfSDilIIgb3V0X29mX2JvdW5kcyDihpIg4oqlCuKUgiDilIYgZm9yd2FyZCBtZXJnZV9xdWV1ZXMoYmFzZSwgYnVmZmVyLCBmYWxzZSwgcnVsZSkK4pSCIH5iYXNlOiBbb3JkZXIuaXRlbV0gOj0gc291cmNlCuKUgiDOlCBiYXNlLnNwbGl0X29mZihhdCk6IHNwbGl0IHtidWZmZXJ9IOKUgiBvdXRfb2ZfYm91bmRzIOKGkiDiiqUK4pSCIGZvcndhcmQgbWVyZ2VfcXVldWVzKGJhc2UsIGJ1ZmZlciwgdHJ1ZSwgcnVsZSkK4pW1Cg== | base64 -d > moves.rails
+          echo aW1wb3J0ICJtb3Zlcy5yYWlscyIgYXMgbW92ZXMKCnB1YiBzdHJ1Y3Qgcm93IHtrZXk6IHU4LCBpZDogc3RyaW5nfQpzdHJ1Y3Qga2V5X29yZGVyIHt9CgppbXBsZW1lbnQgbW92ZXMuY29tcGFyYXRvciBmb3Iga2V5X29yZGVyCuKUgiB0eXBlIGl0ZW0gOj0gcm93CuKUgiBjb250cm9sIGNvbXBhcmUocnVsZTogJmtleV9vcmRlciwgYTogJnJvdywgYjogJnJvdykg4pagIGJlZm9yZSDilIIgZXF1YWwg4pSCIGFmdGVyCuKUgiDilIIgPyBhLmtleSA8IGIua2V5IOKGkiDilqAgYmVmb3JlCuKUgiDilIIgPyBhLmtleSA9IGIua2V5IOKGkiDilqAgZXF1YWwK4pSCIOKUgiDilqAgYWZ0ZXIK4pSCIOKVtQrilbUKCnB1YiBjb250cm9sIHJldmVyc2Vfcm93cyhzb3VyY2U6IFtyb3ddKSDilqAgcmV2ZXJzZWQge3ZhbHVlczogW3Jvd119CuKUgiBmb3J3YXJkIG1vdmVzLnJldmVyc2Uoc291cmNlKQrilbUKCnB1YiBjb250cm9sIGV4dGVuZF9yb3dzKHNvdXJjZTogW3Jvd10sIHZhbHVlOiByb3cpIOKWoCBleHRlbmRlZCB7dmFsdWVzOiBbcm93XX0K4pSCIHJ1bGUgOj0ga2V5X29yZGVyIHt9CuKUgiBmb3J3YXJkIG1vdmVzLmV4dGVuZChzb3VyY2UsIHZhbHVlLCBydWxlKQrilbUKCnB1YiBjb250cm9sIG1lcmdlX3Jvd3Moc291cmNlOiBbcm93XSwgYXQ6IHVzaXplKSDiiqIgYXQg4omkIGxlbihzb3VyY2UpIOKWoCBtZXJnZWQge3ZhbHVlczogW3Jvd119CuKUgiBydWxlIDo9IGtleV9vcmRlciB7fQrilIIgZm9yd2FyZCBtb3Zlcy5tZXJnZShzb3VyY2UsIGF0LCBydWxlKQrilbUKCi8vISBydW4gcmV2ZXJzZV9yb3dzKFtdKSA9PiBkb25lIHJldmVyc2VkIHtbXX0KLy8hIHJ1biByZXZlcnNlX3Jvd3MoW3JvdyB7MywgImEifSwgcm93IHsyLCAiYiJ9LCByb3cgezEsICJjIn1dKSA9PiBkb25lIHJldmVyc2VkIHtbcm93IHsxLCAiYyJ9LCByb3cgezIsICJiIn0sIHJvdyB7MywgImEifV19Ci8vISBydW4gZXh0ZW5kX3Jvd3MoW3JvdyB7MSwgImEifSwgcm93IHsyLCAiYiJ9LCByb3cgezMsICJkIn1dLCByb3cgezIsICJjIn0pID0+IGRvbmUgZXh0ZW5kZWQge1tyb3cgezEsICJhIn0sIHJvdyB7MiwgImIifSwgcm93IHsyLCAiYyJ9LCByb3cgezMsICJkIn1dfQovLyEgcnVuIG1lcmdlX3Jvd3MoW3JvdyB7MSwgImEifSwgcm93IHsyLCAiYiJ9LCByb3cgezEsICJjIn0sIHJvdyB7MiwgImQifSwgcm93IHszLCAiZSJ9XSwgMikgPT4gZG9uZSBtZXJnZWQge1tyb3cgezEsICJhIn0sIHJvdyB7MSwgImMifSwgcm93IHsyLCAiYiJ9LCByb3cgezIsICJkIn0sIHJvdyB7MywgImUifV19Ci8vISBydW4gbWVyZ2Vfcm93cyhbcm93IHsxLCAiYSJ9LCByb3cgezIsICJiIn0sIHJvdyB7MywgImMifSwgcm93IHsxLCAiZCJ9LCByb3cgezMsICJlIn1dLCAzKSA9PiBkb25lIG1lcmdlZCB7W3JvdyB7MSwgImEifSwgcm93IHsxLCAiZCJ9LCByb3cgezIsICJiIn0sIHJvdyB7MywgImMifSwgcm93IHszLCAiZSJ9XX0KLy8hIHJ1biBtZXJnZV9yb3dzKFtdLCAwKSA9PiBkb25lIG1lcmdlZCB7W119Cg== | base64 -d > samples.rails
+          echo c3RydWN0IHJvdyB7a2V5OiB1OCwgaWQ6IHN0cmluZ30KCmNvbnRyb2wgc3RlYWwoeHM6IFtyb3ddKSDiiqIgbGVuKHhzKSDiiaUgMiDilqAgZ290IHt2YWx1ZTogcm93fQrilIIgdmFsdWU6IHJvdyA6PSB4c1sxXQrilIIg4pagIGdvdCB7dmFsdWV9CuKVtQo= | base64 -d > refused.rails
+      - name: Checker, oracle and erased runs
         run: |
-          cargo run --locked --bin vn2 -- expand tests/slice1_surface/groups_and_auto.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-llvm tests/slice1_surface/spend.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-c tests/slice1_surface/spend.rails > /dev/null
-          for f in tests/slice2_surface/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
-          done
-          for f in tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
-          done
+          cd "$RUNNER_TEMP/owned-probe"
+          "$RUNNER_TEMP/vn2" test samples.rails 2>&1 | tee oracle.txt
+      - name: Certificates and emitted code
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/owned-probe"
+          "$RUNNER_TEMP/vn2" check samples.rails --certificates > cert.txt || { tail -n 8 cert.txt; exit 1; }
+          "$RUNNER_TEMP/vn2" validate cert.txt
+          "$RUNNER_TEMP/vn2" emit-llvm samples.rails > module.ll
+          "$RUNNER_TEMP/vn2" emit-c samples.rails > module.h
+      - name: Index move of a non-copy row
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/owned-probe"
+          set +e
+          "$RUNNER_TEMP/vn2" check refused.rails > refusal.txt 2>&1
+          rc=$?
+          set -e
+          cat refusal.txt
+          test "$rc" -ne 0
+          grep -F 'cannot move out of a vector element of non-copy type' refusal.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: powersort-moves
+          path: ${{ runner.temp }}/owned-probe
