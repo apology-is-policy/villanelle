@@ -10,7 +10,7 @@ cd "$out"
     clang --version
     if [[ $(uname -s) == Darwin ]]; then sysctl -n machdep.cpu.brand_string; else lscpu; fi
 } > versions.txt
-gh run download 48840311371 -n "scalar-fits-$RUNNER_NAME_TYPE" -D "original"
+gh run download 48840311371 --repo "$GITHUB_REPOSITORY" -n "scalar-fits-$RUNNER_NAME_TYPE" -D "original"
 for version in before after; do
     clang -O3 -march=native -Wno-override-module -S "original/$version-linked.ll" -o "$version.s"
     clang -O3 -march=native -Wno-override-module -c "original/$version-counted.ll" -o "$version-counted.o"
