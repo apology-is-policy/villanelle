@@ -537,6 +537,16 @@ and an uncertain replacement. Section 16.140 of the oracle document gives
 the command. Concurrency and the complete server launch still have
 separate exits.
 
+Corpus O14 is open for the settings server. With one incomplete request,
+the paper's nested receive blocked a ready sibling for the full 1.15 s
+that the peer withheld its remaining headers. Receiving with a member
+await instead returned the ready response in 0.164–0.232 ms. Both paths
+drained and released the listener. On 11 December the author chose an
+explicit async named boundary with a synchronous contingency. The exit
+requires a real two-client run through this boundary, with independent
+responses, connection cleanup and the existing signal policy. The rules
+and study are in corpus section 8 and oracle section 16.144.
+
 ## 4. The generator and what rests on it
 
 **RG1. `generate::valid` is one fixed program** (`v2/src/generate.rs:452`).

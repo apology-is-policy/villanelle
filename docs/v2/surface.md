@@ -341,7 +341,7 @@ Decl      ::= import "path" as name
             | [pub] [contingent] [async] control name [Generics] ( Param,* ) Sig {Body}
             | [pub] trait name {TraitItem*}
             | implement QName for Type {ImplItem*}
-            | boundary name ( Param,* ) [retains name,*] {Body}
+            | [async] boundary name ( Param,* ) [retains name,*] {Body}
               contingency ( Param ) {Body}
 Sig       ::= [⊢ Formula] ■ Contract [faults] [uses QName,*]
 Contract  ::= auto | QName | Entry (│ Entry)*
@@ -410,9 +410,11 @@ Type      ::= bool | uN | iN | usize | string | name [< Type,* >] | name . name
   `terminate` are the named form of a fault boundary ([E-Supervise]). The
   contingency declares exactly one message parameter of type `string`.
   `contingent` marks a control that a contingency may call; it is v1's
-  `@contingent`. Neither body of a named boundary is `async`, so it uses
-  `run` and never `await`, and its effects count toward the control that
-  supervises it ([W10], [F6]). The lexical form `fault boundary` keeps its v1 syntax and
+  `@contingent`. The declaration `async boundary` permits its normal body to
+  `await` in the supervising task. An async caller enters it with
+  `supervise` in the current turn. Every contingency and both bodies of
+  an ordinary boundary execute synchronously. Effects in either body
+  count toward the supervising control ([W10], [F6]). The lexical form `fault boundary` keeps its v1 syntax and
   comes with draft 2 of this document.
 
 ### 4.2 Statements
@@ -1444,3 +1446,4 @@ and what asked for it:
 | 11 December 2026 | [U12] lists the method and call forms for checked indexed swap. | The author selected a public indexed exchange and the two outcomes of core section 6.6. |
 | 11 December 2026 | [U24] gives a concrete outcome binder the instantiated payload type, including associated members. | A direct owning walk over such a binder could leave its item type unresolved (RS25). |
 | 11 December 2026 | [G4] records the range and the source of a process-status default. | The settings launcher previously duplicated two final contracts’ defaults in C. The generated header now carries those defaults from the Rails entry. |
+| 11 December 2026 | [G12] admits `async boundary` with a synchronous contingency. | The author chose same-pool request supervision after the measured settings case in corpus section 8. |

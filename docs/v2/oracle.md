@@ -6907,6 +6907,28 @@ The redesign plan links to the source, compiler flags, samples and workload
 counters. [Measured
 study](https://github.com/apology-is-policy/villanelle/blob/ab5911988ae3cd9bc0e70a71b690e81b10d2e111/experiments/collections_review/powersort_native/comparator_rule/compiler/placement/README.md)
 
+### 16.144 Supervised I/O and a ready sibling, 11 December 2026
+
+A real slow client sent only twelve bytes of its request. In three
+comparisons, the paper server's nested receive held the ready second client
+until the first sent its suffix. An explicit member await let the second
+connection finish before the suffix on all three. Both versions delivered a
+source fault as a 500 on the affected connection and a 200 on its sibling.
+
+Build the archived study with `v2/applications/settings/host/build.sh
+--server` as its README specifies and run `python3
+experiments/settings_member_scheduling/clients.py SERVER`. The paper case took
+1,151.657–1,151.672 ms to complete the ready client. The member await took
+0.164–0.232 ms. The V2 rules for nested runs account for the difference
+([E-Turn]).
+
+The author chose an explicitly async named boundary whose normal body may
+await in the caller's pool. Its contingency remains synchronous. [W10],
+[E-Supervise], [TK4], [TK5] and surface [G12] specify the choice. This
+checkpoint establishes the design. Full application execution, including the
+new form's native lowering, requires its own tests. [Programs and reproduction
+commands](https://github.com/apology-is-policy/villanelle/tree/db969c0c/experiments/settings_member_scheduling)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
