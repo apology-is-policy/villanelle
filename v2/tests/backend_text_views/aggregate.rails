@@ -1,0 +1,65 @@
+pub view struct fields {heading: &string, index: usize}
+pub view struct nested {row: fields, other: bool}
+
+pub control view_of(source: &string) ■ ready {value: fields ∈ source}
+│ ■ ready {fields {source, 7}}
+╵
+
+pub control read(value: fields) ■ result {length: usize}
+│ ■ result {len(value.heading)}
+╵
+
+pub control forward_view(value: nested) ■ result {copied: nested ∈ value}
+│ ■ result {value}
+╵
+
+pub control edit(value: &~nested) ■ result {mark: &usize ∈ value}
+│ value.row.index ← 19
+│ ■ result {value.row.index}
+╵
+
+pub control heading(value: &~nested) ■ result {text: &string ∈ value.*}
+│ ■ result {value.row.heading}
+╵
+
+extern control inspect_fields(value: fields) ■ result {length: usize} uses io
+extern control mark(value: &~nested) ■ result {index: &usize ∈ value} uses io
+extern async control mark_later(value: &~nested) ■ result {index: &usize ∈ value} uses io
+
+pub control inspect_in_host(value: fields) ■ result {length: usize} uses io
+│ forward inspect_fields(value)
+╵
+
+pub control mark_in_host(value: &~nested) ■ result {index: &usize ∈ value} uses io
+│ forward mark(~value)
+╵
+
+async control wait_for_mark(value: &~nested) ■ result {index: &usize ∈ value} uses io
+│ forward await mark_later(~value)
+╵
+
+pub control wait_in_host(value: &~nested) ■ result {index: &usize ∈ value} uses io
+│ forward run wait_for_mark(~value)
+╵
+
+async control member(source: &string) ■ done {index: usize} uses io
+│ ~record := nested {fields {source, 7}, true}
+│ Δ await mark_later(~record): result {mark}
+│ ■ done {mark}
+╵
+
+async control schedule(source: &string) ■ done {index: usize} uses io
+│ ~pool: tasks<member> := tasks()
+│ spawn member(source) into pool
+│ ~last: usize := 0
+│ ↻ drain
+│ ║ Δ await next pool: done {mark} → last ← mark │ empty → □
+│ ║ ↑ drain
+│ ■ done {last}
+╵
+
+pub control spawn_in_host(source: &string) ■ done {index: usize} uses io
+│ forward run schedule(source)
+╵
+
+//! run spawn_in_host("abc") with [mark_later -> result {&value.row.index}] => done done {7}

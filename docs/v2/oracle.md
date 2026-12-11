@@ -7178,6 +7178,29 @@ string and integer operands have equal answers, and refuses the assertion that
 every in-bounds byte is a scalar boundary. All ten positions run at both word
 widths and both optimization levels.
 
+### 16.161 Shared text crosses a native call, 11 December 2026
+
+A C caller still passes a shared string as a pointer to its original string
+descriptor. A borrowed result carries a pointer and a byte length in storage
+the caller provides. Existing nested C view inputs keep their old field types.
+A field borrowed from an exclusively lent view is returned at the original C
+address; changes of copy fields are written back. An extern taking a view can
+return one of its fields through both a root run and a suspended await.
+
+Run `cargo test --test backend_text_views`. The old C input spelling, an empty
+owner, two successive returns, nested input/output views, copies, actual
+mutable fields and returned addresses are tested at both target widths and
+LLVM optimization levels 0 and 2. [Native nested-view and suspended-host
+tests](https://github.com/apology-is-policy/villanelle/actions/runs/48833508901)
+
+The previous clone and sorted-key test exposed a draft error in which cloning
+a shared string kept its source’s backing bytes. The external C input
+advertises a borrow. For internal reads the compiler now preserves the
+readable extent so an owned clone survives release of its owner. A direct
+static literal keeps its existing clone behavior. [Clone regression and
+original sorted-key
+test](https://github.com/apology-is-policy/villanelle/actions/runs/48836770144)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

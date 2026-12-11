@@ -30,6 +30,7 @@ mod root_cancel;
 mod tasks;
 mod text_join;
 mod text_view;
+mod text_view_abi;
 
 use crate::erased;
 use crate::host::{Answer, Completion};
@@ -861,13 +862,15 @@ fn llvm_float_constant(value: Float) -> String {
     format!("0x{:016X}", value.bits())
 }
 
-/// Whether a borrow of type `ty` is a slice: a shared borrow of a vector,
-/// which compiled code holds as the data and the length of the elements it
-/// borrows (`%vn2.slice`), not as the address of a vector (the author's
-/// choice of 10 December 2026, review RB23). It may borrow a range of a
-/// vector ([E-Slice]), which no vector holds.
+/// Shared ranges keep the first byte (or element) and their length by value.
+/// Neither a vector nor a string needs to own the exact range being lent.
 fn is_slice(ty: &Type) -> bool {
-    matches!(ty, Type::Ref(BorrowMode::Shared, inner) if matches!(**inner, Type::Vector(_)))
+    matches!(ty, Type::Ref(BorrowMode::Shared, inner)
+        if matches!(**inner, Type::Vector(_) | Type::String))
+}
+
+fn is_text_span(ty: &Type) -> bool {
+    matches!(ty, Type::Ref(BorrowMode::Shared, inner) if **inner == Type::String)
 }
 
 fn llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
@@ -1019,6 +1022,7 @@ fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
             "struct vn2_struct_{}",
             symbol_name(&program.structs[*sid].name)
         ),
+        _ if is_text_span(ty) => "struct vn2_text_span".to_string(),
         _ if is_slice(ty) => "struct vn2_slice".to_string(),
         Type::Ref(BorrowMode::Shared, inner) => {
             if **inner == Type::Bool {
@@ -1044,6 +1048,7 @@ fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
 
 fn c_header_param_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
+        _ if is_text_span(ty) => "const struct vn2_string *".to_string(),
         Type::Ref(_, _) if !is_slice(ty) => c_header_value_ty(program, ty, usize_bits),
         other if is_c_scalar_by_val(program, other) => c_header_scalar_ty(other, usize_bits).into(),
         other => format!("const {} *", c_header_value_ty(program, other, usize_bits)),
@@ -1054,7 +1059,10 @@ fn c_header_out_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     if matches!(ty, Type::Ref(_, _)) && !is_slice(ty) {
         format!("{}*", c_header_value_ty(program, ty, usize_bits))
     } else {
-        format!("{} *", c_header_value_ty(program, ty, usize_bits))
+        format!(
+            "{} *",
+            text_view_abi::returned_field(program, ty, usize_bits)
+        )
     }
 }
 
@@ -1347,6 +1355,10 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
             "typedef struct vn2_map {{ void *data; {usize_c} len; {usize_c} cap; }} vn2_map;"
         );
         let _ = writeln!(out, "#endif");
+        let _ = writeln!(
+            out,
+            "#ifndef VILLANELLE_TEXT_SPAN_DEFINED\n#define VILLANELLE_TEXT_SPAN_DEFINED\n/* Borrowed UTF-8 bytes. The caller supplies the result slot; its source owns the data. */\ntypedef struct vn2_text_span {{ const char *data; {usize_c} len; }} vn2_text_span;\n#endif"
+        );
         // A host that frees a vector or a map the module gave it frees its
         // storage, which is not `data` for a tail (review finding RB15).
         let _ = writeln!(out, "#ifndef VN2_VEC_TAIL");
@@ -1397,9 +1409,14 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
                 let _ = write!(out, "uint8_t _empty; ");
             } else {
                 for f in &s.fields {
-                    let fty = c_header_value_ty(program, &f.ty, usize_bits);
+                    let fty = if is_text_span(&f.ty) {
+                        "const struct vn2_string *".into()
+                    } else {
+                        c_header_value_ty(program, &f.ty, usize_bits)
+                    };
                     let fname = c_name(&f.name);
-                    if matches!(f.ty, Type::Ref(_, _)) && !is_slice(&f.ty) {
+                    if matches!(f.ty, Type::Ref(_, _)) && (!is_slice(&f.ty) || is_text_span(&f.ty))
+                    {
                         let _ = write!(out, "{fty}{fname}; ");
                     } else {
                         let _ = write!(out, "{fty} {fname}; ");
@@ -1407,6 +1424,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
                 }
             }
             let _ = writeln!(out, "}} vn2_struct_{};", symbol_name(&s.name));
+            text_view_abi::write_returned_declaration(&mut out, program, sid, usize_bits);
         }
         for (vid, v) in program.variants.iter().enumerate() {
             if !is_unit_variant(program, vid) {
@@ -2279,6 +2297,7 @@ fn emit_type_decls(out: &mut String, reg: &RuntimeRegistry<'_>, include_slice2: 
             );
         }
     }
+    text_view_abi::write_input_types(out, program, reg.usize_bits);
     if emit_agg || !reg.str_literals.is_empty() {
         let _ = writeln!(out);
     }
@@ -2429,20 +2448,26 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         );
         let _ = writeln!(out, "entry:");
         let _ = writeln!(out, "  %v = load %vn2.string, ptr %s");
-        let _ = writeln!(out, "  %cap = extractvalue %vn2.string %v, 2");
-        let _ = writeln!(out, "  %is_heap = icmp ne {u} %cap, 0");
-        let _ = writeln!(out, "  br i1 %is_heap, label %heap_copy, label %ret_static");
-        let _ = writeln!(out, "ret_static:");
-        let _ = writeln!(out, "  ret %vn2.string %v");
-        let _ = writeln!(out, "heap_copy:");
-        let _ = writeln!(out, "  %p = extractvalue %vn2.string %v, 0");
         let _ = writeln!(out, "  %len = extractvalue %vn2.string %v, 1");
         let _ = writeln!(out, "  %is_empty = icmp eq {u} %len, 0");
-        let _ = writeln!(out, "  br i1 %is_empty, label %ret_empty, label %alloc");
+        let _ = writeln!(out, "  br i1 %is_empty, label %ret_empty, label %nonempty");
         let _ = writeln!(out, "ret_empty:");
         let _ = writeln!(out, "  ret %vn2.string zeroinitializer");
-        let _ = writeln!(out, "alloc:");
+        let _ = writeln!(out, "nonempty:");
+        let _ = writeln!(out, "  %cap = extractvalue %vn2.string %v, 2");
+        let _ = writeln!(out, "  %static = icmp eq {u} %cap, 0");
+        let _ = writeln!(out, "  br i1 %static, label %ret_static, label %copy");
+        let _ = writeln!(out, "ret_static:");
+        let _ = writeln!(out, "  ret %vn2.string %v");
+        let _ = writeln!(out, "copy:");
+        let _ = writeln!(out, "  %p = extractvalue %vn2.string %v, 0");
         let _ = writeln!(out, "  %new_cap = add {u} %len, 1");
+        let _ = writeln!(out, "  %over = icmp eq {u} %new_cap, 0");
+        let _ = writeln!(out, "  br i1 %over, label %exhausted, label %alloc");
+        let _ = writeln!(out, "exhausted:");
+        let _ = writeln!(out, "  call void @vn2_exhaust()");
+        let _ = writeln!(out, "  unreachable");
+        let _ = writeln!(out, "alloc:");
         let mut l64 = "%l64".to_string();
         let mut nc64 = "%nc64".to_string();
         let len64 = zext_u_to_64("%len", &mut l64, out);
@@ -2450,7 +2475,7 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let _ = writeln!(out, "  %buf = call ptr @malloc(i64 {ncap64})");
         emit_storage_check(out, "%buf", &ncap64, "buf");
         let _ = writeln!(out, "  call ptr @memcpy(ptr %buf, ptr %p, i64 {len64})");
-        let _ = writeln!(out, "  %nul = getelementptr i8, ptr %buf, {u} %len");
+        let _ = writeln!(out, "  %nul = getelementptr i8, ptr %buf, i64 {len64}");
         let _ = writeln!(out, "  store i8 0, ptr %nul");
         let _ = writeln!(out, "  %s0 = insertvalue %vn2.string undef, ptr %buf, 0");
         let _ = writeln!(out, "  %s1 = insertvalue %vn2.string %s0, {u} %len, 1");
@@ -4276,39 +4301,40 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
         self.reg.usize_ty
     }
 
-    /// The address of a vector that holds what the slice `slice` borrows,
-    /// for the code that reads a vector at an address: a header in the
-    /// frame of this activation with the slice's data and length, and a
-    /// capacity of that length, which nothing grows through a shared borrow
-    /// (review RB23). Where nothing else sees it, LLVM takes it apart.
-    fn slice_header(&mut self, slice: &str) -> String {
+    /// Addressable storage for reads of a span. Only its data and byte/element
+    /// count are available. The read header never owns or releases its range.
+    /// Its capacity equals the readable extent: a nonempty text borrow must
+    /// take the copy path if cloned, even when it began at an immortal literal.
+    fn slice_header(&mut self, slice: &str, text: bool) -> String {
         let u = self.usize_ty();
-        let header = self.alloc_temp("%vn2.vec");
-        let data = self.fresh_reg();
+        let ty = if text { "%vn2.string" } else { "%vn2.vec" };
+        let header = self.alloc_temp(ty);
         let len = self.fresh_reg();
-        let at_data = self.fresh_reg();
-        let at_len = self.fresh_reg();
         let at_cap = self.fresh_reg();
         let _ = writeln!(
             self.code,
-            "  {data} = extractvalue %vn2.slice {slice}, 0\n  {len} = extractvalue %vn2.slice {slice}, 1\n  {at_data} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 0\n  {at_len} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 1\n  {at_cap} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 2\n  store ptr {data}, ptr {at_data}\n  store {u} {len}, ptr {at_len}\n  store {u} {len}, ptr {at_cap}"
+            "  store %vn2.slice {slice}, ptr {header}\n  {len} = extractvalue %vn2.slice {slice}, 1\n  {at_cap} = getelementptr {ty}, ptr {header}, i32 0, i32 2\n  store {u} {len}, ptr {at_cap}"
         );
         header
     }
 
-    /// The slice of the elements of the vector at `header`.
-    fn slice_of(&mut self, header: &str) -> String {
+    /// The foreign argument is explicitly borrowed. Its temporary C header
+    /// advertises no owned allocation, including when a host request suspends.
+    fn host_text_header(&mut self, slice: &str) -> String {
+        let header = self.alloc_temp("%vn2.string");
+        let at_cap = self.fresh_reg();
         let u = self.usize_ty();
-        let at_data = self.fresh_reg();
-        let at_len = self.fresh_reg();
-        let data = self.fresh_reg();
-        let len = self.fresh_reg();
-        let half = self.fresh_reg();
-        let slice = self.fresh_reg();
         let _ = writeln!(
             self.code,
-            "  {at_data} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 0\n  {at_len} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 1\n  {data} = load ptr, ptr {at_data}\n  {len} = load {u}, ptr {at_len}\n  {half} = insertvalue %vn2.slice poison, ptr {data}, 0\n  {slice} = insertvalue %vn2.slice {half}, {u} {len}, 1"
+            "  store %vn2.slice {slice}, ptr {header}\n  {at_cap} = getelementptr %vn2.string, ptr {header}, i32 0, i32 2\n  store {u} 0, ptr {at_cap}"
         );
+        header
+    }
+
+    /// The span is the common data/length prefix of the vector and text owners.
+    fn slice_of(&mut self, header: &str) -> String {
+        let slice = self.fresh_reg();
+        let _ = writeln!(self.code, "  {slice} = load %vn2.slice, ptr {header}");
         slice
     }
 
@@ -4316,7 +4342,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
     /// borrow is one, and a slice is given a header ([`Self::slice_header`]).
     fn borrow_target(&mut self, value: &str, ty: &Type) -> String {
         if is_slice(ty) {
-            self.slice_header(value)
+            self.slice_header(value, is_text_span(ty))
         } else {
             value.to_string()
         }
@@ -4542,7 +4568,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                         self.code,
                         "  {at_data} = getelementptr %vn2.vec, ptr {cur_ptr}, i32 0, i32 0\n  {data} = load ptr, ptr {at_data}\n  {first} = getelementptr inbounds {e_ll}, ptr {data}, {u} {from}\n  {len} = sub {u} {to}, {from}\n  {half} = insertvalue %vn2.slice poison, ptr {first}, 0\n  {slice} = insertvalue %vn2.slice {half}, {u} {len}, 1"
                     );
-                    cur_ptr = self.slice_header(&slice);
+                    cur_ptr = self.slice_header(&slice, false);
                     cur_ty = Type::Vector(Box::new(elem_ty.clone()));
                 }
             }
@@ -6794,19 +6820,28 @@ fn emit_operation_call(
             }
 
             let mut call_args = Vec::new();
+            let mut host_views = text_view_abi::HostInputs::default();
             for (i, param) in callee.parameters.iter().enumerate() {
                 let raw = results[i].take().unwrap();
                 if is_slice(&param.ty) {
                     // A slice is its data and its length, which a host is
                     // given at an address, as any aggregate (review RB23).
                     let slice = em.borrow_at(&raw, &param.ty);
-                    if is_extern {
+                    if is_extern && is_text_span(&param.ty) {
+                        let header = em.host_text_header(&slice);
+                        call_args.push(format!("ptr {header}"));
+                    } else if is_extern {
                         let tmp = em.alloc_temp("%vn2.slice");
                         let _ = writeln!(em.code, "  store %vn2.slice {slice}, ptr {tmp}");
                         call_args.push(format!("ptr {tmp}"));
                     } else {
                         call_args.push(format!("%vn2.slice {slice}"));
                     }
+                } else if is_extern
+                    && let Some(sid) = text_view_abi::changed_view(program, param.ty.deref_type())
+                {
+                    let exclusive = matches!(param.ty, Type::Ref(BorrowMode::Exclusive, _));
+                    call_args.push(host_views.argument(em, sid, &raw, exclusive));
                 } else if matches!(param.ty, Type::Ref(_, _)) {
                     // A borrow is the place itself, a `bool` among the
                     // rest: a byte that holds 0 or 1. A host writes behind
@@ -6867,6 +6902,7 @@ fn emit_operation_call(
                     None
                 };
             let stop_call = |em: &mut IrEmitter<'_, '_>| {
+                host_views.finish(em, callee, None, &out_slots);
                 for op in &temp_drops {
                     if let ReadOperand::OwnedTemp { ptr, ty } = op {
                         em.emit_drop_ptr(ptr, ty);
@@ -6877,6 +6913,7 @@ fn emit_operation_call(
             // [E-MemberFault]: the await completes with no alternative, and
             // the owner goes on in mode `fault`, as when a callee faults.
             let deliver = |em: &mut IrEmitter<'_, '_>, message: &str| {
+                host_views.finish(em, callee, None, &out_slots);
                 for op in temp_drops.iter().rev() {
                     if let ReadOperand::OwnedTemp { ptr, ty } = op {
                         em.emit_drop_ptr(ptr, ty);
@@ -6980,6 +7017,7 @@ fn emit_operation_call(
                 );
             }
 
+            host_views.finish(em, callee, Some(&tag_reg), &out_slots);
             if let Some(flag) = caller_flag {
                 let _ = writeln!(em.code, "  store i1 {flag}, ptr @vn2_root_cancelled");
             }
@@ -8918,6 +8956,7 @@ fn emit_control_c_wrapper(
     if tracks_cancel {
         out.push_str("  %saved_turn = load i64, ptr @vn2_turn_number\n  %saved_cancel = load i1, ptr @vn2_root_cancelled\n  store i64 0, ptr @vn2_turn_number\n  store i1 false, ptr @vn2_root_cancelled\n");
     }
+    let mut view_inputs = text_view_abi::Inputs::new(program, usize_bits, "text_view".into());
     let mut internal_args = Vec::new();
     let mut bool_outs = Vec::new();
     let mut bool_ref_writebacks = Vec::new();
@@ -8948,6 +8987,11 @@ fn emit_control_c_wrapper(
                 if *mode == BorrowMode::Exclusive {
                     bool_ref_writebacks.push(idx);
                 }
+            }
+            ty if text_view_abi::changed_view(program, ty.deref_type()).is_some() => {
+                let sid = text_view_abi::changed_view(program, ty.deref_type()).expect("view");
+                let exclusive = matches!(ty, Type::Ref(BorrowMode::Exclusive, _));
+                internal_args.push(view_inputs.import(out, sid, &format!("%p{idx}"), exclusive));
             }
             other if is_c_scalar_by_val(program, other) => {
                 internal_args.push(format!("{} %p{idx}", llvm_ty(program, other, usize_bits)));
@@ -9009,6 +9053,7 @@ fn emit_control_c_wrapper(
         );
     }
 
+    view_inputs.finish(out, control, Some("%tag"), |a, f| format!("%c_out_{a}_{f}"));
     let _ = writeln!(out, "  ret i32 %tag");
     let _ = writeln!(out, "}}\n");
 }
@@ -9060,10 +9105,11 @@ fn harness_slice_of(ir: &mut String, header: &str, u: &str, name: &str) -> Strin
 
 /// A vector at a fresh address that holds what the slice `slice` borrows,
 /// in harness code (as [`IrEmitter::slice_header`]).
-fn harness_slice_header(ir: &mut String, slice: &str, u: &str, name: &str) -> String {
+fn harness_slice_header(ir: &mut String, slice: &str, u: &str, name: &str, text: bool) -> String {
+    let ty = if text { "%vn2.string" } else { "%vn2.vec" };
     let _ = writeln!(
         ir,
-        "  {name} = alloca %vn2.vec\n  {name}.d = extractvalue %vn2.slice {slice}, 0\n  {name}.l = extractvalue %vn2.slice {slice}, 1\n  {name}.ad = getelementptr %vn2.vec, ptr {name}, i32 0, i32 0\n  {name}.al = getelementptr %vn2.vec, ptr {name}, i32 0, i32 1\n  {name}.ac = getelementptr %vn2.vec, ptr {name}, i32 0, i32 2\n  store ptr {name}.d, ptr {name}.ad\n  store {u} {name}.l, ptr {name}.al\n  store {u} {name}.l, ptr {name}.ac"
+        "  {name} = alloca {ty}\n  {name}.d = extractvalue %vn2.slice {slice}, 0\n  {name}.l = extractvalue %vn2.slice {slice}, 1\n  {name}.ad = getelementptr {ty}, ptr {name}, i32 0, i32 0\n  {name}.al = getelementptr {ty}, ptr {name}, i32 0, i32 1\n  {name}.ac = getelementptr {ty}, ptr {name}, i32 0, i32 2\n  store ptr {name}.d, ptr {name}.ad\n  store {u} {name}.l, ptr {name}.al\n  store {u} {name}.l, ptr {name}.ac"
     );
     name.to_string()
 }
@@ -9073,7 +9119,7 @@ fn harness_slice_header(ir: &mut String, slice: &str, u: &str, name: &str) -> St
 fn harness_borrow_target(ir: &mut String, at: &str, ty: &Type, u: &str, name: &str) -> String {
     if is_slice(ty) {
         let _ = writeln!(ir, "  {name}.v = load %vn2.slice, ptr {at}");
-        harness_slice_header(ir, &format!("{name}.v"), u, name)
+        harness_slice_header(ir, &format!("{name}.v"), u, name, is_text_span(ty))
     } else {
         let _ = writeln!(ir, "  {name} = load ptr, ptr {at}");
         name.to_string()
@@ -9545,6 +9591,25 @@ fn emit_host_place(
                     "  %hpf_{id} = getelementptr {e_ll}, ptr %hpb_{id}, {u} {index}"
                 );
                 (**element).clone()
+            }
+            (RuntimeStep::Range(from, to), Type::String | Type::Vector(_)) => {
+                let element = match &ty {
+                    Type::Vector(inner) => llvm_ty(program, inner, reg.usize_bits),
+                    _ => "i8".into(),
+                };
+                let length = to - from;
+                let _ = writeln!(
+                    ir,
+                    "  %hp_data_{id} = load ptr, ptr {at}\n  %hp_start_{id} = getelementptr {element}, ptr %hp_data_{id}, {u} {from}\n  %hp_first_{id} = insertvalue %vn2.slice poison, ptr %hp_start_{id}, 0\n  %hp_range_{id} = insertvalue %vn2.slice %hp_first_{id}, {u} {length}, 1"
+                );
+                harness_slice_header(
+                    ir,
+                    &format!("%hp_range_{id}"),
+                    u,
+                    &format!("%hpf_{id}"),
+                    ty == Type::String,
+                );
+                ty
             }
             (RuntimeStep::MapValue(key) | RuntimeStep::MapKey(key), Type::Map(k_ty, v_ty)) => {
                 let mid = reg.intern_map(k_ty, v_ty);
@@ -10300,10 +10365,18 @@ scripted:
         if control.faults {
             params.push("ptr %out_fault".to_string());
         }
+        let symbol = format!("vn2_ext_{}", symbol_name(&control.name));
+        let definition = text_view_abi::script_body(
+            &mut ext_code,
+            program,
+            control,
+            usize_bits,
+            &params,
+            &symbol,
+        );
         let _ = writeln!(
             ext_code,
-            "define i32 @vn2_ext_{}({}) nounwind {{",
-            symbol_name(&control.name),
+            "define i32 @{definition}({}) nounwind {{",
             params.join(", ")
         );
         let _ = writeln!(ext_code, "entry:");
