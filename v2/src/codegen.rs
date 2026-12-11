@@ -2553,6 +2553,10 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let _ = writeln!(out, "}}\n");
 
         out.push_str(&include_str!("codegen/string_trim.ll").replace("USIZE", u));
+        let mut leading = String::new();
+        let mut trailing = String::new();
+        let first = zext_u_to_64("%fs", &mut "%first.offset".into(), &mut leading);
+        let past = zext_u_to_64("%fe", &mut "%past.offset".into(), &mut trailing);
         let _ = writeln!(
             out,
             r#"
@@ -2568,7 +2572,7 @@ leading:
   %empty = icmp eq {u} %remaining, 0
   br i1 %empty, label %ret_z, label %lead.check
 lead.check:
-  %first = getelementptr i8, ptr %p, {u} %fs
+{leading}  %first = getelementptr i8, ptr %p, i64 {first}
   %left.width = call fastcc {u} @vn2_trim_width(ptr %first, {u} %remaining, i1 false)
   %keep.first = icmp eq {u} %left.width, 0
   br i1 %keep.first, label %trailing, label %lead.next
@@ -2578,7 +2582,7 @@ lead.next:
 trailing:
   %fe = phi {u} [ %len, %lead.check ], [ %retreated, %trail.next ]
   %nlen = sub {u} %fe, %fs
-  %past = getelementptr i8, ptr %p, {u} %fe
+{trailing}  %past = getelementptr i8, ptr %p, i64 {past}
   %right.width = call fastcc {u} @vn2_trim_width(ptr %past, {u} %nlen, i1 true)
   %keep.last = icmp eq {u} %right.width, 0
   br i1 %keep.last, label %do_alloc, label %trail.next
@@ -2590,15 +2594,23 @@ ret_z:
         );
         let _ = writeln!(out, "do_alloc:");
         let _ = writeln!(out, "  %cap = add {u} %nlen, 1");
+        let _ = writeln!(out, "  %over = icmp eq {u} %cap, 0");
+        let _ = writeln!(out, "  br i1 %over, label %exhausted, label %alloc");
+        let _ = writeln!(out, "exhausted:");
+        let _ = writeln!(out, "  call void @vn2_exhaust()");
+        let _ = writeln!(out, "  unreachable");
+        let _ = writeln!(out, "alloc:");
         let mut nl64 = "%nl64".to_string();
         let mut cp64 = "%cp64".to_string();
         let nlen64 = zext_u_to_64("%nlen", &mut nl64, out);
         let ncap64 = zext_u_to_64("%cap", &mut cp64, out);
         let _ = writeln!(out, "  %dst = call ptr @malloc(i64 {ncap64})");
         emit_storage_check(out, "%dst", &ncap64, "dst");
-        let _ = writeln!(out, "  %src = getelementptr i8, ptr %p, {u} %fs");
-        let _ = writeln!(out, "  call ptr @memcpy(ptr %dst, ptr %src, i64 {nlen64})");
-        let _ = writeln!(out, "  %zpos = getelementptr i8, ptr %dst, {u} %nlen");
+        let _ = writeln!(
+            out,
+            "  call ptr @memcpy(ptr %dst, ptr %first, i64 {nlen64})"
+        );
+        let _ = writeln!(out, "  %zpos = getelementptr i8, ptr %dst, i64 {nlen64}");
         let _ = writeln!(out, "  store i8 0, ptr %zpos");
         let _ = writeln!(out, "  %r0 = insertvalue %vn2.string undef, ptr %dst, 0");
         let _ = writeln!(out, "  %r1 = insertvalue %vn2.string %r0, {u} %nlen, 1");

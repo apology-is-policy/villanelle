@@ -37,12 +37,12 @@ fn held_place(
             let (base, owner) = held_place(em, base, access);
             let idx = em.emit_expr(idx, access);
             let ll = em.llvm_ty(ty);
-            let u = em.usize_ty();
+            let index = em.emit_zext_usize_to_i64(&idx);
             let data = em.fresh_reg();
             let element = em.fresh_reg();
             let _ = writeln!(
                 em.code,
-                "  {data} = load ptr, ptr {base}\n  {element} = getelementptr {ll}, ptr {data}, {u} {idx}"
+                "  {data} = load ptr, ptr {base}\n  {element} = getelementptr {ll}, ptr {data}, i64 {index}"
             );
             (element, owner)
         }
@@ -178,9 +178,10 @@ pub(super) fn emit(em: &mut IrEmitter<'_, '_>, exprs: &[Expr], access: &VarAcces
     for (part, offset) in parts {
         let dest = em.fresh_reg();
         let bytes = em.emit_zext_usize_to_i64(&part.len);
+        let at = em.emit_zext_usize_to_i64(&offset);
         let _ = writeln!(
             em.code,
-            "  {dest} = getelementptr i8, ptr {buffer}, {u} {offset}\n  call void @llvm.memcpy.p0.p0.i64(ptr {dest}, ptr {}, i64 {bytes}, i1 false)",
+            "  {dest} = getelementptr i8, ptr {buffer}, i64 {at}\n  call void @llvm.memcpy.p0.p0.i64(ptr {dest}, ptr {}, i64 {bytes}, i1 false)",
             part.data
         );
         if let Some(owner) = part.owner {
@@ -250,17 +251,17 @@ zero:
 sized:
   %cap = call fastcc {u} @vn2_text_add({u} %len, {u} 1)"#
     );
-    let bytes = if u == "i64" {
-        "%cap"
+    let (bytes, len) = if u == "i64" {
+        ("%cap", "%len")
     } else {
-        out.push_str("  %bytes = zext i32 %cap to i64\n");
-        "%bytes"
+        out.push_str("  %bytes = zext i32 %cap to i64\n  %length = zext i32 %len to i64\n");
+        ("%bytes", "%length")
     };
     let _ = writeln!(out, "  %buf = call ptr @malloc(i64 {bytes})");
     emit_storage_check(out, "%buf", bytes, "text");
     let _ = writeln!(
         out,
-        r#"  %nul = getelementptr i8, ptr %buf, {u} %len
+        r#"  %nul = getelementptr i8, ptr %buf, i64 {len}
   store i8 0, ptr %nul
   %data = insertvalue %vn2.string zeroinitializer, ptr %buf, 0
   %with.len = insertvalue %vn2.string %data, {u} %len, 1

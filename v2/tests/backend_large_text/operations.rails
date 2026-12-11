@@ -1,0 +1,18 @@
+pub control trim_text(s: &string) ■ result {value: string}
+│ ■ result {s.trim()}
+╵
+
+pub control join_text(first: &string, last: &string) ■ result {value: string}
+│ ■ result {"{first}{last}"}
+╵
+
+pub control selected(s: &string, i: usize) ■ result {value: string} │ missing
+│ ? i ≥ 1 → ■ missing
+│ ■ result {"{[clone(s)][i]}"}
+╵
+
+//! run trim_text("  🦊　") => done result {"🦊"}
+//! run trim_text("") => done result {""}
+//! run join_text("a", "é") => done result {"aé"}
+//! run selected("x", 0) => done result {"x"}
+//! run selected("x", 1) => done missing
