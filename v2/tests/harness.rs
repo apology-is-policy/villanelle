@@ -929,8 +929,9 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 }
 
 /// The checker accepts the programs with the forms of phase 5 that the
-/// generator calls valid: those of the first 20 seeds and of seeds 28, 49,
-/// 43, 63, 69, 156, 171, 337 and 821, which hold every construct of [`BREADTH_CONSTRUCTS`] (seed 49
+/// generator calls valid: those of the first 20 seeds and of seeds 28, 43, 49,
+/// 63, 69, 156, 171, 337 and 821. They hold every construct of
+/// [`BREADTH_CONSTRUCTS`] (seed 49
 /// a parameter of a callable type passed on, seed 63 a function given for
 /// one by name, seed 2 the decision on a control parameter; seed 69 the
 /// decisions on floats, `Δ total_order(a, b)` and `Δ τ(x)`, which seed 23
