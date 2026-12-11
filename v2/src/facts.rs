@@ -1418,8 +1418,21 @@ impl Solver {
             });
             let mut share = (*remaining).min(node_room);
             let before = share;
+            let nodes = solver.bdd.nodes_made();
             let result = solver.conjoin(left, right, &mut share);
-            *remaining -= before - share;
+            let spent = before - share;
+            if spent >= 10000 || result.is_none() {
+                let origin = if let Some(i) = solver.facts.iter().position(|f| *f == right) {
+                    format!("fact {i}")
+                } else if let Some(i) = solver.instances.iter().position(|v| v.formula == right) {
+                    format!("instance {:?}", solver.instances[i].name)
+                } else if let Some(i) = solver.structure.iter().position(|f| *f == right) {
+                    format!("structure {i}")
+                } else { String::from("lemma") };
+                eprintln!("conjoin query={} goal={negated_goal} single={one_at_a_time} left={left} right={right} origin={origin} spent={spent} fresh_nodes={} before={before} remaining={} ok={}",
+                    counts::now().queries, solver.bdd.nodes_made()-nodes, *remaining-spent, result.is_some());
+            }
+            *remaining -= spent;
             result
         };
         let limit = Decision::Limit {
