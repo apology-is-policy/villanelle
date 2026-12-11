@@ -7231,6 +7231,22 @@ checked, with zero allocations or copies in the measured modules. [Driver,
 initial 544 observations and 544 replay
 observations](https://github.com/apology-is-policy/villanelle/tree/6a8ef5f384d942d881860c31ed569ef79b3d8870/experiments/collections_review/text_span_native)
 
+### 16.163 Ordinary vector element projection above the signed 32-bit range, 11 December 2026
+
+A real C caller lent a valid byte vector to a checked control. With a 32-bit
+language word on a 64-bit target the former compiler sign-extended the index
+during pointer arithmetic. Two ordinary source forms and a function argument
+now address the same element. The native pointer offset, original address and
+byte value are checked directly. The C caller also asks for the first position
+beyond the end through a checked wrapper.
+
+Run `cargo test --test backend_unsigned_indices`. The control produced fifteen
+certificates; the ordinary and erased programs agree on the two small scripts.
+In the native high-offset case the caller received the original byte 231 at
+the requested unsigned position on both target widths at optimization levels 0
+and 2, also with AddressSanitizer. [Native vector element
+tests](https://github.com/apology-is-policy/villanelle/actions/runs/48835447181)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

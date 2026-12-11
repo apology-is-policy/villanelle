@@ -4040,6 +4040,12 @@ offset was −2,147,483,644 at both optimization levels. With a 64-bit
 language word both builds returned the requested address. A separate
 test covers a whole range selected from the same vector.
 
+RB28 closed on 11 December 2026 for ordinary vector element projection.
+`backend_unsigned_indices.rs` holds the returned address, selected byte,
+function operand and checked out-of-bounds case against an actual C owner
+at both target widths and two optimization levels. See oracle section
+16.163 and the [native regression run](https://github.com/apology-is-policy/villanelle/actions/runs/48835447181).
+
 ## 8. Rails reader and formatter (`surface.rs`)
 
 **RS1. 1 of the 17 corpus files reads** **(reproduced)**, and that one prints
