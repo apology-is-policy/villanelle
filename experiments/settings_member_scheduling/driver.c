@@ -14,6 +14,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "nested")) style = 0;
     else if (!strcmp(argv[1], "await")) style = 1;
     else if (!strcmp(argv[1], "split")) style = 2;
+    else if (!strcmp(argv[1], "async-boundary")) style = 3;
     else return 2;
     alarm(12);
     vn2_string path = {argv[2], strlen(argv[2]), 0}, authority = {0}, error = {0};

@@ -53,8 +53,9 @@ def trial(binary, mode, target, delayed, root):
                 if not ready:
                     response(fast, 200, b"{}")
                     fast_ms = (time.monotonic_ns() - start) / 1e6
-                slow_status = response(slow, 500 if target == "/study-fault" else 200,
-                                       b"Internal server error" if target == "/study-fault" else b"{}")
+                expected = {"/settings": (200, b"{}"), "/study-fault": (500, b"Internal server error"),
+                            "/study-after-write": (404, b"already sent")}
+                slow_status = response(slow, *expected[target])
         trailing, stderr = child.communicate(timeout=4)
         assert child.returncode == 0 and trailing.strip() == "drained and released", (child.returncode, trailing, stderr)
         with socket.socket() as test:
@@ -77,13 +78,16 @@ def main():
         (root / "settings.json").write_text("{}")
         observations = []
         for target in ("/settings", "/study-fault", "/settings"):
-            for mode in ("await", "nested", "split"):
+            for mode in ("await", "nested", "split", "async-boundary"):
                 row = trial(binary, mode, target, 1.15, root)
                 out.writerow(row)
                 sys.stdout.flush()
                 observations.append(row)
+        after_write = trial(binary, "async-boundary", "/study-after-write", 1.15, root)
+        out.writerow(after_write)
+        observations.append(after_write)
         for row in observations:
-            if row[0] in ("await", "split"):
+            if row[0] != "nested":
                 assert row[2] == 1 and row[4] < 1000, row
             else:
                 assert row[2] == 0 and row[4] >= 1000, row
