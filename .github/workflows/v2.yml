@@ -74,3 +74,13 @@ jobs:
           cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
           cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
           applications/settings/host/smoke.sh target/debug/vn2
+      - name: Replay the reverse-run movement measurements
+        working-directory: experiments/collections_review/reverse_swap_movement
+        run: |
+          sha256sum -c records.sha256
+          target="$RUNNER_TEMP/reverse-transfer"
+          mkdir "$target"
+          tar -xzf records.tar.gz -C "$target"
+          (cd "$target" && sha256sum -c MANIFEST.sha256)
+          python3 summarize.py "$target"/timing/* > "$target/medians.csv"
+          echo "d6586ed86d03170d156f5a9fb0d874eed5bb2666b9d735103b0051474d7e3243  $target/medians.csv" | sha256sum --check
