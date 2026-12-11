@@ -1,0 +1,16 @@
+control step(s : &string, i : usize) ■ {item {value : u32, at : usize, after : usize, encoded : string} │ finished {}}
+    ⊤ ▷ d : Δ $text_step(s, i) ▸ found {value, next} │ finished {}
+    d.finished ▷ ■ finished {}
+    d.found ▷ ⊢ value ≤ 1114111 ∧ (value < 55296 ∨ value > 57343)
+    d.found ▷ ⊢ i < next ∧ next ≤ len(s)
+    d.found ▷ v : &string := &s[i..next]
+    d.found ▷ ■ item {value, i, next, clone(v)}
+
+//! run step("a🦊é", 0) => done item {97, 0, 1, "a"}
+//! run step("a🦊é", 1) => done item {129418, 1, 5, "🦊"}
+//! run step("a🦊é", 2) => done finished {}
+//! run step("a🦊é", 5) => done item {101, 5, 6, "e"}
+//! run step("a🦊é", 6) => done item {769, 6, 8, "́"}
+//! run step("a🦊é", 8) => done finished {}
+//! run step("a🦊é", 9) => done finished {}
+//! run step("", 0) => done finished {}
