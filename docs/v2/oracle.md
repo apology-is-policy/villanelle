@@ -6533,6 +6533,21 @@ outcomes at 32 and 64 bits, at `-O0` and `-O2`. Removing the covering exit
 reaches `E-Impossible` (X6) and the checker refuses it under P6. The original
 two-alternative binary trapped at `-O0` and chose the wrong tag at `-O2`.
 
+### 16.118 Native bounded storage and JSON adapters, 11 December 2026
+
+The native settings module calls the same bounded UTF-8 file and strict JSON
+implementations used by the maintained service. Its C shim exchanges the
+generated string and map descriptors, uses the emitted accessors for
+tree-backed maps and releases consumed decoder inputs on success and failure.
+
+Run `SANITIZE=1 applications/settings/host/smoke.sh target/debug/vn2` from
+`v2` with the compiler built. The independent C caller checks the exact file
+and JSON bytes, duplicate keys, embedded NUL, Unicode, bounded reads and
+replacements, and an 81-entry map built through Rails. Removing the
+consumed-input release in the decoder left nine live allocations totaling
+2,384 bytes in the Linux sanitizer run. The permanent workflow also tracks
+edits to both imported host modules.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

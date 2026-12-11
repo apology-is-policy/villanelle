@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - .github/workflows/v2.yml
+      - library/host/json_string_map.rs
+      - library/host/text_file.rs
       - v2/**
 
 permissions:
@@ -58,3 +60,11 @@ jobs:
             cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
             cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
           done
+      - name: Native settings file and JSON adapter
+        env:
+          SANITIZE: '1'
+          ASAN_OPTIONS: detect_leaks=1
+        run: |
+          cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
+          cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
+          applications/settings/host/smoke.sh target/debug/vn2
