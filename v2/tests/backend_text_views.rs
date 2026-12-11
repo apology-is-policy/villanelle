@@ -60,3 +60,12 @@ fn existing_whole_text_input_and_return_after_the_call() {
         "whole",
     );
 }
+
+#[test]
+fn legacy_nested_view_inputs_and_caller_owned_result_fields() {
+    c_runs(
+        include_str!("backend_text_views/aggregate.rails"),
+        include_str!("backend_text_views/aggregate.c"),
+        "aggregate",
+    );
+}

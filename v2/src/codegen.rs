@@ -29,6 +29,7 @@ mod host_wait;
 mod root_cancel;
 mod tasks;
 mod text_join;
+mod text_view_abi;
 
 use crate::erased;
 use crate::host::{Answer, Completion};
@@ -1057,7 +1058,10 @@ fn c_header_out_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     if matches!(ty, Type::Ref(_, _)) && !is_slice(ty) {
         format!("{}*", c_header_value_ty(program, ty, usize_bits))
     } else {
-        format!("{} *", c_header_value_ty(program, ty, usize_bits))
+        format!(
+            "{} *",
+            text_view_abi::returned_field(program, ty, usize_bits)
+        )
     }
 }
 
@@ -1404,9 +1408,14 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
                 let _ = write!(out, "uint8_t _empty; ");
             } else {
                 for f in &s.fields {
-                    let fty = c_header_value_ty(program, &f.ty, usize_bits);
+                    let fty = if is_text_span(&f.ty) {
+                        "const struct vn2_string *".into()
+                    } else {
+                        c_header_value_ty(program, &f.ty, usize_bits)
+                    };
                     let fname = c_name(&f.name);
-                    if matches!(f.ty, Type::Ref(_, _)) && !is_slice(&f.ty) {
+                    if matches!(f.ty, Type::Ref(_, _)) && (!is_slice(&f.ty) || is_text_span(&f.ty))
+                    {
                         let _ = write!(out, "{fty}{fname}; ");
                     } else {
                         let _ = write!(out, "{fty} {fname}; ");
@@ -1414,6 +1423,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
                 }
             }
             let _ = writeln!(out, "}} vn2_struct_{};", symbol_name(&s.name));
+            text_view_abi::write_returned_declaration(&mut out, program, sid, usize_bits);
         }
         for (vid, v) in program.variants.iter().enumerate() {
             if !is_unit_variant(program, vid) {
@@ -2286,6 +2296,7 @@ fn emit_type_decls(out: &mut String, reg: &RuntimeRegistry<'_>, include_slice2: 
             );
         }
     }
+    text_view_abi::write_input_types(out, program, reg.usize_bits);
     if emit_agg || !reg.str_literals.is_empty() {
         let _ = writeln!(out);
     }
@@ -8915,6 +8926,7 @@ fn emit_control_c_wrapper(
     if tracks_cancel {
         out.push_str("  %saved_turn = load i64, ptr @vn2_turn_number\n  %saved_cancel = load i1, ptr @vn2_root_cancelled\n  store i64 0, ptr @vn2_turn_number\n  store i1 false, ptr @vn2_root_cancelled\n");
     }
+    let mut view_inputs = text_view_abi::Inputs::new(program, usize_bits);
     let mut internal_args = Vec::new();
     let mut bool_outs = Vec::new();
     let mut bool_ref_writebacks = Vec::new();
@@ -8945,6 +8957,11 @@ fn emit_control_c_wrapper(
                 if *mode == BorrowMode::Exclusive {
                     bool_ref_writebacks.push(idx);
                 }
+            }
+            ty if text_view_abi::changed_view(program, ty.deref_type()).is_some() => {
+                let sid = text_view_abi::changed_view(program, ty.deref_type()).expect("view");
+                let exclusive = matches!(ty, Type::Ref(BorrowMode::Exclusive, _));
+                internal_args.push(view_inputs.import(out, sid, &format!("%p{idx}"), exclusive));
             }
             other if is_c_scalar_by_val(program, other) => {
                 internal_args.push(format!("{} %p{idx}", llvm_ty(program, other, usize_bits)));
@@ -9006,6 +9023,7 @@ fn emit_control_c_wrapper(
         );
     }
 
+    view_inputs.finish(out, control);
     let _ = writeln!(out, "  ret i32 %tag");
     let _ = writeln!(out, "}}\n");
 }

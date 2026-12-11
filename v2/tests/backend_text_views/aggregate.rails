@@ -1,0 +1,23 @@
+pub view struct fields {heading: &string, index: usize}
+pub view struct nested {row: fields, other: bool}
+
+pub control view_of(source: &string) ■ ready {value: fields ∈ source}
+│ ■ ready {fields {source, 7}}
+╵
+
+pub control read(value: fields) ■ result {length: usize}
+│ ■ result {len(value.heading)}
+╵
+
+pub control forward_view(value: nested) ■ result {copied: nested ∈ value}
+│ ■ result {value}
+╵
+
+pub control edit(value: &~nested) ■ result {mark: &usize ∈ value}
+│ value.row.index ← 19
+│ ■ result {value.row.index}
+╵
+
+pub control heading(value: &~nested) ■ result {text: &string ∈ value.*}
+│ ■ result {value.row.heading}
+╵
