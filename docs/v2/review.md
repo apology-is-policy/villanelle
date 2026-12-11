@@ -518,6 +518,16 @@ to checkpoint 50. The 10,000-seed campaigns exercise each slice on
 its normal generator path.
 [All campaign jobs and reports](https://github.com/apology-is-policy/villanelle/actions/runs/48778781737).
 
+On 11 December the seventh ten-checkpoint gate after the iterator checkpoint
+repeated all twenty campaigns. Each command exited zero, with no witness
+and byte-identical output to the sixth gate. The settings application now
+dispatches its four endpoints against a real file. Separate transport tests
+exercise an IPv4 loopback listener, request decoding, response bytes and
+connection completion on Linux and macOS. Application dispatch through a
+live connection, task-set admission, signal-driven shutdown and the full
+settings server entry still require their own evidence (oracle sections
+16.130–16.136). [Campaign run](https://github.com/apology-is-policy/villanelle/actions/runs/48816377231)
+
 ## 4. The generator and what rests on it
 
 **RG1. `generate::valid` is one fixed program** (`v2/src/generate.rs:452`).

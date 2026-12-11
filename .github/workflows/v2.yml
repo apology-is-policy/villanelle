@@ -9,6 +9,7 @@ on:
       - library/host/loopback_http.rs
       - library/host/loopback_http_accept.rs
       - library/host/loopback_http_receive.rs
+      - library/host/loopback_http_send.rs
       - library/host/text_file.rs
       - v2/**
 

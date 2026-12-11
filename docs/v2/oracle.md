@@ -6786,6 +6786,21 @@ revalidated 180 transport certificates. Both native optimization levels
 exercised the socket cases on Linux and macOS. [Focused receive
 run](https://github.com/apology-is-policy/villanelle/actions/runs/48781481478)
 
+### 16.136 Sending a response and finishing the connection, 11 December 2026
+
+The settings transport feeds status, body, media type and Allow to the polled
+writer and transfers ownership of the connection to finish. A real peer
+compares the entire HTTP message for GET, HEAD and method rejection. HEAD
+advertises the body length and sends only the headers. The peer reads through
+EOF. The fixture also attempts an unsupported status and a second send.
+
+Run `applications/settings/host/loopback/smoke.sh target/debug/vn2`. The
+twenty accumulated transport runs agreed with erasure, and the kernel
+revalidated 291 transport certificates. The focused run exercised both
+optimization levels with AddressSanitizer on Linux and macOS. [Focused
+delivery
+run](https://github.com/apology-is-policy/villanelle/actions/runs/48781883317)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
