@@ -37,12 +37,12 @@ for line in csv.DictReader(open("counts.csv")):
  key=tuple(line[k] for k in ("n","left","pattern","descending","reused"));w[key][line["implementation"]]=tuple(line[k] for k in ("comparisons","rows_written","allocations","requested_bytes","frees"))
 assert len(w)==48, len(w)
 assert all(pair["rust"]==pair["rails"] for pair in w.values())
-t=collections.defaultdict(lambda: collections.defaultdict(list))
+t=collections.defaultdict(lambda: collections.defaultdict(lambda: [[],[]]))
 for line in csv.DictReader(open("time.csv")):
- if line["round"]=="0":continue
- key=tuple(line[k] for k in ("n","left","pattern","descending","reused"));t[key][line["implementation"]].append(int(line["ns"])/int(line["batch"]))
+ if int(line["round"])<2:continue
+ key=tuple(line[k] for k in ("n","left","pattern","descending","reused"));t[key][line["implementation"]][int(line["round"])%2].append(int(line["ns"])/int(line["batch"]))
 with open("medians.csv","w") as out:
  writer=csv.writer(out);writer.writerow(("n","left","pattern","descending","reused","rails_ns","rust_ns","ratio"))
  for key,pair in t.items():
-  a,b=(statistics.median(pair[k]) for k in ("rails","rust"));writer.writerow((*key,a,b,a/b))
+  a,b=(statistics.mean(statistics.median(group) for group in pair[k]) for k in ("rails","rust"));writer.writerow((*key,a,b,a/b))
 PY
