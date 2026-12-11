@@ -6053,6 +6053,29 @@ rejection and returned zero. A separate 100,000-step probe also produced a
 semantic rejection because the changed allowance selected a different
 search path. The limit comparison keeps the two-million-step allowance.
 
+### 16.91 Preparing an owning run for Powersort, 11 December 2026
+
+The library keeps an ascending run intact and reverses only a strictly
+descending run. If it contains fewer than 32 elements, stable insertion
+extends it to 32 or the end of the vector. Insertion stops on equality. The
+run can start anywhere in the vector. A start at its end returns `finished`
+and a start beyond it violates the precondition.
+
+Run `cargo test --test library_ordering_extend`. The [run preparation
+checks](https://github.com/apology-is-policy/villanelle/actions/runs/48750911435)
+compare 1,134 cases with independently sorted owner identities and unchanged
+neighbors. There are 160 native comparisons and four native resource-release
+checks across the two widths and optimization levels. An invalid starting
+index is refused at [P3] and stuck at [X7]. Letting equal records pass each
+other reverses the original owners b and c.
+
+In the [matched preparation
+benchmark](https://github.com/apology-is-policy/villanelle/actions/runs/48751188152),
+32 of 36 size/workload medians fell within 1.2 times Rust. The 4,096-row
+workload with nine-element descending runs made 4,086 comparisons and 2,043
+swaps and wrote 130,752 row bytes. It took 6,333 ns in Villanelle and 7,229 ns
+in Rust. These measurements cover preparation alone.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
