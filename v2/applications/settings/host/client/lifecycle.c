@@ -135,8 +135,9 @@ static void dial_and_close(void) {
     else expected_tag = VN2_DIAL_UNREACHABLE;
     reason = (vn2_string){0};
     int32_t tag = vn2_call_dial(&local, source_port, timeout, &owner, &reason);
-    printf("local TCP probe errno=%d (%s), expected tag=%d, observed tag=%d\n",
-           error, strerror(error), (int)expected_tag, (int)tag);
+    printf("local TCP probe errno=%d (%s), expected tag=%d, observed tag=%d reason=%.*s\n",
+           error, strerror(error), (int)expected_tag, (int)tag, (int)reason.len,
+           reason.data ? reason.data : "");
     fflush(stdout);
     assert(tag == expected_tag && !owner);
     if (tag == VN2_DIAL_UNREACHABLE) {

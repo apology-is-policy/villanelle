@@ -7,6 +7,7 @@
 #include "../loopback/pick_waiting.h"
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -45,6 +46,14 @@ int settings_client_open_socket(uint16_t port) {
     close(fd);
     errno = error;
     return -1;
+}
+
+/* Read SO_ERROR only when poll has observed the connect's completion. */
+int settings_client_connect_ready(int fd) {
+    struct pollfd wait = {.fd = fd, .events = POLLOUT};
+    int ready = poll(&wait, 1, 0);
+    if (ready < 0 && errno == EINTR) return 0;
+    return ready;
 }
 
 void settings_client_store_text(void *out, const uint8_t *bytes, size_t len) {
