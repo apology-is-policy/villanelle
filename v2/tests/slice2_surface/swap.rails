@@ -1,0 +1,44 @@
+┄ Dynamic indices select an outcome. Either outcome preserves the length.
+control exchange(source: [string], i: usize, j: usize)
+    ■ changed {values: [string]} │ miss {values: [string]}
+│ ~v := source
+│ n := len(v)
+│ Δ v.swap(i, j): swapped │ out_of_bounds
+╞═ swapped
+│ ┆ ⊢ i < len(v) ∧ j < len(v) ∧ len(v) = n
+│ ┆ ■ changed {v}
+╞═ out_of_bounds
+│ ┆ ⊢ (i ≥ len(v) ∨ j ≥ len(v)) ∧ len(v) = n
+│ ┆ ■ miss {v}
+╵
+
+control same_index(source: [u8], i: usize) ■ same {value: u8} │ missing
+│ ~v := source
+│ ? i ≥ len(v) → ■ missing
+│ before: u8 := v[i]
+│ Δ swap(~v, i, i): swapped │ out_of_bounds → ⊥
+│ ⊢ v[i] = before
+│ ■ same {v[i]}
+╵
+
+control unchanged_on_miss(source: [u8], last: usize) ■ same {value: u8} │ missing
+│ ~v := source
+│ ? len(v) = 0 → ■ missing
+│ before: u8 := v[0]
+│ Δ v.swap(len(v), last): swapped → ⊥ │ out_of_bounds
+│ ⊢ v[0] = before
+│ ■ same {v[0]}
+╵
+
+//! check
+//! run exchange(["a", "b", "c"], 0, 2) => done changed {["c", "b", "a"]}
+//! run exchange(["a", "b", "c"], 2, 0) => done changed {["c", "b", "a"]}
+//! run exchange(["a", "b"], 1, 1) => done changed {["a", "b"]}
+//! run exchange(["a", "b"], 0, 2) => done miss {["a", "b"]}
+//! run exchange(["a", "b"], 2, 0) => done miss {["a", "b"]}
+//! run exchange(["a"], 2, 2) => done miss {["a"]}
+//! run exchange([], 0, 0) => done miss {[]}
+//! run same_index([6, 9], 1) => done same {9}
+//! run same_index([], 0) => done missing
+//! run unchanged_on_miss([7, 9], 1) => done same {7}
+//! run unchanged_on_miss([], 0) => done missing
