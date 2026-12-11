@@ -24,10 +24,11 @@ use std::path::{Component, Path, PathBuf};
 /// core program, as a control of an imported file does, so that it is called
 /// by its name while the method form reaches the built-in ([U12]). A host
 /// declaration with one takes the built-in's place, as in a core program.
-pub(super) const BUILTIN_OPERATIONS: [&str; 15] = [
+pub(super) const BUILTIN_OPERATIONS: [&str; 16] = [
     "push",
     "pop",
     "take",
+    "swap",
     "split_off",
     "append",
     "get",
@@ -401,7 +402,13 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 // resolver's to refuse, as in a program of one file.
                 continue;
             }
-            let builtin = kind == Kind::Control && BUILTIN_OPERATIONS.contains(&name.as_str());
+            // Existing generic swap declarations already have distinct core
+            // names such as swap⟨u8⟩. Keep those published instance names.
+            let generic_swap = name == "swap"
+                && matches!(decl, TopDecl::Control(control) if !control.generics.is_empty());
+            let builtin = kind == Kind::Control
+                && BUILTIN_OPERATIONS.contains(&name.as_str())
+                && !generic_swap;
             let core = if (index == entry && !builtin) || kind == Kind::Host {
                 name.clone()
             } else {
