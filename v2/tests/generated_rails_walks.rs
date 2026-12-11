@@ -122,6 +122,8 @@ fn the_seeded_rails_source_varies_the_walk_and_the_ordered_observations() {
         );
         let inputs = if source.starts_with("control walk(low:") {
             4
+        } else if source.starts_with("control walk(text:") && source.contains("text[a..b]") {
+            9
         } else {
             3
         };
