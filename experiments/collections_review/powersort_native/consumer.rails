@@ -1,0 +1,20 @@
+import "../../../v2/library/ordering.rails" as ordering
+struct row {rank: u32, owner: string}
+struct direction {down: bool}
+implement ordering.comparator for direction
+│ type item := row
+│ control compare(rule: &direction, a: &row, b: &row) ■ before │ equal │ after
+│ │ ? a.rank = b.rank → ■ equal
+│ │ ? rule.down →
+│ │ ┆ ? a.rank > b.rank → ■ before
+│ │ ┆ ■ after
+│ │ ? a.rank < b.rank → ■ before
+│ │ ■ after
+│ ╵
+╵
+control arrange(source: [row], rule: &direction) ■ sorted {values: [row]}
+│ forward ordering.sort(source, rule)
+╵
+
+//! run arrange([row {2, "first"}, row {1, "other"}, row {2, "last"}], direction {false}) => done sorted {[row {1, "other"}, row {2, "first"}, row {2, "last"}]}
+//! run arrange([row {1, "first"}, row {2, "other"}, row {1, "last"}], direction {true}) => done sorted {[row {2, "other"}, row {1, "first"}, row {1, "last"}]}
