@@ -27,7 +27,7 @@ cp ir/module.h module.h
 python3 natural_controls_rust.py
 rustc --edition 2024 -D warnings -C opt-level=3 -C target-cpu=native -C panic=abort --crate-type staticlib rust.rs -o rust.a
 rustc --edition 2024 -D warnings -C opt-level=3 -C target-cpu=native -C panic=abort --crate-name rust_scan --crate-type lib --emit=obj rust_scan.rs -o rust_scan.o
-objcopy --redefine-sym=rust_powersort=scan_powersort --redefine-sym=rust_standard=scan_standard rust_scan.o scan.link.o
+objcopy --redefine-sym=rust_powersort=scan_powersort --redefine-sym=rust_standard=scan_standard rust_scan.o matched-rust.link.o
 objects=(base.o)
 "$cc" -O3 -march=native -Wno-override-module -c ir/base.ll -o base.o
 for v in "${variants[@]}"; do
@@ -43,7 +43,7 @@ for order in forward reverse; do
         for ((i=${#objects[@]}-1;i>=0;i--)); do reversed+=("${objects[i]}"); done
         objects=("${reversed[@]}")
     fi
-    "$cc" -DCROSS_SCAN -std=c11 -O3 -march=native -Wall -Wextra -Werror driver.c "${objects[@]}" scan.link.o rust.a -ldl -lpthread -lm -o cross
+    "$cc" -DCROSS_SCAN -std=c11 -O3 -march=native -Wall -Wextra -Werror driver.c "${objects[@]}" matched-rust.link.o rust.a -ldl -lpthread -lm -o cross
     taskset -c "$cpu" ./cross > "$order.csv"
     python3 summarize.py "$order.csv" "$order-medians.csv" rails rust_powersort rust_std rust_matched "${variants[@]}"
 done
