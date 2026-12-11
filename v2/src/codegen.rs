@@ -7776,7 +7776,9 @@ fn emit_swap(
     let left_ptr = em.fresh_reg();
     let right_ptr = em.fresh_reg();
     let left_value = em.fresh_reg();
-    let right_value = em.fresh_reg();
+    em.reg
+        .needed_intrinsics
+        .insert("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)".into());
     let _ = writeln!(
         em.code,
         "  {left_ptr} = getelementptr {element}, ptr {data}, i64 {left_index}"
@@ -7786,8 +7788,13 @@ fn emit_swap(
         "  {right_ptr} = getelementptr {element}, ptr {data}, i64 {right_index}"
     );
     let _ = writeln!(em.code, "  {left_value} = load {element}, ptr {left_ptr}");
-    let _ = writeln!(em.code, "  {right_value} = load {element}, ptr {right_ptr}");
-    let _ = writeln!(em.code, "  store {element} {right_value}, ptr {left_ptr}");
+    // Distinct in-bounds indices address two disjoint objects. Use their
+    // LLVM stride, including any padding, to move the right owner over the
+    // saved left one. The temporary SSA value never owns a second release.
+    let _ = writeln!(
+        em.code,
+        "  call void @llvm.memcpy.p0.p0.i64(ptr {left_ptr}, ptr {right_ptr}, i64 ptrtoint (ptr getelementptr ({element}, ptr null, i32 1) to i64), i1 false)"
+    );
     let _ = writeln!(em.code, "  store {element} {left_value}, ptr {right_ptr}");
     let _ = writeln!(em.code, "  br label %{done_label}");
     let _ = writeln!(em.code, "{done_label}:");
