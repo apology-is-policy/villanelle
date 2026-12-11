@@ -1,20 +1,67 @@
-name: Public merge and inferred associated payloads
+name: Compare the importing and closed public merge wrappers
 on: workflow_dispatch
 permissions:
   contents: read
 env:
   RUSTUP_TOOLCHAIN: 1.97.1
+  CARGO_INCREMENTAL: '0'
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cargo test --locked --test generic_associated_payloads --test library_consuming_merge --test guarded_merge_provenance --no-fail-fast
-      - run: cargo run --locked --bin vn2 -- format library/ordering.rails tests/library_support/consuming_merge.rails --check
-      - run: |
-          cargo run --locked --bin vn2 -- check tests/library_support/consuming_merge.rails --certificates > "$RUNNER_TEMP/merge.txt"
-          cargo run --locked --bin vn2 -- validate "$RUNNER_TEMP/merge.txt"
+      - run: cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
+      - name: Alternate application, direct and matched Rust entry points
+        run: |
+          git restore --source=7763fc8e --worktree -- experiments/collections_review/consuming_merge
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("experiments/collections_review/consuming_merge/driver.c")
+          s=p.read_text()
+          s=s.replace("unsigned method = (k + round) % 2;", "unsigned method = (round % 3 + (round / 3 % 2 ? 3 - k : k)) % 3;")
+          s=s.replace("k < 2; ++k", "k < 3; ++k")
+          s=s.replace("Combine volatile combine = method ? rust_combine : vn2_call_combine;", "Combine const paths[] = {vn2_call_combine, vn2_call_ordering__merge_27e8_direction_27e9_, rust_combine};\n    Combine volatile combine=paths[method];")
+          s=s.replace('method ? "rust" : "rails"', 'method == 2 ? "rust" : method == 1 ? "direct" : "rails"')
+          s=s.replace("const unsigned rounds = 10;", "const unsigned rounds = 18;")
+          assert "3 - k : k" in s and "Combine volatile combine=paths[method];" in s and '2 ? "rust"' in s
+          p.write_text(s)
+          PY
+          cat > experiments/collections_review/consuming_merge/summarize.py <<'PY'
+          import csv,math,statistics
+          from collections import defaultdict
+          from pathlib import Path
+          key=lambda row: tuple(row[col] for col in ("n","left","pattern","descending","left_spare"))
+          counts=defaultdict(dict)
+          for row in csv.DictReader(open("counts.csv")): counts[key(row)][row["implementation"]]=row
+          assert len(counts)==193
+          for pair in counts.values():
+              assert set(pair)=={"rails","direct","rust"}
+              for col in ("comparisons","join_rows","merge_rows","allocations","reallocations","frees","requested_bytes"):
+                  assert len({pair[method][col] for method in pair})==1
+          times=defaultdict(lambda:defaultdict(dict))
+          for row in csv.DictReader(open("time.csv")):
+              if (r:=int(row["round"]))>=6:times[key(row)][row["implementation"]][r]=int(row["ns"])/int(row["batch"])
+          with open("wrapper_costs.csv","w") as out:
+              writer=csv.writer(out,lineterminator="\n")
+              writer.writerow(["n","left","pattern","descending","left_spare","rails_ns","direct_ns","rust_ns","import_over_rust","direct_over_rust","import_over_direct"])
+              for k,methods in times.items():
+                  assert all(set(values)==set(range(6,18)) for values in methods.values())
+                  def ratio(a,b):
+                      strata=[statistics.median(methods[a][r]/methods[b][r] for r in range(6+i,18,6)) for i in range(6)]
+                      return statistics.geometric_mean(strata)
+                  writer.writerow([*k,*[statistics.median(methods[m].values()) for m in ("rails","direct","rust")],ratio("rails","rust"),ratio("direct","rust"),ratio("rails","direct")])
+          PY
+          bench=experiments/collections_review/consuming_merge
+          "$bench/measure.sh" v2/target/release/vn2 measurements
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: merge-entry-costs
+          path: |
+            measurements/*.csv
+            measurements/environment.txt
+            measurements/*.asm
+            measurements/module.ll
