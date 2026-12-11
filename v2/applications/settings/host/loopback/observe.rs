@@ -47,8 +47,15 @@ impl Identity {
             #[cfg(feature = "reports")]
             number: {
                 static NEXT: AtomicU64 = AtomicU64::new(0);
-                NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
-                    .expect("resource identity exhausted")
+                let mut id = NEXT.load(Ordering::Relaxed);
+                loop {
+                    let next = id.checked_add(1).expect("resource identity exhausted");
+                    match NEXT.compare_exchange_weak(id, next, Ordering::Relaxed, Ordering::Relaxed)
+                    {
+                        Ok(_) => break id,
+                        Err(observed) => id = observed,
+                    }
+                }
             },
         }
     }
