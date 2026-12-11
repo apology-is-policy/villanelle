@@ -470,7 +470,8 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// a call of the first and a decision on the second, a lambda with and
 /// without captures, a function and a control given by name and a
 /// parameter passed on. Seed 63 holds the one function given by name in
-/// the first 63 programs. Seed 171 also passes an f32 to a named function.
+/// the first 63 programs. Seeds 114 and 129 insert f32 and f64 map values,
+/// and seed 171 passes an f32 to a named function.
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -486,15 +487,23 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         .map(|finding| format!("seed {} {}: {}", finding.seed, finding.kind, finding.detail))
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    let missing = report.coverage.missing_breadth();
-    assert!(
-        missing.iter().all(|&name| name == "function-arg-f32"),
-        "constructs not reached: {missing:?}"
-    );
-    let f32_call = fuzz::campaign_without_checker(171, 1, &options);
-    assert!(f32_call.findings.is_empty(), "{:?}", f32_call.findings);
-    assert!(f32_call.runs > 0);
-    assert!(f32_call.coverage.counts.contains_key("function-arg-f32"));
+    let mut coverage = report.coverage.clone();
+    for (seed, construct) in [
+        (114, "float-map-insert-f32"),
+        (129, "float-map-insert-f64"),
+        (171, "function-arg-f32"),
+    ] {
+        let extra = fuzz::campaign_without_checker(seed, 1, &options);
+        assert!(extra.findings.is_empty(), "{:?}", extra.findings);
+        assert!(extra.runs > 0);
+        assert!(
+            extra.coverage.counts.contains_key(construct),
+            "seed {seed}: {construct}"
+        );
+        coverage.observe(&fuzz::program_in(seed, 5));
+    }
+    let missing = coverage.missing_breadth();
+    assert!(missing.is_empty(), "constructs not reached: {missing:?}");
     assert!(report.runs >= 5_000, "runs = {}", report.runs);
     assert_eq!(
         fuzz::program_in(7, 5).print(),
@@ -911,14 +920,15 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 
 /// The checker accepts the programs with the forms of phase 5 that the
 /// generator calls valid: those of the first 20 seeds and of seeds 28, 49,
-/// 63, 69 and 171, which hold every construct of [`BREADTH_CONSTRUCTS`] (seed 49
+/// 63, 69, 114, 129 and 171, which hold every construct of [`BREADTH_CONSTRUCTS`] (seed 49
 /// a parameter of a callable type passed on, seed 63 a function given for
 /// one by name, seed 2 the decision on a control parameter; seed 69 the
 /// decisions on floats, `Δ total_order(a, b)` and `Δ τ(x)`, which seed 23
 /// held until conditionals were written in its program, and seed 28 the
 /// removal of a key that `entry_at` found in a copy of a map, which no
 /// program of the first 20 has; seeds 1, 11, 12 and 18 hold conditional
-/// expressions, and seed 171 passes an f32 to a named function). Seed 63 uses the value that `truncated` gives: a
+/// expressions, seeds 114 and 129 insert float values into maps, and seed
+/// 171 passes an f32 to a named function). Seed 63 uses the value that `truncated` gives: a
 /// generator that took it to be 0 writes a conversion of it to `i8` there,
 /// which the checker refuses by [P5]. Among the obligations are those of the
 /// operands of checked
@@ -939,7 +949,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut accepted = 0;
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
-    for seed in (1..=20).chain([28, 49, 63, 69, 171]) {
+    for seed in (1..=20).chain([28, 49, 63, 69, 114, 129, 171]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
         coverage.observe(&fuzz::program_in(seed, 5));
@@ -950,7 +960,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
         );
     }
     assert!(findings.is_empty(), "{}", findings.join("\n"));
-    assert_eq!(accepted, 25);
+    assert_eq!(accepted, 27);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }

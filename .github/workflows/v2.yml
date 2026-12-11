@@ -6,6 +6,10 @@ on:
     paths:
       - .github/workflows/v2.yml
       - library/host/json_string_map.rs
+      - library/host/loopback_http.rs
+      - library/host/loopback_http_accept.rs
+      - library/host/loopback_http_receive.rs
+      - library/host/loopback_http_send.rs
       - library/host/text_file.rs
       - v2/**
 
@@ -74,3 +78,51 @@ jobs:
           cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
           cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
           applications/settings/host/smoke.sh target/debug/vn2
+
+  focused:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [source, wrong_row]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          df -h .
+          if [ "${{ matrix.kind }}" = wrong_row ]; then
+              python3 - <<'PYTHON'
+          from pathlib import Path
+          p=Path('v2/src/generate/valid/data.rs')
+          old='vec![loan, key, value],'
+          new='vec![loan, key, {let _ = value; Expr::Float("-123.25".to_owned())}],'
+          source=p.read_text()
+          assert source.count(old)==1
+          p.write_text(source.replace(old, new))
+          PYTHON
+              if cargo test --release --locked --manifest-path v2/Cargo.toml --test generated_float_maps generated_controls_return_the_inserted_float_row -- --nocapture > "$RUNNER_TEMP/mutant.log" 2>&1; then
+                  cat "$RUNNER_TEMP/mutant.log"
+                  exit 1
+              fi
+              cat "$RUNNER_TEMP/mutant.log"
+              grep -F '↦ -123.25' "$RUNNER_TEMP/mutant.log"
+              grep -F '↦ 16777216.0' "$RUNNER_TEMP/mutant.log"
+          else
+              cargo test --release --locked --manifest-path v2/Cargo.toml --test generated_float_maps -- --nocapture
+          fi
+  campaign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          df -h .
+          mkdir -p "$RUNNER_TEMP/findings"
+          cargo run --release --locked --manifest-path v2/Cargo.toml --bin vn2 -- fuzz --slice 5 --seed 1 --count 300 --seconds 10 --native --out "$RUNNER_TEMP/findings" > "$RUNNER_TEMP/campaign.log"
+          cat "$RUNNER_TEMP/campaign.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: float-map-campaign
+          path: |
+            ${{ runner.temp }}/findings
+            ${{ runner.temp }}/campaign.log
