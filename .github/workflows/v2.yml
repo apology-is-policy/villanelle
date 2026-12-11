@@ -1,94 +1,151 @@
-name: V2 full regression campaigns
+name: Qualify a row alias and compare guarded comparator direction reads
 on: workflow_dispatch
 permissions:
   contents: read
+  actions: read
 env:
   RUSTUP_TOOLCHAIN: 1.97.1
   CARGO_INCREMENTAL: '0'
 jobs:
-  build:
+  alias:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: |
+          set -euo pipefail
+          df -h .
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
+          git fetch -q --depth=1 origin a21859a8217b5991710c3e5c92d384811d41b1e8
+          bench=experiments/collections_review/powersort_native
+          git show FETCH_HEAD:$bench/consumer.rails > "$bench/source.txt"
+          cd "$bench"
+          python3 - <<'PYALIAS'
+          from pathlib import Path
+          s=Path('source.txt').read_text()
+          old='struct row {rank: u32, owner: string}\nstruct direction {down: bool}'
+          assert s.count(old)==1
+          s=s.replace(old,'struct direction {down: bool}\nstruct row {rank: u32, hint: direction, owner: string}')
+          Path('aliased.rails').write_text('\n'.join(l for l in s.splitlines() if not l.startswith('//!'))+'\n')
+          PYALIAS
+          cli=../../../v2/target/release/vn2
+          "$cli" check --certificates aliased.rails > certificates.txt
+          "$cli" validate certificates.txt
+          for width in 32 64; do
+            mkdir -p "$width"
+            "$cli" emit-llvm aliased.rails --usize "$width" > "$width/source.ll"
+            "$cli" emit-c aliased.rails --usize "$width" > "$width/module.h"
+            python3 direction_guard_probe.py "$width/source.ll" "$width"
+            for opt in 0 2; do
+              for variant in normal pure_copy guard_attribute guard_copy; do
+                clang "-O$opt" -Wno-override-module "-DUSIZE=$width" -std=c11 -Wall -Wextra -Werror -I"$width" "$width/$variant.ll" direction_alias.c -o "$width/host"
+                expected=0132
+                if [[ "$variant" = pure_copy ]]; then expected=3012; fi
+                "$width/host" "$expected" | tee "$width/$variant-O$opt.txt"
+              done
+            done
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
         with:
-          name: release-binary
-          path: v2/target/release/vn2
-  campaign:
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 350
+          name: aliased-rule
+          path: |
+            experiments/collections_review/powersort_native/aliased.rails
+            experiments/collections_review/powersort_native/certificates.txt
+            experiments/collections_review/powersort_native/32/*.txt
+            experiments/collections_review/powersort_native/64/*.txt
+            experiments/collections_review/powersort_native/64/module.h
+  compare:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: gate-slice1
-            options: '["--slice","1","--seed","1","--count","600","--show"]'
-          - name: s1-checked
-            options: '["--slice","1","--seed","1","--count","300"]'
-          - name: gate-s2a
-            options: '["--slice","2","--seed","1","--count","300","--seconds","10"]'
-          - name: gate-s2b
-            options: '["--slice","2","--seed","301","--count","600","--seconds","10"]'
-          - name: gate-s3
-            options: '["--slice","3","--seed","1","--count","900","--seconds","10"]'
-          - name: gate-s4
-            options: '["--slice","4","--seed","1","--count","900","--seconds","10"]'
-          - name: gate-n1
-            options: '["--slice","1","--seed","1","--count","300","--native"]'
-          - name: gate-n2
-            options: '["--slice","2","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-n3
-            options: '["--slice","3","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-n4
-            options: '["--slice","4","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-m1
-            options: '["--slice","1","--seed","1","--count","25","--mutants"]'
-          - name: gate-m2
-            options: '["--slice","2","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: gate-m3
-            options: '["--slice","3","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: gate-m4
-            options: '["--slice","4","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: wide-1
-            options: '["--slice","1","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-5
-            options: '["--slice","5","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-2
-            options: '["--slice","2","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-3
-            options: '["--slice","3","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-4
-            options: '["--slice","4","--seed","1","--count","10000","--seconds","10"]'
-          - name: phase5-mutants
-            options: '["--slice","5","--seed","1","--count","40","--mutants","--seconds","10"]'
+        runner: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          name: release-binary
-          path: build
-      - run: df -h . && chmod +x build/vn2
-      - name: Run campaign and retain the checker output
-        env:
-          OPTIONS: ${{ matrix.options }}
-        shell: python
+          github-token: ${{ github.token }}
+          run-id: 48771135891
+          name: immediate-emitted
+          path: comparison
+      - run: |
+          df -h .
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Select a Clang that supports opaque pointers
+        if: matrix.runner == 'ubuntu-22.04'
         run: |
-          import hashlib, json, os, pathlib, subprocess, sys
-          root = pathlib.Path.cwd()
-          evidence = root / "report"
-          evidence.mkdir()
-          cmd = [str(root/"build/vn2"), "fuzz", *json.loads(os.environ["OPTIONS"]), "--out", str(evidence/"findings")]
-          with (evidence/"stdout.txt").open("wb") as out, (evidence/"stderr.txt").open("wb") as err:
-              result = subprocess.run(cmd, stdout=out, stderr=err, cwd=root/"v2")
-          files = {str(f.relative_to(evidence)): hashlib.sha256(f.read_bytes()).hexdigest() for f in evidence.rglob("*") if f.is_file()}
-          (evidence/"campaign.json").write_text(json.dumps({"options": cmd[2:-2], "status": result.returncode, "sha256": files}, indent=2))
-          print((evidence/"campaign.json").read_text())
-          sys.exit(result.returncode)
-      - uses: actions/upload-artifact@v4
+          mkdir -p "$RUNNER_TEMP/native-clang"
+          chosen=$(command -v clang-18 || command -v clang-17 || command -v clang-16 || command -v clang-15)
+          ln -s "$chosen" "$RUNNER_TEMP/native-clang/clang"
+          echo "$RUNNER_TEMP/native-clang" >> "$GITHUB_PATH"
+      - name: Install instruction and branch profiler
+        if: matrix.runner == 'ubuntu-24.04'
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y -qq valgrind
+          echo "PROFILE=1" >> "$GITHUB_ENV"
+      - name: Compare guarded reads of the concrete direction
+        run: |
+          set -euo pipefail
+          git fetch -q --depth=1 origin a21859a8217b5991710c3e5c92d384811d41b1e8
+          cd comparison
+          for file in driver.c rust.rs instrument.py; do
+            git show FETCH_HEAD:experiments/collections_review/powersort_native/$file > "$file"
+          done
+          python3 ../experiments/collections_review/powersort_native/direction_guard_probe.py limited.ll .
+          { rustc -Vv; clang --version; lscpu; uname -sm; } > environment.txt
+          sha256sum normal.ll pure_copy.ll guard_attribute.ll guard_copy.ll > sha256.txt
+          cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
+          for pass in time profile; do
+            if [[ "$pass" == profile ]]; then
+              [[ "${PROFILE:-0}" == 1 ]] || break
+              arch=(-march=x86-64-v3 -g)
+              rarch=(-C target-cpu=x86-64-v3 -g)
+              defs=(-DQUICK)
+            else
+              arch=(-march=native)
+              rarch=(-C target-cpu=native)
+              defs=()
+            fi
+            rustc --edition 2024 -D warnings -C opt-level=3 "${rarch[@]}" -C panic=abort --crate-type staticlib rust.rs -o rust.a
+            for v in normal pure_copy guard_attribute guard_copy; do
+              clang -O3 "${arch[@]}" -Wno-override-module -c "$v.ll" -o assembled.o
+              if [[ "$v" == normal ]]; then cp assembled.o normal.o; else
+                nm -g --defined-only assembled.o | awk -v pre="$v" '{print $NF" "pre"_"$NF}' > symbols
+                objcopy --redefine-syms=symbols assembled.o "$v.o"
+              fi
+              objdump -drwC "$v.o" > "$pass-$v.asm"
+            done
+            for order in normal_first variants_first; do
+              if [[ "$order" == normal_first ]]; then objs=(normal.o pure_copy.o guard_attribute.o guard_copy.o); else objs=(guard_copy.o guard_attribute.o pure_copy.o normal.o); fi
+              clang -DRULE_READ -std=c11 -O3 "${arch[@]}" "${defs[@]}" -Wall -Wextra -Werror controlled.c "${objs[@]}" rust.a -ldl -lpthread -lm -o compare
+              if [[ "$pass" == time ]]; then
+                taskset -c "$cpu" ./compare > "$order.csv"
+                nm -nS "compare" | grep 'vn2_call_arrange' > "$order-addresses.txt"
+              else
+                for case in 32:1:0 32768:5:0 32768:5:1 4096:4:0; do
+                  IFS=: read -r n pattern down <<< "$case"
+                  for method in 0 1 2 3 4; do
+                    names=(vn2_call_arrange pure_copy_vn2_call_arrange guard_attribute_vn2_call_arrange guard_copy_vn2_call_arrange rust_powersort)
+                    tag="$n-$pattern-$down-$method"
+                    valgrind --tool=callgrind --branch-sim=yes --collect-atstart=no --toggle-collect="${names[$method]}" --callgrind-out-file="callgrind.$tag" ./compare "$n" "$pattern" "$down" "$method" > "profile.$tag.log" 2>&1
+                  done
+                done
+                break
+              fi
+            done
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: gate-${{ matrix.name }}
-          path: report
+          name: guarded-direction-${{ matrix.runner }}
+          path: |
+            comparison/normal_first.csv
+            comparison/variants_first.csv
+            comparison/environment.txt
+            comparison/*-addresses.txt
+            comparison/*-sha256.txt
+            comparison/callgrind.*
+            comparison/sha256.txt
+            comparison/*.asm
