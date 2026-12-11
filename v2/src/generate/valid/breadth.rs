@@ -92,6 +92,12 @@ impl Generator<'_> {
         if self.slices && self.cuts.chance(1, 3) && self.bind_slice(selector, running) {
             return true;
         }
+        if let Some(view) = self.view
+            && self.view_draws.chance(1, 3)
+            && self.read_view(view, selector, running)
+        {
+            return true;
+        }
         if self.changes && self.edits.chance(2, 3) && self.change_map(selector, running) {
             return true;
         }

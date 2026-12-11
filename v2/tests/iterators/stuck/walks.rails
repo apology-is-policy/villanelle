@@ -75,3 +75,12 @@ control kept(values: [u32]) ■ done {value: u32} │ none
 ╵
 //! run kept([4]) => stuck X4 B1
 //! run kept([]) => done none
+
+control unchecked(values: &[u32], stop: usize) ■ done {n: usize}
+│ ~n: usize := 0
+│ ∀ x ∈ cursor {&values[0..stop], 0}
+│ ║ n ← n +| 1
+│ ■ done {n}
+╵
+//! run unchecked([3, 5], 1) => done done {1}
+//! run unchecked([3], 2) => stuck X7 E-Slice
