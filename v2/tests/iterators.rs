@@ -22,6 +22,45 @@ const TRAIT_STUCK: &str = include_str!("iterators/stuck/trait.rails");
 const WALKS: &str = include_str!("iterators/walks.rails");
 const WALK_EXPRESSIONS: &str = include_str!("iterators/walk_expressions.rails");
 const WALKS_STUCK: &str = include_str!("iterators/stuck/walks.rails");
+const TEXT_WALKS: &str = include_str!("iterators/text_walks.rails");
+const TEXT_WALKS_STUCK: &str = include_str!("iterators/stuck/text_walks.rails");
+
+#[test]
+fn text_walks_yield_scalar_values_and_their_byte_positions_u10() {
+    let report = script::check_surface(TEXT_WALKS);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert_eq!((report.runs, report.compared), (10, 10));
+    let program = villanelle_v2::load_surface(TEXT_WALKS).expect("text walks resolve");
+    check::check(&program)
+        .expect("text walks check")
+        .revalidate()
+        .expect("replayable text walks");
+    let formatted = surface::format(TEXT_WALKS).expect("text walks format");
+    assert_eq!(formatted, TEXT_WALKS);
+    let core = printed_with_runs(&rails_path("text_walks.rails"), TEXT_WALKS);
+    assert_eq!(core.matches("Δ $text_step(").count(), 5, "{core}");
+    let reread = script::check(&core);
+    assert!(reread.failures.is_empty(), "{}", reread.failures.join("\n"));
+    assert_eq!((reread.runs, reread.compared), (10, 10));
+}
+
+#[test]
+fn text_walks_agree_in_native_code_at_both_widths_u10() {
+    let core = printed_with_runs(&rails_path("text_walks.rails"), TEXT_WALKS);
+    for width in [32, 64] {
+        assert_eq!(verify_native("text walks", &core, width), 10);
+    }
+}
+
+#[test]
+fn text_walks_keep_the_source_borrowed_u10() {
+    let report = script::check_surface(TEXT_WALKS_STUCK);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert_eq!((report.runs, report.compared), (2, 1));
+    let (refused, abstract_refused) = refusals(TEXT_WALKS_STUCK);
+    assert_eq!(refused, BTreeMap::from([("replaced".to_owned(), "L3")]));
+    assert!(abstract_refused.is_empty());
+}
 
 /// A view bound `~` is assigned in its fields of kind `copy`, and lent as
 /// `&~V` to a control that advances it, passes it on and reads through it
@@ -1113,11 +1152,11 @@ const WALKS_REFUSED: &[(&str, &str)] = &[
         "control f<p: iterator>(it: &~p) ■ done\n│ ∀ x ∈ it\n│ ║ □ out\n╞═ out: ■ done\n│ ■ done\n╵",
     ),
     (
-        "requires a vector, a map or an iterator, found `plain`",
+        "requires a string, a vector, a map or an iterator, found `plain`",
         "view struct plain {values: &[u32], at: usize}\n\ncontrol f(values: [u32]) ■ done\n│ v := plain {&values, 0}\n│ ∀ x ∈ v\n│ ║ ? x = 0 → ■ done\n│ ■ done\n╵",
     ),
     (
-        "requires a vector, a map or an iterator, found `pair`",
+        "requires a string, a vector, a map or an iterator, found `pair`",
         "struct pair {a: u32, b: u32}\n\ncontrol f() ■ done\n│ v := pair {1, 2}\n│ ∀ x ∈ v\n│ ║ ? x = 0 → ■ done\n│ ■ done\n╵",
     ),
 ];
