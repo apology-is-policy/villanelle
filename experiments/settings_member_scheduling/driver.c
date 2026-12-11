@@ -1,0 +1,27 @@
+#include "settings.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+uint8_t vn2_should_cancel_root(uint64_t turn) { (void)turn; return 0; }
+uint64_t vn2_pick_turn(uint64_t count) { assert(count); return 0; }
+
+int main(int argc, char **argv) {
+    if (argc != 3 || (strcmp(argv[1], "nested") && strcmp(argv[1], "await"))) return 2;
+    alarm(12);
+    vn2_string path = {argv[2], strlen(argv[2]), 0}, authority = {0}, error = {0};
+    void *listener = NULL;
+    assert(vn2_call_loopback_http__listen(0, &listener, &authority, &error) ==
+           VN2_LOOPBACK_HTTP__LISTEN_LISTENING);
+    fwrite(authority.data, 1, authority.len, stdout);
+    puts("");
+    fflush(stdout);
+    const void *borrowed = listener;
+    assert(vn2_call_serve_two(&borrowed, &path, &authority, !strcmp(argv[1], "nested")) ==
+           VN2_SERVE_TWO_DONE);
+    assert(vn2_call_loopback_http__release(listener) == VN2_LOOPBACK_HTTP__RELEASE_RELEASED);
+    if (authority.cap) free((void *)authority.data);
+    puts("drained and released");
+}
