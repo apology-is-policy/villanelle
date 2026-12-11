@@ -20,6 +20,8 @@ pub(super) fn emit(
     let next_out = &out_slots[0][1];
     // UTF-8 validity is an invariant of the text. An arbitrary byte index
     // can still land on a continuation or beyond the end of a contained view.
+    // Once those cases are excluded, a multibyte lead in a valid view has
+    // all its continuation bytes before the end of that view.
     let _ = writeln!(
         em.code,
         r#"  %{p}.len.ptr = getelementptr %vn2.string, ptr {header}, i32 0, i32 1
@@ -39,11 +41,7 @@ pub(super) fn emit(
 {p}.width:
   %{p}.three = icmp uge i8 %{p}.first, 224
   %{p}.four = icmp uge i8 %{p}.first, 240
-  %{p}.long.width = select i1 %{p}.four, {u} 4, {u} 3
-  %{p}.n = select i1 %{p}.three, {u} %{p}.long.width, {u} 2
-  %{p}.remaining = sub {u} %{p}.len, {pos}
-  %{p}.fits = icmp ule {u} %{p}.n, %{p}.remaining
-  br i1 %{p}.fits, label %{p}.second, label %{p}.finished
+  br label %{p}.second
 {p}.second:
   %{p}.long.mask = select i1 %{p}.four, i32 7, i32 15
   %{p}.mask = select i1 %{p}.three, i32 %{p}.long.mask, i32 31
