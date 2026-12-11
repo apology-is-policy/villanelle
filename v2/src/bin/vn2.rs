@@ -424,26 +424,31 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
     }
     if let Some(directory) = out {
         std::fs::create_dir_all(&directory).map_err(|error| format!("{directory}: {error}"))?;
+        let native = if options.native { " --native" } else { "" };
+        let mutants = if options.mutants {
+            format!(" --mutants --mutant-fuel {}", options.mutant_fuel)
+        } else {
+            String::new()
+        };
         for (index, finding) in report.findings.iter().enumerate() {
             let stem = format!("{directory}/seed{}-{}-{index}", finding.seed, finding.kind);
-            let (path, replay) = if let Some(core) = &finding.reference_core {
-                let reference = format!("{stem}-reference.core");
-                std::fs::write(&reference, core)
-                    .map_err(|error| format!("{reference}: {error}"))?;
-                let native = if options.native { " --native" } else { "" };
-                (
-                    format!("{stem}.rails"),
+            if let Some(core) = &finding.reference_core {
+                let path = format!("{stem}-reference.core");
+                std::fs::write(&path, core).map_err(|error| format!("{path}: {error}"))?;
+            }
+            let (extension, replay) = match finding.language {
+                fuzz::FindingLanguage::Core => {
+                    ("core", format!("--seed {} --count 1", finding.seed))
+                }
+                fuzz::FindingLanguage::Rails => (
+                    "rails",
                     format!(
-                        "--slice 5 --seed {} --count 1 --fuel {} --seconds {}{native}",
-                        finding.seed, options.fuel, options.seconds
+                        "--slice {} --seed {} --count 1 --fuel {} --seconds {}{mutants}{native}",
+                        options.slice, finding.seed, options.fuel, options.seconds
                     ),
-                )
-            } else {
-                (
-                    format!("{stem}.core"),
-                    format!("--seed {} --count 1", finding.seed),
-                )
+                ),
             };
+            let path = format!("{stem}.{extension}");
             let text = format!(
                 "┄ vn2 fuzz {replay}: {}\n┄ {}\n{}",
                 finding.kind,
