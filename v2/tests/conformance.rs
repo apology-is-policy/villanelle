@@ -203,3 +203,10 @@ fn scripted_outcomes_are_read_in_the_declared_type_ro21() {
         rejected.failures
     );
 }
+
+#[test]
+fn rails_copy_field_keeps_its_name_in_printed_core() {
+    let source = "control named() ■ got {copy: string}\n│ ■ got {\"x\"}\n╵\n";
+    let printed = villanelle_v2::surface::elaborate(source).unwrap().print();
+    assert_eq!(text::parse(&printed).unwrap().print(), printed);
+}

@@ -17,7 +17,7 @@ jobs:
       - working-directory: v2
         run: |
           cargo fmt --check
-          cargo test --locked --test string_value_parity --no-fail-fast
+          cargo test --locked --test string_value_parity --test string_trim --test conformance --no-fail-fast
       - working-directory: v2
         if: always()
         run: cargo clippy --locked --all-targets -- -D warnings
