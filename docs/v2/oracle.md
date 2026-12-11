@@ -5598,6 +5598,31 @@ pairs were byte-identical to their previous draws. Eight new explanations
 cover one changed and seven unchanged programs. The draw made 173,216
 paired comparisons with 1,611 differing observations and no stuck run.
 
+### 16.72 Generated Rails vector walks, 11 December 2026
+
+A slice 5 campaign now also generates Rails programs that walk elements
+or positions of a borrowed or owned vector, sometimes through a borrowed
+tail slice. The draw varies the integer type, early exit, inferred or
+written contract, and the number and order of output operations. The
+lowered program and an explicit core loop are each checked against the
+ordered values calculated directly from the input. The reference loop
+indexes the original vector even when the Rails walk takes a tail slice.
+Empty, singleton and longer inputs run on both widths. The draw uses its
+own seed stream. `--show` still gives the core program;
+`vn2 fuzz --slice 5 --seed 47 --count 1 --show-rails` gives the Rails
+source and its expectations. A finding under `--out` retains both
+sources for replay.
+
+`vn2 fuzz --slice 5 --seed 1 --count 900 --seconds 10` drew 57 source
+programs alongside the 900 core programs. Both versions of every walk
+checked. The 342 input/width pairs agreed with the independent result.
+The 143,514 ordinary core runs also agreed. With `--count 300 --native`,
+14 Rails programs gave 84 pairs and 168 compiled executions at the two
+widths and optimization levels. The ordinary core programs in that run
+gave 93,864 compiled observations. Neither campaign found a discrepancy.
+The source tests include a walk with an incorrect position and an
+independently altered reference loop. Each is caught while still well typed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

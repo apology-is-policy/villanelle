@@ -4716,8 +4716,13 @@ Approved by the author on 23 November 2026, in this order:
    [E-Slice]. The generator also constructs views of one or more live
    places and reads a scalar through a field. In the standing 900-seed
    campaign 88 such constructors occurred in 64 programs (oracle section
-   16.71). Source-level `∀` walks and targeted view mutations are still
-   owed.
+   16.71). A second seed stream now draws actual Rails element and
+   position walks on vectors and borrowed slices. The 900-seed campaign
+   includes 57 such programs and 342 input/width pairs compared with
+   explicit core loops and independently calculated observations (oracle
+   section 16.72). The iterator trait, map, integer range and by-value
+   vector still lack generated source walks. Targeted view mutations
+   are also owed.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.
