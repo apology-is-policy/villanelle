@@ -1,0 +1,3 @@
+pub control copy_text(input: &string) ■ copied {value: string}
+│ ■ copied {clone(input)}
+╵
