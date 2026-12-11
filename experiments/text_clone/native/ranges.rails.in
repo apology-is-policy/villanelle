@@ -1,0 +1,24 @@
+extern control response(first: &string, second: &string, from_second: bool, a: usize, b: usize)
+    ■ returned {part: &string ∈ first, second} uses io
+
+pub control known() ■ text {value: string}
+│ ■ text {"a<NUL>λxy"}
+╵
+
+pub control copy_text(input: &string) ■ copied {value: string}
+│ ■ copied {clone(input)}
+╵
+
+pub control projected(input: &string, a: usize, b: usize)
+    ■ copied {value: string} │ invalid
+│ ? a > b ∨ b > len(input) → ■ invalid
+│ ? ¬is_scalar_boundary(input, a) ∨ ¬is_scalar_boundary(input, b) → ■ invalid
+│ part := &input[a..b]
+│ ■ copied {clone(part)}
+╵
+
+pub control through_host(input: &string, from_second: bool, a: usize, b: usize)
+    ■ copied {value: string} uses io
+│ Δ response("a<NUL>λxy", input, from_second, a, b): returned {part}
+│ ■ copied {clone(part)}
+╵
