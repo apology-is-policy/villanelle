@@ -1412,6 +1412,8 @@ impl Solver {
         // What the certificate of a yes names, in the order of the search.
         let mut parts = Vec::new();
         let one_at_a_time = node_end.is_none();
+        let mode = if one_at_a_time { std::env::var("RC46_MODE").unwrap_or_default() } else { String::new() };
+
         let conjoin = |solver: &mut Solver, left, right, remaining: &mut u64| {
             let node_room = node_end.map_or(*remaining, |end| {
                 end.saturating_sub(solver.bdd.nodes_made()) as u64
@@ -1572,6 +1574,30 @@ impl Solver {
                             }
                         }
                     }
+                    if one_at_a_time && failed.is_empty() && mode != "base" {
+                        let mut best = None;
+                        for idx in 0..self.instances.len() {
+                            if added_instances[idx] {continue}
+                            let formula=self.instances[idx].formula;
+                            let mut missing=0;
+                            let mut length=0;
+                            let holds=self.bdd.evaluate_with(formula,|v| {
+                                length += 1;
+                                if !truth.assignment.contains_key(&v) {missing +=1;}
+                                if v < self.first_theory_var {truth.assignment.get(&v).copied().unwrap_or(false)}
+                                else {
+                                    let atom=v-self.first_theory_var;
+                                    *truth.atoms[atom].get_or_insert_with(|| self.theory_atoms[atom].holds(truth.int_model))
+                                }
+                            });
+                            if holds {continue}
+                            let rank=(if mode.starts_with("size") {length} else {missing}, if mode.contains("short") {length} else {0}, if mode.contains("recent") {self.instances.len()-idx} else {idx});
+                            if best.is_none_or(|(earlier,_)| rank < earlier) {best=Some((rank,idx));}
+                        }
+                        if let Some((_,idx))=best{
+                            added_instances[idx]=true;failed.push(self.instances[idx].formula);parts.push(Part::Instance(self.instances[idx].name.clone()));
+                        }
+                    } else {
                     for (idx, added) in added_instances.iter_mut().enumerate() {
                         if one_at_a_time && !failed.is_empty() {
                             break;
@@ -1581,6 +1607,7 @@ impl Solver {
                             failed.push(self.instances[idx].formula);
                             parts.push(Part::Instance(self.instances[idx].name.clone()));
                         }
+                    }
                     }
                     for formula in failed {
                         let Some(both) = conjoin(self, working, formula, budget) else {
