@@ -1,0 +1,18 @@
+pub struct benchrow {rank: u32, identity: string}
+struct benchrule {descending: bool}
+implement comparator for benchrule
+│ type item := benchrow
+│ control compare(rule: &benchrule, a: &benchrow, b: &benchrow) ■ before │ equal │ after
+│ │ ? a.rank = b.rank → ■ equal
+│ │ ? rule.descending →
+│ │ ┆ ? a.rank > b.rank → ■ before
+│ │ ┆ ■ after
+│ │ ? a.rank < b.rank → ■ before
+│ │ ■ after
+│ ╵
+╵
+pub control bench_prepare(source: &~[benchrow], first: usize, down: bool) ⊢ first ≤ len(source)
+    ■ prepared {end: usize} │ finished
+│ rule := benchrule {down}
+│ forward prepare_run(~source, first, rule)
+╵
