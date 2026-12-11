@@ -28,14 +28,30 @@ fn the_seeded_rails_source_varies_the_walk_and_the_ordered_observations() {
         .iter()
         .filter(|s| s.contains("∀ row ∈ ▾rows"))
         .collect();
+    let texts: Vec<_> = sources
+        .iter()
+        .filter(|s| s.starts_with("control walk(text:"))
+        .collect();
     assert_eq!(
         (vectors, iterators.len(), ranges, maps.len(), owned.len()),
         (29, 23, 37, 32, 32)
     );
     assert_eq!(
         sources.len(),
-        vectors + iterators.len() + ranges + maps.len() + owned.len()
+        vectors + iterators.len() + ranges + maps.len() + owned.len() + texts.len()
     );
+    assert_eq!(texts.len(), 21);
+    for form in [
+        "text: string",
+        "text: &string",
+        "∀ item ∈",
+        "∀ byte, item ∈",
+        "text[a..b]",
+        "║ ? item =",
+        "■ auto",
+    ] {
+        assert!(texts.iter().any(|source| source.contains(form)), "{form}");
+    }
     for fragment in [
         "■ auto",
         "■ seen {out: [[",
@@ -122,6 +138,55 @@ fn the_seeded_rails_source_varies_the_walk_and_the_ordered_observations() {
     assert!(
         !script::check_surface(&wrong).failures.is_empty(),
         "{wrong}"
+    );
+}
+
+#[test]
+fn generated_text_walks_visit_scalars_and_compare_with_every_byte() {
+    let options = fuzz::Options {
+        slice: 5,
+        native: true,
+        entries: 1,
+        hosts: 1,
+        ..Default::default()
+    };
+    for (seed, inputs) in [(26, 3), (184, 9)] {
+        let report = fuzz::campaign(seed, 1, &options);
+        assert!(
+            report.findings.is_empty(),
+            "seed {seed}: {:?}",
+            report.findings
+        );
+        let counts = report.rails_walks;
+        assert_eq!((counts.text_programs, counts.accepted_pairs), (1, 1));
+        assert_eq!(
+            (counts.compared_pairs, counts.native_runs),
+            (2 * inputs, 4 * inputs)
+        );
+        assert!(
+            counts.reference_text_steps > counts.text_steps,
+            "{counts:?}"
+        );
+        if seed == 26 {
+            // Empty, a four-byte scalar, and a 14-byte string with six scalars.
+            // The walk makes a final step at the end of each of the three inputs.
+            assert_eq!((counts.text_steps, counts.reference_text_steps), (20, 36));
+        }
+    }
+
+    let source = fuzz::rails_walk_source(184, options.fuel).unwrap();
+    assert!(source.contains("∀ byte, item ∈ text[a..b]"));
+    let wrong = source.replace("∀ byte, item ∈ text[a..b]", "∀ byte, item ∈ text");
+    let report = script::check_surface(&wrong);
+    assert!(report.stuck.is_empty(), "{:?}", report.stuck);
+    assert_eq!(report.runs, 9);
+    assert!(
+        report
+            .failures
+            .iter()
+            .any(|line| line.contains("run walk: expected done seen")),
+        "{:?}",
+        report.failures
     );
 }
 
