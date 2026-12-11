@@ -919,10 +919,12 @@ fn a_captured_swap_miss_preserves_the_vector_at_capture() {
         r#"
 control inspect(i : usize, j : usize) ■ { done {} }
     ⊤ ▷ ~v : [u8] := [4, 9]
+    ⊤ ▷ first : u8 := v[0]
+    ⊤ ▷ second : u8 := v[1]
     ⊤ ▷ result := capture swap(&~v, i, j)
     ⊤ ▷ d : Δ outcome(▾result) ▸ swapped {} │ out_of_bounds {}
     ⊤ ▷ ⊢ len(v) = 2
-    d.out_of_bounds ▷ ⊢ v[0] = 4 ∧ v[1] = 9
+    d.out_of_bounds ▷ ⊢ v[0] = first ∧ v[1] = second
     ⊤ ▷ ■ done {}
 
 //! run inspect(3, 0) => done done
@@ -936,10 +938,11 @@ control inspect(i : usize, j : usize) ■ { done {} }
         r#"
 control subsequent() ■ { done {} }
     ⊤ ▷ ~v : [u8] := [4, 9]
+    ⊤ ▷ first : u8 := v[0]
     ⊤ ▷ result := capture swap(&~v, 3, 0)
     ⊤ ▷ next : Δ swap(&~v, 0, 1) ▸ swapped {} │ out_of_bounds {}
     ⊤ ▷ d : Δ outcome(▾result) ▸ swapped {} │ out_of_bounds {}
-    d.out_of_bounds ▷ ⊢ v[0] = 4
+    d.out_of_bounds ▷ ⊢ v[0] = first
     ⊤ ▷ ■ done {}
 
 //! run subsequent() => stuck X7 E-Oblige
