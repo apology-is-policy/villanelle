@@ -1,7 +1,7 @@
 //! Seeded [U10] walks. The generated Rails and an independently written
 //! core loop must both produce the observations calculated from the inputs.
 
-use super::{Checked, Finding, Options, Report, checker, configs};
+use super::{Checked, Finding, FindingLanguage, Options, Report, checker, configs};
 use crate::codegen::run_native_batch;
 use crate::differential::{Verdict, compare};
 use crate::host::Script;
@@ -11,6 +11,7 @@ use std::fmt::Write;
 
 mod iterators;
 mod maps;
+mod owned;
 mod ranges;
 
 #[derive(Clone, Copy)]
@@ -51,6 +52,7 @@ enum Source {
     Vector(Vector),
     Iterator(iterators::Cursor),
     Map(maps::Map),
+    Owned(owned::Owned),
     Range(ranges::Range),
 }
 
@@ -69,7 +71,8 @@ impl Walk {
         if !rng.chance(1, 16) {
             return iterators::draw(seed)
                 .or_else(|| ranges::draw(seed))
-                .or_else(|| maps::draw(seed));
+                .or_else(|| maps::draw(seed))
+                .or_else(|| owned::draw(seed));
         }
         let element = *rng.pick(&["u8", "u16", "u32"]);
         let borrowed = rng.chance(1, 2);
@@ -110,6 +113,7 @@ impl Walk {
             Source::Vector(vector) => vector,
             Source::Iterator(cursor) => return cursor.expected(self, input),
             Source::Map(map) => return map.expected(self, input),
+            Source::Owned(owned) => return owned.expected(self, input),
             Source::Range(range) => return range.expected(input),
         };
         let mut out = Vec::new();
@@ -125,6 +129,7 @@ impl Walk {
     fn arguments(&self, input: &[u64]) -> String {
         match self.source {
             Source::Map(map) => map.arguments(input),
+            Source::Owned(_) => owned::arguments(input),
             Source::Range(range) => range.arguments(input),
             Source::Vector(_) | Source::Iterator(_) => format!("{input:?}"),
         }
@@ -149,6 +154,7 @@ impl Walk {
             Source::Vector(vector) => vector,
             Source::Iterator(cursor) => return cursor.rails(self),
             Source::Map(map) => return map.rails(self),
+            Source::Owned(owned) => return owned.rails(self),
             Source::Range(range) => return range.rails(self),
         };
         let ty = self.element;
@@ -189,6 +195,7 @@ impl Walk {
             Source::Vector(vector) => vector,
             Source::Iterator(cursor) => return cursor.reference(self),
             Source::Map(map) => return map.reference(self),
+            Source::Owned(owned) => return owned.reference(self),
             Source::Range(range) => return range.reference(self),
         };
         let start = usize::from(vector.tail);
@@ -239,6 +246,10 @@ pub struct Counts {
     pub programs: u64,
     pub iterator_programs: u64,
     pub map_programs: u64,
+    pub owned_vector_programs: u64,
+    pub owned_mutants: u64,
+    pub owned_rejected: u64,
+    pub owned_stuck_runs: u64,
     pub range_programs: u64,
     pub accepted_pairs: u64,
     /// One pair is the same input and width on the lowered and explicit core.
@@ -255,6 +266,7 @@ pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
     report.rails_walks.programs += 1;
     report.rails_walks.iterator_programs += u64::from(matches!(walk.source, Source::Iterator(_)));
     report.rails_walks.map_programs += u64::from(matches!(walk.source, Source::Map(_)));
+    report.rails_walks.owned_vector_programs += u64::from(matches!(walk.source, Source::Owned(_)));
     report.rails_walks.range_programs += u64::from(matches!(walk.source, Source::Range(_)));
     if let Err(detail) = compare_walk(
         &walk,
@@ -270,7 +282,15 @@ pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
             detail,
             program: format!("{rails}//! check\n{directives}"),
             reference_core: Some(reference),
+            language: FindingLanguage::Rails,
         });
+        return;
+    }
+    if options.mutants
+        && options.checker
+        && let Source::Owned(owned) = walk.source
+    {
+        owned.try_mutants(&walk, seed, options, report);
     }
 }
 

@@ -639,8 +639,15 @@ completed to a model of every term of the body. The search adds the facts
 and instances this model fails. Adding them together usually takes fewer
 candidates. When the diagram has grown by one sixteenth of the question's
 step allowance, the search can retry from the goal and `Ω`, with the steps
-still available. On the retry it adds the first failed fact or instance and
-asks for another candidate. Both attempts can use already proved lemmas.
+still available. On the retry it adds one premise per model. The first
+failed fact is taken. If every fact holds, the search reads the path of
+each failed instance in the model. It prefers the path with the fewest
+variables still open in the candidate. A path with none open excludes the
+whole candidate. Among ties it takes the earliest instance for a goal of
+history atoms alone, or the latest for a goal mentioning arithmetic terms.
+A history starts with the choices that led to it, while an arithmetic
+obligation can introduce terms of its own. Both attempts can use already
+proved lemmas.
 The retry can prove the goal with a small subset of the premises. A
 counterexample must satisfy them all ([M1]). Each new node of a search
 conjunction costs a step of [J6], including the nodes of an unfinished
@@ -1293,3 +1300,10 @@ it.
     place, since no term of the logic is a range of elements. Its elements
     are not related to those of `p`, which loses facts and admits nothing
     false.
+
+30. **11 December 2026, section 7.** On a retry the search chooses a failed
+    theory instance by its falsifying path. The earlier order of instances
+    reached the limit of [J6] while finding a feasible map history and
+    proving equality of two conditional expressions (RC46 in the review).
+    The question has the same allowance and a model must satisfy every
+    instance.
