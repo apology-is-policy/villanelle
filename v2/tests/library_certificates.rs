@@ -2,7 +2,7 @@
 use std::process::Command;
 use villanelle_v2::certificate;
 
-const MODULES: [&str; 9] = [
+const MODULES: [&str; 10] = [
     "library/membership.rails",
     "library/ordered_search.rails",
     "library/ordering.rails",
@@ -11,6 +11,7 @@ const MODULES: [&str; 9] = [
     "library/reduction.rails",
     "library/search.rails",
     "library/sequence_batches.rails",
+    "library/text.rails",
     "library/traversal.rails",
 ];
 
@@ -55,7 +56,8 @@ fn the_installed_modules_are_canonical_and_every_exported_question_has_a_valid_p
     assert_eq!(text.matches("\n# library/").count(), MODULES.len());
     assert_eq!(certificate::validate(&text).unwrap(), expected);
     assert!(text.contains(&format!(
-        "9 files checked, {expected} certificates validated, 0 failures"
+        "{} files checked, {expected} certificates validated, 0 failures",
+        MODULES.len()
     )));
 
     // A trivially closed membership goal has no proof for the opposite terminal.
