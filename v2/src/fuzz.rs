@@ -193,16 +193,6 @@ pub enum Checked {
     TimedOut,
 }
 
-impl Checked {
-    fn error(error: &check::Error) -> Self {
-        if error.clause == "J6" {
-            Self::Limited(error.to_string())
-        } else {
-            Self::Rejected(error.to_string())
-        }
-    }
-}
-
 pub fn checker(source: &str, seconds: u64) -> Checked {
     checker_with_counts(source, seconds).0
 }
@@ -223,6 +213,20 @@ struct Refusal {
     line: u32,
 }
 
+fn checker_error(error: check::Error) -> (Checked, Option<Refusal>) {
+    if error.clause == "J6" {
+        return (Checked::Limited(error.to_string()), None);
+    }
+    (
+        Checked::Rejected(error.to_string()),
+        Some(Refusal {
+            clause: error.clause,
+            control: error.control,
+            line: error.line,
+        }),
+    )
+}
+
 fn checker_with_site(
     source: &str,
     seconds: u64,
@@ -235,14 +239,7 @@ fn checker_with_site(
         let answer = std::panic::catch_unwind(|| match load(&source) {
             Ok(program) => match check::check(&program) {
                 Ok(_) => (Checked::Accepted, None),
-                Err(error) => (
-                    Checked::error(&error),
-                    Some(Refusal {
-                        clause: error.clause,
-                        control: error.control,
-                        line: error.line,
-                    }),
-                ),
+                Err(error) => checker_error(error),
             },
             Err(error) => (Checked::Rejected(format!("not resolved: {error}")), None),
         });
@@ -1091,12 +1088,15 @@ mod tests {
 
         let error = crate::facts::with_step_limit(3, || check::check(&program)).unwrap_err();
         assert_eq!(error.clause, "J6");
+        let diagnostic = error.to_string();
+        let (answer, refusal) = checker_error(error);
+        assert!(refusal.is_none());
         let mut report = Report::default();
         report.record_mutant(
             7,
             &mutant,
             wanted.clone(),
-            Checked::error(&error),
+            answer,
             Some(witness.clone()),
             60,
         );
@@ -1115,7 +1115,7 @@ mod tests {
             (finding.seed, finding.kind, &finding.program),
             (7, "limit", &wanted)
         );
-        assert!(finding.detail.contains(&error.to_string()));
+        assert!(finding.detail.contains(&diagnostic));
         assert!(finding.detail.contains(&witness));
 
         let answer = checker(&wanted, 60);
