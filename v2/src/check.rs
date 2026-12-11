@@ -6761,6 +6761,11 @@ impl<'a> BodyChecker<'a> {
             &at.visible,
             at.in_loop,
         )?;
+        // A suspension inside the boundary leaves its caller parked. A fault from
+        // a member of the caller's own set is delivered in this activation.
+        if bdef.is_async {
+            self.check_await(at, self.boundary_may_fault[bid])?;
+        }
         let uses = bdef.uses.clone();
         self.check_effects(&uses, &bname, at.reach, at.line, &at.visible, at.in_loop)?;
         if self.boundary_may_fault[bid] {

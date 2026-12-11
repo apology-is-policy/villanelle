@@ -1,0 +1,27 @@
+extern resource channel on fault release
+extern async control read(c : &channel) ■ { ok {} │ cancelled {} } faults uses io.net
+extern contingent control close(c : channel) ■ { closed {} } uses io.net
+
+async boundary request(c : channel) retains c {
+    1 ⊤ ▷ r : Δ await read(&c) ▸ ok {} │ cancelled {}
+    2 r.cancelled ▷ reason : string := "cancelled normally"
+    3 r.cancelled ▷ emit_cancel : Δ emit(&reason) ▸ done {}
+    4 ⊤ ▷ x : Δ close(c) ▸ closed {}
+    5 ⊤ ▷ terminate
+} contingency (m : string) {
+    1 ⊤ ▷ e : Δ emit(&m) ▸ done {}
+    2 ⊤ ▷ x : Δ close(c) ▸ closed {}
+    3 ⊤ ▷ terminate
+}
+
+async control member(c : channel) ■ { handled {} } uses io.net, console.write
+    1 ⊤ ▷ supervise request(c)
+    2 ⊤ ▷ ■ handled {}
+
+control serve(c : channel) ■ { handled {} } uses io.net, console.write
+    1 ⊤ ▷ r : Δ run member(c) ▸ handled {}
+    2 r.handled ▷ ■ handled {}
+
+//! run serve(channel#4) with [read -> ok; close -> closed] => done handled trace [read(channel#4) -> ok; close(channel#4) -> closed]
+//! run serve(channel#4) with [read -> fault "reader fault"; close -> closed] => done handled trace [read(channel#4) -> fault "reader fault"; emit("reader fault") -> done; close(channel#4) -> closed]
+//! run serve(channel#4) with [close -> closed] cancel_at 0 => done handled trace [emit("cancelled normally") -> done; close(channel#4) -> closed]

@@ -1843,6 +1843,7 @@ struct BoundaryLayout {
 
 #[derive(Clone, Debug)]
 struct SurfaceBoundaryDecl {
+    is_async: bool,
     body_end: u32,
     contingency_line: u32,
     end_line: u32,
@@ -5538,6 +5539,10 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             continue;
         }
 
+        let async_boundary = parser.peek() == &Tok::Async && parser.peek_next() == &Tok::Boundary;
+        if async_boundary {
+            parser.advance();
+        }
         if parser.eat(&Tok::Boundary) {
             if public {
                 return fail(line_no, "G12", "a named `boundary` is not `pub`");
@@ -5617,6 +5622,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     );
                 }
                 decls.push(TopDecl::Boundary(SurfaceBoundaryDecl {
+                    is_async: async_boundary,
                     body_end,
                     contingency_line: cont_line,
                     end_line: lines[index - 1].0,
@@ -5685,6 +5691,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 "Y12",
             )?;
             decls.push(TopDecl::Boundary(SurfaceBoundaryDecl {
+                is_async: async_boundary,
                 body_end,
                 contingency_line: cont_line,
                 end_line: lines[index - 1].0,
@@ -8263,6 +8270,7 @@ impl Elaborator {
         let contingency = self.elaborate_items(&boundary.contingency, &mut cont_ctx)?;
 
         Ok(BoundaryDecl {
+            is_async: boundary.is_async,
             name: boundary.name.clone(),
             parameters: boundary.parameters.clone(),
             retains: boundary.retains.clone(),
@@ -13571,10 +13579,15 @@ fn format_resource(res: &ResourceDecl, layout: &ResourceLayout, lines: &mut Form
 
 fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
     lines.mark(bnd.line);
+    let keyword = if bnd.is_async {
+        "async boundary"
+    } else {
+        "boundary"
+    };
     let head = bnd
         .layout
         .head
-        .format(format!("boundary {}", bnd.name), lines);
+        .format(format!("{keyword} {}", bnd.name), lines);
     let open = declaration_suffix(head, "(", bnd.layout.parameter_open, lines);
     let one_line = format!("{open}{})", format_params(&bnd.parameters));
     let mut head = if one_line.chars().count() <= WIDTH && !bnd.layout.parameters {

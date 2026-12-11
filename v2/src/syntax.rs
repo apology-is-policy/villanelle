@@ -76,6 +76,7 @@ pub struct ResourceDecl {
 
 #[derive(Clone, Debug)]
 pub struct BoundaryDecl {
+    pub is_async: bool,
     pub name: String,
     pub parameters: Vec<Parameter>,
     pub retains: Vec<String>,
@@ -975,6 +976,9 @@ impl Program {
                     out.push('\n');
                 }
                 Declaration::Boundary(b) => {
+                    if b.is_async {
+                        out.push_str("async ");
+                    }
                     let _ = write!(out, "boundary {}(", b.name);
                     print_parameters(&mut out, &b.parameters);
                     out.push(')');

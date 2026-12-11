@@ -2259,7 +2259,7 @@ enum Part {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Unit {
     Control,
-    NamedWork,
+    NamedWork { is_async: bool },
     NamedContingency,
 }
 
@@ -2287,11 +2287,17 @@ impl Frame {
     }
 }
 
+struct BoundaryHeader {
+    parameters: Vec<Parameter>,
+    retains: Vec<usize>,
+    is_async: bool,
+}
+
 struct Builder<'g, 'a> {
     globals: &'g mut Globals<'a>,
     controls: &'g [Control],
     control_is_external: &'g [bool],
-    boundaries: &'g [(String, Vec<Parameter>, bool, Vec<String>)],
+    boundaries: &'g [BoundaryHeader],
     control: Option<ControlId>,
     unit: Unit,
     /// For each control, whether its body holds `terminate n` ([F5]): it is
@@ -2311,7 +2317,9 @@ struct Builder<'g, 'a> {
 
 impl Builder<'_, '_> {
     fn in_async_body(&self) -> bool {
-        !self.in_contingency() && self.control.is_some_and(|cid| self.controls[cid].is_async)
+        !self.in_contingency()
+            && (matches!(self.unit, Unit::NamedWork { is_async: true })
+                || self.control.is_some_and(|cid| self.controls[cid].is_async))
     }
 
     /// The frame of the innermost lexical contingency around this point.
@@ -2976,7 +2984,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                     return fail(
                         line,
                         "W10",
-                        "`await next` occurs only in the body of an `async control`",
+                        "`await next` occurs only in the body of an `async control` or the protected work of an `async boundary`",
                     );
                 }
                 let Some((VarRef::Local(vid), ty)) = self.find(operation) else {
@@ -3011,7 +3019,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                     return fail(
                         line,
                         "W10",
-                        "`await` occurs only in the body of an `async control`",
+                        "`await` occurs only in the body of an `async control` or the protected work of an `async boundary`",
                     );
                 }
                 let Some(callee) = self.globals.control_ids.get(operation).copied() else {
@@ -3049,11 +3057,7 @@ impl<'g, 'a> Builder<'g, 'a> {
             }
             syntax::CallMode::Run => {
                 if self.in_async_body() {
-                    return fail(
-                        line,
-                        "W10",
-                        "`run` occurs only in a control that is not `async`",
-                    );
+                    return fail(line, "W10", "`run` requires synchronous work");
                 }
                 let Some(callee) = self.globals.control_ids.get(operation).copied() else {
                     return fail(line, "C1", format!("`{operation}` is not a control"));
@@ -4051,7 +4055,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                         return fail(
                             line,
                             "W10",
-                            "`tasks⟨f⟩()` occurs only in the body of an `async control`",
+                            "`tasks⟨f⟩()` occurs only in the body of an `async control` or the protected work of an `async boundary`",
                         );
                     }
                     if !*mutable {
@@ -4382,8 +4386,17 @@ impl<'g, 'a> Builder<'g, 'a> {
                 let Some(&bid) = self.globals.boundary_ids.get(boundary.as_str()) else {
                     return fail(line, "C1", format!("`{boundary}` is not a named boundary"));
                 };
+                if self.boundaries[bid].is_async && !self.in_async_body() {
+                    return fail(
+                        line,
+                        "W10",
+                        format!(
+                            "supervision of async boundary `{boundary}` requires an async body"
+                        ),
+                    );
+                }
                 let types: Vec<Type> = self.boundaries[bid]
-                    .1
+                    .parameters
                     .iter()
                     .map(|p| p.ty.clone())
                     .collect();
@@ -4408,7 +4421,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                     return fail(
                         line,
                         "W10",
-                        "`spawn` occurs only in the body of an `async control`",
+                        "`spawn` occurs only in the body of an `async control` or the protected work of an `async boundary`",
                     );
                 }
                 let Some(&callee) = self.globals.control_ids.get(control.as_str()) else {
@@ -4464,7 +4477,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                     return fail(
                         line,
                         "W10",
-                        "`cancel` occurs only in the body of an `async control`",
+                        "`cancel` occurs only in the body of an `async control` or the protected work of an `async boundary`",
                     );
                 }
                 let Some((VarRef::Local(set_var), set_ty)) = self.find(set) else {
@@ -6145,9 +6158,7 @@ pub fn resolve_with(
         });
     }
 
-    #[allow(clippy::type_complexity)]
-    let mut boundary_headers: Vec<(String, Vec<Parameter>, Vec<usize>, bool, Vec<String>)> =
-        Vec::new();
+    let mut boundary_headers = Vec::new();
     for b in &source_boundaries {
         if globals
             .boundary_ids
@@ -6199,7 +6210,11 @@ pub fn resolve_with(
             }
             retains_idx.push(idx);
         }
-        boundary_headers.push((b.name.clone(), parameters, retains_idx, false, Vec::new()));
+        boundary_headers.push(BoundaryHeader {
+            parameters,
+            retains: retains_idx,
+            is_async: b.is_async,
+        });
     }
 
     // Formulas of signatures, and the bodies of functions.
@@ -6293,20 +6308,20 @@ pub fn resolve_with(
 
     // Resolve named boundaries first so `supervise` knows their effects and fault behavior.
     let mut boundaries: Vec<BoundaryDef> = Vec::with_capacity(source_boundaries.len());
-    let summary_for_builder: Vec<(String, Vec<Parameter>, bool, Vec<String>)> = boundary_headers
-        .iter()
-        .map(|(n, p, _, mf, u)| (n.clone(), p.clone(), *mf, u.clone()))
-        .collect();
     for (bid, b) in source_boundaries.iter().enumerate() {
-        let (_, ref params, ref retains_idx, _, _) = boundary_headers[bid];
+        let header = &boundary_headers[bid];
+        let params = &header.parameters;
+        let retains_idx = &header.retains;
         // Build `B₁` (`body`).
         let mut b1_builder = Builder {
             globals: &mut globals,
             controls: &controls,
             control_is_external: &control_is_external,
-            boundaries: &summary_for_builder,
+            boundaries: &boundary_headers,
             control: None,
-            unit: Unit::NamedWork,
+            unit: Unit::NamedWork {
+                is_async: b.is_async,
+            },
             entry_only: &entry_only,
             protected: Vec::new(),
             touched: Cell::new(None),
@@ -6335,7 +6350,7 @@ pub fn resolve_with(
             globals: &mut globals,
             controls: &controls,
             control_is_external: &control_is_external,
-            boundaries: &summary_for_builder,
+            boundaries: &boundary_headers,
             control: None,
             unit: Unit::NamedContingency,
             entry_only: &entry_only,
@@ -6387,37 +6402,41 @@ pub fn resolve_with(
         for cb in [&body_ctrl, &contingency_ctrl] {
             for inner in &cb.bodies {
                 for s in &inner.statements {
-                    match &s.command {
+                    let callee = match &s.command {
+                        Command::Spawn { control, .. } => Some(*control),
                         Command::Decide { op_kind, .. }
                         | Command::Capture {
                             operation: op_kind, ..
                         } => match op_kind {
                             Operation::Control(cid)
                             | Operation::RunControl(cid)
-                            | Operation::AwaitControl(cid) => {
-                                for u in &controls[*cid].uses {
-                                    if !uses.contains(u) {
-                                        uses.push(u.clone());
-                                    }
-                                }
-                            }
+                            | Operation::AwaitControl(cid) => Some(*cid),
                             Operation::Builtin {
                                 op: BuiltinOp::Emit,
                                 ..
                             } => {
-                                let eff = "console.write".to_string();
-                                if !uses.contains(&eff) {
-                                    uses.push(eff);
+                                let effect = "console.write".to_owned();
+                                if !uses.contains(&effect) {
+                                    uses.push(effect);
                                 }
+                                None
                             }
-                            _ => {}
+                            _ => None,
                         },
-                        _ => {}
+                        _ => None,
+                    };
+                    if let Some(cid) = callee {
+                        for effect in &controls[cid].uses {
+                            if !uses.contains(effect) {
+                                uses.push(effect.clone());
+                            }
+                        }
                     }
                 }
             }
         }
         boundaries.push(BoundaryDef {
+            is_async: b.is_async,
             name: b.name.clone(),
             parameters: params.clone(),
             retains: retains_idx.clone(),
@@ -6459,18 +6478,6 @@ pub fn resolve_with(
         }
     }
 
-    let boundary_summary: Vec<(String, Vec<Parameter>, bool, Vec<String>)> = boundaries
-        .iter()
-        .map(|b| {
-            (
-                b.name.clone(),
-                b.parameters.clone(),
-                b.may_fault,
-                b.uses.clone(),
-            )
-        })
-        .collect();
-
     // Bodies of controls.
     let mut bodies = Vec::new();
     for (id, control) in source_controls.iter().enumerate() {
@@ -6482,7 +6489,7 @@ pub fn resolve_with(
             globals: &mut globals,
             controls: &controls,
             control_is_external: &control_is_external,
-            boundaries: &boundary_summary,
+            boundaries: &boundary_headers,
             control: Some(id),
             unit: Unit::Control,
             entry_only: &entry_only,
