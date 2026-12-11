@@ -585,6 +585,48 @@ fn the_mutator_reverses_reachable_slices_in_a_generated_program() {
     assert_eq!(locations.len(), 2);
 }
 
+/// A field projection must keep the original element loan live. The
+/// generated view of seed 111 reads its second source, the first element
+/// of a local vector. The mutator borrows that exact element exclusively
+/// before its projection.
+#[test]
+fn the_mutator_conflicts_with_a_generated_view_field_before_its_use() {
+    use villanelle_v2::{check, oracle::Value};
+
+    let seed = 111;
+    let tree = text::parse(&fuzz::program_in(seed, 5).print()).expect("reads");
+    let parsed = resolve::resolve(&tree).expect("resolves");
+    check::check(&parsed).expect("the generated program checks");
+    let runs = vec![("g0".to_string(), vec![Value::Bool(true)])];
+    let cfg = Config::default();
+    let mut host = Arithmetic(fuzz::host_of(&parsed, seed, 5));
+    let before = compare(&parsed, "g0", runs[0].1.clone(), &mut host, &cfg);
+    assert_eq!(before.verdict, Verdict::Same);
+    assert!(matches!(before.oracle.end, End::Done { .. }));
+    let targets: Vec<_> = mutate(&tree)
+        .into_iter()
+        .filter(|m| {
+            m.control == "g0"
+                && m.kind == Kind::ConflictingBorrow
+                && m.detail.starts_with("`&~v3[0]`")
+                && m.detail.contains("`window4`")
+        })
+        .collect();
+    assert_eq!(targets.len(), 1);
+    let mutant = &targets[0];
+    let Class::Stuck(stuck) = classify(mutant, &runs, seed, &cfg) else {
+        panic!("exclusive borrow did not invalidate the field");
+    };
+    assert_eq!((stuck.state, stuck.clause), (4, "B1"));
+    let typed = resolve::resolve(&mutant.program).expect("the new borrow resolves");
+    assert_eq!(
+        check::check(&typed)
+            .expect_err("the element is still lent")
+            .clause,
+        "L3"
+    );
+}
+
 /// The closures that the generator of slice 5 writes resolve in each of the
 /// first 900 programs ([W14], [W15]), which hold every shape of them often
 /// enough: a function given by name has no precondition and the type of
