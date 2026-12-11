@@ -986,7 +986,7 @@ fn a_walk_of_an_iterator_lends_a_hidden_copy_of_it_to_next_each_round_u10() {
 fn walks_bind_their_named_outputs_and_read_constructed_iterators_u9_u10() {
     let report = script::check_surface(WALK_EXPRESSIONS);
     assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
-    assert_eq!((report.runs, report.compared), (6, 6));
+    assert_eq!((report.runs, report.compared), (9, 9));
     let program = villanelle_v2::load_surface(WALK_EXPRESSIONS).expect("named outputs resolve");
     check::check(&program)
         .expect("named outputs check")
@@ -1009,14 +1009,17 @@ fn walks_bind_their_named_outputs_and_read_constructed_iterators_u9_u10() {
 control braced_offset(values: &[u32], skip: bool) exits skipped {n: usize} | all {n: usize} {
     ~n: usize := 0;
     for x in cursor {values, (if skip => 1 | 0)} { n <- n +| 1; }
-    delta skip { true => exit skipped {n}, false => exit all {n} }
+    delta skip {
+        true => { count := if skip => n | 0; exit skipped {count}; },
+        false => { count := if skip => 0 | n; exit all {count}; }
+    }
 }
 //! run braced_offset([3, 5], true) => done skipped {1}
 //! run braced_offset([3, 5], false) => done all {2}";
     let source = format!("{WALK_EXPRESSIONS}\n{plain}\n");
     let report = script::check_surface(&source);
     assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
-    assert_eq!((report.runs, report.compared), (10, 10));
+    assert_eq!((report.runs, report.compared), (13, 13));
     let plain_program = villanelle_v2::load_surface(&source).expect("plain walk resolves");
     check::check(&plain_program).expect("plain walk checks");
 
@@ -1044,12 +1047,13 @@ control braced_offset(values: &[u32], skip: bool) exits skipped {n: usize} | all
 /// Where a walk of an iterator is refused, a run is stuck: a view of the kind
 /// `drop` walked after a walk moved it ([O2]), the vector that a walk lends
 /// grown in its body, the vector that it lends exclusively read there, and an
-/// item read after its vector grew ([L3]). No other control is refused.
+/// item read after its vector grew ([L3]), and the slice in a constructor
+/// with an end past its source ([P5]). No other control is refused.
 #[test]
 fn the_checker_refuses_a_walk_of_an_iterator_exactly_where_a_run_is_stuck_o2_l3() {
     let report = script::check_surface(WALKS_STUCK);
     assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
-    assert_eq!(report.runs, 7);
+    assert_eq!((report.runs, report.compared), (9, 4));
     assert_eq!(surface::format(WALKS_STUCK).expect("formats"), WALKS_STUCK);
     let stuck: BTreeMap<&str, Vec<&str>> = report
         .stuck_in
@@ -1057,7 +1061,7 @@ fn the_checker_refuses_a_walk_of_an_iterator_exactly_where_a_run_is_stuck_o2_l3(
         .map(|(control, states)| {
             (
                 control.as_str(),
-                states.iter().map(|state| &state[..5]).collect(),
+                states.iter().map(String::as_str).collect(),
             )
         })
         .collect();
@@ -1069,7 +1073,8 @@ fn the_checker_refuses_a_walk_of_an_iterator_exactly_where_a_run_is_stuck_o2_l3(
             ("iterator⟨cursor⟩.next", vec!["X4 B1"]),
             ("iterator⟨marked⟩.next", vec!["X4 B1"]),
             ("kept", vec!["X4 B1"]),
-            ("moved", vec!["X2 E-"]),
+            ("moved", vec!["X2 E-Var"]),
+            ("unchecked", vec!["X7 E-Slice"]),
         ])
     );
     let (refused, abstract_refused) = refusals(WALKS_STUCK);
@@ -1080,6 +1085,7 @@ fn the_checker_refuses_a_walk_of_an_iterator_exactly_where_a_run_is_stuck_o2_l3(
             ("kept".to_string(), "L3"),
             ("moved".to_string(), "O2"),
             ("reads".to_string(), "L3"),
+            ("unchecked".to_string(), "P5"),
         ])
     );
     assert!(abstract_refused.is_empty(), "{abstract_refused:?}");
@@ -1156,8 +1162,8 @@ fn walks_of_iterators_run_in_compiled_code_as_in_the_oracle_u10() {
         assert_eq!(verify_native("walks.rails", &printed, bits), 22);
         assert_eq!(
             verify_native("walk_expressions.rails", &expressions, bits),
-            6
+            9
         );
-        assert_eq!(verify_native("stuck/walks.rails", &stuck, bits), 3);
+        assert_eq!(verify_native("stuck/walks.rails", &stuck, bits), 4);
     }
 }

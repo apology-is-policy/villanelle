@@ -36,3 +36,14 @@ control offset(values: &[u32], skip: bool) ■ done {n: usize}
 ╵
 //! run offset([3, 5], true) => done done {1}
 //! run offset([3, 5], false) => done done {2}
+
+control prefix(values: &[u32], stop: usize) ■ done {n: usize} │ too_long
+│ ? stop > len(values) → ■ too_long
+│ ~n: usize := 0
+│ ∀ x ∈ cursor {&values[0..stop], 0}
+│ ║ n ← n +| 1
+│ ■ done {n}
+╵
+//! run prefix([3, 5], 1) => done done {1}
+//! run prefix([], 0) => done done {0}
+//! run prefix([3], 2) => done too_long
