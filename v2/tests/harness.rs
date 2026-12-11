@@ -505,6 +505,10 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         report.rules.contains("E-Slice"),
         "no generated run evaluated a slice"
     );
+    assert!(
+        report.rules.contains("E-Text"),
+        "no generated run evaluated interpolation"
+    );
 }
 
 /// Reverse just the unequal range, which is taken through a borrow name;

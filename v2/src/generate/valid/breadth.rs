@@ -195,6 +195,53 @@ impl Generator<'_> {
         true
     }
 
+    /// Build a string at an ordinary data-expression site. A join can observe
+    /// a live integer or string without moving it. Use at most one string
+    /// place per join so loops can extend their strings without doubling them.
+    pub(super) fn string_expression(&mut self, ctx: &super::Ctx, literal: String) -> Expr {
+        let Some(draws) = self.text_draws.as_mut() else {
+            return Expr::String(literal);
+        };
+        if !draws.chance(1, 2) {
+            return Expr::String(literal);
+        }
+        let mut available: Vec<_> = ctx
+            .env
+            .iter()
+            .filter(|(name, slot)| {
+                !slot.gone
+                    && slot.lent.is_none()
+                    && !ctx.lent.contains(*name)
+                    && matches!(slot.ty, Type::String | Type::Int(_))
+            })
+            .collect();
+        let count = draws.index(6);
+        let mut parts = Vec::with_capacity(count);
+        for _ in 0..count {
+            let part = if !available.is_empty() && draws.chance(1, 2) {
+                let (variable, slot) = *draws.pick(&available);
+                if slot.ty == Type::String {
+                    available.retain(|(_, slot)| slot.ty != Type::String);
+                }
+                name(variable)
+            } else if draws.chance(1, 2) {
+                let ty = *draws.pick(&IntType::ALL);
+                if draws.chance(1, 2) {
+                    let end = if draws.chance(1, 2) { "min" } else { "max" };
+                    Expr::Field(Box::new(name(ty.name())), end.to_string())
+                } else {
+                    let low = if ty.is_signed() { -16 } else { 0 };
+                    Expr::Call(ty.name().into(), vec![super::int(draws.range(low, 16))])
+                }
+            } else {
+                let text = *draws.pick(&[literal.as_str(), "", "é", " {x} ", "→"]);
+                Expr::String(text.to_owned())
+            };
+            parts.push(part);
+        }
+        Expr::Call("$text_join".into(), parts)
+    }
+
     /// `p = q` or `p ≠ q` for two places of one type of data whose
     /// components all compare, where `env` has such places.
     pub(super) fn data_equality(&mut self, env: &Env) -> Option<Expr> {

@@ -1570,6 +1570,7 @@ impl Evaluator<'_> {
                 if self.frames.denies_text(text.len()) {
                     return fail(0, "E-Exhaust", "interpolation exceeds text capacity");
                 }
+                self.count("E-Text");
                 Value::String(text)
             }
             Expr::Trim(arg) => {

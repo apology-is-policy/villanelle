@@ -1181,6 +1181,9 @@ struct Generator<'r> {
     /// slice 5 without them are those they were.
     slices: bool,
     cuts: Rng,
+    /// A separate draw selects interpolation and its operands. Other programs
+    /// retain the same choices of expressions and statements.
+    text_draws: Option<Rng>,
     view: Option<views::View>,
     view_draws: Rng,
     view_used: bool,
@@ -3911,6 +3914,7 @@ pub fn valid(rng: &mut Rng) -> Program {
         calling: false,
         slices: false,
         cuts: Rng::new(0),
+        text_draws: None,
         view: None,
         view_draws: Rng::new(0),
         view_used: false,
@@ -3961,7 +3965,8 @@ pub fn valid_tasks(rng: &mut Rng) -> Program {
 /// the run may be given long (`changes.rs`, RG17); and in one in four
 /// conditional expressions (`conditionals.rs`); and in one in four
 /// closures: callable parameters, lambdas and the functions and controls
-/// given for them (`closures.rs`).
+/// given for them (`closures.rs`). One in four programs may assemble strings
+/// by observing strings and decimal integers in its current scope ([E-Text]).
 pub fn valid_breadth(rng: &mut Rng) -> Program {
     with_data(rng, true, true, true)
 }
@@ -3993,6 +3998,8 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     // One in four has slices.
     let mut cuts = Rng::new(mix(&[rng.clone().word(), 0x736c6963]));
     let slices = breadth && cuts.chance(1, 4);
+    let mut text_draws = Rng::new(mix(&[rng.clone().word(), 0x74657874]));
+    let text_enabled = breadth && text_draws.chance(1, 4);
     let mut view_draws = Rng::new(mix(&[rng.clone().word(), 0x76696577]));
     let view =
         (breadth && view_draws.chance(1, 4)).then(|| views::View::draw(&mut view_draws, &palette));
@@ -4049,6 +4056,7 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         calling: false,
         slices,
         cuts,
+        text_draws: text_enabled.then_some(text_draws),
         view,
         view_draws,
         view_used: false,
