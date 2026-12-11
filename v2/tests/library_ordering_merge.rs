@@ -1,7 +1,8 @@
 //! Observable ordering and ownership at a private adjacent merge.
 use std::fmt::Write;
-use villanelle_v2::{check, codegen, script, surface};
+use villanelle_v2::{check, codegen, differential, host, oracle, script, surface, typed};
 
+const ENTRY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/library/ordering.rails");
 const LIBRARY: &str = include_str!("../library/ordering.rails");
 const CALLER: &str = r#"
 struct row {rank: u8, id: string}
@@ -31,6 +32,20 @@ control arrange(source: [row], space: [row], first: usize, middle: usize, end: u
 
 fn source() -> String {
     format!("{LIBRARY}\n{CALLER}")
+}
+
+fn core(source: &str) -> String {
+    surface::elaborate_with_files(ENTRY, &mut |path| {
+        if path == ENTRY {
+            Ok(source.to_owned())
+        } else {
+            std::fs::read_to_string(path).map_err(|error| error.to_string())
+        }
+    })
+    .unwrap()
+    .closed_program()
+    .unwrap()
+    .print()
 }
 
 fn print_rows(rows: &[(u8, usize)]) -> String {
@@ -98,7 +113,7 @@ fn the_merge_keeps_stable_original_ids_and_untouched_neighbors() {
             }
         }
     }
-    let report = script::check_surface(&program);
+    let report = script::check_surface_entry(ENTRY, &program);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!((report.runs, report.compared), (800, 800));
     assert_eq!(cases, report.runs);
@@ -106,11 +121,7 @@ fn the_merge_keeps_stable_original_ids_and_untouched_neighbors() {
 
 #[test]
 fn compiled_merges_move_original_ids_in_both_directions() {
-    let mut program = surface::elaborate_with_warnings(&source())
-        .unwrap()
-        .closed_program()
-        .unwrap()
-        .print();
+    let mut program = core(&source());
     let mut expected = Vec::new();
     for (left, right) in [
         (vec![1, 3], vec![0, 1, 2, 3]),
@@ -150,7 +161,7 @@ fn invalid_ranges_and_nonempty_workspace_are_stuck_and_rejected() {
         "    ⊢ first ≤ middle ∧ middle ≤ end ∧ end ≤ len(source) ∧ len(space) = 0\n",
         "",
     );
-    let error = check::check(&villanelle_v2::load_surface(&unguarded).unwrap()).unwrap_err();
+    let error = check::check(&villanelle_v2::load(&core(&unguarded)).unwrap()).unwrap_err();
     assert_eq!(error.clause, "P3", "{error}");
     for input in [
         "arrange([], [], 1, 0, 0, false)",
@@ -158,9 +169,10 @@ fn invalid_ranges_and_nonempty_workspace_are_stuck_and_rejected() {
         "arrange([], [], 0, 0, 1, false)",
         r#"arrange([], [row {0, "live"}], 0, 0, 0, false)"#,
     ] {
-        let report = script::check_surface(&format!(
-            "{unguarded}\n//! run {input} => stuck X7 E-Call\n"
-        ));
+        let report = script::check_surface_entry(
+            ENTRY,
+            &format!("{unguarded}\n//! run {input} => stuck X7 E-Call\n"),
+        );
         assert!(report.failures.is_empty(), "{:?}", report.failures);
         assert_eq!(report.runs, 1);
         assert!(!report.stuck.is_empty());
@@ -182,7 +194,9 @@ fn the_shorter_run_sets_comparison_order_and_the_side_of_a_tie() {
         &caller[..begin],
         &caller[end..]
     );
-    let mut source = format!("{LIBRARY}\n{caller}\n//! check\n");
+    let source = format!("{LIBRARY}\n{caller}");
+    let typed = villanelle_v2::load(&core(&source)).unwrap();
+    check::check(&typed).unwrap().revalidate().unwrap();
     for (left, right, steps) in [
         (
             &[1, 3][..],
@@ -211,19 +225,58 @@ fn the_shorter_run_sets_comparison_order_and_the_side_of_a_tie() {
             .map(|(_, _, tag)| format!("decide -> {tag}"))
             .collect::<Vec<_>>()
             .join("; ");
-        let trace = steps
-            .iter()
-            .map(|(a, b, tag)| format!(r#"decide("id{a}", "id{b}") -> {tag}"#))
-            .collect::<Vec<_>>()
-            .join("; ");
         let (args, end) = case(left, right, false);
-        writeln!(
-            source,
-            "//! run {args} with [{answers}] => {end} trace [{trace}]"
-        )
-        .unwrap();
+        let program = format!(
+            "{}\n//! run {args} with [{answers}] => {end}\n",
+            core(&source)
+        );
+        let (_, runs) = script::native_runs(&program).unwrap();
+        let spec = &runs[0];
+        let expected: Vec<_> = steps
+            .iter()
+            .map(|(a, b, _)| {
+                vec![
+                    oracle::Value::String(format!("id{a}")),
+                    oracle::Value::String(format!("id{b}")),
+                ]
+            })
+            .collect();
+        for width in [32, 64] {
+            let mut observed = Comparisons {
+                script: host::Script {
+                    answers: spec.answers.clone().into(),
+                },
+                pairs: Vec::new(),
+            };
+            let result = differential::compare(
+                &typed,
+                &spec.entry,
+                spec.arguments.clone(),
+                &mut observed,
+                &spec.config(width),
+            );
+            assert_eq!(result.verdict, differential::Verdict::Same);
+            assert_eq!(result.oracle.end.to_string(), end);
+            assert_eq!(observed.pairs, expected);
+            assert!(observed.script.answers.is_empty());
+        }
     }
-    let report = script::check_surface(&source);
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert_eq!((report.runs, report.compared), (2, 2));
+}
+
+struct Comparisons {
+    script: host::Script,
+    pairs: Vec<Vec<oracle::Value>>,
+}
+
+impl host::Host for Comparisons {
+    fn call(
+        &mut self,
+        control: &typed::Control,
+        arguments: &[oracle::Value],
+        config: &oracle::Config,
+    ) -> Result<host::Answer, String> {
+        assert_eq!(control.name, "decide");
+        self.pairs.push(arguments.to_vec());
+        self.script.call(control, arguments, config)
+    }
 }
