@@ -1,4 +1,4 @@
-name: Qualify direct immediate swap successors and ordinary public exchange
+name: Measure Boolean comparator direction loads in the concrete public sort
 on: workflow_dispatch
 permissions:
   contents: read
@@ -7,65 +7,7 @@ env:
   RUSTUP_TOOLCHAIN: 1.97.1
   CARGO_INCREMENTAL: '0'
 jobs:
-  emit:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-        with:
-          github-token: ${{ github.token }}
-          run-id: 48768616537
-          name: emitted
-          path: controls
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-        with:
-          github-token: ${{ github.token }}
-          run-id: 48770203745
-          name: exchange-source
-          path: exchange
-      - run: |
-          set -euo pipefail
-          df -h .
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-          cargo fmt --manifest-path v2/Cargo.toml --check
-          cargo clippy --locked --manifest-path v2/Cargo.toml --all-targets -- -D warnings
-          cargo test --locked --manifest-path v2/Cargo.toml --test impossible_successors --test swap_successor_dispatch --test collection_swap_native --test collection_swap --test guarded_merge_native --test library_stable_sort
-          cargo build --locked --manifest-path v2/Cargo.toml --release --bin vn2
-          cli=v2/target/release/vn2
-          bench=experiments/collections_review/powersort_native
-          mkdir -p "$bench" modules
-          cp controls/consumer.rails "$bench/consumer.rails"
-          "$cli" test "$bench/consumer.rails" | tee modules/oracle.txt
-          "$cli" check --certificates "$bench/consumer.rails" > modules/certificates.txt
-          "$cli" validate modules/certificates.txt
-          "$cli" emit-llvm "$bench/consumer.rails" > modules/limited.ll
-          "$cli" emit-c "$bench/consumer.rails" > modules/module.h
-          cmp modules/module.h controls/current.h
-          cmp modules/certificates.txt controls/previous-certificates.txt
-          "$cli" emit-llvm exchange/exchange.rails > modules/exchange-limited.ll
-          cmp modules/exchange-limited.ll exchange/previous.ll
-          cp controls/previous.ll modules/ordinary.ll
-          cp controls/current.ll modules/broad.ll
-          sha256sum modules/*.ll
-          python3 - <<'PYCHECK'
-          from pathlib import Path
-          import re
-          core=Path("modules/limited.ll").read_text()
-          sections=re.split(r'^define ',core,flags=re.M)
-          found=0
-          for section in sections:
-              for target in re.findall(r'^swap_out_of_bounds_\d+:\n  br label %(\w+)',section,re.M):
-                  assert re.search(r'^'+re.escape(target)+r':\n  unreachable$',section,re.M),target
-                  found+=1
-          assert found==4,found
-          PYCHECK
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: immediate-emitted
-          path: modules
   compare:
-    needs: emit
     strategy:
       fail-fast: false
       matrix:
@@ -75,6 +17,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
+          github-token: ${{ github.token }}
+          run-id: 48771135891
           name: immediate-emitted
           path: comparison
       - run: |
@@ -87,34 +31,73 @@ jobs:
           chosen=$(command -v clang-18 || command -v clang-17 || command -v clang-16 || command -v clang-15)
           ln -s "$chosen" "$RUNNER_TEMP/native-clang/clang"
           echo "$RUNNER_TEMP/native-clang" >> "$GITHUB_PATH"
-      - run: |
+      - name: Install instruction and branch profiler
+        if: matrix.runner == 'ubuntu-24.04'
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y -qq valgrind
+          echo "PROFILE=1" >> "$GITHUB_ENV"
+      - name: Compare repeated rule reads on the concrete nonaliasing benchmark
+        run: |
           set -euo pipefail
           git fetch -q --depth=1 origin a21859a8217b5991710c3e5c92d384811d41b1e8
           cd comparison
-          for file in driver.c rust.rs summarize.py natural_controls_rust.py natural_controls_layout.sh; do
+          for file in driver.c rust.rs instrument.py; do
             git show FETCH_HEAD:experiments/collections_review/powersort_native/$file > "$file"
           done
-          for variant in limited broad ordinary; do
-            cp "$variant.ll" emitted.ll
-            clang -O3 -march=native -Wno-override-module -c emitted.ll -o emitted.o
-            cp emitted.o "$variant.o"
-            objdump -drwC emitted.o > "$variant.asm"
-            sha256sum emitted.o "$variant.asm" >> object-sha256.txt
+          python3 ../experiments/collections_review/powersort_native/rule_read_probe.py
+          { rustc -Vv; clang --version; lscpu; uname -sm; } > environment.txt
+          sha256sum normal.ll prepare.ll merge.ll both.ll > sha256.txt
+          cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
+          for pass in time profile; do
+            if [[ "$pass" == profile ]]; then
+              [[ "${PROFILE:-0}" == 1 ]] || break
+              arch=(-march=x86-64-v3 -g)
+              rarch=(-C target-cpu=x86-64-v3 -g)
+              defs=(-DQUICK)
+            else
+              arch=(-march=native)
+              rarch=(-C target-cpu=native)
+              defs=()
+            fi
+            rustc --edition 2024 -D warnings -C opt-level=3 "${rarch[@]}" -C panic=abort --crate-type staticlib rust.rs -o rust.a
+            for v in normal merge prepare both; do
+              clang -O3 "${arch[@]}" -Wno-override-module -c "$v.ll" -o assembled.o
+              if [[ "$v" == normal ]]; then cp assembled.o normal.o; else
+                nm -g --defined-only assembled.o | awk -v pre="$v" '{print $NF" "pre"_"$NF}' > symbols
+                objcopy --redefine-syms=symbols assembled.o "$v.o"
+              fi
+              objdump -drwC "$v.o" > "$pass-$v.asm"
+            done
+            for order in normal_first variants_first; do
+              if [[ "$order" == normal_first ]]; then objs=(normal.o prepare.o merge.o both.o); else objs=(both.o merge.o prepare.o normal.o); fi
+              clang -DRULE_READ -std=c11 -O3 "${arch[@]}" "${defs[@]}" -Wall -Wextra -Werror controlled.c "${objs[@]}" rust.a -ldl -lpthread -lm -o compare
+              if [[ "$pass" == time ]]; then
+                taskset -c "$cpu" ./compare > "$order.csv"
+                nm -nS "compare" | grep 'vn2_call_arrange' > "$order-addresses.txt"
+              else
+                for case in 32:1:0 32768:5:0 32768:5:1 4096:4:0; do
+                  IFS=: read -r n pattern down <<< "$case"
+                  for method in 0 1 2 3 4; do
+                    names=(vn2_call_arrange prepare_vn2_call_arrange merge_vn2_call_arrange both_vn2_call_arrange rust_powersort)
+                    tag="$n-$pattern-$down-$method"
+                    valgrind --tool=callgrind --branch-sim=yes --collect-atstart=no --toggle-collect="${names[$method]}" --callgrind-out-file="callgrind.$tag" ./compare "$n" "$pattern" "$down" "$method" > "profile.$tag.log" 2>&1
+                  done
+                done
+                break
+              fi
+            done
           done
-          if cmp limited.o broad.o; then echo identical > limited-vs-broad.txt; else echo distinct > limited-vs-broad.txt; fi
-          cp limited.ll current.ll
-          cp ordinary.ll old.ll
-          tail -n +9 natural_controls_layout.sh | (echo 'set -euo pipefail'; cat) > paired.sh
-          bash paired.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: immediate-${{ matrix.runner }}
+          name: direction-${{ matrix.runner }}
           path: |
-            comparison/current_first*.csv
-            comparison/previous_first*.csv
+            comparison/normal_first.csv
+            comparison/variants_first.csv
             comparison/environment.txt
             comparison/*-addresses.txt
             comparison/*-sha256.txt
-            comparison/limited-vs-broad.txt
+            comparison/callgrind.*
+            comparison/sha256.txt
             comparison/*.asm
