@@ -1,4 +1,4 @@
-name: Controlled x86 placement and carryover in the checked public sort
+name: Exact EPYC 9V74 and Clang 15 public-sort replay
 on: workflow_dispatch
 permissions:
   contents: read
@@ -6,44 +6,59 @@ permissions:
 env:
   RUSTUP_TOOLCHAIN: 1.97.1
 jobs:
-  measure:
+  sample:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            replica: 2
-            order: b a
-          - os: ubuntu-22.04
-            replica: 3
-            order: a b
-    runs-on: ${{ matrix.os }}
+        replica: [1, 2, 3, 4]
+    runs-on: ubuntu-22.04
     steps:
+      - name: Record CPU model and compiler on every assigned runner
+        id: host
+        run: |
+          set -euo pipefail
+          model=$(LC_ALL=C lscpu | awk -F: '/^Model name:/{gsub(/^ +| +$/, "", $2); print $2}')
+          compiler=$(command -v clang-15 || true)
+          version=unavailable
+          if [[ -n "$compiler" ]]; then version=$("$compiler" -dumpversion); fi
+          match=false
+          if [[ "$model" == 'AMD EPYC 9V74 80-Core Processor' && "$version" == 15.0.7 ]]; then match=true; fi
+          printf 'replica\tmodel\tclang\tmatched\n%s\t%s\t%s\t%s\n' "${{ matrix.replica }}" "$model" "$version" "$match" | tee "$RUNNER_TEMP/placement-host.tsv"
+          echo "match=$match" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: host-${{ matrix.replica }}
+          path: ${{ runner.temp }}/placement-host.tsv
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: steps.host.outputs.match == 'true'
+        with:
+          fetch-depth: 4
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        if: steps.host.outputs.match == 'true'
         with:
           github-token: ${{ github.token }}
           run-id: 48782893208
           name: loop-emitted
           path: comparison
-      - run: |
+      - name: Replay the unchanged x86 experiment
+        if: steps.host.outputs.match == 'true'
+        run: |
           set -euo pipefail
           df -h .
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-          if [[ "${{ matrix.os }}" = ubuntu-22.04 ]]; then
-            chosen=$(command -v clang-18 || command -v clang-17 || command -v clang-16 || command -v clang-15)
-            mkdir -p "$RUNNER_TEMP/placement-clang"
-            ln -s "$chosen" "$RUNNER_TEMP/placement-clang/clang"
-            export PATH="$RUNNER_TEMP/placement-clang:$PATH"
-          fi
+          mkdir -p "$RUNNER_TEMP/placement-clang"
+          ln -s "$(command -v clang-15)" "$RUNNER_TEMP/placement-clang/clang"
+          export PATH="$RUNNER_TEMP/placement-clang:$PATH"
           cd comparison
           study=../experiments/collections_review/powersort_native/placement_balance
+          git diff --exit-code 5dce722f37457a4290be3e28cad608e7b830843e -- "$study"/{build.sh,check.py,contrast.py,prepare.py,replay.c,run.sh,schedule.py}
           bash "$study/build.sh"
-          bash "$study/run.sh" ${{ matrix.order }}
+          if (( ${{ matrix.replica }} % 2 )); then order=(a b); else order=(b a); fi
+          bash "$study/run.sh" "${order[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
+        if: always() && steps.host.outputs.match == 'true'
         with:
-          name: placement-${{ matrix.os }}-${{ matrix.replica }}
+          name: placement-9v74-${{ matrix.replica }}
           path: |
             comparison/measure-*.csv
             comparison/summary.csv
