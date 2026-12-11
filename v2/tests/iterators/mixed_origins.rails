@@ -1,0 +1,35 @@
+view struct pair {source: &u32, scratch: &~u32}
+
+control item(it: &~pair) ■ found {value: &u32 ∈ it.*}
+│ value: &u32 := it.source
+│ ■ found {value}
+╵
+
+control read_after_write() ■ done {n: u32}
+│ ~source: u32 := 17
+│ ~scratch: u32 := 23
+│ ~cursor: pair := pair {&source, ~scratch}
+│ Δ item(~cursor): found {got}
+│ scratch ← 42
+│ ■ done {got +| 0}
+╵
+//! run read_after_write() => done done {17}
+
+view struct nested {inner: pair, count: usize}
+
+control nested_item(it: &~nested) ■ found {value: &u32 ∈ it.*}
+│ value: &u32 := it.inner.source
+│ ■ found {value}
+╵
+
+control read_through_reborrow() ■ done {n: u32}
+│ ~source: u32 := 29
+│ ~scratch: u32 := 11
+│ loan: &~u32 := ~source
+│ inner: pair := pair {&loan, ~scratch}
+│ ~cursor: nested := nested {inner, 3}
+│ Δ nested_item(~cursor): found {got}
+│ scratch ← 42
+│ ■ done {got +| 0}
+╵
+//! run read_through_reborrow() => done done {29}

@@ -7434,15 +7434,43 @@ enum Holder {
     Temp(usize),
 }
 
+/// A loan carried by a value. Even an exclusive loan can be inherited by a
+/// shared field through a reborrow. The field that carries it, not the
+/// original loan's mode, determines whether an item with origin `∈ y.*`
+/// can hold it.
+#[derive(Clone, Copy, Debug)]
+struct CarriedLoan {
+    id: usize,
+    guard: Formula,
+    exclusive_field_only: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Holding {
+    holder: Holder,
+    guard: Formula,
+    exclusive_field_only: bool,
+}
+
+impl Holding {
+    fn new(holder: Holder, guard: Formula) -> Self {
+        Self {
+            holder,
+            guard,
+            exclusive_field_only: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct Loan {
     place: LoanPlace,
     mode: BorrowMode,
     created_on: Formula,
-    holders: Vec<(Holder, Formula)>,
+    holders: Vec<Holding>,
 }
 
-type LeaveLoanRecord = (BodyId, usize, Formula, Vec<Vec<(usize, Formula)>>);
+type LeaveLoanRecord = (BodyId, usize, Formula, Vec<Vec<CarriedLoan>>);
 
 struct EvalCtx<'c> {
     r_i: Formula,
@@ -7871,7 +7899,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     },
                     mode,
                     created_on: bdd::TRUE,
-                    holders: vec![(Holder::Var(pidx), bdd::TRUE)],
+                    holders: vec![Holding::new(Holder::Var(pidx), bdd::TRUE)],
                 });
             }
             // The loans of the shared borrows of the view behind an `&~V`
@@ -7885,7 +7913,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     },
                     mode: BorrowMode::Shared,
                     created_on: bdd::TRUE,
-                    holders: vec![(Holder::Var(pidx), bdd::TRUE)],
+                    holders: vec![Holding::new(Holder::Var(pidx), bdd::TRUE)],
                 });
             }
         }
@@ -8370,15 +8398,19 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         running
     }
 
-    fn loans_for_holder(&mut self, holder: Holder, r_i: Formula) -> Vec<(usize, Formula)> {
+    fn loans_for_holder(&mut self, holder: Holder, r_i: Formula) -> Vec<CarriedLoan> {
         let mut out = Vec::new();
         for lid in 0..self.loans.len() {
             let holders = self.loans[lid].holders.clone();
-            for (h, hg) in holders {
-                if h == holder {
-                    let g = self.bc.solver.bdd.and(r_i, hg);
+            for carried in holders {
+                if carried.holder == holder {
+                    let g = self.bc.solver.bdd.and(r_i, carried.guard);
                     if g != bdd::FALSE {
-                        out.push((lid, g));
+                        out.push(CarriedLoan {
+                            id: lid,
+                            guard: g,
+                            exclusive_field_only: carried.exclusive_field_only,
+                        });
                     }
                 }
             }
@@ -8386,21 +8418,43 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         out
     }
 
-    fn attach_holder_loans(&mut self, holder: Holder, src: &[(usize, Formula)], guard: Formula) {
+    fn attach_holder_loans(&mut self, holder: Holder, src: &[CarriedLoan], guard: Formula) {
         if guard == bdd::FALSE {
             return;
         }
-        for &(lid, shg) in src {
-            let g = self.bc.solver.bdd.and(guard, shg);
+        for carried in src {
+            let g = self.bc.solver.bdd.and(guard, carried.guard);
             if g == bdd::FALSE {
                 continue;
             }
-            let holders = &mut self.loans[lid].holders;
-            if let Some((_, existing)) = holders.iter_mut().find(|(h, _)| *h == holder) {
-                *existing = self.bc.solver.bdd.or(*existing, g);
+            let holders = &mut self.loans[carried.id].holders;
+            if let Some(existing) = holders.iter_mut().find(|h| h.holder == holder) {
+                existing.guard = self.bc.solver.bdd.or(existing.guard, g);
+                existing.exclusive_field_only &= carried.exclusive_field_only;
             } else {
-                holders.push((holder, g));
+                holders.push(Holding {
+                    holder,
+                    guard: g,
+                    exclusive_field_only: carried.exclusive_field_only,
+                });
             }
+        }
+    }
+
+    /// A callee can put any loan allowed by an ordinary origin in any
+    /// borrow field of its result. Only the result's constructor knows
+    /// which field, and it may be behind a host or an abstract control.
+    fn attach_origin_loans(&mut self, var: VarId, src: &[CarriedLoan], guard: Formula) {
+        if self.bc.program.is_view(&self.bc.body.vars[var].ty)
+            && src.iter().any(|loan| loan.exclusive_field_only)
+        {
+            let mut possible = src.to_vec();
+            for loan in &mut possible {
+                loan.exclusive_field_only = false;
+            }
+            self.attach_holder_loans(Holder::Var(var), &possible, guard);
+        } else {
+            self.attach_holder_loans(Holder::Var(var), src, guard);
         }
     }
 
@@ -8427,7 +8481,12 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             }
             let mut through_guard = bdd::FALSE;
             let mut holder_live = bdd::FALSE;
-            for (h, hg) in &l_holders {
+            for Holding {
+                holder: h,
+                guard: hg,
+                ..
+            } in &l_holders
+            {
                 if Some(*h) == through {
                     through_guard = self.bc.solver.bdd.or(through_guard, *hg);
                 }
@@ -8510,24 +8569,26 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         var: VarId,
         prefix: &[(StructId, usize)],
         r_i: Formula,
-    ) -> Vec<(usize, Formula)> {
+    ) -> Vec<CarriedLoan> {
         let mut loans = self.loans_for_holder(Holder::Var(var), r_i);
         if self.behind_a_shared_field(var, prefix) {
-            loans.retain(|&(lid, _)| matches!(self.loans[lid].place.root, LoanRoot::ParamHeld(_)));
+            loans.retain(|item| matches!(self.loans[item.id].place.root, LoanRoot::ParamHeld(_)));
         }
         loans
     }
 
     /// The loans of the operand `argument` that a payload `∈ y.*` holds:
-    /// all but those on the view itself ([L1]).
-    fn held_through(&self, argument: &Expr, loans: &[(usize, Formula)]) -> Vec<(usize, Formula)> {
+    /// those carried by a shared field, apart from the loan on the view itself ([L1]).
+    fn held_through(&self, argument: &Expr, loans: &[CarriedLoan]) -> Vec<CarriedLoan> {
         let Some(view) = operand_root(argument) else {
             return loans.to_vec();
         };
         loans
             .iter()
             .copied()
-            .filter(|&(lid, _)| !on_the_view(&self.loans[lid].place.root, view))
+            .filter(|item| {
+                !item.exclusive_field_only && !on_the_view(&self.loans[item.id].place.root, view)
+            })
             .collect()
     }
 
@@ -8538,7 +8599,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         ctx: &EvalCtx<'_>,
         active_temps: &mut Vec<Holder>,
         line: u32,
-    ) -> Result<Vec<(usize, Formula)>, Error> {
+    ) -> Result<Vec<CarriedLoan>, Error> {
         match expr {
             // [L1]: a lambda lends each name it captures shared, as `&z`
             // does, and gives the loans to what it is an operand of, as the
@@ -8738,9 +8799,13 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     place: lp.clone(),
                     mode: *mode,
                     created_on: ctx.r_i,
-                    holders: vec![(temp, ctx.r_i)],
+                    holders: vec![Holding::new(temp, ctx.r_i)],
                 });
-                let mut ret = vec![(lid, ctx.r_i)];
+                let mut ret = vec![CarriedLoan {
+                    id: lid,
+                    guard: ctx.r_i,
+                    exclusive_field_only: false,
+                }];
                 if let LoanRoot::Behind(var, prefix) = &lp.root {
                     let inherited = self.inherited_behind(*var, prefix, ctx.r_i);
                     self.attach_holder_loans(temp, &inherited, ctx.r_i);
@@ -8870,8 +8935,17 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 if self.bc.program.structs[*sid].is_view {
                     let per_arg = self.eval_loan_operands(items, ctx, active_temps, line)?;
                     let mut out = Vec::new();
-                    for item in per_arg {
-                        out.extend(item);
+                    for (mut carried, field) in per_arg
+                        .into_iter()
+                        .zip(&self.bc.program.structs[*sid].fields)
+                    {
+                        if let Type::Ref(mode, _) = field.ty {
+                            for loan in &mut carried {
+                                loan.exclusive_field_only = mode == BorrowMode::Exclusive;
+                            }
+                        }
+                        // A nested view keeps the classification of its own borrow fields.
+                        out.extend(carried);
                     }
                     Ok(out)
                 } else {
@@ -8959,8 +9033,8 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         ctx: &EvalCtx<'_>,
         active_temps: &mut Vec<Holder>,
         line: u32,
-    ) -> Result<Vec<Vec<(usize, Formula)>>, Error> {
-        let mut results: Vec<Option<Vec<(usize, Formula)>>> = vec![None; exprs.len()];
+    ) -> Result<Vec<Vec<CarriedLoan>>, Error> {
+        let mut results: Vec<Option<Vec<CarriedLoan>>> = vec![None; exprs.len()];
         let pass1: Vec<usize> = (0..exprs.len()).filter(|&i| !exprs[i].lends()).collect();
         let pass2: Vec<usize> = (0..exprs.len()).filter(|&i| exprs[i].lends()).collect();
 
@@ -9024,7 +9098,10 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
 
         let mut env_map: BTreeMap<VarId, Vec<(LoanPlace, BorrowMode)>> = BTreeMap::new();
         for loan in &self.loans {
-            for &(holder, hg) in &loan.holders {
+            for &Holding {
+                holder, guard: hg, ..
+            } in &loan.holders
+            {
                 if let Holder::Var(v) = holder
                     && (ancestors.contains(&self.bc.body.vars[v].body)
                         || head.parameters.contains(&v))
@@ -9102,9 +9179,10 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     l.place == *place
                         && l.mode == *mode
                         && self.bc.solver.bdd.implies(r_loop, l.created_on) == bdd::TRUE
-                        && l.holders.iter().any(|&(h, hg)| {
-                            h == Holder::Var(*holder)
-                                && self.bc.solver.bdd.implies(r_loop, hg) == bdd::TRUE
+                        && l.holders.iter().any(|h| {
+                            h.holder == Holder::Var(*holder)
+                                && !h.exclusive_field_only
+                                && self.bc.solver.bdd.implies(r_loop, h.guard) == bdd::TRUE
                         })
                 });
                 if !already_covered {
@@ -9112,7 +9190,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                         place: place.clone(),
                         mode: *mode,
                         created_on: r_loop,
-                        holders: vec![(Holder::Var(*holder), r_loop)],
+                        holders: vec![Holding::new(Holder::Var(*holder), r_loop)],
                     });
                 }
             }
@@ -9620,11 +9698,11 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                             {
                                 if let Operation::AwaitNext(set, _) = op_kind {
                                     let src = self.loans_for_holder(Holder::Var(*set), g);
-                                    self.attach_holder_loans(Holder::Var(var_id), &src, g);
+                                    self.attach_origin_loans(var_id, &src, g);
                                 }
                                 for &oidx in &field.origins {
                                     if let Some(src) = arg_loans.get(oidx) {
-                                        self.attach_holder_loans(Holder::Var(var_id), src, g);
+                                        self.attach_origin_loans(var_id, src, g);
                                     }
                                 }
                                 for &hidx in &field.held {
@@ -9782,8 +9860,8 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                         if self.bc.program.contains_borrow_or_view(&field.ty)
                             && let Some(ploans) = pay_loans.get(fidx)
                         {
-                            for &(lid, hg) in ploans {
-                                let loan = &self.loans[lid];
+                            for carried in ploans {
+                                let loan = &self.loans[carried.id];
                                 let allowed = match &loan.place.root {
                                     LoanRoot::ParamOrigin(pidx) => field.origins.contains(pidx),
                                     // `∈ y.*` takes what the view behind `y`
@@ -9803,7 +9881,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                                 };
                                 if !allowed {
                                     let created_and_held =
-                                        self.bc.solver.bdd.and(loan.created_on, hg);
+                                        self.bc.solver.bdd.and(loan.created_on, carried.guard);
                                     let bad = self.bc.solver.bdd.and(r_i, created_and_held);
                                     if bad != bdd::FALSE {
                                         let desc = self.describe_place(&loan.place);
