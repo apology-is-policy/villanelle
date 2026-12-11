@@ -10,6 +10,7 @@ mkdir "$tmp/data"
 "$host/build.sh" "$vn2" "$tmp/settings"
 python3 "$host/test_cli.py" "$tmp/settings" "$tmp/data"
 python3 "$host/test_json.py" "$tmp/settings" "$tmp/data"
+python3 "$host/test_serve.py" "$tmp/settings" --compiler "$vn2"
 "$host/build.sh" --http-smoke "$vn2" "$tmp/http-smoke"
 mkdir "$tmp/http-data"
 (cd "$tmp/http-data" && "$tmp/http-smoke")
