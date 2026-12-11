@@ -9,4 +9,5 @@ mkdir "$tmp/data"
 (cd "$tmp/data" && "$tmp/smoke")
 "$host/build.sh" "$vn2" "$tmp/settings"
 python3 "$host/test_cli.py" "$tmp/settings" "$tmp/data"
+python3 "$host/test_json.py" "$tmp/settings" "$tmp/data"
 python3 "$host/test_status_edits.py" "$vn2" "$tmp"
