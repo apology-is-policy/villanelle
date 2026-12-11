@@ -13,18 +13,17 @@ struct StandardMerge {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct GuardedMerges(Arc<[StandardMerge]>);
+pub(crate) struct GuardedMerges(Option<Arc<[StandardMerge]>>);
 
 impl GuardedMerges {
     pub(crate) fn from_standard(
         program: &Program,
         instances: impl Iterator<Item = [String; 3]>,
     ) -> Self {
-        Self(
-            instances
-                .filter_map(|names| StandardMerge::capture(program, names))
-                .collect(),
-        )
+        let saved: Vec<_> = instances
+            .filter_map(|names| StandardMerge::capture(program, names))
+            .collect();
+        Self((!saved.is_empty()).then(|| Arc::from(saved)))
     }
 }
 
@@ -35,6 +34,7 @@ impl Program {
         let saved = self
             .guarded_merges
             .0
+            .as_ref()?
             .iter()
             .find(|saved| saved.merge.0 == merge)?;
         [&saved.merge, &saved.slide, &saved.compare]

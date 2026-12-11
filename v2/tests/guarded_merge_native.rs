@@ -275,3 +275,85 @@ fn the_guard_preserves_every_owner_and_pair_and_reuses_one_half_buffer() {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn the_sorted_resources_unwind_once_in_stable_order() {
+    use villanelle_v2::{differential, host, script, surface};
+    let text = r#"
+extern resource token on fault release
+struct parcel {rank: u8, ticket: token}
+struct ascending {}
+implement ordering.comparator for ascending
+│ type item := parcel
+│ control compare(rule: &ascending, a: &parcel, b: &parcel) ■ before │ equal │ after
+│ │ ? a.rank < b.rank → ■ before
+│ │ ? a.rank = b.rank → ■ equal
+│ │ ■ after
+│ ╵
+╵
+control unwind(input: [parcel]) ■ done faults
+│ rule := ascending {}
+│ Δ ordering.sort(▾input, &rule): sorted {values}
+│ fault "stop"
+╵
+"#;
+    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("library");
+    let source = format!("import \"ordering.rails\" as ordering\n{text}");
+    let elaborated = surface::elaborate_with_files("app.rails", &mut |path| match path {
+        "app.rails" => Ok(source.clone()),
+        "ordering.rails" | "powersort_schedule.rails" => {
+            std::fs::read_to_string(library.join(path)).map_err(|error| error.to_string())
+        }
+        _ => Err(format!("unknown module {path}")),
+    })
+    .unwrap();
+    let program = elaborated.resolve().unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    // Two individually ascending runs with ties across their boundary. Each
+    // run exceeds the minimum length, so the complete public sort must merge.
+    let mut keys: Vec<_> = (0..35).map(|i| i / 2).collect();
+    keys.extend((0..35).map(|i| i / 3));
+    let input = keys
+        .iter()
+        .enumerate()
+        .map(|(i, k)| format!("parcel {{{k}, token#{}}}", i + 1))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut stable = (0..keys.len()).collect::<Vec<_>>();
+    stable.sort_by_key(|i| keys[*i]);
+    let release = stable
+        .iter()
+        .map(|i| format!("token.release(token#{}) -> released", i + 1))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let core = format!(
+        "{}\n//! run unwind([{input}]) => faulted \"stop\" trace [{release}]\n",
+        elaborated.closed_program().unwrap().print()
+    );
+    let report = script::check(&core);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let (_, runs) = script::native_runs(&core).unwrap();
+    let run = &runs[0];
+    for bits in [32, 64] {
+        assert!(
+            codegen::emit_llvm(&program, bits)
+                .unwrap()
+                .contains("merge.reserve:")
+        );
+        let specification = differential::compare(
+            &program,
+            &run.entry,
+            run.arguments.clone(),
+            &mut host::Script::default(),
+            &run.config(bits),
+        );
+        assert_eq!(specification.verdict, differential::Verdict::Same);
+        assert_eq!(specification.oracle.trace.len(), keys.len());
+        for opt in [0, 2] {
+            let native = codegen::run_native_batch(&program, &runs, bits, opt).unwrap();
+            assert_eq!(native.len(), 1);
+            assert_eq!(native[0].0.to_string(), r#"faulted "stop""#);
+            assert_eq!(native[0].1, specification.oracle.trace);
+        }
+    }
+}
