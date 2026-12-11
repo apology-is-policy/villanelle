@@ -240,3 +240,62 @@ fn the_audit_separates_an_unused_vector_from_its_storage_request() {
     assert_eq!(entry.class, "equivalent");
     assert!(entry.reason.contains("[E-Exhaust]"));
 }
+
+/// Seed 14 calls the supplied pure function once more before the same exit.
+/// A storage refusal at its sixth call distinguishes the two executions.
+#[test]
+fn the_audit_separates_an_extra_iteration_from_its_function_frame() {
+    use villanelle_v2::differential::{Verdict, compare};
+    use villanelle_v2::host::Script;
+    use villanelle_v2::oracle::FrameRefusal;
+    use villanelle_v2::{check, script};
+
+    let tree = fuzz::program_in(14, 5);
+    let mutant = mutate::mutate(&tree).swap_remove(285);
+    let wrapper = "control probe() ■ {good {} │ miss {}} uses io, net
+⊤ ▷ input : [bool] := [true]
+⊤ ▷ d : Δ c0(0, 0, &input, z ↦ identity(z)) ▸ low {} │ hit {v}
+d.hit ▷ ■ good {}
+d.low ▷ ■ miss {}
+//! run probe() with [e1 -> none {rs0#1, \"\"}; k0 -> done] => done good {}
+";
+    for (body, refused_end) in [
+        (tree.print(), "exhausted"),
+        (mutant.program.print(), "done good {}"),
+    ] {
+        let source = format!("function identity(x : i64) : i64 := x\n\n{body}\n{wrapper}");
+        let (program, specs) = script::native_runs(&source).expect("a typed call and its answers");
+        check::check(&program)
+            .expect("accepted")
+            .revalidate()
+            .expect("certificates replay");
+        let [spec] = specs.as_slice() else {
+            panic!("one run")
+        };
+        for (refusal, expected) in [(None, "done good {}"), (Some(5), refused_end)] {
+            let mut config = spec.config(64);
+            config.frame_refusal = refusal.map(|after| FrameRefusal {
+                callee: "identity".into(),
+                after,
+            });
+            let mut host = Script {
+                answers: spec.answers.iter().cloned().collect(),
+            };
+            let result = compare(&program, "probe", vec![], &mut host, &config);
+            assert_eq!(result.verdict, Verdict::Same);
+            assert_eq!(result.oracle.end.to_string(), expected);
+        }
+    }
+}
+
+#[test]
+fn the_redrawn_seed_29_mutant_changes_a_public_alternative() {
+    let tree = fuzz::program_in(29, 5);
+    let mutant = mutate::mutate(&tree).swap_remove(203);
+    for (body, end) in [(tree.print(), "some"), (mutant.program.print(), "miss")] {
+        let source = format!("{body}\n//! check\n//! run j1(7) => done {end} {{}} trace []\n");
+        let report = villanelle_v2::script::check(&source);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!((report.runs, report.compared), (1, 1));
+    }
+}
