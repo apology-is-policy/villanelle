@@ -97,13 +97,13 @@ pub(super) fn lends(sig: &Sig) -> bool {
 /// and as the target of an assignment write them, its type, and what is
 /// known of the value there.
 #[derive(Clone)]
-struct Spot {
-    expr: Expr,
+pub(super) struct Spot {
+    pub(super) expr: Expr,
     root: String,
-    path: Vec<Step>,
+    pub(super) path: Vec<Step>,
     steps: Vec<PlaceStep>,
-    ty: Type,
-    know: Know,
+    pub(super) ty: Type,
+    pub(super) know: Know,
 }
 
 impl Generator<'_> {
@@ -256,7 +256,7 @@ impl Generator<'_> {
     /// ([C1]) or an exclusive borrow name that is not kept read-only. The
     /// counter of a loop and a name that a named boundary retains are left
     /// alone.
-    fn lendable(&self, running: &[usize], mode: BorrowMode) -> Vec<Spot> {
+    pub(super) fn lendable(&self, running: &[usize], mode: BorrowMode) -> Vec<Spot> {
         let env = self.merged_env(running);
         let loans = self.live_loans(running);
         let counters = self.counters();
@@ -333,18 +333,31 @@ impl Generator<'_> {
             return false;
         }
         let spot = self.rng.pick(&spots).clone();
+        self.bind_lent_spot(selector, running, mode, spot);
+        true
+    }
+
+    /// Keep a projection's loan as well as every loan reaching its root
+    /// through a borrow name ([L1]). A slice projects every index of its base.
+    pub(super) fn bind_lent_spot(
+        &mut self,
+        selector: &Selector,
+        running: &[usize],
+        mode: BorrowMode,
+        spot: Spot,
+    ) {
         let env = self.merged_env(running);
         let mut loans = match env.get(&spot.root) {
             Some(slot) if matches!(slot.ty, Type::Ref(_, _)) => slot.loans.clone(),
             _ => Vec::new(),
         };
         loans.push(Loan {
-            root: spot.root.clone(),
-            path: spot.path.clone(),
+            root: spot.root,
+            path: spot.path,
             mode,
         });
         let bound = self.fresh("r");
-        let ty = Type::Ref(mode, Box::new(spot.ty.clone()));
+        let ty = Type::Ref(mode, Box::new(spot.ty));
         self.push(
             selector,
             Command::Bind {
@@ -357,7 +370,6 @@ impl Generator<'_> {
         let mut slot = self.slot(&ty, false, variable(spot.know));
         slot.loans = loans;
         self.bind_name(running, &bound, &slot);
-        true
     }
 
     /// `t : &τ := s` copies a shared borrow name, and `q : &~τ := r` moves

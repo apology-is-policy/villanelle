@@ -501,6 +501,48 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         report.rules.contains("E-Box"),
         "no generated run evaluated a box"
     );
+    assert!(
+        report.rules.contains("E-Slice"),
+        "no generated run evaluated a slice"
+    );
+}
+
+/// Reverse just the unequal range, which is taken through a borrow name;
+/// the empty range is identical with its own reversal. The unmutated slice
+/// yields the middle two elements, and the checker excludes the mutated
+/// execution where the upper bound is below the lower ([P5]).
+#[test]
+fn swapping_unequal_slice_bounds_is_stuck_and_rejected_p5() {
+    let source = r#"
+control sample() ■ { got { values: [u8], empty: usize } }
+    ⊤ ▷ ~v: [u8] := [11, 22, 33, 44]
+    ⊤ ▷ parent: &~[u8] := &~v
+    ⊤ ▷ s: &[u8] := &parent[1..3]
+    ⊤ ▷ e: &[u8] := &s[1..1]
+    ⊤ ▷ ■ got {clone(s), len(e)}
+//! run sample() => done got {[22, 33], 0}
+"#;
+    let original = villanelle_v2::script::check(source);
+    assert!(original.failures.is_empty(), "{:?}", original.failures);
+    assert_eq!((original.runs, original.compared), (1, 1));
+    let tree = text::parse(source).expect("reads");
+    villanelle_v2::check::check(&resolve::resolve(&tree).expect("resolves")).expect("accepts");
+
+    let swaps: Vec<_> = mutate(&tree)
+        .into_iter()
+        .filter(|m| m.kind == Kind::SwapSliceBounds)
+        .collect();
+    assert_eq!(swaps.len(), 1);
+    let mutant = &swaps[0];
+    assert!(mutant.program.print().contains("&parent[3..1]"));
+    let runs = [("sample".to_string(), Vec::new())];
+    let Class::Stuck(stuck) = classify(mutant, &runs, 1, &Config::default()) else {
+        panic!("the reversed slice should be stuck");
+    };
+    assert_eq!((stuck.state, stuck.clause), (7, "E-Slice"));
+    let typed = resolve::resolve(&mutant.program).expect("mutant resolves");
+    let refused = villanelle_v2::check::check(&typed).expect_err("reversed range rejected");
+    assert_eq!(refused.clause, "P5");
 }
 
 /// The closures that the generator of slice 5 writes resolve in each of the
