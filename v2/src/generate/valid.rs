@@ -735,7 +735,15 @@ impl Lib<'_> {
                     }
                     Know::Int(val)
                 }
-                _ => Know::Bool(self.boolean(argument, env, evaluated)?),
+                Type::Bool => Know::Bool(self.boolean(argument, env, evaluated)?),
+                Type::Float(expected) => {
+                    let actual = self.float(argument, env, evaluated)?;
+                    if actual.is_some_and(|ty| ty != *expected) {
+                        return None;
+                    }
+                    Know::Opaque
+                }
+                _ => return None,
             };
             inner.insert(
                 parameter.clone(),
@@ -1152,6 +1160,8 @@ struct Generator<'r> {
     /// slice 5 without them are those they were.
     floats: bool,
     fractions: Rng,
+    /// Whether a generated pure function may take a float parameter.
+    float_calls: bool,
     /// Whether the program changes copies of its maps (`changes.rs`), and a
     /// source of its own for every choice of it, so that the programs of
     /// slice 5 without it are those they were.
@@ -1574,7 +1584,9 @@ impl Generator<'_> {
         for (position, (_, ty)) in params.iter().enumerate() {
             arguments.push(match ty {
                 Type::Int(int_ty) => self.gen_int_in(env, *int_ty, pre[position])?.0,
-                _ => self.gen_bool(env, depth.saturating_sub(1)).0,
+                Type::Bool => self.gen_bool(env, depth.saturating_sub(1)).0,
+                Type::Float(ty) => self.gen_float(env, *ty, depth.saturating_sub(1)),
+                _ => return None,
             });
         }
         Some(arguments)
@@ -3287,6 +3299,8 @@ impl Generator<'_> {
         for index in 0..count {
             let ty = if wide {
                 self.payload_type()
+            } else if self.float_calls && self.fractions.chance(1, 3) {
+                Type::Float(self.float_type())
             } else {
                 self.random_type()
             };
@@ -3902,6 +3916,7 @@ pub fn valid(rng: &mut Rng) -> Program {
         figures: Rng::new(0),
         floats: false,
         fractions: Rng::new(0),
+        float_calls: false,
         changes: false,
         edits: Rng::new(0),
         conditionals: false,
@@ -3986,6 +4001,7 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     // Half of those have its floats.
     let mut fractions = Rng::new(mix(&[rng.clone().word(), 0x666c6f74]));
     let floats = numbers && fractions.chance(1, 2);
+    let float_calls = floats && Rng::new(mix(&[rng.clone().word(), 0x6663616c])).chance(1, 2);
     // One in two changes copies of its maps.
     let mut edits = Rng::new(mix(&[rng.clone().word(), 0x63686e67]));
     let changes = breadth && edits.chance(1, 2);
@@ -4044,6 +4060,7 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         figures,
         floats,
         fractions,
+        float_calls,
         changes,
         edits,
         conditionals,

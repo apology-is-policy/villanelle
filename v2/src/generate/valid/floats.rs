@@ -22,8 +22,9 @@
 //! `truncated` gives lies in its type ([A9]).
 //!
 //! A float enters a program as the type of a name, a parameter or a payload
-//! field (`Generator::value_type`), never as that of a function, a field of
-//! data, an element or a key, and it is never borrowed. Literals alone are
+//! field (`Generator::value_type`), including the parameters and results of
+//! some pure functions. Fields of data, elements, keys and borrows still
+//! receive the earlier types. Literals alone are
 //! `f64` ([C1]), so an expression of `f32` names one or is a conversion.
 
 use super::{
@@ -115,6 +116,13 @@ impl Lib<'_> {
                     _ => Some(a.or(b)),
                 }
             }
+            Expr::Call(function, arguments) if let Some(sig) = self.function(function) => {
+                let Type::Float(ty) = sig.result else {
+                    return None;
+                };
+                self.bind_arguments(sig, arguments, env, evaluated)?;
+                Some(Some(ty))
+            }
             // [E-Float]: `τ(e)` of a float, or of an integer evaluated at its
             // own type.
             Expr::Call(function, arguments) if self.function(function).is_none() => {
@@ -189,6 +197,16 @@ impl Generator<'_> {
     fn propose_float(&mut self, env: &Env, ty: FloatType, depth: u8) -> Expr {
         if depth == 0 || self.fractions.chance(1, 4) {
             return self.float_atom(env, ty);
+        }
+        if self.float_calls
+            && self
+                .functions
+                .iter()
+                .any(|sig| sig.result == Type::Float(ty))
+            && self.fractions.chance(1, 4)
+            && let Some(call) = self.call(env, &Type::Float(ty), depth)
+        {
+            return call;
         }
         match self.fractions.below(8) {
             0..=3 => {
