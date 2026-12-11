@@ -7405,6 +7405,24 @@ close the whole-walk target. [Raw whole-loop measurements, exact instruction
 counts and
 proof](https://github.com/apology-is-policy/villanelle/tree/abf3f8bf/experiments/text_step_fits_study).
 
+### 16.172 Balanced measurements of the remaining sort timings, 11 December 2026
+
+Six distinct inputs missed the directed insertion candidate’s threshold in the
+108-input study. A second study ran those six and a duplicate-heavy control.
+Every implementation occupied every position six times and followed each of
+its five peers six times within a round. Input generation and checks of each
+row’s contents, identity and stable order stayed outside the timing. The 9,324
+batches including warm-up contained 1,379,952 complete sorts.
+
+The directed candidate exceeded 1.2 times equivalently implemented Rust in
+four of 42 measured combinations. Three misses were reverse inputs of size 31,
+where insertion was never reached. For 4,096 random descending records, EPYC
+9V74 took 1.244 and 1.179 times Rust in the two layouts. The ordinary compiler
+exceeded the target in three of the 42. The public Powersort and half-vector
+workspace remain in place. The archive includes every timing and scripts that
+regenerate the 648 original and 42 balanced rows. [Balanced run and
+disassemblies](https://github.com/apology-is-policy/villanelle/actions/runs/48840413372).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
