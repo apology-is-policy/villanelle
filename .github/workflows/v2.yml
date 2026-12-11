@@ -1,4 +1,4 @@
-name: Complete consuming merge compared with optimized Rust
+name: Consuming merge empty-side control
 on: workflow_dispatch
 permissions:
   contents: read
@@ -13,10 +13,33 @@ jobs:
       - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - run: cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
       - run: experiments/collections_review/consuming_merge/measure.sh v2/target/release/vn2 measurements
+      - name: Short-circuit an empty adjacent run after the owning append
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          ordering = Path("v2/library/ordering.rails")
+          original = ordering.read_text()
+          pattern = "│ end := len(values)\n│ ~scratch: [order.item] := []"
+          assert original.count(pattern) == 1
+          ordering.write_text(original.replace(pattern, "│ end := len(values)\n│ ? middle = 0 ∨ middle = end → ■ merged {values}\n│ ~scratch: [order.item] := []"))
+          seal = Path("v2/src/surface/modules.rs")
+          old = "const EXPECTED: u64 = 0xabfdfc632898fb89;"
+          def digest(data):
+              h = 0xcbf29ce484222325
+              for b in data: h = (h ^ b) * 0x100000001b3 & 0xffffffffffffffff
+              return h
+          assert digest(original.encode()) == 0xabfdfc632898fb89
+          text = seal.read_text()
+          assert text.count(old) == 1
+          seal.write_text(text.replace(old, f"const EXPECTED: u64 = 0x{digest(ordering.read_bytes()):016x};"))
+          PYTHON
+          cargo test --manifest-path v2/Cargo.toml --release --locked --test library_consuming_merge --test guarded_merge_native --test guarded_merge_provenance --no-fail-fast
+          cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
+          experiments/collections_review/consuming_merge/measure.sh v2/target/release/vn2 candidate
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: consuming-merge-results
+          name: consuming-merge-empty-control
           path: |
             measurements/*.csv
             measurements/*.asm
@@ -25,3 +48,8 @@ jobs:
             measurements/environment.txt
             measurements/validated.txt
             measurements/asan-symbols.txt
+            candidate/*.csv
+            candidate/*.asm
+            candidate/module.ll
+            candidate/environment.txt
+            candidate/validated.txt
