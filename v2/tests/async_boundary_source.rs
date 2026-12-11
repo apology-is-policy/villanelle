@@ -23,7 +23,7 @@ async boundary wait_here()
 │ supervise plain()
 │ terminate
 ╵
-contingency(reason: string)
+contingency(wait_reason: string)
 │ terminate
 ╵
 
@@ -97,15 +97,15 @@ fn synchronous_callers_and_contingencies_refuse_async_work() {
         ),
         (
             SOURCE.replace(
-                "contingency(reason: string)\n│ terminate",
-                "contingency(reason: string)\n│ Δ await ready(): ok\n│ terminate",
+                "contingency(wait_reason: string)\n│ terminate",
+                "contingency(wait_reason: string)\n│ Δ await ready(): ok\n│ terminate",
             ),
             "W10",
         ),
         (
             SOURCE.replace(
-                "contingency(reason: string)\n│ terminate",
-                "contingency(reason: string)\n│ supervise outer()\n│ terminate",
+                "contingency(wait_reason: string)\n│ terminate",
+                "contingency(wait_reason: string)\n│ supervise outer()\n│ terminate",
             ),
             "F6",
         ),
@@ -145,4 +145,44 @@ pub async control start() ■ done uses test.ready
     let program = resolve::resolve(&tree).unwrap();
     let pool = &program.boundaries[program.boundary("pool").unwrap()];
     assert_eq!(pool.uses, ["test.ready"]);
+}
+
+#[test]
+fn imported_and_plain_form_boundaries_keep_their_declared_mode() {
+    let source = r#"
+async boundary quiet() { terminate } contingency(m: string) { terminate }
+pub async control work() ■ done
+│ supervise quiet()
+│ ■ done
+╵
+"#;
+    let entry = r#"import "worker.rails" as worker
+pub async control start() ■ done
+│ forward await worker.work()
+╵
+"#;
+    let imported = surface::elaborate_with_files("main.rails", &mut |name| match name {
+        "main.rails" => Ok(entry.to_owned()),
+        "worker.rails" => Ok(source.to_owned()),
+        other => Err(format!("unexpected module {other}")),
+    })
+    .unwrap();
+    let program = resolve::resolve(&imported.program).unwrap();
+    assert_eq!(program.boundaries.len(), 1);
+    assert!(program.boundaries[0].is_async);
+    let wrapped = source.replace("async boundary quiet()", "async\n    boundary\n    quiet()");
+    let rendered = surface::format(&wrapped).unwrap();
+    assert!(
+        rendered.contains("async\n    boundary\n    quiet("),
+        "{rendered}"
+    );
+    assert_eq!(rendered, surface::format(&rendered).unwrap());
+    assert_eq!(
+        surface::elaborate(&rendered).unwrap().print(),
+        surface::elaborate(source).unwrap().print()
+    );
+    let public = source.replace("async boundary", "pub async boundary");
+    assert_eq!(surface::elaborate(&public).unwrap_err().clause, "G12");
+    let core = surface::elaborate(source).unwrap().print();
+    assert!(text::parse(&core.replace("async boundary", "pub async boundary")).is_err());
 }

@@ -2984,7 +2984,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                     return fail(
                         line,
                         "W10",
-                        "`await next` occurs only in the body of an `async control`",
+                        "`await next` occurs only in the body of an `async control` or the protected work of an `async boundary`",
                     );
                 }
                 let Some((VarRef::Local(vid), ty)) = self.find(operation) else {
@@ -3019,7 +3019,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                     return fail(
                         line,
                         "W10",
-                        "`await` occurs only in the body of an `async control`",
+                        "`await` occurs only in the body of an `async control` or the protected work of an `async boundary`",
                     );
                 }
                 let Some(callee) = self.globals.control_ids.get(operation).copied() else {
@@ -3057,11 +3057,7 @@ impl<'g, 'a> Builder<'g, 'a> {
             }
             syntax::CallMode::Run => {
                 if self.in_async_body() {
-                    return fail(
-                        line,
-                        "W10",
-                        "`run` occurs only in a control that is not `async`",
-                    );
+                    return fail(line, "W10", "`run` requires synchronous work");
                 }
                 let Some(callee) = self.globals.control_ids.get(operation).copied() else {
                     return fail(line, "C1", format!("`{operation}` is not a control"));
@@ -4059,7 +4055,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                         return fail(
                             line,
                             "W10",
-                            "`tasks⟨f⟩()` occurs only in the body of an `async control`",
+                            "`tasks⟨f⟩()` occurs only in the body of an `async control` or the protected work of an `async boundary`",
                         );
                     }
                     if !*mutable {
@@ -4425,7 +4421,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                     return fail(
                         line,
                         "W10",
-                        "`spawn` occurs only in the body of an `async control`",
+                        "`spawn` occurs only in the body of an `async control` or the protected work of an `async boundary`",
                     );
                 }
                 let Some(&callee) = self.globals.control_ids.get(control.as_str()) else {
@@ -4481,7 +4477,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                     return fail(
                         line,
                         "W10",
-                        "`cancel` occurs only in the body of an `async control`",
+                        "`cancel` occurs only in the body of an `async control` or the protected work of an `async boundary`",
                     );
                 }
                 let Some((VarRef::Local(set_var), set_ty)) = self.find(set) else {

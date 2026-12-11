@@ -780,18 +780,19 @@ impl Parser {
                 ));
                 continue;
             }
+            if self.peek() == &Tok::Boundary
+                || (self.peek() == &Tok::Async && self.peek_at(1) == &Tok::Boundary)
+            {
+                let is_async = self.eat(&Tok::Async);
+                self.advance();
+                declarations.push(Declaration::Boundary(self.boundary_decl(line, is_async)?));
+                continue;
+            }
             match self.peek() {
                 Tok::End => return Ok(Program { declarations }),
                 Tok::Function => {
                     self.advance();
                     declarations.push(Declaration::Function(self.function(line)?));
-                }
-                Tok::Boundary | Tok::Async
-                    if self.peek() == &Tok::Boundary || self.peek_at(1) == &Tok::Boundary =>
-                {
-                    let is_async = self.eat(&Tok::Async);
-                    self.advance();
-                    declarations.push(Declaration::Boundary(self.boundary_decl(line, is_async)?));
                 }
                 _ if self.is_declaration_start() || self.at_copy_word() => {
                     let public = self.eat(&Tok::Pub);
