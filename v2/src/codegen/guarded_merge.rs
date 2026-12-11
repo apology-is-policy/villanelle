@@ -97,6 +97,8 @@ merge.buffer:
         em.code,
         r#"  %base = getelementptr {ll}, ptr %array, i64 {first}
   %split = getelementptr {ll}, ptr %array, i64 {mid}
+  %limit = getelementptr {ll}, ptr %array, i64 {end}
+  %zst = icmp eq i64 %stride, 0
   %left = sub i64 {mid}, {first}
   %right = sub i64 {end}, {mid}
   %forward = icmp ule i64 %left, %right
@@ -115,33 +117,33 @@ merge.buffer:
   call void @llvm.memcpy.p0.p0.i64(ptr %buffer, ptr {source}, i64 %{dir}.bytes, i1 false)
   br label %{dir}.loop
 {dir}.loop:
-  %{dir}.held = phi i64 [ %{side}, %{dir}.start ], [ %{dir}.held.next, %{dir}.move ]
-  %{dir}.live = phi i64 [ %{other}, %{dir}.start ], [ %{dir}.live.next, %{dir}.move ]
-  %{dir}.used = icmp eq i64 %{dir}.held, 0
-  br i1 %{dir}.used, label %merged, label %{dir}.gap
-{dir}.gap:"#
+  %{dir}.held = phi i64 [ %{side}, %{dir}.start ], [ %{dir}.held.next, %{dir}.consume.saved ], [ %{dir}.held, %{dir}.consume.main ]
+  %{dir}.live = phi i64 [ %{other}, %{dir}.start ], [ %{dir}.live, %{dir}.consume.saved ], [ %{dir}.live.next, %{dir}.consume.main ]"#
         );
-        // The hole is immediately before the unbuffered right run when
-        // filling forward, immediately after the unbuffered left run otherwise.
+        // Keep the gap and both run cursors, so a hot iteration advances its
+        // selected source and its destination by exactly one element.
         if front {
-            let _ = writeln!(
-                em.code,
-                r#"  %front.main.i = sub i64 %right, %front.live
-  %front.main = getelementptr {ll}, ptr %split, i64 %front.main.i
-  %front.offset = sub i64 0, %front.held
-  %front.hole = getelementptr {ll}, ptr %front.main, i64 %front.offset
-  %front.used.i = sub i64 %left, %front.held
-  %front.saved = getelementptr {ll}, ptr %buffer, i64 %front.used.i"#
-            );
+            em.code.push_str(r#"  %front.hole = phi ptr [ %base, %front.start ], [ %front.hole.next, %front.consume.saved ], [ %front.hole.next, %front.consume.main ]
+  %front.saved = phi ptr [ %buffer, %front.start ], [ %front.saved.next, %front.consume.saved ], [ %front.saved, %front.consume.main ]
+  %front.main = phi ptr [ %split, %front.start ], [ %front.main, %front.consume.saved ], [ %front.main.next, %front.consume.main ]
+"#);
         } else {
-            let _ = writeln!(
-                em.code,
-                "  %back.hole = getelementptr {ll}, ptr %base, i64 %back.live"
-            );
+            em.code.push_str(r#"  %back.hole = phi ptr [ %split, %back.start ], [ %back.hole, %back.consume.saved ], [ %back.main, %back.consume.main ]
+"#);
         }
+        let (cursor, limit) = if front {
+            ("%front.main", "%limit")
+        } else {
+            ("%back.hole", "%base")
+        };
         let _ = writeln!(
             em.code,
-            r#"  %{dir}.drained = icmp eq i64 %{dir}.live, 0
+            r#"  %{dir}.used = icmp eq i64 %{dir}.held, 0
+  br i1 %{dir}.used, label %merged, label %{dir}.gap
+{dir}.gap:
+  %{dir}.at.limit = icmp eq ptr {cursor}, {limit}
+  %{dir}.no.elements = icmp eq i64 %{dir}.live, 0
+  %{dir}.drained = select i1 %zst, i1 %{dir}.no.elements, i1 %{dir}.at.limit
   br i1 %{dir}.drained, label %{dir}.close, label %{dir}.compare
 {dir}.compare:"#
         );
@@ -179,6 +181,11 @@ merge.buffer:
             args.push("ptr %out_term".into());
         }
         let args = args.join(", ");
+        let next_destination = if front {
+            format!("  %front.hole.next = getelementptr {ll}, ptr %front.hole, i64 1\n")
+        } else {
+            String::new()
+        };
         // Tags are validated by the seal: before=0, equal=1, after=2.
         // On a tie the algorithm takes the left element going forwards,
         // and the right element going backwards.
@@ -188,17 +195,30 @@ merge.buffer:
   %{dir}.abnormal = icmp slt i32 %{dir}.tag, 0
   br i1 %{dir}.abnormal, label %{dir}.close, label %{dir}.move
 {dir}.move:
-  %{dir}.take.saved = icmp ne i32 %{dir}.tag, 2
-  %{dir}.take = select i1 %{dir}.take.saved, ptr {saved}, ptr {main}
-  %{dir}.item = load {ll}, ptr %{dir}.take
-  store {ll} %{dir}.item, ptr {dest}
-  %{dir}.held.dec = zext i1 %{dir}.take.saved to i64
-  %{dir}.held.next = sub i64 %{dir}.held, %{dir}.held.dec
-  %{dir}.take.main = xor i1 %{dir}.take.saved, true
-  %{dir}.live.dec = zext i1 %{dir}.take.main to i64
-  %{dir}.live.next = sub i64 %{dir}.live, %{dir}.live.dec
-  br label %{dir}.loop
-{dir}.close:
+{next_destination}  %{dir}.take.saved = icmp ne i32 %{dir}.tag, 2
+  br i1 %{dir}.take.saved, label %{dir}.consume.saved, label %{dir}.consume.main"#
+        );
+        for (arm, src) in [("saved", saved), ("main", main)] {
+            let _ = writeln!(
+                em.code,
+                r#"{dir}.consume.{arm}:
+  call void @llvm.memcpy.p0.p0.i64(ptr {dest}, ptr {src}, i64 %stride, i1 false)"#
+            );
+            if front {
+                let _ = writeln!(
+                    em.code,
+                    "  %front.{arm}.next = getelementptr {ll}, ptr {src}, i64 1"
+                );
+            }
+            let count = if arm == "saved" { "held" } else { "live" };
+            let _ = writeln!(
+                em.code,
+                "  %{dir}.{count}.next = sub i64 %{dir}.{count}, 1\n  br label %{dir}.loop"
+            );
+        }
+        let _ = writeln!(
+            em.code,
+            r#"{dir}.close:
   %{dir}.status = phi i32 [ 0, %{dir}.gap ], [ %{dir}.tag, %{dir}.compare ]
   %{dir}.restore.bytes = mul i64 %{dir}.held, %stride"#
         );
