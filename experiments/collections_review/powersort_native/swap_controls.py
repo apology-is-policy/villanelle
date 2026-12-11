@@ -44,7 +44,7 @@ for block in re.split(r"(?=^define )",source,flags=re.M):
         temps="".join(f"  %bench.spare.{i} = alloca [32 x i8], align 8\n" for i in range(before+1,made+1))
         block=block.replace('entry:\n','entry:\n'+temps,1)
     out.append(block)
-assert made==4,made
+assert made==int(sys.argv[4]),made
 out="".join(out)
 if control in ('bytes','bytes_split') and 'declare void @llvm.memmove.p0.p0.i64(' not in out:
     out+='\ndeclare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n'

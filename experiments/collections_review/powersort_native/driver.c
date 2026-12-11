@@ -21,6 +21,10 @@ CONTROL(alias)
 CONTROL(bytes)
 CONTROL(bytes_split)
 CONTROL(fixed_bytes)
+CONTROL(fixed_plain)
+CONTROL(fixed_split)
+CONTROL(fixed_alias)
+CONTROL(fixed_moves)
 static Sort const sorts[] = {vn2_call_arrange,
                              rust_powersort,
                              rust_standard,
@@ -28,10 +32,23 @@ static Sort const sorts[] = {vn2_call_arrange,
                              alias_vn2_call_arrange,
                              bytes_vn2_call_arrange,
                              bytes_split_vn2_call_arrange,
-                             fixed_bytes_vn2_call_arrange};
-static const char *names[] = {"rails",        "rust_powersort",    "rust_std",
-                              "bounds_first", "bounds_alias",      "bytes",
-                              "bounds_bytes", "fixed_bounds_bytes"};
+                             fixed_bytes_vn2_call_arrange,
+                             fixed_plain_vn2_call_arrange,
+                             fixed_split_vn2_call_arrange,
+                             fixed_alias_vn2_call_arrange,
+                             fixed_moves_vn2_call_arrange};
+static const char *names[] = {"rails",
+                              "rust_powersort",
+                              "rust_std",
+                              "bounds_first",
+                              "bounds_alias",
+                              "bytes",
+                              "bounds_bytes",
+                              "fixed_bounds_bytes",
+                              "fixed_plain",
+                              "fixed_bounds_first",
+                              "fixed_bounds_alias",
+                              "fixed_bytes_only"};
 #elif defined(VARIANTS)
 extern int32_t direction_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
 extern int32_t normalize_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
