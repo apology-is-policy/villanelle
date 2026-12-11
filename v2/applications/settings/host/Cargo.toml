@@ -9,7 +9,7 @@ path = "lib.rs"
 crate-type = ["staticlib"]
 
 [features]
-loopback = ["dep:villanelle-loopback-host"]
+loopback = ["dep:villanelle-loopback-host", "villanelle-loopback-host/reports"]
 
 [dependencies]
 serde = "1"
