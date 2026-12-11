@@ -1,26 +1,53 @@
-name: Compare checked native clones in the actual emitters
+name: Observe text clone copy fallback through target C callers
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  qualify:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.runner }}
+  emit:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - run: df -h .
       - run: |
+          df -h .
           git worktree add --detach "$RUNNER_TEMP/base" 20c20d26a07ae69e680c106ac13d05e3627c8273
           cargo build --locked --manifest-path "$RUNNER_TEMP/base/v2/Cargo.toml" --bin vn2
           cargo build --locked --manifest-path v2/Cargo.toml --bin vn2
-      - run: python3 experiments/text_clone/native/run.py "$RUNNER_TEMP/base/v2/target/debug/vn2" v2/target/debug/vn2 "$RUNNER_TEMP/measure"
+          python3 experiments/text_clone/sections/portable.py generate "$RUNNER_TEMP/base/v2/target/debug/vn2" v2/target/debug/vn2 "$RUNNER_TEMP/sources"
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: literal-region-${{ matrix.runner }}
-          path: ${{ runner.temp }}/measure/
+          name: target-c-sources
+          path: ${{ runner.temp }}/sources/
+      - run: |
+          rust_host=$(rustc -vV | sed -n 's/^host: //p')
+          ln -s "$(rustc --print sysroot)/lib/rustlib/$rust_host/bin/rust-lld" "$RUNNER_TEMP/wasm-ld"
+          "$RUNNER_TEMP/wasm-ld" --version
+          python3 experiments/text_clone/sections/portable.py wasm "$RUNNER_TEMP/sources" "$RUNNER_TEMP/wasm-ld"
+  windows:
+    needs: emit
+    if: always() && !cancelled()
+    runs-on: windows-2025
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: target-c-sources
+          path: source
+      - shell: bash
+        run: |
+          set -eu
+          clang --version
+          for kind in cp100 fallback; do
+            for bits in 32 64; do
+              d=source/$kind/$bits
+              for opt in 0 2; do
+                clang -O$opt -Wno-override-module -c "$d/module.ll" -o main.obj
+                clang -O$opt -Wno-override-module -c "$d/other.ll" -o other.obj
+                clang -O$opt -std=c11 -I"$d" -DQUALIFIED=0 -DSTUDY_BITS=$bits source/origins.c main.obj other.obj -o origins.exe
+                ./origins.exe
+                clang -O$opt -std=c11 -I"$d" -DSTUDY_BITS=$bits source/windows.c main.obj -o windows.exe
+                ./windows.exe
+                echo "COFF cross-object, C guard page, mutation and lifetime $kind usize$bits -O$opt"
+              done
+            done
+          done
