@@ -1,0 +1,8 @@
+import "../json_file.rails" as storage
+
+┄ An insertion into a full leaf exercises encoding a map built by Rails.
+pub control extend(values: string ⇀ string) ■ extended {values: string ⇀ string}
+│ ~table := values
+│ Δ table.insert("extra", "☃"): inserted │ replaced
+│ ■ extended {table}
+╵
