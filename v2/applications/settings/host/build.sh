@@ -5,11 +5,16 @@ host=$(cd "$(dirname "$0")" && pwd)
 module="$host/../main.rails"
 driver="$host/launcher.c"
 case ${1:-} in
+    --entry-source)
+        [[ $# == 4 ]] || { echo 'usage: build.sh --entry-source MAIN.rails VN2 OUTPUT' >&2; exit 2; }
+        module=$2
+        shift 2
+        ;;
     --storage-smoke) module="$host/smoke.rails"; driver="$host/smoke.c"; shift ;;
     --http-smoke) module="$host/../http.rails"; driver="$host/http_smoke.c"; shift ;;
 esac
 if [[ $# != 2 ]]; then
-    echo 'usage: build.sh [--storage-smoke|--http-smoke] VN2 OUTPUT' >&2
+    echo 'usage: build.sh [--storage-smoke|--http-smoke|--entry-source MAIN.rails] VN2 OUTPUT' >&2
     exit 2
 fi
 vn2=$1

@@ -1299,6 +1299,10 @@ pub enum Command {
     },
 }
 
+/// [G4] Final contract defaults, by the control and alternative of a Rails entry.
+pub(crate) type ProcessStatuses =
+    std::collections::HashMap<String, std::collections::HashMap<String, u8>>;
+
 #[derive(Clone, Debug, Default)]
 pub struct Program {
     pub structs: Vec<StructDef>,
@@ -1308,6 +1312,7 @@ pub struct Program {
     pub boundaries: Vec<BoundaryDef>,
     pub functions: Vec<Function>,
     pub controls: Vec<Control>,
+    pub(crate) process_statuses: ProcessStatuses,
     pub(crate) guarded_merges: guarded_merge::GuardedMerges,
 }
 
