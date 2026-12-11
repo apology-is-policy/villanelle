@@ -5834,6 +5834,39 @@ rows, against 8.123 ns for the earlier source. Run `bash compare.sh
 /path/to/vn2` in the [benchmark snapshot](https://github.com/apology-is-policy/villanelle/tree/e574f7ba70c2cc207be387ae314ff6e887d7c331/experiments/ordered_bounds/owned_probe)
 for the raw timings, toolchain, assembly and allocation counts.
 
+### 16.82 Public checked indexed exchange, 11 December 2026
+
+`v.swap(i, j)` exchanges two owners through an exclusive borrow.
+`swapped` proves that both indices are below the length and includes
+equal valid indices. An invalid index takes `out_of_bounds` before any
+write. Both outcomes preserve length. On a miss or a self exchange the
+checker retains facts about the prior contents. On a distinct successful
+exchange it must forget those facts. The old-element assertion in
+`collection_swap` is refused at [P1] and stuck at [X7]. Keeping an
+element loan live across the exclusive exchange is refused at [L3]
+and stuck at [X4].
+
+Eleven Rails executions exercise the two outcomes, including equal
+invalid indices, on owned strings and byte vectors. The twelfth slice-2
+surface file adds 56 certificates to the standing text. The prelude
+contract is checked by forwarding it and executing four cases. The
+existing closed names of a generic user control called `swap` are
+preserved. Tests exercise bare calls to that control and built-in method
+calls in the same source.
+
+At both widths and both optimization levels, 64 C-ABI calls checked
+the original allocation address of each field, the vector descriptor
+and the invisible prefix of an offset tail. The host aborts on any
+allocation or free by the exchange. Twelve native fault cases released
+each identity once in its resulting position. Loading the second
+element after overwriting it duplicates a resource and changes the
+release trace. Checking the wrong boundary or indexing a tail from the
+allocation base changes the returned outcome or a tracked owner.
+
+Run `cargo test --test collection_swap --test collection_swap_native`
+in the v2 crate. This exchange is the public movement operation. The
+ordering library's private merge and the complete sort have separate exits.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

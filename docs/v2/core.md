@@ -835,8 +835,8 @@ admits `(W′, fault(message), ū)`.
   its payload. Between those two events exactly one slot holds `res(r)`.
 
 Built-in operations `op` behave as extern controls with fixed contracts and no
-host state, except for the collection shapes they change by [B5]. They are
-`push`, `pop`, `take`, `split_off`, `append`, `get`, `insert`, `remove`,
+host state, except for the collection shapes they change by [B5], and the elements exchanged by `swap`. They are
+`push`, `pop`, `take`, `swap`, `split_off`, `append`, `get`, `insert`, `remove`,
 `entry_at`, `pop_first` and `emit`, and
 `checked_add`, `checked_sub`, `checked_mul` and `checked_div` for each integer
 type, with the contracts of the corpus prelude
@@ -863,7 +863,17 @@ one integer type ([C1]) and computes their sum, difference, product or
 quotient, the quotient truncated toward zero as `/` is ([E-Arith]); it selects
 its first alternative, with that number as `value`, where the number is a
 value of the type, and `overflow` where it is not. `checked_div` requires a
-divisor that is not zero. The contracts of the collections give lengths; what the three bulk
+divisor that is not zero. `swap(values, left, right)` borrows the vector exclusively. If both indices
+are less than its length, it exchanges the two elements and selects
+`swapped`. Equal valid indices select the same outcome and keep the
+element in place. If either index is outside the vector, it selects
+`out_of_bounds` and leaves every element in place. Both outcomes preserve
+the vector's length. An exchange transfers the owned elements with their
+identities and obligations. It invokes no destructor or host operation
+and requests no new buffer. The exclusive borrow follows [B3] on both
+outcomes.
+
+The contracts of the collections give lengths; what the three bulk
 operations do with the elements is this (the author's choice of 2 December
 2026). `split_off(values, at)` with `at ≤ len(values)` leaves the first `at`
 elements in `values` and gives the others, in their order, as a new vector
@@ -2161,3 +2171,4 @@ and what asked for it:
 | 10 December 2026 | Section 3 has the slice `&p[e₁..e₂]`, a shared borrow of part of a vector of the type `&[τ]`. Section 6.1 has ranges of elements as places and says when a place lies within a range and when two places overlap; [E-Slice] says how a slice is made and when it is stuck; [E-Index] says how an index and `len` count through a slice; [C1] types it and refuses an exclusive slice; [P5] has its obligation; [L1] its loan; the row X7 of section 6.10 lists [E-Slice]; section 10. | The author's choice of 10 December 2026 for the views of phase 5 (plan, phase 5): `&[τ]` is the slice, a shared borrow of all or part of a vector, as Rust's `&[T]`, so that a control that takes `&[τ]` takes a slice; exclusive slices wait. |
 | 10 December 2026 | [W6] lets a view be lent exclusively, as `&~W`, the type of a parameter of a control or of a control type and of nothing else, and lends no view shared. [W8] lets a name and a loop parameter of view type be bound `~`, and assigns a view only in its fields that hold no borrow and no view. [L5] says that lending a view uses it as passing it does, and that the borrow holds the loans of the view. Section 10. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): its `next` takes the iterator by exclusive borrow and advances it, so a view must be mutable as far as an index in it. The checker accepted a statement that lent a view and, exclusively, the vector the view borrows, and the run was stuck (`v2/tests/iterators/stuck/mutable_views.rails`, `both` and `owing`): lending the view had held none of its loans. |
 | 10 December 2026 | The grammar has the origin `y.*` of a payload field. [T4] says what it names; [L1] what a payload derived from it holds, and that the borrow fields of the view behind an `&~V` parameter are places of their own; [L2] that its origin is live throughout; [L4] what such a payload may hold; [L5] that a use of the parameter uses the view's borrows; [E-Extern] and [E-Host] how a host gives one, and that a place named through a borrow of the view behind an argument is reached through that borrow. Section 10. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): `next` gives an item that outlives the call that gave it while the iterator is lent again, as with Rust's `Iterator<Item = &T>`. With `∈ it` an item holds the loan on the cursor, so a second call of `next` is refused while the first item is used. The text of [L5] on lending a view was right; the checker had departed from it (review RC47). |
+| 11 December 2026 | Section 6.6 and the prelude specify checked indexed `swap`, with the outcomes `swapped` and `out_of_bounds`. | The author selected indexed exchange through an exclusive vector borrow and an unchanged vector on a bounds miss, including the case of two equal invalid indices. |

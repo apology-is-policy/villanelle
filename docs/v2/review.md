@@ -4753,6 +4753,11 @@ Approved by the author on 23 November 2026, in this order:
    randomized searches took 64.567–69.540 ns, versus 17.140–31.374 ns for
    the Rust standard library. The compiler gap and complete comparison
    are recorded in oracle section 16.81.
+   The public indexed exchange is in the oracle, erased semantics,
+   checker and native backend. Its two outcomes and resource identity
+   checks are recorded in oracle section 16.82. The slice-2 inventory
+   now has twelve positive surface files and the prelude seventeen
+   entries, including the newly specified exchange.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

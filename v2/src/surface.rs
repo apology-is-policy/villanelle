@@ -7337,6 +7337,24 @@ impl Elaborator {
                             ),
                         )))
                     }
+                    ("swap", Some(Type::Vector(_))) => {
+                        let [left, right] = arguments.as_slice() else {
+                            return fail(line, "C1", "`swap` takes 2 index arguments");
+                        };
+                        let index = Type::Int(IntType::Usize);
+                        let left = self.check_arg_into(left, &index, selection, ctx, out, line)?;
+                        let right =
+                            self.check_arg_into(right, &index, selection, ctx, out, line)?;
+                        Ok(Some((
+                            "swap".to_string(),
+                            vec![
+                                Expr::Borrow(BorrowMode::Exclusive, Box::new(receiver.clone())),
+                                left,
+                                right,
+                            ],
+                            two_alts(("swapped", Vec::new()), ("out_of_bounds", Vec::new())),
+                        )))
+                    }
                     ("split_off", Some(Type::Vector(elem))) => {
                         if arguments.len() != 1 {
                             return fail(line, "C1", "`split_off` takes 1 argument");
@@ -7618,9 +7636,14 @@ impl Elaborator {
                             ),
                         )))
                     }
-                    "split_off" | "append" => {
-                        if arguments.len() != 2 {
-                            return fail(line, "C1", format!("`{operation}` takes 2 arguments"));
+                    "split_off" | "append" | "swap" => {
+                        let arity = if operation == "swap" { 3 } else { 2 };
+                        if arguments.len() != arity {
+                            return fail(
+                                line,
+                                "C1",
+                                format!("`{operation}` takes {arity} arguments"),
+                            );
                         }
                         let Some(Type::Vector(elem)) = self
                             .expr_type(&arguments[0], &ctx.scopes)
@@ -7641,6 +7664,30 @@ impl Elaborator {
                             out,
                             line,
                         )?;
+                        if operation == "swap" {
+                            let index = Type::Int(IntType::Usize);
+                            let left = self.check_arg_into(
+                                &arguments[1],
+                                &index,
+                                selection,
+                                ctx,
+                                out,
+                                line,
+                            )?;
+                            let right = self.check_arg_into(
+                                &arguments[2],
+                                &index,
+                                selection,
+                                ctx,
+                                out,
+                                line,
+                            )?;
+                            return Ok(Some((
+                                "swap".to_string(),
+                                vec![rec, left, right],
+                                two_alts(("swapped", Vec::new()), ("out_of_bounds", Vec::new())),
+                            )));
+                        }
                         if operation == "append" {
                             let other = self.check_arg_into(
                                 &arguments[1],
@@ -11840,6 +11887,12 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         .enumerate()
         .map(|(index, decl)| instances.add(decl, index))
         .collect();
+    // Before indexed exchange joined the prelude, an entry template named
+    // swap already emitted swap⟨τ⟩. Its internal template must now be
+    // qualified for method lookup, but its closed names stay distinct.
+    if let Some(local) = renamed.get("swap") {
+        instances.keep_instance_base(local, "swap");
+    }
     let within_files = |files: &[Option<String>], index: usize, error: Error| {
         error.within(files[index].as_deref())
     };
