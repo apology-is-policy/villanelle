@@ -470,7 +470,8 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// a call of the first and a decision on the second, a lambda with and
 /// without captures, a function and a control given by name and a
 /// parameter passed on. Seed 63 holds the one function given by name in
-/// the first 63 programs. Seed 171 also passes an f32 to a named function.
+/// the first 63 programs. Four additional witnesses lend floats, and seed
+/// 171 passes an f32 to a named function.
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -486,15 +487,33 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         .map(|finding| format!("seed {} {}: {}", finding.seed, finding.kind, finding.detail))
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let additional = [
+        (171, "function-arg-f32"),
+        (156, "borrow-f32-shared"),
+        (43, "borrow-f64-shared"),
+        (821, "borrow-f32-exclusive"),
+        (337, "borrow-f64-exclusive"),
+    ];
     let missing = report.coverage.missing_breadth();
     assert!(
-        missing.iter().all(|&name| name == "function-arg-f32"),
+        missing
+            .iter()
+            .all(|name| additional.iter().any(|(_, extra)| extra == name)),
         "constructs not reached: {missing:?}"
     );
-    let f32_call = fuzz::campaign_without_checker(171, 1, &options);
-    assert!(f32_call.findings.is_empty(), "{:?}", f32_call.findings);
-    assert!(f32_call.runs > 0);
-    assert!(f32_call.coverage.counts.contains_key("function-arg-f32"));
+    for (seed, name) in additional {
+        let focused = fuzz::campaign_without_checker(seed, 1, &options);
+        assert!(
+            focused.findings.is_empty(),
+            "seed {seed}: {:?}",
+            focused.findings
+        );
+        assert!(focused.runs > 0, "seed {seed}");
+        assert!(
+            focused.coverage.counts.contains_key(name),
+            "seed {seed}: no {name}"
+        );
+    }
     assert!(report.runs >= 5_000, "runs = {}", report.runs);
     assert_eq!(
         fuzz::program_in(7, 5).print(),
@@ -911,7 +930,7 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 
 /// The checker accepts the programs with the forms of phase 5 that the
 /// generator calls valid: those of the first 20 seeds and of seeds 28, 49,
-/// 63, 69 and 171, which hold every construct of [`BREADTH_CONSTRUCTS`] (seed 49
+/// 43, 63, 69, 156, 171, 337 and 821, which hold every construct of [`BREADTH_CONSTRUCTS`] (seed 49
 /// a parameter of a callable type passed on, seed 63 a function given for
 /// one by name, seed 2 the decision on a control parameter; seed 69 the
 /// decisions on floats, `Δ total_order(a, b)` and `Δ τ(x)`, which seed 23
@@ -939,7 +958,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut accepted = 0;
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
-    for seed in (1..=20).chain([28, 49, 63, 69, 171]) {
+    for seed in (1..=20).chain([28, 43, 49, 63, 69, 156, 171, 337, 821]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
         coverage.observe(&fuzz::program_in(seed, 5));
@@ -950,7 +969,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
         );
     }
     assert!(findings.is_empty(), "{}", findings.join("\n"));
-    assert_eq!(accepted, 25);
+    assert_eq!(accepted, 29);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }

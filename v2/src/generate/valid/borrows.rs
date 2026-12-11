@@ -257,12 +257,20 @@ impl Generator<'_> {
     /// counter of a loop and a name that a named boundary retains are left
     /// alone.
     pub(super) fn lendable(&self, running: &[usize], mode: BorrowMode) -> Vec<Spot> {
+        self.lendable_roots(running, mode, false)
+    }
+
+    fn lendable_roots(&self, running: &[usize], mode: BorrowMode, float_roots: bool) -> Vec<Spot> {
         let env = self.merged_env(running);
         let loans = self.live_loans(running);
         let counters = self.counters();
         let mut out = Vec::new();
         for (root, slot) in &env {
-            if slot.gone || counters.contains(root) || self.retained.contains(root) {
+            if slot.gone
+                || counters.contains(root)
+                || self.retained.contains(root)
+                || matches!(slot.ty, Type::Float(_)) != float_roots
+            {
                 continue;
             }
             let (ty, writable) = match &slot.ty {
@@ -270,9 +278,6 @@ impl Generator<'_> {
                     (**inner).clone(),
                     *held == BorrowMode::Exclusive && slot.lent.is_none(),
                 ),
-                Type::Bool | Type::Int(_) => (slot.ty.clone(), slot.mutable),
-                // No float is borrowed (`floats.rs`).
-                Type::Float(_) => continue,
                 other if self.types.kind(other) == Kind::Must => continue,
                 other => (other.clone(), slot.mutable),
             };
@@ -328,7 +333,21 @@ impl Generator<'_> {
         } else {
             BorrowMode::Shared
         };
-        let spots = self.lendable(running, mode);
+        // A draw that does not select a float root keeps the old list and
+        // the old random position, including ordinary vector projections.
+        let mut spots = Vec::new();
+        if self.floats {
+            let mut draw = crate::rng::Rng::new(crate::rng::mix(&[
+                self.rng.clone().word(),
+                u64::from_le_bytes(*b"floatref"),
+            ]));
+            if draw.chance(1, 3) {
+                spots = self.lendable_roots(running, mode, true);
+            }
+        }
+        if spots.is_empty() {
+            spots = self.lendable(running, mode);
+        }
         if spots.is_empty() {
             return false;
         }
