@@ -751,7 +751,8 @@ fn payload_borrow(
 }
 
 /// The names of borrow type that `statement` binds, and the set that a
-/// spawn with a borrowed operand makes a holder.
+/// spawn with a borrowed operand makes a holder. Each distinct place lent
+/// directly to a view constructor stays available to mutate at a use of the view.
 fn holders_of(
     program: &Program,
     statement: &Statement,
@@ -785,6 +786,23 @@ fn holders_of(
                 _ => None,
             },
         }],
+        Command::Bind {
+            name,
+            value: Expr::Struct(constructor, fields),
+            ..
+        } if program.declarations.iter().any(|declaration|
+            matches!(declaration, Declaration::Struct(view) if view.is_view && view.name == *constructor)
+        ) => {
+            let mut seen = std::collections::BTreeSet::new();
+            fields.iter().filter_map(|field| match field {
+                Expr::Borrow(mode, place) if seen.insert((*mode, place.to_string())) => Some(Holder {
+                    name: name.clone(),
+                    selector: statement.selector.clone(),
+                    borrow: Some((*mode, (**place).clone())),
+                }),
+                _ => None,
+            }).collect()
+        }
         Command::Unpack { names, .. } => names
             .iter()
             .filter(|name| borrowed(name))

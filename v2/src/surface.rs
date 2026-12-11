@@ -3148,13 +3148,16 @@ impl Parser {
         let mut depth = 0i32;
         for tok in &self.tokens[self.pos..] {
             match tok.tok {
-                Tok::LeftBrace => depth += 1,
-                Tok::RightBrace => {
+                Tok::LeftBrace | Tok::LeftParen | Tok::LeftBracket => depth += 1,
+                Tok::RightBrace | Tok::RightParen | Tok::RightBracket => {
                     depth -= 1;
                     if depth == 0 {
                         return false;
                     }
                 }
+                // A conditional opens an expression in a field. Its arrow
+                // and bar belong to that expression.
+                Tok::Test if depth == 1 => return false,
                 Tok::Arrow | Tok::Bar | Tok::Ellipsis if depth == 1 => return true,
                 Tok::End => return false,
                 _ => {}
