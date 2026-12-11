@@ -1,0 +1,41 @@
+# Reading a comparator’s direction during public Powersort
+
+The public sorter calls a comparator that reads a shared Boolean to select ascending or descending order. These two branch experiments measure where repeated reads cost time in sorting 32-byte rows that each own a heap string. They change the emitted LLVM for this particular comparator. The production compiler continues to emit the ordinary implementation.
+
+## Results
+
+The first study copied the direction once on each entry to run preparation, to merge, or to both. The timing fixture supplies the direction in separate, live storage for the duration of a sort. Copying it during preparation met the 1.2× matched Rust Powersort target in all 648 timing cells. Each pair below gives **ordinary object linked first / variants linked first**. Each count is out of 108 workloads. A factor below 1 means the preparation copy took less time. [Direction study and exact commands](https://github.com/apology-is-policy/villanelle/actions/runs/48773500695)
+
+| Hosted CPU, Clang | Ordinary within 1.2× Rust Powersort | Preparation copy within 1.2× Rust Powersort | Preparation copy / ordinary, geometric mean | Preparation copy within 1.2× Rust std |
+| --- | ---: | ---: | ---: | ---: |
+| EPYC 9V74, 15.0.7 | 100 / 99 | 108 / 108 | 0.893 / 0.924 | 70 / 88 |
+| Xeon Platinum 8573C, 18.1.3 | 107 / 107 | 108 / 108 | 0.900 / 0.898 | 81 / 81 |
+| Neoverse N2, 18.1.3 | 108 / 108 | 108 / 108 | 0.965 / 0.965 | 64 / 64 |
+
+A comparator can also refer to a field inside a row. A separate four-row input demonstrates why the timing fixture’s assumption matters. When moving the row changed the direction visible through that reference, the ordinary sorter’s preparation step returned owner order `0132`. An unconditional copy returned `3012`. The two guarded variants retained `0132`. With a distinct direction all four variants returned `3012`. The workflow exercised both 32- and 64-bit index widths at Clang `-O0` and `-O2`. [Aliased field, fixture and results](https://github.com/apology-is-policy/villanelle/actions/runs/48774820506)
+
+The second study tested a range check at preparation entry. The ordinary path handles overlap of the rule byte with row storage, the vector header or the result slot. One experimental fast path copies the disjoint value. A second fast path gives LLVM `readonly noalias` metadata for the disjoint argument. Copying was faster on average on every timed layout. The experiment covers this concrete comparator and storage arrangement. The fast path can read a disjoint direction before a comparison would require it, which remains a limitation. [Range check and two fast paths](https://github.com/apology-is-policy/villanelle/blob/f0a26c0363f9fe91095d7fb0eadf781f4fa0a5b9/experiments/collections_review/powersort_native/direction_guard_probe.py)
+
+| Hosted CPU, Clang | Ordinary within 1.2× Rust Powersort | Metadata within 1.2× Rust Powersort | Guarded copy within 1.2× Rust Powersort | Guarded copy / ordinary, geometric mean | Guarded copy within 1.2× Rust std |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| EPYC 7763, 15.0.7 | 78 / 74 | 76 / 74 | 108 / 107 | 0.930 / 0.922 | 66 / 68 |
+| EPYC 9V74, 18.1.3 | 100 / 103 | 102 / 103 | 104 / 108 | 0.868 / 0.924 | 77 / 80 |
+| Neoverse N2, 18.1.3 | 108 / 107 | 102 / 102 | 108 / 108 | 0.986 / 0.986 | 63 / 63 |
+
+Five guarded-copy timings exceeded 1.2× Rust Powersort. The EPYC 7763 with variants linked first took 1.227× on 257 rows of mixed runs ascending. The EPYC 9V74 with the ordinary object linked first took 1.226× on 257 random rows descending, and 1.202×, 1.221× and 1.204× on ascending mixed runs at 257, 4,096 and 32,768 rows. Rust’s standard stable sort had a larger advantage on duplicate-heavy data. At 4,096 rows descending, the guarded copy took 4.166–4.817× Rust std across the six timing series. [All variants against both Rust implementations](summary.csv)
+
+## Workload and reproduction
+
+The consumer calls `ordering.sort` through a real import. The matched Rust control implements the same Powersort algorithm and the standard Rust control calls stable `sort_by`. All six implementations in a series sort the same deterministic ranks. A case combines one of nine lengths (31, 32, 33, 63, 64, 65, 257, 4,096 or 32,768), six patterns (sorted, reverse, all equal, 13-key duplicates, random or mixed natural runs), and two directions. Mixed runs cycle through lengths 17, 31, 32, 33, 65, 97, 128, 45, 9 and 257. Before the clock starts the driver allocates each string and computes the expected stable order using original ordinals. After the clock stops it checks the returned allocation, ranks, string pointer identity and bytes, and then frees the results. The timed interval encloses batched calls to the public sorter. The work counters in these timing records are disabled. The preceding study measured the ordinary implementation’s work and allocation counts separately. [Driver and timing loop](https://github.com/apology-is-policy/villanelle/blob/a21859a8217b5991710c3e5c92d384811d41b1e8/experiments/collections_review/powersort_native/driver.c) · [Rust controls](https://github.com/apology-is-policy/villanelle/blob/a21859a8217b5991710c3e5c92d384811d41b1e8/experiments/collections_review/powersort_native/rust.rs) · [Ordinary implementation’s counted run](https://github.com/apology-is-policy/villanelle/actions/runs/48772068078)
+
+Each timing process was pinned to one logical CPU. Clang compiled the emitted LLVM and C driver at `-O3 -march=native`. Rust 1.97.1 (LLVM 22.1.6) compiled both controls with `-C opt-level=3 -C target-cpu=native -C panic=abort`. Each process rotated six methods over twelve rounds. The archive retains all rounds. For each workload the verifier discards round zero and takes the median elapsed nanoseconds per sort over the remaining eleven batches. Each summary compares medians inside the same process, then takes an unweighted geometric mean of 108 workload ratios. Threshold counts use exact ratios before rounding. [Hosted CPU and raw file SHA-256 for each process](series.csv)
+
+To reproduce the timings, build `vn2` at `13d66877c656e73a790b094d47a114dcc4df3604` and place the consumer from `a21859a8217b5991710c3e5c92d384811d41b1e8` at `experiments/collections_review/powersort_native/consumer.rails`. Run `vn2 emit-llvm experiments/collections_review/powersort_native/consumer.rails > limited.ll`. Its SHA-256 is `01bf59b72adc7b51c4205c7bf68135b5191726f2eba510bce07edb67052d3fa6`. Use the compare job at the matching study revision for the transformations, compiler invocations, object link order, CPU pinning and runs. The emitted `prepare` and `pure_copy` control modules are byte-identical across the two studies. [Direction workflow at 8f2a7b9b](https://github.com/apology-is-policy/villanelle/blob/8f2a7b9bf56fc84019e02d64e06cc53b34da6cc1/.github/workflows/v2.yml) · [Guard workflow at f0a26c03](https://github.com/apology-is-policy/villanelle/blob/f0a26c0363f9fe91095d7fb0eadf781f4fa0a5b9/.github/workflows/v2.yml)
+
+Run the following inside this directory to verify and recompute the twelve raw series. The diff compares the 96 summary rows with the recorded values. The last prints individual workload medians and ratios.
+
+```sh
+python3 verify.py > replay.csv
+diff -u summary.csv replay.csv
+python3 verify.py --cases
+```
