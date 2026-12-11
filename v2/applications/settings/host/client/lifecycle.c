@@ -61,9 +61,6 @@ static void dial_and_close(void) {
     int listener = bound_socket(&port);
     void *owner = NULL;
     vn2_string reason = {0};
-    /* Keep the port reserved without listening, so nothing else can claim it. */
-    assert(vn2_call_dial(&local, port, 2000, &owner, &reason) == VN2_DIAL_REFUSED);
-    assert(!owner && !reason.data);
     assert(vn2_call_dial(&local, port, 0, &owner, &reason) == VN2_DIAL_TIMED_OUT);
     const vn2_string other = {"127.0.0.1\0bad", 13, 0};
     assert(vn2_call_dial(&other, port, 1000, &owner, &reason) == VN2_DIAL_UNREACHABLE);
@@ -84,6 +81,13 @@ static void dial_and_close(void) {
     assert(getsockopt(outbound, SOL_SOCKET, SO_NOSIGPIPE, &value, &value_size) == 0 && value);
 #endif
     int raw_peer = accept_peer(listener);
+    /* The connected client's source port is reserved and has no listener. */
+    struct sockaddr_in source = {0};
+    socklen_t source_size = sizeof source;
+    assert(getsockname(outbound, (struct sockaddr *)&source, &source_size) == 0);
+    reason = (vn2_string){0};
+    assert(vn2_call_dial(&local, ntohs(source.sin_port), 2000, &owner, &reason) == VN2_DIAL_REFUSED);
+    assert(!owner && !reason.data);
     assert(close(outbound) == 0);
     peer_eof(raw_peer);
     for (unsigned attempt = 0; attempt < 2; ++attempt) {
