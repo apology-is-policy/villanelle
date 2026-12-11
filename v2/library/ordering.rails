@@ -1,3 +1,5 @@
+import "powersort_schedule.rails" as schedule
+
 pub trait comparator
 │ type item
 │ control compare(rule: &self, left: &item, right: &item) ■ before │ equal │ after
@@ -49,4 +51,165 @@ control boundary_power(first: usize, middle: usize, end: usize, total: usize)
 │ ? first ≥ threshold → forward boundary_depth(first - threshold, end - threshold, total)
 │ ? end ≥ threshold → ■ found {1}
 │ forward boundary_depth(first + middle, end + middle, total)
+╵
+
+┄ Reverse the half-open interval of a strict descending run.
+control reverse_run<item>(values: &~[item], first: usize, end: usize)
+    ⊢ first ≤ end ∧ end ≤ len(values)
+    ■ reversed ⇐ len(values) = len(old(values))
+│ n := len(values)
+│ ↻ reverse(lo: usize := first, hi: usize := end)
+│ ║ ⊢ lo ≤ hi ∧ hi ≤ n ∧ len(values) = n
+│ ║ ? hi - lo < 2 → ■ reversed
+│ ║ last := hi - 1
+│ ║ Δ values.swap(lo, last): swapped │ out_of_bounds → ⊥
+│ ║ ↑ reverse(lo + 1, last)
+╵
+
+┄ Move the new element left only across strictly greater predecessors.
+control insert_at<order: comparator>(values: &~[order.item], first: usize, at: usize, rule: &order)
+    ⊢ first ≤ at ∧ at < len(values)
+    ■ inserted ⇐ len(values) = len(old(values))
+│ n := len(values)
+│ ↻ insert(i: usize := at)
+│ ║ ⊢ first ≤ i ∧ i < n ∧ len(values) = n
+│ ║ ? i = first → ■ inserted
+│ ║ previous := i - 1
+│ ║ Δ rule.compare(values[i], values[previous]): before │ equal → ■ inserted │ after → ■ inserted
+│ ║ Δ values.swap(previous, i): swapped │ out_of_bounds → ⊥
+│ ║ ↑ insert(previous)
+╵
+
+┄ Keep a long natural run. Extend a short one to 32 elements or the end of the vector.
+control prepare_run<order: comparator>(values: &~[order.item], first: usize, rule: &order)
+    ⊢ first ≤ len(values)
+    ■ prepared {end: usize} ⇐ first < end ∧ end ≤ len(values) ∧ len(values) = len(old(values))
+    ■ finished ⇐ first = len(values) ∧ len(values) = len(old(values))
+│ n := len(values)
+│ ? first = n → ■ finished
+│ Δ natural_run(&values, first, rule): found {end, down}
+│ ? down →
+│ ┆ Δ reverse_run(~values, first, end): reversed
+│
+│ ↻ extend(i: usize := end)
+│ ║ ⊢ first < i ∧ i ≤ n ∧ len(values) = n
+│ ║ ? i = n ∨ i - first ≥ 32 → ■ prepared {i}
+│ ║ Δ insert_at(~values, first, i, rule): inserted
+│ ║ ↑ extend(i + 1)
+╵
+
+┄ The reference move keeps every owner in the vector at each comparison.
+control slide_owner<item>(values: &~[item], from: usize, to: usize)
+    ⊢ from < len(values) ∧ to < len(values)
+    ■ moved ⇐ len(values) = len(old(values))
+│ n := len(values)
+│ ↻ slide(i: usize := from)
+│ ║ ⊢ i < n ∧ to < n ∧ len(values) = n
+│ ║ ? i = to → ■ moved
+│ ║ ? i < to →
+│ ║ ┆ Δ values.swap(i, i + 1): swapped │ out_of_bounds → ⊥
+│ ║ ┆ ↑ slide(i + 1)
+│ ║ Δ values.swap(i - 1, i): swapped │ out_of_bounds → ⊥
+│ ║ ↑ slide(i - 1)
+╵
+
+┄ Merge adjacent ordered runs. The shorter run determines the direction.
+┄ The scratch owns no elements between calls and can retain storage for the next merge.
+control merge_adjacent<order: comparator>(
+    values: &~[order.item], scratch: &~[order.item], first: usize, middle: usize, end: usize,
+    rule: &order
+) ⊢ first ≤ middle ∧ middle ≤ end ∧ end ≤ len(values) ∧ len(scratch) = 0
+    ■ merged ⇐ len(values) = len(old(values)) ∧ len(scratch) = 0
+│ n := len(values)
+│ ? first = middle ∨ middle = end → ■ merged
+│ ? middle - first ≤ end - middle →
+│ ┆ ↻ front(i: usize := first, j: usize := middle)
+│ ┆ ║ ⊢ first ≤ i ∧ i ≤ j ∧ j ≤ end ∧ end ≤ n ∧ len(values) = n
+│ ┆ ║ ? i = j ∨ j = end → ■ merged
+│ ┆ ║ take_right := Δ rule.compare(values[i], values[j])
+│ ┆ ║ ├ before → false
+│ ┆ ║ ├ equal  → false
+│ ┆ ║ └ after  → true
+│ ┆ ║ ? take_right →
+│ ┆ ║ ┆ Δ slide_owner(~values, j, i): moved
+│ ┆ ║ ┆ ↑ front(i + 1, j + 1)
+│ ┆ ║ ↑ front(i + 1, j)
+│ ↻ back(j: usize := middle, k: usize := end)
+│ ║ ⊢ first ≤ j ∧ j ≤ k ∧ k ≤ end ∧ end ≤ n ∧ len(values) = n
+│ ║ ? j = first ∨ k = j → ■ merged
+│ ║ left := j - 1
+│ ║ right := k - 1
+│ ║ take_left := Δ rule.compare(values[left], values[right])
+│ ║ ├ before → false
+│ ║ ├ equal  → false
+│ ║ └ after  → true
+│ ║ ? take_left →
+│ ║ ┆ Δ slide_owner(~values, left, right): moved
+│ ║ ┆ ↑ back(left, right)
+│ ║ ↑ back(j, right)
+╵
+
+┄ Poll the pending runs. A submitted boundary keeps its original power while
+┄ the run to its left absorbs deeper siblings.
+control merge_pending<order: comparator>(
+    values: &~[order.item], scratch: &~[order.item], stack: &~[schedule.pending_run],
+    first: usize, end: usize, power: usize, rule: &order
+) ⊢ first < end ∧ end ≤ len(values) ∧ len(scratch) = 0
+    ■ held ⇐ power > 0 ∧ len(values) = len(old(values)) ∧ len(scratch) = 0
+    ■ finished ⇐ power = 0 ∧ len(values) = len(old(values)) ∧ len(scratch) = 0
+    ■ invalid ⇐ len(values) = len(old(values)) ∧ len(scratch) = 0
+│ n := len(values)
+│ ↻ collapse(low: usize := first)
+│ ║ ⊢ low < end ∧ end ≤ n ∧ len(values) = n ∧ len(scratch) = 0
+│ ║ Δ schedule.schedule_step(~stack, low, end, power)
+│ ║ ├ merge {left, middle, right} →
+│ ║ │ ┆ Δ merge_adjacent(~values, ~scratch, left, middle, right, rule): merged
+│ ║ │ ┆ ↑ collapse(left)
+│ ║ ├ held     → ■ held
+│ ║ ├ finished → ■ finished
+│ ║ └ invalid  → ■ invalid
+╵
+
+┄ Repair an inconsistent private stack by stable insertion over the current
+┄ vector. Earlier stable merges have retained the order of every equal pair.
+control repair_order<order: comparator>(values: &~[order.item], rule: &order)
+    ■ repaired ⇐ len(values) = len(old(values))
+│ n := len(values)
+│ ? n < 2 → ■ repaired
+│ ↻ repair(i: usize := 1)
+│ ║ ⊢ i ≤ n ∧ len(values) = n
+│ ║ ? i = n → ■ repaired
+│ ║ Δ insert_at(~values, 0, i, rule): inserted
+│ ║ ↑ repair(i + 1)
+╵
+
+pub control sort<order: comparator>(source: [order.item], rule: &order)
+    ■ sorted {values: [order.item]}
+│ ~values := source
+│ n := len(values)
+│ ? n < 2 → ■ sorted {values}
+│ ~scratch: [order.item] := []
+│ ~stack: [schedule.pending_run] := []
+│ Δ prepare_run(~values, 0, rule): prepared {initial} │ finished → ⊥
+│
+│ ↻ runs(first: usize := 0, end: usize := initial)
+│ ║ ⊢ first < end ∧ end ≤ n ∧ len(values) = n ∧ len(scratch) = 0
+│ ║ ? end = n →
+│ ║ ┆ Δ merge_pending(~values, ~scratch, ~stack, first, end, 0, rule)
+│ ║ ┆ ├ finished →
+│ ║ ┆ │ ┆ values.append(scratch)
+│ ║ ┆ │ ┆ ■ sorted {values}
+│ ║ ┆ ├ held    → ⊥
+│ ║ ┆ └ invalid → □ repair
+│ ║ Δ prepare_run(~values, end, rule): prepared {next_end} │ finished → ⊥
+│ ║ Δ boundary_power(first, end, next_end, n): found {power}
+│ ║ ? power = 0 → □ repair
+│ ║ Δ merge_pending(~values, ~scratch, ~stack, first, end, power, rule)
+│ ║ ├ held     → ↑ runs(end, next_end)
+│ ║ ├ finished → ⊥
+│ ║ └ invalid  → □ repair
+╞═ repair
+│ ┆ Δ repair_order(~values, rule): repaired
+│ ┆ values.append(scratch)
+│ ┆ ■ sorted {values}
 ╵

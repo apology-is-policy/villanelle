@@ -24,6 +24,7 @@
 //!   cover the names of the bodies around it, so every scope that ends at a
 //!   statement is ended by the formulas of that statement.
 
+mod guarded_merge;
 mod host_wait;
 mod root_cancel;
 mod tasks;
@@ -8557,20 +8558,28 @@ fn emit_program_bodies<'a>(
             let tslot = term_tys[id]
                 .as_ref()
                 .map(|t| ("%out_term".to_string(), t.clone()));
-            emit_body_unit(
-                body_out,
-                program,
-                reg,
-                term_tys,
-                UnitKind::Control { id, frame: None },
-                &format!("vn2_ctrl_{id}"),
-                &params,
-                body,
-                fslot,
-                tslot,
-                control.parameters.len(),
-            )
-            .map_err(|e| format!("control `{}`: {e}", control.name))?;
+            // A request to refuse a particular source call frame observes even
+            // the reference's adjacent-move calls. Keep that instrumented path.
+            if let Some(compare) = program.guarded_merge_comparator(id)
+                && reg.refused_frame.is_none()
+            {
+                guarded_merge::emit(body_out, program, reg, id, compare, term_tys);
+            } else {
+                emit_body_unit(
+                    body_out,
+                    program,
+                    reg,
+                    term_tys,
+                    UnitKind::Control { id, frame: None },
+                    &format!("vn2_ctrl_{id}"),
+                    &params,
+                    body,
+                    fslot,
+                    tslot,
+                    control.parameters.len(),
+                )
+                .map_err(|e| format!("control `{}`: {e}", control.name))?;
+            }
             emit_control_c_wrapper(
                 body_out,
                 program,
