@@ -59,3 +59,21 @@ control read_repacked() ■ done {n: u32}
 │ ■ done {got +| 0}
 ╵
 //! run read_repacked() => done done {23}
+
+view struct buffers {source: &[u32], scratch: &~[u32]}
+
+control head(it: &~buffers) ■ found {value: &u32 ∈ it.*} │ empty
+│ ? len(it.source) = 0 → ■ empty
+│ value: &u32 := it.source[0]
+│ ■ found {value}
+╵
+
+control after_append() ■ done {n: u32} │ empty
+│ ~source: [u32] := [31]
+│ ~scratch: [u32] := [8]
+│ ~pair := buffers {source, ~scratch}
+│ Δ head(~pair): found {got} │ empty → ■ empty
+│ scratch.push(42)
+│ ■ done {got +| 0}
+╵
+//! run after_append() => done done {31}
