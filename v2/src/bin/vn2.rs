@@ -357,10 +357,30 @@ fn audit_command(arguments: &[String]) -> Result<bool, String> {
         drawn.timed_out,
         drawn.gaps.len()
     );
+    if !drawn.limits.is_empty() {
+        println!(
+            "{} draws reached the checker search limit [J6]",
+            drawn.limits.len()
+        );
+        for limited in &drawn.limits {
+            println!(
+                "LIMIT: seed {}, mutant {}: {}",
+                limited.seed, limited.index, limited.detail
+            );
+            if let Some(dir) = &out {
+                let name = format!(
+                    "{dir}/seed{}-mutant{}-limit.core",
+                    limited.seed, limited.index
+                );
+                std::fs::write(&name, &limited.source)
+                    .map_err(|error| format!("{name}: {error}"))?;
+            }
+        }
+    }
     for gap in &drawn.gaps {
         println!("GAP: {gap}");
     }
-    Ok(drawn.gaps.is_empty())
+    Ok(drawn.gaps.is_empty() && drawn.limits.is_empty())
 }
 
 /// `vn2 fuzz [--seed N] [--count N] [--slice N] [--mutants] [--show] [--out DIR]`.
@@ -436,18 +456,19 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
                 let path = format!("{stem}-reference.core");
                 std::fs::write(&path, core).map_err(|error| format!("{path}: {error}"))?;
             }
-            let (extension, replay) = match finding.language {
-                fuzz::FindingLanguage::Core => {
-                    ("core", format!("--seed {} --count 1", finding.seed))
-                }
-                fuzz::FindingLanguage::Rails => (
-                    "rails",
+            let extension = match finding.language {
+                fuzz::FindingLanguage::Core => "core",
+                fuzz::FindingLanguage::Rails => "rails",
+            };
+            let replay =
+                if finding.language == fuzz::FindingLanguage::Rails || finding.kind == "limit" {
                     format!(
                         "--slice {} --seed {} --count 1 --fuel {} --seconds {}{mutants}{native}",
                         options.slice, finding.seed, options.fuel, options.seconds
-                    ),
-                ),
-            };
+                    )
+                } else {
+                    format!("--seed {} --count 1", finding.seed)
+                };
             let path = format!("{stem}.{extension}");
             let text = format!(
                 "┄ vn2 fuzz {replay}: {}\n┄ {}\n{}",
