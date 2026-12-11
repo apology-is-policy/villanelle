@@ -1,0 +1,57 @@
+import "../../v2/applications/settings/http.rails" as http
+import "../../v2/applications/settings/loopback_http.rails" as transport
+
+async control reply(
+    connection: http_connection, status: u32, body: string, media: string, allow: string
+) ■ handled uses net.write
+│ Δ await transport.send(connection, status, body, media, allow): sent │ failed
+│ Δ await transport.finish(▾connection): closed │ failed
+│ ■ handled
+╵
+
+boundary failed_request(connection: http_connection, message: string) retains connection
+│ fault message
+╵
+contingency(reason: string)
+│ Δ transport.reply_failure(connection): sent │ unavailable │ failed
+│ Δ transport.close(▾connection): closed │ failed
+│ terminate
+╵
+
+pub async control member(connection: http_connection, path: string, authority: string)
+    ■ handled uses file.read, file.write, net.read, net.write
+│ plain := "text/plain; charset=utf-8"
+│ Δ await transport.receive_cancellable(connection)
+│ ├ request {method, target, headers, body}
+│ ├ malformed {message} → forward await reply(▾connection, 400, message, plain, "")
+│ ├ headers_too_large →
+│ │ ┆ forward await reply(▾connection, 431, "Request headers too large", plain, "")
+│ ├ body_too_large →
+│ │ ┆ forward await reply(▾connection, 413, "Request body exceeds 1 MiB", plain, "")
+│ ├ unsupported_transfer →
+│ │ ┆ forward await reply(▾connection, 501, "Transfer-Encoding is unsupported", plain, "")
+│ ├ unsupported_expectation →
+│ │ ┆ forward await reply(▾connection, 417, "Expect is unsupported", plain, "")
+│ ├ timed_out →
+│ │ ┆ forward await reply(▾connection, 408, "Request deadline exceeded", plain, "")
+│ ├ cancelled →
+│ │ ┆ forward await reply(▾connection, 503, "Service is shutting down", plain, "")
+│ ├ disconnected →
+│ │ ┆ Δ await transport.finish(▾connection): closed │ failed
+│ │ ┆ ■ handled
+│ └ failed {message} →
+│   ┆ supervise failed_request(▾connection, message)
+│   ┆ ■ handled
+│ ? target = "/study-fault" →
+│ ┆ supervise failed_request(▾connection, "request fault")
+│ ┆ ■ handled
+│ Δ http.dispatch(path, authority, method, target, headers, body)
+│ ├ json {status, content} →
+│ │ ┆ forward await reply(▾connection, status, content, "application/json", "")
+│ ├ text {status, content} → forward await reply(▾connection, status, content, plain, "")
+│ ├ method_not_allowed {allow} →
+│ │ ┆ forward await reply(▾connection, 405, "Method not allowed", plain, allow)
+│ └ uncertain {message} →
+│   ┆ supervise failed_request(▾connection, message)
+│   ┆ ■ handled
+╵

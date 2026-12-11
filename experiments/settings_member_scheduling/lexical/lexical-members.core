@@ -1,0 +1,52 @@
+extern resource conn on fault release
+extern async control receive(c : &conn) ■ { done {} │ cancelled {} } faults uses io.net
+extern async control send(c : &conn, status : u32) ■ { sent {} } uses io.net
+extern async control finish(c : conn) ■ { closed {} } uses io.net
+extern contingent control reply_failure(c : &conn) ■ { sent {} } uses io.net
+extern contingent control close(c : conn) ■ { closed {} } uses io.net
+
+async control worker(c : conn) ■ { handled {} } uses io.net, console.write
+    1 ⊤ ▷ lp : ↻ attempt(~tried : bool := false) {
+        1 ⊤ ▷ t : ? tried
+        2 t.true ▷ r : Δ reply_failure(&c) ▸ sent {}
+        3 t.true ▷ f : Δ close(c) ▸ closed {}
+        4 t.true ▷ □ handled {}
+        5 t.false ▷ tried ← true
+        6 t.false ▷ b : boundary {
+              1 ⊤ ▷ w : Δ await receive(&c) ▸ done {} │ cancelled {}
+              2 w.done ▷ s : Δ await send(&c, 200) ▸ sent {}
+              3 w.cancelled ▷ shutdown : Δ await send(&c, 503) ▸ sent {}
+              4 ⊤ ▷ w2 : Δ await finish(c) ▸ closed {}
+              5 ⊤ ▷ □ handled {}
+        } contingency (m : string) {
+              1 ⊤ ▷ e : Δ emit(&m) ▸ done {}
+              2 ⊤ ▷ recover ↑ attempt
+        }
+        7 ⊤ ▷ ⊥
+    } ▸ handled {}
+    2 lp.handled ▷ ■ handled {}
+
+control runs(c : conn) ■ { handled {} } uses io.net, console.write
+    1 ⊤ ▷ d : Δ run worker(c) ▸ handled {}
+    2 ⊤ ▷ ■ handled {}
+
+
+async control pair(a : conn, b : conn) ■ { handled {} } uses io.net, console.write
+    1 ⊤ ▷ ~pool : tasks⟨worker⟩ := tasks⟨worker⟩()
+    2 ⊤ ▷ spawn worker(a) into pool
+    3 ⊤ ▷ spawn worker(b) into pool
+    4 ⊤ ▷ lp : ↻ drain() {
+        1 ⊤ ▷ n : Δ await next(pool) ▸ handled {} │ empty {}
+        2 n.handled ▷ ↑ drain()
+        3 n.empty ▷ □ done {}
+    } ▸ done {}
+    5 ⊤ ▷ ■ handled {}
+
+control both(a : conn, b : conn) ■ { handled {} } uses io.net, console.write
+    1 ⊤ ▷ d : Δ run pair(a,b) ▸ handled {}
+    2 ⊤ ▷ ■ handled {}
+
+//! run runs(conn#1) with [receive -> done; send -> sent; finish -> closed] => done handled {} trace [receive(conn#1) -> done; send(conn#1, 200) -> sent; finish(conn#1) -> closed]
+//! run runs(conn#1) with [send -> sent; finish -> closed] cancel_at 1 => done handled {} trace [send(conn#1, 503) -> sent; finish(conn#1) -> closed]
+//! run both(conn#1,conn#2) with [receive -> done; send -> sent; finish -> closed; receive -> done; send -> sent; finish -> closed] waiting [1,1,1] => done handled {} trace [receive(conn#2) -> done; send(conn#2, 200) -> sent; finish(conn#2) -> closed; receive(conn#1) -> done; send(conn#1, 200) -> sent; finish(conn#1) -> closed]
+//! run both(conn#1,conn#2) with [receive -> fault "broken"; reply_failure -> sent; close -> closed; receive -> done; send -> sent; finish -> closed] => done handled {} trace [receive(conn#1) -> fault "broken"; emit("broken") -> done; reply_failure(conn#1) -> sent; close(conn#1) -> closed; receive(conn#2) -> done; send(conn#2, 200) -> sent; finish(conn#2) -> closed]

@@ -4186,6 +4186,7 @@ enum UnitKind {
     },
     NamedBoundaryB1 {
         id: BoundaryId,
+        nested: bool,
     },
     NamedBoundaryB2,
 }
@@ -5636,14 +5637,35 @@ fn emit_body_unit<'a>(
         UnitKind::Control {
             id,
             frame: Some(tasks::Frame::Nested),
-        } => emitter.reg.stop.nested.contains(&id),
+        } => emitter
+            .reg
+            .stop
+            .nested
+            .contains(&tasks::TaskBody::Control(id)),
+        UnitKind::NamedBoundaryB1 { id, nested: true } => emitter
+            .reg
+            .stop
+            .nested
+            .contains(&tasks::TaskBody::Boundary(id)),
         _ => false,
     };
-    emitter.member_faults = matches!(
+    emitter.member_faults = match unit {
+        UnitKind::Control { id, .. } => emitter
+            .reg
+            .stop
+            .fault_units
+            .contains(&tasks::TaskBody::Control(id)),
+        UnitKind::NamedBoundaryB1 { id, .. } => emitter
+            .reg
+            .stop
+            .fault_units
+            .contains(&tasks::TaskBody::Boundary(id)),
+        UnitKind::NamedBoundaryB2 => false,
+    };
+    if matches!(
         unit,
-        UnitKind::Control { id, .. } if emitter.reg.stop.fault_units.contains(&id)
-    );
-    if matches!(unit, UnitKind::Control { frame: Some(_), .. }) {
+        UnitKind::Control { frame: Some(_), .. } | UnitKind::NamedBoundaryB1 { nested: true, .. }
+    ) {
         emitter.resume_points = Some(Vec::new());
     } else {
         let is_control = matches!(unit, UnitKind::Control { .. });
@@ -5678,8 +5700,8 @@ fn emit_body_unit<'a>(
             sig_parts.push(format!("ptr {tptr}"));
         }
 
-        if let UnitKind::Control { id, .. } = unit
-            && program.controls[id].is_async
+        if matches!(unit, UnitKind::Control { id, .. } if program.controls[id].is_async)
+            || matches!(unit, UnitKind::NamedBoundaryB1 { id, .. } if program.boundaries[id].is_async)
         {
             sig_parts.push("ptr %owner_scheduler".into());
         }
@@ -5827,7 +5849,7 @@ fn emit_body_unit<'a>(
                 let _ = writeln!(em.code, "  br label %b{b2}_entry");
             }
             UnwindTarget::NamedBoundaryB1Fault { frames_to_unwind } => {
-                let UnitKind::NamedBoundaryB1 { id: bid } = unit else {
+                let UnitKind::NamedBoundaryB1 { id: bid, .. } = unit else {
                     unreachable!();
                 };
                 let bdef = &program.boundaries[bid];
@@ -6303,11 +6325,69 @@ fn emit_body_unit<'a>(
                         None
                     };
                     let tag_reg = emitter.fresh_reg();
-                    let _ = writeln!(
-                        emitter.code,
-                        "  {tag_reg} = call fastcc i32 @vn2_boundary_{bid}({})",
-                        call_args.join(", ")
-                    );
+                    if bdef.is_async {
+                        let stop = |em: &mut IrEmitter<'_, '_>| stop_activation(em, b_id, s_idx);
+                        let deliver = |em: &mut IrEmitter<'_, '_>, message: &str| {
+                            emit_fault(em, b_id, s_idx, message)
+                        };
+                        let scheduler = if emitter.resume_points.is_some() {
+                            let name = format!("boundary_{bid}");
+                            let frame = emitter.alloc_temp(&format!("%vn2.await.{name}"));
+                            for (i, arg) in call_args.iter().enumerate() {
+                                let slot = emitter.fresh_reg();
+                                let _ = writeln!(
+                                    emitter.code,
+                                    "  {slot} = getelementptr %vn2.await.{name}, ptr {frame}, i32 0, i32 {i}\n  store {arg}, ptr {slot}"
+                                );
+                            }
+                            let activation = tasks::start_activation(&mut emitter, &name);
+                            let points = emitter.resume_points.as_mut().unwrap();
+                            let pc = points.len() + 1;
+                            let label = format!("supervise_resume_{pc}");
+                            points.push(label.clone());
+                            // Enter on this turn. Only an await in the work can make
+                            // the member ready or park it, and only that returns -3.
+                            let _ = writeln!(
+                                emitter.code,
+                                "  store i32 {pc}, ptr %member_state\n  br label %{label}\n{label}:"
+                            );
+                            tasks::resume_activation(
+                                &mut emitter,
+                                &name,
+                                &frame,
+                                &activation,
+                                &tag_reg,
+                                &stop,
+                            );
+                            "%task_scheduler"
+                        } else {
+                            let scheduler = tasks::owner_scheduler(body);
+                            call_args.push(format!("ptr {scheduler}"));
+                            let _ = writeln!(
+                                emitter.code,
+                                "  {tag_reg} = call fastcc i32 @vn2_boundary_{bid}({})",
+                                call_args.join(", ")
+                            );
+                            scheduler
+                        };
+                        if emitter.member_faults {
+                            tasks::member_fault(
+                                &mut emitter,
+                                body,
+                                scheduler,
+                                Some(&tag_reg),
+                                &|_| {},
+                                &deliver,
+                                &stop,
+                            );
+                        }
+                    } else {
+                        let _ = writeln!(
+                            emitter.code,
+                            "  {tag_reg} = call fastcc i32 @vn2_boundary_{bid}({})",
+                            call_args.join(", ")
+                        );
+                    }
                     for td in temp_drops.into_iter().rev() {
                         emitter.finish_read_operand(td);
                     }
@@ -6524,6 +6604,18 @@ fn emit_body_unit<'a>(
                 tasks::emit_nested_entry(out, id, &fields, &emitter.slots, points);
             }
         }
+    } else if let (UnitKind::NamedBoundaryB1 { id, nested: true }, Some(points)) =
+        (unit, &emitter.resume_points)
+    {
+        let name = format!("boundary_{id}");
+        let mut fields: Vec<_> = params_sig
+            .iter()
+            .map(|(n, t)| (emitter.llvm_ty(t), n.clone()))
+            .collect();
+        if let Some(ptr) = unit_out_fault {
+            fields.push(("ptr".into(), ptr));
+        }
+        tasks::emit_nested_entry(out, name.as_str(), &fields, &emitter.slots, points);
     } else {
         let _ = writeln!(out, "entry:");
         emitter.emit_stack_slots(out);
@@ -8498,6 +8590,42 @@ fn control_parameters(control: &Control) -> Vec<(String, Type)> {
         .collect()
 }
 
+fn emit_boundary_work<'a>(
+    out: &mut String,
+    program: &'a Program,
+    reg: &mut RuntimeRegistry<'a>,
+    term_tys: &[Option<Type>],
+    bid: BoundaryId,
+    nested: bool,
+) -> Result<(), String> {
+    let bdef = &program.boundaries[bid];
+    let b1_params: Vec<(String, Type)> = bdef
+        .parameters
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (format!("%p{i}"), p.ty.clone()))
+        .collect();
+    let b1_fault = if bdef.may_fault {
+        Some("%out_fault".to_string())
+    } else {
+        None
+    };
+    emit_body_unit(
+        out,
+        program,
+        reg,
+        term_tys,
+        UnitKind::NamedBoundaryB1 { id: bid, nested },
+        &format!("vn2_boundary_{bid}"),
+        &b1_params,
+        &bdef.body,
+        b1_fault,
+        None,
+        bdef.parameters.len(),
+    )
+    .map_err(|e| format!("boundary `{}`: {e}", bdef.name))
+}
+
 fn emit_program_bodies<'a>(
     body_out: &mut String,
     program: &'a Program,
@@ -8505,34 +8633,32 @@ fn emit_program_bodies<'a>(
     term_tys: &[Option<Type>],
     usize_bits: u32,
 ) -> Result<(), String> {
+    // LLVM needs the full operand layout before a containing member's GEP,
+    // including across recursive supervision edges.
+    for (id, boundary) in program
+        .boundaries
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| b.is_async)
+    {
+        let mut fields: Vec<_> = boundary
+            .parameters
+            .iter()
+            .map(|p| llvm_ty(program, &p.ty, usize_bits))
+            .collect();
+        if boundary.may_fault {
+            fields.push("ptr".into());
+        }
+        let _ = writeln!(
+            body_out,
+            "%vn2.await.boundary_{id} = type {{ {} }}",
+            fields.join(", ")
+        );
+    }
     tasks::emit_support(body_out, program, reg, term_tys)?;
     // Named boundaries (`@vn2_boundary_<id>` + `@vn2_boundary_b2_<id>`).
     for (bid, bdef) in program.boundaries.iter().enumerate() {
-        let b1_params: Vec<(String, Type)> = bdef
-            .parameters
-            .iter()
-            .enumerate()
-            .map(|(i, p)| (format!("%p{i}"), p.ty.clone()))
-            .collect();
-        let b1_fault = if bdef.may_fault {
-            Some("%out_fault".to_string())
-        } else {
-            None
-        };
-        emit_body_unit(
-            body_out,
-            program,
-            reg,
-            term_tys,
-            UnitKind::NamedBoundaryB1 { id: bid },
-            &format!("vn2_boundary_{bid}"),
-            &b1_params,
-            &bdef.body,
-            b1_fault,
-            None,
-            bdef.parameters.len(),
-        )
-        .map_err(|e| format!("boundary `{}`: {e}", bdef.name))?;
+        emit_boundary_work(body_out, program, reg, term_tys, bid, false)?;
 
         let mut b2_params: Vec<(String, Type)> = bdef
             .retains
@@ -8643,7 +8769,7 @@ fn await_fields(
     fields
 }
 
-fn load_await_fields(out: &mut String, id: ControlId, fields: &[(String, String)]) {
+fn load_await_fields(out: &mut String, id: impl std::fmt::Display, fields: &[(String, String)]) {
     for (i, (ll, name)) in fields.iter().enumerate() {
         let _ = writeln!(
             out,
