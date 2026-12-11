@@ -1,0 +1,42 @@
+import "ordering.rails" as ordering
+
+┄ The source is sorted under the same consistent total preorder as the query.
+pub control lower_bound<order: ordering.comparator>(
+    source: &[order.item], rule: &order, needle: &order.item
+) ■ position {index: usize} ⇐ index ≤ len(source)
+│ forward bound(source, rule, needle, false)
+╵
+
+pub control upper_bound<order: ordering.comparator>(
+    source: &[order.item], rule: &order, needle: &order.item
+) ■ position {index: usize} ⇐ index ≤ len(source)
+│ forward bound(source, rule, needle, true)
+╵
+
+pub control first_equal<order: ordering.comparator>(
+    source: &[order.item], rule: &order, needle: &order.item
+) ■ found {index: usize, value: &order.item ∈ source} │ missing {insertion: usize}
+│ Δ lower_bound(source, rule, needle): position {index}
+│ ? index = len(source) → ■ missing {index}
+│ Δ rule.compare(source[index], needle): equal → ■ found {index, source[index]} │ before │ after
+│ ■ missing {index}
+╵
+
+┄ Both halves have the same remaining size. The comparison chooses only the base.
+control bound<order: ordering.comparator>(
+    source: &[order.item], rule: &order, needle: &order.item, upper: bool
+) ■ position {index: usize} ⇐ index ≤ len(source)
+│ ? len(source) = 0 → ■ position {0}
+│ ↻ search(base: usize := 0, size: usize := len(source))
+│ ║ ⊢ size ≥ 1 ∧ base + size ≤ len(source)
+│ ║ half: usize := size ÷ 2
+│ ║ middle: usize := base + half
+│ ║ advance := Δ rule.compare(source[middle], needle)
+│ ║ ├ before → true
+│ ║ ├ equal  → upper
+│ ║ └ after  → false
+│ ║ ? size = 1 ∧ advance → ■ position {base + 1}
+│ ║ ? size = 1 → ■ position {base}
+│ ║ next_base := ? advance → middle │ base
+│ ║ ↑ search(next_base, size - half)
+╵
