@@ -56,13 +56,10 @@ fn held_place(
 /// A later constructor may consume an earlier segment's owner even though
 /// interpolation itself only reads. For example, len([s]) releases its vector
 /// and s before the final copy of text(s, len([s])).
-fn can_consume_name(expr: &Expr) -> bool {
+fn can_consume_name(program: &Program, expr: &Expr) -> bool {
     let moves_name = |field: &Expr| {
         matches!(field, Expr::Var(_, _) | Expr::Move(..))
-            && !matches!(
-                field.ty(),
-                Type::Bool | Type::Int(_) | Type::Float(_) | Type::Ref(..)
-            )
+            && program.kind(&field.ty()) != crate::typed::Kind::Copy
     };
     crate::typed::occurs(expr, &|inner| match inner {
         Expr::Vector(fields, _) | Expr::Struct(_, fields, _) | Expr::Variant(_, _, fields, _) => {
@@ -103,13 +100,8 @@ fn segment(
         }
         Type::Int(ty) => {
             let ty = *ty;
-            let (at, held) = held_place(em, expr, access);
             let width = int_bits(ty, em.reg.usize_bits);
-            let value = em.fresh_reg();
-            let _ = writeln!(em.code, "  {value} = load i{width}, ptr {at}");
-            if let Some(operand) = held {
-                em.finish_read_operand(operand);
-            }
+            let value = em.emit_expr(expr, access);
             let wide = if width == 64 {
                 value
             } else {
@@ -155,7 +147,9 @@ pub(super) fn emit(em: &mut IrEmitter<'_, '_>, exprs: &[Expr], access: &VarAcces
         .needed_intrinsics
         .insert("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)".into());
     let u = em.usize_ty();
-    let last_consume = exprs.iter().rposition(can_consume_name);
+    let last_consume = exprs
+        .iter()
+        .rposition(|expr| can_consume_name(em.program, expr));
     let mut parts = Vec::with_capacity(exprs.len());
     let mut total = "0".to_string();
     for (index, expr) in exprs.iter().enumerate() {
