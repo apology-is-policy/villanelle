@@ -54,6 +54,7 @@ mod numbers;
 mod recursion;
 mod slices;
 mod tasks;
+mod views;
 
 use borrows::Loan;
 use data::{Ctx, Kind, Types};
@@ -1180,6 +1181,9 @@ struct Generator<'r> {
     /// slice 5 without them are those they were.
     slices: bool,
     cuts: Rng,
+    view: Option<views::View>,
+    view_draws: Rng,
+    view_used: bool,
 }
 
 fn conjunction(parts: Vec<Expr>) -> Option<Expr> {
@@ -3907,6 +3911,9 @@ pub fn valid(rng: &mut Rng) -> Program {
         calling: false,
         slices: false,
         cuts: Rng::new(0),
+        view: None,
+        view_draws: Rng::new(0),
+        view_used: false,
     };
     let mut declarations = Vec::new();
     for index in 0..generator.rng.index(3) {
@@ -3960,7 +3967,7 @@ pub fn valid_breadth(rng: &mut Rng) -> Program {
 }
 
 fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Generator<'_> {
-    let palette = (0..3).map(|_| *rng.pick(&IntType::ALL)).collect();
+    let palette: Vec<_> = (0..3).map(|_| *rng.pick(&IntType::ALL)).collect();
     // Drawn from a copy, so that `rng` goes on as it did before.
     let side = Rng::new(mix(&[rng.clone().word(), 0x6c656e64]));
     let gives = Rng::new(mix(&[rng.clone().word(), 0x67697665]));
@@ -3986,6 +3993,9 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     // One in four has slices.
     let mut cuts = Rng::new(mix(&[rng.clone().word(), 0x736c6963]));
     let slices = breadth && cuts.chance(1, 4);
+    let mut view_draws = Rng::new(mix(&[rng.clone().word(), 0x76696577]));
+    let view =
+        (breadth && view_draws.chance(1, 4)).then(|| views::View::draw(&mut view_draws, &palette));
     Generator {
         rng,
         functions: Vec::new(),
@@ -4039,6 +4049,9 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         calling: false,
         slices,
         cuts,
+        view,
+        view_draws,
+        view_used: false,
     }
 }
 
@@ -4084,6 +4097,9 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
     // A control with a callable parameter has a caller after it.
     if generator.closures && generator.callables.iter().any(closures::takes_callable) {
         declarations.push(Declaration::Control(generator.caller(written)));
+    }
+    if let Some(view) = generator.view.filter(|_| generator.view_used) {
+        declarations.insert(0, view.declaration());
     }
     Program { declarations }
 }
