@@ -1,17 +1,20 @@
-name: Balance the predecessor and position of six sort variants on the timing misses
+name: Profile the public sort of 4096 random descending owning rows
 on: workflow_dispatch
 permissions:
   contents: read
   actions: read
 env:
   RUSTUP_TOOLCHAIN: 1.97.1
-  CARGO_INCREMENTAL: '0'
 jobs:
   compare:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
+        include:
+          - { name: first, runner: ubuntu-24.04 }
+          - { name: second, runner: ubuntu-22.04 }
+          - { name: third, runner: ubuntu-24.04 }
+          - { name: fourth, runner: ubuntu-22.04 }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -22,104 +25,27 @@ jobs:
           name: loop-emitted
           path: comparison
       - run: |
-          df -h .
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - name: Select a Clang that supports opaque pointers
-        if: matrix.runner == 'ubuntu-22.04'
-        run: |
-          mkdir -p "$RUNNER_TEMP/native-clang"
-          chosen=$(command -v clang-18 || command -v clang-17 || command -v clang-16 || command -v clang-15)
-          ln -s "$chosen" "$RUNNER_TEMP/native-clang/clang"
-          echo "$RUNNER_TEMP/native-clang" >> "$GITHUB_PATH"
-      - run: |
           set -euo pipefail
-          git fetch -q --depth=1 origin a21859a8217b5991710c3e5c92d384811d41b1e8
+          df -h .
+          lscpu | grep "^Model name:" > comparison/environment.txt
+          if ! grep -q "9V74" comparison/environment.txt; then cat comparison/environment.txt; exit 0; fi
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          if ! command -v clang-15; then
+              sudo apt-get -qq update
+              sudo apt-get -qq install --no-install-recommends clang-15
+          fi
           cd comparison
-          for file in driver.c rust.rs natural_controls_rust.py; do
-            git show FETCH_HEAD:experiments/collections_review/powersort_native/$file > "$file"
-          done
-          study=../experiments/collections_review/powersort_native/insertion_movement
-          python3 "$study/generate.py" --template
-          python3 "$study/direction.py"
-          cp original/module.ll plain_block.ll
-          cp candidate/module.ll directed_block.ll
-          python3 - <<'PYDRIVER'
-          from pathlib import Path
-          p=Path('driver.c');s=p.read_text()
-          declaration="""
-          extern int32_t early_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
-          extern int32_t late_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
-          extern int32_t scan_powersort(const vn2_vec *, const Direction *, vn2_vec *);
-          static Sort const sorts[] = {vn2_call_arrange,early_vn2_call_arrange,late_vn2_call_arrange,rust_powersort,scan_powersort,rust_standard};
-          static const char *names[] = {"normal","plain_block","directed_block","rust_original","rust_matched","rust_std"};
-          """
-          assert s.count('#ifdef LAYOUT')==1
-          p.write_text(s.replace('#ifdef LAYOUT','#ifdef LOOP_STUDY\n'+declaration+'\n#elif defined(LAYOUT)'))
-          s=p.read_text()
-          cut=s.index("    const size_t ns[]",s.index("int main("))
-          s=s[:cut]+r'''    const size_t cases[][3] = {{31, 1, 0},{32, 1, 1},{33, 1, 1},
-                  {64, 1, 0},{4096, 1, 1},{4096, 4, 1},{4096, 3, 0}};
-              const int sequence[6] = {0, 1, 5, 2, 4, 3};
-              for (size_t c = 0; c < 7; ++c) {
-                  for (int run = 0; run < 6; ++run)
-                      trial(cases[c][0], cases[c][1], cases[c][2], 0, run);
-                  for (int round = 0; round < 36; ++round) {
-                      for (int slot = 0; slot < 6; ++slot) {
-                          int method = (sequence[slot] + round) % 6;
-                          trial(cases[c][0], cases[c][1], cases[c][2], round + 1, method);
-                      }
-                  }
-              }
-              return 0;
-          }
-          '''
-          p.write_text(s)
-          PYDRIVER
-          { rustc -Vv; clang --version; lscpu; uname -sm; } > environment.txt
-          sha256sum ordinary.ll plain_block.ll directed_block.ll block.rs rust.rs driver.c > sha256.txt
-          rustc --edition 2024 -D warnings -C opt-level=3 -C target-cpu=native -C panic=abort --crate-type staticlib rust.rs -o rust.a
-          cp block.rs rust_scan.rs
-          rustc --edition 2024 -D warnings -C opt-level=3 -C target-cpu=native -C panic=abort --crate-name rust_scan --crate-type lib --emit=obj rust_scan.rs -o rust_scan.o
-          objcopy --redefine-sym=rust_powersort=scan_powersort --redefine-sym=rust_standard=scan_standard rust_scan.o scan.link.o
-          cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
-          for file in ordinary plain_block directed_block; do
-            clang -O3 -march=native -Wno-override-module -c "$file.ll" -o "$file.o"
-            objdump -drwC "$file.o" > "$file.asm"
-            case "$file" in
-              ordinary) cp ordinary.o normal.link.o; continue ;;
-              plain_block) name=early ;;
-              directed_block) name=late ;;
-            esac
-            nm -g --defined-only "$file.o" | awk -v pre="$name" '{print $NF" "pre"_"$NF}' > symbols
-            objcopy --redefine-syms=symbols "$file.o" "$name.link.o"
-          done
-          size -A ordinary.o plain_block.o directed_block.o > sections.txt
-          for order in normal_first variants_first; do
-            if [[ "$order" = normal_first ]]; then objs=(normal.link.o early.link.o late.link.o); else objs=(late.link.o early.link.o normal.link.o); fi
-            clang -DLOOP_STUDY -std=c11 -O3 -march=native -Wall -Wextra -Werror driver.c "${objs[@]}" scan.link.o rust.a -ldl -lpthread -lm -o compare
-            taskset -c "$cpu" ./compare > "$order.csv"
-            nm -nS compare | grep vn2_call_arrange > "$order-addresses.txt"
-          done
-          python3 - <<'PYRESULT'
-          from collections import Counter
-          import csv
-          for layout in ("normal_first","variants_first"):
-              rows=list(csv.DictReader(open(layout+".csv")))
-              cells=Counter((r["n"],r["pattern"],r["descending"],r["implementation"]) for r in rows)
-              assert len(cells)==7*6 and set(cells.values())=={37}
-              assert all(int(r["ns"])>0 and int(r["batch"])>0 for r in rows)
-              print(layout, len(rows), "timings", len(cells), "workload/implementation pairs")
-          PYRESULT
+          CLANG=clang-15 ../experiments/collections_review/powersort_native/random_descending_profile/run.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: loop-receiver-${{ matrix.runner }}
+          name: random-sort-${{ matrix.name }}
           path: |
-            comparison/normal_first.csv
-            comparison/variants_first.csv
-            comparison/environment.txt
-            comparison/*-addresses.txt
-            comparison/driver.c
+            comparison/*.csv
+            comparison/*.trace
+            comparison/*.sha256
             comparison/sha256.txt
-            comparison/sections.txt
+            comparison/sizes.txt
+            comparison/environment.txt
+            comparison/*.symbols
             comparison/*.asm
