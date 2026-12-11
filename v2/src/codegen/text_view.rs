@@ -15,7 +15,6 @@ pub(super) fn scalar_boundary(
     let source = em.emit_read_operand(text, access);
     let at = em.read_operand_ptr(&source).to_owned();
     let position = em.emit_expr(position, access);
-    let byte_index = em.emit_zext_usize_to_i64(&position);
     let u = em.usize_ty();
     let length_at = em.fresh_reg();
     let len = em.fresh_reg();
@@ -36,6 +35,7 @@ pub(super) fn scalar_boundary(
         em.code,
         "  {end} = icmp eq {u} {position}, {len}\n  {edge} = or i1 {zero}, {end}\n  br label %{done}\n{read}:"
     );
+    let address_offset = em.emit_zext_usize_to_i64(&position);
     let data = em.fresh_reg();
     let byte_at = em.fresh_reg();
     let byte = em.fresh_reg();
@@ -44,7 +44,7 @@ pub(super) fn scalar_boundary(
     let result = em.fresh_reg();
     let _ = writeln!(
         em.code,
-        "  {data} = load ptr, ptr {at}\n  {byte_at} = getelementptr i8, ptr {data}, i64 {byte_index}\n  {byte} = load i8, ptr {byte_at}\n  {prefix} = and i8 {byte}, -64\n  {starts} = icmp ne i8 {prefix}, -128\n  br label %{done}\n{done}:\n  {result} = phi i1 [{edge}, %{other}], [{starts}, %{read}]"
+        "  {data} = load ptr, ptr {at}\n  {byte_at} = getelementptr i8, ptr {data}, i64 {address_offset}\n  {byte} = load i8, ptr {byte_at}\n  {prefix} = and i8 {byte}, -64\n  {starts} = icmp ne i8 {prefix}, -128\n  br label %{done}\n{done}:\n  {result} = phi i1 [{edge}, %{other}], [{starts}, %{read}]"
     );
     em.finish_read_operand(source);
     result

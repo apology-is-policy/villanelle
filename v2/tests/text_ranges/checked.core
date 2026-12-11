@@ -1,0 +1,28 @@
+// Both endpoints are byte positions in the current text.
+control part(s : &string, a : usize, b : usize)
+    ⊢ a ≤ b ∧ b ≤ len(s) ∧ is_scalar_boundary(s, a) ∧ is_scalar_boundary(s, b)
+    ■ { got {v : &string ∈ s} ⇐ len(v) = b - a }
+    ⊤ ▷ ■ got {&s[a..b]}
+
+control read(s : string, a : usize, b : usize)
+    ■ { got {v : string, bytes : usize} │ invalid {} }
+    ⊤ ▷ d : ? a ≤ b ∧ b ≤ len(s) ∧ is_scalar_boundary(s, a) ∧ is_scalar_boundary(s, b)
+    d.false ▷ ■ invalid {}
+    ⊤ ▷ p : Δ part(&s, a, b) ▸ got {v}
+    ⊤ ▷ inner : &string := &v[0..len(v)]
+    ⊤ ▷ ■ got {clone(inner), len(inner)}
+
+control same(s : string, t : string, i : usize, j : usize) ■ { checked {} }
+    ⊤ ▷ d : ? s = t ∧ i = j
+    d.true ▷ ⊢ is_scalar_boundary(s, i) = is_scalar_boundary(t, j)
+    ⊤ ▷ ■ checked {}
+
+//! run read("a🦊é", 1, 5) => done got {"🦊", 4}
+//! run read("a🦊é", 2, 5) => done invalid {}
+//! run read("a🦊é", 1, 4) => done invalid {}
+//! run read("a🦊é", 8, 8) => done got {"", 0}
+//! run read("a🦊é", 0, 0) => done got {"", 0}
+//! run read("a🦊é", 6, 8) => done got {"́", 2}
+//! run read("a🦊é", 8, 9) => done invalid {}
+//! run read("a🦊é", 5, 1) => done invalid {}
+//! run same("a🦊", "a🦊", 1, 1) => done checked {}

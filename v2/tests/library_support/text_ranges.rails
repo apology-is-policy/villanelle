@@ -1,0 +1,12 @@
+import "../../library/text.rails" as text
+
+control read(s: &string, a: usize, b: usize) ■ found {value: string} │ invalid_range
+│ Δ text.text_slice(s, a, b): slice {part} │ invalid_range → ■
+│ ■ found {clone(part)}
+╵
+
+control nested(s: &string, a: usize, b: usize, c: usize, d: usize)
+    ■ found {value: string} │ invalid_range
+│ Δ text.text_slice(s, a, b): slice {part} │ invalid_range → ■
+│ forward read(part, c, d)
+╵

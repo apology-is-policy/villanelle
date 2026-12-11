@@ -1207,17 +1207,18 @@ impl Typer<'_> {
     ) -> Result<(Place, bool), Error> {
         let (place, through_exc) = self.resolve_place(base)?;
         let mut place = unbox_place(place);
-        let Type::Vector(elem_ty) = &place.ty else {
+        if !matches!(place.ty, Type::Vector(_) | Type::String) {
             return self.error(format!(
-                "a slice is taken of a vector, and this place has the type {}",
+                "a slice is taken of a vector or string, and this place has the type {}",
                 place.ty
             ));
-        };
-        let elem_ty = (**elem_ty).clone();
+        }
         let usize_ty = Type::Int(IntType::Usize);
         let from = self.build(from, &usize_ty)?;
         let to = self.build(to, &usize_ty)?;
-        place.steps.push(PlaceStep::Range(from, to, elem_ty));
+        place
+            .steps
+            .push(PlaceStep::Range(from, to, place.ty.clone()));
         Ok((place, through_exc))
     }
 

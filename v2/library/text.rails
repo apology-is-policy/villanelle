@@ -1,0 +1,8 @@
+pub control text_slice(s: &string, a: usize, b: usize)
+    ■ slice {text: &string ∈ s}
+    ⇐ a ≤ b ∧ b ≤ len(s) ∧ is_scalar_boundary(s, a) ∧ is_scalar_boundary(s, b) ∧ len(text) = b - a
+    ■ invalid_range ⇐ a > b ∨ b > len(s) ∨ ¬is_scalar_boundary(s, a) ∨ ¬is_scalar_boundary(s, b)
+│ ? a > b ∨ b > len(s) → ■ invalid_range
+│ ? ¬is_scalar_boundary(s, a) ∨ ¬is_scalar_boundary(s, b) → ■ invalid_range
+│ ■ slice {s[a..b]}
+╵

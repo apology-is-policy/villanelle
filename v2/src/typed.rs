@@ -628,8 +628,8 @@ pub enum PlaceStep {
     /// semantics does not tell a box from its value, so the step names no
     /// component; compiled code follows the box to its storage.
     Unbox(Type),
-    /// The range of elements from the first bound up to the second, of
-    /// elements of this type, the last step of the place of a slice
+    /// The range between the two bounds in the given vector or string type,
+    /// the last step of the place of a slice
     /// `&p[e₁..e₂]` and of no other place ([E-Slice], [C1]).
     Range(Expr, Expr, Type),
 }

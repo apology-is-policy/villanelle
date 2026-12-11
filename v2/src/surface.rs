@@ -6833,10 +6833,10 @@ impl Elaborator {
                     _ => None,
                 }
             }
-            // A range has the type of its vector ([E-Slice]).
+            // A range has the type of its vector or string ([E-Slice]).
             Expr::Slice(base, _, _) => {
                 let base_ty = self.expr_type(base, scopes)?.deref_type().unboxed().clone();
-                matches!(base_ty, Type::Vector(_)).then_some(base_ty)
+                matches!(base_ty, Type::Vector(_) | Type::String).then_some(base_ty)
             }
             Expr::Unary(Unary::Not, _) => Some(Type::Bool),
             Expr::Unary(Unary::Negate, inner) => self
