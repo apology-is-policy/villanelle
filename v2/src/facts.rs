@@ -1434,7 +1434,28 @@ impl Solver {
             parts.push(Part::Structure(idx));
         }
 
-        'search: while let Some(assignment) = self.bdd.witness(working) {
+        let mode=std::env::var("RC46_MODE").unwrap_or_default();
+        let mut last=BTreeMap::new();
+        'search: while working!=bdd::FALSE {
+            let assignment=if !one_at_a_time {self.bdd.witness(working).unwrap()} else {
+                let mut out=BTreeMap::new(); let mut f=working;
+                while f>=2 {
+                    let n=self.bdd.node(f);
+                    let prefer=if n.var<self.first_theory_var {false} else {
+                        let row=&self.theory_atoms[n.var-self.first_theory_var];
+                        match mode.as_str() {
+                            "high" => true,
+                            "last"=> row.holds(&last),
+                            "short" => self.bdd.node(n.high).var>self.bdd.node(n.low).var,
+                            _ => !row.rhs.is_negative(),
+                        }
+                    };
+                    let choice=if prefer { n.high!=bdd::FALSE } else { n.low==bdd::FALSE };
+                    out.insert(n.var,choice);
+                    f=if choice {n.high} else {n.low};
+                }
+                out
+            };
             if *budget == 0 {
                 return Decision::Limit {
                     steps: self.step_limit,
@@ -1555,6 +1576,7 @@ impl Solver {
                             "the completed model of a candidate fails the row {row:?}"
                         ));
                     }
+                    if one_at_a_time && mode=="last" {last=int_model.clone();}
                     let mut truth = Truth::new(&assignment, &int_model, self.theory_atoms.len());
 
                     // The first attempt learns all the failed premises.
