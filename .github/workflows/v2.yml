@@ -1,4 +1,4 @@
-name: Compare Powersort insertion movement across 108 workloads
+name: Balance the predecessor and position of six sort variants on the timing misses
 on: workflow_dispatch
 permissions:
   contents: read
@@ -55,6 +55,25 @@ jobs:
           """
           assert s.count('#ifdef LAYOUT')==1
           p.write_text(s.replace('#ifdef LAYOUT','#ifdef LOOP_STUDY\n'+declaration+'\n#elif defined(LAYOUT)'))
+          s=p.read_text()
+          cut=s.index("    const size_t ns[]",s.index("int main("))
+          s=s[:cut]+r'''    const size_t cases[][3] = {{31, 1, 0},{32, 1, 1},{33, 1, 1},
+                  {64, 1, 0},{4096, 1, 1},{4096, 4, 1},{4096, 3, 0}};
+              const int sequence[6] = {0, 1, 5, 2, 4, 3};
+              for (size_t c = 0; c < 7; ++c) {
+                  for (int run = 0; run < 6; ++run)
+                      trial(cases[c][0], cases[c][1], cases[c][2], 0, run);
+                  for (int round = 0; round < 36; ++round) {
+                      for (int slot = 0; slot < 6; ++slot) {
+                          int method = (sequence[slot] + round) % 6;
+                          trial(cases[c][0], cases[c][1], cases[c][2], round + 1, method);
+                      }
+                  }
+              }
+              return 0;
+          }
+          '''
+          p.write_text(s)
           PYDRIVER
           { rustc -Vv; clang --version; lscpu; uname -sm; } > environment.txt
           sha256sum ordinary.ll plain_block.ll directed_block.ll block.rs rust.rs driver.c > sha256.txt
@@ -87,7 +106,7 @@ jobs:
           for layout in ("normal_first","variants_first"):
               rows=list(csv.DictReader(open(layout+".csv")))
               cells=Counter((r["n"],r["pattern"],r["descending"],r["implementation"]) for r in rows)
-              assert len(cells)==108*6 and set(cells.values())=={12}
+              assert len(cells)==7*6 and set(cells.values())=={37}
               assert all(int(r["ns"])>0 and int(r["batch"])>0 for r in rows)
               print(layout, len(rows), "timings", len(cells), "workload/implementation pairs")
           PYRESULT
@@ -100,6 +119,7 @@ jobs:
             comparison/variants_first.csv
             comparison/environment.txt
             comparison/*-addresses.txt
+            comparison/driver.c
             comparison/sha256.txt
             comparison/sections.txt
             comparison/*.asm
