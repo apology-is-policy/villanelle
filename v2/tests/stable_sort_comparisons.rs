@@ -30,13 +30,16 @@ enum { max_rows = 65, max_calls = 4096 };
 static unsigned order[max_rows], ranks[max_rows], left[max_calls], right[max_calls];
 static unsigned count, seen, stateful;
 static int answer(unsigned a, unsigned b, unsigned down, unsigned ordinal) {
-    if (stateful && ordinal % 7 == 4) return ordinal % 2 ? 2 : 0;
-    if (ranks[a] == ranks[b]) return 1;
+    if (stateful && ordinal % 7 == 4)
+        return ordinal % 2 ? 2 : 0;
+    if (ranks[a] == ranks[b])
+        return 1;
     return (down ? ranks[a] > ranks[b] : ranks[a] < ranks[b]) ? 0 : 2;
 }
 static int compare(unsigned a, unsigned b, unsigned down) {
     assert(count < max_calls);
-    left[count] = a; right[count] = b;
+    left[count] = a;
+    right[count] = b;
     return answer(a, b, down, count++);
 }
 int32_t vn2_ext_observation(const vn2_struct_row *a, const vn2_struct_row *b, uint8_t down) {
@@ -46,39 +49,48 @@ int32_t vn2_ext_observation(const vn2_struct_row *a, const vn2_struct_row *b, ui
     return answer(ai, bi, down, seen++);
 }
 static void swap(unsigned a, unsigned b) {
-    unsigned x = order[a]; order[a] = order[b]; order[b] = x;
+    unsigned x = order[a];
+    order[a] = order[b];
+    order[b] = x;
 }
 static unsigned prepare(unsigned start, unsigned n, unsigned down) {
     unsigned end = start + 1;
-    if (end == n) return end;
+    if (end == n)
+        return end;
     int falling = compare(order[end], order[start], down) == 0;
     for (++end; end < n; ++end)
-        if ((compare(order[end], order[end-1], down) == 0) != falling) break;
+        if ((compare(order[end], order[end - 1], down) == 0) != falling)
+            break;
     if (falling)
-        for (unsigned i=start, j=end; i < --j; ++i) swap(i,j);
-    for (; end < n && end-start < 32; ++end)
-        for (unsigned i=end; i > start && compare(order[i],order[i-1],down)==0; --i)
-            swap(i,i-1);
+        for (unsigned i = start, j = end; i < --j; ++i)
+            swap(i, j);
+    for (; end < n && end - start < 32; ++end)
+        for (unsigned i = end; i > start && compare(order[i], order[i - 1], down) == 0; --i)
+            swap(i, i - 1);
     return end;
 }
 static void model(unsigned n, unsigned down) {
-    if (n < 2) return;
-    unsigned split = prepare(0,n,down);
-    if (split == n) return;
-    assert(prepare(split,n,down) == n);
-    unsigned i=0, j=split, k=n;
-    if (j <= n-j) {
+    if (n < 2)
+        return;
+    unsigned split = prepare(0, n, down);
+    if (split == n)
+        return;
+    assert(prepare(split, n, down) == n);
+    unsigned i = 0, j = split, k = n;
+    if (j <= n - j) {
         while (i != j && j != n) {
-            if (compare(order[i],order[j],down) == 2) {
-                for (unsigned t=j; t>i; --t) swap(t,t-1);
+            if (compare(order[i], order[j], down) == 2) {
+                for (unsigned t = j; t > i; --t)
+                    swap(t, t - 1);
                 ++j;
             }
             ++i;
         }
     } else {
         while (j != 0 && k != j) {
-            if (compare(order[j-1],order[k-1],down) == 2) {
-                for (unsigned t=j-1; t+1<k; ++t) swap(t,t+1);
+            if (compare(order[j - 1], order[k - 1], down) == 2) {
+                for (unsigned t = j - 1; t + 1 < k; ++t)
+                    swap(t, t + 1);
                 --j;
             }
             --k;
@@ -88,36 +100,44 @@ static void model(unsigned n, unsigned down) {
 static void exercise(unsigned n, unsigned shape, unsigned down) {
     vn2_struct_row *rows = calloc(n ? n : 1, sizeof(*rows));
     char *owners[max_rows];
-    for (unsigned i=0; i<n; ++i) {
-        if (shape == 0) ranks[i] = i;
-        else if (shape == 1) ranks[i] = n-i;
-        else if (shape == 2) ranks[i] = 3;
-        else if (shape == 3) ranks[i] = (i*13+i/3)%7;
-        else ranks[i] = i==0 ? 5 : i<=2 ? 4 : 1;
+    for (unsigned i = 0; i < n; ++i) {
+        if (shape == 0)
+            ranks[i] = i;
+        else if (shape == 1)
+            ranks[i] = n - i;
+        else if (shape == 2)
+            ranks[i] = 3;
+        else if (shape == 3)
+            ranks[i] = (i * 13 + i / 3) % 7;
+        else
+            ranks[i] = i == 0 ? 5 : i <= 2 ? 4 : 1;
         order[i] = i;
         owners[i] = malloc(1);
         *owners[i] = (char)i;
-        rows[i] = (vn2_struct_row){ranks[i],{owners[i],1,1}};
+        rows[i] = (vn2_struct_row){ranks[i], {owners[i], 1, 1}};
     }
-    count=0; seen=0;
-    model(n,down);
-    vn2_vec input={rows,n,n}, output={0};
+    count = 0;
+    seen = 0;
+    model(n, down);
+    vn2_vec input = {rows, n, n}, output = {0};
     vn2_struct_direction rule = {(uint8_t)down};
-    assert(vn2_call_arrange(&input,&rule,&output)==VN2_ARRANGE_SORTED);
-    assert(seen==count && output.data==rows && output.len==n);
-    for (unsigned i=0; i<n; ++i) {
-        assert(rows[i].owner.data==owners[order[i]] && rows[i].rank==ranks[order[i]]);
-        free((void*)rows[i].owner.data);
+    assert(vn2_call_arrange(&input, &rule, &output) == VN2_ARRANGE_SORTED);
+    assert(seen == count);
+    assert(output.data == rows && output.len == n);
+    for (unsigned i = 0; i < n; ++i) {
+        assert(rows[i].owner.data == owners[order[i]] && rows[i].rank == ranks[order[i]]);
+        free((void *)rows[i].owner.data);
     }
     free(rows);
 }
 int main(void) {
-    const unsigned lengths[]={0,1,2,3,7,31,32,33,63,64,65};
-    for (unsigned i=0; i<sizeof(lengths)/sizeof(*lengths); ++i)
-        for (unsigned shape=0; shape<5; ++shape)
-            for (unsigned down=0; down<2; ++down)
-                for (stateful=0; stateful<2; ++stateful)
-                    if (lengths[i]<=64 || (shape<=2 && !stateful)) exercise(lengths[i],shape,down);
+    const unsigned lengths[] = {0, 1, 2, 3, 7, 31, 32, 33, 63, 64, 65};
+    for (unsigned i = 0; i < sizeof(lengths) / sizeof(*lengths); ++i)
+        for (unsigned shape = 0; shape < 5; ++shape)
+            for (unsigned down = 0; down < 2; ++down)
+                for (stateful = 0; stateful < 2; ++stateful)
+                    if (lengths[i] <= 64 || (shape <= 2 && !stateful))
+                        exercise(lengths[i], shape, down);
 }
 "#;
 

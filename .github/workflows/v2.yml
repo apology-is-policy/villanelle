@@ -43,7 +43,7 @@ jobs:
           set -e
           cat ../mutant.txt
           test "$status" -ne 0
-          grep -E 'left\[seen\]|rows\[i\].owner' ../mutant.txt
+          grep -F 'seen == count' ../mutant.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
