@@ -63,6 +63,33 @@ def reply(stream, status, body, media):
     assert answer == expected, (answer, expected)
 
 
+def put_fields(binary, data):
+    original = '{ "雪": "old",  "keep": "čaj" }\n'.encode()
+    data.write_bytes(original)
+    rejected = [
+        ('{"key":"雪"}', b"Expected exactly two string fields: key and value"),
+        ('{"other":"x","value":"updated"}', b"Missing key field"),
+        ('{"key":"雪","other":"x"}', b"Missing value field"),
+    ]
+    with serving(binary, data, len(rejected) + 1, 3000) as (proc, endpoint):
+        def put(document, status, expected, media):
+            body = document.encode("utf-8")
+            headers = (f"PUT /settings HTTP/1.1\r\nHost: {endpoint[0]}:{endpoint[1]}\r\n"
+                       f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n")
+            with socket.create_connection(endpoint, timeout=5) as peer:
+                peer.sendall(headers.encode("ascii") + body)
+                peer.shutdown(socket.SHUT_WR)
+                reply(peer, status, expected, media)
+
+        for document, diagnostic in rejected:
+            put(document, "400 Bad Request", diagnostic, "text/plain; charset=utf-8")
+            assert data.read_bytes() == original, document
+
+        put('{"value":"","key":"雪"}', "200 OK", b'{"saved":true}', "application/json")
+        assert json.loads(data.read_bytes()) == {"雪": "", "keep": "čaj"}
+        finish(proc, endpoint, b"completed\n")
+
+
 def clients(binary, data, slow_target, slow_status, slow_body, slow_media, tail):
     with serving(binary, data, 2, 3000) as (proc, endpoint):
         full = request(endpoint, slow_target)
@@ -186,6 +213,7 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         data = Path(work) / "--settings ☃.json"
         reports(binary, data)
+        put_fields(binary, Path(work) / "put.json")
         with serving(binary, data, 1, 20) as (proc, endpoint):
             finish(proc, endpoint, b"idle\n")
         times = [clients(binary, data, "/settings", "200 OK", b"{}", "application/json",
