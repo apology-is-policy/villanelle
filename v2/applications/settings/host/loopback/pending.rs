@@ -12,6 +12,8 @@ pub(crate) enum End {
     ClientElapsed,
     #[cfg(feature = "client")]
     ClientClose,
+    #[cfg(feature = "client")]
+    ClientExchange(crate::client_exchange::Exchange),
     Accept(http_accept_outcome),
     Receive(http_receive_outcome),
     Send(http_send_outcome),
