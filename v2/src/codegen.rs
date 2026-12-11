@@ -860,13 +860,15 @@ fn llvm_float_constant(value: Float) -> String {
     format!("0x{:016X}", value.bits())
 }
 
-/// Whether a borrow of type `ty` is a slice: a shared borrow of a vector,
-/// which compiled code holds as the data and the length of the elements it
-/// borrows (`%vn2.slice`), not as the address of a vector (the author's
-/// choice of 10 December 2026, review RB23). It may borrow a range of a
-/// vector ([E-Slice]), which no vector holds.
+/// Shared ranges keep the first byte (or element) and their length by value.
+/// Neither a vector nor a string needs to own the exact range being lent.
 fn is_slice(ty: &Type) -> bool {
-    matches!(ty, Type::Ref(BorrowMode::Shared, inner) if matches!(**inner, Type::Vector(_)))
+    matches!(ty, Type::Ref(BorrowMode::Shared, inner)
+        if matches!(**inner, Type::Vector(_) | Type::String))
+}
+
+fn is_text_span(ty: &Type) -> bool {
+    matches!(ty, Type::Ref(BorrowMode::Shared, inner) if **inner == Type::String)
 }
 
 fn llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
@@ -1018,6 +1020,7 @@ fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
             "struct vn2_struct_{}",
             symbol_name(&program.structs[*sid].name)
         ),
+        _ if is_text_span(ty) => "struct vn2_text_span".to_string(),
         _ if is_slice(ty) => "struct vn2_slice".to_string(),
         Type::Ref(BorrowMode::Shared, inner) => {
             if **inner == Type::Bool {
@@ -1043,6 +1046,7 @@ fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
 
 fn c_header_param_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
+        _ if is_text_span(ty) => "const struct vn2_string *".to_string(),
         Type::Ref(_, _) if !is_slice(ty) => c_header_value_ty(program, ty, usize_bits),
         other if is_c_scalar_by_val(program, other) => c_header_scalar_ty(other, usize_bits).into(),
         other => format!("const {} *", c_header_value_ty(program, other, usize_bits)),
@@ -1346,6 +1350,10 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
             "typedef struct vn2_map {{ void *data; {usize_c} len; {usize_c} cap; }} vn2_map;"
         );
         let _ = writeln!(out, "#endif");
+        let _ = writeln!(
+            out,
+            "#ifndef VN2_TEXT_SPAN_DEFINED\n#define VN2_TEXT_SPAN_DEFINED\n/* Borrowed UTF-8 bytes. The caller supplies the result slot; its source owns the data. */\ntypedef struct vn2_text_span {{ const char *data; {usize_c} len; }} vn2_text_span;\n#endif"
+        );
         // A host that frees a vector or a map the module gave it frees its
         // storage, which is not `data` for a tail (review finding RB15).
         let _ = writeln!(out, "#ifndef VN2_VEC_TAIL");
@@ -4280,34 +4288,24 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
     /// frame of this activation with the slice's data and length, and a
     /// capacity of that length, which nothing grows through a shared borrow
     /// (review RB23). Where nothing else sees it, LLVM takes it apart.
-    fn slice_header(&mut self, slice: &str) -> String {
+    fn slice_header(&mut self, slice: &str, text: bool) -> String {
         let u = self.usize_ty();
-        let header = self.alloc_temp("%vn2.vec");
-        let data = self.fresh_reg();
+        let ty = if text { "%vn2.string" } else { "%vn2.vec" };
+        let header = self.alloc_temp(ty);
         let len = self.fresh_reg();
-        let at_data = self.fresh_reg();
-        let at_len = self.fresh_reg();
         let at_cap = self.fresh_reg();
+        let capacity = if text { "0" } else { &len };
         let _ = writeln!(
             self.code,
-            "  {data} = extractvalue %vn2.slice {slice}, 0\n  {len} = extractvalue %vn2.slice {slice}, 1\n  {at_data} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 0\n  {at_len} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 1\n  {at_cap} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 2\n  store ptr {data}, ptr {at_data}\n  store {u} {len}, ptr {at_len}\n  store {u} {len}, ptr {at_cap}"
+            "  store %vn2.slice {slice}, ptr {header}\n  {len} = extractvalue %vn2.slice {slice}, 1\n  {at_cap} = getelementptr {ty}, ptr {header}, i32 0, i32 2\n  store {u} {capacity}, ptr {at_cap}"
         );
         header
     }
 
-    /// The slice of the elements of the vector at `header`.
+    /// The span is the common data/length prefix of the vector and text owners.
     fn slice_of(&mut self, header: &str) -> String {
-        let u = self.usize_ty();
-        let at_data = self.fresh_reg();
-        let at_len = self.fresh_reg();
-        let data = self.fresh_reg();
-        let len = self.fresh_reg();
-        let half = self.fresh_reg();
         let slice = self.fresh_reg();
-        let _ = writeln!(
-            self.code,
-            "  {at_data} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 0\n  {at_len} = getelementptr %vn2.vec, ptr {header}, i32 0, i32 1\n  {data} = load ptr, ptr {at_data}\n  {len} = load {u}, ptr {at_len}\n  {half} = insertvalue %vn2.slice poison, ptr {data}, 0\n  {slice} = insertvalue %vn2.slice {half}, {u} {len}, 1"
-        );
+        let _ = writeln!(self.code, "  {slice} = load %vn2.slice, ptr {header}");
         slice
     }
 
@@ -4315,7 +4313,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
     /// borrow is one, and a slice is given a header ([`Self::slice_header`]).
     fn borrow_target(&mut self, value: &str, ty: &Type) -> String {
         if is_slice(ty) {
-            self.slice_header(value)
+            self.slice_header(value, is_text_span(ty))
         } else {
             value.to_string()
         }
@@ -4541,7 +4539,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                         self.code,
                         "  {at_data} = getelementptr %vn2.vec, ptr {cur_ptr}, i32 0, i32 0\n  {data} = load ptr, ptr {at_data}\n  {first} = getelementptr inbounds {e_ll}, ptr {data}, {u} {from}\n  {len} = sub {u} {to}, {from}\n  {half} = insertvalue %vn2.slice poison, ptr {first}, 0\n  {slice} = insertvalue %vn2.slice {half}, {u} {len}, 1"
                     );
-                    cur_ptr = self.slice_header(&slice);
+                    cur_ptr = self.slice_header(&slice, false);
                     cur_ty = Type::Vector(Box::new(elem_ty.clone()));
                 }
             }
@@ -6796,7 +6794,10 @@ fn emit_operation_call(
                     // A slice is its data and its length, which a host is
                     // given at an address, as any aggregate (review RB23).
                     let slice = em.borrow_at(&raw, &param.ty);
-                    if is_extern {
+                    if is_extern && is_text_span(&param.ty) {
+                        let header = em.slice_header(&slice, true);
+                        call_args.push(format!("ptr {header}"));
+                    } else if is_extern {
                         let tmp = em.alloc_temp("%vn2.slice");
                         let _ = writeln!(em.code, "  store %vn2.slice {slice}, ptr {tmp}");
                         call_args.push(format!("ptr {tmp}"));
@@ -9056,10 +9057,16 @@ fn harness_slice_of(ir: &mut String, header: &str, u: &str, name: &str) -> Strin
 
 /// A vector at a fresh address that holds what the slice `slice` borrows,
 /// in harness code (as [`IrEmitter::slice_header`]).
-fn harness_slice_header(ir: &mut String, slice: &str, u: &str, name: &str) -> String {
+fn harness_slice_header(ir: &mut String, slice: &str, u: &str, name: &str, text: bool) -> String {
+    let ty = if text { "%vn2.string" } else { "%vn2.vec" };
+    let capacity = if text {
+        "0".into()
+    } else {
+        format!("{name}.l")
+    };
     let _ = writeln!(
         ir,
-        "  {name} = alloca %vn2.vec\n  {name}.d = extractvalue %vn2.slice {slice}, 0\n  {name}.l = extractvalue %vn2.slice {slice}, 1\n  {name}.ad = getelementptr %vn2.vec, ptr {name}, i32 0, i32 0\n  {name}.al = getelementptr %vn2.vec, ptr {name}, i32 0, i32 1\n  {name}.ac = getelementptr %vn2.vec, ptr {name}, i32 0, i32 2\n  store ptr {name}.d, ptr {name}.ad\n  store {u} {name}.l, ptr {name}.al\n  store {u} {name}.l, ptr {name}.ac"
+        "  {name} = alloca {ty}\n  {name}.d = extractvalue %vn2.slice {slice}, 0\n  {name}.l = extractvalue %vn2.slice {slice}, 1\n  {name}.ad = getelementptr {ty}, ptr {name}, i32 0, i32 0\n  {name}.al = getelementptr {ty}, ptr {name}, i32 0, i32 1\n  {name}.ac = getelementptr {ty}, ptr {name}, i32 0, i32 2\n  store ptr {name}.d, ptr {name}.ad\n  store {u} {name}.l, ptr {name}.al\n  store {u} {capacity}, ptr {name}.ac"
     );
     name.to_string()
 }
@@ -9069,7 +9076,7 @@ fn harness_slice_header(ir: &mut String, slice: &str, u: &str, name: &str) -> St
 fn harness_borrow_target(ir: &mut String, at: &str, ty: &Type, u: &str, name: &str) -> String {
     if is_slice(ty) {
         let _ = writeln!(ir, "  {name}.v = load %vn2.slice, ptr {at}");
-        harness_slice_header(ir, &format!("{name}.v"), u, name)
+        harness_slice_header(ir, &format!("{name}.v"), u, name, is_text_span(ty))
     } else {
         let _ = writeln!(ir, "  {name} = load ptr, ptr {at}");
         name.to_string()

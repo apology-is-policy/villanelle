@@ -1,0 +1,62 @@
+//! Shared text is a byte span. A C input can still be an ordinary string
+//! header and the C caller owns the returned descriptor.
+
+use std::{fs, path::Path, process::Command};
+use villanelle_v2::{check, codegen, load_surface};
+
+fn c_runs(source: &str, host: &str, name: &str) {
+    let program = load_surface(source).expect("checked Rails source");
+    check::check(&program).unwrap().revalidate().unwrap();
+    let dir = std::env::temp_dir().join(format!("vn2_text_view_{}_{name}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    for bits in [32, 64] {
+        let header = codegen::emit_c_header(&program, bits);
+        let ir = codegen::emit_llvm(&program, bits).unwrap();
+        assert!(header.contains("vn2_text_span;"), "{header}");
+        fs::write(dir.join("module.ll"), ir).unwrap();
+        fs::write(dir.join("module.h"), header).unwrap();
+        fs::write(dir.join("host.c"), host).unwrap();
+        for level in ["-O0", "-O2"] {
+            let mut cc = Command::new("clang");
+            cc.current_dir(&dir).args([
+                level,
+                "-std=c11",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-Wno-override-module",
+            ]);
+            if cfg!(target_os = "linux") {
+                cc.arg("-fsanitize=address");
+            }
+            let built = cc
+                .args(["module.ll", "host.c", "-o", "host"])
+                .output()
+                .unwrap();
+            assert!(
+                built.status.success(),
+                "{}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+            let ran = Command::new(dir.join(Path::new("host")))
+                .env("ASAN_OPTIONS", "detect_leaks=1")
+                .output()
+                .unwrap();
+            assert!(
+                ran.status.success(),
+                "{bits} {level}: {}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn existing_whole_text_input_and_return_after_the_call() {
+    c_runs(
+        include_str!("backend_text_views/whole.rails"),
+        include_str!("backend_text_views/whole.c"),
+        "whole",
+    );
+}

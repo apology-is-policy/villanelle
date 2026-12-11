@@ -452,8 +452,8 @@ fn slice_three_phase_4_ir_and_c_abi_erasure() {
     assert!(vl_hdr.contains("struct vn2_slice items;"));
     assert!(vl_hdr.contains("struct vn2_vec *items;"));
     assert!(!vl_hdr.contains("const struct vn2_vec *items;"));
-    assert!(bv_hdr.contains("const struct vn2_string **out_0_ok_0"));
-    assert!(bv_hdr.contains("const struct vn2_string **out_0_found_0"));
+    assert!(bv_hdr.contains("struct vn2_text_span *out_0_ok_0"));
+    assert!(bv_hdr.contains("struct vn2_text_span *out_0_found_0"));
 
     // Prove the generated C headers compile cleanly under `clang -fsyntax-only`.
     let tmp_dir = std::env::temp_dir();
