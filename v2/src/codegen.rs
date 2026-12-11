@@ -7744,7 +7744,7 @@ fn emit_swap(
     let valid = em.fresh_reg();
     let tag = em.fresh_reg();
     let distinct = em.fresh_reg();
-    let exchange = em.fresh_reg();
+    let within_label = em.fresh_label("swap_in_bounds");
     let move_label = em.fresh_label("swap_items");
     let done_label = em.fresh_label("swap_done");
     let _ = writeln!(
@@ -7756,11 +7756,15 @@ fn emit_swap(
     let _ = writeln!(em.code, "  {right_ok} = icmp ult {u} {right}, {length}");
     let _ = writeln!(em.code, "  {valid} = and i1 {left_ok}, {right_ok}");
     let _ = writeln!(em.code, "  {tag} = select i1 {valid}, i32 0, i32 1");
-    let _ = writeln!(em.code, "  {distinct} = icmp ne {u} {left}, {right}");
-    let _ = writeln!(em.code, "  {exchange} = and i1 {valid}, {distinct}");
     let _ = writeln!(
         em.code,
-        "  br i1 {exchange}, label %{move_label}, label %{done_label}"
+        "  br i1 {valid}, label %{within_label}, label %{done_label}"
+    );
+    let _ = writeln!(em.code, "{within_label}:");
+    let _ = writeln!(em.code, "  {distinct} = icmp ne {u} {left}, {right}");
+    let _ = writeln!(
+        em.code,
+        "  br i1 {distinct}, label %{move_label}, label %{done_label}"
     );
     let _ = writeln!(em.code, "{move_label}:");
     let data = em.fresh_reg();
