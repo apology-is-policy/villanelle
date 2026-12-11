@@ -411,6 +411,7 @@ impl<'p> Closer<'p> {
             Expr::Struct(_, items, _)
             | Expr::Variant(_, _, items, _)
             | Expr::Vector(items, _)
+            | Expr::TextJoin(items)
             | Expr::Call(_, items, _)
             | Expr::Lambda(_, items, _) => {
                 for item in items {
