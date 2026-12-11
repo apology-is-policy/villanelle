@@ -6592,6 +6592,21 @@ interpreters and four native configurations run each case. Allowing extra
 lookup fields changes a 400 response with no storage access into an attempted
 file read. These cases use scripted codec and file answers.
 
+### 16.122 File-backed HTTP list and lookup responses, 11 December 2026
+
+The host smoke calls the generated list and lookup entry points with a real
+missing file, then with a file containing an empty value and a Unicode value
+with an embedded NUL. The C caller checks output lengths and all response
+bytes, including how the JSON encoder escapes that NUL. It rereads the file
+through the list endpoint after the rejected requests.
+
+Run `SANITIZE=1 applications/settings/host/smoke.sh target/debug/vn2` from
+`v2`. The HTTP smoke checks both admitted media types and statuses 200, 400,
+404 and 415 against the real codec. Omitting the `value` key or encoding the
+stored map instead of the selected value changes the required bytes. It calls
+the request handlers in process. Socket framing and write endpoints have
+separate qualification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
