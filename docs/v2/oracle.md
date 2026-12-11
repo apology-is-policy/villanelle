@@ -6217,6 +6217,21 @@ observed zero eligible instances, then recovered both after the reviewed
 source was pinned again. Timing the complete consuming wrapper is a separate
 measurement from oracle section 16.96.
 
+### 16.99 The first matching owner in a slice, 11 December 2026
+
+The public `search.first` and `search.try_first` test the elements of a
+borrowed slice in order. A match lends the original element. A failing
+predicate returns its error immediately. The selected borrow belongs to the
+source, so a caller can change the predicate while it still holds a hit.
+
+Run `cargo test --test library_linear_search`. An independent scan predicts
+the original labels across 180 cases covering every half-open subrange,
+duplicate keys, misses and competition between a match and an error.
+Twenty-seven of these calls run natively at both target widths and
+optimization levels. A scripted host observes ranks 3 then 2 before a hit,
+rank 3 before a failure, and no calls on an empty slice. Writing to the source
+while retaining a hit is rejected by [L3] and stuck at [X4].
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

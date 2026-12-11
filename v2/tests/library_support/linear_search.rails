@@ -1,0 +1,69 @@
+import "../../library/search.rails" as search
+
+struct row {rank: u8, id: string}
+struct equals {key: u8}
+
+implement search.predicate for equals
+│ type item := row
+│ control test(rule: &self, value: &row) ■ matched │ skipped
+│ │ ? value.rank = rule.key → ■ matched
+│ │ ■ skipped
+│ ╵
+╵
+
+struct until_error {key: u8, stop: u8}
+
+implement search.fallible_predicate for until_error
+│ type item := row
+│ type error := string
+│ control test(rule: &self, value: &row) ■ matched │ skipped │ failed {reason: string}
+│ │ ? value.rank = rule.stop → ■ failed {clone(value.id)}
+│ │ ? value.rank = rule.key → ■ matched
+│ │ ■ skipped
+│ ╵
+╵
+
+control first_in(source: &[row], from: usize, end: usize, key: u8)
+    ⊢ from ≤ end ∧ end ≤ len(source)
+    ■ found {id: string} │ missing
+│ rule := equals {key}
+│ Δ search.first(source[from..end], rule): found {value} │ missing → ■
+│ ■ found {clone(value.id)}
+╵
+
+control try_in(source: &[row], from: usize, end: usize, key: u8, stop: u8)
+    ⊢ from ≤ end ∧ end ≤ len(source)
+    ■ found {id: string} │ missing │ failed {reason: string}
+│ rule := until_error {key, stop}
+│ Δ search.try_first(source[from..end], rule)
+│ ├ found {value} → ■ found {clone(value.id)}
+│ ├ missing       → ■
+│ └ failed        → ■
+╵
+
+control after_search(rows: [row], key: u8) ■ read {rank: u8} │ missing
+│ ~source := rows
+│ ~rule := equals {key}
+│ Δ search.first(source, rule): found {value} │ missing → ■
+│ rule.key ← 9
+│ ■ read {value.rank}
+╵
+
+extern control observe(rank: u8) ■ matched │ skipped │ failed {reason: string}
+
+struct observed {}
+implement search.fallible_predicate for observed
+│ type item := row
+│ type error := string
+│ control test(rule: &self, value: &row) ■ matched │ skipped │ failed {reason: string}
+│ │ forward observe(value.rank)
+│ ╵
+╵
+
+control watched(source: &[row]) ■ found {id: string} │ missing │ failed {reason: string}
+│ rule := observed {}
+│ Δ search.try_first(source, rule)
+│ ├ found {value} → ■ found {clone(value.id)}
+│ ├ missing       → ■
+│ └ failed        → ■
+╵
