@@ -25,16 +25,23 @@ jobs:
           cd "$RUNNER_TEMP/results"
           echo '95cc4e870c3afc2a2121a91d755d3bc55b6fd2637acaae6e4f89dc18cd0a6726  3338.core' | sha256sum --check
           echo '570adcbfa532f5adda19d03d0dc4c46c8717e905e8a748918891acf7e3c587ea  4762.core' | sha256sum --check
-          for order in base recentfact instancesfirst recentinstance recentfact-instancesfirst recentfact-recentinstance-recentlemma recentlemma; do
+          for order in base recentinstance instancesfirst-recentinstance recentfact-instancesfirst-recentinstance; do
+            mkdir -p "$order"
             for seed in 3338 4762; do
               code=0
-              RC46_MODE="$order" /usr/bin/time -f 'elapsed=%e maxrss=%M' "$GITHUB_WORKSPACE/v2/target/release/vn2" check --counts "$seed.core" > "$order-$seed.txt" 2>&1 || code=$?
+              RC46_MODE="$order" /usr/bin/time -f 'elapsed=%e maxrss=%M' "$GITHUB_WORKSPACE/v2/target/release/vn2" check --counts "$seed.core" > "$order/$seed.txt" 2>&1 || code=$?
               echo "$order $seed exit=$code"
-              cat "$order-$seed.txt"
+              cat "$order/$seed.txt"
+            done
+            for src in "$GITHUB_WORKSPACE"/v2/tests/kernels/*.core "$GITHUB_WORKSPACE"/v2/tests/kernels/*.rails; do
+              base=$(basename "$src")
+              code=0
+              RC46_MODE="$order" /usr/bin/time -f 'elapsed=%e maxrss=%M' "$GITHUB_WORKSPACE/v2/target/release/vn2" check --counts "$src" > "$order/$base.txt" 2>&1 || code=$?
+              echo "$order $base exit=$code"
             done
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rc46-orders
+          name: rc46-kernels
           path: ${{ runner.temp }}/results
