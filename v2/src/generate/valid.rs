@@ -3064,7 +3064,8 @@ impl Generator<'_> {
         let derived = self.derived.clone();
         let (which, ctx, values) = self.payload(running, &payloads, &derived);
         let mut payload = Vec::new();
-        for (position, (expr, know)) in values.into_iter().enumerate() {
+        for (position, (mut expr, know)) in values.into_iter().enumerate() {
+            self.populate_map_result(selector, &env, &payloads[which][position], &mut expr);
             if let Know::Int(val) = know {
                 let seen = &mut self.exits[which].fields[position];
                 *seen = Some(seen.map_or(val.flow, |range| range.hull(val.flow)));

@@ -672,16 +672,74 @@ impl Generator<'_> {
             0 | 1 => Type::String,
             2..=4 => self.struct_type().unwrap_or(Type::String),
             5 | 6 => self.variant_type().unwrap_or(Type::String),
-            7 => {
-                let key = if self.rng.chance(1, 2) {
-                    Type::String
-                } else {
-                    Type::Int(*self.rng.pick(&self.palette))
-                };
-                Type::Map(Box::new(key), Box::new(self.element_type()))
-            }
+            7 => self.map_type(),
             _ => Type::Vector(Box::new(self.vector_element_type())),
         }
+    }
+
+    fn map_type(&mut self) -> Type {
+        let key = if self.rng.chance(1, 2) {
+            Type::String
+        } else {
+            Type::Int(*self.rng.pick(&self.palette))
+        };
+        let mut value = self.element_type();
+        // Keep the key and owning row draws. An unselected map advances
+        // exactly the same random sources as an ordinary integer-valued map.
+        if self.floats && matches!(value, Type::Int(_)) {
+            let mut draw = crate::rng::Rng::new(crate::rng::mix(&[
+                self.rng.clone().word(),
+                u64::from_le_bytes(*b"floatmap"),
+            ]));
+            if draw.chance(1, 3) {
+                value = Type::Float(self.float_type());
+            }
+        }
+        Type::Map(Box::new(key), Box::new(value))
+    }
+
+    /// When a control would return an empty float-valued map, sometimes
+    /// return a freshly inserted entry. Both arms rejoin at the exit. A fresh
+    /// map and literal key leave the other fields' moves and loans alone.
+    pub(super) fn populate_map_result(
+        &mut self,
+        selector: &Selector,
+        env: &Env,
+        ty: &Type,
+        result: &mut Expr,
+    ) {
+        let Type::Map(key, value) = ty else { return };
+        let Type::Float(precision) = **value else {
+            return;
+        };
+        if !matches!(result, Expr::EmptyMap) || !self.fractions.chance(2, 3) {
+            return;
+        }
+        let key = match &**key {
+            Type::Int(ty) => self.gen_int(&Env::new(), *ty, 0).0,
+            Type::String => Expr::String((*self.rng.pick(&STRINGS)).to_owned()),
+            _ => return,
+        };
+        let value = self.gen_float(env, precision, 2);
+        let map = self.fresh("v");
+        self.push(
+            selector,
+            Command::Bind {
+                mutable: true,
+                name: map.clone(),
+                ty: Some(ty.clone()),
+                value: Expr::EmptyMap,
+            },
+        );
+        let loan = Expr::Borrow(BorrowMode::Exclusive, Box::new(name(&map)));
+        let previous = self.fresh("v");
+        self.operation(
+            selector,
+            "insert",
+            vec![loan, key, value],
+            vec![arm("inserted", &[]), arm("replaced", &[&previous])],
+        );
+        *result = name(&map);
     }
 
     fn vector_element_type(&mut self) -> Type {
@@ -1918,12 +1976,7 @@ impl Generator<'_> {
         let spots = self.places(&ctx.env, &|ty| matches!(ty, Type::Map(_, _)));
         if spots.is_empty() {
             // No map yet: this statement binds one.
-            let key = if self.rng.chance(1, 2) {
-                Type::String
-            } else {
-                Type::Int(*self.rng.pick(&self.palette))
-            };
-            let ty = Type::Map(Box::new(key), Box::new(self.element_type()));
+            let ty = self.map_type();
             return self.bind_data(selector, running, ty);
         }
         let spot = self.rng.pick(&spots).clone();
