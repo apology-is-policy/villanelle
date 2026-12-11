@@ -1239,8 +1239,37 @@ pub fn native_runs(source: &str) -> Result<(Program, Vec<NativeRunSpec>), String
     let directives = directives(source)?;
     let tree = text::parse(source).map_err(|error| error.to_string())?;
     let program = resolve::resolve(&tree).map_err(|error| error.to_string())?;
+    native_specs(program, &directives)
+}
+
+/// Prepare native cases from Rails directives against the module that the
+/// caller actually elaborated. Keep its closed controls and source provenance.
+pub fn native_surface_runs(
+    elaborated: &surface::Elaborated,
+    source: &str,
+) -> Result<(Program, Vec<NativeRunSpec>), String> {
+    let mut cases = directives(source)?;
+    rename_run_entries(&mut cases, elaborated);
+    let program = elaborated.resolve().map_err(|error| error.to_string())?;
+    native_specs(program, &cases)
+}
+
+fn rename_run_entries(cases: &mut [Directive], elaborated: &surface::Elaborated) {
+    for case in cases {
+        if let Directive::Run(spec) = case
+            && let Some(core) = elaborated.renamed.get(&spec.entry)
+        {
+            spec.entry.clone_from(core);
+        }
+    }
+}
+
+fn native_specs(
+    program: Program,
+    directives: &[Directive],
+) -> Result<(Program, Vec<NativeRunSpec>), String> {
     let mut specs = Vec::new();
-    for directive in &directives {
+    for directive in directives {
         let Directive::Run(raw_spec) = directive else {
             continue;
         };
@@ -1429,13 +1458,7 @@ fn check_with(
                 all_warnings.extend(elaborated.warnings.iter().cloned());
                 // A run names a control as its file does; the core program
                 // may have another name for it ([U12] of the surface).
-                for directive in &mut directives {
-                    if let Directive::Run(spec) = directive
-                        && let Some(core) = elaborated.renamed.get(&spec.entry)
-                    {
-                        spec.entry = core.clone();
-                    }
-                }
+                rename_run_entries(&mut directives, &elaborated);
                 let tree = elaborated.program.clone();
                 elaborated_program = Some(elaborated);
                 tree
