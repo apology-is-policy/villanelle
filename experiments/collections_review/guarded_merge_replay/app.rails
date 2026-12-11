@@ -1,0 +1,15 @@
+import "ordering.rails" as ordering
+struct row {id: string}
+struct rule {}
+extern control read_pair(left: &row, right: &row) ■ before │ equal │ after
+implement ordering.comparator for rule
+│ type item := row
+│ control compare(policy: &rule, left: &row, right: &row) ■ before │ equal │ after
+│ │ forward read_pair(left, right)
+│ ╵
+╵
+control arrange(input: [row]) ■ finished {output: [row]}
+│ policy := rule {}
+│ Δ ordering.sort(input, &policy): sorted {values}
+│ ■ finished {values}
+╵
