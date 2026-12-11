@@ -183,3 +183,21 @@ unsafe extern "C" fn settings_json_encode(
         encode_failed(s) => unsafe { output(failure, &s, tags.failed) },
     }
 }
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn settings_valid_utf8(data: *const u8, len: usize) -> bool {
+    unsafe { (Bytes { data, len }).as_str().is_ok() }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn settings_quote(data: *const u8, len: usize, out: *mut c_void) -> bool {
+    let bytes = Bytes { data, len };
+    let Ok(s) = (unsafe { bytes.as_str() }) else {
+        return false;
+    };
+    let Ok(quoted) = serde_json::to_string(s) else {
+        return false;
+    };
+    unsafe { settings_store_text(out, Bytes::from_str(&quoted)) };
+    true
+}

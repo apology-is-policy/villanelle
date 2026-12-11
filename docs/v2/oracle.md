@@ -6548,6 +6548,21 @@ consumed-input release in the decoder left nine live allocations totaling
 2,384 bytes in the Linux sanitizer run. The permanent workflow also tracks
 edits to both imported host modules.
 
+### 16.119 Settings commands over a persistent file, 11 December 2026
+
+The launcher calls the compiled Rails display, lookup, update and removal
+controls. It renders their emitted messages and final outcome, and reports the
+established statuses 0 through 4 to the operating system.
+
+Run `applications/settings/host/smoke.sh target/debug/vn2` from `v2`. Separate
+invocations share a real settings file. The harness checks Unicode and
+embedded NUL, empty values, missing keys, invalid input, strict JSON and size
+errors. Two FIFO-coordinated filesystem replacements reproduce the uncertain
+status from both update and removal. At this checkpoint the plain command
+mirrors the written status annotations of the display and lookup controls.
+Reading them from generated metadata and emitting a JSON execution report
+remain open.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
