@@ -95,7 +95,7 @@ fn slices_in_rails_read_check_and_run_as_the_core() {
 }
 
 /// [C1]: a range ends the place of a shared borrow and is part of no other
-/// place, and the place it is taken of is a vector.
+/// place. Its source is a vector or a string.
 const REFUSED: &[(&str, &str)] = &[
     (
         "a slice is a shared borrow",
@@ -106,8 +106,12 @@ const REFUSED: &[(&str, &str)] = &[
         "control c() ■ { out {w : [u32]} }\n⊤ ▷ v : [u32] := [1, 2]\n⊤ ▷ ■ out {v[0..1]}",
     ),
     (
-        "a slice is taken of a vector",
-        "control c() ■ { out }\n⊤ ▷ v : string := \"ab\"\n⊤ ▷ s : &string := &v[0..1]\n⊤ ▷ ■ out",
+        "a slice is taken of a vector or string",
+        "control c() ■ { out }\n⊤ ▷ v : bool := true\n⊤ ▷ s : &bool := &v[0..1]\n⊤ ▷ ■ out",
+    ),
+    (
+        "a slice is a shared borrow",
+        "control c() ■ { out }\n⊤ ▷ ~s : string := \"ab\"\n⊤ ▷ x : &~string := &~s[0..1]\n⊤ ▷ ■ out",
     ),
     (
         "a range stands only in a slice",

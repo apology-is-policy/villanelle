@@ -1,20 +1,15 @@
 //! Shared text is a byte span. A C input can still be an ordinary string
 //! header and the C caller owns the returned descriptor.
 
-use std::{fs, process::Command};
+#[path = "support/c_host.rs"]
+mod c_host;
 
 #[path = "support/settings.rs"]
 mod comparisons;
 use villanelle_v2::{check, codegen, surface};
 
 fn c_runs(source: &str, host: &str, name: &str) {
-    let program = surface::elaborate_file(source).unwrap().resolve().unwrap();
-    check::check(&program).unwrap().revalidate().unwrap();
-    let dir = std::env::temp_dir().join(format!("vn2_text_view_{}_{name}", std::process::id()));
-    fs::create_dir(&dir).unwrap();
-    for bits in [32, 64] {
-        let header = codegen::emit_c_header(&program, bits);
-        let ir = codegen::emit_llvm(&program, bits).unwrap();
+    c_host::run(source, host, name, |program, bits, header, ir| {
         assert!(header.contains("vn2_text_span;"), "{header}");
         assert!(ir.contains(&format!("%vn2.slice = type {{ ptr, i{bits} }}")));
         if let Some(id) = program.control("range") {
@@ -24,43 +19,7 @@ fn c_runs(source: &str, host: &str, name: &str) {
             assert!(ir.contains(&signature), "{signature}");
             assert!(header.contains(&format!("int32_t vn2_call_range(const struct vn2_string * s, uint{bits}_t a, uint{bits}_t b, struct vn2_text_span *out_0_slice_0);")));
         }
-        fs::write(dir.join("module.ll"), ir).unwrap();
-        fs::write(dir.join("module.h"), header).unwrap();
-        fs::write(dir.join("host.c"), host).unwrap();
-        for level in ["-O0", "-O2"] {
-            let mut cc = Command::new("clang");
-            cc.current_dir(&dir).args([
-                level,
-                "-std=c11",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                "-Wno-override-module",
-            ]);
-            if cfg!(target_os = "linux") {
-                cc.arg("-fsanitize=address");
-            }
-            let built = cc
-                .args(["module.ll", "host.c", "-o", "host"])
-                .output()
-                .unwrap();
-            assert!(
-                built.status.success(),
-                "{}",
-                String::from_utf8_lossy(&built.stderr)
-            );
-            let ran = Command::new(dir.join("host"))
-                .env("ASAN_OPTIONS", "detect_leaks=1")
-                .output()
-                .unwrap();
-            assert!(
-                ran.status.success(),
-                "{bits} {level}: {}",
-                String::from_utf8_lossy(&ran.stderr)
-            );
-        }
-    }
-    fs::remove_dir_all(dir).unwrap();
+    });
 }
 
 #[test]

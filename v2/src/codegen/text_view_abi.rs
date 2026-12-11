@@ -331,7 +331,7 @@ impl Inputs<'_> {
             let to = self.field(&mut em.code, &format!("%vn2.input_view.{sid}"), legacy, i);
             if is_text_span(&f.ty) {
                 let slice = em.slice_of(&from);
-                let header = em.slice_header(&slice, true);
+                let header = em.host_text_header(&slice);
                 let _ = writeln!(em.code, "  store ptr {header}, ptr {to}");
             } else if let Some(inner) = changed_view(self.program, &f.ty) {
                 self.export_fields(em, inner, &from, &to);
