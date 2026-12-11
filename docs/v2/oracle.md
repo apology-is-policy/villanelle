@@ -6801,6 +6801,24 @@ optimization levels with AddressSanitizer on Linux and macOS. [Focused
 delivery
 run](https://github.com/apology-is-policy/villanelle/actions/runs/48781883317)
 
+### 16.137 Preparing a settings response, 11 December 2026
+
+The application turns each receive outcome into a response, a disconnect or a
+failure. The request branch calls the settings dispatcher. An uncertain file
+replacement retains its message as a separate outcome pending the text
+operation for its final response.
+
+Run `cargo test --test settings_server`. Thirteen cases cover the HTTP
+statuses, media, body, Allow, storage uncertainty and read failure. Changing
+the shutdown response from 503 to 500 fails the cancellation case. The four
+settings dispatch tags keep their order in the C interface. The first explicit
+contract changed the parameter order on the C interface. The existing HTTP
+smoke failed at `r.status == status` with exit 134. Restoring the published
+output order corrected the failure. [First
+run](https://github.com/apology-is-policy/villanelle/actions/runs/48817728540)
+and [corrected
+run](https://github.com/apology-is-policy/villanelle/actions/runs/48817909643).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
