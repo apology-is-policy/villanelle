@@ -532,6 +532,8 @@ struct Simplex {
     /// The atomic terms; the variables after them are the left-hand sides of
     /// rows of more than one term.
     terms: Vec<TermId>,
+    source_sides: Vec<BTreeMap<TermId, Int>>,
+    policy: String,
     rows: Vec<Option<BTreeMap<usize, Rat>>>,
     value: Vec<Rat>,
     lower: Vec<Bound>,
@@ -558,6 +560,8 @@ impl Simplex {
             .map(|(position, term)| (*term, position))
             .collect();
         let mut simplex = Simplex {
+            source_sides: Vec::new(),
+            policy: std::env::var("VN2_PROBE_BRANCH").unwrap_or_default(),
             rows: vec![None; terms.len()],
             value: vec![Rat::zero(); terms.len()],
             lower: vec![None; terms.len()],
@@ -588,6 +592,7 @@ impl Simplex {
                         simplex.value.push(Rat::zero());
                         simplex.lower.push(None);
                         simplex.upper.push(None);
+                        simplex.source_sides.push(side.clone());
                         sides.insert(side, variable);
                         variable
                     }
@@ -893,9 +898,21 @@ impl Simplex {
                 end: End::Close(next),
             }));
         }
-        let Some(variable) =
-            (0..self.terms.len()).find(|variable| !self.value[*variable].is_integer())
-        else {
+        let first = (0..self.terms.len()).find(|&v| !self.value[v].is_integer());
+        let candidate = match self.policy.as_str() {
+            "reverse" => (0..self.terms.len()).rev().find(|&v| !self.value[v].is_integer()),
+            "forms" | "terms" if depth > 0 && first.is_some() => {
+                let end = if self.policy == "forms" { self.value.len() } else { self.terms.len() };
+                (0..end).filter_map(|v| {
+                    if self.value[v].is_integer() { return None; }
+                    let (lo, _) = self.lower[v].as_ref()?;
+                    let (hi, _) = self.upper[v].as_ref()?;
+                    Some((hi.minus(lo),v))
+                }).min().map(|(_,v)|v).or(first)
+            }
+            _ => first,
+        };
+        let Some(variable) = candidate else {
             return Ok(Found::Model(
                 self.terms
                     .iter()
@@ -966,8 +983,10 @@ impl Simplex {
         let (Found::Refuted(low), Found::Refuted(high)) = (low, high) else {
             return Ok(Found::Open);
         };
-        let mut form = BTreeMap::new();
-        form.insert(self.terms[variable], one());
+        let form = match self.terms.get(variable) {
+            Some(&term) => BTreeMap::from([(term, one())]),
+            None => self.source_sides[variable - self.terms.len()].clone(),
+        };
         Ok(Found::Refuted(Proof {
             steps: Vec::new(),
             end: End::Split {
@@ -1133,6 +1152,19 @@ fn pruned(proof: &Proof) -> Outcome {
 /// Decides whether integers satisfy every row. `budget` is the count of
 /// steps that may still be taken; it is reduced by the steps taken.
 pub fn solve(rows: &[Row], budget: &mut u64) -> Outcome {
+    let before = *budget;
+    let start = std::time::Instant::now();
+    let result = solve_observed(rows, budget);
+    if before - *budget > 20_000 || start.elapsed().as_millis() > 150 {
+        eprintln!("SOLVE rows={} used={} ms={} result={}", rows.len(), before - *budget,
+            start.elapsed().as_millis(), match &result {Outcome::Unsat {..}=>"unsat",Outcome::Sat(_)=>"sat",Outcome::Limit=>"limit"});
+        for row in rows {
+            eprintln!("ROW {:?} {}", row.coeffs.iter().map(|(i,c)| (*i,c.to_string())).collect::<Vec<_>>(), row.rhs);
+        }
+    }
+    result
+}
+fn solve_observed(rows: &[Row], budget: &mut u64) -> Outcome {
     let mut steps: Vec<Step> = (0..rows.len()).map(Step::Literal).collect();
     let close = |steps: Vec<Step>, row: usize| {
         pruned(&Proof {
@@ -1184,6 +1216,17 @@ pub fn solve(rows: &[Row], budget: &mut u64) -> Outcome {
             end: found.end,
         })
     };
+    let use_active = std::env::var_os("VN2_PROBE_ACTIVE_ROWS").is_some();
+    let exact_rows = |active: &[(Row, usize)], steps: Vec<Step>, removed: &[Removed], budget: &mut u64| {
+        if !use_active { return complete(rows, steps, budget); }
+        let mut steps = steps;
+        counts::count(|counts| counts.omega_tests += 1);
+        match omega::decide(active.to_vec(), &mut steps, budget) {
+            Err(Limit) => Outcome::Limit,
+            Ok(omega::Answer::Refuted(end)) => pruned(&Proof { steps, end }),
+            Ok(omega::Answer::Model(model)) => finish(model, removed),
+        }
+    };
     let mut simplex;
     let mut round = 0;
     loop {
@@ -1227,7 +1270,7 @@ pub fn solve(rows: &[Row], budget: &mut u64) -> Outcome {
                 // later rounds can decide rows that project expensively.
                 let mut exact = (*budget / 2).min(FIRST_SPLIT_STEPS);
                 *budget -= exact;
-                let answer = complete(rows, steps.clone(), &mut exact);
+                let answer = exact_rows(&active, steps.clone(), &removed, &mut exact);
                 *budget += exact;
                 if !matches!(answer, Outcome::Limit) {
                     return answer;
@@ -1262,7 +1305,7 @@ pub fn solve(rows: &[Row], budget: &mut u64) -> Outcome {
     // where the test decides them in a few sums.
     let mut share = *budget / 2;
     *budget -= share;
-    match complete(rows, steps.clone(), budget) {
+    match exact_rows(&active, steps.clone(), &removed, budget) {
         Outcome::Limit => {}
         answer => {
             *budget += share;
