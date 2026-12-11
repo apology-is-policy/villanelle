@@ -5997,6 +5997,34 @@ before the captured miss is decided, an assertion that the first element
 is still four fails at [X7] in the oracle and is rejected at [P1].
 Run `cargo test --test checker_slice2 a_captured_swap_miss` in `v2`.
 
+### 16.89 An arithmetic answer for the shifted modulus, 11 December 2026
+
+Run `vn2 check --counts v2/tests/kernels/seed4-integer-search.core`.
+In the archived program the local uses a modulus of six. The mutation
+changes it to seven inside the assertion. The oracle gets stuck at [X7]
+on `g1(0,13)`. With the original modulus the assertion holds, the
+entry returns `miss {-1,4.0}`, and all 78 certificates of the reduction
+validate. The checker returns [P1] with an explicitly opaque arithmetic
+model. Its `p1 = 2147483647` is a model of bounds on saturating
+multiplication. The concrete oracle witness above is independent.
+
+At the original [J6] allowance the full mutant fell from 694,923
+tableau exchanges, 103,032,264 cell writes and 100,763 splits to 23,275
+exchanges, 1,865,349 cell writes and 5,503 splits. Preliminary and final
+Omega tests together tried 68 splinters, previously 3,026. On the same
+host `/usr/bin/time -f 'elapsed=%e maxrss=%M' vn2 check --counts FILE`
+measured 11.87 seconds and 53,336 KiB for the old [J6] and 0.31 seconds
+and 18,316 KiB for [P1]. Two of 26 answers changed, the full and reduced
+mutants. Both compilers independently read the other's certificates on all
+accepted files. The [paired replay](https://github.com/apology-is-policy/villanelle/actions/runs/48756294439)
+retains the times, counts and diagnostics of every input.
+
+Across the [twenty regression campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/48756141399)
+all twenty exited zero. All output lines except the search counters were
+identical to section 16.86. Six entire reports, counters included, were
+byte-identical. The unchanged aggregate of checker refusals does not
+distinguish [P1] from a fast [J6]; the separate paired replay does.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
