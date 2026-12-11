@@ -995,6 +995,7 @@ impl Generator<'_> {
             uses: self.effects.iter().cloned().collect(),
         });
         BoundaryDecl {
+            is_async: false,
             name,
             parameters: params.iter().map(|(n, ty)| parameter(n, ty)).collect(),
             retains,

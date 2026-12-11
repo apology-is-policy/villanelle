@@ -843,6 +843,8 @@ pub struct OutcomeDef {
 
 #[derive(Clone, Debug)]
 pub struct BoundaryDef {
+    /// Whether protected work runs in the supervising task ([W10]).
+    pub is_async: bool,
     pub name: String,
     pub parameters: Vec<Parameter>,
     /// Indices into `parameters` that are retained for `contingency` ([F6]).
