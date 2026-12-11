@@ -26,7 +26,10 @@ pub(super) fn map(entries: &BTreeMap<String, String>) -> Value {
         .iter()
         .flat_map(|(k, v)| [text(k), text(v)])
         .collect();
-    json!({"kind": "construct", "value": {"name": "map", "ty": "map<String,String>", "fields": fields}})
+    let mut map =
+        json!({"kind": "construct", "value": {"name": "map", "ty": "map<String,String>"}});
+    map["value"]["fields"] = Value::Array(fields);
+    map
 }
 
 /// Build the fields and arguments while the operation's inputs and result are
@@ -40,8 +43,11 @@ pub(super) fn primitive(
     EVENTS.with_borrow_mut(|events| {
         if let Some(events) = events {
             let (args, fields) = values();
-            events.push(json!({"kind": "primitive", "operation": operation,
-                "arguments": args, "outcome": outcome, "fields": fields, "effects": effects}));
+            let mut event = json!({"kind": "primitive", "operation": operation,
+                "outcome": outcome, "effects": effects});
+            event["arguments"] = Value::Array(args);
+            event["fields"] = Value::Array(fields);
+            events.push(event);
         }
     });
 }
@@ -74,7 +80,9 @@ unsafe extern "C" fn settings_end_report(
         return false;
     };
     let fields: Vec<_> = has_field.then(|| text(field)).into_iter().collect();
-    let result = json!({"events": events, "fields": fields, "outcome": outcome});
+    let mut result = json!({"outcome": outcome});
+    result["events"] = Value::Array(events);
+    result["fields"] = Value::Array(fields);
     let Ok(record) = serde_json::to_string(&result) else {
         return false;
     };
