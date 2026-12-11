@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 52] = [
+pub const BREADTH_CONSTRUCTS: [&str; 54] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -42,6 +42,8 @@ pub const BREADTH_CONSTRUCTS: [&str; 52] = [
     "float-f32",
     "float-vector-f32",
     "float-vector-f64",
+    "float-map-insert-f32",
+    "float-map-insert-f64",
     "borrow-f32-shared",
     "borrow-f64-shared",
     "borrow-f32-exclusive",
@@ -216,10 +218,19 @@ impl Coverage {
         use typed::Command as C;
         if let C::Decide {
             op_kind: typed::Operation::Builtin { op, .. },
+            arguments,
             ..
         } = command
         {
             match op {
+                BuiltinOp::Insert => {
+                    if let Type::Float(ty) = arguments[2].ty() {
+                        self.hit(match ty {
+                            FloatType::F32 => "float-map-insert-f32",
+                            FloatType::F64 => "float-map-insert-f64",
+                        });
+                    }
+                }
                 BuiltinOp::TextStep => self.hit("text-step"),
                 BuiltinOp::TotalOrder => self.hit("total-order"),
                 BuiltinOp::Truncate(_) => self.hit("truncate"),
