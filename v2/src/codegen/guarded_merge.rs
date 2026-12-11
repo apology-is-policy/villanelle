@@ -2,8 +2,8 @@
 //! in an otherwise empty scratch vector. Between comparisons, the gap left
 //! among the elements of the input is exactly as long as the remaining buffer.
 //! Closing that gap recovers the reference's permutation even on termination.
-use super::{IrEmitter, RuntimeRegistry, emit_grown_capacity, emit_storage_check};
-use crate::typed::{ControlId, Program, Type};
+use super::{IrEmitter, RuntimeRegistry, emit_grown_capacity, emit_storage_check, type_size_align};
+use crate::typed::{ControlId, Kind, Program, Type};
 use std::fmt::Write as _;
 
 pub(super) fn emit<'a>(
@@ -29,6 +29,17 @@ pub(super) fn emit<'a>(
     let u = em.usize_ty();
     let ll = em.llvm_ty(item);
     let rule_ty = em.llvm_ty(&merge.parameters[5].ty);
+    let receiver = merge.parameters[5].ty.deref_type();
+    let rule_attrs =
+        if program.kind(receiver) == Kind::Copy && !program.contains_borrow_or_view(receiver) {
+            // This shared receiver consists of plain copyable fields. None can
+            // change while the runs are lent exclusively; LLVM may retain their
+            // values across a comparison and a raw movement into the gap.
+            let (size, align) = type_size_align(program, receiver, em.reg.usize_bits);
+            format!("noalias readonly align {align} dereferenceable({size}) ")
+        } else {
+            String::new()
+        };
     let extra = if term_tys[id].is_some() {
         ", ptr %out_term"
     } else {
@@ -36,7 +47,7 @@ pub(super) fn emit<'a>(
     };
     let _ = writeln!(
         out,
-        "define internal fastcc i32 @vn2_ctrl_{id}(ptr noalias %values, ptr noalias %scratch, {u} %first, {u} %middle, {u} %end, {rule_ty} %rule{extra}) nounwind {{\nentry:"
+        "define internal fastcc i32 @vn2_ctrl_{id}(ptr noalias %values, ptr noalias %scratch, {u} %first, {u} %middle, {u} %end, {rule_ty} {rule_attrs}%rule{extra}) nounwind {{\nentry:"
     );
     // An empty run needs no storage, even if a later call will need it.
     let _ = writeln!(
@@ -98,17 +109,16 @@ merge.buffer:
         r#"  %base = getelementptr {ll}, ptr %array, i64 {first}
   %split = getelementptr {ll}, ptr %array, i64 {mid}
   %limit = getelementptr {ll}, ptr %array, i64 {end}
-  %zst = icmp eq i64 %stride, 0
   %left = sub i64 {mid}, {first}
   %right = sub i64 {end}, {mid}
   %forward = icmp ule i64 %left, %right
   br i1 %forward, label %front.start, label %back.start"#
     );
     for front in [true, false] {
-        let (dir, side, other, source) = if front {
-            ("front", "left", "right", "%base")
+        let (dir, side, source) = if front {
+            ("front", "left", "%base")
         } else {
-            ("back", "right", "left", "%split")
+            ("back", "right", "%split")
         };
         let _ = writeln!(
             em.code,
@@ -117,8 +127,7 @@ merge.buffer:
   call void @llvm.memcpy.p0.p0.i64(ptr %buffer, ptr {source}, i64 %{dir}.bytes, i1 false)
   br label %{dir}.loop
 {dir}.loop:
-  %{dir}.held = phi i64 [ %{side}, %{dir}.start ], [ %{dir}.held.next, %{dir}.consume.saved ], [ %{dir}.held, %{dir}.consume.main ]
-  %{dir}.live = phi i64 [ %{other}, %{dir}.start ], [ %{dir}.live, %{dir}.consume.saved ], [ %{dir}.live.next, %{dir}.consume.main ]"#
+  %{dir}.held = phi i64 [ %{side}, %{dir}.start ], [ %{dir}.held.next, %{dir}.consume.saved ], [ %{dir}.held, %{dir}.consume.main ]"#
         );
         // Keep the gap and both run cursors, so a hot iteration advances its
         // selected source and its destination by exactly one element.
@@ -131,6 +140,8 @@ merge.buffer:
             em.code.push_str(r#"  %back.hole = phi ptr [ %split, %back.start ], [ %back.hole, %back.consume.saved ], [ %back.main, %back.consume.main ]
 "#);
         }
+        // All closed element representations occupy at least one byte, even
+        // an empty struct. The unbuffered run ends at its sentinel address.
         let (cursor, limit) = if front {
             ("%front.main", "%limit")
         } else {
@@ -141,9 +152,7 @@ merge.buffer:
             r#"  %{dir}.used = icmp eq i64 %{dir}.held, 0
   br i1 %{dir}.used, label %merged, label %{dir}.gap
 {dir}.gap:
-  %{dir}.at.limit = icmp eq ptr {cursor}, {limit}
-  %{dir}.no.elements = icmp eq i64 %{dir}.live, 0
-  %{dir}.drained = select i1 %zst, i1 %{dir}.no.elements, i1 %{dir}.at.limit
+  %{dir}.drained = icmp eq ptr {cursor}, {limit}
   br i1 %{dir}.drained, label %{dir}.close, label %{dir}.compare
 {dir}.compare:"#
         );
@@ -210,11 +219,10 @@ merge.buffer:
                     "  %front.{arm}.next = getelementptr {ll}, ptr {src}, i64 1"
                 );
             }
-            let count = if arm == "saved" { "held" } else { "live" };
-            let _ = writeln!(
-                em.code,
-                "  %{dir}.{count}.next = sub i64 %{dir}.{count}, 1\n  br label %{dir}.loop"
-            );
+            if arm == "saved" {
+                let _ = writeln!(em.code, "  %{dir}.held.next = sub i64 %{dir}.held, 1");
+            }
+            let _ = writeln!(em.code, "  br label %{dir}.loop");
         }
         let _ = writeln!(
             em.code,
