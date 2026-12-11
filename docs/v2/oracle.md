@@ -6563,6 +6563,23 @@ mirrors the written status annotations of the display and lookup controls.
 Reading them from generated metadata and emitting a JSON execution report
 remain open.
 
+### 16.120 Checked swap dispatch in the public sorter, 11 December 2026
+
+A built-in swap miss may jump directly to its next statement when the planned
+structured successor already selects that very impossible statement. The miss
+must have no binding or history write. Swaps with captured outcomes,
+intervening statements or returned misses retain their tag and ordinary
+dispatch.
+
+Run `cargo test --test swap_successor_dispatch --test native_exit_histories
+--test impossible_successors`. The public checked exchange emitted
+byte-identical LLVM to its baseline. For the whole public sorter, both link
+orders met the 1.2× matched Rust target on all 108 Neoverse N2 workloads. The
+32,768-record ascending mixed run still cost as much as 1.566× Rust on x86.
+Ten measured work and allocation counters matched Rust on 132 workloads per
+runner. [Measurements, object comparisons and
+replay](https://github.com/apology-is-policy/villanelle/blob/b8ef74852470782485231d7fe5039324809f5df9/experiments/collections_review/powersort_native/swap_dispatch/README.md)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
