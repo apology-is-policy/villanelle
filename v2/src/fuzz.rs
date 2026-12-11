@@ -13,6 +13,7 @@
 //! | `host`, `fuel` | The host has an answer for every call, and a run ends |
 //! | `erased` | The erased semantics gives the same observation ([R1] to [R3]) |
 //! | `rejected` | The checker accepts a valid program ([N3], [J5]) |
+//! | `limit` | The checker reaches a verdict within its counted search budget ([J6]) |
 //! | `panic`, `timeout` | The checker answers, and in time |
 //! | `unsound` | A mutant that the checker accepts has no stuck run |
 //! | `native` | The compiled program, at `-O0` and `-O2`, ends as the oracle does and with the same trace ([R1] to [R3]) |
@@ -106,6 +107,8 @@ pub struct KindCount {
     /// Those that the checker rejects, and of them those with a stuck run.
     pub rejected: u64,
     pub rejected_stuck: u64,
+    /// Counted search limits ([J6]), which give no verdict.
+    pub limited: u64,
     /// Those that the checker accepts and that no tried run leaves stuck.
     pub survived: u64,
 }
@@ -159,6 +162,8 @@ pub struct Report {
     pub rejected: u64,
     /// Rejected mutants for which a stuck run was found as well.
     pub rejected_stuck: u64,
+    /// Mutants for which the counted search limit ([J6]) gave no verdict.
+    pub limited: u64,
     /// Mutants that the checker accepts and that no tried run leaves stuck.
     pub survived: u64,
     /// The same counts for each kind of mutation.
@@ -182,6 +187,8 @@ pub struct Report {
 pub enum Checked {
     Accepted,
     Rejected(String),
+    /// The checker reached its deterministic search limit ([J6]) before the deadline.
+    Limited(String),
     Panicked(String),
     TimedOut,
 }
@@ -206,6 +213,20 @@ struct Refusal {
     line: u32,
 }
 
+fn checker_error(error: check::Error) -> (Checked, Option<Refusal>) {
+    if error.clause == "J6" {
+        return (Checked::Limited(error.to_string()), None);
+    }
+    (
+        Checked::Rejected(error.to_string()),
+        Some(Refusal {
+            clause: error.clause,
+            control: error.control,
+            line: error.line,
+        }),
+    )
+}
+
 fn checker_with_site(
     source: &str,
     seconds: u64,
@@ -218,14 +239,7 @@ fn checker_with_site(
         let answer = std::panic::catch_unwind(|| match load(&source) {
             Ok(program) => match check::check(&program) {
                 Ok(_) => (Checked::Accepted, None),
-                Err(error) => (
-                    Checked::Rejected(error.to_string()),
-                    Some(Refusal {
-                        clause: error.clause,
-                        control: error.control,
-                        line: error.line,
-                    }),
-                ),
+                Err(error) => checker_error(error),
             },
             Err(error) => (Checked::Rejected(format!("not resolved: {error}")), None),
         });
@@ -542,6 +556,10 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
             find(report, "rejected", message, &printed);
             false
         }
+        Checked::Limited(message) => {
+            find(report, "limit", message, &printed);
+            false
+        }
         Checked::Panicked(message) => {
             find(report, "panic", message, &printed);
             false
@@ -687,40 +705,66 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
                 }
             }
         }
-        let about = format!(
-            "{:?} in `{}` ({})",
-            mutant.kind, mutant.control, mutant.detail
-        );
-        match checked(report, &source, options.seconds) {
+        let answer = checked(report, &source, options.seconds);
+        report.record_mutant(seed, &mutant, source, answer, stuck, options.seconds);
+    }
+}
+
+impl Report {
+    fn record_mutant(
+        &mut self,
+        seed: u64,
+        mutant: &crate::mutate::Mutant,
+        source: String,
+        answer: Checked,
+        stuck: Option<String>,
+        seconds: u64,
+    ) {
+        let counts = self.kinds.entry(mutant.kind).or_default();
+        let (kind, message) = match answer {
             Checked::Accepted => match stuck {
-                Some(run) => find(report, "unsound", format!("{about}; {run}"), &source),
+                Some(run) => ("unsound", run),
                 None => {
-                    report.survived += 1;
-                    report.kinds.entry(mutant.kind).or_default().survived += 1;
+                    self.survived += 1;
+                    counts.survived += 1;
+                    return;
                 }
             },
             Checked::Rejected(_) => {
-                let of_kind = report.kinds.entry(mutant.kind).or_default();
-                report.rejected += 1;
-                of_kind.rejected += 1;
+                self.rejected += 1;
+                counts.rejected += 1;
                 if stuck.is_some() {
-                    report.rejected_stuck += 1;
-                    of_kind.rejected_stuck += 1;
+                    self.rejected_stuck += 1;
+                    counts.rejected_stuck += 1;
                 }
+                return;
             }
-            Checked::Panicked(message) => {
-                find(report, "panic", format!("{about}; {message}"), &source)
+            Checked::Limited(mut message) => {
+                self.limited += 1;
+                counts.limited += 1;
+                if let Some(run) = stuck {
+                    message.push_str("; ");
+                    message.push_str(&run);
+                }
+                ("limit", message)
             }
-            Checked::TimedOut => find(
-                report,
+            Checked::Panicked(message) => ("panic", message),
+            Checked::TimedOut => (
                 "timeout",
-                format!(
-                    "{about}; the checker took more than {} seconds",
-                    options.seconds
-                ),
-                &source,
+                format!("the checker took more than {seconds} seconds"),
             ),
-        }
+        };
+        self.findings.push(Finding {
+            seed,
+            kind,
+            detail: format!(
+                "{:?} in `{}` ({}); {message}",
+                mutant.kind, mutant.control, mutant.detail
+            ),
+            program: source,
+            reference_core: None,
+            language: FindingLanguage::Core,
+        });
     }
 }
 
@@ -944,6 +988,12 @@ impl Report {
                 "{} mutants: {} refused by resolve, {} rejected by the checker ({} of them with a stuck run), {} accepted with no stuck run\n",
                 self.mutants, self.refused, self.rejected, self.rejected_stuck, self.survived
             ));
+            if self.limited > 0 {
+                out.push_str(&format!(
+                    "{} mutants reached the checker search limit [J6]\n",
+                    self.limited
+                ));
+            }
             for (kind, count) in &self.kinds {
                 out.push_str(&format!(
                     "  {kind:?}: {} mutants, {} refused, {} rejected ({} with a stuck run), {} accepted\n",
@@ -953,6 +1003,12 @@ impl Report {
                     count.rejected_stuck,
                     count.survived
                 ));
+                if count.limited > 0 {
+                    out.push_str(&format!(
+                        "    {} reached the checker search limit [J6]\n",
+                        count.limited
+                    ));
+                }
             }
         }
         if !self.host_places.is_empty() {
@@ -992,5 +1048,88 @@ impl Report {
             out.push_str(&format!("\n  {kind}: {count}"));
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_counted_limit_retains_the_mutant_and_its_stuck_run_without_a_rejection() {
+        let before = "pub control c(x : i32, y : i32)
+            ⊢ 11 * x + 13 * y ≥ 27 ∧ 11 * x + 13 * y ≤ 45 ∧ 7 * x - 9 * y ≥ -10 ∧ 7 * x - 9 * y ≤ 4
+            ■ { r } :=
+            ⊤ ▷ ⊥";
+        let wanted = text::parse(&before.replace("≤ 4\n", "≤ 5\n"))
+            .unwrap()
+            .print();
+        let mutant = mutate(&text::parse(before).unwrap())
+            .into_iter()
+            .find(|m| m.kind == Kind::ShiftLiteral && m.program.print() == wanted)
+            .unwrap();
+        let program = resolve::resolve(&mutant.program).unwrap();
+        let end = oracle::run(
+            &program,
+            "c",
+            vec![Value::Int(Int::from_u64(2)), Value::Int(Int::from_u64(1))],
+            &mut crate::host::Script::default(),
+            &Config::with_usize_bits(64),
+        )
+        .end;
+        let End::Stuck(state) = end else {
+            panic!("expected stuck, got {end}");
+        };
+        assert_eq!((state.state, state.clause), (6, "E-Impossible"));
+        let witness = format!(
+            "c(2, 1): stuck X{} {} at {}:{}",
+            state.state, state.clause, state.control, state.line
+        );
+
+        let error = crate::facts::with_step_limit(3, || check::check(&program)).unwrap_err();
+        assert_eq!(error.clause, "J6");
+        let diagnostic = error.to_string();
+        let (answer, refusal) = checker_error(error);
+        assert!(refusal.is_none());
+        let mut report = Report::default();
+        report.record_mutant(
+            7,
+            &mutant,
+            wanted.clone(),
+            answer,
+            Some(witness.clone()),
+            60,
+        );
+        let counts = &report.kinds[&Kind::ShiftLiteral];
+        assert_eq!(
+            (report.limited, report.rejected, report.rejected_stuck),
+            (1, 0, 0)
+        );
+        assert_eq!(
+            (counts.limited, counts.rejected, counts.rejected_stuck),
+            (1, 0, 0)
+        );
+        assert_eq!(report.findings.len(), 1);
+        let finding = &report.findings[0];
+        assert_eq!(
+            (finding.seed, finding.kind, &finding.program),
+            (7, "limit", &wanted)
+        );
+        assert!(finding.detail.contains(&diagnostic));
+        assert!(finding.detail.contains(&witness));
+
+        let answer = checker(&wanted, 60);
+        assert!(matches!(&answer, Checked::Rejected(message) if message.contains("[P6]")));
+        report.record_mutant(7, &mutant, wanted, answer, Some(witness), 60);
+        let counts = &report.kinds[&Kind::ShiftLiteral];
+        assert_eq!(
+            (report.limited, report.rejected, report.rejected_stuck),
+            (1, 1, 1)
+        );
+        assert_eq!(
+            (counts.limited, counts.rejected, counts.rejected_stuck),
+            (1, 1, 1)
+        );
+        assert_eq!(report.findings.len(), 1);
     }
 }

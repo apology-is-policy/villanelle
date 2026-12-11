@@ -50,3 +50,48 @@ control boundary_power(first: usize, middle: usize, end: usize, total: usize)
 │ ? end ≥ threshold → ■ found {1}
 │ forward boundary_depth(first + middle, end + middle, total)
 ╵
+
+┄ Reverse the half-open interval of a strict descending run.
+control reverse_run<item>(values: &~[item], first: usize, end: usize)
+    ⊢ first ≤ end ∧ end ≤ len(values)
+    ■ reversed ⇐ len(values) = len(old(values))
+│ n := len(values)
+│ ↻ reverse(lo: usize := first, hi: usize := end)
+│ ║ ⊢ lo ≤ hi ∧ hi ≤ n ∧ len(values) = n
+│ ║ ? hi - lo < 2 → ■ reversed
+│ ║ last := hi - 1
+│ ║ Δ values.swap(lo, last): swapped │ out_of_bounds → ⊥
+│ ║ ↑ reverse(lo + 1, last)
+╵
+
+┄ Move the new element left only across strictly greater predecessors.
+control insert_at<order: comparator>(values: &~[order.item], first: usize, at: usize, rule: &order)
+    ⊢ first ≤ at ∧ at < len(values)
+    ■ inserted ⇐ len(values) = len(old(values))
+│ n := len(values)
+│ ↻ insert(i: usize := at)
+│ ║ ⊢ first ≤ i ∧ i < n ∧ len(values) = n
+│ ║ ? i = first → ■ inserted
+│ ║ previous := i - 1
+│ ║ Δ rule.compare(values[i], values[previous]): before │ equal → ■ inserted │ after → ■ inserted
+│ ║ Δ values.swap(previous, i): swapped │ out_of_bounds → ⊥
+│ ║ ↑ insert(previous)
+╵
+
+┄ Keep a long natural run. Extend a short one to 32 elements or the end of the vector.
+control prepare_run<order: comparator>(values: &~[order.item], first: usize, rule: &order)
+    ⊢ first ≤ len(values)
+    ■ prepared {end: usize} ⇐ first < end ∧ end ≤ len(values) ∧ len(values) = len(old(values))
+    ■ finished ⇐ first = len(values) ∧ len(values) = len(old(values))
+│ n := len(values)
+│ ? first = n → ■ finished
+│ Δ natural_run(&values, first, rule): found {end, down}
+│ ? down →
+│ ┆ Δ reverse_run(~values, first, end): reversed
+│
+│ ↻ extend(i: usize := end)
+│ ║ ⊢ first < i ∧ i ≤ n ∧ len(values) = n
+│ ║ ? i = n ∨ i - first ≥ 32 → ■ prepared {i}
+│ ║ Δ insert_at(~values, first, i, rule): inserted
+│ ║ ↑ extend(i + 1)
+╵
