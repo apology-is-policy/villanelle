@@ -5496,6 +5496,43 @@ two additional runs agree with the erased semantics. The test retains the
 conditional that would return a view. The complete Rust suite ran 606 tests.
 The certificate text for the surface programs revalidated all 3,279 proofs.
 
+### 16.68 Generated slices and reversed bounds, 11 December 2026
+
+`vn2 fuzz --slice 5` can now draw a slice from a vector place that is
+available to lend on the selected histories. It chooses two ordered bounds
+within the known minimum length, including empty ranges. The bound name
+carries the loan on the elements and the loans inherited through a borrow
+of the source. The generator records the exact length for subsequent
+statements. Its separate random stream changed 53 of the first 900
+slice 5 programs, which contain 65 slice bindings. The first 600 draws
+of each of slices 1–4 compared byte-for-byte with `48438e9` using
+`vn2 fuzz --slice S --seed 1 --count 600 --show`.
+
+With `vn2 fuzz --slice 5 --seed 1 --count 900 --seconds 10`, all 900
+programs checked, the two interpreters agreed on 143,178 runs, and every
+tracked construct was reached. With `--count 300 --native`, 93,876
+compiled runs agreed with the oracle on 46,938 runs at the two widths.
+This shorter campaign did not reach `spawn-lends-in-loop`.
+
+`SwapSliceBounds` reverses two differently written bounds. The first 40
+programs contain only empty slices, so the 40-seed mutant campaign did
+not exercise it. With `--seed 563 --count 1 --mutants --seconds 10`,
+both reversed ranges were reached, both stuck at `X7 E-Slice`, and the
+checker rejected both under [P5]. Of 651 mutants at that seed, resolution
+refused 106, the checker refused 127 (98 with a stuck run), and 418 were
+accepted with no stuck run. The standing `--seed 1 --count 40 --mutants
+--seconds 10` run produced 17,769 mutants. Resolution refused 2,554,
+the checker rejected 2,778 (1,897 with a stuck run), and accepted 12,436
+with no stuck run. Its one timeout was the same seed 4 `ShiftLiteral`
+program as in section 16.66. With 90 seconds to diagnose it, the checker
+reached the two-million-step [J6] limit at `g1:43`.
+
+The ten ranges of a three-element vector are compared with Rust subslices
+in `drawing_a_slice_reborrows_the_source_and_keeps_its_values`. Tests in
+`v2/tests/harness.rs` require [E-Slice] in the generated executions and
+check each of the two actual seed 563 mutants separately. The audit under
+`v2/tests/audit/slice5.txt` explains the 100 current accepted mutants.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

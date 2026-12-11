@@ -501,6 +501,88 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         report.rules.contains("E-Box"),
         "no generated run evaluated a box"
     );
+    assert!(
+        report.rules.contains("E-Slice"),
+        "no generated run evaluated a slice"
+    );
+}
+
+/// Reverse just the unequal range, which is taken through a borrow name;
+/// the empty range is identical with its own reversal. The unmutated slice
+/// yields the middle two elements, and the checker excludes the mutated
+/// execution where the upper bound is below the lower ([P5]).
+#[test]
+fn swapping_unequal_slice_bounds_is_stuck_and_rejected_p5() {
+    let source = r#"
+control sample() ■ { got { values: [u8], empty: usize } }
+    ⊤ ▷ ~v: [u8] := [11, 22, 33, 44]
+    ⊤ ▷ parent: &~[u8] := &~v
+    ⊤ ▷ s: &[u8] := &parent[1..3]
+    ⊤ ▷ e: &[u8] := &s[1..1]
+    ⊤ ▷ ■ got {clone(s), len(e)}
+//! run sample() => done got {[22, 33], 0}
+"#;
+    let original = villanelle_v2::script::check(source);
+    assert!(original.failures.is_empty(), "{:?}", original.failures);
+    assert_eq!((original.runs, original.compared), (1, 1));
+    let tree = text::parse(source).expect("reads");
+    villanelle_v2::check::check(&resolve::resolve(&tree).expect("resolves")).expect("accepts");
+
+    let swaps: Vec<_> = mutate(&tree)
+        .into_iter()
+        .filter(|m| m.kind == Kind::SwapSliceBounds)
+        .collect();
+    assert_eq!(swaps.len(), 1);
+    let mutant = &swaps[0];
+    assert!(mutant.program.print().contains("&parent[3..1]"));
+    let runs = [("sample".to_string(), Vec::new())];
+    let Class::Stuck(stuck) = classify(mutant, &runs, 1, &Config::default()) else {
+        panic!("the reversed slice should be stuck");
+    };
+    assert_eq!((stuck.state, stuck.clause), (7, "E-Slice"));
+    let typed = resolve::resolve(&mutant.program).expect("mutant resolves");
+    let refused = villanelle_v2::check::check(&typed).expect_err("reversed range rejected");
+    assert_eq!(refused.clause, "P5");
+}
+
+/// The first 40 seeds of the mutation campaign contain only empty slices.
+/// At depth zero, seed 563 reaches both nonempty slices of its local vector.
+/// Reverse them one at a time: each must get stuck at its own range.
+#[test]
+fn the_mutator_reverses_reachable_slices_in_a_generated_program() {
+    use villanelle_v2::{check, int::Int, oracle::Value};
+
+    let seed = 563;
+    let source = fuzz::program_in(seed, 5).print();
+    let tree = text::parse(&source).expect("reads with source line numbers");
+    let program = resolve::resolve(&tree).expect("resolves");
+    check::check(&program).expect("checker accepts the original");
+    let runs = [("c0".to_string(), vec![Value::Int(Int::from_u64(0))])];
+    let config = Config::default();
+    let mut host = Arithmetic(fuzz::host_of(&program, seed, 5));
+    let before = compare(&program, "c0", runs[0].1.clone(), &mut host, &config);
+    assert_eq!(before.verdict, Verdict::Same);
+    assert_eq!(before.oracle.rules.get("E-Slice"), Some(&2));
+
+    let mut locations = BTreeSet::new();
+    for mutant in mutate(&tree)
+        .into_iter()
+        .filter(|m| m.kind == Kind::SwapSliceBounds)
+    {
+        let Class::Stuck(stuck) = classify(&mutant, &runs, seed, &config) else {
+            panic!("the generated reversed slice was not reached");
+        };
+        assert_eq!((stuck.state, stuck.clause), (7, "E-Slice"));
+        locations.insert(stuck.line);
+        let typed = resolve::resolve(&mutant.program).expect("resolves");
+        assert_eq!(
+            check::check(&typed)
+                .expect_err("reversed range rejected")
+                .clause,
+            "P5"
+        );
+    }
+    assert_eq!(locations.len(), 2);
 }
 
 /// The closures that the generator of slice 5 writes resolve in each of the

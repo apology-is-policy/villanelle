@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 40] = [
+pub const BREADTH_CONSTRUCTS: [&str; 41] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -53,6 +53,7 @@ pub const BREADTH_CONSTRUCTS: [&str; 40] = [
     "function-operand",
     "control-operand",
     "pass-on-operand",
+    "slice",
 ];
 
 /// Whether every value of `source` is a value of `target` on every target
@@ -258,6 +259,7 @@ impl Coverage {
             match step {
                 typed::PlaceStep::Index(index, _) => self.expressions(index),
                 typed::PlaceStep::Range(from, to, _) => {
+                    self.hit("slice");
                     self.expressions(from);
                     self.expressions(to);
                 }

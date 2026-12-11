@@ -52,6 +52,7 @@ mod faults;
 mod floats;
 mod numbers;
 mod recursion;
+mod slices;
 mod tasks;
 
 use borrows::Loan;
@@ -1174,6 +1175,11 @@ struct Generator<'r> {
     /// Whether the control being written is the caller written last in a
     /// program with closures, which has no callable parameter itself.
     calling: bool,
+    /// Whether the program has the slices of phase 5 (`slices.rs`), and a
+    /// source of its own for every choice of them, so that the programs of
+    /// slice 5 without them are those they were.
+    slices: bool,
+    cuts: Rng,
 }
 
 fn conjunction(parts: Vec<Expr>) -> Option<Expr> {
@@ -3899,6 +3905,8 @@ pub fn valid(rng: &mut Rng) -> Program {
         applicable: Vec::new(),
         choosers: Vec::new(),
         calling: false,
+        slices: false,
+        cuts: Rng::new(0),
     };
     let mut declarations = Vec::new();
     for index in 0..generator.rng.index(3) {
@@ -3951,7 +3959,7 @@ pub fn valid_breadth(rng: &mut Rng) -> Program {
     with_data(rng, true, true, true)
 }
 
-fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Program {
+fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Generator<'_> {
     let palette = (0..3).map(|_| *rng.pick(&IntType::ALL)).collect();
     // Drawn from a copy, so that `rng` goes on as it did before.
     let side = Rng::new(mix(&[rng.clone().word(), 0x6c656e64]));
@@ -3975,7 +3983,10 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
     // One in four has closures.
     let mut lambdas = Rng::new(mix(&[rng.clone().word(), 0x636c6f73]));
     let closures = breadth && lambdas.chance(1, 4);
-    let mut generator = Generator {
+    // One in four has slices.
+    let mut cuts = Rng::new(mix(&[rng.clone().word(), 0x736c6963]));
+    let slices = breadth && cuts.chance(1, 4);
+    Generator {
         rng,
         functions: Vec::new(),
         callables: Vec::new(),
@@ -4026,7 +4037,13 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
         applicable: Vec::new(),
         choosers: Vec::new(),
         calling: false,
-    };
+        slices,
+        cuts,
+    }
+}
+
+fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Program {
+    let mut generator = data_generator(rng, borrows, tasks, breadth);
     let mut declarations = generator.declare_types();
     if breadth && generator.wide.chance(2, 3) {
         generator.declare_tree(&mut declarations);
