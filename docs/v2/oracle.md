@@ -7379,6 +7379,32 @@ measurements](https://github.com/apology-is-policy/villanelle/tree/0dc477542c6b4
 and [native regression
 tests](https://github.com/apology-is-policy/villanelle/actions/runs/48840593568).
 
+### 16.171 Native scalar decoding inside a valid UTF-8 view, 11 December 2026
+
+The extent required by a valid leading byte is already part of a valid UTF-8
+view. The native scalar step retains the in-range and continuation-byte
+checks, then decodes that extent. The test corpus includes every scalar, all
+encoding widths, guarded ends, byte positions above the 32-bit midpoint and
+the last representable endpoint.
+
+The complete Rails walk and Rust char_indices computed the same digest,
+40,668,561,424,397,376, for 1,112,064 scalars and 4,382,592 byte-read stages.
+In the first two studies the change reduced 49 of 50 non-ASCII medians. Intel
+multibyte and random walks still took 1.325–1.473 times Rust in the first
+study. The reachability proof and its changed-premise refusal are independent
+of timing. [Whole-walk
+comparison](https://github.com/apology-is-policy/villanelle/actions/runs/48839687675)
+and [repeated
+comparison](https://github.com/apology-is-policy/villanelle/actions/runs/48840311371).
+
+Across 60 whole-loop timing rows the number within 1.2 times Rust rose from
+nine to 26. The Intel ASCII result varied with native entry placement. On the
+same host, matching the entry address modulo 128 gave 1.016, 1.001, 0.998 and
+0.985 times the previous compiler. The measured multibyte improvement does not
+close the whole-walk target. [Raw whole-loop measurements, exact instruction
+counts and
+proof](https://github.com/apology-is-policy/villanelle/tree/abf3f8bf/experiments/text_step_fits_study).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
