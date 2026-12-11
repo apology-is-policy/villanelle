@@ -1,0 +1,2 @@
+higher_order.rails: the program is refused: line 7: `ordered_search__below⟨‹ordered_search__lower_bound.order›⟩` is given for a parameter of control type, and is not pure [W14]
+1 files, 0 runs, 0 of them compared with the erased semantics, 1 failures

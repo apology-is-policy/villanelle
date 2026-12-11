@@ -1,0 +1,53 @@
+import "ordering.rails" as ordering
+
+┄ The source is sorted under the same consistent total preorder as the query.
+pub control lower_bound<order: ordering.comparator>(
+    source: &[order.item], rule: &order, needle: &order.item
+) ■ position {index: usize} ⇐ index ≤ len(source)
+│ forward bound(source, rule, needle, below)
+╵
+
+pub control upper_bound<order: ordering.comparator>(
+    source: &[order.item], rule: &order, needle: &order.item
+) ■ position {index: usize} ⇐ index ≤ len(source)
+│ forward bound(source, rule, needle, at_or_below)
+╵
+
+pub control first_equal<order: ordering.comparator>(
+    source: &[order.item], rule: &order, needle: &order.item
+) ■ found {index: usize, value: &order.item ∈ source} │ missing {insertion: usize}
+│ Δ lower_bound(source, rule, needle): position {index}
+│ ? index = len(source) → ■ missing {index}
+│ Δ rule.compare(source[index], needle): equal → ■ found {index, source[index]} │ before │ after
+│ ■ missing {index}
+╵
+
+control below<order: ordering.comparator>(rule: &order, value: &order.item, needle: &order.item)
+    ■ take │ stop
+│ Δ rule.compare(value, needle): before → ■ take │ equal │ after
+│ ■ stop
+╵
+
+control at_or_below<order: ordering.comparator>(rule: &order, value: &order.item, needle: &order.item)
+    ■ take │ stop
+│ Δ rule.compare(needle, value): before → ■ stop │ equal │ after
+│ ■ take
+╵
+
+┄ Both halves have the same remaining size. The comparison chooses only the base.
+control bound<item, order>(
+    source: &[item], rule: &order, needle: &item, test: (&order, &item, &item) ■ take │ stop
+) ■ position {index: usize} ⇐ index ≤ len(source)
+│ ? len(source) = 0 → ■ position {0}
+│ ↻ search(base: usize := 0, size: usize := len(source))
+│ ║ ⊢ size ≥ 1 ∧ base + size ≤ len(source)
+│ ║ ? size = 1 →
+│ ║ ┆ Δ test(rule, source[base], needle): take → ■ position {base + 1} │ stop → ■ position {base}
+│ ║
+│ ║ half: usize := size ÷ 2
+│ ║ middle: usize := base + half
+│ ║ next_base := Δ test(rule, source[middle], needle)
+│ ║ ├ take → middle
+│ ║ └ stop → base
+│ ║ ↑ search(next_base, size - half)
+╵
