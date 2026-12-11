@@ -964,7 +964,10 @@ impl Generator<'_> {
         match ty {
             Type::String => {
                 let text = (*self.rng.pick(&STRINGS)).to_string();
-                Some((Expr::String(text), Know::Sized(Range::new(0, POS))))
+                Some((
+                    self.string_expression(ctx, text),
+                    Know::Sized(Range::new(0, POS)),
+                ))
             }
             Type::Vector(item) => {
                 let count = self.rng.index(if depth == 0 { 2 } else { 4 });

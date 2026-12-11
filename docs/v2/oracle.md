@@ -953,9 +953,10 @@ file says it drew).
 The audit convention of 4 December 2026 records the ordinary class with
 storage available at the changed steps. It records separately any
 distinguishing storage refusal under [E-Exhaust], including a request made
-by only one program. The phase 5 draw has 88 ordinarily equivalent and
-12 ordinarily valid mutants. Its 22 storage annotations are described in
-section 3 of the review. The draw itself compares ordinary executions.
+by only one program. The 4 December draw recorded 88 ordinarily equivalent and
+12 ordinarily valid mutants, with 22 storage annotations. The interpolation
+draw of 11 December records 93 and seven respectively, with 26 storage
+annotations. Section 3 of the review gives the draw history. The draw itself compares ordinary executions.
 
 ## 9. The Rails surface reader and elaborator
 
@@ -7111,6 +7112,33 @@ pointer and length.
 
 This checkpoint specifies the operations. The later implementation has
 separate exits for checker admission, concrete execution and C return storage.
+
+### 16.158 Generated text assembly and its executed clauses, 11 December 2026
+
+Over seeds 1 through 128, the generator built 97 joins in 33 slice-five
+programs. All 33 reached the oracle assembly operation. Twenty joins had zero
+parts, 21 had one and 56 had several. The operands include 77 reads of integer
+variables and two reads of string variables. The first 128 programs from each
+of slices one through four retained their exact source. The slice-five
+programs without a join also kept their source.
+
+Thirty-two generated programs checked and supplied 4,890 interpreted and
+erased executions. The native comparison observed all 300 compiled executions
+of seed 1 and all 240 of seed 23. In a separate two-branch program the event
+appears only on the executing branch. Removing its actual event fails the
+test, and replacing one operand with a Boolean is refused. [Seed programs,
+commands and campaign
+outputs](https://github.com/apology-is-policy/villanelle/actions/runs/48831786791)
+
+Three existing audit assertions failed after the generator began producing
+interpolation. The new draw retained 100 of 146 mutants at the original seed
+and effort limits, with 23 resolver and 23 checker refusals. Eighty original
+and mutated source pairs and their observation counts were unchanged. Twenty
+pairs received fresh classifications, nineteen ordinarily equivalent and one
+valid. Of 174,400 paired executions, 1,504 differed and none got stuck. The
+total is 93 ordinarily equivalent and seven valid mutants. [Audit draw and
+independent witness
+tests](https://github.com/apology-is-policy/villanelle/actions/runs/48836331851)
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

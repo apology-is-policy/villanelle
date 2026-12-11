@@ -160,6 +160,14 @@ After views were drawn (section 16.71), the 100 explanations covered 92
 unchanged pairs and eight new ones. Of 173,216 compared observations
 1,611 differed; the classification remains 93 ordinarily equivalent and
 seven valid.
+After generated interpolation (section 16.158), 80 source pairs remained
+identical. The other twenty have independent explanations, nineteen ordinarily
+equivalent and one valid. At the original limits 146 draws yielded the 100
+retained pairs. The 174,400 ordinary comparisons included 1,504 different
+observations and no stuck execution. The class totals remain 93 and seven.
+Twenty-six entries have a separate storage annotation. Seed 29, mutant 203
+changes a returned result on 80 of 1,936 executions. In seed 14, mutant 285
+the original can exhaust its frame allowance before reaching its host call.
 
 On 4 December the author chose to record ordinary equivalence and
 distinguishing storage refusals separately. The ordinary class compares
