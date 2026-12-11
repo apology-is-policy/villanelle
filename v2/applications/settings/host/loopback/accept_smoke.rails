@@ -1,0 +1,25 @@
+import "../../loopback_http.rails" as transport
+
+async control wait_one(listener: &http_listener, mark: u32, timeout: u32)
+    ■ done {mark: u32} uses net.accept
+│ Δ await transport.accept_cancellable(listener, timeout)
+│ ├ accepted {connection}
+│ ├ idle      → ■ done {1}
+│ ├ failed    → ■ done {2}
+│ └ cancelled → ■ done {0}
+│ ■ Δ transport.close(▾connection): closed → done {mark} │ failed → done {3}
+╵
+
+pub async control wait_pair(
+    a: &http_listener, b: &http_listener, a_timeout: u32, cancel_other: bool
+)
+    ■ finished {first: u32, second: u32} uses net.accept
+│ ~pool: tasks<wait_one> := tasks()
+│ spawn wait_one(a, 11, a_timeout) into pool
+│ spawn wait_one(b, 22, 60000) into pool
+│ Δ await next pool: done {first} │ empty → ⊥
+│ ? cancel_other → cancel pool
+│ Δ await next pool: done {second} │ empty → ⊥
+│ Δ await next pool: done {extra} → ⊥ │ empty
+│ ■ finished {first, second}
+╵
