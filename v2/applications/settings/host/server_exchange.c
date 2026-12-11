@@ -9,6 +9,11 @@
 uint8_t vn2_should_cancel_root(uint64_t turn) { (void)turn; return 0; }
 uint64_t vn2_pick_turn(uint64_t count) { assert(count); return 0; }
 
+void vn2_builtin_emit(const vn2_string *message) {
+    if (message->len) fwrite(message->data, 1, message->len, stderr);
+    fputc('\n', stderr);
+}
+
 static void drop_text(vn2_string text) {
     if (text.cap) free((void *)text.data);
 }
@@ -42,12 +47,12 @@ int main(int argc, char **argv) {
     }
 
     const void *borrowed_connection = connection;
-    vn2_string uncertain = {0}, cleanup = {0};
-    int32_t exchanged = vn2_call_exchange(&path, &authority, &borrowed_connection, &failure, &uncertain);
+    vn2_string fault = {0}, cleanup = {0};
+    int32_t exchanged = vn2_call_exchange(&path, &authority, &borrowed_connection, &failure, &fault);
     drop_text(authority);
     int status = 0;
     if (exchanged == VN2_EXCHANGE_FAILED) status = diagnostic("exchange", failure);
-    else if (exchanged == VN2_EXCHANGE_UNCERTAIN) status = diagnostic("uncertain", uncertain);
+    else if (exchanged == VN2_FAULT) status = diagnostic("fault", fault);
     else assert(exchanged == VN2_EXCHANGE_SENT || exchanged == VN2_EXCHANGE_DISCONNECTED);
     if (vn2_call_loopback_http__finish(connection, &cleanup) != VN2_LOOPBACK_HTTP__FINISH_CLOSED)
         status = diagnostic("finish", cleanup);

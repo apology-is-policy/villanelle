@@ -7070,6 +7070,19 @@ once. The existing real peer and file checks still run with reporting enabled.
 Run `applications/settings/host/smoke.sh target/debug/vn2`. Changing the
 release label in the report is detected by the Python consumer.
 
+### 16.155 The concurrent settings service in Rails, 11 December 2026
+
+The application starts a bounded task set. Each accepted connection receives,
+routes and sends under its own async request boundary. A fault before a send
+invokes the synchronous contingency. A response committed before the fault
+reaches the peer once. The uncertain file replacement outcome carries the file
+host’s reason and selects status 500.
+
+Run `cargo test --test settings_server`. The open, prepare, exchange and
+service scripts exercise 9, 13, 5 and 13 cases respectively, and the native
+combined host checks eight real exchanges. The expected operation history
+includes the file read and replacement limits.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
