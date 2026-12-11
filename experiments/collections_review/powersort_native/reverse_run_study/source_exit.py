@@ -9,8 +9,10 @@ guard = repo / "v2/src/surface/modules.rs"
 original = mod.read_bytes()
 assert sha256(original).hexdigest() == "8544ac6adbc1d250c2be7bf6fe1d98ae8149235b29dc2e56a2ef68d0a17be3ad"
 line = "│ Δ prepare_run(~values, 0, rule): prepared {initial} │ finished → ⊥\n".encode()
-assert original.count(line) == 1
-patched = original.replace(line, line + "│ ? initial = n → ■ sorted {values}\n".encode())
+workspace = ("│ ~scratch: [order.item] := []\n"
+             "│ ~stack: [schedule.pending_run] := []\n").encode()
+assert original.count(workspace + line) == 1
+patched = original.replace(workspace + line, line + "│ ? initial = n → ■ sorted {values}\n".encode() + workspace)
 checksum = 0xcbf29ce484222325
 for byte in patched:
     checksum = ((checksum ^ byte) * 0x100000001b3) % (1 << 64)
