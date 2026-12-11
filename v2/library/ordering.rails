@@ -16,15 +16,19 @@ control natural_run<order: comparator>(values: &[order.item], first: usize, rule
 │ ├ equal  → false
 │ └ after  → false
 │
-│ ↻ scan(i: usize := second + 1)
+│ ? down →
+│ ┆ ↻ descending(i: usize := second + 1)
+│ ┆ ║ ⊢ first < i ∧ i ≤ len(values)
+│ ┆ ║ ? i = len(values) → ■ found {i, true}
+│ ┆ ║ Δ rule.compare(values[i], values[i - 1])
+│ ┆ ║ ├ before → ↑ descending(i + 1)
+│ ┆ ║ ├ equal  → ■ found {i, true}
+│ ┆ ║ └ after  → ■ found {i, true}
+│ ↻ ascending(i: usize := second + 1)
 │ ║ ⊢ first < i ∧ i ≤ len(values)
-│ ║ ? i = len(values) → ■ found {i, down}
-│ ║ falling := Δ rule.compare(values[i], values[i - 1])
-│ ║ ├ before → true
-│ ║ ├ equal  → false
-│ ║ └ after  → false
-│ ║ ? falling ≠ down → ■ found {i, down}
-│ ║ ↑ scan(i + 1)
+│ ║ ? i = len(values) → ■ found {i, false}
+│ ║ Δ rule.compare(values[i], values[i - 1]): before → ■ found {i, false} │ equal │ after
+│ ║ ↑ ascending(i + 1)
 ╵
 
 ┄ The two midpoints have shared one digit. Each further shared digit doubles
@@ -91,9 +95,10 @@ control prepare_run<order: comparator>(values: &~[order.item], first: usize, rul
 │ ? down →
 │ ┆ Δ reverse_run(~values, first, end): reversed
 │
+│ limit: usize := ? n - first ≤ 32 → n │ first + 32
 │ ↻ extend(i: usize := end)
 │ ║ ⊢ first < i ∧ i ≤ n ∧ len(values) = n
-│ ║ ? i = n ∨ i - first ≥ 32 → ■ prepared {i}
+│ ║ ? i ≥ limit → ■ prepared {i}
 │ ║ Δ insert_at(~values, first, i, rule): inserted
 │ ║ ↑ extend(i + 1)
 ╵
