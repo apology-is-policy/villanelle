@@ -1,0 +1,35 @@
+extern resource lock on fault release
+extern control open_lock() ■ { ok {k : lock} } uses io.res
+extern contingent control close_lock(k : lock) ■ { ok {} } uses io.res
+extern async control tick() ■ { ok {} } uses io.net
+
+async control early() ■ { ok {} } faults
+    1 ⊤ ▷ fault "member failed"
+
+async boundary waiting(k : lock) retains k {
+    1 ⊤ ▷ t : Δ await tick() ▸ ok {}
+    2 ⊤ ▷ c : Δ close_lock(k) ▸ ok {}
+    3 ⊤ ▷ terminate
+} contingency (m : string) {
+    1 ⊤ ▷ e : Δ emit(&m) ▸ done {}
+    2 ⊤ ▷ c : Δ close_lock(k) ▸ ok {}
+    3 ⊤ ▷ terminate
+}
+
+async control owner() ■ { ok {} } faults uses console.write, io.net, io.res
+    1 ⊤ ▷ ~pool : tasks⟨early⟩ := tasks⟨early⟩()
+    2 ⊤ ▷ spawn early() into pool
+    3 ⊤ ▷ o : Δ open_lock() ▸ ok {k}
+    4 ⊤ ▷ supervise waiting(k)
+    5 ⊤ ▷ lp : ↻ drain() {
+        1 ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+        2 n.ok ▷ ↑ drain()
+        3 n.empty ▷ □ drained {}
+    } ▸ drained {}
+    6 ⊤ ▷ ■ ok {}
+
+control run_owner() ■ { ok {} } faults uses console.write, io.net, io.res
+    1 ⊤ ▷ r : Δ run owner() ▸ ok {}
+    2 r.ok ▷ ■ ok {}
+
+//! run run_owner() with [open_lock -> ok {lock#1}] => faulted "member failed" trace [open_lock() -> ok {lock#1}; lock.release(lock#1) -> released]

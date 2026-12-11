@@ -2,29 +2,73 @@
 //! Repeated spawns and recursively nested owners use separate member frames.
 use super::*;
 
-// The member and each awaited activation need their own stop continuation.
+/// A named work body extends the current task's activation stack just as a
+/// defined await does, while entering it in the current turn.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum TaskBody {
+    Control(ControlId),
+    Boundary(BoundaryId),
+}
+
+impl TaskBody {
+    fn body(self, program: &Program) -> Option<&ControlBody> {
+        match self {
+            Self::Control(id) => program.controls[id].body.as_ref(),
+            Self::Boundary(id) => Some(&program.boundaries[id].body),
+        }
+    }
+
+    fn all(program: &Program) -> impl Iterator<Item = (Self, &ControlBody)> {
+        program
+            .controls
+            .iter()
+            .enumerate()
+            .filter_map(|(id, c)| c.body.as_ref().map(|b| (Self::Control(id), b)))
+            .chain(
+                program
+                    .boundaries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, b)| b.is_async)
+                    .map(|(id, b)| (Self::Boundary(id), &b.body)),
+            )
+    }
+}
+
+/// A run starts another scheduler. Only await and explicit async supervision
+/// extend this task. Extern awaits are leaves in this graph.
+fn callees<'a>(program: &'a Program, body: &'a ControlBody) -> impl Iterator<Item = TaskBody> + 'a {
+    body.bodies
+        .iter()
+        .flat_map(|b| &b.statements)
+        .filter_map(|s| {
+            if let Command::Supervise { boundary, .. } = s.command {
+                return program.boundaries[boundary]
+                    .is_async
+                    .then_some(TaskBody::Boundary(boundary));
+            }
+            match operation(&s.command) {
+                Some(Operation::AwaitControl(id)) => Some(TaskBody::Control(*id)),
+                _ => None,
+            }
+        })
+}
+
+// The member and each nested activation need their own stop continuation.
 #[derive(Default)]
 pub(super) struct StopTargets {
     pub(super) members: BTreeSet<ControlId>,
-    pub(super) nested: BTreeSet<ControlId>,
+    pub(super) nested: BTreeSet<TaskBody>,
     pub(super) hosts: BTreeSet<ControlId>,
-    /// The controls whose activations in a root task a member's fault can
-    /// reach ([E-MemberFault]): an owner of a set whose producer faults,
-    /// which takes the fault, and the controls that it awaits, which are
-    /// stopped.
-    pub(super) fault_units: BTreeSet<ControlId>,
+    /// A set owner's active callees may stop before that owner takes the fault.
+    pub(super) fault_units: BTreeSet<TaskBody>,
 }
 
 impl StopTargets {
     pub(super) fn new(program: &Program) -> Self {
         let term_tys = compute_control_terminate_tys(program);
         let mut result = Self::default();
-        for owner in program.controls.iter().filter_map(|c| c.body.as_ref()) {
-            // An owner that may unwind in a turn of its own task, by its own
-            // statement, one of a control it awaits or a member's fault, can
-            // do so while a member is ready: it has not started, or it gave
-            // up its turn at a defined await. Its members are stopped in
-            // spawn order ([E-Stop]) however they wait.
+        for (_, owner) in TaskBody::all(program) {
             let unwinds = unwinds_in_turn(program, owner, &term_tys).is_some()
                 || member_faults(program, owner);
             if !unwinds && !awaits(owner).any(|id| program.controls[id].faults) {
@@ -34,14 +78,9 @@ impl StopTargets {
                 result.register_member(program, member, unwinds);
             }
         }
-        // The activations above the owner are stopped, with the members of
-        // their sets, and an operation that one of them awaits is withdrawn.
         let units = fault_units(program);
         for &unit in &units {
-            let body = program.controls[unit]
-                .body
-                .as_ref()
-                .expect("a defined control");
+            let body = unit.body(program).expect("a defined task body");
             for member in producers(body) {
                 result.register_member(program, member, true);
             }
@@ -55,35 +94,25 @@ impl StopTargets {
         result
     }
 
-    /// Registers `member` as one that can be stopped, with the members of the
-    /// sets that it and the controls it awaits own, however deep: stopping
-    /// it releases those sets, which stops their members ([E-Stop],
-    /// [E-Unwind]). Nothing is registered if one of them cannot be stopped.
     fn register_member(&mut self, program: &Program, member: ControlId, ready: bool) {
         let mut members = BTreeSet::from([member]);
         let mut nested = BTreeSet::new();
         let mut hosts = BTreeSet::new();
-        let mut pending = vec![member];
-        while let Some(id) = pending.pop() {
-            // A producer is defined ([W10]), and only a defined callee is
-            // followed below.
-            let body = program.controls[id]
-                .body
-                .as_ref()
-                .expect("a producer or an awaited control with a body");
+        let mut pending = vec![TaskBody::Control(member)];
+        while let Some(unit) = pending.pop() {
+            let body = unit.body(program).expect("a defined task body");
             for child in producers(body) {
                 if members.insert(child) {
-                    pending.push(child);
+                    pending.push(TaskBody::Control(child));
                 }
             }
-            for callee in awaits(body) {
-                let target = &program.controls[callee];
-                if target.body.is_none() {
-                    hosts.insert(callee);
-                } else if nested.insert(callee) {
-                    // A stopped activation does not fault, whatever its
-                    // control permits.
-                    pending.push(callee);
+            for callee in callees(program, body) {
+                if callee.body(program).is_some() {
+                    if nested.insert(callee) {
+                        pending.push(callee);
+                    }
+                } else if let TaskBody::Control(id) = callee {
+                    hosts.insert(id);
                 }
             }
         }
@@ -95,28 +124,21 @@ impl StopTargets {
     }
 }
 
-/// Whether a member of a set of `body` may fault ([E-MemberFault]).
 fn member_faults(program: &Program, body: &ControlBody) -> bool {
     producers(body).any(|member| program.controls[member].faults)
 }
 
-/// The owners of a set whose producer faults, and every control that they
-/// await, however deep: an activation that a member's fault can reach.
-fn fault_units(program: &Program) -> BTreeSet<ControlId> {
-    let mut pending: Vec<ControlId> = program
-        .controls
-        .iter()
-        .enumerate()
-        .filter(|(_, c)| c.body.as_ref().is_some_and(|b| member_faults(program, b)))
-        .map(|(id, _)| id)
+fn fault_units(program: &Program) -> BTreeSet<TaskBody> {
+    let mut pending: Vec<_> = TaskBody::all(program)
+        .filter(|(_, b)| member_faults(program, b))
+        .map(|(unit, _)| unit)
         .collect();
     let mut units = BTreeSet::new();
-    while let Some(id) = pending.pop() {
-        let Some(body) = &program.controls[id].body else {
-            continue;
-        };
-        if units.insert(id) {
-            pending.extend(awaits(body));
+    while let Some(unit) = pending.pop() {
+        if let Some(body) = unit.body(program)
+            && units.insert(unit)
+        {
+            pending.extend(callees(program, body));
         }
     }
     units
@@ -150,11 +172,7 @@ fn producers(body: &ControlBody) -> impl Iterator<Item = ControlId> + '_ {
 }
 
 pub(super) fn uses_sets(program: &Program) -> bool {
-    program
-        .controls
-        .iter()
-        .filter_map(|c| c.body.as_ref())
-        .any(|body| producers(body).next().is_some())
+    TaskBody::all(program).any(|(_, body)| producers(body).next().is_some())
 }
 
 pub(super) fn emit_support<'a>(
@@ -164,8 +182,7 @@ pub(super) fn emit_support<'a>(
     term_tys: &[Option<Type>],
 ) -> Result<(), String> {
     let mut members = BTreeSet::new();
-    for control in &program.controls {
-        let Some(body) = &control.body else { continue };
+    for (_, body) in TaskBody::all(program) {
         let mut owned = producers(body).peekable();
         if owned.peek().is_none() {
             continue;
@@ -179,8 +196,7 @@ pub(super) fn emit_support<'a>(
         assert!(
             unwinds_in_turn(program, body, term_tys).is_none()
                 || producers(body).all(|member| reg.stop.members.contains(&member)),
-            "every member of `{}`, which may unwind in its turn, can be stopped",
-            control.name
+            "every member of an owner which may unwind in its turn can be stopped"
         );
         members.extend(owned);
     }
@@ -195,31 +211,36 @@ pub(super) fn emit_support<'a>(
     let mut nested = BTreeSet::new();
     for &id in &members {
         let member = &program.controls[id];
-        // A run starts its own scheduler. Only await extends this task's stack.
-        let mut pending: Vec<_> = awaits(member.body.as_ref().unwrap()).collect();
+        let mut pending: Vec<_> = callees(program, member.body.as_ref().unwrap()).collect();
         while let Some(callee) = pending.pop() {
-            let Some(body) = &program.controls[callee].body else {
+            let Some(body) = callee.body(program) else {
                 continue;
             };
-            if needs_activation(body) && nested.insert(callee) {
-                pending.extend(awaits(body));
+            if (matches!(callee, TaskBody::Boundary(_)) || needs_activation(program, body))
+                && nested.insert(callee)
+            {
+                pending.extend(callees(program, body));
             }
         }
     }
-    // A member's fault stops the activations above its owner, with the
-    // members of their sets, and `StopTargets::new` registers every one.
     for &unit in &reg.stop.fault_units {
-        let body = program.controls[unit].body.as_ref().unwrap();
+        let body = unit.body(program).unwrap();
         assert!(
             producers(body).all(|member| reg.stop.members.contains(&member)),
-            "every member of `{}`, which a member's fault may reach, can be stopped",
-            program.controls[unit].name
+            "all members reachable by a member fault can be stopped"
         );
     }
     for &id in &members {
         emit_member(out, program, id, reg, term_tys)?;
     }
-    for id in nested {
+    for unit in nested {
+        let id = match unit {
+            TaskBody::Control(id) => id,
+            TaskBody::Boundary(id) => {
+                emit_boundary_work(out, program, reg, term_tys, id, true)?;
+                continue;
+            }
+        };
         let control = &program.controls[id];
         emit_body_unit(
             out,
@@ -254,8 +275,8 @@ fn awaits(body: &ControlBody) -> impl Iterator<Item = ControlId> + '_ {
 }
 
 // A member gives up its turn both at a defined await and at await next.
-fn needs_activation(body: &ControlBody) -> bool {
-    awaits(body).next().is_some() || producers(body).next().is_some()
+fn needs_activation(program: &Program, body: &ControlBody) -> bool {
+    callees(program, body).next().is_some() || producers(body).next().is_some()
 }
 
 // These sites can unwind before the scheduler has finished ready children.
@@ -338,7 +359,7 @@ fn emit_member<'a>(
 
     // A member that faults leaves its message in the scheduler
     // ([E-MemberFault]); `emit_member_entry` names the slot `%out_fault`.
-    if needs_activation(body) {
+    if needs_activation(program, body) {
         return emit_body_unit(
             out,
             program,
@@ -484,7 +505,7 @@ fn emit_resume_switch(out: &mut String, points: &[String]) {
 
 pub(super) fn emit_nested_entry(
     out: &mut String,
-    id: ControlId,
+    id: impl std::fmt::Display + Copy,
     bound: &[(String, String)],
     slots: &[(String, String)],
     points: &[String],
@@ -560,17 +581,8 @@ pub(super) fn await_in_member(
     let nested = em.program.controls[id]
         .body
         .as_ref()
-        .is_some_and(needs_activation);
-    let activation = nested.then(|| {
-        let slot = em.alloc_temp("ptr");
-        let ptr = em.fresh_reg();
-        em.reg.needed_libc = true;
-        let _ = writeln!(
-            em.code,
-            "  {ptr} = call fastcc ptr @vn2_activate_{id}()\n  store ptr {ptr}, ptr {slot}"
-        );
-        slot
-    });
+        .is_some_and(|body| needs_activation(em.program, body));
+    let activation = nested.then(|| start_activation(em, id));
 
     let points = em.resume_points.as_mut().unwrap();
     let pc = points.len() + 1;
@@ -581,22 +593,7 @@ pub(super) fn await_in_member(
         "  store i32 {pc}, ptr %member_state\n  ret i32 -3\n{label}:"
     );
     if let Some(slot) = activation {
-        let ptr = em.fresh_reg();
-        let yielded = em.fresh_reg();
-        let pending = em.fresh_label("nested_yield");
-        let done = em.fresh_label("nested_done");
-        let _ = writeln!(
-            em.code,
-            "  {ptr} = load ptr, ptr {slot}\n  {tag} = call fastcc i32 @vn2_nested_{id}(ptr {frame}, ptr {ptr}, ptr %task_member, ptr %task_scheduler)"
-        );
-        em.on_member_stop(|em| {
-            let _ = writeln!(em.code, "  call void @free(ptr {ptr})");
-            stop_activation(em);
-        });
-        let _ = writeln!(
-            em.code,
-            "  {yielded} = icmp eq i32 {tag}, -3\n  br i1 {yielded}, label %{pending}, label %{done}\n{pending}:\n  ret i32 -3\n{done}:\n  call void @free(ptr {ptr})"
-        );
+        resume_activation(em, id, frame, &slot, tag, stop_activation);
         member_fault(em, Some(tag), &|_| {});
     } else {
         em.on_member_stop(|em| {
@@ -609,6 +606,45 @@ pub(super) fn await_in_member(
             "  {tag} = call fastcc i32 @vn2_resume_{id}(ptr {frame}, ptr null)"
         );
     }
+}
+
+pub(super) fn start_activation(em: &mut IrEmitter<'_, '_>, id: impl std::fmt::Display) -> String {
+    let slot = em.alloc_temp("ptr");
+    let ptr = em.fresh_reg();
+    em.reg.needed_libc = true;
+    let _ = writeln!(
+        em.code,
+        "  {ptr} = call fastcc ptr @vn2_activate_{id}()\n  store ptr {ptr}, ptr {slot}"
+    );
+    slot
+}
+
+/// Resume a nested activation of this member. It owns its state until its
+/// final return, including a detached stop, and only its actual yield parks us.
+pub(super) fn resume_activation(
+    em: &mut IrEmitter<'_, '_>,
+    id: impl std::fmt::Display,
+    frame: &str,
+    slot: &str,
+    tag: &str,
+    stop_activation: &Emit<'_>,
+) {
+    let ptr = em.fresh_reg();
+    let yielded = em.fresh_reg();
+    let pending = em.fresh_label("nested_yield");
+    let done = em.fresh_label("nested_done");
+    let _ = writeln!(
+        em.code,
+        "  {ptr} = load ptr, ptr {slot}\n  {tag} = call fastcc i32 @vn2_nested_{id}(ptr {frame}, ptr {ptr}, ptr %task_member, ptr %task_scheduler)"
+    );
+    em.on_member_stop(|em| {
+        let _ = writeln!(em.code, "  call void @free(ptr {ptr})");
+        stop_activation(em);
+    });
+    let _ = writeln!(
+        em.code,
+        "  {yielded} = icmp eq i32 {tag}, -3\n  br i1 {yielded}, label %{pending}, label %{done}\n{pending}:\n  ret i32 -3\n{done}:\n  call void @free(ptr {ptr})"
+    );
 }
 
 fn pool(em: &mut IrEmitter<'_, '_>, set: VarId) -> String {

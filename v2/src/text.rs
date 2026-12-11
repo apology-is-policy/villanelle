@@ -780,15 +780,19 @@ impl Parser {
                 ));
                 continue;
             }
+            if self.peek() == &Tok::Boundary
+                || (self.peek() == &Tok::Async && self.peek_at(1) == &Tok::Boundary)
+            {
+                let is_async = self.eat(&Tok::Async);
+                self.advance();
+                declarations.push(Declaration::Boundary(self.boundary_decl(line, is_async)?));
+                continue;
+            }
             match self.peek() {
                 Tok::End => return Ok(Program { declarations }),
                 Tok::Function => {
                     self.advance();
                     declarations.push(Declaration::Function(self.function(line)?));
-                }
-                Tok::Boundary => {
-                    self.advance();
-                    declarations.push(Declaration::Boundary(self.boundary_decl(line)?));
                 }
                 _ if self.is_declaration_start() || self.at_copy_word() => {
                     let public = self.eat(&Tok::Pub);
@@ -927,7 +931,7 @@ impl Parser {
         })
     }
 
-    fn boundary_decl(&mut self, line: u32) -> Parsed<BoundaryDecl> {
+    fn boundary_decl(&mut self, line: u32, is_async: bool) -> Parsed<BoundaryDecl> {
         let name = self.name("a boundary name")?;
         let parameters = self.parameters()?;
         let mut retains = Vec::new();
@@ -956,6 +960,7 @@ impl Parser {
         let contingency = self.statements(true)?;
         self.expect(Tok::RightBrace, "`}` to close the contingency body")?;
         Ok(BoundaryDecl {
+            is_async,
             name,
             parameters,
             retains,

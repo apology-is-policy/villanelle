@@ -194,14 +194,13 @@ pub fn expansion(program: &Program) -> Result<Expansion, resolve::Error> {
             }
             Declaration::Boundary(b) => {
                 let mut nb = b.clone();
-                // The bodies of a named boundary are not `async` ([W10]).
-                if has_defined_call(&nb.body, &final_controls, false) {
+                if has_defined_call(&nb.body, &final_controls, nb.is_async) {
                     nb.body = expand_body(
                         &nb.body,
                         &final_controls,
                         &program.declarations,
                         &mut fresh,
-                        false,
+                        nb.is_async,
                     );
                 }
                 if has_defined_call(&nb.contingency, &final_controls, false) {
@@ -234,11 +233,11 @@ pub fn expansion(program: &Program) -> Result<Expansion, resolve::Error> {
                 );
             }
             Declaration::Boundary(b) => {
-                for body in [&b.body, &b.contingency] {
+                for (body, is_async) in [(&b.body, b.is_async), (&b.contingency, false)] {
                     kept_decisions(
                         &b.name,
                         body,
-                        false,
+                        is_async,
                         &controls_by_name,
                         &[],
                         &recursive,
