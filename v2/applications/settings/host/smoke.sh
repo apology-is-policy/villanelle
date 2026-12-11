@@ -14,3 +14,4 @@ python3 "$host/test_json.py" "$tmp/settings" "$tmp/data"
 mkdir "$tmp/http-data"
 (cd "$tmp/http-data" && "$tmp/http-smoke")
 python3 "$host/test_status_edits.py" "$vn2" "$tmp"
+"$host/loopback/smoke.sh" "$vn2"

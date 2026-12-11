@@ -1,0 +1,15 @@
+extern resource http_listener
+extern control http_listen(port: u32)
+    ■ listening {listener: http_listener, authority: string} │ failed {message: string}
+    uses net.listen
+extern control http_release(listener: http_listener) ■ released
+
+pub control listen(port: u32)
+    ■ listening {listener: http_listener, authority: string} │ failed {message: string}
+    uses net.listen
+│ forward http_listen(port)
+╵
+
+pub control release(listener: http_listener) ■ released
+│ forward http_release(▾listener)
+╵
