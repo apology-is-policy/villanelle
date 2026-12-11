@@ -1626,34 +1626,41 @@ impl Solver {
                     // before adding a fact that the next model may satisfy.
                     let before = parts.len();
                     let mut failed = Vec::new();
-                    for (idx, &f) in self.facts.iter().enumerate() {
-                        if !added_facts[idx] && !self.holds_in(f, &mut truth) {
-                            added_facts[idx] = true;
-                            failed.push(f);
-                            parts.push(Part::Fact(idx));
-                            if one_at_a_time {
-                                break;
-                            }
-                        }
-                    }
                     if one_at_a_time {
-                        if failed.is_empty()
-                            && let Some(idx) = self.preferred_failed_instance(
-                                &added_instances,
-                                &mut truth,
-                                newest_first,
-                            )
-                        {
-                            added_instances[idx] = true;
-                            failed.push(self.instances[idx].formula);
-                            parts.push(Part::Instance(self.instances[idx].name.clone()));
+                        let mode=std::env::var("RC46_MODE").unwrap();
+                        let mut best=None;
+                        let fs=self.facts.iter().enumerate().filter(|(i,_)|!added_facts[*i]).map(|(i,&f)|(false,i,f));
+                        let ins=self.instances.iter().enumerate().filter(|(i,_)|!added_instances[*i]).map(|(i,instance)|(true,i,instance.formula));
+                        for (instance,idx,f) in fs.chain(ins) {
+                            let mut missing=0;let mut size=0;
+                            let holds=self.bdd.evaluate_with(f, |v|{
+                               if !truth.assignment.contains_key(&v) {missing+=1}
+                               size+=1;self.value_in(v,&mut truth)
+                            });
+                            if holds {continue;}
+                            let unified=mode.starts_with("unified");
+                            let last=if instance {newest_first} else {mode.contains("late")};
+                            let first=if unified {0} else {instance as usize};
+                            let rank=(first,missing,if unified{instance as usize}else{0},if mode.contains("short"){size}else{0},if last{usize::MAX-idx}else{idx});
+                            if best.is_none_or(|(earlier,_,_,_)|rank<earlier){best=Some((rank,instance,idx,f));}
+                        }
+                        if let Some((_,instance,idx,f))=best{
+                            if instance{
+                                added_instances[idx]=true;parts.push(Part::Instance(self.instances[idx].name.clone()));
+                            }else{
+                                added_facts[idx]=true;parts.push(Part::Fact(idx));
+                            }
+                            failed.push(f);
                         }
                     } else {
-                        for (idx, added) in added_instances.iter_mut().enumerate() {
-                            if !*added && !self.holds_in(self.instances[idx].formula, &mut truth) {
-                                *added = true;
-                                failed.push(self.instances[idx].formula);
-                                parts.push(Part::Instance(self.instances[idx].name.clone()));
+                        for (idx, &f) in self.facts.iter().enumerate() {
+                            if !added_facts[idx] && !self.holds_in(f, &mut truth) {
+                                added_facts[idx]=true;failed.push(f);parts.push(Part::Fact(idx));
+                            }
+                        }
+                        for (idx,added) in added_instances.iter_mut().enumerate() {
+                            if !*added && !self.holds_in(self.instances[idx].formula,&mut truth) {
+                                *added=true;failed.push(self.instances[idx].formula);parts.push(Part::Instance(self.instances[idx].name.clone()));
                             }
                         }
                     }

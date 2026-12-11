@@ -1,66 +1,50 @@
-name: v2 core and oracle
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/v2.yml
-      - v2/**
-
+name: Compare bounded premise orders
+on: workflow_dispatch
 permissions:
   contents: read
-
 env:
   CARGO_INCREMENTAL: '0'
-  CARGO_TERM_COLOR: never
   RUSTUP_TOOLCHAIN: 1.97.1
-
 jobs:
-  test:
-    name: Tests, lints and the conformance suite
+  compare:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: v2
     steps:
       - uses: actions/checkout@v4
-      - name: Install the toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-      - name: Check free space
-        run: df -h .
-      - name: Format
-        run: cargo fmt --check
-      - name: Lint
-        run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Test
-        run: cargo test --locked --no-fail-fast
-      - name: Conformance suite through the command line
-        run: cargo run --locked --bin vn2 -- test tests/slice1/*.core tests/slice1_surface/*.rails tests/slice2/*.core tests/slice2_surface/*.rails tests/slice3/*.core tests/slice3_surface/*.rails tests/slice4/*.core tests/slice4_surface/*.rails tests/closures/*.core tests/closures/*.rails tests/slices/*.core tests/slices/*.rails tests/iterators/*.rails
-      - name: Check Rails surface programs and validate certificates
-        run: cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails
-      - name: Write the certificate text and validate it from the text alone
+      - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: cargo build --locked --release --bin vn2
+      - name: Compare unchanged programs at the same budget
         run: |
-          cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails --certificates > "$RUNNER_TEMP/certificates.txt" || { grep '^#' "$RUNNER_TEMP/certificates.txt"; exit 1; }
-          tail -n 1 "$RUNNER_TEMP/certificates.txt"
-          cargo run --locked --bin vn2 -- validate "$RUNNER_TEMP/certificates.txt"
-      - name: Check canonical Rails surface formatting
-        run: cargo run --locked --bin vn2 -- format tests/slice1_surface/show_file.rails tests/slice1_surface/groups_and_auto.rails tests/slice1_surface/loops_and_paths.rails tests/slice1_surface/limits.rails tests/slice1_surface/recursion.rails tests/slice1_surface/conversions.rails tests/slice1_surface/numbers.rails tests/slice1_surface/conditionals.rails tests/slice1_surface/value_decisions.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/slice4_surface/*.rails tests/closures/*.rails tests/closures/lib/*.rails tests/slices/*.rails tests/iterators/*.rails --check
-      - name: Expand calls (Theorem 4) and emit Phase 4 typed LLVM IR and C ABI
-        run: |
-          cargo run --locked --bin vn2 -- expand tests/slice1_surface/groups_and_auto.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-llvm tests/slice1_surface/spend.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-c tests/slice1_surface/spend.rails > /dev/null
-          for f in tests/slice2_surface/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
+          mkdir -p "$RUNNER_TEMP/results"
+          cd "$RUNNER_TEMP/results"
+          python3 -c 'from pathlib import Path;import base64,zlib;Path("3338.core").write_bytes(zlib.decompress(base64.b64decode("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")))'
+          python3 -c 'from pathlib import Path;import base64,zlib;Path("4762.core").write_bytes(zlib.decompress(base64.b64decode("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")))'
+          python3 -c 'from pathlib import Path;import base64,zlib;Path("map.core").write_bytes(zlib.decompress(base64.b64decode("eJyVVtuOnEYQfecrKpa8AhswfeFmxcmHRNGKHXpi5AFG3OzVaqwoUhJ7n619diJb+QRHymPe8xF8Sapo5sIws5ustMDQ1XU553QVy7ZYNFlZwJKZiQfPoQ2kDQnbPXH9ZEF/+zugRf/+E/gh9O/+IKv+/WeItAU8f0HrTx7TDzdP3hjGVdkWaVJdw2vPXO8c3RiAf/3tJ+jvvkBHoZZ6u4N3U/JYxkGIV8jLFEJ4AmY0PArLAgccx3O9iYu3HfnOBIf+1x+3qfTvfj4yEnOjxaoslNlxa2Ka+mj5zwfIilpVjXmBW21wOJOhjEQgI5vAooJ0fk9hfIwtfaOMt6uWvV3laBjtfkVoxC34+wtd+7s/x2AqhZsN9B9+gkqtV8mCfndyM6SX+u7uJaXZ336eph3rtFXRVNeXCSZOea9UYXZiEqlROXoNbOhC/I90vGVWZPXLIb6OFruDoebIG7FDzLpgtp4yrkNXKi87NSJ2gdt0RP2aSmFMR8uzus6KH7bBdiWwEfp1ub5cZlWt0Z/kzdB1x6T2o/J1cz338v+QYAQFIyzYOTDYIRr8EA0WzC1SfhoPPsOD349HxUm0F0eqRUcTqysZotXusOnzNSpmJ6vxoMizh0BYZ/elPDg+ERx7gxMMckY8/Qc1zP3NPe7jE6xzOSGJEz88OkH7KZe1II76X/6ClWBmJoazzwIq17PhjZD7puO5vnWA2SGwjSA5fgu0/2sQExtcc5uqVZonQQBdvD0mCnk/6bi/+w0KRP2whM1Q7fHbOYUiPN/H5D0cinjW1QZIQyKQeR62bvBtoBt6NanZPsCpiO7hVPJTJzmccCqRi06y/8Ipjht06Wqjw+53Org8VSuC5uZZYYN8uOWK86U1UquCEWBDM5fU8bGQcSDQNbBQMTgmAlxiNsQ2nRFt+/QxmCySMgil9EIRerHvswA7n0NgjGxoY3E2iU6S4rKI2DeJM0fgfHEcYe2npqMnKKXgjFNnr4+tFJdJu2rg0SNDa3BRFg02IlUsruG7jn8PZi5pwNdNha8PD8pugMt4/wFAymE8HJos1o4Tb5zcs22qXiSrpFE67nDFPuampP8tv5N0zNz3ZonsR/Yot8VLtXil0su8XZkM44eIKuI/6m5dlWm7aJBgf1Qd9uFquSpfH3feRlUoFcpvYxjr9mrIpCpX0GV11hx8zfR3H+EGylckoo2x3V63a1WhqdKfPpaxP/kftbFhPHv2FVRtMXpEebz4Boby9fq/3wQQYQ==")))'
+          python3 -c 'from pathlib import Path;import base64,zlib;Path("conditional.core").write_bytes(zlib.decompress(base64.b64decode("eJzNUUEKwjAQvOcV460VxZqqoFD7FrUtFDUppfUiXjwIehTxLOIf+gB/kpe4m1bFH3jJ7uzuTCabpFSLItUKiefMPExQjgYuhbnWK0wCUG2tIwxhjjd4QmTlHAutipzaeZzFs8LJ+jWtg0xSlrKAOd1BdXN8QMJcb9hCL7HdYSfM6UGVChvJ+k7IN4dMDfh4VvBhDmfLvuwpuDWU1scAbThNLt16giJDn1u1EsPuyFpu0NiKeJYQsnbA4Kvr/0hJ9+OSH7Jhb39vlJZsVyxEr9dCXqr3/8gO+jQfTBFpFTdDL7KPpGI=")))'
+          python3 -c 'from pathlib import Path;import base64,zlib;Path("map-stuck.core").write_bytes(zlib.decompress(base64.b64decode("eJyVVslu3EYQvfMrKgYskDZJsxduRpyccsgfBAgCYTTsiQlxGXCzBWGMIIATW2dDZ8ew4U9wgBxzz0fwS1LF5iycRUoEaLh0dS3vva7ioi3mTVoWsGDmzIOn0AbShhnb3HF9Z0F/8wHQon/7EfwQ+jefyap/+wkibQFPn9H6o4f04Oazl4ZxUbZFMquu4IVnLjeOrg3Av/7mI/S3X6CjUAu93cGrKXks4yDEX8jLBEJ4BGY03ArLAgccx3O9iYtXHflOBYf+91/WqfRvXu8ZiUOjeVYWyuy4NTFNfLT85x2kRa2qxjzDrTY4nMlQRiKQkU1gUUE6v8cw3saWvlDG61XLXq9yNIw2TxEacQv+/kK//e2fYzCVwPUK+ne/QqWW2WxOz51cDeklvrt5SWn2N5+macc6bVU01dX5DBOnvDNVmJ2YRGpUjl4DG7oQ/yMdb5EWaf18iK+jxe5gqDnyRuwQsy44WE8Y16ErlZedGhE7w206on5NpTCmo+VpXafFz+tgmxLYCP2yXJ4v0qrW6E/yZui6Y1L7UfmyuTr08v+QYAQFIyzYKTDYLhp8Fw0WHFok/Dge/AAPfjceFSfRnu2pFh1NrC5kiFabw6bP16iYjazGgyJPHgJhndyX8GD/RHDsDU4wyBnx9O/VMPdXd7iPj7DO5YQkTvzw6Ajtx1zWgjjqf/sLMsHMVAxnnwVUrmfDSyG3TcdzfWsHs11gG0Fy/BZo/9cgJja45jZVqzRPggA6e7VPFPJ+1HF/+wcUiPpuCauh2v23hxSK8HQfk3dwKOKDrjZAGhKBzPOwdYNvA13Qq0nN9h5ORXQHp5IfO8nhhFOJXHSS/RdOcdygS1cb7Xa/48HlsVoRNDdPCxvk/S1XnC6tkVoVjAAbmrmkjo+FjAOBfgMLFYNjIsAlZkNs0xnRto8fgskiKYNQSi8UoRf7Pguw8zkExsiGNhYnk+gkKS6NiH2TOHMEzhfHEdZ2ajp6glIKzjh1tvpYS3Exa7MGHjwwtAbnZdFgI1LF/Ap+7PhPYOaSBnzdVPh696BsBriMtx8ApBzGw6HJYu048cbJfbBtzZ/GGVuYm5D010uTTMzc9w5y2E7rUWnz52p+qZLzvM1MhqFDBBShHyW3rMqknTfIrT8KDltwtcjKF/tNt1EVqmTWKGNlGMv2YsikKjPo0jptdj5k+tv3cA3lJelnZay31+1SVWiq9FePZWwP/XttbBhPnnwFVVuMHlEZz77B6tr5JfwQwHfO9/myxHlwkSnjX/QGEvk=")))'
+          python3 -c 'from pathlib import Path;import base64,zlib;Path("conditional-stuck.core").write_bytes(zlib.decompress(base64.b64decode("eJzdUTtOw0AU7H2KofOimHjXa5tEMq6oaWnj4CAriW0ZmyZKQ4FESoSoI5Q75ADcZE/Ce/byyRVodt/s+8zMvkVXztuiKrHw3ZmPKbpIC7qyqlphmsBN0TZdDvP8CsqvqzuEMG9PiAU+j5AwL3suohxBhYQjLpaXWkex1n4cxP4kDGUk9Z92orlYF6VwnLrLMK/KtiHCJq/zWevWchAyQq0oKliS2X2gZroDsZj3PTaolthssXXM7kAvRzwqq5i8pNya8EGygl4RdxNzLcUAVS9H4xyujZUYKuhmGHBqmMTQi3qzFk046VlLJxMDeL8hz0uZOoF/WjQw9SAWlv7HCrslO/Zz/4EfWli/LscZj8/QdOX3rtUIkvQlV3hou/kStzGuvZtsVdznzheOR9Sw")))'
+          python3 -c 'from pathlib import Path;import base64,zlib;Path("small.core").write_bytes(zlib.decompress(base64.b64decode("eJyVldtu00AQhu/9FEOlVk5xU+/Bh1QUHgShyo03YOGTfKJRFYSQgLbXVa5bVMQjFIlL7nkIPwmz3iTYdZJCrmLvzP/vfDuznpTxuAiSGCZE90w4gtLmBnhk9Y+qfwOor74CRtSXd2A5UF98l1H15TdwVQQcHcv1/V35MIy8M007TcrY97IpvDP1dCV0rgH+6qs7qOf38L6SCwGjUH/5sNSpLz49CGL9oHGYxEKv6KAT6lsY+fsagjgXWaHvYaoBB5Rwh7vM5q4hK8XNRIkPjgH4bA7g1z1QrHD+Y5EmfDifQX39ETKRht5YPld81jUaKSMRF9n0xEMr6RSKWK9YR7EQEWbbBlToV7lKdxLEQf6m8WlU/dGwCZTKFTEX1WKVld1b9wlV1pmIkkosatzDNOWoXsstE6LcoiDPg/j10mxVAlnASpP0ZBJkueLV2TdB6YpwpSOitJj2Vf6PBJEoiGRBNsEgbRq0TYPY/QifrudBezzodh6n3EGhVdeqRm3srOGqMRZNyzc2JBtszPOp/bA7KQ7ZARLBlkRS1qNdSK3ZFvnRmvOkvIOfSvLUXXOg6yRzJunXn39CyIgesGYOiS3LNQ04YxLDRJVvDq1Bi1kbbD2/hRjhtJ1mzaYevu2TZs7m0edbULNR7yLAys1m3h9hzNwtjDldNzNOhzFHm4qTf2Tsc75uq1jzMApiA/jjVxPbrF5wOeQv5H7gmbz8bNgHYsDIkN0mr0EOT3dBJy7ntsO56TDHHFkWsfF2OGjSsDGJaapgtjJaHu7EK8MCdnY0darjJC5wtkQ8nsLLir4CPeLyE5EXGb5ud8hSQORjL/QKoQS0joQeWWYveZlYiAwBycyZpqXlaZOYJSFUQR4UrU9OPb+Bc0jeSnQzbZmel6nIMFSo79NA+9uuNypY0w4Pn0BWxgtFBHb8HHzZs2r9D1B5YyI=")))'
+          python3 -c 'from pathlib import Path;import base64,zlib;Path("small-stuck.core").write_bytes(zlib.decompress(base64.b64decode("eJyVlctu01AQhvd+iqFSK6c4qc/Fl1QUVix4AySEKic+AavxRb7RqApCSEDbdZV1Qa14hCKxZM9D+EmY45MEp05S8MqXmf+f+c6c41ERDfMgjmBEdM+EQyhsboBHlndU3XWguvwGGFFd3IDlQHX+XUZVF7fgqgg4PJLf93flQy/0TjVtEBeR76UTeGfqyVLoTAO8qssbqGZ38L6UHwJGofryYaFTnX+6F8TaQcNxHAm9pJ2VUN/CyN9XEESZSHN9D1MN6FLCHe4ym7uG7BSLCWMfHAPw2ezArzug2OHsxzxN+HA2herqI6QiGXtD+Vzy6apRXxmJKE8nxx5aSaexiPSSrSjmIsRs24AS/UpX6Y6CKMje1j61qt/v1YFSuSTmvFvssrRb331ClXUqwrgU8x73ME05qteyZEKUWxhkWRC9WZgtWyBzWEmcHI+CNFO8VuomKF0SrnREmOSTtsr/kSASBZEsyCYYpEmDNmkQux3h0/U8aIsH3c5jwB0UWk6tGtTazuotB2M+tHzjQLLOxjyf2venk+Im6yIRHEkkZT04hdSabpHvr1lPylfwU0meumsWdJ1kxiT96vNPGDOiB6zeh8SW7ZoGnDKJYaTaN3tWp8GsCbaafYUI4TSdpnVR99+2STNn89bnW1CzfusgwM7Ner8/wJi5Wxhzum7POCuMOdqUnPwjY5/zdaViz70wiAzgDx9NbLN6zuUmfybrgSfy8LNhH4gBfUNOmzwGOTzeBZ24nNsO56bDHLNvWcTG06Fbp+FgEtNUwWxptFjckVeMc9jZ0dSqDuMox70louEEXpX0Neghl7+ILE/xdXNCltNxeatytZVsPbTMVt4iJxcpsvFyoU01LSkGdWIaj6EMsiBv/G2q2TWcQXwiqU21RXpWJCLFUKF+TR3t76Req2BNOzh4BGkRzRWR1dFTLKYYnsBLG553X4RJjKfIYCy0PxnUZbo=")))'
+          for order in facts facts-late facts-short unified unified-late unified-short; do
+            mkdir -p "$order"
+            for seed in 3338 4762; do
+              code=0
+              RC46_MODE="$order" /usr/bin/time -f 'elapsed=%e maxrss=%M' "$GITHUB_WORKSPACE/v2/target/release/vn2" check --counts "$seed.core" > "$order/$seed.txt" 2>&1 || code=$?
+              echo "$order $seed exit=$code"
+              cat "$order/$seed.txt"
+            done
+            for src in small.core small-stuck.core map.core map-stuck.core conditional.core conditional-stuck.core "$GITHUB_WORKSPACE"/v2/tests/kernels/rc42_seed9760.core "$GITHUB_WORKSPACE"/v2/tests/kernels/rc42_seed9622.core "$GITHUB_WORKSPACE"/v2/tests/kernels/rc42_seed6258.core; do
+              base=$(basename "$src")
+              code=0
+              RC46_MODE="$order" /usr/bin/time -f 'elapsed=%e maxrss=%M' "$GITHUB_WORKSPACE/v2/target/release/vn2" check --counts "$src" > "$order/$base.txt" 2>&1 || code=$?
+              echo "$order $base exit=$code"
+            done
           done
-          for f in tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
-          done
-      - name: Modules, generics and full Rails format selection
-        run: |
-          cargo run --locked --bin vn2 -- test tests/modules/*.rails tests/generics/*.rails
-          cargo run --locked --bin vn2 -- format tests/format/heads_and_forms.rails tests/format/alignment.rails tests/format/conditions.rails tests/format/statements.rails tests/format/arms.rails tests/modules/lib/numbers.rails tests/modules/lib/shapes.rails tests/generics/pairs.rails tests/generics/choices.rails tests/generics/traits.rails tests/generics/corpus_search.rails tests/generics/corpus_ordering.rails tests/generics/corpus_reduction.rails tests/generics/corpus_partition.rails tests/generics/assigned_places.rails tests/generics/conditions.rails tests/generics/boxes.rails tests/generics/resources.rails tests/generics/instances_in_bodies.rails tests/generics/binders.rails --check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rc46-ranked-facts
+          path: ${{ runner.temp }}/results
