@@ -106,6 +106,21 @@ if "--template" in sys.argv:
                  'ir=$file\n    if [[ $file == early ]]; then ir=block; fi\n'
                  '    if [[ $file == limited ]]; then ir=early; fi\n'
                  '    clang -O3 -march=native -Wno-override-module -c "$ir.ll"')
+    # Changing insertion also changes layout before preparation in the ordinary
+    # .text section. Give the complete prepare body an independent fixed slot,
+    # then retain the original absolute-address crossover assertion.
+    for stem in ("ordinary", "early", "block"):
+        text = Path(stem + ".ll").read_text()
+        text, changes = re.subn(r'^(define internal fastcc i32 @vn2_ctrl_6\([^\n]*? nounwind) \{$',
+                                r'\1 section ".prepare" {', text, flags=re.M)
+        assert changes == 1
+        Path(stem + ".placed.ll").write_text(text)
+    build = once(build, '"$ir.ll"', '"$ir.placed.ll"')
+    build = once(build, 'objcopy --rename-section ".text=.balance_$s"',
+                 'objcopy --rename-section ".prepare=.prepare_$s" --rename-section ".text=.balance_$s"')
+    linker = "".join(f"  .prepare_{slot} (ALIGN(0x10000) + {offset}) : {{ *(.prepare_{slot}) }}\n"
+                     for slot, offset in (("a", "0x100"), ("b", "0x340"), ("c", "0x200")))
+    build = once(build, "} INSERT AFTER .text;", linker + "} INSERT AFTER .text;")
     build = once(build, 'python3 "$study/check.py"', 'python3 check.py')
     Path("build.sh").write_text(build)
 

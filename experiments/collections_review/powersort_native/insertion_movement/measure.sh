@@ -30,5 +30,6 @@ for mode in original candidate; do
     )
 done
 for obj in ordinary early limited; do objdump -dr "$obj.o" > "$obj.asm"; size -A "$obj.o"; done > sections.txt
+python3 "$study/phase.py"
 python3 "$study/verify.py"
 sha256sum ordinary.ll early.ll limited.ll block.ll module.h block.rs replay-a replay-b schedule.txt measure-a.csv measure-b.csv original/counts.csv candidate/counts.csv > sha256.txt
