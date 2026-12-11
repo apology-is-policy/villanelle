@@ -20,7 +20,10 @@ if variant == "peeled":
 │ ┆ │ ┆ values.append(scratch)
 │ ┆ │ ┆ ■ sorted {values}
 │ ┆ ├ held    → ⊥
-│ ┆ └ invalid → □ repair
+│ ┆ └ invalid →
+│ ┆   ┆ Δ repair_order(~values, rule): repaired
+│ ┆   ┆ values.append(scratch)
+│ ┆   ┆ ■ sorted {values}
 """.encode()
     patched = original.replace(line, line + early)
 elif variant == "preserve":
