@@ -29,7 +29,7 @@ static uint64_t nanos(void) {
 static int bound_socket(uint16_t *port) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     assert(fd >= 0);
-    struct sockaddr_in addr = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    struct sockaddr_in addr = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(UINT32_C(0x7f000001))};
     assert(bind(fd, (const struct sockaddr *)&addr, sizeof addr) == 0);
     socklen_t len = sizeof addr;
     assert(getsockname(fd, (struct sockaddr *)&addr, &len) == 0);

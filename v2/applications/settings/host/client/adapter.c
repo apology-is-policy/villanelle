@@ -34,7 +34,7 @@ int settings_client_open_socket(uint16_t port) {
     if (flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) >= 0 &&
         fcntl(fd, F_SETFD, FD_CLOEXEC) >= 0) {
         struct sockaddr_in address = {.sin_family = AF_INET, .sin_port = htons(port),
-                                      .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+                                      .sin_addr.s_addr = htonl(UINT32_C(0x7f000001))};
         if (connect(fd, (const struct sockaddr *)&address, sizeof address) == 0 ||
             errno == EINPROGRESS || errno == EINTR || errno == EWOULDBLOCK) return fd;
     }
