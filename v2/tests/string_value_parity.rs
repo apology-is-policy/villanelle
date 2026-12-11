@@ -20,7 +20,13 @@ fn literal(s: &str) -> String {
 }
 
 fn program() -> String {
-    let words: Vec<_> = KEYS.iter().rev().map(|k| literal(k)).collect();
+    // Rails treats braces as expression delimiters. The script directives
+    // and printed core below still use the core string spelling.
+    let words: Vec<_> = KEYS
+        .iter()
+        .rev()
+        .map(|k| literal(k).replace('{', "\\{").replace('}', "\\}"))
+        .collect();
     format!(
         "pub control inspect(value: &string, other: &string) ■ seen {{bytes: usize, equal: bool, duplicate: string}}
 │ ■ seen {{len(value), value = other, clone(value)}}
@@ -127,7 +133,7 @@ fn accepted_literal_spellings_round_trip_to_the_same_value() {
     for (spelling, value) in [
         (r#""a\"b\\c\t\r\n\{\}""#, "a\"b\\c\t\r\n{}"),
         ("\"a\0😀e\u{301}\"", "a\0😀e\u{301}"),
-        (r#""┄ // ; │ {}""#, "┄ // ; │ {}"),
+        (r#""┄ // ; │ \{\}""#, "┄ // ; │ {}"),
     ] {
         let rails = format!("control sample() ■ got {{s: string}}\n│ ■ got {{{spelling}}}\n╵\n");
         let observation = format!("//! run sample() => done got {{{}}}\n", literal(value));
