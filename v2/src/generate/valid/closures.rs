@@ -37,8 +37,9 @@
 //!   can read, whose obligations hold for every value of the parameters
 //!   and wherever the operation is ([P9]). It reads no name that an operand
 //!   before it lends exclusively ([L3]); it is the last operand, so none
-//!   after it lends what it captures, and what it captures is a copy, so no
-//!   value bound before the statement moves it.
+//!   after it lends what it captures. Beside an exclusive text operand, it
+//!   also reads the length of a second text owner. A previously moved or
+//!   exclusively lent owner cannot supply that capture.
 
 use super::data::Ctx;
 use super::{
@@ -465,9 +466,9 @@ impl Generator<'_> {
     }
 
     /// `ȳ ↦ e`: a lambda of the parameter types `parameters` and the result
-    /// type `result`, whose body may read the integers and Booleans of
-    /// `ctx` that no operand lends exclusively.
-    fn lambda(&mut self, ctx: &Ctx, parameters: &[Type], result: &Type) -> Expr {
+    /// type `result`. Scalar captures and the text used for a length test
+    /// are available for the whole call.
+    fn lambda(&mut self, ctx: &mut Ctx, parameters: &[Type], result: &Type) -> Expr {
         let mut env: Env = ctx
             .env
             .iter()
@@ -495,7 +496,18 @@ impl Generator<'_> {
                 parameter
             })
             .collect();
-        let body = self.gen_expr(&env, result, 2).0;
+        let mut body = self.gen_expr(&env, result, 2).0;
+        let fallback = match result {
+            Type::Int(_) => Some(int(0)),
+            Type::Bool => Some(Expr::Boolean(false)),
+            _ => None,
+        };
+        if let Some(other) = fallback
+            && let Some(text) = self.text_capture_beside_loan(ctx)
+        {
+            let empty = bin(Binary::Equal, Expr::Len(Box::new(text)), int(0));
+            body = Expr::Cond(Box::new(empty), Box::new(body), Box::new(other));
+        }
         Expr::Lambda(names, Box::new(body))
     }
 }

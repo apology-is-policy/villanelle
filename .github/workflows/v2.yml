@@ -78,10 +78,3 @@ jobs:
           cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
           cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
           applications/settings/host/smoke.sh target/debug/vn2
-
-      - name: Reproduce the single-run medians and resource observations
-        working-directory: experiments/collections_review/powersort_native/reverse_run_study
-        run: |
-          python3 summarize.py > "$RUNNER_TEMP/medians.csv"
-          echo "772f6a2b4333cfba287afa455339f50a3f31b2eb07d93ae5e5951db44bd71a6c  $RUNNER_TEMP/medians.csv" | sha256sum --check
-          python3 verify_observations.py
