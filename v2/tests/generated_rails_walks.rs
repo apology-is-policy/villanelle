@@ -538,7 +538,9 @@ fn the_mutant_campaign_checks_reuse_and_interference_only_for_the_moved_iterator
         hosts: 1,
         ..Default::default()
     };
-    for (seed, expected) in [(28, (0, 0, 0)), (125, (1, 1, 2))] {
+    // These copy and move witnesses also draw small ordinary core programs.
+    // The full-size seed 125 is exercised directly in the iterator module.
+    for (seed, expected) in [(253, (0, 0, 0)), (718, (1, 1, 2))] {
         let report = fuzz::campaign(seed, 1, &options);
         assert!(
             report.findings.is_empty(),
