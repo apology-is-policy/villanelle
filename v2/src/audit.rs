@@ -66,14 +66,17 @@ pub struct Sampled {
     pub differ: u64,
 }
 
-/// A draw whose checker reached its counted search limit ([J6]).
+/// A draw whose checker returned no verdict, with its exact input and diagnostic.
 #[derive(Clone, Debug)]
-pub struct Limited {
+pub struct DrawDiagnostic {
     pub seed: u64,
     pub index: usize,
     pub detail: String,
     pub source: String,
 }
+
+/// A draw whose checker reached its counted search limit ([J6]).
+pub type Limited = DrawDiagnostic;
 
 /// What a draw found besides the sample.
 #[derive(Clone, Debug, Default)]
@@ -85,6 +88,8 @@ pub struct Drawn {
     pub rejected: u64,
     pub timed_out: u64,
     pub limits: Vec<Limited>,
+    /// A checker panic or an internal model or certificate failure.
+    pub failures: Vec<DrawDiagnostic>,
     /// Accepted mutants with a stuck run: gaps of the checker.
     pub gaps: Vec<String>,
 }
@@ -118,6 +123,17 @@ pub fn order(slice: u8, seeds: u64, draw: u64) -> Vec<(u64, usize)> {
 /// Draws `count` accepted mutants of the programs of seeds 1 to `seeds` of
 /// `slice`, with the random source of `draw`.
 pub fn sample(slice: u8, seeds: u64, count: usize, draw: u64, effort: Effort) -> Drawn {
+    sample_with(slice, seeds, count, draw, effort, fuzz::checker)
+}
+
+fn sample_with(
+    slice: u8,
+    seeds: u64,
+    count: usize,
+    draw: u64,
+    effort: Effort,
+    mut check: impl FnMut(&str, u64) -> Checked,
+) -> Drawn {
     let mut drawn = Drawn::default();
     for (seed, at) in order(slice, seeds, draw) {
         if drawn.sample.len() >= count {
@@ -132,28 +148,33 @@ pub fn sample(slice: u8, seeds: u64, count: usize, draw: u64, effort: Effort) ->
             drawn.refused += 1;
             continue;
         };
-        match fuzz::checker(&source, effort.seconds) {
-            Checked::Accepted => {}
-            Checked::Rejected(_) | Checked::Panicked(_) => {
+        let diagnostic = match check(&source, effort.seconds) {
+            Checked::Accepted => None,
+            Checked::Rejected(_) => {
                 drawn.rejected += 1;
-                continue;
-            }
-            Checked::Limited(message) => {
-                drawn.limits.push(Limited {
-                    seed,
-                    index: at,
-                    detail: format!(
-                        "{:?} in `{}` ({}); {message}",
-                        mutant.kind, mutant.control, mutant.detail
-                    ),
-                    source,
-                });
                 continue;
             }
             Checked::TimedOut => {
                 drawn.timed_out += 1;
                 continue;
             }
+            Checked::Limited(message) => Some((&mut drawn.limits, message)),
+            Checked::Defect(message) => Some((&mut drawn.failures, message)),
+            Checked::Panicked(message) => {
+                Some((&mut drawn.failures, format!("checker panicked: {message}")))
+            }
+        };
+        if let Some((records, message)) = diagnostic {
+            records.push(DrawDiagnostic {
+                seed,
+                index: at,
+                detail: format!(
+                    "{:?} in `{}` ({}); {message}",
+                    mutant.kind, mutant.control, mutant.detail
+                ),
+                source,
+            });
+            continue;
         }
         let mut runs = 0;
         let mut differ = 0;
@@ -283,5 +304,67 @@ impl Sampled {
             difference(&self.program, &self.mutant, 1),
             declaration_at(&self.program, first)
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn internal_errors_do_not_count_as_rejections_or_displace_the_accepted_sample() {
+        // Draw 1221 first tries seed 4's shifted modulus, then an accepted mutant.
+        let effort = Effort {
+            entries: 1,
+            hosts: 1,
+            seconds: 60,
+            ..Default::default()
+        };
+        let draw = 1221;
+        let target = mutate(&fuzz::program_in(4, 5)).swap_remove(174);
+        let source = target.program.print();
+        let ordinary = sample(5, 4, 1, draw, effort);
+        assert_eq!(ordinary.rejected, 1);
+        assert!(
+            ordinary.limits.is_empty() && ordinary.failures.is_empty() && ordinary.gaps.is_empty()
+        );
+        let [accepted] = ordinary.sample.as_slice() else {
+            panic!("expected one accepted mutant")
+        };
+        for (injected, detail) in [
+            (
+                Checked::Panicked("callback failed".into()),
+                "checker panicked: callback failed",
+            ),
+            (
+                Checked::Defect("g1:41: certificate rejected by the kernel [V1]".into()),
+                "g1:41: certificate rejected by the kernel [V1]",
+            ),
+        ] {
+            let drawn = sample_with(5, 4, 1, draw, effort, |candidate, seconds| {
+                if candidate == source {
+                    injected.clone()
+                } else {
+                    fuzz::checker(candidate, seconds)
+                }
+            });
+            assert_eq!(drawn.rejected, 0);
+            assert_eq!(drawn.timed_out, 0);
+            assert!(drawn.limits.is_empty() && drawn.gaps.is_empty());
+            let [failure] = drawn.failures.as_slice() else {
+                panic!("expected one checker failure")
+            };
+            assert_eq!((failure.seed, failure.index), (4, 174));
+            assert_eq!(failure.source, source);
+            assert!(failure.detail.contains(&target.detail));
+            assert!(failure.detail.ends_with(detail));
+            let [kept] = drawn.sample.as_slice() else {
+                panic!("expected one accepted mutant")
+            };
+            assert_eq!(
+                (kept.seed, kept.index, &kept.mutant),
+                (accepted.seed, accepted.index, &accepted.mutant)
+            );
+        }
     }
 }
