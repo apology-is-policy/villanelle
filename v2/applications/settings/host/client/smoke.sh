@@ -30,7 +30,7 @@ cargo fmt --manifest-path "$loopback/Cargo.toml" --check
 cargo_opts=(--locked --manifest-path "$loopback/Cargo.toml" --features client --target-dir "$tmp/target")
 cargo clippy "${cargo_opts[@]}" --all-targets -- -D warnings
 cargo build "${cargo_opts[@]}" --release
-flags=()
+flags=(-g)
 if [[ ${SANITIZE:-0} == 1 ]]; then
     flags+=(-fsanitize=address -fno-omit-frame-pointer)
     sed '/^define /s/ {$/ sanitize_address {/' "$tmp/client.ll" > "$tmp/asan.ll"
