@@ -147,3 +147,22 @@ fn an_update_takes_its_two_fields_and_rejects_malformed_objects_before_storage()
             .all(|message| message.contains("expected done fields"))
     );
 }
+
+#[test]
+fn the_update_handler_reports_storage_results_and_preserves_uncertain_replacement() {
+    const WRITE: &str = r##"
+//! run update_setting("s", ∅, "no codec") => done text {415, "Content-Type must be application/json"} trace []
+//! run update_setting("s", {"content-type" ↦ "application/json"}, "broken") with [json_decode -> invalid {"bad object"}] => done text {400, "bad object"} trace []
+//! run update_setting("s", {"content-type" ↦ "application/json"}, "one") with [json_decode -> decoded {{"key" ↦ "x"}}] => done text {400, "Expected exactly two string fields: key and value"} trace []
+//! run update_setting("s", {"content-type" ↦ "application/json"}, "bad key") with [json_decode -> decoded {{"key" ↦ " x", "value" ↦ "y"}}] => done text {400, "Invalid setting key"} trace []
+//! run update_setting("s", {"content-type" ↦ "application/json"}, "data") with [json_decode -> decoded {{"key" ↦ "x", "value" ↦ "y"}}; file_read -> missing; json_encode -> encoded {"new"}; file_replace -> replaced] => done json {200, "{\"saved\":true}"} trace [file_read("s", 1048576) -> missing {}; file_replace("s", "new", 1048576) -> replaced {}]
+//! run update_setting("s", {"content-type" ↦ "application/json"}, "data") with [json_decode -> decoded {{"key" ↦ "x", "value" ↦ "y"}}; file_read -> read {"previous"}; json_decode -> invalid {"bad file"}] => done text {500, "bad file"} trace [file_read("s", 1048576) -> read {"previous"}]
+//! run update_setting("s", {"content-type" ↦ "application/json"}, "data") with [json_decode -> decoded {{"key" ↦ "x", "value" ↦ "y"}}; file_read -> too_large] => done text {413, "Settings size limit exceeded"} trace [file_read("s", 1048576) -> too_large {}]
+//! run update_setting("s", {"content-type" ↦ "application/json"}, "data") with [json_decode -> decoded {{"key" ↦ "x", "value" ↦ "y"}}; file_read -> read_failed {"read denied"}] => done text {500, "read denied"} trace [file_read("s", 1048576) -> read_failed {"read denied"}]
+//! run update_setting("s", {"content-type" ↦ "application/json"}, "data") with [json_decode -> decoded {{"key" ↦ "x", "value" ↦ "y"}}; file_read -> missing; json_encode -> encode_failed {"codec error"}] => done text {500, "codec error"} trace [file_read("s", 1048576) -> missing {}]
+//! run update_setting("s", {"content-type" ↦ "application/json"}, "data") with [json_decode -> decoded {{"key" ↦ "x", "value" ↦ "y"}}; file_read -> missing; json_encode -> encoded {"new"}; file_replace -> write_failed {"write denied"}] => done text {500, "write denied"} trace [file_read("s", 1048576) -> missing {}; file_replace("s", "new", 1048576) -> write_failed {"write denied"}]
+//! run update_setting("s", {"content-type" ↦ "application/json"}, "data") with [json_decode -> decoded {{"key" ↦ "x", "value" ↦ "y"}}; file_read -> missing; json_encode -> encoded {"new"}; file_replace -> commit_uncertain {"rename fault"}] => done uncertain {"rename fault"} trace [file_read("s", 1048576) -> missing {}; file_replace("s", "new", 1048576) -> commit_uncertain {"rename fault"}]
+//! run update_setting("s", {"content-type" ↦ "application/json"}, "data") with [json_decode -> decoded {{"key" ↦ "x", "value" ↦ "y"}}; file_read -> missing; json_encode -> encoded {"new"}; file_replace -> too_large] => done text {413, "Settings size limit exceeded"} trace [file_read("s", 1048576) -> missing {}; file_replace("s", "new", 1048576) -> too_large {}]
+"##;
+    settings::check_native_cases(FILE, SOURCE, WRITE, 12);
+}

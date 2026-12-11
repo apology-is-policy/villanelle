@@ -6679,6 +6679,19 @@ cases compare the independent names, bodies and results with both interpreters
 and 44 native executions. Reversing the returned fields fails on the Unicode
 and empty-value cases. The request parser performs no storage access.
 
+### 16.128 Settings updates through the mutation handler, 11 December 2026
+
+The handler validates the update body before calling the domain and returns
+the original success body, status codes and failure messages. It carries an
+uncertain replacement and its detail separately for the final request
+formatter.
+
+Run `cargo test --test settings_http the_update_handler`. Twelve cases check
+48 compiled executions against the two interpreters, including rejection
+before storage, the read and replace trace, and the difference between a
+failed write and an uncertain result. Mapping uncertainty to an ordinary error
+fails the uncertain-write case.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
