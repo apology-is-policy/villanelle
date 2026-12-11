@@ -6503,6 +6503,20 @@ calls, including the unmodified second entry and the empty map after removing
 the last key. The 64 native executions use both target widths and optimization
 levels.
 
+### 16.116 Settings display, lookup, update and removal, 11 December 2026
+
+The Rails CLI provides the maintained service's `main`, `get`, `set` and
+`remove` entry controls. Display and lookup write the selected message to the
+console. Updates and removals preserve the domain's outcomes, including
+uncertain replacement.
+
+Run `cargo test --test settings_cli`. Twelve independent cases fix the exact
+file and console trace as well as the final outcome. They run through both
+interpreters and 48 native executions. Changing the missing-key print path to
+exit `failed` leaves its text intact and fails the outcome check. This
+exercises the compiled public controls with scripted hosts. Process launch,
+filesystem persistence and the concurrent service have separate evidence.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
