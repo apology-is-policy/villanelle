@@ -1,4 +1,4 @@
-name: Compare checked native clones in the actual emitters
+name: Collectible immutable literals through generated clients
 on: workflow_dispatch
 permissions:
   contents: read
@@ -7,7 +7,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, macos-15]
+        include:
+          - {runner: ubuntu-24.04, linker: gnu, args: ''}
+          - {runner: macos-15, linker: apple, args: ''}
+          - {runner: ubuntu-24.04, linker: lld, args: '--lld'}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -18,9 +21,41 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/base" 20c20d26a07ae69e680c106ac13d05e3627c8273
           cargo build --locked --manifest-path "$RUNNER_TEMP/base/v2/Cargo.toml" --bin vn2
           cargo build --locked --manifest-path v2/Cargo.toml --bin vn2
-      - run: python3 experiments/text_clone/native/run.py "$RUNNER_TEMP/base/v2/target/debug/vn2" v2/target/debug/vn2 "$RUNNER_TEMP/measure"
+      - run: |
+          if [ "$(uname)" = Darwin ]; then
+              xcrun ld -v 2>&1 || true
+          else
+              ld --version | head -1
+              ld.lld --version
+          fi
+          python3 experiments/text_clone/native/run.py "$RUNNER_TEMP/base/v2/target/debug/vn2" v2/target/debug/vn2 "$RUNNER_TEMP/measure" --sections ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: literal-region-${{ matrix.runner }}
+          name: collectible-region-${{ matrix.linker }}
           path: ${{ runner.temp }}/measure/
+  campaign:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        slice: [3,4]
+    steps:
+      - uses: actions/checkout@v4
+      - run: df -h .
+      - run: cargo build --release --locked --manifest-path v2/Cargo.toml --bin vn2
+      - working-directory: v2
+        run: |
+          export STUDY_REAL_CLANG="$(command -v clang)"
+          export STUDY_SECTIONS="$GITHUB_WORKSPACE/experiments/text_clone/sections"
+          mkdir "$RUNNER_TEMP/wrapper"
+          cp "$STUDY_SECTIONS/campaign_clang.py" "$RUNNER_TEMP/wrapper/clang"
+          chmod +x "$RUNNER_TEMP/wrapper/clang"
+          export PATH="$RUNNER_TEMP/wrapper:$PATH"
+          target/release/vn2 fuzz --slice ${{ matrix.slice }} --seed 1 --count 300 --show | sha256sum
+          target/release/vn2 fuzz --slice ${{ matrix.slice }} --seed 1 --count 300 --native --seconds 10 --out "$RUNNER_TEMP/findings" | tee "$RUNNER_TEMP/results"
+          grep '0 findings' "$RUNNER_TEMP/results"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-slice-${{ matrix.slice }}
+          path: ${{ runner.temp }}/results
