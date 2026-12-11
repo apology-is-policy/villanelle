@@ -39,8 +39,21 @@ fn compare(left: &Row, right: &Row, down: bool) -> Ordering {
     unsafe {
         bench_compared()
     }
-    let order = left.rank.cmp(&right.rank);
-    if down { order.reverse() } else { order }
+    #[cfg(equality_first)]
+    {
+        if left.rank == right.rank {
+            Ordering::Equal
+        } else if (down && left.rank > right.rank) || (!down && left.rank < right.rank) {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        }
+    }
+    #[cfg(not(equality_first))]
+    {
+        let order = left.rank.cmp(&right.rank);
+        if down { order.reverse() } else { order }
+    }
 }
 
 #[inline(always)]

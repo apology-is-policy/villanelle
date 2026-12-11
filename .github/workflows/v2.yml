@@ -16,7 +16,14 @@ jobs:
           cd v2
           cargo build --locked --release --bin vn2
       - working-directory: experiments/collections_review/powersort_native
-        run: bash measure.sh ../../../v2/target/release/vn2
+        run: bash compare.sh ../../../v2/target/release/vn2
+      - run: |
+          if ! command -v valgrind >/dev/null; then
+              sudo apt-get -qy update
+              sudo apt-get -qy --no-install-recommends install valgrind
+          fi
+          cd experiments/collections_review/powersort_native
+          bash profile.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
