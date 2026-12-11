@@ -61,3 +61,43 @@ The same commands and inputs ran with the owned-clone fix at `00b5fe3ddacb61598c
 | Neoverse-N2 | empty_edges | boundary | 1.867 | 1.867 | 1.000 |
 
 Raw trials are in [epyc_clone.csv](epyc_clone.csv) and [arm_clone.csv](arm_clone.csv).
+
+## Signed-byte scalar-start predicate
+
+The compiler at `f715d85e` branches on position zero, reads a byte only when the position is below the length, and compares the signed byte with −64. The previous compiler at `00b5fe3d` masks the byte. The checked range tests both endpoints through this predicate. Each implementation first passed the native and library text-range tests. On empty text, the only successful position is zero and neither form reads a byte.
+
+Each runner built both native compilers, compiled their public consumer and linked both objects with the same Rust object. The three implementations rotated through all three call positions equally often across 18 timed trials. The raw measurements contain 1,296 rows. Every successful span returned the original byte pointer plus the requested offset and its expected length. Every trial reported zero malloc calls, realloc calls, requested bytes and frees. [Controlled run](https://github.com/apology-is-policy/villanelle/actions/runs/48839094659) · [Raw trials](predicate_comparison.csv)
+
+Each cell gives the candidate/Rust ratio followed by the previous/Rust ratio. Both ratios divide medians of the same 18 trials on the same host. The hot workload, compiler options and Rust exports are listed above.
+
+| Workload | Operation | Intel 8573C | AMD 9V74 | Neoverse-N2 |
+| --- | --- | ---: | ---: | ---: |
+| ascii_valid | slice | 0.878 / 1.006 | 0.803 / 1.009 | 0.880 / 0.965 |
+| ascii_valid | boundary | 1.205 / 1.205 | 1.072 / 0.921 | 1.000 / 1.000 |
+| utf8_valid | slice | 0.880 / 1.001 | 1.015 / 1.174 | 0.879 / 0.964 |
+| utf8_valid | boundary | 1.195 / 1.196 | 1.140 / 1.139 | 1.000 / 1.000 |
+| utf8_mixed | slice | 1.063 / 1.261 | 0.877 / 0.871 | 0.964 / 0.970 |
+| utf8_mixed | boundary | 1.185 / 1.193 | 0.819 / 0.883 | 1.000 / 1.000 |
+| empty_edges | slice | 0.839 / 0.879 | 0.885 / 1.225 | 0.837 / 0.869 |
+| empty_edges | boundary | 0.999 / 0.999 | 0.843 / 1.378 | 0.999 / 1.000 |
+
+All 12 checked-range comparisons met the 1.2× target on this build. Valid ASCII and valid UTF-8 checked slices ran 8.8–20.4% faster than the preceding implementation. Both implementations measured 1.205× Rust for the Intel ASCII boundary predicate. The two original AMD range misses varied with the executable and host run. On this three-way replay the previous version reached 1.174× on valid UTF-8 and 0.871× on mixed positions. The signed-byte candidate reached 1.015× and 0.877× respectively.
+
+For an independent replay, build the previous compiler in a worktree at `00b5fe3d`. From that worktree emit the consumer module with `v2/target/release/vn2 emit-llvm v2/tests/backend_text_views/ranges.rails > previous.ll`. From the candidate checkout, run the two commands above and add the absolute path to `previous.ll` as the third argument to `measure.sh`. The script renames the previous module's defined public symbols before linking. Its disassembly includes all three exported implementations.
+
+## Reversed object placement
+
+The replay at `6345511c` linked each compiled native object both before and after the same Rust object. It ran the complete 18-trial sequence for each link order, on Intel 6975P-C, Intel 8370C and Neoverse-N2. The command with a previous module as its third argument now writes both `raw.csv` and `previous_first/raw.csv`. Each candidate run validated 53 certificates for the range consumer. The prior clone replay also validated 53. A native test also issued the zero and past-end requests with a null empty input. [Placement replay](https://github.com/apology-is-policy/villanelle/actions/runs/48839937982) · [2,592 raw trials](predicate_placements.csv)
+
+| Processor | First object | Candidate within 1.2× Rust | Previous within 1.2× Rust | Checked range candidate/Rust | Valid ASCII and UTF-8 checked range candidate/previous |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Neoverse-N2 | candidate | 8/8 | 8/8 | 0.852–0.929 | 0.899–0.909 |
+| Neoverse-N2 | previous | 8/8 | 8/8 | 0.829–0.942 | 0.910–0.911 |
+| Intel 6975P-C | candidate | 8/8 | 7/8 | 0.904–0.962 | 0.841–0.848 |
+| Intel 6975P-C | previous | 8/8 | 8/8 | 0.791–1.020 | 0.897–0.970 |
+| Intel 8370C | candidate | 8/8 | 8/8 | 0.824–1.029 | 0.808–0.862 |
+| Intel 8370C | previous | 8/8 | 8/8 | 0.865–0.984 | 0.927–0.980 |
+
+Across the two controlled studies, the candidate met 1.2× Rust on 36/36 checked ranges and 35/36 scalar predicates. The previous compiler met 34/36 and 33/36 respectively. Valid ASCII and UTF-8 ranges improved over the previous compiler in all 18 measurements, by 2.0–20.4%. For mixed requests on the Intel 8370C with the previous object first, the candidate took 1.055× the previous compiler and 0.973× Rust. Candidate ASCII predicate on the first AMD run cost 1.164× the previous compiler and 1.072× Rust. In the first Intel 8573C run the candidate and previous predicate both took 1.205× Rust for ASCII. The AMD runner participated in the original three-way comparison with the candidate object first.
+
+The exported checked-range machine code shrank from 108 to 70 bytes on both initial x86 systems and from 136 to 96 bytes on Neoverse-N2. Sizes run from the entry through the last return, excluding inter-function alignment. Candidate and Rust ASCII boundary predicates occupied 41 bytes and 18 instructions on x86. Their interior fast paths each used one signed memory comparison. On Neoverse-N2 both occupied 76 bytes. All measurements used 64-bit usize. The semantic tests exercised 32-bit and 64-bit usize at both optimization levels. The checked-range results support using the signed-byte implementation. The Intel predicate timing remains above the target in one measured configuration.
