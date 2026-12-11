@@ -1382,14 +1382,22 @@ impl Solver {
         let mut budget = self.step_limit;
         let allowance = usize::try_from(budget / 16).unwrap_or(usize::MAX);
         let end = self.bdd.nodes_made().saturating_add(allowance);
-        let decision =
-            self.search_premises(negated_goal, visible_vars, in_loop, &mut budget, Some(end));
-        if matches!(decision, Decision::Limit { .. }) && budget > 0 && self.bdd.nodes_made() >= end
-        {
-            self.search_premises(negated_goal, visible_vars, in_loop, &mut budget, None)
-        } else {
-            decision
+        let decision = self.search_premises(negated_goal, visible_vars, in_loop, &mut budget, Some(end), false);
+        if !matches!(decision, Decision::Limit { .. }) || budget == 0 || self.bdd.nodes_made() < end {
+            return decision;
         }
+        let mode = std::env::var("RC46_MODE").unwrap_or_default();
+        let recent = mode.starts_with("recent-");
+        let share: u64 = mode.split('-').nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+        if share > 0 {
+            let initial = budget/16*share;
+            let mut allowance = initial;
+            let attempt = self.search_premises(negated_goal, visible_vars, in_loop, &mut allowance, None, recent);
+            budget -= initial - allowance;
+            if !matches!(attempt, Decision::Limit { .. }) || budget == 0 {return attempt;}
+        }
+        self.search_premises(negated_goal, visible_vars, in_loop, &mut budget, None, share > 0 && !recent)
+
     }
 
     /// Start by adding every failed premise of a model. If that diagram
@@ -1404,6 +1412,7 @@ impl Solver {
         in_loop: bool,
         budget: &mut u64,
         node_end: Option<usize>,
+        recent: bool,
     ) -> Decision {
         let mut working = negated_goal;
         let mut added_facts = vec![false; self.facts.len()];
@@ -1572,7 +1581,9 @@ impl Solver {
                             }
                         }
                     }
-                    for (idx, added) in added_instances.iter_mut().enumerate() {
+                    for offset in 0..added_instances.len() {
+                        let idx = if recent { added_instances.len() - 1 - offset } else { offset };
+                        let added = &mut added_instances[idx];
                         if one_at_a_time && !failed.is_empty() {
                             break;
                         }
