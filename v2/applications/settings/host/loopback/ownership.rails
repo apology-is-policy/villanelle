@@ -1,0 +1,13 @@
+import "../../loopback_http.rails" as loopback
+
+control probe(port: u32) ■ opened {authority: string} │ refused {message: string}
+│ Δ loopback.listen(port)
+│ ├ listening {listener, authority}
+│ └ failed {message} → ■ refused {message}
+│ loopback.release(▾listener)
+│ ■ opened {authority}
+╵
+
+//! check
+//! run probe(0) with [http_listen -> listening {http_listener#11, "127.0.0.1:12345"}; http_release -> released] => done opened {"127.0.0.1:12345"} trace [http_listen(0) -> listening {http_listener#11, "127.0.0.1:12345"}; http_release(http_listener#11) -> released]
+//! run probe(65536) with [http_listen -> failed {"invalid port"}] => done refused {"invalid port"} trace [http_listen(65536) -> failed {"invalid port"}]
