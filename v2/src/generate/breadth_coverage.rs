@@ -395,8 +395,13 @@ impl Coverage {
                         Type::Int(_) => self.hit("text-part-unsigned"),
                         _ => {}
                     }
-                    if matches!(part, typed::Expr::Var(..)) {
+                    if let typed::Expr::Var(_, ty) = part {
                         self.hit("text-part-read");
+                        self.hit(if *ty == Type::String {
+                            "text-read-string"
+                        } else {
+                            "text-read-integer"
+                        });
                     }
                     self.expressions(part);
                 }

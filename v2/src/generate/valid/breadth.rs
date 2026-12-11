@@ -3,8 +3,7 @@
 //! checked arithmetic of the prelude (section 6.6) and the equality of two
 //! values of data ([E-Compare]).
 //!
-//! Every draw of these forms is behind `Generator.breadth` and comes from a
-//! random source of its own, `Generator.wide`, so that the programs of
+//! Each feature has its own draws within slice 5, so that the programs of
 //! slices 1 to 4 are the programs they were. Slice 5 takes the seeds of
 //! slice 4, but a statement of phase 5 is among the choices of every
 //! statement, so its programs are others from the first statement on.
@@ -27,6 +26,8 @@
 //!   borrow name is compared as what it refers to. Its truth is unknown, so it
 //!   stands where a Boolean may have either value: a test, a Boolean bound
 //!   to a name, an argument.
+//! - An interpolation can stand wherever a string is constructed. String
+//!   and integer places that it reads remain live ([E-Text]).
 //! - In the programs that `Generator.changes` names, a copy of a map is bound
 //!   and changed: inserts, removals of keys that it holds, `pop_first` and
 //!   seeks by position (`changes.rs`).

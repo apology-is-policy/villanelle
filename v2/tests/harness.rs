@@ -517,7 +517,8 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         "text-part-usize",
         "text-part-signed",
         "text-part-unsigned",
-        "text-part-read",
+        "text-read-string",
+        "text-read-integer",
     ] {
         assert!(report.coverage.counts.contains_key(name), "no {name}");
     }
@@ -528,10 +529,10 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
 #[test]
 fn interpolation_coverage_distinguishes_a_written_expression_from_its_execution() {
     let source = r#"
-control render(active : bool, n : i64, word : string) ■ { shown {text : string} }
+control render(active : bool, n : i64, word : string) ■ { shown {text : string, original : string} }
     ⊤ ▷ t : ? active
-    t.true ▷ ■ shown {$text_join(word, ":", n)}
-    t.false ▷ ■ shown {"off"}
+    t.true ▷ ■ shown {$text_join(word, ":", n), word}
+    t.false ▷ ■ shown {"off", word}
 "#;
     let tree = text::parse(source).unwrap();
     villanelle_v2::check::check(&resolve::resolve(&tree).unwrap()).unwrap();
@@ -541,11 +542,11 @@ control render(active : bool, n : i64, word : string) ■ { shown {text : string
     assert_eq!(coverage.counts.get("text-part-read"), Some(&2));
     for (run, reached) in [
         (
-            r#"//! run render(false, -7, "č") => done shown {"off"}"#,
+            r#"//! run render(false, -7, "č") => done shown {"off", "č"}"#,
             false,
         ),
         (
-            r#"//! run render(true, -7, "č") => done shown {"č:-7"}"#,
+            r#"//! run render(true, -7, "č") => done shown {"č:-7", "č"}"#,
             true,
         ),
     ] {
@@ -558,6 +559,41 @@ control render(active : bool, n : i64, word : string) ■ { shown {text : string
     let tree = text::parse(&invalid).unwrap();
     let error = resolve::resolve(&tree).unwrap_err();
     assert!(error.to_string().contains("found bool"), "{error}");
+}
+
+/// Seed 23 builds the message it gives `emit` from its unsigned parameter
+/// and its loop program's local `usize`. The paper spelling denotes the same
+/// expression; replacing just the generated limit with a Boolean does not type.
+#[test]
+fn a_generated_interpolation_has_the_rails_spelling_and_refuses_a_boolean_part() {
+    const JOIN: &str = r#"$text_join("é", i16.max, p1, v1, " {x} ")"#;
+    let generated = fuzz::program_in(23, 5).print();
+    assert_eq!(generated.matches(JOIN).count(), 1);
+    let valid = fuzz::campaign_without_checker(
+        23,
+        1,
+        &fuzz::Options {
+            slice: 5,
+            ..Default::default()
+        },
+    );
+    assert!(valid.findings.is_empty(), "{:?}", valid.findings);
+    assert!(valid.rules.contains("E-Text"));
+    let invalid = generated.replacen(JOIN, &JOIN.replace("i16.max", "true"), 1);
+    let tree = text::parse(&invalid).unwrap();
+    let error = resolve::resolve(&tree).unwrap_err();
+    assert!(error.to_string().contains("found bool"), "{error}");
+
+    let rails = r#"control show(p1: u8, v1: usize) ■ shown {text: string}
+│ ■ shown {"é{i16.max}{p1}{v1} \{x\} "}
+╵
+//! run show(9, 8) => done shown {"é3276798 {x} "}
+"#;
+    let core = villanelle_v2::surface::elaborate(rails).unwrap().print();
+    assert!(core.contains(JOIN), "{core}");
+    let report = villanelle_v2::script::check_surface(rails);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (1, 1));
 }
 
 /// Reverse just the unequal range, which is taken through a borrow name;
