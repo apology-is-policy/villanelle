@@ -560,6 +560,7 @@ const OPERATIONS: &[&str] = &[
     "push",
     "pop",
     "take",
+    "swap",
     "split_off",
     "append",
     "get",
@@ -714,6 +715,14 @@ control entry_in(map: u16 ⇀ u32, position: usize)
 │ └ finished                → finished
 ╵
 
+control swap_in(values: [u8], left: usize, right: usize)
+    ■ changed {values: [u8]} │ missing {values: [u8]}
+│ ~items := values
+│ ■ Δ the_swap(&~items, left, right)
+│ ├ swapped       → changed {items}
+│ └ out_of_bounds → missing {items}
+╵
+
 control split_in(values: [u8], at: usize) ■ split {head: [u8], tail: [u8]} │ out_of_bounds {values: [u8]}
 │ ~items := values
 │ ■ Δ the_split_off(&~items, at): split {tail} → split {items, tail} │ out_of_bounds → out_of_bounds {items}
@@ -759,6 +768,10 @@ control trim_of(text: string) ■ done {trimmed: string}
 //! run entry_in({1 ↦ 10, 2 ↦ 20}, 0) => done item {1, 10, 1}
 //! run entry_in({1 ↦ 10, 2 ↦ 20}, 1) => done item {2, 20, 2}
 //! run entry_in({1 ↦ 10}, 1) => done finished
+//! run swap_in([1, 2, 3], 2, 0) => done changed {[3, 2, 1]}
+//! run swap_in([1, 2, 3], 2, 2) => done changed {[1, 2, 3]}
+//! run swap_in([1, 2, 3], 3, 0) => done missing {[1, 2, 3]}
+//! run swap_in([1, 2, 3], 0, 3) => done missing {[1, 2, 3]}
 //! run split_in([1, 2, 3], 1) => done split {[1], [2, 3]}
 //! run split_in([1, 2, 3], 3) => done split {[1, 2, 3], []}
 //! run split_in([1, 2, 3], 4) => done out_of_bounds {[1, 2, 3]}
@@ -795,7 +808,7 @@ fn each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle
             "{name} is no operation of the core"
         );
     }
-    assert_eq!(names.len(), 16, "{names:?}");
+    assert_eq!(names.len(), 17, "{names:?}");
     let program = format!("{}{PRELUDE_RUNS}", prelude_program(&entries));
     let report = script::check_surface(&program);
     assert!(
@@ -803,5 +816,5 @@ fn each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle
         "{:?}\n{program}",
         report.failures
     );
-    assert_eq!(report.runs, 34);
+    assert_eq!(report.runs, 38);
 }
