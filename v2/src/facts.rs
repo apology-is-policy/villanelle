@@ -201,6 +201,7 @@ pub struct Solver {
     pub step_limit: u64,
     /// The nodes of the diagram that the counts have ([`counts::Counts`]).
     counted_nodes: usize,
+    models_for_retry:Vec<(BTreeMap<usize,bool>,BTreeMap<TermId,Int>)>,
 }
 
 impl Solver {
@@ -240,6 +241,7 @@ impl Solver {
             lemmas: Vec::new(),
             step_limit: STEP_LIMIT_HERE.with(std::cell::Cell::get),
             counted_nodes: 0,
+            models_for_retry:Vec::new(),
         };
         solver.usize_max_term = solver.intern_term(AtomTerm::UsizeMax);
         solver
@@ -1418,6 +1420,11 @@ impl Solver {
         in_loop: bool,
     ) -> Decision {
         let decision = self.search(negated_goal, visible_vars, in_loop);
+        if let Decision::Refuted(cex)=&decision {
+            if self.models_for_retry.len()==8 {self.models_for_retry.remove(0);}
+            self.models_for_retry.push((cex.bool_model.clone(),cex.int_model.clone()));
+        }
+
         let nodes = self.bdd.nodes_made();
         let made = (nodes - self.counted_nodes) as u64;
         self.counted_nodes = nodes;
@@ -1498,6 +1505,35 @@ impl Solver {
             parts.push(Part::Structure(idx));
         }
 
+        let mode=std::env::var("RC46_MODE").unwrap();
+        if one_at_a_time {
+            for (prev,bool_ints) in self.models_for_retry.iter().rev() {
+                if *budget==0 {return limit;}
+                *budget-=1;
+                let mut assignment=prev.clone();
+                if mode.contains("extend") {
+                    let mut f=working;
+                    while f>=2 {
+                        let n=self.bdd.node(f);
+                        let pref=if n.var<self.first_theory_var {prev.get(&n.var).copied().unwrap_or(false)}else{self.theory_atoms[n.var-self.first_theory_var].holds(bool_ints)};
+                        let val=if pref {n.high!=bdd::FALSE}else{n.low==bdd::FALSE};
+                        assignment.insert(n.var,val);
+                        f=if val {n.high} else {n.low};
+                    }
+                }
+                let mut ints=bool_ints.clone();
+                if mode.contains("complete") { self.complete_int_model(&[],&assignment,&mut ints); }
+                let mut truth=Truth::new(&assignment,&ints,self.theory_atoms.len());
+                if self.holds_in(negated_goal,&mut truth)
+                    && self.structure.iter().chain(&self.facts).all(|f|self.holds_in(*f,&mut truth))
+                    && self.instances.iter().all(|i|self.holds_in(i.formula,&mut truth)) {
+                    let full=self.complete_bool_model(&assignment,&ints);
+                    return match self.build_counterexample(full,ints,visible_vars,in_loop) {
+                       Ok(cex)=>Decision::Refuted(Box::new(cex)),Err(fault)=>Decision::Fault(fault)
+                    };
+                }
+            }
+        }
         'search: while let Some(assignment) = self.bdd.witness(working) {
             if *budget == 0 {
                 return Decision::Limit {
