@@ -6471,6 +6471,22 @@ projection and outcome field named `copy`. The reprinted core is identical and
 the original value 9 is returned in both interpreters. A `copy control`
 declaration is refused.
 
+### 16.114 Existing strings across source and the native interface, 11 December 2026
+
+Existing string operations preserve the exact UTF-8 bytes through accepted
+literal spellings, cloning, equality and string-key map lookup. The test
+corpus includes ASCII, an embedded U+0000 with different suffixes, decomposed
+and precomposed text, supplementary scalars and adjacent emoji. Keys with
+different original bytes remain distinct.
+
+Run `cargo test --test string_value_parity`. Thirty-nine scripted cases run in
+both interpreters and 156 native configurations of those cases. A direct C
+caller checks all 361 equality pairs across four builds, ownership of
+independent clones after the input is released, and 76 map entries across the
+builds. Three escaped-literal examples round-trip through formatting and core
+printing. These observations cover the existing operations; text-view
+positions remain a separate language choice.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
