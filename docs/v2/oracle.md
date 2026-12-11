@@ -6876,6 +6876,19 @@ inputs during withdrawal frees them twice under AddressSanitizer. [Focused
 stop
 run](https://github.com/apology-is-policy/villanelle/actions/runs/48818089870)
 
+### 16.142 Process cancellation in a settings socket wait, 11 December 2026
+
+The serving process can install handlers for SIGINT and SIGTERM. The first
+signal sets the root cancellation flag and wakes a parked socket poll. A
+pending accept or receive may then return cancelled. A send or finish
+completes normally. A second signal ends the process with status 130 or 143,
+following the original launcher.
+
+Run `applications/settings/host/loopback/smoke.sh target/debug/vn2`. The real
+process cases cover two listeners, a pending reader that sends a 503, a
+finish, the two second-signal statuses and restoration of the previous signal
+handlers. The serving signal policy is opt-in.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
