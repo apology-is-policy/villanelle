@@ -1,0 +1,182 @@
+//! C callers follow the same ownership and borrowing rules as checked Rails callers.
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::process::Command;
+use villanelle_v2::{check, codegen, load_surface, load_surface_file, script};
+
+const CALLS: &str = r#"
+struct direction {down: bool}
+struct row {rule: direction, name: string}
+control consume(values: [row], rule: &direction) ■ finished {down: bool}
+│ ■ finished {rule.down}
+╵
+control mutate(values: &~[row], rule: &direction) ■ finished {down: bool}
+│ values.push(row {direction {false}, "b"})
+│ ■ finished {rule.down}
+╵
+control moved() ■ finished {down: bool}
+│ values: [row] := [row {direction {false}, "a"}]
+│ independent := direction {true}
+│ rule := &independent
+│ forward consume(values, rule)
+╵
+control modified() ■ finished {down: bool}
+│ ~values: [row] := [row {direction {false}, "a"}]
+│ independent := direction {true}
+│ rule := &independent
+│ forward mutate(~values, rule)
+╵
+//! run moved() => done finished {true}
+//! run modified() => done finished {true}
+"#;
+
+#[test]
+fn separate_rules_outlive_a_collection_move_or_mutation() {
+    let report = script::check_surface(CALLS);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (2, 2));
+    check::check(&load_surface(CALLS).unwrap())
+        .unwrap()
+        .revalidate()
+        .unwrap();
+}
+
+#[test]
+fn a_live_rule_borrowed_from_the_collection_prevents_a_move_or_mutation() {
+    let source = CALLS
+        .replace("rule := &independent", "rule := &values[0].rule")
+        .replace("done finished {true}", "stuck X4 B1");
+    let report = script::check_surface(&source);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.runs, 2);
+    assert_eq!(report.stuck, ["X4 B1".to_string()].into_iter().collect());
+    let refused: BTreeMap<_, _> = check::check_each(&load_surface(&source).unwrap())
+        .unwrap()
+        .into_iter()
+        .filter_map(|(name, error)| error.map(|e| (name, e.clause)))
+        .collect();
+    assert_eq!(
+        refused,
+        BTreeMap::from([("modified".into(), "L3"), ("moved".into(), "L3")])
+    );
+}
+
+const PUBLIC_MERGE: &str = r#"
+struct row {rank: u8, name: string}
+struct direction {down: bool}
+implement ordering.comparator for direction
+│ type item := row
+│ control compare(rule: &direction, a: &row, b: &row) ■ before │ equal │ after
+│ │ ? a.rank = b.rank → ■ equal
+│ │ ? rule.down →
+│ │ ┆ ? a.rank > b.rank → ■ before
+│ │ ┆ ■ after
+│ │ ? a.rank < b.rank → ■ before
+│ │ ■ after
+│ ╵
+╵
+control combine(left: [row], right: [row], rule: &direction) ■ merged {values: [row]}
+│ forward ordering.merge(left, right, rule)
+╵
+"#;
+
+// The independently allocated names move into the output and are released there.
+const HOST: &str = r#"
+#include "module.h"
+#include <assert.h>
+#include <stdlib.h>
+
+static void exercise(unsigned down) {
+    vn2_struct_row *left = malloc(3 * sizeof(*left));
+    vn2_struct_row *right = malloc(sizeof(*right));
+    char *owners[3];
+    assert(left && right);
+    for (unsigned i = 0; i < 3; ++i) {
+        owners[i] = malloc(1);
+        assert(owners[i]);
+        *owners[i] = (char)('a' + i);
+        vn2_struct_row row = {i == 2, {owners[i], 1, 1}};
+        if (i < 2) left[i] = row; else right[0] = row;
+    }
+    const vn2_struct_direction rule = {(uint8_t)down};
+    vn2_vec first = {left, 2, 3}, second = {right, 1, 1}, out = {0};
+    assert(vn2_call_combine(&first, &second, &rule, &out) == VN2_COMBINE_MERGED);
+    assert(out.len == 3 && rule.down == down);
+    vn2_struct_row *rows = out.data;
+    const unsigned order[2][3] = {{0, 1, 2}, {2, 0, 1}};
+    for (unsigned i = 0; i < 3; ++i) {
+        unsigned id = order[down][i];
+        assert(rows[i].rank == (id == 2));
+        assert(rows[i].name.data == owners[id] && rows[i].name.data[0] == 'a' + (char)id);
+        assert(rows[i].name.len == 1 && rows[i].name.cap == 1);
+        free((void *)rows[i].name.data);
+    }
+    free(vn2_vec_storage(&out, sizeof(*rows)));
+}
+
+int main(void) {
+    exercise(0);
+    exercise(1);
+}
+"#;
+
+#[test]
+fn a_c_caller_keeps_the_comparator_separate_and_recovers_every_owner() {
+    let tmp = std::env::temp_dir().join(format!("vn2_c_borrow_contract_{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let caller = tmp.join("caller.rails");
+    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("library/ordering.rails");
+    std::fs::write(
+        &caller,
+        format!(
+            "import \"{}\" as ordering\n{PUBLIC_MERGE}",
+            library.display()
+        ),
+    )
+    .unwrap();
+    let program = load_surface_file(caller.to_str().unwrap()).unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    std::fs::write(tmp.join("host.c"), HOST).unwrap();
+    for width in [32, 64] {
+        let header = codegen::emit_c_header(&program, width);
+        assert!(
+            header.contains("Keep a shared argument outside storage the call consumes or mutates.")
+        );
+        std::fs::write(tmp.join("module.h"), header).unwrap();
+        std::fs::write(
+            tmp.join("module.ll"),
+            codegen::emit_llvm(&program, width).unwrap(),
+        )
+        .unwrap();
+        for opt in ["-O0", "-O2"] {
+            let build = Command::new("clang")
+                .current_dir(&tmp)
+                .args([
+                    opt,
+                    "-Wno-override-module",
+                    "-std=c11",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "host.c",
+                    "module.ll",
+                    "-o",
+                    "host",
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                build.status.success(),
+                "{}",
+                String::from_utf8_lossy(&build.stderr)
+            );
+            let ran = Command::new(tmp.join("host")).output().unwrap();
+            assert!(
+                ran.status.success(),
+                "{width} {opt}: {}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+        }
+    }
+    std::fs::remove_dir_all(&tmp).unwrap();
+}
