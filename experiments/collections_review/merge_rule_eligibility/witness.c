@@ -137,10 +137,12 @@ static void exercise(unsigned method, unsigned left, unsigned right, uint8_t dow
 }
 
 int main(int argc, char **argv) {
-    if (argc == 3 && !strcmp(argv[1], "refuse")) {
-        refuse_at = strtoul(argv[2], NULL, 10);
+    if (argc == 4 && !strcmp(argv[1], "refuse")) {
+        unsigned method = !strcmp(argv[2], "observed");
+        assert(method || !strcmp(argv[2], "ordered"));
+        refuse_at = strtoul(argv[3], NULL, 10);
         assert(refuse_at != 0);
-        exercise(1, 3, 4, 0, 0);
+        exercise(method, 3, 4, 0, 0);
         return 2; // The requested refusal must reach the native exhaustion trap.
     }
     assert(argc == 1);

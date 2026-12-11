@@ -41,18 +41,21 @@ def run(executable):
     # The same public, state-observing call first grows the consuming left
     # vector, then reserves a half-sized merge buffer. Trigger each real
     # request in its own process. Pre-refusal frees are visible in the prefix.
-    seq = observed["observed", 3, 4, 0, 0]
-    allocations = [i for i, token in enumerate(seq) if token[0] in "MR"]
-    require(len(allocations) >= 2, f"{name}: expected both owning append and scratch allocation, observed {seq}")
-    for count, pos in enumerate(allocations, 1):
-        prefix = seq[:pos + 1]
-        require(all(token[0] != "C" for token in prefix), f"{name}: comparison before allocation {count}")
-        stopped = subprocess.run([name, "refuse", str(count)], text=True, capture_output=True)
-        require(stopped.returncode in (-signal.SIGILL, -signal.SIGTRAP),
-                f"{name}: expected native exhaustion trap after request {count}, got {stopped.returncode} {stopped.stderr}")
-        want = f"refused {count} {','.join(prefix)},"
-        require(stopped.stderr.strip() == want, f"{name}: incorrect refusal evidence {stopped.stderr!r}, expected {want!r}")
-    return normal.stdout, len(allocations)
+    stops = 0
+    for method in ("ordered", "observed"):
+        seq = observed[method, 3, 4, 0, 0]
+        allocations = [i for i, token in enumerate(seq) if token[0] in "MR"]
+        require(len(allocations) >= 2, f"{name}: expected both owning append and scratch allocation, observed {seq}")
+        for count, pos in enumerate(allocations, 1):
+            prefix = seq[:pos + 1]
+            require(all(token[0] != "C" for token in prefix), f"{name}: comparison before allocation {count}")
+            stopped = subprocess.run([name, "refuse", method, str(count)], text=True, capture_output=True)
+            require(stopped.returncode in (-signal.SIGILL, -signal.SIGTRAP),
+                    f"{name}: expected native exhaustion trap after request {count}, got {stopped.returncode} {stopped.stderr}")
+            want = f"refused {count} {','.join(prefix)},"
+            require(stopped.stderr.strip() == want, f"{name}: incorrect refusal evidence {stopped.stderr!r}, expected {want!r}")
+        stops += len(allocations)
+    return normal.stdout, stops
 
 
 def main():
