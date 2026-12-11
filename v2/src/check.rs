@@ -2669,13 +2669,13 @@ fn collect_operand_modified(program: &Program, arg: &Expr, out: &mut BTreeSet<Va
     }
 }
 
-/// Whether a built-in operation changes the shape of its collection on the
-/// alternative `alt_pos` ([B5]).
-fn changes_shape(op: BuiltinOp, alt_pos: usize) -> bool {
+/// Whether the selected alternative can change the collection or its elements.
+fn changes_collection(op: BuiltinOp, alt_pos: usize) -> bool {
     match op {
         BuiltinOp::Push
         | BuiltinOp::Pop
         | BuiltinOp::Remove
+        | BuiltinOp::Swap
         | BuiltinOp::SplitOff
         | BuiltinOp::PopFirst => alt_pos == 0,
         BuiltinOp::Insert | BuiltinOp::Append => true,
@@ -4453,6 +4453,22 @@ impl<'a> BodyChecker<'a> {
                 let len_other = LinearTerm::var(len_other_id);
                 self.solver.eq(&len_new, &len_old.add(&len_other))
             }
+            (BuiltinOp::Swap, _) => {
+                let [_, left, right] = operands else { return };
+                let left_in = self.solver.lt(left, &len_old);
+                let right_in = self.solver.lt(right, &len_old);
+                let both_in = self.solver.bdd.and(left_in, right_in);
+                if alt_pos == 0 {
+                    let same_length = self.solver.eq(&len_new, &len_old);
+                    let same_index = self.solver.eq(left, right);
+                    let same_value = self.solver.eq(new, old);
+                    let self_swap = self.solver.bdd.implies(same_index, same_value);
+                    let bounds_and_length = self.solver.bdd.and(both_in, same_length);
+                    self.solver.bdd.and(bounds_and_length, self_swap)
+                } else {
+                    self.solver.bdd.not(both_in)
+                }
+            }
             (BuiltinOp::SplitOff, 0) => {
                 let (Some(at), Some(len_tail_id)) = (operands.get(1), len_other_id) else {
                     return;
@@ -4506,16 +4522,17 @@ impl<'a> BodyChecker<'a> {
         match op {
             BuiltinOp::Push
             | BuiltinOp::Pop
+            | BuiltinOp::Swap
             | BuiltinOp::SplitOff
             | BuiltinOp::Append
             | BuiltinOp::Insert
             | BuiltinOp::Remove
             | BuiltinOp::PopFirst => {
-                // [B5]: the operation writes the collection on the
-                // alternatives that change its shape.
+                // A successful swap changes elements and preserves length. The other
+                // operations change the collection as specified by [B5].
                 if let Some(place) = target {
                     let old = translate_place(self.program, &mut self.solver, place, env);
-                    if changes_shape(op, alt_pos) {
+                    if changes_collection(op, alt_pos) {
                         let new = LinearTerm::var(self.alloc_shape_term(&place.ty));
                         self.shape_facts(op, &old, &new, arg_terms, field_terms, alt_pos, atom);
                         self.apply_place_write(place, atom, new, env);
@@ -5834,6 +5851,7 @@ impl<'a> BodyChecker<'a> {
                 Operation::Builtin {
                     op: BuiltinOp::Pop
                         | BuiltinOp::Take
+                        | BuiltinOp::Swap
                         | BuiltinOp::SplitOff
                         | BuiltinOp::Insert
                         | BuiltinOp::Remove

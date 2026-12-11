@@ -3474,6 +3474,36 @@ impl<'g, 'a> Builder<'g, 'a> {
                     contract,
                 ))
             }
+            "swap" => {
+                let [values, left, right] = arguments else {
+                    return fail(line, "C1", "`swap` takes 3 arguments");
+                };
+                let (collection, place) = self.exclusive_operand("swap", values, line)?;
+                if !matches!(place.ty, Type::Vector(_)) {
+                    return fail(line, "C1", "`swap` requires a vector place");
+                }
+                let index = Type::Int(IntType::Usize);
+                let left = typer.build(left, &index)?;
+                let right = typer.build(right, &index)?;
+                let contract: Vec<_> = ["swapped", "out_of_bounds"]
+                    .into_iter()
+                    .map(|name| Alternative {
+                        name: name.to_string(),
+                        fields: Vec::new(),
+                        condition: None,
+                    })
+                    .collect();
+                Ok((
+                    0,
+                    Operation::Builtin {
+                        op: BuiltinOp::Swap,
+                        target: Some(place.clone()),
+                        contract: contract.clone(),
+                    },
+                    vec![collection, left, right],
+                    contract,
+                ))
+            }
             "split_off" => {
                 if arguments.len() != 2 {
                     return fail(line, "C1", "`split_off` takes 2 arguments");

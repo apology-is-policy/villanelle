@@ -2753,6 +2753,24 @@ impl<'a> Machine<'a> {
                     Ok((0, vec![head, Value::Vector(items)]))
                 }
             }
+            BuiltinOp::Swap => {
+                let left = self.arith.word(&vals[1], IntType::Usize);
+                let right = self.arith.word(&vals[2], IntType::Usize);
+                let Value::Ref { place, .. } = vals.remove(0) else {
+                    return Err("`swap` requires an exclusive borrow".to_string());
+                };
+                let Value::Vector(mut items) = self.read_place(&place)? else {
+                    return Err("`swap` on non-vector".to_string());
+                };
+                if left >= items.len() as u64 || right >= items.len() as u64 {
+                    return Ok((1, Vec::new()));
+                }
+                if left != right {
+                    items.swap(left as usize, right as usize);
+                    self.write_place(&place, Value::Vector(items))?;
+                }
+                Ok((0, Vec::new()))
+            }
             BuiltinOp::SplitOff => {
                 let at = self.arith.word(&vals.remove(1), IntType::Usize);
                 let Value::Ref { place, .. } = vals.remove(0) else {

@@ -3,7 +3,8 @@
 //! exclusively moves; every successful `next` records the element even
 //! when the body exits before emitting it.
 
-use super::{Emit, Source, Walk};
+use super::{Emit, Mutant, Site, Source, Walk};
+use crate::fuzz::{Options, Report};
 use crate::rng::{Rng, mix};
 use std::fmt::Write;
 
@@ -12,6 +13,51 @@ pub(super) struct Cursor {
     start: usize,
     reverse: bool,
     logs: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Misuse {
+    ReuseCursor,
+    ReadLog,
+}
+
+const SECOND_WALK: &str = "│ ∀ extra ∈ iter";
+const READ_LOG: &str = "│ ║ out.push(u64(len(log)))";
+const WRITE_LOG: &str = "│ │ it.seen.push(value)";
+
+impl Misuse {
+    fn expected(self) -> Mutant {
+        let second_walk = Site {
+            control: "walk",
+            statement: Some(SECOND_WALK),
+        };
+        match self {
+            Self::ReuseCursor => Mutant {
+                kind: "rails-reuse-cursor",
+                rejection: "O2",
+                checker_site: second_walk,
+                state: 2,
+                clause: "E-Var",
+                oracle_site: second_walk,
+            },
+            Self::ReadLog => Mutant {
+                kind: "rails-read-iterator-log",
+                rejection: "L3",
+                checker_site: Site {
+                    control: "walk",
+                    statement: Some(READ_LOG),
+                },
+                state: 4,
+                clause: "B1",
+                // Reading log ends its exclusive tag. The next call that
+                // writes through the cursor field is where execution gets stuck.
+                oracle_site: Site {
+                    control: "iterator⟨cursor⟩.next",
+                    statement: Some(WRITE_LOG),
+                },
+            },
+        }
+    }
 }
 
 pub(super) fn draw(seed: u64) -> Option<Walk> {
@@ -91,6 +137,10 @@ impl Cursor {
     }
 
     pub(super) fn rails(self, walk: &Walk) -> String {
+        self.render(walk, None)
+    }
+
+    fn render(self, walk: &Walk, misuse: Option<Misuse>) -> String {
         let ty = walk.element;
         let extra = if self.logs {
             format!(", seen: &~[{ty}]")
@@ -112,7 +162,7 @@ impl Cursor {
         };
         writeln!(source, "│ │ value: &{ty} := it.source[{at}]").unwrap();
         if self.logs {
-            source.push_str("│ │ it.seen.push(value)\n");
+            writeln!(source, "{WRITE_LOG}").unwrap();
         }
         source.push_str("│ │ it.at ← it.at + 1\n│ │ ■ found {value}\n│ ╵\n╵\n\n");
         let result_type = if self.logs {
@@ -144,6 +194,9 @@ impl Cursor {
                 writeln!(source, "│ ~{position}: usize := 0").unwrap();
             }
             writeln!(source, "│ ∀ {item} ∈ iter").unwrap();
+            if misuse == Some(Misuse::ReadLog) {
+                writeln!(source, "{READ_LOG}").unwrap();
+            }
             if let Some(stop) = walk.stop {
                 writeln!(
                     source,
@@ -164,8 +217,43 @@ impl Cursor {
                 writeln!(source, "│ ║ {position} ← {position} +| 1").unwrap();
             }
         }
+        if misuse == Some(Misuse::ReuseCursor) {
+            writeln!(source, "{SECOND_WALK}\n│ ║ out.push(u64(extra))").unwrap();
+        }
         writeln!(source, "│ ■ seen {{{}}}\n╵", self.result()).unwrap();
         source
+    }
+
+    pub(super) fn try_mutants(
+        self,
+        walk: &Walk,
+        seed: u64,
+        options: &Options,
+        report: &mut Report,
+    ) {
+        if !self.logs {
+            return;
+        }
+        for (misuse, input) in [
+            (Misuse::ReuseCursor, &walk.inputs[0]),
+            (Misuse::ReadLog, &walk.inputs[2]),
+        ] {
+            let source = self.render(walk, Some(misuse));
+            let counts = misuse.expected().try_source(
+                seed,
+                &source,
+                &walk.arguments(input),
+                options,
+                report,
+            );
+            let total = match misuse {
+                Misuse::ReuseCursor => &mut report.rails_walks.reused_cursors,
+                Misuse::ReadLog => &mut report.rails_walks.read_logs,
+            };
+            total.programs += counts.programs;
+            total.rejected += counts.rejected;
+            total.stuck_runs += counts.stuck_runs;
+        }
     }
 
     /// The reference has no view and calls no `next`. Its cursor starts at
@@ -232,5 +320,71 @@ impl Cursor {
         }
         writeln!(source, "    ⊤ ▷ ■ seen {{{}}}", self.result()).unwrap();
         source
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::script;
+
+    #[test]
+    fn the_clause_at_another_statement_does_not_confirm_the_mutant() {
+        let walk = Walk::draw(125).unwrap();
+        let Source::Iterator(cursor) = walk.source else {
+            panic!("seed 125 must draw its logged cursor")
+        };
+        // Require an existing statement in the right control but on the
+        // wrong line. The checker and the oracle still reach the right clauses.
+        for misuse in [Misuse::ReuseCursor, Misuse::ReadLog] {
+            let source = cursor.render(&walk, Some(misuse));
+            let (input, wrong_checker, wrong_oracle) = match misuse {
+                Misuse::ReuseCursor => (&walk.inputs[0], "│ ∀ item0 ∈ iter", "│ ∀ item0 ∈ iter"),
+                Misuse::ReadLog => (&walk.inputs[2], "│ ∀ item0 ∈ iter", "│ │ it.at ← it.at + 1"),
+            };
+            let mut expected = misuse.expected();
+            expected.checker_site.statement = Some(wrong_checker);
+            expected.oracle_site.statement = Some(wrong_oracle);
+            let mut report = Report::default();
+            let counts = expected.try_source(
+                125,
+                &source,
+                &walk.arguments(input),
+                &Options::default(),
+                &mut report,
+            );
+            assert_eq!(
+                (counts.programs, counts.rejected, counts.stuck_runs),
+                (1, 0, 0)
+            );
+            assert_eq!(report.findings.len(), 1);
+            let finding = &report.findings[0];
+            assert_eq!(finding.seed, 125);
+            assert_eq!(finding.kind, expected.kind);
+            assert_eq!(finding.language, crate::fuzz::FindingLanguage::Rails);
+            assert!(finding.detail.contains("usize 32") && finding.detail.contains("usize 64"));
+            let replay = script::check_surface(&finding.program);
+            assert_eq!(replay.runs, 2);
+            assert!(replay.failures.is_empty(), "{:?}", replay.failures);
+            assert!(replay.stuck_in.contains_key(expected.oracle_site.control));
+        }
+    }
+
+    #[test]
+    fn reading_the_log_on_the_last_item_needs_no_later_write() {
+        let walk = Walk::draw(125).unwrap();
+        let Source::Iterator(cursor) = walk.source else {
+            panic!("seed 125 must draw its logged cursor")
+        };
+        let source = cursor.render(&walk, Some(Misuse::ReadLog));
+        let input = vec![99; cursor.start + 1];
+        // The extra output observes the single value already written by next.
+        let mut out = vec![1];
+        out.extend(walk.emits.iter().map(|emit| emit.observe(99, 0)));
+        let replay = script::check_surface(&format!(
+            "{source}//! run walk({input:?}) => done seen {{{out:?}, [99]}}\n"
+        ));
+        assert_eq!((replay.runs, replay.compared), (1, 1));
+        assert!(replay.failures.is_empty(), "{:?}", replay.failures);
     }
 }

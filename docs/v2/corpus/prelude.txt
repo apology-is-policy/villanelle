@@ -26,6 +26,9 @@ take(values: [t])
 ┄ Bulk operations on vectors and maps (the author's choice of 2 December
 ┄ 2026, section 6.6 of the core, which says what each does with the
 ┄ elements).
+swap(values: &~[t], left: usize, right: usize)
+    ■ swapped ⇐ left < len(values) ∧ right < len(values) ∧ len(values) = len(old(values))
+    ■ out_of_bounds ⇐ (left ≥ len(values) ∨ right ≥ len(values)) ∧ len(values) = len(old(values))
 split_off(values: &~[t], at: usize)
     ■ split {tail: [t]} ⇐ len(values) = at ∧ len(values) + len(tail) = len(old(values))
     ■ out_of_bounds ⇐ len(old(values)) < at ∧ len(values) = len(old(values))

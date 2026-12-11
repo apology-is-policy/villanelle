@@ -7199,6 +7199,7 @@ fn emit_builtin_call(
             let _ = writeln!(em.code, "  {tag_reg} = load i32, ptr {tag_slot}");
             on_done(em, &tag_reg, out_slots, vec![v_op]);
         }
+        BuiltinOp::Swap => emit_swap(em, body, arguments, out_slots, on_done),
         BuiltinOp::Take => emit_take(em, body, arguments, out_slots, on_done),
         BuiltinOp::SplitOff => emit_split_off(em, body, arguments, out_slots, on_done),
         BuiltinOp::Append => emit_append(em, body, arguments, out_slots, on_done),
@@ -7715,6 +7716,76 @@ fn emit_truncate(
     let _ = writeln!(em.code, "  store {ity} {value}, ptr {}", out_slots[0][0]);
     let _ = writeln!(em.code, "  {tag} = select i1 {inside}, i32 0, i32 1");
     on_done(em, &tag, out_slots, Vec::new());
+}
+
+/// Exchange the two owners in their existing slots. A tail's data pointer
+/// already addresses its first visible element. Its descriptor stays intact.
+fn emit_swap(
+    em: &mut IrEmitter<'_, '_>,
+    body: &ControlBody,
+    arguments: &[Expr],
+    out_slots: &[Vec<String>],
+    on_done: impl FnOnce(&mut IrEmitter<'_, '_>, &str, &[Vec<String>], Vec<ReadOperand>),
+) {
+    let access = VarAccess::ControlSlots(body);
+    let vector = em.emit_read_operand(&arguments[0], &access);
+    let vector_ptr = em.read_operand_ptr(&vector).to_string();
+    let left = em.emit_expr(&arguments[1], &access);
+    let right = em.emit_expr(&arguments[2], &access);
+    let Type::Vector(element) = arguments[0].ty().deref_type().clone() else {
+        unreachable!();
+    };
+    let element = em.llvm_ty(&element);
+    let u = em.usize_ty();
+    let length_ptr = em.fresh_reg();
+    let length = em.fresh_reg();
+    let left_ok = em.fresh_reg();
+    let right_ok = em.fresh_reg();
+    let valid = em.fresh_reg();
+    let tag = em.fresh_reg();
+    let distinct = em.fresh_reg();
+    let exchange = em.fresh_reg();
+    let move_label = em.fresh_label("swap_items");
+    let done_label = em.fresh_label("swap_done");
+    let _ = writeln!(
+        em.code,
+        "  {length_ptr} = getelementptr %vn2.vec, ptr {vector_ptr}, i32 0, i32 1"
+    );
+    let _ = writeln!(em.code, "  {length} = load {u}, ptr {length_ptr}");
+    let _ = writeln!(em.code, "  {left_ok} = icmp ult {u} {left}, {length}");
+    let _ = writeln!(em.code, "  {right_ok} = icmp ult {u} {right}, {length}");
+    let _ = writeln!(em.code, "  {valid} = and i1 {left_ok}, {right_ok}");
+    let _ = writeln!(em.code, "  {tag} = select i1 {valid}, i32 0, i32 1");
+    let _ = writeln!(em.code, "  {distinct} = icmp ne {u} {left}, {right}");
+    let _ = writeln!(em.code, "  {exchange} = and i1 {valid}, {distinct}");
+    let _ = writeln!(
+        em.code,
+        "  br i1 {exchange}, label %{move_label}, label %{done_label}"
+    );
+    let _ = writeln!(em.code, "{move_label}:");
+    let data = em.fresh_reg();
+    let _ = writeln!(em.code, "  {data} = load ptr, ptr {vector_ptr}");
+    let left_index = em.emit_zext_usize_to_i64(&left);
+    let right_index = em.emit_zext_usize_to_i64(&right);
+    let left_ptr = em.fresh_reg();
+    let right_ptr = em.fresh_reg();
+    let left_value = em.fresh_reg();
+    let right_value = em.fresh_reg();
+    let _ = writeln!(
+        em.code,
+        "  {left_ptr} = getelementptr {element}, ptr {data}, i64 {left_index}"
+    );
+    let _ = writeln!(
+        em.code,
+        "  {right_ptr} = getelementptr {element}, ptr {data}, i64 {right_index}"
+    );
+    let _ = writeln!(em.code, "  {left_value} = load {element}, ptr {left_ptr}");
+    let _ = writeln!(em.code, "  {right_value} = load {element}, ptr {right_ptr}");
+    let _ = writeln!(em.code, "  store {element} {right_value}, ptr {left_ptr}");
+    let _ = writeln!(em.code, "  store {element} {left_value}, ptr {right_ptr}");
+    let _ = writeln!(em.code, "  br label %{done_label}");
+    let _ = writeln!(em.code, "{done_label}:");
+    on_done(em, &tag, out_slots, vec![vector]);
 }
 
 fn emit_take(
