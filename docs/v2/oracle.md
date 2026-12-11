@@ -6668,6 +6668,17 @@ separate rules to merge owning records in both directions. It recovers the
 original string allocations and checks the output order, at both target widths
 and `-O0` and `-O2`.
 
+### 16.127 Owned settings update fields, 11 December 2026
+
+The update input parser accepts exactly the key and value fields. It moves
+both strings from the decoded map, reports a missing key before a missing
+value, and validates the media type before calling the decoder.
+
+Run `cargo test --test settings_http an_update_takes_its_two_fields`. Eleven
+cases compare the independent names, bodies and results with both interpreters
+and 44 native executions. Reversing the returned fields fails on the Unicode
+and empty-value cases. The request parser performs no storage access.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
