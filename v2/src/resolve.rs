@@ -6521,6 +6521,7 @@ pub fn resolve_with(
         boundaries,
         functions,
         controls,
+        process_statuses: Default::default(),
         guarded_merges: Default::default(),
     };
     check_control_operands(&program)?;

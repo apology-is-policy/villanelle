@@ -73,6 +73,7 @@ pub struct Elaborated {
     /// The generic declarations of the program and their instances ([U24]).
     instances: generics::Instances,
     guarded_merges: crate::typed::guarded_merge::GuardedMerges,
+    process_statuses: crate::typed::ProcessStatuses,
 }
 
 impl Elaborated {
@@ -81,6 +82,7 @@ impl Elaborated {
     pub fn resolve(&self) -> Result<crate::typed::Program, resolve::Error> {
         let mut program = resolve::resolve_with(&self.program, &self.instances)?;
         program.guarded_merges = self.guarded_merges.clone();
+        program.process_statuses = self.process_statuses.clone();
         Ok(program)
     }
 
@@ -6151,6 +6153,8 @@ struct Elaborator {
     resources: HashSet<String>,
     boundaries: HashMap<String, SurfaceBoundaryDecl>,
     outcomes: HashMap<String, Vec<Alternative>>,
+    outcome_statuses: HashMap<String, Vec<(String, u8)>>,
+    process_statuses: crate::typed::ProcessStatuses,
     functions: HashMap<String, Type>,
     controls: HashMap<String, SurfaceControl>,
     contracts: HashMap<String, ResolvedContract>,
@@ -11955,6 +11959,8 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         resources: HashSet::new(),
         boundaries: HashMap::new(),
         outcomes: HashMap::new(),
+        outcome_statuses: HashMap::new(),
+        process_statuses: HashMap::new(),
         functions: HashMap::new(),
         controls: HashMap::new(),
         contracts: HashMap::new(),
@@ -12017,8 +12023,10 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         // union of the effects of the operations it calls.
         infer_private_effects(&mut declarations, &HashMap::new());
         let warnings = std::mem::take(&mut elaborator.warnings);
+        let process_statuses = std::mem::take(&mut elaborator.process_statuses);
         drop(elaborator);
         return Ok(Elaborated {
+            process_statuses,
             program: Program { declarations },
             templates: None,
             guarded_merges: Default::default(),
@@ -12059,8 +12067,10 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     }
     let (templates, _) = make_instances(&mut elaborator, &instances, base, &within)?;
     let warnings = std::mem::take(&mut elaborator.warnings);
+    let process_statuses = std::mem::take(&mut elaborator.process_statuses);
     drop(elaborator);
     Ok(Elaborated {
+        process_statuses,
         program,
         templates: Some(templates),
         guarded_merges,
@@ -12246,6 +12256,19 @@ impl Elaborator {
                         );
                     }
                 }
+                for oa in &outcome.alternatives {
+                    if let Some(digits) = &oa.status {
+                        let status = digits.parse::<u8>().map_err(|_| Error {
+                            line: oa.line,
+                            clause: "G4",
+                            message: "a process exit status must be between 0 and 255".into(),
+                        })?;
+                        self.outcome_statuses
+                            .entry(outcome.name.clone())
+                            .or_default()
+                            .push((oa.alt.name.clone(), status));
+                    }
+                }
                 let alts: Vec<Alternative> = outcome
                     .alternatives
                     .iter()
@@ -12276,6 +12299,18 @@ impl Elaborator {
             && let SurfaceContract::Entries(entries) = &control.contract
         {
             let resolved = self.resolve_written_contract(entries, control.line)?;
+            // Defaults come from the groups named by the final written contract.
+            // A nested call, including one forwarded by an auto control, is independent.
+            let statuses: HashMap<_, _> = resolved
+                .groups
+                .iter()
+                .filter_map(|group| self.outcome_statuses.get(group))
+                .flatten()
+                .cloned()
+                .collect();
+            if !statuses.is_empty() {
+                self.process_statuses.insert(control.name.clone(), statuses);
+            }
             self.contracts.insert(control.name.clone(), resolved);
         }
         Ok(())

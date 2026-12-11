@@ -213,6 +213,14 @@ pub fn check_c_names(program: &Program) -> Result<(), String> {
         .iter()
         .map(|m| (m.to_string(), format!("the header's own `{m}`")))
         .collect();
+    let mut add_constant = |constant: String, what: String| {
+        if let Some(other) = constants.insert(constant.clone(), what.clone()) {
+            return Err(format!(
+                "{other} and {what} are one macro of C, `{constant}`"
+            ));
+        }
+        Ok(())
+    };
     for (cid, control) in program.controls.iter().enumerate() {
         if control.takes_callable() {
             continue;
@@ -255,12 +263,19 @@ pub fn check_c_names(program: &Program) -> Result<(), String> {
         }
         let upper_ctrl = symbol_name(&control.name).to_ascii_uppercase();
         for alt in &control.contract {
-            let constant = format!("VN2_{upper_ctrl}_{}", alt.name.to_ascii_uppercase());
+            let upper_alt = alt.name.to_ascii_uppercase();
+            let constant = format!("VN2_{upper_ctrl}_{upper_alt}");
             let what = format!("the constant of `{}`'s `{}`", control.name, alt.name);
-            if let Some(other) = constants.insert(constant.clone(), what.clone()) {
-                return Err(format!(
-                    "{other} and {what} are one macro of C, `{constant}`"
-                ));
+            add_constant(constant, what)?;
+            if program
+                .process_statuses
+                .get(&control.name)
+                .is_some_and(|s| s.contains_key(&alt.name))
+            {
+                add_constant(
+                    format!("VN2_STATUS_{upper_ctrl}_{upper_alt}"),
+                    format!("the process status of `{}`'s `{}`", control.name, alt.name),
+                )?;
             }
         }
     }
@@ -1456,6 +1471,13 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         for (alt_idx, alt) in control.contract.iter().enumerate() {
             let upper_alt = alt.name.to_ascii_uppercase();
             let _ = writeln!(out, "#define VN2_{upper_ctrl}_{upper_alt} {alt_idx}");
+            if let Some(status) = program
+                .process_statuses
+                .get(&control.name)
+                .and_then(|s| s.get(&alt.name))
+            {
+                let _ = writeln!(out, "#define VN2_STATUS_{upper_ctrl}_{upper_alt} {status}");
+            }
         }
         let mut params = Vec::new();
         for param in &control.parameters {

@@ -4,13 +4,16 @@ set -euo pipefail
 host=$(cd "$(dirname "$0")" && pwd)
 module="$host/../main.rails"
 driver="$host/launcher.c"
-if [[ ${1:-} == --storage-smoke ]]; then
+if [[ ${1:-} == --entry-source && $# == 4 ]]; then
+    module=$2
+    shift 2
+elif [[ ${1:-} == --storage-smoke ]]; then
     module="$host/smoke.rails"
     driver="$host/smoke.c"
     shift
 fi
 if [[ $# != 2 ]]; then
-    echo 'usage: build.sh [--storage-smoke] VN2 OUTPUT' >&2
+    echo 'usage: build.sh [--storage-smoke | --entry-source MAIN.rails] VN2 OUTPUT' >&2
     exit 2
 fi
 vn2=$1

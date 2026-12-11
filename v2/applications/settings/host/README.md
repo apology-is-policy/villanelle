@@ -48,7 +48,9 @@ including failed replacements at real filesystem destinations.
 
 The original launcher's `--json` execution report, including file and output
 events, is a separate application-port checkpoint. The current native command
-uses the plain terminal format. The process statuses for `main` and `get` mirror
-the annotations in `main.rails`; the generated C header exposes the outcome
-tags. Carrying the annotations through to the header would let the launcher
-follow a future status edit automatically.
+uses the plain terminal format. The process statuses for `main` and `get` come
+from the `↦` annotations in their final Rails contracts. The generated header
+exports them as `VN2_STATUS_<CONTROL>_<OUTCOME>`. The launcher keeps the
+original manifest mappings for `set` and `remove`, whose `auto` contracts
+declare no statuses. The smoke rebuilds the executable after changing two
+status annotations and checks the new exit codes in separate processes.
