@@ -6861,6 +6861,21 @@ checks removal. Five scripted cases exercise the transport trace and the
 separate failed, disconnected and uncertain outcomes. Forcing send to use
 status 200 fails both the malformed and cancelled traces.
 
+### 16.141 A stopped send or finish, 11 December 2026
+
+The socket fixture places a send or finish in a child task, then faults its
+owner. The child withdraws the parked operation once and releases the
+connection once. On ordinary completion the selected operation consumes its
+inputs or the source closes the connection. The real peer checks the bytes and
+EOF.
+
+Run `applications/settings/host/loopback/smoke.sh target/debug/vn2`. Four
+additional source directives cover fault and normal completion for both
+operations. Linux and macOS run both optimization levels. Freeing the send
+inputs during withdrawal frees them twice under AddressSanitizer. [Focused
+stop
+run](https://github.com/apology-is-policy/villanelle/actions/runs/48818089870)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
