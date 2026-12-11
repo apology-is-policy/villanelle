@@ -6131,6 +6131,24 @@ changes the observed calls. `vn2 check v2/library/ordering.rails` validates
 1,330 certificates at this checkpoint. Run `cargo test --test
 library_stable_sort`.
 
+### 16.95 Recognizing the reviewed private merge, 11 December 2026
+
+An exact copy of the complete reviewed standard ordering module can identify a
+closed private merge and the comparator supplied for it. The reader checks the
+full embedded source and its pinned revision. For each eligible instance the
+typed program records the original merge, slide and comparator controls.
+Before selecting the specialization it checks all three live controls against
+those records. A user filename, a matching control name or a printed core
+program cannot supply that provenance.
+
+Run `cargo test --test guarded_merge_provenance`. The four tests distinguish
+two concrete comparators on the same row type, a modified source under the
+standard filename, copied source fragments, a printed core reload and edits to
+the live controls. The edited reference executes its changed behavior through
+the normal checked path. The [provenance
+checks](https://github.com/apology-is-policy/villanelle/actions/runs/48754191451)
+exercise this decision independently of the native movement optimization.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
