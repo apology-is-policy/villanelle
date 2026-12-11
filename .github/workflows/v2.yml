@@ -1,24 +1,29 @@
-name: RB27 native host completion and stop
-on:
-  push:
-    branches: [astra/rb27-committed-host-stop]
+name: Compare symbolic ownership event logs on the original and corrected scheduler
+on: workflow_dispatch
 permissions:
   contents: read
 env:
   CARGO_INCREMENTAL: '0'
-  CARGO_TERM_COLOR: never
   RUSTUP_TOOLCHAIN: 1.97.1
 jobs:
-  native:
+  compare:
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
+    strategy:
+      matrix:
+        version: [old, corrected]
     steps:
-      - uses: actions/checkout@v4
-      - run: df -h .
-      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-      - run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked --test host_stop_committed -- --nocapture
-      - run: cargo test --locked --test backend_slice4 --no-fail-fast
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 5
+      - run: |
+          set -euo pipefail
+          df -h .
+          if [[ "$RB27_VERSION" == old ]]; then
+              git restore --source=017f25271816afe7f3bc24fad4d9996586fb4713 v2/src/codegen.rs v2/src/codegen/host_wait.rs v2/src/codegen/task_host.ll
+          fi
+          git hash-object v2/src/codegen.rs v2/src/codegen/host_wait.rs v2/src/codegen/task_host.ll
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cd v2
+          cargo test --locked --test host_stop_trace_replay -- --nocapture
+        env:
+          RB27_VERSION: ${{ matrix.version }}
