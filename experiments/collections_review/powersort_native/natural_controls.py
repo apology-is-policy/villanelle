@@ -14,7 +14,9 @@ def change(text, axis):
     if axis == "fast":
         anchor = "│ Δ prepare_run(~values, 0, rule): prepared {initial} │ finished → ⊥\n"
         assert text.count(anchor) == 1
-        return text.replace(anchor, anchor + "│ ? initial = n → ■ sorted {values}\n")
+        buffers = "│ ~scratch: [order.item] := []\n│ ~stack: [schedule.pending_run] := []\n"
+        assert text.count(buffers + anchor) == 1
+        return text.replace(buffers + anchor, anchor + "│ ? initial = n → ■ sorted {values}\n" + buffers)
     if axis == "scan":
         a = text.index("│ ↻ scan(")
         b = text.index("╵", a)

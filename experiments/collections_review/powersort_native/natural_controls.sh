@@ -10,7 +10,7 @@ variants=(fast scan stop fast_scan fast_stop scan_stop all)
 for variant in "${variants[@]}"; do
     cp "$lib/natural_controls_$variant.rails" "$lib/ordering.rails"
     "$compiler" test consumer.rails | tee "$variant-oracle.txt"
-    "$compiler" check consumer.rails --certificates > "$variant-certificates.txt"
+    if ! "$compiler" check consumer.rails --certificates > "$variant-certificates.txt"; then tail -4 "$variant-certificates.txt"; exit 1; fi
     "$compiler" validate "$variant-certificates.txt" | tee "$variant-validate.txt"
     "$compiler" emit-llvm consumer.rails > "$variant.ll"
     grep -Fxq 'merge.reserve:' "$variant.ll"
