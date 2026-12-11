@@ -1,25 +1,22 @@
-name: Private adjacent merge reference
+name: v2 guarded merge provenance qualification
 on: workflow_dispatch
 permissions:
   contents: read
 env:
-  RUSTUP_TOOLCHAIN: 1.97.1
   CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: never
+  RUSTUP_TOOLCHAIN: 1.97.1
 jobs:
-  focused:
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
+  provenance:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cargo build --locked --bin vn2
-      - run: target/debug/vn2 format library/ordering.rails --write
-      - uses: actions/upload-artifact@v4
-        with:
-          name: formatted-ordering
-          path: v2/library/ordering.rails
-      - run: target/debug/vn2 check --certificates library/ordering.rails > "$RUNNER_TEMP/ordering.cert" && target/debug/vn2 validate "$RUNNER_TEMP/ordering.cert"
-      - if: always()
-        run: cargo test --locked --test library_ordering_merge --no-fail-fast
+      - run: |
+          df -h .
+          rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
+      - working-directory: v2
+        run: |
+          set -euxo pipefail
+          cargo fmt --check
+          cargo test --locked --test guarded_merge_provenance -- --nocapture
+          cargo clippy --locked --lib -- -D warnings
