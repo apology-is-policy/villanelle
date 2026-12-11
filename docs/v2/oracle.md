@@ -6981,6 +6981,21 @@ iterator that supplies each scalar’s starting byte offset. Core [E-Text]
 records the decision and the semantics of integer and string interpolation
 used in the corpus.
 
+### 16.149 Suspension and ownership across named supervision, 11 December 2026
+
+The accepted declaration carries its async mode through Rails, printed core,
+resolution and expansion. Its contingency retains the synchronous
+restrictions. At a supervising call the checker moves the boundary arguments
+first and checks the caller’s remaining live values for suspension, stop and
+member faults. In the previous checker the caller could retain a lock without
+a fault release, and the oracle got stuck unwinding it.
+
+Run `cargo test --test async_boundary_source --test checker_slice4`. Programs
+cover a resource consumed before waiting, a moved retained resource on a
+fault, stopped activations, and a member fault reaching the owning caller. The
+source tests also cover imports and a misplaced await in an uncalled boundary.
+Native emission in this checkpoint explicitly refuses the new declaration.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -8421,6 +8421,11 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     // Compiled code is that of the closed program (section 4.3 of the core).
     let closed = crate::closing::closed(program);
     let program = &*closed;
+    if program.boundaries.iter().any(|b| b.is_async) {
+        return Err(
+            "native emission of an async named boundary is not available in this checkpoint".into(),
+        );
+    }
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     // A map past one leaf is a counted B+tree (oracle section 16.47).
@@ -9989,6 +9994,11 @@ pub fn emit_native_harness_with_frame_refusal(
             "`{}` takes a callable parameter, and is invoked only by a decision or a capture in a defined control ([W14])",
             spec.entry
         ));
+    }
+    if program.boundaries.iter().any(|b| b.is_async) {
+        return Err(
+            "native emission of an async named boundary is not available in this checkpoint".into(),
+        );
     }
     check_symbol_names(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);

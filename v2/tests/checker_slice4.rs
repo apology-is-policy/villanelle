@@ -1084,3 +1084,67 @@ fn the_count_facts_of_a_set_keep_the_diagram_small_rc34() {
         assert!(done.premises <= 1_000, "{n}: {done}");
     }
 }
+
+#[test]
+fn supervision_keeps_the_callers_resources_stoppable_and_checks_its_own_member_faults() {
+    let source = include_str!("async_boundaries/suspended_caller.core");
+    done_and_accepted("TK4", source);
+
+    let held = source
+        .replace("resource lock on fault release", "resource lock")
+        .replace(
+            r#"faulted "member failed" trace [open_lock() -> ok {lock#1}; lock.release(lock#1) -> released]"#,
+            "stuck X8 E-Unwind",
+        );
+    stuck_and_rejected("TK4", &held);
+
+    let unpermitted = source
+        .replace("owner() ■ { ok {} } faults uses", "owner() ■ { ok {} } uses")
+        .replace(
+            r#"faulted "member failed" trace [open_lock() -> ok {lock#1}; lock.release(lock#1) -> released]"#,
+            "stuck X8 E-Unwind",
+        );
+    stuck_and_rejected("F1", &unpermitted);
+    // The later await-next also requires fault permission. The first point where
+    // this particular member can interrupt the caller is the supervision itself.
+    let supervise_line = source
+        .lines()
+        .position(|line| line.contains("supervise waiting()"))
+        .unwrap()
+        + 1;
+    assert_eq!(
+        reject_core("F1", &unpermitted).line as usize,
+        supervise_line
+    );
+}
+
+#[test]
+fn a_faulting_async_boundary_keeps_its_owner_for_the_synchronous_contingency() {
+    let source = include_str!("async_boundaries/retained.core");
+    done_and_accepted("F6", source);
+    let report = villanelle_v2::script::check(source);
+    assert_eq!((report.runs, report.compared), (3, 3));
+    stuck_and_rejected(
+        "F6",
+        include_str!("async_boundaries/moved_before_fault.core"),
+    );
+}
+
+#[test]
+fn stopping_the_supervised_activation_releases_its_retained_owner_without_running_recovery() {
+    let source = include_str!("async_boundaries/stopped_owner.core");
+    done_and_accepted("TK4", source);
+    let held = source
+        .replace("resource lock on fault release", "resource lock")
+        .replace(
+            r#"faulted "member failed" trace [open_lock() -> ok {lock#1}; lock.release(lock#1) -> released]"#,
+            "stuck X8 E-Stop",
+        );
+    stuck_and_rejected("TK4", &held);
+    // Supervision enters immediately. A resource may cross into the boundary
+    // and be settled there before the first actual suspension.
+    done_and_accepted(
+        "TK4",
+        include_str!("async_boundaries/consumed_before_wait.core"),
+    );
+}
