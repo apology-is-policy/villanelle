@@ -18,9 +18,9 @@ fn compare_runs(source: &str) {
         for opt in [0, 2] {
             let batch = codegen::run_native_counted(&program, &specs, bits, opt).unwrap();
             assert_eq!(batch.runs.len(), expected.len());
-            for (run, &(end, trace)) in batch.runs.iter().zip(&expected) {
-                let events: Vec<_> = run.trace.iter().map(ToString::to_string).collect();
-                assert_eq!(run.end.to_string(), end, "usize{bits} -O{opt}");
+            for ((result, events), &(end, trace)) in batch.runs.iter().zip(&expected) {
+                let events: Vec<_> = events.iter().map(ToString::to_string).collect();
+                assert_eq!(result.to_string(), end, "usize{bits} -O{opt}");
                 assert_eq!(events.join("; "), trace, "usize{bits} -O{opt}");
             }
         }
