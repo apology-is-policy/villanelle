@@ -231,11 +231,11 @@ fn walking_a_generated_moved_cursor_twice_is_stuck_and_rejected_o2() {
         "│ ■ seen {out, log}\n╵",
         "│ ∀ extra ∈ iter\n│ ║ out.push(u64(extra))\n│ ■ seen {out, log}\n╵",
     );
-    stuck_and_rejected_o2(&wrong);
+    stuck_and_rejected_o2(&wrong, "[]");
 }
 
-fn stuck_and_rejected_o2(wrong: &str) {
-    let script = format!("{wrong}//! run walk([]) => stuck X2 E-Var\n");
+fn stuck_and_rejected_o2(wrong: &str, input: &str) {
+    let script = format!("{wrong}//! run walk({input}) => stuck X2 E-Var\n");
     let report = script::check_surface(&script);
     assert!(
         report.failures.is_empty(),
@@ -409,7 +409,10 @@ fn consuming_nested_vectors_preserves_each_moved_row_up_to_the_exit() {
             let (program, _) = source.split_once("//! check").unwrap();
             let reused =
                 program.replace("│ ■ seen {out}\n╵", "│ reuse := rows\n│ ■ seen {reuse}\n╵");
-            stuck_and_rejected_o2(&reused);
+            stuck_and_rejected_o2(&reused, "[]");
+            let reused_row =
+                program.replace("║ out.push(row)", "║ out.push(row)\n│ ║ out.push(row)");
+            stuck_and_rejected_o2(&reused_row, "[[3]]");
         } else {
             assert!(source.contains("║ ? len(row) = 1"));
             let wrong = source.replace("payload.push(242)", "payload.push(241)");
