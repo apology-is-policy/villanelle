@@ -31,8 +31,8 @@ for name,op,other in [('ascending','<','>'),('descending','>','<')]:
 """
     fixed+=block.replace('for direction','for '+name).replace('rule: &direction','rule: &'+name)
 fixed+=s[stop:].replace('│ forward ordering.sort(source, rule)','''│ ? rule.down →
-│ ┆ order := descending {}
-│ ┆ forward ordering.sort(source, &order)
-│ order := ascending {}
-│ forward ordering.sort(source, &order)''')
+│ ┆ decreasing := descending {}
+│ ┆ forward ordering.sort(source, &decreasing)
+│ increasing := ascending {}
+│ forward ordering.sort(source, &increasing)''')
 (w/'fixed.rails').write_text(fixed)
