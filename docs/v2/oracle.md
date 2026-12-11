@@ -6692,6 +6692,18 @@ before storage, the read and replace trace, and the difference between a
 failed write and an uncertain result. Mapping uncertainty to an ordinary error
 fails the uncertain-write case.
 
+### 16.129 Removal through the settings mutation handler, 11 December 2026
+
+Update and removal share a private mutation-result contract. Removal returns
+404 for a missing key, 413 for a size error, and the original JSON body after
+successful replacement. It preserves the message and distinct disposition of
+an uncertain replacement.
+
+Run `cargo test --test settings_http the_remove_handler`. Twelve source cases
+cover both interpreter results and 48 native outcomes with their exact file
+traces. Changing the missing-key status from 404 to 400 fails a case even
+though the body is unchanged.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

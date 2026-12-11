@@ -166,3 +166,22 @@ fn the_update_handler_reports_storage_results_and_preserves_uncertain_replacemen
 "##;
     settings::check_native_cases(FILE, SOURCE, WRITE, 12);
 }
+
+#[test]
+fn the_remove_handler_persists_only_a_found_key_and_preserves_storage_outcomes() {
+    const REMOVE: &str = r##"
+//! run remove_setting("s", ∅, "no codec") => done text {415, "Content-Type must be application/json"} trace []
+//! run remove_setting("s", {"content-type" ↦ "application/json"}, "broken") with [json_decode -> invalid {"bad object"}] => done text {400, "bad object"} trace []
+//! run remove_setting("s", {"content-type" ↦ "application/json"}, "other") with [json_decode -> decoded {{"other" ↦ "x"}}] => done text {400, "Expected exactly one string field: key"} trace []
+//! run remove_setting("s", {"content-type" ↦ "application/json"}, "key") with [json_decode -> decoded {{"key" ↦ ""}}] => done text {400, "Invalid setting key"} trace []
+//! run remove_setting("s", {"content-type" ↦ "application/json"}, "key") with [json_decode -> decoded {{"key" ↦ "x"}}; file_read -> missing] => done text {404, "Setting not found"} trace [file_read("s", 1048576) -> missing {}]
+//! run remove_setting("s", {"content-type" ↦ "application/json"}, "key") with [json_decode -> decoded {{"key" ↦ "x"}}; file_read -> read {"object"}; json_decode -> invalid {"bad stored object"}] => done text {500, "bad stored object"} trace [file_read("s", 1048576) -> read {"object"}]
+//! run remove_setting("s", {"content-type" ↦ "application/json"}, "key") with [json_decode -> decoded {{"key" ↦ "x"}}; file_read -> read_failed {"read denied"}] => done text {500, "read denied"} trace [file_read("s", 1048576) -> read_failed {"read denied"}]
+//! run remove_setting("s", {"content-type" ↦ "application/json"}, "key") with [json_decode -> decoded {{"key" ↦ "x"}}; file_read -> too_large] => done text {413, "Settings size limit exceeded"} trace [file_read("s", 1048576) -> too_large {}]
+//! run remove_setting("s", {"content-type" ↦ "application/json"}, "key") with [json_decode -> decoded {{"key" ↦ "é"}}; file_read -> read {"object"}; json_decode -> decoded {{"é" ↦ "v", "z" ↦ "kept"}}; json_encode -> encoded {"new"}; file_replace -> replaced] => done json {200, "{\"removed\":true}"} trace [file_read("s", 1048576) -> read {"object"}; file_replace("s", "new", 1048576) -> replaced {}]
+//! run remove_setting("s", {"content-type" ↦ "application/json"}, "key") with [json_decode -> decoded {{"key" ↦ "x"}}; file_read -> read {"object"}; json_decode -> decoded {{"x" ↦ "v"}}; json_encode -> encode_failed {"codec error"}] => done text {500, "codec error"} trace [file_read("s", 1048576) -> read {"object"}]
+//! run remove_setting("s", {"content-type" ↦ "application/json"}, "key") with [json_decode -> decoded {{"key" ↦ "x"}}; file_read -> read {"object"}; json_decode -> decoded {{"x" ↦ "v"}}; json_encode -> encoded {"new"}; file_replace -> commit_uncertain {"rename fault"}] => done uncertain {"rename fault"} trace [file_read("s", 1048576) -> read {"object"}; file_replace("s", "new", 1048576) -> commit_uncertain {"rename fault"}]
+//! run remove_setting("s", {"content-type" ↦ "application/json"}, "key") with [json_decode -> decoded {{"key" ↦ "x"}}; file_read -> read {"object"}; json_decode -> decoded {{"x" ↦ "v"}}; json_encode -> encoded {"new"}; file_replace -> write_failed {"write denied"}] => done text {500, "write denied"} trace [file_read("s", 1048576) -> read {"object"}; file_replace("s", "new", 1048576) -> write_failed {"write denied"}]
+"##;
+    settings::check_native_cases(FILE, SOURCE, REMOVE, 12);
+}

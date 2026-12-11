@@ -103,17 +103,36 @@ control encode_value(value: string) ■ auto
 │ └ encode_failed {message} → text {500, message}
 ╵
 
+outcome mutation_response
+├ json {status: u32, body_text: string}
+├ text {status: u32, body_text: string}
+└ uncertain {message: string}
+
 ┄ Keep the storage error for the final response when replacement is uncertain.
 control update_setting(path: &string, headers: &string ⇀ string, body: string)
-    ■ json {status: u32, body_text: string} │ text {status: u32, body_text: string}
-    │ uncertain {message: string}
-    uses file.read, file.write
+    ■ mutation_response uses file.read, file.write
 │ Δ update_body(headers, body)
 │ ├ fields {key, value}
 │ ├ invalid {message} → ■ text {400, message}
 │ └ wrong_media       → ■ text {415, "Content-Type must be application/json"}
 │ ■ Δ settings.set(path, key, value)
 │ ├ saved                      → json {200, "\{\"saved\":true\}"}
+│ ├ invalid_key                → text {400, "Invalid setting key"}
+│ ├ invalid_file {message}     → text {500, message}
+│ ├ storage_failed {message}   → text {500, message}
+│ ├ commit_uncertain {message} → uncertain {message}
+│ └ too_large                  → text {413, "Settings size limit exceeded"}
+╵
+
+control remove_setting(path: &string, headers: &string ⇀ string, body: string) ■ mutation_response
+    uses file.read, file.write
+│ Δ key_body(headers, body)
+│ ├ key {key}
+│ ├ invalid {message} → ■ text {400, message}
+│ └ wrong_media       → ■ text {415, "Content-Type must be application/json"}
+│ ■ Δ settings.remove(path, key)
+│ ├ removed                    → json {200, "\{\"removed\":true\}"}
+│ ├ missing                    → text {404, "Setting not found"}
 │ ├ invalid_key                → text {400, "Invalid setting key"}
 │ ├ invalid_file {message}     → text {500, message}
 │ ├ storage_failed {message}   → text {500, message}
