@@ -1,5 +1,6 @@
 #include "settings.h"
 #include <arpa/inet.h>
+#include <stdbool.h>
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10,6 +11,10 @@
 
 uint8_t vn2_should_cancel_root(uint64_t turn) { (void)turn; return 0; }
 uint64_t vn2_pick_turn(uint64_t count) { assert(count); return 0; }
+
+typedef struct { const char *data; size_t len; } bytes;
+extern void settings_begin_report(void);
+extern bool settings_end_report(bytes, bool, bytes, vn2_string *);
 
 struct configured {
     void *listener;
@@ -33,8 +38,11 @@ static void drop_text(vn2_string text) {
     if (text.cap) free((void *)text.data);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
     alarm(10);
+    bool reporting = argc == 2 && !strcmp(argv[1], "--json");
+    assert(argc == 1 || reporting);
+    if (reporting) settings_begin_report();
     struct configured opened = {0}, refused = {0};
     assert(open_configured("absent.json", 0, &refused) == VN2_OPEN_CONFIGURED_MISSING);
     write_file("combined.json", "{");
@@ -62,20 +70,40 @@ int main(void) {
     assert(refused.failed.len > 0);
     drop_text(refused.failed);
 
+    const void *borrow = opened.listener;
+    void *connection;
+    vn2_string failed;
+    assert(vn2_call_loopback_http__accept_cancellable(&borrow, 0, &connection, &failed)
+           == VN2_LOOPBACK_HTTP__ACCEPT_CANCELLABLE_FAILED);
+    drop_text(failed);
+    assert(vn2_call_loopback_http__accept_cancellable(&borrow, 1, &connection, &failed)
+           == VN2_LOOPBACK_HTTP__ACCEPT_CANCELLABLE_IDLE);
+
     int peer = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in address = {.sin_family = AF_INET, .sin_port = htons((uint16_t)port)};
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     assert(peer >= 0 && connect(peer, (struct sockaddr *)&address, sizeof address) == 0);
     assert(shutdown(peer, SHUT_WR) == 0);
-    const void *borrow = opened.listener;
-    void *connection;
-    vn2_string failed;
     assert(vn2_call_loopback_http__accept_cancellable(&borrow, 2000, &connection, &failed)
            == VN2_LOOPBACK_HTTP__ACCEPT_CANCELLABLE_ACCEPTED);
     assert(vn2_call_loopback_http__release(opened.listener) == VN2_LOOPBACK_HTTP__RELEASE_RELEASED);
     assert(vn2_call_loopback_http__close(connection, &failed) == VN2_LOOPBACK_HTTP__CLOSE_CLOSED);
     char byte;
     assert(read(peer, &byte, 1) == 0 && close(peer) == 0);
-    puts("combined settings host: missing and invalid config, decoded map, occupied port, client EOF");
+    void *next_listener;
+    vn2_string next_authority;
+    assert(vn2_call_loopback_http__listen(0, &next_listener, &next_authority, &failed)
+           == VN2_LOOPBACK_HTTP__LISTEN_LISTENING);
+    drop_text(next_authority);
+    assert(vn2_call_loopback_http__release(next_listener) == VN2_LOOPBACK_HTTP__RELEASE_RELEASED);
+    if (reporting) {
+        vn2_string report;
+        assert(settings_end_report((bytes){"completed", 9}, false, (bytes){0}, &report));
+        assert(fwrite(report.data, 1, report.len, stdout) == report.len);
+        putchar('\n');
+        drop_text(report);
+    } else {
+        puts("combined settings host: missing and invalid config, decoded map, occupied port, client EOF");
+    }
     return 0;
 }
