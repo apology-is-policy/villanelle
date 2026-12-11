@@ -6378,6 +6378,26 @@ in `contains_key` for leaving an uncovered case. The test derives its expected
 total from the exported questions, so a change in proof count still checks the
 entire new export.
 
+### 16.109 The empty side of the public consuming merge, 11 December 2026
+
+After joining the two input vectors, the public consuming merge returns
+immediately when either original run is empty. The join consumes both input
+owners and disposes any unused allocation, including a zero-length vector with
+capacity. No private adjacent merge is entered in those cases.
+
+Run `cargo test --test library_consuming_merge`. A C caller exercises both
+empty, either empty, and tied nonempty owners, checks the retained descriptor
+and the exact released buffer, and observes guard entry and allocator calls at
+both widths and levels. Removing only the early exit and updating the source
+checksum makes that observation fail. The [public merge
+study](https://github.com/apology-is-policy/villanelle/blob/7763fc8e/experiments/collections_review/consuming_merge/README.md)
+measured 128 shape and order combinations with two nonempty inputs and 65 with
+an empty side. For an empty side, the EPYC 9V74 median against equivalent Rust
+fell from 1.479× to 1.195×. With the right side empty its median fell from
+2.257× to 1.767×. A [three-entry
+measurement](https://github.com/apology-is-policy/villanelle/actions/runs/48764255897)
+isolates part of the remaining cost in the importing wrapper.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

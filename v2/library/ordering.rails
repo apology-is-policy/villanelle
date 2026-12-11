@@ -190,6 +190,7 @@ pub control merge<order: comparator>(left: [order.item], right: [order.item], ru
 │ ~values := left
 │ values.append(right)
 │ end := len(values)
+│ ? middle = 0 ∨ middle = end → ■ merged {values}
 │ ~scratch: [order.item] := []
 │ Δ merge_adjacent(~values, ~scratch, 0, middle, end, rule): merged
 │ values.append(scratch)
