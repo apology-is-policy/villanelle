@@ -36,7 +36,8 @@ for item in report["events"]:
 
 read, write = ["net.read"], ["net.write"]
 outcomes = ["request", "malformed", "headers_too_large", "body_too_large", "unsupported_transfer",
-            "unsupported_expectation", "timed_out", "cancelled", "disconnected"]
+            "unsupported_expectation", "timed_out", "cancelled", "disconnected",
+            "withdrawn", "fault"]
 assert len(groups) == len(outcomes)
 for i, (events, selected) in enumerate(zip(groups, outcomes)):
     listener = opaque("http_listener", 2*i)
@@ -48,7 +49,16 @@ for i, (events, selected) in enumerate(zip(groups, outcomes)):
         event("http_accept", [listener, number(2000)], "accepted", [connection], ["net.accept"]),
         event("http_release", [listener], "released", [], []),
     ]
-    if selected == "request":
+    if selected == "withdrawn":
+        # The second receive proves the first actually started. Only the
+        # second has a selected host result and belongs in the report.
+        expected.extend([
+            event("http_receive", [connection], "failed", [text("request reception already started")], read),
+            event("http_close", [connection], "closed", [], []),
+        ])
+    elif selected == "fault":
+        expected.append(event("http_connection.release", [connection], "released", [], []))
+    elif selected == "request":
         contents = text("A\0☃")
         headers = {"kind": "construct", "value": {"ty": "map<String,String>", "name": "map",
             "fields": [text("content-length"), text("5"), text("host"), addr, text("x-trace"), text("yes")]}}
@@ -74,4 +84,4 @@ for i, (events, selected) in enumerate(zip(groups, outcomes)):
         expected.append(event("http_close", [connection], "closed", [], []))
     assert events == expected, (selected, events)
 
-print("combined data report: 10 receive alternatives, NUL and Unicode, typed headers, send, finish and all fallback outcomes")
+print("combined data report: 10 receive alternatives, NUL and Unicode, typed headers, send, finish and all fallback outcomes, withdrawal and fault release")
