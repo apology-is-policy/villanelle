@@ -80,6 +80,12 @@ impl Default for Options {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FindingLanguage {
+    Core,
+    Rails,
+}
+
 #[derive(Clone, Debug)]
 pub struct Finding {
     pub seed: u64,
@@ -88,6 +94,7 @@ pub struct Finding {
     /// The original source of the finding. Rails walks also retain their explicit core loop.
     pub program: String,
     pub reference_core: Option<String>,
+    pub language: FindingLanguage,
 }
 
 /// What became of the mutants of one kind.
@@ -189,27 +196,32 @@ pub fn checker(source: &str, seconds: u64) -> Checked {
 /// on after nobody waits for it would take the processor, and memory where
 /// its diagrams grow.
 pub fn checker_with_counts(source: &str, seconds: u64) -> (Checked, Counts) {
+    let (answer, _, work) = checker_with_clause(source, seconds);
+    (answer, work)
+}
+
+fn checker_with_clause(source: &str, seconds: u64) -> (Checked, Option<&'static str>, Counts) {
     let (sender, receiver) = mpsc::channel();
     let source = source.to_string();
     std::thread::spawn(move || {
         counts::set_deadline(Some(Instant::now() + Duration::from_secs(seconds)));
         let answer = std::panic::catch_unwind(|| match crate::load(&source) {
             Ok(program) => match check::check(&program) {
-                Ok(_) => Checked::Accepted,
-                Err(error) => Checked::Rejected(error.to_string()),
+                Ok(_) => (Checked::Accepted, None),
+                Err(error) => (Checked::Rejected(error.to_string()), Some(error.clause)),
             },
-            Err(error) => Checked::Rejected(format!("not resolved: {error}")),
+            Err(error) => (Checked::Rejected(format!("not resolved: {error}")), None),
         });
-        let answer = answer.unwrap_or_else(|panic| {
+        let (answer, clause) = answer.unwrap_or_else(|panic| {
             if panic.is::<counts::OutOfTime>() {
-                return Checked::TimedOut;
+                return (Checked::TimedOut, None);
             }
             let message = panic
                 .downcast_ref::<String>()
                 .cloned()
                 .or_else(|| panic.downcast_ref::<&str>().map(|text| (*text).to_string()))
                 .unwrap_or_else(|| "a panic without a message".to_string());
-            Checked::Panicked(message)
+            (Checked::Panicked(message), None)
         });
         // The work of a check that gave no answer depends on the clock, and
         // is not counted.
@@ -218,13 +230,13 @@ pub fn checker_with_counts(source: &str, seconds: u64) -> (Checked, Counts) {
         } else {
             counts::now()
         };
-        let _ = sender.send((answer, work));
+        let _ = sender.send((answer, clause, work));
     });
     // The check ends itself where the search asks for the time; this is for
     // a stretch of it that does not ask.
     receiver
         .recv_timeout(Duration::from_secs(seconds.saturating_add(30)))
-        .unwrap_or((Checked::TimedOut, Counts::default()))
+        .unwrap_or((Checked::TimedOut, None, Counts::default()))
 }
 
 /// The answer of the checker, with its work added to the report.
@@ -331,6 +343,7 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
             detail,
             program: program.to_string(),
             reference_core: None,
+            language: FindingLanguage::Core,
         });
     };
 
@@ -827,6 +840,12 @@ impl Report {
             out.push_str(&format!(
                 "{} of the Rails walks consume a vector of owned vectors\n",
                 walks.owned_vector_programs
+            ));
+        }
+        if walks.owned_mutants > 0 {
+            out.push_str(&format!(
+                "{} owned walk mutants, {} rejected by O2, {} inputs and widths stuck at X2 E-Var\n",
+                walks.owned_mutants, walks.owned_rejected, walks.owned_stuck_runs
             ));
         }
         if walks.range_programs > 0 {

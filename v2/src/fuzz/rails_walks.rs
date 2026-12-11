@@ -1,7 +1,7 @@
 //! Seeded [U10] walks. The generated Rails and an independently written
 //! core loop must both produce the observations calculated from the inputs.
 
-use super::{Checked, Finding, Options, Report, checker, configs};
+use super::{Checked, Finding, FindingLanguage, Options, Report, checker, configs};
 use crate::codegen::run_native_batch;
 use crate::differential::{Verdict, compare};
 use crate::host::Script;
@@ -247,6 +247,9 @@ pub struct Counts {
     pub iterator_programs: u64,
     pub map_programs: u64,
     pub owned_vector_programs: u64,
+    pub owned_mutants: u64,
+    pub owned_rejected: u64,
+    pub owned_stuck_runs: u64,
     pub range_programs: u64,
     pub accepted_pairs: u64,
     /// One pair is the same input and width on the lowered and explicit core.
@@ -279,7 +282,15 @@ pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
             detail,
             program: format!("{rails}//! check\n{directives}"),
             reference_core: Some(reference),
+            language: FindingLanguage::Rails,
         });
+        return;
+    }
+    if options.mutants
+        && options.checker
+        && let Source::Owned(owned) = walk.source
+    {
+        owned.try_mutants(&walk, seed, options, report);
     }
 }
 
