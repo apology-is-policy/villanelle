@@ -4541,6 +4541,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                     let from = self.emit_expr(from, access);
                     let to = self.emit_expr(to, access);
                     let u = self.usize_ty();
+                    let address_offset = self.emit_zext_usize_to_i64(&from);
                     let text = cur_ty == Type::String;
                     let element = match &cur_ty {
                         Type::String => "i8".to_string(),
@@ -4554,7 +4555,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                     let slice = self.fresh_reg();
                     let _ = writeln!(
                         self.code,
-                        "  {data} = load ptr, ptr {cur_ptr}\n  {first} = getelementptr {element}, ptr {data}, {u} {from}\n  {len} = sub {u} {to}, {from}\n  {half} = insertvalue %vn2.slice poison, ptr {first}, 0\n  {slice} = insertvalue %vn2.slice {half}, {u} {len}, 1"
+                        "  {data} = load ptr, ptr {cur_ptr}\n  {first} = getelementptr {element}, ptr {data}, i64 {address_offset}\n  {len} = sub {u} {to}, {from}\n  {half} = insertvalue %vn2.slice poison, ptr {first}, 0\n  {slice} = insertvalue %vn2.slice {half}, {u} {len}, 1"
                     );
                     cur_ptr = self.slice_header(&slice, text);
                 }
@@ -9592,7 +9593,7 @@ fn emit_host_place(
                 let length = to - from;
                 let _ = writeln!(
                     ir,
-                    "  %hp_data_{id} = load ptr, ptr {at}\n  %hp_start_{id} = getelementptr {element}, ptr %hp_data_{id}, {u} {from}\n  %hp_first_{id} = insertvalue %vn2.slice poison, ptr %hp_start_{id}, 0\n  %hp_range_{id} = insertvalue %vn2.slice %hp_first_{id}, {u} {length}, 1"
+                    "  %hp_data_{id} = load ptr, ptr {at}\n  %hp_start_{id} = getelementptr {element}, ptr %hp_data_{id}, i64 {from}\n  %hp_first_{id} = insertvalue %vn2.slice poison, ptr %hp_start_{id}, 0\n  %hp_range_{id} = insertvalue %vn2.slice %hp_first_{id}, {u} {length}, 1"
                 );
                 harness_slice_header(
                     ir,
