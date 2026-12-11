@@ -6262,6 +6262,21 @@ is exercised, including a failure and a stop competing at the same element.
 Compiled cases run at both target widths and optimization levels. Returning
 the same moved state twice is refused by [O2] and stuck at [X2].
 
+### 16.102 Bounded windows and ordered map traversal, 11 December 2026
+
+The public `traversal.range` validates half-open bounds before constructing a
+window. `get` slices the source at those bounds and tests the requested offset
+against the slice length. An offset of `usize.max` safely returns `finished`.
+`entry_at` lends the key and value in map order and returns the next rank.
+
+Run `cargo test --test library_traversal`. The 126 independent predictions
+cover malformed and empty ranges, the target's largest offset, and key order
+after reverse-order construction of maps of up to 65 entries. Each runs in
+both interpreters and four native configurations. An interfering write while a
+window item is live is refused by [L3] and stuck at [X4]. Two directly
+constructed malformed windows fail the precondition of `get` with [P3] and
+[X7].
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1,0 +1,25 @@
+import "../../library/traversal.rails" as traversal
+
+control read(values: &[string], begin: usize, end: usize, offset: usize)
+    ■ found {value: string} │ outside │ invalid
+│ Δ traversal.range(values, begin, end): ready {view} │ invalid → ■ invalid
+│ Δ traversal.get(view, offset): found {value} │ finished → ■ outside
+│ ■ found {clone(value)}
+╵
+
+control last_offset(values: &[string]) ■ found {value: string} │ outside │ invalid
+│ forward read(values, 0, len(values), usize.max)
+╵
+
+control entry(values: &string ⇀ string, index: usize)
+    ■ found {key: string, value: string, next: usize} │ finished
+│ Δ traversal.entry_at(values, index): item {key, value, next} │ finished → ■
+│ ■ found {clone(key), clone(value), next}
+╵
+
+control held(rows: [string], begin: usize, end: usize) ■ found {word: string} │ absent
+│ ~source := rows
+│ Δ traversal.range(source, begin, end): ready {view} │ invalid → ■ absent
+│ Δ traversal.get(view, 0): found {value} │ finished → ■ absent
+│ ■ found {clone(value)}
+╵
