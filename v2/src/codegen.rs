@@ -2528,30 +2528,16 @@ entry:
   %v = load %vn2.string, ptr %s
   %p = extractvalue %vn2.string %v, 0
   %len = extractvalue %vn2.string %v, 1
-  br label %leading
-leading:
-  %fs = phi {u} [ 0, %entry ], [ %advanced, %lead.next ]
-  %remaining = sub {u} %len, %fs
-  %empty = icmp eq {u} %remaining, 0
-  br i1 %empty, label %ret_z, label %lead.check
-lead.check:
-  %first = getelementptr i8, ptr %p, {u} %fs
-  %left.width = call fastcc {u} @vn2_trim_width(ptr %first, {u} %remaining, i1 false)
-  %keep.first = icmp eq {u} %left.width, 0
-  br i1 %keep.first, label %trailing, label %lead.next
-lead.next:
-  %advanced = add {u} %fs, %left.width
-  br label %leading
+  %end = getelementptr i8, ptr %p, {u} %len
+  %first = call fastcc ptr @vn2_trim_edge(ptr %p, ptr %end, i1 false)
+  %empty = icmp eq ptr %first, %end
+  br i1 %empty, label %ret_z, label %trailing
 trailing:
-  %fe = phi {u} [ %len, %lead.check ], [ %retreated, %trail.next ]
-  %nlen = sub {u} %fe, %fs
-  %past = getelementptr i8, ptr %p, {u} %fe
-  %right.width = call fastcc {u} @vn2_trim_width(ptr %past, {u} %nlen, i1 true)
-  %keep.last = icmp eq {u} %right.width, 0
-  br i1 %keep.last, label %do_alloc, label %trail.next
-trail.next:
-  %retreated = sub {u} %fe, %right.width
-  br label %trailing
+  %past = call fastcc ptr @vn2_trim_edge(ptr %end, ptr %first, i1 true)
+  %first.addr = ptrtoint ptr %first to {u}
+  %past.addr = ptrtoint ptr %past to {u}
+  %nlen = sub {u} %past.addr, %first.addr
+  br label %do_alloc
 ret_z:
   ret %vn2.string zeroinitializer"#
         );
@@ -2563,8 +2549,7 @@ ret_z:
         let ncap64 = zext_u_to_64("%cap", &mut cp64, out);
         let _ = writeln!(out, "  %dst = call ptr @malloc(i64 {ncap64})");
         emit_storage_check(out, "%dst", &ncap64, "dst");
-        let _ = writeln!(out, "  %src = getelementptr i8, ptr %p, {u} %fs");
-        let _ = writeln!(out, "  call ptr @memcpy(ptr %dst, ptr %src, i64 {nlen64})");
+        let _ = writeln!(out, "  call ptr @memcpy(ptr %dst, ptr %first, i64 {nlen64})");
         let _ = writeln!(out, "  %zpos = getelementptr i8, ptr %dst, {u} %nlen");
         let _ = writeln!(out, "  store i8 0, ptr %zpos");
         let _ = writeln!(out, "  %r0 = insertvalue %vn2.string undef, ptr %dst, 0");

@@ -1,22 +1,8 @@
-; Width in bytes of a Unicode White_Space scalar immediately following or
+; Width in bytes of a non-ASCII Unicode White_Space scalar immediately following or
 ; preceding the boundary. The caller supplies the nonempty remaining span.
 ; Examine individual bytes so unaligned strings and either endianness agree.
-define internal fastcc USIZE @vn2_trim_width(ptr %boundary, USIZE %available, i1 %back) nounwind {
+define internal fastcc USIZE @vn2_trim_unicode_width(ptr %boundary, USIZE %available, i1 %back) nounwind {
 entry:
-  %edge.offset = select i1 %back, i64 -1, i64 0
-  %edge.ptr = getelementptr i8, ptr %boundary, i64 %edge.offset
-  %edge = load i8, ptr %edge.ptr
-  %ascii = icmp ult i8 %edge, 128
-  br i1 %ascii, label %one, label %check.two
-one:
-  ; U+0009 through U+000D and U+0020.
-  %relative = sub i8 %edge, 9
-  %control = icmp ult i8 %relative, 5
-  %space = icmp eq i8 %edge, 32
-  %match.one = or i1 %control, %space
-  %width.one = zext i1 %match.one to USIZE
-  ret USIZE %width.one
-check.two:
   %has.two = icmp uge USIZE %available, 2
   br i1 %has.two, label %two, label %none
 two:
@@ -70,4 +56,47 @@ width.three:
   ret USIZE 3
 none:
   ret USIZE 0
+}
+
+; Walk from one edge toward the other. The direction is constant at each
+; call. Only a multibyte edge needs the size of the remaining span.
+define internal fastcc ptr @vn2_trim_edge(ptr %start, ptr %limit, i1 %back) alwaysinline nounwind {
+entry:
+  %byte.offset = select i1 %back, i64 -1, i64 0
+  %ascii.step = select i1 %back, i64 -1, i64 1
+  br label %scan
+scan:
+  %current = phi ptr [ %start, %entry ], [ %ascii.next, %ascii.skip ], [ %wide.next, %wide.skip ]
+  %finished = icmp eq ptr %current, %limit
+  br i1 %finished, label %done, label %inspect
+inspect:
+  %edge = getelementptr i8, ptr %current, i64 %byte.offset
+  %byte = load i8, ptr %edge
+  %ascii = icmp ult i8 %byte, 128
+  br i1 %ascii, label %ascii.check, label %wide.check
+ascii.check:
+  %relative = sub i8 %byte, 9
+  %control = icmp ult i8 %relative, 5
+  %space = icmp eq i8 %byte, 32
+  %blank = or i1 %control, %space
+  br i1 %blank, label %ascii.skip, label %done
+ascii.skip:
+  %ascii.next = getelementptr i8, ptr %current, i64 %ascii.step
+  br label %scan
+wide.check:
+  %a = ptrtoint ptr %current to USIZE
+  %b = ptrtoint ptr %limit to USIZE
+  %forward.span = sub USIZE %b, %a
+  %backward.span = sub USIZE %a, %b
+  %remaining = select i1 %back, USIZE %backward.span, USIZE %forward.span
+  %width = call fastcc USIZE @vn2_trim_unicode_width(ptr %current, USIZE %remaining, i1 %back)
+  %keep = icmp eq USIZE %width, 0
+  br i1 %keep, label %done, label %wide.skip
+wide.skip:
+  %negative = sub USIZE 0, %width
+  %step = select i1 %back, USIZE %negative, USIZE %width
+  %wide.next = getelementptr i8, ptr %current, USIZE %step
+  br label %scan
+done:
+  ret ptr %current
 }
