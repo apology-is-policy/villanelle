@@ -1,0 +1,12 @@
+series,certificates,emitted_llvm_sha256
+pinned-1-ubuntu-24.04,"1 texts read, 2320 certificates validated, 0 failures",4c318e7cd7bfe44625cc3e9f38c5c2f31ac4fae22c8426f798b597bdb5e58cf2
+pinned-1-ubuntu-24.04-arm,"1 texts read, 2320 certificates validated, 0 failures",4c318e7cd7bfe44625cc3e9f38c5c2f31ac4fae22c8426f798b597bdb5e58cf2
+pinned-2-ubuntu-22.04,"1 texts read, 2320 certificates validated, 0 failures",4c318e7cd7bfe44625cc3e9f38c5c2f31ac4fae22c8426f798b597bdb5e58cf2
+pinned-2-ubuntu-24.04,"1 texts read, 2320 certificates validated, 0 failures",4c318e7cd7bfe44625cc3e9f38c5c2f31ac4fae22c8426f798b597bdb5e58cf2
+pinned-2-ubuntu-24.04-arm,"1 texts read, 2320 certificates validated, 0 failures",4c318e7cd7bfe44625cc3e9f38c5c2f31ac4fae22c8426f798b597bdb5e58cf2
+pinned-3-ubuntu-22.04,"1 texts read, 2320 certificates validated, 0 failures",4c318e7cd7bfe44625cc3e9f38c5c2f31ac4fae22c8426f798b597bdb5e58cf2
+pinned-3-ubuntu-24.04,"1 texts read, 2320 certificates validated, 0 failures",4c318e7cd7bfe44625cc3e9f38c5c2f31ac4fae22c8426f798b597bdb5e58cf2
+pinned-3-ubuntu-24.04-arm,"1 texts read, 2320 certificates validated, 0 failures",4c318e7cd7bfe44625cc3e9f38c5c2f31ac4fae22c8426f798b597bdb5e58cf2
+pinned-4-ubuntu-22.04,"1 texts read, 2320 certificates validated, 0 failures",4c318e7cd7bfe44625cc3e9f38c5c2f31ac4fae22c8426f798b597bdb5e58cf2
+pinned-4-ubuntu-24.04,"1 texts read, 2320 certificates validated, 0 failures",4c318e7cd7bfe44625cc3e9f38c5c2f31ac4fae22c8426f798b597bdb5e58cf2
+pinned-4-ubuntu-24.04-arm,"1 texts read, 2320 certificates validated, 0 failures",4c318e7cd7bfe44625cc3e9f38c5c2f31ac4fae22c8426f798b597bdb5e58cf2
