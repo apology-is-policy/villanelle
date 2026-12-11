@@ -48,3 +48,22 @@ control after_search(rows: [row], key: u8) ■ read {rank: u8} │ missing
 │ rule.key ← 9
 │ ■ read {value.rank}
 ╵
+
+extern control observe(rank: u8) ■ matched │ skipped │ failed {reason: string}
+
+struct observed {}
+implement search.fallible_predicate for observed
+│ type item := row
+│ type error := string
+│ control test(rule: &self, value: &row) ■ matched │ skipped │ failed {reason: string}
+│ │ forward observe(value.rank)
+│ ╵
+╵
+
+control watched(source: &[row]) ■ found {id: string} │ missing │ failed {reason: string}
+│ rule := observed {}
+│ Δ search.try_first(source, rule)
+│ ├ found {value} → ■ found {clone(value.id)}
+│ ├ missing       → ■
+│ └ failed        → ■
+╵

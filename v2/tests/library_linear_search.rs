@@ -114,3 +114,79 @@ fn a_hit_depends_on_the_source_and_releases_the_predicate_loan() {
         }
     }
 }
+
+struct Observations {
+    ranks: Vec<String>,
+    answers: villanelle_v2::host::Script,
+}
+
+impl villanelle_v2::host::Host for Observations {
+    fn call(
+        &mut self,
+        control: &villanelle_v2::typed::Control,
+        args: &[villanelle_v2::oracle::Value],
+        config: &villanelle_v2::oracle::Config,
+    ) -> Result<villanelle_v2::host::Answer, String> {
+        assert_eq!(control.name, "observe");
+        let [rank] = args else {
+            panic!("expected exactly one rank")
+        };
+        self.ranks.push(rank.to_string());
+        self.answers.call(control, args, config)
+    }
+}
+
+#[test]
+fn the_predicate_stops_at_the_first_answer_and_receives_the_original_ranks() {
+    use villanelle_v2::{differential, host};
+    let core = surface::elaborate_file(FILE)
+        .unwrap()
+        .closed_program()
+        .unwrap()
+        .print();
+    let rows = r#"[row {3, "a"}, row {2, "b"}, row {1, "c"}]"#;
+    for (input, answers, end, ranks) in [
+        (
+            rows,
+            "observe -> skipped; observe -> matched",
+            r#"done found {"b"}"#,
+            vec!["3", "2"],
+        ),
+        (
+            rows,
+            r#"observe -> failed {"stop"}"#,
+            r#"done failed {"stop"}"#,
+            vec!["3"],
+        ),
+        ("[]", "", "done missing {}", vec![]),
+    ] {
+        let directive = format!("//! run watched({input}) with [{answers}] => {end}");
+        let (typed, runs) = script::native_runs(&format!("{core}\n{directive}\n")).unwrap();
+        assert_eq!(runs.len(), 1);
+        let run = &runs[0];
+        for bits in [32, 64] {
+            let mut observed = Observations {
+                answers: host::Script {
+                    answers: run.answers.clone().into(),
+                },
+                ranks: Vec::new(),
+            };
+            let result = differential::compare(
+                &typed,
+                &run.entry,
+                run.arguments.clone(),
+                &mut observed,
+                &run.config(bits),
+            );
+            assert_eq!(result.verdict, differential::Verdict::Same);
+            assert_eq!(result.oracle.end.to_string(), end);
+            assert_eq!(observed.ranks, ranks);
+            assert!(observed.answers.answers.is_empty());
+            for opt in [0, 2] {
+                let native = codegen::run_native_batch(&typed, &runs, bits, opt).unwrap();
+                assert_eq!(native.len(), 1);
+                assert_eq!(native[0].0.to_string(), end);
+            }
+        }
+    }
+}
