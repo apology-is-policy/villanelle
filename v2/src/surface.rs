@@ -10796,6 +10796,7 @@ impl Elaborator {
         }
         let ty = written.map(|t| t.deref_type().clone());
         match (ty, names.len()) {
+            (Some(Type::String), _) => Ok(Walk::Scalars),
             (Some(Type::Vector(elem)), 1) => Ok(Walk::Elements(*elem)),
             (Some(Type::Vector(elem)), _) => Ok(Walk::Positions(*elem)),
             (Some(Type::Map(key, value)), 2) => Ok(Walk::Entries(*key, *value)),
@@ -10811,7 +10812,7 @@ impl Elaborator {
                 line,
                 "U10",
                 format!(
-                    "`∀ {} ∈ …` requires a vector, a map or an iterator, found {}",
+                    "`∀ {} ∈ …` requires a string, a vector, a map or an iterator, found {}",
                     names.join(", "),
                     described(other.as_ref())
                 ),
@@ -10895,10 +10896,33 @@ impl Elaborator {
         let collection = each.collection;
         let walk = self.walk_of(each, ctx)?;
 
+        // Keep one shared loan for the whole text walk. The ordinary borrow
+        // slot also gives an expression such as a string literal an owner.
+        let text;
+        let collection = if matches!(walk, Walk::Scalars) {
+            let ty = Type::Ref(BorrowMode::Shared, Box::new(Type::String));
+            let value = self.check_arg_into(collection, &ty, selection, ctx, out, line)?;
+            let name = ctx.fresh_hidden_var();
+            out.push(Statement {
+                selector: selection.clone(),
+                command: Command::Bind {
+                    mutable: false,
+                    name: name.clone(),
+                    ty: Some(ty),
+                    value,
+                },
+                line,
+            });
+            text = Expr::Name(name);
+            &text
+        } else {
+            collection
+        };
         let loop_name = ctx.fresh_hidden_var();
         let core_site = ctx.allocate_site(None, &loop_name, line)?;
         let param = match walk {
             Walk::Positions(_) | Walk::Range(_) => each.names[0].clone(),
+            Walk::Scalars if each.names.len() == 2 => each.names[0].clone(),
             _ => ctx.fresh_hidden_var(),
         };
         let end_site = ctx.fresh_test_site();
@@ -10964,6 +10988,18 @@ impl Elaborator {
             Walk::Entries(key, value) => {
                 bound.push((each.names[0].clone(), shared(key)));
                 bound.push((each.names[1].clone(), shared(value)));
+                bound.push((ctx.fresh_hidden_var(), usize_ty.clone()));
+                (
+                    usize_ty.clone(),
+                    Expr::Integer(Int::zero()),
+                    Some(at_most_len(&param, collection)),
+                )
+            }
+            Walk::Scalars => {
+                bound.push((
+                    each.names.last().expect("a scalar name").clone(),
+                    Type::Int(IntType::U32),
+                ));
                 bound.push((ctx.fresh_hidden_var(), usize_ty.clone()));
                 (
                     usize_ty.clone(),
@@ -11086,10 +11122,16 @@ impl Elaborator {
                 ],
                 Some(increment(&param)),
             ),
-            Walk::Entries(..) => {
-                let lent = match collection {
-                    Expr::Borrow(..) => collection.clone(),
-                    _ => Expr::Borrow(BorrowMode::Shared, Box::new(collection.clone())),
+            Walk::Entries(..) | Walk::Scalars => {
+                let (operation, found, lent) = match walk {
+                    Walk::Scalars => ("$text_step", "found", collection.clone()),
+                    _ => {
+                        let lent = match collection {
+                            Expr::Borrow(..) => collection.clone(),
+                            _ => Expr::Borrow(BorrowMode::Shared, Box::new(collection.clone())),
+                        };
+                        ("entry_at", "item", lent)
+                    }
                 };
                 (
                     vec![
@@ -11098,11 +11140,11 @@ impl Elaborator {
                             command: Command::Decide {
                                 site: end_site.clone(),
                                 mode: CallMode::Sync,
-                                operation: "entry_at".to_string(),
+                                operation: operation.to_string(),
                                 arguments: vec![lent, name(&param)],
                                 arms: vec![
                                     Arm {
-                                        alternative: "item".to_string(),
+                                        alternative: found.to_string(),
                                         names: bound.iter().map(|(n, _)| n.clone()).collect(),
                                     },
                                     Arm {
@@ -11115,7 +11157,7 @@ impl Elaborator {
                         },
                         ends("finished"),
                     ],
-                    Some(name(&bound[2].0)),
+                    Some(name(&bound.last().expect("the next position").0)),
                 )
             }
             Walk::Values(_) => (
@@ -11290,6 +11332,8 @@ enum Walk {
     Elements(Type),
     /// `∀ i, x ∈ p`: the position of each element and a borrow of it.
     Positions(Type),
+    /// `∀ x ∈ s` or `∀ i, x ∈ s`: a scalar value and optionally its byte position.
+    Scalars,
     /// `∀ k, v ∈ m`: borrows of the key and the value of each entry.
     Entries(Type, Type),
     /// `∀ x ∈ ▾v`: each element by value.
