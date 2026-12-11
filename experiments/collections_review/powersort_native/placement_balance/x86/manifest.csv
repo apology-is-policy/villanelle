@@ -1,0 +1,11 @@
+runner,file,archive,uncompressed_bytes,sha256
+placement-ubuntu-22.04-3,measure-a.csv,raw/placement-ubuntu-22.04-3-measure-a.csv.gz,571756,c49c3e1ff0e18a1881cfba5821b96845589d4014bab4876b36a119655b9176d0
+placement-ubuntu-22.04-3,measure-b.csv,raw/placement-ubuntu-22.04-3-measure-b.csv.gz,571781,f5c9eb21fef441dc80d2a45419ad1579938ae314adc2c11fc083152c5454b7c3
+placement-ubuntu-22.04-3,layout-a.nm.selected,raw/placement-ubuntu-22.04-3-layout-a.nm.selected.gz,504,6bf637ba06a36022ba52f461269d89e6f2d446c44fb524242a4d25188cfd55a1
+placement-ubuntu-22.04-3,layout-b.nm.selected,raw/placement-ubuntu-22.04-3-layout-b.nm.selected.gz,504,4df1c3e7bd54eb5e7772561fb6c7ed7ca0d54f53489fda121cae2b78878437c4
+placement-ubuntu-22.04-3,sha256.txt,raw/placement-ubuntu-22.04-3-sha256.txt.gz,694,2c35fb2fb1ba199c0061f9c1b3df2d8135a44559a01406d5ca4d9991c159b91b
+placement-ubuntu-24.04-2,measure-a.csv,raw/placement-ubuntu-24.04-2-measure-a.csv.gz,545743,7066a18455a3b4bba852ba4387db9beb14ab87671e5d231a20b8282f68320ed4
+placement-ubuntu-24.04-2,measure-b.csv,raw/placement-ubuntu-24.04-2-measure-b.csv.gz,545710,beb3fbfe70269919a1ad81ebe2a9f19afcdaf40f3c0076d8ac2c7d9755898aeb
+placement-ubuntu-24.04-2,layout-a.nm.selected,raw/placement-ubuntu-24.04-2-layout-a.nm.selected.gz,504,b46c8db803f72130d395044375436d4d4e6d3451e4caf3de8db5d5c2ebea0eb3
+placement-ubuntu-24.04-2,layout-b.nm.selected,raw/placement-ubuntu-24.04-2-layout-b.nm.selected.gz,504,ed417cf09c52d69438b109e24ff2b2611443aa83214650dedc958247c84eae8c
+placement-ubuntu-24.04-2,sha256.txt,raw/placement-ubuntu-24.04-2-sha256.txt.gz,694,8e46a975883c7795d5e97b35fe5b425021c93684395efea7199827d34252e98b
