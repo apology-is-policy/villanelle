@@ -823,6 +823,12 @@ impl Report {
                 walks.map_programs
             ));
         }
+        if walks.owned_vector_programs > 0 {
+            out.push_str(&format!(
+                "{} of the Rails walks consume a vector of owned vectors\n",
+                walks.owned_vector_programs
+            ));
+        }
         if walks.range_programs > 0 {
             out.push_str(&format!(
                 "{} Rails walks traverse an integer range\n",
