@@ -1515,7 +1515,35 @@ impl Solver {
                 counts.theory_checks += 1;
                 counts.rows += rows.len() as u64;
             });
-            match lia::solve(&rows, budget) {
+            let initial = *budget;
+            let before = counts::now();
+            let answer = lia::solve(&rows, budget);
+            let spent = initial - *budget;
+            if spent >= 20000 || matches!(answer, lia::Outcome::Limit) {
+                let after = counts::now();
+                eprintln!("candidate query={} number={} rows={} steps={} remaining={} exchanges={} entries={} splits={} omega={} splinters={} result={}",
+                    before.queries, before.candidates, rows.len(), spent, *budget,
+                    after.exchanges-before.exchanges, after.entries-before.entries,
+                    after.splits-before.splits, after.omega_tests-before.omega_tests,
+                    after.splinters-before.splinters, match &answer {
+                        lia::Outcome::Limit => "limit",
+                        lia::Outcome::Unsat {..} => "refuted",
+                        lia::Outcome::Sat(_) => "model",
+                    });
+                if matches!(answer, lia::Outcome::Limit) {
+                    let mut variables = std::collections::BTreeSet::new();
+                    for row in &rows {
+                        let terms = row.coeffs.iter().map(|(i,c)| {
+                            variables.insert(*i); format!("{c}*t{i}")
+                        }).collect::<Vec<_>>().join(" ");
+                        eprintln!("row {terms} <= {}", row.rhs);
+                    }
+                    for i in variables {
+                        eprintln!("term t{i} {:?}", self.terms[i]);
+                    }
+                }
+            }
+            match answer {
                 lia::Outcome::Limit => {
                     return Decision::Limit {
                         steps: self.step_limit,
