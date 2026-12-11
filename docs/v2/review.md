@@ -520,6 +520,13 @@ return the maintained byte-level responses in process. The production server and
 sections 16.155 and 16.156. The 5,000–10,000-line Phase 8 application
 exit remains open. See also oracle sections 16.118–16.125.
 
+The settings service now also runs against the public retry policy over
+real loopback connections (oracle section 16.169). The success wire
+assertion uses pretty JSON, as specified by the frozen settings writer
+in `library/host/json_string_map.rs`. Its first draft incorrectly
+expected compact JSON. This fixture exercises retries, storage and
+concurrency; the application size exit remains open.
+
 The full gate at checkpoint 60 repeated all twenty campaigns. Each
 exited zero with no retained witness. Their reports were byte-identical
 to checkpoint 50. The 10,000-seed campaigns exercise each slice on

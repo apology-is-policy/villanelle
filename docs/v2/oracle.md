@@ -7344,6 +7344,24 @@ withdraws pending operations. The C fixture checks peer EOF and refusal of a
 non-loopback host. The server and client remain separately linked consumers of
 the native wait interface.
 
+### 16.169 Retrying a real read after a storage failure, 11 December 2026
+
+The public corpus fetch control issues a complete GET to the local settings
+service. The exchange retains its deadline across partial writes and reads the
+length-framed UTF-8 reply. Each attempt closes its own connection. The
+integration waits for the real sleep to be parked before replacing a malformed
+settings file. The next request receives status 200 and the pretty-printed
+JSON with an unchanged Unicode value.
+
+Run `applications/settings/host/smoke.sh target/debug/vn2`. An unknown route
+returns 404 on one connection. A permanently unreadable JSON object yields two
+status-500 replies and the exact exhaustion message. Changing the retry policy
+to treat 500 as final makes the permanent-failure case fail. The same three
+cases ran locally in ordinary and address-sanitized builds at optimization
+levels zero and two. The response reader is tested at every possible split of
+four responses emitted by the actual writer, including a split inside a
+multibyte scalar.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
