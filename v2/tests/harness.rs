@@ -545,6 +545,46 @@ control sample() ■ { got { values: [u8], empty: usize } }
     assert_eq!(refused.clause, "P5");
 }
 
+/// The first 40 seeds of the mutation campaign contain only empty slices.
+/// At depth zero, seed 563 reaches both nonempty slices of its local vector.
+/// Reverse them one at a time: each must get stuck at its own range.
+#[test]
+fn the_mutator_reverses_reachable_slices_in_a_generated_program() {
+    use villanelle_v2::{check, int::Int, oracle::Value};
+
+    let seed = 563;
+    let source = fuzz::program_in(seed, 5).print();
+    let tree = text::parse(&source).expect("reads with source line numbers");
+    let program = resolve::resolve(&tree).expect("resolves");
+    check::check(&program).expect("checker accepts the original");
+    let runs = [("c0".to_string(), vec![Value::Int(Int::from_u64(0))])];
+    let config = Config::default();
+    let mut host = Arithmetic(fuzz::host_of(&program, seed, 5));
+    let before = compare(&program, "c0", runs[0].1.clone(), &mut host, &config);
+    assert_eq!(before.verdict, Verdict::Same);
+    assert_eq!(before.oracle.rules.get("E-Slice"), Some(&2));
+
+    let mut locations = BTreeSet::new();
+    for mutant in mutate(&tree)
+        .into_iter()
+        .filter(|m| m.kind == Kind::SwapSliceBounds)
+    {
+        let Class::Stuck(stuck) = classify(&mutant, &runs, seed, &config) else {
+            panic!("the generated reversed slice was not reached");
+        };
+        assert_eq!((stuck.state, stuck.clause), (7, "E-Slice"));
+        locations.insert(stuck.line);
+        let typed = resolve::resolve(&mutant.program).expect("resolves");
+        assert_eq!(
+            check::check(&typed)
+                .expect_err("reversed range rejected")
+                .clause,
+            "P5"
+        );
+    }
+    assert_eq!(locations.len(), 2);
+}
+
 /// The closures that the generator of slice 5 writes resolve in each of the
 /// first 900 programs ([W14], [W15]), which hold every shape of them often
 /// enough: a function given by name has no precondition and the type of
