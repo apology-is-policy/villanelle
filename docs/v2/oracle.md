@@ -6291,6 +6291,20 @@ duplicates, an empty input and a stop at either end. Every case runs in both
 interpreters and four native configurations. Passing an already moved vector
 to the partition is refused by [O2] and stuck at [X2].
 
+### 16.104 Evaluation of an explicitly lent or previously bound swap receiver, 11 December 2026
+
+The native lowering of checked indexed swap now uses the common operand
+evaluator. For a fresh exclusive borrow, both value indices are evaluated
+before computing the place being lent. For an exclusive borrow bound by a
+previous statement, its place has already been computed.
+
+Run `cargo test --test collection_swap_native`. The real C host observes
+requests of one, two and three bytes for a fresh receiver and three, one and
+two bytes for an already bound receiver. Each case makes three releases. Both
+the successful and out-of-bounds inputs run at 32 and 64 bits and at
+optimization levels 0 and 2. The tests also check the original nested vector
+after the call.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

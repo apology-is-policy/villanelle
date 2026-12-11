@@ -7728,13 +7728,10 @@ fn emit_swap(
     out_slots: &[Vec<String>],
     on_done: impl FnOnce(&mut IrEmitter<'_, '_>, &str, &[Vec<String>], Vec<ReadOperand>),
 ) {
-    let access = VarAccess::ControlSlots(body);
-    // [E-Operands]: evaluate the two value indices before resolving the
-    // exclusive vector place. Its path may itself have a computed index.
-    let left = em.emit_expr(&arguments[1], &access);
-    let right = em.emit_expr(&arguments[2], &access);
-    let vector = em.emit_read_operand(&arguments[0], &access);
-    let vector_ptr = em.read_operand_ptr(&vector).to_string();
+    let operands = em.emit_exprs_ordered(arguments, &VarAccess::ControlSlots(body));
+    let [vector_ptr, left, right] = operands.as_slice() else {
+        unreachable!("resolved swap takes a vector borrow and two indices");
+    };
     let Type::Vector(element) = arguments[0].ty().deref_type().clone() else {
         unreachable!();
     };
@@ -7768,8 +7765,8 @@ fn emit_swap(
     let _ = writeln!(em.code, "{move_label}:");
     let data = em.fresh_reg();
     let _ = writeln!(em.code, "  {data} = load ptr, ptr {vector_ptr}");
-    let left_index = em.emit_zext_usize_to_i64(&left);
-    let right_index = em.emit_zext_usize_to_i64(&right);
+    let left_index = em.emit_zext_usize_to_i64(left);
+    let right_index = em.emit_zext_usize_to_i64(right);
     let left_ptr = em.fresh_reg();
     let right_ptr = em.fresh_reg();
     let left_value = em.fresh_reg();
@@ -7788,7 +7785,7 @@ fn emit_swap(
     let _ = writeln!(em.code, "  store {element} {left_value}, ptr {right_ptr}");
     let _ = writeln!(em.code, "  br label %{done_label}");
     let _ = writeln!(em.code, "{done_label}:");
-    on_done(em, &tag, out_slots, vec![vector]);
+    on_done(em, &tag, out_slots, Vec::new());
 }
 
 fn emit_take(

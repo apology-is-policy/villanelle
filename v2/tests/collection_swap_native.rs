@@ -25,6 +25,14 @@ control nested_operands(values : &~[[u8]], k : u8)
     s.swapped ▷ ■ swapped {}
     ⊤ ▷ ■ out_of_bounds {}
 
+control bound_operands(values : &~[[u8]], k : u8)
+    ⊢ len(values) ≥ 4
+    ■ { swapped {} │ out_of_bounds {} }
+    ⊤ ▷ row : &~[u8] := &~values[len([k, k, k])]
+    ⊤ ▷ s : Δ swap(row, len([k]), len([k, k])) ▸ swapped {} │ out_of_bounds {}
+    s.swapped ▷ ■ swapped {}
+    ⊤ ▷ ■ out_of_bounds {}
+
 control use_nested(input : [[u8]], k : u8)
     ⊢ len(input) ≥ 4
     ■ { done {output : [[u8]]} }
@@ -45,12 +53,12 @@ const HOST: &str = r#"
 #include <stdio.h>
 
 static unsigned observing, requests, releases;
+static const unsigned allocation_order[2][3] = {{1, 2, 3}, {3, 1, 2}};
 void *forbidden_malloc(size_t n) {
     if (!observing) abort();
-    // The value indices construct one byte, then two bytes. Resolving the
-    // exclusive operand constructs three bytes to index the outer vector.
+    // Distinguish an exclusive borrow taken during the call from one already bound.
     ++requests;
-    if (n != requests) {
+    if (requests > 3 || n != allocation_order[observing - 1][requests - 1]) {
         fprintf(stderr, "operand allocation %u requested %zu bytes\n", requests, n);
         abort();
     }
@@ -127,20 +135,24 @@ int main(void) {
     exercise(2, 0);
     exercise(0, 1);
 
-    uint8_t bytes[] = {2, 4, 9};
-    vn2_vec rows[4] = {{0}, {0}, {0}, {bytes, 3, 0}};
-    vn2_vec outer = {rows, 4, 0};
-    for (unsigned len = 1; len <= 3; len += 2) {
-        rows[3].len = len;
-        requests = releases = 0;
-        observing = 1;
-        int32_t result = vn2_call_nested_operands(&outer, 7);
-        observing = 0;
-        assert(result == (len == 3 ? VN2_NESTED_OPERANDS_SWAPPED :
-            VN2_NESTED_OPERANDS_OUT_OF_BOUNDS));
-        assert(requests == 3 && releases == 3);
+    for (unsigned mode = 1; mode <= 2; ++mode) {
+        uint8_t bytes[] = {2, 4, 9};
+        vn2_vec rows[4] = {{0}, {0}, {0}, {bytes, 3, 0}};
+        vn2_vec outer = {rows, 4, 0};
+        for (unsigned len = 1; len <= 3; len += 2) {
+            rows[3].len = len;
+            requests = releases = 0;
+            observing = mode;
+            int32_t result = mode == 1 ? vn2_call_nested_operands(&outer, 7) :
+                vn2_call_bound_operands(&outer, 7);
+            observing = 0;
+            assert(result == (len == 3 ? VN2_NESTED_OPERANDS_SWAPPED :
+                VN2_NESTED_OPERANDS_OUT_OF_BOUNDS));
+            assert(requests == 3 && releases == 3);
+            assert(bytes[0] == 2 && bytes[1] == (len == 3 ? 9 : 4) &&
+                   bytes[2] == (len == 3 ? 4 : 9));
+        }
     }
-    assert(bytes[0] == 2 && bytes[1] == 9 && bytes[2] == 4);
 }
 "#;
 
