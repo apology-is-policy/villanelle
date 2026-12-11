@@ -1,5 +1,5 @@
-//! [U10] in the normal slice-5 campaign, in the original Rails source and
-//! against an explicit indexed loop on the original vector.
+//! [U10] in the normal slice-5 campaign, from the original Rails source
+//! through the checker and execution, with an independent loop and expected output.
 
 use villanelle_v2::{fuzz, script};
 
@@ -24,14 +24,32 @@ fn the_seeded_rails_source_varies_the_walk_and_the_ordered_observations() {
         .iter()
         .filter(|s| s.starts_with("control walk(low:"))
         .count();
+    let owned: Vec<_> = sources
+        .iter()
+        .filter(|s| s.contains("∀ row ∈ ▾rows"))
+        .collect();
     assert_eq!(
-        (vectors, iterators.len(), ranges, maps.len()),
-        (29, 23, 37, 32)
+        (vectors, iterators.len(), ranges, maps.len(), owned.len()),
+        (29, 23, 37, 32, 32)
     );
     assert_eq!(
         sources.len(),
-        vectors + iterators.len() + ranges + maps.len()
+        vectors + iterators.len() + ranges + maps.len() + owned.len()
     );
+    for fragment in [
+        "■ auto",
+        "■ seen {out: [[",
+        "║ ? len(row) = 0",
+        "║ ? len(row) = 1",
+        "║ payload.push(",
+        "║ out.push(row)",
+        "walk([[]])",
+    ] {
+        assert!(
+            owned.iter().any(|source| source.contains(fragment)),
+            "{fragment}"
+        );
+    }
     for fragment in [
         "■ auto",
         "table: &u8 ⇀",
@@ -213,6 +231,10 @@ fn walking_a_generated_moved_cursor_twice_is_stuck_and_rejected_o2() {
         "│ ■ seen {out, log}\n╵",
         "│ ∀ extra ∈ iter\n│ ║ out.push(u64(extra))\n│ ■ seen {out, log}\n╵",
     );
+    stuck_and_rejected_o2(&wrong);
+}
+
+fn stuck_and_rejected_o2(wrong: &str) {
     let script = format!("{wrong}//! run walk([]) => stuck X2 E-Var\n");
     let report = script::check_surface(&script);
     assert!(
@@ -222,9 +244,9 @@ fn walking_a_generated_moved_cursor_twice_is_stuck_and_rejected_o2() {
     );
     assert_eq!(report.runs, 1);
     assert!(report.stuck_in.contains_key("walk"));
-    let typed = villanelle_v2::load_surface(&wrong).expect("a second walk still resolves");
-    let error = villanelle_v2::check::check(&typed)
-        .expect_err("the old name moved into the first traversal");
+    let typed = villanelle_v2::load_surface(wrong).expect("the reused name still resolves");
+    let error =
+        villanelle_v2::check::check(&typed).expect_err("the original name moved into the walk");
     assert_eq!(error.clause, "O2");
 }
 
@@ -350,4 +372,58 @@ fn generated_integer_ranges_freeze_their_end_and_exclude_it() {
         "{:?}",
         changed.failures
     );
+}
+
+#[test]
+fn consuming_nested_vectors_preserves_each_moved_row_up_to_the_exit() {
+    // Seed 39 moves each row into the output, including an empty inner row.
+    // Seed 87 appends a marker to each moved row and exits before a length-one row.
+    for seed in [39, 87] {
+        let options = fuzz::Options {
+            slice: 5,
+            native: true,
+            entries: 1,
+            hosts: 1,
+            ..Default::default()
+        };
+        let report = fuzz::campaign(seed, 1, &options);
+        assert!(
+            report.findings.is_empty(),
+            "seed {seed}: {:?}",
+            report.findings
+        );
+        let counts = report.rails_walks;
+        assert_eq!(
+            (
+                counts.owned_vector_programs,
+                counts.accepted_pairs,
+                counts.compared_pairs,
+                counts.native_runs
+            ),
+            (1, 1, 6, 12)
+        );
+        let source = fuzz::rails_walk_source(seed, 200_000).unwrap();
+        assert!(source.contains("∀ row ∈ ▾rows"));
+        if seed == 39 {
+            assert!(source.contains("out.push(row)"));
+            let (program, _) = source.split_once("//! check").unwrap();
+            let reused =
+                program.replace("│ ■ seen {out}\n╵", "│ reuse := rows\n│ ■ seen {reuse}\n╵");
+            stuck_and_rejected_o2(&reused);
+        } else {
+            assert!(source.contains("║ ? len(row) = 1"));
+            let wrong = source.replace("payload.push(242)", "payload.push(241)");
+            let result = script::check_surface(&wrong);
+            assert_eq!(result.runs, 3);
+            assert!(result.stuck.is_empty());
+            assert!(
+                result
+                    .failures
+                    .iter()
+                    .any(|error| error.contains("run walk: expected")),
+                "{:?}",
+                result.failures
+            );
+        }
+    }
 }
