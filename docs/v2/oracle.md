@@ -6636,6 +6636,23 @@ the changed process status. Nested calls still return ordinary tags. Printed
 core currently contains no process defaults, so this evidence applies to
 compilation from a Rails source entry.
 
+### 16.125 Structured settings execution reports, 11 December 2026
+
+The settings executable accepts `--json`. Its report contains the actual
+effectful calls and codec events in order, emitted messages and the terminal
+outcome with typed fields. It preserves empty strings, embedded NUL, Unicode
+and sorted map entries. Rails trims keys locally. The v2 declaration records
+`file.write` for replacement while the frozen v1 manifest records
+`file.replace`.
+
+Run `applications/settings/host/smoke.sh target/debug/vn2`. Eleven full
+reports and two real uncertain replacements expose the process boundary.
+Removing the replacement event breaks the successful-set expectation. Four
+frozen v1 interpreter scenarios on Linux and macOS matched the ordered
+contents after accounting for the two source differences. [Cross-platform
+reference and mutant
+runs](https://github.com/apology-is-policy/villanelle/actions/runs/48778358286)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

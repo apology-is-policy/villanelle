@@ -67,10 +67,11 @@ for extra in (["--entry", "set", "--", name, "a"], ["--entry", "unknown", "--", 
 
 # Guarantee that load has opened the original file before changing what rename
 # will find. The storage adapter, filesystem and rename error are all real.
-def uncertain(entry, args, source):
-    dest = work / ("fifo-" + entry)
+def uncertain(entry, args, source, json_output=False):
+    mode = ["--json"] if json_output else []
+    dest = work / ("fifo-" + entry + ("-json" if json_output else ""))
     os.mkfifo(dest)
-    p = subprocess.Popen([binary, "--entry", entry, "--", dest, *args], cwd=work,
+    p = subprocess.Popen([binary, *mode, "--entry", entry, "--", dest, *args], cwd=work,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         until = time.monotonic() + 10
@@ -88,14 +89,28 @@ def uncertain(entry, args, source):
             writer.write(source)
         out, err = p.communicate(timeout=10)
         assert p.returncode == 4 and err == b"", (p.returncode, out, err)
-        assert "os error" in field(out, "commit_uncertain") and dest.is_dir()
+        assert dest.is_dir()
+        if json_output:
+            report = json.loads(out)
+            assert report["outcome"] == "commit_uncertain", report
+            [message] = report["fields"]
+            assert message["kind"] == "string" and "os error" in message["value"]
+            events = report["events"]
+            assert [e["operation"] for e in events] == [
+                "file_read", "json_decode", "json_encode", "file_replace"]
+            assert events[-1] == {"kind": "primitive", "operation": "file_replace",
+                "arguments": [events[0]["arguments"][0], events[-2]["fields"][0], events[0]["arguments"][1]],
+                "outcome": "commit_uncertain", "fields": [message], "effects": ["file.write"]}
+        else:
+            assert "os error" in field(out, "commit_uncertain")
     finally:
         if p.poll() is None:
             p.kill()
             p.wait()
 
 
-uncertain("set", ["a", "b"], b"{}")
-uncertain("remove", ["a"], b'{"a":"b"}')
+for json_output in (False, True):
+    uncertain("set", ["a", "b"], b"{}", json_output)
+    uncertain("remove", ["a"], b'{"a":"b"}', json_output)
 assert not list(work.glob(".tellur-file-*"))
 print("settings CLI: real file process cycle, Unicode, OS errors and statuses 0/1/2/3/4")

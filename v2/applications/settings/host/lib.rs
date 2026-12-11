@@ -2,6 +2,8 @@
 //! descriptors and copies outputs into allocations compatible with the generated code.
 use std::{collections::BTreeMap, ffi::c_void, slice, str};
 
+mod report;
+
 // The shared implementations use the outcome names of their original manifest.
 #[allow(non_camel_case_types)]
 mod rust_api {
@@ -86,6 +88,26 @@ unsafe fn output(out: *mut c_void, text: &str, tag: i32) -> i32 {
     tag
 }
 
+/// The outcome that a text-returning adapter actually delivers, including the
+/// selected C output slot. Record it before transferring its owned string.
+unsafe fn finish_text(
+    operation: &str,
+    effects: &[&str],
+    args: impl FnOnce() -> Vec<serde_json::Value>,
+    (outcome, tag, field): (&str, i32, Option<(*mut c_void, String)>),
+) -> i32 {
+    report::primitive(operation, effects, outcome, || {
+        (
+            args(),
+            field.iter().map(|(_, text)| report::text(text)).collect(),
+        )
+    });
+    match field {
+        Some((out, text)) => unsafe { output(out, &text, tag) },
+        None => tag,
+    }
+}
+
 #[unsafe(no_mangle)]
 unsafe extern "C" fn settings_file_read(
     path: Bytes,
@@ -99,11 +121,19 @@ unsafe extern "C" fn settings_file_read(
         Ok(p) => p,
         Err(e) => return unsafe { output(failure, &e.to_string(), tags.failed) },
     };
-    match text_file::file_read(path, limit) {
-        read(s) => unsafe { output(text, &s, tags.ok) },
-        read_failed(s) => unsafe { output(failure, &s, tags.failed) },
-        missing => tags.missing,
-        too_large => tags.too_large,
+    let result = match text_file::file_read(path, limit) {
+        read(s) => ("read", tags.ok, Some((text, s))),
+        read_failed(s) => ("read_failed", tags.failed, Some((failure, s))),
+        missing => ("missing", tags.missing, None),
+        too_large => ("too_large", tags.too_large, None),
+    };
+    unsafe {
+        finish_text(
+            "file_read",
+            &["file.read"],
+            || vec![report::text(path), report::number(limit)],
+            result,
+        )
     }
 }
 
@@ -122,11 +152,25 @@ unsafe extern "C" fn settings_file_replace(
         Ok(parts) => parts,
         Err(e) => return unsafe { output(failure, &e.to_string(), tags.failed) },
     };
-    match text_file::file_replace(path, text, limit) {
-        replaced => tags.ok,
-        write_failed(s) => unsafe { output(failure, &s, tags.failed) },
-        commit_uncertain(s) => unsafe { output(uncertain, &s, tags.uncertain) },
-        too_large => tags.too_large,
+    let result = match text_file::file_replace(path, text, limit) {
+        replaced => ("replaced", tags.ok, None),
+        write_failed(s) => ("write_failed", tags.failed, Some((failure, s))),
+        commit_uncertain(s) => ("commit_uncertain", tags.uncertain, Some((uncertain, s))),
+        too_large => ("too_large", tags.too_large, None),
+    };
+    unsafe {
+        finish_text(
+            "file_replace",
+            &["file.write"],
+            || {
+                vec![
+                    report::text(path),
+                    report::text(text),
+                    report::number(limit),
+                ]
+            },
+            result,
+        )
     }
 }
 
@@ -139,18 +183,28 @@ unsafe extern "C" fn settings_json_decode(
 ) -> i32 {
     use rust_api::json_decode_outcome::*;
     let text = match unsafe { text.as_str() } {
-        Ok(s) => s.to_owned(),
+        Ok(s) => s,
         Err(e) => return unsafe { output(failure, &e.to_string(), tags.failed) },
     };
-    match json_string_map::json_decode(text) {
+    match json_string_map::json_decode(text.to_owned()) {
         decoded(entries) => {
+            report::primitive("json_decode", &[], "decoded", || {
+                (vec![report::text(text)], vec![report::map(&entries)])
+            });
             unsafe { settings_begin_map(map, entries.len()) };
             for (pos, (k, v)) in entries.iter().enumerate() {
                 unsafe { settings_put_entry(map, pos, Bytes::from_str(k), Bytes::from_str(v)) };
             }
             tags.ok
         }
-        invalid(s) => unsafe { output(failure, &s, tags.failed) },
+        invalid(s) => unsafe {
+            finish_text(
+                "json_decode",
+                &[],
+                || vec![report::text(text)],
+                ("invalid", tags.failed, Some((failure, s))),
+            )
+        },
     }
 }
 
@@ -178,10 +232,11 @@ unsafe extern "C" fn settings_json_encode(
             Err(e) => return unsafe { output(failure, &e.to_string(), tags.failed) },
         }
     }
-    match json_string_map::json_encode(&entries) {
-        encoded(s) => unsafe { output(text, &s, tags.ok) },
-        encode_failed(s) => unsafe { output(failure, &s, tags.failed) },
-    }
+    let result = match json_string_map::json_encode(&entries) {
+        encoded(s) => ("encoded", tags.ok, Some((text, s))),
+        encode_failed(s) => ("encode_failed", tags.failed, Some((failure, s))),
+    };
+    unsafe { finish_text("json_encode", &[], || vec![report::map(&entries)], result) }
 }
 
 #[unsafe(no_mangle)]
