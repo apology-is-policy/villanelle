@@ -42,7 +42,8 @@ Options of `fuzz`:
                  5 for those with limits, checked arithmetic, data equality, recursion and boxed trees
   --mutants      try the mutants of each program too
   --native       compile each accepted program and run it too (needs clang)
-  --show         print the programs and try nothing
+  --show         print the core programs and try nothing
+  --show-rails   print the generated Rails walks of the slice-5 seeds and try nothing
   --out DIR      write each finding to a file in DIR
   --fuel N       steps of one run (default: 200000)
   --mutant-fuel N  steps of one run of a mutant (default: 20000)
@@ -367,6 +368,7 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
     let mut first = 1u64;
     let mut count = 100u64;
     let mut show = false;
+    let mut show_rails = false;
     let mut out: Option<String> = None;
     let mut options = fuzz::Options::default();
     let mut rest = arguments.iter();
@@ -386,9 +388,23 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
             "--native" => options.native = true,
             "--slice" => options.slice = number("--slice")? as u8,
             "--show" => show = true,
+            "--show-rails" => show_rails = true,
             "--out" => out = Some(rest.next().ok_or("`--out` takes a directory")?.clone()),
             _ => return Err(USAGE.to_string()),
         }
+    }
+    if show_rails {
+        if show || options.slice != 5 {
+            return Err(
+                "`--show-rails` takes `--slice 5` and is a separate display from `--show`".into(),
+            );
+        }
+        for seed in first..first + count {
+            if let Some(source) = fuzz::rails_walk_source(seed, options.fuel) {
+                println!("┄ seed {seed}\n{source}");
+            }
+        }
+        return Ok(true);
     }
     if show {
         for seed in first..first + count {
@@ -409,12 +425,18 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
     if let Some(directory) = out {
         std::fs::create_dir_all(&directory).map_err(|error| format!("{directory}: {error}"))?;
         for (index, finding) in report.findings.iter().enumerate() {
-            let path = format!(
-                "{directory}/seed{}-{}-{index}.core",
-                finding.seed, finding.kind
-            );
+            let stem = format!("{directory}/seed{}-{}-{index}", finding.seed, finding.kind);
+            let path = if let Some(core) = &finding.reference_core {
+                let reference = format!("{stem}-reference.core");
+                std::fs::write(&reference, core)
+                    .map_err(|error| format!("{reference}: {error}"))?;
+                format!("{stem}.rails")
+            } else {
+                format!("{stem}.core")
+            };
             let text = format!(
-                "┄ vn2 fuzz --seed {} --count 1: {}\n┄ {}\n{}",
+                "┄ vn2 fuzz --slice {} --seed {} --count 1: {}\n┄ {}\n{}",
+                options.slice,
                 finding.seed,
                 finding.kind,
                 finding.detail.replace('\n', " "),
