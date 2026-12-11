@@ -1,0 +1,17 @@
+import "../../../v2/library/ordering.rails" as ordering
+struct row {rank: u32, owner: string}
+struct direction {down: bool}
+implement ordering.comparator for direction
+│ type item := row
+│ control compare(rule: &direction, a: &row, b: &row) ■ before │ equal │ after
+│ │ ? a.rank = b.rank → ■ equal
+│ │ ? rule.down →
+│ │ ┆ ? a.rank > b.rank → ■ before
+│ │ ┆ ■ after
+│ │ ? a.rank < b.rank → ■ before
+│ │ ■ after
+│ ╵
+╵
+control combine(left: [row], right: [row], rule: &direction) ■ merged {values: [row]}
+│ forward ordering.merge(left, right, rule)
+╵
