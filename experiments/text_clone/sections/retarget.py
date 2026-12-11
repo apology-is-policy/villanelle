@@ -1,0 +1,55 @@
+"""Give an emitted immutable-region module one linked range of collectible atoms."""
+import re
+
+
+def symbol(name, darwin):
+    return f'@"\\01section${name}$__TEXT$__vn2txt"' if darwin else '@__vn2_literal_'+name
+
+
+def adapt(ir, darwin, observer=False):
+    pooled=re.search(r'^@vn2_literal_region = private constant \[(\d+) x i8\] c"(.*)", align 1$',ir,re.M)
+    if not pooled:
+        return ir
+    total=int(pooled[1]); encoded=pooled[2]
+    atoms=re.findall(r'^(?P<name>@\.str\.\d+) = private alias \[(?P<len>\d+) x i8\], ptr getelementptr \(i8, ptr @vn2_literal_region, i64 (?P<offset>\d+)\)$',ir,re.M)
+    assert sum(int(length) for _,length,_ in atoms)==total
+    cursor=0;offset=0;declarations=[]
+    for i,(name,length,at) in enumerate(atoms):
+        n=int(length);assert offset==int(at); first=cursor
+        for _ in range(n):cursor+=3 if encoded[cursor]=='\\' else 1
+        data=encoded[first:cursor];assert data.endswith('\\00')
+        section='__TEXT,__vn2txt,regular' if darwin else f'.vn2lit.{i}'
+        declarations.append(f'{name} = private constant [{n} x i8] c"{data}", section "{section}", align 1')
+        offset+=n
+    assert cursor==len(encoded)
+    start,end=symbol('start',darwin),symbol('end',darwin)
+    linkage='external' if darwin else 'extern_weak hidden'
+    declarations += [f'{start} = {linkage} global i8',f'{end} = {linkage} global i8']
+    ir=ir[:pooled.start()]+'\n'.join(declarations)+ir[pooled.end():]
+    ir=re.sub(r'^@\.str\.\d+ = private alias .*\n','',ir,flags=re.M)
+    old=f'''  %base = ptrtoint ptr @vn2_literal_region to i64
+  %offset = sub i64 %addr, %base
+  %inside = icmp ult i64 %offset, {total}
+  %remaining = sub i64 {total}, %offset'''
+    new=f'''  %base = ptrtoint ptr {start} to i64
+  %limit = ptrtoint ptr {end} to i64
+  %have_start = icmp ne i64 %base, 0
+  %above = icmp uge i64 %addr, %base
+  %below = icmp ult i64 %addr, %limit
+  %bounded = and i1 %above, %below
+  %inside = and i1 %have_start, %bounded
+  %remaining = sub i64 %limit, %addr'''
+    if old in ir:ir=ir.replace(old,new)
+    assert '@vn2_literal_region' not in ir
+    # An observation used only by the retained-size C consumer. It carries no
+    # native reference to any individual literal.
+    if not observer:
+        return ir
+    return ir+f'''\ndefine hidden i64 @study_section_extent() {{
+entry:
+  %lo = ptrtoint ptr {start} to i64
+  %hi = ptrtoint ptr {end} to i64
+  %width = sub i64 %hi, %lo
+  ret i64 %width
+}}
+'''
