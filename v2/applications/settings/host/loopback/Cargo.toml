@@ -6,6 +6,9 @@ publish = false
 
 [lib]
 path = "lib.rs"
-crate-type = ["staticlib"]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+httparse = "=1.10.1"
 
 [workspace]

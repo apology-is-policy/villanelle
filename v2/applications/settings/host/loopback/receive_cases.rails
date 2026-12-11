@@ -1,0 +1,17 @@
+import "../../loopback_http.rails" as transport
+
+async control receive(connection: &http_connection) ■ auto
+│ forward await transport.receive_cancellable(connection)
+╵
+
+//! check
+//! run receive(http_connection#3) with [http_receive -> request {"GET", "/settings", {"host" ↦ "localhost"}, ""}] => done request {"GET", "/settings", {"host" ↦ "localhost"}, ""}
+//! run receive(http_connection#3) with [http_receive -> malformed {"invalid HTTP version"}] => done malformed {"invalid HTTP version"}
+//! run receive(http_connection#3) with [http_receive -> headers_too_large] => done headers_too_large
+//! run receive(http_connection#3) with [http_receive -> body_too_large] => done body_too_large
+//! run receive(http_connection#3) with [http_receive -> unsupported_transfer] => done unsupported_transfer
+//! run receive(http_connection#3) with [http_receive -> unsupported_expectation] => done unsupported_expectation
+//! run receive(http_connection#3) with [http_receive -> timed_out] => done timed_out
+//! run receive(http_connection#3) with [http_receive -> disconnected] => done disconnected
+//! run receive(http_connection#3) with [http_receive -> failed {"read error"}] => done failed {"read error"}
+//! run receive(http_connection#3) with [http_receive -> cancelled] => done cancelled
