@@ -15113,6 +15113,16 @@ fn format_simple_stmt_inline(stmt: &SurfaceStmt) -> String {
 }
 
 fn is_short_inline_stmt(stmt: &SurfaceStmt) -> bool {
+    if let SurfaceStmt::Decide { vertical, .. } = stmt {
+        if *vertical {
+            return false;
+        }
+        // Render the decision with its own operand and arm breaks. The label
+        // checks its prefix and alignment against the final width separately.
+        let mut lines = FormatLines::default();
+        format_stmt(stmt, "", &mut lines);
+        return lines.text.len() == 1;
+    }
     if let SurfaceStmt::Written { text, stmt, .. } = stmt {
         // Grouping can disappear when the expression is printed. Only a
         // surviving list break requires the statements below their label.
