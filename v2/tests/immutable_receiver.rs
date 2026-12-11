@@ -23,7 +23,7 @@ control arrange(values: [record], rule: &direction) ■ sorted {values: [record]
 //! run arrange([record {1, "a"}, record {2, "b"}, record {1, "c"}], direction {true}) => done sorted {[record {2, "b"}, record {1, "a"}, record {1, "c"}]}
 "#;
 
-fn inspect(name: &str, source: &str, expected: usize) {
+fn inspect(name: &str, source: &str, expected: usize) -> villanelle_v2::typed::Program {
     let dir = std::env::temp_dir().join(format!(
         "vn2_immutable_receiver_{}_{}",
         std::process::id(),
@@ -60,6 +60,7 @@ fn inspect(name: &str, source: &str, expected: usize) {
         }
     }
     std::fs::remove_dir_all(dir).unwrap();
+    p
 }
 
 #[test]
@@ -110,7 +111,7 @@ fn other_receiver_shapes_and_escaping_or_external_observations_keep_their_argume
             "│ │ ? a.rank = b.rank",
             "│ │ Δ observe(rule): seen\n│ │ ? a.rank = b.rank",
         );
-    inspect("external", &external, 0);
+    external_observer(&inspect("external", &external, 0));
     let escaping=source.replace("implement ordering","control flag(rule: &direction) ■ seen {value: &bool ∈ rule}\n│ ■ seen {&rule.down}\n╵\nimplement ordering")
         .replace("│ │ ? rule.down →","│ │ Δ flag(rule): seen {value}\n│ │ ? value →");
     inspect("escape", &escaping, 0);
@@ -134,4 +135,77 @@ control repeat(rule: &direction) ■ finished {value: bool}
 //! run repeat(direction {false}) => done finished {false}
 "#;
     inspect("read_only_graph", read_only, 0);
+}
+
+// A conforming host may compare the address of the shared argument with the
+// caller's independently stored receiver while that borrow remains live.
+fn external_observer(program: &villanelle_v2::typed::Program) {
+    const HOST: &str = r#"
+#include "module.h"
+#include <assert.h>
+#include <stdlib.h>
+static const vn2_struct_direction *expected;
+static unsigned calls;
+int32_t vn2_ext_observe(const vn2_struct_direction *received) {
+    assert(received == expected && !received->down);
+    ++calls; return 0;
+}
+int main(void) {
+    static const char a[] = "a", b[] = "b";
+    vn2_struct_record *records = malloc(2 * sizeof(*records));
+    assert(records);
+    records[0] = (vn2_struct_record){2, {a, 1, 0}};
+    records[1] = (vn2_struct_record){1, {b, 1, 0}};
+    vn2_vec input = {records, 2, 2}, output = {0};
+    const vn2_struct_direction direction = {0};
+    expected = &direction;
+    assert(vn2_call_arrange(&input, &direction, &output) == VN2_ARRANGE_SORTED);
+    assert(calls == 1 && output.len == 2 && output.data == records);
+    assert(records[0].name.data == b && records[1].name.data == a);
+    free(vn2_vec_storage(&output,sizeof(*records)));
+}
+"#;
+    let dir = std::env::temp_dir().join(format!("vn2_receiver_observer_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("host.c"), HOST).unwrap();
+    for width in [32, 64] {
+        std::fs::write(
+            dir.join("module.ll"),
+            codegen::emit_llvm(program, width).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(dir.join("module.h"), codegen::emit_c_header(program, width)).unwrap();
+        for opt in ["-O0", "-O2"] {
+            let build = std::process::Command::new("clang")
+                .current_dir(&dir)
+                .args([
+                    opt,
+                    "-Wno-override-module",
+                    "-std=c11",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "host.c",
+                    "module.ll",
+                    "-o",
+                    "host",
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                build.status.success(),
+                "{}",
+                String::from_utf8_lossy(&build.stderr)
+            );
+            let ran = std::process::Command::new(dir.join("host"))
+                .output()
+                .unwrap();
+            assert!(
+                ran.status.success(),
+                "{width} {opt}: {}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+        }
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }
