@@ -599,6 +599,15 @@ copies. Its linear search over the module’s literals is unqualified for
 production. [Allocation attribution](https://github.com/apology-is-policy/villanelle/actions/runs/48843861831)
 and [literal recognition experiment](https://github.com/apology-is-policy/villanelle/actions/runs/48843874941). [Complete campaigns and outputs](https://github.com/apology-is-policy/villanelle/actions/runs/48838039216).
 
+A separate private prototype lets the linker discard unused literals
+individually. The one-literal consumer retained seven literal bytes on
+GNU ld, LLD and Apple ld. It recovered the earlier allocation counts
+in 95,460 native runs. Copying a prefix still cost more on all three.
+The ordinary compiler at this checkpoint keeps the owned copy. The
+336 paired timing medians, executable sizes and archive replay are in
+[the native clone study](../../experiments/collections_review/text_clone_study/README.md)
+and oracle section 16.180.
+
 At checkpoint 110 all twenty campaign commands exited zero and left no
 finding. Each report was byte-identical to checkpoint 100, including the
 3,188 generated walks and the traced slice-three and slice-four allocation

@@ -7574,6 +7574,31 @@ existing native host smoke driver in the V2 suite to exercise these four
 requests. [Public server and diagnostic
 control](https://github.com/apology-is-policy/villanelle/actions/runs/48853080548)
 
+### 16.180 Literal sharing, linker retention and native text clone costs, 11 December 2026
+
+A private experiment lets each linked literal be collected independently. The
+linker identifies immutable literal storage that the native clone can share. A
+consumer that reads a single six-byte literal retained seven literal bytes on
+all three tested links. A consumer reading only foreign data retained zero.
+The first single-object experiment kept over four megabytes in the one-literal
+workload.
+
+The corrected experiment checks the ordinary C caller that includes the
+literal terminator in its bounded view. That case needs an owned copy. An
+earlier guard read beyond the original object there. The corrected build
+passed the independent C runs, including the producer in a second module, and
+the native campaigns for slices three and four compared 95,460 runs with zero
+findings.
+
+At 4,096 bytes the whole-literal median fell from 131 to 5.7 ns with GNU ld,
+from 157 to 5.8 ns with LLD and from 430 to 4.0 ns with Apple ld. A prefix
+needing copying cost more in all three pairs. On GNU ld its median went from
+138 to 177 ns. The production compiler at this checkpoint still copies a
+returned foreign borrow. Run `python3 compare.py` in
+`experiments/collections_review/text_clone_study` for all three comparisons.
+The archive has 336 paired medians with equal checksums and iteration counts
+and the original size and retention rows.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
