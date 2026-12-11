@@ -1,4 +1,4 @@
-name: v2 guarded merge provenance qualification
+name: native guarded merge focused validation
 on: workflow_dispatch
 permissions:
   contents: read
@@ -18,5 +18,5 @@ jobs:
         run: |
           set -euxo pipefail
           cargo fmt --check
-          cargo test --locked --test guarded_merge_provenance -- --nocapture
+          cargo test --locked --test guarded_merge_native -- --nocapture
           cargo clippy --locked --lib -- -D warnings
