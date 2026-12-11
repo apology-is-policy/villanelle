@@ -176,12 +176,9 @@ fn phase_4_emission_erases_obligations_and_unused_history_bits() {
     let ir_32 = emit_llvm(&program, 32).unwrap();
     let header = emit_c_header(&program, 64);
 
-    // [R1], [R2], [R3]: `spend` has 2 sites (`_t0` with 2 alternatives and
-    // `checked_sub` with 2 alternatives = 4 atoms), yet only `_t0.true` is
-    // needed at runtime (`%bit_0`), because `_t0.false` and
-    // `checked_sub.difference` are not mentioned in selectors and
-    // `checked_sub.underflow ▷ ⊥` jumps directly to `unreachable` in the
-    // decision switch!
+    // In `spend`, the structured successor carries the underflow branch to
+    // its impossible statement. Only the earlier comparison needs a saved
+    // history bit across the intervening statements.
     assert!(
         ir_64.contains("define internal fastcc i32 @vn2_ctrl_1"),
         "expected @vn2_ctrl_1 in LLVM IR"
@@ -192,7 +189,7 @@ fn phase_4_emission_erases_obligations_and_unused_history_bits() {
     );
     assert!(
         ir_64.contains("%bit_0 = alloca i1") && !ir_64.contains("%bit_1"),
-        "expected only 1 history bit (`%bit_0`) in `spend.rails` after direct impossible-arm elimination ([R2], [R3]), got:\n{ir_64}"
+        "expected only 1 history bit (`%bit_0`) in `spend.rails` after structured successor selection ([R2], [R3]), got:\n{ir_64}"
     );
     assert!(ir_32.contains("usize_bits = 32"));
 

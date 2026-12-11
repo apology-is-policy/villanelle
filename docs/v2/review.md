@@ -487,9 +487,14 @@ standard modules. Their 29 independent expectations hold through both
 interpreters and all 116 compiled executions (oracle section 16.107).
 [Fourth full gate](https://github.com/apology-is-policy/villanelle/actions/runs/48762483941)
 
-The compiled-code agreement exit remains open for the early-exit
-miscompilation (RB26). The native Unicode trim regression (RB25) is
-closed on the cases in oracle section 16.112.
+The two native regressions that reopened this exit on 11 December have
+dated closures in section 7. RB25 has the 25-scalar trim matrix. RB26 has
+96 oracle/erased outcomes and 384 native outcomes over 24 layouts, plus
+a public C caller. The twenty campaigns at checkpoint 50 and again on
+the RB26 correction produced byte-identical reports to checkpoint 40.
+These campaigns had also missed the original counterexamples.
+[Checkpoint 50 campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/48766430145)
+and [campaigns with the correction](https://github.com/apology-is-policy/villanelle/actions/runs/48776583390).
 
 ## 4. The generator and what rests on it
 
@@ -3918,8 +3923,13 @@ and true inputs the oracle and erased interpreter return `right` and
 emitter treated the later unreachable statement as though it proved the
 decision could never take `b`. On false, native code trapped at `-O0`
 and returned the tag of `left` at `-O2`. The true input still gave
-`left`. The checked-program native agreement exit is reopened for this
-case pending a correction and a permanent regression.
+`left`. Closed 11 December 2026. The emitter retains the original
+successors and evaluates the guard at the unreachable statement's own
+position. `v2/tests/impossible_successors.rs` holds the original control
+and public checked swap. `v2/tests/native_exit_histories.rs` varies the
+arm order, the early exit and an intervening test. Removing the covering
+exit produces X6 in the oracle and P6 in the checker. See oracle section
+16.117 and the [short gate](https://github.com/apology-is-policy/villanelle/actions/runs/48776547340).
 
 ## 8. Rails reader and formatter (`surface.rs`)
 
@@ -4582,7 +4592,7 @@ A finding is closed here with the date and the test that holds it.
 | RB23 | Closed on 10 December 2026: compiled code passes a shared borrow of a vector as its data and its length, and a C host a `struct vn2_slice` at its address. `compiled_code_runs_a_slice_as_its_data_and_length_rb23`, `a_c_host_gives_and_takes_slices_as_their_data_and_length_rb23` (`v2/tests/slices.rs`) |
 | RB24 | Closed 11 December 2026. The native swap evaluates both indices before an explicit exclusive receiver. The allocator in `collection_swap_native.rs` observes all three operand requests on success and a miss (section 7). |
 | RB25 | Closed 11 December 2026. The 25-scalar matrix in `v2/tests/string_trim.rs` holds the settings-key boundary at both target widths and optimization levels (section 7). |
-| RB26 | Open 11 December 2026. A later impossible-arm proof erased an earlier live exit (section 7). |
+| RB26 | Closed 11 December 2026. `impossible_successors.rs` and `native_exit_histories.rs` hold the public C witness, 24 branch layouts and the reachable negative (section 7). |
 | RB22 | Found and closed 9 December 2026. Expansion took a decision on a callable parameter for a call of the control of its name, and could put in place a callee that decides on that control, where the parameter takes the decision. `expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14` (`v2/tests/closures.rs`); three mutants each fail it |
 | RB21 | Found and closed 5 December 2026. `fresh_names_follow_declaration_order_rb21` and the signature-width matrix compare exact expansions. |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |

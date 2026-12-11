@@ -583,10 +583,6 @@ fn mention(selector: &Selector, plan: &mut HistoryPlan) {
     }
 }
 
-fn is_direct_impossible_arm(stmt: &crate::typed::Statement) -> bool {
-    matches!(stmt.command, Command::Impossible) && matches!(stmt.selector, Selector::Atom(_, _))
-}
-
 fn simplify_selector(sel: Selector) -> Selector {
     fn is_false(s: &Selector) -> bool {
         matches!(s, Selector::Not(inner) if matches!(&**inner, Selector::Top))
@@ -746,12 +742,10 @@ fn build_plan(program: &Program, body: &ControlBody, param_count: usize) -> Hist
     };
     for (b_id, inner) in body.bodies.iter().enumerate() {
         for (s_idx, statement) in inner.statements.iter().enumerate() {
-            // [R2], [R3]: `⊢` obligations are not evaluated, and `site.alt ▷ ⊥`
-            // branches directly to `unreachable` in the decision's switch, so
-            // neither needs a runtime history bit.
-            if matches!(statement.command, Command::Oblige(_))
-                || is_direct_impossible_arm(statement)
-            {
+            // Structured branches already remove the selecting history from
+            // their statements. An unstructured guard still needs its bit,
+            // including when it guards an impossible statement.
+            if matches!(statement.command, Command::Oblige(_)) {
                 continue;
             }
             let eff_sel = plan.stmt_sel[b_id][s_idx].clone();
@@ -5930,12 +5924,8 @@ fn emit_body_unit<'a>(
 
             let _ = writeln!(emitter.code, "b{b_id}_s{s_idx}:");
 
-            // [R2]: `Command::Oblige` has no runtime behavior, and `site.alt ▷ ⊥`
-            // is dispatched directly to `unreachable` in the decision switch.
-            if matches!(stmt.command, Command::Oblige(_))
-                || (is_direct_impossible_arm(stmt)
-                    && matches!(eff_sel, Selector::Atom(s, a) if plan.bit[*s][*a].is_none()))
-            {
+            // [R2]: a proof obligation has no runtime behavior.
+            if matches!(stmt.command, Command::Oblige(_)) {
                 let _ = writeln!(emitter.code, "  br label %{next_lbl}");
                 continue;
             }
@@ -6154,24 +6144,10 @@ fn emit_body_unit<'a>(
                             let contract = op_kind.contract(program);
 
                             for (pos, arm) in arms.iter().enumerate() {
-                                let directly_impossible =
-                                    b.statements[(s_idx + 1)..].iter().any(|later| {
-                                        matches!(later.command, Command::Impossible)
-                                            && later.selector == Selector::Atom(*site, pos)
-                                    });
-                                if directly_impossible && plan.bit[*site][pos].is_none() {
-                                    switch_cases.push(format!(
-                                        "i32 {}, label %{unreach_lbl}",
-                                        arm.alternative
-                                    ));
-                                    arm_labels.push(None);
-                                } else {
-                                    let arm_lbl =
-                                        em.fresh_label(&format!("b{b_id}_s{s_idx}_arm{pos}"));
-                                    switch_cases
-                                        .push(format!("i32 {}, label %{arm_lbl}", arm.alternative));
-                                    arm_labels.push(Some(arm_lbl));
-                                }
+                                let arm_lbl = em.fresh_label(&format!("b{b_id}_s{s_idx}_arm{pos}"));
+                                switch_cases
+                                    .push(format!("i32 {}, label %{arm_lbl}", arm.alternative));
+                                arm_labels.push(arm_lbl);
                             }
 
                             let _ = writeln!(
@@ -6183,9 +6159,7 @@ fn emit_body_unit<'a>(
                             let _ = writeln!(em.code, "  unreachable");
 
                             for (pos, arm) in arms.iter().enumerate() {
-                                let Some(arm_lbl) = &arm_labels[pos] else {
-                                    continue;
-                                };
+                                let arm_lbl = &arm_labels[pos];
                                 let _ = writeln!(em.code, "{arm_lbl}:");
                                 if let Some(bit_id) = plan.bit[*site][pos] {
                                     let _ = writeln!(em.code, "  store i1 true, ptr %bit_{bit_id}");

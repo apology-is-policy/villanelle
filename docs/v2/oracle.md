@@ -6517,6 +6517,22 @@ exit `failed` leaves its text intact and fails the outcome check. This
 exercises the compiled public controls with scripted hosts. Process launch,
 filesystem persistence and the concurrent service have separate evidence.
 
+### 16.117 Native agreement for an exit preceding an impossible statement, 11 December 2026
+
+A proof that a statement is unreachable applies at that statement. An earlier
+exit can already have completed the control on the same history. The emitter
+retains the normal decision successors and records a history bit when a later
+guard needs it.
+
+Run `cargo test --test impossible_successors --test native_exit_histories`.
+The two-alternative witness, a public checked swap and every permutation of
+three alternatives exercise the old shortcut. The 24 layouts vary the position
+of the early exit and an intervening test. Four input pairs per layout produce
+96 independent expected outcomes in both interpreters and 384 compiled
+outcomes at 32 and 64 bits, at `-O0` and `-O2`. Removing the covering exit
+reaches `E-Impossible` (X6) and the checker refuses it under P6. The original
+two-alternative binary trapped at `-O0` and chose the wrong tag at `-O2`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
