@@ -1,0 +1,63 @@
+control scalars(s: &string) ■ done {positions: [usize], values: [u32]}
+│ ~positions: [usize] := []
+│ ~values: [u32] := []
+│ ∀ byte, scalar ∈ s
+│ ║ ⊢ scalar ≤ 1114111 ∧ (scalar < 55296 ∨ scalar > 57343)
+│ ║ ⊢ byte < len(s)
+│ ║ positions.push(byte)
+│ ║ values.push(scalar)
+│ ■ done {positions, values}
+╵
+//! run scalars("") => done done {[], []}
+//! run scalars("Aé中🙂") => done done {[0, 1, 3, 6], [65, 233, 20013, 128578]}
+//! run scalars("é") => done done {[0, 1], [101, 769]}
+
+control first(s: string) ■ found {scalar: u32} │ empty
+│ ~text := s
+│ ∀ scalar ∈ text
+│ ║ □ first_scalar {scalar}
+╞═ first_scalar
+│ ┆ text ← "replaced"
+│ ┆ ■ found {scalar}
+│ ■ empty
+╵
+//! run first("🙂x") => done found {128578}
+//! run first("") => done empty
+
+control text_step(s: &string, at: usize) ■ marker {value: u32}
+│ ■ marker {7}
+╵
+
+control literal() ■ done {values: [u32]}
+│ ~values: [u32] := []
+│ ∀ scalar ∈ "é🙂"
+│ ║ values.push(scalar)
+│ marker := text_step("", 0)
+│ values.push(marker)
+│ ■ done {values}
+╵
+//! run literal() => done done {[233, 128578, 7]}
+
+control starts(s: &string) ■ done {prefixes: [string]}
+│ ~prefixes: [string] := []
+│ ∀ byte, scalar ∈ s
+│ ║ prefix: &string := s[0..byte]
+│ ║ prefixes.push("{prefix}")
+│ ■ done {prefixes}
+╵
+//! run starts("é🙂X") => done done {["", "é", "é🙂"]}
+
+control subrange(s: &string, a: usize, b: usize)
+    ■ done {positions: [usize], values: [u32]} │ invalid
+│ ? a > b ∨ b > len(s) → ■ invalid
+│ ? ¬is_scalar_boundary(s, a) ∨ ¬is_scalar_boundary(s, b) → ■ invalid
+│ ~positions: [usize] := []
+│ ~values: [u32] := []
+│ ∀ byte, scalar ∈ s[a..b]
+│ ║ positions.push(byte)
+│ ║ values.push(scalar)
+│ ■ done {positions, values}
+╵
+//! run subrange("A😀ßZ", 1, 7) => done done {[0, 4], [128512, 223]}
+//! run subrange("A😀ßZ", 5, 5) => done done {[], []}
+//! run subrange("A😀ßZ", 2, 7) => done invalid
