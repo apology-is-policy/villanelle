@@ -1,0 +1,18 @@
+extern resource channel on fault release
+extern contingent control close(c : channel) ■ { closed {} } uses io.net
+extern async control wait() ■ { ready {} } faults uses io.net
+
+async boundary request(c : channel) retains c {
+    1 ⊤ ▷ x : Δ close(c) ▸ closed {}
+    2 ⊤ ▷ w : Δ await wait() ▸ ready {}
+    3 ⊤ ▷ terminate
+} contingency (message : string) {
+    1 ⊤ ▷ x : Δ close(c) ▸ closed {}
+    2 ⊤ ▷ terminate
+}
+
+async control member(c : channel) ■ { handled {} } uses io.net
+    1 ⊤ ▷ supervise request(c)
+    2 ⊤ ▷ ■ handled {}
+
+//! run member(channel#4) with [close -> closed; wait -> fault "reader fault"] => stuck X2 E-Supervise
