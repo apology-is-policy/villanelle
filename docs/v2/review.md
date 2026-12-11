@@ -446,6 +446,17 @@ released (`the_parser_and_the_interpreter_run_natively_as_the_oracle_does_phase_
 `v2/tests/corpus.rs`; oracle.md 16.33). So compiled code agrees with the
 oracle on every program of the corpus.
 
+On 11 December 2026 the second gate after the iterator checkpoint ran twenty
+campaigns, all with exit zero. The first 10,000 valid programs of each slice
+checked, including the two RC46 inputs. Slice 5 ran 1,600,245 comparisons
+and checked 2,768 source walks against their explicit loops. The forty-seed
+mutant report counted 2,690 checker refusals. Its total includes a mutant
+if the checker returns [J6] before the wall-clock deadline. On a separate
+replay of the archived seed-4 modulus change the checker still exhausted
+its arithmetic allowance. That case needs a substantive diagnostic and the
+harness needs to distinguish an undecided check from a semantic refusal.
+The oracle is stuck at [X7] on `g1(0, 13)`. See oracle section 16.86.
+
 ## 4. The generator and what rests on it
 
 **RG1. `generate::valid` is one fixed program** (`v2/src/generate.rs:452`).

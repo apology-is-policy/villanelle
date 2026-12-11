@@ -5941,6 +5941,38 @@ Making the escalation impossible gives [X6] in each map oracle run and
 gives [X7] and [P1]. A BDD unit test distinguishes both path-ordering
 criteria and the tie between equally short paths.
 
+### 16.86 Checked swaps on owning rows and the second iterator gate, 11 December 2026
+
+The [indexed swap experiment](../../experiments/collections_review/indexed_swap/README.md)
+builds a checked public Rails caller and an optimized Rust caller with the
+same C ABI. Each row owns a distinct heap string. A trial verifies all
+returned outcomes, the complete permutation and every original owner.
+Across 330 measured samples the two hot loops made zero allocations and
+zero frees. At 4,096 rows random swaps took 2.076 ns in Villanelle and
+1.703 ns in Rust. Adjacent swaps took 2.132 and 1.672 ns. Thirteen of the
+fifteen size/workload medians fell within 1.2 times Rust. Each distinct
+successful exchange read 64 bytes from the two rows and wrote 64 bytes.
+The measured trials alternated which implementation ran first. With an
+odd number of trials, one implementation has one additional first position.
+
+The [twenty regression campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/48753672390)
+all exited zero. Eleven reports were byte-identical to the preceding gate
+at `136e5d7`. All 10,000 valid slice-5 programs checked. Their 1,600,245
+oracle runs reached every listed construct. The 2,768 generated Rails
+pairs gave 17,696 matching comparisons across inputs and widths. The
+forty-seed mutant campaign tried 17,187 core mutations: 2,478 refused
+during resolution, 2,690 rejected by the checker, including all 1,843
+with an observed stuck run, and 12,019 accepted without an observed
+stuck run. All four source mutations of an owning walk were rejected,
+with eight width-specific stuck runs. The seed-4 mutation finished
+within ten seconds in this campaign. The earlier integrated campaign
+timed out on it. Replaying the saved program separately still reached
+the decision limit of [J6]; its arithmetic search remains open.
+
+The short gate ran 649 Rust tests, 2,324 conformance runs over 368 files,
+1,939 comparisons with erased semantics and 89 additional module and
+generic runs. A separate reader validated all 3,439 written certificates.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
