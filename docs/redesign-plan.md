@@ -299,6 +299,29 @@ December, before any collection representation or algorithm is chosen):
   the layout becomes private to compiled code;
 - sequences stay flat vectors.
 
+On 11 December 2026 the author chose a checked indexed swap available
+to ordinary programs through an exclusive vector borrow. The stable
+sort will use a library-private guarded merge. It borrows the one
+half-size workspace to move the shorter adjacent run. Its guard must
+account for every owning element through comparison and cleanup. Equal
+keys come from the left run when merging forward and from the right
+when filling backwards.
+
+The comparison used records owning separate strings. For two
+interleaved runs totaling 2,048 records of 32 bytes, the guarded Rust
+prototype took 2,575 ns, buffered rotations 10,725 ns, swap-only
+rotations 12,338 ns, and swaps following a compact permutation plan
+12,511 ns. The guarded version touched 32,768 bytes of workspace, the
+compact plan 768 bytes. All four prototypes preserved identities and
+drop counts across 17,546 injected comparison failures. These are merge
+measurements. The full Villanelle sort still owes the comparison against
+the same Rust algorithm and against Rust's sort. The
+[experiment](https://github.com/apology-is-policy/villanelle/tree/2d22bc3611d5e3281f3412262ae84844b264b264/experiments/collections_review/owned_move_probe)
+gives the programs, compiler flags, raw samples and matched C ABI runs.
+The merge schedule follows [Munro and Wild](https://doi.org/10.4230/LIPIcs.ESA.2018.63).
+A published implementation of the shorter-run cleanup is
+[Rust's merge guard](https://github.com/rust-lang/rust/blob/1.85.0/library/core/src/slice/sort/stable/merge.rs).
+
 The counted B+tree was measured the same day (`experiments/collections_review`,
 "The counted B+tree"). At 4,096 and 32,768 entries it took 0.70 to 0.81 times
 `BTreeMap`'s time on random updates of u32 keys and 1.04 to 1.27 times for

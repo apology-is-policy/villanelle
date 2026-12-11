@@ -5760,6 +5760,23 @@ unanswered seed 4 input (section 16.73). Repeating the command with
 one seed at 39 and 87 gave two rejected source mutations and four
 stuck executions each, with zero findings on either seed.
 
+### 16.79 Natural runs in the stable ordering library, 11 December 2026
+
+The phase 5 ordering module in `v2/library/ordering.rails` finds the
+longest monotone run starting at the given element. It calls the
+supplied comparator on borrowed neighbors. Equal elements extend an
+ascending run. A descending run ends at the first tie, so reversing it
+cannot reverse the order of equals. A singleton is ascending.
+
+`cargo test --test library_ordering` checks all 81 four-element
+sequences over three ranks at all five start positions, plus an empty
+vector. The 406 oracle and erased runs agree with the longest qualifying
+prefix calculated independently. The unguarded entry is rejected at
+[P3] and stuck at [X7] on empty input. Five selected runs also compare
+the exact boundary and direction in native code at both widths and
+optimization levels. These checks cover run detection. The complete sort
+and its workload timings are still owed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
