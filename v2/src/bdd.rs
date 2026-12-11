@@ -53,16 +53,65 @@ pub struct Node {
     pub high: Formula,
 }
 
+/// The distance from a node to TRUE, ordered by the number of selected
+/// history outcomes first and the number of tested variables second.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct PathLength {
+    outcomes: usize,
+    variables: usize,
+}
+
+#[derive(Clone, Debug)]
+struct WitnessLengths {
+    history_variables: usize,
+    paths: Vec<PathLength>,
+}
+
+impl WitnessLengths {
+    /// The low edge selects no outcome. The high edge selects one exactly
+    /// when the variable is a history atom. FALSE stays unreachable.
+    fn children(&self, node: Node) -> (PathLength, PathLength) {
+        let low = self.paths[node.low];
+        let mut high = self.paths[node.high];
+        if node.var < self.history_variables && node.high != FALSE {
+            high.outcomes += 1;
+        }
+        (low, high)
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Bdd {
     nodes: Vec<Node>,
     unique: HashMap<Node, Formula, Words>,
     cache: HashMap<(u8, Formula, Formula), Formula, Words>,
+    /// Distances to TRUE for diagrams that the search asks for witnesses.
+    /// A proof kernel only applies Boolean operations and leaves this absent.
+    witness_lengths: Option<WitnessLengths>,
 }
 
 impl Bdd {
     pub fn new() -> Bdd {
         Bdd::default()
+    }
+
+    pub(crate) fn with_witness_lengths(history_variables: usize) -> Self {
+        Self {
+            witness_lengths: Some(WitnessLengths {
+                history_variables,
+                paths: vec![
+                    PathLength {
+                        outcomes: usize::MAX,
+                        variables: usize::MAX,
+                    },
+                    PathLength {
+                        outcomes: 0,
+                        variables: 0,
+                    },
+                ],
+            }),
+            ..Self::default()
+        }
     }
 
     pub fn node(&self, formula: Formula) -> Node {
@@ -86,6 +135,14 @@ impl Bdd {
             return *existing;
         }
         let id = self.nodes.len() + 2;
+        if let Some(lengths) = &mut self.witness_lengths {
+            // Every child is interned before its parent. Different children
+            // cannot both be FALSE, so the shorter distance is finite.
+            let (low, high) = lengths.children(node);
+            let mut shortest = low.min(high);
+            shortest.variables += 1;
+            lengths.paths.push(shortest);
+        }
         self.nodes.push(node);
         self.unique.insert(node, id);
         // A diagram that grows takes time and memory that no count of the
@@ -226,20 +283,33 @@ impl Bdd {
     /// Returns a deterministic satisfying assignment for `formula`, preferring
     /// `false` on variables where the low branch can reach `TRUE` so that
     /// counterexample histories stay short ([M6]).
-    pub fn witness(&self, mut formula: Formula) -> Option<BTreeMap<usize, bool>> {
+    pub fn witness(&self, formula: Formula) -> Option<BTreeMap<usize, bool>> {
+        self.witness_by(formula, |node| node.low == FALSE)
+    }
+
+    /// A satisfying path with the fewest selected history outcomes, then
+    /// the fewest variables. Equal lengths retain the ordinary low edge.
+    pub(crate) fn shortest_witness(&self, formula: Formula) -> Option<BTreeMap<usize, bool>> {
+        let lengths = self.witness_lengths.as_ref().expect("a search diagram");
+        self.witness_by(formula, |node| {
+            let (low, high) = lengths.children(node);
+            high < low
+        })
+    }
+
+    fn witness_by(
+        &self,
+        mut formula: Formula,
+        prefer_high: impl Fn(Node) -> bool,
+    ) -> Option<BTreeMap<usize, bool>> {
         if formula == FALSE {
             return None;
         }
         let mut out = BTreeMap::new();
         while formula >= 2 {
             let node = self.node(formula);
-            let value = if node.low != FALSE {
-                formula = node.low;
-                false
-            } else {
-                formula = node.high;
-                true
-            };
+            let value = prefer_high(node);
+            formula = if value { node.high } else { node.low };
             out.insert(node.var, value);
         }
         Some(out)
@@ -269,5 +339,41 @@ impl Bdd {
             };
         }
         formula == TRUE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_retry_minimizes_history_outcomes_before_the_number_of_literals() {
+        let mut diagram = Bdd::with_witness_lengths(1);
+        let history = diagram.variable(0);
+        let a = diagram.variable(1);
+        let b = diagram.variable(2);
+        let c = diagram.variable(3);
+        let both = diagram.and(b, c);
+
+        // A shorter path selecting an outcome loses to leaving it unselected.
+        let goal = diagram.or(history, both);
+        assert_eq!(
+            diagram.shortest_witness(goal),
+            Some(BTreeMap::from([(0, false), (2, true), (3, true)]))
+        );
+        // With the same history the one-row model wins over following low.
+        let goal = diagram.or(a, both);
+        assert_eq!(
+            diagram.shortest_witness(goal),
+            Some(BTreeMap::from([(1, true)]))
+        );
+        // A tie retains low. TRUE has an empty witness and FALSE has none.
+        let goal = diagram.iff(a, b);
+        assert_eq!(
+            diagram.shortest_witness(goal),
+            Some(BTreeMap::from([(1, false), (2, false)]))
+        );
+        assert_eq!(diagram.shortest_witness(TRUE), Some(BTreeMap::new()));
+        assert_eq!(diagram.shortest_witness(FALSE), None);
     }
 }

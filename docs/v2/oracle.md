@@ -5910,6 +5910,37 @@ the named-site and final-item tests. The standing first forty seeds drew
 a copied cursor and no logged cursor. Their outstanding core mutant of
 seed 4 is independent of these two source mutations.
 
+### 16.85 Retrying a proof with fewer selected outcomes, 11 December 2026
+
+Run `vn2 fuzz --slice 5 --seed 1 --count 10000 --seconds 10` to reproduce
+the RC46 comparison. Seeds 3338 and 4762 exhausted two million steps per
+question while building decision diagrams. No integer call spent 20,000
+steps there. The retry now selects a path to true with the fewest selected
+history outcomes and, among those paths, the fewest tested variables.
+It keeps the existing premise order, proof rules and budget. On the two
+original programs, `vn2 check --counts` validated 239 and 237 certificates.
+Preferring failed axioms by rank also accepted both originals but still
+exhausted the budget on the 38-line map reduction. The shortest-history
+retry validated 85 certificates on that reduction.
+
+The [three-compiler campaign](https://github.com/apology-is-policy/villanelle/actions/runs/48747366855)
+compared 54,985 per-seed source digests across twenty commands. Slice 5 went
+from 9,998 to 10,000 accepted across 1,600,245 runs. All other verdicts
+were unchanged, including the separately timed literal mutation at seed 4.
+The twenty-one archived kernels retained twenty acceptances and one [P1].
+Separately reading the certificate text validated 6,215 certificates for
+each compiler. In the 10,000-program slice-5 run, total diagram nodes fell
+from 305,047,802 to 298,044,861. A single kernel can cost more. On RC42
+seed 9760, nodes rose from 4,115,483 to 5,203,150 and peak resident memory
+from 778,316 to 859,936 KiB, measured with
+`/usr/bin/time -f 'elapsed=%e maxrss=%M' vn2 check --counts FILE`.
+
+The regressions replay two map histories and a repeated conditional.
+Making the escalation impossible gives [X6] in each map oracle run and
+[P6] from the checker. Changing equality to disequality in the conditional
+gives [X7] and [P1]. A BDD unit test distinguishes both path-ordering
+criteria and the tie between equally short paths.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

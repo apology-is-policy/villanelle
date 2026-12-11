@@ -1745,7 +1745,7 @@ repeatability check in `editors/web/src/test/rails_and_wasm.test.ts`.
 
 **RC46. Two valid programs of slice 5 reach the limit of [J6].** Found on 9
 December 2026 by the full gate (`vn2 fuzz --slice 5 --seed 1 --count 10000
---seconds 10`), open. The checker refuses seed 3338 at `w0` ("whether a
+--seconds 10`), closed on 11 December 2026. The checker refuses seed 3338 at `w0` ("whether a
 history is feasible") and seed 4762 at `g2` ("proof obligation may not
 hold"): each reaches the two million steps of [J6]. No run of either is
 stuck, so the refusal is a cost of the search, not a wrong verdict. Seed
@@ -1763,9 +1763,15 @@ were byte-identical to their previous inputs (oracle section 16.66).
 The full comparison on 11 December after adding the source walks again
 retained both inputs. All 2,278 generated Rails pairs checked in the
 10,000-seed campaign (oracle section 16.76).
-Owed: the queries that take
-the steps, traced as for RC35 and RC38, and a repair measured on the
-kernels, these two seeds and the long campaigns of every slice.
+The traces isolated growth in the history decision diagrams. After the first
+search exhausts its share, the retry selects a satisfying path with the
+fewest true history outcomes, then the fewest tested variables. Both searches
+share the original allowance. The three-way comparison read the same 54,985
+per-seed source digests across twenty campaigns. Only these two valid-program
+verdicts changed. The separately timed mutation at seed 4 remained open.
+The map and conditional regressions in `v2/tests/checker.rs` run both
+accepted and stuck variants. Oracle section 16.85 records the archived
+kernels, independently validated certificates and memory cost.
 
 **RC47. Lending a view checked no access behind its borrows.** Found on 10
 December 2026 by the tests of the origin `∈ it.*`, closed the same day. A
@@ -4374,7 +4380,7 @@ A finding is closed here with the date and the test that holds it.
 | RC43 | Closed 4 December 2026. The early Omega test keeps its allowance on slice 2 seed 2584. `an_early_omega_test_leaves_steps_for_the_next_round_rc43` validates both an integer refutation and a model of the reduced rows (section 5). |
 | RC44 | Closed 4 December 2026. The ten-second release campaign checks seed 4180. `guarded_sites_share_their_parents_diagram_rc44` bounds the nodes for eight interleaved decisions. `the_witness_gives_interleaved_sites_in_program_order_m2` checks a stuck run and the order of its history (section 5). |
 | RC45 | Closed 5 December 2026. `set_tick_limit` resets `TICKS` to `0` alongside `TOTAL_TICKS`, so a fresh tick budget does not inherit the preceding check's 4,096-call sampling phase. Held by `a_fresh_tick_budget_does_not_inherit_the_sampling_phase_rc45` in `v2/tests/checker.rs` and the WASM repeatability check in `editors/web/src/test/rails_and_wasm.test.ts` (section 5). |
-| RC46 | Open since 9 December 2026. Slice 5 seeds 3338 (since `9592842`, a copy of a map changed) and 4762 (since conditionals were drawn) are refused at the limit of [J6]; no run is stuck. A trace of the costly queries and a repair are owed (section 5) |
+| RC46 | Closed 11 December 2026. The retry prefers the fewest selected history outcomes. `the_map_contingencies_of_rc46_have_answers` and `the_repeated_conditional_of_rc46_has_an_answer` exercise the two reductions and their stuck variants. The long slice-5 campaign accepted all 10,000 (oracle section 16.85). |
 | RC47 | Closed 10 December 2026 (found the same day). Lending a view made no access behind its borrows, so a borrow made through the view's exclusive borrow survived a call that wrote behind it, accepted and stuck (since `4e1fc7d`). Held by `through` and `inner` of `v2/tests/iterators/stuck/items.rails` (section 5) |
 | RC48 | Closed 10 December 2026 (found the same day). The typer applied [W6] to written types only, so a vector literal or `box(…)` of a view was accepted and its run was stuck (`X4 B1`, checked with a `4e1fc7d` build). Held by `a_vector_literal_or_a_box_holds_no_view_w6_rc48` (`v2/tests/iterators.rs`, section 5) |
 | RC49 | Closed 11 December 2026. `v2/tests/mixed_origins.rs` checks four items after writes to a separate root, rejects writes to their actual sources at [L3], and compares the oracle outcomes (section 5). |
