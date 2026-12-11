@@ -59,7 +59,7 @@ fn the_run_is_the_longest_ordered_prefix_and_only_strict_descent_can_be_reversed
     let count = checked.certificates.len();
     assert!(count > 0);
     assert_eq!(
-        certificate::validate_text(&checked.certificate_text().unwrap()).unwrap(),
+        certificate::validate(&checked.certificate_text().unwrap()).unwrap(),
         count
     );
 }
@@ -88,7 +88,10 @@ fn native_run_boundaries_retain_equal_keys_and_respect_the_start() {
         ("[0, 7, 5, 1, 4], 1", "done found {4, true}"),
     ];
     let source = format!("{ORDERING}\n{SCAN}");
-    let tree = surface::elaborate(&source).unwrap();
+    let tree = surface::elaborate_with_warnings(&source)
+        .unwrap()
+        .closed_program()
+        .unwrap();
     let mut core = tree.print();
     for (args, expected) in cases {
         writeln!(core, "//! run scan({args}) => {expected}").unwrap();
