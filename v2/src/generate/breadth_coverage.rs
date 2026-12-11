@@ -382,7 +382,22 @@ impl Coverage {
             }
             typed::Expr::TextJoin(parts) => {
                 self.hit("text-join");
+                self.hit(match parts.len() {
+                    0 => "text-join-empty",
+                    1 => "text-join-one",
+                    _ => "text-join-many",
+                });
                 for part in parts {
+                    match part.ty() {
+                        Type::String => self.hit("text-part-string"),
+                        Type::Int(IntType::Usize) => self.hit("text-part-usize"),
+                        Type::Int(ty) if ty.is_signed() => self.hit("text-part-signed"),
+                        Type::Int(_) => self.hit("text-part-unsigned"),
+                        _ => {}
+                    }
+                    if matches!(part, typed::Expr::Var(..)) {
+                        self.hit("text-part-read");
+                    }
                     self.expressions(part);
                 }
             }

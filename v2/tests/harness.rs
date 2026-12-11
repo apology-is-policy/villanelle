@@ -509,6 +509,55 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         report.rules.contains("E-Text"),
         "no generated run evaluated interpolation"
     );
+    for name in [
+        "text-join-empty",
+        "text-join-one",
+        "text-join-many",
+        "text-part-string",
+        "text-part-usize",
+        "text-part-signed",
+        "text-part-unsigned",
+        "text-part-read",
+    ] {
+        assert!(report.coverage.counts.contains_key(name), "no {name}");
+    }
+}
+
+/// The syntax walk sees the expression on either path. Only taking its
+/// branch executes [E-Text], and a Boolean is not a decimal or a string.
+#[test]
+fn interpolation_coverage_distinguishes_a_written_expression_from_its_execution() {
+    let source = r#"
+control render(active : bool, n : i64, word : string) ■ { shown {text : string} }
+    ⊤ ▷ t : ? active
+    t.true ▷ ■ shown {$text_join(word, ":", n)}
+    t.false ▷ ■ shown {"off"}
+"#;
+    let tree = text::parse(source).unwrap();
+    villanelle_v2::check::check(&resolve::resolve(&tree).unwrap()).unwrap();
+    let mut coverage = Coverage::new();
+    coverage.observe(&tree);
+    assert_eq!(coverage.counts.get("text-join"), Some(&1));
+    assert_eq!(coverage.counts.get("text-part-read"), Some(&2));
+    for (run, reached) in [
+        (
+            r#"//! run render(false, -7, "č") => done shown {"off"}"#,
+            false,
+        ),
+        (
+            r#"//! run render(true, -7, "č") => done shown {"č:-7"}"#,
+            true,
+        ),
+    ] {
+        let report = villanelle_v2::script::check(&format!("{source}{run}"));
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!((report.runs, report.compared), (1, 1));
+        assert_eq!(report.rules.contains_key("E-Text"), reached);
+    }
+    let invalid = source.replace("word, \":\", n", "word, active, n");
+    let tree = text::parse(&invalid).unwrap();
+    let error = resolve::resolve(&tree).unwrap_err();
+    assert!(error.to_string().contains("found bool"), "{error}");
 }
 
 /// Reverse just the unequal range, which is taken through a borrow name;
