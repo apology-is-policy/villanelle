@@ -8,6 +8,11 @@ fn the_seeded_rails_source_varies_the_walk_and_the_ordered_observations() {
     let sources: Vec<_> = (1..=512)
         .filter_map(|seed| fuzz::rails_walk_source(seed, 200_000))
         .collect();
+    let iterators = sources
+        .iter()
+        .filter(|s| s.contains("implement iterator"))
+        .count();
+    assert_eq!((sources.len() - iterators, iterators), (29, 23));
     for fragment in [
         "∀ item ∈ values",
         "∀ i, item ∈ tail",
@@ -154,7 +159,6 @@ fn walking_a_generated_moved_cursor_twice_is_stuck_and_rejected_o2() {
     assert!(report.stuck_in.contains_key("walk"));
     let typed = villanelle_v2::load_surface(&wrong).expect("a second walk still resolves");
     let error = villanelle_v2::check::check(&typed)
-        .err()
-        .expect("the old name moved into the first traversal");
+        .expect_err("the old name moved into the first traversal");
     assert_eq!(error.clause, "O2");
 }

@@ -97,9 +97,14 @@ impl Cursor {
         } else {
             String::new()
         };
-        let mut source = format!(
-            "view struct cursor {{source: &[{ty}], at: usize{extra}}}\n\nimplement iterator for cursor\n│ type item := {ty}\n│ control next(it: &~cursor) ■ found {{value: &{ty} ∈ it.*}} │ finished\n│ │ ? it.at ≥ len(it.source) → ■ finished\n"
-        );
+        let mut source = format!("view struct cursor {{source: &[{ty}], at: usize{extra}}}\n\n");
+        writeln!(source, "implement iterator for cursor\n│ type item := {ty}").unwrap();
+        writeln!(
+            source,
+            "│ control next(it: &~cursor) ■ found {{value: &{ty} ∈ it.*}} │ finished"
+        )
+        .unwrap();
+        source.push_str("│ │ ? it.at ≥ len(it.source) → ■ finished\n");
         let at = if self.reverse {
             "len(it.source) - 1 - it.at"
         } else {
@@ -180,9 +185,13 @@ impl Cursor {
             writeln!(source, "    ⊤ ▷ ~log : [{ty}] := []").unwrap();
         }
         for p in 0..self.passes() {
-            writeln!(source, "    ⊤ ▷ scan{p} : ↻ visit{p}(i{p} : usize := 0) {{\n        ⊢ i{p} ≤ len(values)\n        ⊤ ▷ end{p} : ? i{p} = len(values)\n        end{p}.true ▷ □ finished").unwrap();
+            writeln!(source, "    ⊤ ▷ scan{p} : ↻ visit{p}(i{p} : usize := 0) {{").unwrap();
+            writeln!(source, "        ⊢ i{p} ≤ len(values)").unwrap();
+            writeln!(source, "        ⊤ ▷ end{p} : ? i{p} = len(values)").unwrap();
+            writeln!(source, "        end{p}.true ▷ □ finished").unwrap();
             if self.start != 0 {
-                writeln!(source, "        ⊤ ▷ skip{p} : ? i{p} < {}\n        skip{p}.true ▷ ↑ visit{p}(i{p} + 1)", self.start).unwrap();
+                writeln!(source, "        ⊤ ▷ skip{p} : ? i{p} < {}", self.start).unwrap();
+                writeln!(source, "        skip{p}.true ▷ ↑ visit{p}(i{p} + 1)").unwrap();
             }
             let at = if self.reverse {
                 format!("len(values) - 1 - i{p}")

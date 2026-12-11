@@ -1,4 +1,5 @@
-//! Seeded Rails vector walks ([U10]). Each draw has two renderings: the
+//! Seeded Rails walks over vectors and iterator implementations ([U10], [U25]).
+//! Each draw has two renderings: the
 //! original Rails and an explicit core loop indexing the original vector.
 //! Both must produce the ordered observations computed here from the inputs.
 
