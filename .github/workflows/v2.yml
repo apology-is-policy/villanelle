@@ -1,26 +1,51 @@
-name: Native UTF-8 interpolation, decimal and ownership
+name: Rails interpolation layout on Linux
 on: workflow_dispatch
 permissions:
   contents: read
+env:
+  CARGO_INCREMENTAL: '0'
+  RUSTUP_TOOLCHAIN: 1.97.1
 jobs:
   focused:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - run: df -h .
-      - run: cargo test --locked --manifest-path v2/Cargo.toml --test backend_text_join -- --nocapture
-      - name: A lost integer sign is detected
-        run: |
-          python3 - <<'PYTHON'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: |
+          set -euo pipefail
+          df -h .
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo build --locked --manifest-path v2/Cargo.toml --bin vn2
+          cat > "$RUNNER_TEMP/probes.py" <<'PYTHON'
           from pathlib import Path
-          p=Path("v2/src/codegen/text_join.rs")
-          s=p.read_text()
-          assert s.count("store i8 45, ptr %before")==1
-          p.write_text(s.replace("store i8 45, ptr %before", "store i8 43, ptr %before"))
+          import tempfile,subprocess,sys
+          cli=str(Path(sys.argv[1]).resolve()); root=Path(__file__).parent.resolve()
+          def test(name,source,mode='write'):
+           d=root/name;d.mkdir(exist_ok=True)
+           entry=d/'entry.rails';entry.write_text(source)
+           def run(*arg):
+            x=subprocess.run([cli,*map(str,arg)],text=True,capture_output=True,timeout=22)
+            return x.returncode,x.stdout+x.stderr
+           c,old=run('print',entry);f,out=run('format',entry);j,run_out=run('test',entry)
+           print(f'{name}: elaboration={c}, formatting={f}, scripted={j}',(old if c else '')[:180],(out if f else '')[:130],(run_out if j else '')[:100],flush=True)
+           if c==f==0:
+            rendered=d/'formatted.rails';rendered.write_text(out)
+            r,new=run('print',rendered);s,new_f=run('format',rendered);j2,_=run('test',rendered)
+            print(f'  reformatted elaboration={r} same_core={old==new}; fmt2={s} stable={out==new_f}; test2={j2}',new[:140] if r else '',flush=True)
+            return r==0 and old==new and out==new_f
+          ret=lambda s:'control f(n: i64) ■ got {s: string}\n│ ■ got {'+s+'}\n╵\n'
+          for i in [1,254,255,256,257,1025]:
+           test('nested_'+str(i),ret('"{'*i+'n'+'}"'*i))
+          test('conditional',ret('"{? n < 0 → "down ┄ //" │ "high"}!"')+'//! run f(-1) => done got {"down ┄ //! acceptance"}\n'.replace(' acceptance',''))
+          test('multiline_function','function value(n: i64): string := "{\n    n\n    }"\ncontrol f(n: i64) ■ got {s: string}\n│ ■ got {value(n)}\n╵\n//! run f(7) => done got {"7"}\n')
+          test('multiline_function_comment','function value(n: i64): string := "{n // discard comment\n    }"\ncontrol f(n: i64) ■ got {s: string}\n│ ■ got {value(n)}\n╵\n//! run f(7) => done got {"7"}\n')
+          test('multiline_rail',ret('"{\n│     n\n│     }"')+'//! run f(7) => done got {"7"}\n')
+          test('multiline_nested_string',ret('"{\n│     "x://{n}"\n│     }"')+'//! run f(7) => done got {"x://7"}\n')
+          test('multiline_hole_comments_rail',ret('"{n // ignore n\n│     }"')+'//! run f(7) => done got {"7"}\n')
+          test('multiline_braced','control f(n: i64) exits got {s: string} {\n    exit got {"{\n        n\n        }"}\n}\n//! run f(7) => done got {"7"}\n')
+          test('multiline_braced_text','control f(n: i64) exits got {s: string} {\n    exit got {"pre\n        {n} post"}\n}\n')
+          test('wide_list','function text(n: i64): string := "{n}"\ncontrol f(n: i64) ■ got {s: string, t: string}\n│ ■ got {"'+('a'*80)+' {(text(n))}",\n│     "next {n}"}\n╵\n')
+          test('hole_types','control f(n: i64) ■ got {s: string}\n│ ■ got {"{? n < 0 → "a {n}" │ "b {n}"}"}\n╵\n//! run f(-1) => done got {"a -1"}\n//! run f(1) => done got {"b 1"}\n')
+          test('continued_conditional_rail',ret('"{? n < 0 →\n│     "negative" │ "other"}"')+'//! run f(-1) => done got {"negative"}\n')
+          test('multiline_url_string',ret('"{n} line\n│     // still string"')+'//! run f(1) => done got {"1 line // still string"}\n')
           PYTHON
-          if cargo test --locked --manifest-path v2/Cargo.toml --test backend_text_join > "$RUNNER_TEMP/wrong.log" 2>&1; then exit 1; fi
-          grep -F 'usize 32 -O0' "$RUNNER_TEMP/wrong.log"
+          python3 "$RUNNER_TEMP/probes.py" v2/target/debug/vn2
