@@ -884,8 +884,10 @@ removes the entry of the least key and gives its key and value, or selects
 `empty` and changes nothing. An operand of one is an operand for a
 parameter of the type its contract gives, as for any control: a collection
 that the contract takes as `&~` is written `&~p` or is a name of that borrow
-type, which passes the borrow itself ([W8]). `trim` of the prelude is a
-function and not one of them.
+type, which passes the borrow itself ([W8]). `trim` is a prelude function. It returns an owned string
+with leading and trailing Unicode White_Space characters removed. It
+preserves the bytes between those boundaries and returns the empty string
+when the entire input is whitespace.
 
 Storage is the host's, and running out of it is not an outcome.
 
@@ -2172,3 +2174,4 @@ and what asked for it:
 | 10 December 2026 | [W6] lets a view be lent exclusively, as `&~W`, the type of a parameter of a control or of a control type and of nothing else, and lends no view shared. [W8] lets a name and a loop parameter of view type be bound `~`, and assigns a view only in its fields that hold no borrow and no view. [L5] says that lending a view uses it as passing it does, and that the borrow holds the loans of the view. Section 10. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): its `next` takes the iterator by exclusive borrow and advances it, so a view must be mutable as far as an index in it. The checker accepted a statement that lent a view and, exclusively, the vector the view borrows, and the run was stuck (`v2/tests/iterators/stuck/mutable_views.rails`, `both` and `owing`): lending the view had held none of its loans. |
 | 10 December 2026 | The grammar has the origin `y.*` of a payload field. [T4] says what it names; [L1] what a payload derived from it holds, and that the borrow fields of the view behind an `&~V` parameter are places of their own; [L2] that its origin is live throughout; [L4] what such a payload may hold; [L5] that a use of the parameter uses the view's borrows; [E-Extern] and [E-Host] how a host gives one, and that a place named through a borrow of the view behind an argument is reached through that borrow. Section 10. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): `next` gives an item that outlives the call that gave it while the iterator is lent again, as with Rust's `Iterator<Item = &T>`. With `∈ it` an item holds the loan on the cursor, so a second call of `next` is refused while the first item is used. The text of [L5] on lending a view was right; the checker had departed from it (review RC47). |
 | 11 December 2026 | Section 6.6 and the prelude specify checked indexed `swap`, with the outcomes `swapped` and `out_of_bounds`. | The author selected indexed exchange through an exclusive vector borrow and an unchanged vector on a bounds miss, including the case of two equal invalid indices. |
+| 11 December 2026 | Section 6.6 specifies which characters the prelude function `trim` removes. | The maintained host and both interpreters use Unicode whitespace. Native code recognized only four ASCII characters (RB25). |

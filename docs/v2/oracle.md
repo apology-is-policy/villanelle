@@ -6432,6 +6432,30 @@ print-and-reload removes this information and fails that assertion. The
 existing core-input helper still filters stuck runs and non-native
 configurations as before.
 
+### 16.112 Unicode whitespace in native trim, 11 December 2026
+
+The existing prelude function `trim` removes the Unicode White_Space scalars
+from both ends of a string and preserves its other bytes. The earlier native
+emitter recognized only tab, line feed, carriage return and space. Both
+interpreters and the maintained v1 settings host already used Unicode
+whitespace. A key with U+00A0 before `key` consequently failed validation in
+the oracle but passed in native code (RB25).
+
+Run `cargo test --test string_trim`. The suite covers all 25 whitespace code
+points admitted by the pinned Rust implementation, both ends and interior
+positions, and nearby nonmembers. Its 85 cases give 340 native settings-style
+outcomes across both widths and both optimization levels. The original
+mismatch is retained in the [old compiler
+run](https://github.com/apology-is-policy/villanelle/actions/runs/48765269137).
+
+The public trim benchmark used 14 workloads on two processors and checked the
+retained bytes and allocation totals. Plain ASCII copies measured 0.991–1.042
+times equivalent Rust. A short ASCII suffix measured 1.278 and 1.142 times
+Rust, and all-ASCII whitespace measured 0.995 and 1.435. Mixed Unicode
+whitespace at both ends measured 0.735 and 0.769. The short ASCII cases remain
+open for optimization. [Measurements and reproduction
+command](https://github.com/apology-is-policy/villanelle/blob/1478543b6d4ee39fc4cce4b36cd139337df2a1d6/experiments/strings/trim_native/README.md)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

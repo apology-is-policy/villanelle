@@ -487,9 +487,9 @@ standard modules. Their 29 independent expectations hold through both
 interpreters and all 116 compiled executions (oracle section 16.107).
 [Fourth full gate](https://github.com/apology-is-policy/villanelle/actions/runs/48762483941)
 
-The compiled-code agreement exit is reopened on 11 December for the
-Unicode trim mismatch and the early-exit miscompilation (RB25 and
-RB26 in section 7). Previous campaign counts remain historical evidence.
+The compiled-code agreement exit remains open for the early-exit
+miscompilation (RB26). The native Unicode trim regression (RB25) is
+closed on the cases in oracle section 16.112.
 
 ## 4. The generator and what rests on it
 
@@ -3905,6 +3905,10 @@ trim U+00A0 before `key`. The native emitter recognized only four ASCII
 bytes and returned the original string. Consequently a settings-style key
 check accepted the input at 32 bits and `-O0`. The original run is in the
 [public string audit](https://github.com/apology-is-policy/villanelle/actions/runs/48765269137).
+Closed 11 December 2026. `existing_settings_trim_rejects_surrounding_unicode_whitespace`
+in `v2/tests/string_trim.rs` exercises all 25 whitespace scalars and nearby
+nonmembers, including interior characters, through both interpreters and
+340 native executions. See oracle section 16.112.
 
 **RB26. A proved unreachable statement could erase an earlier live exit.**
 Found on 11 December 2026. A control decides `s : Δ choose(x)`, exits
@@ -4577,7 +4581,7 @@ A finding is closed here with the date and the test that holds it.
 | RB20 | Closed 4 December 2026. Signed remainder by minus one gives zero, including at the signed minimum. `signed_remainder_handles_the_smallest_dividend_rb20` (`v2/tests/backend.rs`) tests all four signed widths, and the 228 native runs of seed 125 agree with the oracle after the repair. |
 | RB23 | Closed on 10 December 2026: compiled code passes a shared borrow of a vector as its data and its length, and a C host a `struct vn2_slice` at its address. `compiled_code_runs_a_slice_as_its_data_and_length_rb23`, `a_c_host_gives_and_takes_slices_as_their_data_and_length_rb23` (`v2/tests/slices.rs`) |
 | RB24 | Closed 11 December 2026. The native swap evaluates both indices before an explicit exclusive receiver. The allocator in `collection_swap_native.rs` observes all three operand requests on success and a miss (section 7). |
-| RB25 | Open 11 December 2026. Native trim accepted a settings key beginning with U+00A0 (section 7). |
+| RB25 | Closed 11 December 2026. The 25-scalar matrix in `v2/tests/string_trim.rs` holds the settings-key boundary at both target widths and optimization levels (section 7). |
 | RB26 | Open 11 December 2026. A later impossible-arm proof erased an earlier live exit (section 7). |
 | RB22 | Found and closed 9 December 2026. Expansion took a decision on a callable parameter for a call of the control of its name, and could put in place a callee that decides on that control, where the parameter takes the decision. `expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14` (`v2/tests/closures.rs`); three mutants each fail it |
 | RB21 | Found and closed 5 December 2026. `fresh_names_follow_declaration_order_rb21` and the signature-width matrix compare exact expansions. |
