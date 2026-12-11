@@ -7362,6 +7362,23 @@ levels zero and two. The response reader is tested at every possible split of
 four responses emitted by the actual writer, including a split inside a
 multibyte scalar.
 
+### 16.170 Checking a scalar boundary on the native path, 11 December 2026
+
+An in-bounds UTF-8 byte is a scalar start when its signed byte value is at
+least −64. The start and end of the range retain separate checks. The change
+reduced the public checked-range machine code from 108 to 70 bytes on the
+measured x86 targets and from 136 to 96 on Arm.
+
+Across 3,888 timed trials and both link orders, all 36 checked-range
+combinations met 1.2 times matched Rust. Every valid-range comparison improved
+over the prior compiler, by 2.0–20.4 percent. The standalone boundary
+predicate met the target on 35 of 36 combinations; on Intel 8573C, ASCII took
+1.205 times Rust in both versions. The mixed-input range slowed 5.5 percent on
+one Intel 8370C placement and still took 0.973 times Rust. [Raw
+measurements](https://github.com/apology-is-policy/villanelle/tree/0dc477542c6b4169442e12f34cece6d8f72e6007/experiments/collections_review/text_span_native)
+and [native regression
+tests](https://github.com/apology-is-policy/villanelle/actions/runs/48840593568).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
