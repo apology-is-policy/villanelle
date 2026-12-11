@@ -1,0 +1,8 @@
+control replaced(s: string) ■ done
+│ ~text := s
+│ ∀ scalar ∈ text
+│ ║ text ← "other"
+│ ■ done
+╵
+//! run replaced("é") => stuck X4 B1
+//! run replaced("") => done done
