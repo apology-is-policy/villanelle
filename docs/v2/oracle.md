@@ -6364,6 +6364,20 @@ at both optimization levels return the same outcomes and traces on all 116
 compiled executions. This checks compatibility of the observed public API
 across the rewrite.
 
+### 16.108 Standalone certificates for the standard collection modules, 11 December 2026
+
+The public command now has a standing regression that formats and checks the
+eight standard collection modules and the Powersort scheduler. For each file
+it counts the exported questions. The independent kernel reads the complete
+certificate text and must validate the sum of those counts.
+
+Run `cargo test --test library_certificates`. With the original consuming
+merge, the nine inputs produced 3,489 certificates. A negative control changes
+the trivial terminal of the first membership obligation. The kernel refuses it
+in `contains_key` for leaving an uncovered case. The test derives its expected
+total from the exported questions, so a change in proof count still checks the
+entire new export.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
