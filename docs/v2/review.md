@@ -537,15 +537,23 @@ and an uncertain replacement. Section 16.140 of the oracle document gives
 the command. Concurrency and the complete server launch still have
 separate exits.
 
-Corpus O14 is open for the settings server. With one incomplete request,
-the paper's nested receive blocked a ready sibling for the full 1.15 s
-that the peer withheld its remaining headers. Receiving with a member
-await instead returned the ready response in 0.164–0.232 ms. Both paths
-drained and released the listener. On 11 December the author chose an
-explicit async named boundary with a synchronous contingency. The exit
-requires a real two-client run through this boundary, with independent
-responses, connection cleanup and the existing signal policy. The rules
-and study are in corpus section 8 and oracle section 16.144.
+Corpus O14 closed on 11 December 2026 for the production settings service.
+The first client withheld its final header bytes. A second client received
+its complete response in 0.489–0.599 ms in three ordinary runs and
+0.800–0.887 ms in three sanitized runs. The application uses an async
+named request boundary with a synchronous contingency. The tests check
+both replies, the single release of each connection and the listener, and
+first- and second-signal behavior. The earlier nested-run control held
+the ready client for 1.15 seconds. The production and control commands
+are in oracle sections 16.144 and 16.156.
+
+The checkpoint-80 and checkpoint-81 full runs each reproduced the twenty
+previous campaign reports byte for byte with zero findings. The
+post-publication checkpoint-81 job recorded 727 Rust tests, 2,324
+conformance runs, 1,939 erased comparisons and 3,439 replayed certificates.
+[Checkpoint 80 campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/48823957054),
+[checkpoint 81 campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/48825628138)
+and [post-push workflow](https://github.com/apology-is-policy/villanelle/actions/runs/48828915631).
 
 RB27 closed on 11 December 2026. A stopped native member withdraws a
 pending host operation. If the operation has already completed it releases

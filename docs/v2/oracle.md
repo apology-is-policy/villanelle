@@ -7083,6 +7083,22 @@ service scripts exercise 9, 13, 5 and 13 cases respectively, and the native
 combined host checks eight real exchanges. The expected operation history
 includes the file read and replacement limits.
 
+### 16.156 Launch and stop the public settings service, 11 December 2026
+
+Run `applications/settings/host/smoke.sh target/debug/vn2`. The public serve
+entry accepts a settings file, port, request budget and idle limit. The
+launcher uses the status values generated from the entry contract. The tests
+rebuild with an edited discriminator and also build a file-only executable. An
+incomplete first request and a ready second request exercise the actual
+application, launcher, Rust socket adapter and generated boundary together.
+
+In three ordinary trials the ready client finished in 0.489–0.599 ms while the
+first client still held back its final header bytes. The three sanitized
+trials took 0.800–0.887 ms. Both clients’ full responses, resource release,
+first-signal shutdown and second-signal process status are checked. [Ordinary
+and sanitized application
+runs](https://github.com/apology-is-policy/villanelle/actions/runs/48827648231)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

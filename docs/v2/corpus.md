@@ -261,7 +261,7 @@ work within, with the cost stated.
 | O11 | `run` inside a member of a task set does not pass the turn, as in v1. | While one connection exchanges, the others wait | Await `exchange` inside a lexical boundary, which needs O10 |
 | O12 | There are no constants at module level. | `prepare` binds its media type as a local | A `function` without parameters serves; nothing to add |
 | O13 | Text interpolation, equality on variants, the limits of a type, recursion and `box` are used and not specified (section 5). | Three programs | Phase 5 and the text library |
-| O14 | A named request boundary that starts a nested run for socket input can hold up a ready sibling. | The settings server promises concurrent connections. | The author selected an explicitly async named boundary whose normal body awaits in the member's pool. See section 8. |
+| O14 | A named request boundary that starts a nested run for socket input can hold up a ready sibling. | The settings server promises concurrent connections. | Closed 11 December 2026 for the production service. An explicitly async named boundary awaits in the member's pool. See section 8 and oracle section 16.156. |
 
 ## 7. Choices and questions
 
@@ -352,8 +352,10 @@ its sibling in this comparison. The frozen V1 application's existing
 slow-client test also requires the ready client to finish first.
 [E-Turn] schedules only the innermost run. The author selected async
 named supervision to preserve that scheduling rule and cover the
-entire request. The application exit still needs a two-client test of the
-new form on the production server. [V2 cases and timings](https://github.com/apology-is-policy/villanelle/actions/runs/48820312410)
+entire request. Three ordinary and three sanitized runs of the production server
+subsequently exercised this form. In every run the second client received
+its response before the first finished sending its headers. The command
+and results are in oracle section 16.156. [V2 cases and timings](https://github.com/apology-is-policy/villanelle/actions/runs/48820312410)
 and [frozen V1 test](https://github.com/apology-is-policy/villanelle/actions/runs/48819597967).
 
 The author selected UTF-8 byte positions for text views on 11 December.
@@ -379,4 +381,5 @@ application tests for O13.
 | 10 December 2026 | The suggestion of finding O1 says what the language has for it since this day: `∀ x ∈ ▾v` (surface, [U10]). The programs keep their text. | The author's choice of 10 December 2026 for the iteration of phase 5 (plan, phase 5). |
 | 10 December 2026 | `prelude.txt` has the trait `iterator`, the one trait of the prelude, with the text that the crate declares. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5; surface [U25]). |
 | 11 December 2026 | Added O14 and the two-client observation in section 8. | The V1 settings server responds to a ready client while a previous client is still sending its headers. |
+| 11 December 2026 | Closed O14 for the production V2 service and recorded the two-client test. | The settings service now uses the async request boundary in its public serve entry. |
 | 11 December 2026 | Section 8 records the text position decision and the application witnesses for interpolation. | The author approved half-open byte ranges bounded by Unicode scalars. |

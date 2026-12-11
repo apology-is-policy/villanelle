@@ -1,4 +1,9 @@
 import "settings.rails" as settings
+import "server.rails" as server
+
+control serve(path: string, port: u32, max_connections: u32, idle_ms: u32) ■ server.service_result
+│ forward server.start(path, port, max_connections, idle_ms)
+╵
 
 ┄ The default entry prints the configuration. Other CLI entries reuse the same module.
 control main(path: string) ■ display_result
