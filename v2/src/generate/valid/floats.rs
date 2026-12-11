@@ -23,8 +23,8 @@
 //!
 //! A float enters a program as the type of a name, a parameter or a payload
 //! field (`Generator::value_type`), including the parameters and results of
-//! some pure functions. Fields of data, elements, keys and borrows still
-//! receive the earlier types. Literals alone are `f64` ([C1]); a name,
+//! some pure functions. A vector may hold floats. Fields of named data,
+//! map keys and borrows still receive the earlier types. Literals alone are `f64` ([C1]); a name,
 //! a conversion or the result of a function gives a term the type `f32`.
 
 use super::{
