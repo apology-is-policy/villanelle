@@ -1,0 +1,8 @@
+function f0(a0 : u64) : bool := a0 mod 5 ≠ 0
+
+pub control repeat(p1 : u64, p2 : i64) ⊢ p1 ≤ 2 ■ { ok {} }
+⊤ ▷ v2 := (? f0(? p2 = p2 ÷ 3 → p1 │ p1) → p2 mod 4 * (p2 mod 2) │ p2) mod 3 * ((? p2 mod -6 ≠ p2 mod 9 → 0 │ ? p1 = 0 → p2 mod 3 │ p2) mod 2)
+⊤ ▷ ⊢ v2 = (? f0(? p2 = p2 ÷ 3 → p1 │ p1) → p2 mod 4 * (p2 mod 2) │ p2) mod 3 * ((? p2 mod -6 ≠ p2 mod 9 → 0 │ ? p1 = 0 → p2 mod 3 │ p2) mod 2)
+⊤ ▷ ■ ok {}
+
+//! run repeat(2, 12) => done ok {}

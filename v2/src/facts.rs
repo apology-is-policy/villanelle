@@ -215,7 +215,7 @@ impl Solver {
     ) -> Solver {
         let first_theory_var = history_names.len();
         let mut solver = Solver {
-            bdd: Bdd::new(),
+            bdd: Bdd::with_witness_lengths(first_theory_var),
             history_names,
             history_report_order,
             first_theory_var,
@@ -1394,7 +1394,8 @@ impl Solver {
 
     /// Start by adding every failed premise of a model. If that diagram
     /// grows large, retry from the original goal, adding one failed premise
-    /// at a time. Both attempts spend the same question's steps and can reuse
+    /// at a time on paths with the fewest selected outcomes, then the fewest
+    /// variables. Both attempts spend the same question's steps and can reuse
     /// the lemmas already proved. In either order a model must satisfy all
     /// premises and the kernel checks every part of a proof.
     fn search_premises(
@@ -1434,7 +1435,11 @@ impl Solver {
             parts.push(Part::Structure(idx));
         }
 
-        'search: while let Some(assignment) = self.bdd.witness(working) {
+        'search: while let Some(assignment) = if one_at_a_time {
+            self.bdd.shortest_witness(working)
+        } else {
+            self.bdd.witness(working)
+        } {
             if *budget == 0 {
                 return Decision::Limit {
                     steps: self.step_limit,

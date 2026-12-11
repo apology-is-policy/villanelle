@@ -1837,6 +1837,34 @@ fn a_large_history_is_decided_in_both_directions_rc42() {
     stuck_and_rejected("P6", &stuck);
 }
 
+/// A fault reaches the inner map contingency in each reduction of the
+/// original program. Replacing the escalation by an impossible command
+/// gives an actual stuck history in both.
+#[test]
+fn the_map_contingencies_of_rc46_have_answers() {
+    for source in [
+        include_str!("kernels/rc46_map_feasibility.core"),
+        include_str!("kernels/rc46_reduced_map_history.core"),
+    ] {
+        done_and_accepted("RC46", source);
+        let stuck = source
+            .replace("⊤ ▷ escalate", "⊤ ▷ ⊥")
+            .replace("done ok {}", "stuck X6 E-Impossible");
+        stuck_and_rejected("P6", &stuck);
+    }
+}
+
+/// The two translations of a conditional have equal values in every model.
+#[test]
+fn the_repeated_conditional_of_rc46_has_an_answer() {
+    let source = include_str!("kernels/rc46_repeated_conditional.core");
+    done_and_accepted("RC46", source);
+    let stuck = source
+        .replace("⊤ ▷ ⊢ v2 = ", "⊤ ▷ ⊢ v2 ≠ ")
+        .replace("done ok {}", "stuck X7 E-Oblige");
+    stuck_and_rejected("P1", &stuck);
+}
+
 #[test]
 fn the_limits_of_a_type_are_its_least_and_greatest_value_e_limit_a2() {
     // Phase 5 (corpus limit O13): `i64.min` guards a negation, as the corpus

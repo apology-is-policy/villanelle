@@ -639,8 +639,13 @@ completed to a model of every term of the body. The search adds the facts
 and instances this model fails. Adding them together usually takes fewer
 candidates. When the diagram has grown by one sixteenth of the question's
 step allowance, the search can retry from the goal and `Ω`, with the steps
-still available. On the retry it adds the first failed fact or instance and
-asks for another candidate. Both attempts can use already proved lemmas.
+still available. On the retry it chooses a satisfying path with the fewest
+true history atoms and, among those, the fewest tested variables. Equal
+lengths prefer the low edge ([M6]). A short path can leave an unrelated
+choice or arithmetic row out of a candidate. The diagram records the two
+counts for each new node from the counts of its children. The retry adds
+the first failed fact or instance and asks for another candidate. Both
+attempts can use already proved lemmas.
 The retry can prove the goal with a small subset of the premises. A
 counterexample must satisfy them all ([M1]). Each new node of a search
 conjunction costs a step of [J6], including the nodes of an unfinished
@@ -1293,3 +1298,9 @@ it.
     place, since no term of the logic is a range of elements. Its elements
     are not related to those of `p`, which loses facts and admits nothing
     false.
+
+30. **11 December 2026, section 7.** On a retry of the decision diagram
+    the search tries a shortest history before it checks the arithmetic
+    rows of the candidate. Taking the low edge whenever it could reach a
+    model spent the limit of [J6] on a map contingency and a repeated
+    conditional expression (RC46 in the review).
