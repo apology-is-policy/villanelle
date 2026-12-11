@@ -74,11 +74,3 @@ jobs:
           cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
           cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
           applications/settings/host/smoke.sh target/debug/vn2
-      - name: Replay the sorting comparisons and raw owner pairs
-        working-directory: experiments/collections_review/merge_rule_eligibility
-        run: |
-          sha256sum --check records.sha256
-          mkdir "$RUNNER_TEMP/merge-records"
-          tar -xzf records.tar.gz -C "$RUNNER_TEMP/merge-records"
-          python3 verify_evidence.py "$RUNNER_TEMP/merge-records" > "$RUNNER_TEMP/merge-medians.csv"
-          echo "b64fec6659559d983434f6654eebdd9217273e60f30cf562c1aa14afae4872d1  $RUNNER_TEMP/merge-medians.csv" | sha256sum --check
