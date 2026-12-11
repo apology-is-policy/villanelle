@@ -6,7 +6,21 @@ pub outcome response
 ├ text {status: u32, body: string}
 └ method_not_allowed {allow: string}
 
-control dispatch(
+pub control dispatch(
+    path: &string, authority: &string, method: string, target: string,
+    headers: string ⇀ string, body: string
+)
+    ■ json {status: u32, body_text: string} │ text {status: u32, body_text: string}
+    ■ method_not_allowed {allow: string} │ uncertain {message: string}
+    uses file.read, file.write
+│ ■ Δ handle_endpoint(path, authority, method, target, headers, body)
+│ ├ json
+│ ├ text
+│ ├ uncertain
+│ └ method_not_allowed
+╵
+
+control handle_endpoint(
     path: &string, authority: &string, method: string, target: string,
     headers: string ⇀ string, body: string
 ) ■ auto uses file.read, file.write

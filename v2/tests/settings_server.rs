@@ -45,3 +45,38 @@ fn the_server_returns_each_invalid_configuration_before_calling_listen() {
         );
     }
 }
+
+const PREPARE: &str = r##"
+//! check
+//! run prepare("s", "local", http_connection#9) with [http_receive -> malformed {"invalid HTTP version"}] => done prepared {400, "invalid HTTP version", "text/plain; charset=utf-8", ""}
+//! run prepare("s", "local", http_connection#9) with [http_receive -> headers_too_large] => done prepared {431, "Request headers too large", "text/plain; charset=utf-8", ""}
+//! run prepare("s", "local", http_connection#9) with [http_receive -> body_too_large] => done prepared {413, "Request body exceeds 1 MiB", "text/plain; charset=utf-8", ""}
+//! run prepare("s", "local", http_connection#9) with [http_receive -> unsupported_transfer] => done prepared {501, "Transfer-Encoding is unsupported", "text/plain; charset=utf-8", ""}
+//! run prepare("s", "local", http_connection#9) with [http_receive -> unsupported_expectation] => done prepared {417, "Expect is unsupported", "text/plain; charset=utf-8", ""}
+//! run prepare("s", "local", http_connection#9) with [http_receive -> timed_out] => done prepared {408, "Request deadline exceeded", "text/plain; charset=utf-8", ""}
+//! run prepare("s", "local", http_connection#9) with [http_receive -> cancelled] => done prepared {503, "Service is shutting down", "text/plain; charset=utf-8", ""}
+//! run prepare("s", "local", http_connection#9) with [http_receive -> disconnected] => done disconnected
+//! run prepare("s", "local", http_connection#9) with [http_receive -> failed {"socket lost"}] => done failed {"socket lost"}
+//! run prepare("s", "local", http_connection#9) with [http_receive -> request {"GET", "/settings", {"host" ↦ "local"}, ""}; file_read -> missing; json_encode -> encoded {"empty config"}] => done prepared {200, "empty config", "application/json", ""}
+//! run prepare("s", "local", http_connection#9) with [http_receive -> request {"GET", "/settings", {"host" ↦ "another"}, ""}] => done prepared {403, "Host must match the listening address", "text/plain; charset=utf-8", ""}
+//! run prepare("s", "local", http_connection#9) with [http_receive -> request {"DELETE", "/settings", {"host" ↦ "local"}, ""}] => done prepared {405, "Method not allowed", "text/plain; charset=utf-8", "GET, PUT"}
+//! run prepare("s", "local", http_connection#9) with [http_receive -> request {"PUT", "/settings", {"host" ↦ "local", "content-type" ↦ "application/json"}, "data"}; json_decode -> decoded {{"key" ↦ "x", "value" ↦ "y"}}; file_read -> missing; json_encode -> encoded {"new"}; file_replace -> commit_uncertain {"rename fault"}] => done uncertain {"rename fault"}
+"##;
+
+#[test]
+fn the_connection_prepares_the_status_media_and_body_for_each_receive_outcome() {
+    settings::check_native_cases(FILE, SOURCE, PREPARE, 13);
+    let wrong = SOURCE.replace("prepared {503,", "prepared {500,");
+    assert_ne!(wrong, SOURCE);
+    let report = script::check_surface_entry(FILE, &format!("{wrong}\n{PREPARE}"));
+    let [failure] = report.failures.as_slice() else {
+        panic!(
+            "expected only the cancellation case to fail: {:?}",
+            report.failures
+        );
+    };
+    assert!(
+        failure.contains("503") && failure.contains("500"),
+        "{failure}"
+    );
+}
