@@ -1,6 +1,6 @@
 //! Transfer the selected receive outcome into its generated C slots.
 use crate::{
-    http::Connection,
+    delivery::ConnectionOwner,
     output,
     pending::{self, End},
     rust_api::http_receive_outcome::*,
@@ -41,9 +41,9 @@ unsafe extern "C" {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn settings_receive_start(connection: *const Connection) -> *mut c_void {
-    let mut op = crate::polled_receive::http_receive(unsafe { &*connection });
-    pending::start(move || op.poll(unsafe { &*connection }).map(End::Receive))
+unsafe extern "C" fn settings_receive_start(connection: *const ConnectionOwner) -> *mut c_void {
+    let mut op = crate::polled_receive::http_receive(unsafe { &*connection }.borrow());
+    pending::start(move || op.poll(unsafe { &*connection }.borrow()).map(End::Receive))
 }
 
 #[unsafe(no_mangle)]

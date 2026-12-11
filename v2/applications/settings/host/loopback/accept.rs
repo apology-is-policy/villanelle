@@ -1,6 +1,7 @@
 //! A listener is borrowed for a parked accept. Its connection result has one owner.
 use crate::{
-    http::{Connection, Listener},
+    delivery::ConnectionOwner,
+    http::Listener,
     pending::{self, End},
     rust_api,
 };
@@ -16,7 +17,7 @@ unsafe extern "C" fn settings_accept_start(listener: *const Listener, idle_ms: u
 #[unsafe(no_mangle)]
 unsafe extern "C" fn settings_accept_complete(
     state: *mut c_void,
-    connection: *mut *mut Connection,
+    connection: *mut *mut ConnectionOwner,
     failure: *mut c_void,
     accepted_tag: i32,
     idle_tag: i32,
@@ -25,7 +26,7 @@ unsafe extern "C" fn settings_accept_complete(
     use rust_api::http_accept_outcome::*;
     match unsafe { pending::complete(state) } {
         End::Accept(accepted(peer)) => {
-            unsafe { connection.write(Box::into_raw(Box::new(peer))) };
+            unsafe { connection.write(Box::into_raw(Box::new(ConnectionOwner::new(peer)))) };
             accepted_tag
         }
         End::Accept(idle) => idle_tag,
@@ -39,11 +40,11 @@ unsafe extern "C" fn settings_accept_complete(
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn settings_http_close(
-    connection: *mut Connection,
+    connection: *mut ConnectionOwner,
     failure: *mut c_void,
 ) -> bool {
-    let connection = unsafe { Box::from_raw(connection) };
-    match crate::http::http_connection_close(*connection) {
+    let mut connection = unsafe { Box::from_raw(connection) };
+    match crate::http::http_connection_close(connection.take()) {
         rust_api::http_connection_close_outcome::closed => true,
         rust_api::http_connection_close_outcome::failed(message) => {
             unsafe { super::output(failure, &message) };
@@ -53,6 +54,6 @@ unsafe extern "C" fn settings_http_close(
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn settings_http_drop_connection(connection: *mut Connection) {
+unsafe extern "C" fn settings_http_drop_connection(connection: *mut ConnectionOwner) {
     drop(unsafe { Box::from_raw(connection) });
 }

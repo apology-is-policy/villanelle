@@ -7,7 +7,7 @@
 #include <stdlib.h>
 
 extern void *settings_accept_start(const void *, uint32_t);
-extern bool settings_pending_ready(void *, int *, int *);
+extern bool settings_pending_ready(void *, int *, bool *, int *);
 extern void settings_pending_poll_error(void *, int);
 extern void settings_pending_withdraw(void *);
 extern int32_t settings_accept_complete(void *, void **, void *, int32_t, int32_t, int32_t);
@@ -38,11 +38,12 @@ uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
         int soonest = INT_MAX;
         for (uint64_t i = 0; i < count; ++i) {
             int wait_ms;
-            if (settings_pending_ready(states[i], &fds[i].fd, &wait_ms)) {
+            bool writable;
+            if (settings_pending_ready(states[i], &fds[i].fd, &writable, &wait_ms)) {
                 free(fds);
                 return i;
             }
-            fds[i].events = POLLIN;
+            fds[i].events = writable ? POLLOUT : POLLIN;
             if (wait_ms < soonest) soonest = wait_ms;
         }
         // Re-poll the operations after a readiness or timeout wakeup: another

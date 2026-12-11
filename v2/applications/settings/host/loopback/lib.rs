@@ -2,6 +2,7 @@
 use std::ffi::c_void;
 
 mod accept;
+mod delivery;
 mod pending;
 mod receive;
 pub mod rust_api;
@@ -12,6 +13,8 @@ pub mod http;
 mod polled_accept;
 #[path = "../../../../../library/host/loopback_http_receive.rs"]
 mod polled_receive;
+#[path = "../../../../../library/host/loopback_http_send.rs"]
+mod polled_send;
 
 unsafe extern "C" {
     fn loopback_store_text(out: *mut c_void, data: *const u8, len: usize);
