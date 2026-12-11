@@ -65,9 +65,17 @@ struct PathLength {
 struct WitnessLengths {
     history_variables: usize,
     paths: Vec<PathLength>,
+    ready: bool,
 }
 
 impl WitnessLengths {
+    fn record(&mut self, node: Node) {
+        let (low, high) = self.children(node);
+        let mut shortest = low.min(high);
+        shortest.variables += 1;
+        self.paths.push(shortest);
+    }
+
     /// The low edge selects no outcome. The high edge selects one exactly
     /// when the variable is a history atom. FALSE stays unreachable.
     fn children(&self, node: Node) -> (PathLength, PathLength) {
@@ -99,6 +107,7 @@ impl Bdd {
         Self {
             witness_lengths: Some(WitnessLengths {
                 history_variables,
+                ready: false,
                 paths: vec![
                     PathLength {
                         outcomes: usize::MAX,
@@ -135,13 +144,10 @@ impl Bdd {
             return *existing;
         }
         let id = self.nodes.len() + 2;
-        if let Some(lengths) = &mut self.witness_lengths {
-            // Every child is interned before its parent. Different children
-            // cannot both be FALSE, so the shorter distance is finite.
-            let (low, high) = lengths.children(node);
-            let mut shortest = low.min(high);
-            shortest.variables += 1;
-            lengths.paths.push(shortest);
+        if let Some(lengths) = &mut self.witness_lengths
+            && lengths.ready
+        {
+            lengths.record(node);
         }
         self.nodes.push(node);
         self.unique.insert(node, id);
@@ -289,7 +295,15 @@ impl Bdd {
 
     /// A satisfying path with the fewest selected history outcomes, then
     /// the fewest variables. Equal lengths retain the ordinary low edge.
-    pub(crate) fn shortest_witness(&self, formula: Formula) -> Option<BTreeMap<usize, bool>> {
+    pub(crate) fn shortest_witness(&mut self, formula: Formula) -> Option<BTreeMap<usize, bool>> {
+        let lengths = self.witness_lengths.as_mut().expect("a search diagram");
+        if !lengths.ready {
+            lengths.paths.reserve(self.nodes.len());
+            for &node in &self.nodes {
+                lengths.record(node);
+            }
+            lengths.ready = true;
+        }
         let lengths = self.witness_lengths.as_ref().expect("a search diagram");
         self.witness_by(formula, |node| {
             let (low, high) = lengths.children(node);
