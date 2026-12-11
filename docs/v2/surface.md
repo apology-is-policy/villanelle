@@ -435,7 +435,7 @@ Stmt     ::= [~] name [: Type] := Arg                       bind
            | [await | run] Call                             call with one outcome
            | supervise Call                                 run a named boundary
            | ↻ name [( LoopParam,* )] {[⊢ Formula] (Stmt | Label)*}   loop
-           | ∀ name [, name] ∈ ([▾] Place | Expr .. Expr) {(Stmt | Label)*}   for each ([U10])
+           | ∀ name [, name] ∈ (▾ Place | Expr [.. Expr]) {(Stmt | Label)*}   for each ([U10])
            | Terminator
 Terminator ::= ■ name [{ Arg,* }] | ■ ▾ name | □ [name [{ Out,* }]]
            | ↑ name [( Arg,* )] | fault Expr | ⊥
@@ -748,7 +748,8 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   a vector, a range of anything but integers, and a walk of any other type.
 
   A history that reaches the end of `B` goes on to the next element. `B` may
-  exit, and may leave with a named alternative. The `done` of the expansion
+  exit, and may leave with a named alternative. As in [U9], a field may take
+  the name of its binder inside the walk. The `done` of the expansion
   is hidden: no name in a program equals it, so a `□ done` written in `B` is
   an alternative of its own. The obligations of the expansions (the index,
   the increment and the invariant) are proved from the test, the
@@ -1426,3 +1427,4 @@ and what asked for it:
 | 10 December 2026 | The grammar of section 4.2 has the origin `name.*` of a payload field, and section 4.3 says what it is. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): the origin `∈ it.*` (core [T4]). |
 | 10 December 2026 | [U25] has the trait of the prelude, `iterator`, which no file declares and only a view struct implements; [U24] says that a type parameter it bounds is an abstract view of the kind `drop`, and what generic code may do with one; [U12] says that the receiver of a control of a trait is lent as that control declares too. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5). The method form passed the receiver of a control of a trait as it was written, so a receiver `&~self` was refused by [U11] (review RS22). |
 | 10 December 2026 | [U10] has the sixth form, `∀ x ∈ e` over an implementation of `iterator`, with its elaboration: a hidden mutable copy of `e`, or `e` moved, lent to `next` by a loop without a parameter; a mark `▾` on an iterator and a walk of a borrow of one are refused. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): `∀` over an implementation by value. A borrow of an iterator could be lent to `next` in place of the hidden name, but the choice says that `e` is copied or moved; a loop that decides on `next` walks a borrow. |
+| 11 December 2026 | Section 4.2 admits an iterator expression in the header of `∀`. [U10] applies [U9] when a named leave exports a binder under its own name. | The grammar still required a place for an iterator, and the walk gave both the inner binder and its exported field the same core name. |

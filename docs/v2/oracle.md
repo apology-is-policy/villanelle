@@ -5463,6 +5463,20 @@ of the view in the elaborator's scope, failed none until the method call on
 an item was added to `walks.rails`, since only an expression that the
 elaborator types reads it.
 
+
+The full regression at `48438e9` compared twenty release campaigns with
+`bf76ee5`. Eighteen reports were byte-identical. Two programs previously
+over the ten-second limit finished within it. In slice 1, seed 326 brought
+the total to 10,000 accepted in 400,492 runs. In slice 5, seed 1031
+brought it to 9,998 accepted in 1,601,463 runs. The other two programs
+still reached [J6] at the same places (RC46). The 40-seed slice 5 mutant
+campaign still timed out on the `ShiftLiteral` mutant of seed 4, expression
+118. All three remaining findings had the same core text as at `bf76ee5`.
+The two changed campaigns can be repeated from `v2/` with a release
+`vn2 fuzz --slice S --seed 1 --count 10000 --seconds 10`, for `S` equal
+to 1 and 5. For the mutant campaign use
+`vn2 fuzz --slice 5 --seed 1 --count 40 --mutants --seconds 10`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

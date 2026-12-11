@@ -1748,7 +1748,10 @@ checker of `17b436b` accepts the program it had before. The two seeds that
 timed out in the full gate of 8 December (3085 and 4087) changed with the
 conditionals and are accepted in 0.03 seconds. The full gate of 10
 December, with closures in one program in four, refuses the same two
-seeds in the same places. Owed: the queries that take
+seeds in the same places. At the iterator checkpoint `48438e9`, the
+checker accepted 9,998 of 10,000. The saved programs for both refusals
+were byte-identical to their previous inputs (oracle section 16.66).
+Owed: the queries that take
 the steps, traced as for RC35 and RC38, and a repair measured on the
 kernels, these two seeds and the long campaigns of every slice.
 

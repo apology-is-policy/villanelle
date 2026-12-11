@@ -4363,6 +4363,43 @@ impl Parser {
         Ok((line, names, collection, until))
     }
 
+    /// A braced body can begin just where a constructor could have its fields:
+    /// `for x in c { ... }` or `for x in cursor {values, 0} { ... }`.
+    fn plain_forall_header(&mut self) -> Result<ForAllHeader, Error> {
+        let start = self.pos;
+        let header = self.forall_header();
+        if header.is_ok() && self.peek() == &Tok::LeftBrace {
+            return header;
+        }
+
+        // If the expression reader took the body for a payload, retry up to
+        // that opening brace. Braces inside arguments belong to the expression.
+        let mut depth = 0usize;
+        let mut last_brace = None;
+        for index in start..self.pos {
+            match self.tokens[index].tok {
+                Tok::LeftBrace | Tok::LeftBracket | Tok::LeftParen => {
+                    if depth == 0 && self.tokens[index].tok == Tok::LeftBrace {
+                        last_brace = Some(index);
+                    }
+                    depth += 1;
+                }
+                Tok::RightBrace | Tok::RightBracket | Tok::RightParen => {
+                    depth = depth.saturating_sub(1);
+                }
+                _ => {}
+            }
+        }
+        let Some(body) = last_brace else {
+            return header;
+        };
+        self.pos = start;
+        self.tokens[body].tok = Tok::End;
+        let header = self.forall_header();
+        self.tokens[body].tok = Tok::LeftBrace;
+        header
+    }
+
     fn loop_header(&mut self) -> Result<(u32, String, Vec<LoopParameter>), Error> {
         let line = self.line();
         self.expect(Tok::Loop, "Y4", "`↻`")?;
@@ -4482,11 +4519,7 @@ impl Parser {
             });
         }
         if self.peek() == &Tok::ForAll {
-            let prev = self.allow_brace_literal;
-            self.allow_brace_literal = false;
-            let header = self.forall_header();
-            self.allow_brace_literal = prev;
-            let (line, names, collection, until) = header?;
+            let (line, names, collection, until) = self.plain_forall_header()?;
             let body = self.plain_body_items()?;
             return Ok(SurfaceStmt::ForAll {
                 line,
@@ -10559,7 +10592,6 @@ impl Elaborator {
 
         // Determine the core loop arms and rename any inner variable of the
         // loop body that collides with a loop output field name ([U9], [W4]).
-        let mut exported_names = std::collections::BTreeSet::new();
         let mut core_arms = Vec::new();
         if bare_count > 0 {
             let hidden_alt = if ctx.source_names.contains("_done") {
@@ -10575,9 +10607,6 @@ impl Elaborator {
         } else {
             for alt_name in &named_order {
                 let fields = &named_fields[alt_name];
-                for field in fields {
-                    exported_names.insert(field.clone());
-                }
                 core_arms.push(Arm {
                     alternative: alt_name.clone(),
                     names: fields.clone(),
@@ -10604,35 +10633,14 @@ impl Elaborator {
             }
         }
 
-        // [U9]: If the loop body has a name of its own that is the same as an
-        // output field name bound after the loop, rename the inner one so [W4]
-        // holds in the core.
-        let mut inner_declared = HashSet::new();
-        for param in &checked_params {
-            inner_declared.insert(param.name.clone());
-        }
-        collect_inner_declarations(&core_body, &mut inner_declared);
-
-        let mut renames = HashMap::new();
-        for exported in &exported_names {
-            if inner_declared.contains(exported) {
-                renames.insert(exported.clone(), ctx.fresh_renamed_var(exported));
-            }
-        }
-
         let mut core_params = checked_params;
         let mut core_invariant = invariant.cloned();
-        if !renames.is_empty() {
-            for param in &mut core_params {
-                if let Some(new_name) = renames.get(&param.name) {
-                    param.name = new_name.clone();
-                }
-            }
-            if let Some(inv) = &mut core_invariant {
-                rename_expr(inv, &renames);
-            }
-            rename_statements(&mut core_body, &renames);
-        }
+        ctx.rename_loop_exports(
+            &core_arms,
+            &mut core_params,
+            &mut core_invariant,
+            &mut core_body,
+        );
 
         // [U2]: Each named `□ a` gives the alternative `a` of its loop the path
         // name `a` in the body that contains the loop.
@@ -10906,7 +10914,7 @@ impl Elaborator {
         // of an entry, then the hidden position after an entry or the rest of
         // the vector after the element taken.
         let mut bound: Vec<(String, Type)> = Vec::new();
-        let (param_ty, initial, invariant) = match &walk {
+        let (param_ty, initial, mut invariant) = match &walk {
             Walk::Elements(elem) | Walk::Positions(elem) => {
                 bound.push((each.names[each.names.len() - 1].clone(), shared(elem)));
                 (
@@ -11199,7 +11207,7 @@ impl Elaborator {
 
         // A walk of an iterator carries nothing round: the hidden name that
         // it lends is bound before the loop.
-        let parameters = match walk {
+        let mut parameters = match walk {
             Walk::Iterator { .. } => Vec::new(),
             _ => vec![LoopParameter {
                 mutable: false,
@@ -11208,6 +11216,7 @@ impl Elaborator {
                 initial,
             }],
         };
+        ctx.rename_loop_exports(&core_arms, &mut parameters, &mut invariant, &mut core_body);
         out.push(Statement {
             selector: selection.clone(),
             command: Command::Loop {
@@ -11358,6 +11367,37 @@ impl ControlElab {
 
     fn fresh_hidden_var(&mut self) -> String {
         self.fresh_name("_v")
+    }
+
+    /// A named leave binds its fields in the enclosing body. Rename any
+    /// binders of the loop with the same names so the core scopes obey [W4].
+    fn rename_loop_exports(
+        &mut self,
+        arms: &[Arm],
+        parameters: &mut [LoopParameter],
+        invariant: &mut Option<Expr>,
+        body: &mut [Statement],
+    ) {
+        let exports: BTreeSet<_> = arms.iter().flat_map(|arm| &arm.names).collect();
+        if exports.is_empty() {
+            return;
+        }
+        let mut local: HashSet<_> = parameters.iter().map(|p| p.name.clone()).collect();
+        collect_inner_declarations(body, &mut local);
+        let renames: HashMap<_, _> = exports
+            .into_iter()
+            .filter(|name| local.contains(*name))
+            .map(|name| (name.clone(), self.fresh_renamed_var(name)))
+            .collect();
+        if !renames.is_empty() {
+            for parameter in parameters {
+                rename_var(&mut parameter.name, &renames);
+            }
+            if let Some(invariant) = invariant {
+                rename_expr(invariant, &renames);
+            }
+            rename_statements(body, &renames);
+        }
     }
 
     fn fresh_renamed_var(&mut self, original: &str) -> String {
