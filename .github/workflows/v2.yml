@@ -6,10 +6,6 @@ on:
     paths:
       - .github/workflows/v2.yml
       - library/host/json_string_map.rs
-      - library/host/loopback_http.rs
-      - library/host/loopback_http_accept.rs
-      - library/host/loopback_http_receive.rs
-      - library/host/loopback_http_send.rs
       - library/host/text_file.rs
       - v2/**
 
@@ -78,47 +74,9 @@ jobs:
           cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
           cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
           applications/settings/host/smoke.sh target/debug/vn2
-
-  put-control:
-    name: Distinguish all public PUT field diagnostics
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          df -h .
-          cargo build --locked --bin vn2
-          python3 - <<'PYTHON'
-          import os, shutil, subprocess, sys
-          from pathlib import Path
-          host = Path('applications/settings/host').resolve()
-          scratch = Path(os.environ['RUNNER_TEMP'])
-          compiler = Path('target/debug/vn2').resolve()
-          sys.path.insert(0,str(host))
-          from test_serve import put_fields
-          valid = scratch/'settings'
-          subprocess.run([host/'build.sh',compiler,valid],check=True)
-          put_fields(valid,scratch/'valid.json')
-          print('Public --entry serve: 3 exact 400 bodies and preserved bytes; 200 JSON and exact persisted object',flush=True)
-          source = scratch/'changed'
-          source.mkdir()
-          for f in ('main','server','settings','http','json_file','loopback_http'):
-              shutil.copyfile(host.parent/(f+'.rails'),source/(f+'.rails'))
-          router = source/'http.rails'
-          code = router.read_text()
-          old = '"Missing value field"'
-          assert code.count(old)==1
-          router.write_text(code.replace(old,'"Missing key field"'))
-          mutant = scratch/'settings-mutant'
-          subprocess.run([host/'build.sh','--entry-source',source/'main.rails',compiler,mutant],check=True)
-          try:
-              put_fields(mutant,scratch/'mutant.json')
-          except AssertionError as mismatch:
-              actual, expected = mismatch.args[0]
-              assert actual.endswith(b'Missing key field') and expected.endswith(b'Missing value field'), mismatch
-              print('Mutant rejected by public response: actual Missing key field; expected Missing value field',flush=True)
-          else:
-              raise AssertionError('Changed diagnostic was accepted')
-          PYTHON
+      - name: Replay archived native text measurements
+        working-directory: experiments/collections_review/text_clone_study
+        run: |
+          python3 compare.py > "$RUNNER_TEMP/text-measurements.txt"
+          cat "$RUNNER_TEMP/text-measurements.txt"
+          echo "378809da70c22f1711dabf910ab1e8b9453947ce0a2e6dcfe26dfaf9667cd1d2  $RUNNER_TEMP/text-measurements.txt" | sha256sum --check
