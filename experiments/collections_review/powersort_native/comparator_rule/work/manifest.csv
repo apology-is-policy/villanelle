@@ -1,0 +1,13 @@
+runner,cpu,data,archive,uncompressed_bytes,sha256
+ubuntu-22.04,AMD EPYC 9V74 80-Core Processor,compile.csv,ubuntu-22.04-compile.csv.gz,813,5fff187cceb952069f25d33cd1a1ff57c8a288c2279c4e1c3e72fd27c7e7cbf3
+ubuntu-22.04,AMD EPYC 9V74 80-Core Processor,current-work.csv,ubuntu-22.04-current-work.csv.gz,20879,2a0c2771b7265506925e7614874f2b4fdb39ba9343f056e11362b895a1f618f9
+ubuntu-22.04,AMD EPYC 9V74 80-Core Processor,previous-work.csv,ubuntu-22.04-previous-work.csv.gz,20879,2a0c2771b7265506925e7614874f2b4fdb39ba9343f056e11362b895a1f618f9
+ubuntu-22.04,AMD EPYC 9V74 80-Core Processor,sections.txt,ubuntu-22.04-sections.txt.gz,377,f032a38af7e0623c65e19eaa71de93453bd671d383b19d7fef61fa65f894db8f
+ubuntu-24.04,Intel(R) Xeon(R) 6975P-C,compile.csv,ubuntu-24.04-compile.csv.gz,785,b68b06f199209363b9196b3bb7f042933e29cf9424e63040e7930730f03663a4
+ubuntu-24.04,Intel(R) Xeon(R) 6975P-C,current-work.csv,ubuntu-24.04-current-work.csv.gz,20879,2a0c2771b7265506925e7614874f2b4fdb39ba9343f056e11362b895a1f618f9
+ubuntu-24.04,Intel(R) Xeon(R) 6975P-C,previous-work.csv,ubuntu-24.04-previous-work.csv.gz,20879,2a0c2771b7265506925e7614874f2b4fdb39ba9343f056e11362b895a1f618f9
+ubuntu-24.04,Intel(R) Xeon(R) 6975P-C,sections.txt,ubuntu-24.04-sections.txt.gz,377,0af0f04d8660305f9a114dd4f2322c7a98106860f1f9e2a59dfc168b33606a15
+ubuntu-24.04-arm,Neoverse-N2,compile.csv,ubuntu-24.04-arm-compile.csv.gz,786,eb7820215d6f60c439e1e2e38fad95d1d186e60bc23989365058079641fd6482
+ubuntu-24.04-arm,Neoverse-N2,current-work.csv,ubuntu-24.04-arm-current-work.csv.gz,20879,2a0c2771b7265506925e7614874f2b4fdb39ba9343f056e11362b895a1f618f9
+ubuntu-24.04-arm,Neoverse-N2,previous-work.csv,ubuntu-24.04-arm-previous-work.csv.gz,20879,2a0c2771b7265506925e7614874f2b4fdb39ba9343f056e11362b895a1f618f9
+ubuntu-24.04-arm,Neoverse-N2,sections.txt,ubuntu-24.04-arm-sections.txt.gz,377,6a621d3739e8185abb7cddea5ec41ad42de3a6594b560d22737b46ea8be9125f

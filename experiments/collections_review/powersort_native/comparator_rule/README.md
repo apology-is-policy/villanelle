@@ -12,7 +12,7 @@ The first study copied the direction once on each entry to run preparation, to m
 | Xeon Platinum 8573C, 18.1.3 | 107 / 107 | 108 / 108 | 0.900 / 0.898 | 81 / 81 |
 | Neoverse N2, 18.1.3 | 108 / 108 | 108 / 108 | 0.965 / 0.965 | 64 / 64 |
 
-A comparator can also refer to a field inside a row. A separate four-row input demonstrates why the timing fixture’s assumption matters. When moving the row changed the direction visible through that reference, the ordinary sorter’s preparation step returned owner order `0132`. An unconditional copy returned `3012`. The two guarded variants retained `0132`. With a distinct direction all four variants returned `3012`. The workflow exercised both 32- and 64-bit index widths at Clang `-O0` and `-O2`. [Aliased field, fixture and results](https://github.com/apology-is-policy/villanelle/actions/runs/48774820506)
+A historical four-row control passed a pointer into a row. The subsequent public C ownership decision requires a comparator to remain outside any collection the call consumes or mutates. The recorded behavior of that control concerns the earlier experiment. When moving the row changed the direction visible through that reference, the ordinary sorter’s preparation step returned owner order `0132`. An unconditional copy returned `3012`. The two guarded variants retained `0132`. With a distinct direction all four variants returned `3012`. The workflow exercised both 32- and 64-bit index widths at Clang `-O0` and `-O2`. [Aliased field, fixture and results](https://github.com/apology-is-policy/villanelle/actions/runs/48774820506)
 
 The second study tested a range check at preparation entry. The ordinary path handles overlap of the rule byte with row storage, the vector header or the result slot. One experimental fast path copies the disjoint value. A second fast path gives LLVM `readonly noalias` metadata for the disjoint argument. Copying was faster on average on every timed layout. The experiment covers this concrete comparator and storage arrangement. The fast path can read a disjoint direction before a comparison would require it, which remains a limitation. [Range check and two fast paths](https://github.com/apology-is-policy/villanelle/blob/f0a26c0363f9fe91095d7fb0eadf781f4fa0a5b9/experiments/collections_review/powersort_native/direction_guard_probe.py)
 
@@ -36,7 +36,17 @@ The fourth study used the source comparator’s actual Boolean read as the point
 | EPYC 7763, 18.1.3 | 79 / 91 | 85 / 106 / 108 | 92 / 108 / 107 | 0.955 / 0.944 | 67 / 67 |
 | Neoverse N2, 18.1.3 | 108 / 108 | 108 / 103 / 108 | 107 / 107 / 108 | 1.007 / 1.014 | 63 / 63 |
 
-The split continuation met the matched Rust target in 646 of 648 measurements. Its two misses were both in the variants-first link order, on 257 mixed-run rows ascending at 1.20085× (EPYC 9V74) and 65 reverse rows ascending at 1.20842× (EPYC 7763). It took up to 4.907× Rust std on duplicate-heavy input. The transformed LLVM module grew from 82,128 to 99,149 text bytes. Compile-time and final linked code-size costs remain unmeasured.
+The split continuation met the matched Rust target in 646 of 648 measurements. Its two misses were both in the variants-first link order, on 257 mixed-run rows ascending at 1.20085× (EPYC 9V74) and 65 reverse rows ascending at 1.20842× (EPYC 7763). It took up to 4.907× Rust std on duplicate-heavy input. The transformed LLVM module grew from 82,128 to 99,149 text bytes. The separate compilation study below measures the resulting object text and Clang time.
+
+A separate build counted both the ordinary and split-continuation programs against the same Rust Powersort. All 132 disjoint workloads on each of three hosts matched in comparator calls, whole-row writes, half-workspace, peak pending depth, push/pop counts, heap requests, requested bytes, peak live bytes and frees. Independent native address and undefined-behavior sanitizer runs checked 108 workloads per method per host. The ordinary and experimental paths each kept the original owner addresses and stable order. [Counted work, sanitizer and compilation commands](https://github.com/apology-is-policy/villanelle/actions/runs/48777850919)
+
+| Hosted CPU, Clang | Ordinary → split hot/cold text bytes in the emitted object | Ordinary → split median Clang -O3 time |
+| --- | ---: | ---: |
+| EPYC 9V74, 15.0.7 | 7,347 → 8,259 (+12.4%) | 143.49 → 175.54 ms (+22.3%) |
+| Xeon 6975P-C, 18.1.3 | 5,596 → 6,892 (+23.2%) | 114.68 → 143.67 ms (+25.3%) |
+| Neoverse N2, 18.1.3 | 5,240 → 6,124 (+16.9%) | 121.29 → 155.09 ms (+27.9%) |
+
+These times cover one Clang process compiling the emitted LLVM into an object. Each of fourteen rounds compiled both modules, reversing process order every round. The medians exclude the first round. Rails compilation, linking and final executable size are outside this measurement. The numerical gains and the size and compile costs support retaining the split continuation as an experiment while evaluating a smaller compiler transformation. [Raw compilation times, object sections and work counts](work/manifest.csv)
 
 ## Workload and reproduction
 
