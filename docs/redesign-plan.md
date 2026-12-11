@@ -316,8 +316,13 @@ rotations 12,338 ns, and swaps following a compact permutation plan
 12,511 ns. The guarded version touched 32,768 bytes of workspace, the
 compact plan 768 bytes. All four prototypes preserved identities and
 drop counts across 17,546 injected comparison failures. These are merge
-measurements. The full Villanelle sort still owes the comparison against
-the same Rust algorithm and against Rust's sort. The
+measurements. The complete public Villanelle sort has since been timed
+against both Rust implementations. It met the 1.2× same-algorithm goal
+on 53 of 108 workloads, with a 1.161× geometric mean and a 1.473×
+worst case. Against Rust's standard sort the geometric mean was
+1.248× and the worst case 5.389×. The half-size workspace, movement
+and allocation counts matched same-algorithm Rust on all 132 counted
+inputs. The timing exit remains open (oracle section 16.96). The
 [experiment](https://github.com/apology-is-policy/villanelle/tree/2d22bc3611d5e3281f3412262ae84844b264b264/experiments/collections_review/owned_move_probe)
 gives the programs, compiler flags, raw samples and matched C ABI runs.
 The merge schedule follows [Munro and Wild](https://doi.org/10.4230/LIPIcs.ESA.2018.63).

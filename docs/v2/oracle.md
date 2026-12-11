@@ -6149,6 +6149,39 @@ the normal checked path. The [provenance
 checks](https://github.com/apology-is-policy/villanelle/actions/runs/48754191451)
 exercise this decision independently of the native movement optimization.
 
+### 16.96 Guarded native movement and the public sort, 11 December 2026
+
+The native backend copies the shorter adjacent run to the shared workspace.
+The merge cursors track both unread runs and the gap in the output. If
+comparison terminates the operation, the guard fills the gap with the
+remaining owners before cleanup. The same workspace may enter empty, retain
+capacity between merges or arrive with an existing vector front.
+
+Run `cargo test --test guarded_merge_native --test library_stable_sort`. The
+direct C host made 1,352 calls, including eight with nested vectors. It
+injected 296 comparison failures and checked owner identities and order. The
+public fault cases released all 280 original resources. The public import and
+the reloaded ordinary core returned the same stable owner sequence on twelve
+inputs across both target widths and optimization levels. The [stateful
+comparator
+study](https://github.com/apology-is-policy/villanelle/actions/runs/48757332628)
+also compared entire call traces and owner permutations over 352 compiled
+sorts.
+
+The [adjacent merge
+study](https://github.com/apology-is-policy/villanelle/tree/aa44b9b8832d028b64a60675112ce4b98e83ba77/experiments/collections_review/guarded_merge_probe)
+measured all 128 configurations within 1.2× of the equivalent Rust merge. With
+4,096 interleaved rows and retained scratch, native code took 18,239 ns and
+Rust took 18,600 ns. Both made 4,095 comparisons and 6,144 row writes without
+allocating. The [complete public
+sort](https://github.com/apology-is-policy/villanelle/blob/1ff7b54083b1bf62abb2e52132dfee3a355ef5f9/experiments/collections_review/powersort_native/README.md)
+met the time threshold on 53 of 108 workloads. All 132 counted cases agreed
+with the same Rust algorithm on comparisons, writes, workspace and allocation
+counters. Across the 108 timing cases the geometric mean was 1.161× that Rust
+algorithm and 1.248× Rust's standard sort. At 32 duplicate-heavy rows sorted
+descending, the 1.473× same-algorithm case performed 267 comparisons and 472
+writes without making a merge. The Phase 5 time exit remains open.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

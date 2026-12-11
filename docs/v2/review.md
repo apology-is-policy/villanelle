@@ -457,6 +457,17 @@ its arithmetic allowance. That case needs a substantive diagnostic and the
 harness needs to distinguish an undecided check from a semantic refusal.
 The oracle is stuck at [X7] on `g1(0, 13)`. See oracle section 16.86.
 
+On 11 December the third gate after the iterator checkpoint repeated all
+twenty campaigns. Each command exited zero and each report's output was
+byte-identical to the corrected gate after RC50. The saved mutation
+harness now separates [J6] from a semantic refusal (RG18). The public
+sorting control preserves the input owners, their stable order and the
+comparator call sequence through the private guarded merge. Its shorter-run
+kernel met the 1.2× Rust target on all 128 measured inputs. The complete
+sort met it on 53 of 108 timing cases. Phase 5 still owes the remaining
+timing cases, the collection library rewrite and the phase 8 application.
+See oracle sections 16.91–16.96 and the [twenty campaign runs](https://github.com/apology-is-policy/villanelle/actions/runs/48758749221).
+
 ## 4. The generator and what rests on it
 
 **RG1. `generate::valid` is one fixed program** (`v2/src/generate.rs:452`).
