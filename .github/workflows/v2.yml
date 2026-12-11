@@ -1,4 +1,4 @@
-name: Compare checked native clones in the actual emitters
+name: Collectible immutable literals through generated clients
 on: workflow_dispatch
 permissions:
   contents: read
@@ -7,7 +7,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, macos-15]
+        include:
+          - {runner: ubuntu-24.04, linker: gnu, args: ''}
+          - {runner: ubuntu-24.04, linker: lld, args: '--lld'}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -18,9 +20,20 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/base" 20c20d26a07ae69e680c106ac13d05e3627c8273
           cargo build --locked --manifest-path "$RUNNER_TEMP/base/v2/Cargo.toml" --bin vn2
           cargo build --locked --manifest-path v2/Cargo.toml --bin vn2
-      - run: python3 experiments/text_clone/native/run.py "$RUNNER_TEMP/base/v2/target/debug/vn2" v2/target/debug/vn2 "$RUNNER_TEMP/measure"
+      - run: |
+          if [ "$(uname)" = Darwin ]; then
+              xcrun ld -v 2>&1 || true
+          else
+              ld --version | head -1
+              if [ "${{ matrix.linker }}" = lld ]; then
+                  rust_host=$(rustc -vV | sed -n 's/^host: //p')
+                  export PATH="$(rustc --print sysroot)/lib/rustlib/$rust_host/bin/gcc-ld:$PATH"
+                  ld.lld --version
+              fi
+          fi
+          python3 experiments/text_clone/native/run.py "$RUNNER_TEMP/base/v2/target/debug/vn2" v2/target/debug/vn2 "$RUNNER_TEMP/measure" --sections ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: literal-region-${{ matrix.runner }}
+          name: collectible-region-${{ matrix.linker }}
           path: ${{ runner.temp }}/measure/
