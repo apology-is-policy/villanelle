@@ -436,15 +436,19 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
                 let path = format!("{stem}-reference.core");
                 std::fs::write(&path, core).map_err(|error| format!("{path}: {error}"))?;
             }
-            let extension = match finding.language {
-                fuzz::FindingLanguage::Core => "core",
-                fuzz::FindingLanguage::Rails => "rails",
+            let (extension, replay) = match finding.language {
+                fuzz::FindingLanguage::Core => {
+                    ("core", format!("--seed {} --count 1", finding.seed))
+                }
+                fuzz::FindingLanguage::Rails => (
+                    "rails",
+                    format!(
+                        "--slice {} --seed {} --count 1 --fuel {} --seconds {}{mutants}{native}",
+                        options.slice, finding.seed, options.fuel, options.seconds
+                    ),
+                ),
             };
             let path = format!("{stem}.{extension}");
-            let replay = format!(
-                "--slice {} --seed {} --count 1 --fuel {} --seconds {}{mutants}{native}",
-                options.slice, finding.seed, options.fuel, options.seconds
-            );
             let text = format!(
                 "┄ vn2 fuzz {replay}: {}\n┄ {}\n{}",
                 finding.kind,
