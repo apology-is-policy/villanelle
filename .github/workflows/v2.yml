@@ -1,20 +1,77 @@
-name: Public merge and inferred associated payloads
+name: Compare the two integrated ordering consumers with their timed code
 on: workflow_dispatch
 permissions:
   contents: read
 env:
   RUSTUP_TOOLCHAIN: 1.97.1
+  CARGO_INCREMENTAL: '0'
 jobs:
-  compare:
+  emitted:
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cargo test --locked --test generic_associated_payloads --test library_consuming_merge --test guarded_merge_provenance --no-fail-fast
-      - run: cargo run --locked --bin vn2 -- format library/ordering.rails tests/library_support/consuming_merge.rails --check
-      - run: |
-          cargo run --locked --bin vn2 -- check tests/library_support/consuming_merge.rails --certificates > "$RUNNER_TEMP/merge.txt"
-          cargo run --locked --bin vn2 -- validate "$RUNNER_TEMP/merge.txt"
+      - name: Retrieve both exact timed consumers
+        run: |
+          git restore --source=7763fc8e --worktree -- experiments/collections_review/consuming_merge/consumer.rails
+          git restore --source=1ff7b54083b1bf62abb2e52132dfee3a355ef5f9 --worktree -- experiments/collections_review/powersort_native/consumer.rails
+      - name: Measure source and emission identity
+        run: |
+          emit() {
+              cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
+              v2/target/release/vn2 emit-llvm experiments/collections_review/consuming_merge/consumer.rails > "$1-merge.ll"
+              v2/target/release/vn2 emit-llvm experiments/collections_review/powersort_native/consumer.rails > "$1-sort.ll"
+          }
+          emit combined
+          echo '4e41d03876e42526545d8ac31d5927aa7ccca95550675be065181a29c1ed8a36  combined-merge.ll' | sha256sum -c
+          git restore --source=35e7c418 --worktree -- v2/src/codegen.rs
+          emit checked-swap
+          git restore --source=35e7c418 --worktree -- v2/library/ordering.rails v2/src/surface/modules.rs v2/src/surface/generics.rs
+          cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
+          v2/target/release/vn2 emit-llvm experiments/collections_review/powersort_native/consumer.rails > timed-sort.ll
+          echo '4c318e7cd7bfe44625cc3e9f38c5c2f31ac4fae22c8426f798b597bdb5e58cf2  timed-sort.ll' | sha256sum -c
+          sha256sum *.ll | tee hashes.txt
+          python3 - <<'PY'
+          from collections import deque
+          from pathlib import Path
+          import re,hashlib
+          def reachable(text, entry):
+              functions = {}
+              for match in re.finditer(r"^define [^\n]*?@([0-9A-Za-z_.$]+)\([^\n]*\n(?:[^\n]*\n)*?^\}",text,re.M):
+                  functions[match[1]] = match[0]
+              assert entry in functions
+              seen={entry:"@F0"}
+              queue=deque([entry])
+              bodies=[]
+              while queue:
+                  name=queue.popleft()
+                  def rename(m):
+                      symbol=m[1]
+                      if symbol not in functions:return m[0]
+                      if symbol not in seen:
+                          seen[symbol]=f"@F{len(seen)}"
+                          queue.append(symbol)
+                      return seen[symbol]
+                  bodies.append(re.sub(r"@([0-9A-Za-z_.$]+)",rename,functions[name]))
+              return "\n".join(bodies)
+          for shape,labels,entry in [("sort",["timed-sort","checked-swap-sort"],"vn2_call_arrange"),("merge",["combined-merge","checked-swap-merge"],"vn2_call_combine")]:
+              outputs=[]
+              for label in labels:
+                  source=Path(label+".ll").read_text()
+                  assert "merge.reserve:" in source
+                  body=reachable(source,entry)
+                  outputs.append(body)
+                  Path(label+".reachable").write_text(body)
+                  print(label,len(body),hashlib.sha256(body.encode()).hexdigest())
+              assert outputs[0]==outputs[1], f"{shape}: reachable bodies differ"
+          PY
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ordering-emission
+          path: |
+            *.ll
+            *.reachable
+            hashes.txt
