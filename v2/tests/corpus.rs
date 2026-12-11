@@ -406,16 +406,16 @@ fn the_c_interface_of_the_library_names_each_instance_as_a_c_identifier() {
 /// before `once` begins ([E-Await]), and the second at `connect`: cancelled
 /// at the first, `once` issues no `connect`; at the third, after the
 /// connection, it issues no `exchange` and closes the connection all the same
-/// ([E-AwaitHost], [E-Cancel]). Text interpolation is not defined yet (review
-/// finding RS3, corpus O13), so a literal's `{status}` is text, and the four
-/// runs that emit one show it.
+/// ([E-AwaitHost], [E-Cancel]). The printed refusal and exhaustion reasons
+/// include the actual status, attempt count and final host result (RS3).
 const RETRY_RUNS: &str = r#"
 //! run main("h") with [connect -> connected {connection#1}; exchange -> replied {200, "ok"}; close -> closed] => done done trace [connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> replied {200, "ok"}; close(connection#1) -> closed; emit("ok") -> done]
-//! run main("h") with [connect -> connected {connection#1}; exchange -> replied {404, "nf"}; close -> closed] => done refused trace [connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> replied {404, "nf"}; close(connection#1) -> closed; emit("The server refused the request with status {status}.") -> done]
+//! run main("h") with [connect -> connected {connection#1}; exchange -> replied {404, "nf"}; close -> closed] => done refused trace [connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> replied {404, "nf"}; close(connection#1) -> closed; emit("The server refused the request with status 404.") -> done]
 //! run main("h") with [connect -> connected {connection#1}; exchange -> replied {429, "busy"}; close -> closed; sleep -> elapsed; connect -> connected {connection#2}; exchange -> replied {200, "late"}; close -> closed] => done done trace [connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> replied {429, "busy"}; close(connection#1) -> closed; sleep(200) -> elapsed; connect("h", 8080, 3000) -> connected {connection#2}; exchange(connection#2, "ping", 3000) -> replied {200, "late"}; close(connection#2) -> closed; emit("late") -> done]
-//! run main("h") with [connect -> refused; sleep -> elapsed; connect -> refused; sleep -> elapsed; connect -> refused; sleep -> elapsed; connect -> refused] => done unavailable trace [connect("h", 8080, 3000) -> refused; sleep(200) -> elapsed; connect("h", 8080, 3000) -> refused; sleep(400) -> elapsed; connect("h", 8080, 3000) -> refused; sleep(800) -> elapsed; connect("h", 8080, 3000) -> refused; emit("Gave up after {attempts} attempts: {last}") -> done]
-//! run main("h") with [connect -> unreachable {"no route"}; sleep -> elapsed; connect -> connected {connection#1}; exchange -> timed_out; close -> closed; sleep -> elapsed; connect -> connected {connection#2}; exchange -> reset; close -> closed; sleep -> elapsed; connect -> timed_out] => done unavailable trace [connect("h", 8080, 3000) -> unreachable {"no route"}; sleep(200) -> elapsed; connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> timed_out; close(connection#1) -> closed; sleep(400) -> elapsed; connect("h", 8080, 3000) -> connected {connection#2}; exchange(connection#2, "ping", 3000) -> reset; close(connection#2) -> closed; sleep(800) -> elapsed; connect("h", 8080, 3000) -> timed_out; emit("Gave up after {attempts} attempts: {last}") -> done]
-//! run main("h") with [connect -> connected {connection#1}; exchange -> replied {503, "down"}; close -> closed; sleep -> elapsed; connect -> connected {connection#2}; exchange -> replied {500, "down"}; close -> closed; sleep -> elapsed; connect -> connected {connection#3}; exchange -> replied {300, "moved"}; close -> closed] => done refused trace [connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> replied {503, "down"}; close(connection#1) -> closed; sleep(200) -> elapsed; connect("h", 8080, 3000) -> connected {connection#2}; exchange(connection#2, "ping", 3000) -> replied {500, "down"}; close(connection#2) -> closed; sleep(400) -> elapsed; connect("h", 8080, 3000) -> connected {connection#3}; exchange(connection#3, "ping", 3000) -> replied {300, "moved"}; close(connection#3) -> closed; emit("The server refused the request with status {status}.") -> done]
+//! run main("h") with [connect -> refused; sleep -> elapsed; connect -> refused; sleep -> elapsed; connect -> refused; sleep -> elapsed; connect -> refused] => done unavailable trace [connect("h", 8080, 3000) -> refused; sleep(200) -> elapsed; connect("h", 8080, 3000) -> refused; sleep(400) -> elapsed; connect("h", 8080, 3000) -> refused; sleep(800) -> elapsed; connect("h", 8080, 3000) -> refused; emit("Gave up after 4 attempts: connection refused") -> done]
+//! run main("h") with [connect -> unreachable {"no route"}; sleep -> elapsed; connect -> connected {connection#1}; exchange -> timed_out; close -> closed; sleep -> elapsed; connect -> connected {connection#2}; exchange -> reset; close -> closed; sleep -> elapsed; connect -> timed_out] => done unavailable trace [connect("h", 8080, 3000) -> unreachable {"no route"}; sleep(200) -> elapsed; connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> timed_out; close(connection#1) -> closed; sleep(400) -> elapsed; connect("h", 8080, 3000) -> connected {connection#2}; exchange(connection#2, "ping", 3000) -> reset; close(connection#2) -> closed; sleep(800) -> elapsed; connect("h", 8080, 3000) -> timed_out; emit("Gave up after 4 attempts: connecting timed out") -> done]
+//! run main("h") with [connect -> connected {connection#1}; exchange -> replied {503, "down"}; close -> closed; sleep -> elapsed; connect -> connected {connection#2}; exchange -> replied {500, "down"}; close -> closed; sleep -> elapsed; connect -> connected {connection#3}; exchange -> replied {300, "moved"}; close -> closed] => done refused trace [connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> replied {503, "down"}; close(connection#1) -> closed; sleep(200) -> elapsed; connect("h", 8080, 3000) -> connected {connection#2}; exchange(connection#2, "ping", 3000) -> replied {500, "down"}; close(connection#2) -> closed; sleep(400) -> elapsed; connect("h", 8080, 3000) -> connected {connection#3}; exchange(connection#3, "ping", 3000) -> replied {300, "moved"}; close(connection#3) -> closed; emit("The server refused the request with status 300.") -> done]
+//! run fetch("h", 1, "r", policy {1, 0, 0, 7}) with [connect -> connected {connection#1}; exchange -> replied {503, "busy"}; close -> closed] => done exhausted {1, "the server answered 503"} trace [connect("h", 1, 7) -> connected {connection#1}; exchange(connection#1, "r", 7) -> replied {503, "busy"}; close(connection#1) -> closed]
 //! run fetch("h", 1, "r", policy {3, 3000, 5000, 7}) with [connect -> refused; sleep -> elapsed; connect -> refused; sleep -> elapsed; connect -> refused] => done exhausted {3, "connection refused"} trace [connect("h", 1, 7) -> refused; sleep(3000) -> elapsed; connect("h", 1, 7) -> refused; sleep(5000) -> elapsed; connect("h", 1, 7) -> refused]
 //! run main("h") with [connect -> cancelled] => done interrupted trace [connect("h", 8080, 3000) -> cancelled]
 //! run main("h") with [connect -> connected {connection#1}; exchange -> cancelled; close -> closed] => done interrupted trace [connect("h", 8080, 3000) -> connected {connection#1}; exchange(connection#1, "ping", 3000) -> cancelled; close(connection#1) -> closed]
@@ -433,8 +433,8 @@ fn the_retry_client_reads_checks_and_runs_rs1() {
     check::check(&program).unwrap_or_else(|error| panic!("{error}"));
     let report = script::check_surface_file(&path, RETRY_RUNS);
     assert!(report.failures.is_empty(), "{:#?}", report.failures);
-    assert_eq!(report.runs, 12);
-    assert_eq!(report.compared, 12);
+    assert_eq!(report.runs, 13);
+    assert_eq!(report.compared, 13);
 }
 
 /// The retry client compiled to native code ends each run of [`RETRY_RUNS`]
@@ -442,7 +442,7 @@ fn the_retry_client_reads_checks_and_runs_rs1() {
 /// (the corpus part of the exit of phase 4).
 #[test]
 fn the_retry_client_runs_natively_as_the_oracle_does_phase_4() {
-    compiled_as_the_oracle_runs("programs/retry_client.txt", RETRY_RUNS, 12);
+    compiled_as_the_oracle_runs("programs/retry_client.txt", RETRY_RUNS, 13);
 }
 
 /// Runs of `programs/parser.txt`: each rule of its grammar, the precedence
