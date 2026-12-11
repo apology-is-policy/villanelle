@@ -93,3 +93,68 @@ fn an_ordinary_native_campaign_checks_the_rails_walk_on_both_widths() {
     assert_eq!(report.rails_walks.programs, 0);
     assert!(!report.summary().contains("generated Rails walks"));
 }
+
+#[test]
+fn generated_walks_of_an_iterator_copy_or_move_the_view_and_use_its_shared_items() {
+    // Seed 28 walks a reverse shared cursor twice. Seed 125 moves a reverse
+    // cursor that logs each call of next, including the item that exits early.
+    for seed in [28, 125] {
+        let options = fuzz::Options {
+            slice: 5,
+            native: true,
+            entries: 1,
+            hosts: 1,
+            ..Default::default()
+        };
+        let report = fuzz::campaign(seed, 1, &options);
+        assert!(
+            report.findings.is_empty(),
+            "seed {seed}: {:?}",
+            report.findings
+        );
+        let counts = report.rails_walks;
+        assert_eq!(
+            (
+                counts.programs,
+                counts.iterator_programs,
+                counts.accepted_pairs,
+                counts.compared_pairs,
+                counts.native_runs
+            ),
+            (1, 1, 1, 6, 12)
+        );
+        let source = fuzz::rails_walk_source(seed, 200_000).unwrap();
+        assert!(source.contains("implement iterator for cursor"));
+        assert!(source.contains("value: &u16 ∈ it.*") || source.contains("value: &u8 ∈ it.*"));
+        if seed == 28 {
+            assert!(source.contains("∀ item1 ∈ iter"));
+        } else {
+            assert!(source.contains("it.seen.push(value)"));
+            assert!(source.contains("■ seen {out, log}"));
+        }
+    }
+}
+
+#[test]
+fn walking_a_generated_moved_cursor_twice_is_stuck_and_rejected_o2() {
+    let source = fuzz::rails_walk_source(125, 200_000).unwrap();
+    let (program, _) = source.split_once("//! check").unwrap();
+    let wrong = program.replace(
+        "│ ■ seen {out, log}\n╵",
+        "│ ∀ again ∈ iter\n│ ║ out.push(u64(again))\n│ ■ seen {out, log}\n╵",
+    );
+    let script = format!("{wrong}//! run walk([]) => stuck X2 E-Var\n");
+    let report = script::check_surface(&script);
+    assert!(
+        report.failures.is_empty(),
+        "{}\n{script}",
+        report.failures.join("\n")
+    );
+    assert_eq!(report.runs, 1);
+    assert!(report.stuck_in.contains_key("walk"));
+    let typed = villanelle_v2::load_surface(&wrong).expect("a second walk still resolves");
+    let error = villanelle_v2::check::check(&typed)
+        .err()
+        .expect("the old name moved into the first traversal");
+    assert_eq!(error.clause, "O2");
+}
