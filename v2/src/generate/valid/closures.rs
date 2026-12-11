@@ -309,6 +309,7 @@ impl Generator<'_> {
                     };
                     argument
                 }
+                Type::Float(ty) => self.gen_float(&env, *ty, 1),
                 _ => self.gen_bool(&env, 1).0,
             });
         }
@@ -330,6 +331,7 @@ impl Generator<'_> {
                 // and nothing more is known of it.
                 let know = match result {
                     Type::Int(int_ty) => Know::Int(Val::value(*int_ty, Range::ALL)),
+                    Type::Float(_) => Know::Opaque,
                     _ => Know::Bool(Tri::Unknown),
                 };
                 let slot = self.slot(result, false, know);
