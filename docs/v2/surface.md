@@ -962,6 +962,8 @@ names the host answers to.
   holds no generic declaration; the program holds the instances that its
   declarations use, directly or through other instances, and at most 256 of
   them, so that a control that calls itself at a larger type is an error. A
+  closed outcome binder has the type of its instantiated payload field,
+  including associated types selected by the concrete implementation. A
   generic control produces no task set: `tasks<f>` names a control that is
   not generic. Each generic declaration is checked once, against its bounds,
   whether or not anything uses it (section 4 of the core). It is checked as
@@ -1436,3 +1438,4 @@ and what asked for it:
 | 11 December 2026 | Section 4.2 admits an iterator expression in the header of `∀`. [U10] applies [U9] when a named leave exports a binder under its own name. | The grammar still required a place for an iterator, and the walk gave both the inner binder and its exported field the same core name. |
 | 11 December 2026 | Section 4.3 illustrates a slice and a conditional in constructor fields. | The reader mistook the range in brackets and the separators of the conditional for the arms of a decision, including in an iterator expression. |
 | 11 December 2026 | [U12] lists the method and call forms for checked indexed swap. | The author selected a public indexed exchange and the two outcomes of core section 6.6. |
+| 11 December 2026 | [U24] gives a concrete outcome binder the instantiated payload type, including associated members. | A direct owning walk over such a binder could leave its item type unresolved (RS25). |

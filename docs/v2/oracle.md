@@ -6182,6 +6182,21 @@ algorithm and 1.248× Rust's standard sort. At 32 duplicate-heavy rows sorted
 descending, the 1.473× same-algorithm case performed 267 comparisons and 472
 writes without making a merge. The Phase 5 time exit remains open.
 
+### 16.97 Associated payload types in an owning walk, 11 December 2026
+
+A caller that receives a vector from a generic control can walk it by value
+when the item type comes from the chosen trait implementation. A generic
+control returning `[rule.item]` used to leave that name unresolved at the
+walk. The reader now uses the associated types of the selected implementation
+while elaborating the caller.
+
+Run `cargo test --test generic_associated_payloads`. One implementation
+returns strings and one returns resource tokens. The oracle and erased
+interpreter agree on an empty walk, the last string of a nonempty walk and the
+order in which the caller closes the two original tokens. The template and
+concrete callers validate their certificates. Closing a token twice is refused
+by [O2] and is stuck at [X2] in the oracle (RS25).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
