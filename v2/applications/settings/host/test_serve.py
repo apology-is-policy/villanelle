@@ -2,6 +2,7 @@
 import argparse
 from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
 import select
 import signal
@@ -95,6 +96,21 @@ def cancelled(binary, data, signum):
         finish(proc, endpoint, b"stopped\n")
 
 
+def second_signal(binary, data):
+    with serving(binary, data, 8, 30000) as (proc, endpoint):
+        proc.send_signal(signal.SIGSTOP)
+        _, status = os.waitpid(proc.pid, os.WUNTRACED)
+        assert os.WIFSTOPPED(status)
+        proc.send_signal(signal.SIGINT)
+        proc.send_signal(signal.SIGTERM)
+        proc.send_signal(signal.SIGCONT)
+        out, err = proc.communicate(timeout=5)
+        assert proc.returncode in (130, 143) and not out and not err, (proc.returncode, out, err)
+        with socket.socket() as check:
+            check.settimeout(1)
+            assert check.connect_ex(endpoint) != 0
+
+
 def reports(binary, data):
     for pos, bad in [(0, "4294967296"), (1, "-1"), (2, ""), (0, " 0"),
                      (0, "0 "), (1, "+"), (2, "0x1"), (2, "１２")]:
@@ -137,8 +153,9 @@ def faulting_service(work, compiler):
     host = Path(__file__).resolve().parent
     app = work / "faulting-service"
     app.mkdir()
-    for path in host.parent.glob("*.rails"):
-        shutil.copyfile(path, app / path.name)
+    for name in ("main.rails", "server.rails", "http.rails", "loopback_http.rails",
+                 "settings.rails", "json_file.rails"):
+        shutil.copyfile(host.parent / name, app / name)
     path = app / "server.rails"
     source = path.read_text(encoding="utf-8")
     route = "│ ■ Δ http.route(path, authority, method, target, headers, body)"
@@ -175,8 +192,11 @@ def main():
                          b"completed\n") for _ in range(3)]
         cancelled(binary, data, signal.SIGTERM)
         cancelled(binary, data, signal.SIGINT)
+        second_signal(binary, data)
         if args.compiler:
-            fault_binary = faulting_service(Path(work), args.compiler.resolve())
+            found = shutil.which(str(args.compiler))
+            assert found, f"compiler unavailable: {args.compiler}"
+            fault_binary = faulting_service(Path(work), Path(found).resolve())
             changed = invocation(fault_binary, data, 65536, 1, 1)
             assert (changed.returncode, changed.stdout, changed.stderr) == (
                 41, b"invalid_configuration\n", b""), changed
