@@ -6719,6 +6719,18 @@ uncertainty, rejection order and file effects through the interpreters and
 four native configurations. This exercises the internal response before final
 uncertain-message rendering or socket framing.
 
+### 16.131 A real settings listener and its owner, 11 December 2026
+
+The transport binds a nonblocking IPv4 loopback listener and returns the
+actual address selected by the system. The successful Rails call transfers one
+opaque resource to its caller, and release consumes it.
+
+Run `applications/settings/host/loopback/smoke.sh target/debug/vn2`. A C
+caller connects to the returned ephemeral port, observes a refused second bind
+and binds again after release. Both native optimization levels exercise the
+real socket. The source probe checks successful and failed listen traces and
+refuses a second consumption of the same handle.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
