@@ -17,6 +17,23 @@ control exchange(values : &~[row], left : usize, right : usize)
     ⊤ ▷ s : Δ swap(values, left, right) ▸ swapped {} │ out_of_bounds {}
     s.swapped ▷ ■ swapped {}
     ⊤ ▷ ■ out_of_bounds {}
+
+control nested_operands(values : &~[[u8]], k : u8)
+    ⊢ len(values) ≥ 4
+    ■ { swapped {} │ out_of_bounds {} }
+    ⊤ ▷ s : Δ swap(&~values[len([k, k, k])], len([k]), len([k, k])) ▸ swapped {} │ out_of_bounds {}
+    s.swapped ▷ ■ swapped {}
+    ⊤ ▷ ■ out_of_bounds {}
+
+control use_nested(input : [[u8]], k : u8)
+    ⊢ len(input) ≥ 4
+    ■ { done {output : [[u8]]} }
+    ⊤ ▷ ~rows : [[u8]] := input
+    ⊤ ▷ s : Δ nested_operands(&~rows, k) ▸ swapped {} │ out_of_bounds {}
+    ⊤ ▷ ■ done {rows}
+
+//! run use_nested([[], [], [], [2, 4, 9]], 7) => done done {[[], [], [], [2, 9, 4]]}
+//! run use_nested([[], [], [], [2]], 7) => done done {[[], [], [], [2]]}
 ";
 
 // Compare the addresses of BOTH owned fields in every row, including the hidden
@@ -25,10 +42,26 @@ const HOST: &str = r#"
 #include "swap.h"
 #include <assert.h>
 #include <stdlib.h>
+#include <stdio.h>
 
-void *forbidden_malloc(size_t n) { (void)n; abort(); }
+static unsigned observing, requests, releases;
+void *forbidden_malloc(size_t n) {
+    if (!observing) abort();
+    // The value indices construct one byte, then two bytes. Resolving the
+    // exclusive operand constructs three bytes to index the outer vector.
+    ++requests;
+    if (n != requests) {
+        fprintf(stderr, "operand allocation %u requested %zu bytes\n", requests, n);
+        abort();
+    }
+    return malloc(n);
+}
 void *forbidden_realloc(void *p, size_t n) { (void)p; (void)n; abort(); }
-void forbidden_free(void *p) { (void)p; abort(); }
+void forbidden_free(void *p) {
+    if (!observing || !p) abort();
+    ++releases;
+    free(p);
+}
 
 typedef vn2_struct_row row;
 
@@ -93,11 +126,29 @@ int main(void) {
     exercise(0, 0);
     exercise(2, 0);
     exercise(0, 1);
+
+    uint8_t bytes[] = {2, 4, 9};
+    vn2_vec rows[4] = {{0}, {0}, {0}, {bytes, 3, 0}};
+    vn2_vec outer = {rows, 4, 0};
+    for (unsigned len = 1; len <= 3; len += 2) {
+        rows[3].len = len;
+        requests = releases = 0;
+        observing = 1;
+        int32_t result = vn2_call_nested_operands(&outer, 7);
+        observing = 0;
+        assert(result == (len == 3 ? VN2_NESTED_OPERANDS_SWAPPED :
+            VN2_NESTED_OPERANDS_OUT_OF_BOUNDS));
+        assert(requests == 3 && releases == 3);
+    }
+    assert(bytes[0] == 2 && bytes[1] == 9 && bytes[2] == 4);
 }
 "#;
 
 #[test]
 fn swap_retains_the_original_storage_and_owned_fields_without_allocator_calls() {
+    let report = script::check(EXCHANGE);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (2, 2));
     let program = villanelle_v2::load(EXCHANGE).unwrap();
     check::check(&program).unwrap().revalidate().unwrap();
     let dir = std::env::temp_dir().join(format!("vn2_indexed_swap_{}", std::process::id()));
