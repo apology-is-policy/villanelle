@@ -1,0 +1,45 @@
+import "../../library/ordering.rails" as ordering
+
+struct row {rank: u8, id: string}
+struct by_rank {descending: bool}
+
+implement ordering.comparator for by_rank
+│ type item := row
+│ control compare(rule: &self, a: &row, b: &row) ■ before │ equal │ after
+│ │ ? a.rank = b.rank → ■ equal
+│ │ ? rule.descending →
+│ │ ┆ ? a.rank > b.rank → ■ before
+│ │ ┆ ■ after
+│ │ ? a.rank < b.rank → ■ before
+│ │ ■ after
+│ ╵
+╵
+
+control combine(left: [row], right: [row], down: bool) ■ merged {values: [row]}
+│ rule := by_rank {down}
+│ forward ordering.merge(left, right, rule)
+╵
+
+extern resource ticket
+extern control close(token: ticket) ■ closed uses io
+struct parcel {rank: u8, token: ticket}
+struct by_parcel {}
+
+implement ordering.comparator for by_parcel
+│ type item := parcel
+│ control compare(rule: &self, a: &parcel, b: &parcel) ■ before │ equal │ after
+│ │ ? a.rank < b.rank → ■ before
+│ │ ? a.rank = b.rank → ■ equal
+│ │ ■ after
+│ ╵
+╵
+
+control discharge(left: [parcel], right: [parcel]) ■ closed
+│ rule := by_parcel {}
+│ Δ ordering.merge(▾left, ▾right, rule): merged {ordered}
+│ elements: [parcel] := ▾ordered
+│ ∀ entry ∈ ▾elements
+│ ║ parcel {rank, token} := ▾entry
+│ ║ close(▾token)
+│ ■ closed
+╵
