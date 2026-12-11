@@ -7439,6 +7439,22 @@ a constant zero before calling the real interpreter fails nine of the fourteen
 expectations. The separate parser and interpreter corpus cases remain in the
 suite.
 
+### 16.174 Short horizontal decisions in the paper interpreter, 11 December 2026
+
+The original interpreter uses short labelled decisions to restore a scope
+entry after a binding and to return checked arithmetic outcomes. The printer
+previously expanded all five. It now tests the operand and arm layout of a
+horizontal decision when choosing the short form of its label. The normal
+label alignment and 100-column limit still apply.
+
+Run `cargo test --test surface`. The unmodified interpreter now formats byte
+for byte. `y5_label_keeps_a_horizontal_decision_through_column_100` keeps a
+two-outcome decision on its label at columns 99 and 100 and puts it beneath
+the label at 101. All three compare elaborations, exercise both outcomes,
+check idempotence and reject a missing alternative. Sixteen of the seventeen
+paper sources format byte for byte. The parser’s authored space before the
+result colon in `is_mark` remains the one observed difference.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

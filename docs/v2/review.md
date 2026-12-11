@@ -4145,6 +4145,12 @@ type read it as a Boolean test, because the elaborator looked the name up
 among declared outcomes only; it looks among the contracts of controls
 too now.
 
+On 11 December 2026 the original interpreter became the sixteenth of
+seventeen paper files that format byte for byte. The five short labelled
+decisions and their width boundary are held by `v2/tests/surface.rs`
+(oracle section 16.174). In the remaining parser the formatter removes
+a space between the precondition of `is_mark` and its result colon.
+
 **RS14.** Found on 1 December 2026, in part closed the same day. Section 3
 of the [surface](surface.md) has the formatter wrap at 100 columns, and it
 did not: a control or a function went on one line, however long (113

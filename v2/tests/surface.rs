@@ -1490,6 +1490,7 @@ fn the_formatter_keeps_the_corpus_files_as_they_are_written_g10() {
         "library/search.txt",
         "library/sequence_batches.txt",
         "library/traversal.txt",
+        "programs/interpreter.txt",
         "programs/retry_client.txt",
         "settings/json_file.txt",
         "settings/loopback_http.txt",
@@ -2298,6 +2299,40 @@ control gather(x: u32) exits ok {v: u32} {
         &grouped.replace("[yes]:", "[yes]"),
         "G9",
     );
+}
+
+#[test]
+fn y5_label_keeps_a_horizontal_decision_through_column_100() {
+    let source = r#"control choose(flag: bool, keep: bool) ■ yes │ no
+│ ? flag ∧ keep → ■ yes
+│ ■ no
+╵
+
+control route(flag: bool) ■ yes │ no
+│ Δ choose(flag, true): yes │ no
+│
+╞═ yes: ■ Δ choose(flag, true): yes │ no
+╞═ no: ■ no
+╵
+
+//! check
+//! run route(true) => done yes
+//! run route(false) => done no
+"#;
+    let disposition = "■ Δ choose(flag, true): yes │ no";
+    let label = format!("╞═ yes: {disposition}");
+    for width in [99, 100, 101] {
+        let name = "g".repeat(width - label.chars().count() + "choose".len());
+        let program = source.replace("choose", &name);
+        let disposition = disposition.replace("choose", &name);
+        let expected = if width <= 100 {
+            format!("╞═ yes: {disposition}")
+        } else {
+            format!("╞═ yes\n│ ┆ {disposition}")
+        };
+        let invalid = program.replace(&disposition, &format!("■ Δ {name}(flag, true): yes │"));
+        check_plain_layout(&program, &expected, 2, &invalid, "U7");
+    }
 }
 
 #[test]
