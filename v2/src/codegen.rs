@@ -6152,18 +6152,27 @@ fn emit_body_unit<'a>(
                     arguments,
                     arms,
                 } => {
-                    let arm_labels: Vec<_> = (0..arms.len())
-                        .map(|pos| format!("b{b_id}_s{s_idx}_arm{pos}"))
-                        .collect();
-                    let swap_miss = match op_kind {
+                    // This is a layout choice for a miss which already leads directly to ⊥.
+                    // Keep the normal result for all other dispositions and history writes.
+                    let swap_miss = if matches!(
+                        op_kind,
                         Operation::Builtin {
                             op: BuiltinOp::Swap,
                             ..
-                        } => arms
+                        }
+                    ) && let Some(next) = b.statements.get(s_idx + 1)
+                        && matches!(next.command, Command::Impossible)
+                        && plan.stmt_sel[b_id][s_idx + 1] == Selector::Top
+                        && let Some(targets) = &plan.branch_targets[b_id][s_idx]
+                        && let Some(pos) = arms
                             .iter()
-                            .position(|arm| arm.alternative == 1)
-                            .map(|pos| arm_labels[pos].as_str()),
-                        _ => None,
+                            .position(|a| a.alternative == 1 && a.vars.is_empty())
+                        && plan.bit[*site][pos].is_none()
+                        && targets[pos] == format!("b{b_id}_s{}", s_idx + 1)
+                    {
+                        Some(targets[pos].as_str())
+                    } else {
+                        None
                     };
                     emit_operation_call(
                         &mut emitter,
@@ -6180,12 +6189,15 @@ fn emit_body_unit<'a>(
                                 em.finish_read_operand(td);
                             }
                             let unreach_lbl = em.fresh_label(&format!("b{b_id}_s{s_idx}_unreach"));
+                            let mut arm_labels = Vec::new();
                             let mut switch_cases = Vec::new();
                             let contract = op_kind.contract(program);
 
-                            for (arm, label) in arms.iter().zip(&arm_labels) {
+                            for (pos, arm) in arms.iter().enumerate() {
+                                let arm_lbl = em.fresh_label(&format!("b{b_id}_s{s_idx}_arm{pos}"));
                                 switch_cases
-                                    .push(format!("i32 {}, label %{label}", arm.alternative));
+                                    .push(format!("i32 {}, label %{arm_lbl}", arm.alternative));
+                                arm_labels.push(arm_lbl);
                             }
 
                             let _ = writeln!(
@@ -7749,7 +7761,7 @@ fn emit_swap(
         em.code,
         "  br i1 {valid}, label %{within_label}, label %{missed_label}"
     );
-    // A decision already has a block for the miss, including its history writes.
+    // A forwarded miss has no arm bindings or history writes before its successor.
     // Swap has evaluated every operand and has no result fields or pending drops.
     let miss_next = miss_arm.unwrap_or(&done_label);
     let _ = writeln!(em.code, "{missed_label}:");
