@@ -1,0 +1,41 @@
+pub struct pending_run {first: usize, power: usize}
+
+┄ Munro and Wild, Nearly-Optimal Mergesorts (2018), Algorithm 2. Run detection and
+┄ insertion to a minimum length of 32 precede the scheduler, up to the input end.
+┄ Start with an empty stack and a nonempty active run
+┄ [first, end). Give the power of its boundary with the next prepared run, computed
+┄ before collapsing either run. A merge consumes the top entry. Merge the returned
+┄ adjacent ranges in place, then call again with the returned left, the same end and
+┄ the same power. On held, advance to the next prepared run.
+┄
+┄ With no next run, pass power zero. Each merge drains one entry until finished
+┄ leaves [0, end) as the final run. Real powers strictly increase up the stack and
+┄ fit in the target word's bit count, so at most that many pending records are live.
+pub control schedule_step(stack: &~[pending_run], first: usize, end: usize, power: usize)
+    ⊢ first < end
+    ■ merge {
+          left: usize,
+          middle: usize,
+          right: usize
+      } ⇐ left < middle ∧ middle = first ∧ middle < right ∧ right = end
+    ■ held
+    ■ finished
+    ■ invalid
+│ ? power > 64 → ■ invalid
+│ ? power > 32 ∧ u64(usize.max) = 4294967295 → ■ invalid
+│ ? len(stack) = 0 →
+│ ┆ ? first ≠ 0 → ■ invalid
+│ ┆ ? power = 0 → ■ finished
+│ ┆ stack.push(pending_run {first, power})
+│ ┆ ■ held
+│ last := len(stack) - 1
+│ left: usize := stack[last].first
+│ depth: usize := stack[last].power
+│ ? left ≥ first → ■ invalid
+│ ? depth = power → ■ invalid
+│ ? depth > power →
+│ ┆ Δ stack.pop(): item {old} │ empty → ⊥
+│ ┆ ■ merge {left, first, end}
+│ stack.push(pending_run {first, power})
+│ ■ held
+╵
