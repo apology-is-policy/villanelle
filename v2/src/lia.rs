@@ -532,6 +532,8 @@ struct Simplex {
     /// The atomic terms; the variables after them are the left-hand sides of
     /// rows of more than one term.
     terms: Vec<TermId>,
+    /// Later rounds try the opposite end of the stable term order.
+    later_terms_first: bool,
     rows: Vec<Option<BTreeMap<usize, Rat>>>,
     value: Vec<Rat>,
     lower: Vec<Bound>,
@@ -563,6 +565,7 @@ impl Simplex {
             lower: vec![None; terms.len()],
             upper: vec![None; terms.len()],
             pending: Vec::new(),
+            later_terms_first: false,
             terms,
         };
         let mut sides: BTreeMap<BTreeMap<TermId, Int>, usize> = BTreeMap::new();
@@ -893,9 +896,14 @@ impl Simplex {
                 end: End::Close(next),
             }));
         }
-        let Some(variable) =
-            (0..self.terms.len()).find(|variable| !self.value[*variable].is_integer())
-        else {
+        let mut variables = 0..self.terms.len();
+        let fractional = |variable: &usize| !self.value[*variable].is_integer();
+        let variable = if self.later_terms_first {
+            variables.rfind(fractional)
+        } else {
+            variables.find(fractional)
+        };
+        let Some(variable) = variable else {
             return Ok(Found::Model(
                 self.terms
                     .iter()
@@ -1217,6 +1225,9 @@ pub fn solve(rows: &[Row], budget: &mut u64) -> Outcome {
         // the search is made again before the next.
         let mut first = (*budget).min(FIRST_SPLIT_STEPS);
         *budget -= first;
+        // A later round already has the rounded sums. Start at the other
+        // end of the term order to split derived quotients before inputs.
+        simplex.later_terms_first = round > 0;
         let preferred = simplex.search(steps.len(), SPLIT_DEPTH, 0, &mut first);
         *budget += first;
         match preferred {
@@ -1274,6 +1285,7 @@ pub fn solve(rows: &[Row], budget: &mut u64) -> Outcome {
     // of turns is raised step by step: a search to the end of the branches
     // it prefers would not return from one in which every split leaves a
     // rational solution.
+    simplex.later_terms_first = true;
     let mut turns = 1;
     loop {
         match simplex.search(steps.len(), SPLIT_DEPTH, turns, &mut share) {
