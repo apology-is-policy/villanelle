@@ -338,6 +338,20 @@ misses with call order and code placement controlled on the original EPYC
 against the direction-specific scan in this replay was 1.203924. The
 ordinary compiler remains the default. The speed exit is open.
 
+A second study compared moving each displaced block once with the
+published insertion by swaps. On two EPYC 9V74 samples the plain block
+reduced the duplicate workload's time by 10–17% and the random workload's
+by 11–16% against the original Villanelle implementation. Selecting the
+comparison direction after the first move was needed reduced those times
+further. On the full 108 workloads, two x86-64 hosts and one Arm host ran
+each case in two link orders. The directed candidate exceeded 1.2× its
+matched Rust in 8 of 648 combinations, with a worst case of 1.230× for
+4,096 random descending records. The original source exceeded 1.2× its
+own matched Rust in 17 combinations in the same run. Retain the current
+algorithm and workspace while the remaining cases are investigated.
+[Counted movement and comparator traces](https://github.com/apology-is-policy/villanelle/tree/fa5c2a2605145116f7ea78437d93db11bc1ea72d/experiments/collections_review/powersort_native/insertion_movement)
+and [complete workload results](https://github.com/apology-is-policy/villanelle/tree/8e1d71be182b0940afd1297a890bd8d038a237cc/experiments/collections_review/powersort_native/insertion_workloads).
+
 The workload explains part of the gap to the standard sort. At 4,096
 duplicate-heavy rows descending, both Powersorts used 61,055 comparisons
 and requested 65,728 bytes. Rust's standard sort used 20,906 comparisons
@@ -482,9 +496,17 @@ For views and iteration the author chose on 10 December 2026:
   the order of their keys (`∀ k, v ∈ m`), a range of integers
   (`∀ i ∈ a..b`, with `a ≤ i ≤ b` known in the body) and the position of
   each element (`∀ i, x ∈ p`);
-- text views come later in this phase, with the text library and
-  interpolation (corpus limit O13), once the positions of a text are
-  chosen.
+- text views use half-open UTF-8 byte ranges. Each endpoint must be a
+  Unicode scalar boundary. Scalar iteration returns each scalar and the
+  byte position at which it begins. The author chose these coordinates on
+  11 December 2026. A lexer can reuse the byte position it already found,
+  and the final boundary is the value of `len(string)`. Whole and partial
+  shared text both have type `&string`. The library operation `text_slice`
+  accepts runtime byte positions and returns a borrowed slice or
+  `invalid_range`. A program may also write `&s[a..b]` when it proves
+  the bounds and both scalar boundaries. A C caller receiving shared text
+  provides storage for its data pointer and byte length.
+  [Text position study and reproduction](https://github.com/apology-is-policy/villanelle/tree/a97efe209456083b04a5357fd9a946358d20acad/experiments/collections_review/text_positions)
 
 Slices come first, then the forms of `∀`, then the iterator trait.
 
