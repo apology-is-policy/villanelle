@@ -3155,6 +3155,9 @@ impl Parser {
                         return false;
                     }
                 }
+                // A conditional opens an expression in a field. Its arrow
+                // and bar belong to it; neither introduces a decision arm.
+                Tok::Test if depth == 1 => return false,
                 Tok::Arrow | Tok::Bar | Tok::Ellipsis if depth == 1 => return true,
                 Tok::End => return false,
                 _ => {}

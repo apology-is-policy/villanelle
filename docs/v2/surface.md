@@ -517,8 +517,10 @@ not the view (core [T4]); a contract written `■ auto` infers the origin
 
 A conditional `? c → a │ b` is the value of `a` where `c` holds and of `b`
 where it does not, and only that branch is evaluated (core, [E-Cond], the
-author's choice of 9 December 2026); its word form is `if c => a | b`. It
-binds more loosely than every operator: the second branch may be a
+author's choice of 9 December 2026); its word form is `if c => a | b`.
+A constructor field may contain a conditional, as in
+`cursor {values, ? skip → 1 │ 0}`. Its arrow and bar belong to that field.
+A conditional binds more loosely than every operator: its second branch may be a
 conditional, which chains, as `? a < 0 → -1 │ ? a = 0 → 0 │ 1`, and a
 conditional in the condition, in the first branch or in an operand is
 bracketed. The formatter writes it on one line. Where its type is not
@@ -1428,3 +1430,4 @@ and what asked for it:
 | 10 December 2026 | [U25] has the trait of the prelude, `iterator`, which no file declares and only a view struct implements; [U24] says that a type parameter it bounds is an abstract view of the kind `drop`, and what generic code may do with one; [U12] says that the receiver of a control of a trait is lent as that control declares too. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5). The method form passed the receiver of a control of a trait as it was written, so a receiver `&~self` was refused by [U11] (review RS22). |
 | 10 December 2026 | [U10] has the sixth form, `∀ x ∈ e` over an implementation of `iterator`, with its elaboration: a hidden mutable copy of `e`, or `e` moved, lent to `next` by a loop without a parameter; a mark `▾` on an iterator and a walk of a borrow of one are refused. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): `∀` over an implementation by value. A borrow of an iterator could be lent to `next` in place of the hidden name, but the choice says that `e` is copied or moved; a loop that decides on `next` walks a borrow. |
 | 11 December 2026 | Section 4.2 admits an iterator expression in the header of `∀`. [U10] applies [U9] when a named leave exports a binder under its own name. | The grammar still required a place for an iterator, and the walk gave both the inner binder and its exported field the same core name. |
+| 11 December 2026 | Section 4.3 illustrates a conditional in a constructor field. | The reader mistook its arrow and bar for the arms of a decision, including in an iterator expression. |

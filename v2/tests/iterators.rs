@@ -986,7 +986,7 @@ fn a_walk_of_an_iterator_lends_a_hidden_copy_of_it_to_next_each_round_u10() {
 fn walks_bind_their_named_outputs_and_read_constructed_iterators_u9_u10() {
     let report = script::check_surface(WALK_EXPRESSIONS);
     assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
-    assert_eq!((report.runs, report.compared), (4, 4));
+    assert_eq!((report.runs, report.compared), (6, 6));
     let program = villanelle_v2::load_surface(WALK_EXPRESSIONS).expect("named outputs resolve");
     check::check(&program)
         .expect("named outputs check")
@@ -1004,11 +1004,19 @@ fn walks_bind_their_named_outputs_and_read_constructed_iterators_u9_u10() {
     exit done {n};
 }
 //! run braced([3, 5]) => done done {3}
-//! run braced([]) => done done {0}";
+//! run braced([]) => done done {0}
+
+control braced_offset(values: &[u32], skip: bool) exits skipped {n: usize} | all {n: usize} {
+    ~n: usize := 0;
+    for x in cursor {values, (if skip => 1 | 0)} { n <- n +| 1; }
+    delta skip { true => exit skipped {n}, false => exit all {n} }
+}
+//! run braced_offset([3, 5], true) => done skipped {1}
+//! run braced_offset([3, 5], false) => done all {2}";
     let source = format!("{WALK_EXPRESSIONS}\n{plain}\n");
     let report = script::check_surface(&source);
     assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
-    assert_eq!((report.runs, report.compared), (6, 6));
+    assert_eq!((report.runs, report.compared), (10, 10));
     let plain_program = villanelle_v2::load_surface(&source).expect("plain walk resolves");
     check::check(&plain_program).expect("plain walk checks");
 
@@ -1148,7 +1156,7 @@ fn walks_of_iterators_run_in_compiled_code_as_in_the_oracle_u10() {
         assert_eq!(verify_native("walks.rails", &printed, bits), 22);
         assert_eq!(
             verify_native("walk_expressions.rails", &expressions, bits),
-            4
+            6
         );
         assert_eq!(verify_native("stuck/walks.rails", &stuck, bits), 3);
     }
