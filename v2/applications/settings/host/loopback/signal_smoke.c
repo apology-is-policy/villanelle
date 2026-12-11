@@ -180,6 +180,21 @@ static void draining_writer(int sig) {
     restore(sig);
 }
 
+static void second_signal(int first, int second) {
+    pid_t child = fork();
+    require(child >= 0, "fork second signal scenario");
+    if (child == 0) {
+        if (loopback_signals_install() != 0 || raise(first) != 0 ||
+            !loopback_signals_cancelled() || raise(second) != 0) _exit(1);
+        _exit(2);
+    }
+    int status;
+    pid_t done;
+    do { done = waitpid(child, &status, 0); } while (done < 0 && errno == EINTR);
+    require(done == child && WIFEXITED(status) && WEXITSTATUS(status) == 128 + second,
+            "second signal exits immediately with its CLI status");
+}
+
 int main(void) {
     alarm(15);
     struct sigaction action = {0}, old_int, old_term;
@@ -192,8 +207,10 @@ int main(void) {
     waiting_reader(SIGTERM);
     waiting_reader(SIGINT);
     draining_writer(SIGTERM);
+    second_signal(SIGTERM, SIGINT);
+    second_signal(SIGINT, SIGTERM);
     require(sigaction(SIGINT, &old_int, NULL) == 0 && sigaction(SIGTERM, &old_term, NULL) == 0,
             "restore process defaults");
-    puts("loopback signals: SIGINT and SIGTERM wake parked accepts and receives; 503, finish and EOF");
+    puts("loopback signals: SIGINT and SIGTERM wake parked accepts and receives; 503, finish, EOF, second statuses 130/143");
     return 0;
 }

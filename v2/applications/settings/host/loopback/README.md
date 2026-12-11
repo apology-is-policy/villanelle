@@ -52,7 +52,9 @@ A serving executable can install SIGINT and SIGTERM handling with
 `loopback_signals_install()` from `signals.h`, return
 `loopback_signals_cancelled()` from its root-cancellation callback, and call
 `loopback_signals_restore()` after the run. The handler sets a latch and writes
-to a nonblocking pipe. The host waits on that pipe alongside the sockets.
+to a nonblocking pipe. A second signal terminates immediately with the frozen
+CLI status, 130 for SIGINT or 143 for SIGTERM. The host waits on that pipe
+alongside the sockets.
 With a cancellable accept or receive parked, it can select the operation's
 ordinary `cancelled` result, and the scheduler can then withdraw other
 cancellable requests. A pending send or finish must reach its ordinary
