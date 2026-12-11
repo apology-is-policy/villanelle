@@ -652,14 +652,15 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   that is the same, elaboration renames the inner one, so [W4] holds in the
   core. A `□` without a name is allowed when every `□` of the loop has none;
   the body then continues after the loop with nothing to tell apart.
-- **[U10] For each.** `∀` walks a collection, a range of integers or an
-  iterator in one of six forms; the last five are the author's choices of
-  10 December 2026 (plan, phase 5):
+- **[U10] For each.** `∀` walks a collection, text, a range of integers
+  or an iterator. The type of its source determines the form.
 
   | Written | Binds in `B` |
   | --- | --- |
   | `∀ x ∈ p` | `x : &τ`, a shared borrow of each element of the vector `p` in order |
   | `∀ i, x ∈ p` | the position `i : usize` of each element too |
+  | `∀ scalar ∈ s` | `scalar : u32`, the value of each Unicode scalar of the borrowed text |
+  | `∀ byte, scalar ∈ s` | also `byte : usize`, the starting byte relative to this text. It satisfies `is_scalar_boundary(s, byte)` and `byte < len(s)` |
   | `∀ k, v ∈ m` | `k : &κ` and `v : &ν`, borrows of the key and the value of each entry of the map `m`, in the order of the keys |
   | `∀ x ∈ ▾v` | `x : τ`, each element of the vector `v` by value, the first first |
   | `∀ i ∈ a..b` | `i`, each integer from `a` up to `b`, without `b` |
@@ -1449,3 +1450,4 @@ and what asked for it:
 | 11 December 2026 | [G12] admits `async boundary` with a synchronous contingency. | The author chose same-pool request supervision after the measured settings case in corpus section 8. |
 | 11 December 2026 | The text interpolation row refers to [E-Text]. A scalar walk reports UTF-8 byte positions. | The author selected these positions for the Phase 5 text library. |
 | 11 December 2026 | Section 4.3 admits a shared text range wherever `&string` is expected. | The author chose one shared text type for whole strings and substrings. |
+| 11 December 2026 | [U10] walks text and borrowed substrings with an optional UTF-8 position. | The author selected byte positions and a guaranteed-valid `u32` scalar. |

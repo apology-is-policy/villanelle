@@ -7263,6 +7263,24 @@ proposed stricter bound. Native tests compare the scalar and next byte at each
 encoding width and exercise empty input, an unsigned position in the upper
 half of the 32-bit range and the last representable endpoint.
 
+### 16.165 Scalar walks in Rails, 11 December 2026
+
+A walk of a string borrows it for the loop and yields each scalar as a
+computed `u32`. With two binders the first is its starting byte position. A
+walk of a substring starts at zero in that substring. An early leave ends the
+loan; replacing its owner before the next iteration is refused by [L3] and
+causes X4 in the oracle.
+
+Run `cargo test --test iterators`. Ten source programs and their printed cores
+check empty input, all four UTF-8 widths, a combining accent, early leave,
+literal input and positions in a nested range. The same outcomes and traces
+were observed in 40 native executions. Advancing by one byte instead of the
+next scalar boundary stops early in the multibyte example. [Surface checks and
+removed-fix
+case](https://github.com/apology-is-policy/villanelle/actions/runs/48833952403)
+and [native
+replay](https://github.com/apology-is-policy/villanelle/actions/runs/48834420686).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
