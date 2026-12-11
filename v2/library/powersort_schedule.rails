@@ -17,10 +17,11 @@ pub control schedule_step(stack: &~[pending_run], first: usize, end: usize, powe
           left: usize,
           middle: usize,
           right: usize
-      } ⇐ left < middle ∧ middle = first ∧ middle < right ∧ right = end
-    ■ held
-    ■ finished
-    ■ invalid
+      } ⇐ left < middle ∧ middle = first ∧ middle < right ∧ right = end ∧ len(stack) + 1
+          = len(old(stack))
+    ■ held ⇐ power > 0 ∧ len(stack) = len(old(stack)) + 1
+    ■ finished ⇐ power = 0 ∧ first = 0 ∧ len(stack) = 0
+    ■ invalid ⇐ len(stack) = len(old(stack))
 │ ? power > 64 → ■ invalid
 │ ? power > 32 ∧ u64(usize.max) = 4294967295 → ■ invalid
 │ ? len(stack) = 0 →
