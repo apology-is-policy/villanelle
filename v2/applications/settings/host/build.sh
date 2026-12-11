@@ -50,7 +50,9 @@ case ${SANITIZE:-0} in
 esac
 cargo_options=(--manifest-path "$host/Cargo.toml" --locked --release --target-dir "$tmp/target")
 adapters=("$host/adapter.c")
-if [[ $server == 1 ]]; then
+# A custom main containing just the file entries still links the storage host.
+# The serving application and standalone server probes also need the loopback host.
+if [[ $server == 1 ]] || grep -q '^#define VN2_STATUS_SERVE_COMPLETED ' "$tmp/settings.h"; then
     cargo_options+=(--features loopback)
     adapters+=("$host/loopback/adapter.c" "$host/loopback/wait.c"
               "$host/loopback/receive.c" "$host/loopback/delivery.c" "$host/loopback/signals.c")
