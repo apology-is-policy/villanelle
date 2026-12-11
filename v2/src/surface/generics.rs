@@ -63,6 +63,7 @@ pub(super) const MAX_INSTANCES: usize = 256;
 #[derive(Clone, Debug)]
 struct Template {
     generics: Vec<Generic>,
+    instance_base: Option<String>,
     decl: TopDecl,
     /// The index of the declaration among those of the program, for the file
     /// that an error names.
@@ -171,11 +172,20 @@ impl Instances {
             name.to_string(),
             Template {
                 generics: generics.to_vec(),
+                instance_base: None,
                 decl: decl.clone(),
                 index,
             },
         );
         true
+    }
+
+    /// Keep a previously emitted instance symbol when its template must be
+    /// qualified to distinguish it from a new built-in operation.
+    pub(super) fn keep_instance_base(&mut self, local: &str, written: &str) {
+        if let Some(template) = self.templates.get_mut(local) {
+            template.instance_base = Some(written.to_string());
+        }
     }
 
     /// Takes the trait of the prelude, `iterator` ([U25]).
@@ -521,7 +531,11 @@ impl Instances {
         if let Some(name) = made.names.get(&key) {
             return name.clone();
         }
-        let name = instance_name(template, &key.1);
+        let base = self.templates[template]
+            .instance_base
+            .as_deref()
+            .unwrap_or(template);
+        let name = instance_name(base, &key.1);
         made.of.insert(name.clone(), key.clone());
         made.names.insert(key, name.clone());
         made.pending.push(name.clone());

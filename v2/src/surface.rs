@@ -7282,10 +7282,7 @@ impl Elaborator {
                 method,
                 arguments,
             } => {
-                if self.controls.get(method).is_some_and(|control| {
-                    control.generics.is_empty()
-                        || !modules::BUILTIN_OPERATIONS.contains(&method.as_str())
-                }) {
+                if self.controls.contains_key(method) {
                     return fail(
                         line,
                         "U12",
@@ -11890,6 +11887,12 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         .enumerate()
         .map(|(index, decl)| instances.add(decl, index))
         .collect();
+    // Before indexed exchange joined the prelude, an entry template named
+    // swap already emitted swap⟨τ⟩. Its internal template must now be
+    // qualified for method lookup, but its closed names stay distinct.
+    if let Some(local) = renamed.get("swap") {
+        instances.keep_instance_base(local, "swap");
+    }
     let within_files = |files: &[Option<String>], index: usize, error: Error| {
         error.within(files[index].as_deref())
     };
