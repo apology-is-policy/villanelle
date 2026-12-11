@@ -7189,6 +7189,7 @@ fn emit_builtin_call(
 ) {
     let u = em.usize_ty();
     match op {
+        BuiltinOp::TextStep => unimplemented!("draft scalar decoder pending native integration"),
         BuiltinOp::TotalOrder => emit_total_order(em, body, arguments, out_slots, on_done),
         BuiltinOp::Truncate(target) => {
             emit_truncate(em, body, target, arguments, out_slots, on_done)
