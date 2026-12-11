@@ -1,0 +1,157 @@
+import "all_await.rails" as split
+import "../../v2/applications/settings/http.rails" as http
+import "../../v2/applications/settings/loopback_http.rails" as transport
+
+control respond(
+    connection: &http_connection, path: &string, authority: &string, method: string,
+    target: string, headers: string ⇀ string, body: string
+) ■ done faults uses file.read, file.write, net.write
+│ ? target = "/study-fault" → fault "request fault"
+│ Δ http.dispatch(path, authority, method, target, headers, body)
+│ ├ json {status, content} →
+│ │ ┆ Δ run transport.send(connection, status, content, "application/json", ""): sent │ failed
+│ │ ┆ ■ done
+│ ├ text {status, content} →
+│ │ ┆ Δ run transport.send(connection, status, content, "text/plain; charset=utf-8", "")
+│ │ ┆ ├ sent
+│ │ ┆ └ failed
+│ │ ┆ ■ done
+│ ├ method_not_allowed {allow} →
+│ │ ┆ Δ run transport.send(connection, 405, "Method not allowed", "text/plain", allow)
+│ │ ┆ ├ sent
+│ │ ┆ └ failed
+│ │ ┆ ■ done
+│ └ uncertain → ■ done
+╵
+
+boundary nested_request(connection: http_connection, path: string, authority: string)
+    retains connection
+│ Δ run transport.receive_cancellable(connection)
+│ ├ request {method, target, headers, body} →
+│ │ ┆ Δ respond(connection, path, authority, method, target, headers, body): done
+│ ├ malformed
+│ ├ headers_too_large
+│ ├ body_too_large
+│ ├ unsupported_transfer
+│ ├ unsupported_expectation
+│ ├ timed_out
+│ ├ disconnected
+│ ├ failed
+│ └ cancelled
+│ Δ run transport.finish(▾connection): closed │ failed
+│ terminate
+╵
+contingency(reason: string)
+│ Δ transport.reply_failure(connection): sent │ unavailable │ failed
+│ Δ transport.close(▾connection): closed │ failed
+│ terminate
+╵
+
+boundary after_read(
+    connection: http_connection, path: string, authority: string, method: string, target: string,
+    headers: string ⇀ string, body: string
+) retains connection
+│ Δ respond(connection, path, authority, method, target, headers, body): done
+│ Δ run transport.finish(▾connection): closed │ failed
+│ terminate
+╵
+contingency(reason: string)
+│ Δ transport.reply_failure(connection): sent │ unavailable │ failed
+│ Δ transport.close(▾connection): closed │ failed
+│ terminate
+╵
+
+async boundary asynchronous_request(connection: http_connection, path: string, authority: string)
+    retains connection
+│ Δ await transport.receive_cancellable(connection)
+│ ├ request {method, target, headers, body} →
+│ │ ┆ ? target = "/study-fault" → fault "request fault"
+│ │ ┆ ? target = "/study-after-write" →
+│ │ ┆ ┆ Δ await transport.send(connection, 404, "already sent", "text/plain", ""): sent │ failed
+│ │ ┆ ┆ fault "after response"
+│ │ ┆ Δ http.dispatch(path, authority, method, target, headers, body)
+│ │ ┆ ├ json {status, content} →
+│ │ ┆ │ ┆ Δ await transport.send(connection, status, content, "application/json", ""): sent │ failed
+│ │ ┆ ├ text {status, content} →
+│ │ ┆ │ ┆ Δ await transport.send(connection, status, content, "text/plain", ""): sent │ failed
+│ │ ┆ ├ method_not_allowed {allow} →
+│ │ ┆ │ ┆ Δ await transport.send(connection, 405, "Method not allowed", "text/plain", allow)
+│ │ ┆ │ ┆ ├ sent
+│ │ ┆ │ ┆ └ failed
+│ │ ┆ └ uncertain {message} → fault message
+│ ├ malformed
+│ ├ headers_too_large
+│ ├ body_too_large
+│ ├ unsupported_transfer
+│ ├ unsupported_expectation
+│ ├ timed_out
+│ ├ disconnected
+│ ├ failed
+│ └ cancelled →
+│   ┆ Δ await transport.send(connection, 503, "Service is shutting down", "text/plain", "")
+│   ┆ ├ sent
+│   ┆ └ failed
+│ Δ await transport.finish(▾connection): closed │ failed
+│ terminate
+╵
+contingency(reason: string)
+│ Δ transport.reply_failure(connection): sent │ unavailable │ failed
+│ Δ transport.close(▾connection): closed │ failed
+│ terminate
+╵
+
+async control member(connection: http_connection, path: string, authority: string, style: u8)
+    ■ handled uses file.read, file.write, net.read, net.write
+│ ? style = 3 →
+│ ┆ supervise asynchronous_request(▾connection, path, authority)
+│ ┆ ■ handled
+│ ? style = 2 → forward await split.member(▾connection, path, authority)
+│ ? style = 0 →
+│ ┆ supervise nested_request(▾connection, path, authority)
+│ ┆ ■ handled
+│ Δ await transport.receive_cancellable(connection)
+│ ├ request {method, target, headers, body} →
+│ │ ┆ supervise after_read(▾connection, path, authority, method, target, headers, body)
+│ │ ┆ ■ handled
+│ ├ malformed
+│ ├ headers_too_large
+│ ├ body_too_large
+│ ├ unsupported_transfer
+│ ├ unsupported_expectation
+│ ├ timed_out
+│ ├ disconnected
+│ ├ failed
+│ └ cancelled
+│ Δ await transport.finish(▾connection): closed │ failed
+│ ■ handled
+╵
+
+pub async control serve_two(
+    listener: &http_listener, path: &string, authority: &string, style: u8
+)
+    ■ done uses file.read, file.write, net.accept, net.read, net.write
+│ ~pool: tasks<member> := tasks()
+│ ↻ admit(remaining: u32 := 2)
+│ ║ ? remaining = 0 → □
+│ ║ Δ await transport.accept_cancellable(listener, 3000)
+│ ║ ├ accepted {connection}
+│ ║ ├ idle      → □
+│ ║ ├ failed    → □
+│ ║ └ cancelled → □
+│ ║ spawn member(▾connection, clone(path), clone(authority), style) into pool
+│ ║ ↑ admit(remaining - 1)
+│ ↻ drain
+│ ║ Δ await next pool: handled → ↑ drain │ empty → □
+│ ■ done
+╵
+
+//! run member(http_connection#9, "s", "local", 0) with [http_receive -> disconnected; http_finish -> closed] => done handled trace [http_receive(http_connection#9) -> disconnected; http_finish(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 1) with [http_receive -> disconnected; http_finish -> closed] => done handled trace [http_receive(http_connection#9) -> disconnected; http_finish(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 2) with [http_receive -> disconnected; http_finish -> closed] => done handled trace [http_receive(http_connection#9) -> disconnected; http_finish(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 0) with [http_receive -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure -> sent; http_close -> closed] => done handled trace [http_receive(http_connection#9) -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure(http_connection#9) -> sent; http_close(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 1) with [http_receive -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure -> sent; http_close -> closed] => done handled trace [http_receive(http_connection#9) -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure(http_connection#9) -> sent; http_close(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 2) with [http_receive -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure -> sent; http_close -> closed] => done handled trace [http_receive(http_connection#9) -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure(http_connection#9) -> sent; http_close(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 3) with [http_receive -> disconnected; http_finish -> closed] => done handled trace [http_receive(http_connection#9) -> disconnected; http_finish(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 3) with [http_receive -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure -> sent; http_close -> closed] => done handled trace [http_receive(http_connection#9) -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure(http_connection#9) -> sent; http_close(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 3) with [http_receive -> request {"GET", "/study-after-write", {"host" ↦ "local"}, ""}; http_send -> sent; http_reply_failure -> unavailable; http_close -> closed] => done handled trace [http_receive(http_connection#9) -> request {"GET", "/study-after-write", {"host" ↦ "local"}, ""}; http_send(http_connection#9, 404, "already sent", "text/plain", "") -> sent; http_reply_failure(http_connection#9) -> unavailable; http_close(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 3) with [http_send -> sent; http_finish -> closed] cancel_at 2 => done handled trace [http_send(http_connection#9, 503, "Service is shutting down", "text/plain", "") -> sent; http_finish(http_connection#9) -> closed]

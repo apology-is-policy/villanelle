@@ -1,0 +1,7 @@
+member,first_target,fast_before_slow_suffix,slow_suffix_ms,fast_complete_ms,slow_status,fast_status
+await,/settings,1,0.232,0.231,200,200
+nested,/settings,0,1151.261,1151.657,200,200
+await,/study-fault,1,0.234,0.232,500,200
+nested,/study-fault,0,1151.248,1151.662,500,200
+await,/settings,1,0.165,0.164,200,200
+nested,/settings,0,1151.274,1151.672,200,200
