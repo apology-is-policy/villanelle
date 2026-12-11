@@ -6731,6 +6731,19 @@ and binds again after release. Both native optimization levels exercise the
 real socket. The source probe checks successful and failed listen traces and
 refuses a second consumption of the same handle.
 
+### 16.132 Listener acquisition and server configuration, 11 December 2026
+
+The settings server checks the original allowed port, connection budget and
+idle timeout before it calls the transport. Port zero requests an ephemeral
+address. Budgets range from one through one million and idle timeouts from one
+through 60,000 milliseconds.
+
+Run `cargo test --test settings_server`. Six invalid cases return without a
+listen event. The two boundary configurations return the listener and
+authority, and an occupied-port reply retains its error. The nine expectations
+run through both interpreters and four native configurations. Changing each
+inclusive maximum to an exclusive maximum fails the upper-bound case.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
