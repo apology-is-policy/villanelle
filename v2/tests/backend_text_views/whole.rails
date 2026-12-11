@@ -14,3 +14,12 @@ extern control observe(input: &string) ■ returned {text: &string ∈ input} us
 pub control via_host(input: &string) ■ returned {text: &string ∈ input} uses io
 │ forward observe(input)
 ╵
+
+pub control text_span(s: &string) ■ defined {value: &string ∈ s}
+│ ■ defined {s}
+╵
+
+pub control read_host(input: &string) ■ returned {value: string} uses io
+│ Δ observe(input): returned {part}
+│ ■ returned {clone(part)}
+╵

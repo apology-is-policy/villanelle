@@ -40,6 +40,8 @@ int main(void) {
     expected_len = 0;
     assert(vn2_call_via_host(&empty, &observed) == VN2_VIA_HOST_RETURNED);
     check(observed, empty);
+    assert(vn2_call_text_span(&left, &observed) == VN2_TEXT_SPAN_DEFINED);
+    check(observed, left);
     check(first, left);
     assert(calls == 2 && left.cap == sizeof original && !memcmp(data, original, sizeof original));
     free(data);

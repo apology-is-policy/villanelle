@@ -1357,7 +1357,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         let _ = writeln!(out, "#endif");
         let _ = writeln!(
             out,
-            "#ifndef VN2_TEXT_SPAN_DEFINED\n#define VN2_TEXT_SPAN_DEFINED\n/* Borrowed UTF-8 bytes. The caller supplies the result slot; its source owns the data. */\ntypedef struct vn2_text_span {{ const char *data; {usize_c} len; }} vn2_text_span;\n#endif"
+            "#ifndef VILLANELLE_TEXT_SPAN_DEFINED\n#define VILLANELLE_TEXT_SPAN_DEFINED\n/* Borrowed UTF-8 bytes. The caller supplies the result slot; its source owns the data. */\ntypedef struct vn2_text_span {{ const char *data; {usize_c} len; }} vn2_text_span;\n#endif"
         );
         // A host that frees a vector or a map the module gave it frees its
         // storage, which is not `data` for a tail (review finding RB15).
@@ -9583,6 +9583,25 @@ fn emit_host_place(
                     "  %hpf_{id} = getelementptr {e_ll}, ptr %hpb_{id}, {u} {index}"
                 );
                 (**element).clone()
+            }
+            (RuntimeStep::Range(from, to), Type::String | Type::Vector(_)) => {
+                let element = match &ty {
+                    Type::Vector(inner) => llvm_ty(program, inner, reg.usize_bits),
+                    _ => "i8".into(),
+                };
+                let length = to - from;
+                let _ = writeln!(
+                    ir,
+                    "  %hp_data_{id} = load ptr, ptr {at}\n  %hp_start_{id} = getelementptr {element}, ptr %hp_data_{id}, {u} {from}\n  %hp_first_{id} = insertvalue %vn2.slice poison, ptr %hp_start_{id}, 0\n  %hp_range_{id} = insertvalue %vn2.slice %hp_first_{id}, {u} {length}, 1"
+                );
+                harness_slice_header(
+                    ir,
+                    &format!("%hp_range_{id}"),
+                    u,
+                    &format!("%hpf_{id}"),
+                    ty == Type::String,
+                );
+                ty
             }
             (RuntimeStep::MapValue(key) | RuntimeStep::MapKey(key), Type::Map(k_ty, v_ty)) => {
                 let mid = reg.intern_map(k_ty, v_ty);
