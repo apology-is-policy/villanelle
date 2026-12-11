@@ -72,13 +72,16 @@ pub struct Elaborated {
     pub renamed: HashMap<String, String>,
     /// The generic declarations of the program and their instances ([U24]).
     instances: generics::Instances,
+    guarded_merges: crate::typed::guarded_merge::GuardedMerges,
 }
 
 impl Elaborated {
     /// The program resolved to the typed core, each use of a generic
     /// declaration naming its instance ([U24]).
     pub fn resolve(&self) -> Result<crate::typed::Program, resolve::Error> {
-        resolve::resolve_with(&self.program, &self.instances)
+        let mut program = resolve::resolve_with(&self.program, &self.instances)?;
+        program.guarded_merges = self.guarded_merges.clone();
+        Ok(program)
     }
 
     /// The core program in which each use of a generic declaration names its
@@ -11871,6 +11874,7 @@ pub fn elaborate_with_files(
 fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     let modules::Merged {
         decls: placed,
+        ordering_modules,
         source_names,
         renamed,
         surface_names,
@@ -12017,6 +12021,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         return Ok(Elaborated {
             program: Program { declarations },
             templates: None,
+            guarded_merges: Default::default(),
             warnings,
             renamed,
             instances: sole(instances),
@@ -12024,7 +12029,17 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     }
 
     // The instances that the uses of the generic declarations name ([U24]).
-    let program = make_instances(&mut elaborator, &instances, declarations, &within)?;
+    let (program, resolved) = make_instances(&mut elaborator, &instances, declarations, &within)?;
+    // Capture the closed controls before either the surface tree or a typed
+    // copy is exposed. make_instances already resolves this exact program.
+    let guarded_merges = resolved
+        .map(|resolved| {
+            let names = ordering_modules
+                .iter()
+                .flat_map(|module| instances.merge_instances(module));
+            crate::typed::guarded_merge::GuardedMerges::from_standard(&resolved, names)
+        })
+        .unwrap_or_default();
     // Section 4 of the core: each generic declaration is checked once,
     // against its bounds, as its abstract instance, in a program of its own
     // beside the one that runs ([T1a]).
@@ -12042,12 +12057,13 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         elaborator.declare_contract(&decl)?;
         base.extend(elaborator.elaborate_top(decl)?);
     }
-    let templates = make_instances(&mut elaborator, &instances, base, &within)?;
+    let (templates, _) = make_instances(&mut elaborator, &instances, base, &within)?;
     let warnings = std::mem::take(&mut elaborator.warnings);
     drop(elaborator);
     Ok(Elaborated {
         program,
         templates: Some(templates),
+        guarded_merges,
         warnings,
         renamed,
         instances: sole(instances),
@@ -12068,7 +12084,7 @@ fn make_instances(
     instances: &generics::Instances,
     declarations: Vec<Declaration>,
     within: &dyn Fn(usize, Error) -> Error,
-) -> Result<Program, Error> {
+) -> Result<(Program, Option<crate::typed::Program>), Error> {
     let mut made = Vec::new();
     loop {
         // Every instance named so far is declared before any is elaborated,
@@ -12094,9 +12110,9 @@ fn make_instances(
         all.extend(made.iter().cloned());
         infer_private_effects(&mut all, &instances.aliases());
         let program = Program { declarations: all };
-        let _ = resolve::resolve_with(&program, instances);
+        let resolved = resolve::resolve_with(&program, instances);
         if !instances.has_pending() {
-            return Ok(program);
+            return Ok((program, resolved.ok()));
         }
     }
 }
