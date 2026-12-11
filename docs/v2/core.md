@@ -905,6 +905,23 @@ with leading and trailing Unicode White_Space characters removed. It
 preserves the bytes between those boundaries and returns the empty string
 when the entire input is whitespace.
 
+**[E-Text]** Text positions count UTF-8 bytes from zero. A range
+`a..b` covers the bytes beginning at `a` and ending just before `b`.
+Its endpoints satisfy `0 ≤ a ≤ b ≤ len(text)`. Both endpoints lie on
+Unicode scalar boundaries. Zero and the byte length are boundaries, so an
+empty range at either end is valid. In a scalar walk each item gives the
+scalar and the byte position of its first byte, measured from the beginning
+of the text being walked. For `a🦊é`, the positions are 0, 1, 5 and 6.
+The final boundary is 8. The combining accent is a separate scalar.
+
+A Rails interpolated string constructs one owned string. Its parts are
+read once from left to right. A string contributes its UTF-8 bytes and
+an integer contributes its mathematical value in decimal, with a minus
+sign for negative values. Reading a string place retains its owner. The
+result has the total byte length of its parts and is subject to
+[E-Exhaust]. Core text spells this pure operation `$text_join(ē)`.
+Other operand types are refused.
+
 Storage is the host's, and running out of it is not an outcome.
 
 - **[E-Exhaust]** A step that makes a value or a task may instead end the
@@ -2212,3 +2229,4 @@ and what asked for it:
 | 11 December 2026 | Section 3 describes the contextual declaration modifier `copy`. | The core reader refused its own printed text for a legal Rails field named `copy`. The round-trip and invalid modifier cases are in oracle section 16.113. |
 | 11 December 2026 | Section 6.3 states the ownership and borrowing obligations of callers of generated C entry points. | The author chose the same rules as Rails. A comparator borrowed by a whole-collection operation must be separate from the collections consumed or lent exclusively. |
 | 11 December 2026 | [W10], [E-Supervise], [TK4] and [TK5] specify explicitly async named boundaries. The normal body can suspend in the supervising task and the contingency runs synchronously. | The author selected this form after the two-client settings comparison documented in corpus section 8. |
+| 11 December 2026 | [E-Text] specifies text positions, scalar iteration and the owned result of interpolation. | The author selected byte positions on scalar boundaries following the text position study in the redesign plan. Corpus section 5 uses string and integer interpolation. |

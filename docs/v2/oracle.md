@@ -6968,6 +6968,19 @@ withdrawal counts and the winning fault. The counted backend and the C driver
 exercise usize32 and usize64 at both optimization levels. Linux also checks
 the allocated fault text with LeakSanitizer.
 
+### 16.148 Byte positions in a text, 11 December 2026
+
+In the measured 32,768-scalar mixed input, a caller that already had byte
+endpoints could obtain the range in about 6–8 ns. The dense scalar-ordinal
+index took about 8–10 ns per lookup and required 262,152 bytes for its index.
+The redesign plan links to both machines, raw timings and checksums, and
+records the starting assumptions for each lookup.
+
+The author selected half-open byte ranges bounded by Unicode scalars and an
+iterator that supplies each scalar’s starting byte offset. Core [E-Text]
+records the decision and the semantics of integer and string interpolation
+used in the corpus.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
