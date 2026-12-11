@@ -66,17 +66,16 @@ fn public_source() -> String {
 #[test]
 fn the_public_sort_returns_every_owner_in_stable_order_at_both_widths() {
     let mut source = public_source();
-    let checked = surface::elaborate_with_files(CONSUMER, &mut |path| {
+    let elaborated = surface::elaborate_with_files(CONSUMER, &mut |path| {
         if path == CONSUMER {
             Ok(source.clone())
         } else {
             std::fs::read_to_string(path).map_err(|error| error.to_string())
         }
     })
-    .unwrap()
-    .closed_program()
     .unwrap();
-    let mut core = checked.print();
+    let imported = elaborated.resolve().unwrap();
+    let mut core = elaborated.closed_program().unwrap().print();
     let proof = check::check(&villanelle_v2::load(&core).unwrap()).unwrap();
     assert_eq!(
         certificate::validate(&proof.certificate_text().unwrap()).unwrap(),
@@ -103,15 +102,23 @@ fn the_public_sort_returns_every_owner_in_stable_order_at_both_widths() {
     let report = script::check_surface_entry(CONSUMER, &source);
     assert_eq!((report.runs, report.compared), (wants.len(), wants.len()));
     assert!(report.failures.is_empty(), "{:?}", report.failures);
-    let (typed, runs) = script::native_runs(&core).unwrap();
+    let (reference, runs) = script::native_runs(&core).unwrap();
     assert_eq!(runs.len(), wants.len());
-    for bits in [32, 64] {
-        for opt in [0, 2] {
-            let native = codegen::run_native_batch(&typed, &runs, bits, opt).unwrap();
-            assert_eq!(native.len(), wants.len());
-            for ((end, trace), want) in native.iter().zip(&wants) {
-                assert_eq!(&end.to_string(), want, "usize {bits} -O{opt}");
-                assert!(trace.is_empty());
+    for (name, program, expected_merges) in
+        [("imported", &imported, 1), ("printed core", &reference, 0)]
+    {
+        let merge_count = (0..program.controls.len())
+            .filter(|&id| program.guarded_merge_comparator(id).is_some())
+            .count();
+        assert_eq!(merge_count, expected_merges, "{name}");
+        for bits in [32, 64] {
+            for opt in [0, 2] {
+                let native = codegen::run_native_batch(program, &runs, bits, opt).unwrap();
+                assert_eq!(native.len(), wants.len());
+                for ((end, trace), want) in native.iter().zip(&wants) {
+                    assert_eq!(&end.to_string(), want, "{name} usize {bits} -O{opt}");
+                    assert!(trace.is_empty());
+                }
             }
         }
     }
