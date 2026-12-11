@@ -10,7 +10,7 @@ use villanelle_v2::{
 };
 
 const EXCHANGE: &str = "
-struct row {name : string, payload : [u32]}
+struct row {marker : u8, name : string, payload : [u32]}
 
 control exchange(values : &~[row], left : usize, right : usize)
     ■ { swapped {} │ out_of_bounds {} }
@@ -22,6 +22,14 @@ control nested_operands(values : &~[[u8]], k : u8)
     ⊢ len(values) ≥ 4
     ■ { swapped {} │ out_of_bounds {} }
     ⊤ ▷ s : Δ swap(&~values[len([k, k, k])], len([k]), len([k, k])) ▸ swapped {} │ out_of_bounds {}
+    s.swapped ▷ ■ swapped {}
+    ⊤ ▷ ■ out_of_bounds {}
+
+control bound_operands(values : &~[[u8]], k : u8)
+    ⊢ len(values) ≥ 4
+    ■ { swapped {} │ out_of_bounds {} }
+    ⊤ ▷ row : &~[u8] := &~values[len([k, k, k])]
+    ⊤ ▷ s : Δ swap(row, len([k]), len([k, k])) ▸ swapped {} │ out_of_bounds {}
     s.swapped ▷ ■ swapped {}
     ⊤ ▷ ■ out_of_bounds {}
 
@@ -41,16 +49,17 @@ control use_nested(input : [[u8]], k : u8)
 const HOST: &str = r#"
 #include "swap.h"
 #include <assert.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <stdio.h>
 
 static unsigned observing, requests, releases;
+static const unsigned allocation_order[2][3] = {{1, 2, 3}, {3, 1, 2}};
 void *forbidden_malloc(size_t n) {
     if (!observing) abort();
-    // The value indices construct one byte, then two bytes. Resolving the
-    // exclusive operand constructs three bytes to index the outer vector.
+    // Distinguish an exclusive borrow taken during the call from one already bound.
     ++requests;
-    if (n != requests) {
+    if (requests > 3 || n != allocation_order[observing - 1][requests - 1]) {
         fprintf(stderr, "operand allocation %u requested %zu bytes\n", requests, n);
         abort();
     }
@@ -64,6 +73,7 @@ void forbidden_free(void *p) {
 }
 
 typedef vn2_struct_row row;
+_Static_assert(offsetof(row, name) > sizeof(uint8_t), "test padding before an owning field");
 
 static void check_call(vn2_vec *v, row *storage, const row originals[5],
                        unsigned order[5], unsigned offset, uint64_t a, uint64_t b) {
@@ -80,6 +90,7 @@ static void check_call(vn2_vec *v, row *storage, const row originals[5],
     assert(v->data == before.data && v->len == before.len && v->cap == before.cap);
     for (unsigned i = 0; i < 5; ++i) {
         const row *expected = &originals[order[i]];
+        assert(storage[i].marker == expected->marker);
         assert(storage[i].name.data == expected->name.data);
         assert(storage[i].name.len == expected->name.len && storage[i].name.cap == expected->name.cap);
         assert(storage[i].payload.data == expected->payload.data);
@@ -101,7 +112,7 @@ static void exercise(unsigned offset, int is_static) {
         assert(name && payload);
         *name = (char)('a' + i);
         *payload = 100 + i;
-        storage[i] = (row){{name, 1, 1}, {payload, 1, 1}};
+        storage[i] = (row){(uint8_t)(20 + i), {name, 1, 1}, {payload, 1, 1}};
         originals[i] = storage[i];
     }
     vn2_vec v = {storage + offset, 5 - offset,
@@ -127,20 +138,24 @@ int main(void) {
     exercise(2, 0);
     exercise(0, 1);
 
-    uint8_t bytes[] = {2, 4, 9};
-    vn2_vec rows[4] = {{0}, {0}, {0}, {bytes, 3, 0}};
-    vn2_vec outer = {rows, 4, 0};
-    for (unsigned len = 1; len <= 3; len += 2) {
-        rows[3].len = len;
-        requests = releases = 0;
-        observing = 1;
-        int32_t result = vn2_call_nested_operands(&outer, 7);
-        observing = 0;
-        assert(result == (len == 3 ? VN2_NESTED_OPERANDS_SWAPPED :
-            VN2_NESTED_OPERANDS_OUT_OF_BOUNDS));
-        assert(requests == 3 && releases == 3);
+    for (unsigned mode = 1; mode <= 2; ++mode) {
+        uint8_t bytes[] = {2, 4, 9};
+        vn2_vec rows[4] = {{0}, {0}, {0}, {bytes, 3, 0}};
+        vn2_vec outer = {rows, 4, 0};
+        for (unsigned len = 1; len <= 3; len += 2) {
+            rows[3].len = len;
+            requests = releases = 0;
+            observing = mode;
+            int32_t result = mode == 1 ? vn2_call_nested_operands(&outer, 7) :
+                vn2_call_bound_operands(&outer, 7);
+            observing = 0;
+            assert(result == (len == 3 ? VN2_NESTED_OPERANDS_SWAPPED :
+                VN2_NESTED_OPERANDS_OUT_OF_BOUNDS));
+            assert(requests == 3 && releases == 3);
+            assert(bytes[0] == 2 && bytes[1] == (len == 3 ? 9 : 4) &&
+                   bytes[2] == (len == 3 ? 4 : 9));
+        }
     }
-    assert(bytes[0] == 2 && bytes[1] == 9 && bytes[2] == 4);
 }
 "#;
 
