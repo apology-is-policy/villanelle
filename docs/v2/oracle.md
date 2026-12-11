@@ -5623,6 +5623,27 @@ gave 93,864 compiled observations. Neither campaign found a discrepancy.
 The source tests include a walk with an incorrect position and an
 independently altered reference loop. Each is caught while still well typed.
 
+### 16.73 Mutating a loan held in a generated view, 11 December 2026
+
+The slice 5 mutator now visits the distinct places explicitly borrowed
+by a view constructor. It can borrow a place exclusively or access a
+place already lent exclusively before the program reads the field. Repeated
+shared fields over the same place give one target. Seed 111 holds a loan
+of `v3[0]` in the second field of `window4`. Its original finishes.
+Inserting `&~v3[0]` before the field read makes the oracle stop at [X4]
+and the checker refuse [L3]. Removing the field traversal loses that mutant.
+
+`vn2 fuzz --slice 5 --seed 1 --count 40 --mutants --seconds 10`
+produced 17,187 mutants. Of these, 2,478 failed resolution, 2,689 were
+rejected by the checker (1,842 observed stuck) and 12,019 checked.
+The remaining input was the same unanswered seed 4 mutant as in section
+16.68. Twelve mutants were added, including one newly observed stuck.
+The accepted-mutant audit compared 173,216 runs and observed 1,611
+differences. Its 100 labels stayed the same. Ninety-nine selected source
+pairs were byte-identical. Seed 17 mutant 143 now removes the unused
+struct `v10`. The revised audit entry identifies the allocation that
+can be refused and the next statement that would otherwise run.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

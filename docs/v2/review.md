@@ -4721,8 +4721,11 @@ Approved by the author on 23 November 2026, in this order:
    includes 57 such programs and 342 input/width pairs compared with
    explicit core loops and independently calculated observations (oracle
    section 16.72). The iterator trait, map, integer range and by-value
-   vector still lack generated source walks. Targeted view mutations
-   are also owed.
+   vector still lack generated source walks. A field-directed mutator
+   now exercises the element loan of seed 111 before projection. The
+   original finishes and the new borrow is refused by [L3] and stuck at
+   [X4]. The 40-seed campaign and the 100-pair audit are recorded in
+   oracle section 16.73.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.
