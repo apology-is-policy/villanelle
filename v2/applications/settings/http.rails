@@ -6,6 +6,17 @@ pub outcome response
 ├ text {status: u32, body: string}
 └ method_not_allowed {allow: string}
 
+pub control route(
+    path: &string, authority: &string, method: string, target: string,
+    headers: string ⇀ string, body: string
+) ■ response uses file.read, file.write
+│ ■ Δ dispatch(path, authority, method, target, headers, body)
+│ ├ json
+│ ├ text
+│ ├ method_not_allowed
+│ └ uncertain {message} → text {500, "commit_uncertain: reload before retrying; {message}"}
+╵
+
 pub control dispatch(
     path: &string, authority: &string, method: string, target: string,
     headers: string ⇀ string, body: string
