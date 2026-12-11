@@ -12,9 +12,9 @@ jobs:
         working-directory: experiments/collections_review/text_positions
         run: |
           rustc +1.97.1 --edition 2024 -D warnings -C opt-level=3 -C target-cpu=native positions.rs -o "$RUNNER_TEMP/positions"
-          lscpu | rg 'Model name|Architecture'
+          lscpu | grep -E 'Model name|Architecture'
           "$RUNNER_TEMP/positions" > "$RUNNER_TEMP/positions.csv"
-          rg '^#' "$RUNNER_TEMP/positions.csv"
+          grep '^#' "$RUNNER_TEMP/positions.csv"
       - uses: actions/upload-artifact@v4
         with:
           name: text-position-samples
