@@ -1,0 +1,29 @@
+import "../../library/reduction.rails" as reduction
+
+extern resource ticket
+struct state {token: ticket, visited: [u8]}
+struct limits {stop: u8, fail: u8}
+
+implement reduction.reducer for limits
+│ type item := u8
+│ type state := state
+│ type error := string
+│ control step(rule: &self, current: state, value: &u8)
+│     ■ advanced {updated: state}
+│     ■ stopped {result: state}
+│     ■ failed {partial: state, reason: string}
+│ │ ? value = rule.fail → ■ failed {▾current, "failed before visiting"}
+│ │ ? value = rule.stop → ■ stopped {▾current}
+│ │ state {token, visited} := ▾current
+│ │ ~updated := visited
+│ │ updated.push(value)
+│ │ ■ advanced {state {▾token, updated}}
+│ ╵
+╵
+
+control walk(values: &[u8], begin: usize, end: usize, initial: state, stop: u8, fail: u8)
+    ⊢ begin ≤ end ∧ end ≤ len(values)
+    ■ finished {result: state} │ stopped {result: state} │ failed {partial: state, reason: string}
+│ rule := limits {stop, fail}
+│ forward reduction.fold(values[begin..end], rule, ▾initial)
+╵

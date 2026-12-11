@@ -6248,6 +6248,20 @@ map's input spelling `{}` to the canonical rendering `∅` and failed. The suite
 now checks its independent expected map as a value and compares the compiled
 result with the oracle at the same width.
 
+### 16.101 Reduction that returns the original accumulator, 11 December 2026
+
+The public `reduction.fold` lends each source element and gives the reducer
+the current accumulator by value. Advancing transfers the updated accumulator
+to the next iteration. Stopping or failing immediately returns the state
+supplied by that decision.
+
+Run `cargo test --test library_reduction`. An independently computed visited
+prefix and the identity of the original resource appear in the expected
+outcomes for all 75 combinations of slice and stop/failure rule. Each outcome
+is exercised, including a failure and a stop competing at the same element.
+Compiled cases run at both target widths and optimization levels. Returning
+the same moved state twice is refused by [O2] and stuck at [X2].
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
