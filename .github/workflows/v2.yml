@@ -1,26 +1,19 @@
-name: Native UTF-8 interpolation, decimal and ownership
+name: Rails interpolation layout from braced statements
 on: workflow_dispatch
 permissions:
   contents: read
+env:
+  CARGO_INCREMENTAL: '0'
+  RUSTUP_TOOLCHAIN: 1.97.1
 jobs:
   focused:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - run: df -h .
-      - run: cargo test --locked --manifest-path v2/Cargo.toml --test backend_text_join -- --nocapture
-      - name: A lost integer sign is detected
-        run: |
-          python3 - <<'PYTHON'
-          from pathlib import Path
-          p=Path("v2/src/codegen/text_join.rs")
-          s=p.read_text()
-          assert s.count("store i8 45, ptr %before")==1
-          p.write_text(s.replace("store i8 45, ptr %before", "store i8 43, ptr %before"))
-          PYTHON
-          if cargo test --locked --manifest-path v2/Cargo.toml --test backend_text_join > "$RUNNER_TEMP/wrong.log" 2>&1; then exit 1; fi
-          grep -F 'usize 32 -O0' "$RUNNER_TEMP/wrong.log"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: |
+          set -euo pipefail
+          df -h .
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo fmt --manifest-path v2/Cargo.toml --check
+          cargo test --locked --manifest-path v2/Cargo.toml --test rails_interpolation -- --nocapture
+          cargo test --locked --manifest-path v2/Cargo.toml --test surface
