@@ -13,7 +13,7 @@ implement ordering.comparator for direction
 │ ╵
 ╵
 control arrange(source: [row], rule: &direction) ■ sorted {values: [row]}
-│ forward ordering.sort(▾source, rule)
+│ forward ordering.sort(source, rule)
 ╵
 "#;
 

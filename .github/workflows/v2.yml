@@ -62,6 +62,13 @@ jobs:
           rustup toolchain install 1.97.1 --profile minimal
           cd v2
           cargo build --locked --release --bin vn2
+      - name: Select a compiler with opaque-pointer IR on Ubuntu 22.04
+        if: matrix.runner == 'ubuntu-22.04'
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-clang"
+          chosen=$(command -v clang-18 || command -v clang-17 || command -v clang-16 || command -v clang-15)
+          ln -s "$chosen" "$RUNNER_TEMP/native-clang/clang"
+          echo "$RUNNER_TEMP/native-clang" >> "$GITHUB_PATH"
       - working-directory: experiments/collections_review/powersort_native
         run: |
           bash measure.sh ../../../v2/target/release/vn2
