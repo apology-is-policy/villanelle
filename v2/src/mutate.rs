@@ -140,6 +140,10 @@ pub enum Kind {
     /// type: the lambda lends it shared for the call beside the exclusive
     /// loan, and one of the two ends the other ([L1], [L3], X4).
     CaptureLent,
+    /// The ends of a slice `&p[a..b]` change places: a run where `a < b` is
+    /// stuck ([P5], X7). Where the two ends are written alike the mutant
+    /// would be the program itself, and is not made.
+    SwapSliceBounds,
 }
 
 #[derive(Clone, Debug)]
@@ -613,6 +617,11 @@ fn changes(expr: &Expr) -> Vec<(Kind, Expr, String)> {
             Kind::ConsumeClone,
             (**inner).clone(),
             "a clone to what it copies".to_string(),
+        )],
+        Expr::Slice(base, from, to) if from.to_string() != to.to_string() => vec![(
+            Kind::SwapSliceBounds,
+            Expr::Slice(base.clone(), to.clone(), from.clone()),
+            "the ends of a slice swapped".to_string(),
         )],
         _ => Vec::new(),
     }
