@@ -34,6 +34,8 @@ jobs:
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
       - name: Check free space
         run: df -h .
+      - name: Check free space
+        run: df -h .
       - name: Format
         run: cargo fmt --check
       - name: Lint
@@ -78,3 +80,7 @@ jobs:
           cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
           cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
           applications/settings/host/smoke.sh target/debug/vn2
+      - name: Modules, generics and full Rails format selection
+        run: |
+          cargo run --locked --bin vn2 -- test tests/modules/*.rails tests/generics/*.rails
+          cargo run --locked --bin vn2 -- format tests/format/heads_and_forms.rails tests/format/alignment.rails tests/format/conditions.rails tests/format/statements.rails tests/format/arms.rails tests/modules/lib/numbers.rails tests/modules/lib/shapes.rails tests/generics/pairs.rails tests/generics/choices.rails tests/generics/traits.rails tests/generics/corpus_search.rails tests/generics/corpus_ordering.rails tests/generics/corpus_reduction.rails tests/generics/corpus_partition.rails tests/generics/assigned_places.rails tests/generics/conditions.rails tests/generics/boxes.rails tests/generics/resources.rails tests/generics/instances_in_bodies.rails tests/generics/binders.rails --check
