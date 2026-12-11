@@ -28,11 +28,11 @@ def emit(message):
     return {"kind": "emit", "message": message}
 
 
-def observe(entry, args, status):
+def observe(entry, args, status, filename=path):
     options = ["--json"]
     if entry:
         options += ["--entry", entry]
-    proc = subprocess.run([binary, *options, "--", path, *args], cwd=work,
+    proc = subprocess.run([binary, *options, "--", filename, *args], cwd=work,
                           capture_output=True, timeout=15)
     assert proc.returncode == status and proc.stderr == b"", (proc.returncode, proc.stderr)
     return json.loads(proc.stdout)
@@ -94,4 +94,12 @@ assert report == {"outcome": "invalid_file", "fields": [field], "events": [
 assert file.read_text() == invalid
 file.write_bytes(b" " * (1 + 1048576))
 expect("get", ["k"], 1, "failed", [read("too_large", []), emit("The settings file exceeds 1 MiB.")])
-print("settings JSON: 10 complete process reports with typed fields, ordered host calls and effects")
+missing_parent = "absent-parent/no-file.json"
+failure = observe("set", ["key", value], 1, missing_parent)
+[reason] = failure["fields"]
+assert reason["kind"] == "string" and "os error" in reason["value"]
+assert failure == {"outcome": "storage_failed", "fields": [reason], "events": [
+    primitive("file_read", [text(missing_parent), limit], "missing", [], ["file.read"]),
+    encoded(pairs, data),
+    primitive("file_replace", [text(missing_parent), text(data), limit], "write_failed", [reason], ["file.write"])]}
+print("settings JSON: 11 complete process reports with typed fields, ordered host calls and effects")
