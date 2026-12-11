@@ -91,7 +91,7 @@ fn compare_checked_workspaces() {
                 } else {
                     "exhausted"
                 };
-                assert_eq!(out.oracle.end.to_string(), want);
+                assert_eq!(out.oracle.end.to_string(), want, "{version} {shape} {bits}");
                 let native = codegen::run_native_batch(&pg, &[run], bits, 2).unwrap();
                 assert_eq!(native[0].0.to_string(), want);
                 assert!(native[0].1.is_empty());
@@ -118,7 +118,7 @@ fn compare_checked_workspaces() {
                 } else {
                     "exhausted"
                 };
-                assert_eq!(out.oracle.end.to_string(), want);
+                assert_eq!(out.oracle.end.to_string(), want, "{version} {shape} {bits}");
                 let specs = std::slice::from_ref(plain);
                 let ir = codegen::emit_native_harness_with_frame_refusal(
                     &pg,
@@ -193,6 +193,7 @@ fn compare_checked_workspaces() {
                 expected.push((end, trace));
                 specs.push(run);
             }
+            println!("{version} {shape} {bits} cancellation {expected:?}");
             let native = codegen::run_native_batch(&pg, &specs, bits, 2).unwrap();
             for ((turn, (e, trace)), (end, events)) in cases.into_iter().zip(&expected).zip(&native)
             {
@@ -214,12 +215,12 @@ fn compare_checked_workspaces() {
             assert!(
                 expected
                     .iter()
-                    .any(|(e, t)| e == "done stopped" && t.is_empty())
+                    .any(|(e, t)| e == "done stopped {}" && t.is_empty())
             );
             assert!(
                 expected
                     .iter()
-                    .any(|(e, t)| e == "done stopped" && t.contains("mark("))
+                    .any(|(e, t)| e == "done stopped {}" && t.contains("mark("))
             );
         }
     }
