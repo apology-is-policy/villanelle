@@ -8428,9 +8428,10 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 continue;
             }
             let holders = &mut self.loans[carried.id].holders;
-            if let Some(existing) = holders.iter_mut().find(|h| h.holder == holder) {
+            if let Some(existing) = holders.iter_mut().find(|h| {
+                h.holder == holder && h.exclusive_field_only == carried.exclusive_field_only
+            }) {
                 existing.guard = self.bc.solver.bdd.or(existing.guard, g);
-                existing.exclusive_field_only &= carried.exclusive_field_only;
             } else {
                 holders.push(Holding {
                     holder,

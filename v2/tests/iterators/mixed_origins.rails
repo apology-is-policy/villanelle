@@ -33,3 +33,29 @@ control read_through_reborrow() ■ done {n: u32}
 │ ■ done {got +| 0}
 ╵
 //! run read_through_reborrow() => done done {29}
+
+view struct window {value: &u32}
+
+control freeze(it: &~pair) ■ done {out: window ∈ it}
+│ out: window := window {&it.scratch}
+│ ■ done {out}
+╵
+
+control window_item(it: &~window) ■ found {value: &u32 ∈ it.*}
+│ value: &u32 := it.value
+│ ■ found {value}
+╵
+
+┄ An ordinary origin can turn an exclusive field into a shared field.
+control read_repacked() ■ done {n: u32}
+│ ~source: u32 := 17
+│ ~scratch: u32 := 23
+│ ~other: u32 := 31
+│ ~cursor: pair := pair {&source, ~scratch}
+│ Δ freeze(~cursor): done {out}
+│ ~w: window := out
+│ Δ window_item(~w): found {got}
+│ other ← 42
+│ ■ done {got +| 0}
+╵
+//! run read_repacked() => done done {23}
