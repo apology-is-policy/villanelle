@@ -1,6 +1,7 @@
 //! Transfer the selected receive outcome into its generated C slots.
 use crate::{
     delivery::ConnectionOwner,
+    observe::Value,
     output,
     pending::{self, End},
     rust_api::http_receive_outcome::*,
@@ -48,7 +49,16 @@ unsafe extern "C" fn settings_receive_start(connection: *const ConnectionOwner) 
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn settings_receive_complete(state: *mut c_void, out: Fields, tags: Tags) -> i32 {
+unsafe extern "C" fn settings_receive_complete(
+    state: *mut c_void,
+    owner: *const ConnectionOwner,
+    out: Fields,
+    tags: Tags,
+) -> i32 {
+    let complete = |name, tag, fields: &[Value<'_>]| {
+        unsafe { &*owner }.record("http_receive", &["net.read"], name, fields);
+        tag
+    };
     match unsafe { pending::complete(state) } {
         End::Receive(request(method, target, headers, body)) => unsafe {
             output(out.method, &method);
@@ -58,22 +68,37 @@ unsafe extern "C" fn settings_receive_complete(state: *mut c_void, out: Fields, 
                 loopback_store_header(out.headers, i, k.as_ptr(), k.len(), v.as_ptr(), v.len());
             }
             output(out.body, &body);
-            tags.request
+            complete(
+                "request",
+                tags.request,
+                &[
+                    Value::Text(&method),
+                    Value::Text(&target),
+                    Value::StringMap(&headers),
+                    Value::Text(&body),
+                ],
+            )
         },
         End::Receive(malformed(message)) => {
             unsafe { output(out.malformed, &message) };
-            tags.malformed
+            complete("malformed", tags.malformed, &[Value::Text(&message)])
         }
-        End::Receive(headers_too_large) => tags.headers_too_large,
-        End::Receive(body_too_large) => tags.body_too_large,
-        End::Receive(unsupported_transfer) => tags.unsupported_transfer,
-        End::Receive(unsupported_expectation) => tags.unsupported_expectation,
-        End::Receive(timed_out) => tags.timed_out,
-        End::Receive(disconnected) => tags.disconnected,
-        End::Cancelled => tags.cancelled,
+        End::Receive(headers_too_large) => {
+            complete("headers_too_large", tags.headers_too_large, &[])
+        }
+        End::Receive(body_too_large) => complete("body_too_large", tags.body_too_large, &[]),
+        End::Receive(unsupported_transfer) => {
+            complete("unsupported_transfer", tags.unsupported_transfer, &[])
+        }
+        End::Receive(unsupported_expectation) => {
+            complete("unsupported_expectation", tags.unsupported_expectation, &[])
+        }
+        End::Receive(timed_out) => complete("timed_out", tags.timed_out, &[]),
+        End::Receive(disconnected) => complete("disconnected", tags.disconnected, &[]),
+        End::Cancelled => complete("cancelled", tags.cancelled, &[]),
         End::Receive(failed(message)) | End::PollError(message) => {
             unsafe { output(out.failed, &message) };
-            tags.failed
+            complete("failed", tags.failed, &[Value::Text(&message)])
         }
         _ => unreachable!("selected a different operation for a receive"),
     }

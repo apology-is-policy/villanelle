@@ -81,3 +81,11 @@ success. `http_release` and `http_close` record their consumed owners.
 Names and effects follow the Rails extern declarations. Structured reporting
 is enabled per invocation; the standalone socket crate has its own Cargo
 feature for these identities.
+
+Completed receives include their selected payload, including the typed map of
+headers and the UTF-8 body. Completed sends record the status, body, media
+and Allow value while the generated input slots still own them. Finishes and
+contingency replies record the same connection token. Requests withdrawn by
+the scheduler have no selected host result. An ordinary host-selected
+`cancelled` receive has a `cancelled` event. The report can contain complete
+request and response bodies.
