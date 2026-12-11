@@ -1,0 +1,4 @@
+stage,sample,cpu,clang,rustc,archive,sha256
+outline,one,AMD EPYC 7763 64-Core Processor,15.0.7,1.97.1,outline-one.tar.gz,f1e56a640a44d9b01bc259e90a33fc96d57889b24ccf1900c8d3900f90f01c59
+outline,two,AMD EPYC 9V74 80-Core Processor,15.0.7,1.97.1,outline-two.tar.gz,dc89efe02c5ce2e65df1774d3a030e7fedb237cd9474824c344e255073a6a1f0
+outline,three,INTEL(R) XEON(R) PLATINUM 8573C,18.1.3,1.97.1,outline-three.tar.gz,6de9e966651a7c023a9e8a7aeb5771671c7acf90499e12d107c7b3d9028efce3

@@ -1,0 +1,4 @@
+stage,sample,cpu,clang,rustc,archive,sha256
+single,one,AMD EPYC 7763 64-Core Processor,15.0.7,1.97.1,single-one.tar.gz,2275975c9e9189ab1ebb7051d0f4430d9a4f2083b00c65247df03a35c7e7d61f
+single,two,AMD EPYC 9V74 80-Core Processor,15.0.7,1.97.1,single-two.tar.gz,29dfbece7fa35ec51c8c72c15ee89e194810a1b328edbd48d6ac026c42ca25d1
+single,three,Intel(R) Xeon(R) 6975P-C,18.1.3,1.97.1,single-three.tar.gz,fc3d0b48249b8d7a6088b14eeab1056676ab38707db53b552bca8efc1992f51b
