@@ -12,6 +12,17 @@ control open_listener(port: u32, max_connections: u32, idle_ms: u32)
 │ forward transport.listen(port)
 ╵
 
+control exchange(path: &string, authority: &string, connection: &http_connection)
+    ■ sent │ disconnected │ failed {message: string} │ uncertain {message: string}
+    uses file.read, file.write, net.read, net.write
+│ Δ prepare(path, authority, connection)
+│ ├ prepared {status, body, media, allow}
+│ ├ disconnected → ■
+│ ├ failed       → ■
+│ └ uncertain    → ■
+│ ■ Δ run transport.send(connection, status, body, media, allow): sent │ failed
+╵
+
 control prepare(path: &string, authority: &string, connection: &http_connection)
     ■ prepared {status: u32, body: string, media: string, allow: string}
     ■ disconnected

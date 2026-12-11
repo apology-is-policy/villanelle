@@ -80,3 +80,17 @@ fn the_connection_prepares_the_status_media_and_body_for_each_receive_outcome() 
         "{failure}"
     );
 }
+
+const EXCHANGE: &str = r##"
+//! check
+//! run exchange("s", "local", http_connection#9) with [http_receive -> disconnected] => done disconnected trace [http_receive(http_connection#9) -> disconnected]
+//! run exchange("s", "local", http_connection#9) with [http_receive -> failed {"read error"}] => done failed {"read error"} trace [http_receive(http_connection#9) -> failed {"read error"}]
+//! run exchange("s", "local", http_connection#9) with [http_receive -> cancelled; http_send -> sent] => done sent trace [http_receive(http_connection#9) -> cancelled; http_send(http_connection#9, 503, "Service is shutting down", "text/plain; charset=utf-8", "") -> sent]
+//! run exchange("s", "local", http_connection#9) with [http_receive -> malformed {"bad frame"}; http_send -> failed {"write error"}] => done failed {"write error"} trace [http_receive(http_connection#9) -> malformed {"bad frame"}; http_send(http_connection#9, 400, "bad frame", "text/plain; charset=utf-8", "") -> failed {"write error"}]
+//! run exchange("s", "local", http_connection#9) with [http_receive -> request {"PUT", "/settings", {"host" ↦ "local", "content-type" ↦ "application/json"}, "data"}; json_decode -> decoded {{"key" ↦ "x", "value" ↦ "y"}}; file_read -> missing; json_encode -> encoded {"new"}; file_replace -> commit_uncertain {"rename fault"}] => done uncertain {"rename fault"}
+"##;
+
+#[test]
+fn the_exchange_sends_prepared_responses_and_keeps_failures_distinct() {
+    settings::check_native_cases(FILE, SOURCE, EXCHANGE, 5);
+}
