@@ -26,3 +26,10 @@ and invalid timeouts, cancel a task-set member and cancel an entry through a
 scheduler callback. They observe EOF at the real clients after close. The
 embedding program supplies the ready-task and cancellation callbacks. The
 current waiting hook handles accept operations.
+
+`receive_cancellable` uses the frozen polled HTTP/1.1 receiver and its pinned
+`httparse` dependency. The selected request returns an owned method, target,
+header map and UTF-8 body. The client test checks a body containing an embedded
+NUL, duplicate reception on one connection, peer EOF, cancellation and all
+selected header values through the generated C accessors. The native listener
+and synchronous close now call the original shared implementations directly.
