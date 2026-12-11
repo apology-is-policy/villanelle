@@ -9,9 +9,9 @@ bits=$(getconf LONG_BIT)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-"$vn2" format "$source" "$host/ownership.rails" "$host/accept_smoke.rails" "$host/receive_cases.rails" "$host/delivery_cases.rails" --check
-"$vn2" test "$host/ownership.rails" "$host/accept_smoke.rails" "$host/receive_cases.rails" "$host/delivery_cases.rails"
-"$vn2" check "$source" "$host/accept_smoke.rails" "$host/receive_cases.rails" "$host/delivery_cases.rails" --certificates > "$tmp/certificates"
+"$vn2" format "$source" "$host/ownership.rails" "$host/accept_smoke.rails" "$host/receive_cases.rails" "$host/delivery_cases.rails" "$host/emergency_cases.rails" --check
+"$vn2" test "$host/ownership.rails" "$host/accept_smoke.rails" "$host/receive_cases.rails" "$host/delivery_cases.rails" "$host/emergency_cases.rails"
+"$vn2" check "$source" "$host/accept_smoke.rails" "$host/receive_cases.rails" "$host/delivery_cases.rails" "$host/emergency_cases.rails" --certificates > "$tmp/certificates"
 "$vn2" validate "$tmp/certificates"
 # The refusal and the stuck run name the second consumption of the same handle.
 mkdir -p "$tmp/host/loopback"
@@ -49,3 +49,4 @@ native "$source" "$host/smoke.c"
 native "$host/accept_smoke.rails" "$host/accept_smoke.c"
 native "$source" "$host/receive_smoke.c"
 native "$source" "$host/delivery_smoke.c"
+native "$host/emergency_cases.rails" "$host/emergency_smoke.c"
