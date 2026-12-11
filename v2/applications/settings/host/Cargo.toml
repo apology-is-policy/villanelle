@@ -8,8 +8,13 @@ publish = false
 path = "lib.rs"
 crate-type = ["staticlib"]
 
+[features]
+loopback = ["dep:villanelle-loopback-host"]
+
 [dependencies]
 serde = "1"
 serde_json = "1"
+villanelle-loopback-host = { path = "loopback", optional = true }
 
 [workspace]
+exclude = ["loopback"]
