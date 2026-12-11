@@ -71,9 +71,15 @@ jobs:
             clang -O2 -g -DQUICK -fsanitize=address,undefined -fno-sanitize-recover=all -std=c11 driver.c asan.o rust.a -ldl -lpthread -lm -o sanity
             ASAN_OPTIONS=detect_leaks=1 ./sanity > "$variant-sanitizer.csv"
           done
+          python3 natural_controls_rust.py
+          rustc --edition 2024 -D warnings -C opt-level=3 -C target-cpu=native -C panic=abort --crate-type staticlib --cfg traffic rust_scan.rs -o alternate.a
+          clang -O3 -march=native -std=c11 -Wall -Wextra -Werror -DCOUNTS driver.c counts.o alternate.a -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=aligned_alloc,--wrap=posix_memalign -ldl -lpthread -lm -o alternate
+          taskset -c "$cpu" ./alternate > alternate-rust-counts.csv
+          cut -d, -f1-6,8- alternate-rust-counts.csv > alternate-rust-work.csv
           cut -d, -f1-6,8- current-counts.csv > current-work.csv
           cut -d, -f1-6,8- previous-counts.csv > previous-work.csv
           cmp current-work.csv previous-work.csv
+          cmp current-work.csv alternate-rust-work.csv
           python3 - <<'PYWORK'
           import csv,collections
           with open('current-work.csv') as file:
