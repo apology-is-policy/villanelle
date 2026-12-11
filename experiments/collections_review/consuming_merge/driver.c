@@ -171,7 +171,39 @@ static void trial(size_t n, size_t cut, unsigned pattern, int down, int spare,
   free(order);
 }
 
+/* An empty input can still own an allocation. Disposing that input is part
+ * of the public merge, including on an early-return path. */
+static void allocated_empty(Combine combine, int left_empty) {
+  char *identity = malloc(8);
+  vn2_vec empty = run_storage(0, 3);
+  vn2_vec populated = run_storage(1, 1);
+  Row *original = populated.data;
+  *original = (Row){7, {identity, 8, 8}};
+  vn2_vec result = {0};
+  Direction rule = {0};
+  counts = (Counts){0};
+#ifdef COUNTS
+  active = 1;
+#endif
+  assert(combine(left_empty ? &empty : &populated,
+                 left_empty ? &populated : &empty, &rule, &result) == 0);
+#ifdef COUNTS
+  active = 0;
+  assert(counts.frees == 1 && counts.allocs == 0 && counts.reallocs == 0);
+  assert(counts.comparisons == 0 && counts.merge_rows == 0 &&
+         counts.join_rows == 0);
+#endif
+  assert(result.data == original && result.len == 1);
+  assert(original->owner.data == identity && original->rank == 7);
+  free(identity);
+  free(result.data);
+}
+
 int main(void) {
+  for (int left_empty = 0; left_empty != 2; ++left_empty) {
+    allocated_empty(vn2_call_combine, left_empty);
+    allocated_empty(rust_combine, left_empty);
+  }
   puts("n,left,pattern,descending,left_spare,implementation,round,batch,ns,"
        "comparisons,merge_rows,join_rows,relocated_rows,allocations,"
        "reallocations,requested_bytes,frees");
