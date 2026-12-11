@@ -376,17 +376,19 @@ fn audit_command(arguments: &[String]) -> Result<bool, String> {
         }
         println!("{} {heading}", records.len());
         for record in records {
-            println!(
+            let diagnostic = format!(
                 "{label}: seed {}, mutant {}: {}",
                 record.seed, record.index, record.detail
             );
+            println!("{diagnostic}");
             if let Some(dir) = &out {
-                let name = format!(
-                    "{dir}/seed{}-mutant{}-{suffix}.core",
-                    record.seed, record.index
-                );
-                std::fs::write(&name, &record.source)
-                    .map_err(|error| format!("{name}: {error}"))?;
+                let stem = format!("{dir}/seed{}-mutant{}-{suffix}", record.seed, record.index);
+                std::fs::write(format!("{stem}.core"), &record.source)
+                    .map_err(|error| format!("{stem}.core: {error}"))?;
+                if suffix == "checker-failure" {
+                    std::fs::write(format!("{stem}.txt"), format!("{diagnostic}\n"))
+                        .map_err(|error| format!("{stem}.txt: {error}"))?;
+                }
             }
         }
     }
