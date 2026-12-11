@@ -40,6 +40,8 @@ jobs:
             test -z "$(find evidence -type f -print -quit)"
           fi
       - name: Choose an audit draw starting with the same mutation
+        env:
+          SOLVER: ${{ matrix.solver }}
         run: |
           mkdir -p v2/examples
           cat > v2/examples/limit_draw.rs <<'RUST'
@@ -62,6 +64,20 @@ jobs:
                   keys.iter().min_by_key(|&&(s,i,h)| rng::mix(&[*draw,5,s,i as u64,h,0x61756469])).map(|&(s,i,_)| (s,i)) == Some((seed,index))
               }).unwrap();
               assert_eq!(audit::order(5, 4, draw)[0], (seed,index));
+              let selected = audit::sample(5, 4, 1, draw, audit::Effort {seconds: 60, ..Default::default()});
+              assert_eq!(selected.sample.len(), 1);
+              assert_eq!(selected.timed_out, 0);
+              assert!(selected.gaps.is_empty());
+              if std::env::var("SOLVER").unwrap() == "prior" {
+                  let [limit] = selected.limits.as_slice() else { panic!("expected exactly one limit") };
+                  assert_eq!((limit.seed,limit.index,selected.rejected), (4,index,0));
+                  assert!(limit.detail.contains("g1:41:") && limit.detail.contains("[J6]"));
+                  let expected = mutate::mutate(&fuzz::program_in(4,5)).swap_remove(index).program.print();
+                  assert_eq!(limit.source, expected);
+              } else {
+                  assert!(selected.limits.is_empty());
+                  assert_eq!(selected.rejected, 1);
+              }
               println!("{draw} {index}");
           }
           RUST
@@ -75,17 +91,32 @@ jobs:
           status=0
           v2/target/release/vn2 audit --slice 5 --seeds 4 --draw "$draw" --count 1 --out audit-evidence > audit.txt || status=$?
           tail -6 audit.txt
-          if test "$SOLVER" = prior; then
+          if test "$SOLVER" = current; then
+            test "$status" = 0
+            grep -F '0 refused by resolve, 1 rejected, 0 not answered in time; 0 gaps' audit.txt
+            test -z "$(find audit-evidence -name '*-limit.core' -print -quit)"
+          elif test "$status" = 0; then
+            grep -F '0 refused by resolve, 0 rejected, 1 not answered in time; 0 gaps' audit.txt
+            test -z "$(find audit-evidence -name '*-limit.core' -print -quit)"
+          else
             test "$status" = 1
             grep -F "LIMIT: seed 4, mutant $index:" audit.txt
-            grep -F '1 draws reached the checker search limit [J6]' audit.txt
             test -s "audit-evidence/seed4-mutant$index-limit.core"
-            sed '1,2d' evidence/seed4-limit-0.core | cmp - "audit-evidence/seed4-mutant$index-limit.core"
-          else
-            test "$status" = 0
-            grep -E 'accepted mutants kept; .*; 0 gaps$' audit.txt
-            test -z "$(find audit-evidence -name '*-limit.core' -print -quit)"
           fi
+      - name: Exercise the unchanged audit CLI before its ten-second deadline
+        if: matrix.solver == 'prior'
+        run: |
+          sed -i 's/pub const STEP_LIMIT: u64 = 2_000_000;/pub const STEP_LIMIT: u64 = 100_000;/' v2/src/facts.rs
+          grep -F 'pub const STEP_LIMIT: u64 = 100_000;' v2/src/facts.rs
+          cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
+          read -r draw index < draw.txt
+          mkdir bounded-audit
+          status=0
+          v2/target/release/vn2 audit --slice 5 --seeds 4 --draw "$draw" --count 1 --out bounded-audit > bounded.txt || status=$?
+          tail -6 bounded.txt
+          test "$status" = 1
+          grep -F "LIMIT: seed 4, mutant $index:" bounded.txt | grep -F 'limit of 100000 steps' | grep -F '[J6]'
+          sed '1,2d' evidence/seed4-limit-0.core | cmp - "bounded-audit/seed4-mutant$index-limit.core"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -96,3 +127,5 @@ jobs:
             audit.txt
             draw.txt
             audit-evidence/
+            bounded.txt
+            bounded-audit/
