@@ -2,6 +2,8 @@ control scalars(s: &string) ■ done {positions: [usize], values: [u32]}
 │ ~positions: [usize] := []
 │ ~values: [u32] := []
 │ ∀ byte, scalar ∈ s
+│ ║ ⊢ scalar ≤ 1114111 ∧ (scalar < 55296 ∨ scalar > 57343)
+│ ║ ⊢ byte < len(s)
 │ ║ positions.push(byte)
 │ ║ values.push(scalar)
 │ ■ done {positions, values}

@@ -11001,11 +11001,9 @@ impl Elaborator {
                     Type::Int(IntType::U32),
                 ));
                 bound.push((ctx.fresh_hidden_var(), usize_ty.clone()));
-                (
-                    usize_ty.clone(),
-                    Expr::Integer(Int::zero()),
-                    Some(at_most_len(&param, collection)),
-                )
+                // The step accepts every byte position; its found outcome
+                // establishes the bounds in the body that uses them.
+                (usize_ty.clone(), Expr::Integer(Int::zero()), None)
             }
             Walk::Values(elem) => {
                 let rest = Type::Vector(Box::new(elem.clone()));
