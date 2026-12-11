@@ -6456,6 +6456,21 @@ whitespace at both ends measured 0.735 and 0.769. The short ASCII cases remain
 open for optimization. [Measurements and reproduction
 command](https://github.com/apology-is-policy/villanelle/blob/1478543b6d4ee39fc4cce4b36cd139337df2a1d6/experiments/strings/trim_native/README.md)
 
+### 16.113 A contextual name in printed core, 11 December 2026
+
+A legal Rails program may use `copy` for a parameter, a struct field or a
+payload field. In the core reader the word qualifies a struct or variant
+declaration in declaration position. Elsewhere it remains a name. The old
+reader tokenized the word as a modifier everywhere and could refuse the text
+printed from an accepted Rails file.
+
+Run `cargo test --test conformance
+copy_is_a_declaration_modifier_and_a_name_in_ordinary_positions`. The test
+prints and rereads a copy struct and a copy variant, including a parameter,
+projection and outcome field named `copy`. The reprinted core is identical and
+the original value 9 is returned in both interpreters. A `copy control`
+declaration is refused.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

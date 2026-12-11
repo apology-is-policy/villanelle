@@ -151,6 +151,10 @@ controls; `fn` functions; `ℓ` loops; `S`, `V`, `W`, `R`, `O` declared type nam
 `α` type parameters; `ε` effect labels; `φ` logical formulas (section 7.2); `n`
 integer literals; `r` float literals; `o` operands. An overbar is a sequence.
 
+In the printed core, `copy` before a struct or variant declaration marks
+the declared type as copy. In name positions, including parameters,
+fields and payloads, `copy` is an ordinary identifier.
+
 ```text
 Program       P ::= D̄
 Declaration   D ::= struct S⟨ᾱ⟩ {x̄ : τ̄}
@@ -2175,3 +2179,4 @@ and what asked for it:
 | 10 December 2026 | The grammar has the origin `y.*` of a payload field. [T4] says what it names; [L1] what a payload derived from it holds, and that the borrow fields of the view behind an `&~V` parameter are places of their own; [L2] that its origin is live throughout; [L4] what such a payload may hold; [L5] that a use of the parameter uses the view's borrows; [E-Extern] and [E-Host] how a host gives one, and that a place named through a borrow of the view behind an argument is reached through that borrow. Section 10. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): `next` gives an item that outlives the call that gave it while the iterator is lent again, as with Rust's `Iterator<Item = &T>`. With `∈ it` an item holds the loan on the cursor, so a second call of `next` is refused while the first item is used. The text of [L5] on lending a view was right; the checker had departed from it (review RC47). |
 | 11 December 2026 | Section 6.6 and the prelude specify checked indexed `swap`, with the outcomes `swapped` and `out_of_bounds`. | The author selected indexed exchange through an exclusive vector borrow and an unchanged vector on a bounds miss, including the case of two equal invalid indices. |
 | 11 December 2026 | Section 6.6 specifies which characters the prelude function `trim` removes. | The maintained host and both interpreters use Unicode whitespace. Native code recognized only four ASCII characters (RB25). |
+| 11 December 2026 | Section 3 describes the contextual declaration modifier `copy`. | The core reader refused its own printed text for a legal Rails field named `copy`. The round-trip and invalid modifier cases are in oracle section 16.113. |
