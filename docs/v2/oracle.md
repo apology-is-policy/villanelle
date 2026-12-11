@@ -6398,6 +6398,24 @@ fell from 1.479× to 1.195×. With the right side empty its median fell from
 measurement](https://github.com/apology-is-policy/villanelle/actions/runs/48764255897)
 isolates part of the remaining cost in the importing wrapper.
 
+### 16.110 Storage outcomes in the maintained settings application, 11 December 2026
+
+The V2 application starts from the maintained settings service. Its
+`applications/settings/json_file.rails` module calls the bounded file and JSON
+mechanisms independently. A missing, oversized or unreadable file ends the
+load before decoding. Encoding must succeed before replacement. Failure to
+prepare a write and an uncertain replacement have distinct outcomes. This
+preserves the application policy of the v1 JSON module and lets a real host
+implement the file and codec boundaries independently.
+
+Run `cargo test --test settings_storage`. Ten scripted cases specify the final
+result and exact visible file trace, including the path, byte limit and text
+given to replacement. All cases run in the oracle, erased semantics and four
+native configurations. Changing an uncertain replacement to `saved` makes the
+corresponding application expectation fail. These cases measure the compiled
+control with scripted host replies. The complete application, real storage
+adapter and concurrent service remain separate exits.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1,0 +1,47 @@
+┄ The host reads and replaces bounded UTF-8 files. Rails decides when JSON is decoded or encoded.
+extern control file_read(path: &string, byte_limit: u32)
+    ■ read {text: string} │ missing │ read_failed {message: string} │ too_large
+    uses file.read
+
+extern control file_replace(path: &string, text: &string, byte_limit: u32)
+    ■ replaced │ write_failed {message: string} │ commit_uncertain {message: string} │ too_large
+    uses file.write
+
+extern control json_decode(text: string)
+    ■ decoded {values: string ⇀ string} │ invalid {message: string}
+
+extern control json_encode(values: &string ⇀ string)
+    ■ encoded {text: string} │ encode_failed {message: string}
+
+pub outcome load_result
+├ loaded {values: string ⇀ string}
+├ missing
+├ invalid {message: string}
+├ read_failed {message: string}
+└ too_large
+
+pub outcome replace_result
+├ saved
+├ encode_failed {message: string}
+├ write_failed {message: string}
+├ commit_uncertain {message: string}
+└ too_large
+
+pub control load(path: &string, byte_limit: u32) ■ load_result uses file.read
+│ Δ file_read(path, byte_limit)
+│ ├ read {text}
+│ ├ missing     → ■
+│ ├ read_failed → ■
+│ └ too_large   → ■
+│ ■ Δ json_decode(text): decoded {values} → loaded {values} │ invalid
+╵
+
+pub control replace(path: &string, values: &string ⇀ string, byte_limit: u32)
+    ■ replace_result uses file.read, file.write
+│ Δ json_encode(values): encoded {text} │ encode_failed → ■
+│ ■ Δ file_replace(path, text, byte_limit)
+│ ├ replaced → saved
+│ ├ write_failed
+│ ├ commit_uncertain
+│ └ too_large
+╵
