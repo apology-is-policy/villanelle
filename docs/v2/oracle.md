@@ -5796,6 +5796,44 @@ expected depth. Three callers with invalid boundaries are refused at
 gives 1 where two unit runs at the start of a four-element vector
 require 2. Run `cargo test --test library_ordering` from the v2 crate.
 
+### 16.81 Ordered search on borrowed rows, 11 December 2026
+
+The collection library supplies `lower_bound`, `upper_bound` and
+`first_equal` for slices sorted under the caller's comparator.
+`first_equal` returns the first matching source row by shared loan,
+or the index at which the needle would be inserted. Its returned loan
+has the source as its sole origin.
+
+Run `cargo test --test library_ordered_search` in the v2 crate. The
+490 oracle/erased runs count the ranks independently in both comparator
+directions, with distinct owned identities for ties. A caller may
+change the needle after a hit. Changing the source and reading the old
+loan is rejected at [L3] and stuck at [X4]. At both target widths and
+both optimization levels, 96 native runs returned the expected index
+and first identity. A mutant that stops advancing on equality in the
+upper-bound search returned 0 for two matching rows where the expected
+upper bound was 2. Checking the module
+with `vn2 check v2/library/ordered_search.rails` validates 446 certificates.
+
+On a borrowed slice of 4,096 owning rows with randomized needles, the
+median times per lookup in ns were:
+
+| Query | Villanelle | Equivalent Rust loop | Rust standard library |
+| --- | ---: | ---: | ---: |
+| Lower bound | 64.567 | 69.892 | 17.140 |
+| Upper bound | 67.264 | 66.460 | 20.310 |
+| First equal | 69.540 | 70.893 | 31.374 |
+
+The eight benchmark variants allocated zero bytes in all 144 instrumented
+batches. The emitted rank comparison branched to choose the next base.
+A diagnostic build that selected the base with a conditional move took
+0.956–1.036 times the standard library across 18 workloads. Production
+code still owes that improvement on random queries. The selected source
+also took 9.957 ns on the repeated middle upper-bound query at 4,096
+rows, against 8.123 ns for the earlier source. Run `bash compare.sh
+/path/to/vn2` in the [benchmark snapshot](https://github.com/apology-is-policy/villanelle/tree/e574f7ba70c2cc207be387ae314ff6e887d7c331/experiments/ordered_bounds/owned_probe)
+for the raw timings, toolchain, assembly and allocation counts.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

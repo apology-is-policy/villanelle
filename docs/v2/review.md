@@ -4748,6 +4748,11 @@ Approved by the author on 23 November 2026, in this order:
    phase 5). The boundary depth used to schedule merges is checked
    for the full unsigned width on both target sizes (oracle section
    16.80). The whole-sort speed and storage exits remain open.
+   The generic ordered queries preserve the identity of the first matching
+   row under either comparison direction. For 4,096 owning rows the three
+   randomized searches took 64.567–69.540 ns, versus 17.140–31.374 ns for
+   the Rust standard library. The compiler gap and complete comparison
+   are recorded in oracle section 16.81.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.
