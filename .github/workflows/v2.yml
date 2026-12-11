@@ -1,94 +1,28 @@
-name: V2 full regression campaigns
+name: paired public indexed swap qualification
 on: workflow_dispatch
 permissions:
   contents: read
 env:
-  RUSTUP_TOOLCHAIN: 1.97.1
   CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: never
+  RUSTUP_TOOLCHAIN: 1.97.1
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-binary
-          path: v2/target/release/vn2
-  campaign:
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 350
+  fixed:
     strategy:
-      fail-fast: false
+      max-parallel: 1
       matrix:
-        include:
-          - name: gate-slice1
-            options: '["--slice","1","--seed","1","--count","600","--show"]'
-          - name: s1-checked
-            options: '["--slice","1","--seed","1","--count","300"]'
-          - name: gate-s2a
-            options: '["--slice","2","--seed","1","--count","300","--seconds","10"]'
-          - name: gate-s2b
-            options: '["--slice","2","--seed","301","--count","600","--seconds","10"]'
-          - name: gate-s3
-            options: '["--slice","3","--seed","1","--count","900","--seconds","10"]'
-          - name: gate-s4
-            options: '["--slice","4","--seed","1","--count","900","--seconds","10"]'
-          - name: gate-n1
-            options: '["--slice","1","--seed","1","--count","300","--native"]'
-          - name: gate-n2
-            options: '["--slice","2","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-n3
-            options: '["--slice","3","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-n4
-            options: '["--slice","4","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-m1
-            options: '["--slice","1","--seed","1","--count","25","--mutants"]'
-          - name: gate-m2
-            options: '["--slice","2","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: gate-m3
-            options: '["--slice","3","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: gate-m4
-            options: '["--slice","4","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: wide-1
-            options: '["--slice","1","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-5
-            options: '["--slice","5","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-2
-            options: '["--slice","2","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-3
-            options: '["--slice","3","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-4
-            options: '["--slice","4","--seed","1","--count","10000","--seconds","10"]'
-          - name: phase5-mutants
-            options: '["--slice","5","--seed","1","--count","40","--mutants","--seconds","10"]'
+        replicate: [first, second, third]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-binary
-          path: build
-      - run: df -h . && chmod +x build/vn2
-      - name: Run campaign and retain the checker output
-        env:
-          OPTIONS: ${{ matrix.options }}
-        shell: python
-        run: |
-          import hashlib, json, os, pathlib, subprocess, sys
-          root = pathlib.Path.cwd()
-          evidence = root / "report"
-          evidence.mkdir()
-          cmd = [str(root/"build/vn2"), "fuzz", *json.loads(os.environ["OPTIONS"]), "--out", str(evidence/"findings")]
-          with (evidence/"stdout.txt").open("wb") as out, (evidence/"stderr.txt").open("wb") as err:
-              result = subprocess.run(cmd, stdout=out, stderr=err, cwd=root/"v2")
-          files = {str(f.relative_to(evidence)): hashlib.sha256(f.read_bytes()).hexdigest() for f in evidence.rglob("*") if f.is_file()}
-          (evidence/"campaign.json").write_text(json.dumps({"options": cmd[2:-2], "status": result.returncode, "sha256": files}, indent=2))
-          print((evidence/"campaign.json").read_text())
-          sys.exit(result.returncode)
+      - run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          python3 experiments/collections_review/indexed_swap_controls/fixed.py "$RUNNER_TEMP/measurements"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: gate-${{ matrix.name }}
-          path: report
+          name: fixed-${{ matrix.replicate }}
+          path: |
+            ${{ runner.temp }}/measurements/*.csv
+            ${{ runner.temp }}/measurements/*.txt
+            ${{ runner.temp }}/measurements/*.asm
