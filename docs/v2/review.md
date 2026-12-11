@@ -457,6 +457,109 @@ its arithmetic allowance. That case needs a substantive diagnostic and the
 harness needs to distinguish an undecided check from a semantic refusal.
 The oracle is stuck at [X7] on `g1(0, 13)`. See oracle section 16.86.
 
+On 11 December the third gate after the iterator checkpoint repeated all
+twenty campaigns. Each command exited zero and each report's output was
+byte-identical to the corrected gate after RC50. The saved mutation
+harness now separates [J6] from a semantic refusal (RG18). The public
+sorting control preserves the input owners, their stable order and the
+comparator call sequence through the private guarded merge. Its shorter-run
+kernel met the 1.2× Rust target on all 128 measured inputs. The complete
+sort met it on 53 of 108 timing cases. Phase 5 still owes the remaining
+timing cases, the collection library rewrite and the phase 8 application.
+See oracle sections 16.91–16.96 and the [twenty campaign runs](https://github.com/apology-is-policy/villanelle/actions/runs/48758749221).
+
+The public collection library now contains the eight modules of the
+paper corpus. Their new owning and borrowing paths are exercised at both
+target widths and optimization levels: stable ordering and consuming
+merge, ordered and linear search, splitting and joining batches,
+membership, reduction, bounded traversal and partition. Each has
+independently predicted successful runs and failure cases. The native
+swap control also exercises a pre-bound exclusive borrow and a fresh one.
+The ordinary Intel 4,096-row adjacent-swap case still takes 1.227×
+same-algorithm Rust (oracle sections 16.97–16.105). The full-sort speed
+exit and the 5,000–10,000-line application remain open.
+
+The next twenty-campaign gate, at the fortieth checkpoint after the
+iterator work, produced byte-identical output to the third gate.
+Each of the twenty commands exited zero and left no saved finding.
+The original six library clients now also run against the eight public
+standard modules. Their 29 independent expectations hold through both
+interpreters and all 116 compiled executions (oracle section 16.107).
+[Fourth full gate](https://github.com/apology-is-policy/villanelle/actions/runs/48762483941)
+
+The two native regressions that reopened this exit on 11 December have
+dated closures in section 7. RB25 has the 25-scalar trim matrix. RB26 has
+96 oracle/erased outcomes and 384 native outcomes over 24 layouts, plus
+a public C caller. The twenty campaigns at checkpoint 50 and again on
+the RB26 correction produced byte-identical reports to checkpoint 40.
+These campaigns had also missed the original counterexamples.
+[Checkpoint 50 campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/48766430145)
+and [campaigns with the correction](https://github.com/apology-is-policy/villanelle/actions/runs/48776583390).
+
+The public checked swap preserves its returned miss where that outcome is
+observable. Forwarding a miss to its immediate proved successor improves
+the full sort on the measured Neoverse N2 workloads (108 of 108 within
+1.2× matched Rust in each of two placements). The slowest measured x86
+case still took 1.566×. The full-sort speed exit remains open (oracle
+section 16.120). The author selected the Rails ownership contract at the
+C boundary. The separate-comparator case and two refused Rails cases
+are held in `v2/tests/native_borrow_contract.rs` (oracle section 16.126).
+
+The ported settings CLI now runs against real files and strict JSON,
+reports actual typed events and reads the process statuses of its two
+annotated entries from the source. Its HTTP list and lookup handlers
+return the maintained byte-level responses in process. The production server and its two-client exit subsequently landed in
+sections 16.155 and 16.156. The 5,000–10,000-line Phase 8 application
+exit remains open. See also oracle sections 16.118–16.125.
+
+The full gate at checkpoint 60 repeated all twenty campaigns. Each
+exited zero with no retained witness. Their reports were byte-identical
+to checkpoint 50. The 10,000-seed campaigns exercise each slice on
+its normal generator path.
+[All campaign jobs and reports](https://github.com/apology-is-policy/villanelle/actions/runs/48778781737).
+
+On 11 December the seventh ten-checkpoint gate after the iterator checkpoint
+repeated all twenty campaigns. Each command exited zero, with no witness
+and byte-identical output to the sixth gate. The settings application now
+dispatches its four endpoints against a real file. Separate transport tests
+exercise an IPv4 loopback listener, request decoding, response bytes and
+connection completion on Linux and macOS. Application dispatch through a
+live connection, task-set admission, signal-driven shutdown and the full
+settings server entry still require their own evidence (oracle sections
+16.130–16.136). [Campaign run](https://github.com/apology-is-policy/villanelle/actions/runs/48816377231)
+
+The maintained settings exchange now has a single-connection executable
+fixture. Eight real TCP clients checked complete responses, including HEAD,
+and shared a file across process launches for update, lookup and removal.
+A rejected host header preserved the original file bytes. Five scripted
+exchanges separately check disconnect, read failure, send failure, shutdown
+and an uncertain replacement. Section 16.140 of the oracle document gives
+the command. Concurrency and the complete server launch still have
+separate exits.
+
+Corpus O14 closed on 11 December 2026 for the production settings service.
+The first client withheld its final header bytes. A second client received
+its complete response in 0.489–0.599 ms in three ordinary runs and
+0.800–0.887 ms in three sanitized runs. The application uses an async
+named request boundary with a synchronous contingency. The tests check
+both replies, the single release of each connection and the listener, and
+first- and second-signal behavior. The earlier nested-run control held
+the ready client for 1.15 seconds. The production and control commands
+are in oracle sections 16.144 and 16.156.
+
+The checkpoint-80 and checkpoint-81 full runs each reproduced the twenty
+previous campaign reports byte for byte with zero findings. The
+post-publication checkpoint-81 job recorded 727 Rust tests, 2,324
+conformance runs, 1,939 erased comparisons and 3,439 replayed certificates.
+[Checkpoint 80 campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/48823957054),
+[checkpoint 81 campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/48825628138)
+and [post-push workflow](https://github.com/apology-is-policy/villanelle/actions/runs/48828915631).
+
+RB27 closed on 11 December 2026. A stopped native member withdraws a
+pending host operation. If the operation has already completed it releases
+the returned resource or the superseded fault text. Section 7 names the
+source, C and leak tests that distinguish the cases.
+
 ## 4. The generator and what rests on it
 
 **RG1. `generate::valid` is one fixed program** (`v2/src/generate.rs:452`).
@@ -779,6 +882,40 @@ each fail one of them: no program that changes a map, and the key that
 tests of slice 5 in `tests/harness.rs`; a share that does nothing fails the
 test of `checked_map_tree.core` with the check at the release and without
 it, and gives seed 426 two findings with it and none without.
+
+**RG18. An undecided mutation could count as a checker rejection.** Found on
+11 December 2026 while replaying the arithmetic example of RC50. The same
+old checker produced a timeout finding on a slower run and a counted [J6]
+on a faster run. The harness counted the latter among semantic rejections
+and, when the oracle was stuck, among rejected stuck mutants. Thus a change
+of wall time could make an unanswered question disappear from the findings.
+
+The harness now recognizes the structured [J6] clause on receipt. A limit
+has its own count, produces a finding containing the original mutant and
+the diagnostic, and retains the concrete stuck input when one was observed.
+The replay header names its slice, seed, fuel, timeout and mutation flags.
+It cannot satisfy an expected semantic refusal site. In an audit draw, a
+counted limit records the seed, mutant index and source.
+
+With a sixty-second deadline on slice 5 seed 4, both solvers tried 257
+mutants and accepted 154. The old solver gave 71 semantic rejections and a
+limit finding, and the corrected solver gave 72 semantic rejections and no
+findings. Their stuck-rejection counts were 64 and 65. The new finding
+retains a real 32-bit run of `g1(-32768,-2147483638)` stuck at [X7].
+Held by `a_counted_limit_retains_the_mutant_and_its_stuck_run_without_a_rejection`
+in `v2/src/fuzz.rs`. Closed on 11 December 2026 (oracle section 16.90).
+
+**RG19. The audit counted an internal checker failure as a rejection.**
+Found and closed on 11 December 2026. A caught panic, a failed checked
+model [M1] or a compiler-generated certificate refused by the kernel [V1]
+could increase the audit's semantic rejection count. Injecting each at
+seed 4, mutation 174, reproduced an incorrect successful CLI exit. The
+corrected CLI returns status 1 and retains the original source and the
+diagnostic beside it. Later valid draws keep their original place.
+Held by `internal_errors_do_not_count_as_rejections_or_displace_the_accepted_sample`
+and the [old/current CLI comparison](https://github.com/apology-is-policy/villanelle/actions/runs/48761228009).
+The normal draw still gives a genuine semantic rejection (oracle section
+16.106).
 
 ## 5. Checker (`check.rs`, `facts.rs`, `kernel.rs`, `bdd.rs`)
 
@@ -1832,6 +1969,41 @@ holds a borrow or a view. Held by `a_vector_literal_or_a_box_holds_no_view_w6_rc
 and the case `listed` of `ABSTRACT_VIEWS` (`v2/tests/iterators.rs`); a
 break of either check fails them. The program is refused before it runs,
 so the test cannot run it; the stuck runs are those of the `4e1fc7d` build.
+
+**RC50. The shifted modulus of slice-5 seed 4 consumed the integer
+search allowance.** The forty-seed campaign reported a timeout on this
+mutation before the iterator checkpoint. In a separate replay on 11
+December 2026 a single 83-row feasibility question spent the remaining
+1,863,152 steps. When the wall clock allowed it, the checker returned
+[J6]. Changing the second modulus from six to seven makes an actual
+difference at `g1(0,13)`, where the assertion is stuck at [X7].
+The unshifted reduction returns `miss {-1,4.0}` and validates 78
+certificates.
+
+The first integer search keeps its usual term order. After rounded sums
+are added and on the final search with turns, the tableau splits on the
+last fractional atomic term. These paths share the original allowance.
+The [kernel comparison](https://github.com/apology-is-policy/villanelle/actions/runs/48756294439)
+returned [P1] on both the full and reduced mutant in 0.31 seconds. The
+previous compiler reached [J6] in 11.87 and 11.90 seconds respectively.
+Both solvers retained the other 24 answers and could each validate the
+other's 6,389 written certificates. The test
+`the_shifted_modulus_of_seed_four_gets_an_arithmetic_answer` requires a
+semantic refusal on the concrete stuck input and accepts the original.
+Closed on 11 December 2026. Oracle section 16.89 records the limits of
+the arithmetic model and the corresponding search counts.
+
+**RC51. Capturing a swap lost the unchanged vector on a miss.** Found and
+closed on 11 December 2026. A direct decision reused the original vector
+term, while a capture introduced a fresh one. On deciding a captured
+`out_of_bounds` the checker knew that at least one index was outside the
+vector but could no longer prove its length or either original element.
+The test `a_captured_swap_miss_preserves_the_vector_at_capture` in
+`v2/tests/checker_slice2.rs` checks both ways to miss on a two-element
+vector and an ordinary success. A miss now relates the pre- and post-state
+terms of that specific capture. If another swap moves the owners afterwards,
+deciding the earlier outcome cannot recover the old order. The checker
+refuses that assertion at [P1] and the oracle gets stuck at [X7].
 
 ## 6. Oracle and erased interpreter, slices 2 to 4
 
@@ -3784,6 +3956,73 @@ visits defined controls in declaration order. The test
 `fresh_names_follow_declaration_order_rb21` expands two callers, checks
 the names assigned to each, and runs both before and after expansion.
 
+**RB24. Native indexed swap evaluated an explicit exclusive place too early.**
+Found and closed on 11 December 2026. A call to
+`swap(&~values[len([k,k,k])], len([k]), len([k,k]))` selects its inner
+vector with a three-element temporary. [E-Operands] evaluates the two
+value indices first. The old emitter requested three bytes first at
+32 bits and `-O0`. The repaired emitter requests one, two, then three
+bytes and frees all temporaries. The native host checks that sequence
+on success and on a miss, at both target widths and `-O0` and `-O2`.
+The oracle and erased interpreter agree on both resulting vectors. Held by
+`swap_retains_the_original_storage_and_owned_fields_without_allocator_calls`
+in `v2/tests/collection_swap_native.rs`.
+
+**RB25. Native trim accepts a settings key with surrounding Unicode whitespace.**
+Found on 11 December 2026. The maintained v1 host and both v2 interpreters
+trim U+00A0 before `key`. The native emitter recognized only four ASCII
+bytes and returned the original string. Consequently a settings-style key
+check accepted the input at 32 bits and `-O0`. The original run is in the
+[public string audit](https://github.com/apology-is-policy/villanelle/actions/runs/48765269137).
+Closed 11 December 2026. `existing_settings_trim_rejects_surrounding_unicode_whitespace`
+in `v2/tests/string_trim.rs` exercises all 25 whitespace scalars and nearby
+nonmembers, including interior characters, through both interpreters and
+340 native executions. See oracle section 16.112.
+
+**RB26. A proved unreachable statement could erase an earlier live exit.**
+Found on 11 December 2026. A control decides `s : Δ choose(x)`, exits
+`right` on `s.b`, then has `s.b ▷ ⊥` before the `s.a` exit. With false
+and true inputs the oracle and erased interpreter return `right` and
+`left` respectively. The checker validates five certificates. The native
+emitter treated the later unreachable statement as though it proved the
+decision could never take `b`. On false, native code trapped at `-O0`
+and returned the tag of `left` at `-O2`. The true input still gave
+`left`. Closed 11 December 2026. The emitter retains the original
+successors and evaluates the guard at the unreachable statement's own
+position. `v2/tests/impossible_successors.rs` holds the original control
+and public checked swap. `v2/tests/native_exit_histories.rs` varies the
+arm order, the early exit and an intervening test. Removing the covering
+exit produces X6 in the oracle and P6 in the checker. See oracle section
+16.117 and the [short gate](https://github.com/apology-is-policy/villanelle/actions/runs/48776547340).
+
+**RB27. Stopping a task after its host result has committed.** Found on
+11 December 2026. A child gives lease 1 to a host. The host finishes and
+returns lease 2. A fault in the owner then stops the child before it resumes.
+Both interpreters record the completed host call followed by one release of
+lease 2. The native C driver observed withdrawal of the completed operation
+and release of lease 1. The source and C driver exercise this case on an
+ordinary async control.
+
+Closed on 11 December 2026. The scheduler records a pending request before
+starting it. A stopped task checks whether the host has since committed.
+The pending case withdraws and releases its input, and the completed case
+releases the selected result. When a host fault is superseded, it drops
+the owned diagnostic. `v2/tests/host_stop_committed.rs` runs the cases
+for both cancellation classes and both target word widths at -O0 and -O2.
+Its independent C consumer checks callback counts and resource identity.
+On Linux it also checks ownership of the allocated fault text under
+LeakSanitizer. Oracle section 16.147 gives the command.
+
+**RB28.** Found on 11 December 2026 in the ordinary native vector
+element projection. A checked control takes a shared byte vector and
+returns its element at a valid `usize` position. With a 32-bit language
+word on a 64-bit target the generated pointer index is signed at the
+point where LLVM widens it. The C caller compared the returned pointer
+to the address of the original element. At 2,147,483,652 the observed
+offset was −2,147,483,644 at both optimization levels. With a 64-bit
+language word both builds returned the requested address. A separate
+test covers a whole range selected from the same vector.
+
 ## 8. Rails reader and formatter (`surface.rs`)
 
 **RS1. 1 of the 17 corpus files reads** **(reproduced)**, and that one prints
@@ -3799,6 +4038,16 @@ are refused (`surface.rs:7956-8036`).
 **RS3.** Text interpolation is read as literal text without a word, and the
 formatter removes the escape `\{`. The second part is closed on 2 December
 2026: the formatter writes a string literal as its author wrote it (RS14).
+
+The interpolation part closed on 11 December 2026. The literal-brace
+expectations in the retry, server announcement and route cases described
+the former reader limitation. The corpus specifies the substituted values.
+The tests now require the original programs to produce the real URL,
+decimal status and attempt count, and the host's uncertain-write reason.
+`rails_interpolation.rs` checks the same expressions after formatting
+and re-reading printed core, and refuses a missing or ill-typed operand.
+The decision-layout fixture escapes literal braces and tests its original
+emitted text.
 
 **RS4. The formatter deletes comments**: 17 of 24 in one file
 **(reproduced)**. With `--write` this loses source text. [G10] says comments
@@ -4161,6 +4410,15 @@ refused a constructor in a walk header at its first field separator [G8].
 type. Four runs of `walk_expressions.rails` agree with the erased and
 native evaluations at both native size settings (oracle section 16.67).
 
+**RS25. An owning walk could lose the associated type of an outcome binder.**
+Found and closed on 11 December 2026. A generic control returned a vector
+of its implementation's item type. Walking that returned vector directly
+was refused with [C1], because the reader treated `rule.item` as a
+declaration name. An explicitly typed temporary holding the same vector
+checked. The reader now substitutes members when the call selects the
+implementation. The positive string and resource cases, and the [O2]/[X2]
+double transfer, are in `v2/tests/generic_associated_payloads.rs`.
+
 **RS24. A conditional or slice inside a constructor was read as decision arms.**
 Found and closed on 11 December 2026. A walk over
 `cursor {values, ? skip → 1 │ 0}` chooses the initial scalar position.
@@ -4395,6 +4653,8 @@ A finding is closed here with the date and the test that holds it.
 | RC47 | Closed 10 December 2026 (found the same day). Lending a view made no access behind its borrows, so a borrow made through the view's exclusive borrow survived a call that wrote behind it, accepted and stuck (since `4e1fc7d`). Held by `through` and `inner` of `v2/tests/iterators/stuck/items.rails` (section 5) |
 | RC48 | Closed 10 December 2026 (found the same day). The typer applied [W6] to written types only, so a vector literal or `box(…)` of a view was accepted and its run was stuck (`X4 B1`, checked with a `4e1fc7d` build). Held by `a_vector_literal_or_a_box_holds_no_view_w6_rc48` (`v2/tests/iterators.rs`, section 5) |
 | RC49 | Closed 11 December 2026. `v2/tests/mixed_origins.rs` checks four items after writes to a separate root, rejects writes to their actual sources at [L3], and compares the oracle outcomes (section 5). |
+| RC50 | Closed 11 December 2026. A later tableau splits in reverse term order. The seed-4 modulus mutation gets [P1] and is stuck at [X7]. The unshifted program checks. Held by `the_shifted_modulus_of_seed_four_gets_an_arithmetic_answer` (section 5). |
+| RC51 | Closed 11 December 2026. The unchanged post-state of a captured swap miss refers to that capture. `a_captured_swap_miss_preserves_the_vector_at_capture` also rejects a stale element assertion after a subsequent swap (section 5). |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |
@@ -4414,6 +4674,8 @@ A finding is closed here with the date and the test that holds it.
 | RG15 | Closed 2 December 2026. The generator writes the bulk operations `split_off`, `append` and `pop_first` in place of `pop`, `push` and an operation on a map one time in two (`Generator.bulk`); `generate::DATA_CONSTRUCTS` lists them, and the harness tests of slices 2 to 4 ask for every construct (section 4) |
 | RG16 | Closed 4 December 2026. The differential harness draws the contents of a box and bounds recursive draws through variants and outcomes. Two regressions in `v2/tests/boxed_host.rs` (section 4). |
 | RG17 | Closed on 9 December 2026. No generated run made a map of more than four entries; one map in three that a host or an entry draws now has 3 to 24 entries more, from a source of its own, and the harness gives one past a leaf as a tree where its count is odd. Generated runs seldom changed a tree; one program of slice 5 in two now changes a copy of a map (`generate/valid/changes.rs`), and the harness checks the shape of each tree it releases. In seeds 1 to 600, 28 changed programs have runs given a map past a leaf: inserts into a tree in 7, removals and rebalances in 4, `pop_first` in 2; a count not kept gives 12 findings and a share that does nothing 2. A finger kept after a remove gives none and is held by `checked_map_tree.core` alone (section 4) |
+| RG18 | Closed 11 December 2026. A [J6] limit is a replayable finding with its original mutation and available oracle witness. The normal harness regression and the one-seed CLI comparison distinguish it from a semantic rejection and a timeout (section 4). |
+| RG19 | Closed 11 December 2026. A checker panic, [M1] or [V1] is reported as an internal failure. An injected CLI audit retains its source, its diagnostic and the later accepted sample (section 4). |
 | RB1 | Closed 23 November 2026. `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (`v2/tests/backend_slice2.rs`) compiles the files of `v2/tests/slice2/` that the checker accepts whole, `erased_nested_ownership.core` and `checked_faults_and_boundaries.core`, and compares the 36 runs of their directives with the oracle at `-O0` and `-O2`, end and trace; 19 of them differed before. `vn2 fuzz --slice 2 --native` gave no difference on 300 programs |
 | RB2 | Closed 23 November 2026 (with RO4). The controls `retries` and `collects` of `checked_faults_and_boundaries.core`, in the same test |
 | RB3 | Closed 23 November 2026. The controls `passes_on`, `keeps_message`, `faults_again`, `retries_with_text` and `supervises` of the same file, whose messages own memory, in the same test |
@@ -4430,6 +4692,10 @@ A finding is closed here with the date and the test that holds it.
 | RB19 | Found and closed 3 December 2026. A field read of a struct that no name holds left the rest of it live; the temporary is destroyed once the field is read ([E-Temp]), and a box that no name holds gives its storage back. Test: `temporaries` of `v2/tests/slice2/checked_box.core` in compiled code (section 7) |
 | RB20 | Closed 4 December 2026. Signed remainder by minus one gives zero, including at the signed minimum. `signed_remainder_handles_the_smallest_dividend_rb20` (`v2/tests/backend.rs`) tests all four signed widths, and the 228 native runs of seed 125 agree with the oracle after the repair. |
 | RB23 | Closed on 10 December 2026: compiled code passes a shared borrow of a vector as its data and its length, and a C host a `struct vn2_slice` at its address. `compiled_code_runs_a_slice_as_its_data_and_length_rb23`, `a_c_host_gives_and_takes_slices_as_their_data_and_length_rb23` (`v2/tests/slices.rs`) |
+| RB24 | Closed 11 December 2026. The native swap evaluates both indices before an explicit exclusive receiver. The allocator in `collection_swap_native.rs` observes all three operand requests on success and a miss (section 7). |
+| RB25 | Closed 11 December 2026. The 25-scalar matrix in `v2/tests/string_trim.rs` holds the settings-key boundary at both target widths and optimization levels (section 7). |
+| RB26 | Closed 11 December 2026. `impossible_successors.rs` and `native_exit_histories.rs` hold the public C witness, 24 branch layouts and the reachable negative (section 7). |
+| RB27 | Closed 11 December 2026. `host_stop_committed.rs` checks both cancellation classes at both word widths and optimization levels, including the owned fault message (section 7). |
 | RB22 | Found and closed 9 December 2026. Expansion took a decision on a callable parameter for a call of the control of its name, and could put in place a callee that decides on that control, where the parameter takes the decision. `expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14` (`v2/tests/closures.rs`); three mutants each fail it |
 | RB21 | Found and closed 5 December 2026. `fresh_names_follow_declaration_order_rb21` and the signature-width matrix compare exact expansions. |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |
@@ -4450,11 +4716,12 @@ A finding is closed here with the date and the test that holds it.
 | RS22 | Found and closed 10 December 2026. The method form passed the receiver of a control of a trait as written, so a receiver `&~self` was refused by [U11], though [U12] lends it as the control declares. `the_trait_of_the_prelude_is_implemented_by_views_and_walked_by_generic_code_u24_u25` (`v2/tests/iterators.rs`, section 8) |
 | RS23 | Closed 11 December 2026. A named leave may export an iterator item under its own name. Held by `walks_bind_their_named_outputs_and_read_constructed_iterators_u9_u10` (section 8). |
 | RS24 | Closed 11 December 2026. `offset` and `prefix` in `walk_expressions.rails` exercise conditionals and slices in a constructor, and `stuck/walks.rails` retains [P5] for a bad bound (section 8). |
+| RS25 | Closed 11 December 2026. The concrete associated type reaches an outcome binder used as the input of an owning walk. The string and resource callers and the duplicate-move refusal are held in `generic_associated_payloads.rs` (section 8). |
 | RS17 | Found and closed 5 December 2026. `decl_host_declarations_reject_file_visibility` rejects an explicit file-visibility marker on a host resource and a host control. |
 | RS16 | Found and closed 5 December 2026. `y12_the_fault_message_type_is_string_in_each_surface_form` executes the string handler and rejects three other annotations in each of the three surface forms. |
 | RS14 | Open in part. The 105-column contingency case is covered by `y12_handler_width_boundaries_in_rails_and_plain_forms`. The 113-column resource is covered by `decl_an_overwide_resource_wraps_its_release_clause`. The 105-column generic struct head is covered by `generic_layout_struct_header`. In `tests/generics/pairs.rails`, replace just the parameter `item` in the `pair` declaration and its fields with 90 copies of `t`. The parameter may begin an indented continuation after `pair<`. Both inputs produce identical core and all four runs agree with erasure, and the parameter now continues after the opening angle. The two 101-column fields of the same struct are covered by `field_layout_struct_fields_at_101_columns`; each type now continues after its colon. A short variant constructor in `tests/generics/choices.rails` is covered by `alternative_layout_variant_field_type`. Put `item` on an indented continuation after `some {value:`. The printer retains that break in the colon form, and both spellings elaborate identically and execute all three scripts. A break one token earlier is covered by `punctuation_layout_alternative_field_colon`. In the same fixture put the field colon on its own continuation, writing `some {value` on the first line and `: item}` on the next. The printer preserves the colon on its continuation. Both versions elaborate identically and execute three oracle and three erased runs each. `head_layout_struct_name` covers the continued struct name. In `tests/generics/pairs.rails`, put `pair<item>` on an indented continuation immediately after `struct`. The formatter keeps the name on its continuation. Both versions elaborate identically and execute all four fixture runs with erased comparisons. Since 6 December 2026 `contract_layout_control_predicate` keeps the marker comment when `true` starts on a continued line. Since 6 December 2026 `qualified_layout_effects` keeps a comment after the dot of `net.` when `read` begins the next line. Since 7 December 2026 `wrap_comment_control_close` holds the trailing comment after `■ ok` when parameter wrapping introduces new lines before a written `faults` clause. An interior effect comma remains open. In a control with `■ ok uses net.` followed by a 72-character member name, put a comma and a trailing comment after that member and put `cache.write` on its own indented line. Formatting moves the comment to the result line. The original and formatted versions elaborate identically, reformat stably and execute the same scripted outcome with erased comparisons. Since 1 December 2026 the formatter wraps a declaration head and a function that do not fit in 100 columns, with `)` in the first column as the corpus does ([Y1], section 3 of the [surface](surface.md)). `g10_wraps_declaration_heads_at_100_columns_y1` (`v2/tests/surface.rs`, files `v2/tests/format/long_heads_input.rails` and `long_heads.rails`, 2 runs, accepted by the checker); five breaks each fail it. `tests/slice3_surface/views_and_loops.rails` has its function wrapped (it was 150 columns). Since the same day a control's signature keeps the line breaks its author wrote, and is broken further only where a line does not fit (section 3): 9 of the 15 corpus files that read are kept as they are written (written as 12 on 1 December, a miscount) (`the_formatter_keeps_the_corpus_files_as_they_are_written_g10`), and `g10_keeps_the_line_breaks_of_a_signature_and_wraps_what_does_not_fit_y1` (`v2/tests/format/signatures_input.rails` and `signatures.rails`, 2 runs) has inputs wider than 100 columns that must wrap, and signatures whose `⊢`, `│`, `faults` and `uses` begin a line where they would fit on the line before; ten mutants each fail them (no layout read, the breaks ignored, no field wrap, a wrapped list of parameters joined, several `■` on a line, a conditioned entry beside others, `uses`, `faults`, `⊢` or a `│` kept on the line before). `the_formatter_moves_the_comments_of_a_trait_with_its_items_y11` expected a head that its author wrapped to be joined, which section 3 no longer does; its input is now a signature too wide for its rail, which becomes three lines, with the comments after it in place. `g10_keeps_a_comment_in_every_position` put its comment before a line that continues a signature in the first column, which [Y1] and [Y8] refuse and which shows nothing; it puts it at that line's indentation now, inside the signature, and so found a defect: the formatter took the `│` of a contract's line `    │ cancelled` for a rail and wrote the comment before it as `    │ ┄ …`, which does not read back. `comment_prefix` reads the prefix as [Y2] and [Y8] define it now, and the old one fails the test. Since the same day an outcome declaration keeps the form its author wrote, `trim` and `count` are written in the method form wherever an expression stands, `contingency(` takes no space, and `retains` stays where its author wrote it if it fits there (section 3): `retry_client.txt` is kept as written too, 10 of 15, and `g10_keeps_the_heads_of_outcomes_and_boundaries_and_writes_the_method_forms_u12` (`v2/tests/format/heads_and_forms_input.rails` and `heads_and_forms.rails`, 5 runs, accepted by the checker) has an input with `trim(t)` in each place an expression is printed from, `count(s)` in a test, `contingency (`, outcomes on one line, written to lines and too wide, and `retains` beside and below heads that fit and that do not; eighteen mutants each fail it or another test of the formatter. The formatter put an outcome declaration with a status one alternative to a line however it was written, which no clause asked for and the corpus does not do (`main.txt`, `retry_client.txt`); `g10_formatter_canonical_rails_idempotence_and_semantic_equivalence` expected that of a one-line declaration in the word form, and expects one line now. It printed the conditions of tests, invariants, preconditions and exit conditions, and the body of a function, through the core text, which writes `count(s)`: the formatter's own printer writes them now. `tests/slice2_surface/boundaries_and_faults.rails`, `tests/slice4_surface/tasks_and_cancel.rails` (`contingency(`) and `tests/slice2_surface/records_and_variants.rails` (`raw.trim()`) are in the new canonical form. Since the same day the bodies of a run of labels are aligned only where each label names one alternative, and a list of parameters keeps the breaks its author wrote, a control's and a boundary's (section 3); the arms of three decisions of the corpus are aligned as in about 35 others (corpus, section 9): `partition.txt`, `main.txt` and `settings.txt` are kept as written too, 13 of 15 that read. `g10_aligns_labels_of_one_alternative_and_keeps_the_breaks_of_parameters_y1` (`v2/tests/format/alignment_input.rails` and `alignment.rails`, 3 runs) has labels padded as the old rule did, a label of two alternatives between two of one, parameters whose written breaks would fill into fewer lines, and a written line wider than 100 columns; eight mutants each fail it or another test. Found with it, and fixed: a comment between two lines of wrapped parameters went to the first column before the `)`, where [Y1] and [Y8] end the head, so the output did not read back (since the heads were first wrapped); `comment_prefix` puts it four spaces in. `g10_keeps_a_comment_in_every_position` puts its comment before a `)` in the first column four spaces in now, as before every other line that goes on with a signature (in the first column it was refused, and tried nothing), and fails without the fix. Since the same day the condition of a test that is a chain of `∨` or `∧` breaks before an operator where its author broke it and where a line would pass 100 columns (section 3): the reader keeps the line breaks of a test's continuation lines, which it joined with spaces, and `server.txt` is kept as written, 14 of 15. `g10_breaks_the_condition_of_a_test_at_its_operators_y8` (`v2/tests/format/conditions_input.rails` and `conditions.rails`, 5 runs) has conditions too wide on one line in a control's body, a loop's and an arm's, conditions broken where one line would do, a written line still too wide, an operand in brackets that holds the operator, and a body that no longer fits after the condition; nine mutants each fail it. `tests/slice3_surface/views_and_loops.rails` has a condition of 131 columns broken at `∨`. Since the same day a function's parameters that its author wrapped keep the author's breaks too (`TopDecl::Function` holds them, since the core's function has no layout); `alignment_input.rails` has one, and two mutants each fail the test. Since the same day a statement, a function's expression and a test's condition that do not fit are broken after the opening bracket of their outermost list, the items filling lines four spaces in; a struct's fields fill lines as a head's parameters do, with `}` in the first column; a label whose short form does not fit, alone or aligned, has its statements below it; and the lines of a trait's or an implementation's rail are 98 columns in the body too (they were measured without the rail) (section 3). `g10_wraps_statements_at_their_lists_y8` (`v2/tests/format/statements_input.rails` and `statements.rails`, 7 runs, accepted by the checker) has calls, a decision's head, payloads, struct and vector literals, a test's condition, `↑`, an invariant, a function's expression and a struct too wide, items too wide for their own line, strings that hold commas, brackets and escaped quotes, labels too wide alone and when aligned, and a line of 101 columns in an implementation; seventeen mutants each fail it or another test of the formatter. Found with it, and fixed: a comment after a statement that the formatter wraps went between its lines, where [Y8] has none, and the output did not read back; `FormatLines.continued` marks those lines and the comment goes after them (`g10_keeps_a_comment_in_every_position` fails without it). Since the same day an arm whose statement does not fit after it, with the arrows aligned, has the statement in its block, where it wraps as any other, under the single-line [Y7] rule in effect on 1 December; the arms that do not fit even without the alignment move first, and the arrows of the rest are aligned again (section 3). `g10_puts_the_statement_of_a_wide_arm_in_its_block_y7` (`arms_input.rails` and `arms.rails`, 12 runs, accepted by the checker) has such arms in a control's body, as the last arm, from a horizontal decision, in a loop and in an implementation, where one arm moves only at the width of the rail, an arm that stays aligned once a wider one has moved, and an adapter's arm that stays on its line; seven mutants each fail it (no arm moved, the width without the rail, an adapter's arm moved, the alignment ignored, every arm measured against the widest head, a comment let between a moved statement and its arm, a moved arm left in the column of the arrows). Found with it, and fixed: a comment before the next arm went into the block of the arm moved above it; the lines of a moved statement are marked as continued. At that checkpoint, adapter arms, over-width arm heads and authored list breaks were outstanding. On 4 December an expression without a list and the fields of a wide variant constructor or outcome alternative were wrapped. The tests are `g10_wraps_a_long_expression_before_its_operators_y8`, `a_wide_variant_constructor_uses_signature_continuations_rs14` and `a_wide_outcome_payload_keeps_its_status_and_next_alternative_rs14`. Each checks idempotence, elaboration and a scripted execution. On 4 December the author approved marked-arm continuations under [Y7]. The previous assertion that the 104-column adapter must stay on one line described the earlier rule. `g10_continues_wide_marked_arms_without_opening_a_block_rs14` requires the payload to wrap, keeps the comment before the next arm, compares elaborations, runs both outcomes and rejects an adapter block and a continuation on the wrong rail. A trailing comment on the unwrapped arm originally moved after the opening brace. The same test checks a short comment after the final field, and a longer one on its own line before the next arm. On 4 December, `g10_keeps_argument_breaks_in_rail_statements_rs14` holds the breaks of a binding and a forwarded call, including nested calls and punctuation inside a quoted string. It compares elaborations, runs the script and rejects an interrupted continuation. The published formatter joined all three calls in the fixture. `g10_keeps_argument_breaks_in_a_function_expression_rs14` extends this to a function body, checks idempotence and its core program, runs the enclosing control, and rejects an under-indented function continuation. `g10_keeps_vector_constructor_and_exit_field_breaks_rs14` holds each of the three list layouts in one program, with an oracle-and-erased run, equal elaborations and a wrong-rail rejection. `g10_keeps_list_breaks_in_conditions_decisions_and_marked_arms_rs14` checks the same rule in a test condition, a horizontal decision and a marked adapter, including both oracle runs and an ill-nested rail. `g10_matches_written_lists_across_redundant_parentheses_rs14` distinguishes two occurrences of the same call after grouping parentheses disappear. A call rewritten to a zero-argument method has no corresponding argument. `g10_aligns_only_arrows_on_the_junction_line_rs14` holds the wide-head case. Its neighboring short arm was split to align with a column the wrapped head no longer used. Both outcomes run and a missing final junction is refused. `g10_keeps_argument_breaks_when_plain_statements_become_rails_rs14` compares the same plain and Rails program and runs it. `g10_marked_arms_at_columns_99_100_and_101_rs14` checks both arm positions at three rail depths. All 18 forms compare elaborations and reformat byte-for-byte, with two checked oracle runs each. On 5 December 2026, `g9_shared_lines_keep_only_the_owning_statements_argument_breaks` holds a split call between two calls of the same name on its first and last lines. The previous formatter joined it. The test compares elaborations, executes the printed program and rejects a missing closing parenthesis. Since 2 December 2026 a string literal is written as its author wrote it, escapes included (section 3 of the surface), so `\{` and `\}`, which keep a brace from interpolation, stay where the formatter took them out: `settings/http.txt` is kept as written, and so is every one of the 15 files that read (`the_formatter_keeps_the_corpus_files_as_they_are_written_g10` fails on it without the change). `g10_writes_a_string_literal_as_its_author_wrote_it_rs3` has escaped braces, braces meant for interpolation, an escape that the core text does not write, and a value written in two ways, in both orders, which is written as the core text writes it; three mutants each fail it (the formatter's own printer not used for strings, nothing recorded by the lexer, a value written in two ways kept in the first) |
 | RS15 | Closed 4 December 2026. `script_directives_run_the_supplied_entry_text_u21` requires an expectation from a stale entry to fail. `formatting_a_module_uses_the_entry_that_was_elaborated_u21` checks each module is read once, and `formatting_a_supplied_file_checks_its_own_imports_u21` checks a valid and a missing import name in a supplied entry. |
-| RS3 | Open. RS3 waits for the library operation that interpolation is defined by. Since 2 December 2026 the formatter keeps `\{` and `\}` (RS14). Four runs of the retry client (`v2/tests/corpus.rs`, 2 December) emit a literal with `{status}`, `{attempts}` or `{last}` and show the braces as text, as the crate reads them now; they change when interpolation is defined |
+| RS3 | Closed 11 December 2026. `rails_interpolation.rs` checks expression holes, escaped braces, rejection and hygiene. The original retry and settings sources produce their application messages in `corpus.rs`. |
 | RS10 | Closed 2 December 2026. Measured on 23 November, a level of blocks cost the reader about 42 KiB of stack in a debug build and a level of an expression about 18 KiB; measured again on 2 December with `vn2` on the 8 MiB of a main thread, a debug build overflowed on an operator chain 256 deep and on 256 nested tests, in the stages after the reader too, and a release build at 4,096. [G13] of the surface (section 4.4) limits a statement to 64 blocks, an expression's tree to 256 levels and its nested brackets and prefix operators to 1,024. The reader counts the brackets and prefix operators as it reads (`Parser.nesting`), holds the depth of a chain of operators, fields or indexes to the limit as the chain grows, so that no deeper tree is built, checks the depth of each expression it finishes (`expr_depth`), refuses a statement within more than four times 64 statements as it reads (`Nest`, before its recursion goes further) and counts the blocks exactly on what it made (`check_block_depth`). The reader and the formatter run on a stack of their own (`surface::on_stack`, 64 MiB), and `vn2` runs each command on one. `g13_limits_the_depth_of_blocks_and_expressions_rs10` (`v2/tests/surface.rs`) reads, formats, runs and checks a program at each limit and refuses one past it and one far past it (an inline chain of 600,000 tests, an operator chain of 1,500,000 terms, a million fields, a million parentheses); nine mutants each fail it: without the depth at the end of an expression, the guard of brackets or the count of blocks the test fails, and without the check of a growing chain, of fields, of a receiver, the guard of an inline chain, or the stack of the reader or of the formatter the test overflows its stack. A program at all the limits at once (63 tests around a call 255 deep) runs, checks, formats and compiles in a debug build of `vn2`, by hand: `bash rs10/lim2.sh` of the session's scratchpad. Not tested: the depth of a label's block and of an arm's, which the code counts as a test's |
 | All others | Open |
 
