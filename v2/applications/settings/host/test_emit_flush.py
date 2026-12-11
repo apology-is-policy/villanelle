@@ -13,7 +13,7 @@ host = Path(__file__).resolve().parent
 compiler = Path(sys.argv[1]).resolve()
 work = Path(sys.argv[2]).resolve() / "emit-flush"
 work.mkdir()
-for name in ("json_file.rails", "settings.rails"):
+for name in ("json_file.rails", "settings.rails", "http.rails", "loopback_http.rails", "server.rails"):
     shutil.copyfile(host.parent / name, work / name)
 
 source = (host.parent / "main.rails").read_text(encoding="utf-8")
