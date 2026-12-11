@@ -1,94 +1,40 @@
-name: V2 full regression campaigns
+name: Compare public Powersort code placements
 on: workflow_dispatch
 permissions:
   contents: read
 env:
   RUSTUP_TOOLCHAIN: 1.97.1
-  CARGO_INCREMENTAL: '0'
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-binary
-          path: v2/target/release/vn2
-  campaign:
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 350
+  compare:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: gate-slice1
-            options: '["--slice","1","--seed","1","--count","600","--show"]'
-          - name: s1-checked
-            options: '["--slice","1","--seed","1","--count","300"]'
-          - name: gate-s2a
-            options: '["--slice","2","--seed","1","--count","300","--seconds","10"]'
-          - name: gate-s2b
-            options: '["--slice","2","--seed","301","--count","600","--seconds","10"]'
-          - name: gate-s3
-            options: '["--slice","3","--seed","1","--count","900","--seconds","10"]'
-          - name: gate-s4
-            options: '["--slice","4","--seed","1","--count","900","--seconds","10"]'
-          - name: gate-n1
-            options: '["--slice","1","--seed","1","--count","300","--native"]'
-          - name: gate-n2
-            options: '["--slice","2","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-n3
-            options: '["--slice","3","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-n4
-            options: '["--slice","4","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-m1
-            options: '["--slice","1","--seed","1","--count","25","--mutants"]'
-          - name: gate-m2
-            options: '["--slice","2","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: gate-m3
-            options: '["--slice","3","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: gate-m4
-            options: '["--slice","4","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: wide-1
-            options: '["--slice","1","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-5
-            options: '["--slice","5","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-2
-            options: '["--slice","2","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-3
-            options: '["--slice","3","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-4
-            options: '["--slice","4","--seed","1","--count","10000","--seconds","10"]'
-          - name: phase5-mutants
-            options: '["--slice","5","--seed","1","--count","40","--mutants","--seconds","10"]'
+        runner: [ubuntu-24.04, ubuntu-22.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-binary
-          path: build
-      - run: df -h . && chmod +x build/vn2
-      - name: Run campaign and retain the checker output
-        env:
-          OPTIONS: ${{ matrix.options }}
-        shell: python
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: |
+          df -h .
+          rustup toolchain install 1.97.1 --profile minimal
+      - name: Select a compiler with opaque-pointer IR on Ubuntu 22.04
+        if: matrix.runner == 'ubuntu-22.04'
         run: |
-          import hashlib, json, os, pathlib, subprocess, sys
-          root = pathlib.Path.cwd()
-          evidence = root / "report"
-          evidence.mkdir()
-          cmd = [str(root/"build/vn2"), "fuzz", *json.loads(os.environ["OPTIONS"]), "--out", str(evidence/"findings")]
-          with (evidence/"stdout.txt").open("wb") as out, (evidence/"stderr.txt").open("wb") as err:
-              result = subprocess.run(cmd, stdout=out, stderr=err, cwd=root/"v2")
-          files = {str(f.relative_to(evidence)): hashlib.sha256(f.read_bytes()).hexdigest() for f in evidence.rglob("*") if f.is_file()}
-          (evidence/"campaign.json").write_text(json.dumps({"options": cmd[2:-2], "status": result.returncode, "sha256": files}, indent=2))
-          print((evidence/"campaign.json").read_text())
-          sys.exit(result.returncode)
-      - uses: actions/upload-artifact@v4
+          mkdir -p "$RUNNER_TEMP/native-clang"
+          chosen=$(command -v clang-18 || command -v clang-17 || command -v clang-16 || command -v clang-15)
+          ln -s "$chosen" "$RUNNER_TEMP/native-clang/clang"
+          echo "$RUNNER_TEMP/native-clang" >> "$GITHUB_PATH"
+      - name: Install instruction profiler
+        if: matrix.runner == 'ubuntu-24.04'
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y -qq valgrind
+          echo "PROFILE=1" >> "$GITHUB_ENV"
+      - working-directory: experiments/collections_review/powersort_native
+        run: bash natural_controls_layout.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: gate-${{ matrix.name }}
-          path: report
+          name: layout-${{ matrix.runner }}
+          path: |
+            experiments/collections_review/powersort_native/*.csv
+            experiments/collections_review/powersort_native/*.txt
