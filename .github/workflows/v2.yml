@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 6
+          fetch-depth: 0
       - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - if: matrix.solver == 'prior'
         run: git restore --source=84b21b9 --worktree -- v2/src/lia.rs
