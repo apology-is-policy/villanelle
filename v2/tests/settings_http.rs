@@ -185,3 +185,15 @@ fn the_remove_handler_persists_only_a_found_key_and_preserves_storage_outcomes()
 "##;
     settings::check_native_cases(FILE, SOURCE, REMOVE, 12);
 }
+
+#[test]
+fn dispatch_preserves_rejection_precedence_and_uncertain_storage_results() {
+    const ROUTES: &str = r##"
+//! run dispatch("s", "local", "PUT", "/settings", {"host" ↦ "other"}, "data") => done text {403, "Host must match the listening address"} trace []
+//! run dispatch("s", "local", "GET", "/settings", {"host" ↦ "local", "origin" ↦ "client"}, "") => done text {403, "Browser-origin requests are unsupported"} trace []
+//! run dispatch("s", "local", "GET", "/remove", {"host" ↦ "local"}, "") => done method_not_allowed {"POST"} trace []
+//! run dispatch("s", "local", "POST", "/lookup", {"host" ↦ "local"}, "data") => done text {415, "Content-Type must be application/json"} trace []
+//! run dispatch("s", "local", "PUT", "/settings", {"content-type" ↦ "application/json", "host" ↦ "local"}, "data") with [json_decode -> decoded {{"key" ↦ "x", "value" ↦ "y"}}; file_read -> missing; json_encode -> encoded {"new"}; file_replace -> commit_uncertain {"rename fault"}] => done uncertain {"rename fault"} trace [file_read("s", 1048576) -> missing {}; file_replace("s", "new", 1048576) -> commit_uncertain {"rename fault"}]
+"##;
+    settings::check_native_cases(FILE, SOURCE, ROUTES, 5);
+}

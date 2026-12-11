@@ -40,6 +40,30 @@ static void lookup(const vn2_string *path, const char *media, const char *reques
     expect_response(tag == VN2_LOOKUP_SETTING_JSON ? json : text, status, body);
 }
 
+static void dispatch(const vn2_string *path, const char *verb, const char *target,
+                     const char *headers_json, const char *request,
+                     int32_t expected_tag, uint32_t status, const char *expected) {
+    vn2_string authority = literal("127.0.0.1:8123");
+    vn2_string method = literal(verb), endpoint = literal(target), body = literal(request);
+    vn2_string input = literal(headers_json), invalid = {0}, uncertain = {0}, allow = {0};
+    vn2_map headers = {0};
+    assert(vn2_ext_json_decode(&input, &headers, &invalid) == VN2_JSON_DECODE_DECODED);
+    response text = {0}, json = {0};
+    int32_t tag = vn2_call_dispatch(path, &authority, &method, &endpoint, &headers, &body,
+                                    &text.status, &text.body, &json.status, &json.body,
+                                    &uncertain, &allow);
+    assert(tag == expected_tag);
+    switch (tag) {
+        case VN2_DISPATCH_JSON: expect_response(json, status, expected); break;
+        case VN2_DISPATCH_TEXT: expect_response(text, status, expected); break;
+        case VN2_DISPATCH_METHOD_NOT_ALLOWED:
+            assert(allow.len == strlen(expected) && memcmp(allow.data, expected, allow.len) == 0);
+            if (allow.cap) free((void *)allow.data);
+            break;
+        default: assert(0);
+    }
+}
+
 int main(void) {
     vn2_string path = literal("case.json");
     list(&path, VN2_LIST_SETTINGS_JSON, 200, "{}");
@@ -64,5 +88,22 @@ int main(void) {
     lookup(&path, "text/plain", "broken",
            VN2_LOOKUP_SETTING_TEXT, 415, "Content-Type must be application/json");
     list(&path, VN2_LIST_SETTINGS_JSON, 200, pretty);
-    puts("settings HTTP read handlers: real missing file, Unicode and escaped NUL, 200/400/404/415");
+    const char *headers = "{\"content-type\":\"application/json\",\"host\":\"127.0.0.1:8123\"}";
+    dispatch(&path, "PUT", "/settings", "{}", "{\"key\":\"b\",\"value\":\"tea\"}",
+             VN2_DISPATCH_TEXT, 400, "Host header required");
+    list(&path, VN2_LIST_SETTINGS_JSON, 200, pretty);
+    dispatch(&path, "GET", "/settings", headers, "unexpected",
+             VN2_DISPATCH_TEXT, 400, "GET must have an empty body");
+    dispatch(&path, "GET", "/remove", headers, "",
+             VN2_DISPATCH_METHOD_NOT_ALLOWED, 0, "POST");
+    dispatch(&path, "PUT", "/settings", headers, "{\"key\":\"b\",\"value\":\"tea\"}",
+             VN2_DISPATCH_JSON, 200, "{\"saved\":true}");
+    dispatch(&path, "POST", "/lookup", headers, "{\"key\":\"b\"}",
+             VN2_DISPATCH_JSON, 200, "{\n  \"value\": \"tea\"\n}");
+    dispatch(&path, "POST", "/remove", headers, "{\"key\":\"b\"}",
+             VN2_DISPATCH_JSON, 200, "{\"removed\":true}");
+    dispatch(&path, "POST", "/remove", headers, "{\"key\":\"b\"}",
+             VN2_DISPATCH_TEXT, 404, "Setting not found");
+    dispatch(&path, "GET", "/settings", headers, "", VN2_DISPATCH_JSON, 200, pretty);
+    puts("settings HTTP handlers: persisted PUT, lookup and removal; rejected edits preserve the file");
 }
