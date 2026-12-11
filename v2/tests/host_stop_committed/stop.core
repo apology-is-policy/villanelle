@@ -1,0 +1,30 @@
+extern resource lease on fault release
+extern async control swap_lease(input : lease) ■ { ok {output : lease} } faults uses io
+extern async control cancel_me() ■ { ok {} │ cancelled {} } uses io
+extern control close(l : lease) ■ { ok {} } uses io
+
+async control worker(input : lease) ■ { done {} } faults uses io
+    ⊤ ▷ h : Δ await swap_lease(▾input) ▸ ok {output}
+    h.ok ▷ c : Δ close(▾output) ▸ ok {}
+    ⊤ ▷ ■ done {}
+
+async control owner(first : lease) ■ { ok {} } faults uses io
+    ⊤ ▷ ~pool : tasks⟨worker⟩ := tasks⟨worker⟩()
+    ⊤ ▷ spawn worker(▾first) into pool
+    ⊤ ▷ w : Δ await cancel_me() ▸ ok {} │ cancelled {}
+    w.cancelled ▷ fault "stop"
+    ⊤ ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(pool) ▸ done {} │ empty {}
+            n.done ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+control example(first : lease) ■ { ok {} } faults uses io
+    ⊤ ▷ r : Δ run owner(▾first) ▸ ok {}
+    ⊤ ▷ ■ ok {}
+
+//! run example(lease#1) with [swap_lease -> ok {lease#2}] waiting [1] cancel_at 3 => faulted "stop" trace [swap_lease(lease#1) -> ok {lease#2}; lease.release(lease#2) -> released {}]
+//! run example(lease#1) with [swap_lease -> fault "superseded host fault"] waiting [1] cancel_at 3 => faulted "stop" trace [swap_lease(lease#1) -> fault "superseded host fault"]
+//! run example(lease#1) cancel_at 2 => faulted "stop" trace [lease.release(lease#1) -> released {}]
+//! run example(lease#1) with [swap_lease -> ok {lease#2}; close -> ok] waiting [1] turns [0, 1] cancel_at 3 => faulted "stop" trace [swap_lease(lease#1) -> ok {lease#2}; close(lease#2) -> ok {}]
