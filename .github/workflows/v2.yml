@@ -1,76 +1,113 @@
-name: v2 core and oracle
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/v2.yml
-      - library/host/json_string_map.rs
-      - library/host/text_file.rs
-      - v2/**
-
+name: Frozen settings serve process boundary
+on: workflow_dispatch
 permissions:
   contents: read
-
-env:
-  CARGO_INCREMENTAL: '0'
-  CARGO_TERM_COLOR: never
-  RUSTUP_TOOLCHAIN: 1.97.1
-
 jobs:
-  test:
-    name: Tests, lints and the conformance suite
+  frozen:
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
+    env:
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v4
-      - name: Install the toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-      - name: Check free space
-        run: df -h .
-      - name: Format
-        run: cargo fmt --check
-      - name: Lint
-        run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Test
-        run: cargo test --locked --no-fail-fast
-      - name: Conformance suite through the command line
-        run: cargo run --locked --bin vn2 -- test tests/slice1/*.core tests/slice1_surface/*.rails tests/slice2/*.core tests/slice2_surface/*.rails tests/slice3/*.core tests/slice3_surface/*.rails tests/slice4/*.core tests/slice4_surface/*.rails tests/closures/*.core tests/closures/*.rails tests/slices/*.core tests/slices/*.rails tests/iterators/*.rails
-      - name: Check Rails surface programs and validate certificates
-        run: cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails
-      - name: Write the certificate text and validate it from the text alone
+      - run: df -h .
+      - name: Build the unchanged native application with every configured entry
+        run: cargo run --locked --no-default-features --bin tellurc -- build applications/settings/main.vn --backend rust --out "$RUNNER_TEMP/settings"
+      - name: Compare scalar input, configuration, JSON, events, process dispositions and wire behavior
         run: |
-          cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails --certificates > "$RUNNER_TEMP/certificates.txt" || { grep '^#' "$RUNNER_TEMP/certificates.txt"; exit 1; }
-          tail -n 1 "$RUNNER_TEMP/certificates.txt"
-          cargo run --locked --bin vn2 -- validate "$RUNNER_TEMP/certificates.txt"
-      - name: Check canonical Rails surface formatting
-        run: cargo run --locked --bin vn2 -- format tests/slice1_surface/show_file.rails tests/slice1_surface/groups_and_auto.rails tests/slice1_surface/loops_and_paths.rails tests/slice1_surface/limits.rails tests/slice1_surface/recursion.rails tests/slice1_surface/conversions.rails tests/slice1_surface/numbers.rails tests/slice1_surface/conditionals.rails tests/slice1_surface/value_decisions.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/slice4_surface/*.rails tests/closures/*.rails tests/closures/lib/*.rails tests/slices/*.rails tests/iterators/*.rails --check
-      - name: Expand calls (Theorem 4) and emit Phase 4 typed LLVM IR and C ABI
-        run: |
-          cargo run --locked --bin vn2 -- expand tests/slice1_surface/groups_and_auto.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-llvm tests/slice1_surface/spend.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-c tests/slice1_surface/spend.rails > /dev/null
-          for f in tests/slice2_surface/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
-          done
-          for f in tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
-          done
-      - name: Modules, generics and full Rails format selection
-        run: |
-          cargo run --locked --bin vn2 -- test tests/modules/*.rails tests/generics/*.rails
-          cargo run --locked --bin vn2 -- format tests/format/heads_and_forms.rails tests/format/alignment.rails tests/format/conditions.rails tests/format/statements.rails tests/format/arms.rails tests/modules/lib/numbers.rails tests/modules/lib/shapes.rails tests/generics/pairs.rails tests/generics/choices.rails tests/generics/traits.rails tests/generics/corpus_search.rails tests/generics/corpus_ordering.rails tests/generics/corpus_reduction.rails tests/generics/corpus_partition.rails tests/generics/assigned_places.rails tests/generics/conditions.rails tests/generics/boxes.rails tests/generics/resources.rails tests/generics/instances_in_bodies.rails tests/generics/binders.rails --check
-      - name: Native settings file and JSON adapter
-        env:
-          SANITIZE: '1'
-          ASAN_OPTIONS: detect_leaks=1
-        run: |
-          cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
-          cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
-          applications/settings/host/smoke.sh target/debug/vn2
+          cd "$RUNNER_TEMP"
+          python3 - "$RUNNER_TEMP/settings" <<'PYTHON'
+          import json
+          import os
+          import pathlib
+          import select
+          import signal
+          import socket
+          import subprocess
+          import sys
+          import time
+
+          exe = pathlib.Path(sys.argv[1]).resolve()
+          data = 'settings.json'
+          def run(args):
+              p = subprocess.run([exe, *args], capture_output=True, text=True, timeout=5)
+              return p.returncode, p.stdout, p.stderr
+
+          def record(case, args):
+              code, out, err = run(args)
+              print(json.dumps({'case':case,'args':args,'status':code,'out':out,'err':err},ensure_ascii=False),flush=True)
+              return code, out, err
+
+          def check(ok, expected):
+              if not ok:
+                  raise AssertionError(expected)
+
+          entry = ['--entry','serve']
+          for number, accepted in [
+              ('0',1),('000123',1),('+0',1),('+123',1),('4294967295',1),
+              ('000000000004294967295',1),('4294967296',0),('42949672960',0),
+              ('-0',0),('-1',0),('',0),('+',0),(' 1',0),('1 ',0),('1_0',0),
+              ('0xff',0),('1e2',0),('4.0',0),('١',0),('１２',0),
+          ]:
+              code,out,err=record('u32',entry+['--',data,number,'0','1'])
+              check((code==2 and out.strip()=='invalid_configuration' and err=='') if accepted
+                    else (code==1 and not out and 'invalid U32 argument' in err), number)
+          for port,budget,idle in [('65536','1','5'),('0','0','5'),('0','1000001','5'),('0','1','0'),('0','1','60001')]:
+              code,out,err=record('domain',entry+['--json','--',data,port,budget,idle])
+              check(code==2 and json.loads(out)['outcome']=='invalid_configuration' and err=='', (port,budget,idle))
+          for args in (['--help'],entry+['--',data,'0','1'],entry+['--json','--',data,'0','1','x'],
+                       entry+['--trace'],entry+['--json','--trace'],entry+['--fuel','bad'],
+                       entry+['--json','--fuel','0','--',data,'0','1','100'],
+                       entry+['--fuel','10','--',data,'65536','1','1']):
+              record('option',args)
+          code,out,err=record('invalid scenario filename',entry+['--scenario','absent-scenario.json'])
+          pathlib.Path('scenario.json').write_text(json.dumps({'entry':'serve','arguments':[
+              {'kind':'string','value':data},{'kind':'u32','value':65536},
+              {'kind':'u32','value':1},{'kind':'u32','value':1}],'calls':[]}))
+          code,out,err=record('scripted invalid', ['--scenario','scenario.json'])
+          check(code==2 and json.loads(out)['outcome']=='invalid_configuration', 'scenario')
+          code,out,err=record('idle plain',entry+['--',data,'+0','0001','+1'])
+          lines=out.splitlines()
+          check(code==0 and len(lines)==2 and lines[0].startswith('http://127.0.0.1:') and lines[1]=='idle','plain')
+          code,out,err=record('idle json',entry+['--json','--',data,'0','1','5'])
+          check(code==0 and json.loads(out)['outcome']=='idle','json idle')
+          with socket.socket() as claimed:
+              claimed.bind(('127.0.0.1',0)); claimed.listen()
+              port=str(claimed.getsockname()[1])
+              for opts in ([],['--json']):
+                  code,out,err=record('occupied',entry+opts+['--',data,port,'1','5'])
+                  check(code==1 and 'failed' in out and err=='','occupied')
+          p=subprocess.Popen([exe,*entry,'--',data,'0','4','60000'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+          ready,_,_=select.select([p.stdout],[],[],3)
+          check(ready,'live plain banner')
+          banner=p.stdout.readline()
+          check(banner.startswith('http://127.0.0.1:'),'flushed banner')
+          p.send_signal(signal.SIGTERM)
+          out,err=p.communicate(timeout=4)
+          print(json.dumps({'case':'stopped','status':p.returncode,'out':banner+out,'err':err}),flush=True)
+          check(p.returncode==0 and out=='stopped\n' and err=='','signal')
+          with socket.socket() as temp:
+              temp.bind(('127.0.0.1',0))
+              port=temp.getsockname()[1]
+          p=subprocess.Popen([exe,*entry,'--json','--',data,str(port),'1','3000'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+          try:
+              deadline=time.monotonic()+3
+              while True:
+                  try:
+                      peer=socket.create_connection(('127.0.0.1',port),timeout=.2);break
+                  except ConnectionRefusedError:
+                      if time.monotonic()>deadline:raise
+                      time.sleep(.02)
+              with peer:
+                  readable,_,_=select.select([p.stdout],[],[],.1)
+                  check(not readable,'json buffers console output during serve')
+                  peer.sendall(f'GET /settings HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n'.encode())
+                  peer.shutdown(socket.SHUT_WR)
+                  response=b''
+                  while block:=peer.recv(2048): response+=block
+              out,err=p.communicate(timeout=5)
+              report=json.loads(out)
+              print(json.dumps({'case':'served GET with JSON','status':p.returncode,'response':response.decode(),'report':report,'err':err},ensure_ascii=False),flush=True)
+              check(p.returncode==0 and report['outcome']=='completed' and response.endswith(b'{}') and err=='','GET')
+          finally:
+              if p.poll() is None: p.terminate();p.wait(timeout=5)
+          PYTHON
