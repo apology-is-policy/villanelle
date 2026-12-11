@@ -19,6 +19,9 @@ extern async control http_send(
 extern async control http_finish(connection: http_connection) ■ closed │ failed {message: string}
     uses net.write
 extern control http_close(connection: http_connection) ■ closed │ failed {message: string}
+extern control http_reply_failure(connection: &http_connection)
+    ■ sent │ unavailable │ failed {message: string}
+    uses net.write
 extern control http_release(listener: http_listener) ■ released
 
 pub control listen(port: u32)
@@ -56,6 +59,12 @@ pub async control finish(connection: http_connection) ■ closed │ failed {mes
 
 pub contingent control close(connection: http_connection) ■ closed │ failed {message: string}
 │ forward http_close(▾connection)
+╵
+
+pub contingent control reply_failure(connection: &http_connection)
+    ■ sent │ unavailable │ failed {message: string}
+    uses net.write
+│ forward http_reply_failure(connection)
 ╵
 
 pub control release(listener: http_listener) ■ released

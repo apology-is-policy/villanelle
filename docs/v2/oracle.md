@@ -6819,6 +6819,19 @@ run](https://github.com/apology-is-policy/villanelle/actions/runs/48817728540)
 and [corrected
 run](https://github.com/apology-is-policy/villanelle/actions/runs/48817909643).
 
+### 16.138 The settings contingency response, 11 December 2026
+
+A contingency may borrow a connection for one emergency response. Success, an
+already started response and a write error are distinct outcomes. Closing the
+connection remains the owner's responsibility after the attempt.
+
+Run `applications/settings/host/loopback/smoke.sh target/debug/vn2`. A
+supervised source fault sends a real 500 response, including the no-body HEAD
+case. An already committed 200 is preserved. A peer reset produces an owned
+error message and consumes the one opportunity to send. Returning success for
+a repeated attempt fails the focused smoke. [Linux and macOS
+results](https://github.com/apology-is-policy/villanelle/actions/runs/48816880410)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

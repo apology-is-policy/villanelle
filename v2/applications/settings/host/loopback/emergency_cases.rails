@@ -1,0 +1,30 @@
+import "../../loopback_http.rails" as transport
+
+control attempt(connection: &http_connection) ■ auto
+│ forward transport.reply_failure(connection)
+╵
+
+boundary request(connection: http_connection, fail_now: bool) retains connection
+│ ? fail_now → fault "request failed"
+│ Δ transport.close(▾connection): closed │ failed
+│ terminate
+╵
+contingency(reason: string)
+│ Δ transport.reply_failure(connection): sent │ unavailable │ failed
+│ Δ transport.close(▾connection): closed │ failed
+│ terminate
+╵
+
+pub control serve(connection: http_connection, fail_now: bool) ■ handled uses net.write
+│ supervise request(▾connection, fail_now)
+│ ■ handled
+╵
+
+//! check
+//! run attempt(http_connection#5) with [http_reply_failure -> sent] => done sent trace [http_reply_failure(http_connection#5) -> sent]
+//! run attempt(http_connection#5) with [http_reply_failure -> unavailable] => done unavailable
+//! run attempt(http_connection#5) with [http_reply_failure -> failed {"write failure"}] => done failed {"write failure"}
+//! run serve(http_connection#6, false) with [http_close -> closed] => done handled trace [http_close(http_connection#6) -> closed]
+//! run serve(http_connection#6, true) with [http_reply_failure -> sent; http_close -> closed] => done handled trace [http_reply_failure(http_connection#6) -> sent; http_close(http_connection#6) -> closed]
+//! run serve(http_connection#6, true) with [http_reply_failure -> unavailable; http_close -> closed] => done handled trace [http_reply_failure(http_connection#6) -> unavailable; http_close(http_connection#6) -> closed]
+//! run serve(http_connection#6, true) with [http_reply_failure -> failed {"write failure"}; http_close -> failed {"close failure"}] => done handled trace [http_reply_failure(http_connection#6) -> failed {"write failure"}; http_close(http_connection#6) -> failed {"close failure"}]
