@@ -374,10 +374,20 @@ impl Coverage {
                 self.expressions(chosen);
                 self.expressions(other);
             }
+            typed::Expr::Call(_, arguments, _) => {
+                for argument in arguments {
+                    if let Type::Float(ty) = argument.ty() {
+                        self.hit(match ty {
+                            FloatType::F32 => "function-arg-f32",
+                            FloatType::F64 => "function-arg-f64",
+                        });
+                    }
+                    self.expressions(argument);
+                }
+            }
             typed::Expr::Struct(_, items, _)
             | typed::Expr::Variant(_, _, items, _)
-            | typed::Expr::Vector(items, _)
-            | typed::Expr::Call(_, items, _) => {
+            | typed::Expr::Vector(items, _) => {
                 for item in items {
                     self.expressions(item);
                 }
