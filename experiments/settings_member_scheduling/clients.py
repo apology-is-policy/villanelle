@@ -77,13 +77,13 @@ def main():
         (root / "settings.json").write_text("{}")
         observations = []
         for target in ("/settings", "/study-fault", "/settings"):
-            for mode in ("await", "nested"):
+            for mode in ("await", "nested", "split"):
                 row = trial(binary, mode, target, 1.15, root)
                 out.writerow(row)
                 sys.stdout.flush()
                 observations.append(row)
         for row in observations:
-            if row[0] == "await":
+            if row[0] in ("await", "split"):
                 assert row[2] == 1 and row[4] < 1000, row
             else:
                 assert row[2] == 0 and row[4] >= 1000, row

@@ -1,3 +1,4 @@
+import "all_await.rails" as split
 import "../../v2/applications/settings/http.rails" as http
 import "../../v2/applications/settings/loopback_http.rails" as transport
 
@@ -60,9 +61,10 @@ contingency(reason: string)
 │ terminate
 ╵
 
-async control member(connection: http_connection, path: string, authority: string, nested: bool)
+async control member(connection: http_connection, path: string, authority: string, style: u8)
     ■ handled uses file.read, file.write, net.read, net.write
-│ ? nested →
+│ ? style = 2 → forward await split.member(▾connection, path, authority)
+│ ? style = 0 →
 │ ┆ supervise nested_request(▾connection, path, authority)
 │ ┆ ■ handled
 │ Δ await transport.receive_cancellable(connection)
@@ -83,7 +85,7 @@ async control member(connection: http_connection, path: string, authority: strin
 ╵
 
 pub async control serve_two(
-    listener: &http_listener, path: &string, authority: &string, nested: bool
+    listener: &http_listener, path: &string, authority: &string, style: u8
 )
     ■ done uses file.read, file.write, net.accept, net.read, net.write
 │ ~pool: tasks<member> := tasks()
@@ -94,9 +96,16 @@ pub async control serve_two(
 │ ║ ├ idle      → □
 │ ║ ├ failed    → □
 │ ║ └ cancelled → □
-│ ║ spawn member(▾connection, clone(path), clone(authority), nested) into pool
+│ ║ spawn member(▾connection, clone(path), clone(authority), style) into pool
 │ ║ ↑ admit(remaining - 1)
 │ ↻ drain
 │ ║ Δ await next pool: handled → ↑ drain │ empty → □
 │ ■ done
 ╵
+
+//! run member(http_connection#9, "s", "local", 0) with [http_receive -> disconnected; http_finish -> closed] => done handled trace [http_receive(http_connection#9) -> disconnected; http_finish(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 1) with [http_receive -> disconnected; http_finish -> closed] => done handled trace [http_receive(http_connection#9) -> disconnected; http_finish(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 2) with [http_receive -> disconnected; http_finish -> closed] => done handled trace [http_receive(http_connection#9) -> disconnected; http_finish(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 0) with [http_receive -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure -> sent; http_close -> closed] => done handled trace [http_receive(http_connection#9) -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure(http_connection#9) -> sent; http_close(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 1) with [http_receive -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure -> sent; http_close -> closed] => done handled trace [http_receive(http_connection#9) -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure(http_connection#9) -> sent; http_close(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 2) with [http_receive -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure -> sent; http_close -> closed] => done handled trace [http_receive(http_connection#9) -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure(http_connection#9) -> sent; http_close(http_connection#9) -> closed]
