@@ -6416,6 +6416,22 @@ corresponding application expectation fail. These cases measure the compiled
 control with scripted host replies. The complete application, real storage
 adapter and concurrent service remain separate exits.
 
+### 16.111 Native fixtures retain the original Rails entry and its module information, 11 December 2026
+
+The native fixture helper resolves a Rails program directly from its
+elaborated modules. It maps the original entry names with the same table as
+the oracle runner and prepares the same native cases as the core text reader.
+It no longer needs to print the closed program, rename fixture entries by hand
+and parse that string to build a native input.
+
+Run `cargo test --test corpus`. The maintained paper settings clients include
+entries named `get` and `remove`, which have different core names. The
+original collection clients exercise real checked imports and assert that both
+closed ordering comparators retain the reviewed private merge. A
+print-and-reload removes this information and fails that assertion. The
+existing core-input helper still filters stuck runs and non-native
+configurations as before.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

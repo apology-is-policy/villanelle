@@ -202,25 +202,6 @@ fn the_settings_application_reads_checks_and_runs_rs1() {
     assert_eq!(report.compared, 9);
 }
 
-/// The directives `runs` with each entry named as the core program names it:
-/// a control of the entry file named like a built-in (`get`, `remove`) has
-/// another name there (RS6).
-fn runs_in_core(runs: &str, renamed: &std::collections::HashMap<String, String>) -> String {
-    let mut out = String::new();
-    for line in runs.lines() {
-        let Some(rest) = line.strip_prefix("//! run ") else {
-            out.push_str(line);
-            out.push('\n');
-            continue;
-        };
-        let open = rest.find('(').expect("a run names its entry");
-        let entry = &rest[..open];
-        let core = renamed.get(entry).map_or(entry, String::as_str);
-        out.push_str(&format!("//! run {core}{}\n", &rest[open..]));
-    }
-    out
-}
-
 /// Compiles the corpus program at `file` (with the files it imports) and
 /// asks that it end each of `runs` as the oracle and the erased semantics end
 /// it, with the same events, at both widths of `usize` and at `-O0` and
@@ -234,15 +215,8 @@ fn compiled_as_the_oracle_runs(file: &str, runs: &str, count: usize) {
 /// a failure.
 fn compiled_at(path: &str, file: &str, runs: &str, count: usize) {
     let elaborated = surface::elaborate_file(path).unwrap_or_else(|error| panic!("{error}"));
-    let tree = elaborated
-        .closed_program()
-        .unwrap_or_else(|error| panic!("{error}"));
-    let source = format!(
-        "{}\n{}",
-        tree.print(),
-        runs_in_core(runs, &elaborated.renamed)
-    );
-    let (program, specs) = script::native_runs(&source).unwrap_or_else(|error| panic!("{error}"));
+    let (program, specs) = script::native_surface_runs(&elaborated, runs)
+        .unwrap_or_else(|error| panic!("{file}: {error}"));
     assert_eq!(specs.len(), count, "{file}: every run ends");
     for usize_bits in [32, 64] {
         verify_native_specs(file, &program, &specs, usize_bits);
@@ -335,7 +309,7 @@ fn the_eight_standard_collections_run_the_original_six_clients() {
             }
         })
         .unwrap();
-        let typed = elaborated.resolve().unwrap();
+        let (typed, specs) = script::native_surface_runs(&elaborated, &source).unwrap();
         let template = elaborated.resolve_templates().unwrap().unwrap();
         for program in [&typed, &template] {
             villanelle_v2::check::check(program)
@@ -343,17 +317,15 @@ fn the_eight_standard_collections_run_the_original_six_clients() {
                 .revalidate()
                 .unwrap();
         }
-        let core = elaborated.closed_program().unwrap().print();
-        let directives = source
-            .lines()
-            .filter(|line| line.starts_with("//! run "))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let (_, specs) = script::native_runs(&format!(
-            "{core}\n{}",
-            runs_in_core(&directives, &elaborated.renamed)
-        ))
-        .unwrap();
+        if driver == "corpus_ordering.rails" {
+            let eligible = (0..typed.controls.len())
+                .filter(|&id| typed.guarded_merge_comparator(id).is_some())
+                .count();
+            assert_eq!(
+                eligible, 2,
+                "both imported comparators reach their reviewed merge"
+            );
+        }
         assert_eq!(specs.len(), count, "{driver}");
         for bits in [32, 64] {
             verify_native_specs(driver, &typed, &specs, bits);
