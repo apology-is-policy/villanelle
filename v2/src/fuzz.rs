@@ -817,6 +817,12 @@ impl Report {
                 walks.iterator_programs
             ));
         }
+        if walks.range_programs > 0 {
+            out.push_str(&format!(
+                "{} Rails walks traverse an integer range\n",
+                walks.range_programs
+            ));
+        }
         if self.faulted + self.terminated > 0 {
             out.push_str(&format!(
                 "{} of the runs end in a fault and {} with `terminate n`\n",

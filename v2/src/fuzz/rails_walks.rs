@@ -12,6 +12,7 @@ use crate::{script, surface};
 use std::fmt::Write;
 
 mod iterators;
+mod ranges;
 
 #[derive(Clone, Copy)]
 enum Emit {
@@ -50,6 +51,7 @@ struct Vector {
 enum Source {
     Vector(Vector),
     Iterator(iterators::Cursor),
+    Range(ranges::Range),
 }
 
 struct Walk {
@@ -65,7 +67,7 @@ impl Walk {
     fn draw(seed: u64) -> Option<Self> {
         let mut rng = Rng::new(mix(&[seed, 0x7261696c77616c6b]));
         if !rng.chance(1, 16) {
-            return iterators::draw(seed);
+            return iterators::draw(seed).or_else(|| ranges::draw(seed));
         }
         let element = *rng.pick(&["u8", "u16", "u32"]);
         let borrowed = rng.chance(1, 2);
@@ -105,6 +107,7 @@ impl Walk {
         let vector = match self.source {
             Source::Vector(vector) => vector,
             Source::Iterator(cursor) => return cursor.expected(self, input),
+            Source::Range(range) => return range.expected(input),
         };
         let mut out = Vec::new();
         for (i, &item) in input.iter().skip(usize::from(vector.tail)).enumerate() {
@@ -116,12 +119,20 @@ impl Walk {
         format!("done seen {{{out:?}}}")
     }
 
+    fn arguments(&self, input: &[u64]) -> String {
+        match self.source {
+            Source::Range(range) => range.arguments(input),
+            _ => format!("{input:?}"),
+        }
+    }
+
     fn directives(&self, fuel: u64) -> String {
         let mut lines = String::new();
         for input in &self.inputs {
             writeln!(
                 lines,
-                "//! run walk({input:?}) fuel {fuel} => {}",
+                "//! run walk({}) fuel {fuel} => {}",
+                self.arguments(input),
                 self.expected(input)
             )
             .unwrap();
@@ -133,6 +144,7 @@ impl Walk {
         let vector = match self.source {
             Source::Vector(vector) => vector,
             Source::Iterator(cursor) => return cursor.rails(self),
+            Source::Range(range) => return range.rails(self),
         };
         let ty = self.element;
         let mode = if vector.borrowed { "&" } else { "" };
@@ -171,6 +183,7 @@ impl Walk {
         let vector = match self.source {
             Source::Vector(vector) => vector,
             Source::Iterator(cursor) => return cursor.reference(self),
+            Source::Range(range) => return range.reference(self),
         };
         let start = usize::from(vector.tail);
         let mode = if vector.borrowed { "&" } else { "" };
@@ -219,6 +232,7 @@ pub fn source(seed: u64, fuel: u64) -> Option<String> {
 pub struct Counts {
     pub programs: u64,
     pub iterator_programs: u64,
+    pub range_programs: u64,
     pub accepted_pairs: u64,
     /// One pair is the same input and width on the lowered and explicit core.
     pub compared_pairs: u64,
@@ -233,6 +247,7 @@ pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
     let reference = format!("{}{}", walk.reference(), directives);
     report.rails_walks.programs += 1;
     report.rails_walks.iterator_programs += u64::from(matches!(walk.source, Source::Iterator(_)));
+    report.rails_walks.range_programs += u64::from(matches!(walk.source, Source::Range(_)));
     if let Err(detail) = compare_walk(
         &walk,
         &rails,

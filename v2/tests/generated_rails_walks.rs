@@ -12,7 +12,11 @@ fn the_seeded_rails_source_varies_the_walk_and_the_ordered_observations() {
         .iter()
         .filter(|s| s.contains("implement iterator"))
         .collect();
-    assert_eq!((sources.len() - iterators.len(), iterators.len()), (29, 23));
+    let vectors = sources
+        .iter()
+        .filter(|s| s.starts_with("control walk(values:"))
+        .count();
+    assert_eq!((vectors, iterators.len()), (29, 23));
     for fragment in [
         "■ auto",
         "it.source[it.at]",
@@ -53,7 +57,8 @@ fn the_seeded_rails_source_varies_the_walk_and_the_ordered_observations() {
             "{}\n{source}",
             report.failures.join("\n")
         );
-        assert_eq!((report.runs, report.compared), (3, 3));
+        let inputs = source.lines().filter(|l| l.starts_with("//! run")).count();
+        assert_eq!((report.runs, report.compared), (inputs, inputs));
     }
 
     // Substituting an element for its position still checks and usually
@@ -72,7 +77,10 @@ fn the_seeded_rails_source_varies_the_walk_and_the_ordered_observations() {
 #[test]
 fn an_ordinary_native_campaign_checks_the_rails_walk_on_both_widths() {
     let seed = (1..=100)
-        .find(|&seed| fuzz::rails_walk_source(seed, 200_000).is_some())
+        .find(|&seed| {
+            fuzz::rails_walk_source(seed, 200_000)
+                .is_some_and(|s| s.starts_with("control walk(values:"))
+        })
         .expect("one of the first hundred seeds draws a walk");
     let options = fuzz::Options {
         slice: 5,
@@ -189,4 +197,61 @@ fn walking_a_generated_moved_cursor_twice_is_stuck_and_rejected_o2() {
     let error = villanelle_v2::check::check(&typed)
         .expect_err("the old name moved into the first traversal");
     assert_eq!(error.clause, "O2");
+}
+
+#[test]
+fn generated_integer_ranges_freeze_their_end_and_exclude_it() {
+    let source_for = |seed| fuzz::rails_walk_source(seed, 200_000);
+    let extreme = |fragment: &str| {
+        (1..=16_384)
+            .filter_map(source_for)
+            .find(|s| s.starts_with("control walk(low:") && s.contains(fragment))
+            .expect("an integer extreme exercised as a range bound")
+    };
+    for fragment in ["-9223372036854775808", "18446744073709551615"] {
+        let report = script::check_surface(&extreme(fragment));
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!((report.runs, report.compared), (4, 4));
+    }
+    let seed = (1..=1024)
+        .find(|&seed| {
+            source_for(seed).is_some_and(|s| s.contains("limit ← low") && !s.contains("→ ■ seen"))
+        })
+        .expect("a range whose bound changes on every iteration");
+    let source = source_for(seed).unwrap();
+    let options = fuzz::Options {
+        slice: 5,
+        entries: 1,
+        hosts: 1,
+        native: true,
+        ..Default::default()
+    };
+    let report = fuzz::campaign(seed, 1, &options);
+    assert!(report.findings.is_empty(), "{:?}", report.findings);
+    let counts = report.rails_walks;
+    assert_eq!(
+        (
+            counts.range_programs,
+            counts.accepted_pairs,
+            counts.compared_pairs,
+            counts.native_runs
+        ),
+        (1, 1, 8, 16)
+    );
+
+    // The wrong program still accepts every input but loses the singleton
+    // and longer ranges. The equal and reversed cases stay empty.
+    let wrong = source.replace("low..limit", "low..low");
+    let changed = script::check_surface(&wrong);
+    assert!(changed.stuck.is_empty(), "{:?}", changed.stuck);
+    assert_eq!(changed.runs, 4);
+    assert_eq!(changed.failures.len(), 2, "{:?}", changed.failures);
+    assert!(
+        changed
+            .failures
+            .iter()
+            .all(|msg| msg.contains("run walk: expected")),
+        "{:?}",
+        changed.failures
+    );
 }
