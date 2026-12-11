@@ -11,19 +11,25 @@ enum ConnectionState {
     Open(Connection),
     Finishing(Box<dyn rust_api::http_connection_finish_operation>),
 }
-pub(crate) struct ConnectionOwner(Option<ConnectionState>);
+pub(crate) struct ConnectionOwner {
+    state: Option<ConnectionState>,
+    pub(crate) token: crate::observe::Identity,
+}
 impl ConnectionOwner {
     pub(crate) fn new(connection: Connection) -> Self {
-        Self(Some(ConnectionState::Open(connection)))
+        Self {
+            state: Some(ConnectionState::Open(connection)),
+            token: crate::observe::Identity::new(),
+        }
     }
     pub(crate) fn borrow(&self) -> &Connection {
-        let Some(ConnectionState::Open(c)) = &self.0 else {
+        let Some(ConnectionState::Open(c)) = &self.state else {
             unreachable!("borrow of a consumed connection")
         };
         c
     }
     pub(crate) fn take(&mut self) -> Connection {
-        let Some(ConnectionState::Open(c)) = self.0.take() else {
+        let Some(ConnectionState::Open(c)) = self.state.take() else {
             unreachable!("second consumption of a connection")
         };
         c
@@ -88,9 +94,9 @@ unsafe extern "C" fn settings_finish_start(owner: *mut ConnectionOwner) -> *mut 
     let op = polled_send::http_connection_finish(handle.take());
     // On withdrawal the generated runtime releases its original owned input.
     // Keep the operation, and its socket, in that exact resource box.
-    handle.0 = Some(ConnectionState::Finishing(op));
+    handle.state = Some(ConnectionState::Finishing(op));
     pending::start(move || {
-        let Some(ConnectionState::Finishing(op)) = &mut unsafe { &mut *owner }.0 else {
+        let Some(ConnectionState::Finishing(op)) = &mut unsafe { &mut *owner }.state else {
             unreachable!("finish has no owned connection")
         };
         op.poll().map(End::Finish)

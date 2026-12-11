@@ -72,3 +72,12 @@ archive so the final executable links a single Rust static library. The
 combined smoke opens a socket only after reading and decoding the on-disk
 configuration, checks duplicate binding, connects to its actual port and
 observes client EOF after close.
+
+The combined host records completed socket operations in the same JSON event
+list as file and JSON operations. Listener and connection identities use
+the frozen host's process-wide `rust:N` tokens. The selected `http_accept`
+event borrows the listener's token and returns a fresh connection token on
+success. `http_release` and `http_close` record their consumed owners.
+Names and effects follow the Rails extern declarations. Structured reporting
+is enabled per invocation; the standalone socket crate has its own Cargo
+feature for these identities.

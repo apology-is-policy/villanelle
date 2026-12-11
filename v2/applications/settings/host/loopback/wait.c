@@ -12,7 +12,8 @@ extern bool settings_pending_ready(void *, int *, bool *, int *);
 extern bool settings_pending_cancel(void *);
 extern void settings_pending_poll_error(void *, int);
 extern void settings_pending_withdraw(void *);
-extern int32_t settings_accept_complete(void *, void **, void *, int32_t, int32_t, int32_t, int32_t);
+typedef struct { int32_t accepted, idle, failed, cancelled; } accept_tags;
+extern int32_t settings_accept_complete(void *, const void *, uint32_t, void **, void *, accept_tags);
 extern bool settings_http_close(void *, void *);
 extern void settings_http_drop_connection(void *);
 
@@ -26,8 +27,10 @@ void vn2_withdraw_http_accept(struct vn2_wait_http_accept *r) {
 }
 
 int32_t vn2_complete_http_accept(struct vn2_wait_http_accept *r) {
-    int32_t tag = settings_accept_complete(r->host_state, r->out_0_accepted_0, r->out_2_failed_0,
-        VN2_HTTP_ACCEPT_ACCEPTED, VN2_HTTP_ACCEPT_IDLE, VN2_HTTP_ACCEPT_FAILED, VN2_HTTP_ACCEPT_CANCELLED);
+    const accept_tags tags = {VN2_HTTP_ACCEPT_ACCEPTED, VN2_HTTP_ACCEPT_IDLE,
+        VN2_HTTP_ACCEPT_FAILED, VN2_HTTP_ACCEPT_CANCELLED};
+    int32_t tag = settings_accept_complete(r->host_state, *r->in_listener, r->in_idle_ms,
+        r->out_0_accepted_0, r->out_2_failed_0, tags);
     r->host_state = NULL;
     return tag;
 }
