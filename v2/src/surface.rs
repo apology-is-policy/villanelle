@@ -19,6 +19,7 @@ use std::rc::Rc;
 
 mod closed;
 mod generics;
+mod interpolation;
 mod modules;
 
 pub use generics::ITERATOR_TRAIT;
@@ -370,24 +371,15 @@ struct RailLine {
 /// Byte positions of punctuation outside string literals. Layout and the
 /// lexer agree that a backslash quotes the next character in a string.
 fn unquoted(text: &str) -> impl Iterator<Item = (usize, char)> + '_ {
-    let mut quoted = false;
-    let mut escaped = false;
-    text.char_indices().filter(move |&(_, ch)| {
-        if quoted {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                quoted = false;
+    let mut quotes = interpolation::Quotes::default();
+    let mut chars = text.char_indices().peekable();
+    std::iter::from_fn(move || {
+        while let Some((pos, ch)) = chars.next() {
+            if quotes.outside(ch, chars.peek().map(|(_, next)| *next)) {
+                return Some((pos, ch));
             }
-            false
-        } else if ch == '"' {
-            quoted = true;
-            false
-        } else {
-            true
         }
+        None
     })
 }
 
@@ -1286,6 +1278,10 @@ enum Tok {
     /// A float literal ([E-Float]): `1.5`, `1e9`, `2.5e-3`.
     Float(String),
     StringLit(String),
+    Interpolation {
+        parts: Vec<interpolation::Part>,
+        written: Option<String>,
+    },
     Delta,
     Arrow,
     Exit,
@@ -1458,47 +1454,10 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
         }
         let start = index;
         if ch == '"' {
-            index += 1;
-            let opened = index;
-            let mut value = String::new();
-            let mut closed = false;
-            while index < characters.len() {
-                let c = characters[index];
-                index += 1;
-                if c == '"' {
-                    closed = true;
-                    break;
-                }
-                if c == '\\' && index < characters.len() {
-                    let esc = characters[index];
-                    index += 1;
-                    match esc {
-                        '"' => value.push('"'),
-                        '\\' => value.push('\\'),
-                        'n' => value.push('\n'),
-                        'r' => value.push('\r'),
-                        't' => value.push('\t'),
-                        other => value.push(other),
-                    }
-                } else {
-                    if c == '\n' {
-                        line += 1;
-                    }
-                    value.push(c);
-                }
-            }
-            if !closed {
-                return fail(line, "G8", "unterminated string literal");
-            }
-            let written: String = characters[opened..index - 1].iter().collect();
-            FORMAT_SOURCE.with(|source| {
-                if let Some(source) = source.borrow_mut().as_mut() {
-                    source.strings.push((value.clone(), written));
-                }
-            });
+            let tok = interpolation::literal(&characters, &mut index, &mut line)?;
             tokens.push(Token {
                 start,
-                tok: Tok::StringLit(value),
+                tok,
                 line,
                 first_on_line,
             });
@@ -3233,6 +3192,10 @@ impl Parser {
                 self.advance();
                 Expr::String(s)
             }
+            Tok::Interpolation { parts, written } => {
+                self.advance();
+                interpolation::expression(parts, written, self.nesting)?
+            }
             Tok::EmptyMap => {
                 self.advance();
                 Expr::EmptyMap
@@ -3555,15 +3518,19 @@ impl Parser {
         }
         let expr = self.expr();
         self.allow_brace_literal = prev;
-        let expr = expr?;
-        if let Expr::Call(operation, arguments) = expr {
-            return Ok(SurfaceOperand::Call(SurfaceCall::Direct {
-                mode: CallMode::Sync,
-                operation,
-                arguments,
-            }));
+        match expr? {
+            Expr::Call(operation, arguments)
+                if operation != interpolation::TEXT_JOIN
+                    && operation != interpolation::WRITTEN_INTERPOLATION =>
+            {
+                Ok(SurfaceOperand::Call(SurfaceCall::Direct {
+                    mode: CallMode::Sync,
+                    operation,
+                    arguments,
+                }))
+            }
+            expr => Ok(SurfaceOperand::Expr(expr)),
         }
-        Ok(SurfaceOperand::Expr(expr))
     }
 
     fn arguments(&mut self) -> Result<Vec<Expr>, Error> {
@@ -6812,6 +6779,7 @@ impl Elaborator {
             Expr::Integer(_) | Expr::Float(_) | Expr::EmptyMap => None,
             Expr::Boolean(_) => Some(Type::Bool),
             Expr::String(_) => Some(Type::String),
+            Expr::Call(name, _) if name == interpolation::TEXT_JOIN => Some(Type::String),
             Expr::Name(name) | Expr::Old(name) => scopes
                 .iter()
                 .rev()
@@ -12789,7 +12757,12 @@ thread_local! {
 fn string_literal(value: &str) -> String {
     KEEP_STRINGS.with(|keep| match keep.borrow().get(value) {
         Some(Some(written)) => format!("\"{written}\""),
-        _ => format!("\"{}\"", crate::syntax::escape_string(value)),
+        _ => format!(
+            "\"{}\"",
+            crate::syntax::escape_string(value)
+                .replace('{', "\\{")
+                .replace('}', "\\}")
+        ),
     })
 }
 
@@ -13173,13 +13146,13 @@ fn wrap_content(prefix: &str, content: &str, width: usize, single_item: bool) ->
     let mut lists: Vec<List> = Vec::new();
     let mut operators = Vec::new();
     let mut open: Vec<usize> = Vec::new();
-    let mut quoted = false;
-    let mut index = 0;
-    while index < chars.len() {
-        match chars[index] {
-            '\\' if quoted => index += 1,
-            '"' => quoted = !quoted,
-            '(' | '[' | '{' if !quoted => {
+    let mut quotes = interpolation::Quotes::default();
+    for (index, &ch) in chars.iter().enumerate() {
+        if !quotes.outside(ch, chars.get(index + 1).copied()) {
+            continue;
+        }
+        match ch {
+            '(' | '[' | '{' => {
                 open.push(lists.len());
                 lists.push(List {
                     open: index,
@@ -13188,17 +13161,17 @@ fn wrap_content(prefix: &str, content: &str, width: usize, single_item: bool) ->
                     commas: Vec::new(),
                 });
             }
-            ')' | ']' | '}' if !quoted => {
+            ')' | ']' | '}' => {
                 if let Some(list) = open.pop() {
                     lists[list].close = Some(index);
                 }
             }
-            ',' if !quoted => {
+            ',' => {
                 if let Some(&list) = open.last() {
                     lists[list].commas.push(index);
                 }
             }
-            ' ' if !quoted => {
+            ' ' => {
                 // The expression printer puts a space on each side of a
                 // binary operator. A unary minus stays beside its operand.
                 if matches!(
@@ -13214,7 +13187,6 @@ fn wrap_content(prefix: &str, content: &str, width: usize, single_item: bool) ->
             }
             _ => {}
         }
-        index += 1;
     }
     let lead = prefix.chars().count();
     let breakable = |list: &&List| {
@@ -14617,6 +14589,14 @@ fn format_surface_expr_prec(out: &mut String, expr: &Expr, minimum: u8) {
                 format_surface_expr_prec(out, item, 0);
             }
             out.push(']');
+        }
+        Expr::Call(name, args) if name == interpolation::WRITTEN_INTERPOLATION => {
+            let [Expr::String(written)] = args.as_slice() else {
+                unreachable!("the formatter keeps one source string")
+            };
+            out.push('"');
+            out.push_str(written);
+            out.push('"');
         }
         // `trim` is a function of the prelude on its receiver, written in
         // the method form as `count` is ([U12], section 3); both forms read
