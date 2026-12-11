@@ -1,0 +1,14 @@
+pub control locate(v: &[u8], at: usize) ■ found {part: &u8 ∈ v} │ missing
+│ ? at < len(v) → ■ found {&v[at]}
+│ ■ missing
+╵
+
+function byte_at_place(value: &u8): u8 := value
+
+pub control inspect(v: &[u8], at: usize) ■ found {value: u8, observed: u8} │ missing
+│ ? at < len(v) → ■ found {v[at], byte_at_place(v[at])}
+│ ■ missing
+╵
+
+//! run inspect([13, 177], 1) => done found {177, 177}
+//! run inspect([13, 177], 2) => done missing
