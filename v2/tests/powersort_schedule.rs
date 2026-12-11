@@ -54,10 +54,10 @@ control drive(ends: &[usize], total: usize) ■ plan {events: [usize], peak: usi
 "#;
 
 fn core(schedule: &str, extra: &str) -> String {
-    let source = format!("import \"schedule.rails\" as schedule\n{ORDERING}\n{DRIVER}\n{extra}");
+    let source = format!("{ORDERING}\n{DRIVER}\n{extra}");
     surface::elaborate_with_files("driver.rails", &mut |path| match path {
         "driver.rails" => Ok(source.clone()),
-        "schedule.rails" => Ok(schedule.to_owned()),
+        "powersort_schedule.rails" => Ok(schedule.to_owned()),
         _ => Err(format!("unknown module {path}")),
     })
     .unwrap()
