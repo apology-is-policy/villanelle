@@ -1412,6 +1412,8 @@ impl Solver {
         // What the certificate of a yes names, in the order of the search.
         let mut parts = Vec::new();
         let one_at_a_time = node_end.is_none();
+        let mode = if one_at_a_time { std::env::var("RC46_MODE").unwrap_or_default() } else { String::new() };
+
         let conjoin = |solver: &mut Solver, left, right, remaining: &mut u64| {
             let node_room = node_end.map_or(*remaining, |end| {
                 end.saturating_sub(solver.bdd.nodes_made()) as u64
@@ -1442,7 +1444,10 @@ impl Solver {
             }
             *budget -= 1;
             counts::count(|counts| counts.candidates += 1);
-            for (idx, added) in added_lemmas.iter_mut().enumerate() {
+            let lemma_count = added_lemmas.len();
+            for offset in 0..lemma_count {
+                let idx = if mode.contains("recentlemma") { lemma_count-1-offset } else { offset };
+                let added = &mut added_lemmas[idx];
                 if *added {
                     continue;
                 }
@@ -1562,25 +1567,23 @@ impl Solver {
                     // before adding a fact that the next model may satisfy.
                     let before = parts.len();
                     let mut failed = Vec::new();
-                    for (idx, &f) in self.facts.iter().enumerate() {
-                        if !added_facts[idx] && !self.holds_in(f, &mut truth) {
-                            added_facts[idx] = true;
-                            failed.push(f);
-                            parts.push(Part::Fact(idx));
-                            if one_at_a_time {
-                                break;
+                    let facts = self.facts.len();
+                    let instances = self.instances.len();
+                    for kind in if mode.contains("instancesfirst") { [true, false] } else { [false, true] } {
+                        let count = if kind { instances } else { facts };
+                        let reverse = if kind { mode.contains("recentinstance") } else { mode.contains("recentfact") };
+                        for offset in 0..count {
+                            let idx = if reverse { count-1-offset } else { offset };
+                            let f = if kind { self.instances[idx].formula } else { self.facts[idx] };
+                            let added = if kind { &mut added_instances[idx] } else { &mut added_facts[idx] };
+                            if !*added && !self.holds_in(f, &mut truth) {
+                                *added = true;
+                                failed.push(f);
+                                parts.push(if kind { Part::Instance(self.instances[idx].name.clone()) } else { Part::Fact(idx) });
+                                if one_at_a_time { break; }
                             }
                         }
-                    }
-                    for (idx, added) in added_instances.iter_mut().enumerate() {
-                        if one_at_a_time && !failed.is_empty() {
-                            break;
-                        }
-                        if !*added && !self.holds_in(self.instances[idx].formula, &mut truth) {
-                            *added = true;
-                            failed.push(self.instances[idx].formula);
-                            parts.push(Part::Instance(self.instances[idx].name.clone()));
-                        }
+                        if one_at_a_time && !failed.is_empty() { break; }
                     }
                     for formula in failed {
                         let Some(both) = conjoin(self, working, formula, budget) else {
