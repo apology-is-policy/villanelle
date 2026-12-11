@@ -7554,6 +7554,26 @@ zero findings. The forty-seed mutation report was byte-identical to checkpoint
 reports and their recorded digests are retained in [the
 campaign](https://github.com/apology-is-policy/villanelle/actions/runs/48850172832).
 
+### 16.179 Field diagnostics through the public settings server, 11 December 2026
+
+The paper application specifies three distinct refusals of a decoded settings
+edit. The public native server now receives those requests through its normal
+HTTP entry and a real settings file. One string field gives “Expected exactly
+two string fields: key and value”. Two fields with no key give “Missing key
+field”. Two fields with no value give “Missing value field”. Each response has
+status 400 and the UTF-8 plain-text media type. After each response, the
+original Unicode file still has its exact byte sequence, including its
+noncanonical spacing.
+
+A valid edit sends the value before the key and changes the selected setting
+to the empty string. The 200 response contains the specified JSON, and the
+saved document keeps the unrelated Unicode setting. The focused run rebuilt
+the application with a changed missing-value branch. That executable returned
+“Missing key field” and the new check failed on the response body. Run the
+existing native host smoke driver in the V2 suite to exercise these four
+requests. [Public server and diagnostic
+control](https://github.com/apology-is-policy/villanelle/actions/runs/48853080548)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
