@@ -91,9 +91,14 @@ fn a_window_item_keeps_its_source_live_and_rejects_an_intervening_write() {
         script::check_surface_entry(FILE, &format!("{source}\n//! run {call} => stuck X4 B1\n"));
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert!(report.stuck_in.contains_key("held"));
+    let error = check_source(&source).unwrap_err();
+    assert_eq!((error.control.as_str(), error.clause), ("held", "L3"));
+}
+
+fn check_source(source: &str) -> Result<(), check::Error> {
     let typed = surface::elaborate_with_files(FILE, &mut |path| {
         if path == FILE {
-            Ok(source.clone())
+            Ok(source.to_owned())
         } else {
             std::fs::read_to_string(path).map_err(|e| e.to_string())
         }
@@ -101,6 +106,28 @@ fn a_window_item_keeps_its_source_live_and_rejects_an_intervening_write() {
     .unwrap()
     .resolve()
     .unwrap();
-    let error = check::check(&typed).unwrap_err();
-    assert_eq!((error.control.as_str(), error.clause), ("held", "L3"));
+    check::check(&typed).map(|_| ())
+}
+
+#[test]
+fn constructing_a_window_directly_still_requires_the_bounds_of_get() {
+    for (begin, end) in [(1, 0), (0, 2)] {
+        let source = format!(
+            r#"{SOURCE}
+control forged(values: &[string]) ■ found {{word: string}} │ outside
+│ view: traversal.window<string> := traversal.window {{values, {begin}, {end}}}
+│ Δ traversal.get(view, 0): found {{value}} │ finished → ■ outside
+│ ■ found {{clone(value)}}
+╵
+"#
+        );
+        let report = script::check_surface_entry(
+            FILE,
+            &format!("{source}\n//! run forged([\"x\"]) => stuck X7 E-Call\n"),
+        );
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert!(report.stuck_in.contains_key("forged"));
+        let error = check_source(&source).unwrap_err();
+        assert_eq!((error.control.as_str(), error.clause), ("forged", "P3"));
+    }
 }
