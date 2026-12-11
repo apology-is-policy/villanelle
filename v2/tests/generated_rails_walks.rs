@@ -262,7 +262,23 @@ fn ordered_map_walks_match_sorted_entries_and_exhaustive_key_lookup_at_both_widt
             .lines()
             .rfind(|line| line.starts_with("//! run"))
             .unwrap();
-        assert_eq!(data.matches('↦').count(), size);
+        let (_, literal) = data.split_once("walk({").unwrap();
+        let (literal, _) = literal.split_once("})").unwrap();
+        let keys: Vec<u8> = literal
+            .split(',')
+            .map(|entry| {
+                let (key, _) = entry.split_once('↦').unwrap();
+                key.trim().parse().unwrap()
+            })
+            .collect();
+        assert_eq!(&keys[..2], &[255, 0]);
+        assert_eq!(keys.len(), size);
+        assert_eq!(
+            keys.into_iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            size
+        );
         assert!(source.contains("out.push(u64(key))"));
         let wrong = source.replace("out.push(u64(key))", "out.push(u64(value))");
         let result = script::check_surface(&wrong);
