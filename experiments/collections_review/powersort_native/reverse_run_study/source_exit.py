@@ -12,7 +12,18 @@ line = "│ Δ prepare_run(~values, 0, rule): prepared {initial} │ finished �
 workspace = ("│ ~scratch: [order.item] := []\n"
              "│ ~stack: [schedule.pending_run] := []\n").encode()
 assert original.count(workspace + line) == 1
-if len(sys.argv) > 2 and sys.argv[2] == "preserve":
+variant = sys.argv[2] if len(sys.argv) > 2 else "fast"
+if variant == "peeled":
+    early = """│ ? initial = n →
+│ ┆ Δ merge_pending(~values, ~scratch, ~stack, 0, initial, 0, rule)
+│ ┆ ├ finished →
+│ ┆ │ ┆ values.append(scratch)
+│ ┆ │ ┆ ■ sorted {values}
+│ ┆ ├ held    → ⊥
+│ ┆ └ invalid → □ repair
+""".encode()
+    patched = original.replace(line, line + early)
+elif variant == "preserve":
     early = ("│ ? initial = n →\n"
              "│ ┆ values.append(scratch)\n"
              "│ ┆ ■ sorted {values}\n").encode()

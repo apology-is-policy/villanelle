@@ -112,7 +112,9 @@ fn compare_checked_workspaces() {
                     &config,
                 );
                 assert_eq!(out.verdict, differential::Verdict::Same);
-                let want = if *shape == "single" && version != "original" && stem != "prepare_run⟨"
+                let want = if *shape == "single"
+                    && (version == "fast" || version == "preserve")
+                    && stem != "prepare_run⟨"
                 {
                     &wanted
                 } else {
