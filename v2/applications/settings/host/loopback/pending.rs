@@ -1,10 +1,15 @@
 //! A V2 pending host state holds the shared operation until selection or withdrawal.
-use crate::rust_api::{Poll, http_accept_outcome, http_receive_outcome};
+use crate::rust_api::{
+    Poll, http_accept_outcome, http_connection_finish_outcome, http_receive_outcome,
+    http_send_outcome,
+};
 use std::{ffi::c_void, os::fd::RawFd};
 
 pub(crate) enum End {
     Accept(http_accept_outcome),
     Receive(http_receive_outcome),
+    Send(http_send_outcome),
+    Finish(http_connection_finish_outcome),
     PollError(String),
 }
 
@@ -24,6 +29,7 @@ pub(crate) fn start(poll: impl FnMut() -> Poll<End> + 'static) -> *mut c_void {
 unsafe extern "C" fn settings_pending_ready(
     state: *mut c_void,
     fd: *mut RawFd,
+    writable: *mut bool,
     timeout_ms: *mut i32,
 ) -> bool {
     let wait = unsafe { &mut *state.cast::<Pending>() };
@@ -34,6 +40,7 @@ unsafe extern "C" fn settings_pending_ready(
         }
         Poll::Pending(next) => unsafe {
             fd.write(next.fd);
+            writable.write(next.writable);
             // The profile caps its deadline at 60 seconds. Round up for poll(2).
             timeout_ms.write(next.after.as_nanos().div_ceil(1_000_000) as i32);
             false
