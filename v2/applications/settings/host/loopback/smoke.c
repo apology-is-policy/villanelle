@@ -8,6 +8,10 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+/* Only the synchronous public entries are invoked by this consumer. */
+uint8_t vn2_should_cancel_root(uint64_t turn) { (void)turn; return 0; }
+uint64_t vn2_pick_turn(uint64_t count) { assert(count); return 0; }
+
 static void release_text(vn2_string *s) {
     assert(s->cap && s->data);
     free((void *)s->data);

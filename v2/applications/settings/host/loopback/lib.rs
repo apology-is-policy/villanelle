@@ -2,6 +2,11 @@
 use std::ffi::c_void;
 use std::net::{Ipv4Addr, TcpListener};
 
+mod accept;
+use accept::{http, rust_api};
+#[path = "../../../../../library/host/loopback_http_accept.rs"]
+mod polled_accept;
+
 unsafe extern "C" {
     fn loopback_store_text(out: *mut c_void, data: *const u8, len: usize);
 }
