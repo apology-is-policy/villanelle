@@ -7,7 +7,7 @@ use std::{
     ffi::{c_int, c_void},
     io,
     net::TcpStream,
-    os::fd::FromRawFd,
+    os::fd::{AsRawFd, FromRawFd},
     time::{Duration, Instant},
 };
 
@@ -17,6 +17,7 @@ pub(crate) struct ClientConnection {
 
 unsafe extern "C" {
     fn settings_client_open_socket(port: u16) -> c_int;
+    fn settings_client_connect_ready(fd: c_int) -> c_int;
     fn settings_client_store_text(out: *mut c_void, bytes: *const u8, len: usize);
 }
 
@@ -49,25 +50,25 @@ extern "C" fn settings_client_start_connect(
             Ok(socket) => socket,
             Err(error) => return Poll::Ready(End::ClientConnect(Err(error))),
         };
-        let status = socket.take_error().and_then(|error| {
-            if let Some(error) = error {
-                return Err(error);
-            }
-            socket.peer_addr().map(|_| ())
-        });
-        match status {
-            Ok(()) => Poll::Ready(End::ClientConnect(Ok(socket))),
-            Err(error) if error.kind() == io::ErrorKind::NotConnected => {
-                let left = end.saturating_duration_since(Instant::now());
-                if left.is_zero() {
-                    return Poll::Ready(End::ClientConnect(Err(io::ErrorKind::TimedOut.into())));
-                }
-                let wait = Wait::writable(&socket).or_after(left);
-                connecting = Some(Ok(socket));
-                Poll::Pending(wait)
-            }
-            Err(error) => Poll::Ready(End::ClientConnect(Err(error))),
+        // A nonblocking connect reports its final SO_ERROR after writable readiness.
+        // Reading it before that point can race the kernel completing the connection.
+        let ready = unsafe { settings_client_connect_ready(socket.as_raw_fd()) };
+        if ready < 0 {
+            return Poll::Ready(End::ClientConnect(Err(io::Error::last_os_error())));
         }
+        if ready > 0 {
+            let result = socket
+                .take_error()
+                .and_then(|error| error.map_or(Ok(socket), Err));
+            return Poll::Ready(End::ClientConnect(result));
+        }
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Poll::Ready(End::ClientConnect(Err(io::ErrorKind::TimedOut.into())));
+        }
+        let wait = Wait::writable(&socket).or_after(left);
+        connecting = Some(Ok(socket));
+        Poll::Pending(wait)
     })
 }
 
