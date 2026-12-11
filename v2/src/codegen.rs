@@ -2448,20 +2448,26 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         );
         let _ = writeln!(out, "entry:");
         let _ = writeln!(out, "  %v = load %vn2.string, ptr %s");
-        let _ = writeln!(out, "  %cap = extractvalue %vn2.string %v, 2");
-        let _ = writeln!(out, "  %is_heap = icmp ne {u} %cap, 0");
-        let _ = writeln!(out, "  br i1 %is_heap, label %heap_copy, label %ret_static");
-        let _ = writeln!(out, "ret_static:");
-        let _ = writeln!(out, "  ret %vn2.string %v");
-        let _ = writeln!(out, "heap_copy:");
-        let _ = writeln!(out, "  %p = extractvalue %vn2.string %v, 0");
         let _ = writeln!(out, "  %len = extractvalue %vn2.string %v, 1");
         let _ = writeln!(out, "  %is_empty = icmp eq {u} %len, 0");
-        let _ = writeln!(out, "  br i1 %is_empty, label %ret_empty, label %alloc");
+        let _ = writeln!(out, "  br i1 %is_empty, label %ret_empty, label %nonempty");
         let _ = writeln!(out, "ret_empty:");
         let _ = writeln!(out, "  ret %vn2.string zeroinitializer");
-        let _ = writeln!(out, "alloc:");
+        let _ = writeln!(out, "nonempty:");
+        let _ = writeln!(out, "  %cap = extractvalue %vn2.string %v, 2");
+        let _ = writeln!(out, "  %static = icmp eq {u} %cap, 0");
+        let _ = writeln!(out, "  br i1 %static, label %ret_static, label %copy");
+        let _ = writeln!(out, "ret_static:");
+        let _ = writeln!(out, "  ret %vn2.string %v");
+        let _ = writeln!(out, "copy:");
+        let _ = writeln!(out, "  %p = extractvalue %vn2.string %v, 0");
         let _ = writeln!(out, "  %new_cap = add {u} %len, 1");
+        let _ = writeln!(out, "  %over = icmp eq {u} %new_cap, 0");
+        let _ = writeln!(out, "  br i1 %over, label %exhausted, label %alloc");
+        let _ = writeln!(out, "exhausted:");
+        let _ = writeln!(out, "  call void @vn2_exhaust()");
+        let _ = writeln!(out, "  unreachable");
+        let _ = writeln!(out, "alloc:");
         let mut l64 = "%l64".to_string();
         let mut nc64 = "%nc64".to_string();
         let len64 = zext_u_to_64("%len", &mut l64, out);
@@ -2469,7 +2475,7 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let _ = writeln!(out, "  %buf = call ptr @malloc(i64 {ncap64})");
         emit_storage_check(out, "%buf", &ncap64, "buf");
         let _ = writeln!(out, "  call ptr @memcpy(ptr %buf, ptr %p, i64 {len64})");
-        let _ = writeln!(out, "  %nul = getelementptr i8, ptr %buf, {u} %len");
+        let _ = writeln!(out, "  %nul = getelementptr i8, ptr %buf, i64 {len64}");
         let _ = writeln!(out, "  store i8 0, ptr %nul");
         let _ = writeln!(out, "  %s0 = insertvalue %vn2.string undef, ptr %buf, 0");
         let _ = writeln!(out, "  %s1 = insertvalue %vn2.string %s0, {u} %len, 1");
@@ -4295,21 +4301,32 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
         self.reg.usize_ty
     }
 
-    /// The address of a vector that holds what the slice `slice` borrows,
-    /// for the code that reads a vector at an address: a header in the
-    /// frame of this activation with the slice's data and length, and a
-    /// capacity of that length, which nothing grows through a shared borrow
-    /// (review RB23). Where nothing else sees it, LLVM takes it apart.
+    /// Addressable storage for reads of a span. Only its data and byte/element
+    /// count are available. The read header never owns or releases its range.
+    /// Its capacity equals the readable extent: a nonempty text borrow must
+    /// take the copy path if cloned, even when it began at an immortal literal.
     fn slice_header(&mut self, slice: &str, text: bool) -> String {
         let u = self.usize_ty();
         let ty = if text { "%vn2.string" } else { "%vn2.vec" };
         let header = self.alloc_temp(ty);
         let len = self.fresh_reg();
         let at_cap = self.fresh_reg();
-        let capacity = if text { "0" } else { &len };
         let _ = writeln!(
             self.code,
-            "  store %vn2.slice {slice}, ptr {header}\n  {len} = extractvalue %vn2.slice {slice}, 1\n  {at_cap} = getelementptr {ty}, ptr {header}, i32 0, i32 2\n  store {u} {capacity}, ptr {at_cap}"
+            "  store %vn2.slice {slice}, ptr {header}\n  {len} = extractvalue %vn2.slice {slice}, 1\n  {at_cap} = getelementptr {ty}, ptr {header}, i32 0, i32 2\n  store {u} {len}, ptr {at_cap}"
+        );
+        header
+    }
+
+    /// The foreign argument is explicitly borrowed. Its temporary C header
+    /// advertises no owned allocation, including when a host request suspends.
+    fn host_text_header(&mut self, slice: &str) -> String {
+        let header = self.alloc_temp("%vn2.string");
+        let at_cap = self.fresh_reg();
+        let u = self.usize_ty();
+        let _ = writeln!(
+            self.code,
+            "  store %vn2.slice {slice}, ptr {header}\n  {at_cap} = getelementptr %vn2.string, ptr {header}, i32 0, i32 2\n  store {u} 0, ptr {at_cap}"
         );
         header
     }
@@ -6811,7 +6828,7 @@ fn emit_operation_call(
                     // given at an address, as any aggregate (review RB23).
                     let slice = em.borrow_at(&raw, &param.ty);
                     if is_extern && is_text_span(&param.ty) {
-                        let header = em.slice_header(&slice, true);
+                        let header = em.host_text_header(&slice);
                         call_args.push(format!("ptr {header}"));
                     } else if is_extern {
                         let tmp = em.alloc_temp("%vn2.slice");
@@ -9090,14 +9107,9 @@ fn harness_slice_of(ir: &mut String, header: &str, u: &str, name: &str) -> Strin
 /// in harness code (as [`IrEmitter::slice_header`]).
 fn harness_slice_header(ir: &mut String, slice: &str, u: &str, name: &str, text: bool) -> String {
     let ty = if text { "%vn2.string" } else { "%vn2.vec" };
-    let capacity = if text {
-        "0".into()
-    } else {
-        format!("{name}.l")
-    };
     let _ = writeln!(
         ir,
-        "  {name} = alloca {ty}\n  {name}.d = extractvalue %vn2.slice {slice}, 0\n  {name}.l = extractvalue %vn2.slice {slice}, 1\n  {name}.ad = getelementptr {ty}, ptr {name}, i32 0, i32 0\n  {name}.al = getelementptr {ty}, ptr {name}, i32 0, i32 1\n  {name}.ac = getelementptr {ty}, ptr {name}, i32 0, i32 2\n  store ptr {name}.d, ptr {name}.ad\n  store {u} {name}.l, ptr {name}.al\n  store {u} {capacity}, ptr {name}.ac"
+        "  {name} = alloca {ty}\n  {name}.d = extractvalue %vn2.slice {slice}, 0\n  {name}.l = extractvalue %vn2.slice {slice}, 1\n  {name}.ad = getelementptr {ty}, ptr {name}, i32 0, i32 0\n  {name}.al = getelementptr {ty}, ptr {name}, i32 0, i32 1\n  {name}.ac = getelementptr {ty}, ptr {name}, i32 0, i32 2\n  store ptr {name}.d, ptr {name}.ad\n  store {u} {name}.l, ptr {name}.al\n  store {u} {name}.l, ptr {name}.ac"
     );
     name.to_string()
 }
