@@ -12,6 +12,7 @@ def body(text):
     return re.search(r"^define internal fastcc i32 @vn2_ctrl_5\([^\n]*\) nounwind \{\n[\s\S]*?^\}\n", text, re.M)[0]
 assert body(ordinary) == body(directed)
 assert body(ordinary) != body(compiled)
+assert ordinary.replace(body(ordinary), body(compiled)) == compiled
 Path("source_directed.ll").write_text(directed.replace(body(directed), body(compiled)))
 Path("directed.ll").write_text(directed)
 
