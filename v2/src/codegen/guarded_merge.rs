@@ -2,8 +2,11 @@
 //! in an otherwise empty scratch vector. Between comparisons, the gap left
 //! among the elements of the input is exactly as long as the remaining buffer.
 //! Closing that gap recovers the reference's permutation even on termination.
+mod receiver_study;
+
 use super::{IrEmitter, RuntimeRegistry, emit_grown_capacity, emit_storage_check, type_size_align};
 use crate::typed::{ControlId, Kind, Program, Type};
+use receiver_study::Mode;
 use std::fmt::Write as _;
 
 pub(super) fn emit<'a>(
@@ -30,6 +33,8 @@ pub(super) fn emit<'a>(
     let ll = em.llvm_ty(item);
     let rule_ty = em.llvm_ty(&merge.parameters[5].ty);
     let receiver = merge.parameters[5].ty.deref_type();
+    let mode = Mode::select(program, cmp);
+    let receiver_ll = em.llvm_ty(receiver);
     let rule_attrs =
         if program.kind(receiver) == Kind::Copy && !program.contains_borrow_or_view(receiver) {
             // This shared receiver consists of plain copyable fields. None can
@@ -124,29 +129,106 @@ merge.buffer:
             em.code,
             r#"{dir}.start:
   %{dir}.bytes = mul i64 %{side}, %stride
-  call void @llvm.memcpy.p0.p0.i64(ptr %buffer, ptr {source}, i64 %{dir}.bytes, i1 false)
-  br label %{dir}.loop
-{dir}.loop:
-  %{dir}.held = phi i64 [ %{side}, %{dir}.start ], [ %{dir}.held.next, %{dir}.consume.saved ], [ %{dir}.held, %{dir}.consume.main ]"#
+  call void @llvm.memcpy.p0.p0.i64(ptr %buffer, ptr {source}, i64 %{dir}.bytes, i1 false)"#
+        );
+        let shape = MergeLoop {
+            front,
+            side,
+            ll: &ll,
+            rule_ty: &rule_ty,
+            element_ref: &cmp.parameters[1].ty,
+            compare,
+            terminates: term_tys[compare].is_some(),
+        };
+        match mode {
+            Mode::Original => {
+                let _ = writeln!(em.code, "  br label %{dir}.loop");
+                shape.emit(&mut em, dir, dir, "%rule");
+            }
+            Mode::LocalCopy => {
+                let _ = writeln!(
+                    em.code,
+                    "  %{dir}.bit = load i1, ptr %rule\n  %{dir}.receiver = alloca {receiver_ll}\n  store i1 %{dir}.bit, ptr %{dir}.receiver\n  br label %{dir}.loop"
+                );
+                shape.emit(&mut em, dir, dir, &format!("%{dir}.receiver"));
+            }
+            Mode::Split => {
+                let _ = writeln!(
+                    em.code,
+                    "  %{dir}.bit = load i1, ptr %rule\n  br i1 %{dir}.bit, label %{dir}.true.loop, label %{dir}.false.loop"
+                );
+                for value in [false, true] {
+                    shape.emit(
+                        &mut em,
+                        &format!("{dir}.{value}"),
+                        dir,
+                        &format!("@vn2_merge_rule_{id}_{value}"),
+                    );
+                }
+            }
+        }
+    }
+    out.push_str(&em.code);
+    out.push_str("merged:\n  ret i32 0\n}\n\n");
+    if mode == Mode::Split {
+        for value in [false, true] {
+            let _ = writeln!(
+                out,
+                "@vn2_merge_rule_{id}_{value} = private constant {receiver_ll} {{ i1 {value} }}"
+            );
+        }
+    }
+}
+
+struct MergeLoop<'a> {
+    front: bool,
+    side: &'a str,
+    ll: &'a str,
+    rule_ty: &'a str,
+    element_ref: &'a Type,
+    compare: ControlId,
+    terminates: bool,
+}
+
+impl MergeLoop<'_> {
+    fn emit(&self, em: &mut IrEmitter<'_, '_>, dir: &str, from: &str, rule: &str) {
+        let Self {
+            front,
+            side,
+            ll,
+            rule_ty,
+            element_ref,
+            compare,
+            terminates,
+        } = *self;
+        let _ = writeln!(
+            em.code,
+            r#"{dir}.loop:
+  %{dir}.held = phi i64 [ %{side}, %{from}.start ], [ %{dir}.held.next, %{dir}.consume.saved ], [ %{dir}.held, %{dir}.consume.main ]"#
         );
         // Keep the gap and both run cursors, so a hot iteration advances its
         // selected source and its destination by exactly one element.
         if front {
-            em.code.push_str(r#"  %front.hole = phi ptr [ %base, %front.start ], [ %front.hole.next, %front.consume.saved ], [ %front.hole.next, %front.consume.main ]
-  %front.saved = phi ptr [ %buffer, %front.start ], [ %front.saved.next, %front.consume.saved ], [ %front.saved, %front.consume.main ]
-  %front.main = phi ptr [ %split, %front.start ], [ %front.main, %front.consume.saved ], [ %front.main.next, %front.consume.main ]
-"#);
+            let _ = writeln!(
+                em.code,
+                r#"  %{dir}.hole = phi ptr [ %base, %{from}.start ], [ %{dir}.hole.next, %{dir}.consume.saved ], [ %{dir}.hole.next, %{dir}.consume.main ]
+  %{dir}.saved = phi ptr [ %buffer, %{from}.start ], [ %{dir}.saved.next, %{dir}.consume.saved ], [ %{dir}.saved, %{dir}.consume.main ]
+  %{dir}.main = phi ptr [ %split, %{from}.start ], [ %{dir}.main, %{dir}.consume.saved ], [ %{dir}.main.next, %{dir}.consume.main ]"#
+            );
         } else {
-            em.code.push_str(r#"  %back.hole = phi ptr [ %split, %back.start ], [ %back.hole, %back.consume.saved ], [ %back.main, %back.consume.main ]
-"#);
+            let _ = writeln!(
+                em.code,
+                r#"  %{dir}.hole = phi ptr [ %split, %{from}.start ], [ %{dir}.hole, %{dir}.consume.saved ], [ %{dir}.main, %{dir}.consume.main ]"#
+            );
         }
         // All closed element representations occupy at least one byte, even
         // an empty struct. The unbuffered run ends at its sentinel address.
-        let (cursor, limit) = if front {
-            ("%front.main", "%limit")
+        let cursor = if front {
+            format!("%{dir}.main")
         } else {
-            ("%back.hole", "%base")
+            format!("%{dir}.hole")
         };
+        let limit = if front { "%limit" } else { "%base" };
         let _ = writeln!(
             em.code,
             r#"  %{dir}.used = icmp eq i64 %{dir}.held, 0
@@ -156,42 +238,36 @@ merge.buffer:
   br i1 %{dir}.drained, label %{dir}.close, label %{dir}.compare
 {dir}.compare:"#
         );
-        let (dest, saved, main, left, right) = if front {
-            (
-                "%front.hole",
-                "%front.saved",
-                "%front.main",
-                "%front.saved",
-                "%front.main",
-            )
+        let dest = if front {
+            format!("%{dir}.hole")
         } else {
             let _ = writeln!(
                 em.code,
-                r#"  %back.last = sub i64 %back.held, 1
-  %back.dest = getelementptr {ll}, ptr %back.hole, i64 %back.last
-  %back.saved = getelementptr {ll}, ptr %buffer, i64 %back.last
-  %back.main = getelementptr {ll}, ptr %back.hole, i64 -1"#
+                r#"  %{dir}.last = sub i64 %{dir}.held, 1
+  %{dir}.dest = getelementptr {ll}, ptr %{dir}.hole, i64 %{dir}.last
+  %{dir}.saved = getelementptr {ll}, ptr %buffer, i64 %{dir}.last
+  %{dir}.main = getelementptr {ll}, ptr %{dir}.hole, i64 -1"#
             );
-            (
-                "%back.dest",
-                "%back.saved",
-                "%back.main",
-                "%back.main",
-                "%back.saved",
-            )
+            format!("%{dir}.dest")
         };
-        let mut args = vec![format!("{rule_ty} %rule")];
-        let ty = &cmp.parameters[1].ty;
-        for element in [left, right] {
-            let value = em.borrow_at(element, ty);
-            args.push(format!("{} {value}", em.llvm_ty(ty)));
+        let saved = format!("%{dir}.saved");
+        let main = format!("%{dir}.main");
+        let elements = if front {
+            [&saved, &main]
+        } else {
+            [&main, &saved]
+        };
+        let mut args = vec![format!("{rule_ty} {rule}")];
+        for element in elements {
+            let value = em.borrow_at(element, element_ref);
+            args.push(format!("{} {value}", em.llvm_ty(element_ref)));
         }
-        if term_tys[compare].is_some() {
+        if terminates {
             args.push("ptr %out_term".into());
         }
         let args = args.join(", ");
         let next_destination = if front {
-            format!("  %front.hole.next = getelementptr {ll}, ptr %front.hole, i64 1\n")
+            format!("  %{dir}.hole.next = getelementptr {ll}, ptr %{dir}.hole, i64 1\n")
         } else {
             String::new()
         };
@@ -207,7 +283,7 @@ merge.buffer:
 {next_destination}  %{dir}.take.saved = icmp ne i32 %{dir}.tag, 2
   br i1 %{dir}.take.saved, label %{dir}.consume.saved, label %{dir}.consume.main"#
         );
-        for (arm, src) in [("saved", saved), ("main", main)] {
+        for (arm, src) in [("saved", &saved), ("main", &main)] {
             let _ = writeln!(
                 em.code,
                 r#"{dir}.consume.{arm}:
@@ -216,7 +292,7 @@ merge.buffer:
             if front {
                 let _ = writeln!(
                     em.code,
-                    "  %front.{arm}.next = getelementptr {ll}, ptr {src}, i64 1"
+                    "  %{dir}.{arm}.next = getelementptr {ll}, ptr {src}, i64 1"
                 );
             }
             if arm == "saved" {
@@ -230,13 +306,11 @@ merge.buffer:
   %{dir}.status = phi i32 [ 0, %{dir}.gap ], [ %{dir}.tag, %{dir}.compare ]
   %{dir}.restore.bytes = mul i64 %{dir}.held, %stride"#
         );
-        let remaining = if front { "%front.saved" } else { "%buffer" };
+        let remaining = if front { &*saved } else { "%buffer" };
         let _ = writeln!(
             em.code,
             r#"  call void @llvm.memcpy.p0.p0.i64(ptr %{dir}.hole, ptr {remaining}, i64 %{dir}.restore.bytes, i1 false)
   ret i32 %{dir}.status"#
         );
     }
-    out.push_str(&em.code);
-    out.push_str("merged:\n  ret i32 0\n}\n\n");
 }
