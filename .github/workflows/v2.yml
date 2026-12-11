@@ -1,4 +1,4 @@
-name: Audit view field mutations
+name: Field-mutant audit fixture
 on: workflow_dispatch
 permissions:
   contents: read
@@ -10,17 +10,10 @@ jobs:
     runs-on: ubuntu-24.04
     defaults:
       run:
+        shell: bash
         working-directory: v2
     steps:
       - uses: actions/checkout@v4
       - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cargo build --release --locked --bin vn2
-      - run: |
-          mkdir -p "$RUNNER_TEMP/field-audit/pairs"
-          target/release/vn2 audit --slice 5 --seeds 40 --count 100 --draw 1 --out "$RUNNER_TEMP/field-audit/pairs" > "$RUNNER_TEMP/field-audit/audit.txt"
-          tail -n 1 "$RUNNER_TEMP/field-audit/audit.txt"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: field-audit
-          path: ${{ runner.temp }}/field-audit
+      - run: cargo test --locked --test audit --no-fail-fast
+      - run: cargo test --locked --test harness the_mutator_conflicts_with_a_generated_view_field_before_its_use

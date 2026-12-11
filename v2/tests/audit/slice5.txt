@@ -45,6 +45,10 @@
 ┄ mutants of seed 17 left the sample. One mutant of its new program and
 ┄ seven mutants of unchanged programs entered. Seed 36 contributed no
 ┄ mutant to either sample.
+┄ Drawn again on 11 December 2026 after the mutator began conflicting with
+┄ the places lent to view fields. The 100 seed/index pairs and their counts
+┄ are the same. In 99 pairs both source files are byte-identical. Seed 17,
+┄ mutant 143 now removes the struct v10. It previously removed v11.
 
 seed 1, mutant 15, SwapStatements in `g0`: equivalent. l4 starts at i5 = 0, takes t7.true and leaves with the string v9 on that iteration. The independent v8 = 4 * (0 - 0) has no reader. [E-Exhaust] Both executions make v8 and v9 before leaving. The mutant requests storage for the string before the integer.
 
@@ -132,7 +136,7 @@ seed 16, mutant 116, ExtendBorrow in `g0`: equivalent. The new shared borrow of 
 
 seed 16, mutant 332, ShiftLiteral in `g1`: equivalent. The first conjunct asks if zero exceeds a collection length. It is always false, so the changed remainder cannot change the restart argument.
 
-seed 17, mutant 143, RemoveStatement in `g1`: equivalent. v11 holds the constant 4 only when q1 returns hit. No later statement of g1 reads v11. The projection from window8 and the calls and payload of g1 are identical. [E-Exhaust] Only the original asks for storage for v11 on d4.hit. Refusing it there can stop the original before d17 calls e1.
+seed 17, mutant 143, RemoveStatement in `g1`: equivalent. On d4.hit, g1 builds v10 = st0 {14, 3, 0} after reading window8.source1. No later statement of g1 reads v10. Both versions bind v11 to 4, call e1 and return the same ok payload. [E-Exhaust] Only the original asks for storage for v10. Refusing that request can stop it before v11 is bound.
 
 seed 18, mutant 256, RemoveStatement in `w0`: equivalent. The preceding unconditional binding initializes v22 to i16.min. The removed obligation reads that immutable value, always holds and makes no binding. Execution continues at h1 in both programs.
 
