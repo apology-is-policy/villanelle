@@ -12,6 +12,12 @@ extern async control http_receive(connection: &http_connection)
     ■ headers_too_large │ body_too_large │ unsupported_transfer │ unsupported_expectation
     ■ timed_out │ disconnected │ failed {message: string} │ cancelled
     uses net.read
+extern async control http_send(
+    connection: &http_connection, status: u32, body: string, media: string, allow: string
+) ■ sent │ failed {message: string}
+    uses net.write
+extern async control http_finish(connection: http_connection) ■ closed │ failed {message: string}
+    uses net.write
 extern control http_close(connection: http_connection) ■ closed │ failed {message: string}
 extern control http_release(listener: http_listener) ■ released
 
@@ -34,6 +40,18 @@ pub async control receive_cancellable(connection: &http_connection)
     ■ timed_out │ disconnected │ failed {message: string} │ cancelled
     uses net.read
 │ forward await http_receive(connection)
+╵
+
+pub async control send(
+    connection: &http_connection, status: u32, body: string, media: string, allow: string
+) ■ sent │ failed {message: string}
+    uses net.write
+│ forward await http_send(connection, status, body, media, allow)
+╵
+
+pub async control finish(connection: http_connection) ■ closed │ failed {message: string}
+    uses net.write
+│ forward await http_finish(▾connection)
 ╵
 
 pub contingent control close(connection: http_connection) ■ closed │ failed {message: string}
