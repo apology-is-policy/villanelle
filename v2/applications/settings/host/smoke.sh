@@ -12,3 +12,4 @@ python3 "$host/test_cli.py" "$tmp/settings" "$tmp/data"
 "$host/build.sh" --http-smoke "$vn2" "$tmp/http-smoke"
 mkdir "$tmp/http-data"
 (cd "$tmp/http-data" && "$tmp/http-smoke")
+python3 "$host/test_status_edits.py" "$vn2" "$tmp"

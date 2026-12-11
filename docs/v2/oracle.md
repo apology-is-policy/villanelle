@@ -6621,6 +6621,21 @@ effect trace. They run through both interpreters and 512 native executions.
 Reordering the host and origin checks changes the expected 403 message on the
 combined header case. The write handlers and socket framing are separate work.
 
+### 16.124 Process statuses from the selected Rails contract, 11 December 2026
+
+The Rails reader records the numeric defaults of the final outcome groups
+named by an entry. The C header emits a status constant alongside each
+annotated alternative, and checks for a collision with any other emitted
+outcome or status constant. The settings launcher reads those constants for
+display and lookup. Update and removal keep their established entry-specific
+mappings.
+
+Run `cargo test --test process_status_metadata` and the settings host smoke.
+The latter rebuilds the executable from edited source annotations and observes
+the changed process status. Nested calls still return ordinary tags. Printed
+core currently contains no process defaults, so this evidence applies to
+compilation from a Rails source entry.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

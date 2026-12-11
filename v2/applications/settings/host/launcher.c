@@ -13,11 +13,14 @@ enum message { NONE, UNCERTAIN, INVALID_FILE, STORAGE_FAILED };
 typedef struct { const char *name; int status; enum message field; } outcome;
 
 static const outcome main_ends[] = {
-    [VN2_MAIN_DONE] = {"done", 0, NONE}, [VN2_MAIN_FAILED] = {"failed", 1, NONE},
+    [VN2_MAIN_DONE] = {"done", VN2_STATUS_MAIN_DONE, NONE},
+    [VN2_MAIN_FAILED] = {"failed", VN2_STATUS_MAIN_FAILED, NONE},
 };
 static const outcome get_ends[] = {
-    [VN2_MAIN__GET_DONE] = {"done", 0, NONE}, [VN2_MAIN__GET_FAILED] = {"failed", 1, NONE},
-    [VN2_MAIN__GET_MISSING] = {"missing", 3, NONE}, [VN2_MAIN__GET_INVALID_KEY] = {"invalid_key", 2, NONE},
+    [VN2_MAIN__GET_DONE] = {"done", VN2_STATUS_MAIN__GET_DONE, NONE},
+    [VN2_MAIN__GET_FAILED] = {"failed", VN2_STATUS_MAIN__GET_FAILED, NONE},
+    [VN2_MAIN__GET_MISSING] = {"missing", VN2_STATUS_MAIN__GET_MISSING, NONE},
+    [VN2_MAIN__GET_INVALID_KEY] = {"invalid_key", VN2_STATUS_MAIN__GET_INVALID_KEY, NONE},
 };
 static const outcome set_ends[] = {
     [VN2_SET_SAVED] = {"saved", 0, NONE}, [VN2_SET_INVALID_KEY] = {"invalid_key", 2, NONE},

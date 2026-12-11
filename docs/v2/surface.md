@@ -387,8 +387,12 @@ Type      ::= bool | uN | iN | usize | string | name [< Type,* >] | name . name
   are inferred callee first: a control with `■ auto` that reaches itself
   through `forward` or adapters of other `■ auto` controls needs a written
   contract.
-- **[G4]** `↦ number` on an alternative of an outcome declaration is the
-  process status of a program that exits with it. It has no other meaning.
+- **[G4]** `↦ number` on an alternative of a named outcome declaration
+  gives its default process status, a decimal integer from 0 to 255. An
+  entry takes these defaults from the outcome groups named by its final
+  written contract, including spread groups. An inferred `auto` contract
+  carries no process defaults. A nested call returns its chosen alternative
+  to its caller in the usual way. See the [process-entry reference](../reference/process-entry.md).
 - **[G4a]** `&` and `&~` apply to the whole type that follows them:
   `&string ⇀ string` is a borrow of a map. No borrow type occurs inside
   another type ([W6]), so there is no other reading to choose from.
@@ -1439,3 +1443,4 @@ and what asked for it:
 | 11 December 2026 | Section 4.3 illustrates a slice and a conditional in constructor fields. | The reader mistook the range in brackets and the separators of the conditional for the arms of a decision, including in an iterator expression. |
 | 11 December 2026 | [U12] lists the method and call forms for checked indexed swap. | The author selected a public indexed exchange and the two outcomes of core section 6.6. |
 | 11 December 2026 | [U24] gives a concrete outcome binder the instantiated payload type, including associated members. | A direct owning walk over such a binder could leave its item type unresolved (RS25). |
+| 11 December 2026 | [G4] records the range and the source of a process-status default. | The settings launcher previously duplicated two final contracts’ defaults in C. The generated header now carries those defaults from the Rails entry. |
