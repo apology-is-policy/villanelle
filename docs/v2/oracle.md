@@ -6929,6 +6929,18 @@ checkpoint establishes the design. Full application execution, including the
 new form's native lowering, requires its own tests. [Programs and reproduction
 commands](https://github.com/apology-is-policy/villanelle/tree/db969c0c/experiments/settings_member_scheduling)
 
+### 16.145 Observing an emit before process exit, 11 December 2026
+
+The settings host flushes each plain emit. The process fixture redirects
+stdout, waits until the application blocks on a file read, and requires the
+emitted bytes before releasing the file. JSON mode emits its report only when
+the process exits. Removing the flush makes the live plain-output assertion
+fail.
+
+Run `applications/settings/host/smoke.sh target/debug/vn2`. The focused
+workflow exercised actual pipes on Linux and macOS. [Focused emit
+run](https://github.com/apology-is-policy/villanelle/actions/runs/48821162643)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

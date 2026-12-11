@@ -14,6 +14,7 @@ python3 "$host/test_json.py" "$tmp/settings" "$tmp/data"
 mkdir "$tmp/http-data"
 (cd "$tmp/http-data" && "$tmp/http-smoke")
 python3 "$host/test_status_edits.py" "$vn2" "$tmp"
+python3 "$host/test_emit_flush.py" "$vn2" "$tmp"
 "$host/loopback/smoke.sh" "$vn2"
 "$vn2" test "$host/combined.rails"
 "$vn2" check "$host/combined.rails" --certificates > "$tmp/combined.cert"
