@@ -13,7 +13,26 @@ typedef vn2_struct_direction Direction;
 typedef int32_t (*Sort)(const vn2_vec *, const Direction *, vn2_vec *);
 extern int32_t rust_powersort(const vn2_vec *, const Direction *, vn2_vec *);
 extern int32_t rust_standard(const vn2_vec *, const Direction *, vn2_vec *);
-#ifdef VARIANTS
+#ifdef SWAP_CONTROLS
+#define CONTROL(name)                                                                              \
+    extern int32_t name##_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
+CONTROL(split)
+CONTROL(alias)
+CONTROL(bytes)
+CONTROL(bytes_split)
+CONTROL(fixed_bytes)
+static Sort const sorts[] = {vn2_call_arrange,
+                             rust_powersort,
+                             rust_standard,
+                             split_vn2_call_arrange,
+                             alias_vn2_call_arrange,
+                             bytes_vn2_call_arrange,
+                             bytes_split_vn2_call_arrange,
+                             fixed_bytes_vn2_call_arrange};
+static const char *names[] = {"rails",        "rust_powersort",    "rust_std",
+                              "bounds_first", "bounds_alias",      "bytes",
+                              "bounds_bytes", "fixed_bounds_bytes"};
+#elif defined(VARIANTS)
 extern int32_t direction_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
 extern int32_t normalize_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
 extern int32_t fixed_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
@@ -287,7 +306,7 @@ int main(int argc, char **argv) {
 #endif
     for (int r = 0; r < rounds; ++r)
         for (size_t i = 0; i < sizeof(ns) / sizeof(ns[0]); ++i) {
-#ifndef COUNTS
+#if !defined(COUNTS) && !defined(QUICK)
             if (ns[i] < 2)
                 continue;
 #endif
