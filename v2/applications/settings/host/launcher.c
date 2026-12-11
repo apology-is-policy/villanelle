@@ -61,6 +61,7 @@ void vn2_builtin_emit(const vn2_string *s) {
     }
     if (s->len) fwrite(s->data, 1, s->len, stdout);
     fputc('\n', stdout);
+    fflush(stdout); /* finish checks the stream for write errors. */
 }
 
 static int finish(outcome end, vn2_string field) {
