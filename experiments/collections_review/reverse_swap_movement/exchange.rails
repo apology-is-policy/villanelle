@@ -1,0 +1,5 @@
+struct row {rank: u32, owner: string}
+
+pub control exchange(values: &~[row], left: usize, right: usize) ■ swapped │ out_of_bounds
+│ forward values.swap(left, right)
+╵
