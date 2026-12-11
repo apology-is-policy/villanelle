@@ -4737,7 +4737,10 @@ Approved by the author on 23 November 2026, in this order:
    now exercises the element loan of seed 111 before projection. The
    original finishes and the new borrow is refused by [L3] and stuck at
    [X4]. The 40-seed campaign and the 100-pair audit are recorded in
-   oracle section 16.73.
+   oracle section 16.73. The ordinary mutant campaign also changes
+   the by-value Rails itself. All four source mutants in its forty seeds
+   are refused by [O2] and stuck at [X2] on both widths (oracle
+   section 16.78).
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

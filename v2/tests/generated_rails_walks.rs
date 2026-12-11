@@ -408,6 +408,7 @@ fn consuming_nested_vectors_preserves_each_moved_row_up_to_the_exit() {
         );
         let source = fuzz::rails_walk_source(seed, 200_000).unwrap();
         assert!(source.contains("∀ row ∈ ▾rows"));
+        assert_eq!(counts.owned_mutants, 0);
         if seed == 39 {
             assert!(source.contains("out.push(row)"));
             let (program, _) = source.split_once("//! check").unwrap();
@@ -433,4 +434,97 @@ fn consuming_nested_vectors_preserves_each_moved_row_up_to_the_exit() {
             );
         }
     }
+}
+
+#[test]
+fn the_mutant_campaign_counts_moved_rows_and_sources_at_both_widths() {
+    // Includes both the mutable row that receives the marker and an early
+    // exit. The witness for row reuse must reach the first push.
+    let options = fuzz::Options {
+        slice: 5,
+        mutants: true,
+        entries: 1,
+        hosts: 1,
+        ..Default::default()
+    };
+    let report = fuzz::campaign(87, 1, &options);
+    assert!(report.findings.is_empty(), "{:?}", report.findings);
+    let walks = &report.rails_walks;
+    assert_eq!(
+        (
+            walks.owned_vector_programs,
+            walks.owned_mutants,
+            walks.owned_rejected,
+            walks.owned_stuck_runs
+        ),
+        (1, 2, 2, 4)
+    );
+    assert_eq!(walks.native_runs, 0);
+    assert_eq!(
+        report.mutants,
+        report.kinds.values().map(|kind| kind.mutants).sum::<u64>()
+    );
+}
+
+#[test]
+fn a_walk_mutant_that_runs_out_of_fuel_saves_its_original_rails_and_inputs() {
+    let dir = std::env::temp_dir().join(format!("vn2-owned-walk-replay-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_vn2"))
+        .args([
+            "fuzz",
+            "--slice",
+            "5",
+            "--seed",
+            "39",
+            "--count",
+            "1",
+            "--mutants",
+            "--mutant-fuel",
+            "0",
+            "--out",
+        ])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    let summary = String::from_utf8(result.stdout).unwrap();
+    assert!(
+        summary.contains(
+            "2 owned walk mutants, 2 rejected by O2, 0 inputs and widths stuck at X2 E-Var"
+        ),
+        "{summary}"
+    );
+    let mut kinds = Vec::new();
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let file = entry.unwrap();
+        let name = file.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("seed39-rails-reuse-") {
+            continue;
+        }
+        let source = std::fs::read_to_string(file.path()).unwrap();
+        let kind = if source.contains("│ reuse := rows") {
+            "vector"
+        } else {
+            "row"
+        };
+        assert!(
+            name.starts_with(&format!("seed39-rails-reuse-{kind}-")) && name.ends_with(".rails"),
+            "{name}"
+        );
+        assert!(source.contains("--mutants --mutant-fuel 0"));
+        assert!(source.contains("∀ row ∈ ▾rows"));
+        assert!(source.contains("usize 32 fuel 0 => stuck X2 E-Var"));
+        assert!(source.contains("usize 64 fuel 0 => stuck X2 E-Var"));
+        let replay = script::check_surface(&source);
+        assert_eq!(replay.runs, 2);
+        assert_eq!(replay.failures.len(), 2, "{:?}", replay.failures);
+        let witnessed = script::check_surface(&source.replace("fuel 0 =>", "fuel 20000 =>"));
+        assert!(witnessed.failures.is_empty(), "{:?}", witnessed.failures);
+        assert_eq!(witnessed.runs, 2);
+        kinds.push(kind);
+    }
+    kinds.sort_unstable();
+    assert_eq!(kinds, ["row", "vector"]);
+    std::fs::remove_dir_all(dir).unwrap();
 }

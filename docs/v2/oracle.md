@@ -5742,6 +5742,24 @@ calculated output on 1,688 input/width pairs. With
 ordinary core observations remained at 143,514 for 900 seeds and
 93,864 compiled for the 300-seed sample. Both campaigns had zero findings.
 
+### 16.78 Ownership mutations in generated Rails, 11 December 2026
+
+With `--mutants`, an accepted by-value walk is also exercised after
+two changes to its original Rails. One reads the outer vector after
+the walk has moved it. The other pushes an already moved row anew.
+The campaign requires [O2] on each and [X2] at `E-Var` in the walk
+on both widths. An unexpected result saves the Rails with both
+runnable witness directives. The suite also feeds the classifier the
+original accepting source and verifies that it reports the discrepancy.
+
+`vn2 fuzz --slice 5 --seed 1 --count 40 --mutants --seconds 10`
+tried four such source mutations. All four were rejected and all eight
+witness executions were stuck at the expected clause. The separate
+core classifications remained at 17,187 mutants and the identical
+unanswered seed 4 input (section 16.73). Repeating the command with
+one seed at 39 and 87 gave two rejected source mutations and four
+stuck executions each, with zero findings on either seed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

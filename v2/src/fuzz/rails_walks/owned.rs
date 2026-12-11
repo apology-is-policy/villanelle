@@ -3,12 +3,20 @@
 //! rows in their original order. The expected result visits the input rows.
 
 use super::{Source, Walk};
+use crate::fuzz::{Finding, FindingLanguage, Options, Report, checker_with_clause};
 use crate::rng::{Rng, mix};
+use crate::{script, surface};
 use std::fmt::Write;
 
 #[derive(Clone, Copy)]
 pub(super) struct Owned {
     append: Option<u64>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reuse {
+    Source,
+    Row,
 }
 
 // The common walk driver accepts a stream of unsigned values for each input.
@@ -79,6 +87,10 @@ impl Owned {
     }
 
     pub(super) fn rails(self, walk: &Walk) -> String {
+        self.render(walk, None)
+    }
+
+    fn render(self, walk: &Walk, reuse: Option<Reuse>) -> String {
         let ty = walk.element;
         let contract = if walk.inferred {
             "auto".into()
@@ -101,8 +113,35 @@ impl Owned {
         } else {
             "row"
         };
-        writeln!(source, "│ ║ out.push({item})\n│ ■ seen {{out}}\n╵").unwrap();
+        writeln!(source, "│ ║ out.push({item})").unwrap();
+        if reuse == Some(Reuse::Row) {
+            writeln!(source, "│ ║ out.push({item})").unwrap();
+        }
+        if reuse == Some(Reuse::Source) {
+            source.push_str("│ reuse := rows\n│ ■ seen {reuse}\n╵\n");
+        } else {
+            source.push_str("│ ■ seen {out}\n╵\n");
+        }
         source
+    }
+
+    pub(super) fn try_mutants(
+        self,
+        walk: &Walk,
+        seed: u64,
+        options: &Options,
+        report: &mut Report,
+    ) {
+        // Even an empty outer vector moves into the walk. The multirow input
+        // starts with a row longer than either stopping length, so its body runs.
+        for (reuse, kind, input) in [
+            (Reuse::Source, "rails-reuse-vector", &walk.inputs[0]),
+            (Reuse::Row, "rails-reuse-row", &walk.inputs[2]),
+        ] {
+            let source = self.render(walk, Some(reuse));
+            let input = arguments(input);
+            check_mutant(seed, kind, &source, &input, options, report);
+        }
     }
 
     pub(super) fn reference(self, walk: &Walk) -> String {
@@ -138,11 +177,102 @@ impl Owned {
     }
 }
 
+// Keep each failing Rails source and both witness directives. Native code has
+// no prescribed behaviour for a stuck execution.
+fn check_mutant(
+    seed: u64,
+    kind: &'static str,
+    source: &str,
+    input: &str,
+    options: &Options,
+    report: &mut Report,
+) {
+    let count = &mut report.rails_walks;
+    count.owned_mutants += 1;
+    let runs = [32, 64].map(|bits| {
+        let directive = format!(
+            "//! run walk({input}) usize {bits} fuel {} => stuck X2 E-Var",
+            options.mutant_fuel
+        );
+        (bits, directive)
+    });
+    let mut failures = Vec::new();
+    match surface::elaborate(source) {
+        Err(error) => failures.push(format!("elaboration: {error}")),
+        Ok(tree) => {
+            let core = tree.print();
+            let (answer, clause, _) = checker_with_clause(&core, options.seconds);
+            if clause == Some("O2") {
+                count.owned_rejected += 1;
+            } else {
+                failures.push(format!("expected checker rejection O2, got {answer:?}"));
+            }
+            for (bits, directive) in &runs {
+                let execution = script::check(&format!("{core}\n{directive}"));
+                if execution.runs == 1
+                    && execution.failures.is_empty()
+                    && execution
+                        .stuck_in
+                        .get("walk")
+                        .is_some_and(|states| states.contains("X2 E-Var"))
+                {
+                    count.owned_stuck_runs += 1;
+                } else {
+                    failures.push(format!(
+                        "walk({input}), usize {bits}: expected X2 E-Var in walk, got {:?}, {}",
+                        execution.stuck_in,
+                        execution.failures.join(", ")
+                    ));
+                }
+            }
+        }
+    }
+    if !failures.is_empty() {
+        let [(_, first), (_, second)] = runs;
+        report.findings.push(Finding {
+            seed,
+            kind,
+            detail: failures.join("; "),
+            program: format!("{source}{first}\n{second}\n"),
+            reference_core: None,
+            language: FindingLanguage::Rails,
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fuzz::Options;
     use crate::fuzz::rails_walks::{Counts, compare_walk};
+
+    #[test]
+    fn an_accepted_ownership_mutant_is_a_replayable_finding() {
+        let walk = Walk::draw(39).unwrap();
+        let mut report = Report::default();
+        // Removing the extra move produces a legal program with a normal end.
+        check_mutant(
+            39,
+            "rails-reuse-vector",
+            &walk.rails(),
+            "[]",
+            &Options::default(),
+            &mut report,
+        );
+        assert_eq!(report.rails_walks.owned_mutants, 1);
+        assert_eq!(report.rails_walks.owned_rejected, 0);
+        assert_eq!(report.rails_walks.owned_stuck_runs, 0);
+        assert_eq!(report.findings.len(), 1);
+        let finding = &report.findings[0];
+        assert_eq!(finding.seed, 39);
+        assert_eq!(finding.language, FindingLanguage::Rails);
+        assert!(
+            finding.detail.contains("got Accepted"),
+            "{}",
+            finding.detail
+        );
+        assert!(finding.detail.contains("usize 32") && finding.detail.contains("usize 64"));
+        assert_eq!(script::check_surface(&finding.program).failures.len(), 2);
+    }
 
     #[test]
     fn popping_the_drained_outer_vector_loses_its_rows() {
