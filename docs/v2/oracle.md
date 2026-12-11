@@ -6889,6 +6889,24 @@ process cases cover two listeners, a pending reader that sends a 503, a
 finish, the two second-signal statuses and restoration of the previous signal
 handlers. The serving signal policy is opt-in.
 
+### 16.143 Placement of an immutable comparator read, 11 December 2026
+
+The public sort study measured the original compiler and two experimental
+placements of the comparator read on 108 inputs, two link orders and three
+CPU/compiler pairs. Against the original Rust Powersort, the ordinary, early
+and late implementations met 1.2× in 560, 646 and 628 of 648 measurements.
+Against Rust's direction-specific scan, those counts were 431, 604 and 493.
+The all-workload exit remains open.
+
+In the archived placement directory, `python3 -B verify.py | diff -u
+summary.csv -` regenerated 90 summary rows from the raw artifacts. The
+balanced Arm replay verified 144 contrasts. On the original EPYC 9V74,
+`python3 -B verify.py | diff -u comparisons.csv -` regenerated all 12
+comparisons, including a 1.203924× case against the direction-specific scan.
+The redesign plan links to the source, compiler flags, samples and workload
+counters. [Measured
+study](https://github.com/apology-is-policy/villanelle/blob/ab5911988ae3cd9bc0e70a71b690e81b10d2e111/experiments/collections_review/powersort_native/comparator_rule/compiler/placement/README.md)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

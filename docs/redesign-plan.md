@@ -325,6 +325,29 @@ and allocation counts matched same-algorithm Rust on all 132 counted
 inputs. The timing exit remains open (oracle section 16.96). The
 [experiment](https://github.com/apology-is-policy/villanelle/tree/2d22bc3611d5e3281f3412262ae84844b264b264/experiments/collections_review/owned_move_probe)
 gives the programs, compiler flags, raw samples and matched C ABI runs.
+A compiler experiment on 11 December copied a comparator's Boolean
+setting before the first eligible helper call. The public sort still took
+its comparator from its caller. Across 108 inputs, three compiler/CPU
+pairs and two link orders, the ordinary compiler met the 1.2× threshold
+on 560 of 648 measurements against the original Rust Powersort. The early
+copy met it on 646 and the later copy on 628. With the direction-specific
+Rust scan as the denominator, the counts were 431, 604 and 493. Against
+Rust's standard stable sort they were 390, 400 and 399. Replaying the two
+misses with call order and code placement controlled on the original EPYC
+9V74 brought both within 1.2× of the original Rust scan. The largest ratio
+against the direction-specific scan in this replay was 1.203924. The
+ordinary compiler remains the default. The speed exit is open.
+
+The workload explains part of the gap to the standard sort. At 4,096
+duplicate-heavy rows descending, both Powersorts used 61,055 comparisons
+and requested 65,728 bytes. Rust's standard sort used 20,906 comparisons
+and requested 131,072 bytes. At 32,768 mixed-run rows ascending, Powersort
+used 345,243 comparisons and requested 524,736 bytes. Rust's standard sort
+used 508,422 comparisons and requested 1,048,576 bytes. The study records
+the timings, owner identities and all ten Powersort counters. [Measured
+work and full timing matrix](https://github.com/apology-is-policy/villanelle/blob/ab5911988ae3cd9bc0e70a71b690e81b10d2e111/experiments/collections_review/powersort_native/comparator_rule/compiler/placement/README.md)
+and [controlled replay on the original processor](https://github.com/apology-is-policy/villanelle/tree/161eda20632e94868d2f13df8b5f883511b877c4/experiments/collections_review/powersort_native/placement_balance/x86/9v74).
+
 The merge schedule follows [Munro and Wild](https://doi.org/10.4230/LIPIcs.ESA.2018.63).
 A published implementation of the shorter-run cleanup is
 [Rust's merge guard](https://github.com/rust-lang/rust/blob/1.85.0/library/core/src/slice/sort/stable/merge.rs).
