@@ -5721,6 +5721,27 @@ the identical unanswered seed 4 input (section 16.73). Those two
 campaigns returned status 1. No new finding was observed. The complete
 reports and witness files are in [the campaign run](https://github.com/apology-is-policy/villanelle/actions/runs/48743608696).
 
+### 16.77 Consuming a generated vector of owned elements, 11 December 2026
+
+A by-value walk moves each inner vector into an output, sometimes after
+appending a marker to that element. An early exit on an inner length
+can leave a suffix unvisited. The empty outer vector and an empty inner
+vector are distinct inputs. The explicit core loop first pops the input
+onto a stack and then pops that stack in the original order. A third
+calculation takes the corresponding input prefix. Seed 39 preserves all
+its rows. Seed 87 changes each emitted row and exits before a singleton.
+Reusing the original outer vector or moving a yielded row twice is
+refused at [O2] and stuck at [X2].
+
+`vn2 fuzz --slice 5 --seed 1 --count 900 --seconds 10` drew 47
+by-value walks and retained the 215 source walks of section 16.76.
+All 262 pairs checked. Both versions agreed with the separately
+calculated output on 1,688 input/width pairs. With
+`--count 300 --native`, 19 of 84 source pairs were by-value walks;
+546 input/width pairs and 1,092 compiled source runs agreed. The
+ordinary core observations remained at 143,514 for 900 seeds and
+93,864 compiled for the 300-seed sample. Both campaigns had zero findings.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

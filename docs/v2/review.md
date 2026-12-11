@@ -4731,8 +4731,9 @@ Approved by the author on 23 November 2026, in this order:
    64-bit limits. The same 900 seeds draw 58 such walks (oracle section
    16.75). They also draw 50 ordered-map walks. Both the original and an
    exhaustive core lookup agree with independently sorted entries (oracle
-   section 16.76). By-value vector walks still lack source draws. A field-directed
-   mutator
+   section 16.76). The by-value generator moves nested vectors, including
+   on early exits. It drew 47 of the 262 source programs checked at 900
+   seeds (oracle section 16.77). A field-directed mutator
    now exercises the element loan of seed 111 before projection. The
    original finishes and the new borrow is refused by [L3] and stuck at
    [X4]. The 40-seed campaign and the 100-pair audit are recorded in
