@@ -7282,7 +7282,10 @@ impl Elaborator {
                 method,
                 arguments,
             } => {
-                if self.controls.contains_key(method) {
+                if self.controls.get(method).is_some_and(|control| {
+                    control.generics.is_empty()
+                        || !modules::BUILTIN_OPERATIONS.contains(&method.as_str())
+                }) {
                     return fail(
                         line,
                         "U12",

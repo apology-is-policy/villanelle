@@ -402,10 +402,13 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 // resolver's to refuse, as in a program of one file.
                 continue;
             }
-            // Generic controls enter the core with their type arguments in
-            // the name. Only a bare control can shadow the built-in there.
-            let builtin = matches!(decl, TopDecl::Control(control) if control.generics.is_empty())
-                && BUILTIN_OPERATIONS.contains(&name.as_str());
+            // Existing generic swap declarations already have distinct core
+            // names such as swap⟨u8⟩. Keep those published instance names.
+            let generic_swap = name == "swap"
+                && matches!(decl, TopDecl::Control(control) if !control.generics.is_empty());
+            let builtin = kind == Kind::Control
+                && BUILTIN_OPERATIONS.contains(&name.as_str())
+                && !generic_swap;
             let core = if (index == entry && !builtin) || kind == Kind::Host {
                 name.clone()
             } else {
