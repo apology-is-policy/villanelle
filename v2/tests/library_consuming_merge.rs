@@ -142,3 +142,126 @@ fn each_ticket_is_discharged_in_merge_order_and_neither_input_can_be_moved_twice
         assert_eq!((err.control.as_str(), err.clause), ("discharge", "O2"));
     }
 }
+
+#[test]
+fn empty_runs_return_without_entering_the_guard_and_free_every_consumed_buffer() {
+    // Use the ordinary importing caller from the suite with only its row comparator.
+    let (caller, _) = SOURCE.split_once("\nextern resource ticket").unwrap();
+    let source = surface::elaborate_with_files(FILE, &mut |path| {
+        if path == FILE {
+            Ok(caller.to_owned())
+        } else {
+            std::fs::read_to_string(path).map_err(|error| error.to_string())
+        }
+    })
+    .unwrap();
+    let program = source.resolve().unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let merges: Vec<_> = (0..program.controls.len())
+        .filter(|&id| program.guarded_merge_comparator(id).is_some())
+        .collect();
+    let [id] = merges.as_slice() else {
+        panic!("expected one guarded adjacent merge")
+    };
+    let dir = std::env::temp_dir().join(format!("vn2_consuming_empty_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("host.c"), EMPTY_HOST).unwrap();
+    for bits in [32, 64] {
+        let ir = codegen::emit_llvm(&program, bits).unwrap();
+        let start = ir
+            .find(&format!("define internal fastcc i32 @vn2_ctrl_{id}("))
+            .unwrap();
+        let body = &ir[start..start + ir[start..].find("\n}").unwrap()];
+        assert!(body.contains("merge.reserve:"));
+        assert_eq!(body.matches("\nentry:\n").count(), 1);
+        let probe = body.replacen("\nentry:\n", "\nentry:\n  call void @entered()\n", 1);
+        let ir = ir
+            .replacen(body, &probe, 1)
+            .replace("@malloc(", "@watched_malloc(")
+            .replace("@realloc(", "@watched_realloc(")
+            .replace("@free(", "@watched_free(");
+        std::fs::write(
+            dir.join("merge.ll"),
+            format!("declare void @entered()\n{ir}"),
+        )
+        .unwrap();
+        std::fs::write(dir.join("merge.h"), codegen::emit_c_header(&program, bits)).unwrap();
+        for opt in ["-O0", "-O2"] {
+            let build = std::process::Command::new("clang")
+                .current_dir(&dir)
+                .args([
+                    opt,
+                    "-Wno-override-module",
+                    "merge.ll",
+                    "host.c",
+                    "-o",
+                    "host",
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                build.status.success(),
+                "{}",
+                String::from_utf8_lossy(&build.stderr)
+            );
+            let run = std::process::Command::new(dir.join("host"))
+                .output()
+                .unwrap();
+            assert!(
+                run.status.success(),
+                "usize {bits} {opt}: {}",
+                String::from_utf8_lossy(&run.stderr)
+            );
+        }
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+const EMPTY_HOST: &str = r#"
+#include "merge.h"
+#include <assert.h>
+#include <stdint.h>
+#include <stdlib.h>
+
+typedef vn2_struct_row row;
+static unsigned visits, allocations, frees;
+static uintptr_t released[4];
+void entered(void) { ++visits; }
+void *watched_malloc(size_t n) { ++allocations; return malloc(n); }
+void *watched_realloc(void *old, size_t n) { ++allocations; return realloc(old,n); }
+void watched_free(void *p) {
+    if (p) { assert(frees < 4); released[frees++] = (uintptr_t)p; }
+    free(p);
+}
+
+static void trial(unsigned l, unsigned r) {
+    /* Both buffers own capacity even when their length is zero. */
+    vn2_vec left = {malloc(3 * sizeof(row)), l, 3};
+    vn2_vec right = {malloc(3 * sizeof(row)), r, 3};
+    row *a = left.data, *b = right.data;
+    const char *x = l ? malloc(1) : NULL, *y = r ? malloc(1) : NULL;
+    if (l) a[0] = (row){7, {x, 1, 1}};
+    if (r) b[0] = (row){7, {y, 1, 1}};
+    uintptr_t consumed = (uintptr_t)((!l && r) ? a : b);
+    void *retained = (!l && r) ? right.data : left.data;
+    vn2_vec out = {0};
+    visits = allocations = frees = 0;
+    assert(vn2_call_combine(&left, &right, 0, &out) == 0);
+    assert(out.data == retained && out.len == l + r && out.cap == 3);
+    assert(released[0] == consumed);
+    if (!l || !r) {
+        assert(visits == 0 && allocations == 0 && frees == 1);
+    } else {
+        /* Same imported specialization, both runs populated and tied. */
+        assert(visits == 1 && allocations == 1 && frees == 2);
+    }
+    row *rows = out.data;
+    if (l) assert(rows[0].id.data == x && rows[0].rank == 7);
+    if (r) assert(rows[l].id.data == y && rows[l].rank == 7);
+    for (unsigned i=0; i<out.len; ++i) free((void*)rows[i].id.data);
+    free(out.data);
+}
+int main(void) {
+    trial(0,0); trial(1,0); trial(0,1); trial(1,1);
+}
+"#;
