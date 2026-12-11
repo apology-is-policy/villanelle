@@ -913,6 +913,41 @@ fn done_and_accepted(clause: &str, source: &str) {
 }
 
 #[test]
+fn a_captured_swap_miss_preserves_the_vector_at_capture() {
+    done_and_accepted(
+        "I12",
+        r#"
+control inspect(i : usize, j : usize) ■ { done {} }
+    ⊤ ▷ ~v : [u8] := [4, 9]
+    ⊤ ▷ result := capture swap(&~v, i, j)
+    ⊤ ▷ d : Δ outcome(▾result) ▸ swapped {} │ out_of_bounds {}
+    ⊤ ▷ ⊢ len(v) = 2
+    d.out_of_bounds ▷ ⊢ v[0] = 4 ∧ v[1] = 9
+    ⊤ ▷ ■ done {}
+
+//! run inspect(3, 0) => done done
+//! run inspect(0, 3) => done done
+//! run inspect(0, 1) => done done
+"#,
+    );
+    // An old miss cannot restore a value changed after the capture.
+    stuck_and_rejected(
+        "P1",
+        r#"
+control subsequent() ■ { done {} }
+    ⊤ ▷ ~v : [u8] := [4, 9]
+    ⊤ ▷ result := capture swap(&~v, 3, 0)
+    ⊤ ▷ next : Δ swap(&~v, 0, 1) ▸ swapped {} │ out_of_bounds {}
+    ⊤ ▷ d : Δ outcome(▾result) ▸ swapped {} │ out_of_bounds {}
+    d.out_of_bounds ▷ ⊢ v[0] = 4
+    ⊤ ▷ ■ done {}
+
+//! run subsequent() => stuck X7 E-Oblige
+"#,
+    );
+}
+
+#[test]
 fn a_captured_operation_writes_where_it_is_captured_i12_b5() {
     // Review finding RC2. The operation runs at the capture, so its `&~`
     // operand is written there; what the alternative says of the collection
