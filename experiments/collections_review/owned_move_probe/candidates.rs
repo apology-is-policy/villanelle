@@ -49,9 +49,29 @@ impl Count {
         }
     }
 }
-type Scratch = Vec<MaybeUninit<Row>>;
-fn scratch(n: usize) -> Scratch {
-    Vec::with_capacity(n / 2)
+struct Group {
+    left_before: usize,
+    choices: u64,
+    visited: u64,
+}
+struct Scratch {
+    rows: Vec<MaybeUninit<Row>>,
+    groups: Vec<Group>,
+}
+fn scratch(n: usize, k: Kernel) -> Scratch {
+    let mut store = Scratch {
+        rows: Vec::new(),
+        groups: Vec::new(),
+    };
+    if matches!(k, Kernel::Guarded | Kernel::RotateBuffer) {
+        store.rows = Vec::with_capacity(n / 2);
+    }
+    if k == Kernel::PlanSwap
+        && n.div_ceil(64) <= (n / 2).saturating_mul(mem::size_of::<Row>()) / mem::size_of::<Group>()
+    {
+        store.groups = Vec::with_capacity(n.div_ceil(64));
+    }
+    store
 }
 
 fn reverse<const C: bool>(v: &mut [Row], s: &mut Count) {
@@ -114,10 +134,10 @@ fn guarded<const C: bool>(v: &mut [Row], mid: usize, work: &mut Scratch, s: &mut
     if k == 0 {
         return;
     }
-    assert!(work.capacity() >= k);
-    s.observe::<C>(k);
+    assert!(work.rows.capacity() >= k);
+    s.observe::<C>(k * mem::size_of::<Row>());
     let base = v.as_mut_ptr();
-    let buf = work.as_mut_ptr().cast::<Row>();
+    let buf = work.rows.as_mut_ptr().cast::<Row>();
     unsafe {
         if mid <= n - mid {
             ptr::copy_nonoverlapping(base, buf, mid);
@@ -189,10 +209,10 @@ fn rotate<const C: bool>(
         reverse::<C>(v, s);
         return;
     }
-    assert!(work.capacity() >= k);
-    s.observe::<C>(k);
+    assert!(work.rows.capacity() >= k);
+    s.observe::<C>(k * mem::size_of::<Row>());
     let base = v.as_mut_ptr();
-    let buf = work.as_mut_ptr().cast::<Row>();
+    let buf = work.rows.as_mut_ptr().cast::<Row>();
     unsafe {
         if at <= n - at {
             ptr::copy_nonoverlapping(base, buf, k);
@@ -254,11 +274,70 @@ fn rotate_merge<const C: bool>(
     rotate_merge::<C>(right, b - sep, buffer, work, s);
 }
 
+// Each group describes 64 destinations. A set bit consumes the next left item.
+// Compute every comparison before moving an owner, then follow permutation cycles.
+fn plan_merge<const C: bool>(v: &mut [Row], mid: usize, work: &mut Scratch, s: &mut Count) {
+    let n = v.len();
+    if mid == 0 || mid == n || !s.less::<C>(&v[mid], &v[mid - 1]) {
+        return;
+    }
+    let blocks = n.div_ceil(64);
+    if blocks > work.groups.capacity() {
+        rotate_merge::<C>(v, mid, false, work, s);
+        return;
+    }
+    s.observe::<C>(blocks * mem::size_of::<Group>());
+    work.groups.clear();
+    let (mut left, mut right) = (0, mid);
+    for start in (0..n).step_by(64) {
+        let mut group = Group {
+            left_before: left,
+            choices: 0,
+            visited: 0,
+        };
+        for dest in start..(start + 64).min(n) {
+            let from_left = right == n || (left < mid && !s.less::<C>(&v[right], &v[left]));
+            if from_left {
+                group.choices |= 1u64 << (dest - start);
+                left += 1;
+            } else {
+                right += 1;
+            }
+        }
+        work.groups.push(group);
+    }
+    for start in 0..n {
+        if work.groups[start / 64].visited & (1u64 << (start % 64)) != 0 {
+            continue;
+        }
+        let mut dest = start;
+        loop {
+            let group = &mut work.groups[dest / 64];
+            let bit = 1u64 << (dest % 64);
+            let earlier_left =
+                group.left_before + (group.choices & (bit - 1)).count_ones() as usize;
+            let source = if group.choices & bit != 0 {
+                earlier_left
+            } else {
+                mid + (dest - earlier_left)
+            };
+            group.visited |= bit;
+            if source == start {
+                break;
+            }
+            v.swap(dest, source);
+            s.write::<C>(2);
+            dest = source;
+        }
+    }
+}
+
 #[derive(Copy, Clone, Debug, PartialEq)]
 enum Kernel {
     Guarded,
     RotateBuffer,
     SwapMerge,
+    PlanSwap,
     RustSort,
     ReverseSwap,
     RustReverse,
@@ -277,6 +356,7 @@ impl Kernel {
                 }
             }
             RotateBuffer | SwapMerge => rotate_merge::<C>(v, mid, self == RotateBuffer, work, s),
+            PlanSwap => plan_merge::<C>(v, mid, work, s),
             RustSort => v.sort_by(|x, y| {
                 if C {
                     s.comparisons += 1;
@@ -375,9 +455,14 @@ fn check_interrupts() {
                 let mut keys = keys(n, mid, p, 19);
                 keys.splice(0..0, [201, 203]);
                 keys.extend_from_slice(&[11, 7]);
-                for k in [Kernel::Guarded, Kernel::RotateBuffer, Kernel::SwapMerge] {
+                for k in [
+                    Kernel::Guarded,
+                    Kernel::RotateBuffer,
+                    Kernel::SwapMerge,
+                    Kernel::PlanSwap,
+                ] {
                     let mut s = Count::default();
-                    let mut w = scratch(n);
+                    let mut w = scratch(n, k);
                     let initial = DROPS.load(Relaxed);
                     let mut rows = owned(&keys);
                     k.run::<true>(&mut rows[2..2 + n], mid, &mut w, &mut s);
@@ -429,11 +514,7 @@ fn measure(label: &str, keys: &[u8], mid: usize, kernels: &[Kernel], reverse_exp
     let mut counts = Vec::new();
     for &k in kernels {
         let mut rows = owned(keys);
-        let mut work = if matches!(k, Kernel::Guarded | Kernel::RotateBuffer) {
-            scratch(n)
-        } else {
-            Vec::new()
-        };
+        let mut work = scratch(n, k);
         let mut count = Count::default();
         k.run::<true>(&mut rows, mid, &mut work, &mut count);
         verify(&rows, keys, !reverse_expected);
@@ -450,11 +531,7 @@ fn measure(label: &str, keys: &[u8], mid: usize, kernels: &[Kernel], reverse_exp
             let idx = (j + trial) % kernels.len();
             let k = kernels[idx];
             let mut inputs: Vec<_> = (0..batches).map(|_| owned(keys)).collect();
-            let mut work = if matches!(k, Kernel::Guarded | Kernel::RotateBuffer) {
-                scratch(n)
-            } else {
-                Vec::new()
-            };
+            let mut work = scratch(n, k);
             let mut s = Count::default();
             let start = Instant::now();
             for rows in &mut inputs {
@@ -488,7 +565,7 @@ fn measure(label: &str, keys: &[u8], mid: usize, kernels: &[Kernel], reverse_exp
         let peak = if *k == Kernel::RustSort {
             "NA".into()
         } else {
-            (s.peak * mem::size_of::<Row>()).to_string()
+            s.peak.to_string()
         };
         println!(
             "{label},{n},{mid},{k:?},{},{writes},{peak},{},{},{},{}",
@@ -519,7 +596,7 @@ fn main() {
                     &format!("{split}-{p:?}"),
                     &keys,
                     mid,
-                    &[Guarded, RotateBuffer, SwapMerge, RustSort],
+                    &[Guarded, RotateBuffer, SwapMerge, PlanSwap, RustSort],
                     false,
                 );
             }
