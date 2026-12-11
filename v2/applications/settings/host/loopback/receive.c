@@ -4,7 +4,7 @@
 
 typedef struct { void *method, *target, *headers, *body, *malformed, *failed; } fields;
 typedef struct { int32_t request, malformed, headers_too_large, body_too_large,
-    unsupported_transfer, unsupported_expectation, timed_out, disconnected, failed; } tags;
+    unsupported_transfer, unsupported_expectation, timed_out, disconnected, failed, cancelled; } tags;
 
 extern void loopback_store_text(void *, const char *, size_t);
 extern void *settings_receive_start(const void *);
@@ -36,7 +36,8 @@ int32_t vn2_complete_http_receive(struct vn2_wait_http_receive *r) {
     const tags outcomes = {VN2_HTTP_RECEIVE_REQUEST, VN2_HTTP_RECEIVE_MALFORMED,
         VN2_HTTP_RECEIVE_HEADERS_TOO_LARGE, VN2_HTTP_RECEIVE_BODY_TOO_LARGE,
         VN2_HTTP_RECEIVE_UNSUPPORTED_TRANSFER, VN2_HTTP_RECEIVE_UNSUPPORTED_EXPECTATION,
-        VN2_HTTP_RECEIVE_TIMED_OUT, VN2_HTTP_RECEIVE_DISCONNECTED, VN2_HTTP_RECEIVE_FAILED};
+        VN2_HTTP_RECEIVE_TIMED_OUT, VN2_HTTP_RECEIVE_DISCONNECTED, VN2_HTTP_RECEIVE_FAILED,
+        VN2_HTTP_RECEIVE_CANCELLED};
     int32_t tag = settings_receive_complete(r->host_state, out, outcomes);
     r->host_state = NULL;
     return tag;

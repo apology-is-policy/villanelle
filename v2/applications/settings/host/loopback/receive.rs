@@ -27,6 +27,7 @@ struct Tags {
     timed_out: i32,
     disconnected: i32,
     failed: i32,
+    cancelled: i32,
 }
 unsafe extern "C" {
     fn loopback_begin_headers(out: *mut c_void, len: usize);
@@ -43,7 +44,7 @@ unsafe extern "C" {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn settings_receive_start(connection: *const ConnectionOwner) -> *mut c_void {
     let mut op = crate::polled_receive::http_receive(unsafe { &*connection }.borrow());
-    pending::start(move || op.poll(unsafe { &*connection }.borrow()).map(End::Receive))
+    pending::start_cancellable(move || op.poll(unsafe { &*connection }.borrow()).map(End::Receive))
 }
 
 #[unsafe(no_mangle)]
@@ -69,6 +70,7 @@ unsafe extern "C" fn settings_receive_complete(state: *mut c_void, out: Fields, 
         End::Receive(unsupported_expectation) => tags.unsupported_expectation,
         End::Receive(timed_out) => tags.timed_out,
         End::Receive(disconnected) => tags.disconnected,
+        End::Cancelled => tags.cancelled,
         End::Receive(failed(message)) | End::PollError(message) => {
             unsafe { output(out.failed, &message) };
             tags.failed

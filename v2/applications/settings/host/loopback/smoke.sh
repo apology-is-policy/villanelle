@@ -41,15 +41,16 @@ native() {
     for opt in 0 2; do
         "$cc" "-O$opt" "${flags[@]}" -c "$tmp/loopback.ll" -o "$tmp/loopback.o"
         "$cc" "-O$opt" "${flags[@]}" -std=c11 -Wall -Wextra -Werror -I "$tmp" "$host/adapter.c" \
-            "$host/receive.c" "$@" "$driver" "$tmp/loopback.o" "$tmp/target/release/libvillanelle_loopback_host.a" \
+            "$host/signals.c" "$@" "$driver" "$tmp/loopback.o" "$tmp/target/release/libvillanelle_loopback_host.a" \
             "${libs[@]}" -o "$tmp/consumer"
         "$tmp/consumer"
     done
 }
-transport=("$host/wait.c" "$host/delivery.c")
+transport=("$host/wait.c" "$host/delivery.c" "$host/receive.c")
 native "$source" "$host/smoke.c" "${transport[@]}"
 native "$host/accept_smoke.rails" "$host/accept_smoke.c" "${transport[@]}"
 native "$source" "$host/receive_smoke.c" "${transport[@]}"
 native "$source" "$host/delivery_smoke.c" "${transport[@]}"
 native "$host/emergency_cases.rails" "$host/emergency_smoke.c" "${transport[@]}"
-native "$host/stopped.rails" "$host/stopped.c"
+native "$host/stopped.rails" "$host/stopped.c" "$host/receive.c"
+native "$host/accept_smoke.rails" "$host/signal_smoke.c" "$host/receive.c" "$host/delivery.c"
