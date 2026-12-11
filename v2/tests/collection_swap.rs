@@ -62,21 +62,31 @@ fn using_an_old_element_loan_after_swap_is_stuck_and_rejected() {
 
 #[test]
 fn a_user_control_named_swap_coexists_with_the_builtin_method() {
-    let source = "control swap(n: u8) ■ number {value: u8}
+    for signature in [
+        "control swap(n: u8) ■ number {value: u8}",
+        "control swap<item>(n: item) ■ number {value: item}",
+    ] {
+        let source = format!(
+            "{signature}\n{}",
+            "
 │ ■ number {n}
 ╵
 control both(source: [u8]) ■ seen {values: [u8], n: u8}
 │ ~v := source
-│ Δ swap(7): number {n}
+│ seven: u8 := 7
+│ Δ swap(seven): number {n}
 │ Δ v.swap(0, 1): swapped │ out_of_bounds
 │ ■ seen {v, n}
 ╵
 //! check
 //! run both([1, 2]) => done seen {[2, 1], 7}
-";
-    let runs = script::check_surface(source);
-    assert!(runs.failures.is_empty(), "{:?}", runs.failures);
-    assert_eq!((runs.runs, runs.compared), (1, 1));
+"
+            .trim_start()
+        );
+        let runs = script::check_surface(&source);
+        assert!(runs.failures.is_empty(), "{:?}", runs.failures);
+        assert_eq!((runs.runs, runs.compared), (1, 1));
+    }
 }
 
 #[test]
