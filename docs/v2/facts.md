@@ -256,6 +256,11 @@ piece of program text denotes at a statement.
   axioms of [A10] and [A11]. A comparison of integers is a linear formula.
   Equality at any other type is `=`. An ordering at another type is a symbol
   with a `Bool` result. `∧`, `∨` and `¬` are the connectives.
+  For interpolation ([E-Text]), a decimal conversion denotes a symbol
+  from mathematical integers to strings. Concatenation is a string
+  symbol for each arity, applied to the ordered parts after conversion.
+  [S5] gives congruence for both. The certificate text writes them as
+  `decimal` and `text-join`.
 - **[I7] Places.** `p.x` is a field and `p[e]` an element. A place read through
   a borrow denotes the value behind the borrow. A local borrow name is an
   abbreviation of the place it borrows, read at the current logical name of
@@ -1313,3 +1318,8 @@ it.
     changes which fractional term it splits first. The original order
     exhausted [J6] on the shifted modulus in slice-5 seed 4. Both orders
     use the same bounds, split rule and total allowance.
+
+32. **11 December 2026, section 4.** [I6] states the two interpolation
+    symbols. The kernel checks their congruences after reading a printed
+    certificate. A decimal conversion replaced with a trim fails the
+    guarded equality in `tests/text_assembly/read.core`.

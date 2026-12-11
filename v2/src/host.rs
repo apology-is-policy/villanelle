@@ -677,6 +677,7 @@ pub fn integer_literals(formula: &Expr, out: &mut Vec<i128>) {
         Expr::Struct(_, items, _)
         | Expr::Variant(_, _, items, _)
         | Expr::Vector(items, _)
+        | Expr::TextJoin(items)
         | Expr::Call(_, items, _) => {
             for item in items {
                 integer_literals(item, out);

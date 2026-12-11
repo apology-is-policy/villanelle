@@ -2987,3 +2987,22 @@ control second(c : &chain) ■ { found {at : u32} │ short }
 ",
     );
 }
+
+#[test]
+fn interpolation_reads_parts_in_order_and_keeps_proof_symbols_distinct() {
+    let source = include_str!("text_assembly/read.core");
+    done_and_accepted("E-Text", source);
+    let checked = accept_core("E-Text", source);
+    let serialized = checked.certificate_text().unwrap();
+    let replayed = villanelle_v2::certificate::validate(&serialized).unwrap();
+    assert_eq!(replayed, checked.certificates.len());
+
+    // Turning only the last decimal conversion into a trim removes the
+    // congruence on which the guarded equality of the two texts depends.
+    let index = serialized.rfind("written decimal ").unwrap();
+    let mut changed = serialized.clone();
+    changed.replace_range(index..index + "written decimal".len(), "written trim");
+    assert!(villanelle_v2::certificate::validate(&changed).is_err());
+    stuck_and_rejected("P1", include_str!("text_assembly/order.core"));
+    stuck_and_rejected("O2", include_str!("text_assembly/unavailable.core"));
+}

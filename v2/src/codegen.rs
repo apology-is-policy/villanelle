@@ -28,6 +28,7 @@ mod guarded_merge;
 mod host_wait;
 mod root_cancel;
 mod tasks;
+mod text_join;
 
 use crate::erased;
 use crate::host::{Answer, Completion};
@@ -1750,6 +1751,7 @@ struct RuntimeRegistry<'a> {
     map_tree: Option<MapOrder>,
     needed_libc: bool,
     needed_str: bool,
+    needed_text_join: bool,
     needed_vec_grow: bool,
     /// `@vn2_vec_release`, which frees the storage of a vector, a tail
     /// ([`vector_tail_bit`]) among them.
@@ -1790,6 +1792,7 @@ impl<'a> RuntimeRegistry<'a> {
             map_tree: None,
             needed_libc: false,
             needed_str: false,
+            needed_text_join: false,
             needed_vec_grow: false,
             needed_vec_release: false,
             needed_eq: BTreeSet::new(),
@@ -2387,6 +2390,10 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
             tmp.clone()
         }
     };
+
+    if reg.needed_text_join {
+        text_join::runtime(out, u);
+    }
 
     if reg.needed_str {
         // @vn2_str_drop(ptr %s)
@@ -5065,6 +5072,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 self.finish_read_operand(op);
                 r
             }
+            Expr::TextJoin(parts) => text_join::emit(self, parts, access),
             Expr::Trim(arg) => {
                 self.reg.needed_str = true;
                 self.reg.needed_libc = true;

@@ -925,6 +925,8 @@ impl Kernel {
             | AtomTerm::StrLit(_)
             | AtomTerm::StructCtor(_, _)
             | AtomTerm::Trim(_)
+            | AtomTerm::Decimal(_)
+            | AtomTerm::TextJoin(_)
             | AtomTerm::Float { .. }
             | AtomTerm::Parameter(_, _) => Err(format!(
                 "the theory says nothing of the term u{id} by itself"
@@ -1071,9 +1073,16 @@ impl Kernel {
                     ..
                 },
             ) => Some(same(&[s1, t1], &[s2, t2])),
-            (AtomTerm::Trim(a), AtomTerm::Trim(b)) | (AtomTerm::Len(a), AtomTerm::Len(b)) => {
-                Some(same(&[a], &[b]))
+            (AtomTerm::TextJoin(a), AtomTerm::TextJoin(b)) if a.len() == b.len() => {
+                Some(Rule::Same {
+                    left: a.clone(),
+                    right: b.clone(),
+                    one_to_one: false,
+                })
             }
+            (AtomTerm::Decimal(a), AtomTerm::Decimal(b))
+            | (AtomTerm::Trim(a), AtomTerm::Trim(b))
+            | (AtomTerm::Len(a), AtomTerm::Len(b)) => Some(same(&[a], &[b])),
             // [S5]: a float operation is a function of its arguments ([I6]).
             (AtomTerm::Float { op: f, args: a }, AtomTerm::Float { op: g, args: b })
                 if f == g && a.len() == b.len() =>

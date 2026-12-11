@@ -1,0 +1,4 @@
+control bad(s : string) ■ { ok {t : string} }
+    ⊤ ▷ t : string := $text_join(len([s]), s)
+    ⊤ ▷ ■ ok {t}
+//! run bad("abc") => stuck X2 E-Var

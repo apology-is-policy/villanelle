@@ -7012,6 +7012,19 @@ response. All four ready peers received an exact 200. The experiment ran all
 13 paired cases again under AddressSanitizer. [Raw ordinary and sanitized
 results](https://github.com/apology-is-policy/villanelle/tree/76a8cb8281e5a8e93bc8e5587f926302eaff4cbf/experiments/settings_member_scheduling)
 
+### 16.151 Core text assembly and its proof terms, 11 December 2026
+
+The core operation reads each part once in source order. The proof language
+distinguishes the decimal conversion of an integer from string concatenation.
+Equal arguments give equal results. Swapping the order of two parts cannot
+prove equality. The independent kernel re-reads both symbols from serialized
+certificates and rejects a proof with one decimal operation changed to a trim.
+
+Run `cargo test --test checker_slice2 --test backend_text_join`. Source cases
+include reuse and movement, UTF-8, numeric limits and capacity at the exact
+byte length. The C entry and the counted backend check native ownership,
+failure to allocate and both target word widths.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
