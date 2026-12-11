@@ -1,0 +1,12 @@
+import "loopback_http.rails" as transport
+
+control open_listener(port: u32, max_connections: u32, idle_ms: u32)
+    ■ listening {listener: http_listener, authority: string}
+    │ failed {message: string} │ invalid_configuration
+    uses net.listen
+│ ? port > 65535
+│   ∨ max_connections = 0 ∨ max_connections > 1000000
+│   ∨ idle_ms = 0 ∨ idle_ms > 60000 →
+│ ┆ ■ invalid_configuration
+│ forward transport.listen(port)
+╵
