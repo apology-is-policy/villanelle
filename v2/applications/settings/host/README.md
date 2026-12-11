@@ -51,8 +51,10 @@ Use `--json` to write the execution report as a single JSON object with
 records the four settings host operations actually called, their typed
 arguments and results, their declared effects and any Rails `emit` messages.
 Keys and values appear in order in the typed map representation. Local Rails
-string trimming produces no host event. As with the original application's
-report, these events may contain the configuration's plaintext values.
+string trimming produces no host event. The V2 storage declaration gives
+`file_replace` the effect `file.write`; the original V1 manifest names that
+effect `file.replace`. These reports can include the configuration's plaintext
+values.
 
 The process statuses for `main` and `get` come
 from the `↦` annotations in their final Rails contracts. The generated header

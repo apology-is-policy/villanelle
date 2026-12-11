@@ -40,8 +40,17 @@ jobs:
                   trim=[e for e in events if e.get("operation")=="text_trim"]
                   assert len(trim)==int(case["entry"]!="main")
                   expected["events"]=[e for e in events if e.get("operation")!="text_trim"]
-                  assert json.loads(r.stdout)==expected,(name,json.loads(r.stdout),expected)
-                  print(name, "equal",len(expected["events"]),"events; V1-only text_trim",len(trim))
+                  actual=json.loads(r.stdout)
+                  if name=="set-first":
+                      # Both declared spellings are sourced independently. Compare all
+                      # remaining values structurally after checking this one delta.
+                      assert expected["events"][-1]["operation"]==actual["events"][-1]["operation"]=="file_replace"
+                      assert expected["events"][-1]["effects"]==["file.replace"],expected
+                      assert actual["events"][-1]["effects"]==["file.write"],actual
+                      print("V1 file_replace effect file.replace; V2 declared effect file.write")
+                      expected["events"][-1]["effects"]=actual["events"][-1]["effects"]
+                  assert actual==expected,(name,actual,expected)
+                  print(name,"compared",len(actual["events"]),"events; V1-only text_trim",len(trim))
           PY
       - name: An old hardcoded exit and an omitted host event are observable
         if: matrix.runner == 'ubuntu-24.04'
