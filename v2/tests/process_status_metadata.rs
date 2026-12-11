@@ -6,7 +6,7 @@ fn headers_use_the_final_written_contract_and_keep_tags_independent() {
     let source = "outcome origin: ok ↦ 007 │ no ↦ 1\n\n\
         outcome final_result: ok ↦ 255 │ no ↦ 255\n\n\
         control inner(b: bool) ■ origin\n│ ? b → ■ ok\n│ ■ no\n╵\n\n\
-        control outer(b: bool) ■ final_result\n│ forward inner(b)\n╵\n\n\
+        control outer(b: bool) ■ final_result\n│ Δ inner(b): ok → ■ ok │ no → ■ no\n╵\n\n\
         control inferred(b: bool) ■ auto\n│ forward inner(b)\n╵\n\n\
         control grouped(b: bool) ■ unused │ …origin\n│ forward inner(b)\n╵\n\n\
         //! check\n//! run inner(true) => done ok {}\n//! run outer(false) => done no {}\n\
