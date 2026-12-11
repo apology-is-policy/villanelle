@@ -149,6 +149,9 @@ def faulting_service(work, compiler):
     source = source.replace(send, """│ Δ await transport.send(connection, status, body, media, allow): sent │ failed → ■
 │ ? status = 404 → fault "after response"
 │ ■ sent""")
+    status = "invalid_configuration ↦ 2"
+    assert source.count(status) == 1
+    source = source.replace(status, "invalid_configuration ↦ 41")
     path.write_text(source, encoding="utf-8")
     subprocess.run([compiler, "format", path, "--write"], check=True)
     binary = app / "settings"
@@ -174,6 +177,9 @@ def main():
         cancelled(binary, data, signal.SIGINT)
         if args.compiler:
             fault_binary = faulting_service(Path(work), args.compiler.resolve())
+            changed = invocation(fault_binary, data, 65536, 1, 1)
+            assert (changed.returncode, changed.stdout, changed.stderr) == (
+                41, b"invalid_configuration\n", b""), changed
             client_cases = [
                 ("/before-send", "500 Internal Server Error", b"Internal server error", b"before response"),
                 ("/missing", "404 Not Found", b"Unknown endpoint", b"after response"),
