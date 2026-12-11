@@ -1,0 +1,11 @@
+extern resource conn on fault release
+extern async control receive(c : &conn) ■ { done {} }
+extern contingent control close(c : conn) ■ { closed {} }
+boundary request(c : conn) retains c {
+    1 ⊤ ▷ r : Δ await receive(&c) ▸ done {}
+    2 ⊤ ▷ f : Δ close(c) ▸ closed {}
+    3 ⊤ ▷ terminate
+} contingency (m : string) {
+    1 ⊤ ▷ f : Δ close(c) ▸ closed {}
+    2 ⊤ ▷ terminate
+}
