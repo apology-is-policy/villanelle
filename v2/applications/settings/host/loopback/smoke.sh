@@ -10,7 +10,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 "$vn2" format "$source" "$host/ownership.rails" "$host/accept_smoke.rails" --check
-"$vn2" test "$host/ownership.rails"
+"$vn2" test "$host/ownership.rails" "$host/accept_smoke.rails"
 "$vn2" check "$source" "$host/accept_smoke.rails" --certificates > "$tmp/certificates"
 "$vn2" validate "$tmp/certificates"
 # The refusal and the stuck run name the second consumption of the same handle.
