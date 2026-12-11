@@ -33,6 +33,20 @@ control reorder(items: [ticket], at: usize) ■ closed
 ╵
 ";
 
+fn consumer_core(source: &str) -> String {
+    surface::elaborate_with_files(ENTRY, &mut |path| {
+        if path == ENTRY {
+            Ok(source.to_owned())
+        } else {
+            std::fs::read_to_string(path).map_err(|error| error.to_string())
+        }
+    })
+    .unwrap()
+    .closed_program()
+    .unwrap()
+    .print()
+}
+
 #[test]
 fn split_and_join_move_owned_elements_and_keep_the_original_on_a_miss() {
     let checked = check::check(&villanelle_v2::load_surface(LIBRARY).unwrap()).unwrap();
@@ -72,11 +86,7 @@ fn split_and_join_move_owned_elements_and_keep_the_original_on_a_miss() {
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!((report.runs, report.compared), (24, 24));
 
-    let mut core = surface::elaborate_file_source(ENTRY, CONSUMER)
-        .unwrap()
-        .closed_program()
-        .unwrap()
-        .print();
+    let mut core = consumer_core(CONSUMER);
     core.push_str(&format!("\n{runs}"));
     let (typed, specs) = script::native_runs(&core).unwrap();
     for bits in [32, 64] {
@@ -121,11 +131,7 @@ fn tickets_pass_to_their_new_owner_exactly_once() {
     let report = script::check_surface_entry(ENTRY, &source);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!((report.runs, report.compared), (5, 5));
-    let core = surface::elaborate_file_source(ENTRY, CONSUMER)
-        .unwrap()
-        .closed_program()
-        .unwrap()
-        .print();
+    let core = consumer_core(CONSUMER);
     let (typed, specs) = script::native_runs(&format!("{core}\n{directives}")).unwrap();
     for bits in [32, 64] {
         for level in [0, 2] {
@@ -147,10 +153,7 @@ fn tickets_pass_to_their_new_owner_exactly_once() {
     );
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!(report.runs, 1);
-    let tree = surface::elaborate_file_source(ENTRY, &wrong)
-        .unwrap()
-        .closed_program()
-        .unwrap();
-    let error = check::check(&villanelle_v2::load(&tree.print()).unwrap()).unwrap_err();
+    let tree = consumer_core(&wrong);
+    let error = check::check(&villanelle_v2::load(&tree).unwrap()).unwrap_err();
     assert_eq!(error.clause, "O2");
 }
