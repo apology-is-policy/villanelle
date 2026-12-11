@@ -8,11 +8,25 @@ fn the_seeded_rails_source_varies_the_walk_and_the_ordered_observations() {
     let sources: Vec<_> = (1..=512)
         .filter_map(|seed| fuzz::rails_walk_source(seed, 200_000))
         .collect();
-    let iterators = sources
+    let iterators: Vec<_> = sources
         .iter()
         .filter(|s| s.contains("implement iterator"))
-        .count();
-    assert_eq!((sources.len() - iterators, iterators), (29, 23));
+        .collect();
+    assert_eq!((sources.len() - iterators.len(), iterators.len()), (29, 23));
+    for fragment in [
+        "■ auto",
+        "it.source[it.at]",
+        "it.source[len(it.source) - 1 - it.at]",
+        "cursor {values, 0",
+        "cursor {values, 3",
+        "∀ item1 ∈ iter",
+        "it.seen.push(value)",
+    ] {
+        assert!(
+            iterators.iter().any(|source| source.contains(fragment)),
+            "{fragment}"
+        );
+    }
     for fragment in [
         "∀ item ∈ values",
         "∀ i, item ∈ tail",
@@ -131,12 +145,26 @@ fn generated_walks_of_an_iterator_copy_or_move_the_view_and_use_its_shared_items
         let source = fuzz::rails_walk_source(seed, 200_000).unwrap();
         assert!(source.contains("implement iterator for cursor"));
         assert!(source.contains("value: &u16 ∈ it.*") || source.contains("value: &u8 ∈ it.*"));
-        if seed == 28 {
+        let wrong = if seed == 28 {
             assert!(source.contains("∀ item1 ∈ iter"));
+            source.replace("it.source[len(it.source) - 1 - it.at]", "it.source[it.at]")
         } else {
-            assert!(source.contains("it.seen.push(value)"));
             assert!(source.contains("■ seen {out, log}"));
-        }
+            source.replace("it.seen.push(value)", "it.seen.push(0)")
+        };
+        // Both wrong implementations type-check and terminate. The first
+        // changes traversal order, the second writes different observed values.
+        let outcomes = script::check_surface(&wrong);
+        assert!(outcomes.stuck.is_empty(), "{:?}", outcomes.stuck);
+        assert_eq!(outcomes.runs, 3);
+        assert!(
+            outcomes
+                .failures
+                .iter()
+                .any(|error| error.contains("run walk: expected")),
+            "{:?}",
+            outcomes.failures
+        );
     }
 }
 
