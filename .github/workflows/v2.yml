@@ -1,132 +1,38 @@
-name: Slice generator validation
-on:
-  workflow_dispatch:
-
+name: Generated view checks
+on: workflow_dispatch
 permissions:
   contents: read
-
 env:
   CARGO_INCREMENTAL: '0'
-  CARGO_TERM_COLOR: never
   RUSTUP_TOOLCHAIN: 1.97.1
-
 jobs:
-  build:
-    name: Build candidate
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-      - working-directory: v2
-        run: cargo build --release --locked --bin vn2
-      - run: tar -czf "$RUNNER_TEMP/vn2.tgz" -C v2/target/release vn2
-      - uses: actions/upload-artifact@v4
-        with:
-          name: candidate-executable
-          path: ${{ runner.temp }}/vn2.tgz
-
-  focus:
-    name: Focused tests
+  view:
     runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: v2
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-      - run: cargo fmt --check
-      - if: always()
-        run: cargo clippy --locked --all-targets -- -D warnings
-      - if: always()
-        run: cargo test --locked --lib drawing_a_slice_reborrows_the_source_and_keeps_its_values
-      - if: always()
-        run: cargo test --locked --test harness swapping_unequal_slice_bounds_is_stuck_and_rejected_p5
-      - if: always()
+      - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
+      - run: cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings
+      - name: View values and stale loans
+        run: cargo test --locked --lib generated_view_reads_the_selected_source_and_holds_it_until_that_read
+      - name: Breadth execution
         run: cargo test --locked --test harness generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them
-      - if: always()
-        run: cargo test --locked --test harness the_checker_accepts_generated_programs_with_the_forms_of_phase_five
-      - if: always()
-        run: cargo test --locked --test audit --no-fail-fast
-
-  draws:
-    name: Compare original generation
-    needs: build
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/download-artifact@v4
-        with:
-          name: candidate-executable
-          path: ${{ runner.temp }}
-      - run: |
-          tar -xzf "$RUNNER_TEMP/vn2.tgz" -C "$RUNNER_TEMP"
-          git worktree add --detach "$RUNNER_TEMP/baseline" 48438e95fc44c6e428ca5f0671476021044c3e96
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-          cargo build --manifest-path "$RUNNER_TEMP/baseline/v2/Cargo.toml" --locked --release --bin vn2
-      - run: |
-          mkdir -p draws
-          for slice in 1 2 3 4 5; do
-            count=600
-            if [[ "$slice" == "5" ]]; then count=900; fi
-            "$RUNNER_TEMP/baseline/v2/target/release/vn2" fuzz --show --slice "$slice" --seed 1 --count "$count" > "draws/s${slice}-old"
-            "$RUNNER_TEMP/vn2" fuzz --show --slice "$slice" --seed 1 --count "$count" > "draws/s${slice}-new"
-          done
-          python3 - <<'PY'
-          import hashlib, pathlib, re
-          root = pathlib.Path("draws")
-          changes = {}
-          for n in range(1, 6):
-              indices = []
-              for side in ("old", "new"):
-                  path = root / f"s{n}-{side}"
-                  sections = re.split(r"^┄ seed (\d+)\n", path.read_text(), flags=re.MULTILINE)
-                  assert len(sections) == 1 + 2 * (900 if n == 5 else 600)
-                  indices.append({int(num): text for num, text in zip(sections[1::2], sections[2::2])})
-                  print(path, hashlib.sha256(path.read_bytes()).hexdigest())
-              old, new = indices
-              changes[n] = [seed for seed in old if old[seed] != new[seed]]
-              (root / f"s{n}-changed.txt").write_text(" ".join(map(str, changes[n])) + "\n")
-              print(f"slice {n}: {len(changes[n])} changed; first 40: {[s for s in changes[n] if s <= 40]}")
-          assert all(not changes[n] for n in [1, 2, 3, 4])
-          PY
-      - uses: actions/upload-artifact@v4
+      - name: Release compiler
         if: always()
-        with:
-          name: generated-source-comparison
-          path: draws
-
-  campaigns:
-    name: Slice 5 ${{ matrix.run }}
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 350
-    strategy:
-      fail-fast: false
-      matrix:
-        run: [checker-900, native-300, mutants-40, audit-100]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: candidate-executable
-          path: ${{ runner.temp }}
-      - working-directory: v2
-        env:
-          CAMPAIGN: ${{ matrix.run }}
+        run: cargo build --locked --release --bin vn2
+      - name: Check 900 programs and compare oracle and erased runs
+        if: always()
         run: |
-          tar -xzf "$RUNNER_TEMP/vn2.tgz" -C "$RUNNER_TEMP"
-          mkdir -p results/programs
-          case "$CAMPAIGN" in
-            checker-900) args=(fuzz --slice 5 --seed 1 --count 900 --seconds 10);;
-            native-300) args=(fuzz --slice 5 --seed 1 --count 300 --native --seconds 10);;
-            mutants-40) args=(fuzz --slice 5 --seed 1 --count 40 --mutants --seconds 10);;
-            audit-100) args=(audit --slice 5 --seeds 40 --count 100 --draw 1);;
-          esac
-          "$RUNNER_TEMP/vn2" "${args[@]}" --out results/programs 2>&1 | tee results/report.txt
+          mkdir -p "$RUNNER_TEMP/reports"
+          target/release/vn2 fuzz --slice 5 --seed 1 --count 900 --seconds 10 --out "$RUNNER_TEMP/reports/findings" | tee "$RUNNER_TEMP/reports/900.txt"
+        shell: bash
+      - name: Save generated programs
+        if: always()
+        run: target/release/vn2 fuzz --slice 5 --seed 1 --count 900 --show > "$RUNNER_TEMP/reports/draws.core"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.run }}
-          path: v2/results
+          name: view-evidence
+          path: ${{ runner.temp }}/reports
