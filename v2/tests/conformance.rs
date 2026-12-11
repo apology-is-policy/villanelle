@@ -203,3 +203,20 @@ fn scripted_outcomes_are_read_in_the_declared_type_ro21() {
         rejected.failures
     );
 }
+
+#[test]
+fn copy_is_a_declaration_modifier_and_a_name_in_ordinary_positions() {
+    let source = "pub copy struct label {copy: u8}
+copy variant choice: item {copy: u8}
+control named(copy: label) ■ got {copy: u8}
+│ ■ got {copy.copy}
+╵
+";
+    let printed = villanelle_v2::surface::elaborate(source).unwrap().print();
+    assert_eq!(text::parse(&printed).unwrap().print(), printed);
+    let run = "//! run named(label {9}) => done got {9}\n";
+    let report = script::check(&format!("{printed}{run}"));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (1, 1));
+    assert!(text::parse("copy control bad() ■ {ok {}}").is_err());
+}
