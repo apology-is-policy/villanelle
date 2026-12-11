@@ -4390,6 +4390,20 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
         );
     }
 
+    /// LLVM sign-extends a narrow GEP index to the native pointer width. The
+    /// source index is an unsigned usize even on a 64-bit target using usize32.
+    fn vector_element_ptr(&mut self, header: &str, index: &str, element: &Type) -> String {
+        let offset = self.emit_zext_usize_to_i64(index);
+        let element_ty = self.llvm_ty(element);
+        let data = self.fresh_reg();
+        let pointer = self.fresh_reg();
+        let _ = writeln!(
+            self.code,
+            "  {data} = load ptr, ptr {header}\n  {pointer} = getelementptr {element_ty}, ptr {data}, i64 {offset}"
+        );
+        pointer
+    }
+
     fn emit_zext_usize_to_i64(&mut self, val: &str) -> String {
         if self.reg.usize_bits > 32 {
             val.to_string()
@@ -4510,21 +4524,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 }
                 PlaceStep::Index(idx_expr, elem_ty) => {
                     let idx_val = self.emit_expr(idx_expr, access);
-                    let u = self.usize_ty();
-                    let e_ll = self.llvm_ty(elem_ty);
-                    let dp = self.fresh_reg();
-                    let _ = writeln!(
-                        self.code,
-                        "  {dp} = getelementptr %vn2.vec, ptr {cur_ptr}, i32 0, i32 0"
-                    );
-                    let data = self.fresh_reg();
-                    let _ = writeln!(self.code, "  {data} = load ptr, ptr {dp}");
-                    let gep = self.fresh_reg();
-                    let _ = writeln!(
-                        self.code,
-                        "  {gep} = getelementptr {e_ll}, ptr {data}, {u} {idx_val}"
-                    );
-                    cur_ptr = gep;
+                    cur_ptr = self.vector_element_ptr(&cur_ptr, &idx_val, elem_ty);
                     cur_ty = elem_ty.clone();
                 }
                 // [E-Box]: the place of what a box holds is its storage.
@@ -4629,21 +4629,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             Expr::Index(base, idx_expr, elem_ty) => {
                 let base_ptr = self.emit_expr_ptr_if_place(base, access)?;
                 let idx_val = self.emit_expr(idx_expr, access);
-                let u = self.usize_ty();
-                let e_ll = self.llvm_ty(elem_ty);
-                let dp = self.fresh_reg();
-                let _ = writeln!(
-                    self.code,
-                    "  {dp} = getelementptr %vn2.vec, ptr {base_ptr}, i32 0, i32 0"
-                );
-                let data = self.fresh_reg();
-                let _ = writeln!(self.code, "  {data} = load ptr, ptr {dp}");
-                let gep = self.fresh_reg();
-                let _ = writeln!(
-                    self.code,
-                    "  {gep} = getelementptr {e_ll}, ptr {data}, {u} {idx_val}"
-                );
-                Some(gep)
+                Some(self.vector_element_ptr(&base_ptr, &idx_val, elem_ty))
             }
             _ => None,
         }
@@ -4916,20 +4902,8 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 let op = self.emit_read_operand(base, access);
                 let idx_val = self.emit_expr(idx_expr, access);
                 let bp = self.read_operand_ptr(&op).to_string();
-                let u = self.usize_ty();
                 let e_ll = self.llvm_ty(elem_ty);
-                let dp = self.fresh_reg();
-                let _ = writeln!(
-                    self.code,
-                    "  {dp} = getelementptr %vn2.vec, ptr {bp}, i32 0, i32 0"
-                );
-                let data = self.fresh_reg();
-                let _ = writeln!(self.code, "  {data} = load ptr, ptr {dp}");
-                let gep = self.fresh_reg();
-                let _ = writeln!(
-                    self.code,
-                    "  {gep} = getelementptr {e_ll}, ptr {data}, {u} {idx_val}"
-                );
+                let gep = self.vector_element_ptr(&bp, &idx_val, elem_ty);
                 let r = self.fresh_reg();
                 let _ = writeln!(self.code, "  {r} = load {e_ll}, ptr {gep}");
                 self.finish_read_operand(op);
@@ -9581,7 +9555,7 @@ fn emit_host_place(
                 let _ = writeln!(ir, "  %hpb_{id} = load ptr, ptr %hpd_{id}");
                 let _ = writeln!(
                     ir,
-                    "  %hpf_{id} = getelementptr {e_ll}, ptr %hpb_{id}, {u} {index}"
+                    "  %hpf_{id} = getelementptr {e_ll}, ptr %hpb_{id}, i64 {index}"
                 );
                 (**element).clone()
             }
