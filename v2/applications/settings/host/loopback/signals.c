@@ -10,8 +10,8 @@ static int wake_reader = -1;
 static struct sigaction former_int, former_term;
 
 static void wake(int signum) {
-    (void)signum;
     int saved = errno;
+    if (latched) _exit(128 + signum);
     latched = 1;
     const char byte = 1;
     /* A full nonblocking pipe is already readable. */
