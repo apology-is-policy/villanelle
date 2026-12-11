@@ -647,8 +647,8 @@ impl Instances {
     /// instance that `given`, the types of the arguments where they are
     /// known, gives ([U24], RS19). A type whose type parameters the
     /// arguments all give is the type they stand for, each `S<τ̄>` in it
-    /// closed to the instance that it names; any other, and one that names
-    /// an associated type `p.x`, is left as the template writes it.
+    /// closed to the instance that it names. For an associated type, its
+    /// receiver must also select an implementation of the declared bound.
     pub(super) fn instance_types(
         &self,
         control: &str,
@@ -675,8 +675,24 @@ impl Instances {
                 }
             }
         }
+        // A caller can use an associated payload before core resolution,
+        // for example as the input of an owned walk. A still-open receiver
+        // must wait for its instance, as before.
+        let mut open_members = Vec::new();
+        for generic in &template.generics {
+            if let Some(trait_name) = &generic.bound
+                && let Some(receiver) = bound.get(&generic.name)
+                && let Some(members) = self
+                    .implementations
+                    .get(&(trait_name.clone(), receiver.clone()))
+            {
+                bind_members(&generic.name, members, &mut bound);
+            } else {
+                open_members.push(generic.name.as_str());
+            }
+        }
         for ty in types.iter_mut() {
-            if names_parameter(ty, &parameters, true) {
+            if names_parameter(ty, &open_members, true) {
                 continue;
             }
             let mut instance = (**ty).clone();
@@ -710,9 +726,8 @@ impl Instances {
         for (generic, ty) in template.generics.iter().zip(arguments) {
             map.insert(generic.name.clone(), ty.clone());
             if let Some(bound) = &generic.bound {
-                for (member, member_type) in &self.implementations[&(bound.clone(), ty.clone())] {
-                    map.insert(format!("{}.{member}", generic.name), member_type.clone());
-                }
+                let members = &self.implementations[&(bound.clone(), ty.clone())];
+                bind_members(&generic.name, members, &mut map);
                 bounds.push((ty.clone(), bound.clone()));
             }
         }
@@ -740,6 +755,17 @@ impl Instances {
             self.close_type(ty, line)
         })?;
         Ok((decl, bounds))
+    }
+}
+
+/// Qualify each associated type with the type parameter of this call.
+fn bind_members(
+    parameter: &str,
+    members: &HashMap<String, Type>,
+    bindings: &mut HashMap<String, Type>,
+) {
+    for (name, ty) in members {
+        bindings.insert(format!("{parameter}.{name}"), ty.clone());
     }
 }
 
