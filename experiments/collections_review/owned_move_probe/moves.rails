@@ -1,0 +1,81 @@
+pub trait comparator
+│ type item
+│ control compare(rule: &self, left: &item, right: &item) ■ before │ equal │ after
+╵
+
+pub control rotate<item>(source: [item], count: usize) ⊢ count ≤ len(source)
+    ■ rotated {values: [item]} ⇐ len(values) = len(source)
+│ n := len(source)
+│ ↻ shift(q: [item] := source, left: usize := count)
+│ ║ ⊢ len(q) = n ∧ left ≤ n
+│ ║ ? left = 0 → ■ rotated {q}
+│ ║ Δ take(q): item {head, ~tail} │ empty → ⊥
+│ ║ tail.push(head)
+│ ║ ↑ shift(tail, left - 1)
+╵
+
+pub control reverse<item>(source: [item]) ■ reversed {values: [item]} ⇐ len(values) = len(source)
+│ n := len(source)
+│ ↻ turn(q: [item] := source, left: usize := n)
+│ ║ ⊢ len(q) = n ∧ left ≤ n
+│ ║ ? left = 0 → ■ reversed {q}
+│ ║ Δ take(q): item {head, tail} │ empty → ⊥
+│ ║ Δ rotate(tail, left - 1): rotated {~before}
+│ ║ before.push(head)
+│ ║ Δ rotate(before, n - left): rotated {next}
+│ ║ ↑ turn(next, left - 1)
+╵
+
+pub control extend<order: comparator>(source: [order.item], value: order.item, rule: &order)
+    ■ extended {values: [order.item]}
+│ n := len(source)
+│ ↻ scan(~q: [order.item] := source, left: usize := n)
+│ ║ ⊢ len(q) = n ∧ left ≤ n
+│ ║ ? left = 0 →
+│ ║ ┆ q.push(value)
+│ ║ ┆ ■ extended {q}
+│ ║ Δ rule.compare(value, q[0]): before → insert_here │ equal → skip │ after → skip
+│ ╠═ insert_here
+│ ║ ┆ q.push(value)
+│ ║ ┆ Δ rotate(q, left): rotated {sorted}
+│ ║ ┆ ■ extended {sorted}
+│ ╠═ skip
+│ ║ ┆ Δ take(q): item {head, ~tail} │ empty → ⊥
+│ ║ ┆ tail.push(head)
+│ ║ ┆ ↑ scan(tail, left - 1)
+╵
+
+control merge_queues<order: comparator>(main: [order.item], buffer: [order.item], main_left: bool, rule: &order)
+    ■ merged {values: [order.item]}
+│ n := len(main)
+│ ↻ pick(~q: [order.item] := main, aux: [order.item] := buffer, pending: usize := n)
+│ ║ ⊢ pending ≤ len(q)
+│ ║ ? pending = 0 →
+│ ║ ┆ q.append(aux)
+│ ║ ┆ ■ merged {q}
+│ ║ ? len(aux) = 0 →
+│ ║ ┆ Δ rotate(q, pending): rotated {~sorted}
+│ ║ ┆ sorted.append(aux)
+│ ║ ┆ ■ merged {sorted}
+│ ║ from_main := Δ rule.compare(q[0], aux[0]): before → true │ equal → main_left │ after → false
+│ ║ ? from_main →
+│ ║ ┆ Δ take(q): item {head, ~tail} │ empty → ⊥
+│ ║ ┆ tail.push(head)
+│ ║ ┆ ↑ pick(tail, aux, pending - 1)
+│ ║ Δ take(aux): item {from_aux, rest_aux} │ empty → ⊥
+│ ║ q.push(from_aux)
+│ ║ ↑ pick(q, rest_aux, pending)
+╵
+
+pub control merge<order: comparator>(source: [order.item], at: usize, rule: &order) ⊢ at ≤ len(source)
+    ■ merged {values: [order.item]}
+│ n := len(source)
+│ right := n - at
+│ ? at < right →
+│ ┆ Δ rotate(source, at): rotated {~base}
+│ ┆ Δ base.split_off(right): split {buffer} │ out_of_bounds → ⊥
+│ ┆ forward merge_queues(base, buffer, false, rule)
+│ ~prefix: [order.item] := source
+│ Δ prefix.split_off(at): split {suffix} │ out_of_bounds → ⊥
+│ forward merge_queues(prefix, suffix, true, rule)
+╵

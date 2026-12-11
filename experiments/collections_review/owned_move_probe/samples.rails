@@ -1,0 +1,34 @@
+import "moves.rails" as moves
+
+pub struct row {key: u8, id: string}
+struct key_order {}
+
+implement moves.comparator for key_order
+│ type item := row
+│ control compare(rule: &key_order, a: &row, b: &row) ■ before │ equal │ after
+│ │ ? a.key < b.key → ■ before
+│ │ ? a.key = b.key → ■ equal
+│ │ ■ after
+│ ╵
+╵
+
+pub control reverse_rows(source: [row]) ■ reversed {values: [row]}
+│ forward moves.reverse(source)
+╵
+
+pub control extend_rows(source: [row], value: row) ■ extended {values: [row]}
+│ rule := key_order {}
+│ forward moves.extend(source, value, rule)
+╵
+
+pub control merge_rows(source: [row], at: usize) ⊢ at ≤ len(source) ■ merged {values: [row]}
+│ rule := key_order {}
+│ forward moves.merge(source, at, rule)
+╵
+
+//! run reverse_rows([]) => done reversed {[]}
+//! run reverse_rows([row {3, "a"}, row {2, "b"}, row {1, "c"}]) => done reversed {[row {1, "c"}, row {2, "b"}, row {3, "a"}]}
+//! run extend_rows([row {1, "a"}, row {2, "b"}, row {3, "d"}], row {2, "c"}) => done extended {[row {1, "a"}, row {2, "b"}, row {2, "c"}, row {3, "d"}]}
+//! run merge_rows([row {1, "a"}, row {2, "b"}, row {1, "c"}, row {2, "d"}, row {3, "e"}], 2) => done merged {[row {1, "a"}, row {1, "c"}, row {2, "b"}, row {2, "d"}, row {3, "e"}]}
+//! run merge_rows([row {1, "a"}, row {2, "b"}, row {3, "c"}, row {1, "d"}, row {3, "e"}], 3) => done merged {[row {1, "a"}, row {1, "d"}, row {2, "b"}, row {3, "c"}, row {3, "e"}]}
+//! run merge_rows([], 0) => done merged {[]}

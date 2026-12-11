@@ -1,0 +1,2 @@
+refused.rails: steal:4: cannot move out of a vector element of non-copy type [O3]
+1 files checked, 0 certificates validated, 1 failures

@@ -1,0 +1,6 @@
+struct row {key: u8, id: string}
+
+control steal(xs: [row]) ⊢ len(xs) ≥ 2 ■ got {value: row}
+│ value: row := xs[1]
+│ ■ got {value}
+╵
