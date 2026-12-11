@@ -12,6 +12,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -19,7 +20,19 @@
 #include <time.h>
 #include <unistd.h>
 
-extern int settings_client_open_socket(uint16_t port);
+extern int settings_client_open_socket_real(uint16_t port);
+static bool refuse_next_socket;
+
+/* The failure control returns one selected OS error at the socket-open boundary.
+   All other operations use the real nonblocking loopback adapter. */
+int settings_client_open_socket(uint16_t port) {
+    if (refuse_next_socket) {
+        refuse_next_socket = false;
+        errno = ECONNREFUSED;
+        return -1;
+    }
+    return settings_client_open_socket_real(port);
+}
 extern bool settings_pending_ready(void *, int *, bool *, int *);
 uint64_t vn2_pick_turn(uint64_t n) { assert(n); return 0; }
 uint8_t vn2_should_cancel_root(uint64_t turn) { (void)turn; return loopback_signals_cancelled(); }
@@ -40,6 +53,33 @@ static int bound_socket(uint16_t *port) {
     assert(getsockname(fd, (struct sockaddr *)&addr, &len) == 0);
     *port = ntohs(addr.sin_port);
     return fd;
+}
+
+/* Observe this machine's response to a SYN without using the Rust or C adapter. */
+static int raw_connect_error(uint16_t port, int timeout_ms) {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    assert(fd >= 0);
+    int flags = fcntl(fd, F_GETFL);
+    assert(flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0);
+    struct sockaddr_in addr = {.sin_family=AF_INET, .sin_port=htons(port)};
+    assert(inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr) == 1);
+    int error = 0;
+    if (connect(fd, (const struct sockaddr *)&addr, sizeof addr) < 0) {
+        error = errno;
+        if (error == EINPROGRESS || error == EINTR || error == EWOULDBLOCK) {
+            struct pollfd wait = {.fd=fd, .events=POLLOUT};
+            int ready = poll(&wait, 1, timeout_ms);
+            assert(ready >= 0);
+            if (ready) {
+                socklen_t len = sizeof error;
+                assert(getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &len) == 0);
+            } else {
+                error = ETIMEDOUT;
+            }
+        }
+    }
+    assert(close(fd) == 0);
+    return error;
 }
 
 static int accept_peer(int listener) {
@@ -85,9 +125,28 @@ static void dial_and_close(void) {
     struct sockaddr_in source = {0};
     socklen_t source_size = sizeof source;
     assert(getsockname(outbound, (struct sockaddr *)&source, &source_size) == 0);
+    const int timeout = 500;
+    uint16_t source_port = ntohs(source.sin_port);
+    int error = raw_connect_error(source_port, timeout);
+    assert(error != 0);
+    int32_t expected_tag;
+    if (error == ECONNREFUSED) expected_tag = VN2_DIAL_REFUSED;
+    else if (error == ETIMEDOUT) expected_tag = VN2_DIAL_TIMED_OUT;
+    else expected_tag = VN2_DIAL_UNREACHABLE;
     reason = (vn2_string){0};
-    assert(vn2_call_dial(&local, ntohs(source.sin_port), 2000, &owner, &reason) == VN2_DIAL_REFUSED);
-    assert(!owner && !reason.data);
+    int32_t tag = vn2_call_dial(&local, source_port, timeout, &owner, &reason);
+    printf("local TCP probe errno=%d (%s), expected tag=%d, observed tag=%d\n",
+           error, strerror(error), (int)expected_tag, (int)tag);
+    fflush(stdout);
+    assert(tag == expected_tag && !owner);
+    if (tag == VN2_DIAL_UNREACHABLE) {
+        assert(reason.len && reason.cap >= reason.len);
+        free((void *)reason.data);
+    } else assert(!reason.data);
+    reason = (vn2_string){0};
+    refuse_next_socket = true;
+    assert(vn2_call_dial(&local, port, 2000, &owner, &reason) == VN2_DIAL_REFUSED);
+    assert(!refuse_next_socket && !owner && !reason.data);
     assert(close(outbound) == 0);
     peer_eof(raw_peer);
     for (unsigned attempt = 0; attempt < 2; ++attempt) {

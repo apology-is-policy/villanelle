@@ -40,7 +40,10 @@ libs=(-lpthread -lm)
 if [[ $(uname -s) == Linux ]]; then libs+=(-ldl -lrt -lutil -Wl,--gc-sections); else libs+=(-Wl,-dead_strip); fi
 for opt in 0 2; do
     "$cc" "-O$opt" "${flags[@]}" -c "$tmp/client.ll" -o "$tmp/lifecycle.o"
-    "$cc" "-O$opt" "${flags[@]}" -std=c11 -Wall -Wextra -Werror -I "$tmp" "$host/adapter.c" \
+    "$cc" "-O$opt" "${flags[@]}" -std=c11 -Wall -Wextra -Werror -I "$tmp" \
+        -Dsettings_client_open_socket=settings_client_open_socket_real \
+        -c "$host/adapter.c" -o "$tmp/adapter.o"
+    "$cc" "-O$opt" "${flags[@]}" -std=c11 -Wall -Wextra -Werror -I "$tmp" "$tmp/adapter.o" \
         "$loopback/signals.c" "$host/lifecycle.c" "$tmp/lifecycle.o" \
         "$tmp/target/release/libvillanelle_loopback_host.a" "${libs[@]}" -o "$tmp/consumer"
     "$tmp/consumer"
