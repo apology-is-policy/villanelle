@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 41] = [
+pub const BREADTH_CONSTRUCTS: [&str; 43] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -54,6 +54,8 @@ pub const BREADTH_CONSTRUCTS: [&str; 41] = [
     "control-operand",
     "pass-on-operand",
     "slice",
+    "view-construction",
+    "view-field-read",
 ];
 
 /// Whether every value of `source` is a value of `target` on every target
@@ -185,6 +187,17 @@ impl Coverage {
                 self.expressions(invariant);
             }
             for statement in &body.statements {
+                if let typed::Command::Bind { value, .. } = &statement.command {
+                    match value {
+                        typed::Expr::Struct(id, _, _) if program.structs[*id].is_view => {
+                            self.hit("view-construction");
+                        }
+                        typed::Expr::Field(_, id, _, _) if program.structs[*id].is_view => {
+                            self.hit("view-field-read");
+                        }
+                        _ => {}
+                    }
+                }
                 self.command_expressions(&statement.command);
             }
         }
