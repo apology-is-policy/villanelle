@@ -101,7 +101,6 @@ enum Tok {
     Variant,
     Outcome,
     Resource,
-    Copy,
     Boundary,
     Contingency,
     Retains,
@@ -156,7 +155,6 @@ fn word(text: &str) -> Tok {
         "variant" => Tok::Variant,
         "outcome" => Tok::Outcome,
         "resource" => Tok::Resource,
-        "copy" => Tok::Copy,
         "boundary" => Tok::Boundary,
         "contingency" => Tok::Contingency,
         "retains" => Tok::Retains,
@@ -744,6 +742,10 @@ impl Parser {
         Ok(contract)
     }
 
+    fn at_copy_word(&self) -> bool {
+        matches!(self.peek(), Tok::Name(w) if w == "copy")
+    }
+
     fn is_view_struct_start(&self) -> bool {
         matches!(self.peek(), Tok::Name(w) if w == "view") && self.peek_at(1) == &Tok::Struct
     }
@@ -758,12 +760,12 @@ impl Parser {
                 | Tok::Async
                 | Tok::Control
                 | Tok::Contingent
-                | Tok::Copy
                 | Tok::Struct
                 | Tok::Variant
                 | Tok::Outcome
                 | Tok::Boundary
         ) || self.is_view_struct_start()
+            || (self.at_copy_word() && matches!(self.peek_at(1), Tok::Struct | Tok::Variant))
     }
 
     fn program(&mut self) -> Parsed<Program> {
@@ -788,15 +790,7 @@ impl Parser {
                     self.advance();
                     declarations.push(Declaration::Boundary(self.boundary_decl(line)?));
                 }
-                Tok::Pub
-                | Tok::Extern
-                | Tok::Async
-                | Tok::Control
-                | Tok::Contingent
-                | Tok::Copy
-                | Tok::Struct
-                | Tok::Variant
-                | Tok::Outcome => {
+                _ if self.is_declaration_start() || self.at_copy_word() => {
                     let public = self.eat(&Tok::Pub);
                     if self.eat(&Tok::Function) {
                         declarations.push(Declaration::Function(self.function(line)?));
@@ -814,7 +808,10 @@ impl Parser {
                         ));
                         continue;
                     }
-                    let is_copy = self.eat(&Tok::Copy);
+                    let is_copy = self.at_copy_word();
+                    if is_copy {
+                        self.advance();
+                    }
                     if self.eat(&Tok::Struct) {
                         declarations.push(Declaration::Struct(
                             self.struct_decl(public, is_copy, false, line)?,

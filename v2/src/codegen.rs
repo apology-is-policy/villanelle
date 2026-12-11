@@ -2492,68 +2492,42 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let _ = writeln!(out, "  ret i32 %res");
         let _ = writeln!(out, "}}\n");
 
-        // @vn2_str_trim(ptr %s) -> %vn2.string
+        out.push_str(&include_str!("codegen/string_trim.ll").replace("USIZE", u));
         let _ = writeln!(
             out,
-            "define internal fastcc %vn2.string @vn2_str_trim(ptr %s) nounwind {{"
+            r#"
+define internal fastcc %vn2.string @vn2_str_trim(ptr %s) nounwind {{
+entry:
+  %v = load %vn2.string, ptr %s
+  %p = extractvalue %vn2.string %v, 0
+  %len = extractvalue %vn2.string %v, 1
+  br label %leading
+leading:
+  %fs = phi {u} [ 0, %entry ], [ %advanced, %lead.next ]
+  %remaining = sub {u} %len, %fs
+  %empty = icmp eq {u} %remaining, 0
+  br i1 %empty, label %ret_z, label %lead.check
+lead.check:
+  %first = getelementptr i8, ptr %p, {u} %fs
+  %left.width = call fastcc {u} @vn2_trim_width(ptr %first, {u} %remaining, i1 false)
+  %keep.first = icmp eq {u} %left.width, 0
+  br i1 %keep.first, label %trailing, label %lead.next
+lead.next:
+  %advanced = add {u} %fs, %left.width
+  br label %leading
+trailing:
+  %fe = phi {u} [ %len, %lead.check ], [ %retreated, %trail.next ]
+  %nlen = sub {u} %fe, %fs
+  %past = getelementptr i8, ptr %p, {u} %fe
+  %right.width = call fastcc {u} @vn2_trim_width(ptr %past, {u} %nlen, i1 true)
+  %keep.last = icmp eq {u} %right.width, 0
+  br i1 %keep.last, label %do_alloc, label %trail.next
+trail.next:
+  %retreated = sub {u} %fe, %right.width
+  br label %trailing
+ret_z:
+  ret %vn2.string zeroinitializer"#
         );
-        let _ = writeln!(out, "entry:");
-        let _ = writeln!(out, "  %v = load %vn2.string, ptr %s");
-        let _ = writeln!(out, "  %p = extractvalue %vn2.string %v, 0");
-        let _ = writeln!(out, "  %len = extractvalue %vn2.string %v, 1");
-        let _ = writeln!(out, "  %start = alloca {u}");
-        let _ = writeln!(out, "  %end = alloca {u}");
-        let _ = writeln!(out, "  store {u} 0, ptr %start");
-        let _ = writeln!(out, "  store {u} %len, ptr %end");
-        let _ = writeln!(out, "  br label %lead_loop");
-        let _ = writeln!(out, "lead_loop:");
-        let _ = writeln!(out, "  %si = load {u}, ptr %start");
-        let _ = writeln!(out, "  %ei = load {u}, ptr %end");
-        let _ = writeln!(out, "  %cond1 = icmp ult {u} %si, %ei");
-        let _ = writeln!(out, "  br i1 %cond1, label %lead_chk, label %trail_loop");
-        let _ = writeln!(out, "lead_chk:");
-        let _ = writeln!(out, "  %ch1p = getelementptr i8, ptr %p, {u} %si");
-        let _ = writeln!(out, "  %c1 = load i8, ptr %ch1p");
-        let _ = writeln!(out, "  %ws1a = icmp eq i8 %c1, 32");
-        let _ = writeln!(out, "  %ws1b = icmp eq i8 %c1, 9");
-        let _ = writeln!(out, "  %ws1c = icmp eq i8 %c1, 10");
-        let _ = writeln!(out, "  %ws1d = icmp eq i8 %c1, 13");
-        let _ = writeln!(out, "  %w1_0 = or i1 %ws1a, %ws1b");
-        let _ = writeln!(out, "  %w1_1 = or i1 %ws1c, %ws1d");
-        let _ = writeln!(out, "  %w1 = or i1 %w1_0, %w1_1");
-        let _ = writeln!(out, "  br i1 %w1, label %lead_inc, label %trail_loop");
-        let _ = writeln!(out, "lead_inc:");
-        let _ = writeln!(out, "  %si_next = add {u} %si, 1");
-        let _ = writeln!(out, "  store {u} %si_next, ptr %start");
-        let _ = writeln!(out, "  br label %lead_loop");
-        let _ = writeln!(out, "trail_loop:");
-        let _ = writeln!(out, "  %s2 = load {u}, ptr %start");
-        let _ = writeln!(out, "  %e2 = load {u}, ptr %end");
-        let _ = writeln!(out, "  %cond2 = icmp ult {u} %s2, %e2");
-        let _ = writeln!(out, "  br i1 %cond2, label %trail_chk, label %finish");
-        let _ = writeln!(out, "trail_chk:");
-        let _ = writeln!(out, "  %em1 = sub {u} %e2, 1");
-        let _ = writeln!(out, "  %ch2p = getelementptr i8, ptr %p, {u} %em1");
-        let _ = writeln!(out, "  %c2 = load i8, ptr %ch2p");
-        let _ = writeln!(out, "  %ws2a = icmp eq i8 %c2, 32");
-        let _ = writeln!(out, "  %ws2b = icmp eq i8 %c2, 9");
-        let _ = writeln!(out, "  %ws2c = icmp eq i8 %c2, 10");
-        let _ = writeln!(out, "  %ws2d = icmp eq i8 %c2, 13");
-        let _ = writeln!(out, "  %w2_0 = or i1 %ws2a, %ws2b");
-        let _ = writeln!(out, "  %w2_1 = or i1 %ws2c, %ws2d");
-        let _ = writeln!(out, "  %w2 = or i1 %w2_0, %w2_1");
-        let _ = writeln!(out, "  br i1 %w2, label %trail_dec, label %finish");
-        let _ = writeln!(out, "trail_dec:");
-        let _ = writeln!(out, "  store {u} %em1, ptr %end");
-        let _ = writeln!(out, "  br label %trail_loop");
-        let _ = writeln!(out, "finish:");
-        let _ = writeln!(out, "  %fs = load {u}, ptr %start");
-        let _ = writeln!(out, "  %fe = load {u}, ptr %end");
-        let _ = writeln!(out, "  %nlen = sub {u} %fe, %fs");
-        let _ = writeln!(out, "  %is_z = icmp eq {u} %nlen, 0");
-        let _ = writeln!(out, "  br i1 %is_z, label %ret_z, label %do_alloc");
-        let _ = writeln!(out, "ret_z:");
-        let _ = writeln!(out, "  ret %vn2.string zeroinitializer");
         let _ = writeln!(out, "do_alloc:");
         let _ = writeln!(out, "  %cap = add {u} %nlen, 1");
         let mut nl64 = "%nl64".to_string();
