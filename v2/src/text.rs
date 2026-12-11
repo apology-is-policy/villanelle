@@ -29,6 +29,7 @@ impl fmt::Display for ParseError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Tok {
     Name(String),
+    TextJoin,
     Number(String),
     /// A float literal: digits with a decimal point, an exponent or both.
     Float(String),
@@ -260,7 +261,23 @@ fn lex(source: &str) -> Result<Vec<Token>, ParseError> {
             continue;
         }
         let start = index;
-        let tok = if character.is_ascii_alphabetic() || character == '_' {
+        let tok = if character == '$' {
+            index += 1;
+            while characters
+                .get(index)
+                .is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_')
+            {
+                index += 1;
+            }
+            let name: String = characters[start..index].iter().collect();
+            if name != "$text_join" {
+                return Err(ParseError {
+                    line,
+                    message: format!("unknown core operation `{name}`"),
+                });
+            }
+            Tok::TextJoin
+        } else if character.is_ascii_alphabetic() || character == '_' {
             while index < characters.len()
                 && (characters[index].is_ascii_alphanumeric() || characters[index] == '_')
             {
@@ -1713,6 +1730,10 @@ impl Parser {
                 let inner = self.expr()?;
                 self.expect(Tok::RightParen, "`)`")?;
                 Ok(inner)
+            }
+            Tok::TextJoin => {
+                self.advance();
+                Ok(Expr::Call("$text_join".into(), self.arguments()?))
             }
             Tok::Name(name) => {
                 self.advance();

@@ -1,0 +1,17 @@
+function wrap(x : &string, i : i64) : string := $text_join("<", x, ":", i, ">")
+control parts(s : string, n : i64) ■ { ok {message : string, original : string} }
+    ⊤ ▷ t : string := wrap(s, n)
+    ⊤ ▷ ■ ok {t, s}
+control empty() ■ {ok {message : string}}
+    ⊤ ▷ ■ ok {$text_join()}
+control congruent(x : i32, y : i32, a : string, b : string) ■ {same {} │ other {}}
+    ⊤ ▷ t : ? x = y ∧ a = b
+    t.true ▷ ⊢ $text_join(x, a) = $text_join(y, b)
+    t.true ▷ ■ same {}
+    t.false ▷ ■ other {}
+//! run parts("🦊", -9223372036854775808) => done ok {"<🦊:-9223372036854775808>", "🦊"}
+//! run parts("", 0) capacity 4 => done ok {"<:0>", ""}
+//! run parts("", 0) capacity 3 => exhausted
+//! run empty() capacity 0 => done ok {""}
+//! run congruent(1,1,"a","a") => done same {}
+//! run congruent(1,1,"a","b") => done other {}

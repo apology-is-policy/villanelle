@@ -1,0 +1,4 @@
+control mismatch(x : u32, y : u32) ■ { ok {} }
+    ⊤ ▷ ⊢ $text_join(x,"a") = $text_join("a",y)
+    ⊤ ▷ ■ ok {}
+//! run mismatch(1,1) => stuck X7 E-Oblige

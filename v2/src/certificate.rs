@@ -196,6 +196,8 @@ fn term_text(term: &AtomTerm) -> String {
             linear_text(index),
             linear_text(value)
         ),
+        AtomTerm::Decimal(t) => format!("decimal {}", linear_text(t)),
+        AtomTerm::TextJoin(parts) => format!("text-join {}", list_text(parts)),
         AtomTerm::Trim(t) => format!("trim {}", linear_text(t)),
         AtomTerm::Total {
             overflow,
@@ -823,6 +825,8 @@ impl<'a> Cursor<'a> {
                 index: self.linear()?,
                 value: self.linear()?,
             },
+            "decimal" => AtomTerm::Decimal(self.linear()?),
+            "text-join" => AtomTerm::TextJoin(self.linears()?),
             "trim" => AtomTerm::Trim(self.linear()?),
             "total" => {
                 let glyph = self.text()?;
