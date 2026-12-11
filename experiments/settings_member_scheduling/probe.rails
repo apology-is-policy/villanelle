@@ -67,15 +67,20 @@ async boundary asynchronous_request(connection: http_connection, path: string, a
 │ ├ request {method, target, headers, body} →
 │ │ ┆ ? target = "/study-fault" → fault "request fault"
 │ │ ┆ ? target = "/study-after-write" →
-│ │ ┆ ┆ Δ await transport.send(connection, 404, "already sent", "text/plain", ""): sent │ failed
+│ │ ┆ ┆ Δ await transport.send(connection, 404, "already sent", "text/plain; charset=utf-8", "")
+│ │ ┆ ┆ ├ sent
+│ │ ┆ ┆ └ failed
 │ │ ┆ ┆ fault "after response"
 │ │ ┆ Δ http.dispatch(path, authority, method, target, headers, body)
 │ │ ┆ ├ json {status, content} →
 │ │ ┆ │ ┆ Δ await transport.send(connection, status, content, "application/json", ""): sent │ failed
 │ │ ┆ ├ text {status, content} →
-│ │ ┆ │ ┆ Δ await transport.send(connection, status, content, "text/plain", ""): sent │ failed
+│ │ ┆ │ ┆ Δ await transport.send(connection, status, content, "text/plain; charset=utf-8", "")
+│ │ ┆ │ ┆ ├ sent
+│ │ ┆ │ ┆ └ failed
 │ │ ┆ ├ method_not_allowed {allow} →
-│ │ ┆ │ ┆ Δ await transport.send(connection, 405, "Method not allowed", "text/plain", allow)
+│ │ ┆ │ ┆ Δ await transport.send(
+│ │ ┆ │ ┆     connection, 405, "Method not allowed", "text/plain; charset=utf-8", allow)
 │ │ ┆ │ ┆ ├ sent
 │ │ ┆ │ ┆ └ failed
 │ │ ┆ └ uncertain {message} → fault message
@@ -88,7 +93,8 @@ async boundary asynchronous_request(connection: http_connection, path: string, a
 │ ├ disconnected
 │ ├ failed
 │ └ cancelled →
-│   ┆ Δ await transport.send(connection, 503, "Service is shutting down", "text/plain", "")
+│   ┆ Δ await transport.send(
+│   ┆     connection, 503, "Service is shutting down", "text/plain; charset=utf-8", "")
 │   ┆ ├ sent
 │   ┆ └ failed
 │ Δ await transport.finish(▾connection): closed │ failed
@@ -153,5 +159,5 @@ pub async control serve_two(
 //! run member(http_connection#9, "s", "local", 2) with [http_receive -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure -> sent; http_close -> closed] => done handled trace [http_receive(http_connection#9) -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure(http_connection#9) -> sent; http_close(http_connection#9) -> closed]
 //! run member(http_connection#9, "s", "local", 3) with [http_receive -> disconnected; http_finish -> closed] => done handled trace [http_receive(http_connection#9) -> disconnected; http_finish(http_connection#9) -> closed]
 //! run member(http_connection#9, "s", "local", 3) with [http_receive -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure -> sent; http_close -> closed] => done handled trace [http_receive(http_connection#9) -> request {"GET", "/study-fault", {"host" ↦ "local"}, ""}; http_reply_failure(http_connection#9) -> sent; http_close(http_connection#9) -> closed]
-//! run member(http_connection#9, "s", "local", 3) with [http_receive -> request {"GET", "/study-after-write", {"host" ↦ "local"}, ""}; http_send -> sent; http_reply_failure -> unavailable; http_close -> closed] => done handled trace [http_receive(http_connection#9) -> request {"GET", "/study-after-write", {"host" ↦ "local"}, ""}; http_send(http_connection#9, 404, "already sent", "text/plain", "") -> sent; http_reply_failure(http_connection#9) -> unavailable; http_close(http_connection#9) -> closed]
-//! run member(http_connection#9, "s", "local", 3) with [http_send -> sent; http_finish -> closed] cancel_at 2 => done handled trace [http_send(http_connection#9, 503, "Service is shutting down", "text/plain", "") -> sent; http_finish(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 3) with [http_receive -> request {"GET", "/study-after-write", {"host" ↦ "local"}, ""}; http_send -> sent; http_reply_failure -> unavailable; http_close -> closed] => done handled trace [http_receive(http_connection#9) -> request {"GET", "/study-after-write", {"host" ↦ "local"}, ""}; http_send(http_connection#9, 404, "already sent", "text/plain; charset=utf-8", "") -> sent; http_reply_failure(http_connection#9) -> unavailable; http_close(http_connection#9) -> closed]
+//! run member(http_connection#9, "s", "local", 3) with [http_send -> sent; http_finish -> closed] cancel_at 2 => done handled trace [http_send(http_connection#9, 503, "Service is shutting down", "text/plain; charset=utf-8", "") -> sent; http_finish(http_connection#9) -> closed]
