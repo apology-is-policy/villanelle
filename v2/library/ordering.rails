@@ -1,0 +1,52 @@
+pub trait comparator
+│ type item
+│ control compare(rule: &self, left: &item, right: &item) ■ before │ equal │ after
+╵
+
+┄ A descending run is strict so reversing it preserves the order of equal items.
+control natural_run<order: comparator>(values: &[order.item], first: usize, rule: &order)
+    ⊢ first < len(values)
+    ■ found {end: usize, down: bool} ⇐ first < end ∧ end ≤ len(values)
+│ second: usize := first + 1
+│ ? second = len(values) → ■ found {second, false}
+│ down := Δ rule.compare(values[second], values[first])
+│ ├ before → true
+│ ├ equal  → false
+│ └ after  → false
+│
+│ ↻ scan(i: usize := second + 1)
+│ ║ ⊢ first < i ∧ i ≤ len(values)
+│ ║ ? i = len(values) → ■ found {i, down}
+│ ║ falling := Δ rule.compare(values[i], values[i - 1])
+│ ║ ├ before → true
+│ ║ ├ equal  → false
+│ ║ └ after  → false
+│ ║ ? falling ≠ down → ■ found {i, down}
+│ ║ ↑ scan(i + 1)
+╵
+
+┄ The two midpoints have shared one digit. Each further shared digit doubles
+┄ the distance between their remainders, so that distance always bounds the level.
+control boundary_depth(left: usize, right: usize, total: usize)
+    ⊢ left < right ∧ right < total
+    ■ found {depth: usize}
+│ ↻ descend(lo: usize := left, hi: usize := right, level: usize := 1)
+│ ║ ⊢ lo < hi ∧ hi < total ∧ lo + level ≤ hi
+│ ║ next_level := level + 1
+│ ║ ? lo ≥ total - lo →
+│ ║ ┆ ↑ descend(lo - (total - lo), hi - (total - hi), next_level)
+│ ║ ? hi ≥ total - hi → ■ found {next_level}
+│ ║ ↑ descend(lo + lo, hi + hi, next_level)
+╵
+
+┄ The power is the first differing binary digit of the two run midpoints on [0, 1).
+┄ Their separation is (end - first) / (2 * total), at least 1 / total. A dyadic
+┄ cell after w digits has width 2^-w, so a w-bit length needs at most w digits.
+control boundary_power(first: usize, middle: usize, end: usize, total: usize)
+    ⊢ first < middle ∧ middle < end ∧ end ≤ total
+    ■ found {depth: usize}
+│ threshold := total - middle
+│ ? first ≥ threshold → forward boundary_depth(first - threshold, end - threshold, total)
+│ ? end ≥ threshold → ■ found {1}
+│ forward boundary_depth(first + middle, end + middle, total)
+╵
