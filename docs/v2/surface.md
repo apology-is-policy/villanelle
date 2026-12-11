@@ -1204,7 +1204,7 @@ their rules come with the core's draft 2 or with phase 5.
 | Resource protocols | `protocol a? ; (b │ c)` | Phase 6 |
 | Modules and visibility | `import "…" as name`, `pub` | Since 1 December 2026: [U21] to [U23], section 7 |
 | Process entry and status | `outcome process_result: done ↦ 0 │ missing ↦ 3` | Draft 2 of this document |
-| Text interpolation | `emit("{value}")` | The library |
+| Text interpolation | `emit("{value}")` | Core [E-Text]. Each unescaped brace pair encloses an integer or string expression. |
 
 ## 12. What this document asked of the core
 
@@ -1447,3 +1447,4 @@ and what asked for it:
 | 11 December 2026 | [U24] gives a concrete outcome binder the instantiated payload type, including associated members. | A direct owning walk over such a binder could leave its item type unresolved (RS25). |
 | 11 December 2026 | [G4] records the range and the source of a process-status default. | The settings launcher previously duplicated two final contracts’ defaults in C. The generated header now carries those defaults from the Rails entry. |
 | 11 December 2026 | [G12] admits `async boundary` with a synchronous contingency. | The author chose same-pool request supervision after the measured settings case in corpus section 8. |
+| 11 December 2026 | The text interpolation row refers to [E-Text]. A scalar walk reports UTF-8 byte positions. | The author selected these positions for the Phase 5 text library. |
