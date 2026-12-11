@@ -6305,6 +6305,31 @@ the successful and out-of-bounds inputs run at 32 and 64 bits and at
 optimization levels 0 and 2. The tests also check the original nested vector
 after the call.
 
+### 16.105 Native indexed swap on distinct, equal and invalid indices, 11 December 2026
+
+Native code tests the two bounds, checks whether the indices differ and
+combines the outcome tag after the movement. An in-bounds equal pair succeeds
+without reading either element. A miss preserves the complete vector
+descriptor. Distinct in-bounds indices transfer the two original typed owners.
+
+Run `cargo test --test collection_swap_native --test collection_swap` for
+ownership, tag and allocation controls. A C host checks both separately
+allocated fields and the marker adjacent to the row's padding across all three
+paths. The [public-swap
+experiment](https://github.com/apology-is-policy/villanelle/tree/80ce439806ec0f0e5b7f7e4245835d5cca5fa8cc/experiments/collections_review/indexed_swap_controls)
+retains ordinary executable timings as well as controlled code layouts. Two
+ordinary AMD hosts met the 1.2× threshold in all fifteen cases apiece. The
+ordinary Intel executable met it on fourteen. On 4,096 random indexed swaps it
+took 1.193× Rust and on adjacent swaps 1.227×. The fixed-layout controls met
+all 45 thresholds. The ordinary Intel adjacent case remains above the target.
+
+A second [movement
+study](https://github.com/apology-is-policy/villanelle/blob/15982fe4c92979301de2316a8344cc48a152939e/experiments/collections_review/indexed_swap_controls/README.md)
+measured four owning row layouts on two CPUs. Typed movement met 114 of 120
+thresholds. Replacing one typed transfer with a byte copy met 113. It improved
+the original 32-byte adjacent case on Intel while regressing on other layouts
+and misses. The library keeps typed movement.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
