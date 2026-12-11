@@ -28,8 +28,8 @@ map, including tree-backed maps. Drop a returned map with
 
 ## Run the application
 
-Build a native executable with the four Rails entries. Each command accepts
-one file path. The default entry displays the configuration.
+Build the settings executable with its file entries and loopback HTTP service.
+The default entry displays the configuration.
 
 ```sh
 v2/applications/settings/host/build.sh v2/target/debug/vn2 /tmp/settings
@@ -37,6 +37,7 @@ v2/applications/settings/host/build.sh v2/target/debug/vn2 /tmp/settings
 /tmp/settings --entry get -- "/tmp/my settings.json" theme
 /tmp/settings --entry remove -- "/tmp/my settings.json" theme
 /tmp/settings -- "/tmp/my settings.json"
+/tmp/settings --entry serve -- "/tmp/my settings.json" 0 64 3000
 ```
 
 The launcher writes the Rails emissions and the terminal outcome to standard
@@ -56,12 +57,26 @@ string trimming produces no host event. The V2 storage declaration gives
 effect `file.replace`. These reports can include the configuration's plaintext
 values.
 
-The process statuses for `main` and `get` come
+The process statuses for `main`, `get` and `serve` come
 from the `↦` annotations in their final Rails contracts. The generated header
 exports them as `VN2_STATUS_<CONTROL>_<OUTCOME>`. The launcher keeps the
 original manifest mappings for `set` and `remove`, whose `auto` contracts
 declare no statuses. The smoke rebuilds the executable after changing two
 status annotations and checks the new exit codes in separate processes.
+
+The four arguments to `serve` are the file path, port, maximum number of
+connections and idle timeout in milliseconds. Use port zero to select an
+available loopback port. Plain mode writes and flushes the URL when the
+listener opens. JSON mode emits a single report when the entry returns.
+`completed`, `idle` and `stopped` exit with status 0. Opening the listener
+can return `failed` with a message and status 1. Values outside the Rails
+configuration limits return `invalid_configuration` and status 2. SIGINT or
+SIGTERM cancels the accept and lets active connections finish shutdown. A
+second signal terminates the process with status 128 plus the signal number.
+
+The custom build form `build.sh --entry-source MAIN.rails VN2 OUTPUT` also
+accepts a source providing only the original file contracts. The serving
+entry and loopback adapters are selected from the generated header.
 
 To link a server module that imports both settings storage and the loopback
 transport, run `build.sh --server MODULE.rails DRIVER.c VN2 OUTPUT`. The driver
