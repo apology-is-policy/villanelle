@@ -193,6 +193,26 @@ fn generated_text_walks_visit_scalars_and_compare_with_every_byte() {
 }
 
 #[test]
+fn a_generated_text_walk_needs_boundaries_at_both_ends_of_its_slice() {
+    let source = fuzz::rails_walk_source(184, 200_000).unwrap();
+    let (body, _) = source.split_once("//! check").unwrap();
+    let guard = "│ ? ¬is_scalar_boundary(text, a) ∨ ¬is_scalar_boundary(text, b) → ■ invalid\n";
+    assert_eq!(body.matches(guard).count(), 1);
+    let unchecked = body.replace(guard, "");
+    let program = villanelle_v2::load_surface(&unchecked).unwrap();
+    let error =
+        villanelle_v2::check::check(&program).expect_err("the bound can be an interior byte");
+    assert_eq!(error.clause, "P5");
+    let cases = "//! run walk(\"é\", 1, 2) => stuck X7 E-Slice
+//! run walk(\"é\", 0, 1) => stuck X7 E-Slice
+//! run walk(\"é\", 0, 2) => done seen {[0, 233]}
+";
+    let report = script::check_surface(&format!("{unchecked}{cases}"));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (3, 1));
+}
+
+#[test]
 fn an_ordinary_native_campaign_checks_the_rails_walk_on_both_widths() {
     let seed = (1..=100)
         .find(|&seed| {
