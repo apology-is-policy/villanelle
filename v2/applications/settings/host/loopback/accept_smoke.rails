@@ -1,0 +1,31 @@
+import "../../loopback_http.rails" as transport
+
+async control wait_one(listener: &http_listener, mark: u32, timeout: u32)
+    ■ done {mark: u32} uses net.accept
+│ Δ await transport.accept_cancellable(listener, timeout)
+│ ├ accepted {connection}
+│ ├ idle      → ■ done {1}
+│ ├ failed    → ■ done {2}
+│ └ cancelled → ■ done {0}
+│ ■ Δ transport.close(▾connection): closed → done {mark} │ failed → done {3}
+╵
+
+pub async control wait_pair(
+    a: &http_listener, b: &http_listener, a_timeout: u32, cancel_other: bool
+)
+    ■ finished {first: u32, second: u32} uses net.accept
+│ ~pool: tasks<wait_one> := tasks()
+│ spawn wait_one(a, 11, a_timeout) into pool
+│ spawn wait_one(b, 22, 60000) into pool
+│ Δ await next pool: done {first} │ empty → ⊥
+│ ? cancel_other → cancel pool
+│ Δ await next pool: done {second} │ empty → ⊥
+│ Δ await next pool: done {extra} → ⊥ │ empty
+│ ■ finished {first, second}
+╵
+
+//! check
+//! run wait_pair(http_listener#1, http_listener#2, 60000, true) with [http_accept -> accepted {http_connection#4}; http_close -> closed] waiting [1] => done finished {22, 0} trace [http_accept(http_listener#2, 60000) -> accepted {http_connection#4}; http_close(http_connection#4) -> closed]
+//! run wait_pair(http_listener#1, http_listener#2, 50, false) with [http_accept -> accepted {http_connection#4}; http_close -> closed; http_accept -> idle] waiting [1] => done finished {22, 1} trace [http_accept(http_listener#2, 60000) -> accepted {http_connection#4}; http_close(http_connection#4) -> closed; http_accept(http_listener#1, 50) -> idle]
+//! run wait_one(http_listener#1, 11, 0) with [http_accept -> failed {"invalid"}] => done done {2} trace [http_accept(http_listener#1, 0) -> failed {"invalid"}]
+//! run wait_one(http_listener#1, 11, 60000) with [http_accept -> accepted {http_connection#4}; http_close -> failed {"cleanup"}] => done done {3} trace [http_accept(http_listener#1, 60000) -> accepted {http_connection#4}; http_close(http_connection#4) -> failed {"cleanup"}]

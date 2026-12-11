@@ -6757,6 +6757,21 @@ first matching name and an empty source through both interpreters. The
 existing negative cases keep the same shared input out of a source that is
 consumed or mutated.
 
+### 16.134 Asynchronous settings accept, 11 December 2026
+
+The settings transport uses the maintained nonblocking accept implementation
+and exposes an accepted connection as an owned Rails resource. A wait can
+distinguish two live listeners and an idle deadline. Withdrawal releases the
+pending request without consuming its listener.
+
+Run `applications/settings/host/loopback/smoke.sh target/debug/vn2`. Two real
+clients exercise selection of the younger listener, timeout handling,
+withdrawal and reuse. The client observes EOF after the selected connection is
+closed. Source cases also exercise oracle and erased outcomes. These tests
+cover ordinary cancellable accepts. The full server signal policy has its own
+integration. [Cross-platform focused
+checks](https://github.com/apology-is-policy/villanelle/actions/runs/48780535045)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
