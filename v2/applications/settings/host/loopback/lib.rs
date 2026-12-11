@@ -2,6 +2,8 @@
 use std::ffi::c_void;
 
 mod accept;
+#[cfg(feature = "client")]
+mod client;
 mod delivery;
 pub mod observe;
 mod pending;
