@@ -84,6 +84,17 @@ control locate(source: &[row], rule: &direction, needle: &row)
 │ ├ found {index, value} → found {value}
 │ └ missing              → missing
 ╵
+struct positions {lower: usize, upper: usize, index: usize}
+control window(source: &[row], from: usize, end: usize, rule: &direction, needle: &row)
+    ⊢ from ≤ end ∧ end ≤ len(source)
+    ■ found {at: positions, value: &row ∈ source} │ missing {at: positions}
+│ part: &[row] := &source[from..end]
+│ Δ search.lower_bound(part, rule, needle): position {lo}
+│ Δ search.upper_bound(part, rule, needle): position {hi}
+│ ■ Δ search.first_equal(part, rule, needle)
+│ ├ found {index, value} → found {positions {lo, hi, index}, value}
+│ └ missing {insertion}  → missing {positions {lo, hi, insertion}}
+╵
 control read_inside(source: &[row], at: usize) ■ found {name: string} │ missing
 │ ? at ≥ len(source) → ■ missing
 │ Δ locate(source, source[at].hint, source[at]): found {value} │ missing → ■
@@ -136,9 +147,52 @@ static void exercise(unsigned down) {
     free(vn2_vec_storage(&out, sizeof(*rows)));
 }
 
+// Compare indices with counts in the window and the returned loan with its
+// exact backing row. Equal-ranked neighbors have separate addresses and names.
+static void ordered_windows(unsigned down) {
+    const uint8_t ranks[] = {2, 2, 2, 5, 8};
+    const uint8_t probes[] = {0, 2, 3, 5, 8, 9};
+    const char names[] = "abcde";
+    const vn2_struct_direction rule = {(uint8_t)down};
+    vn2_struct_row rows[5];
+    for (unsigned i = 0; i < 5; ++i) {
+        rows[i] = (vn2_struct_row){ranks[down ? 4-i : i], {names+i, 1, 0}, rule};
+    }
+    const vn2_slice source = {rows, 5};
+    unsigned queries = 0;
+    for (unsigned from = 0; from <= 5; ++from) {
+        for (unsigned end = from; end <= 5; ++end) {
+            for (unsigned n = 0; n < sizeof(probes)/sizeof(probes[0]); ++n) {
+                ++queries;
+                const vn2_struct_row needle = {probes[n], {NULL, 0, 0}, rule};
+                unsigned before = 0, equal = 0;
+                for (unsigned i = from; i < end; ++i) {
+                    before += down ? rows[i].rank > needle.rank : rows[i].rank < needle.rank;
+                    equal += rows[i].rank == needle.rank;
+                }
+                vn2_struct_positions hit = {0}, miss = {0};
+                const vn2_struct_row *value = NULL;
+                int32_t tag = vn2_call_window(&source, from, end, &rule, &needle,
+                                               &hit, &value, &miss);
+                if (equal) {
+                    assert(tag == VN2_WINDOW_FOUND);
+                    assert(value == &rows[from + before]);
+                    assert(hit.lower == before && hit.upper == before + equal && hit.index == before);
+                } else {
+                    assert(tag == VN2_WINDOW_MISSING);
+                    assert(miss.lower == before && miss.upper == before && miss.index == before);
+                }
+            }
+        }
+    }
+    assert(queries == 126);
+}
+
 int main(void) {
     exercise(0);
     exercise(1);
+    ordered_windows(0);
+    ordered_windows(1);
 }
 "#;
 
@@ -148,15 +202,30 @@ fn a_c_caller_keeps_the_comparator_separate_and_recovers_every_owner() {
     std::fs::create_dir_all(&tmp).unwrap();
     let caller = tmp.join("caller.rails");
     let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("library");
-    let source = format!(
+    let mut source = format!(
         "import \"{}\" as ordering\nimport \"{}\" as search\n{PUBLIC_COLLECTIONS}",
         library.join("ordering.rails").display(),
         library.join("ordered_search.rails").display()
     );
+    let rows = r#"[row {2, "a", direction {false}}, row {2, "b", direction {false}}, row {2, "c", direction {false}}, row {5, "d", direction {false}}, row {8, "e", direction {false}}]"#;
+    for (from, end, rank, expected) in [
+        (
+            1,
+            4,
+            2,
+            r#"found {positions {0, 2, 0}, row {2, "b", direction {false}}}"#,
+        ),
+        (1, 4, 3, "missing {positions {2, 2, 2}}"),
+        (5, 5, 8, "missing {positions {0, 0, 0}}"),
+    ] {
+        source.push_str(&format!(
+            "//! run window({rows}, {from}, {end}, direction {{false}}, row {{{rank}, \"probe\", direction {{false}}}}) => done {expected}\n"
+        ));
+    }
     std::fs::write(&caller, &source).unwrap();
     let report = script::check_surface_entry(caller.to_str().unwrap(), &source);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert_eq!((report.runs, report.compared), (3, 3));
+    assert_eq!((report.runs, report.compared), (6, 6));
     let program = load_surface_file(caller.to_str().unwrap()).unwrap();
     check::check(&program).unwrap().revalidate().unwrap();
     std::fs::write(tmp.join("host.c"), HOST).unwrap();

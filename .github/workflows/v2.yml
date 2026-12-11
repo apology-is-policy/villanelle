@@ -78,3 +78,30 @@ jobs:
           cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
           cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
           applications/settings/host/smoke.sh target/debug/vn2
+
+  window-control:
+    name: Distinguish an incorrect vector range start in the public C client
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          df -h .
+          row_test=a_c_caller_keeps_the_comparator_separate_and_recovers_every_owner
+          cargo test --locked --test native_borrow_contract "$row_test" -- --exact
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          path=Path('src/codegen.rs')
+          source=path.read_text()
+          original='let address_offset = self.emit_zext_usize_to_i64(&from);'
+          assert source.count(original)==1
+          replacement='let address_offset = if cur_ty == Type::String { self.emit_zext_usize_to_i64(&from) } else { "0".to_string() };'
+          path.write_text(source.replace(original,replacement))
+          PYTHON
+          if cargo test --locked --test native_borrow_contract "$row_test" -- --exact > "$RUNNER_TEMP/offset.log" 2>&1; then
+              echo 'Wrong native window start was accepted'
+              exit 1
+          fi
+          grep -F 'value == &rows[from + before]' "$RUNNER_TEMP/offset.log"
