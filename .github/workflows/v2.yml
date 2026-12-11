@@ -14,6 +14,7 @@ jobs:
       - run: df -h .
       - run: cargo build --locked --manifest-path v2/Cargo.toml --bin vn2
       - run: python3 experiments/text_clone/run.py v2/target/debug/vn2 "$RUNNER_TEMP/measurement"
+      - run: python3 experiments/text_clone/controls.py v2/target/debug/vn2
       - uses: actions/upload-artifact@v4
         if: always()
         with:

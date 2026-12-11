@@ -6,6 +6,7 @@ import os
 import platform
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -15,7 +16,14 @@ METHODS = ('copy', 'region', 'provenance')
 
 
 def run(args, **kw):
-    return subprocess.run([str(x) for x in args], check=True, text=True, **kw)
+    try:
+        return subprocess.run([str(x) for x in args], check=True, text=True, **kw)
+    except subprocess.CalledProcessError as error:
+        if error.stdout:
+            print(error.stdout, file=sys.stderr)
+        if error.stderr:
+            print(error.stderr, file=sys.stderr)
+        raise
 
 
 def literal(index, length):
@@ -62,6 +70,9 @@ def main():
     p.add_argument('vn2', type=Path)
     p.add_argument('output', type=Path)
     p.add_argument('--quick', action='store_true')
+    p.add_argument('--verify-only', action='store_true')
+    p.add_argument('--sanitize', action='store_true')
+    p.add_argument('--method', choices=METHODS)
     args = p.parse_args()
     vn2, output = args.vn2.resolve(), args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -83,14 +94,20 @@ def main():
             with (d/'module.h').open('w') as f: run([vn2,'emit-c',HERE/'copy.rails','--usize',bits],stdout=f)
             ir = run([vn2,'emit-llvm',HERE/'copy.rails','--usize',bits],capture_output=True).stdout
             assert '@malloc(i64' in ir
+            if args.sanitize:
+                ir = re.sub(r'^(define .*) \{$', r'\1 sanitize_address {', ir, flags=re.M)
             (d/'clone.ll').write_text(ir)
             (d/'counted.ll').write_text(ir.replace('@malloc(', '@study_malloc('))
             for opt in (0,2):
                 flags = [cc, f'-O{opt}', '-march=native']
+                if args.sanitize:
+                    flags.extend(('-fsanitize=address', '-fno-omit-frame-pointer'))
                 cflags = [*flags,'-std=c11','-Wall','-Wextra','-Werror','-I',d,'-I',HERE,f'-DSTUDY_BITS={bits}']
                 for name in ('clone','counted'):
                     run([*flags, '-Wno-override-module','-c',d/f'{name}.ll','-o',d/f'{name}.o'])
                 for k, method in enumerate(METHODS):
+                    if args.method and args.method != method:
+                        continue
                     kernel = d/'methods.o'
                     run([*cflags,f'-DSTRATEGY={k}','-c',HERE/'methods.c','-o',kernel])
                     run([*cflags,f'-DSTRATEGY={k}','-c',HERE/'host.c','-o',d/'host.o'])
@@ -108,7 +125,7 @@ def main():
                                 emit_table(d/'table.ll', count, length, method=='region', forced)
                                 run([*flags,'-Wno-override-module','-c',d/'table.ll','-o',d/'table.o'])
                                 for counting in (1,0):
-                                    if not counting and (bits==32 or forced): continue
+                                    if not counting and (bits==32 or forced or args.verify_only): continue
                                     generated = d/('counted.o' if counting else 'clone.o')
                                     run([*flags,d/f'driver{counting}.o',kernel,d/'host.o',generated,d/'table.o','-o',d/'bench'])
                                     out = run([d/'bench'],capture_output=True).stdout.splitlines()
