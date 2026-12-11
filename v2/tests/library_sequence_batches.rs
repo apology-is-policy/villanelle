@@ -117,7 +117,7 @@ fn tickets_pass_to_their_new_owner_exactly_once() {
     ] {
         let trace: Vec<_> = order
             .iter()
-            .map(|id| format!("close(ticket#{id}) -> closed"))
+            .map(|id| format!("close(ticket#{id}) -> closed {{}}"))
             .collect();
         writeln!(
             directives,
