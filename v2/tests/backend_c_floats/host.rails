@@ -1,0 +1,25 @@
+import "../slice1_surface/numbers.rails" as numbers
+
+extern control measure(wide: f64, narrow: f32) ■ values {wide: f64, narrow: f32} │ absent uses io
+
+pub control measured(wide: f64, narrow: f32) ■ result {value: f64, narrow: f32} │ absent uses io
+│ Δ measure(wide, narrow): values {other, fraction} │ absent → ■
+│ forward numbers.blend(wide, other, fraction)
+╵
+
+pub control rank(a: f32, b: f32) ■ before │ equal │ after
+│ forward numbers.order(a, b)
+╵
+
+pub control integer(value: f64) ■ truncated {value: i64} │ outside
+│ forward numbers.whole(value)
+╵
+
+//! check
+//! run measured(1.0, 0.125) with [measure -> values {5.0, 0.25}] => done result {2.0, 0.25}
+//! run measured(1.0, 0.125) with [measure -> absent] => done absent
+//! run rank(-0.0, 0.0) => done before
+//! run rank(NaN, NaN) => done equal
+//! run rank(NaN, 1.0) => done after
+//! run integer(-3.75) => done truncated {-3}
+//! run integer(NaN) => done outside

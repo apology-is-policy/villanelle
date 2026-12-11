@@ -7484,6 +7484,30 @@ placement. The largest ratio was 1.312× on random Neoverse V3 text. [Commands,
 toolchains and raw
 observations](https://github.com/apology-is-policy/villanelle/tree/0386f86a20cb7fb146909e5a46857fa6a756ef04/experiments/text_step_shift_study).
 
+### 16.176 Binary32 and binary64 across an ordinary C host, 11 December 2026
+
+A C caller invokes a Rails control, which sends a binary64 and a binary32 to a
+real extern, receives results of both widths and passes them to the published
+`blend` control. An absent reply takes another path. The extern checks a
+double one ULP beyond the binary32 representation of one, and returns a double
+one ULP beyond four. A second call distinguishes two neighboring binary32
+values too. The other public controls check the float ordering of signed zero,
+subnormals, infinities and NaNs and the checked conversion of binary64 at both
+signed 64-bit bounds.
+
+Run `cargo test --test backend_c_floats`. Seven script expectations run
+through both interpreters and all four compiled configurations. A separately
+compiled C translation unit checks the real callback and public return slots
+at both widths and optimization levels. A mutant narrowing the binary64 extern
+argument to binary32 before widening it back fails the callback’s first
+equality at native optimization level two. The validated client uses the
+public C header.
+
+The full twenty-campaign regression reproduced all twenty reports from
+checkpoint 100 byte for byte. Section 3 of the review records the
+allocation-site replay and the [complete
+campaign](https://github.com/apology-is-policy/villanelle/actions/runs/48846372959).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

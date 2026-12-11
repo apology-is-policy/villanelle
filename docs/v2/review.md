@@ -587,8 +587,25 @@ The forty-seed mutation campaign drew six more literal changes; all six
 were accepted without a stuck run. It recorded 2,690 checker refusals.
 The slice-three and slice-four native programs retained their outcomes
 and checking counts. Their allocation totals rose from 32,202 to 32,506
-and 107,252 to 108,342 respectively. The cause and cost are under
-separate investigation. [Complete campaigns and outputs](https://github.com/apology-is-policy/villanelle/actions/runs/48838039216).
+and 107,252 to 108,342 respectively. Tracing all 1,200 native batches of
+each slice attributes the increases to owned clones of shared text: 304
+extra allocations requesting 1,076 bytes in slice three, and 1,090
+requesting 3,846 bytes in slice four. All other allocations matched batch
+by batch. The C ownership repair first incurred the cost. The next
+checkpoint, which added ranges, made no further change to these counts.
+A research-only address-and-extent test for known immortal literals
+removed all the extra allocations while retaining the necessary heap
+copies. Its linear search over the module’s literals is unqualified for
+production. [Allocation attribution](https://github.com/apology-is-policy/villanelle/actions/runs/48843861831)
+and [literal recognition experiment](https://github.com/apology-is-policy/villanelle/actions/runs/48843874941). [Complete campaigns and outputs](https://github.com/apology-is-policy/villanelle/actions/runs/48838039216).
+
+At checkpoint 110 all twenty campaign commands exited zero and left no
+finding. Each report was byte-identical to checkpoint 100, including the
+3,188 generated walks and the traced slice-three and slice-four allocation
+totals. The live settings retry policy, paper parser-to-interpreter
+consumer, standalone floating-point C caller and exhaustive scalar
+decoder also ran in their focused tests (oracle sections 16.169–16.176).
+[Complete campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/48846372959).
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
@@ -4845,8 +4862,8 @@ Approved by the author on 23 November 2026, in this order:
    16.40), where the stand-in that refused them for a checkpoint is gone;
    its first lowering of the decision `Δ i64(x)` called libm's `truncf` on
    x86-64 and did not link on Linux (workflow run 47862221111), and the
-   lowering that replaced it the same day asks nothing of libm; no C host
-   passes a float yet. The Rails reader reads all three since 7 December
+   lowering that replaced it the same day asks nothing of libm; the ordinary C float boundary was subsequently exercised in both
+   directions on 11 December (oracle section 16.176). The Rails reader reads all three since 7 December
    (surface section 4.3, [G3]; oracle section 16.41): the six operators,
    float literals, a conversion as the receiver of a method form ([U12]),
    and `Δ total_order(a, b)` and `Δ τ(x)` of a float, held by
