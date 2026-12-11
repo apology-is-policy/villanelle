@@ -353,6 +353,17 @@ entire request. The application exit still needs a two-client test of the
 new form on the production server. [V2 cases and timings](https://github.com/apology-is-policy/villanelle/actions/runs/48820312410)
 and [frozen V1 test](https://github.com/apology-is-policy/villanelle/actions/runs/48819597967).
 
+The author selected UTF-8 byte positions for text views on 11 December.
+A scalar walk supplies each scalar's starting position. A client given
+external positions can use the checked library operation and report an
+invalid range. A client with proved bounds and scalar endpoints can use
+`&s[a..b]`. Both paths lend ordinary `&string` to an existing reader. A client can
+therefore use successive positions to select a range without constructing
+a separate scalar index. The redesign plan links to the two-machine
+comparison. Core [E-Text] gives the coordinates and the value of
+interpolation. The settings and retry-client executions remain the
+application tests for O13.
+
 ## 9. Changes after acceptance
 
 | Date | Change | Asked for by |
@@ -368,3 +379,5 @@ and [frozen V1 test](https://github.com/apology-is-policy/villanelle/actions/run
 | 10 December 2026 | The suggestion of finding O1 says what the language has for it since this day: `∀ x ∈ ▾v` (surface, [U10]). The programs keep their text. | The author's choice of 10 December 2026 for the iteration of phase 5 (plan, phase 5). |
 | 10 December 2026 | `prelude.txt` has the trait `iterator`, the one trait of the prelude, with the text that the crate declares. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5; surface [U25]). |
 | 11 December 2026 | Added O14 and the two-client observation in section 8. | The V1 settings server responds to a ready client while a previous client is still sending its headers. |
+| 11 December 2026 | Section 8 records the text position decision and the application witnesses for interpolation. | The author approved half-open byte ranges bounded by Unicode scalars. |
+| 11 December 2026 | Section 8 distinguishes external byte positions from proved scalar boundaries. | The author selected the checked operation and the proved slice, both yielding shared text. |

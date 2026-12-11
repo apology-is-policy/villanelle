@@ -165,6 +165,11 @@ control number(n: i64) exits got {s: string} {
         n
         }"}
 }
+control fields(n: i64) exits got {s: string, t: string} {
+    exit got {"two
+        lines",
+        "{n}"}
+}
 control explanation(n: i64) exits got {s: string} {
     exit got {"value {n // keep the calculation
         }"}
@@ -177,6 +182,7 @@ control nested(n: i64) exits got {s: string} {
     let runs = r#"
 //! run plain() => done got {"line\n        {plain}"}
 //! run number(7) => done got {"7"}
+//! run fields(6) => done got {"two\n        lines", "6"}
 //! run explanation(8) => done got {"value 8"}
 //! run nested(-1) => done got {"value line\n        -1"}
 "#;
@@ -193,7 +199,7 @@ control nested(n: i64) exits got {s: string} {
         surface::elaborate(source).unwrap().print()
     );
     for program in [source, &output] {
-        observed(script::check_surface(&format!("{program}{runs}")), 4);
+        observed(script::check_surface(&format!("{program}{runs}")), 5);
     }
     let missing_rail = "control f(n: i64) ■ got {s: string}\n│ ■ got {\"{\n    n\n    }\"}\n╵\n";
     assert_eq!(surface::elaborate(missing_rail).unwrap_err().clause, "Y3");
