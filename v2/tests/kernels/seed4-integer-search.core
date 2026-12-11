@@ -1,0 +1,18 @@
+┄ Reduced from slice 5, seed 4: ShiftLiteral in g1, expression 118.
+struct st1 {m0 : bool, m1 : i32, m2 : string}
+
+function f0(a0 : bool) : bool := 8 ≤ 0 - 0
+
+async control g1(p0 : i16, p1 : i32) ■ { miss {r0 : i32, r1 : f64} ⇐ -1 ≤ r0 ∧ r0 ≤ -1 } uses net
+⊤ ▷ ~v1 : [i32] := []
+⊤ ▷ v1 ← ▾v1
+⊤ ▷ v2 : bool := 5 < u32(255)
+⊤ ▷ st1 {v3, v4, v5} := st1 {p1 < p1 ∨ p1 ≠ p1, p1 mod 3 +| p1, "b"}
+⊤ ▷ t6 : ? f0(i32(p0) ≥ -32767)
+t6.true ▷ ⊥
+⊤ ▷ t7 : ? -i16.max *% (8 mod 6 * (4 mod 9)) ≠ i16(v4 mod 8 * (v4 mod 3) mod 5 - p1 ÷ 16 *| (p1 mod 7) mod 9)
+t7.true ∧ t6.false ∨ t6.false ▷ v8 := i16((v4 mod 6 + p1 mod 8) mod 4 * ((p1 mod 3 +| v4 mod 8) mod 6)) mod 6 * (i16(3) mod 4)
+t7.true ∧ t6.false ∨ t6.false ▷ ⊢ v8 = i16((v4 mod 6 + p1 mod 8) mod 4 * ((p1 mod 3 +| v4 mod 8) mod 7)) mod 6 * (i16(3) mod 4)
+⊤ ▷ ■ miss {-3 mod 9 mod 2, f64(f32(4))}
+
+//! run g1(0, 13) => stuck X7 E-Oblige
