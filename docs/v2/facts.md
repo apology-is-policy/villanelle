@@ -270,6 +270,10 @@ piece of program text denotes at a statement.
   of its own for the value behind it. A slice `&p[e₁..e₂]` (core, [E-Slice])
   is a logical name of its own too, whose length is `e₂ - e₁`, at the terms
   of its bounds where it is made; nothing is known of its elements.
+  The length of a text slice in bytes is the same difference under
+  [P5]. The predicate `is_scalar_boundary(s, i)` has equal answers for
+  equal text and position. Zero and `len(s)` are boundaries of `s`,
+  including when `s` is itself a substring.
   `clone(p)` denotes the same term as `p`.
 - **[I8] Functions.** `fn(ē)` denotes the body of `fn` with the argument terms
   in place of its parameters. Functions are not recursive ([W5]), so this
@@ -1323,3 +1327,6 @@ it.
     symbols. The kernel checks their congruences after reading a printed
     certificate. A decimal conversion replaced with a trim fails the
     guarded equality in `tests/text_assembly/read.core`.
+
+33. **11 December 2026, section 4.** [I7] gives the length and endpoint
+    facts for shared text ranges following the author’s text-view decision.

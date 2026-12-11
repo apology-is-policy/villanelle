@@ -359,7 +359,10 @@ and results are in oracle section 16.156. [V2 cases and timings](https://github.
 and [frozen V1 test](https://github.com/apology-is-policy/villanelle/actions/runs/48819597967).
 
 The author selected UTF-8 byte positions for text views on 11 December.
-A scalar walk supplies each scalar's starting position. A client can
+A scalar walk supplies each scalar's starting position. A client given
+external positions can use the checked library operation and report an
+invalid range. A client with proved bounds and scalar endpoints can use
+`&s[a..b]`. Both paths lend ordinary `&string` to an existing reader. A client can
 therefore use successive positions to select a range without constructing
 a separate scalar index. The redesign plan links to the two-machine
 comparison. Core [E-Text] gives the coordinates and the value of
@@ -383,3 +386,4 @@ application tests for O13.
 | 11 December 2026 | Added O14 and the two-client observation in section 8. | The V1 settings server responds to a ready client while a previous client is still sending its headers. |
 | 11 December 2026 | Closed O14 for the production V2 service and recorded the two-client test. | The settings service now uses the async request boundary in its public serve entry. |
 | 11 December 2026 | Section 8 records the text position decision and the application witnesses for interpolation. | The author approved half-open byte ranges bounded by Unicode scalars. |
+| 11 December 2026 | Section 8 distinguishes external byte positions from proved scalar boundaries. | The author selected the checked operation and the proved slice, both yielding shared text. |

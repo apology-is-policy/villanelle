@@ -486,7 +486,12 @@ For views and iteration the author chose on 10 December 2026:
   Unicode scalar boundary. Scalar iteration returns each scalar and the
   byte position at which it begins. The author chose these coordinates on
   11 December 2026. A lexer can reuse the byte position it already found,
-  and the final boundary is the value of `len(string)`.
+  and the final boundary is the value of `len(string)`. Whole and partial
+  shared text both have type `&string`. The library operation `text_slice`
+  accepts runtime byte positions and returns a borrowed slice or
+  `invalid_range`. A program may also write `&s[a..b]` when it proves
+  the bounds and both scalar boundaries. A C caller receiving shared text
+  provides storage for its data pointer and byte length.
   [Text position study and reproduction](https://github.com/apology-is-policy/villanelle/tree/a97efe209456083b04a5357fd9a946358d20acad/experiments/collections_review/text_positions)
 
 Slices come first, then the forms of `∀`, then the iterator trait.

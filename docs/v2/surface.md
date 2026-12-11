@@ -491,9 +491,9 @@ Arg    ::= Expr | name ↦ Expr | ( name,* ) ↦ Expr
          | [&] Place [ Expr .. Expr ]
 ```
 
-A slice `p[e₁..e₂]` is written where a shared borrow of a vector is
+A slice `p[e₁..e₂]` is written where a shared borrow of a vector or string is
 expected, as an argument, a payload field or the value of a bind whose
-written type is `&[τ]`, and lends the range as `&p[e₁..e₂]` does, which
+written type is `&[τ]` or `&string`, and lends the range as `&p[e₁..e₂]` does, which
 may be written too (core, [E-Slice]); a range is written nowhere else, and
 `~p[e₁..e₂]` is refused, since a slice is a shared borrow. The reader takes
 `…` for `..` there as it does in a group, and the formatter writes `..`.
@@ -1448,3 +1448,4 @@ and what asked for it:
 | 11 December 2026 | [G4] records the range and the source of a process-status default. | The settings launcher previously duplicated two final contracts’ defaults in C. The generated header now carries those defaults from the Rails entry. |
 | 11 December 2026 | [G12] admits `async boundary` with a synchronous contingency. | The author chose same-pool request supervision after the measured settings case in corpus section 8. |
 | 11 December 2026 | The text interpolation row refers to [E-Text]. A scalar walk reports UTF-8 byte positions. | The author selected these positions for the Phase 5 text library. |
+| 11 December 2026 | Section 4.3 admits a shared text range wherever `&string` is expected. | The author chose one shared text type for whole strings and substrings. |

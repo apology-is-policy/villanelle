@@ -7099,6 +7099,19 @@ first-signal shutdown and second-signal process status are checked. [Ordinary
 and sanitized application
 runs](https://github.com/apology-is-policy/villanelle/actions/runs/48827648231)
 
+### 16.157 The contract of a shared substring, 11 December 2026
+
+The author selected one shared type, `&string`, for whole strings and
+substrings, and two ways to obtain a substring. A library control tests
+incoming positions and returns a borrowed slice or `invalid_range`. A program
+with evidence of ordered bounds and both scalar boundaries can lend
+`&s[a..b]`. A substring starts its own coordinate system at zero and retains
+its origin. A C caller receiving shared text supplies space for the byte
+pointer and length.
+
+This checkpoint specifies the operations. The later implementation has
+separate exits for checker admission, concrete execution and C return storage.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

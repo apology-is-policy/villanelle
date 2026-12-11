@@ -226,6 +226,7 @@ expression, or a borrow `&p` or `&~p` of a place. Borrows are written nowhere
 else. A **slice** `&p[e₁..e₂]` is a shared borrow of the elements of the
 vector `p` from position `e₁` up to, and not including, position `e₂`
 ([E-Slice]); it has the type of a shared borrow of a whole vector.
+For text the positions count UTF-8 bytes and the slice has type `&string`.
 
 A parameter of a control may have a **callable type**: `(τ̄) → τ`, a function
 from the types `τ̄` to `τ`, or `(τ̄) ■ K`, a control with those parameters and
@@ -671,12 +672,13 @@ term of a formula.
 - **[E-Borrow]** An operand `&p` or `&~p` resolves `p` to a place and creates a
   borrow of it by [B3].
 - **[E-Slice]** A slice `&p[e₁..e₂]` resolves `p`, whose indices are
-  evaluated first, to the place `π` of a vector, then evaluates `e₁` and
+  evaluated first, to the place `π` of a vector or string, then evaluates `e₁` and
   `e₂` to `n` and `n′`, and creates a shared borrow of the range `π[n..n′]`
   by [B3]. Where `p` is reached through a borrow of a range `π[m..m′]`, the
-  range is `π[m + n..m + n′]`, a range of the same vector. It is stuck when
+  range is `π[m + n..m + n′]`, with the same origin. It is stuck when
   `n > n′`, or when `n′` is greater than the length of the vector, or of the
-  range that `p` borrows.
+  range that `p` borrows. For a string either endpoint inside a UTF-8
+  scalar is also stuck (X7). Positions in a substring start at zero.
 - **[E-Operands]** An operand **lends** when it is `&p` or `&~p`, a view
   constructor with a field that lends, or a lambda with a capture that
   lends, as the view it becomes does (section 4.3). Where a command or a view constructor
@@ -913,6 +915,20 @@ empty range at either end is valid. In a scalar walk each item gives the
 scalar and the byte position of its first byte, measured from the beginning
 of the text being walked. For `a🦊é`, the positions are 0, 1, 5 and 6.
 The final boundary is 8. The combining accent is a separate scalar.
+
+A whole shared string and a shared substring have type `&string`.
+`is_scalar_boundary(s, i)` is a total Boolean predicate on text and a
+`usize`. It holds at zero, at the end and at the first byte of every scalar.
+It is false past the end. The text library control `text_slice(s, a, b)`
+returns `slice {text: &string ∈ s}` exactly when `a ≤ b ≤ len(s)` and
+both positions are scalar boundaries. Otherwise it returns `invalid_range`.
+Neither outcome consumes or alters the source. For the example above,
+`1..5` borrows the fox, `2..5` is invalid and `8..8` borrows empty text.
+
+A C caller receiving shared text supplies storage for its byte pointer and
+length. The byte range keeps the origin and lifetime declared on the Rails
+result. An existing C parameter borrowing a whole string still accepts
+its string descriptor.
 
 A Rails interpolated string constructs one owned string. Its parts are
 read once from left to right. A string contributes its UTF-8 bytes and
@@ -1378,7 +1394,8 @@ causes an error, and every reported error comes with a feasible history.
   one of `box⟨τ⟩`. A slice `&p[e₁..e₂]` takes a place `p` of a vector type
   `[τ]`, or of a borrow of one, and bounds of the type `usize`, and has the
   type `&[τ]`: a slice stands wherever a shared borrow of a whole vector
-  does ([E-Slice]). An exclusive slice `&~p[e₁..e₂]` is refused, and a range
+  does ([E-Slice]). For a string place the same bounds have type
+  `usize` and the result has type `&string`. An exclusive slice `&~p[e₁..e₂]` is refused, and a range
   is part of no other place. The other comparisons take integers, or floats of one
   type. The two operands of
 `checked_add`, `checked_sub`, `checked_mul` and `checked_div` have one
@@ -1600,7 +1617,8 @@ Each of these is an entailment by [N2], on the histories that run the statement.
 - **[P5]** A partial primitive: the result of integer arithmetic lies in its
   type; a divisor is not zero; an index is less than the length, wherever an
   indexed place is read, borrowed or assigned; the bounds of a slice
-  `&p[e₁..e₂]` satisfy `e₁ ≤ e₂ ≤ len(p)`; a conversion fits its target
+  `&p[e₁..e₂]` satisfy `e₁ ≤ e₂ ≤ len(p)`. For text each endpoint
+  must also satisfy `is_scalar_boundary(p, i)`; a conversion fits its target
   type, unless every value of the source type is a value of the target type.
 - **[P6]** `⊥` at statement `i`: `Θ ⊨ ¬Rᵢ`. No feasible history runs it.
 - **[P7]** A proved obligation is a fact afterwards, by [N4]. The obligations of
@@ -1975,7 +1993,8 @@ slices `&p[e₁..e₂]` ([E-Slice], section 6.1, [E-Index], [C1], [P5], [L1])
 are in the core since 10 December 2026, and so are views that are mutable
 in their fields of kind `copy` and lent exclusively ([W6], [W8], [L5]),
 the first part of the iterator trait, and the origin `y.*` ([T4], [L1],
-[L2], [L4], [E-Extern]), its second; text views are not.
+[L2], [L4], [E-Extern]), its second. Shared text ranges and their checked
+operation are specified by [E-Slice] and [E-Text].
 
 ## 11. Choices made in this draft
 
@@ -2230,3 +2249,4 @@ and what asked for it:
 | 11 December 2026 | Section 6.3 states the ownership and borrowing obligations of callers of generated C entry points. | The author chose the same rules as Rails. A comparator borrowed by a whole-collection operation must be separate from the collections consumed or lent exclusively. |
 | 11 December 2026 | [W10], [E-Supervise], [TK4] and [TK5] specify explicitly async named boundaries. The normal body can suspend in the supervising task and the contingency runs synchronously. | The author selected this form after the two-client settings comparison documented in corpus section 8. |
 | 11 December 2026 | [E-Text] specifies text positions, scalar iteration and the owned result of interpolation. | The author selected byte positions on scalar boundaries following the text position study in the redesign plan. Corpus section 5 uses string and integer interpolation. |
+| 11 December 2026 | [C1], [E-Slice], [E-Text] and [P5] specify checked and proved shared text ranges, including the origin of a returned substring. | The author selected `&string` for both whole and partial shared text and both forms of range selection. |
