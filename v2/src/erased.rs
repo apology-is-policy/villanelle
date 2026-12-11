@@ -1773,14 +1773,16 @@ impl<'a> Machine<'a> {
                     current = key.clone();
                 }
                 RuntimeStep::Range(from, to) => {
-                    let Value::Vector(mut items) = current else {
-                        return Err("range of a non-vector".to_string());
+                    current = match current {
+                        Value::Vector(mut items) if from <= to && *to <= items.len() => {
+                            items.truncate(*to);
+                            Value::Vector(items.split_off(*from))
+                        }
+                        Value::String(s) => Value::String(
+                            s.get(*from..*to).ok_or("dangling text slice")?.to_owned(),
+                        ),
+                        _ => return Err("dangling slice".to_string()),
                     };
-                    if from > to || *to > items.len() {
-                        return Err("dangling slice".to_string());
-                    }
-                    items.truncate(*to);
-                    current = Value::Vector(items.split_off(*from));
                 }
             }
         }

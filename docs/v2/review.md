@@ -568,6 +568,15 @@ pending host operation. If the operation has already completed it releases
 the returned resource or the superseded fault text. Section 7 names the
 source, C and leak tests that distinguish the cases.
 
+The shared text work replaces one former [C1] refusal in
+`v2/tests/slices.rs`. It used an immutable range of a string to
+represent an unsliceable value. Since the author approved `&string`
+for a text range, the positive grid in `library_text_ranges.rs` tests
+that operation and a Boolean is the unsliceable source in the refusal.
+The test also refuses an exclusive text slice. Both scalar endpoint
+obligations have distinct stuck controls and each fails if its proof
+is removed.
+
 ## 4. The generator and what rests on it
 
 **RG1. `generate::valid` is one fixed program** (`v2/src/generate.rs:452`).

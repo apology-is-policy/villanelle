@@ -1017,19 +1017,37 @@ fn translate_place(program: &Program, solver: &mut Solver, place: &Place, env: &
 /// is never negative proves nothing of them before [P5] has.
 fn translate_slice_term(
     solver: &mut Solver,
-    vector: LinearTerm,
+    base: LinearTerm,
     from: LinearTerm,
     to: LinearTerm,
-    element: &Type,
+    container: &Type,
 ) -> LinearTerm {
     let id = solver.fresh_var("_slice".to_string(), None, false);
-    solver.register_sort(id, &Type::Vector(Box::new(element.clone())));
-    let vector_len = solver.intern_term(AtomTerm::Len(vector));
+    solver.register_sort(id, container);
+    let base_len = solver.intern_term(AtomTerm::Len(base.clone()));
     let slice_len = solver.intern_term(AtomTerm::Len(LinearTerm::var(id)));
-    solver.instantiate_all();
-    let within = slice_bounds(solver, &from, &to, &LinearTerm::var(vector_len));
+    let within = valid_slice(solver, &base, &from, &to, container, base_len);
     solver.add_def_linear(within, slice_len, to.sub(&from));
     LinearTerm::var(id)
+}
+
+fn valid_slice(
+    solver: &mut Solver,
+    base: &LinearTerm,
+    from: &LinearTerm,
+    to: &LinearTerm,
+    container: &Type,
+    len: TermId,
+) -> Formula {
+    solver.instantiate_all();
+    let bounds = slice_bounds(solver, from, to, &LinearTerm::var(len));
+    if *container != Type::String {
+        return bounds;
+    }
+    let first = scalar_boundary(solver, base, from);
+    let last = scalar_boundary(solver, base, to);
+    let endpoints = solver.bdd.and(first, last);
+    solver.bdd.and(bounds, endpoints)
 }
 
 /// [E-Text]: the ends are always boundaries. At an interior byte the
@@ -1797,9 +1815,8 @@ fn check_place_obligations(
                 }
                 let from = translate_term(program, solver, from, env);
                 let to = translate_term(program, solver, to, env);
-                let len_id = solver.intern_term(AtomTerm::Len(cur.clone()));
-                solver.instantiate_all();
-                let within = slice_bounds(solver, &from, &to, &LinearTerm::var(len_id));
+                let len = solver.intern_term(AtomTerm::Len(cur.clone()));
+                let within = valid_slice(solver, &cur, &from, &to, ety, len);
                 require_formula(
                     solver,
                     guard,

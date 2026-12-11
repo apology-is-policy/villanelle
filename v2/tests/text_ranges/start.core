@@ -1,0 +1,5 @@
+control interior(s : string) ⊢ len(s) ≥ 5 ∧ is_scalar_boundary(s, 5)
+    ■ { got {v : string} }
+    ⊤ ▷ v : &string := &s[2..5]
+    ⊤ ▷ ■ got {clone(v)}
+//! run interior("a🦊") => stuck X7 E-Slice

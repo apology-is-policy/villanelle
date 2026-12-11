@@ -1,0 +1,6 @@
+control replace() ■ {read {v : string}}
+    ⊤ ▷ ~s : string := "source"
+    ⊤ ▷ v : &string := &s[0..len(s)]
+    ⊤ ▷ s ← "replacement"
+    ⊤ ▷ ■ read {clone(v)}
+//! run replace() => stuck X4 B1

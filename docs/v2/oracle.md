@@ -7201,6 +7201,36 @@ static literal keeps its existing clone behavior. [Clone regression and
 original sorted-key
 test](https://github.com/apology-is-policy/villanelle/actions/runs/48836770144)
 
+### 16.162 Borrowed ranges in ordinary and native code, 11 December 2026
+
+The checker requires ordered byte bounds and two scalar boundaries. The
+library control checks external positions in ordinary Rails, lending the
+substring on success. A second slice measures from the beginning of the first.
+Its caller may pass the result to an existing shared-string reader, and
+replacing the source while the result is live is refused.
+
+Run `cargo test --test library_text_ranges --test backend_text_views` and
+`cargo test --test checker_slice3 shared_text_ranges`. A 100-case grid has
+exactly fifteen valid ranges in `a🦊é`; four nested cases and one empty source
+also run in both interpreters. Removing either endpoint proof separately makes
+the checker accept an input that gets stuck. The C consumer checks 144
+positions and ranges, the original address plus the byte offset, and the empty
+range. A valid input with an unsigned 32-bit offset in its upper half also
+returns the original address of the requested bytes under both word widths and
+both LLVM settings. [C address and byte
+checks](https://github.com/apology-is-policy/villanelle/actions/runs/48834843095)
+
+The native clone of a nonempty substring also survives release of the original
+owner. The standard library certificate test now includes the public text
+module. On 32,768 precomputed pairs, both the checked range and boundary
+predicate stayed within 1.2 times matched Rust in the first sixteen Intel and
+Arm measurements. A second Arm sample met the same threshold in eight cases.
+On AMD EPYC 9V74 six of eight met it; valid UTF-8 ranges reached 1.366 times
+Rust and mixed ranges 1.316 times. Each returned address and length was
+checked, with zero allocations or copies in the measured modules. [Driver,
+initial 544 observations and 544 replay
+observations](https://github.com/apology-is-policy/villanelle/tree/6a8ef5f384d942d881860c31ed569ef79b3d8870/experiments/collections_review/text_span_native)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
