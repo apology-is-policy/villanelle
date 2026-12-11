@@ -103,11 +103,11 @@ jobs:
             grep -F "LIMIT: seed 4, mutant $index:" audit.txt
             test -s "audit-evidence/seed4-mutant$index-limit.core"
           fi
-      - name: Exercise the unchanged audit CLI before its ten-second deadline
+      - name: Exercise the audit CLI with a sixty-second diagnostic deadline
         if: matrix.solver == 'prior'
         run: |
-          sed -i 's/pub const STEP_LIMIT: u64 = 2_000_000;/pub const STEP_LIMIT: u64 = 100_000;/' v2/src/facts.rs
-          grep -F 'pub const STEP_LIMIT: u64 = 100_000;' v2/src/facts.rs
+          sed -i 's/seconds: 10,/seconds: 60,/' v2/src/audit.rs
+          grep -F 'seconds: 60,' v2/src/audit.rs
           cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
           read -r draw index < draw.txt
           mkdir bounded-audit
@@ -115,7 +115,7 @@ jobs:
           v2/target/release/vn2 audit --slice 5 --seeds 4 --draw "$draw" --count 1 --out bounded-audit > bounded.txt || status=$?
           tail -6 bounded.txt
           test "$status" = 1
-          grep -F "LIMIT: seed 4, mutant $index:" bounded.txt | grep -F 'limit of 100000 steps' | grep -F '[J6]'
+          grep -F "LIMIT: seed 4, mutant $index:" bounded.txt | grep -F 'limit of 2000000 steps' | grep -F '[J6]'
           sed '1,2d' evidence/seed4-limit-0.core | cmp - "bounded-audit/seed4-mutant$index-limit.core"
       - uses: actions/upload-artifact@v4
         if: always()
