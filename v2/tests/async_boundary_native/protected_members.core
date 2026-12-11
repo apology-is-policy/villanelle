@@ -49,7 +49,7 @@ control both(a : conn, b : conn) ■ { handled {} } uses io.net, console.write
     1 ⊤ ▷ d : Δ run pair(a,b) ▸ handled {}
     2 ⊤ ▷ ■ handled {}
 
-//! run runs(conn#1) with [receive -> done; send -> sent; finish -> closed] => done handled {} trace [receive(conn#1) -> done; send(conn#1, 200) -> sent; finish(conn#1) -> closed]
-//! run runs(conn#1) with [send -> sent; finish -> closed] cancel_at 1 => done handled {} trace [send(conn#1, 503) -> sent; finish(conn#1) -> closed]
-//! run both(conn#1,conn#2) with [receive -> done; send -> sent; finish -> closed; receive -> done; send -> sent; finish -> closed] waiting [1,1,1] => done handled {} trace [receive(conn#2) -> done; send(conn#2, 200) -> sent; finish(conn#2) -> closed; receive(conn#1) -> done; send(conn#1, 200) -> sent; finish(conn#1) -> closed]
-//! run both(conn#1,conn#2) with [receive -> fault "broken"; reply_failure -> sent; close -> closed; receive -> done; send -> sent; finish -> closed] => done handled {} trace [receive(conn#1) -> fault "broken"; emit("broken") -> done; reply_failure(conn#1) -> sent; close(conn#1) -> closed; receive(conn#2) -> done; send(conn#2, 200) -> sent; finish(conn#2) -> closed]
+//! run runs(conn#1) with [receive -> done; send -> sent; finish -> closed] => done handled {} trace [receive(conn#1) -> done {}; send(conn#1, 200) -> sent {}; finish(conn#1) -> closed {}]
+//! run runs(conn#1) with [send -> sent; finish -> closed] cancel_at 1 => done handled {} trace [send(conn#1, 503) -> sent {}; finish(conn#1) -> closed {}]
+//! run both(conn#1,conn#2) with [receive -> done; send -> sent; finish -> closed; receive -> done; send -> sent; finish -> closed] waiting [1,1,1] => done handled {} trace [receive(conn#2) -> done {}; send(conn#2, 200) -> sent {}; finish(conn#2) -> closed {}; receive(conn#1) -> done {}; send(conn#1, 200) -> sent {}; finish(conn#1) -> closed {}]
+//! run both(conn#1,conn#2) with [receive -> fault "broken"; reply_failure -> sent; close -> closed; receive -> done; send -> sent; finish -> closed] => done handled {} trace [receive(conn#1) -> fault "broken"; emit("broken") -> done {}; reply_failure(conn#1) -> sent {}; close(conn#1) -> closed {}; receive(conn#2) -> done {}; send(conn#2, 200) -> sent {}; finish(conn#2) -> closed {}]
