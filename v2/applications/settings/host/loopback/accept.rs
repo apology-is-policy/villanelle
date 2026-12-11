@@ -11,7 +11,7 @@ use std::ffi::c_void;
 unsafe extern "C" fn settings_accept_start(listener: *const Listener, idle_ms: u32) -> *mut c_void {
     let mut operation = crate::polled_accept::http_accept(unsafe { &*listener }, idle_ms);
     // The compiled request keeps the listener alive through complete/withdraw.
-    pending::start(move || operation.poll(unsafe { &*listener }).map(End::Accept))
+    pending::start_cancellable(move || operation.poll(unsafe { &*listener }).map(End::Accept))
 }
 
 #[unsafe(no_mangle)]
@@ -22,6 +22,7 @@ unsafe extern "C" fn settings_accept_complete(
     accepted_tag: i32,
     idle_tag: i32,
     failed_tag: i32,
+    cancelled_tag: i32,
 ) -> i32 {
     use rust_api::http_accept_outcome::*;
     match unsafe { pending::complete(state) } {
@@ -30,6 +31,7 @@ unsafe extern "C" fn settings_accept_complete(
             accepted_tag
         }
         End::Accept(idle) => idle_tag,
+        End::Cancelled => cancelled_tag,
         End::Accept(failed(message)) | End::PollError(message) => {
             unsafe { super::output(failure, &message) };
             failed_tag

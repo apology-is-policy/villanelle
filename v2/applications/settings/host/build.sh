@@ -48,12 +48,12 @@ adapters=("$host/adapter.c")
 if [[ $server == 1 ]]; then
     cargo_options+=(--features loopback)
     adapters+=("$host/loopback/adapter.c" "$host/loopback/wait.c"
-              "$host/loopback/receive.c" "$host/loopback/delivery.c")
+              "$host/loopback/receive.c" "$host/loopback/delivery.c" "$host/loopback/signals.c")
     ln -s settings.h "$tmp/loopback.h"
 fi
 cargo build "${cargo_options[@]}"
 libs=(-lpthread -lm)
 if [[ $(uname -s) == Linux ]]; then libs+=(-ldl -lrt -lutil); fi
 "$cc" "${flags[@]}" -c "$tmp/storage.ll" -o "$tmp/storage.o"
-"$cc" "${flags[@]}" -std=c11 -Wall -Wextra -Werror -I "$tmp" "${adapters[@]}" "$driver" \
+"$cc" "${flags[@]}" -std=c11 -Wall -Wextra -Werror -I "$tmp" -I "$host" "${adapters[@]}" "$driver" \
     "$tmp/storage.o" "$tmp/target/release/libvillanelle_settings_host.a" "${libs[@]}" -o "$output"
