@@ -6704,6 +6704,21 @@ cover both interpreter results and 48 native outcomes with their exact file
 traces. Changing the missing-key status from 404 to 400 fails a case even
 though the body is unchanged.
 
+### 16.130 Dispatch and persisted settings requests, 11 December 2026
+
+The internal dispatcher joins the existing request selector and the list,
+update, lookup and removal handlers. It forwards rejection details or the
+selected handler result. A C caller transfers a newly decoded header map on
+each request.
+
+Run `cargo test --test settings_http dispatch_preserves` and the native
+settings host smoke. The C program checks rejection before a write, saves a
+new key, looks it up, removes it, repeats removal and compares the full
+original response after the cycle. Five scripted calls also compare
+uncertainty, rejection order and file effects through the interpreters and
+four native configurations. This exercises the internal response before final
+uncertain-message rendering or socket framing.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

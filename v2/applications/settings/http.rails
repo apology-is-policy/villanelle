@@ -6,6 +6,19 @@ pub outcome response
 ├ text {status: u32, body: string}
 └ method_not_allowed {allow: string}
 
+control dispatch(
+    path: &string, authority: &string, method: string, target: string,
+    headers: string ⇀ string, body: string
+) ■ auto uses file.read, file.write
+│ Δ select_endpoint(authority, method, target, headers, body)
+│ ├ list                  → forward list_settings(path)
+│ ├ update                → forward update_setting(path, headers, body)
+│ ├ lookup                → forward lookup_setting(path, headers, body)
+│ ├ remove                → forward remove_setting(path, headers, body)
+│ ├ text {status, reason} → ■ text {status, reason}
+│ └ method_not_allowed    → ■
+╵
+
 control select_endpoint(
     authority: &string, method: &string, target: &string, headers: &string ⇀ string, body: &string
 ) ■ list │ update │ lookup │ remove │ text {status: u32, body_text: string}
