@@ -1,6 +1,6 @@
 //! A membership query borrows the key and map for the duration of the decision.
 use std::fmt::Write;
-use villanelle_v2::{check, codegen, script, surface};
+use villanelle_v2::{check, codegen, host, oracle, script, surface};
 
 const ENTRY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/membership_client.rails");
 const SOURCE: &str = r#"
@@ -80,11 +80,28 @@ fn membership_preserves_every_resource_and_leaves_the_map_writable() {
     check::check(&typed).unwrap().revalidate().unwrap();
     let core = elaborated.closed_program().unwrap().print();
     let (_, runs) = script::native_runs(&format!("{core}\n{directives}")).unwrap();
+    assert_eq!(runs.len(), cases.len());
     for bits in [32, 64] {
+        // The script checks the expected map as a value, including the empty map.
+        // Compare native output in the oracle's canonical spelling at this width.
+        let expected: Vec<_> = runs
+            .iter()
+            .map(|run| {
+                oracle::run(
+                    &typed,
+                    &run.entry,
+                    run.arguments.clone(),
+                    &mut host::Script::default(),
+                    &run.config(bits),
+                )
+                .end
+                .to_string()
+            })
+            .collect();
         for opt in [0, 2] {
             let results = codegen::run_native_batch(&typed, &runs, bits, opt).unwrap();
             assert_eq!(results.len(), cases.len());
-            for ((end, trace), (_, want)) in results.iter().zip(&cases) {
+            for ((end, trace), want) in results.iter().zip(&expected) {
                 assert_eq!(&end.to_string(), want);
                 assert!(trace.is_empty());
             }
