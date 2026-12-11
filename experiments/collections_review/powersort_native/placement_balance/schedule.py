@@ -1,6 +1,7 @@
 """Generate reproducible cyclic method orders for the checked owning-row sorter."""
 import itertools
 import random
+import sys
 
 METHODS = 6
 RING = 6
@@ -55,7 +56,8 @@ def main():
     rng = random.Random(211219)
     # Both allocation disciplines replay byte-identical schedules; order their
     # execution independently of which ELF object occupies the selected address.
-    cases = list(itertools.product((0, 1), CASES))
+    fixtures = ((4096, 3, 0), (4096, 4, 1), (32768, 5, 0)) if "--x86" in sys.argv else CASES
+    cases = list(itertools.product((0, 1), fixtures))
     rng.shuffle(cases)
     for mode, (n, pattern, down) in cases:
         per_case = random.Random(83717 + pattern * 10 + down)

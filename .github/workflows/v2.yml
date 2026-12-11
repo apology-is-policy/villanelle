@@ -1,4 +1,4 @@
-name: Controlled Arm placement and carryover in the checked public sort
+name: Controlled x86 placement and carryover in the checked public sort
 on: workflow_dispatch
 permissions:
   contents: read
@@ -11,13 +11,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04-arm
-            replica: 1
-            order: a b
-          - os: ubuntu-24.04-arm
+          - os: ubuntu-24.04
             replica: 2
             order: b a
-          - os: ubuntu-22.04-arm
+          - os: ubuntu-22.04
             replica: 3
             order: a b
     runs-on: ${{ matrix.os }}
@@ -33,7 +30,7 @@ jobs:
           set -euo pipefail
           df -h .
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-          if [[ "${{ matrix.os }}" = ubuntu-22.04-arm ]]; then
+          if [[ "${{ matrix.os }}" = ubuntu-22.04 ]]; then
             chosen=$(command -v clang-18 || command -v clang-17 || command -v clang-16 || command -v clang-15)
             mkdir -p "$RUNNER_TEMP/placement-clang"
             ln -s "$chosen" "$RUNNER_TEMP/placement-clang/clang"

@@ -17,9 +17,11 @@ source = source[:start] + new + source[end:]
 timed = "    uint64_t elapsed = now() - start;"
 assert source.count(timed) == 1
 source = source.replace(timed, timed + """
-    assert(batch == 1);
+    assert(batch == 1 || batch == 4);
     /* Observe the public output only after the measured consuming call. */
-    balance_capture(elapsed, samples[0].result.data, samples[0].owners[0]);
+    balance_clock(elapsed, batch);
+    for (size_t sample = 0; sample < batch; ++sample)
+        balance_capture(sample, samples[sample].result.data, samples[sample].owners[0]);
     (void)round;
 """)
 first = source.index('    printf("%zu,%s,%d,%d,%s,%zu,%" PRIu64')

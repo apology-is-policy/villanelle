@@ -18,12 +18,13 @@ def contrasts(paths):
                 if method not in ("early", "ordinary"):
                     continue
                 group = tuple(row[k] for k in ("mode", "pattern", "descending", "schedule"))
-                grouped[group][method].append(int(row["ns"]))
+                ns = int(row["ns"])/int(row["batch"]) if "batch" in row else int(row["ns"])
+                grouped[group][method].append(ns)
                 if row["schedule"] == "2":
                     # Each pair controls the same previous method, ring position
                     # and number of trials, independent of the subject method.
                     key = (int(row["slot"]) % 6, row["predecessor"])
-                    strata[group][(method, key)].append(int(row["ns"]))
+                    strata[group][(method, key)].append(ns)
         for group, times in sorted(grouped.items()):
             early = statistics.median(times["early"])
             ordinary = statistics.median(times["ordinary"])

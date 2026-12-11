@@ -10,7 +10,7 @@ sha256sum --check <<'HASHES'
 79bf64fd4ff678eff11144198975e4d6e4db10114189f5e229c6fb647309681d  module.h
 HASHES
 python3 "$study/prepare.py" "$bench/driver.c" recorded_driver.inc
-python3 "$study/schedule.py" > schedule.txt
+python3 "$study/schedule.py" --x86 > schedule.txt
 cp "$bench/rust.rs" rust.rs
 python3 "$bench/natural_controls_rust.py"
 rflags=(--edition 2024 -D warnings -C opt-level=3 -C target-cpu=native -C panic=abort)
