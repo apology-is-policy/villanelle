@@ -817,6 +817,12 @@ impl Report {
                 walks.iterator_programs
             ));
         }
+        if walks.map_programs > 0 {
+            out.push_str(&format!(
+                "{} of the Rails walks visit ordered map entries\n",
+                walks.map_programs
+            ));
+        }
         if self.faulted + self.terminated > 0 {
             out.push_str(&format!(
                 "{} of the runs end in a fault and {} with `terminate n`\n",
