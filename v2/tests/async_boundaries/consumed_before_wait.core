@@ -1,0 +1,23 @@
+extern resource lock
+extern control open_lock() ■ { opened {k : lock} } uses io.res
+extern control close_lock(k : lock) ■ { closed {} } uses io.res
+extern async control pause() ■ { ready {} } uses io.net
+
+async boundary settle(k : lock) {
+    1 ⊤ ▷ c : Δ close_lock(k) ▸ closed {}
+    2 ⊤ ▷ p : Δ await pause() ▸ ready {}
+    3 ⊤ ▷ terminate
+} contingency (m : string) {
+    1 ⊤ ▷ terminate
+}
+
+async control work() ■ { ok {} } uses io.net, io.res
+    1 ⊤ ▷ o : Δ open_lock() ▸ opened {k}
+    2 ⊤ ▷ supervise settle(k)
+    3 ⊤ ▷ ■ ok {}
+
+control first_turn() ■ { ok {} } uses io.net, io.res
+    1 ⊤ ▷ r : Δ run work() ▸ ok {}
+    2 r.ok ▷ ■ ok {}
+
+//! run first_turn() with [open_lock -> opened {lock#7}; close_lock -> closed; pause -> ready] => done ok trace [open_lock() -> opened {lock#7}; close_lock(lock#7) -> closed; pause() -> ready]
