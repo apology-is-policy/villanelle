@@ -15,6 +15,19 @@ for version in before after; do
     clang -O3 -march=native -Wno-override-module -S "original/$version-linked.ll" -o "$version.s"
     clang -O3 -march=native -Wno-override-module -c "original/$version-counted.ll" -o "$version-counted.o"
 done
+# Measure ordinary and matched placements on this exact host and toolchain.
+for version in before after; do
+    clang -O3 -march=native -Wno-override-module -c "original/$version-linked.ll" -o "$version.o"
+done
+for layout in before-after after-before; do
+    first="${layout%-*}"
+    second="${layout#*-}"
+    rustc --edition=2021 -Dwarnings -Copt-level=3 -Ctarget-cpu=native \
+        -Clink-arg="$first.o" -Clink-arg="$second.o" -Clink-arg=before-counted.o -Clink-arg=after-counted.o \
+        "$study/measure.rs" -o "$layout"
+    nm -n "$layout" | grep -E 'walk_before|walk_after|rust_digest' > "$layout.placements"
+    "./$layout" > "$layout.csv"
+done
 for phase in 0 16 32 48; do
     for version in before after; do
         python3 - "$version" "$phase" <<'PY'
@@ -43,4 +56,4 @@ assert selected == [phase, phase], (phase, rows, selected)
 PY
     "./phase-$phase" > "phase-$phase.csv"
 done
-python3 "$study/report.py" phase-*.csv | tee medians.csv
+python3 "$study/report.py" before-after.csv after-before.csv phase-*.csv | tee medians.csv

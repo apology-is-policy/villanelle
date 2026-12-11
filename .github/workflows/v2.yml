@@ -8,11 +8,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
-    runs-on: ${{ matrix.runner }}
+        sample: [1, 2]
+    runs-on: ubuntu-24.04
     env:
       RUSTUP_TOOLCHAIN: 1.100.1
-      RUNNER_NAME_TYPE: ${{ matrix.runner }}
+      RUNNER_NAME_TYPE: ubuntu-24.04
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -21,7 +21,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: layout-${{ matrix.runner }}
+          name: matched-x86-${{ matrix.sample }}
           path: |
             ${{ runner.temp }}/layout/versions.txt
             ${{ runner.temp }}/layout/*.placements
