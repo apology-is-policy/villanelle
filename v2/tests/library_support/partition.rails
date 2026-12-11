@@ -1,0 +1,22 @@
+import "../../library/partition.rails" as partition
+
+extern resource ticket
+struct row {rank: u8, id: ticket}
+struct cutoff {pivot: u8, stop: u8}
+
+implement partition.classifier for cutoff
+│ type item := row
+│ type error := string
+│ control classify(rule: &self, value: &row) ■ left │ right │ stopped {reason: string}
+│ │ ? value.rank = rule.stop → ■ stopped {"halt"}
+│ │ ? value.rank < rule.pivot → ■ left
+│ │ ■ right
+│ ╵
+╵
+
+control split(rows: [row], pivot: u8, stop: u8)
+    ■ split {left: [row], right: [row]}
+    ■ stopped {left: [row], right: [row], current: row, remaining: [row], reason: string}
+│ rule := cutoff {pivot, stop}
+│ forward partition.partition(▾rows, rule)
+╵

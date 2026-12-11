@@ -6277,6 +6277,20 @@ window item is live is refused by [L3] and stuck at [X4]. Two directly
 constructed malformed windows fail the precondition of `get` with [P3] and
 [X7].
 
+### 16.103 Returning all owners on either partition outcome, 11 December 2026
+
+The public `partition.partition` gives the classifier a shared borrow of the
+current element. Selecting a side transfers that owner to its output vector in
+encounter order. Selecting `stopped` returns the two completed prefixes, the
+current owner, the untouched tail and the classifier's reason. The explicit
+`take` loop keeps the remaining vector available at that exit.
+
+Run `cargo test --test library_partition`. An independent walk predicts each
+original ticket on 72 combinations of input, pivot and stopping key, including
+duplicates, an empty input and a stop at either end. Every case runs in both
+interpreters and four native configurations. Passing an already moved vector
+to the partition is refused by [O2] and stuck at [X2].
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
