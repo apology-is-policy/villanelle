@@ -13122,10 +13122,15 @@ fn keep_list_breaks(written: &str, prefix: &str, wrapped: &mut Vec<String>, widt
         start = printed.len() - printed[at..].trim_start().len();
     }
     result.push_str(&printed[start..]);
-    *wrapped = result
-        .lines()
-        .flat_map(|line| wrap_line(prefix, line, width))
-        .collect();
+    wrapped.clear();
+    let mut start = 0;
+    for end in unquoted(&result)
+        .filter_map(|(pos, ch)| (ch == '\n').then_some(pos))
+        .chain(std::iter::once(result.len()))
+    {
+        wrapped.extend(wrap_line(prefix, &result[start..end], width));
+        start = end + 1;
+    }
 }
 
 /// The lines of `content`, a statement or an expression, after `prefix`, in
