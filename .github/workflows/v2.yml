@@ -1,4 +1,4 @@
-name: Exact EPYC 9V74 and Clang 15 public-sort replay
+name: Single-row movement after a demanded direction in public Powersort
 on: workflow_dispatch
 permissions:
   contents: read
@@ -6,63 +6,48 @@ permissions:
 env:
   RUSTUP_TOOLCHAIN: 1.97.1
 jobs:
-  sample:
+  measure:
     strategy:
       fail-fast: false
       matrix:
-        replica: [1, 2, 3, 4]
-    runs-on: ubuntu-22.04
+        include:
+          - {runner: ubuntu-22.04, compiler: clang-15, sample: one, order: 'a b'}
+          - {runner: ubuntu-22.04, compiler: clang-15, sample: two, order: 'b a'}
+          - {runner: ubuntu-24.04, compiler: clang-18, sample: three, order: 'b a'}
+    runs-on: ${{ matrix.runner }}
     steps:
-      - name: Record CPU model and compiler on every assigned runner
-        id: host
-        run: |
-          set -euo pipefail
-          model=$(LC_ALL=C lscpu | awk -F: '/^Model name:/{gsub(/^ +| +$/, "", $2); print $2}')
-          compiler=$(command -v clang-15 || true)
-          version=unavailable
-          if [[ -n "$compiler" ]]; then version=$("$compiler" -dumpversion); fi
-          match=false
-          if [[ "$model" == 'AMD EPYC 9V74 80-Core Processor' && "$version" == 15.0.7 ]]; then match=true; fi
-          printf 'replica\tmodel\tclang\tmatched\n%s\t%s\t%s\t%s\n' "${{ matrix.replica }}" "$model" "$version" "$match" | tee "$RUNNER_TEMP/placement-host.tsv"
-          echo "match=$match" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: host-${{ matrix.replica }}
-          path: ${{ runner.temp }}/placement-host.tsv
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        if: steps.host.outputs.match == 'true'
-        with:
-          fetch-depth: 4
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-        if: steps.host.outputs.match == 'true'
+      - uses: actions/checkout@v4
+      - run: df -h .
+      - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           run-id: 48782893208
           name: loop-emitted
           path: comparison
-      - name: Replay the unchanged x86 experiment
-        if: steps.host.outputs.match == 'true'
+      - name: Record the full sort, trace comparisons and count movement
         run: |
           set -euo pipefail
-          df -h .
+          mkdir -p "$RUNNER_TEMP/tool"
+          ln -s "$(command -v ${{ matrix.compiler }})" "$RUNNER_TEMP/tool/clang"
+          export PATH="$RUNNER_TEMP/tool:$PATH"
+          lscpu | grep 'Model name'
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-          mkdir -p "$RUNNER_TEMP/placement-clang"
-          ln -s "$(command -v clang-15)" "$RUNNER_TEMP/placement-clang/clang"
-          export PATH="$RUNNER_TEMP/placement-clang:$PATH"
           cd comparison
-          study=../experiments/collections_review/powersort_native/placement_balance
-          git diff --exit-code 5dce722f37457a4290be3e28cad608e7b830843e -- "$study"/{build.sh,check.py,contrast.py,prepare.py,replay.c,run.sh,schedule.py}
-          bash "$study/build.sh"
-          if (( ${{ matrix.replica }} % 2 )); then order=(a b); else order=(b a); fi
-          bash "$study/run.sh" "${order[@]}"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always() && steps.host.outputs.match == 'true'
+          bash ../experiments/collections_review/powersort_native/insertion_movement/measure.sh --single ${{ matrix.order }} | tee evidence.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: placement-9v74-${{ matrix.replica }}
+          name: single-${{ matrix.runner }}-${{ matrix.sample }}
           path: |
             comparison/measure-*.csv
             comparison/summary.csv
+            comparison/{original,candidate}/*.csv
+            comparison/original/*.csv
+            comparison/candidate/*.csv
+            comparison/*asm
+            comparison/layout-*.nm
             comparison/environment.txt
-            comparison/layout-*.nm.selected
+            comparison/sections.txt
             comparison/sha256.txt
+            comparison/evidence.txt
             comparison/schedule.txt
