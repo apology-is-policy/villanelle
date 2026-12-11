@@ -64,12 +64,20 @@ pub(super) struct File {
 pub(super) struct Merged {
     pub decls: Vec<(Option<String>, TopDecl)>,
     pub source_names: HashSet<String>,
+    /// Qualified declarations from a byte-identical copy of the embedded standard module.
+    pub ordering_modules: Vec<OrderingModule>,
     /// The controls of the entry file whose name in the core program is
     /// another, by their names in the file.
     pub renamed: HashMap<String, String>,
     /// The name in its file of each declaration whose name in the core
     /// program is another, by that name.
     pub surface_names: HashMap<String, String>,
+}
+
+pub(super) struct OrderingModule {
+    pub merge: String,
+    pub slide: String,
+    pub comparator: String,
 }
 
 /// The path of an imported file: `path` relative to the directory of the
@@ -480,12 +488,45 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
         .filter(|(name, decl)| **name != decl.core)
         .map(|(name, decl)| (decl.core.clone(), name.clone()))
         .collect();
+    let ordering_modules = files
+        .iter()
+        .zip(&tables)
+        .filter_map(|(file, declarations)| {
+            if !is_standard_ordering(&file.source) {
+                return None;
+            }
+            Some(OrderingModule {
+                merge: declarations.get("merge_adjacent")?.core.clone(),
+                slide: declarations.get("slide_owner")?.core.clone(),
+                comparator: declarations.get("comparator")?.core.clone(),
+            })
+        })
+        .collect();
     Ok(Merged {
+        ordering_modules,
         decls,
         source_names,
         renamed,
         surface_names,
     })
+}
+
+/// An input has to match every byte. Pin the embedded text as well, so a change
+/// to the library keeps its ordinary implementation until its lowering is reviewed.
+fn is_standard_ordering(source: &str) -> bool {
+    const STANDARD: &str = include_str!("../../library/ordering.rails");
+    const EXPECTED: u64 = 0x64c8306f2b66be5e;
+    const fn checksum(bytes: &[u8]) -> u64 {
+        let mut i = 0;
+        let mut hash = 0xcbf29ce484222325u64;
+        while i < bytes.len() {
+            hash = (hash ^ bytes[i] as u64).wrapping_mul(0x100000001b3);
+            i += 1;
+        }
+        hash
+    }
+    const REVIEWED: bool = checksum(STANDARD.as_bytes()) == EXPECTED;
+    REVIEWED && source == STANDARD
 }
 
 /// Gives every name of one file's declarations its name in the core program.
