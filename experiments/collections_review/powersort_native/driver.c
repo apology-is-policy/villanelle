@@ -13,7 +13,39 @@ typedef vn2_struct_direction Direction;
 typedef int32_t (*Sort)(const vn2_vec *, const Direction *, vn2_vec *);
 extern int32_t rust_powersort(const vn2_vec *, const Direction *, vn2_vec *);
 extern int32_t rust_standard(const vn2_vec *, const Direction *, vn2_vec *);
-#ifdef SWAP_CONTROLS
+#ifdef BORROW_CONTROLS
+extern int32_t dereference_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
+extern int32_t alias_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
+extern int32_t internal_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
+extern int32_t wrapper_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
+extern int32_t full_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
+extern int32_t row_alias_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
+extern int32_t split_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
+extern int32_t split_full_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
+extern int32_t split_internal_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
+static Sort const sorts[] = {vn2_call_arrange, rust_powersort, rust_standard,
+    dereference_vn2_call_arrange,
+    alias_vn2_call_arrange,
+    internal_vn2_call_arrange,
+    wrapper_vn2_call_arrange,
+    full_vn2_call_arrange,
+    row_alias_vn2_call_arrange,
+    split_vn2_call_arrange,
+    split_full_vn2_call_arrange,
+    split_internal_vn2_call_arrange,
+};
+static const char *names[] = {"rails", "rust_powersort", "rust_std",
+    "dereference",
+    "alias",
+    "internal",
+    "wrapper",
+    "full",
+    "row_alias",
+    "split",
+    "split_full",
+    "split_internal",
+};
+#elif defined(SWAP_CONTROLS)
 #define CONTROL(name)                                                                              \
     extern int32_t name##_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
 CONTROL(split)
