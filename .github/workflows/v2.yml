@@ -1,20 +1,47 @@
-name: Public merge and inferred associated payloads
+name: Resealed scanner and empty consuming merge
 on: workflow_dispatch
 permissions:
   contents: read
 env:
   RUSTUP_TOOLCHAIN: 1.97.1
+  CARGO_INCREMENTAL: '0'
 jobs:
-  compare:
+  control:
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [final, without-empty-exit]
     steps:
       - uses: actions/checkout@v4
       - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cargo test --locked --test generic_associated_payloads --test library_consuming_merge --test guarded_merge_provenance --no-fail-fast
-      - run: cargo run --locked --bin vn2 -- format library/ordering.rails tests/library_support/consuming_merge.rails --check
-      - run: |
-          cargo run --locked --bin vn2 -- check tests/library_support/consuming_merge.rails --certificates > "$RUNNER_TEMP/merge.txt"
-          cargo run --locked --bin vn2 -- validate "$RUNNER_TEMP/merge.txt"
+      - name: Remove only the new source exit and repin that complete module
+        if: matrix.version == 'without-empty-exit'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          o=Path("v2/library/ordering.rails")
+          s=o.read_text()
+          line="│ ? middle = 0 ∨ middle = end → ■ merged {values}\n"
+          assert s.count(line)==1
+          o.write_text(s.replace(line,""))
+          h=0xcbf29ce484222325
+          for byte in o.read_bytes(): h=(h^byte)*0x100000001b3 & 0xffffffffffffffff
+          p=Path("v2/src/surface/modules.rs")
+          old="const EXPECTED: u64 = 0x049fa5651141f4d6;"
+          s=p.read_text()
+          assert s.count(old)==1
+          p.write_text(s.replace(old,f"const EXPECTED: u64 = 0x{h:016x};"))
+          PY
+      - name: Exercise the imported public controls and source provenance
+        if: matrix.version == 'final'
+        run: |
+          cargo test --manifest-path v2/Cargo.toml --locked --test library_consuming_merge --test guarded_merge_native --test guarded_merge_provenance --test stable_sort_comparisons --test library_stable_sort --no-fail-fast
+      - name: Require the test to detect entry into the otherwise empty guarded merge
+        if: matrix.version == 'without-empty-exit'
+        run: |
+          status=0
+          cargo test --manifest-path v2/Cargo.toml --locked --test library_consuming_merge empty_runs_return_without_entering > outcome.txt 2>&1 || status=$?
+          cat outcome.txt
+          test "$status" = 101
+          grep -F 'visits == 0 && allocations == 0 && frees == 1' outcome.txt
