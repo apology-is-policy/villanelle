@@ -557,6 +557,8 @@ impl Solver {
                     | AtomTerm::Index { .. }
                     | AtomTerm::Update { .. }
                     | AtomTerm::Trim(_)
+                    | AtomTerm::Decimal(_)
+                    | AtomTerm::TextJoin(_)
                     | AtomTerm::Float { .. }
                     | AtomTerm::Parameter(_, _) => None,
                 };

@@ -669,6 +669,8 @@ pub enum Expr {
     Len(Box<Expr>),
     Clone(Box<Expr>, Type),
     Trim(Box<Expr>),
+    /// Interpolation parts read in source order ([E-Text]).
+    TextJoin(Vec<Expr>),
     Negate(Box<Expr>, IntType),
     /// `e₁ +% e₂`, `e₁ +| e₂` and the others: a total operator, by what it
     /// does where the mathematical result is not a value of the type
@@ -745,7 +747,7 @@ impl Expr {
             | Expr::FloatArithmetic(_, _, _, ty)
             | Expr::FloatNegate(_, ty)
             | Expr::ToFloat(_, ty) => Type::Float(*ty),
-            Expr::String(_) | Expr::Trim(_) => Type::String,
+            Expr::String(_) | Expr::Trim(_) | Expr::TextJoin(_) => Type::String,
             Expr::Len(_) | Expr::Count(_) | Expr::UsizeMax => Type::Int(IntType::Usize),
             Expr::Var(_, ty)
             | Expr::Old(_, ty)
@@ -1642,6 +1644,7 @@ pub fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         Expr::Struct(_, items, _)
         | Expr::Variant(_, _, items, _)
         | Expr::Vector(items, _)
+        | Expr::TextJoin(items)
         | Expr::Apply(_, items, _)
         | Expr::Lambda(_, items, _)
         | Expr::Call(_, items, _) => items.iter().any(|item| occurs(item, wanted)),

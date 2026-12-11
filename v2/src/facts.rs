@@ -762,6 +762,8 @@ impl Solver {
             | AtomTerm::PurePay(_, _, _, _)
             | AtomTerm::StrLit(_)
             | AtomTerm::Trim(_)
+            | AtomTerm::Decimal(_)
+            | AtomTerm::TextJoin(_)
             | AtomTerm::Float { .. }
             | AtomTerm::Parameter(_, _) => None,
         }
@@ -871,7 +873,15 @@ impl Solver {
                 args2: vec![s2.clone(), t2.clone()],
                 iff: false,
             }),
-            (AtomTerm::Trim(a1), AtomTerm::Trim(a2)) => Some(PairRule::Congruence {
+            (AtomTerm::TextJoin(a), AtomTerm::TextJoin(b)) if a.len() == b.len() => {
+                Some(PairRule::Congruence {
+                    args1: a.clone(),
+                    args2: b.clone(),
+                    iff: false,
+                })
+            }
+            (AtomTerm::Trim(a1), AtomTerm::Trim(a2))
+            | (AtomTerm::Decimal(a1), AtomTerm::Decimal(a2)) => Some(PairRule::Congruence {
                 args1: vec![a1.clone()],
                 args2: vec![a2.clone()],
                 iff: false,

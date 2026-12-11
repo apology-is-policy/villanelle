@@ -577,6 +577,9 @@ fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
         Expr::Clone(inner, ty) => {
             Expr::Clone(Box::new(unfold_functions(program, inner)), ty.clone())
         }
+        Expr::TextJoin(parts) => {
+            Expr::TextJoin(parts.iter().map(|p| unfold_functions(program, p)).collect())
+        }
         Expr::Trim(inner) => Expr::Trim(Box::new(unfold_functions(program, inner))),
         Expr::Negate(inner, ty) => Expr::Negate(Box::new(unfold_functions(program, inner)), *ty),
         Expr::Convert(inner, ty) => Expr::Convert(Box::new(unfold_functions(program, inner)), *ty),
@@ -680,6 +683,9 @@ fn subst_parameters(expr: &Expr, args: &[Expr]) -> Expr {
         Expr::Clone(inner, ty) => Expr::Clone(Box::new(subst_parameters(inner, args)), ty.clone()),
         Expr::Box(inner, ty) => Expr::Box(Box::new(subst_parameters(inner, args)), ty.clone()),
         Expr::Unbox(inner, ty) => Expr::Unbox(Box::new(subst_parameters(inner, args)), ty.clone()),
+        Expr::TextJoin(parts) => {
+            Expr::TextJoin(parts.iter().map(|p| subst_parameters(p, args)).collect())
+        }
         Expr::Trim(inner) => Expr::Trim(Box::new(subst_parameters(inner, args))),
         Expr::Negate(inner, ty) => Expr::Negate(Box::new(subst_parameters(inner, args)), *ty),
         Expr::Convert(inner, ty) => Expr::Convert(Box::new(subst_parameters(inner, args)), *ty),
@@ -1236,6 +1242,25 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
         Expr::Len(inner) => {
             let bt = translate_term(program, solver, inner, env);
             let id = solver.intern_term(AtomTerm::Len(bt));
+            solver.instantiate_all();
+            LinearTerm::var(id)
+        }
+        Expr::TextJoin(parts) => {
+            let args = parts
+                .iter()
+                .map(|part| {
+                    let t = translate_term(program, solver, part, env);
+                    if matches!(part.ty(), Type::Int(_)) {
+                        let id = solver.intern_term(AtomTerm::Decimal(t));
+                        solver.register_sort(id, &Type::String);
+                        LinearTerm::var(id)
+                    } else {
+                        t
+                    }
+                })
+                .collect();
+            let id = solver.intern_term(AtomTerm::TextJoin(args));
+            solver.register_sort(id, &Type::String);
             solver.instantiate_all();
             LinearTerm::var(id)
         }
@@ -1958,7 +1983,7 @@ fn check_expr_obligations(
             }
             Ok(())
         }
-        Expr::Variant(_, _, items, _) | Expr::Vector(items, _) => {
+        Expr::Variant(_, _, items, _) | Expr::Vector(items, _) | Expr::TextJoin(items) => {
             for item in items {
                 check_expr_obligations(
                     program,
@@ -2432,6 +2457,9 @@ fn check_expr_pure_ownership(
             }
             check_expr_pure_ownership(program, param_types, inner, true, control, line)
         }
+        Expr::TextJoin(parts) => parts.iter().try_for_each(|part| {
+            check_expr_pure_ownership(program, param_types, part, false, control, line)
+        }),
         Expr::Len(inner)
         | Expr::Clone(inner, _)
         | Expr::Unbox(inner, _)
@@ -2643,6 +2671,7 @@ fn collect_read_vars(expr: &Expr, out: &mut Vec<VarId>) {
         Expr::Struct(_, args, _)
         | Expr::Variant(_, _, args, _)
         | Expr::Vector(args, _)
+        | Expr::TextJoin(args)
         | Expr::Call(_, args, _) => {
             for arg in args {
                 collect_read_vars(arg, out);
@@ -3565,7 +3594,7 @@ impl<'a> BodyChecker<'a> {
                 self.check_read_expr(l, r_i, line, visible_vars, in_loop)?;
                 self.check_read_expr(r, r_i, line, visible_vars, in_loop)
             }
-            Expr::Call(_, args, _) => {
+            Expr::TextJoin(args) | Expr::Call(_, args, _) => {
                 for arg in args {
                     self.check_read_expr(arg, r_i, line, visible_vars, in_loop)?;
                 }
@@ -7141,6 +7170,7 @@ fn max_param_index(expr: &Expr) -> usize {
         Expr::Struct(_, items, _)
         | Expr::Variant(_, _, items, _)
         | Expr::Vector(items, _)
+        | Expr::TextJoin(items)
         | Expr::Call(_, items, _) => items.iter().map(max_param_index).max().unwrap_or(0),
     }
 }
@@ -7796,6 +7826,7 @@ fn collect_expr_mentions(expr: &Expr, out: &mut BTreeSet<VarId>) {
         Expr::Struct(_, items, _)
         | Expr::Variant(_, _, items, _)
         | Expr::Vector(items, _)
+        | Expr::TextJoin(items)
         | Expr::Call(_, items, _) => {
             for item in items {
                 collect_expr_mentions(item, out);
@@ -8988,14 +9019,15 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     Ok(Vec::new())
                 }
             }
-            Expr::Variant(_, _, items, _) | Expr::Vector(items, _) => {
+            Expr::TextJoin(items) | Expr::Variant(_, _, items, _) | Expr::Vector(items, _) => {
+                let consume_parts = !matches!(expr, Expr::TextJoin(_));
                 for (k, item) in items.iter().enumerate() {
                     let mut ilater = ctx.later_in_stmt.clone();
                     for rem in &items[k + 1..] {
                         collect_expr_mentions(rem, &mut ilater);
                     }
                     let ictx = ctx.with_later(&ilater);
-                    self.eval_loan_expr(item, true, &ictx, active_temps, line)?;
+                    self.eval_loan_expr(item, consume_parts, &ictx, active_temps, line)?;
                 }
                 Ok(Vec::new())
             }

@@ -147,6 +147,10 @@ pub enum AtomTerm {
     },
     /// Uninterpreted `trim(s)` on strings ([S5]).
     Trim(LinearTerm),
+    /// Canonical decimal text of a mathematical integer ([E-Text], [S5]).
+    Decimal(LinearTerm),
+    /// Concatenation of text operands, including converted integers.
+    TextJoin(Vec<LinearTerm>),
     /// `s +% t`, `s +| t` and the other total operators at the integer type
     /// `ty` ([I6], [A1], [A11]); `op` is `Add`, `Subtract` or `Multiply`.
     Total {
