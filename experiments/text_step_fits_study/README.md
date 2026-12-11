@@ -38,6 +38,7 @@ The placement experiment compiles the saved, qualified LLVM into assembly and ch
 | --- | ---: | ---: | ---: |
 | AMD EPYC 7763 | 1.0000–1.0024 | 0.700–0.907 | 1.097–1.412 |
 | Arm Neoverse N2 | 0.9999–1.0002 | 0.762–0.856 | 1.320–1.460 |
+| Apple M1 virtual | 0.8155–1.1078 | 0.637–1.133 | 0.996–1.293 |
 
 The two Linux placement runners use different CPU models from the ordinary-layout runs. In particular these results do not resolve the reproducible, layout-specific Intel ASCII difference.
 
