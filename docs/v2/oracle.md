@@ -7247,6 +7247,22 @@ the requested unsigned position on both target widths at optimization levels 0
 and 2, also with AddressSanitizer. [Native vector element
 tests](https://github.com/apology-is-policy/villanelle/actions/runs/48835447181)
 
+### 16.164 One scalar step and the next byte position, 11 December 2026
+
+The core step reads one scalar at a byte boundary before the end. Its result
+exposes the scalar value as a valid `u32` and the next boundary as a strictly
+larger `usize` at most the length. The result suffices to borrow exactly the
+UTF-8 encoding of that scalar. A continuation byte, the end and a position
+past the end finish the step. The core spelling is reserved; a Rails
+declaration named `text_step` retains its name.
+
+Run `cargo test --test checker_slice3 scalar_steps` and `cargo test --test
+backend_text_step`. The acceptance case asserts scalar validity before using
+the two positions for a proved slice. A real execution with U+10FFFF rejects a
+proposed stricter bound. Native tests compare the scalar and next byte at each
+encoding width and exercise empty input, an unsigned position in the upper
+half of the 32-bit range and the last representable endpoint.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

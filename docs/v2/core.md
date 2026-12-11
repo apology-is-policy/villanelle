@@ -916,6 +916,14 @@ scalar and the byte position of its first byte, measured from the beginning
 of the text being walked. For `a🦊é`, the positions are 0, 1, 5 and 6.
 The final boundary is 8. The combining accent is a separate scalar.
 
+Each scalar value has type `u32`. It lies from zero through U+10FFFF
+and outside U+D800 through U+DFFF. The core operation
+`Δ $text_step(&s, i)` returns `found {value: u32, next: usize}` when
+`i < len(s)` and `is_scalar_boundary(s, i)`. The bytes `i..next`
+encode `value`, and `next` is a scalar boundary with
+`i < next ≤ len(s)`. All other positions return `finished`.
+The step holds a shared borrow while reading the source.
+
 A whole shared string and a shared substring have type `&string`.
 `is_scalar_boundary(s, i)` is a total Boolean predicate on text and a
 `usize`. It holds at zero, at the end and at the first byte of every scalar.
@@ -2250,3 +2258,4 @@ and what asked for it:
 | 11 December 2026 | [W10], [E-Supervise], [TK4] and [TK5] specify explicitly async named boundaries. The normal body can suspend in the supervising task and the contingency runs synchronously. | The author selected this form after the two-client settings comparison documented in corpus section 8. |
 | 11 December 2026 | [E-Text] specifies text positions, scalar iteration and the owned result of interpolation. | The author selected byte positions on scalar boundaries following the text position study in the redesign plan. Corpus section 5 uses string and integer interpolation. |
 | 11 December 2026 | [C1], [E-Slice], [E-Text] and [P5] specify checked and proved shared text ranges, including the origin of a returned substring. | The author selected `&string` for both whole and partial shared text and both forms of range selection. |
+| 11 December 2026 | [E-Text] specifies the scalar step, its byte positions and the scalar validity guarantee. | The author selected a guaranteed-valid `u32` for the item of a text walk. |

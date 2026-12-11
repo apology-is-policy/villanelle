@@ -501,7 +501,8 @@ For views and iteration the author chose on 10 December 2026:
   each element (`∀ i, x ∈ p`);
 - text views use half-open UTF-8 byte ranges. Each endpoint must be a
   Unicode scalar boundary. Scalar iteration returns each scalar and the
-  byte position at which it begins. The author chose these coordinates on
+  byte position at which it begins. The item is a `u32` that is at most
+  U+10FFFF and outside the surrogate range. The author chose these coordinates on
   11 December 2026. A lexer can reuse the byte position it already found,
   and the final boundary is the value of `len(string)`. Whole and partial
   shared text both have type `&string`. The library operation `text_slice`

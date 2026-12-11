@@ -2805,3 +2805,9 @@ fn shared_text_ranges_require_bounds_scalar_endpoints_and_a_live_origin() {
     stuck_and_rejected("P5", include_str!("text_ranges/end.core"));
     stuck_and_rejected("L3", include_str!("text_ranges/loan.core"));
 }
+
+#[test]
+fn scalar_steps_supply_a_valid_u32_and_two_proved_byte_boundaries() {
+    done_and_accepted("E-TextStep", include_str!("text_ranges/step.core"));
+    stuck_and_rejected("P1", include_str!("text_ranges/step_stuck.core"));
+}

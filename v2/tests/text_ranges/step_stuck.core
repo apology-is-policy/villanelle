@@ -1,0 +1,5 @@
+control too_large(s : &string, i : usize) ■ {done {}}
+    ⊤ ▷ d : Δ $text_step(s, i) ▸ found {value, next} │ finished {}
+    d.found ▷ ⊢ value < 1114111
+    ⊤ ▷ ■ done {}
+//! run too_large("􏿿", 0) => stuck X7 E-Oblige
