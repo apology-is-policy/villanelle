@@ -39,6 +39,53 @@ jobs:
             grep -Fx '0 findings' campaign.txt
             test -z "$(find evidence -type f -print -quit)"
           fi
+      - name: Choose an audit draw starting with the same mutation
+        run: |
+          mkdir -p v2/examples
+          cat > v2/examples/limit_draw.rs <<'RUST'
+          use villanelle_v2::{audit, fuzz, mutate, rng};
+          fn main() {
+              let mut keys = Vec::new();
+              let mut target = None;
+              for seed in 1..=4 {
+                  let program = fuzz::program_in(seed, 5);
+                  let hash = program.print().bytes().fold(0xcbf2_9ce4_8422_2325u64, |h,b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3));
+                  for (i, mutant) in mutate::mutate(&program).iter().enumerate() {
+                      if seed == 4 && mutant.control == "g1" && mutant.detail == "literal `6` to `7` (expression 118)" {
+                          assert!(target.replace((seed, i)).is_none());
+                      }
+                      keys.push((seed, i, hash));
+                  }
+              }
+              let (seed, index) = target.unwrap();
+              let draw = (1..100_000u64).find(|draw| {
+                  keys.iter().min_by_key(|&&(s,i,h)| rng::mix(&[*draw,5,s,i as u64,h,0x61756469])).map(|&(s,i,_)| (s,i)) == Some((seed,index))
+              }).unwrap();
+              assert_eq!(audit::order(5, 4, draw)[0], (seed,index));
+              println!("{draw} {index}");
+          }
+          RUST
+          cargo run --release --quiet --locked --manifest-path v2/Cargo.toml --example limit_draw > draw.txt
+      - name: Audit the selected mutation through the CLI
+        env:
+          SOLVER: ${{ matrix.solver }}
+        run: |
+          read -r draw index < draw.txt
+          mkdir audit-evidence
+          status=0
+          v2/target/release/vn2 audit --slice 5 --seeds 4 --draw "$draw" --count 1 --out audit-evidence > audit.txt || status=$?
+          tail -6 audit.txt
+          if test "$SOLVER" = prior; then
+            test "$status" = 1
+            grep -F "LIMIT: seed 4, mutant $index:" audit.txt
+            grep -F '1 draws reached the checker search limit [J6]' audit.txt
+            test -s "audit-evidence/seed4-mutant$index-limit.core"
+            sed '1,2d' evidence/seed4-limit-0.core | cmp - "audit-evidence/seed4-mutant$index-limit.core"
+          else
+            test "$status" = 0
+            grep -E 'accepted mutants kept; .*; 0 gaps$' audit.txt
+            test -z "$(find audit-evidence -name '*-limit.core' -print -quit)"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -46,3 +93,6 @@ jobs:
           path: |
             campaign.txt
             evidence/
+            audit.txt
+            draw.txt
+            audit-evidence/
