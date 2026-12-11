@@ -16,6 +16,20 @@ cp "$study/walk.rails" "$out/"
 cp "$emitter" "$out/candidate.rs"
 git show "$base:$emitter" > "$out/baseline.rs"
 git diff "$base" -- "$emitter" > "$out/experiment.patch"
+python3 - "$out/all.utf8" <<'PYINPUT'
+from pathlib import Path
+import sys
+n = width_total = observed = 0
+with Path(sys.argv[1]).open("wb") as stream:
+    for scalar in range(0x110000):
+        if 0xd800 <= scalar <= 0xdfff:
+            continue
+        encoded = chr(scalar).encode("utf-8")
+        observed += width_total + scalar * 65537
+        width_total += stream.write(encoded)
+        n += 1
+assert (n,width_total,observed) == (1112064,4382592,40668561424397376)
+PYINPUT
 for version in before after; do
     if [[ $version == before ]]; then cp "$out/baseline.rs" "$emitter"; else cp "$out/candidate.rs" "$emitter"; fi
     cargo build --locked --manifest-path v2/Cargo.toml --bin vn2
@@ -27,7 +41,7 @@ for version in before after; do
         "$vn2" emit-llvm "$study/walk.rails" --usize "$width" > "$out/$version-$width.ll"
         for level in 0 2; do
             clang -O"$level" -std=c11 -Wall -Wextra -Werror -Wno-override-module -DVN_BITS="$width" "$out/$version-$width.ll" "$study/guard.c" -o "$out/guard"
-            "$out/guard" | tee "$out/$version-$width-O$level-page-end.txt"
+            "$out/guard" "$out/all.utf8" | tee "$out/$version-$width-O$level-page-end.txt"
         done
     done
     cargo test --locked --manifest-path v2/Cargo.toml --test backend_text_step -- --nocapture > "$out/$version-focus.txt" 2>&1 || { cat "$out/$version-focus.txt"; exit 1; }
@@ -47,7 +61,7 @@ b.write_text(s.replace(old, old[:-1] + "3"))
 PYCONTROL
 clang -O2 -Wno-override-module -DVN_BITS=64 "$out/lost-bit.ll" "$study/guard.c" -o "$out/lost-bit"
 set +e
-"$out/lost-bit" > "$out/lost-bit.txt" 2>&1
+"$out/lost-bit" "$out/all.utf8" > "$out/lost-bit.txt" 2>&1
 mutant_status=$?
 set -e
 test "$mutant_status" = 7
