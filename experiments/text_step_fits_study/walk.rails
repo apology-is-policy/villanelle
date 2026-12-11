@@ -1,0 +1,6 @@
+pub control digest(s: &string) ■ done {hash: u64}
+│ ~hash: u64 := 0
+│ ∀ byte, scalar ∈ s
+│ ║ hash ← hash +% (u64(byte) +% u64(scalar) *% 65537)
+│ ■ done {hash}
+╵

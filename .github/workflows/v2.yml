@@ -1,4 +1,4 @@
-name: Compare a whole public Rails UTF-8 walk with Rust char_indices
+name: Measure UTF-8 scalar walk with and without the redundant width check
 on: workflow_dispatch
 permissions:
   contents: read
@@ -9,71 +9,16 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.runner }}
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
     steps:
-      - uses: actions/checkout@v4
-      - run: df -h .
-      - run: cargo build --locked --manifest-path v2/Cargo.toml --bin vn2
-      - name: Time equal C-call scalar operations outside input and output
-        run: |
-          if [ "$(uname)" = Darwin ]; then sysctl -n machdep.cpu.brand_string; else lscpu | grep 'Model name'; fi
-          rustc --version
-          clang --version | head -1
-          vn2=$PWD/v2/target/debug/vn2
-          cd "$RUNNER_TEMP"
-          cat > walk.rails <<'RAILS'
-          pub control digest(s: &string) ■ done {hash: u64}
-          │ ~hash: u64 := 0
-          │ ∀ byte, scalar ∈ s
-          │ ║ hash ← hash +% (u64(byte) +% u64(scalar) *% 65537)
-          │ ■ done {hash}
-          ╵
-          RAILS
-          cat > bench.rs <<'RUST'
-          use std::{hint::black_box,time::Instant};
-          #[repr(C)]pub struct Text{data:*const u8,len:usize,cap:usize}
-          type Walk=unsafe extern "C" fn(*const Text,*mut u64)->i32;
-          extern "C"{fn vn2_call_digest(input:*const Text,out:*mut u64)->i32;}
-          #[no_mangle]#[inline(never)]pub unsafe extern "C" fn rust_digest(t:*const Text,out:*mut u64)->i32{
-           let c=&*t;let s=std::str::from_utf8_unchecked(std::slice::from_raw_parts(c.data,c.len));
-           *out=s.char_indices().fold(0u64,|acc,(i,ch)|acc.wrapping_add(i as u64).wrapping_add(ch as u64*65537));0
-          }
-          fn once(w:Walk,s:&str)->u64{let mut digest=0;let t=Text{data:s.as_ptr(),len:s.len(),cap:0};assert_eq!(unsafe{w(&t,&mut digest)},0);digest}
-          fn run(w:Walk,s:&str,iters:usize,scalar_count:usize)->(f64,u64){
-           let w=black_box(w);let start=Instant::now();let mut check=0u64;
-           for _ in 0..iters{check=check.wrapping_add(once(w,black_box(s)));}
-           (start.elapsed().as_secs_f64()*1e9/(iters*scalar_count) as f64,black_box(check))
-          }
-          fn main(){
-           let mut state=1u64;let mut random=String::new();
-           for _ in 0..65536{state^=state<<13;state^=state>>7;state^=state<<17;
-           if let Some(ch)=char::from_u32((state%0x110000) as u32){random.push(ch)}}
-           for(name,s)in [("ascii","render page 123\0;".repeat(8192)),("two","λΘé".repeat(32768)),("three","봄中한".repeat(32768)),("four","🦊\u{10ffff}🧭🌌".repeat(24576)),("mixed","봄 aé🦊e\u{301}\0Σ".repeat(8192)),("random",random)]{
-            let mut reference=0u64;let mut offset=0u64;let mut n=0;
-            for ch in s.chars(){reference=reference.wrapping_add(offset).wrapping_add(ch as u64*65537);offset+=ch.len_utf8() as u64;n+=1;}
-            assert_eq!(offset,s.len() as u64);let methods:[Walk;2]=[vn2_call_digest,rust_digest];
-            assert_eq!(once(methods[0],&s),reference);assert_eq!(once(methods[1],&s),reference);
-            let mut times=[Vec::new(),Vec::new()];let iters=48;
-            for round in 0..14{for k in 0..2{let m=(round+k)%2;let(t,sum)=run(methods[m],&s,iters,n);assert_eq!(sum,reference.wrapping_mul(iters as u64));if round>=2{times[m].push(t)}}}
-            times.iter_mut().for_each(|t|t.sort_by(f64::total_cmp));let med=|v:&Vec<f64>|(v[5]+v[6])/2.;
-            println!("{name},{},{n},{reference},{:.3},{:.3},{:.3},{:?},{:?}",s.len(),med(&times[0]),med(&times[1]),med(&times[0])/med(&times[1]),times[0],times[1]);
-           }
-          }
-          RUST
-          "$vn2" check walk.rails --certificates > walk.cert
-          "$vn2" validate walk.cert
-          "$vn2" emit-llvm walk.rails > step.ll
-          clang -O3 -march=native -Wno-override-module -c step.ll -o step.o
-          nm -u step.o | tee imports
-          if grep -E 'malloc|calloc|realloc|free|memcpy|memmove' imports; then exit 1; fi
-          rustc --edition=2021 -Dwarnings -Copt-level=3 -Ctarget-cpu=native -Clink-arg=step.o bench.rs -o bench
-          ./bench | tee scalar-ns.csv
-          objdump -d bench > scalar-assembly.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          name: whole-walk-${{ matrix.runner }}
-          path: |
-            ${{ runner.temp }}/step.ll
-            ${{ runner.temp }}/bench.rs
-            ${{ runner.temp }}/walk.rails
-            ${{ runner.temp }}/scalar-ns.csv
-            ${{ runner.temp }}/scalar-assembly.txt
+          fetch-depth: 2
+      - run: df -h .
+      - run: bash experiments/text_step_fits_study/run.sh
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: scalar-fits-${{ matrix.runner }}
+          path: ${{ runner.temp }}/whole-walk
