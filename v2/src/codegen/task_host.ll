@@ -12,6 +12,10 @@ release:
   store i32 %tag, ptr %result
   ret void
 issue:
+  ; The request belongs to the host until completion or withdrawal installs
+  ; its actual tag. A detached owner may stop a parked or a newly ready task.
+  %started = getelementptr %vn2.pending, ptr %wait, i32 0, i32 2
+  store i32 -5, ptr %started
   call void %start(ptr %request)
   store ptr %request, ptr %wait
   %fn = getelementptr %vn2.pending, ptr %wait, i32 0, i32 1

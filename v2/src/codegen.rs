@@ -6794,6 +6794,19 @@ fn emit_operation_call(
             // A result that the host has given and the owner has not yet
             // bound, where the fault arrives while the owner is ready.
             let release_payload = |em: &mut IrEmitter<'_, '_>| {
+                // A committed host fault also has an owner. If this task is
+                // stopped before its turn, nobody will take the message.
+                if let Some(ptr) = &fslot {
+                    let fault = em.fresh_reg();
+                    let discard = em.fresh_label("discard_host_fault");
+                    let done = em.fresh_label("host_result");
+                    let _ = writeln!(
+                        em.code,
+                        "  {fault} = icmp eq i32 {tag_reg}, -1\n  br i1 {fault}, label %{discard}, label %{done}\n{discard}:"
+                    );
+                    em.emit_drop_ptr(ptr, &Type::String);
+                    let _ = writeln!(em.code, "  br label %{done}\n{done}:");
+                }
                 release_alternative_fields(em, &tag_reg, &contract, &out_slots);
             };
             if is_extern && (awaits || matches!(op_kind, Operation::RunControl(_))) {

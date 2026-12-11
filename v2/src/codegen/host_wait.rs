@@ -90,33 +90,14 @@ pub(super) fn emit_request(
             em.code,
             "  store i32 {pc}, ptr %member_state\n  ret i32 -3\n{resume}:"
         );
-        em.on_member_stop(|em| {
-            if cancellable {
-                // Cancellation has already released the inputs of a ready member.
-                let slot = em.fresh_reg();
-                let pending = em.fresh_reg();
-                let parked = em.fresh_reg();
-                let withdraw = em.fresh_label("stop_withdraw");
-                let unwind = em.fresh_label("stop_unwind");
-                let _ = writeln!(
-                    em.code,
-                    "  {slot} = getelementptr %vn2.member_header, ptr %task_member, i32 0, i32 6\n  {pending} = load ptr, ptr {slot}\n  {parked} = icmp ne ptr {pending}, null\n  br i1 {parked}, label %{withdraw}, label %{unwind}\n{withdraw}:\n  call fastcc i32 @vn2_cancel_host_{id}(ptr {request}, i1 true)\n  br label %{unwind}\n{unwind}:"
-                );
-            } else {
-                let _ = writeln!(em.code, "  call void @vn2_withdraw_{name}(ptr {request})");
-                release_inputs(em, id, &request);
-            }
-            stop_activation(em);
-        });
         let slot = em.fresh_reg();
         let _ = writeln!(
             em.code,
             "  {slot} = getelementptr %vn2.pending, ptr {wait}, i32 0, i32 2\n  {tag} = load i32, ptr {slot}"
         );
-        // [E-MemberFault]: the scheduler gave this task the turn with the
-        // operation still started (tag -5), which is withdrawn (RT2), or
-        // after the host completed it, and the result is released.
-        member_fault(em, "%task_scheduler", &|em| {
+        // A stopped activation or interrupted await withdraws a still-started
+        // request. Once the host has completed, its result belongs to this task.
+        let release_wait = |em: &mut IrEmitter<'_, '_>| {
             let started = em.fresh_reg();
             let withdraw = em.fresh_label("fault_withdraw");
             let given = em.fresh_label("fault_given");
@@ -137,7 +118,12 @@ pub(super) fn emit_request(
             let _ = writeln!(em.code, "  br label %{join}\n{given}:");
             release_payload(em);
             let _ = writeln!(em.code, "  br label %{join}\n{join}:");
+        };
+        em.on_member_stop(|em| {
+            release_wait(em);
+            stop_activation(em);
         });
+        member_fault(em, "%task_scheduler", &release_wait);
         return;
     }
 
