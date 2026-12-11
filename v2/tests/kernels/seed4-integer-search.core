@@ -1,0 +1,65 @@
+┄ vn2 fuzz --seed 4 --count 1: timeout
+┄ ShiftLiteral in `g1` (literal `6` to `7` (expression 118)); the checker took more than 10 seconds
+extern resource rs0
+
+contingent extern control k0(p0 : rs0) ■ { done {} }
+
+struct st0 {m0 : i16, m1 : [u64], m2 : [i16]}
+
+struct st1 {m0 : bool, m1 : i32, m2 : string}
+
+variant branching { leaf {value : u64} │ fork {child0 : box⟨branching⟩} }
+
+contingent control read_leaf(tree : box⟨branching⟩) ■ { found {value : u64} }
+⊤ ▷ shape : Δ branching(tree) ▸ leaf {value} │ fork {child0}
+shape.leaf ▷ ■ found {value}
+shape.fork ▷ child : Δ read_leaf(▾child0) ▸ found {result}
+child.found ▷ ■ found {result}
+
+function f0(a0 : bool) : bool := 8 ≤ 0 - 0
+
+contingent extern control e0(p0 : &~string, p1 : &~string ⇀ i32) ■ { miss {r0 : &string ∈ p0, r1 : &string ⇀ i32 ∈ p1} }
+
+extern async control q0() ■ { some {r0 : f64} │ left {r0 : u64} │ cancelled {} } uses io
+
+async control g0() ■ { miss {} } faults
+⊤ ▷ ~v1 : [st1] := [st1 {5 mod 7 * (7 mod 5) ≥ 0, 5, "b"}, st1 {3 +% 5 ≥ 6, -2, ""}, st1 {5 + 9 > u32(u8.min mod 5), 2147483646, "key"}]
+⊤ ▷ v2 : string ⇀ i16 := ∅
+⊤ ▷ ~h1 : string := "a"
+⊤ ▷ ~h2 : string ⇀ i32 := ∅
+⊤ ▷ d3 : Δ e0(&~h1, &~h2) ▸ miss {v4, v5}
+⊤ ▷ v1[2] ← st1 {6 -| 7 = u32(9 ÷ (1 mod 3 * (5 mod 4))), 2147483646, clone(v4)}
+⊤ ▷ ■ miss {}
+
+async control g1(p0 : i16, p1 : i32) ■ { miss {r0 : i32, r1 : f64} ⇐ -1 ≤ r0 ∧ r0 ≤ -1 } uses net
+⊤ ▷ ~v1 : [i32] := []
+⊤ ▷ v1 ← ▾v1
+⊤ ▷ v2 : bool := 5 < u32(255)
+⊤ ▷ st1 {v3, v4, v5} := st1 {p1 < p1 ∨ p1 ≠ p1, p1 mod 3 +| p1, "b"}
+⊤ ▷ t6 : ? f0(i32(p0) ≥ -32767)
+t6.true ▷ ⊥
+⊤ ▷ t7 : ? -i16.max *% (8 mod 6 * (4 mod 9)) ≠ i16(v4 mod 8 * (v4 mod 3) mod 5 - p1 ÷ 16 *| (p1 mod 7) mod 9)
+t7.true ∧ t6.false ∨ t6.false ▷ v8 := i16((v4 mod 6 + p1 mod 8) mod 4 * ((p1 mod 3 +| v4 mod 8) mod 6)) mod 6 * (i16(3) mod 4)
+t7.true ∧ t6.false ∨ t6.false ▷ ⊢ v8 = i16((v4 mod 6 + p1 mod 8) mod 4 * ((p1 mod 3 +| v4 mod 8) mod 7)) mod 6 * (i16(3) mod 4)
+⊤ ▷ ■ miss {-3 mod 9 mod 2, f64(f32(4))}
+
+async control g2(p0 : &~[bool], p2 : i8, p3 : f32) ⊢ 40 ≥ p2 ∧ 12 ≤ p2 ■ { miss {r0 : i16} │ left {r0 : &[bool] ∈ p0} │ none {r0 : i16, r1 : i32, r2 : &~[bool] ∈ p0} } faults
+⊤ ▷ ~v1 := p2 ≠ 40 ∧ 5 ÷ 2 ≥ 2 * 4 ∧ 8 ≠ p2 ÷ 2
+⊤ ▷ v1 ← p2 *% p2 mod 2 * (p2 mod -5 mod 9) ≠ -11
+⊤ ▷ ⊢ p2 ≥ 12 ∧ p2 ≤ 40
+⊤ ▷ ~u2 : tasks⟨g0⟩ := tasks⟨g0⟩()
+⊤ ▷ v1 ← f0(f0(p2 < p2))
+⊤ ▷ s3 : ↻ l4() {
+    ⊤ ▷ d5 : Δ await next(u2) ▸ miss {} │ empty {}
+    d5.empty ▷ □ drained {}
+    ⊤ ▷ ↑ l4()
+} ▸ drained {}
+⊤ ▷ ■ left {&p0}
+
+control c0(p0 : &st1) ■ { some {} } faults
+⊤ ▷ b2 : boundary {
+    ⊤ ▷ ~v1 := 1.0
+    ⊤ ▷ ■ some {}
+} contingency (m3 : string) {
+    ⊤ ▷ ⊥
+}

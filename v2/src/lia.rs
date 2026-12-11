@@ -1133,6 +1133,19 @@ fn pruned(proof: &Proof) -> Outcome {
 /// Decides whether integers satisfy every row. `budget` is the count of
 /// steps that may still be taken; it is reduced by the steps taken.
 pub fn solve(rows: &[Row], budget: &mut u64) -> Outcome {
+    let before = *budget;
+    let start = std::time::Instant::now();
+    let result = solve_observed(rows, budget);
+    if before - *budget > 20_000 || start.elapsed().as_millis() > 150 {
+        eprintln!("SOLVE rows={} used={} ms={} result={}", rows.len(), before - *budget,
+            start.elapsed().as_millis(), match &result {Outcome::Unsat {..}=>"unsat",Outcome::Sat(_)=>"sat",Outcome::Limit=>"limit"});
+        for row in rows {
+            eprintln!("ROW {:?} {}", row.coeffs.iter().map(|(i,c)| (*i,c.to_string())).collect::<Vec<_>>(), row.rhs);
+        }
+    }
+    result
+}
+fn solve_observed(rows: &[Row], budget: &mut u64) -> Outcome {
     let mut steps: Vec<Step> = (0..rows.len()).map(Step::Literal).collect();
     let close = |steps: Vec<Step>, row: usize| {
         pruned(&Proof {
@@ -1184,6 +1197,17 @@ pub fn solve(rows: &[Row], budget: &mut u64) -> Outcome {
             end: found.end,
         })
     };
+    let use_active = std::env::var_os("VN2_PROBE_ACTIVE_ROWS").is_some();
+    let exact_rows = |active: &[(Row, usize)], steps: Vec<Step>, removed: &[Removed], budget: &mut u64| {
+        if !use_active { return complete(rows, steps, budget); }
+        let mut steps = steps;
+        counts::count(|counts| counts.omega_tests += 1);
+        match omega::decide(active.to_vec(), &mut steps, budget) {
+            Err(Limit) => Outcome::Limit,
+            Ok(omega::Answer::Refuted(end)) => pruned(&Proof { steps, end }),
+            Ok(omega::Answer::Model(model)) => finish(model, removed),
+        }
+    };
     let mut simplex;
     let mut round = 0;
     loop {
@@ -1227,7 +1251,7 @@ pub fn solve(rows: &[Row], budget: &mut u64) -> Outcome {
                 // later rounds can decide rows that project expensively.
                 let mut exact = (*budget / 2).min(FIRST_SPLIT_STEPS);
                 *budget -= exact;
-                let answer = complete(rows, steps.clone(), &mut exact);
+                let answer = exact_rows(&active, steps.clone(), &removed, &mut exact);
                 *budget += exact;
                 if !matches!(answer, Outcome::Limit) {
                     return answer;
@@ -1262,7 +1286,7 @@ pub fn solve(rows: &[Row], budget: &mut u64) -> Outcome {
     // where the test decides them in a few sums.
     let mut share = *budget / 2;
     *budget -= share;
-    match complete(rows, steps.clone(), budget) {
+    match exact_rows(&active, steps.clone(), &removed, budget) {
         Outcome::Limit => {}
         answer => {
             *budget += share;
