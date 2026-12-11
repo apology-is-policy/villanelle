@@ -1,40 +1,56 @@
-name: Compare public Powersort code placements
+name: Controlled Arm placement and carryover in the checked public sort
 on: workflow_dispatch
 permissions:
   contents: read
+  actions: read
 env:
   RUSTUP_TOOLCHAIN: 1.97.1
 jobs:
-  compare:
+  measure:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-22.04, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.runner }}
+        include:
+          - os: ubuntu-24.04-arm
+            replica: 1
+            order: a b
+          - os: ubuntu-24.04-arm
+            replica: 2
+            order: b a
+          - os: ubuntu-22.04-arm
+            replica: 3
+            order: a b
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48782893208
+          name: loop-emitted
+          path: comparison
       - run: |
+          set -euo pipefail
           df -h .
-          rustup toolchain install 1.97.1 --profile minimal
-      - name: Select a compiler with opaque-pointer IR on Ubuntu 22.04
-        if: matrix.runner == 'ubuntu-22.04'
-        run: |
-          mkdir -p "$RUNNER_TEMP/native-clang"
-          chosen=$(command -v clang-18 || command -v clang-17 || command -v clang-16 || command -v clang-15)
-          ln -s "$chosen" "$RUNNER_TEMP/native-clang/clang"
-          echo "$RUNNER_TEMP/native-clang" >> "$GITHUB_PATH"
-      - name: Install instruction profiler
-        if: matrix.runner == 'ubuntu-24.04'
-        run: |
-          sudo apt-get -qq update
-          sudo apt-get install -y -qq valgrind
-          echo "PROFILE=1" >> "$GITHUB_ENV"
-      - working-directory: experiments/collections_review/powersort_native
-        run: bash natural_controls_layout.sh
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          if [[ "${{ matrix.os }}" = ubuntu-22.04-arm ]]; then
+            chosen=$(command -v clang-18 || command -v clang-17 || command -v clang-16 || command -v clang-15)
+            mkdir -p "$RUNNER_TEMP/placement-clang"
+            ln -s "$chosen" "$RUNNER_TEMP/placement-clang/clang"
+            export PATH="$RUNNER_TEMP/placement-clang:$PATH"
+          fi
+          cd comparison
+          study=../experiments/collections_review/powersort_native/placement_balance
+          bash "$study/build.sh"
+          bash "$study/run.sh" ${{ matrix.order }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: layout-${{ matrix.runner }}
+          name: placement-${{ matrix.os }}-${{ matrix.replica }}
           path: |
-            experiments/collections_review/powersort_native/*.csv
-            experiments/collections_review/powersort_native/*.txt
+            comparison/measure-*.csv
+            comparison/summary.csv
+            comparison/environment.txt
+            comparison/layout-*.nm.selected
+            comparison/sha256.txt
+            comparison/schedule.txt
