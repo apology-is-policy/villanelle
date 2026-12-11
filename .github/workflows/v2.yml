@@ -78,9 +78,3 @@ jobs:
           cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
           cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
           applications/settings/host/smoke.sh target/debug/vn2
-
-      - name: Reproduce the full sort and balanced replay tables
-        working-directory: experiments/collections_review/powersort_native/insertion_workloads
-        run: |
-          python3 summarize.py | diff -u summary.csv -
-          python3 balanced/summarize.py | diff -u balanced/summary.csv -

@@ -1,0 +1,29 @@
+import "../../../docs/v2/corpus/programs/parser.txt" as syntax
+import "../../../docs/v2/corpus/programs/interpreter.txt" as interpreter
+
+pub control evaluate(tokens: &[syntax.token])
+    ■ value {result: i64} │ …interpreter.eval_error
+    ■ trailing {at: usize} │ unexpected {at: usize} │ unclosed {open_at: usize} │ ended
+│ Δ syntax.parse(tokens)
+│ ├ parsed {tree}
+│ ├ trailing {at}      → ■
+│ ├ unexpected {at}    → ■
+│ ├ unclosed {open_at} → ■
+│ └ ended              → ■
+│ forward interpreter.compute(tree)
+╵
+
+//! run evaluate([]) => done ended
+//! run evaluate([parser__token.number {3}]) => done value {3}
+//! run evaluate([parser__token.number {2}, parser__token.operator {parser__op.add}, parser__token.number {3}, parser__token.operator {parser__op.multiply}, parser__token.number {4}]) => done value {14}
+//! run evaluate([parser__token.mark {parser__punctuation.open}, parser__token.number {2}, parser__token.operator {parser__op.add}, parser__token.number {3}, parser__token.mark {parser__punctuation.close}, parser__token.operator {parser__op.multiply}, parser__token.number {4}]) => done value {20}
+//! run evaluate([parser__token.number {1}, parser__token.operator {parser__op.subtract}, parser__token.number {2}, parser__token.operator {parser__op.subtract}, parser__token.number {3}]) => done value {-4}
+//! run evaluate([parser__token.mark {parser__punctuation.let_word}, parser__token.name {"🦊"}, parser__token.mark {parser__punctuation.equals}, parser__token.number {7}, parser__token.mark {parser__punctuation.in_word}, parser__token.name {"🦊"}, parser__token.operator {parser__op.multiply}, parser__token.number {2}]) => done value {14}
+//! run evaluate([parser__token.mark {parser__punctuation.let_word}, parser__token.name {"x"}, parser__token.mark {parser__punctuation.equals}, parser__token.number {7}, parser__token.mark {parser__punctuation.in_word}, parser__token.mark {parser__punctuation.open}, parser__token.mark {parser__punctuation.let_word}, parser__token.name {"x"}, parser__token.mark {parser__punctuation.equals}, parser__token.number {2}, parser__token.mark {parser__punctuation.in_word}, parser__token.name {"x"}, parser__token.mark {parser__punctuation.close}, parser__token.operator {parser__op.add}, parser__token.name {"x"}]) => done value {9}
+//! run evaluate([parser__token.name {"🦊"}]) => done unbound {"🦊"}
+//! run evaluate([parser__token.number {9}, parser__token.operator {parser__op.divide}, parser__token.number {0}]) => done division_by_zero
+//! run evaluate([parser__token.number {9223372036854775807}, parser__token.operator {parser__op.add}, parser__token.number {1}]) => done overflow
+//! run evaluate([parser__token.number {1}, parser__token.number {2}]) => done trailing {1}
+//! run evaluate([parser__token.mark {parser__punctuation.open}, parser__token.number {1}]) => done unclosed {0}
+//! run evaluate([parser__token.number {1}, parser__token.operator {parser__op.multiply}, parser__token.operator {parser__op.add}, parser__token.number {2}]) => done unexpected {2}
+//! run evaluate([parser__token.number {1}, parser__token.operator {parser__op.add}]) => done ended
