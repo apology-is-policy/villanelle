@@ -6952,6 +6952,22 @@ Run `applications/settings/host/smoke.sh target/debug/vn2`. The focused native
 run checks the network report alongside the real socket host. [Network-report
 run](https://github.com/apology-is-policy/villanelle/actions/runs/48822869425)
 
+### 16.147 A host result awaiting its stopped owner, 11 December 2026
+
+A member may still own the arguments of a parked request, or the host may
+already have transferred a result to it. The scheduler records when the
+request starts. Stopping a pending request withdraws it and releases its
+inputs. Once the host has committed, the stopped member disposes of the
+selected output or the superseded fault message. A member that has resumed
+owns its normal cleanup.
+
+Run `cargo test --locked --test host_stop_committed`. Four scripts give
+distinct results for these timings, for both cancellable and noncancellable
+declarations. A second consumer in C checks the identities, the completion and
+withdrawal counts and the winning fault. The counted backend and the C driver
+exercise usize32 and usize64 at both optimization levels. Linux also checks
+the allocated fault text with LeakSanitizer.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
