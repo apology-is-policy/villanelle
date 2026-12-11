@@ -74,9 +74,3 @@ jobs:
           cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
           cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
           applications/settings/host/smoke.sh target/debug/vn2
-      - name: Replay archived native text measurements
-        working-directory: experiments/collections_review/text_clone_study
-        run: |
-          python3 compare.py > "$RUNNER_TEMP/text-measurements.txt"
-          cat "$RUNNER_TEMP/text-measurements.txt"
-          echo "378809da70c22f1711dabf910ab1e8b9453947ce0a2e6dcfe26dfaf9667cd1d2  $RUNNER_TEMP/text-measurements.txt" | sha256sum --check

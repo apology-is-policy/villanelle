@@ -470,7 +470,7 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// a call of the first and a decision on the second, a lambda with and
 /// without captures, a function and a control given by name and a
 /// parameter passed on. Seed 63 holds the one function given by name in
-/// the first 63 programs.
+/// the first 63 programs. Seed 171 also passes an f32 to a named function.
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -487,7 +487,14 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     let missing = report.coverage.missing_breadth();
-    assert!(missing.is_empty(), "constructs not reached: {missing:?}");
+    assert!(
+        missing.iter().all(|&name| name == "function-arg-f32"),
+        "constructs not reached: {missing:?}"
+    );
+    let f32_call = fuzz::campaign_without_checker(171, 1, &options);
+    assert!(f32_call.findings.is_empty(), "{:?}", f32_call.findings);
+    assert!(f32_call.runs > 0);
+    assert!(f32_call.coverage.counts.contains_key("function-arg-f32"));
     assert!(report.runs >= 5_000, "runs = {}", report.runs);
     assert_eq!(
         fuzz::program_in(7, 5).print(),
@@ -838,6 +845,55 @@ function largest(n : u8) : bool := n = u8.max
     }
 }
 
+/// Count resolved operands at a real call, including reads of live parameters.
+/// The identity body and two distinct observations detect dropping its first
+/// argument. A declaration with the same float types adds no call sites.
+#[test]
+fn float_call_coverage_distinguishes_arguments_and_the_callee_reads_the_value() {
+    let source = r#"
+function choose(x : f32, y : f64) : f32 := x
+function unused(x : f64) : f64 := x
+control choose_row(x : f32, y : f64) ■ { chosen {v : f32} }
+⊤ ▷ ■ chosen {choose(x, y)}
+//! run choose_row(0.5, 9.0) => done chosen {0.5}
+//! run choose_row(-2.5, 9.0) => done chosen {-2.5}
+"#;
+    let tree = text::parse(source).unwrap();
+    villanelle_v2::check::check(&resolve::resolve(&tree).unwrap()).unwrap();
+    let mut coverage = Coverage::new();
+    coverage.observe(&tree);
+    for key in ["function-arg-f32", "function-arg-f64"] {
+        assert_eq!(coverage.counts.get(key), Some(&1), "{key}");
+    }
+    let observed = villanelle_v2::script::check(source);
+    assert!(observed.failures.is_empty(), "{:?}", observed.failures);
+    assert_eq!((observed.runs, observed.compared), (2, 2));
+    let wrong = source.replace("chosen {choose(x, y)}", "chosen {choose(y, x)}");
+    let error = resolve::resolve(&text::parse(&wrong).unwrap()).unwrap_err();
+    assert!(error.to_string().contains("f32"), "{error}");
+}
+
+/// Seed 126 constructs a named f64 identity and uses it in its generated
+/// program. Give that same function two distinct operands through a public
+/// control, so dropping or negating the value changes an observed result.
+#[test]
+fn the_generated_float_identity_preserves_its_argument() {
+    let program = fuzz::program_in(126, 5);
+    let mut coverage = Coverage::new();
+    coverage.observe(&program);
+    assert!(coverage.counts.contains_key("function-arg-f64"));
+    let source = program.print()
+        + r#"
+control probe_float(x : f64) ■ { chosen {v : f64} }
+⊤ ▷ ■ chosen {f0(x)}
+//! run probe_float(0.5) => done chosen {0.5}
+//! run probe_float(-2.5) => done chosen {-2.5}
+"#;
+    let observed = villanelle_v2::script::check(&source);
+    assert!(observed.failures.is_empty(), "{:?}", observed.failures);
+    assert_eq!((observed.runs, observed.compared), (2, 2));
+}
+
 /// A name of a program of slice 5 is never that of an integer type, such as
 /// a counter `i8` or a set `u16`: [E-Limit] reads `τ.min` as a limit only
 /// where no name `τ` is in scope, and `resolve` refused `i8.max` as a field
@@ -855,14 +911,14 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 
 /// The checker accepts the programs with the forms of phase 5 that the
 /// generator calls valid: those of the first 20 seeds and of seeds 28, 49,
-/// 63 and 69, which hold every construct of [`BREADTH_CONSTRUCTS`] (seed 49
+/// 63, 69 and 171, which hold every construct of [`BREADTH_CONSTRUCTS`] (seed 49
 /// a parameter of a callable type passed on, seed 63 a function given for
 /// one by name, seed 2 the decision on a control parameter; seed 69 the
 /// decisions on floats, `Δ total_order(a, b)` and `Δ τ(x)`, which seed 23
 /// held until conditionals were written in its program, and seed 28 the
 /// removal of a key that `entry_at` found in a copy of a map, which no
 /// program of the first 20 has; seeds 1, 11, 12 and 18 hold conditional
-/// expressions). Seed 63 uses the value that `truncated` gives: a
+/// expressions, and seed 171 passes an f32 to a named function). Seed 63 uses the value that `truncated` gives: a
 /// generator that took it to be 0 writes a conversion of it to `i8` there,
 /// which the checker refuses by [P5]. Among the obligations are those of the
 /// operands of checked
@@ -883,7 +939,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut accepted = 0;
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
-    for seed in (1..=20).chain([28, 49, 63, 69]) {
+    for seed in (1..=20).chain([28, 49, 63, 69, 171]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
         coverage.observe(&fuzz::program_in(seed, 5));
@@ -894,7 +950,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
         );
     }
     assert!(findings.is_empty(), "{}", findings.join("\n"));
-    assert_eq!(accepted, 24);
+    assert_eq!(accepted, 25);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }
