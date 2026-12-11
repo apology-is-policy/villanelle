@@ -6349,6 +6349,21 @@ zero rejections, one internal failure and status 1. It preserved the same
 accepted sample byte-for-byte, the exact mutant and its diagnostic. Without
 injection the draw retained a genuine rejection and returned success (RG19).
 
+### 16.107 The eight standard modules through the original corpus clients, 11 December 2026
+
+The ordinary suite now runs the six original collection clients against the
+eight public standard modules. Only the import lines change. Nested imports
+use their real paths, and the ordering module can select its reviewed native
+implementation. The original paper imports continue to run separately.
+
+Run `cargo test --test corpus
+the_eight_standard_collections_run_the_original_six_clients`. Each of the 29
+handwritten outcomes agrees with the oracle and erased interpreter. The closed
+program and its generic templates revalidate their certificates. Both widths
+at both optimization levels return the same outcomes and traces on all 116
+compiled executions. This checks compatibility of the observed public API
+across the rewrite.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

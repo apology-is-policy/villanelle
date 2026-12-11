@@ -299,6 +299,81 @@ fn the_library_runs_natively_as_the_oracle_does_phase_4() {
     }
 }
 
+/// Keep the paper clients and their independent expected outcomes. Redirect
+/// just the import lines to the installed Rails sources, so that nested
+/// imports and the ordering specialization use their real module identities.
+#[test]
+fn the_eight_standard_collections_run_the_original_six_clients() {
+    let mut imports = std::collections::BTreeSet::new();
+    for (driver, count) in LIBRARY_DRIVERS {
+        let path = format!("tests/generics/{driver}");
+        let original = std::fs::read_to_string(&path).unwrap();
+        let mut source = String::new();
+        for line in original.lines() {
+            if let Some(target) = line.strip_prefix("import \"../../../docs/v2/corpus/library/") {
+                let (name, alias) = target.split_once(".txt\" as ").unwrap();
+                imports.insert(name.to_owned());
+                source.push_str(&format!("import \"../../library/{name}.rails\" as {alias}"));
+            } else {
+                source.push_str(line);
+            }
+            source.push('\n');
+        }
+        let report = script::check_surface_entry(&path, &source);
+        assert!(
+            report.failures.is_empty(),
+            "{driver}: {:?}",
+            report.failures
+        );
+        assert_eq!((report.runs, report.compared), (count, count), "{driver}");
+
+        let elaborated = surface::elaborate_with_files(&path, &mut |requested| {
+            if requested == path {
+                Ok(source.clone())
+            } else {
+                std::fs::read_to_string(requested).map_err(|error| error.to_string())
+            }
+        })
+        .unwrap();
+        let typed = elaborated.resolve().unwrap();
+        let template = elaborated.resolve_templates().unwrap().unwrap();
+        for program in [&typed, &template] {
+            villanelle_v2::check::check(program)
+                .unwrap()
+                .revalidate()
+                .unwrap();
+        }
+        let core = elaborated.closed_program().unwrap().print();
+        let directives = source
+            .lines()
+            .filter(|line| line.starts_with("//! run "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let (_, specs) = script::native_runs(&format!(
+            "{core}\n{}",
+            runs_in_core(&directives, &elaborated.renamed)
+        ))
+        .unwrap();
+        assert_eq!(specs.len(), count, "{driver}");
+        for bits in [32, 64] {
+            verify_native_specs(driver, &typed, &specs, bits);
+        }
+    }
+    assert_eq!(
+        imports.into_iter().collect::<Vec<_>>(),
+        [
+            "membership",
+            "ordered_search",
+            "ordering",
+            "partition",
+            "reduction",
+            "search",
+            "sequence_batches",
+            "traversal"
+        ]
+    );
+}
+
 /// The C interface of the library's instances names each as an identifier of
 /// C (`codegen::symbol_name`): the header of every driver, at both widths of
 /// `usize`, compiles with every warning an error, and declares the entry of

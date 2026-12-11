@@ -479,6 +479,14 @@ The ordinary Intel 4,096-row adjacent-swap case still takes 1.227×
 same-algorithm Rust (oracle sections 16.97–16.105). The full-sort speed
 exit and the 5,000–10,000-line application remain open.
 
+The next twenty-campaign gate, at the fortieth checkpoint after the
+iterator work, produced byte-identical output to the third gate.
+Each of the twenty commands exited zero and left no saved finding.
+The original six library clients now also run against the eight public
+standard modules. Their 29 independent expectations hold through both
+interpreters and all 116 compiled executions (oracle section 16.107).
+[Fourth full gate](https://github.com/apology-is-policy/villanelle/actions/runs/48762483941)
+
 ## 4. The generator and what rests on it
 
 **RG1. `generate::valid` is one fixed program** (`v2/src/generate.rs:452`).
