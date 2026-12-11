@@ -12,7 +12,13 @@ line = "│ Δ prepare_run(~values, 0, rule): prepared {initial} │ finished �
 workspace = ("│ ~scratch: [order.item] := []\n"
              "│ ~stack: [schedule.pending_run] := []\n").encode()
 assert original.count(workspace + line) == 1
-patched = original.replace(workspace + line, line + "│ ? initial = n → ■ sorted {values}\n".encode() + workspace)
+if len(sys.argv) > 2 and sys.argv[2] == "preserve":
+    early = ("│ ? initial = n →\n"
+             "│ ┆ values.append(scratch)\n"
+             "│ ┆ ■ sorted {values}\n").encode()
+    patched = original.replace(line, line + early)
+else:
+    patched = original.replace(workspace + line, line + "│ ? initial = n → ■ sorted {values}\n".encode() + workspace)
 checksum = 0xcbf29ce484222325
 for byte in patched:
     checksum = ((checksum ^ byte) * 0x100000001b3) % (1 << 64)
