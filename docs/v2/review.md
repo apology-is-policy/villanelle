@@ -4761,6 +4761,9 @@ Approved by the author on 23 November 2026, in this order:
    The generic sequence library now splits and joins owning vectors.
    Twenty-nine oracle/erased cases, their 116 native executions, and
    the double-transfer refusal are recorded in oracle section 16.83.
+   The generator also exercises cursor reuse and log interference in the
+   original Rails for a declared iterator. Both source mutants have an
+   independently observed stuck site on each width (oracle section 16.84).
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

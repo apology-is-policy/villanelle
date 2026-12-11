@@ -2,10 +2,9 @@
 //! explicit core reverses the outer vector onto a stack, then pops its
 //! rows in their original order. The expected result visits the input rows.
 
-use super::{Source, Walk};
-use crate::fuzz::{Finding, FindingLanguage, Options, Report, checker_with_clause};
+use super::{Mutant, Site, Source, Walk};
+use crate::fuzz::{Options, Report};
 use crate::rng::{Rng, mix};
-use crate::{script, surface};
 use std::fmt::Write;
 
 #[derive(Clone, Copy)]
@@ -177,8 +176,6 @@ impl Owned {
     }
 }
 
-// Keep each failing Rails source and both witness directives. Native code has
-// no prescribed behaviour for a stuck execution.
 fn check_mutant(
     seed: u64,
     kind: &'static str,
@@ -187,63 +184,29 @@ fn check_mutant(
     options: &Options,
     report: &mut Report,
 ) {
-    let count = &mut report.rails_walks;
-    count.owned_mutants += 1;
-    let runs = [32, 64].map(|bits| {
-        let directive = format!(
-            "//! run walk({input}) usize {bits} fuel {} => stuck X2 E-Var",
-            options.mutant_fuel
-        );
-        (bits, directive)
-    });
-    let mut failures = Vec::new();
-    match surface::elaborate(source) {
-        Err(error) => failures.push(format!("elaboration: {error}")),
-        Ok(tree) => {
-            let core = tree.print();
-            let (answer, clause, _) = checker_with_clause(&core, options.seconds);
-            if clause == Some("O2") {
-                count.owned_rejected += 1;
-            } else {
-                failures.push(format!("expected checker rejection O2, got {answer:?}"));
-            }
-            for (bits, directive) in &runs {
-                let execution = script::check(&format!("{core}\n{directive}"));
-                if execution.runs == 1
-                    && execution.failures.is_empty()
-                    && execution
-                        .stuck_in
-                        .get("walk")
-                        .is_some_and(|states| states.contains("X2 E-Var"))
-                {
-                    count.owned_stuck_runs += 1;
-                } else {
-                    failures.push(format!(
-                        "walk({input}), usize {bits}: expected X2 E-Var in walk, got {:?}, {}",
-                        execution.stuck_in,
-                        execution.failures.join(", ")
-                    ));
-                }
-            }
-        }
+    let walk = Site {
+        control: "walk",
+        statement: None,
+    };
+    let counts = Mutant {
+        kind,
+        rejection: "O2",
+        checker_site: walk,
+        state: 2,
+        clause: "E-Var",
+        oracle_site: walk,
     }
-    if !failures.is_empty() {
-        let [(_, first), (_, second)] = runs;
-        report.findings.push(Finding {
-            seed,
-            kind,
-            detail: failures.join("; "),
-            program: format!("{source}{first}\n{second}\n"),
-            reference_core: None,
-            language: FindingLanguage::Rails,
-        });
-    }
+    .try_source(seed, source, input, options, report);
+    report.rails_walks.owned_mutants += counts.programs;
+    report.rails_walks.owned_rejected += counts.rejected;
+    report.rails_walks.owned_stuck_runs += counts.stuck_runs;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::fuzz::rails_walks::{Counts, compare_walk};
+    use crate::{fuzz::FindingLanguage, script};
 
     #[test]
     fn an_accepted_ownership_mutant_is_a_replayable_finding() {

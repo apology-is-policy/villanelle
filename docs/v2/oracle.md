@@ -5886,6 +5886,30 @@ at `-O0` and `-O2`, for 116 compiled executions. A mutant passing the
 same owned suffix to both arguments of `join` is refused at [O2] and
 gets stuck at [X2] before the second transfer.
 
+### 16.84 Mutating the original declared-iterator walk, 11 December 2026
+
+The slice-5 mutant campaign now changes the Rails that constructs
+and moves a cursor with an exclusive log. Reusing the moved cursor
+in a second walk is refused by [O2] and stuck at [X2] in the outer
+walk. Reading the exclusively lent log conflicts with the next pull:
+the checker reports [L3] at the read and the oracle gets stuck at
+[X4] when `next` writes to the log. On a last item with no subsequent
+write, the same observation finishes and returns the recorded value.
+The suite checks the named control and clause as well as the verdict.
+A saved discrepancy carries the original Rails and both width-specific
+witnesses.
+
+Run `vn2 fuzz --slice 5 --seed N --count 1 --mutants --seconds 10`
+with N equal to 28, 125, 253 and 718. The copied cursors at 28 and 253
+were accepted and have neither of these mutations. Each of 125 and 718
+drew one of each kind, refused both and observed both expected stuck
+states at 32 and 64 bits. All four campaigns had zero findings. The
+ordinary integration test uses 253 and 718, whose accompanying generated
+core programs are smaller. The original seed 125 is also exercised by
+the named-site and final-item tests. The standing first forty seeds drew
+a copied cursor and no logged cursor. Their outstanding core mutant of
+seed 4 is independent of these two source mutations.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -196,23 +196,40 @@ pub fn checker(source: &str, seconds: u64) -> Checked {
 /// on after nobody waits for it would take the processor, and memory where
 /// its diagrams grow.
 pub fn checker_with_counts(source: &str, seconds: u64) -> (Checked, Counts) {
-    let (answer, _, work) = checker_with_clause(source, seconds);
+    let (answer, _, work) = checker_with_site(source, seconds, crate::load);
     (answer, work)
 }
 
-fn checker_with_clause(source: &str, seconds: u64) -> (Checked, Option<&'static str>, Counts) {
+struct Refusal {
+    clause: &'static str,
+    control: String,
+    line: u32,
+}
+
+fn checker_with_site(
+    source: &str,
+    seconds: u64,
+    load: fn(&str) -> Result<crate::typed::Program, String>,
+) -> (Checked, Option<Refusal>, Counts) {
     let (sender, receiver) = mpsc::channel();
     let source = source.to_string();
     std::thread::spawn(move || {
         counts::set_deadline(Some(Instant::now() + Duration::from_secs(seconds)));
-        let answer = std::panic::catch_unwind(|| match crate::load(&source) {
+        let answer = std::panic::catch_unwind(|| match load(&source) {
             Ok(program) => match check::check(&program) {
                 Ok(_) => (Checked::Accepted, None),
-                Err(error) => (Checked::Rejected(error.to_string()), Some(error.clause)),
+                Err(error) => (
+                    Checked::Rejected(error.to_string()),
+                    Some(Refusal {
+                        clause: error.clause,
+                        control: error.control,
+                        line: error.line,
+                    }),
+                ),
             },
             Err(error) => (Checked::Rejected(format!("not resolved: {error}")), None),
         });
-        let (answer, clause) = answer.unwrap_or_else(|panic| {
+        let (answer, refusal) = answer.unwrap_or_else(|panic| {
             if panic.is::<counts::OutOfTime>() {
                 return (Checked::TimedOut, None);
             }
@@ -230,7 +247,7 @@ fn checker_with_clause(source: &str, seconds: u64) -> (Checked, Option<&'static 
         } else {
             counts::now()
         };
-        let _ = sender.send((answer, clause, work));
+        let _ = sender.send((answer, refusal, work));
     });
     // The check ends itself where the search asks for the time; this is for
     // a stretch of it that does not ask.
@@ -847,6 +864,22 @@ impl Report {
                 "{} owned walk mutants, {} rejected by O2, {} inputs and widths stuck at X2 E-Var\n",
                 walks.owned_mutants, walks.owned_rejected, walks.owned_stuck_runs
             ));
+        }
+        for (mutants, kind, rejection, stuck) in [
+            (
+                &walks.reused_cursors,
+                "moved cursor reuse",
+                "O2",
+                "X2 E-Var",
+            ),
+            (&walks.read_logs, "reads of the lent log", "L3", "X4 B1"),
+        ] {
+            if mutants.programs > 0 {
+                out.push_str(&format!(
+                    "{} declared iterator mutants for {kind}, {} rejected by {rejection}, {} inputs and widths stuck at {stuck}\n",
+                    mutants.programs, mutants.rejected, mutants.stuck_runs
+                ));
+            }
         }
         if walks.range_programs > 0 {
             out.push_str(&format!(

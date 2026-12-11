@@ -1,7 +1,9 @@
 //! Seeded [U10] walks. The generated Rails and an independently written
 //! core loop must both produce the observations calculated from the inputs.
 
-use super::{Checked, Finding, FindingLanguage, Options, Report, checker, configs};
+use super::{
+    Checked, Finding, FindingLanguage, Options, Report, checker, checker_with_site, configs,
+};
 use crate::codegen::run_native_batch;
 use crate::differential::{Verdict, compare};
 use crate::host::Script;
@@ -250,6 +252,8 @@ pub struct Counts {
     pub owned_mutants: u64,
     pub owned_rejected: u64,
     pub owned_stuck_runs: u64,
+    pub reused_cursors: MutantCounts,
+    pub read_logs: MutantCounts,
     pub range_programs: u64,
     pub accepted_pairs: u64,
     /// One pair is the same input and width on the lowered and explicit core.
@@ -286,11 +290,135 @@ pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
         });
         return;
     }
-    if options.mutants
-        && options.checker
-        && let Source::Owned(owned) = walk.source
-    {
-        owned.try_mutants(&walk, seed, options, report);
+    if options.mutants && options.checker {
+        match walk.source {
+            Source::Owned(owned) => owned.try_mutants(&walk, seed, options, report),
+            Source::Iterator(cursor) => cursor.try_mutants(&walk, seed, options, report),
+            _ => {}
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct MutantCounts {
+    pub programs: u64,
+    pub rejected: u64,
+    pub stuck_runs: u64,
+}
+
+#[derive(Clone, Copy)]
+struct Site {
+    control: &'static str,
+    statement: Option<&'static str>,
+}
+
+impl Site {
+    fn matches(self, control: &str, line: u32, source: &str) -> bool {
+        self.control == control
+            && self.statement.is_none_or(|statement| {
+                line.checked_sub(1)
+                    .and_then(|i| source.lines().nth(i as usize))
+                    == Some(statement)
+            })
+    }
+}
+
+impl std::fmt::Display for Site {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "{}", self.control)?;
+        if let Some(statement) = self.statement {
+            write!(out, " at `{statement}`")?;
+        }
+        Ok(())
+    }
+}
+
+struct Mutant {
+    kind: &'static str,
+    rejection: &'static str,
+    checker_site: Site,
+    state: u8,
+    clause: &'static str,
+    oracle_site: Site,
+}
+
+impl Mutant {
+    fn try_source(
+        &self,
+        seed: u64,
+        source: &str,
+        input: &str,
+        options: &Options,
+        report: &mut Report,
+    ) -> MutantCounts {
+        let mut counts = MutantCounts {
+            programs: 1,
+            ..Default::default()
+        };
+        let mut failures = Vec::new();
+        // Keep the original Rails spans for both the rejection and the stuck step.
+        let (answer, refused, _) = checker_with_site(source, options.seconds, crate::load_surface);
+        if refused.is_some_and(|r| {
+            r.clause == self.rejection && self.checker_site.matches(&r.control, r.line, source)
+        }) {
+            counts.rejected += 1;
+        } else {
+            failures.push(format!(
+                "expected checker rejection {} in {}, got {answer:?}",
+                self.rejection, self.checker_site
+            ));
+        }
+        let expected = format!("X{} {}", self.state, self.clause);
+        let mut witness = source.to_string();
+        let program = crate::load_surface(source).and_then(|program| {
+            let ty = program
+                .control("walk")
+                .and_then(|index| program.controls[index].parameters.first())
+                .ok_or("missing walk input")?;
+            let value = script::parse_value(&program, input, Some(&ty.ty))?;
+            Ok((program, value))
+        });
+        if let Err(error) = &program {
+            failures.push(error.clone());
+        }
+        for (bits, config) in configs(options.mutant_fuel).into_iter().rev() {
+            writeln!(
+                witness,
+                "//! run walk({input}) usize {bits} fuel {} => stuck {expected}",
+                options.mutant_fuel
+            )
+            .unwrap();
+            let Ok((program, value)) = &program else {
+                continue;
+            };
+            let run = crate::oracle::run(
+                program,
+                "walk",
+                vec![value.clone()],
+                &mut Script::default(),
+                &config,
+            );
+            if matches!(&run.end, crate::oracle::End::Stuck(stuck) if stuck.state == self.state && stuck.clause == self.clause && self.oracle_site.matches(&stuck.control, stuck.line, source))
+            {
+                counts.stuck_runs += 1;
+            } else {
+                failures.push(format!(
+                    "walk({input}), usize {bits}: expected {expected} in {}, got {}",
+                    self.oracle_site, run.end
+                ));
+            }
+        }
+        if !failures.is_empty() {
+            report.findings.push(Finding {
+                seed,
+                kind: self.kind,
+                detail: failures.join("; "),
+                program: witness,
+                reference_core: None,
+                language: FindingLanguage::Rails,
+            });
+        }
+        counts
     }
 }
 

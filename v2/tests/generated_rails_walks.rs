@@ -528,3 +528,37 @@ fn a_walk_mutant_that_runs_out_of_fuel_saves_its_original_rails_and_inputs() {
     assert_eq!(kinds, ["row", "vector"]);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn the_mutant_campaign_checks_reuse_and_interference_only_for_the_moved_iterator() {
+    let options = fuzz::Options {
+        slice: 5,
+        mutants: true,
+        entries: 1,
+        hosts: 1,
+        ..Default::default()
+    };
+    // These copy and move witnesses also draw small ordinary core programs.
+    // The full-size seed 125 is exercised directly in the iterator module.
+    for (seed, expected) in [(253, (0, 0, 0)), (718, (1, 1, 2))] {
+        let report = fuzz::campaign(seed, 1, &options);
+        assert!(
+            report.findings.is_empty(),
+            "seed {seed}: {:?}",
+            report.findings
+        );
+        let walks = &report.rails_walks;
+        assert_eq!(walks.iterator_programs, 1);
+        for counts in [&walks.reused_cursors, &walks.read_logs] {
+            assert_eq!(
+                (counts.programs, counts.rejected, counts.stuck_runs),
+                expected
+            );
+        }
+        assert_eq!((walks.owned_mutants, walks.native_runs), (0, 0));
+        assert_eq!(
+            report.mutants,
+            report.kinds.values().map(|kind| kind.mutants).sum::<u64>()
+        );
+    }
+}
