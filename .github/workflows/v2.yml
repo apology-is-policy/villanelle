@@ -1,4 +1,4 @@
-name: native guarded merge focused validation
+name: native and Rust guarded merge comparison
 on: workflow_dispatch
 permissions:
   contents: read
@@ -7,16 +7,25 @@ env:
   CARGO_TERM_COLOR: never
   RUSTUP_TOOLCHAIN: 1.97.1
 jobs:
-  provenance:
-    runs-on: ubuntu-latest
+  merge:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - run: |
           df -h .
-          rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - working-directory: v2
-        run: |
-          set -euxo pipefail
-          cargo fmt --check
-          cargo test --locked --test guarded_merge_native -- --nocapture
-          cargo clippy --locked --lib -- -D warnings
+        run: cargo build --locked --release --bin vn2
+      - working-directory: experiments/collections_review/guarded_merge_probe
+        run: bash measure.sh ../../../v2/target/release/vn2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guarded-merge-measurements
+          path: |
+            experiments/collections_review/guarded_merge_probe/*.csv
+            experiments/collections_review/guarded_merge_probe/*.asm
+            experiments/collections_review/guarded_merge_probe/environment.txt
+            experiments/collections_review/guarded_merge_probe/module.ll
+            experiments/collections_review/guarded_merge_probe/selected.h
+            experiments/collections_review/guarded_merge_probe/certificates.txt
