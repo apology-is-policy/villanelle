@@ -672,16 +672,30 @@ impl Generator<'_> {
             0 | 1 => Type::String,
             2..=4 => self.struct_type().unwrap_or(Type::String),
             5 | 6 => self.variant_type().unwrap_or(Type::String),
-            7 => {
-                let key = if self.rng.chance(1, 2) {
-                    Type::String
-                } else {
-                    Type::Int(*self.rng.pick(&self.palette))
-                };
-                Type::Map(Box::new(key), Box::new(self.element_type()))
-            }
+            7 => self.map_type(),
             _ => Type::Vector(Box::new(self.vector_element_type())),
         }
+    }
+
+    fn map_type(&mut self) -> Type {
+        let key = if self.rng.chance(1, 2) {
+            Type::String
+        } else {
+            Type::Int(*self.rng.pick(&self.palette))
+        };
+        let mut value = self.element_type();
+        // Keep the key and owning row draws. An unselected map advances
+        // exactly the same random sources as an ordinary integer-valued map.
+        if self.floats && matches!(value, Type::Int(_)) {
+            let mut draw = crate::rng::Rng::new(crate::rng::mix(&[
+                self.rng.clone().word(),
+                u64::from_le_bytes(*b"floatmap"),
+            ]));
+            if draw.chance(1, 3) {
+                value = Type::Float(self.float_type());
+            }
+        }
+        Type::Map(Box::new(key), Box::new(value))
     }
 
     fn vector_element_type(&mut self) -> Type {
@@ -1918,12 +1932,7 @@ impl Generator<'_> {
         let spots = self.places(&ctx.env, &|ty| matches!(ty, Type::Map(_, _)));
         if spots.is_empty() {
             // No map yet: this statement binds one.
-            let key = if self.rng.chance(1, 2) {
-                Type::String
-            } else {
-                Type::Int(*self.rng.pick(&self.palette))
-            };
-            let ty = Type::Map(Box::new(key), Box::new(self.element_type()));
+            let ty = self.map_type();
             return self.bind_data(selector, running, ty);
         }
         let spot = self.rng.pick(&spots).clone();
