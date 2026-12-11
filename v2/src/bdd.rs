@@ -367,7 +367,7 @@ mod tests {
             diagram.shortest_witness(goal),
             Some(BTreeMap::from([(1, true)]))
         );
-        // A tie retains low, and the constants have zero or no witnesses.
+        // A tie retains low. TRUE has an empty witness and FALSE has none.
         let goal = diagram.iff(a, b);
         assert_eq!(
             diagram.shortest_witness(goal),
