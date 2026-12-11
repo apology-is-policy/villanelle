@@ -6077,6 +6077,7 @@ fn emit_body_unit<'a>(
                         s_idx,
                         operation,
                         arguments,
+                        None,
                         |em, tag_reg, out_slots, temp_drops| {
                             for td in temp_drops {
                                 em.finish_read_operand(td);
@@ -6151,6 +6152,19 @@ fn emit_body_unit<'a>(
                     arguments,
                     arms,
                 } => {
+                    let arm_labels: Vec<_> = (0..arms.len())
+                        .map(|pos| format!("b{b_id}_s{s_idx}_arm{pos}"))
+                        .collect();
+                    let swap_miss = match op_kind {
+                        Operation::Builtin {
+                            op: BuiltinOp::Swap,
+                            ..
+                        } => arms
+                            .iter()
+                            .position(|arm| arm.alternative == 1)
+                            .map(|pos| arm_labels[pos].as_str()),
+                        _ => None,
+                    };
                     emit_operation_call(
                         &mut emitter,
                         program,
@@ -6160,20 +6174,18 @@ fn emit_body_unit<'a>(
                         s_idx,
                         op_kind,
                         arguments,
+                        swap_miss,
                         |em, tag_reg, out_slots, temp_drops| {
                             for td in temp_drops {
                                 em.finish_read_operand(td);
                             }
                             let unreach_lbl = em.fresh_label(&format!("b{b_id}_s{s_idx}_unreach"));
-                            let mut arm_labels = Vec::new();
                             let mut switch_cases = Vec::new();
                             let contract = op_kind.contract(program);
 
-                            for (pos, arm) in arms.iter().enumerate() {
-                                let arm_lbl = em.fresh_label(&format!("b{b_id}_s{s_idx}_arm{pos}"));
+                            for (arm, label) in arms.iter().zip(&arm_labels) {
                                 switch_cases
-                                    .push(format!("i32 {}, label %{arm_lbl}", arm.alternative));
-                                arm_labels.push(arm_lbl);
+                                    .push(format!("i32 {}, label %{label}", arm.alternative));
                             }
 
                             let _ = writeln!(
@@ -6574,6 +6586,7 @@ fn emit_operation_call(
     s_idx: usize,
     op_kind: &Operation,
     arguments: &[Expr],
+    swap_miss: Option<&str>,
     on_done: impl FnOnce(&mut IrEmitter<'_, '_>, &str, &[Vec<String>], Vec<ReadOperand>),
     emit_unwind: &impl Fn(&mut IrEmitter<'_, '_>, BodyId, usize, &str),
     stop_activation: &impl Fn(&mut IrEmitter<'_, '_>, BodyId, usize),
@@ -6869,7 +6882,7 @@ fn emit_operation_call(
             on_done(em, &tag_reg, &out_slots, temp_drops);
         }
         Operation::Builtin { op, .. } => {
-            emit_builtin_call(em, program, body, *op, arguments, &out_slots, on_done);
+            emit_builtin_call(em, body, *op, arguments, &out_slots, swap_miss, on_done);
         }
         Operation::Outcome(oid) => {
             let oc_val = em.emit_expr(&arguments[0], &VarAccess::ControlSlots(body));
@@ -7027,11 +7040,11 @@ fn emit_operation_call(
 
 fn emit_builtin_call(
     em: &mut IrEmitter<'_, '_>,
-    _program: &Program,
     body: &ControlBody,
     op: BuiltinOp,
     arguments: &[Expr],
     out_slots: &[Vec<String>],
+    swap_miss: Option<&str>,
     on_done: impl FnOnce(&mut IrEmitter<'_, '_>, &str, &[Vec<String>], Vec<ReadOperand>),
 ) {
     let u = em.usize_ty();
@@ -7174,7 +7187,7 @@ fn emit_builtin_call(
             let _ = writeln!(em.code, "  {tag_reg} = load i32, ptr {tag_slot}");
             on_done(em, &tag_reg, out_slots, vec![v_op]);
         }
-        BuiltinOp::Swap => emit_swap(em, body, arguments, out_slots, on_done),
+        BuiltinOp::Swap => emit_swap(em, body, arguments, out_slots, swap_miss, on_done),
         BuiltinOp::Take => emit_take(em, body, arguments, out_slots, on_done),
         BuiltinOp::SplitOff => emit_split_off(em, body, arguments, out_slots, on_done),
         BuiltinOp::Append => emit_append(em, body, arguments, out_slots, on_done),
@@ -7700,6 +7713,7 @@ fn emit_swap(
     body: &ControlBody,
     arguments: &[Expr],
     out_slots: &[Vec<String>],
+    miss_arm: Option<&str>,
     on_done: impl FnOnce(&mut IrEmitter<'_, '_>, &str, &[Vec<String>], Vec<ReadOperand>),
 ) {
     let operands = em.emit_exprs_ordered(arguments, &VarAccess::ControlSlots(body));
@@ -7735,8 +7749,11 @@ fn emit_swap(
         em.code,
         "  br i1 {valid}, label %{within_label}, label %{missed_label}"
     );
+    // A decision already has a block for the miss, including its history writes.
+    // Swap has evaluated every operand and has no result fields or pending drops.
+    let miss_next = miss_arm.unwrap_or(&done_label);
     let _ = writeln!(em.code, "{missed_label}:");
-    let _ = writeln!(em.code, "  br label %{done_label}");
+    let _ = writeln!(em.code, "  br label %{miss_next}");
     let _ = writeln!(em.code, "{within_label}:");
     let _ = writeln!(
         em.code,
@@ -7765,11 +7782,15 @@ fn emit_swap(
     let _ = writeln!(em.code, "  store {element} {left_value}, ptr {right_ptr}");
     let _ = writeln!(em.code, "  br label %{done_label}");
     let _ = writeln!(em.code, "{done_label}:");
-    let _ = writeln!(
-        em.code,
-        "  {tag} = phi i32 [ 1, %{missed_label} ], [ 0, %{within_label} ], [ 0, %{move_label} ]"
-    );
-    on_done(em, &tag, out_slots, Vec::new());
+    if miss_arm.is_some() {
+        on_done(em, "0", out_slots, Vec::new());
+    } else {
+        let _ = writeln!(
+            em.code,
+            "  {tag} = phi i32 [ 1, %{missed_label} ], [ 0, %{within_label} ], [ 0, %{move_label} ]"
+        );
+        on_done(em, &tag, out_slots, Vec::new());
+    }
 }
 
 fn emit_take(
