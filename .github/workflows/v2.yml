@@ -6,7 +6,9 @@ on:
     paths:
       - .github/workflows/v2.yml
       - library/host/json_string_map.rs
+      - library/host/loopback_http.rs
       - library/host/loopback_http_accept.rs
+      - library/host/loopback_http_receive.rs
       - library/host/text_file.rs
       - v2/**
 

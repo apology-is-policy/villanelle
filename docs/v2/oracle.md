@@ -6772,6 +6772,20 @@ cover ordinary cancellable accepts. The full server signal policy has its own
 integration. [Cross-platform focused
 checks](https://github.com/apology-is-policy/villanelle/actions/runs/48780535045)
 
+### 16.135 Receiving a settings request, 11 December 2026
+
+The public receive control returns an owned method, target, header map and
+body from the existing nonblocking HTTP reader. Its native fixture checks
+three typed header entries and a body containing both a multibyte scalar and
+NUL, then tries to receive a second time on the same connection. It also
+checks client EOF, the HTTP version diagnostic and cancellation.
+
+Run `applications/settings/host/loopback/smoke.sh target/debug/vn2`. The
+sixteen accumulated transport runs agreed with erasure, and the kernel
+revalidated 180 transport certificates. Both native optimization levels
+exercised the socket cases on Linux and macOS. [Focused receive
+run](https://github.com/apology-is-policy/villanelle/actions/runs/48781481478)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

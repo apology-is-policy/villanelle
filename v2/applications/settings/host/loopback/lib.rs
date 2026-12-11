@@ -1,17 +1,21 @@
-//! Loopback listener resource at the synchronous V2 host boundary.
+//! Native resource and wait adapters for the settings loopback transport.
 use std::ffi::c_void;
-use std::net::{Ipv4Addr, TcpListener};
 
 mod accept;
-use accept::{http, rust_api};
+mod pending;
+mod receive;
+pub mod rust_api;
+// The original host is also the Rust blocking reference for the polled transport.
+#[path = "../../../../../library/host/loopback_http.rs"]
+pub mod http;
 #[path = "../../../../../library/host/loopback_http_accept.rs"]
 mod polled_accept;
+#[path = "../../../../../library/host/loopback_http_receive.rs"]
+mod polled_receive;
 
 unsafe extern "C" {
     fn loopback_store_text(out: *mut c_void, data: *const u8, len: usize);
 }
-
-// A C-owned, native-width vn2_string is written into the selected output slot.
 unsafe fn output(out: *mut c_void, value: &str) {
     unsafe { loopback_store_text(out, value.as_ptr(), value.len()) };
 }
@@ -19,33 +23,25 @@ unsafe fn output(out: *mut c_void, value: &str) {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn settings_http_listen(
     port: u32,
-    listener: *mut *mut TcpListener,
+    listener: *mut *mut http::Listener,
     authority: *mut c_void,
     failure: *mut c_void,
 ) -> bool {
-    // Match library/host/loopback_http.rs, including the port selected for 0.
-    let result = (|| -> std::io::Result<_> {
-        let port = u16::try_from(port).map_err(|_| std::io::Error::other("invalid port"))?;
-        let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
-        socket.set_nonblocking(true)?;
-        let address = socket.local_addr()?.to_string();
-        Ok((socket, address))
-    })();
-    match result {
-        Ok((socket, address)) => unsafe {
+    match http::http_listen(port) {
+        rust_api::http_listen_outcome::listening(socket, address) => unsafe {
             output(authority, &address);
             listener.write(Box::into_raw(Box::new(socket)));
             true
         },
-        Err(error) => unsafe {
-            output(failure, &error.to_string());
+        rust_api::http_listen_outcome::failed(message) => unsafe {
+            output(failure, &message);
             false
         },
     }
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn settings_http_release(listener: *mut TcpListener) {
-    // A selected listening outcome transfers one box to the Rails owner.
-    drop(unsafe { Box::from_raw(listener) });
+unsafe extern "C" fn settings_http_release(listener: *mut http::Listener) {
+    let handle = unsafe { Box::from_raw(listener) };
+    http::http_listener_release(*handle);
 }
