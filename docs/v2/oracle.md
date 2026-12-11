@@ -5973,6 +5973,18 @@ The short gate ran 649 Rust tests, 2,324 conformance runs over 368 files,
 1,939 comparisons with erased semantics and 89 additional module and
 generic runs. A separate reader validated all 3,439 written certificates.
 
+### 16.87 Operand order when swapping inside a vector, 11 December 2026
+
+The two non-lending indices of `swap` are evaluated before the expression
+that lends the inner vector. A one-byte temporary forms the first index, a
+two-byte temporary the second index, and a three-byte temporary locates the
+receiver. The [native regression](https://github.com/apology-is-policy/villanelle/actions/runs/48756366312)
+links a C allocator that requires the sequence 1, 2, 3 and three frees.
+For the inner vector `[2,4,9]` the result is `[2,9,4]`. For `[2]` the
+miss preserves `[2]`. The interpreter and erased semantics agree on these
+two runs and the native test checks both widths at both optimization
+levels. With the earlier emitter the first request was three bytes.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
