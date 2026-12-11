@@ -1498,7 +1498,36 @@ impl Solver {
             parts.push(Part::Structure(idx));
         }
 
-        'search: while let Some(assignment) = self.bdd.witness(working) {
+        let mode=std::env::var("RC46_MODE").unwrap();
+        let mut distances=HashMap::from([(bdd::TRUE,0u64),(bdd::FALSE,u64::MAX)]);
+        fn cost(s:&Solver,f:Formula,cache:&mut HashMap<Formula,u64>,history:bool)->u64 {
+            if let Some(&v)=cache.get(&f) {return v;}
+            let n=s.bdd.node(f);
+            let low=cost(s,n.low,cache,history);
+            let high=cost(s,n.high,cache,history).saturating_add(if history && n.var<s.first_theory_var {1<<32} else {0});
+            let score=low.min(high).saturating_add(1);cache.insert(f,score);score
+        }
+        'search: while working!=bdd::FALSE {
+            let assignment=if !one_at_a_time {self.bdd.witness(working).unwrap()} else {
+                let mut out=BTreeMap::new();let mut f=working;
+                while f>=2 {
+                    let n=self.bdd.node(f);
+                    let val=if n.low==bdd::FALSE {true} else if n.high==bdd::FALSE {false} else {
+                        match mode.as_str() {
+                          "first" => n.var<self.first_theory_var,
+                          "skip" => self.bdd.node(n.high).var>self.bdd.node(n.low).var,
+                          _ => {
+                             let history=mode.ends_with("history");
+                             let low=cost(self,n.low,&mut distances,history);
+                             let high=cost(self,n.high,&mut distances,history).saturating_add(if history && n.var<self.first_theory_var {1<<32} else {0});
+                             high < low
+                          }
+                        }
+                    };
+                    out.insert(n.var,val);f=if val{n.high}else{n.low};
+                }
+                out
+            };
             if *budget == 0 {
                 return Decision::Limit {
                     steps: self.step_limit,
@@ -1638,11 +1667,11 @@ impl Solver {
                     }
                     if one_at_a_time {
                         if failed.is_empty()
-                            && let Some(idx) = self.preferred_failed_instance(
-                                &added_instances,
-                                &mut truth,
-                                newest_first,
-                            )
+                            && let Some(idx) = if mode.starts_with("plain") {
+                                self.instances.iter().enumerate().position(|(idx,instance)| !added_instances[idx] && !self.holds_in(instance.formula,&mut truth))
+                            } else {
+                                self.preferred_failed_instance(&added_instances,&mut truth,mode.starts_with("latest"))
+                            }
                         {
                             added_instances[idx] = true;
                             failed.push(self.instances[idx].formula);
