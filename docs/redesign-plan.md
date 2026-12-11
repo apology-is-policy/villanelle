@@ -482,9 +482,12 @@ For views and iteration the author chose on 10 December 2026:
   the order of their keys (`∀ k, v ∈ m`), a range of integers
   (`∀ i ∈ a..b`, with `a ≤ i ≤ b` known in the body) and the position of
   each element (`∀ i, x ∈ p`);
-- text views come later in this phase, with the text library and
-  interpolation (corpus limit O13), once the positions of a text are
-  chosen.
+- text views use half-open UTF-8 byte ranges. Each endpoint must be a
+  Unicode scalar boundary. Scalar iteration returns each scalar and the
+  byte position at which it begins. The author chose these coordinates on
+  11 December 2026. A lexer can reuse the byte position it already found,
+  and the final boundary is the value of `len(string)`.
+  [Text position study and reproduction](https://github.com/apology-is-policy/villanelle/tree/a97efe209456083b04a5357fd9a946358d20acad/experiments/collections_review/text_positions)
 
 Slices come first, then the forms of `∀`, then the iterator trait.
 
