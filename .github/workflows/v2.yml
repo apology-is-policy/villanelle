@@ -16,7 +16,7 @@ jobs:
           cd v2
           cargo fmt --check
           cargo clippy --locked --test stable_sort_comparisons -- -D warnings
-          cargo test --locked --test stable_sort_comparisons --test library_stable_sort --test guarded_merge_native
+          cargo test --locked --test stable_sort_comparisons --test library_stable_sort --test guarded_merge_native --test library_ordering --test library_ordering_extend
       - name: Observe the descending-tie mutant
         run: |
           python3 - <<'PYTHON'

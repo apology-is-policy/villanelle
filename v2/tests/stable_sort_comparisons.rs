@@ -89,7 +89,11 @@ static void exercise(unsigned n, unsigned shape, unsigned down) {
     vn2_struct_row *rows = calloc(n ? n : 1, sizeof(*rows));
     char *owners[max_rows];
     for (unsigned i=0; i<n; ++i) {
-        ranks[i] = shape==0 ? i : shape==1 ? n-i : shape==2 ? 3 : (i*13+i/3)%7;
+        if (shape == 0) ranks[i] = i;
+        else if (shape == 1) ranks[i] = n-i;
+        else if (shape == 2) ranks[i] = 3;
+        else if (shape == 3) ranks[i] = (i*13+i/3)%7;
+        else ranks[i] = i==0 ? 5 : i<=2 ? 4 : 1;
         order[i] = i;
         owners[i] = malloc(1);
         *owners[i] = (char)i;
@@ -110,7 +114,7 @@ static void exercise(unsigned n, unsigned shape, unsigned down) {
 int main(void) {
     const unsigned lengths[]={0,1,2,3,7,31,32,33,63,64,65};
     for (unsigned i=0; i<sizeof(lengths)/sizeof(*lengths); ++i)
-        for (unsigned shape=0; shape<4; ++shape)
+        for (unsigned shape=0; shape<5; ++shape)
             for (unsigned down=0; down<2; ++down)
                 for (stateful=0; stateful<2; ++stateful)
                     if (lengths[i]<=64 || (shape<=2 && !stateful)) exercise(lengths[i],shape,down);
