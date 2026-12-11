@@ -1,0 +1,4 @@
+stage,sample,cpu,clang,rustc,archive,sha256
+movement,one,AMD EPYC 9V74 80-Core Processor,15.0.7,1.97.1,movement-one.tar.gz,26f220a3d43ae460f2e399d7972a6223597312fad75f82269d946716f8d201e5
+movement,two,AMD EPYC 9V74 80-Core Processor,15.0.7,1.97.1,movement-two.tar.gz,87b5cc9ffa9c70b0ed66d17238cd77e510deea107af4bb8e3d0ef1b78f0fe2af
+movement,three,Intel(R) Xeon(R) 6975P-C,18.1.3,1.97.1,movement-three.tar.gz,21bb7b24d762dd08e66dd12a647eacabb7ea689c502d51376a3096332726f1b8
