@@ -1,0 +1,177 @@
+version,bits,shape,probe,setting,end_or_count,events
+original,32,single,capacity,1,exhausted,[]
+original,32,single,capacity,30,exhausted,[]
+original,32,single,capacity,31,done done {31},[]
+original,32,single,frame,prepare_run⟨,exhausted,[]
+original,32,single,frame,merge_pending⟨,exhausted,[]
+original,32,single,frame,schedule_step,exhausted,[]
+original,32,single,heap,0,1,done done {31}
+original,32,single,cancel,Some(1),done stopped {},
+original,32,single,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+original,32,single,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+original,32,single,cancel,None,done done {31},tick(1) -> ready {}|mark(31) -> marked {}|tick(2) -> ready {}
+original,32,multi,capacity,1,exhausted,[]
+original,32,multi,capacity,69,exhausted,[]
+original,32,multi,capacity,70,done done {70},[]
+original,32,multi,frame,prepare_run⟨,exhausted,[]
+original,32,multi,frame,merge_pending⟨,exhausted,[]
+original,32,multi,frame,schedule_step,exhausted,[]
+original,32,multi,heap,2,3,exhausted|exhausted|done done {70}
+original,32,multi,cancel,Some(1),done stopped {},
+original,32,multi,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+original,32,multi,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+original,32,multi,cancel,None,done done {70},tick(1) -> ready {}|mark(70) -> marked {}|tick(2) -> ready {}
+original,64,single,capacity,1,exhausted,[]
+original,64,single,capacity,30,exhausted,[]
+original,64,single,capacity,31,done done {31},[]
+original,64,single,frame,prepare_run⟨,exhausted,[]
+original,64,single,frame,merge_pending⟨,exhausted,[]
+original,64,single,frame,schedule_step,exhausted,[]
+original,64,single,heap,0,1,done done {31}
+original,64,single,cancel,Some(1),done stopped {},
+original,64,single,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+original,64,single,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+original,64,single,cancel,None,done done {31},tick(1) -> ready {}|mark(31) -> marked {}|tick(2) -> ready {}
+original,64,multi,capacity,1,exhausted,[]
+original,64,multi,capacity,69,exhausted,[]
+original,64,multi,capacity,70,done done {70},[]
+original,64,multi,frame,prepare_run⟨,exhausted,[]
+original,64,multi,frame,merge_pending⟨,exhausted,[]
+original,64,multi,frame,schedule_step,exhausted,[]
+original,64,multi,heap,2,3,exhausted|exhausted|done done {70}
+original,64,multi,cancel,Some(1),done stopped {},
+original,64,multi,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+original,64,multi,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+original,64,multi,cancel,None,done done {70},tick(1) -> ready {}|mark(70) -> marked {}|tick(2) -> ready {}
+fast,32,single,capacity,1,done done {31},[]
+fast,32,single,capacity,30,done done {31},[]
+fast,32,single,capacity,31,done done {31},[]
+fast,32,single,frame,prepare_run⟨,exhausted,[]
+fast,32,single,frame,merge_pending⟨,done done {31},[]
+fast,32,single,frame,schedule_step,done done {31},[]
+fast,32,single,heap,0,1,done done {31}
+fast,32,single,cancel,Some(1),done stopped {},
+fast,32,single,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+fast,32,single,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+fast,32,single,cancel,None,done done {31},tick(1) -> ready {}|mark(31) -> marked {}|tick(2) -> ready {}
+fast,32,multi,capacity,1,exhausted,[]
+fast,32,multi,capacity,69,exhausted,[]
+fast,32,multi,capacity,70,done done {70},[]
+fast,32,multi,frame,prepare_run⟨,exhausted,[]
+fast,32,multi,frame,merge_pending⟨,exhausted,[]
+fast,32,multi,frame,schedule_step,exhausted,[]
+fast,32,multi,heap,2,3,exhausted|exhausted|done done {70}
+fast,32,multi,cancel,Some(1),done stopped {},
+fast,32,multi,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+fast,32,multi,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+fast,32,multi,cancel,None,done done {70},tick(1) -> ready {}|mark(70) -> marked {}|tick(2) -> ready {}
+fast,64,single,capacity,1,done done {31},[]
+fast,64,single,capacity,30,done done {31},[]
+fast,64,single,capacity,31,done done {31},[]
+fast,64,single,frame,prepare_run⟨,exhausted,[]
+fast,64,single,frame,merge_pending⟨,done done {31},[]
+fast,64,single,frame,schedule_step,done done {31},[]
+fast,64,single,heap,0,1,done done {31}
+fast,64,single,cancel,Some(1),done stopped {},
+fast,64,single,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+fast,64,single,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+fast,64,single,cancel,None,done done {31},tick(1) -> ready {}|mark(31) -> marked {}|tick(2) -> ready {}
+fast,64,multi,capacity,1,exhausted,[]
+fast,64,multi,capacity,69,exhausted,[]
+fast,64,multi,capacity,70,done done {70},[]
+fast,64,multi,frame,prepare_run⟨,exhausted,[]
+fast,64,multi,frame,merge_pending⟨,exhausted,[]
+fast,64,multi,frame,schedule_step,exhausted,[]
+fast,64,multi,heap,2,3,exhausted|exhausted|done done {70}
+fast,64,multi,cancel,Some(1),done stopped {},
+fast,64,multi,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+fast,64,multi,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+fast,64,multi,cancel,None,done done {70},tick(1) -> ready {}|mark(70) -> marked {}|tick(2) -> ready {}
+preserve,32,single,capacity,1,exhausted,[]
+preserve,32,single,capacity,30,exhausted,[]
+preserve,32,single,capacity,31,done done {31},[]
+preserve,32,single,frame,prepare_run⟨,exhausted,[]
+preserve,32,single,frame,merge_pending⟨,done done {31},[]
+preserve,32,single,frame,schedule_step,done done {31},[]
+preserve,32,single,heap,0,1,done done {31}
+preserve,32,single,cancel,Some(1),done stopped {},
+preserve,32,single,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+preserve,32,single,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+preserve,32,single,cancel,None,done done {31},tick(1) -> ready {}|mark(31) -> marked {}|tick(2) -> ready {}
+preserve,32,multi,capacity,1,exhausted,[]
+preserve,32,multi,capacity,69,exhausted,[]
+preserve,32,multi,capacity,70,done done {70},[]
+preserve,32,multi,frame,prepare_run⟨,exhausted,[]
+preserve,32,multi,frame,merge_pending⟨,exhausted,[]
+preserve,32,multi,frame,schedule_step,exhausted,[]
+preserve,32,multi,heap,2,3,exhausted|exhausted|done done {70}
+preserve,32,multi,cancel,Some(1),done stopped {},
+preserve,32,multi,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+preserve,32,multi,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+preserve,32,multi,cancel,None,done done {70},tick(1) -> ready {}|mark(70) -> marked {}|tick(2) -> ready {}
+preserve,64,single,capacity,1,exhausted,[]
+preserve,64,single,capacity,30,exhausted,[]
+preserve,64,single,capacity,31,done done {31},[]
+preserve,64,single,frame,prepare_run⟨,exhausted,[]
+preserve,64,single,frame,merge_pending⟨,done done {31},[]
+preserve,64,single,frame,schedule_step,done done {31},[]
+preserve,64,single,heap,0,1,done done {31}
+preserve,64,single,cancel,Some(1),done stopped {},
+preserve,64,single,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+preserve,64,single,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+preserve,64,single,cancel,None,done done {31},tick(1) -> ready {}|mark(31) -> marked {}|tick(2) -> ready {}
+preserve,64,multi,capacity,1,exhausted,[]
+preserve,64,multi,capacity,69,exhausted,[]
+preserve,64,multi,capacity,70,done done {70},[]
+preserve,64,multi,frame,prepare_run⟨,exhausted,[]
+preserve,64,multi,frame,merge_pending⟨,exhausted,[]
+preserve,64,multi,frame,schedule_step,exhausted,[]
+preserve,64,multi,heap,2,3,exhausted|exhausted|done done {70}
+preserve,64,multi,cancel,Some(1),done stopped {},
+preserve,64,multi,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+preserve,64,multi,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+preserve,64,multi,cancel,None,done done {70},tick(1) -> ready {}|mark(70) -> marked {}|tick(2) -> ready {}
+peeled,32,single,capacity,1,exhausted,[]
+peeled,32,single,capacity,30,exhausted,[]
+peeled,32,single,capacity,31,done done {31},[]
+peeled,32,single,frame,prepare_run⟨,exhausted,[]
+peeled,32,single,frame,merge_pending⟨,exhausted,[]
+peeled,32,single,frame,schedule_step,exhausted,[]
+peeled,32,single,heap,0,1,done done {31}
+peeled,32,single,cancel,Some(1),done stopped {},
+peeled,32,single,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+peeled,32,single,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+peeled,32,single,cancel,None,done done {31},tick(1) -> ready {}|mark(31) -> marked {}|tick(2) -> ready {}
+peeled,32,multi,capacity,1,exhausted,[]
+peeled,32,multi,capacity,69,exhausted,[]
+peeled,32,multi,capacity,70,done done {70},[]
+peeled,32,multi,frame,prepare_run⟨,exhausted,[]
+peeled,32,multi,frame,merge_pending⟨,exhausted,[]
+peeled,32,multi,frame,schedule_step,exhausted,[]
+peeled,32,multi,heap,2,3,exhausted|exhausted|done done {70}
+peeled,32,multi,cancel,Some(1),done stopped {},
+peeled,32,multi,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+peeled,32,multi,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+peeled,32,multi,cancel,None,done done {70},tick(1) -> ready {}|mark(70) -> marked {}|tick(2) -> ready {}
+peeled,64,single,capacity,1,exhausted,[]
+peeled,64,single,capacity,30,exhausted,[]
+peeled,64,single,capacity,31,done done {31},[]
+peeled,64,single,frame,prepare_run⟨,exhausted,[]
+peeled,64,single,frame,merge_pending⟨,exhausted,[]
+peeled,64,single,frame,schedule_step,exhausted,[]
+peeled,64,single,heap,0,1,done done {31}
+peeled,64,single,cancel,Some(1),done stopped {},
+peeled,64,single,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+peeled,64,single,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(31) -> marked {}
+peeled,64,single,cancel,None,done done {31},tick(1) -> ready {}|mark(31) -> marked {}|tick(2) -> ready {}
+peeled,64,multi,capacity,1,exhausted,[]
+peeled,64,multi,capacity,69,exhausted,[]
+peeled,64,multi,capacity,70,done done {70},[]
+peeled,64,multi,frame,prepare_run⟨,exhausted,[]
+peeled,64,multi,frame,merge_pending⟨,exhausted,[]
+peeled,64,multi,frame,schedule_step,exhausted,[]
+peeled,64,multi,heap,2,3,exhausted|exhausted|done done {70}
+peeled,64,multi,cancel,Some(1),done stopped {},
+peeled,64,multi,cancel,Some(2),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+peeled,64,multi,cancel,Some(3),done stopped {},tick(1) -> ready {}|mark(70) -> marked {}
+peeled,64,multi,cancel,None,done done {70},tick(1) -> ready {}|mark(70) -> marked {}|tick(2) -> ready {}
