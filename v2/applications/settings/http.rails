@@ -102,3 +102,21 @@ control encode_value(value: string) ■ auto
 │ ├ encoded {content}       → json {200, content}
 │ └ encode_failed {message} → text {500, message}
 ╵
+
+┄ Keep the storage error for the final response when replacement is uncertain.
+control update_setting(path: &string, headers: &string ⇀ string, body: string)
+    ■ json {status: u32, body_text: string} │ text {status: u32, body_text: string}
+    │ uncertain {message: string}
+    uses file.read, file.write
+│ Δ update_body(headers, body)
+│ ├ fields {key, value}
+│ ├ invalid {message} → ■ text {400, message}
+│ └ wrong_media       → ■ text {415, "Content-Type must be application/json"}
+│ ■ Δ settings.set(path, key, value)
+│ ├ saved                      → json {200, "\{\"saved\":true\}"}
+│ ├ invalid_key                → text {400, "Invalid setting key"}
+│ ├ invalid_file {message}     → text {500, message}
+│ ├ storage_failed {message}   → text {500, message}
+│ ├ commit_uncertain {message} → uncertain {message}
+│ └ too_large                  → text {413, "Settings size limit exceeded"}
+╵
