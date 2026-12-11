@@ -568,6 +568,21 @@ pending host operation. If the operation has already completed it releases
 the returned resource or the superseded fault text. Section 7 names the
 source, C and leak tests that distinguish the cases.
 
+At the hundredth checkpoint after the iterator work the 20 campaign
+commands exited zero and left no finding. Sixteen reports were
+byte-identical to checkpoint 90. The 10,000-seed slice-five campaign
+retained all 1,600,245 core executions and checked 3,188 generated
+Rails walks, up from 2,768. The 420 new walks reached 9,250 scalar
+steps in the lowered program and 15,402 in the byte-by-byte reference.
+Generating interpolation also changed resource demands: 64,542 of
+533,415 storage-limited executions exhausted, previously 36,325.
+The forty-seed mutation campaign drew six more literal changes; all six
+were accepted without a stuck run. It recorded 2,690 checker refusals.
+The slice-three and slice-four native programs retained their outcomes
+and checking counts. Their allocation totals rose from 32,202 to 32,506
+and 107,252 to 108,342 respectively. The cause and cost are under
+separate investigation. [Complete campaigns and outputs](https://github.com/apology-is-policy/villanelle/actions/runs/48838039216).
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -15,6 +15,7 @@ mod iterators;
 mod maps;
 mod owned;
 mod ranges;
+mod text;
 
 #[derive(Clone, Copy)]
 enum Emit {
@@ -56,6 +57,7 @@ enum Source {
     Map(maps::Map),
     Owned(owned::Owned),
     Range(ranges::Range),
+    Text(text::Text),
 }
 
 struct Walk {
@@ -74,7 +76,8 @@ impl Walk {
             return iterators::draw(seed)
                 .or_else(|| ranges::draw(seed))
                 .or_else(|| maps::draw(seed))
-                .or_else(|| owned::draw(seed));
+                .or_else(|| owned::draw(seed))
+                .or_else(|| text::draw(seed));
         }
         let element = *rng.pick(&["u8", "u16", "u32"]);
         let borrowed = rng.chance(1, 2);
@@ -117,6 +120,7 @@ impl Walk {
             Source::Map(map) => return map.expected(self, input),
             Source::Owned(owned) => return owned.expected(self, input),
             Source::Range(range) => return range.expected(input),
+            Source::Text(text) => return text.expected(self, input),
         };
         let mut out = Vec::new();
         for (i, &item) in input.iter().skip(usize::from(vector.tail)).enumerate() {
@@ -133,6 +137,7 @@ impl Walk {
             Source::Map(map) => map.arguments(input),
             Source::Owned(_) => owned::arguments(input),
             Source::Range(range) => range.arguments(input),
+            Source::Text(text) => text.arguments(input),
             Source::Vector(_) | Source::Iterator(_) => format!("{input:?}"),
         }
     }
@@ -158,6 +163,7 @@ impl Walk {
             Source::Map(map) => return map.rails(self),
             Source::Owned(owned) => return owned.rails(self),
             Source::Range(range) => return range.rails(self),
+            Source::Text(text) => return text.rails(self),
         };
         let ty = self.element;
         let mode = if vector.borrowed { "&" } else { "" };
@@ -199,6 +205,7 @@ impl Walk {
             Source::Map(map) => return map.reference(self),
             Source::Owned(owned) => return owned.reference(self),
             Source::Range(range) => return range.reference(self),
+            Source::Text(text) => return text.reference(self),
         };
         let start = usize::from(vector.tail);
         let mode = if vector.borrowed { "&" } else { "" };
@@ -255,6 +262,10 @@ pub struct Counts {
     pub reused_cursors: MutantCounts,
     pub read_logs: MutantCounts,
     pub range_programs: u64,
+    pub text_programs: u64,
+    /// Actual oracle evaluations of E-TextStep, summed over inputs and widths.
+    pub text_steps: u64,
+    pub reference_text_steps: u64,
     pub accepted_pairs: u64,
     /// One pair is the same input and width on the lowered and explicit core.
     pub compared_pairs: u64,
@@ -272,6 +283,7 @@ pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
     report.rails_walks.map_programs += u64::from(matches!(walk.source, Source::Map(_)));
     report.rails_walks.owned_vector_programs += u64::from(matches!(walk.source, Source::Owned(_)));
     report.rails_walks.range_programs += u64::from(matches!(walk.source, Source::Range(_)));
+    report.rails_walks.text_programs += u64::from(matches!(walk.source, Source::Text(_)));
     if let Err(detail) = compare_walk(
         &walk,
         &rails,
@@ -461,9 +473,10 @@ fn compare_walk(
     for (bits, config) in configs(options.fuel) {
         for (i, input) in walk.inputs.iter().enumerate() {
             let expected = walk.expected(input);
-            for ((program, specs), label) in
-                checked.iter().zip(["Rails walk", "explicit core loop"])
-            {
+            for ((program, specs), (label, steps)) in checked.iter().zip([
+                ("Rails walk", &mut counts.text_steps),
+                ("explicit core loop", &mut counts.reference_text_steps),
+            ]) {
                 let spec = &specs[i];
                 let result = compare(
                     program,
@@ -472,6 +485,9 @@ fn compare_walk(
                     &mut Script::default(),
                     &config,
                 );
+                if matches!(walk.source, Source::Text(_)) {
+                    *steps += result.oracle.rules.get("E-TextStep").copied().unwrap_or(0);
+                }
                 if !matches!(result.verdict, Verdict::Same)
                     || result.oracle.end.to_string() != expected
                     || !result.oracle.trace.is_empty()

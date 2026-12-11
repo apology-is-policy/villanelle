@@ -7281,6 +7281,33 @@ case](https://github.com/apology-is-policy/villanelle/actions/runs/48833952403)
 and [native
 replay](https://github.com/apology-is-policy/villanelle/actions/runs/48834420686).
 
+### 16.166 Generated scalar walks and a byte-by-byte reference, 11 December 2026
+
+A generated walk supplies a scalar alone or with its byte position, on a whole
+string or a checked substring. Its reference starts from the original owner,
+checks every byte and subtracts the starting byte of the range. An independent
+expectation uses Rust scalar indices. Over 512 seeds the generator preserved
+all 153 earlier Rails companions and added 21 text programs. The core text of
+the first 64 seeds in each of the five slices kept its exact bytes.
+
+In 222 text input and width pairs there were 158 valid ranges or whole strings
+and 64 invalid ranges. The oracle executed 446 scalar steps in the lowered
+walks and 736 steps in the reference. The reference traversed 326 scalar
+starts and 410 continuation positions. The lowered walks made 120 terminal
+checks. Native seeds 26 and 184 exercised 48 compiled executions at two widths
+and two optimization levels. Removing either scalar-boundary guard in seed 184
+exposes a concrete stuck substring. [Executed counts and seeded
+sources](https://github.com/apology-is-policy/villanelle/actions/runs/48837367946)
+and [boundary refusal
+tests](https://github.com/apology-is-policy/villanelle/actions/runs/48837733183).
+
+The full regression drew 420 new text walks in 10,000 slice-five programs.
+They contributed 9,250 actually executed scalar steps in the lowered walks and
+15,402 in the byte-by-byte references. All twenty campaign commands exited
+zero, with 16 reports identical to checkpoint 90. Section 3 of the review
+records the four changes, including two increases in allocation counts. [Full
+campaign](https://github.com/apology-is-policy/villanelle/actions/runs/48838039216)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
