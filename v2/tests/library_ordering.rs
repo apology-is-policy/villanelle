@@ -108,3 +108,120 @@ fn native_run_boundaries_retain_equal_keys_and_respect_the_start() {
         }
     }
 }
+
+// Both exact midpoint numerators fit 65 bits. Scaling by 2^63 fits u128
+// and keeps all 64 fractional digits that a pair of run midpoints can need.
+fn midpoint_power(first: u64, middle: u64, end: u64, total: u64) -> u32 {
+    let fraction = |a: u64, b: u64| {
+        let scaled = (u128::from(a) + u128::from(b)) << 63;
+        u64::try_from(scaled / u128::from(total)).unwrap()
+    };
+    (fraction(first, middle) ^ fraction(middle, end)).leading_zeros() + 1
+}
+
+#[test]
+fn boundary_power_is_the_first_differing_midpoint_digit_at_either_width() {
+    use villanelle_v2::differential::{Verdict, compare};
+    use villanelle_v2::host::Script;
+
+    let tree = surface::elaborate_with_warnings(ORDERING)
+        .unwrap()
+        .closed_program()
+        .unwrap();
+    for bits in [32, 64] {
+        let mut cases = Vec::new();
+        for total in 2..=8 {
+            for first in 0..total - 1 {
+                for middle in first + 1..total {
+                    for end in middle + 1..=total {
+                        cases.push((first, middle, end, total));
+                    }
+                }
+            }
+        }
+        let max = u64::MAX >> (64 - bits);
+        // Witness each level at both ends of a nearly full dyadic interval.
+        for level in 2..=bits {
+            let total = if level == bits { max } else { 1_u64 << level };
+            assert_eq!(midpoint_power(0, 1, 2, total), level);
+            assert_eq!(midpoint_power(total - 2, total - 1, total, total), level);
+            cases.push((0, 1, 2, total));
+            cases.push((total - 2, total - 1, total, total));
+        }
+        let half = max / 2;
+        cases.extend([
+            (half - 1, half, half + 1, max),
+            (0, half, max, max),
+            (1, half + 1, max - 1, max),
+        ]);
+        let mut core = tree.print();
+        let mut expected = Vec::new();
+        for &(first, middle, end, total) in &cases {
+            let depth = midpoint_power(first, middle, end, total);
+            assert!((1..=bits).contains(&depth));
+            let result = format!("done found {{{depth}}}");
+            writeln!(
+                core,
+                "//! run boundary_power({first}, {middle}, {end}, {total}) => {result}"
+            )
+            .unwrap();
+            expected.push(result);
+        }
+        let (typed, runs) = script::native_runs(&core).unwrap();
+        assert_eq!(runs.len(), cases.len());
+        let checked = check::check(&typed).unwrap();
+        assert_eq!(
+            certificate::validate(&checked.certificate_text().unwrap()).unwrap(),
+            checked.certificates.len()
+        );
+        for ((run, want), case) in runs.iter().zip(&expected).zip(&cases) {
+            let observed = compare(
+                &typed,
+                &run.entry,
+                run.arguments.clone(),
+                &mut Script::default(),
+                &run.config(bits),
+            );
+            assert_eq!(observed.verdict, Verdict::Same, "{case:?}, usize {bits}");
+            assert_eq!(
+                &observed.oracle.end.to_string(),
+                want,
+                "{case:?}, usize {bits}"
+            );
+            assert!(observed.oracle.trace.is_empty());
+        }
+        for opt in [0, 2] {
+            let results = codegen::run_native_batch(&typed, &runs, bits, opt).unwrap();
+            assert_eq!(results.len(), cases.len());
+            for (((end, trace), want), case) in results.iter().zip(&expected).zip(&cases) {
+                assert_eq!(&end.to_string(), want, "{case:?}, usize {bits} -O{opt}");
+                assert!(trace.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_boundary_with_an_empty_or_outside_run_is_stuck_and_rejected() {
+    let source = format!(
+        "{ORDERING}\n{}",
+        "
+control unchecked_power(first: usize, middle: usize, end: usize, total: usize) ■ auto
+│ forward boundary_power(first, middle, end, total)
+╵
+//! run unchecked_power(2, 2, 3, 5) => stuck X7 E-Call
+//! run unchecked_power(1, 3, 3, 5) => stuck X7 E-Call
+//! run unchecked_power(1, 2, 5, 4) => stuck X7 E-Call
+"
+    );
+    let report = script::check_surface(&source);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.runs, 3);
+    assert!(report.stuck_in.contains_key("unchecked_power"));
+    assert_eq!(
+        check::check(&villanelle_v2::load_surface(&source).unwrap())
+            .unwrap_err()
+            .clause,
+        "P3"
+    );
+}
