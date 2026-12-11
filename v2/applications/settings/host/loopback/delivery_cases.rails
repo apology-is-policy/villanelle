@@ -1,0 +1,15 @@
+import "../../loopback_http.rails" as transport
+
+async control send_once(connection: &http_connection, body: string) ■ auto
+│ forward await transport.send(connection, 200, body, "application/json", "")
+╵
+
+async control finish_once(connection: http_connection) ■ auto
+│ forward await transport.finish(▾connection)
+╵
+
+//! check
+//! run send_once(http_connection#5, "{}") with [http_send -> sent] => done sent trace [http_send(http_connection#5, 200, "{}", "application/json", "") -> sent]
+//! run send_once(http_connection#5, "{}") with [http_send -> failed {"write failure"}] => done failed {"write failure"}
+//! run finish_once(http_connection#6) with [http_finish -> closed] => done closed trace [http_finish(http_connection#6) -> closed]
+//! run finish_once(http_connection#6) with [http_finish -> failed {"shutdown failure"}] => done failed {"shutdown failure"}

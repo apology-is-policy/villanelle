@@ -25,7 +25,7 @@ The native tests connect to the younger of two live listeners, check idle
 and invalid timeouts, cancel a task-set member and cancel an entry through a
 scheduler callback. They observe EOF at the real clients after close. The
 embedding program supplies the ready-task and cancellation callbacks. The
-current waiting hook handles accept operations.
+current waiting hook handles the listener and connection operations.
 
 `receive_cancellable` uses the frozen polled HTTP/1.1 receiver and its pinned
 `httparse` dependency. The selected request returns an owned method, target,
@@ -33,3 +33,10 @@ header map and UTF-8 body. The client test checks a body containing an embedded
 NUL, duplicate reception on one connection, peer EOF, cancellation and all
 selected header values through the generated C accessors. The native listener
 and synchronous close now call the original shared implementations directly.
+
+Responses and normal connection completion use the original polled send and
+finish operations. A blocked send waits for writable readiness. A selected
+finish releases its connection after the bounded drain. A withdrawn finish
+leaves the resource in its original ownership slot for the compiled runtime
+to release. The native peer compares complete GET, HEAD and method-disallowed
+responses with their expected HTTP bytes and observes EOF.

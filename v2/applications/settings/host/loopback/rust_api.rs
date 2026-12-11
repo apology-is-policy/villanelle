@@ -32,6 +32,10 @@ pub enum http_send_outcome {
     sent,
     failed(String),
 }
+pub enum http_connection_finish_outcome {
+    closed,
+    failed(String),
+}
 pub enum http_connection_close_outcome {
     closed,
     failed(String),
@@ -55,13 +59,21 @@ impl<T> Poll<T> {
 }
 pub struct Wait {
     pub(crate) fd: RawFd,
+    pub(crate) writable: bool,
     pub(crate) after: Duration,
 }
 impl Wait {
     pub fn readable(source: &impl AsRawFd) -> Self {
         Self {
             fd: source.as_raw_fd(),
+            writable: false,
             after: Duration::ZERO,
+        }
+    }
+    pub fn writable(source: &impl AsRawFd) -> Self {
+        Self {
+            writable: true,
+            ..Self::readable(source)
         }
     }
     pub fn or_after(mut self, after: Duration) -> Self {
@@ -74,4 +86,11 @@ pub trait http_accept_operation {
 }
 pub trait http_receive_operation {
     fn poll(&mut self, connection: &Connection) -> Poll<http_receive_outcome>;
+}
+
+pub trait http_send_operation {
+    fn poll(&mut self, connection: &Connection) -> Poll<http_send_outcome>;
+}
+pub trait http_connection_finish_operation {
+    fn poll(&mut self) -> Poll<http_connection_finish_outcome>;
 }
