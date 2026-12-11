@@ -1,101 +1,44 @@
-name: Generated view lifetime probes
+name: View generator validation
 on:
   workflow_dispatch:
+
 permissions:
   contents: read
+
 env:
   CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: never
   RUSTUP_TOOLCHAIN: 1.97.1
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  probes:
+  focus:
+    name: Focused tests
     runs-on: ubuntu-24.04
     defaults:
       run:
-        shell: bash
         working-directory: v2
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - name: Compare seed 17 projections and the lifetime of seed 111's loan
-        run: |
-          mkdir -p examples
-          cat > examples/view_probe.rs <<'RUST'
-          use villanelle_v2::{
-              check, differential::{self, Verdict}, fuzz, host::Arithmetic,
-              int::Int, mutate, oracle::{Config, End, Value}, text,
-          };
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
+      - run: cargo fmt --check
+      - if: always()
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - if: always()
+        run: cargo test --locked --lib drawing_a_slice_reborrows_the_source_and_keeps_its_values
+      - if: always()
+        run: cargo test --locked --test harness swapping_unequal_slice_bounds_is_stuck_and_rejected_p5
+      - if: always()
+        run: cargo test --locked --test harness generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them
+      - if: always()
+        run: cargo test --locked --test harness the_checker_accepts_generated_programs_with_the_forms_of_phase_five
+      - if: always()
+        run: cargo test --locked --lib generated_view_reads_the_selected_source_and_holds_it_until_that_read
+      - if: always()
+        run: cargo test --locked --test harness the_mutator_reverses_reachable_slices_in_a_generated_program
+      - if: always()
+        run: cargo test --locked --test audit --no-fail-fast
 
-          fn observe(source: &str, seed: u64, entry: &str, value: Value) -> differential::Outcome {
-              let program = villanelle_v2::load(source).expect("resolves");
-              let mut host = Arithmetic(fuzz::host_of(&program, seed, 5));
-              differential::compare(&program, entry, vec![value], &mut host, &Config::default())
-          }
-
-          fn accepted(source: &str) {
-              check::check(&villanelle_v2::load(source).unwrap()).unwrap();
-          }
-
-          fn candidates(seed: u64, entry: &str, argument: Value, first: &str, second: &str) {
-              let original = fuzz::program_in(seed, 5).print();
-              let input = text::parse(&original).unwrap();
-              let before = original.lines().find(|line| line.contains(first)).unwrap();
-              let after  = original.lines().find(|line| line.contains(second)).unwrap();
-              let mut between = 0;
-              let mut stale = 0;
-              for mutant in mutate::mutate(&input).into_iter().filter(|m| m.control == entry) {
-                  let changed = mutant.program.print();
-                  let lines: Vec<_> = changed.lines().collect();
-                  let (Some(a), Some(b)) = (lines.iter().position(|&s| s==before),lines.iter().position(|&s| s==after)) else {continue};
-                  if a + 1 >= b {continue}
-                  between += 1;
-                  if villanelle_v2::load(&changed).is_err(){continue}
-                  let result=observe(&changed,seed,entry,argument.clone());
-                  if let End::Stuck(stuck) = result.oracle.end {
-                      if (stuck.state, stuck.clause) == (4,"B1") {
-                          stale += 1;
-                          println!("seed {seed}: {:?} ({}) goes stale at line {}", mutant.kind, mutant.detail,stuck.line);
-                      }
-                  }
-              }
-              println!("seed {seed}, {entry}: {between} single ordinary mutants keep the two original statements and put code between; {stale} reach X4 B1 on this entry");
-          }
-
-          fn main() {
-              let old = fuzz::program_in(17, 5).print();
-              let changed = old.replace("sample9 : u32 := window8.source1", "sample9 : u32 := window8.source0");
-              assert_ne!(old,changed);
-              for (source, expected) in [(old, "done ok {true, 3}"),(changed, "done ok {false, 3}")] {
-                  accepted(&source);
-                  let run=observe(&source,17,"g1",Value::Int(Int::from_u64(50)));
-                  assert_eq!(run.verdict,Verdict::Same);
-                  println!("seed 17 g1(50): {}",run.oracle.end);
-                  assert_eq!(run.oracle.end.to_string(),expected);
-              }
-              let old=fuzz::program_in(111,5).print();
-              let projection="⊤ ▷ sample5 : i64 := window4.source1";
-              assert_eq!(old.matches(projection).count(),1);
-              let write="⊤ ▷ v3[0] ← 9";
-              let early=old.replace(projection,&format!("{write}\n{projection}"));
-              let after=old.replace(projection,&format!("{projection}\n{write}"));
-              for (label,source) in [("original",&old),("after projection",&after)] {
-                  accepted(source);
-                  let run=observe(source,111,"g0",Value::Bool(true));
-                  println!("seed 111 g0(true) {label}: {}",run.oracle.end);
-                  assert_eq!(run.verdict,Verdict::Same);
-                  assert_eq!(run.oracle.end.to_string(),"done done {}");
-              }
-              let checked=check::check(&villanelle_v2::load(&early).expect("early write resolves")).expect_err("live loan");
-              let run=observe(&early,111,"g0",Value::Bool(true));
-              let End::Stuck(stuck)=run.oracle.end else {panic!("expected stale loan")};
-              println!("seed 111 g0(true) before projection: X{} {}, checker [{}]",stuck.state,stuck.clause,checked.clause);
-              assert_eq!((stuck.state,stuck.clause,checked.clause),(4,"B1","L3"));
-              candidates(17,"g1",Value::Int(Int::from_u64(50)), "window8 : read_window :=", "sample9 : u32 :=");
-              candidates(111,"g0",Value::Bool(true), "window4 : read_window :=", "sample5 : i64 :=");
-          }
-          RUST
-          cargo run --locked --release --example view_probe | tee "$RUNNER_TEMP/probes.txt"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: view-source-probes
-          path: ${{ runner.temp }}/probes.txt
