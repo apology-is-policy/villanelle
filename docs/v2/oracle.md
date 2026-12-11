@@ -6941,6 +6941,17 @@ Run `applications/settings/host/smoke.sh target/debug/vn2`. The focused
 workflow exercised actual pipes on Linux and macOS. [Focused emit
 run](https://github.com/apology-is-policy/villanelle/actions/runs/48821162643)
 
+### 16.146 Listener and connection identities in a process report, 11 December 2026
+
+The opt-in JSON report gives an opaque identity to each listener and accepted
+connection. The real host fixture checks that the same identity appears at
+release, that subsequent resources receive fresh identities, and that file
+operations retain their order among socket events.
+
+Run `applications/settings/host/smoke.sh target/debug/vn2`. The focused native
+run checks the network report alongside the real socket host. [Network-report
+run](https://github.com/apology-is-policy/villanelle/actions/runs/48822869425)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -547,6 +547,12 @@ requires a real two-client run through this boundary, with independent
 responses, connection cleanup and the existing signal policy. The rules
 and study are in corpus section 8 and oracle section 16.144.
 
+RB27 is open at this checkpoint. The compiled scheduler can stop a
+member after its host operation has committed but before the member next
+runs. In the native resource fixture this released the transferred input
+and lost the returned lease. Section 7 records the
+observed traces.
+
 ## 4. The generator and what rests on it
 
 **RG1. `generate::valid` is one fixed program** (`v2/src/generate.rs:452`).
@@ -3982,6 +3988,15 @@ arm order, the early exit and an intervening test. Removing the covering
 exit produces X6 in the oracle and P6 in the checker. See oracle section
 16.117 and the [short gate](https://github.com/apology-is-policy/villanelle/actions/runs/48776547340).
 
+**RB27. Stopping a task after its host result has committed.** Found on
+11 December 2026. A child gives lease 1 to a host. The host finishes and
+returns lease 2. A fault in the owner then stops the child before it resumes.
+Both interpreters record the completed host call followed by one release of
+lease 2. The native C driver observed withdrawal of the completed operation
+and release of lease 1. The source and C driver exercise this case on an
+ordinary async control. The publication gate requires an independent native
+check of pending, committed, superseded-fault and already resumed operations.
+
 ## 8. Rails reader and formatter (`surface.rs`)
 
 **RS1. 1 of the 17 corpus files reads** **(reproduced)**, and that one prints
@@ -4644,6 +4659,7 @@ A finding is closed here with the date and the test that holds it.
 | RB24 | Closed 11 December 2026. The native swap evaluates both indices before an explicit exclusive receiver. The allocator in `collection_swap_native.rs` observes all three operand requests on success and a miss (section 7). |
 | RB25 | Closed 11 December 2026. The 25-scalar matrix in `v2/tests/string_trim.rs` holds the settings-key boundary at both target widths and optimization levels (section 7). |
 | RB26 | Closed 11 December 2026. `impossible_successors.rs` and `native_exit_histories.rs` hold the public C witness, 24 branch layouts and the reachable negative (section 7). |
+| RB27 | Open 11 December 2026. Stopping a ready task after host ownership transfers can release the wrong resource (section 7). |
 | RB22 | Found and closed 9 December 2026. Expansion took a decision on a callable parameter for a call of the control of its name, and could put in place a callee that decides on that control, where the parameter takes the decision. `expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14` (`v2/tests/closures.rs`); three mutants each fail it |
 | RB21 | Found and closed 5 December 2026. `fresh_names_follow_declaration_order_rb21` and the signature-width matrix compare exact expansions. |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |
