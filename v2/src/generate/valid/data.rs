@@ -1153,15 +1153,58 @@ impl Generator<'_> {
         {
             return None;
         }
+        let place = self.bind_operand_value(ctx, mode == BorrowMode::Exclusive, inner, value);
+        Some(Expr::Borrow(mode, Box::new(place)))
+    }
+
+    fn bind_operand_value(&mut self, ctx: &mut Ctx, mutable: bool, ty: &Type, value: Expr) -> Expr {
         self.hidden += 1;
         let hidden = format!("h{}", self.hidden);
         ctx.hidden.push(Command::Bind {
-            mutable: mode == BorrowMode::Exclusive,
+            mutable,
             name: hidden.clone(),
-            ty: Some(inner.clone()),
+            ty: Some(ty.clone()),
             value,
         });
-        Some(Expr::Borrow(mode, Box::new(name(&hidden))))
+        name(&hidden)
+    }
+
+    /// Supply a distinct text owner for a closure to read beside an exclusive
+    /// text operand. A temporary made for an earlier operand can be its lender.
+    pub(super) fn text_capture_beside_loan(&mut self, ctx: &mut Ctx) -> Option<Expr> {
+        let lent_text = ctx.exclusive.iter().any(|root| {
+            ctx.env
+                .get(root)
+                .is_some_and(|slot| slot.ty == Type::String)
+        }) || ctx.hidden.iter().any(|bind| {
+            matches!(
+                bind,
+                Command::Bind {
+                    mutable: true,
+                    ty: Some(Type::String),
+                    ..
+                }
+            )
+        });
+        if !lent_text {
+            return None;
+        }
+        let readers: Vec<_> = ctx
+            .env
+            .iter()
+            .filter(|(root, slot)| {
+                slot.ty == Type::String
+                    && !slot.gone
+                    && slot.lent != Some(BorrowMode::Exclusive)
+                    && !ctx.exclusive.contains(*root)
+            })
+            .map(|(root, _)| root)
+            .collect();
+        if !readers.is_empty() {
+            return Some(name(self.lambdas.pick(&readers)));
+        }
+        let value = Expr::String((*self.lambdas.pick(&STRINGS)).to_owned());
+        Some(self.bind_operand_value(ctx, false, &Type::String, value))
     }
 
     // Statements.
