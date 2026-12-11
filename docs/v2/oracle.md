@@ -5551,6 +5551,24 @@ originals and revalidates their certificates. Redirecting each write to
 the borrowed source produces `X4 B1` in the oracle and [L3] in precisely
 the affected controls (review RC49).
 
+### 16.70 Expressions inside iterator constructors, 11 December 2026
+
+A constructor field may contain a scalar conditional or a slice. Both had
+tokens that the reader also recognizes in a decision. A brace now looks
+only at its own nesting level for arm separators. A conditional at that
+level owns its own arrow and bar (review RS24).
+
+`offset` and `prefix` in `v2/tests/iterators/walk_expressions.rails`
+contribute five oracle/erased runs. They cover both initial offsets, an
+empty slice, a nonempty prefix and a rejected length handled by the
+program. The braced comparison runs conditional expressions inside the
+two arms of a real decision. Removing the bracket-depth correction while
+keeping the conditional fix still refuses the prefix constructor. The
+unchecked version in `stuck/walks.rails` finishes on an in-bounds input
+and ends at `X7 E-Slice` otherwise; the checker refuses that control at
+[P5]. The validated certificate text for the combined short gate contains
+3,383 certificates.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
