@@ -119,3 +119,31 @@ fn the_route_checks_authority_and_origin_before_selecting_a_method_and_target() 
     assert_eq!(count, 128);
     settings::check_native_cases(FILE, SOURCE, &cases, count);
 }
+
+#[test]
+fn an_update_takes_its_two_fields_and_rejects_malformed_objects_before_storage() {
+    const UPDATES: &str = r##"
+//! run update_body(∅, "no codec") => done wrong_media trace []
+//! run update_body({"content-type" ↦ "other"}, "no codec") => done wrong_media trace []
+//! run update_body({"content-type" ↦ "application/json"}, "broken") with [json_decode -> invalid {"duplicate key"}] => done invalid {"duplicate key"} trace []
+//! run update_body({"content-type" ↦ "application/json"}, "empty") with [json_decode -> decoded {∅}] => done invalid {"Expected exactly two string fields: key and value"} trace []
+//! run update_body({"content-type" ↦ "application/json"}, "one") with [json_decode -> decoded {{"key" ↦ "x"}}] => done invalid {"Expected exactly two string fields: key and value"} trace []
+//! run update_body({"content-type" ↦ "application/json"}, "three") with [json_decode -> decoded {{"key" ↦ "x", "value" ↦ "y", "extra" ↦ "z"}}] => done invalid {"Expected exactly two string fields: key and value"} trace []
+//! run update_body({"content-type" ↦ "application/json"}, "no key") with [json_decode -> decoded {{"other" ↦ "x", "value" ↦ "y"}}] => done invalid {"Missing key field"} trace []
+//! run update_body({"content-type" ↦ "application/json"}, "no value") with [json_decode -> decoded {{"key" ↦ "x", "other" ↦ "y"}}] => done invalid {"Missing value field"} trace []
+//! run update_body({"content-type" ↦ "application/json"}, "neither") with [json_decode -> decoded {{"first" ↦ "x", "second" ↦ "y"}}] => done invalid {"Missing key field"} trace []
+//! run update_body({"content-type" ↦ "application/json"}, "two") with [json_decode -> decoded {{"key" ↦ "é", "value" ↦ "čaj"}}] => done fields {"é", "čaj"} trace []
+//! run update_body({"content-type" ↦ "application/json; charset=utf-8"}, "empty value") with [json_decode -> decoded {{"key" ↦ "x", "value" ↦ ""}}] => done fields {"x", ""} trace []
+"##;
+    settings::check_native_cases(FILE, SOURCE, UPDATES, 11);
+    let reversed = SOURCE.replace("→ fields {key, value}", "→ fields {value, key}");
+    assert_ne!(reversed, SOURCE);
+    let result = script::check_surface_entry(FILE, &format!("{reversed}\n{UPDATES}"));
+    assert_eq!(result.failures.len(), 2, "{:?}", result.failures);
+    assert!(
+        result
+            .failures
+            .iter()
+            .all(|message| message.contains("expected done fields"))
+    );
+}

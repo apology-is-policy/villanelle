@@ -65,6 +65,21 @@ control key_body(headers: &string ⇀ string, body: string)
 │ └ missing       → invalid {"Expected exactly one string field: key"}
 ╵
 
+control update_body(headers: &string ⇀ string, body: string)
+    ■ fields {key: string, value: string} │ invalid {message: string} │ wrong_media
+│ Δ object_body(headers, body)
+│ ├ decoded {~values}
+│ ├ invalid     → ■
+│ └ wrong_media → ■
+│ ? len(values) ≠ 2 → ■ invalid {"Expected exactly two string fields: key and value"}
+│ Δ values.remove("key")
+│ ├ removed {key}
+│ └ missing → ■ invalid {"Missing key field"}
+│ ■ Δ values.remove("value")
+│ ├ removed {value} → fields {key, value}
+│ └ missing         → invalid {"Missing value field"}
+╵
+
 control lookup_setting(path: &string, headers: &string ⇀ string, body: string) ■ auto
 │ Δ key_body(headers, body)
 │ ├ key {key}
