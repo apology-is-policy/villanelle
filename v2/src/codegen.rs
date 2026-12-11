@@ -26,6 +26,7 @@
 
 mod guarded_merge;
 mod host_wait;
+mod immutable_receiver;
 mod root_cancel;
 mod tasks;
 
@@ -5595,6 +5596,12 @@ fn emit_body_unit<'a>(
     unit_out_term: Option<(String, Type)>,
     pre_bound_var_count: usize,
 ) -> Result<(), String> {
+    let promotion = match unit {
+        UnitKind::Control { id, frame: None } if reg.refused_frame.is_none() => {
+            immutable_receiver::promotion(program, id)
+        }
+        _ => None,
+    };
     let mut plan = build_plan(program, body, pre_bound_var_count);
     let roles = classify_body_roles(body);
     // The message of a fault has one owner. A contingency holds it for
@@ -6152,6 +6159,16 @@ fn emit_body_unit<'a>(
                     arguments,
                     arms,
                 } => {
+                    if b_id == 0
+                        && let Some((pc, param)) = promotion
+                        && pc == s_idx
+                    {
+                        let local = emitter.alloc_temp("i1");
+                        let _ = writeln!(
+                            emitter.code,
+                            "  %receiver.value = load i1, ptr %p{param}\n  store i1 %receiver.value, ptr {local}\n  store ptr {local}, ptr %slot_{param}"
+                        );
+                    }
                     // This is a layout choice for a miss which already leads directly to ⊥.
                     // Keep the normal result for all other dispositions and history writes.
                     let swap_miss = if matches!(

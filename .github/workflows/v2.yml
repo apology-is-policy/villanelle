@@ -1,94 +1,105 @@
-name: V2 full regression campaigns
-on: workflow_dispatch
+name: v2 core and oracle
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/v2.yml
+      - v2/**
+
 permissions:
   contents: read
+
 env:
-  RUSTUP_TOOLCHAIN: 1.97.1
   CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: never
+  RUSTUP_TOOLCHAIN: 1.97.1
+
 jobs:
-  build:
+  test:
+    name: Tests, lints and the conformance suite
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: v2
     steps:
       - uses: actions/checkout@v4
-      - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-binary
-          path: v2/target/release/vn2
-  campaign:
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 350
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: gate-slice1
-            options: '["--slice","1","--seed","1","--count","600","--show"]'
-          - name: s1-checked
-            options: '["--slice","1","--seed","1","--count","300"]'
-          - name: gate-s2a
-            options: '["--slice","2","--seed","1","--count","300","--seconds","10"]'
-          - name: gate-s2b
-            options: '["--slice","2","--seed","301","--count","600","--seconds","10"]'
-          - name: gate-s3
-            options: '["--slice","3","--seed","1","--count","900","--seconds","10"]'
-          - name: gate-s4
-            options: '["--slice","4","--seed","1","--count","900","--seconds","10"]'
-          - name: gate-n1
-            options: '["--slice","1","--seed","1","--count","300","--native"]'
-          - name: gate-n2
-            options: '["--slice","2","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-n3
-            options: '["--slice","3","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-n4
-            options: '["--slice","4","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-m1
-            options: '["--slice","1","--seed","1","--count","25","--mutants"]'
-          - name: gate-m2
-            options: '["--slice","2","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: gate-m3
-            options: '["--slice","3","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: gate-m4
-            options: '["--slice","4","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: wide-1
-            options: '["--slice","1","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-5
-            options: '["--slice","5","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-2
-            options: '["--slice","2","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-3
-            options: '["--slice","3","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-4
-            options: '["--slice","4","--seed","1","--count","10000","--seconds","10"]'
-          - name: phase5-mutants
-            options: '["--slice","5","--seed","1","--count","40","--mutants","--seconds","10"]'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-binary
-          path: build
-      - run: df -h . && chmod +x build/vn2
-      - name: Run campaign and retain the checker output
-        env:
-          OPTIONS: ${{ matrix.options }}
-        shell: python
+      - name: Install the toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
+      - name: Check free space
+        run: df -h .
+      - name: Format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Immutable receiver focus
+        run: cargo test --locked --test immutable_receiver --test guarded_merge_native --test library_stable_sort
+      - name: Test
+        run: cargo test --locked --no-fail-fast
+      - name: Conformance suite through the command line
+        run: cargo run --locked --bin vn2 -- test tests/slice1/*.core tests/slice1_surface/*.rails tests/slice2/*.core tests/slice2_surface/*.rails tests/slice3/*.core tests/slice3_surface/*.rails tests/slice4/*.core tests/slice4_surface/*.rails tests/closures/*.core tests/closures/*.rails tests/slices/*.core tests/slices/*.rails tests/iterators/*.rails
+      - name: Check Rails surface programs and validate certificates
+        run: cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails
+      - name: Write the certificate text and validate it from the text alone
         run: |
-          import hashlib, json, os, pathlib, subprocess, sys
-          root = pathlib.Path.cwd()
-          evidence = root / "report"
-          evidence.mkdir()
-          cmd = [str(root/"build/vn2"), "fuzz", *json.loads(os.environ["OPTIONS"]), "--out", str(evidence/"findings")]
-          with (evidence/"stdout.txt").open("wb") as out, (evidence/"stderr.txt").open("wb") as err:
-              result = subprocess.run(cmd, stdout=out, stderr=err, cwd=root/"v2")
-          files = {str(f.relative_to(evidence)): hashlib.sha256(f.read_bytes()).hexdigest() for f in evidence.rglob("*") if f.is_file()}
-          (evidence/"campaign.json").write_text(json.dumps({"options": cmd[2:-2], "status": result.returncode, "sha256": files}, indent=2))
-          print((evidence/"campaign.json").read_text())
-          sys.exit(result.returncode)
-      - uses: actions/upload-artifact@v4
+          cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails --certificates > "$RUNNER_TEMP/certificates.txt" || { grep '^#' "$RUNNER_TEMP/certificates.txt"; exit 1; }
+          tail -n 1 "$RUNNER_TEMP/certificates.txt"
+          cargo run --locked --bin vn2 -- validate "$RUNNER_TEMP/certificates.txt"
+      - name: Check canonical Rails surface formatting
+        run: cargo run --locked --bin vn2 -- format tests/slice1_surface/show_file.rails tests/slice1_surface/groups_and_auto.rails tests/slice1_surface/loops_and_paths.rails tests/slice1_surface/limits.rails tests/slice1_surface/recursion.rails tests/slice1_surface/conversions.rails tests/slice1_surface/numbers.rails tests/slice1_surface/conditionals.rails tests/slice1_surface/value_decisions.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/slice4_surface/*.rails tests/closures/*.rails tests/closures/lib/*.rails tests/slices/*.rails tests/iterators/*.rails --check
+      - name: Expand calls (Theorem 4) and emit Phase 4 typed LLVM IR and C ABI
+        run: |
+          cargo run --locked --bin vn2 -- expand tests/slice1_surface/groups_and_auto.rails > /dev/null
+          cargo run --locked --bin vn2 -- emit-llvm tests/slice1_surface/spend.rails > /dev/null
+          cargo run --locked --bin vn2 -- emit-c tests/slice1_surface/spend.rails > /dev/null
+          for f in tests/slice2_surface/*.rails; do
+            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
+            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
+            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
+          done
+          for f in tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails; do
+            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
+            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
+            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
+          done
+      - name: Modules, generics and full Rails format selection
+        run: |
+          cargo run --locked --bin vn2 -- test tests/modules/*.rails tests/generics/*.rails
+          cargo run --locked --bin vn2 -- format tests/format/heads_and_forms.rails tests/format/alignment.rails tests/format/conditions.rails tests/format/statements.rails tests/format/arms.rails tests/modules/lib/numbers.rails tests/modules/lib/shapes.rails tests/generics/pairs.rails tests/generics/choices.rails tests/generics/traits.rails tests/generics/corpus_search.rails tests/generics/corpus_ordering.rails tests/generics/corpus_reduction.rails tests/generics/corpus_partition.rails tests/generics/assigned_places.rails tests/generics/conditions.rails tests/generics/boxes.rails tests/generics/resources.rails tests/generics/instances_in_bodies.rails tests/generics/binders.rails --check
+      - name: Compare ordinary and experimental compiler emission costs
+        run: |
+          set -euo pipefail
+          cargo build --locked --release --bin vn2
+          cp target/release/vn2 "$RUNNER_TEMP/receiver"
+          git fetch -q --depth=1 origin a21859a8217b5991710c3e5c92d384811d41b1e8
+          bench=../experiments/collections_review/powersort_native
+          mkdir -p "$bench"
+          git show FETCH_HEAD:experiments/collections_review/powersort_native/consumer.rails > "$bench/consumer.rails"
+          git fetch -q --depth=1 origin 13d66877c656e73a790b094d47a114dcc4df3604
+          git show 13d66877c656e73a790b094d47a114dcc4df3604:v2/src/codegen.rs > src/codegen.rs
+          cargo build --locked --release --bin vn2
+          cp target/release/vn2 "$RUNNER_TEMP/ordinary"
+          export BENCH_SOURCE="$bench/consumer.rails"
+          python3 - <<'PYEMIT'
+          import csv,hashlib,os,subprocess,time
+          from pathlib import Path
+          tmp=Path(os.environ['RUNNER_TEMP'])
+          cpu=min(os.sched_getaffinity(0));os.sched_setaffinity(0,{cpu})
+          source=os.environ['BENCH_SOURCE']
+          fixtures={'ordering':source,'small':'tests/slice1_surface/groups_and_auto.rails'}
+          with open('emission-cost.csv','w') as f:
+              rows=csv.writer(f);rows.writerow(['fixture','round','compiler','wall_ns','ir_bytes','ir_sha256'])
+              for label,path in fixtures.items():
+                  for i in range(24):
+                      order=['ordinary','receiver'] if i%2==0 else ['receiver','ordinary']
+                      for name in order:
+                          start=time.perf_counter_ns()
+                          ir=subprocess.check_output([tmp/name,'emit-llvm',path])
+                          ns=time.perf_counter_ns()-start
+                          rows.writerow([label,i,name,ns,len(ir),hashlib.sha256(ir).hexdigest()])
+          PYEMIT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: gate-${{ matrix.name }}
-          path: report
+          name: emission-cost
+          path: v2/emission-cost.csv
