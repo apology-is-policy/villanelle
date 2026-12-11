@@ -43,7 +43,7 @@ for order in forward reverse; do
         for ((i=${#objects[@]}-1;i>=0;i--)); do reversed+=("${objects[i]}"); done
         objects=("${reversed[@]}")
     fi
-    "$cc" -DCROSS_SCAN -std=c11 -O3 -march=native -Wall -Wextra -Werror driver.c "${objects[@]}" matched-rust.link.o rust.a -ldl -lpthread -lm -o cross
-    taskset -c "$cpu" ./cross > "$order.csv"
+    "$cc" -DCROSS_SCAN -std=c11 -O3 -march=native -Wall -Wextra -Werror driver.c "${objects[@]}" matched-rust.link.o rust.a -ldl -lpthread -lm -o scan-compare.exe
+    taskset -c "$cpu" ./scan-compare.exe > "$order.csv"
     python3 summarize.py "$order.csv" "$order-medians.csv" rails rust_powersort rust_std rust_matched "${variants[@]}"
 done
