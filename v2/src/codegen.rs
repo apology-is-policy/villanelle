@@ -26,6 +26,7 @@
 
 mod guarded_merge;
 mod host_wait;
+mod literal_region;
 mod root_cancel;
 mod tasks;
 mod text_join;
@@ -2302,17 +2303,7 @@ fn emit_type_decls(out: &mut String, reg: &RuntimeRegistry<'_>, include_slice2: 
     if emit_agg || !reg.str_literals.is_empty() {
         let _ = writeln!(out);
     }
-    for (name, bytes) in &reg.str_literals {
-        let len = bytes.len() + 1;
-        let escaped = format_llvm_cbytes(bytes);
-        let _ = writeln!(
-            out,
-            "{name} = private unnamed_addr constant [{len} x i8] c\"{escaped}\""
-        );
-    }
-    if !reg.str_literals.is_empty() {
-        let _ = writeln!(out);
-    }
+    literal_region::declare(out, &reg.str_literals);
     if reg.needed_libc
         || reg.needed_str
         || reg.needed_vec_grow
@@ -2462,6 +2453,9 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let _ = writeln!(out, "  ret %vn2.string %v");
         let _ = writeln!(out, "copy:");
         let _ = writeln!(out, "  %p = extractvalue %vn2.string %v, 0");
+        let mut l64 = "%l64".to_string();
+        let len64 = zext_u_to_64("%len", &mut l64, out);
+        literal_region::share_or_copy(out, literal_region::extent(&reg.str_literals), u, &len64);
         let _ = writeln!(out, "  %new_cap = add {u} %len, 1");
         let _ = writeln!(out, "  %over = icmp eq {u} %new_cap, 0");
         let _ = writeln!(out, "  br i1 %over, label %exhausted, label %alloc");
@@ -2469,9 +2463,7 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let _ = writeln!(out, "  call void @vn2_exhaust()");
         let _ = writeln!(out, "  unreachable");
         let _ = writeln!(out, "alloc:");
-        let mut l64 = "%l64".to_string();
         let mut nc64 = "%nc64".to_string();
-        let len64 = zext_u_to_64("%len", &mut l64, out);
         let ncap64 = zext_u_to_64("%new_cap", &mut nc64, out);
         let _ = writeln!(out, "  %buf = call ptr @malloc(i64 {ncap64})");
         emit_storage_check(out, "%buf", &ncap64, "buf");
