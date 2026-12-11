@@ -38,6 +38,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+mod rails_walks;
+pub use rails_walks::{Counts as RailsWalkCounts, source as rails_walk_source};
+
 #[derive(Clone, Debug)]
 pub struct Options {
     /// Whether the checker is asked about each program.
@@ -82,8 +85,9 @@ pub struct Finding {
     pub seed: u64,
     pub kind: &'static str,
     pub detail: String,
-    /// The program, or the mutant, in the core text form.
+    /// The original source of the finding. Rails walks also retain their explicit core loop.
     pub program: String,
+    pub reference_core: Option<String>,
 }
 
 /// What became of the mutants of one kind.
@@ -101,6 +105,7 @@ pub struct KindCount {
 
 #[derive(Clone, Debug, Default)]
 pub struct Report {
+    pub rails_walks: RailsWalkCounts,
     pub programs: u64,
     pub runs: u64,
     /// The runs that ended in a fault that left the entry, and those that
@@ -307,6 +312,9 @@ pub fn program_in(seed: u64, slice: u8) -> crate::syntax::Program {
 /// sees to `report`.
 pub fn one(seed: u64, options: &Options, report: &mut Report) {
     one_of(seed, program_in(seed, options.slice), options, report);
+    if options.slice == 5 {
+        rails_walks::try_seed(seed, options, report);
+    }
 }
 
 /// Tries `tree` as [`one`] tries the program of `seed`, with the entries,
@@ -322,6 +330,7 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
             kind,
             detail,
             program: program.to_string(),
+            reference_core: None,
         });
     };
 
@@ -795,6 +804,13 @@ impl Report {
             "{} programs, {} runs, {} accepted by the checker\n",
             self.programs, self.runs, self.accepted
         );
+        let walks = &self.rails_walks;
+        if walks.programs > 0 {
+            out.push_str(&format!(
+                "{} generated Rails walks, {} pairs checked, {} inputs and widths compared against the explicit loop and expected output, {} compiled walk runs\n",
+                walks.programs, walks.accepted_pairs, walks.compared_pairs, walks.native_runs
+            ));
+        }
         if self.faulted + self.terminated > 0 {
             out.push_str(&format!(
                 "{} of the runs end in a fault and {} with `terminate n`\n",
