@@ -7729,10 +7729,12 @@ fn emit_swap(
     on_done: impl FnOnce(&mut IrEmitter<'_, '_>, &str, &[Vec<String>], Vec<ReadOperand>),
 ) {
     let access = VarAccess::ControlSlots(body);
-    let vector = em.emit_read_operand(&arguments[0], &access);
-    let vector_ptr = em.read_operand_ptr(&vector).to_string();
+    // [E-Operands]: evaluate the two value indices before resolving the
+    // exclusive vector place. Its path may itself have a computed index.
     let left = em.emit_expr(&arguments[1], &access);
     let right = em.emit_expr(&arguments[2], &access);
+    let vector = em.emit_read_operand(&arguments[0], &access);
+    let vector_ptr = em.read_operand_ptr(&vector).to_string();
     let Type::Vector(element) = arguments[0].ty().deref_type().clone() else {
         unreachable!();
     };

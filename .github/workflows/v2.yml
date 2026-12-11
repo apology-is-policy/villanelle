@@ -1,25 +1,30 @@
-name: Private adjacent merge reference
+name: native swap operand-order review
 on: workflow_dispatch
 permissions:
   contents: read
 env:
-  RUSTUP_TOOLCHAIN: 1.97.1
   CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: never
+  RUSTUP_TOOLCHAIN: 1.97.1
 jobs:
   focused:
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
     steps:
       - uses: actions/checkout@v4
-      - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cargo build --locked --bin vn2
-      - run: target/debug/vn2 format library/ordering.rails --write
-      - uses: actions/upload-artifact@v4
-        with:
-          name: formatted-ordering
-          path: v2/library/ordering.rails
-      - run: target/debug/vn2 check --certificates library/ordering.rails > "$RUNNER_TEMP/ordering.cert" && target/debug/vn2 validate "$RUNNER_TEMP/ordering.cert"
-      - if: always()
-        run: cargo test --locked --test library_ordering_merge --no-fail-fast
+      - run: |
+          df -h .
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
+      - working-directory: v2
+        run: |
+          cargo fmt --check
+          cargo test --locked --test collection_swap_native --test collection_swap -- --nocapture
+          cargo clippy --locked --all-targets -- -D warnings
+      - working-directory: v2
+        run: |
+          git fetch --depth=1 origin 736a20a2cdaac6ecfae06b6582070b40896c1510
+          git show FETCH_HEAD:v2/src/codegen.rs > src/codegen.rs
+          if cargo test --locked --test collection_swap_native swap_retains -- --nocapture > "$RUNNER_TEMP/old.log" 2>&1; then
+            cat "$RUNNER_TEMP/old.log"
+            exit 1
+          fi
+          grep -F 'operand allocation 1 requested 3 bytes' "$RUNNER_TEMP/old.log"
