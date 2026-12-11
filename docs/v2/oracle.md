@@ -7599,6 +7599,33 @@ returned foreign borrow. Run `python3 compare.py` in
 The archive has 336 paired medians with equal checksums and iteration counts
 and the original size and retention rows.
 
+### 16.181 Floating-point arguments to generated pure functions, 11 December 2026
+
+A pure function can receive a generated float of either precision. A
+float-returning function can return its parameter directly. The generator
+checks the argument against the formal type when choosing a call and when
+reasoning about its result. At an indirect call it uses the formal precision
+as well. A first draft wrote a Boolean comparison for an f64 argument at seed
+384. That program failed resolution.
+
+Among the first 600 programs eleven had actual float arguments, seven f32
+arguments and sixteen f64. The revised 100-mutant draw kept 94 original and
+mutant pairs byte-identical. The six new explanations include the two unused
+shared reborrows and the local boundary around an await at seed 12. There were
+171,408 comparisons, with 1,504 differing observations, zero stuck accepted
+mutants and zero search limits. All 93 ordinarily equivalent and seven
+valid-but-different mutants have an explanation. The four targeted native
+seeds produced 1,548 comparisons with zero findings. Seed 126’s generated f64
+identity returned two different inputs. Negating the generated body failed
+both expected results. [Targeted native
+comparison](https://github.com/apology-is-policy/villanelle/actions/runs/48855046178)
+
+In the ten-thousand-seed run the checker accepted every program. The campaign
+recorded 1,600,395 interpreter comparisons and zero findings. The forty-seed
+mutation campaign tried 17,260 mutants. The targeted jobs recorded 1,548
+compiled runs with zero findings. [Reports and recorded
+digests](https://github.com/apology-is-policy/villanelle/actions/runs/48855257812)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
