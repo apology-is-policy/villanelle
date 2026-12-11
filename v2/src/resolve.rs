@@ -3917,6 +3917,51 @@ impl<'g, 'a> Builder<'g, 'a> {
                     contract,
                 ))
             }
+            "$text_step" => {
+                let [source, at] = arguments else {
+                    return fail(
+                        line,
+                        "C1",
+                        "`$text_step` takes a shared string and a byte position",
+                    );
+                };
+                let source = typer.build(
+                    source,
+                    &Type::Ref(BorrowMode::Shared, Box::new(Type::String)),
+                )?;
+                let at = typer.build(at, &Type::Int(IntType::Usize))?;
+                let fields = [("value", IntType::U32), ("next", IntType::Usize)]
+                    .into_iter()
+                    .map(|(name, ty)| Parameter {
+                        name: name.to_string(),
+                        ty: Type::Int(ty),
+                        origins: Vec::new(),
+                        held: Vec::new(),
+                    })
+                    .collect();
+                let contract = vec![
+                    Alternative {
+                        name: "found".to_string(),
+                        fields,
+                        condition: None,
+                    },
+                    Alternative {
+                        name: "finished".to_string(),
+                        fields: Vec::new(),
+                        condition: None,
+                    },
+                ];
+                Ok((
+                    0,
+                    Operation::Builtin {
+                        op: BuiltinOp::TextStep,
+                        target: None,
+                        contract: contract.clone(),
+                    },
+                    vec![source, at],
+                    contract,
+                ))
+            }
             "total_order" => {
                 if arguments.len() != 2 {
                     return fail(line, "C1", "`total_order` takes 2 arguments");

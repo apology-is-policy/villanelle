@@ -4549,6 +4549,27 @@ impl<'a> Machine<'a> {
                     Ok((1, Vec::new()))
                 }
             }
+            BuiltinOp::TextStep => {
+                let Value::String(text) = self.deref_checked(&vals[0])? else {
+                    return fail(10, "E-Text", "a scalar walk requires a string");
+                };
+                let at = integer(vals.remove(1))?;
+                self.count("E-TextStep");
+                let Some((at, scalar)) = byte_position(&at).and_then(|at| {
+                    let scalar = text.get(at..)?.chars().next()?;
+                    Some((at, scalar))
+                }) else {
+                    return Ok((1, Vec::new()));
+                };
+                let next = at + scalar.len_utf8();
+                Ok((
+                    0,
+                    vec![
+                        Value::Int(Int::from_u64(u64::from(scalar))),
+                        Value::Int(Int::from_u64(next as u64)),
+                    ],
+                ))
+            }
             BuiltinOp::TotalOrder => {
                 // Section 6.6: NaN after every number, `-0.0` before `0.0`.
                 let right = float(vals.remove(1))?;

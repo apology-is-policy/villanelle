@@ -212,6 +212,7 @@ impl Coverage {
         } = command
         {
             match op {
+                BuiltinOp::TextStep => self.hit("text-step"),
                 BuiltinOp::TotalOrder => self.hit("total-order"),
                 BuiltinOp::Truncate(_) => self.hit("truncate"),
                 _ => {}

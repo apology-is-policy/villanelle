@@ -2776,6 +2776,7 @@ fn changes_collection(op: BuiltinOp, alt_pos: usize) -> bool {
         BuiltinOp::Take
         | BuiltinOp::Get
         | BuiltinOp::EntryAt
+        | BuiltinOp::TextStep
         | BuiltinOp::Emit
         | BuiltinOp::CheckedAdd
         | BuiltinOp::CheckedSub
@@ -4593,6 +4594,7 @@ impl<'a> BodyChecker<'a> {
                 | BuiltinOp::Get
                 | BuiltinOp::EntryAt
                 | BuiltinOp::Emit
+                | BuiltinOp::TextStep
                 | BuiltinOp::TotalOrder
                 | BuiltinOp::Truncate(_)
                 | BuiltinOp::CheckedAdd
@@ -4659,6 +4661,31 @@ impl<'a> BodyChecker<'a> {
                         let is_empty = self.solver.eq(&len_old, &LinearTerm::from_i128(0));
                         self.solver.add_fact(atom, is_empty);
                     }
+                }
+            }
+            BuiltinOp::TextStep => {
+                let [text, at] = arg_terms else { return };
+                let len_id = self.solver.intern_term(AtomTerm::Len(text.clone()));
+                let len = LinearTerm::var(len_id);
+                let boundary = scalar_boundary(&mut self.solver, text, at);
+                let before_end = self.solver.lt(at, &len);
+                let found = self.solver.bdd.and(boundary, before_end);
+                if alt_pos == 0 {
+                    self.solver.add_fact(atom, found);
+                    let [value, next] = field_terms else { return };
+                    let advance = self.solver.lt(at, next);
+                    let within = self.solver.le(next, &len);
+                    let next_boundary = scalar_boundary(&mut self.solver, text, next);
+                    let below_surrogates = self.solver.lt(value, &LinearTerm::from_i128(0xd800));
+                    let above_surrogates = self.solver.lt(&LinearTerm::from_i128(0xdfff), value);
+                    let scalar = self.solver.bdd.or(below_surrogates, above_surrogates);
+                    let limit = self.solver.le(value, &LinearTerm::from_i128(0x10ffff));
+                    for fact in [advance, within, next_boundary, scalar, limit] {
+                        self.solver.add_fact(atom, fact);
+                    }
+                } else {
+                    let finished = self.solver.bdd.not(found);
+                    self.solver.add_fact(atom, finished);
                 }
             }
             BuiltinOp::Get => {

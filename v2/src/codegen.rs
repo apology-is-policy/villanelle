@@ -29,6 +29,7 @@ mod host_wait;
 mod root_cancel;
 mod tasks;
 mod text_join;
+mod text_step;
 mod text_view;
 mod text_view_abi;
 
@@ -7211,6 +7212,7 @@ fn emit_builtin_call(
 ) {
     let u = em.usize_ty();
     match op {
+        BuiltinOp::TextStep => text_step::emit(em, body, arguments, out_slots, on_done),
         BuiltinOp::TotalOrder => emit_total_order(em, body, arguments, out_slots, on_done),
         BuiltinOp::Truncate(target) => {
             emit_truncate(em, body, target, arguments, out_slots, on_done)
