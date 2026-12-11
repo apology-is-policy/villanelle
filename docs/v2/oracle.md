@@ -6093,6 +6093,24 @@ refused at [P3] and stuck at [X7]. Invalid pending records exercise the
 ordinary `invalid` outcome. Run `cargo test --test powersort_schedule` in the
 v2 crate.
 
+### 16.93 The checked adjacent-merge reference, 11 December 2026
+
+The private merge accepts adjacent sorted runs inside one owning vector and an
+empty workspace. When the left run is shorter or equal it fills forwards,
+taking the left owner on a tie. When the right run is shorter it fills
+backwards, taking the right owner on a tie. The checked reference keeps every
+owner in the vector and moves a selected owner by adjacent exchanges. Its
+outcome preserves vector length and returns the workspace empty.
+
+The [reference
+comparisons](https://github.com/apology-is-policy/villanelle/actions/runs/48753641960)
+replay 800 pairs of small sorted runs in both comparator directions. Distinct
+original IDs and sentinels detect reordered ties and writes beyond the range.
+Forty compiled runs returned the same IDs. A host separately observes both
+original string owners passed to each comparison and their order. Four invalid
+range/workspace calls are refused at [P3] and stuck at [X7]. Run `cargo test
+--test library_ordering_merge` in the v2 crate.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

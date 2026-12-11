@@ -95,3 +95,54 @@ control prepare_run<order: comparator>(values: &~[order.item], first: usize, rul
 │ ║ Δ insert_at(~values, first, i, rule): inserted
 │ ║ ↑ extend(i + 1)
 ╵
+
+┄ The reference move keeps every owner in the vector at each comparison.
+control slide_owner<item>(values: &~[item], from: usize, to: usize)
+    ⊢ from < len(values) ∧ to < len(values)
+    ■ moved ⇐ len(values) = len(old(values))
+│ n := len(values)
+│ ↻ slide(i: usize := from)
+│ ║ ⊢ i < n ∧ to < n ∧ len(values) = n
+│ ║ ? i = to → ■ moved
+│ ║ ? i < to →
+│ ║ ┆ Δ values.swap(i, i + 1): swapped │ out_of_bounds → ⊥
+│ ║ ┆ ↑ slide(i + 1)
+│ ║ Δ values.swap(i - 1, i): swapped │ out_of_bounds → ⊥
+│ ║ ↑ slide(i - 1)
+╵
+
+┄ Merge adjacent ordered runs. The shorter run determines the direction.
+┄ The scratch owns no elements between calls and can retain storage for the next merge.
+control merge_adjacent<order: comparator>(
+    values: &~[order.item], scratch: &~[order.item], first: usize, middle: usize, end: usize,
+    rule: &order
+) ⊢ first ≤ middle ∧ middle ≤ end ∧ end ≤ len(values) ∧ len(scratch) = 0
+    ■ merged ⇐ len(values) = len(old(values)) ∧ len(scratch) = 0
+│ n := len(values)
+│ ? first = middle ∨ middle = end → ■ merged
+│ ? middle - first ≤ end - middle →
+│ ┆ ↻ front(i: usize := first, j: usize := middle)
+│ ┆ ║ ⊢ first ≤ i ∧ i ≤ j ∧ j ≤ end ∧ end ≤ n ∧ len(values) = n
+│ ┆ ║ ? i = j ∨ j = end → ■ merged
+│ ┆ ║ take_right := Δ rule.compare(values[i], values[j])
+│ ┆ ║ ├ before → false
+│ ┆ ║ ├ equal  → false
+│ ┆ ║ └ after  → true
+│ ┆ ║ ? take_right →
+│ ┆ ║ ┆ Δ slide_owner(~values, j, i): moved
+│ ┆ ║ ┆ ↑ front(i + 1, j + 1)
+│ ┆ ║ ↑ front(i + 1, j)
+│ ↻ back(j: usize := middle, k: usize := end)
+│ ║ ⊢ first ≤ j ∧ j ≤ k ∧ k ≤ end ∧ end ≤ n ∧ len(values) = n
+│ ║ ? j = first ∨ k = j → ■ merged
+│ ║ left := j - 1
+│ ║ right := k - 1
+│ ║ take_left := Δ rule.compare(values[left], values[right])
+│ ║ ├ before → false
+│ ║ ├ equal  → false
+│ ║ └ after  → true
+│ ║ ? take_left →
+│ ║ ┆ Δ slide_owner(~values, left, right): moved
+│ ║ ┆ ↑ back(left, right)
+│ ║ ↑ back(j, right)
+╵
