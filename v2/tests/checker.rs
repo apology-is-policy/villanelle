@@ -1849,6 +1849,24 @@ fn the_map_contingency_of_rc46_has_an_answer() {
     stuck_and_rejected("P6", &stuck);
 }
 
+/// RC46 remains open on this shorter history. With the ordinary step
+/// allowance, `vn2 check tests/kernels/rc46_reduced_map_history.core` reaches
+/// [J6] at the inner escalation. Keep both concrete oracle outcomes while
+/// the checker cannot yet decide whether that history is feasible.
+#[test]
+fn the_shorter_map_history_of_rc46_runs_in_the_oracle() {
+    let source = include_str!("kernels/rc46_reduced_map_history.core");
+    let stuck = source
+        .replace("⊤ ▷ escalate", "⊤ ▷ ⊥")
+        .replace("done ok {}", "stuck X6 E-Impossible");
+    for (program, stuck_runs) in [(source, 0), (stuck.as_str(), 1)] {
+        let report = villanelle_v2::script::check(program);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(report.runs, 1);
+        assert_eq!(report.stuck.len(), stuck_runs);
+    }
+}
+
 /// The two translations of a conditional have equal values in every model.
 #[test]
 fn the_repeated_conditional_of_rc46_has_an_answer() {
