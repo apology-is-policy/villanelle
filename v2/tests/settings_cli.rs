@@ -1,5 +1,8 @@
 //! Exercise the public CLI decisions of the maintained settings application.
-use villanelle_v2::{check, codegen, differential, host, script, surface};
+#[path = "support/settings.rs"]
+mod settings;
+
+use villanelle_v2::script;
 
 const FILE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -24,40 +27,7 @@ const CASES: &str = r##"
 
 #[test]
 fn the_cli_prints_the_expected_message_and_preserves_every_file_result() {
-    let report = script::check_surface_entry(FILE, &format!("{SOURCE}\n{CASES}"));
-    assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert_eq!((report.runs, report.compared), (12, 12));
-    let elaborated = surface::elaborate_file(FILE).unwrap();
-    let (typed, runs) = script::native_surface_runs(&elaborated, CASES).unwrap();
-    check::check(&typed).unwrap().revalidate().unwrap();
-    assert_eq!(runs.len(), 12);
-    for bits in [32, 64] {
-        let expected: Vec<_> = runs
-            .iter()
-            .map(|run| {
-                let mut replies = host::Script {
-                    answers: run.answers.clone().into(),
-                };
-                let result = differential::compare(
-                    &typed,
-                    &run.entry,
-                    run.arguments.clone(),
-                    &mut replies,
-                    &run.config(bits),
-                );
-                assert_eq!(result.verdict, differential::Verdict::Same);
-                assert!(replies.answers.is_empty());
-                (result.oracle.end.to_string(), result.oracle.trace)
-            })
-            .collect();
-        for opt in [0, 2] {
-            let actual = codegen::run_native_batch(&typed, &runs, bits, opt).unwrap();
-            assert_eq!(actual.len(), expected.len());
-            for ((end, trace), (want, events)) in actual.iter().zip(&expected) {
-                assert_eq!((&end.to_string(), trace), (want, events));
-            }
-        }
-    }
+    settings::check_native_cases(FILE, SOURCE, CASES, 12);
 }
 
 #[test]
