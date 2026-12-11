@@ -21,3 +21,5 @@ python3 "$host/test_status_edits.py" "$vn2" "$tmp"
 "$host/build.sh" --server "$host/combined.rails" "$host/combined_smoke.c" "$vn2" "$tmp/combined"
 mkdir "$tmp/combined-data"
 (cd "$tmp/combined-data" && "$tmp/combined")
+"$host/build.sh" --server "$host/../server.rails" "$host/server_exchange.c" "$vn2" "$tmp/exchange"
+python3 "$host/test_exchange.py" "$tmp/exchange"

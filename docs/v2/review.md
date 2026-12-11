@@ -528,6 +528,15 @@ live connection, task-set admission, signal-driven shutdown and the full
 settings server entry still require their own evidence (oracle sections
 16.130–16.136). [Campaign run](https://github.com/apology-is-policy/villanelle/actions/runs/48816377231)
 
+The maintained settings exchange now has a single-connection executable
+fixture. Eight real TCP clients checked complete responses, including HEAD,
+and shared a file across process launches for update, lookup and removal.
+A rejected host header preserved the original file bytes. Five scripted
+exchanges separately check disconnect, read failure, send failure, shutdown
+and an uncertain replacement. Section 16.140 of the oracle document gives
+the command. Concurrency and the complete server launch still have
+separate exits.
+
 ## 4. The generator and what rests on it
 
 **RG1. `generate::valid` is one fixed program** (`v2/src/generate.rs:452`).

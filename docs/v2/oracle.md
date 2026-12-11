@@ -6846,6 +6846,21 @@ EOF. Removing the loopback archive dependency from this build leaves the
 socket symbol unresolved. [Linux and macOS
 results](https://github.com/apology-is-policy/villanelle/actions/runs/48817514841)
 
+### 16.140 A settings exchange from the wire to the file, 11 December 2026
+
+The generated exchange receives a request through the loopback host, prepares
+the application response and sends it. A disconnect ends the exchange without
+writing. An ordinary send failure returns its own diagnostic. An uncertain
+write is still a separate result.
+
+Run `applications/settings/host/smoke.sh target/debug/vn2`. The external
+client starts a fresh single-connection driver for each of eight exchanges
+sharing a file. It compares all HTTP response bytes and EOF, checks a Unicode
+value after PUT and lookup, keeps the file bytes across a refused edit and
+checks removal. Five scripted cases exercise the transport trace and the
+separate failed, disconnected and uncertain outcomes. Forcing send to use
+status 200 fails both the malformed and cancelled traces.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
