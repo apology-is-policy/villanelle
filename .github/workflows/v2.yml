@@ -1,94 +1,106 @@
-name: V2 full regression campaigns
+name: Measure first-read preparation work, code size and compile time
 on: workflow_dispatch
 permissions:
   contents: read
+  actions: read
 env:
   RUSTUP_TOOLCHAIN: 1.97.1
   CARGO_INCREMENTAL: '0'
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-binary
-          path: v2/target/release/vn2
-  campaign:
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 350
+  measure:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: gate-slice1
-            options: '["--slice","1","--seed","1","--count","600","--show"]'
-          - name: s1-checked
-            options: '["--slice","1","--seed","1","--count","300"]'
-          - name: gate-s2a
-            options: '["--slice","2","--seed","1","--count","300","--seconds","10"]'
-          - name: gate-s2b
-            options: '["--slice","2","--seed","301","--count","600","--seconds","10"]'
-          - name: gate-s3
-            options: '["--slice","3","--seed","1","--count","900","--seconds","10"]'
-          - name: gate-s4
-            options: '["--slice","4","--seed","1","--count","900","--seconds","10"]'
-          - name: gate-n1
-            options: '["--slice","1","--seed","1","--count","300","--native"]'
-          - name: gate-n2
-            options: '["--slice","2","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-n3
-            options: '["--slice","3","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-n4
-            options: '["--slice","4","--seed","1","--count","300","--native","--seconds","10"]'
-          - name: gate-m1
-            options: '["--slice","1","--seed","1","--count","25","--mutants"]'
-          - name: gate-m2
-            options: '["--slice","2","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: gate-m3
-            options: '["--slice","3","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: gate-m4
-            options: '["--slice","4","--seed","1","--count","40","--mutants","--seconds","10"]'
-          - name: wide-1
-            options: '["--slice","1","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-5
-            options: '["--slice","5","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-2
-            options: '["--slice","2","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-3
-            options: '["--slice","3","--seed","1","--count","10000","--seconds","10"]'
-          - name: wide-4
-            options: '["--slice","4","--seed","1","--count","10000","--seconds","10"]'
-          - name: phase5-mutants
-            options: '["--slice","5","--seed","1","--count","40","--mutants","--seconds","10"]'
+        runner: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          name: release-binary
-          path: build
-      - run: df -h . && chmod +x build/vn2
-      - name: Run campaign and retain the checker output
-        env:
-          OPTIONS: ${{ matrix.options }}
-        shell: python
+          github-token: ${{ github.token }}
+          run-id: 48771135891
+          name: immediate-emitted
+          path: results
+      - run: |
+          df -h .
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Select a Clang that supports opaque pointers
+        if: matrix.runner == 'ubuntu-22.04'
         run: |
-          import hashlib, json, os, pathlib, subprocess, sys
-          root = pathlib.Path.cwd()
-          evidence = root / "report"
-          evidence.mkdir()
-          cmd = [str(root/"build/vn2"), "fuzz", *json.loads(os.environ["OPTIONS"]), "--out", str(evidence/"findings")]
-          with (evidence/"stdout.txt").open("wb") as out, (evidence/"stderr.txt").open("wb") as err:
-              result = subprocess.run(cmd, stdout=out, stderr=err, cwd=root/"v2")
-          files = {str(f.relative_to(evidence)): hashlib.sha256(f.read_bytes()).hexdigest() for f in evidence.rglob("*") if f.is_file()}
-          (evidence/"campaign.json").write_text(json.dumps({"options": cmd[2:-2], "status": result.returncode, "sha256": files}, indent=2))
-          print((evidence/"campaign.json").read_text())
-          sys.exit(result.returncode)
-      - uses: actions/upload-artifact@v4
+          mkdir -p "$RUNNER_TEMP/native-clang"
+          chosen=$(command -v clang-18 || command -v clang-17 || command -v clang-16 || command -v clang-15)
+          ln -s "$chosen" "$RUNNER_TEMP/native-clang/clang"
+          echo "$RUNNER_TEMP/native-clang" >> "$GITHUB_PATH"
+      - name: Count allocations, workspace and movement and run sanitizers
+        run: |
+          set -euo pipefail
+          git fetch -q --depth=1 origin a21859a8217b5991710c3e5c92d384811d41b1e8
+          for file in driver.c rust.rs instrument.py summarize.py natural_controls_rust.py natural_controls_layout.sh; do
+            git show FETCH_HEAD:experiments/collections_review/powersort_native/$file > results/$file
+          done
+          cd results
+          python3 ../experiments/collections_review/powersort_native/direction_first_read_probe.py limited.ll .
+          cp split.ll current.ll
+          cp normal.ll previous.ll
+          python3 - <<'PYCOUNT'
+          from pathlib import Path
+          script=Path('instrument.py')
+          source=script.read_text()
+          pos=source.index('at_entry(ctrl_of("schedule_step")')
+          extra='if "@study.observe(" in source:\n    at_entry("study.observe","  call void @bench_compared()\\n")\n'
+          script.write_text(source[:pos]+extra+source[pos:])
+          PYCOUNT
+          { rustc -Vv; clang --version; lscpu; uname -sm; git rev-parse HEAD; } > environment.txt
+          rustc --edition 2024 -D warnings -C opt-level=3 -C target-cpu=native -C panic=abort --crate-type staticlib rust.rs -o rust.a
+          cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
+          python3 - <<'PYCOMPILE'
+          import csv,subprocess,time
+          from pathlib import Path
+          with open('compile.csv','w') as f:
+              rows=csv.writer(f)
+              rows.writerow(['round','method','wall_ns','object_bytes'])
+              for i in range(14):
+                  names=['current','previous'] if i%2==0 else ['previous','current']
+                  for name in names:
+                      start=time.perf_counter_ns()
+                      subprocess.run(['clang','-O3','-march=native','-Wno-override-module','-c',name+'.ll','-o',name+'.o'],check=True)
+                      elapsed=time.perf_counter_ns()-start
+                      rows.writerow([i,name,elapsed,Path(name+'.o').stat().st_size])
+          PYCOMPILE
+          size -A current.o previous.o > sections.txt
+          for variant in current previous; do
+            cp "$variant.ll" module.ll
+            python3 instrument.py
+            rustc --edition 2024 -D warnings -C opt-level=3 -C target-cpu=native -C panic=abort --crate-type staticlib --cfg traffic rust.rs -o counts.a
+            clang -O3 -march=native -Wno-override-module -c counts.ll -o counts.o
+            clang -O3 -march=native -std=c11 -Wall -Wextra -Werror -DCOUNTS driver.c counts.o counts.a -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=aligned_alloc,--wrap=posix_memalign -ldl -lpthread -lm -o counts
+            taskset -c "$cpu" ./counts > "$variant-counts.csv"
+            clang -O2 -g -Wno-override-module -fsanitize=address -c asan.ll -o asan.o
+            nm -u asan.o | grep -E '__asan_report_(load|store)' > "$variant-asan-symbols.txt"
+            clang -O2 -g -DQUICK -fsanitize=address,undefined -fno-sanitize-recover=all -std=c11 driver.c asan.o rust.a -ldl -lpthread -lm -o sanity
+            ASAN_OPTIONS=detect_leaks=1 ./sanity > "$variant-sanitizer.csv"
+          done
+          cut -d, -f1-6,8- current-counts.csv > current-work.csv
+          cut -d, -f1-6,8- previous-counts.csv > previous-work.csv
+          cmp current-work.csv previous-work.csv
+          python3 - <<'PYWORK'
+          import csv,collections
+          with open('current-work.csv') as file:
+              rows=collections.defaultdict(dict)
+              for row in csv.DictReader(file):
+                  name=row.pop("implementation"); key=tuple(row[k] for k in ('n','pattern','descending'))
+                  rows[key][name]=row
+              assert len(rows)==132,len(rows)
+              for key,group in rows.items():
+                  assert group['rails']==group['rust_powersort'],key
+          PYWORK
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: gate-${{ matrix.name }}
-          path: report
+          name: first-read-work-${{ matrix.runner }}
+          path: |
+            results/*.csv
+            results/environment.txt
+            results/sections.txt
+            results/*-addresses.txt
+            results/*-asan-symbols.txt
