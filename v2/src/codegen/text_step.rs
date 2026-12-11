@@ -21,7 +21,9 @@ pub(super) fn emit(
     // UTF-8 validity is an invariant of the text. An arbitrary byte index
     // can still land on a continuation or beyond the end of a contained view.
     // Once those cases are excluded, a multibyte lead in a valid view has
-    // all its continuation bytes before the end of that view.
+    // all its continuation bytes before the end of that view. Read one byte
+    // per position and put each payload in its final bit position once the
+    // width is known.
     let _ = writeln!(
         em.code,
         r#"  %{p}.len.ptr = getelementptr %vn2.string, ptr {header}, i32 0, i32 1
@@ -43,41 +45,45 @@ pub(super) fn emit(
   %{p}.four = icmp uge i8 %{p}.first, 240
   br label %{p}.second
 {p}.second:
-  %{p}.long.mask = select i1 %{p}.four, i32 7, i32 15
-  %{p}.mask = select i1 %{p}.three, i32 %{p}.long.mask, i32 31
-  %{p}.head = and i32 %{p}.lead, %{p}.mask"#
-    );
-    // Read precisely the continuation bytes of this scalar. A narrow load at
-    // each position works for unaligned strings and both native byte orders.
-    let mut previous = format!("%{p}.head");
-    for (offset, name, further) in [
-        (1, "second", "three"),
-        (2, "third", "four"),
-        (3, "fourth", ""),
-    ] {
-        let _ = writeln!(
-            em.code,
-            "  %{p}.{name}.ptr = getelementptr i8, ptr %{p}.start, {u} {offset}\n  %{p}.{name}.byte = load i8, ptr %{p}.{name}.ptr\n  %{p}.{name}.wide = zext i8 %{p}.{name}.byte to i32\n  %{p}.{name}.bits = and i32 %{p}.{name}.wide, 63\n  %{p}.{name}.prefix = shl i32 {previous}, 6\n  %{p}.{name}.value = or i32 %{p}.{name}.prefix, %{p}.{name}.bits"
-        );
-        previous = format!("%{p}.{name}.value");
-        match offset {
-            1 | 2 => {
-                let next = if offset == 1 { "third" } else { "fourth" };
-                let _ = writeln!(
-                    em.code,
-                    "  br i1 %{p}.{further}, label %{p}.{next}, label %{p}.found\n{p}.{next}:"
-                );
-            }
-            _ => {
-                let _ = writeln!(em.code, "  br label %{p}.found");
-            }
-        }
-    }
-    let _ = writeln!(
-        em.code,
-        r#"{p}.found:
-  %{p}.value = phi i32 [ %{p}.lead, %{p}.read ], [ %{p}.second.value, %{p}.second ], [ %{p}.third.value, %{p}.third ], [ %{p}.fourth.value, %{p}.fourth ]
-  %{p}.width.found = phi {u} [ 1, %{p}.read ], [ 2, %{p}.second ], [ 3, %{p}.third ], [ 4, %{p}.fourth ]
+  %{p}.second.ptr = getelementptr i8, ptr %{p}.start, {u} 1
+  %{p}.second.byte = load i8, ptr %{p}.second.ptr
+  %{p}.second.wide = zext i8 %{p}.second.byte to i32
+  %{p}.second.bits = and i32 %{p}.second.wide, 63
+  br i1 %{p}.three, label %{p}.third, label %{p}.two.value
+{p}.two.value:
+  %{p}.two.head = and i32 %{p}.lead, 31
+  %{p}.two.high = shl i32 %{p}.two.head, 6
+  %{p}.two.scalar = or i32 %{p}.two.high, %{p}.second.bits
+  br label %{p}.found
+{p}.third:
+  %{p}.third.ptr = getelementptr i8, ptr %{p}.start, {u} 2
+  %{p}.third.byte = load i8, ptr %{p}.third.ptr
+  %{p}.third.wide = zext i8 %{p}.third.byte to i32
+  %{p}.third.bits = and i32 %{p}.third.wide, 63
+  br i1 %{p}.four, label %{p}.fourth, label %{p}.three.value
+{p}.three.value:
+  %{p}.three.head = and i32 %{p}.lead, 15
+  %{p}.three.high = shl i32 %{p}.three.head, 12
+  %{p}.three.middle = shl i32 %{p}.second.bits, 6
+  %{p}.three.low = or i32 %{p}.three.middle, %{p}.third.bits
+  %{p}.three.scalar = or i32 %{p}.three.high, %{p}.three.low
+  br label %{p}.found
+{p}.fourth:
+  %{p}.fourth.ptr = getelementptr i8, ptr %{p}.start, {u} 3
+  %{p}.fourth.byte = load i8, ptr %{p}.fourth.ptr
+  %{p}.fourth.wide = zext i8 %{p}.fourth.byte to i32
+  %{p}.fourth.bits = and i32 %{p}.fourth.wide, 63
+  %{p}.four.head = and i32 %{p}.lead, 7
+  %{p}.four.high = shl i32 %{p}.four.head, 18
+  %{p}.four.second = shl i32 %{p}.second.bits, 12
+  %{p}.four.third = shl i32 %{p}.third.bits, 6
+  %{p}.four.upper = or i32 %{p}.four.high, %{p}.four.second
+  %{p}.four.lower = or i32 %{p}.four.third, %{p}.fourth.bits
+  %{p}.four.scalar = or i32 %{p}.four.upper, %{p}.four.lower
+  br label %{p}.found
+{p}.found:
+  %{p}.value = phi i32 [ %{p}.lead, %{p}.read ], [ %{p}.two.scalar, %{p}.two.value ], [ %{p}.three.scalar, %{p}.three.value ], [ %{p}.four.scalar, %{p}.fourth ]
+  %{p}.width.found = phi {u} [ 1, %{p}.read ], [ 2, %{p}.two.value ], [ 3, %{p}.three.value ], [ 4, %{p}.fourth ]
   %{p}.next = add {u} {pos}, %{p}.width.found
   store i32 %{p}.value, ptr {value_out}
   store {u} %{p}.next, ptr {next_out}

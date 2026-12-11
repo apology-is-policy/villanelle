@@ -7455,6 +7455,35 @@ check idempotence and reject a missing alternative. Sixteen of the seventeen
 paper sources format byte for byte. The parser’s authored space before the
 result colon in `is_mark` remains the one observed difference.
 
+### 16.175 Direct shifts in the native UTF-8 scalar step, 11 December 2026
+
+The native step puts each byte's payload directly in its final position in the
+`u32` scalar. A four-byte encoding uses shifts of 18, 12, 6 and 0. The lead
+byte determines which continuation bytes to read. A position on a continuation
+byte, at the end or past the end returns `finished` as before.
+
+Run `cargo test --test backend_text_step` in `v2/`. The permanent test
+compares every scalar and next position to an independent encoding, checks
+every interior position and places each width at a protected page end. A
+four-byte lead mask of 3 in place of 7 drops a payload bit and fails this
+test. The public Rails walk also returned the digest 40,668,561,424,397,376
+over all 1,112,064 scalars and 4,382,592 bytes at both word widths and at
+`-O0` and `-O2`. [Permanent regression
+control](https://github.com/apology-is-policy/villanelle/actions/runs/48845444411)
+and [complete public
+digest](https://github.com/apology-is-policy/villanelle/actions/runs/48843770777).
+
+The public walk ran faster than checkpoint 105 in all 120 measured cases
+containing multibyte text. Across 144 workload and code-placement cases, 142
+came within 1.2× of a Rust decoder using the same direct shifts. The two
+misses were three-byte text on EPYC 7763 (1.209×) and ASCII on one virtual
+Apple M1 run (1.303×). Against Rust's `char_indices`, 136 of 144 met the same
+target. The remaining cases were three- or four-byte text on EPYC 7763,
+four-byte or random text on Neoverse V3, and two-byte text at one Intel
+placement. The largest ratio was 1.312× on random Neoverse V3 text. [Commands,
+toolchains and raw
+observations](https://github.com/apology-is-policy/villanelle/tree/0386f86a20cb7fb146909e5a46857fa6a756ef04/experiments/text_step_shift_study).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
