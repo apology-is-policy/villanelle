@@ -45,3 +45,10 @@ invalid key returns 2, a missing key returns 3 and an uncertain replacement
 returns 4. A message on a terminal outcome uses the typed JSON field format
 of the original CLI. Separate processes in the smoke exercise all five statuses,
 including failed replacements at real filesystem destinations.
+
+The original launcher's `--json` execution report, including file and output
+events, is a separate application-port checkpoint. The current native command
+uses the plain terminal format. The process statuses for `main` and `get` mirror
+the annotations in `main.rails`; the generated C header exposes the outcome
+tags. Carrying the annotations through to the header would let the launcher
+follow a future status edit automatically.
