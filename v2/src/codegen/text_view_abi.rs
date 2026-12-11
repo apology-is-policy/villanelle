@@ -2,8 +2,8 @@
 //! language holds captured text ranges inline, including across a return.
 
 use super::{
-    BorrowMode, Control, IrEmitter, Program, Type, c_header_value_ty, c_name, is_slice,
-    is_text_span, llvm_ty, symbol_name,
+    BorrowMode, Program, Type, c_header_value_ty, c_name, is_slice, is_text_span, llvm_ty,
+    symbol_name,
 };
 use std::fmt::Write as _;
 
@@ -76,8 +76,8 @@ pub(super) fn write_input_types(out: &mut String, program: &Program, bits: u32) 
 }
 
 struct CopyField {
-    temporary: String,
-    original: String,
+    native: String,
+    caller: String,
     ty: Type,
 }
 
@@ -87,17 +87,15 @@ struct CopyField {
 pub(super) struct Inputs<'p> {
     program: &'p Program,
     bits: u32,
-    prefix: String,
     next: usize,
     copy_fields: Vec<CopyField>,
 }
 
 impl<'p> Inputs<'p> {
-    pub(super) fn new(program: &'p Program, bits: u32, prefix: String) -> Self {
+    pub(super) fn new(program: &'p Program, bits: u32) -> Self {
         Self {
             program,
             bits,
-            prefix,
             next: 0,
             copy_fields: Vec::new(),
         }
@@ -105,7 +103,7 @@ impl<'p> Inputs<'p> {
 
     fn value(&mut self) -> String {
         self.next += 1;
-        format!("%{}_{}", self.prefix, self.next)
+        format!("%text_view_{}", self.next)
     }
 
     fn field(&mut self, out: &mut String, record: &str, at: &str, index: usize) -> String {
@@ -132,8 +130,10 @@ impl<'p> Inputs<'p> {
         argument: &str,
         exclusive: bool,
     ) -> String {
-        let native = self.import_record(out, sid, argument, exclusive);
+        let native = self.value();
         let ty = format!("%vn2.struct.{sid}");
+        let _ = writeln!(out, "  {native} = alloca {ty}");
+        self.read_fields(out, sid, argument, &native, exclusive);
         if exclusive {
             format!("ptr {native}")
         } else {
@@ -141,19 +141,6 @@ impl<'p> Inputs<'p> {
             let _ = writeln!(out, "  {value} = load {ty}, ptr {native}");
             format!("{ty} {value}")
         }
-    }
-
-    pub(super) fn import_record(
-        &mut self,
-        out: &mut String,
-        sid: usize,
-        argument: &str,
-        exclusive: bool,
-    ) -> String {
-        let native = self.value();
-        let _ = writeln!(out, "  {native} = alloca %vn2.struct.{sid}");
-        self.read_fields(out, sid, argument, &native, exclusive);
-        native
     }
 
     fn read_fields(
@@ -177,8 +164,8 @@ impl<'p> Inputs<'p> {
                 self.copy(out, &llvm_ty(self.program, &f.ty, self.bits), &from, &to);
                 if exclusive && !matches!(f.ty, Type::Ref(..)) {
                     self.copy_fields.push(CopyField {
-                        temporary: to,
-                        original: from,
+                        native: to,
+                        caller: from,
                         ty: f.ty.clone(),
                     });
                 }
@@ -186,13 +173,7 @@ impl<'p> Inputs<'p> {
         }
     }
 
-    pub(super) fn finish(
-        &mut self,
-        out: &mut String,
-        control: &Control,
-        tag: Option<&str>,
-        output: impl Fn(usize, usize) -> String,
-    ) {
+    pub(super) fn finish(&mut self, out: &mut String, control: &super::Control) {
         let changes = std::mem::take(&mut self.copy_fields);
         if changes.is_empty() {
             return;
@@ -201,27 +182,25 @@ impl<'p> Inputs<'p> {
             self.copy(
                 out,
                 &llvm_ty(self.program, &f.ty, self.bits),
-                &f.temporary,
-                &f.original,
+                &f.native,
+                &f.caller,
             );
         }
-        let Some(tag) = tag else { return };
         for (alt_index, alt) in control.contract.iter().enumerate() {
             if !alt.fields.iter().any(|f| has_address(self.program, &f.ty)) {
                 continue;
             }
             let selected = self.value();
-            let prefix = self.prefix.clone();
             let _ = writeln!(
                 out,
-                "  {selected} = icmp eq i32 {tag}, {alt_index}\n  br i1 {selected}, label %{prefix}_return_{alt_index}, label %{prefix}_next_{alt_index}\n{prefix}_return_{alt_index}:"
+                "  {selected} = icmp eq i32 %tag, {alt_index}\n  br i1 {selected}, label %view_return_{alt_index}, label %view_next_{alt_index}\nview_return_{alt_index}:"
             );
             for (i, f) in alt.fields.iter().enumerate() {
-                self.return_addresses(out, &f.ty, &output(alt_index, i), &changes);
+                self.return_addresses(out, &f.ty, &format!("%c_out_{alt_index}_{i}"), &changes);
             }
             let _ = writeln!(
                 out,
-                "  br label %{prefix}_next_{alt_index}\n{prefix}_next_{alt_index}:"
+                "  br label %view_next_{alt_index}\nview_next_{alt_index}:"
             );
         }
     }
@@ -254,157 +233,12 @@ impl<'p> Inputs<'p> {
             let _ = writeln!(
                 out,
                 "  {start} = ptrtoint ptr {} to i64\n  {offset} = sub i64 {address}, {start}\n  {inside} = icmp ult i64 {offset}, ptrtoint (ptr getelementptr ({ll}, ptr null, i32 1) to i64)\n  {caller} = getelementptr i8, ptr {}, i64 {offset}\n  {next} = select i1 {inside}, ptr {caller}, ptr {result}",
-                f.temporary, f.original
+                f.native, f.caller
             );
             result = next;
         }
         let _ = writeln!(out, "  store ptr {result}, ptr {at}");
     }
-}
-
-/// The language lends a view in place. The C host sees its old pointer fields,
-/// so a view that contains text needs a temporary input record. A suspended
-/// request keeps its record, its header fields and its native destination in
-/// the member frame until completion or withdrawal.
-#[derive(Default)]
-pub(super) struct HostInputs {
-    exclusive: Vec<(usize, String, String)>,
-}
-
-impl HostInputs {
-    pub(super) fn argument(
-        &mut self,
-        em: &mut IrEmitter<'_, '_>,
-        sid: usize,
-        raw: &str,
-        exclusive: bool,
-    ) -> String {
-        let legacy = em.alloc_temp(&format!("%vn2.input_view.{sid}"));
-        let native = if exclusive {
-            let slot = em.alloc_temp("ptr");
-            let _ = writeln!(em.code, "  store ptr {raw}, ptr {slot}");
-            self.exclusive.push((sid, legacy.clone(), slot));
-            raw.to_owned()
-        } else {
-            let ty = format!("%vn2.struct.{sid}");
-            let slot = em.alloc_temp(&ty);
-            let _ = writeln!(em.code, "  store {ty} {raw}, ptr {slot}");
-            slot
-        };
-        let prefix = em.fresh_label("host_input");
-        let mut fields = Inputs::new(em.program, em.reg.usize_bits, prefix);
-        fields.export_fields(em, sid, &native, &legacy);
-        format!("ptr {legacy}")
-    }
-
-    pub(super) fn finish(
-        &self,
-        em: &mut IrEmitter<'_, '_>,
-        control: &Control,
-        tag: Option<&str>,
-        outputs: &[Vec<String>],
-    ) {
-        if self.exclusive.is_empty() {
-            return;
-        }
-        let prefix = em.fresh_label("host_writeback");
-        let mut fields = Inputs::new(em.program, em.reg.usize_bits, prefix);
-        for (sid, legacy, slot) in &self.exclusive {
-            let native = em.fresh_reg();
-            let _ = writeln!(em.code, "  {native} = load ptr, ptr {slot}");
-            fields.mutable_fields(&mut em.code, *sid, &native, legacy);
-        }
-        fields.finish(&mut em.code, control, tag, |a, f| outputs[a][f].clone());
-    }
-}
-
-impl Inputs<'_> {
-    fn export_fields(
-        &mut self,
-        em: &mut IrEmitter<'_, '_>,
-        sid: usize,
-        native: &str,
-        legacy: &str,
-    ) {
-        for (i, f) in self.program.structs[sid].fields.iter().enumerate() {
-            let from = self.field(&mut em.code, &format!("%vn2.struct.{sid}"), native, i);
-            let to = self.field(&mut em.code, &format!("%vn2.input_view.{sid}"), legacy, i);
-            if is_text_span(&f.ty) {
-                let slice = em.slice_of(&from);
-                let header = em.slice_header(&slice, true);
-                let _ = writeln!(em.code, "  store ptr {header}, ptr {to}");
-            } else if let Some(inner) = changed_view(self.program, &f.ty) {
-                self.export_fields(em, inner, &from, &to);
-            } else {
-                self.copy(
-                    &mut em.code,
-                    &llvm_ty(self.program, &f.ty, self.bits),
-                    &from,
-                    &to,
-                );
-            }
-        }
-    }
-
-    fn mutable_fields(&mut self, out: &mut String, sid: usize, native: &str, legacy: &str) {
-        for (i, f) in self.program.structs[sid].fields.iter().enumerate() {
-            // A view's borrow fields and their referents retain their identity
-            // under [W8]. Only its non-borrow, non-view fields are reassigned.
-            if matches!(f.ty, Type::Ref(..)) {
-                continue;
-            }
-            let original = self.field(out, &format!("%vn2.struct.{sid}"), native, i);
-            let temporary = self.field(out, &format!("%vn2.input_view.{sid}"), legacy, i);
-            if let Some(inner) = changed_view(self.program, &f.ty) {
-                self.mutable_fields(out, inner, &original, &temporary);
-            } else {
-                self.copy_fields.push(CopyField {
-                    temporary,
-                    original,
-                    ty: f.ty.clone(),
-                });
-            }
-        }
-    }
-}
-
-/// The scripted host applies its answer to typed storage. Present it with the
-/// same C argument record as a real host, translating its returned places
-/// back into that record before the language resumes.
-pub(super) fn script_body(
-    out: &mut String,
-    program: &Program,
-    control: &Control,
-    bits: u32,
-    parameters: &[String],
-    symbol: &str,
-) -> String {
-    if !control
-        .parameters
-        .iter()
-        .any(|p| changed_view(program, p.ty.deref_type()).is_some())
-    {
-        return symbol.into();
-    }
-    let body = format!("vn2_script_body_{}", symbol_name(&control.name));
-    let _ = writeln!(
-        out,
-        "define i32 @{symbol}({}) nounwind {{\nentry:",
-        parameters.join(", ")
-    );
-    let mut args = parameters.to_vec();
-    let mut inputs = Inputs::new(program, bits, "script_view".into());
-    for (i, p) in control.parameters.iter().enumerate() {
-        if let Some(sid) = changed_view(program, p.ty.deref_type()) {
-            let exclusive = matches!(p.ty, Type::Ref(BorrowMode::Exclusive, _));
-            let ptr = inputs.import_record(out, sid, &format!("%p{i}"), exclusive);
-            args[i] = format!("ptr {ptr}");
-        }
-    }
-    let _ = writeln!(out, "  %tag = call i32 @{body}({})", args.join(", "));
-    inputs.finish(out, control, Some("%tag"), |a, f| format!("%out_{a}_{f}"));
-    out.push_str("  ret i32 %tag\n}\n\n");
-    body
 }
 
 fn has_address(program: &Program, ty: &Type) -> bool {
