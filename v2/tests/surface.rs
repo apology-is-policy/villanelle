@@ -858,7 +858,7 @@ fn layout_reads_decision_tokens_and_leaves_string_contents_alone() {
     let source = r#"extern control ask() ■ yes │ no
 
 control plain() exits done {
-    emit("}")
+    emit("\}")
     exit done
 }
 
@@ -870,17 +870,18 @@ control on_rails() exits done
 
 control label(x: bool) ■ done
 │ Δ x: true → selected │ false → ■ done
-╞═ selected: emit("a; \"b\" {"); ■ done
+╞═ selected: emit("a; \"b\" \{"); ■ done
 ╵
 //! run plain() => done done trace [emit("}") -> done]
+//! run label(true) => done done trace [emit("a; \"b\" {") -> done]
 //! run on_rails() with [ask -> yes] => done done
 "#;
     let formatted = surface::format(source).unwrap();
     assert_eq!(surface::format(&formatted).unwrap(), formatted);
-    assert!(formatted.contains(r#"emit("a; \"b\" {")"#));
+    assert!(formatted.contains(r#"emit("a; \"b\" \{")"#));
     let report = script::check_surface(&formatted);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert_eq!(report.runs, 2);
+    assert_eq!(report.runs, 3);
     let no_last_arm = source.replace("│ └ no → done\n", "");
     assert_eq!(surface::format(&no_last_arm).unwrap_err().clause, "Y7");
 }
@@ -1508,27 +1509,28 @@ fn the_formatter_keeps_the_corpus_files_as_they_are_written_g10() {
 /// A string literal is written as its author wrote it (section 3 of the
 /// surface; review findings RS3 and RS14): `\{` and `\}` keep a brace from
 /// the interpolation that comes with the library, and a brace written
-/// without one is kept so too, as is an escape the core text does not write.
-/// A value that the file writes in two ways is written as the core text
-/// writes it. The program the formatter writes reads as the one it was
-/// given.
+/// without one introduces a substitution. Keep those meanings distinct in
+/// either order. Two spellings of the same plain literal use its usual spelling.
 #[test]
 fn g10_writes_a_string_literal_as_its_author_wrote_it_rs3() {
-    let source = r#"control show(name: string) ■ done uses console.write
+    let source = r#"control show(name: string, x: string, y: string) ■ done uses console.write
 │ emit("\{\"saved\":true\}")
 │ emit("http://{name}")
 │ emit("a\qb\tc")
 │ emit("{x}")
 │ emit("\{x\}")
+│ emit("\{\x\}")
 │ emit("\{y\}")
 │ emit("{y}")
+│ emit("s\ame")
+│ emit("same")
 │ ■ done
 ╵
 "#;
     let formatted = surface::format(source).expect("it formats");
     let expected = source
-        .replace(r#"emit("\{x\}")"#, r#"emit("{x}")"#)
-        .replace(r#"emit("\{y\}")"#, r#"emit("{y}")"#);
+        .replace(r#"emit("s\ame")"#, r#"emit("same")"#)
+        .replace(r#"emit("\{\x\}")"#, r#"emit("\{x\}")"#);
     assert_eq!(formatted, expected);
     assert_eq!(surface::format(&formatted).expect("again"), formatted);
     let before = surface::elaborate(source).expect("it reads").print();
