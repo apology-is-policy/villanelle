@@ -1072,17 +1072,12 @@ mod tests {
             .find(|m| m.kind == Kind::ShiftLiteral && m.program.print() == wanted)
             .unwrap();
         let program = resolve::resolve(&mutant.program).unwrap();
-        let (_, runs) = crate::script::native_runs(&format!(
-            "{wanted}\n//! run c(2, 1) => stuck X6 E-Impossible\n"
-        ))
-        .unwrap();
-        let run = &runs[0];
         let end = oracle::run(
             &program,
-            &run.entry,
-            run.arguments.clone(),
+            "c",
+            vec![Value::Int(Int::from_u64(2)), Value::Int(Int::from_u64(1))],
             &mut crate::host::Script::default(),
-            &run.config(64),
+            &Config::with_usize_bits(64),
         )
         .end;
         let End::Stuck(state) = end else {
