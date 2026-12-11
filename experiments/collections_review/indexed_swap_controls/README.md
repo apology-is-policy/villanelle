@@ -143,3 +143,65 @@ therefore remains above the target. Its two slot loads and stores still
 use two 16-byte segments for each 32-byte owner, while Rust uses 32-byte
 copies with a stack save. The fixed-executable improvement alone does
 not close the remaining gap.
+
+## Comparing movement while keeping the checked outcome
+
+Workflow `48762085697` evaluated six possible transfers in ordinary public
+executables. Every experiment retains the validated outcome join. A proposal
+marked `mixed` saves the left typed value in SSA, copies the full right
+object into its distinct valid destination with one LLVM memcpy sized by the
+target's true stride, then stores the saved typed value in its new slot.
+The operation has no source-level calls, no heap requests and no artificial
+drop. On 32-byte unpadded Intel rows the compiler uses precisely two 32-byte
+register loads and two stores. There is no stack save. The alternative
+whole-object through-stack copy and the two-temporary formulations used an
+extra 32-byte stack store and load on the same targets.
+
+On the first two Xeon 6975P-C hosts, 4,096 random/adjacent ratio pairs
+for the mixed method were 0.974/0.975 and 0.924/0.923. The AMD EPYC
+9V74 host had 1.301 and 1.495 times Rust in the 128- and 4,096-element
+self-only cases. The native candidate `846920aebeab7523c0ce331178a9fd89a2bb2a6a`
+passed focused tests for the original allocation pointers of both owning
+fields, a distinct u8 before struct padding, equal indices, bounds misses,
+a hidden tail prefix, fault cleanup and every final resource release at both
+widths and optimization levels. Actual production-entry code matched the
+independent object code in `48762519042`. Its three Intel replicas met
+45/45 public-call cases for the original unpadded owning row. No generic
+transfer has been selected from that single row shape.
+
+```sh
+python3 movement.py /tmp/swap-movement
+python3 mixed_production.py /tmp/swap-movement-production mixed.ll
+python3 layout_source.py /path/to/candidate/vn2 /tmp/swap-layout-source
+python3 layout_timing.py /tmp/swap-layout-source /tmp/swap-layout-timing
+```
+
+The layout test in `48762844576` compiled the public Rails file separately
+for an unpadded 32-byte owning row, a 32-byte row with a u8 and seven bytes
+of padding before its string, a 64-byte owning row, and a 128-byte owning
+row. The matching Rust types have the same layouts, the same owned strings
+and a real destructor. After every trial the driver checks every added field
+and every original string pointer. It measures the prior typed load/store
+lowering by reversing the single mixed-transfer hunk in emitted LLVM.
+Ordinary compilation gave identical u8, i32 and usize entry bytes on Intel
+and AMD. For f64, one register pair changed from floating to integer moves.
+Scalar performance was not timed.
+
+| Host and workload | Typed join / Rust | Mixed transfer / Rust |
+| --- | ---: | ---: |
+| Xeon 6975P-C, 4,096 unpadded 32-byte, adjacent | 1.269 | 0.988 |
+| Xeon 6975P-C, 4,096 unpadded 64-byte, adjacent | 1.255 | 1.009 |
+| Xeon 6975P-C, 4,096 padded 32-byte, random | 1.185 | 1.207 |
+| Xeon 6975P-C, 4,096 128-byte, all misses | 1.158 | 1.358 |
+| EPYC 9V74, 4,096 unpadded 32-byte, adjacent | 1.006 | 0.845 |
+| EPYC 9V74, 4,096 unpadded 32-byte, all misses | 0.649 | 1.288 |
+| EPYC 9V74, 4,096 unpadded 64-byte, random | 0.659 | 0.904 |
+| EPYC 9V74, 4,096 padded 32-byte, random | 1.074 | 0.932 |
+
+Across both hosts, 114 of 120 typed join medians and 113 of 120 mixed-transfer
+medians were within 1.2 times Rust. The supported recommendation is to retain
+the typed movement and its explicitly joined outcomes at `123b594`. The
+isolated Intel adjacent gap remains open. The raw matrices record all 34,320
+measured rows for the six movement controls, their ordinary emitted-code
+replication and four-layout comparison. A default for all aggregates would
+also have to account for padding, row width, hit distribution and CPU.
