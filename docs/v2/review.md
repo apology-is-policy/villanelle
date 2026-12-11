@@ -4986,7 +4986,12 @@ Approved by the author on 23 November 2026, in this order:
    In generated programs they are few: 25 `LambdaParameter` mutants in
    three of the nine programs with closures among seeds 1 to 40 (4 with a
    stuck run, all rejected), and no `CaptureLent` mutant, since no operand
-   beside a generated lambda lends exclusively.
+   beside a generated lambda lends exclusively. In the wider baseline of
+   10,000 seeds, 25 programs did have such a call, but none gave a
+   `CaptureLent` mutant. Since 11 December, a lambda can read a second
+   string beside the exclusive operand. The same seeds give 18 mutants;
+   all were refused and eight were reached stuck at both widths. See
+   oracle section 16.178.
    Of the views and iteration of phase 5, slices are in the core since 10
    December 2026, by the author's choices of that day (plan, phase 5):
    `&p[e₁..e₂]` is a shared borrow of part of a vector, of the type `&[τ]`

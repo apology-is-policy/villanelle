@@ -7526,6 +7526,34 @@ the 1.2× threshold in both placements. Retain the public sorting source. Run
 `experiments/collections_review/powersort_native/reverse_run_study` for the
 89,244 raw observations, both Rust comparisons and the resource records.
 
+### 16.178 A generated capture beside an exclusive string operand, 11 December 2026
+
+A generated lambda can read the length of one string while the callee holds an
+exclusive loan of another. The generator chooses an available string or binds
+a fresh string before the call. The original operands therefore admit both
+loans. The existing `CaptureLent` mutation replaces that read with a read of
+the exclusive operand. This exercises the language’s existing capture rule
+[L3].
+
+In the first 10,000 slice-five programs the earlier generator produced 333
+programs containing lambdas. In 25 a call contained both a lambda and an
+exclusive operand, but none produced the capture mutation. The revised
+generator produced 18 such mutations in ten seeds. The checker refused all 18
+at [L3]. On both target widths eight reached the dead loan in the sampled
+executions. Ten had no stuck execution in that sample. One of the reached
+calls is held by `cargo test --test generated_closure_loans`: the original
+seed 5084 returns two owned rows with Boolean fields, and the changed body
+reaches [X4 B1] at both widths. The entry’s third parameter is `usize`, and
+the test supplies one below its maximum at each width.
+
+The ten affected seeds ran 1,974 interpreter comparisons and 3,948 native
+comparisons, with 6,930 recorded allocations. Across 7,013 mutants there were
+zero findings. The forty-seed mutation report was byte-identical to checkpoint
+110. With 10,000 seeds there were 1,600,275 runs (30 more) and 111,467 faults
+(36 more). All 10,000 programs were accepted, with zero findings. The targeted
+reports and their recorded digests are retained in [the
+campaign](https://github.com/apology-is-policy/villanelle/actions/runs/48850172832).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
