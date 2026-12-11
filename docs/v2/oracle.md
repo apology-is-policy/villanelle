@@ -6111,6 +6111,26 @@ original string owners passed to each comparison and their order. Four invalid
 range/workspace calls are refused at [P3] and stuck at [X7]. Run `cargo test
 --test library_ordering_merge` in the v2 crate.
 
+### 16.94 The public stable sort and the schedule it executes, 11 December 2026
+
+The public `ordering.sort` consumes the source vector and returns every
+original owner in stable order. It prepares each run, computes the next
+boundary power and executes each merge requested by the pending stack. One
+workspace is reused across merges. An inconsistent private stack triggers
+stable insertion over the current vector.
+
+The normal suite imports the real module. It checks empty, singleton, equal,
+decreasing, duplicate-heavy and six-run inputs under both comparator
+directions, with a different token for every row. The twelve inputs return
+their expected owners in the oracle, erased semantics and compiled reference
+at both target widths and `-O0` and `-O2`. A separate observer sees the exact
+five merge triples on the six-run input and two on the 81-row alternating
+input. Forging a pending run with the same start as the active run exercises
+the actual scheduler rejection and repair. It keeps stable ownership but
+changes the observed calls. `vn2 check v2/library/ordering.rails` validates
+1,330 certificates at this checkpoint. Run `cargo test --test
+library_stable_sort`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

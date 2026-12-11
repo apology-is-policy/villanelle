@@ -1,6 +1,8 @@
 //! One Powersort run, through the actual library and its owning comparator instances.
+#[path = "library_support/ordering.rs"]
+mod ordering;
 use std::fmt::Write;
-use villanelle_v2::{check, codegen, script, surface};
+use villanelle_v2::{check, codegen, script};
 
 const ORDERING: &str = include_str!("../library/ordering.rails");
 const ROWS: &str = r#"
@@ -110,7 +112,7 @@ fn preparation_preserves_identities_and_the_elements_outside_the_run() {
     for (args, end) in &cases {
         writeln!(source, "//! run {args} => {end}").unwrap();
     }
-    let report = script::check_surface(&source);
+    let report = script::check_surface_entry(ordering::ENTRY, &source);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!((report.runs, report.compared), (cases.len(), cases.len()));
 }
@@ -118,7 +120,7 @@ fn preparation_preserves_identities_and_the_elements_outside_the_run() {
 #[test]
 fn compiled_preparation_observes_the_same_stable_rows_and_boundary() {
     let cases = boundary_cases();
-    let mut core = surface::elaborate_with_warnings(&format!("{ORDERING}\n{ROWS}"))
+    let mut core = ordering::elaborate(&format!("{ORDERING}\n{ROWS}"))
         .unwrap()
         .closed_program()
         .unwrap()
@@ -151,10 +153,10 @@ control unchecked(input: [row], first: usize) ■ auto
 //! run unchecked([], 1) => stuck X7 E-Call
 "#
     );
-    let report = script::check_surface(&source);
+    let report = script::check_surface_entry(ordering::ENTRY, &source);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert!(report.stuck_in.contains_key("unchecked"));
-    let typed = villanelle_v2::load_surface(&source).unwrap();
+    let typed = ordering::elaborate(&source).unwrap().resolve().unwrap();
     assert_eq!(check::check(&typed).unwrap_err().clause, "P3");
 }
 
@@ -183,10 +185,10 @@ control unwind(input: [parcel]) ■ done faults
 //! run unwind([parcel {3, token#1}, parcel {1, token#2}, parcel {1, token#3}, parcel {2, token#4}]) => faulted "stop" trace [token.release(token#2) -> released; token.release(token#3) -> released; token.release(token#4) -> released; token.release(token#1) -> released]
 "#;
     let source = format!("{ORDERING}\n{sample}");
-    let report = script::check_surface(&source);
+    let report = script::check_surface_entry(ordering::ENTRY, &source);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!((report.runs, report.compared), (1, 1));
-    let mut core = surface::elaborate_with_warnings(&source)
+    let mut core = ordering::elaborate(&source)
         .unwrap()
         .closed_program()
         .unwrap()

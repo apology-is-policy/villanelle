@@ -1,8 +1,11 @@
 //! Observable ordering and ownership at a private adjacent merge.
 use std::fmt::Write;
-use villanelle_v2::{check, codegen, differential, host, oracle, script, surface, typed};
+use villanelle_v2::{check, codegen, differential, host, oracle, script, typed};
 
-const ENTRY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/library/ordering.rails");
+#[path = "library_support/ordering.rs"]
+mod ordering;
+
+use ordering::ENTRY;
 const LIBRARY: &str = include_str!("../library/ordering.rails");
 const CALLER: &str = r#"
 struct row {rank: u8, id: string}
@@ -35,17 +38,11 @@ fn source() -> String {
 }
 
 fn core(source: &str) -> String {
-    surface::elaborate_with_files(ENTRY, &mut |path| {
-        if path == ENTRY {
-            Ok(source.to_owned())
-        } else {
-            std::fs::read_to_string(path).map_err(|error| error.to_string())
-        }
-    })
-    .unwrap()
-    .closed_program()
-    .unwrap()
-    .print()
+    ordering::elaborate(source)
+        .unwrap()
+        .closed_program()
+        .unwrap()
+        .print()
 }
 
 fn print_rows(rows: &[(u8, usize)]) -> String {
