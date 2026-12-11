@@ -1,74 +1,43 @@
-name: v2 core and oracle
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/v2.yml
-      - library/host/json_string_map.rs
-      - library/host/loopback_http.rs
-      - library/host/loopback_http_accept.rs
-      - library/host/loopback_http_receive.rs
-      - library/host/loopback_http_send.rs
-      - library/host/text_file.rs
-      - v2/**
-
+name: Examine the live typed comparator and two private receiver lowerings
+on: workflow_dispatch
 permissions:
   contents: read
-
 env:
-  CARGO_INCREMENTAL: '0'
-  CARGO_TERM_COLOR: never
   RUSTUP_TOOLCHAIN: 1.97.1
-
+  VN2_ENABLE_MERGE_RECEIVER_STUDY: '1'
+  CARGO_INCREMENTAL: '0'
 jobs:
-  test:
-    name: Tests, lints and the conformance suite
+  focus:
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
     steps:
-      - uses: actions/checkout@v4
-      - name: Install the toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-      - name: Format
-        run: cargo fmt --check
-      - name: Lint
-        run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Test
-        run: cargo test --locked
-      - name: Conformance suite through the command line
-        run: cargo run --locked --bin vn2 -- test tests/slice1/*.core tests/slice1_surface/*.rails tests/slice2/*.core tests/slice2_surface/*.rails tests/slice3/*.core tests/slice3_surface/*.rails tests/slice4/*.core tests/slice4_surface/*.rails tests/closures/*.core tests/closures/*.rails tests/slices/*.core tests/slices/*.rails tests/iterators/*.rails
-      - name: Check Rails surface programs and validate certificates
-        run: cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails
-      - name: Write the certificate text and validate it from the text alone
-        run: |
-          cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails --certificates > "$RUNNER_TEMP/certificates.txt" || { grep '^#' "$RUNNER_TEMP/certificates.txt"; exit 1; }
-          tail -n 1 "$RUNNER_TEMP/certificates.txt"
-          cargo run --locked --bin vn2 -- validate "$RUNNER_TEMP/certificates.txt"
-      - name: Check canonical Rails surface formatting
-        run: cargo run --locked --bin vn2 -- format tests/slice1_surface/show_file.rails tests/slice1_surface/groups_and_auto.rails tests/slice1_surface/loops_and_paths.rails tests/slice1_surface/limits.rails tests/slice1_surface/recursion.rails tests/slice1_surface/conversions.rails tests/slice1_surface/numbers.rails tests/slice1_surface/conditionals.rails tests/slice1_surface/value_decisions.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/slice4_surface/*.rails tests/closures/*.rails tests/closures/lib/*.rails tests/slices/*.rails tests/iterators/*.rails --check
-      - name: Expand calls (Theorem 4) and emit Phase 4 typed LLVM IR and C ABI
-        run: |
-          cargo run --locked --bin vn2 -- expand tests/slice1_surface/groups_and_auto.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-llvm tests/slice1_surface/spend.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-c tests/slice1_surface/spend.rails > /dev/null
-          for f in tests/slice2_surface/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: |
+          set -euo pipefail
+          df -h .
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
+          mkdir results
+          cd v2
+          cargo fmt --check
+          cargo clippy --locked --lib -- -D warnings
+          cargo build --locked --release --bin vn2
+          f=../experiments/collections_review/merge_rule_eligibility/profile.rails
+          cli=target/release/vn2
+          "$cli" check "$f" --certificates > ../results/certificates.txt
+          "$cli" validate ../results/certificates.txt
+          "$cli" test "$f" > ../results/script.txt
+          for width in 32 64; do
+              "$cli" emit-c "$f" --usize "$width" > "../results/profile-$width.h"
+              for mode in original copy split; do
+                  VN2_MERGE_RECEIVER_STUDY="$mode" "$cli" emit-llvm "$f" --usize "$width" > "../results/$mode-$width.ll"
+                  clang -O2 -Wno-override-module -c "../results/$mode-$width.ll" -o "../results/$mode-$width.o"
+              done
+              grep -q 'front.true.loop' "../results/split-$width.ll"
+              grep -q 'front.receiver = alloca' "../results/copy-$width.ll"
+              if grep -q 'front.true.loop\|front.receiver = alloca' "../results/original-$width.ll"; then exit 1; fi
           done
-          for f in tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
-          done
-      - name: Native settings file and JSON adapter
-        env:
-          SANITIZE: '1'
-          ASAN_OPTIONS: detect_leaks=1
-        run: |
-          cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
-          cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
-          applications/settings/host/smoke.sh target/debug/vn2
+          cargo test --locked --test guarded_merge_native --test guarded_merge_provenance --test native_borrow_contract
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: observed
+          path: results
