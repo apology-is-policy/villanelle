@@ -29,7 +29,7 @@ const TEXT_WALKS_STUCK: &str = include_str!("iterators/stuck/text_walks.rails");
 fn text_walks_yield_scalar_values_and_their_byte_positions_u10() {
     let report = script::check_surface(TEXT_WALKS);
     assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
-    assert_eq!((report.runs, report.compared), (7, 7));
+    assert_eq!((report.runs, report.compared), (10, 10));
     let program = villanelle_v2::load_surface(TEXT_WALKS).expect("text walks resolve");
     check::check(&program)
         .expect("text walks check")
@@ -38,17 +38,17 @@ fn text_walks_yield_scalar_values_and_their_byte_positions_u10() {
     let formatted = surface::format(TEXT_WALKS).expect("text walks format");
     assert_eq!(formatted, TEXT_WALKS);
     let core = printed_with_runs(&rails_path("text_walks.rails"), TEXT_WALKS);
-    assert_eq!(core.matches("Δ $text_step(").count(), 4, "{core}");
+    assert_eq!(core.matches("Δ $text_step(").count(), 5, "{core}");
     let reread = script::check(&core);
     assert!(reread.failures.is_empty(), "{}", reread.failures.join("\n"));
-    assert_eq!((reread.runs, reread.compared), (7, 7));
+    assert_eq!((reread.runs, reread.compared), (10, 10));
 }
 
 #[test]
 fn text_walks_agree_in_native_code_at_both_widths_u10() {
     let core = printed_with_runs(&rails_path("text_walks.rails"), TEXT_WALKS);
     for width in [32, 64] {
-        assert_eq!(verify_native("text walks", &core, width), 7);
+        assert_eq!(verify_native("text walks", &core, width), 10);
     }
 }
 

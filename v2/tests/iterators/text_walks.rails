@@ -46,3 +46,18 @@ control starts(s: &string) ■ done {prefixes: [string]}
 │ ■ done {prefixes}
 ╵
 //! run starts("é🙂X") => done done {["", "é", "é🙂"]}
+
+control subrange(s: &string, a: usize, b: usize)
+    ■ done {positions: [usize], values: [u32]} │ invalid
+│ ? a > b ∨ b > len(s) → ■ invalid
+│ ? ¬is_scalar_boundary(s, a) ∨ ¬is_scalar_boundary(s, b) → ■ invalid
+│ ~positions: [usize] := []
+│ ~values: [u32] := []
+│ ∀ byte, scalar ∈ s[a..b]
+│ ║ positions.push(byte)
+│ ║ values.push(scalar)
+│ ■ done {positions, values}
+╵
+//! run subrange("A😀ßZ", 1, 7) => done done {[0, 4], [128512, 223]}
+//! run subrange("A😀ßZ", 5, 5) => done done {[], []}
+//! run subrange("A😀ßZ", 2, 7) => done invalid
