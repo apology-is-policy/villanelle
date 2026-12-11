@@ -15,6 +15,6 @@ pub control literal(i: usize) ■ result {is_boundary: bool}
 │ ■ result {is_scalar_boundary("🦊", i)}
 ╵
 
-pub control boundary(s: &string, i: usize) ■ result {is_boundary: bool}
+pub control at_boundary(s: &string, i: usize) ■ result {is_boundary: bool}
 │ ■ result {is_scalar_boundary(s, i)}
 ╵

@@ -16,7 +16,7 @@ int main(void) {
     vn2_text_span span;
     uint8_t observed;
     for (unsigned a = 0; a < sizeof boundary; ++a) {
-        assert(vn2_call_boundary(&owner, a, &observed) == VN2_BOUNDARY_RESULT);
+        assert(vn2_call_at_boundary(&owner, a, &observed) == VN2_AT_BOUNDARY_RESULT);
         assert(observed == boundary[a]);
         assert(vn2_call_literal(a, &observed) == VN2_LITERAL_RESULT);
         assert(observed == (a == 0 || a == 4));
@@ -34,8 +34,8 @@ int main(void) {
     assert(span.data == data+5 && span.len == 3 && !memcmp(span.data, bytes+5, 3));
     assert(vn2_call_middle(&owner, 1, 8, 1, 7, &span) == VN2_MIDDLE_INVALID_RANGE);
     assert(vn2_call_range(&empty, 0, 0, &span) == VN2_RANGE_SLICE && !span.data && !span.len);
-    assert(vn2_call_boundary(&empty, 0, &observed) == VN2_BOUNDARY_RESULT && observed);
-    assert(vn2_call_boundary(&empty, UINT32_MAX, &observed) == VN2_BOUNDARY_RESULT && !observed);
+    assert(vn2_call_at_boundary(&empty, 0, &observed) == VN2_AT_BOUNDARY_RESULT && observed);
+    assert(vn2_call_at_boundary(&empty, UINT32_MAX, &observed) == VN2_AT_BOUNDARY_RESULT && !observed);
     assert(vn2_call_range(&empty, 0, UINT32_MAX, &span) == VN2_RANGE_INVALID_RANGE);
     assert(owner.data == data && owner.cap == sizeof bytes && !memcmp(owner.data, bytes, sizeof bytes));
     free(data);
