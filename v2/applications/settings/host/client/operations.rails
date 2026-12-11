@@ -1,0 +1,45 @@
+extern resource connection on fault release
+
+extern async control connect(host: &string, port: u16, timeout_ms: u32)
+    ■ connected {link: connection} │ refused │ timed_out │ unreachable {reason: string} │ cancelled
+    uses net.connect
+extern async control close(link: connection) ■ closed uses net.write
+extern async control sleep(ms: u32) ■ elapsed │ cancelled uses clock.sleep
+
+pub async control dial(host: &string, port: u16, timeout_ms: u32)
+    ■ connected {link: connection} │ refused │ timed_out │ unreachable {reason: string} │ cancelled
+    uses net.connect
+│ ■ Δ await connect(host, port, timeout_ms)
+│ ├ connected
+│ ├ refused
+│ ├ timed_out
+│ ├ unreachable
+│ └ cancelled
+╵
+
+pub async control retire(link: connection) ■ closed uses net.write
+│ ■ Δ await close(▾link): closed
+╵
+
+pub async control timer(ms: u32, mark: u32) ■ done {mark: u32} uses clock.sleep
+│ Δ await sleep(ms): elapsed │ cancelled → ■ done {0}
+│ ■ done {mark}
+╵
+
+pub async control race(long_ms: u32) ■ finished {first: u32, last: u32} uses clock.sleep
+│ ~pool: tasks<timer> := tasks()
+│ spawn timer(long_ms, 1) into pool
+│ spawn timer(0, 2) into pool
+│ Δ await next pool: done {first} │ empty → ⊥
+│ cancel pool
+│ Δ await next pool: done {last} │ empty → ⊥
+│ Δ await next pool: done {extra} → ⊥ │ empty
+│ ■ finished {first, last}
+╵
+
+//! check
+//! run dial("127.0.0.1", 1, 0) with [connect -> timed_out] => done timed_out
+//! run dial("127.0.0.1", 1, 20) with [connect -> refused] => done refused
+//! run retire(connection#1) with [close -> closed] => done closed
+//! run timer(1, 9) with [sleep -> elapsed] => done done {9}
+//! run race(5000) with [sleep -> elapsed] waiting [1] => done finished {2, 0}

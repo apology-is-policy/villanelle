@@ -6,6 +6,12 @@ use crate::rust_api::{
 use std::{ffi::c_void, os::fd::RawFd};
 
 pub(crate) enum End {
+    #[cfg(feature = "client")]
+    ClientConnect(std::io::Result<std::net::TcpStream>),
+    #[cfg(feature = "client")]
+    ClientElapsed,
+    #[cfg(feature = "client")]
+    ClientClose,
     Accept(http_accept_outcome),
     Receive(http_receive_outcome),
     Send(http_send_outcome),
@@ -61,8 +67,14 @@ unsafe extern "C" fn settings_pending_ready(
         Poll::Pending(next) => unsafe {
             fd.write(next.fd);
             writable.write(next.writable);
-            // The profile caps its deadline at 60 seconds. Round up for poll(2).
-            timeout_ms.write(next.after.as_nanos().div_ceil(1_000_000) as i32);
+            // poll(2) takes a signed millisecond interval. A longer deadline
+            // is polled in chunks and checked against its original Instant.
+            timeout_ms.write(
+                next.after
+                    .as_nanos()
+                    .div_ceil(1_000_000)
+                    .min(i32::MAX as u128) as i32,
+            );
             false
         },
     }

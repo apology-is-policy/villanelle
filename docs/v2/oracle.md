@@ -7328,6 +7328,22 @@ calculations](https://github.com/apology-is-policy/villanelle/actions/runs/48838
 and [corrected native
 results](https://github.com/apology-is-policy/villanelle/actions/runs/48838281787).
 
+### 16.168 Real connection and timer waits in the retry client, 11 December 2026
+
+The opt-in client host implements the corpus program’s connect, close and
+sleep operations for the IPv4 loopback service. A pending connect owns its
+socket until selection or withdrawal. The client and server use the same poll
+and cancellation procedure. A deadline longer than the largest signed poll
+interval remains a single language sleep: the host wakes to check its
+remaining interval.
+
+Run `applications/settings/host/client/smoke.sh target/debug/vn2` from `v2`.
+The client checks the generated slots against those of the corpus, opens and
+closes real connections, observes refusal and timeout, and cancels and
+withdraws pending operations. The C fixture checks peer EOF and refusal of a
+non-loopback host. The server and client remain separately linked consumers of
+the native wait interface.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
