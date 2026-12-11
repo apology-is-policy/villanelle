@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - .github/workflows/v2.yml
+      - library/host/json_string_map.rs
+      - library/host/text_file.rs
       - v2/**
 
 permissions:
