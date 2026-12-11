@@ -1029,6 +1029,8 @@ pub enum BuiltinOp {
     SplitOff,
     Append,
     Get,
+    /// A Unicode scalar and the byte position immediately after it ([E-Text]).
+    TextStep,
     Insert,
     Remove,
     EntryAt,
@@ -1071,6 +1073,7 @@ impl BuiltinOp {
             BuiltinOp::SplitOff => "split_off",
             BuiltinOp::Append => "append",
             BuiltinOp::Get => "get",
+            BuiltinOp::TextStep => "$text_step",
             BuiltinOp::Insert => "insert",
             BuiltinOp::Remove => "remove",
             BuiltinOp::EntryAt => "entry_at",
@@ -1102,6 +1105,7 @@ impl BuiltinOp {
             | BuiltinOp::SplitOff
             | BuiltinOp::Pop
             | BuiltinOp::Get
+            | BuiltinOp::TextStep
             | BuiltinOp::Remove
             | BuiltinOp::EntryAt
             | BuiltinOp::PopFirst

@@ -24,3 +24,13 @@ pub control bytes(v: &[u8], a: usize, b: usize)
 │ ? a > b ∨ b > len(v) → ■ invalid_range
 │ ■ slice {&v[a..b]}
 ╵
+
+pub control copy_range(s: &string, a: usize, b: usize)
+    ■ copied {value: string} │ invalid_range
+│ Δ text.text_slice(s, a, b): slice {part} │ invalid_range → ■
+│ ■ copied {clone(part)}
+╵
+
+pub control copy_constant() ■ copied {value: string}
+│ ■ copied {clone("fixed")}
+╵
