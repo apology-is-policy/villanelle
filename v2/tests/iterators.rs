@@ -39,6 +39,14 @@ fn text_walks_yield_scalar_values_and_their_byte_positions_u10() {
     assert_eq!(formatted, TEXT_WALKS);
     let core = printed_with_runs(&rails_path("text_walks.rails"), TEXT_WALKS);
     assert_eq!(core.matches("Δ $text_step(").count(), 4, "{core}");
+    let reread = script::check(&core);
+    assert!(reread.failures.is_empty(), "{}", reread.failures.join("\n"));
+    assert_eq!((reread.runs, reread.compared), (7, 7));
+}
+
+#[test]
+fn text_walks_agree_in_native_code_at_both_widths_u10() {
+    let core = printed_with_runs(&rails_path("text_walks.rails"), TEXT_WALKS);
     for width in [32, 64] {
         assert_eq!(verify_native("text walks", &core, width), 7);
     }
