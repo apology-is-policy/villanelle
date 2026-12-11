@@ -152,3 +152,49 @@ control start() ■ got {n: u32}
     });
     observed(report, 1);
 }
+
+#[test]
+fn multiline_literals_in_braced_statements_round_trip_as_rails() {
+    let source = r#"
+control plain() exits got {s: string} {
+    exit got {"line
+        \{plain\}"}
+}
+control number(n: i64) exits got {s: string} {
+    exit got {"{
+        n
+        }"}
+}
+control explanation(n: i64) exits got {s: string} {
+    exit got {"value {n // keep the calculation
+        }"}
+}
+control nested(n: i64) exits got {s: string} {
+    exit got {"value {"line
+        {n}"}"}
+}
+"#;
+    let runs = r#"
+//! run plain() => done got {"line\n        {plain}"}
+//! run number(7) => done got {"7"}
+//! run explanation(8) => done got {"value 8"}
+//! run nested(-1) => done got {"value line\n        -1"}
+"#;
+    let output = surface::format(source).unwrap();
+    assert!(output.contains(r#"line\n        \{plain\}"#), "{output}");
+    assert_eq!(
+        output.matches("keep the calculation").count(),
+        1,
+        "{output}"
+    );
+    assert_eq!(surface::format(&output).unwrap(), output);
+    assert_eq!(
+        surface::elaborate(&output).unwrap().print(),
+        surface::elaborate(source).unwrap().print()
+    );
+    for program in [source, &output] {
+        observed(script::check_surface(&format!("{program}{runs}")), 4);
+    }
+    let missing_rail = "control f(n: i64) ■ got {s: string}\n│ ■ got {\"{\n    n\n    }\"}\n╵\n";
+    assert_eq!(surface::elaborate(missing_rail).unwrap_err().clause, "Y3");
+}

@@ -12639,7 +12639,18 @@ impl FormatLines<'_> {
             .zip(self.text.into_iter().map(Some).chain([None]))
         {
             result.append(&mut comments);
-            result.extend(line);
+            if let Some(line) = line {
+                if line.contains('\n') && line.starts_with(['│', '║', '┆', '╞', '╠', '├', '└'])
+                {
+                    let (joined, inner_comments) = interpolation::on_one_rail(&line);
+                    for comment in inner_comments {
+                        result.push(format!("{}┄{comment}", comment_prefix(&joined)));
+                    }
+                    result.push(joined);
+                } else {
+                    result.push(line);
+                }
+            }
         }
         result
     }
