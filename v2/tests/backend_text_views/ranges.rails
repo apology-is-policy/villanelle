@@ -1,0 +1,20 @@
+import "../../library/text.rails" as text
+
+pub control range(s: &string, a: usize, b: usize)
+    ■ slice {text: &string ∈ s} │ invalid_range
+│ forward text.text_slice(s, a, b)
+╵
+
+pub control middle(s: &string, a: usize, b: usize, c: usize, d: usize)
+    ■ slice {text: &string ∈ s} │ invalid_range
+│ Δ text.text_slice(s, a, b): slice {part} │ invalid_range → ■
+│ forward range(part, c, d)
+╵
+
+pub control literal(i: usize) ■ result {is_boundary: bool}
+│ ■ result {is_scalar_boundary("🦊", i)}
+╵
+
+pub control boundary(s: &string, i: usize) ■ result {is_boundary: bool}
+│ ■ result {is_scalar_boundary(s, i)}
+╵

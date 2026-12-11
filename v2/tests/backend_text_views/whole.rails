@@ -1,0 +1,16 @@
+pub control choose(left: &string, right: &string, first: bool)
+    ■ selected {text: &string ∈ left, right}
+│ ? first → ■ selected {left}
+│ ■ selected {right}
+╵
+
+pub control through(left: &string, right: &string, first: bool)
+    ■ selected {text: &string ∈ left, right}
+│ forward choose(left, right, first)
+╵
+
+extern control observe(input: &string) ■ returned {text: &string ∈ input} uses io
+
+pub control via_host(input: &string) ■ returned {text: &string ∈ input} uses io
+│ forward observe(input)
+╵
