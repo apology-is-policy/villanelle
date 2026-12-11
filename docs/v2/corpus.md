@@ -335,8 +335,11 @@ the cancellation of its root chosen by the host). Both programs compile, and
 compiled code ends each of their runs as the oracle does, at both widths of
 `usize` and at `-O0` and `-O2` (the corpus part of the exit of phase 4). The
 library waits for compiled code of generic declarations (the review, RS1).
-Text interpolation is still read as literal text (finding O13 above; the
-review, RS3), so the client's messages show their braces.
+Since 11 December 2026 the retry client emits the decimal attempt and
+status, and the settings routes include the storage reason in an uncertain
+response. The former literal-brace output was the RS3 gap. The source,
+printed core, formatter and native corpus executions are in oracle
+section 16.152.
 
 On 11 December 2026 two clients exercised the nested receive from the
 paper server over real loopback sockets. The first client sent twelve

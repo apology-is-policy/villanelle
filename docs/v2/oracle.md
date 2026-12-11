@@ -7025,6 +7025,28 @@ include reuse and movement, UTF-8, numeric limits and capacity at the exact
 byte length. The C entry and the counted backend check native ownership,
 failure to allocate and both target word widths.
 
+### 16.152 Rails interpolation in the original settings and retry applications, 11 December 2026
+
+A placeholder reads an ordinary expression. Escaped braces remain literal, and
+the formatter preserves the spelling of an interpolated string. An ordinary
+user function called text_join remains available. The fresh-name and module
+tests include names visible only inside a placeholder and an escaped-brace
+module filename.
+
+Run `cargo test --test rails_interpolation --test corpus --test surface`. The
+unmodified settings source now emits its listening URL and inserts the
+file-host reason into both uncertain-write paths. The original retry client
+emits the actual status and attempt number. Before this change five retry
+scripts and two of three route scripts failed those concrete expectations.
+
+The formatter supplies a rail for each physical line of a quoted string in a
+braced control and preserves the written break between payload fields. Five
+before-and-after executions check the exact newline, spaces, nested strings
+and comments. The former formatter refused its own output under [Y3]. The
+key-parity fixture escapes braces when printing a literal Rails key and
+retains all 19 original keys. [Formatter regression and removed-fix
+test](https://github.com/apology-is-policy/villanelle/actions/runs/48829103378)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
