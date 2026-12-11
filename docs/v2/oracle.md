@@ -7508,6 +7508,24 @@ checkpoint 100 byte for byte. Section 3 of the review records the
 allocation-site replay and the [complete
 campaign](https://github.com/apology-is-policy/villanelle/actions/runs/48846372959).
 
+### 16.177 The first natural run and its observable resource requests, 11 December 2026
+
+The 31 reverse rows cost no heap allocations and never enter insertion. The
+native scan on the original EPYC 9V74 was faster than the Rust scan. The 15
+pair exchanges took about 25 ns against 19 ns. The complete candidate that
+still enters the scheduler and appends the empty scratch took 44.76 and 46.69
+ns across two link placements. The Rust sort with adjacent swaps took 35.84
+and 37.56 ns. The block-insertion build took 36.97 and 37.28 ns.
+
+A shortcut that omits an empty append can succeed when a capacity-limited
+original exhausts on its 31 rows. Omitting a scheduler call removes a frame
+refusal too. The version preserving these operations matched all 44 tested
+outcomes and 32 allocator/comparator ledgers at both widths. Its time exceeded
+the 1.2× threshold in both placements. Retain the public sorting source. Run
+`python3 summarize.py` and `python3 verify_observations.py` in
+`experiments/collections_review/powersort_native/reverse_run_study` for the
+89,244 raw observations, both Rust comparisons and the resource records.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
