@@ -1,10 +1,21 @@
 #!/usr/bin/env bash
-# Build the native CLI, or its storage-level smoke, at the current machine width.
+# Build a generated settings application and its native host at the machine width.
 set -euo pipefail
 host=$(cd "$(dirname "$0")" && pwd)
 module="$host/../main.rails"
 driver="$host/launcher.c"
+server=0
 case ${1:-} in
+    --server)
+        if [[ $# != 5 ]]; then
+            echo 'usage: build.sh --server MODULE DRIVER VN2 OUTPUT' >&2
+            exit 2
+        fi
+        module=$2
+        driver=$3
+        server=1
+        shift 3
+        ;;
     --storage-smoke) module="$host/smoke.rails"; driver="$host/smoke.c"; shift ;;
     --http-smoke) module="$host/../http.rails"; driver="$host/http_smoke.c"; shift ;;
 esac
@@ -32,9 +43,17 @@ case ${SANITIZE:-0} in
         ;;
     *) echo 'SANITIZE must be 0 or 1' >&2; exit 2 ;;
 esac
-cargo build --manifest-path "$host/Cargo.toml" --locked --release --target-dir "$tmp/target"
+cargo_options=(--manifest-path "$host/Cargo.toml" --locked --release --target-dir "$tmp/target")
+adapters=("$host/adapter.c")
+if [[ $server == 1 ]]; then
+    cargo_options+=(--features loopback)
+    adapters+=("$host/loopback/adapter.c" "$host/loopback/wait.c"
+              "$host/loopback/receive.c" "$host/loopback/delivery.c")
+    ln -s settings.h "$tmp/loopback.h"
+fi
+cargo build "${cargo_options[@]}"
 libs=(-lpthread -lm)
 if [[ $(uname -s) == Linux ]]; then libs+=(-ldl -lrt -lutil); fi
 "$cc" "${flags[@]}" -c "$tmp/storage.ll" -o "$tmp/storage.o"
-"$cc" "${flags[@]}" -std=c11 -Wall -Wextra -Werror -I "$tmp" "$host/adapter.c" "$driver" \
+"$cc" "${flags[@]}" -std=c11 -Wall -Wextra -Werror -I "$tmp" "${adapters[@]}" "$driver" \
     "$tmp/storage.o" "$tmp/target/release/libvillanelle_settings_host.a" "${libs[@]}" -o "$output"
