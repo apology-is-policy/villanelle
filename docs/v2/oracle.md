@@ -6232,6 +6232,22 @@ optimization levels. A scripted host observes ranks 3 then 2 before a hit,
 rank 3 before a failure, and no calls on an empty slice. Writing to the source
 while retaining a hit is rejected by [L3] and stuck at [X4].
 
+### 16.100 A membership query on borrowed keys and maps, 11 December 2026
+
+The public `membership.contains_key` reports whether a string key is present.
+It borrows the map and key for that decision, leaving the caller free to
+change the key or to update the map once an outstanding value loan ends.
+
+Run `cargo test --test library_membership`. The 32 inputs include empty maps,
+misses before and after the key range, updates, and maps of up to 65
+individually numbered resource tokens. Both interpreters and four native
+configurations agree on the result and all original tokens. A live value loan
+survives a membership check. An intervening map write before its last read is
+refused by [L3] and stuck at [X4]. The original fixture compared the empty
+map's input spelling `{}` to the canonical rendering `∅` and failed. The suite
+now checks its independent expected map as a value and compares the compiled
+result with the oracle at the same width.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
