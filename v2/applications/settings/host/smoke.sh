@@ -15,3 +15,9 @@ mkdir "$tmp/http-data"
 (cd "$tmp/http-data" && "$tmp/http-smoke")
 python3 "$host/test_status_edits.py" "$vn2" "$tmp"
 "$host/loopback/smoke.sh" "$vn2"
+"$vn2" test "$host/combined.rails"
+"$vn2" check "$host/combined.rails" --certificates > "$tmp/combined.cert"
+"$vn2" validate "$tmp/combined.cert"
+"$host/build.sh" --server "$host/combined.rails" "$host/combined_smoke.c" "$vn2" "$tmp/combined"
+mkdir "$tmp/combined-data"
+(cd "$tmp/combined-data" && "$tmp/combined")

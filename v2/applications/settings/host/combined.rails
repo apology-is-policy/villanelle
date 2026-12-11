@@ -1,0 +1,23 @@
+import "../json_file.rails" as storage
+import "../loopback_http.rails" as transport
+
+pub control open_configured(path: &string, port: u32)
+    ■ opened {listener: http_listener, authority: string, values: string ⇀ string}
+    ■ missing │ invalid {message: string} │ failed {message: string} │ too_large
+    uses file.read, net.listen
+│ Δ storage.load(path, 4096)
+│ ├ loaded {values}
+│ ├ missing               → ■
+│ ├ invalid               → ■
+│ ├ read_failed {message} → ■ failed {message}
+│ └ too_large             → ■
+│ ■ Δ transport.listen(port)
+│ ├ listening {listener, authority} → opened {▾listener, authority, values}
+│ └ failed
+╵
+
+//! check
+//! run open_configured("config.json", 0) with [file_read -> read {"{}"}; json_decode -> decoded {{"theme" ↦ "snow"}}; http_listen -> listening {http_listener#1, "127.0.0.1:2345"}] => done opened {http_listener#1, "127.0.0.1:2345", {"theme" ↦ "snow"}}
+//! run open_configured("absent", 0) with [file_read -> missing] => done missing trace [file_read("absent", 4096) -> missing]
+//! run open_configured("config.json", 0) with [file_read -> read {"broken"}; json_decode -> invalid {"expected JSON"}] => done invalid {"expected JSON"}
+//! run open_configured("config.json", 80) with [file_read -> read {"{}"}; json_decode -> decoded {{}}; http_listen -> failed {"busy"}] => done failed {"busy"}
