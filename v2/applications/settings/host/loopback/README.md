@@ -40,3 +40,17 @@ finish releases its connection after the bounded drain. A withdrawn finish
 leaves the resource in its original ownership slot for the compiled runtime
 to release. The native peer compares complete GET, HEAD and method-disallowed
 responses with their expected HTTP bytes and observes EOF.
+
+The synchronous contingency control `reply_failure` borrows the connection.
+The frozen host can send one generic HTTP 500 while the response is unstarted.
+Once a response starts, even if its write fails, a later attempt returns
+`unavailable`. The caller consumes the connection separately with `close`.
+The native fixture faults a supervised request and checks the response and EOF.
+It also checks an existing ordinary response, HEAD, and a real peer reset.
+
+The embedding application supplies process-signal handling. The public wait
+callback selects a parked operation to complete. When a pending accept can
+return `cancelled`, that result can wake the scheduler and allow it to sample
+the root-cancellation callback again. The callback has no result for a wake
+with every parked operation still pending. This socket adapter waits for
+socket readiness or a deadline; it installs no signal handler.

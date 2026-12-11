@@ -115,3 +115,22 @@ unsafe extern "C" fn settings_finish_complete(
         _ => unreachable!("selected a different operation for a finish"),
     }
 }
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn settings_http_reply_failure(
+    owner: *const ConnectionOwner,
+    failure: *mut c_void,
+    sent: i32,
+    unavailable: i32,
+    failed: i32,
+) -> i32 {
+    use rust_api::http_reply_failure_outcome as reply;
+    match crate::http::http_reply_failure(unsafe { &*owner }.borrow()) {
+        reply::sent => sent,
+        reply::unavailable => unavailable,
+        reply::failed(message) => {
+            unsafe { output(failure, &message) };
+            failed
+        }
+    }
+}
