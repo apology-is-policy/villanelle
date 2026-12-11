@@ -67,6 +67,7 @@ fn network(
         match field {
             Field::Number(n) => number(*n),
             Field::Text(s) => text(s),
+            Field::StringMap(entries) => map(entries),
             Field::Opaque { ty, token } => {
                 json!({"kind":"opaque","value":{"ty":ty, "token":format!("rust:{token}")}})
             }
