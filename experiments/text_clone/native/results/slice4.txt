@@ -1,0 +1,14 @@
+300 programs, 34902 runs, 300 accepted by the checker
+3354 of the runs end in a fault and 363 with `terminate n`
+the host cancelled the root of a run in 2467 of the runs
+11634 of the runs have a capacity, and 824 end `exhausted`
+83 runs end otherwise with the first ready task at every turn, 519 with the first waiting operation
+69804 runs of compiled programs end as the oracle's do
+the compiled runs made 107252 allocations
+of the compiled runs, 166 depend on the ready task of a turn and 1038 on the waiting operation
+1648 of the compiled runs end `exhausted`
+2136 of the compiled runs were given a map of more than one leaf, 1010 of them one held as a tree
+the hosts lent: 311 elements, 539 fields, 9 keys of maps, 8 values of maps, 5622 whole arguments
+constructs not reached: none
+the search: 83408 queries, 70986 candidates (3685 by an earlier lemma), 41062 theory checks of 509731 rows (21122 refuted, 19940 with a model), 84239 premises added, 4814059 nodes of diagrams, 20655 tableaus, 8551 exchanges writing 152213 entries, 2827 splits, 0 Omega tests with 0 splinters
+0 findings

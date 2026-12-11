@@ -1,0 +1,9 @@
+300 programs, 12828 runs, 300 accepted by the checker
+1146 of the runs end in a fault and 396 with `terminate n`
+25656 runs of compiled programs end as the oracle's do
+the compiled runs made 32202 allocations
+790 of the compiled runs were given a map of more than one leaf, 342 of them one held as a tree
+the hosts lent: 149 elements, 97 fields, 12 fields of variants, 27 keys of maps, 11 values of maps, 3568 whole arguments
+constructs not reached: none
+the search: 49904 queries, 47122 candidates (3355 by an earlier lemma), 27146 theory checks of 417590 rows (15096 refuted, 12050 with a model), 54089 premises added, 3225380 nodes of diagrams, 12836 tableaus, 15677 exchanges writing 391513 entries, 5188 splits, 1 Omega tests with 14 splinters
+0 findings
