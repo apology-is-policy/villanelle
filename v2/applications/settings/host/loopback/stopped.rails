@@ -1,0 +1,42 @@
+import "../../loopback_http.rails" as transport
+
+extern async control checkpoint() ■ proceed faults uses test.schedule
+
+async control finishing(connection: http_connection) ■ done uses net.write
+│ Δ await transport.finish(▾connection): closed │ failed
+│ ■ done
+╵
+
+async control sending(connection: http_connection, body: string, media: string, allow: string)
+    ■ done uses net.write
+│ Δ await transport.send(connection, 200, body, media, allow): sent │ failed
+│ Δ transport.close(▾connection): closed │ failed
+│ ■ done
+╵
+
+pub async control finish_at_checkpoint(connection: http_connection)
+    ■ done faults uses net.write, test.schedule
+│ ~pool: tasks<finishing> := tasks()
+│ spawn finishing(▾connection) into pool
+│ Δ await checkpoint(): proceed
+│ Δ await next pool: done │ empty → ⊥
+│ Δ await next pool: done → ⊥ │ empty
+│ ■ done
+╵
+
+pub async control send_at_checkpoint(
+    connection: http_connection, body: string, media: string, allow: string
+) ■ done faults uses net.write, test.schedule
+│ ~pool: tasks<sending> := tasks()
+│ spawn sending(▾connection, body, media, allow) into pool
+│ Δ await checkpoint(): proceed
+│ Δ await next pool: done │ empty → ⊥
+│ Δ await next pool: done → ⊥ │ empty
+│ ■ done
+╵
+
+//! check
+//! run finish_at_checkpoint(http_connection#5) with [checkpoint -> fault "stop"] => faulted "stop" trace [checkpoint() -> fault "stop"; http_connection.release(http_connection#5) -> released]
+//! run finish_at_checkpoint(http_connection#5) with [checkpoint -> proceed; http_finish -> closed] => done done trace [checkpoint() -> proceed; http_finish(http_connection#5) -> closed]
+//! run send_at_checkpoint(http_connection#5, "ok", "text/plain; charset=utf-8", "GET") with [checkpoint -> fault "stop"] => faulted "stop" trace [checkpoint() -> fault "stop"; http_connection.release(http_connection#5) -> released]
+//! run send_at_checkpoint(http_connection#5, "ok", "text/plain; charset=utf-8", "GET") with [checkpoint -> proceed; http_send -> sent; http_close -> closed] => done done trace [checkpoint() -> proceed; http_send(http_connection#5, 200, "ok", "text/plain; charset=utf-8", "GET") -> sent; http_close(http_connection#5) -> closed]

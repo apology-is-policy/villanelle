@@ -9,9 +9,9 @@ bits=$(getconf LONG_BIT)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-"$vn2" format "$source" "$host/ownership.rails" "$host/accept_smoke.rails" "$host/receive_cases.rails" "$host/delivery_cases.rails" "$host/emergency_cases.rails" --check
-"$vn2" test "$host/ownership.rails" "$host/accept_smoke.rails" "$host/receive_cases.rails" "$host/delivery_cases.rails" "$host/emergency_cases.rails"
-"$vn2" check "$source" "$host/accept_smoke.rails" "$host/receive_cases.rails" "$host/delivery_cases.rails" "$host/emergency_cases.rails" --certificates > "$tmp/certificates"
+"$vn2" format "$source" "$host/ownership.rails" "$host/accept_smoke.rails" "$host/receive_cases.rails" "$host/delivery_cases.rails" "$host/emergency_cases.rails" "$host/stopped.rails" --check
+"$vn2" test "$host/ownership.rails" "$host/accept_smoke.rails" "$host/receive_cases.rails" "$host/delivery_cases.rails" "$host/emergency_cases.rails" "$host/stopped.rails"
+"$vn2" check "$source" "$host/accept_smoke.rails" "$host/receive_cases.rails" "$host/delivery_cases.rails" "$host/emergency_cases.rails" "$host/stopped.rails" --certificates > "$tmp/certificates"
 "$vn2" validate "$tmp/certificates"
 # The refusal and the stuck run name the second consumption of the same handle.
 mkdir -p "$tmp/host/loopback"
@@ -31,6 +31,7 @@ if [[ ${SANITIZE:-0} == 1 ]]; then
 fi
 native() {
     local module=$1 driver=$2
+    shift 2
     "$vn2" emit-c "$module" --usize "$bits" > "$tmp/loopback.h"
     "$vn2" emit-llvm "$module" --usize "$bits" > "$tmp/loopback.ll"
     if [[ ${SANITIZE:-0} == 1 ]]; then
@@ -40,13 +41,15 @@ native() {
     for opt in 0 2; do
         "$cc" "-O$opt" "${flags[@]}" -c "$tmp/loopback.ll" -o "$tmp/loopback.o"
         "$cc" "-O$opt" "${flags[@]}" -std=c11 -Wall -Wextra -Werror -I "$tmp" "$host/adapter.c" \
-            "$host/wait.c" "$host/receive.c" "$host/delivery.c" "$driver" "$tmp/loopback.o" "$tmp/target/release/libvillanelle_loopback_host.a" \
+            "$host/receive.c" "$@" "$driver" "$tmp/loopback.o" "$tmp/target/release/libvillanelle_loopback_host.a" \
             "${libs[@]}" -o "$tmp/consumer"
         "$tmp/consumer"
     done
 }
-native "$source" "$host/smoke.c"
-native "$host/accept_smoke.rails" "$host/accept_smoke.c"
-native "$source" "$host/receive_smoke.c"
-native "$source" "$host/delivery_smoke.c"
-native "$host/emergency_cases.rails" "$host/emergency_smoke.c"
+transport=("$host/wait.c" "$host/delivery.c")
+native "$source" "$host/smoke.c" "${transport[@]}"
+native "$host/accept_smoke.rails" "$host/accept_smoke.c" "${transport[@]}"
+native "$source" "$host/receive_smoke.c" "${transport[@]}"
+native "$source" "$host/delivery_smoke.c" "${transport[@]}"
+native "$host/emergency_cases.rails" "$host/emergency_smoke.c" "${transport[@]}"
+native "$host/stopped.rails" "$host/stopped.c"
