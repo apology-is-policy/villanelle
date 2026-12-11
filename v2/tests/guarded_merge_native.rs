@@ -355,5 +355,41 @@ control unwind(input: [parcel]) ■ done faults
             assert_eq!(native[0].0.to_string(), r#"faulted "stop""#);
             assert_eq!(native[0].1, specification.oracle.trace);
         }
+
+        // The frame-refusal profile can observe a reference movement call.
+        // Exhaustion ends immediately, before any resource is released.
+        let slide = program
+            .controls
+            .iter()
+            .find(|c| c.name.contains("slide_owner⟨"))
+            .unwrap();
+        let mut config = run.config(bits);
+        config.frame_refusal = Some(villanelle_v2::oracle::FrameRefusal {
+            callee: slide.name.clone(),
+            after: 1,
+        });
+        let denied = differential::compare(
+            &program,
+            &run.entry,
+            run.arguments.clone(),
+            &mut host::Script::default(),
+            &config,
+        );
+        assert_eq!(denied.verdict, differential::Verdict::Same);
+        assert_eq!(denied.oracle.end.to_string(), "exhausted");
+        assert!(denied.oracle.trace.is_empty());
+        let ir = codegen::emit_native_harness_with_frame_refusal(
+            &program,
+            &runs,
+            bits,
+            config.frame_refusal.as_ref(),
+        )
+        .unwrap();
+        assert!(!ir.contains("merge.reserve:"));
+        for opt in [0, 2] {
+            let native = codegen::run_native_ir(&program, &runs, &ir, opt).unwrap();
+            assert_eq!(native.runs[0].0.to_string(), denied.oracle.end.to_string());
+            assert_eq!(native.runs[0].1, denied.oracle.trace);
+        }
     }
 }
