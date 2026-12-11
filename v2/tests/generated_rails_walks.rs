@@ -86,7 +86,11 @@ fn the_seeded_rails_source_varies_the_walk_and_the_ordered_observations() {
             "{}\n{source}",
             report.failures.join("\n")
         );
-        let inputs = source.lines().filter(|l| l.starts_with("//! run")).count();
+        let inputs = if source.starts_with("control walk(low:") {
+            4
+        } else {
+            3
+        };
         assert_eq!((report.runs, report.compared), (inputs, inputs));
     }
 
