@@ -1,9 +1,13 @@
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE 1
+#endif
 #define _POSIX_C_SOURCE 200809L
 #include "client.h"
 #include "../loopback/signals.h"
 #include <arpa/inet.h>
 #include <assert.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <poll.h>
 #include <signal.h>
@@ -15,6 +19,7 @@
 #include <time.h>
 #include <unistd.h>
 
+extern int settings_client_open_socket(uint16_t port);
 extern bool settings_pending_ready(void *, int *, bool *, int *);
 uint64_t vn2_pick_turn(uint64_t n) { assert(n); return 0; }
 uint8_t vn2_should_cancel_root(uint64_t turn) { (void)turn; return loopback_signals_cancelled(); }
@@ -67,6 +72,20 @@ static void dial_and_close(void) {
     assert(memcmp(reason.data, expected, reason.len) == 0);
     free((void *)reason.data);
     assert(listen(listener, 4) == 0);
+    int outbound = settings_client_open_socket(port);
+    assert(outbound >= 0);
+    int flags = fcntl(outbound, F_GETFL);
+    assert(flags >= 0 && (flags & O_NONBLOCK));
+    flags = fcntl(outbound, F_GETFD);
+    assert(flags >= 0 && (flags & FD_CLOEXEC));
+#ifdef __APPLE__
+    int value = 0;
+    socklen_t value_size = sizeof value;
+    assert(getsockopt(outbound, SOL_SOCKET, SO_NOSIGPIPE, &value, &value_size) == 0 && value);
+#endif
+    int raw_peer = accept_peer(listener);
+    assert(close(outbound) == 0);
+    peer_eof(raw_peer);
     for (unsigned attempt = 0; attempt < 2; ++attempt) {
         assert(vn2_call_dial(&local, port, 2000, &owner, &reason) == VN2_DIAL_CONNECTED && owner);
         int peer = accept_peer(listener);
