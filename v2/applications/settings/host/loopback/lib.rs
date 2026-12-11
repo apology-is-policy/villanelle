@@ -4,11 +4,15 @@ use std::ffi::c_void;
 mod accept;
 #[cfg(feature = "client")]
 mod client;
+#[cfg(feature = "client")]
+mod client_exchange;
 mod delivery;
 pub mod observe;
 mod pending;
 mod receive;
 pub mod rust_api;
+#[cfg(feature = "client")]
+mod settings_response;
 // The original host is also the Rust blocking reference for the polled transport.
 #[path = "../../../../../library/host/loopback_http.rs"]
 pub mod http;

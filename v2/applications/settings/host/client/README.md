@@ -11,3 +11,18 @@ v2/applications/settings/host/client/smoke.sh v2/target/debug/vn2
 ```
 
 Set `SANITIZE=1` for AddressSanitizer. The smoke compares the generated host operation slots with those of `docs/v2/corpus/programs/retry_client.txt`, then observes a real refused connection, accepted peers and EOF, a cancelled connect, a cancelled timer and a withdrawn long wait. The outbound host is selected with the loopback Cargo crate's `client` feature. Compile `adapter.c` with the generated `client.h` and link `../loopback/signals.c` and the resulting static library. The request and response exchange is a separate host operation.
+
+The settings GET fixture links the original retry program's public `fetch`
+entry to this transport. It sends a complete HTTP/1.1 GET with the service's
+advertised loopback authority and reads one length-framed UTF-8 reply.
+The response body limit is the settings writer's 2 MiB limit. A peer that
+closes before the declared end produces the exchange's reset outcome; the
+operation keeps its deadline across partial writes and reads. The policy
+closes the connection after each attempt.
+
+Run `fetch_smoke.sh /path/to/vn2 /path/to/settings` with the public service
+built by `../build.sh`. With an invalid settings file the first request
+receives a real 500. The fixture replaces the file during the retry delay
+and the second request returns the exact pretty-printed JSON. It also checks
+a 404 after one connection and two 500 responses that exhaust the policy.
+The fixture uses the same three scenarios with native optimizations 0 and 2.
