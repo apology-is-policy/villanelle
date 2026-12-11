@@ -11782,22 +11782,23 @@ fn rename_statements(statements: &mut [Statement], renames: &HashMap<String, Str
     }
 }
 
-// Include free occurrences too: a source read of a compiler temporary must
-// stay unbound. Quoted text and comments have no names in scope.
+// A free reference, including one in a string interpolation, must stay
+// unbound when the elaborator chooses a temporary's name.
 fn source_identifiers(source: &str) -> HashSet<String> {
     let mut names = HashSet::new();
-    for raw in source.lines() {
-        let line = strip_comment(raw);
-        let mut end = 0;
-        for (i, ch) in unquoted(line) {
-            if i >= end && (ch == '_' || ch.is_ascii_alphabetic()) {
-                let tail = &line[i..];
-                let len = tail
-                    .find(|c: char| !(c == '_' || c.is_ascii_alphanumeric()))
-                    .unwrap_or(tail.len());
-                names.insert(tail[..len].to_owned());
-                end = i + len;
+    let mut quotes = interpolation::Quotes::default();
+    let mut chars = source.char_indices().peekable();
+    while let Some((start, ch)) = chars.next() {
+        let next = chars.peek().map(|(_, next)| *next);
+        if quotes.program_text(ch, next) && (ch == '_' || ch.is_ascii_alphabetic()) {
+            while chars
+                .peek()
+                .is_some_and(|(_, next)| *next == '_' || next.is_ascii_alphanumeric())
+            {
+                chars.next();
             }
+            let end = chars.peek().map_or(source.len(), |(pos, _)| *pos);
+            names.insert(source[start..end].to_owned());
         }
     }
     names
@@ -12824,7 +12825,7 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
             }
             TopDecl::Import(import) => {
                 lines.mark(import.line);
-                let path = format!("\"{}\"", crate::syntax::escape_string(&import.path));
+                let path = string_literal(&import.path);
                 let mut head = SignatureLines::new(&mut lines, "import".to_owned());
                 head.part(&path, import.path_break);
                 head.pair("as", &import.alias, import.as_break, import.alias_break);

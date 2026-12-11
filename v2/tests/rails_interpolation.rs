@@ -92,3 +92,63 @@ fn the_original_settings_programs_emit_substituted_messages_and_literal_json() {
         observed(script::check_surface_file(&path, runs), count);
     }
 }
+
+#[test]
+fn a_placeholder_cannot_refer_to_an_elaborator_generated_payload() {
+    let source = r#"
+extern control ask() ■ ok {value: u32}
+control f(_v0: u32) ■ result {s: string}
+│ Δ ask(): ok
+│ ■ result {"{"{_v0}"}"}
+╵
+"#;
+    let runs = r#"//! run f(7) with [ask -> ok {41}] => done result {"7"}"#;
+    observed(script::check_surface(&format!("{source}{runs}")), 1);
+
+    let unbound = source.replace("f(_v0: u32)", "f()");
+    let core = surface::elaborate(&unbound).unwrap().print();
+    assert!(core.contains("ok {_v1}"), "{core}");
+    let error = villanelle_v2::load_surface(&unbound).unwrap_err();
+    assert!(error.contains("_v0"), "{error}");
+
+    // The same spelling inside literal text and comments is not a reference.
+    let literal = unbound.replace(r#""{"{_v0}"}""#, r#""\{_v0\}""#);
+    let literal = format!("┄ _v0\n{literal}");
+    let core = surface::elaborate(&literal).unwrap().print();
+    assert!(core.contains("ok {_v0}"), "{core}");
+    let runs = r#"//! run f() with [ask -> ok {41}] => done result {"{_v0}"}"#;
+    observed(script::check_surface(&format!("{literal}{runs}")), 1);
+}
+
+#[test]
+fn an_import_path_containing_braces_survives_formatting() {
+    let entry = r#"import "m\{x\}.rails" as m
+control start() ■ got {n: u32}
+│ ■ got {m.answer()}
+╵
+"#;
+    let module = "pub function answer(): u32 := 42\n";
+    let format_entry = |source: &str| {
+        surface::format_with_files("main.rails", &mut |path| match path {
+            "main.rails" => Ok(source.to_owned()),
+            "m{x}.rails" => Ok(module.to_owned()),
+            other => Err(format!("unexpected module {other}")),
+        })
+        .unwrap()
+    };
+    let formatted = format_entry(entry);
+    assert!(
+        formatted.contains(r#"import "m\{x\}.rails" as m"#),
+        "{formatted}"
+    );
+    assert_eq!(format_entry(&formatted), formatted);
+    let source = format!("{formatted}//! run start() => done got {{42}}");
+    let report = script::check_surface_with_files("main.rails", &source, &mut |path| {
+        if path == "m{x}.rails" {
+            Ok(module.to_owned())
+        } else {
+            Err(format!("unexpected module {path}"))
+        }
+    });
+    observed(report, 1);
+}

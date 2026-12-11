@@ -43,6 +43,18 @@ impl Quotes {
         false
     }
 
+    /// Advance over the source and expose names in program text, including
+    /// expressions inside strings. Comments and literal text contain no
+    /// binders or variable references.
+    pub(super) fn program_text(&mut self, ch: char, next: Option<char>) -> bool {
+        if self.braces.is_empty() && (self.comment || starts_comment(ch, next)) {
+            self.comment = ch != '\n';
+            return false;
+        }
+        let in_hole = !self.comment && self.braces.last().is_some_and(|depth| *depth != 0);
+        self.outside(ch, next) || in_hole
+    }
+
     fn step(&mut self, ch: char, next: Option<char>) -> Edge {
         let outer = self.braces.len() == 1;
         let depth = self.braces.last_mut().expect("inside a string");
@@ -72,8 +84,7 @@ impl Quotes {
             self.comment = ch != '\n';
         } else {
             match ch {
-                '┄' => self.comment = true,
-                '/' if next == Some('/') => self.comment = true,
+                _ if starts_comment(ch, next) => self.comment = true,
                 '"' => self.braces.push(0),
                 '{' => *depth += 1,
                 '}' => {
@@ -87,6 +98,10 @@ impl Quotes {
         }
         Edge::Interior
     }
+}
+
+fn starts_comment(ch: char, next: Option<char>) -> bool {
+    ch == '┄' || ch == '/' && next == Some('/')
 }
 
 fn decode(text: &[char]) -> String {
