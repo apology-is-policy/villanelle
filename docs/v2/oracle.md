@@ -6580,6 +6580,18 @@ Ten measured work and allocation counters matched Rust on 132 workloads per
 runner. [Measurements, object comparisons and
 replay](https://github.com/apology-is-policy/villanelle/blob/b8ef74852470782485231d7fe5039324809f5df9/experiments/collections_review/powersort_native/swap_dispatch/README.md)
 
+### 16.121 HTTP read responses in the maintained application, 11 December 2026
+
+The read handlers use the application’s storage policy, validate the media
+type and one-field lookup object, and return the maintained service’s JSON or
+text response.
+
+Run `cargo test --test settings_http --test settings_cli`. Nineteen cases
+specify the response tag, numeric status, body and file effects. Both
+interpreters and four native configurations run each case. Allowing extra
+lookup fields changes a 400 response with no storage access into an attempted
+file read. These cases use scripted codec and file answers.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
