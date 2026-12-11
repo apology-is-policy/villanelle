@@ -6807,6 +6807,7 @@ fn emit_operation_call(
             }
 
             let mut call_args = Vec::new();
+            let mut host_views = text_view_abi::HostInputs::default();
             for (i, param) in callee.parameters.iter().enumerate() {
                 let raw = results[i].take().unwrap();
                 if is_slice(&param.ty) {
@@ -6823,6 +6824,11 @@ fn emit_operation_call(
                     } else {
                         call_args.push(format!("%vn2.slice {slice}"));
                     }
+                } else if is_extern
+                    && let Some(sid) = text_view_abi::changed_view(program, param.ty.deref_type())
+                {
+                    let exclusive = matches!(param.ty, Type::Ref(BorrowMode::Exclusive, _));
+                    call_args.push(host_views.argument(em, sid, &raw, exclusive));
                 } else if matches!(param.ty, Type::Ref(_, _)) {
                     // A borrow is the place itself, a `bool` among the
                     // rest: a byte that holds 0 or 1. A host writes behind
@@ -6883,6 +6889,7 @@ fn emit_operation_call(
                     None
                 };
             let stop_call = |em: &mut IrEmitter<'_, '_>| {
+                host_views.finish(em, callee, None, &out_slots);
                 for op in &temp_drops {
                     if let ReadOperand::OwnedTemp { ptr, ty } = op {
                         em.emit_drop_ptr(ptr, ty);
@@ -6893,6 +6900,7 @@ fn emit_operation_call(
             // [E-MemberFault]: the await completes with no alternative, and
             // the owner goes on in mode `fault`, as when a callee faults.
             let deliver = |em: &mut IrEmitter<'_, '_>, message: &str| {
+                host_views.finish(em, callee, None, &out_slots);
                 for op in temp_drops.iter().rev() {
                     if let ReadOperand::OwnedTemp { ptr, ty } = op {
                         em.emit_drop_ptr(ptr, ty);
@@ -6996,6 +7004,7 @@ fn emit_operation_call(
                 );
             }
 
+            host_views.finish(em, callee, Some(&tag_reg), &out_slots);
             if let Some(flag) = caller_flag {
                 let _ = writeln!(em.code, "  store i1 {flag}, ptr @vn2_root_cancelled");
             }
@@ -8934,7 +8943,7 @@ fn emit_control_c_wrapper(
     if tracks_cancel {
         out.push_str("  %saved_turn = load i64, ptr @vn2_turn_number\n  %saved_cancel = load i1, ptr @vn2_root_cancelled\n  store i64 0, ptr @vn2_turn_number\n  store i1 false, ptr @vn2_root_cancelled\n");
     }
-    let mut view_inputs = text_view_abi::Inputs::new(program, usize_bits);
+    let mut view_inputs = text_view_abi::Inputs::new(program, usize_bits, "text_view".into());
     let mut internal_args = Vec::new();
     let mut bool_outs = Vec::new();
     let mut bool_ref_writebacks = Vec::new();
@@ -9031,7 +9040,7 @@ fn emit_control_c_wrapper(
         );
     }
 
-    view_inputs.finish(out, control);
+    view_inputs.finish(out, control, Some("%tag"), |a, f| format!("%c_out_{a}_{f}"));
     let _ = writeln!(out, "  ret i32 %tag");
     let _ = writeln!(out, "}}\n");
 }
@@ -10329,10 +10338,18 @@ scripted:
         if control.faults {
             params.push("ptr %out_fault".to_string());
         }
+        let symbol = format!("vn2_ext_{}", symbol_name(&control.name));
+        let definition = text_view_abi::script_body(
+            &mut ext_code,
+            program,
+            control,
+            usize_bits,
+            &params,
+            &symbol,
+        );
         let _ = writeln!(
             ext_code,
-            "define i32 @vn2_ext_{}({}) nounwind {{",
-            symbol_name(&control.name),
+            "define i32 @{definition}({}) nounwind {{",
             params.join(", ")
         );
         let _ = writeln!(ext_code, "entry:");
