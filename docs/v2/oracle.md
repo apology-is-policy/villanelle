@@ -6487,6 +6487,22 @@ builds. Three escaped-literal examples round-trip through formatting and core
 printing. These observations cover the existing operations; text-view
 positions remain a separate language choice.
 
+### 16.115 Settings keys and preservation of the edited map, 11 December 2026
+
+The maintained settings domain now loads, looks up, inserts, replaces and
+removes string values through the separate bounded file and JSON operations. A
+missing file begins as an empty map. An invalid key ends the request before
+reading the file. An unsuccessful removal leaves the store untouched, and an
+uncertain replacement retains its diagnostic.
+
+Run `cargo test --test settings_domain`. Sixteen independently specified
+decisions include two invalid Unicode keys, a non-ASCII valid key, absent
+files, rejected edits and uncertain replacement. Their file traces include the
+1 MiB bound. A host observer checks the map given to each of the six encoder
+calls, including the unmodified second entry and the empty map after removing
+the last key. The 64 native executions use both target widths and optimization
+levels.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
