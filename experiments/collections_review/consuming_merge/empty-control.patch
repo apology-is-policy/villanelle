@@ -1,0 +1,21 @@
+--- a/v2/library/ordering.rails
++++ b/v2/library/ordering.rails
+@@ -190,6 +190,7 @@
+ │ ~values := left
+ │ values.append(right)
+ │ end := len(values)
++│ ? middle = 0 ∨ middle = end → ■ merged {values}
+ │ ~scratch: [order.item] := []
+ │ Δ merge_adjacent(~values, ~scratch, 0, middle, end, rule): merged
+ │ values.append(scratch)
+--- a/v2/src/surface/modules.rs
++++ b/v2/src/surface/modules.rs
+@@ -515,7 +515,7 @@
+ /// to the library keeps its ordinary implementation until its lowering is reviewed.
+ fn is_standard_ordering(source: &str) -> bool {
+     const STANDARD: &str = include_str!("../../library/ordering.rails");
+-    const EXPECTED: u64 = 0xabfdfc632898fb89;
++    const EXPECTED: u64 = 0x78752d076ccf61e1;
+     const fn checksum(bytes: &[u8]) -> u64 {
+         let mut i = 0;
+         let mut hash = 0xcbf29ce484222325u64;

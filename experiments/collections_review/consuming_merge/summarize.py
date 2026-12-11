@@ -1,7 +1,7 @@
 """Verify matched logical work and summarize order-balanced paired measurements."""
 import csv
 from collections import defaultdict
-from pathlib import Path
+from math import sqrt
 from statistics import median
 
 keys = ("n", "left", "pattern", "descending", "left_spare")
@@ -31,12 +31,17 @@ with open("time.csv") as f:
             times[key(row)][row["implementation"]][r] = int(row["ns"]) / int(row["batch"])
 assert times.keys() == work.keys()
 with open("medians.csv", "w") as out:
-    table = csv.writer(out)
-    table.writerow((*keys, "rails_ns", "rust_ns", "paired_ratio"))
+    table = csv.writer(out, lineterminator="\n")
+    table.writerow((*keys, "rails_ns", "rust_ns", "rails_first_ratio", "rust_first_ratio",
+                    "pooled_pair_median", "order_balanced_ratio"))
     for k, methods in times.items():
         rails, rust = methods["rails"], methods["rust"]
         assert rails.keys() == rust.keys() == set(range(2, 10))
-        ratios = [rails[r] / rust[r] for r in rails]
-        # Four samples in each execution order, after both warm-up rounds.
-        table.writerow((*k, median(rails.values()), median(rust.values()), median(ratios)))
+        ratios = [rails[r] / rust[r] for r in range(2, 10)]
+        # Multiplicative first/second effects invert when the order flips.
+        # Keep each order visible and weight their log ratios equally.
+        rails_first = median(ratios[::2])
+        rust_first = median(ratios[1::2])
+        table.writerow((*k, median(rails.values()), median(rust.values()), rails_first,
+                        rust_first, median(ratios), sqrt(rails_first * rust_first)))
 print(f"{len(work)} cases with both public ownership paths and matching logical writes")
