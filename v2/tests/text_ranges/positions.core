@@ -1,0 +1,14 @@
+function boundary_at(s : &string, i : usize) : bool := is_scalar_boundary(s, i)
+control observe(s : string, i : usize) ■ {read {at_boundary : bool, original : string}}
+    ⊤ ▷ yes : bool := boundary_at(s, i)
+    ⊤ ▷ ■ read {yes, s}
+control congruent(x : string, y : string, i : usize, j : usize) ■ {checked {}}
+    ⊤ ▷ d : ? x = y ∧ i = j
+    d.true ▷ ⊢ is_scalar_boundary(x, i) = is_scalar_boundary(y, j)
+    ⊤ ▷ ■ checked {}
+control ends(s : &string) ■ {ok {}}
+    ⊤ ▷ ⊢ is_scalar_boundary(s, 0) ∧ is_scalar_boundary(s, len(s))
+    ⊤ ▷ ■ ok {}
+//! run congruent("a🦊", "a🦊", 1, 1) => done checked {}
+//! run ends("") => done ok {}
+//! run ends("a🦊") => done ok {}

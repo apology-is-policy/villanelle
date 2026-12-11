@@ -29,6 +29,7 @@ mod host_wait;
 mod root_cancel;
 mod tasks;
 mod text_join;
+mod text_view;
 
 use crate::erased;
 use crate::host::{Answer, Completion};
@@ -5042,6 +5043,9 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 let r = self.fresh_reg();
                 let _ = writeln!(self.code, "  {r} = load %vn2.vec, ptr {tmp}");
                 r
+            }
+            Expr::ScalarBoundary(text, position) => {
+                text_view::scalar_boundary(self, text, position, access)
             }
             Expr::Len(arg) => {
                 let op = self.emit_read_operand(arg, access);

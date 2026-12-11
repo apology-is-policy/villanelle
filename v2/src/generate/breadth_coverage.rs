@@ -362,6 +362,7 @@ impl Coverage {
             | typed::Expr::FloatArithmetic(_, left, right, _)
             | typed::Expr::Compare(_, left, right)
             | typed::Expr::And(left, right)
+            | typed::Expr::ScalarBoundary(left, right)
             | typed::Expr::Or(left, right) => {
                 self.expressions(left);
                 self.expressions(right);

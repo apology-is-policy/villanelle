@@ -1409,6 +1409,19 @@ pub(crate) fn append_text_part(out: &mut String, value: Value) -> Result<(), &'s
     Ok(())
 }
 
+fn byte_position(value: &Int) -> Option<usize> {
+    value.to_i128().and_then(|i| usize::try_from(i).ok())
+}
+
+fn scalar_boundary(text: Value, index: Value) -> Result<Value, Fail> {
+    let Value::String(s) = text else {
+        return fail(10, "E-Text", "a scalar boundary requires a string");
+    };
+    Ok(Value::Bool(
+        byte_position(&integer(index)?).is_some_and(|i| s.is_char_boundary(i)),
+    ))
+}
+
 fn value_len(value: &Value) -> Result<Int, Fail> {
     match value {
         Value::Vector(items) => Ok(Int::from_u64(items.len() as u64)),
@@ -1571,6 +1584,9 @@ impl Evaluator<'_> {
                     return fail(0, "E-Exhaust", "interpolation exceeds text capacity");
                 }
                 Value::String(text)
+            }
+            Expr::ScalarBoundary(text, index) => {
+                scalar_boundary(self.value(text, env)?, self.value(index, env)?)?
             }
             Expr::Trim(arg) => {
                 let Value::String(s) = self.value(arg, env)? else {
@@ -1844,6 +1860,9 @@ impl Evaluator<'_> {
                     }
                 }
                 Value::String(text)
+            }
+            Expr::ScalarBoundary(text, index) => {
+                scalar_boundary(self.term(text, env)?, self.term(index, env)?)?
             }
             Expr::Trim(arg) => {
                 let Value::String(s) = self.term(arg, env)? else {
@@ -2900,6 +2919,13 @@ impl<'a> Machine<'a> {
                 }
                 self.count("E-Text");
                 Value::String(text)
+            }
+            Expr::ScalarBoundary(text, index) => {
+                let text = self.eval_expr(text, false)?;
+                let text = self.deref_checked(&text)?;
+                let index = self.eval_expr(index, false)?;
+                self.count("E-TextBoundary");
+                scalar_boundary(text, index)?
             }
             Expr::Trim(arg) => {
                 let v = self.eval_expr(arg, false)?;

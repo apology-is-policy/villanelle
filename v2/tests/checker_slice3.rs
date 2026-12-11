@@ -2767,3 +2767,33 @@ fn a_control_exit_ends_the_loop_without_a_later_use_rc41() {
         format!("{write_before_use}//! run f(7) with [choose -> finish {{}}] => stuck X4 B1\n");
     stuck_and_rejected("L3", &conflict);
 }
+
+#[test]
+fn utf8_boundary_distinguishes_continuation_bytes_from_scalar_starts() {
+    use std::fmt::Write;
+    use villanelle_v2::{codegen, script};
+
+    let mut source = include_str!("text_ranges/positions.core").to_owned();
+    for at in 0..=9 {
+        let expected = [0, 1, 5, 6, 8].contains(&at);
+        writeln!(
+            source,
+            r#"//! run observe("a🦊é", {at}) => done read {{{expected}, "a🦊é"}}"#
+        )
+        .unwrap();
+    }
+    done_and_accepted("E-Text", &source);
+    stuck_and_rejected("P1", include_str!("text_ranges/inside.core"));
+    let (typed, runs) = script::native_runs(&source).unwrap();
+    for bits in [32, 64] {
+        for opt in [0, 2] {
+            let native = codegen::run_native_batch(&typed, &runs, bits, opt).unwrap();
+            assert_eq!(native.len(), 13);
+            for (at, (end, trace)) in native[3..].iter().enumerate() {
+                let yes = [0, 1, 5, 6, 8].contains(&at);
+                assert_eq!(end.to_string(), format!(r#"done read {{{yes}, "a🦊é"}}"#));
+                assert!(trace.is_empty());
+            }
+        }
+    }
+}

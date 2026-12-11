@@ -924,6 +924,7 @@ impl Kernel {
             | AtomTerm::PurePay(_, _, _, _)
             | AtomTerm::StrLit(_)
             | AtomTerm::StructCtor(_, _)
+            | AtomTerm::ScalarBoundary(_, _)
             | AtomTerm::Trim(_)
             | AtomTerm::Decimal(_)
             | AtomTerm::TextJoin(_)
@@ -1059,7 +1060,8 @@ impl Kernel {
             })
         };
         let rule = match (self.term(query, i)?, self.term(query, j)?) {
-            (AtomTerm::Div(s1, t1), AtomTerm::Div(s2, t2))
+            (AtomTerm::ScalarBoundary(s1, t1), AtomTerm::ScalarBoundary(s2, t2))
+            | (AtomTerm::Div(s1, t1), AtomTerm::Div(s2, t2))
             | (AtomTerm::Rem(s1, t1), AtomTerm::Rem(s2, t2))
             | (
                 AtomTerm::Mul {

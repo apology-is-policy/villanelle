@@ -7165,6 +7165,19 @@ exercise insertion; it does not measure how much time those calls take.
 [Dynamic counts with sorted-owner
 validation](https://github.com/apology-is-policy/villanelle/actions/runs/48837336328)
 
+### 16.160 The text boundary predicate, 11 December 2026
+
+The predicate reads its text and byte position, preserves the owner and
+returns a Boolean. Both zero and the byte length are valid, including for an
+empty string. An interior continuation byte and a position past the end both
+return false. A native read happens only at an interior byte.
+
+Run `cargo test --test checker_slice3 utf8_boundary`. The test checks ten
+positions against the five known boundaries of `a🦊é`, checks that equal
+string and integer operands have equal answers, and refuses the assertion that
+every in-bounds byte is a scalar boundary. All ten positions run at both word
+widths and both optimization levels.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
