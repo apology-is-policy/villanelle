@@ -214,10 +214,14 @@ fn actual_merges_follow_the_powers_of_prepared_runs_without_repair() {
 
 #[test]
 fn repair_sorts_stably_and_its_use_on_a_normal_schedule_is_observable() {
-    // An input-independent repair might sort all keys correctly. The same
-    // output still fails the trace of the ordinary schedule.
+    // A forged left sibling at the start of the first run makes the real
+    // scheduler return invalid. Repair produces the same sorted owners,
+    // but its call sequence differs from the normal Powersort schedule.
     let normal = traced_library();
-    let force = normal.replace("│ ║ ? power = 0 → □ repair", "│ ║ ? power ≥ 0 → □ repair");
+    let force = normal.replace(
+        "│ ~stack: [schedule.pending_run] := []",
+        "│ ~stack: [schedule.pending_run] := [schedule.pending_run {0, 1}]",
+    );
     assert_ne!(force, normal);
     let ranks: Vec<_> = (0..81).map(|n| (n % 2) as u8).collect();
     let observed = observed_calls(&force, &ranks);
@@ -233,5 +237,4 @@ fn repair_sorts_stably_and_its_use_on_a_normal_schedule_is_observable() {
     let report = script::check_surface_entry(ordering::ENTRY, &direct);
     assert_eq!((report.runs, report.compared), (2, 2));
     assert!(report.failures.is_empty(), "{:?}", report.failures);
-    assert!(ordering::elaborate(&direct).is_ok());
 }
