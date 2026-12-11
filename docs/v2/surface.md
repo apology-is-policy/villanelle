@@ -847,6 +847,9 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   of `a` in the contract. Conditions `⇐ φ` of the caller's contract are proof
   obligations at each exit the elaboration produces ([P4]), including those of
   an adapter and of `forward`.
+  A vector's checked exchange is `Δ v.swap(i, j): swapped │ out_of_bounds`.
+  Its call form is `Δ swap(~v, i, j)` with the same two outcomes.
+  Both indices have type `usize` (core, section 6.6).
 
 - **[U19] Tasks.** The task forms are the core's own (core, sections 6.12 and
   7.8), with arguments passed as [U11] says:
@@ -1432,3 +1435,4 @@ and what asked for it:
 | 10 December 2026 | [U10] has the sixth form, `∀ x ∈ e` over an implementation of `iterator`, with its elaboration: a hidden mutable copy of `e`, or `e` moved, lent to `next` by a loop without a parameter; a mark `▾` on an iterator and a walk of a borrow of one are refused. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): `∀` over an implementation by value. A borrow of an iterator could be lent to `next` in place of the hidden name, but the choice says that `e` is copied or moved; a loop that decides on `next` walks a borrow. |
 | 11 December 2026 | Section 4.2 admits an iterator expression in the header of `∀`. [U10] applies [U9] when a named leave exports a binder under its own name. | The grammar still required a place for an iterator, and the walk gave both the inner binder and its exported field the same core name. |
 | 11 December 2026 | Section 4.3 illustrates a slice and a conditional in constructor fields. | The reader mistook the range in brackets and the separators of the conditional for the arms of a decision, including in an iterator expression. |
+| 11 December 2026 | [U12] lists the method and call forms for checked indexed swap. | The author selected a public indexed exchange and the two outcomes of core section 6.6. |
