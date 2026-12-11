@@ -11,7 +11,7 @@ cd "$repo"
     git rev-parse HEAD
     clang --version
     rustc -vV
-    lscpu | rg '^(Architecture|Model name):'
+    lscpu | grep -E '^(Architecture|Model name):'
     uname -srm
 } > "$out/environment.txt"
 src=v2/tests/backend_text_views/ranges.rails
