@@ -1318,15 +1318,78 @@ impl Solver {
     /// when the formula first asks for it: a formula reads the variables of
     /// one path, and a body has many more rows than that.
     fn holds_in(&self, formula: Formula, truth: &mut Truth) -> bool {
-        self.bdd.evaluate_with(formula, |var| {
-            if var < self.first_theory_var {
-                truth.assignment.get(&var).copied().unwrap_or(false)
-            } else {
-                let atom = var - self.first_theory_var;
-                *truth.atoms[atom]
-                    .get_or_insert_with(|| self.theory_atoms[atom].holds(truth.int_model))
+        self.bdd
+            .evaluate_with(formula, |var| self.value_in(var, truth))
+    }
+
+    fn value_in(&self, var: usize, truth: &mut Truth) -> bool {
+        if var < self.first_theory_var {
+            truth.assignment.get(&var).copied().unwrap_or(false)
+        } else {
+            let atom = var - self.first_theory_var;
+            *truth.atoms[atom].get_or_insert_with(|| self.theory_atoms[atom].holds(truth.int_model))
+        }
+    }
+
+    /// The history of a point can be expressed entirely by its choices. An
+    /// arithmetic obligation also mentions terms, often made for this goal.
+    fn goal_mentions_terms(&self, goal: Formula) -> bool {
+        let mut pending = vec![goal];
+        let mut seen = HashSet::new();
+        while let Some(formula) = pending.pop() {
+            if formula < 2 || !seen.insert(formula) {
+                continue;
             }
-        })
+            let node = self.bdd.node(formula);
+            if node.var >= self.first_theory_var
+                && !self.theory_atoms[node.var - self.first_theory_var]
+                    .coeffs
+                    .is_empty()
+            {
+                return true;
+            }
+            pending.extend([node.low, node.high]);
+        }
+        false
+    }
+
+    /// A failed instance whose falsifying path is fixed by the candidate
+    /// excludes that whole path. Prefer the one with the fewest choices
+    /// still open. Among ties, try the terms introduced for an arithmetic
+    /// goal first, or, for a history, those introduced by its earlier steps.
+    fn preferred_failed_instance(
+        &self,
+        added: &[bool],
+        truth: &mut Truth,
+        newest_first: bool,
+    ) -> Option<usize> {
+        let mut best = None;
+        let mut fewest_open = usize::MAX;
+        for offset in 0..self.instances.len() {
+            let idx = if newest_first {
+                self.instances.len() - 1 - offset
+            } else {
+                offset
+            };
+            if added[idx] {
+                continue;
+            }
+            let mut open = 0;
+            let holds = self.bdd.evaluate_with(self.instances[idx].formula, |var| {
+                if !truth.assignment.contains_key(&var) {
+                    open += 1;
+                }
+                self.value_in(var, truth)
+            });
+            if !holds && open < fewest_open {
+                if open == 0 {
+                    return Some(idx);
+                }
+                fewest_open = open;
+                best = Some(idx);
+            }
+        }
+        best
     }
 
     fn complete_bool_model(
@@ -1412,6 +1475,7 @@ impl Solver {
         // What the certificate of a yes names, in the order of the search.
         let mut parts = Vec::new();
         let one_at_a_time = node_end.is_none();
+        let newest_first = one_at_a_time && self.goal_mentions_terms(negated_goal);
         let conjoin = |solver: &mut Solver, left, right, remaining: &mut u64| {
             let node_room = node_end.map_or(*remaining, |end| {
                 end.saturating_sub(solver.bdd.nodes_made()) as u64
@@ -1558,7 +1622,7 @@ impl Solver {
                     let mut truth = Truth::new(&assignment, &int_model, self.theory_atoms.len());
 
                     // The first attempt learns all the failed premises.
-                    // On a retry, let the first failure exclude this model
+                    // On a retry, let one failure exclude this model
                     // before adding a fact that the next model may satisfy.
                     let before = parts.len();
                     let mut failed = Vec::new();
@@ -1572,14 +1636,25 @@ impl Solver {
                             }
                         }
                     }
-                    for (idx, added) in added_instances.iter_mut().enumerate() {
-                        if one_at_a_time && !failed.is_empty() {
-                            break;
-                        }
-                        if !*added && !self.holds_in(self.instances[idx].formula, &mut truth) {
-                            *added = true;
+                    if one_at_a_time {
+                        if failed.is_empty()
+                            && let Some(idx) = self.preferred_failed_instance(
+                                &added_instances,
+                                &mut truth,
+                                newest_first,
+                            )
+                        {
+                            added_instances[idx] = true;
                             failed.push(self.instances[idx].formula);
                             parts.push(Part::Instance(self.instances[idx].name.clone()));
+                        }
+                    } else {
+                        for (idx, added) in added_instances.iter_mut().enumerate() {
+                            if !*added && !self.holds_in(self.instances[idx].formula, &mut truth) {
+                                *added = true;
+                                failed.push(self.instances[idx].formula);
+                                parts.push(Part::Instance(self.instances[idx].name.clone()));
+                            }
                         }
                     }
                     for formula in failed {
