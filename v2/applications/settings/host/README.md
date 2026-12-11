@@ -25,3 +25,23 @@ takes ownership of its text argument on both outcomes. The encoder borrows its
 map, including tree-backed maps. Drop a returned map with
 `vn2_map_string_string_drop` and release any returned string with nonzero
 `cap` using C `free`.
+
+## Run the application
+
+Build a native executable with the four Rails entries. Each command accepts
+one file path. The default entry displays the configuration.
+
+```sh
+v2/applications/settings/host/build.sh v2/target/debug/vn2 /tmp/settings
+/tmp/settings --entry set -- "/tmp/my settings.json" theme dark
+/tmp/settings --entry get -- "/tmp/my settings.json" theme
+/tmp/settings --entry remove -- "/tmp/my settings.json" theme
+/tmp/settings -- "/tmp/my settings.json"
+```
+
+The launcher writes the Rails emissions and the terminal outcome to standard
+output. `done`, `saved` and `removed` return 0. Storage failures return 1, an
+invalid key returns 2, a missing key returns 3 and an uncertain replacement
+returns 4. A message on a terminal outcome uses the typed JSON field format
+of the original CLI. Separate processes in the smoke exercise all five statuses,
+including failed replacements at real filesystem destinations.
