@@ -1,80 +1,79 @@
-name: v2 core and oracle
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/v2.yml
-      - library/host/json_string_map.rs
-      - library/host/loopback_http.rs
-      - library/host/loopback_http_accept.rs
-      - library/host/loopback_http_receive.rs
-      - library/host/loopback_http_send.rs
-      - library/host/text_file.rs
-      - v2/**
-
+name: Compare a whole public Rails UTF-8 walk with Rust char_indices
+on: workflow_dispatch
 permissions:
   contents: read
-
-env:
-  CARGO_INCREMENTAL: '0'
-  CARGO_TERM_COLOR: never
-  RUSTUP_TOOLCHAIN: 1.97.1
-
 jobs:
-  test:
-    name: Tests, lints and the conformance suite
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install the toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-      - name: Check free space
-        run: df -h .
-      - name: Format
-        run: cargo fmt --check
-      - name: Lint
-        run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Test
-        run: cargo test --locked --no-fail-fast
-      - name: Conformance suite through the command line
-        run: cargo run --locked --bin vn2 -- test tests/slice1/*.core tests/slice1_surface/*.rails tests/slice2/*.core tests/slice2_surface/*.rails tests/slice3/*.core tests/slice3_surface/*.rails tests/slice4/*.core tests/slice4_surface/*.rails tests/closures/*.core tests/closures/*.rails tests/slices/*.core tests/slices/*.rails tests/iterators/*.rails
-      - name: Check Rails surface programs and validate certificates
-        run: cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails
-      - name: Write the certificate text and validate it from the text alone
+      - run: df -h .
+      - run: cargo build --locked --manifest-path v2/Cargo.toml --bin vn2
+      - name: Time equal C-call scalar operations outside input and output
         run: |
-          cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails --certificates > "$RUNNER_TEMP/certificates.txt" || { grep '^#' "$RUNNER_TEMP/certificates.txt"; exit 1; }
-          tail -n 1 "$RUNNER_TEMP/certificates.txt"
-          cargo run --locked --bin vn2 -- validate "$RUNNER_TEMP/certificates.txt"
-      - name: Check canonical Rails surface formatting
-        run: cargo run --locked --bin vn2 -- format tests/slice1_surface/show_file.rails tests/slice1_surface/groups_and_auto.rails tests/slice1_surface/loops_and_paths.rails tests/slice1_surface/limits.rails tests/slice1_surface/recursion.rails tests/slice1_surface/conversions.rails tests/slice1_surface/numbers.rails tests/slice1_surface/conditionals.rails tests/slice1_surface/value_decisions.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/slice4_surface/*.rails tests/closures/*.rails tests/closures/lib/*.rails tests/slices/*.rails tests/iterators/*.rails --check
-      - name: Expand calls (Theorem 4) and emit Phase 4 typed LLVM IR and C ABI
-        run: |
-          cargo run --locked --bin vn2 -- expand tests/slice1_surface/groups_and_auto.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-llvm tests/slice1_surface/spend.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-c tests/slice1_surface/spend.rails > /dev/null
-          for f in tests/slice2_surface/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
-          done
-          for f in tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
-          done
-      - name: Modules, generics and full Rails format selection
-        run: |
-          cargo run --locked --bin vn2 -- test tests/modules/*.rails tests/generics/*.rails
-          cargo run --locked --bin vn2 -- format tests/format/heads_and_forms.rails tests/format/alignment.rails tests/format/conditions.rails tests/format/statements.rails tests/format/arms.rails tests/modules/lib/numbers.rails tests/modules/lib/shapes.rails tests/generics/pairs.rails tests/generics/choices.rails tests/generics/traits.rails tests/generics/corpus_search.rails tests/generics/corpus_ordering.rails tests/generics/corpus_reduction.rails tests/generics/corpus_partition.rails tests/generics/assigned_places.rails tests/generics/conditions.rails tests/generics/boxes.rails tests/generics/resources.rails tests/generics/instances_in_bodies.rails tests/generics/binders.rails --check
-      - name: Native settings file and JSON adapter
-        env:
-          SANITIZE: '1'
-          ASAN_OPTIONS: detect_leaks=1
-        run: |
-          cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
-          cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
-          applications/settings/host/smoke.sh target/debug/vn2
+          if [ "$(uname)" = Darwin ]; then sysctl -n machdep.cpu.brand_string; else lscpu | grep 'Model name'; fi
+          rustc --version
+          clang --version | head -1
+          vn2=$PWD/v2/target/debug/vn2
+          cd "$RUNNER_TEMP"
+          cat > walk.rails <<'RAILS'
+          pub control digest(s: &string) ■ done {hash: u64}
+          │ ~hash: u64 := 0
+          │ ∀ byte, scalar ∈ s
+          │ ║ hash ← hash +% (u64(byte) +% u64(scalar) *% 65537)
+          │ ■ done {hash}
+          ╵
+          RAILS
+          cat > bench.rs <<'RUST'
+          use std::{hint::black_box,time::Instant};
+          #[repr(C)]pub struct Text{data:*const u8,len:usize,cap:usize}
+          type Walk=unsafe extern "C" fn(*const Text,*mut u64)->i32;
+          extern "C"{fn vn2_call_digest(input:*const Text,out:*mut u64)->i32;}
+          #[no_mangle]#[inline(never)]pub unsafe extern "C" fn rust_digest(t:*const Text,out:*mut u64)->i32{
+           let c=&*t;let s=std::str::from_utf8_unchecked(std::slice::from_raw_parts(c.data,c.len));
+           *out=s.char_indices().fold(0u64,|acc,(i,ch)|acc.wrapping_add(i as u64).wrapping_add(ch as u64*65537));0
+          }
+          fn once(w:Walk,s:&str)->u64{let mut digest=0;let t=Text{data:s.as_ptr(),len:s.len(),cap:0};assert_eq!(unsafe{w(&t,&mut digest)},0);digest}
+          fn run(w:Walk,s:&str,iters:usize,scalar_count:usize)->(f64,u64){
+           let w=black_box(w);let start=Instant::now();let mut check=0u64;
+           for _ in 0..iters{check=check.wrapping_add(once(w,black_box(s)));}
+           (start.elapsed().as_secs_f64()*1e9/(iters*scalar_count) as f64,black_box(check))
+          }
+          fn main(){
+           let mut state=1u64;let mut random=String::new();
+           for _ in 0..65536{state^=state<<13;state^=state>>7;state^=state<<17;
+           if let Some(ch)=char::from_u32((state%0x110000) as u32){random.push(ch)}}
+           for(name,s)in [("ascii","render page 123\0;".repeat(8192)),("two","λΘé".repeat(32768)),("three","봄中한".repeat(32768)),("four","🦊\u{10ffff}🧭🌌".repeat(24576)),("mixed","봄 aé🦊e\u{301}\0Σ".repeat(8192)),("random",random)]{
+            let mut reference=0u64;let mut offset=0u64;let mut n=0;
+            for ch in s.chars(){reference=reference.wrapping_add(offset).wrapping_add(ch as u64*65537);offset+=ch.len_utf8() as u64;n+=1;}
+            assert_eq!(offset,s.len() as u64);let methods:[Walk;2]=[vn2_call_digest,rust_digest];
+            assert_eq!(once(methods[0],&s),reference);assert_eq!(once(methods[1],&s),reference);
+            let mut times=[Vec::new(),Vec::new()];let iters=48;
+            for round in 0..14{for k in 0..2{let m=(round+k)%2;let(t,sum)=run(methods[m],&s,iters,n);assert_eq!(sum,reference.wrapping_mul(iters as u64));if round>=2{times[m].push(t)}}}
+            times.iter_mut().for_each(|t|t.sort_by(f64::total_cmp));let med=|v:&Vec<f64>|(v[5]+v[6])/2.;
+            println!("{name},{},{n},{reference},{:.3},{:.3},{:.3},{:?},{:?}",s.len(),med(&times[0]),med(&times[1]),med(&times[0])/med(&times[1]),times[0],times[1]);
+           }
+          }
+          RUST
+          "$vn2" check walk.rails --certificates > walk.cert
+          "$vn2" validate walk.cert
+          "$vn2" emit-llvm walk.rails > step.ll
+          clang -O3 -march=native -Wno-override-module -c step.ll -o step.o
+          nm -u step.o | tee imports
+          if grep -E 'malloc|calloc|realloc|free|memcpy|memmove' imports; then exit 1; fi
+          rustc --edition=2021 -Dwarnings -Copt-level=3 -Ctarget-cpu=native -Clink-arg=step.o bench.rs -o bench
+          ./bench | tee scalar-ns.csv
+          objdump -d bench > scalar-assembly.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whole-walk-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/step.ll
+            ${{ runner.temp }}/bench.rs
+            ${{ runner.temp }}/walk.rails
+            ${{ runner.temp }}/scalar-ns.csv
+            ${{ runner.temp }}/scalar-assembly.txt

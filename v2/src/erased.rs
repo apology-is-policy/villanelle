@@ -3011,6 +3011,27 @@ impl<'a> Machine<'a> {
                     _ => Ok((1, Vec::new())),
                 }
             }
+            BuiltinOp::TextStep => {
+                let Value::String(text) = self.deref_value(&vals[0])? else {
+                    return Err("a scalar walk requires a string".into());
+                };
+                let at = self.arith.word(&vals[1], IntType::Usize);
+                let Some(tail) = usize::try_from(at).ok().and_then(|at| text.get(at..)) else {
+                    return Ok((1, Vec::new()));
+                };
+                let mut scalars = tail.chars();
+                let Some(value) = scalars.next() else {
+                    return Ok((1, Vec::new()));
+                };
+                let next = text.len() - scalars.as_str().len();
+                Ok((
+                    0,
+                    vec![
+                        Value::Int(Int::from_u64(u64::from(value))),
+                        Value::Int(Int::from_u64(next as u64)),
+                    ],
+                ))
+            }
             BuiltinOp::TotalOrder => {
                 let Type::Float(ty) = arguments[0].ty().deref_type().clone() else {
                     return Err("`total_order` of a value that is no float".to_string());

@@ -69,7 +69,16 @@ int main(void) {
     assert(vn2_call_at_boundary(&empty, UINT32_MAX, &observed) == VN2_AT_BOUNDARY_RESULT && !observed);
     assert(vn2_call_range(&empty, 0, UINT32_MAX, &span) == VN2_RANGE_INVALID_RANGE);
     assert(owner.data == data && owner.cap == sizeof bytes && !memcmp(owner.data, bytes, sizeof bytes));
+    vn2_string copy = {0}, zero = {0}, literal = {0};
+    assert(vn2_call_copy_range(&owner, 1, 5, &copy) == VN2_COPY_RANGE_COPIED);
+    assert(copy.len == 4 && copy.cap >= 4 && copy.data != data + 1);
+    assert(vn2_call_copy_range(&owner, 5, 5, &zero) == VN2_COPY_RANGE_COPIED);
+    assert(!zero.len && !zero.cap && !zero.data);
+    assert(vn2_call_copy_constant(&literal) == VN2_COPY_CONSTANT_COPIED);
+    assert(literal.len == 5 && !literal.cap && !memcmp(literal.data, "fixed", 5));
     free(data);
+    assert(!memcmp(copy.data, bytes + 1, 4));
+    free((void *)copy.data);
 #if defined(__linux__) && UINTPTR_MAX > UINT32_MAX
     upper_half_offsets();
 #endif
