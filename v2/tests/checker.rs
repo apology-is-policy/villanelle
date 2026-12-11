@@ -1865,6 +1865,21 @@ fn the_repeated_conditional_of_rc46_has_an_answer() {
     stuck_and_rejected("P1", &stuck);
 }
 
+/// The shifted modulus disagrees at 13. The coarse model of saturating
+/// multiplication may report another input, so replay the concrete witness.
+#[test]
+fn the_shifted_modulus_of_seed_four_gets_an_arithmetic_answer() {
+    let source = include_str!("kernels/seed4-integer-search.core");
+    let error = stuck_and_rejected("P1", source);
+    assert!(error.counterexample.is_some());
+
+    let original = source
+        .replace("v4 mod 8) mod 7", "v4 mod 8) mod 6")
+        .replace("stuck X7 E-Oblige", "done miss {-1, 4.0}");
+    let checked = done_and_accepted("P1", &original);
+    assert!(!checked.certificates.is_empty());
+}
+
 #[test]
 fn the_limits_of_a_type_are_its_least_and_greatest_value_e_limit_a2() {
     // Phase 5 (corpus limit O13): `i64.min` guards a negation, as the corpus

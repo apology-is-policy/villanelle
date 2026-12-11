@@ -631,7 +631,11 @@ search that is too long, and such a query is reported as the compiler's
 limit: the number of splinters grows with the coefficients, so the step
 ends on every set of rows and is not fast on every one. Where the test
 runs out of its steps, the splits go on with the other half, and leave the
-branch they prefer a number of times that is raised step by step.
+branch they prefer a number of times that is raised step by step. The
+first tableau splits on the earliest fractional atomic term. After adding
+rounded sums, and during the final search with turns, the search starts
+at the other end of the same term order. This can refute a narrow quotient
+before trying many fractional values of an input.
 
 **The search of the crate** (`facts.rs`) takes the premises as it needs
 them. It begins with the goal and `Ω`. A candidate that has a model is
@@ -1304,3 +1308,8 @@ it.
     rows of the candidate. Taking the low edge whenever it could reach a
     model spent the limit of [J6] on a map contingency and a repeated
     conditional expression (RC46 in the review).
+
+31. **11 December 2026, section 7.** In a later round the integer search
+    changes which fractional term it splits first. The original order
+    exhausted [J6] on the shifted modulus in slice-5 seed 4. Both orders
+    use the same bounds, split rule and total allowance.
