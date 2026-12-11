@@ -11,3 +11,15 @@ guard,ubuntu-24.04,AMD EPYC 9V74 80-Core Processor,18.1.3,48774820506,normal_fir
 guard,ubuntu-24.04,AMD EPYC 9V74 80-Core Processor,18.1.3,48774820506,variants_first,raw/guard-ubuntu-24.04-variants_first.csv.gz,437793,6c3a8dca1dd63e3ada7007516ba84b0069854ac20f072eacb4479e749297836d
 guard,ubuntu-24.04-arm,Neoverse-N2,18.1.3,48774820506,normal_first,raw/guard-ubuntu-24.04-arm-normal_first.csv.gz,438303,3333c807b1261ad0b2cfb07d210e528c52d2af7547664d87fc7e0a3e9e44debd
 guard,ubuntu-24.04-arm,Neoverse-N2,18.1.3,48774820506,variants_first,raw/guard-ubuntu-24.04-arm-variants_first.csv.gz,438274,e581b124c2520e74810d457e0afce3d981239f19a2c513b4f6dc5dcde7975b68
+needed,ubuntu-22.04,AMD EPYC 7763 64-Core Processor,15.0.7,48775878687,normal_first,raw/needed-ubuntu-22.04-normal_first.csv.gz,362206,8ed8df4dc34cc9475660495fb6054ef513cd25e64db92b40210b78adb3daa139
+needed,ubuntu-22.04,AMD EPYC 7763 64-Core Processor,15.0.7,48775878687,variants_first,raw/needed-ubuntu-22.04-variants_first.csv.gz,362227,35190f3a81086a7e5056f45fc8b40b02fd6e3afc5fa52bba96e7bf91dea3367d
+needed,ubuntu-24.04,INTEL(R) XEON(R) PLATINUM 8573C,18.1.3,48775878687,normal_first,raw/needed-ubuntu-24.04-normal_first.csv.gz,361622,7abf81dbf005ba8144c7bb27b81bf35b2d12c49d6157592c449845528517df89
+needed,ubuntu-24.04,INTEL(R) XEON(R) PLATINUM 8573C,18.1.3,48775878687,variants_first,raw/needed-ubuntu-24.04-variants_first.csv.gz,361601,bcacd0ebc09c3781584c6594938b0fee30e531509dc56afad07e8f206c6f8759
+needed,ubuntu-24.04-arm,Neoverse-N2,18.1.3,48775878687,normal_first,raw/needed-ubuntu-24.04-arm-normal_first.csv.gz,361823,92b4006544d4067616992fbaa59cf5be7aa6275c5e28136d7b36a57297890740
+needed,ubuntu-24.04-arm,Neoverse-N2,18.1.3,48775878687,variants_first,raw/needed-ubuntu-24.04-arm-variants_first.csv.gz,361780,9e06c7f39406f733b2fcc25ab386c4ddbed8112d2e821506db14b378cbae7e26
+first-read,ubuntu-22.04,AMD EPYC 9V74 80-Core Processor,15.0.7,48776333494,normal_first,raw/first-read-ubuntu-22.04-normal_first.csv.gz,416545,cb9b485db6555fa0c763ec04178dc4ff080db533f54a8dd56a9d9f36c5a7ad06
+first-read,ubuntu-22.04,AMD EPYC 9V74 80-Core Processor,15.0.7,48776333494,variants_first,raw/first-read-ubuntu-22.04-variants_first.csv.gz,416490,ce79d43eccbc35fc7b46d9b48aa0047370fc5ef4586eebe54ec8af9b394f56af
+first-read,ubuntu-24.04,AMD EPYC 7763 64-Core Processor,18.1.3,48776333494,normal_first,raw/first-read-ubuntu-24.04-normal_first.csv.gz,416903,abe6ef09b93d8669e59dfe5de8fc7ef71fa6279649b29d6cc4fe930bb76d8f9b
+first-read,ubuntu-24.04,AMD EPYC 7763 64-Core Processor,18.1.3,48776333494,variants_first,raw/first-read-ubuntu-24.04-variants_first.csv.gz,416901,b9cfd1e6fec18dc062e3638ad8ee7911b1ee7f404fb57afeedb6089e0d2a8f70
+first-read,ubuntu-24.04-arm,Neoverse-N2,18.1.3,48776333494,normal_first,raw/first-read-ubuntu-24.04-arm-normal_first.csv.gz,416298,e85d8135a585a199df74f39876a3670b261d84afb2d80a4dc2c660ef2ec910fd
+first-read,ubuntu-24.04-arm,Neoverse-N2,18.1.3,48776333494,variants_first,raw/first-read-ubuntu-24.04-arm-variants_first.csv.gz,416389,ec1dfcd3953cfb4d0c15d12f73456e6dc501790d6e9ca9bb3b996e692746d04f

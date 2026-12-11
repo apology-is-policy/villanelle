@@ -17,6 +17,8 @@ CASES = tuple(itertools.product(SIZES, PATTERNS, (0, 1)))
 METHODS = {
     "direction": ("normal", "prepare", "merge", "both"),
     "guard": ("normal", "pure_copy", "guard_attribute", "guard_copy"),
+    "needed": ("normal", "guard_copy", "needed_copy"),
+    "first-read": ("normal", "lazy", "captured", "split"),
 }
 RUNNERS = ("ubuntu-22.04", "ubuntu-24.04", "ubuntu-24.04-arm")
 ORDERS = ("normal_first", "variants_first")
