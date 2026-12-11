@@ -1,0 +1,14 @@
+┄ Split before index. On a miss the caller gets back its original vector.
+pub control split_at<item>(source: [item], index: usize)
+    ■ split {prefix: [item], suffix: [item]} │ out_of_bounds {original: [item]}
+│ ~prefix := source
+│ ■ Δ prefix.split_off(index)
+│ ├ split {tail}  → split {prefix, tail}
+│ └ out_of_bounds → out_of_bounds {prefix}
+╵
+
+pub control join<item>(left: [item], right: [item]) ■ joined {values: [item]}
+│ ~values := left
+│ values.append(right)
+│ ■ joined {values}
+╵

@@ -300,7 +300,9 @@ December, before any collection representation or algorithm is chosen):
 - sequences stay flat vectors.
 
 On 11 December 2026 the author chose a checked indexed swap available
-to ordinary programs through an exclusive vector borrow. The stable
+to ordinary programs through an exclusive vector borrow. Two in-bounds
+indices, including an equal pair, select `swapped`. An invalid index
+selects `out_of_bounds` and preserves the whole vector. The stable
 sort will use a library-private guarded merge. It borrows the one
 half-size workspace to move the shorter adjacent run. Its guard must
 account for every owning element through comparison and cleanup. Equal

@@ -4217,6 +4217,38 @@ impl<'a> Machine<'a> {
                     Ok((0, vec![head, Value::Vector(items)]))
                 }
             }
+            BuiltinOp::Swap => {
+                let left = integer(vals[1].clone())?
+                    .to_i128()
+                    .and_then(|i| usize::try_from(i).ok());
+                let right = integer(vals[2].clone())?
+                    .to_i128()
+                    .and_then(|i| usize::try_from(i).ok());
+                let Value::Ref { place, tag, .. } = vals.remove(0) else {
+                    return fail(10, "E-Extern", "`swap` requires an exclusive borrow");
+                };
+                self.access_tag(tag, &place, Access::Assign)?;
+                let Value::Vector(mut items) = self.read_place(&place)? else {
+                    return fail(10, "E-Extern", "`swap` on non-vector");
+                };
+                let (Some(left), Some(right)) = (left, right) else {
+                    return Ok((1, Vec::new()));
+                };
+                if left >= items.len() || right >= items.len() {
+                    return Ok((1, Vec::new()));
+                }
+                if left != right {
+                    items.swap(left, right);
+                    self.write_runtime_place(
+                        &place,
+                        tag,
+                        Value::Vector(items),
+                        false,
+                        Access::Assign,
+                    )?;
+                }
+                Ok((0, Vec::new()))
+            }
             BuiltinOp::SplitOff => {
                 // [B5]: split_off is a write access to the whole vector; it
                 // changes the vector only where `at` is within it (6.6).
