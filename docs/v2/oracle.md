@@ -7308,6 +7308,26 @@ zero, with 16 reports identical to checkpoint 90. Section 3 of the review
 records the four changes, including two increases in allocation counts. [Full
 campaign](https://github.com/apology-is-policy/villanelle/actions/runs/48838039216)
 
+### 16.167 Upper-half byte addresses in owned text results, 11 December 2026
+
+The native trim and assembly routines widen unsigned language positions before
+computing a host pointer, including the end of the new string. An
+unrepresentable allocation size returns exhaustion. With a 32-bit word the old
+LLVM operand for a position of 2,147,483,664 gave a displacement of
+−2,147,483,632 on the 64-bit target. The original displacement was compared
+without reading through that address.
+
+Run `cargo test --test backend_large_text`. On Linux the normal controls trim
+a valid 2,147,483,652-byte UTF-8 input to an independent result of length
+2,147,483,650 and append two bytes to yield a result of length 2,147,483,654.
+A sparse backing file keeps the regular tests bounded. A separate 32-bit-word
+optimized run used the actual allocator and libc to materialize each complete
+result. Small cases also cover leading whitespace and an interpolated selected
+vector element. [Prior address
+calculations](https://github.com/apology-is-policy/villanelle/actions/runs/48838370809)
+and [corrected native
+results](https://github.com/apology-is-policy/villanelle/actions/runs/48838281787).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -4061,6 +4061,16 @@ function operand and checked out-of-bounds case against an actual C owner
 at both target widths and two optimization levels. See oracle section
 16.163 and the [native regression run](https://github.com/apology-is-policy/villanelle/actions/runs/48835447181).
 
+**RB29.** Found and closed on 11 December 2026. At 32-bit language word
+width, the native trim and interpolation routines used a signed pointer
+index for unsigned positions. Inspection of the emitted LLVM and an
+address-only comparison exhibited the discrepancy at 2,147,483,664.
+`trim_and_assemble_text_across_the_upper_half_of_usize32` in
+`v2/tests/backend_large_text.rs` checks the repaired source and output
+addresses with real UTF-8 data, two word widths and two optimization
+levels. A separate run used the stock allocator and memory copy. See
+oracle section 16.167.
+
 ## 8. Rails reader and formatter (`surface.rs`)
 
 **RS1. 1 of the 17 corpus files reads** **(reproduced)**, and that one prints
