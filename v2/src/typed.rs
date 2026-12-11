@@ -628,8 +628,8 @@ pub enum PlaceStep {
     /// semantics does not tell a box from its value, so the step names no
     /// component; compiled code follows the box to its storage.
     Unbox(Type),
-    /// The range of elements from the first bound up to the second, of
-    /// elements of this type, the last step of the place of a slice
+    /// The range between the two bounds in the given vector or string type,
+    /// the last step of the place of a slice
     /// `&p[e₁..e₂]` and of no other place ([E-Slice], [C1]).
     Range(Expr, Expr, Type),
 }
@@ -669,6 +669,8 @@ pub enum Expr {
     Len(Box<Expr>),
     Clone(Box<Expr>, Type),
     Trim(Box<Expr>),
+    /// A UTF-8 byte position in text, including the end ([E-Text]).
+    ScalarBoundary(Box<Expr>, Box<Expr>),
     /// Interpolation parts read in source order ([E-Text]).
     TextJoin(Vec<Expr>),
     Negate(Box<Expr>, IntType),
@@ -737,6 +739,7 @@ impl Expr {
             | Expr::Not(_)
             | Expr::Compare(_, _, _)
             | Expr::And(_, _)
+            | Expr::ScalarBoundary(_, _)
             | Expr::Or(_, _) => Type::Bool,
             Expr::Integer(_, ty)
             | Expr::Negate(_, ty)
@@ -1637,6 +1640,7 @@ pub fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         | Expr::Total(_, _, left, right, _)
         | Expr::Compare(_, left, right)
         | Expr::And(left, right)
+        | Expr::ScalarBoundary(left, right)
         | Expr::Or(left, right) => occurs(left, wanted) || occurs(right, wanted),
         Expr::Cond(condition, chosen, other, _) => {
             occurs(condition, wanted) || occurs(chosen, wanted) || occurs(other, wanted)

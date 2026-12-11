@@ -581,6 +581,10 @@ fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
             Expr::TextJoin(parts.iter().map(|p| unfold_functions(program, p)).collect())
         }
         Expr::Trim(inner) => Expr::Trim(Box::new(unfold_functions(program, inner))),
+        Expr::ScalarBoundary(text, index) => Expr::ScalarBoundary(
+            Box::new(unfold_functions(program, text)),
+            Box::new(unfold_functions(program, index)),
+        ),
         Expr::Negate(inner, ty) => Expr::Negate(Box::new(unfold_functions(program, inner)), *ty),
         Expr::Convert(inner, ty) => Expr::Convert(Box::new(unfold_functions(program, inner)), *ty),
         Expr::FloatNegate(inner, ty) => {
@@ -687,6 +691,10 @@ fn subst_parameters(expr: &Expr, args: &[Expr]) -> Expr {
             Expr::TextJoin(parts.iter().map(|p| subst_parameters(p, args)).collect())
         }
         Expr::Trim(inner) => Expr::Trim(Box::new(subst_parameters(inner, args))),
+        Expr::ScalarBoundary(text, index) => Expr::ScalarBoundary(
+            Box::new(subst_parameters(text, args)),
+            Box::new(subst_parameters(index, args)),
+        ),
         Expr::Negate(inner, ty) => Expr::Negate(Box::new(subst_parameters(inner, args)), *ty),
         Expr::Convert(inner, ty) => Expr::Convert(Box::new(subst_parameters(inner, args)), *ty),
         Expr::FloatNegate(inner, ty) => {
@@ -1009,19 +1017,69 @@ fn translate_place(program: &Program, solver: &mut Solver, place: &Place, env: &
 /// is never negative proves nothing of them before [P5] has.
 fn translate_slice_term(
     solver: &mut Solver,
-    vector: LinearTerm,
+    base: LinearTerm,
     from: LinearTerm,
     to: LinearTerm,
-    element: &Type,
+    container: &Type,
 ) -> LinearTerm {
     let id = solver.fresh_var("_slice".to_string(), None, false);
-    solver.register_sort(id, &Type::Vector(Box::new(element.clone())));
-    let vector_len = solver.intern_term(AtomTerm::Len(vector));
+    solver.register_sort(id, container);
+    let base_len = solver.intern_term(AtomTerm::Len(base.clone()));
     let slice_len = solver.intern_term(AtomTerm::Len(LinearTerm::var(id)));
-    solver.instantiate_all();
-    let within = slice_bounds(solver, &from, &to, &LinearTerm::var(vector_len));
+    let within = valid_slice(solver, &base, &from, &to, container, base_len);
     solver.add_def_linear(within, slice_len, to.sub(&from));
     LinearTerm::var(id)
+}
+
+fn valid_slice(
+    solver: &mut Solver,
+    base: &LinearTerm,
+    from: &LinearTerm,
+    to: &LinearTerm,
+    container: &Type,
+    len: TermId,
+) -> Formula {
+    solver.instantiate_all();
+    let bounds = slice_bounds(solver, from, to, &LinearTerm::var(len));
+    if *container != Type::String {
+        return bounds;
+    }
+    let first = scalar_boundary(solver, base, from);
+    let last = scalar_boundary(solver, base, to);
+    let endpoints = solver.bdd.and(first, last);
+    solver.bdd.and(bounds, endpoints)
+}
+
+/// [E-Text]: the ends are always boundaries. At an interior byte the
+/// predicate depends on the text and the position, with congruence [S5].
+fn scalar_boundary(solver: &mut Solver, text: &LinearTerm, index: &LinearTerm) -> Formula {
+    if let Some(AtomTerm::StrLit(literal)) = text.as_var().map(|id| &solver.terms[id])
+        && let Some(n) = index.as_constant()
+    {
+        return if n
+            .to_i128()
+            .and_then(|i| usize::try_from(i).ok())
+            .is_some_and(|i| literal.is_char_boundary(i))
+        {
+            bdd::TRUE
+        } else {
+            bdd::FALSE
+        };
+    }
+    let len = solver.intern_term(AtomTerm::Len(text.clone()));
+    let bit = solver.intern_term(AtomTerm::ScalarBoundary(text.clone(), index.clone()));
+    solver.instantiate_all();
+    let len = LinearTerm::var(len);
+    let zero = LinearTerm::from_i128(0);
+    let at_start = solver.eq(index, &zero);
+    let at_end = solver.eq(index, &len);
+    let ends = solver.bdd.or(at_start, at_end);
+    let positive = solver.lt(&zero, index);
+    let below = solver.lt(index, &len);
+    let inside = solver.bdd.and(positive, below);
+    let boundary = solver.le(&LinearTerm::from_i128(1), &LinearTerm::var(bit));
+    let interior = solver.bdd.and(inside, boundary);
+    solver.bdd.or(ends, interior)
 }
 
 /// `0 ≤ from ≤ to ≤ len`, the bounds of a slice ([P5]).
@@ -1407,6 +1465,7 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
         // [I13]: A Boolean formula used where a value term is needed.
         Expr::Apply(_, _, _)
         | Expr::Not(_)
+        | Expr::ScalarBoundary(_, _)
         | Expr::Compare(_, _, _)
         | Expr::And(_, _)
         | Expr::Or(_, _)
@@ -1440,6 +1499,11 @@ fn float_term(solver: &mut Solver, op: FloatOp, args: Vec<LinearTerm>) -> Linear
 fn translate_formula(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env) -> Formula {
     let unfolded = unfold_functions(program, expr);
     match &unfolded {
+        Expr::ScalarBoundary(text, index) => {
+            let text = translate_term(program, solver, text, env);
+            let index = translate_term(program, solver, index, env);
+            scalar_boundary(solver, &text, &index)
+        }
         Expr::Boolean(true) => bdd::TRUE,
         Expr::Boolean(false) => bdd::FALSE,
         // [I8]: the body of the operand, or `1 ≤ t` for the symbol `t`.
@@ -1751,9 +1815,8 @@ fn check_place_obligations(
                 }
                 let from = translate_term(program, solver, from, env);
                 let to = translate_term(program, solver, to, env);
-                let len_id = solver.intern_term(AtomTerm::Len(cur.clone()));
-                solver.instantiate_all();
-                let within = slice_bounds(solver, &from, &to, &LinearTerm::var(len_id));
+                let len = solver.intern_term(AtomTerm::Len(cur.clone()));
+                let within = valid_slice(solver, &cur, &from, &to, ety, len);
                 require_formula(
                     solver,
                     guard,
@@ -2152,7 +2215,7 @@ fn check_expr_obligations(
             solver.add_fact(guard, fits);
             Ok(())
         }
-        Expr::Compare(_, left, right) => {
+        Expr::ScalarBoundary(left, right) | Expr::Compare(_, left, right) => {
             check_expr_obligations(
                 program,
                 solver,
@@ -2476,6 +2539,7 @@ fn check_expr_pure_ownership(
         | Expr::Total(_, _, l, r, _)
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
+        | Expr::ScalarBoundary(l, r)
         | Expr::Or(l, r) => {
             check_expr_pure_ownership(program, param_types, l, false, control, line)?;
             check_expr_pure_ownership(program, param_types, r, false, control, line)
@@ -2659,6 +2723,7 @@ fn collect_read_vars(expr: &Expr, out: &mut Vec<VarId>) {
         | Expr::Total(_, _, l, r, _)
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
+        | Expr::ScalarBoundary(l, r)
         | Expr::Or(l, r) => {
             collect_read_vars(l, out);
             collect_read_vars(r, out);
@@ -3585,6 +3650,7 @@ impl<'a> BodyChecker<'a> {
             | Expr::Total(_, _, l, r, _)
             | Expr::Compare(_, l, r)
             | Expr::And(l, r)
+            | Expr::ScalarBoundary(l, r)
             | Expr::Or(l, r) => {
                 self.check_read_expr(l, r_i, line, visible_vars, in_loop)?;
                 self.check_read_expr(r, r_i, line, visible_vars, in_loop)
@@ -7163,6 +7229,7 @@ fn max_param_index(expr: &Expr) -> usize {
         | Expr::Total(_, _, l, r, _)
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
+        | Expr::ScalarBoundary(l, r)
         | Expr::Or(l, r) => max_param_index(l).max(max_param_index(r)),
         Expr::Cond(c, l, r, _) => max_param_index(c)
             .max(max_param_index(l))
@@ -7814,6 +7881,7 @@ fn collect_expr_mentions(expr: &Expr, out: &mut BTreeSet<VarId>) {
         | Expr::Total(_, _, l, r, _)
         | Expr::Compare(_, l, r)
         | Expr::And(l, r)
+        | Expr::ScalarBoundary(l, r)
         | Expr::Or(l, r) => {
             collect_expr_mentions(l, out);
             collect_expr_mentions(r, out);
@@ -9056,6 +9124,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             | Expr::Total(_, _, l, r, _)
             | Expr::Compare(_, l, r)
             | Expr::And(l, r)
+            | Expr::ScalarBoundary(l, r)
             | Expr::Or(l, r) => {
                 let mut llater = ctx.later_in_stmt.clone();
                 collect_expr_mentions(r, &mut llater);

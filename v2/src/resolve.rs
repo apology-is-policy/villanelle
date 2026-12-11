@@ -1012,6 +1012,11 @@ impl Typer<'_> {
                         CallableResult::Control(_) => self.applied_control(name),
                     };
                 }
+                if name == "is_scalar_boundary"
+                    && !self.globals.function_ids.contains_key(name.as_str())
+                {
+                    return Ok(Some(Type::Bool));
+                }
                 if !self.globals.function_ids.contains_key(name.as_str()) && name == "trim" {
                     return Ok(Some(Type::String));
                 }
@@ -1202,17 +1207,18 @@ impl Typer<'_> {
     ) -> Result<(Place, bool), Error> {
         let (place, through_exc) = self.resolve_place(base)?;
         let mut place = unbox_place(place);
-        let Type::Vector(elem_ty) = &place.ty else {
+        if !matches!(place.ty, Type::Vector(_) | Type::String) {
             return self.error(format!(
-                "a slice is taken of a vector, and this place has the type {}",
+                "a slice is taken of a vector or string, and this place has the type {}",
                 place.ty
             ));
-        };
-        let elem_ty = (**elem_ty).clone();
+        }
         let usize_ty = Type::Int(IntType::Usize);
         let from = self.build(from, &usize_ty)?;
         let to = self.build(to, &usize_ty)?;
-        place.steps.push(PlaceStep::Range(from, to, elem_ty));
+        place
+            .steps
+            .push(PlaceStep::Range(from, to, place.ty.clone()));
         Ok((place, through_exc))
     }
 
@@ -1978,6 +1984,23 @@ impl Typer<'_> {
             syntax::Expr::Call(name, arguments) => {
                 if let Some((var, Type::Callable(callable))) = self.scope.find(name) {
                     return self.apply(name, var, &callable, arguments, expected);
+                }
+                if name == "is_scalar_boundary"
+                    && !self.globals.function_ids.contains_key(name.as_str())
+                {
+                    let [text, index] = arguments.as_slice() else {
+                        return self
+                            .error("`is_scalar_boundary` takes a string and a byte position");
+                    };
+                    if *expected != Type::Bool {
+                        return self.error(format!(
+                            "`is_scalar_boundary` yields bool, and {expected} is expected"
+                        ));
+                    }
+                    return Ok(Expr::ScalarBoundary(
+                        Box::new(self.build(text, &Type::String)?),
+                        Box::new(self.build(index, &Type::Int(IntType::Usize))?),
+                    ));
                 }
                 if !self.globals.function_ids.contains_key(name.as_str()) && name == "trim" {
                     if *expected != Type::String {
@@ -5384,6 +5407,7 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
         | Expr::Total(_, _, left, right, _)
         | Expr::Compare(_, left, right)
         | Expr::And(left, right)
+        | Expr::ScalarBoundary(left, right)
         | Expr::Or(left, right) => {
             calls(left, out);
             calls(right, out);

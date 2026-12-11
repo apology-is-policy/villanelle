@@ -1163,14 +1163,10 @@ fn read_place_from_state(
             // The value at a range is the vector of its elements (section
             // 6.1); a shape change kills the borrows of the range ([B5]).
             RuntimeStep::Range(from, to) => {
-                let Value::Vector(mut items) = current else {
-                    return fail(10, "E-Slice", "range of a non-vector");
+                let Some(part) = range_value(current, *from, *to) else {
+                    return fail(4, "B1", "range outside the borrowed value");
                 };
-                if from > to || *to > items.len() {
-                    return fail(4, "B1", "range out of the vector under borrow");
-                }
-                items.truncate(*to);
-                current = Value::Vector(items.split_off(*from));
+                current = part;
             }
         }
     }
@@ -1409,6 +1405,38 @@ pub(crate) fn append_text_part(out: &mut String, value: Value) -> Result<(), &'s
     Ok(())
 }
 
+fn byte_position(value: &Int) -> Option<usize> {
+    value.to_i128().and_then(|i| usize::try_from(i).ok())
+}
+
+fn scalar_boundary(text: Value, index: Value) -> Result<Value, Fail> {
+    let Value::String(s) = text else {
+        return fail(10, "E-Text", "a scalar boundary requires a string");
+    };
+    Ok(Value::Bool(
+        byte_position(&integer(index)?).is_some_and(|i| s.is_char_boundary(i)),
+    ))
+}
+
+fn valid_range(value: &Value, from: usize, to: usize) -> bool {
+    match value {
+        Value::Vector(items) => from <= to && to <= items.len(),
+        Value::String(text) => text.get(from..to).is_some(),
+        _ => false,
+    }
+}
+
+fn range_value(value: Value, from: usize, to: usize) -> Option<Value> {
+    match value {
+        Value::Vector(mut items) if from <= to && to <= items.len() => {
+            items.truncate(to);
+            Some(Value::Vector(items.split_off(from)))
+        }
+        Value::String(text) => text.get(from..to).map(|s| Value::String(s.to_owned())),
+        _ => None,
+    }
+}
+
 fn value_len(value: &Value) -> Result<Int, Fail> {
     match value {
         Value::Vector(items) => Ok(Int::from_u64(items.len() as u64)),
@@ -1473,27 +1501,20 @@ impl Evaluator<'_> {
                             current = items.swap_remove(i as usize);
                         }
                         PlaceStep::Range(from_expr, to_expr, _) => {
-                            let Value::Vector(mut items) = current else {
-                                return fail(10, "E-Slice", "slice of a non-vector");
-                            };
                             let from = integer(self.value(from_expr, env)?)?;
                             let to = integer(self.value(to_expr, env)?)?;
-                            let bounds = from
-                                .to_i128()
-                                .zip(to.to_i128())
-                                .filter(|&(f, t)| 0 <= f && f <= t && t <= items.len() as i128);
-                            let Some((from, to)) = bounds else {
+                            let len = value_len(&current)?;
+                            let part = byte_position(&from)
+                                .zip(byte_position(&to))
+                                .and_then(|(a, b)| range_value(current, a, b));
+                            let Some(part) = part else {
                                 return fail(
                                     7,
                                     "E-Slice",
-                                    format!(
-                                        "the slice {from}..{to} is out of bounds for length {}",
-                                        items.len()
-                                    ),
+                                    format!("invalid slice {from}..{to} for length {len}"),
                                 );
                             };
-                            items.truncate(to as usize);
-                            current = Value::Vector(items.split_off(from as usize));
+                            current = part;
                         }
                     }
                 }
@@ -1571,6 +1592,9 @@ impl Evaluator<'_> {
                     return fail(0, "E-Exhaust", "interpolation exceeds text capacity");
                 }
                 Value::String(text)
+            }
+            Expr::ScalarBoundary(text, index) => {
+                scalar_boundary(self.value(text, env)?, self.value(index, env)?)?
             }
             Expr::Trim(arg) => {
                 let Value::String(s) = self.value(arg, env)? else {
@@ -1755,25 +1779,15 @@ impl Evaluator<'_> {
                                 };
                             }
                         }
-                        // A slice out of range in a formula denotes the
-                        // empty vector, as an element out of range denotes
-                        // the default of its type ([E-Formula]).
-                        PlaceStep::Range(from_expr, to_expr, _) => {
-                            if let Value::Vector(mut items) = current {
-                                let from = integer(self.term(from_expr, env)?)?;
-                                let to = integer(self.term(to_expr, env)?)?;
-                                let bounds = from
-                                    .to_i128()
-                                    .zip(to.to_i128())
-                                    .filter(|&(f, t)| 0 <= f && f <= t && t <= items.len() as i128);
-                                current = match bounds {
-                                    Some((from, to)) => {
-                                        items.truncate(to as usize);
-                                        Value::Vector(items.split_off(from as usize))
-                                    }
-                                    None => Value::Vector(Vec::new()),
-                                };
-                            }
+                        // An invalid range in a formula denotes the empty value
+                        // of its container type ([E-Formula]).
+                        PlaceStep::Range(from_expr, to_expr, container) => {
+                            let from = integer(self.term(from_expr, env)?)?;
+                            let to = integer(self.term(to_expr, env)?)?;
+                            current = byte_position(&from)
+                                .zip(byte_position(&to))
+                                .and_then(|(a, b)| range_value(current, a, b))
+                                .unwrap_or_else(|| self.default_formula_value(container));
                         }
                     }
                 }
@@ -1844,6 +1858,9 @@ impl Evaluator<'_> {
                     }
                 }
                 Value::String(text)
+            }
+            Expr::ScalarBoundary(text, index) => {
+                scalar_boundary(self.term(text, env)?, self.term(index, env)?)?
             }
             Expr::Trim(arg) => {
                 let Value::String(s) = self.term(arg, env)? else {
@@ -2496,23 +2513,17 @@ impl<'a> Machine<'a> {
                     let to_val = integer(self.eval_expr(to_expr, false)?)?;
                     self.tags.live(cur_tag)?;
                     let current_val = self.read_place(&cur_place)?;
-                    let Value::Vector(items) = current_val else {
-                        return fail(10, "E-Slice", "slice of a non-vector");
-                    };
-                    let len = items.len() as i128;
-                    let (Some(from), Some(to)) = (from_val.to_i128(), to_val.to_i128()) else {
-                        return fail(7, "E-Slice", "the bounds of the slice are out of range");
-                    };
-                    if from < 0 || from > to || to > len {
+                    let bounds = byte_position(&from_val).zip(byte_position(&to_val));
+                    let Some((from, to)) = bounds.filter(|&(a, b)| valid_range(&current_val, a, b))
+                    else {
+                        let len = value_len(&current_val)?;
                         return fail(
                             7,
                             "E-Slice",
-                            format!(
-                                "the slice {from_val}..{to_val} is out of bounds for length {len}"
-                            ),
+                            format!("invalid slice {from_val}..{to_val} for length {len}"),
                         );
-                    }
-                    cur_place = cur_place.range(from as usize, to as usize);
+                    };
+                    cur_place = cur_place.range(from, to);
                 }
             }
         }
@@ -2899,6 +2910,13 @@ impl<'a> Machine<'a> {
                     return fail(0, "E-Exhaust", "interpolation exceeds text capacity");
                 }
                 Value::String(text)
+            }
+            Expr::ScalarBoundary(text, index) => {
+                let text = self.eval_expr(text, false)?;
+                let text = self.deref_checked(&text)?;
+                let index = self.eval_expr(index, false)?;
+                self.count("E-TextBoundary");
+                scalar_boundary(text, index)?
             }
             Expr::Trim(arg) => {
                 let v = self.eval_expr(arg, false)?;

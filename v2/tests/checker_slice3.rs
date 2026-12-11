@@ -2767,3 +2767,11 @@ fn a_control_exit_ends_the_loop_without_a_later_use_rc41() {
         format!("{write_before_use}//! run f(7) with [choose -> finish {{}}] => stuck X4 B1\n");
     stuck_and_rejected("L3", &conflict);
 }
+
+#[test]
+fn shared_text_ranges_require_bounds_scalar_endpoints_and_a_live_origin() {
+    done_and_accepted("E-Slice", include_str!("text_ranges/checked.core"));
+    stuck_and_rejected("P5", include_str!("text_ranges/start.core"));
+    stuck_and_rejected("P5", include_str!("text_ranges/end.core"));
+    stuck_and_rejected("L3", include_str!("text_ranges/loan.core"));
+}

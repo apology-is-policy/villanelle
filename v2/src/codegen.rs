@@ -29,6 +29,7 @@ mod host_wait;
 mod root_cancel;
 mod tasks;
 mod text_join;
+mod text_view;
 
 use crate::erased;
 use crate::host::{Answer, Completion};
@@ -4526,11 +4527,15 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 }
                 // [E-Slice]: the elements from the first bound up to the
                 // second, as the vector that a slice of them is.
-                PlaceStep::Range(from, to, elem_ty) => {
+                PlaceStep::Range(from, to, container) => {
                     let from = self.emit_expr(from, access);
                     let to = self.emit_expr(to, access);
                     let u = self.usize_ty();
-                    let e_ll = self.llvm_ty(elem_ty);
+                    let e_ll = match container {
+                        Type::Vector(elem) => self.llvm_ty(elem),
+                        Type::String => "i8".to_string(),
+                        _ => unreachable!("a resolved slice container"),
+                    };
                     let at_data = self.fresh_reg();
                     let data = self.fresh_reg();
                     let first = self.fresh_reg();
@@ -4542,7 +4547,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                         "  {at_data} = getelementptr %vn2.vec, ptr {cur_ptr}, i32 0, i32 0\n  {data} = load ptr, ptr {at_data}\n  {first} = getelementptr inbounds {e_ll}, ptr {data}, {u} {from}\n  {len} = sub {u} {to}, {from}\n  {half} = insertvalue %vn2.slice poison, ptr {first}, 0\n  {slice} = insertvalue %vn2.slice {half}, {u} {len}, 1"
                     );
                     cur_ptr = self.slice_header(&slice);
-                    cur_ty = Type::Vector(Box::new(elem_ty.clone()));
+                    cur_ty = container.clone();
                 }
             }
         }
@@ -5042,6 +5047,9 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 let r = self.fresh_reg();
                 let _ = writeln!(self.code, "  {r} = load %vn2.vec, ptr {tmp}");
                 r
+            }
+            Expr::ScalarBoundary(text, position) => {
+                text_view::scalar_boundary(self, text, position, access)
             }
             Expr::Len(arg) => {
                 let op = self.emit_read_operand(arg, access);

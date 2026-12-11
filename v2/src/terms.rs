@@ -147,6 +147,7 @@ pub enum AtomTerm {
     },
     /// Uninterpreted `trim(s)` on strings ([S5]).
     Trim(LinearTerm),
+    ScalarBoundary(LinearTerm, LinearTerm),
     /// Canonical decimal text of a mathematical integer ([E-Text], [S5]).
     Decimal(LinearTerm),
     /// Concatenation of text operands, including converted integers.
@@ -162,7 +163,10 @@ pub enum AtomTerm {
     },
     /// An operation on floats, a symbol by operator and types ([I6], [S5]):
     /// the logic knows only that equal arguments give equal results.
-    Float { op: FloatOp, args: Vec<LinearTerm> },
+    Float {
+        op: FloatOp,
+        args: Vec<LinearTerm>,
+    },
     /// A symbol of a callable parameter of the control being checked,
     /// applied to `args` ([I8], [I10], [S5]): the logic knows only that
     /// equal arguments give equal results.

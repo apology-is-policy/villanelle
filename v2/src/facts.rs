@@ -761,6 +761,7 @@ impl Solver {
             | AtomTerm::PureAlt(_, _)
             | AtomTerm::PurePay(_, _, _, _)
             | AtomTerm::StrLit(_)
+            | AtomTerm::ScalarBoundary(_, _)
             | AtomTerm::Trim(_)
             | AtomTerm::Decimal(_)
             | AtomTerm::TextJoin(_)
@@ -855,7 +856,8 @@ impl Solver {
         }
 
         let rule = match (&self.terms[i], &self.terms[j]) {
-            (AtomTerm::Div(s1, t1), AtomTerm::Div(s2, t2))
+            (AtomTerm::ScalarBoundary(s1, t1), AtomTerm::ScalarBoundary(s2, t2))
+            | (AtomTerm::Div(s1, t1), AtomTerm::Div(s2, t2))
             | (AtomTerm::Rem(s1, t1), AtomTerm::Rem(s2, t2))
             | (
                 AtomTerm::Mul {
