@@ -66,6 +66,15 @@ pub struct Sampled {
     pub differ: u64,
 }
 
+/// A draw whose checker reached its counted search limit ([J6]).
+#[derive(Clone, Debug)]
+pub struct Limited {
+    pub seed: u64,
+    pub index: usize,
+    pub detail: String,
+    pub source: String,
+}
+
 /// What a draw found besides the sample.
 #[derive(Clone, Debug, Default)]
 pub struct Drawn {
@@ -75,6 +84,7 @@ pub struct Drawn {
     pub refused: u64,
     pub rejected: u64,
     pub timed_out: u64,
+    pub limits: Vec<Limited>,
     /// Accepted mutants with a stuck run: gaps of the checker.
     pub gaps: Vec<String>,
 }
@@ -126,6 +136,18 @@ pub fn sample(slice: u8, seeds: u64, count: usize, draw: u64, effort: Effort) ->
             Checked::Accepted => {}
             Checked::Rejected(_) | Checked::Panicked(_) => {
                 drawn.rejected += 1;
+                continue;
+            }
+            Checked::Limited(message) => {
+                drawn.limits.push(Limited {
+                    seed,
+                    index: at,
+                    detail: format!(
+                        "{:?} in `{}` ({}); {message}",
+                        mutant.kind, mutant.control, mutant.detail
+                    ),
+                    source,
+                });
                 continue;
             }
             Checked::TimedOut => {

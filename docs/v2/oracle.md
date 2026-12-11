@@ -6025,6 +6025,34 @@ identical to section 16.86. Six entire reports, counters included, were
 byte-identical. The unchanged aggregate of checker refusals does not
 distinguish [P1] from a fast [J6]; the separate paired replay does.
 
+### 16.90 Distinguishing an undecided mutation from a semantic rejection, 11 December 2026
+
+Run `vn2 fuzz --slice 5 --seed 4 --count 1 --mutants --seconds 60 --out RESULTS`.
+The [old and new integer solvers](https://github.com/apology-is-policy/villanelle/actions/runs/48757670103)
+tried 257 mutations each. Both had 31 resolution refusals and 154
+survivors. The old solver had 71 semantic rejections, 64 with an observed
+stuck run, and one counted limit. That command exited one and wrote the
+failing source. The corrected solver had 72 semantic rejections, 65 with
+a stuck run, and exited zero. The same limit used to increase the two
+rejection totals on hosts where the proof budget expired before the clock.
+
+A counted limit is a finding for a generated original or a mutant. Its
+counter and the wall-clock timeout counter remain independent. A saved
+mutant includes the operation, source, checker site and the oracle's first
+observed stuck run. The unit test runs a real bounded arithmetic question
+under two allowances. It checks the resulting findings and counts, then
+replays the stuck input against the oracle.
+
+In the [audit comparison](https://github.com/apology-is-policy/villanelle/actions/runs/48759758831)
+draw 1221 starts at seed 4, mutant 174. The previous solver exceeded the
+usual ten-second audit deadline. With sixty seconds in the diagnostic build
+the same audit command reported one counted [J6] at `g1:41`, zero semantic
+rejections and zero timeouts. Its exit was one. Its saved source matched the
+fuzz witness byte for byte. With the new solver the audit gave one semantic
+rejection and returned zero. A separate 100,000-step probe also produced a
+semantic rejection because the changed allowance selected a different
+search path. The limit comparison keeps the two-million-step allowance.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

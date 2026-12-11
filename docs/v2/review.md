@@ -780,6 +780,28 @@ tests of slice 5 in `tests/harness.rs`; a share that does nothing fails the
 test of `checked_map_tree.core` with the check at the release and without
 it, and gives seed 426 two findings with it and none without.
 
+**RG18. An undecided mutation could count as a checker rejection.** Found on
+11 December 2026 while replaying the arithmetic example of RC50. The same
+old checker produced a timeout finding on a slower run and a counted [J6]
+on a faster run. The harness counted the latter among semantic rejections
+and, when the oracle was stuck, among rejected stuck mutants. Thus a change
+of wall time could make an unanswered question disappear from the findings.
+
+The harness now recognizes the structured [J6] clause on receipt. A limit
+has its own count, produces a finding containing the original mutant and
+the diagnostic, and retains the concrete stuck input when one was observed.
+The replay header names its slice, seed, fuel, timeout and mutation flags.
+It cannot satisfy an expected semantic refusal site. In an audit draw, a
+counted limit records the seed, mutant index and source.
+
+With a sixty-second deadline on slice 5 seed 4, both solvers tried 257
+mutants and accepted 154. The old solver gave 71 semantic rejections and a
+limit finding, and the corrected solver gave 72 semantic rejections and no
+findings. Their stuck-rejection counts were 64 and 65. The new finding
+retains a real 32-bit run of `g1(-32768,-2147483638)` stuck at [X7].
+Held by `a_counted_limit_retains_the_mutant_and_its_stuck_run_without_a_rejection`
+in `v2/src/fuzz.rs`. Closed on 11 December 2026 (oracle section 16.90).
+
 ## 5. Checker (`check.rs`, `facts.rs`, `kernel.rs`, `bdd.rs`)
 
 Each program below is accepted by `vn2 check` and stuck in the oracle.
@@ -4463,6 +4485,7 @@ A finding is closed here with the date and the test that holds it.
 | RG15 | Closed 2 December 2026. The generator writes the bulk operations `split_off`, `append` and `pop_first` in place of `pop`, `push` and an operation on a map one time in two (`Generator.bulk`); `generate::DATA_CONSTRUCTS` lists them, and the harness tests of slices 2 to 4 ask for every construct (section 4) |
 | RG16 | Closed 4 December 2026. The differential harness draws the contents of a box and bounds recursive draws through variants and outcomes. Two regressions in `v2/tests/boxed_host.rs` (section 4). |
 | RG17 | Closed on 9 December 2026. No generated run made a map of more than four entries; one map in three that a host or an entry draws now has 3 to 24 entries more, from a source of its own, and the harness gives one past a leaf as a tree where its count is odd. Generated runs seldom changed a tree; one program of slice 5 in two now changes a copy of a map (`generate/valid/changes.rs`), and the harness checks the shape of each tree it releases. In seeds 1 to 600, 28 changed programs have runs given a map past a leaf: inserts into a tree in 7, removals and rebalances in 4, `pop_first` in 2; a count not kept gives 12 findings and a share that does nothing 2. A finger kept after a remove gives none and is held by `checked_map_tree.core` alone (section 4) |
+| RG18 | Closed 11 December 2026. A [J6] limit is a replayable finding with its original mutation and available oracle witness. The normal harness regression and the one-seed CLI comparison distinguish it from a semantic rejection and a timeout (section 4). |
 | RB1 | Closed 23 November 2026. `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (`v2/tests/backend_slice2.rs`) compiles the files of `v2/tests/slice2/` that the checker accepts whole, `erased_nested_ownership.core` and `checked_faults_and_boundaries.core`, and compares the 36 runs of their directives with the oracle at `-O0` and `-O2`, end and trace; 19 of them differed before. `vn2 fuzz --slice 2 --native` gave no difference on 300 programs |
 | RB2 | Closed 23 November 2026 (with RO4). The controls `retries` and `collects` of `checked_faults_and_boundaries.core`, in the same test |
 | RB3 | Closed 23 November 2026. The controls `passes_on`, `keeps_message`, `faults_again`, `retries_with_text` and `supervises` of the same file, whose messages own memory, in the same test |
