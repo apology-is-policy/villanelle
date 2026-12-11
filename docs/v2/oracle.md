@@ -6832,6 +6832,20 @@ error message and consumes the one opportunity to send. Returning success for
 a repeated attempt fails the focused smoke. [Linux and macOS
 results](https://github.com/apology-is-policy/villanelle/actions/runs/48816880410)
 
+### 16.139 Linking both settings hosts, 11 December 2026
+
+`applications/settings/host/build.sh --server MODULE DRIVER VN2 OUTPUT`
+compiles the generated module and both sets of C adapters against one header.
+A Cargo feature brings the loopback implementation into the same Rust static
+library as the file and JSON operations.
+
+Run `applications/settings/host/smoke.sh target/debug/vn2`. A source client
+decodes a real file and opens a listener. The native driver verifies a missing
+file, invalid JSON, the stored value, a refusal to bind a busy port and peer
+EOF. Removing the loopback archive dependency from this build leaves the
+socket symbol unresolved. [Linux and macOS
+results](https://github.com/apology-is-policy/villanelle/actions/runs/48817514841)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1,5 +1,9 @@
 //! Native adapters for the settings storage module. Its C shim owns all Villanelle
 //! descriptors and copies outputs into allocations compatible with the generated code.
+// Include the socket exports and the storage exports in one native static library.
+#[cfg(feature = "loopback")]
+extern crate villanelle_loopback_host;
+
 use std::{collections::BTreeMap, ffi::c_void, slice, str};
 
 mod report;

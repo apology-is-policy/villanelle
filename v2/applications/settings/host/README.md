@@ -62,3 +62,13 @@ exports them as `VN2_STATUS_<CONTROL>_<OUTCOME>`. The launcher keeps the
 original manifest mappings for `set` and `remove`, whose `auto` contracts
 declare no statuses. The smoke rebuilds the executable after changing two
 status annotations and checks the new exit codes in separate processes.
+
+To link a server module that imports both settings storage and the loopback
+transport, run `build.sh --server MODULE.rails DRIVER.c VN2 OUTPUT`. The driver
+includes `settings.h` and supplies the ready-task and cancellation callbacks.
+The build emits one native-width header for both sets of C adapters. The
+`loopback` Cargo feature includes the original socket host in the storage
+archive so the final executable links a single Rust static library. The
+combined smoke opens a socket only after reading and decoding the on-disk
+configuration, checks duplicate binding, connects to its actual port and
+observes client EOF after close.
