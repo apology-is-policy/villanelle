@@ -5867,6 +5867,25 @@ Run `cargo test --test collection_swap --test collection_swap_native`
 in the v2 crate. This exchange is the public movement operation. The
 ordering library's private merge and the complete sort have separate exits.
 
+### 16.83 Splitting and joining owning sequences, 11 December 2026
+
+The generic library controls in `v2/library/sequence_batches.rails`
+implement the paper corpus contracts. On a valid cut, `split_at` moves
+the prefix and suffix to separate owners. An index above the length
+returns the original vector. `join` consumes both inputs and appends
+the right sequence to the left. The two abstract bodies yield 24
+certificates which the test reads from their serialized text.
+
+`cargo test --test library_sequence_batches` in the v2 crate exercises
+every cut from zero to one past the end at lengths zero through four,
+and four joins of differently shaped string vectors. Five further
+oracle/erased runs split and rejoin three resource tickets in a new
+order. Their close traces retain each original identity exactly once.
+All 29 outputs and traces agreed in native code at 32 and 64 bits and
+at `-O0` and `-O2`, for 116 compiled executions. A mutant passing the
+same owned suffix to both arguments of `join` is refused at [O2] and
+gets stuck at [X2] before the second transfer.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

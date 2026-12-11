@@ -4758,6 +4758,9 @@ Approved by the author on 23 November 2026, in this order:
    checks are recorded in oracle section 16.82. The slice-2 inventory
    now has twelve positive surface files and the prelude seventeen
    entries, including the newly specified exchange.
+   The generic sequence library now splits and joins owning vectors.
+   Twenty-nine oracle/erased cases, their 116 native executions, and
+   the double-transfer refusal are recorded in oracle section 16.83.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.
