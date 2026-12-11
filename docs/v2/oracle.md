@@ -5269,11 +5269,9 @@ made through a shared borrow field of the view holds, of the loans of
 At a call, a payload `∈ y.*` holds the loans of the operand for `y` but
 those on the view itself (`held_through`, `operand_root`, `on_the_view`),
 in the loan pass and in the pass that carries loans round loops; the fact
-pass records the roots as for `∈ y`. The loans of every borrow of the view
-are given to the payload, those of an exclusive field too, where the rule
-gives only the shared ones: sound, since a loan held longer only refuses
-more, and a view with both kinds of field and an item `∈ it.*` is not yet
-in any program. The pass that carries loans round loops also gave the
+pass records the roots as for `∈ y`. At this checkpoint the loans of every
+borrow of the view were given to the payload. This could keep a separate
+exclusive field lent too long. Section 16.69 records the correction. The pass that carries loans round loops also gave the
 borrow of an owned view `&~c` none of the loans of `c`, as the loan pass
 had not before 16.63; it gives them now. And lending a view, owned or
 behind an `&~V`, makes an access behind each of its borrows in that
@@ -5402,8 +5400,8 @@ run of both files that ends runs natively as in the oracle at both widths.
 Of eleven breaks of the change, ten fail a test. The eleventh makes both
 fields of the abstract view exclusive and fails none, and cannot: generic
 code names neither field, so no borrow is made behind the shared one, and
-the checker gives an item `∈ it.*` the loans of every borrow of the view
-(section 16.64). The shared field states what an item derives from, as
+the checker at this checkpoint gave an item `∈ it.*` the loans of every
+borrow of the view (sections 16.64 and 16.69). The shared field states what an item derives from, as
 [T4] has it.
 
 ### 16.66 `∀` over an implementation of `iterator`, 10 December 2026
@@ -5532,6 +5530,26 @@ in `drawing_a_slice_reborrows_the_source_and_keeps_its_values`. Tests in
 `v2/tests/harness.rs` require [E-Slice] in the generated executions and
 check each of the two actual seed 563 mutants separately. The audit under
 `v2/tests/audit/slice5.txt` explains the 100 current accepted mutants.
+
+### 16.69 An item from a view with shared and exclusive fields, 11 December 2026
+
+At a view constructor the loan checker records which fields carry each
+loan on each history. For a payload with origin `∈ it.*`, it omits a loan
+known to be held solely by an exclusive field. A shared field retains
+every ancestor of its reborrow, even when that ancestor was lent
+exclusively. A nested view retains the classification of its own fields.
+An ordinary origin can be repackaged into new fields by the callee. Where
+the resulting field is unknown its loans remain possible shared sources.
+The loop pass likewise retains loans whose field is unknown.
+
+`v2/tests/iterators/mixed_origins.rails` keeps a scalar borrowed from one
+field across a write to the other, keeps a vector element across a push
+to the other vector, uses a shared reborrow of an exclusive ancestor
+inside a nested view, and repackages an exclusive field into a shared
+one by an ordinary return. `v2/tests/mixed_origins.rs` checks the four
+originals and revalidates their certificates. Redirecting each write to
+the borrowed source produces `X4 B1` in the oracle and [L3] in precisely
+the affected controls (review RC49).
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

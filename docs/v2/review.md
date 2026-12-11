@@ -1777,12 +1777,22 @@ again, for a view a name owns and for the view behind an `&~V`. Held by
 accepted and stuck without the change.
 
 **RC49. An item held a loan on a separate exclusive field of a view.**
-Found on 11 December 2026, open. A view holds both a shared source and a
-separate exclusive scratch vector. After a control returns an item from
-the source with origin `∈ it.*`, a write to scratch can precede a read of
-the item. The oracle returns the source value and agrees with the erased
-semantics. The checker at `48438e9` refuses that write under [L3]. A write
-to the source while the item is live must still be refused.
+Found and closed on 11 December 2026. A view holds both a shared source
+and separate exclusive scratch storage. After a control returns an item
+from the source with origin `∈ it.*`, a write to scratch can precede a
+read of the item. On `48438e9` the checker refused this write under [L3].
+The same refusal occurred for a `push` to a separate vector. The oracle
+returned 17 and 31 respectively and agreed with the erased semantics.
+
+The checker records how each holder acquired a loan at a constructor.
+An item retains the loans of its shared fields including an exclusive
+ancestor reached by a shared reborrow. The tests in
+`v2/tests/mixed_origins.rs` run four originals and four mutations.
+The originals keep a scalar or vector element alive across a write to the
+separate root, borrow through a nested view, or use a control to repackage
+a loan. Moving each write to the item's source gives [L3] and `X4 B1`.
+An opaque ordinary return or a loop summary with no field information
+can still hold extra loans (oracle section 16.69).
 
 **RC48. A vector literal or a box held a view.** Found on 10 December 2026
 while probing the abstract view of the trait `iterator`, closed the same
@@ -4352,7 +4362,7 @@ A finding is closed here with the date and the test that holds it.
 | RC46 | Open since 9 December 2026. Slice 5 seeds 3338 (since `9592842`, a copy of a map changed) and 4762 (since conditionals were drawn) are refused at the limit of [J6]; no run is stuck. A trace of the costly queries and a repair are owed (section 5) |
 | RC47 | Closed 10 December 2026 (found the same day). Lending a view made no access behind its borrows, so a borrow made through the view's exclusive borrow survived a call that wrote behind it, accepted and stuck (since `4e1fc7d`). Held by `through` and `inner` of `v2/tests/iterators/stuck/items.rails` (section 5) |
 | RC48 | Closed 10 December 2026 (found the same day). The typer applied [W6] to written types only, so a vector literal or `box(…)` of a view was accepted and its run was stuck (`X4 B1`, checked with a `4e1fc7d` build). Held by `a_vector_literal_or_a_box_holds_no_view_w6_rc48` (`v2/tests/iterators.rs`, section 5) |
-| RC49 | Open 11 December 2026. A view with a shared source and separate exclusive scratch holds both loans after returning an item with origin `∈ it.*` (section 5). |
+| RC49 | Closed 11 December 2026. `v2/tests/mixed_origins.rs` checks four items after writes to a separate root, rejects writes to their actual sources at [L3], and compares the oracle outcomes (section 5). |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |
@@ -4657,9 +4667,9 @@ Approved by the author on 23 November 2026, in this order:
    natively as in the oracle, and the seeded host gives such items. One
    defect of `4e1fc7d` was found with it and closed, RC47: lending a
    view made no access behind its borrows (section 5). The
-   checker gives a payload `∈ it.*` the loans of every borrow of the view,
-   where the rule gives those of its shared borrows only: sound, and no
-   program yet has a view with both kinds and such an item. The trait of
+   checker distinguishes loans known to be carried only through exclusive
+   fields at a constructor; an opaque return or loop summary can still
+   retain extra loans (RC49, oracle section 16.69). The trait of
    the prelude, `iterator`, is in the crate since the same day (oracle
    section 16.65; surface [U24], [U25]): only view structs implement it,
    and generic code bound by it is checked once at an abstract view of
