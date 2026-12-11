@@ -341,7 +341,7 @@ Decl      ::= import "path" as name
             | [pub] [contingent] [async] control name [Generics] ( Param,* ) Sig {Body}
             | [pub] trait name {TraitItem*}
             | implement QName for Type {ImplItem*}
-            | boundary name ( Param,* ) [retains name,*] {Body}
+            | [async] boundary name ( Param,* ) [retains name,*] {Body}
               contingency ( Param ) {Body}
 Sig       ::= [⊢ Formula] ■ Contract [faults] [uses QName,*]
 Contract  ::= auto | QName | Entry (│ Entry)*
@@ -387,8 +387,12 @@ Type      ::= bool | uN | iN | usize | string | name [< Type,* >] | name . name
   are inferred callee first: a control with `■ auto` that reaches itself
   through `forward` or adapters of other `■ auto` controls needs a written
   contract.
-- **[G4]** `↦ number` on an alternative of an outcome declaration is the
-  process status of a program that exits with it. It has no other meaning.
+- **[G4]** `↦ number` on an alternative of a named outcome declaration
+  gives its default process status, a decimal integer from 0 to 255. An
+  entry takes these defaults from the outcome groups named by its final
+  written contract, including spread groups. An inferred `auto` contract
+  carries no process defaults. A nested call returns its chosen alternative
+  to its caller in the usual way. See the [process-entry reference](../reference/process-entry.md).
 - **[G4a]** `&` and `&~` apply to the whole type that follows them:
   `&string ⇀ string` is a borrow of a map. No borrow type occurs inside
   another type ([W6]), so there is no other reading to choose from.
@@ -406,9 +410,11 @@ Type      ::= bool | uN | iN | usize | string | name [< Type,* >] | name . name
   `terminate` are the named form of a fault boundary ([E-Supervise]). The
   contingency declares exactly one message parameter of type `string`.
   `contingent` marks a control that a contingency may call; it is v1's
-  `@contingent`. Neither body of a named boundary is `async`, so it uses
-  `run` and never `await`, and its effects count toward the control that
-  supervises it ([W10], [F6]). The lexical form `fault boundary` keeps its v1 syntax and
+  `@contingent`. The declaration `async boundary` permits its normal body to
+  `await` in the supervising task. An async caller enters it with
+  `supervise` in the current turn. Every contingency and both bodies of
+  an ordinary boundary execute synchronously. Effects in either body
+  count toward the supervising control ([W10], [F6]). The lexical form `fault boundary` keeps its v1 syntax and
   comes with draft 2 of this document.
 
 ### 4.2 Statements
@@ -962,6 +968,8 @@ names the host answers to.
   holds no generic declaration; the program holds the instances that its
   declarations use, directly or through other instances, and at most 256 of
   them, so that a control that calls itself at a larger type is an error. A
+  closed outcome binder has the type of its instantiated payload field,
+  including associated types selected by the concrete implementation. A
   generic control produces no task set: `tasks<f>` names a control that is
   not generic. Each generic declaration is checked once, against its bounds,
   whether or not anything uses it (section 4 of the core). It is checked as
@@ -1436,3 +1444,6 @@ and what asked for it:
 | 11 December 2026 | Section 4.2 admits an iterator expression in the header of `∀`. [U10] applies [U9] when a named leave exports a binder under its own name. | The grammar still required a place for an iterator, and the walk gave both the inner binder and its exported field the same core name. |
 | 11 December 2026 | Section 4.3 illustrates a slice and a conditional in constructor fields. | The reader mistook the range in brackets and the separators of the conditional for the arms of a decision, including in an iterator expression. |
 | 11 December 2026 | [U12] lists the method and call forms for checked indexed swap. | The author selected a public indexed exchange and the two outcomes of core section 6.6. |
+| 11 December 2026 | [U24] gives a concrete outcome binder the instantiated payload type, including associated members. | A direct owning walk over such a binder could leave its item type unresolved (RS25). |
+| 11 December 2026 | [G4] records the range and the source of a process-status default. | The settings launcher previously duplicated two final contracts’ defaults in C. The generated header now carries those defaults from the Rails entry. |
+| 11 December 2026 | [G12] admits `async boundary` with a synchronous contingency. | The author chose same-pool request supervision after the measured settings case in corpus section 8. |

@@ -261,6 +261,7 @@ work within, with the cost stated.
 | O11 | `run` inside a member of a task set does not pass the turn, as in v1. | While one connection exchanges, the others wait | Await `exchange` inside a lexical boundary, which needs O10 |
 | O12 | There are no constants at module level. | `prepare` binds its media type as a local | A `function` without parameters serves; nothing to add |
 | O13 | Text interpolation, equality on variants, the limits of a type, recursion and `box` are used and not specified (section 5). | Three programs | Phase 5 and the text library |
+| O14 | A named request boundary that starts a nested run for socket input can hold up a ready sibling. | The settings server promises concurrent connections. | The author selected an explicitly async named boundary whose normal body awaits in the member's pool. See section 8. |
 
 ## 7. Choices and questions
 
@@ -337,6 +338,21 @@ library waits for compiled code of generic declarations (the review, RS1).
 Text interpolation is still read as literal text (finding O13 above; the
 review, RS3), so the client's messages show their braces.
 
+On 11 December 2026 two clients exercised the nested receive from the
+paper server over real loopback sockets. The first client sent twelve
+bytes and withheld the rest of the header. In all three trials the ready
+second client waited until the first sent its suffix, about 1.15 seconds.
+Moving receive to a member await let the second client finish in
+0.164–0.232 ms before that suffix arrived. A deliberate routing fault
+still produced an emergency 500 on the affected connection and a 200 on
+its sibling in this comparison. The frozen V1 application's existing
+slow-client test also requires the ready client to finish first.
+[E-Turn] schedules only the innermost run. The author selected async
+named supervision to preserve that scheduling rule and cover the
+entire request. The application exit still needs a two-client test of the
+new form on the production server. [V2 cases and timings](https://github.com/apology-is-policy/villanelle/actions/runs/48820312410)
+and [frozen V1 test](https://github.com/apology-is-policy/villanelle/actions/runs/48819597967).
+
 ## 9. Changes after acceptance
 
 | Date | Change | Asked for by |
@@ -351,3 +367,4 @@ review, RS3), so the client's messages show their braces.
 | 9 December 2026 | The suggestions of findings O2 and O3 say what the language has for them since this day: `x := ω(ā)` and decisions that give a value (surface, [U6], [U26]), and the conditional expression (core, [E-Cond]). The programs keep their text. | The author's choice of 9 December 2026 for the value-position decisions of phase 5 (plan, phase 5). |
 | 10 December 2026 | The suggestion of finding O1 says what the language has for it since this day: `∀ x ∈ ▾v` (surface, [U10]). The programs keep their text. | The author's choice of 10 December 2026 for the iteration of phase 5 (plan, phase 5). |
 | 10 December 2026 | `prelude.txt` has the trait `iterator`, the one trait of the prelude, with the text that the crate declares. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5; surface [U25]). |
+| 11 December 2026 | Added O14 and the two-client observation in section 8. | The V1 settings server responds to a ready client while a previous client is still sending its headers. |

@@ -151,6 +151,10 @@ controls; `fn` functions; `ℓ` loops; `S`, `V`, `W`, `R`, `O` declared type nam
 `α` type parameters; `ε` effect labels; `φ` logical formulas (section 7.2); `n`
 integer literals; `r` float literals; `o` operands. An overbar is a sequence.
 
+In the printed core, `copy` before a struct or variant declaration marks
+the declared type as copy. In name positions, including parameters,
+fields and payloads, `copy` is an ordinary identifier.
+
 ```text
 Program       P ::= D̄
 Declaration   D ::= struct S⟨ᾱ⟩ {x̄ : τ̄}
@@ -300,8 +304,10 @@ Well-formedness:
   of an `async control`, and `run` only in a control that is not `async`. An
   `async control` is invoked only by `await f`, `run f` and `spawn f`. The `f`
   of `spawn f` and of `tasks⟨f⟩` is a defined `async control`, the
-  **producer** of the set. The two bodies of a named boundary are not `async`,
-  whatever control supervises it: they may use `run` and may not `await`.
+  **producer** of the set. The normal body of an `async boundary` is async
+  and follows the same task rules as an async control. Only an async body
+  can supervise that declaration. An ordinary named boundary and every
+  named contingency execute synchronously.
 - **[W11]** `tasks⟨f⟩` is the type of a local, bound once by
   `~x : tasks⟨f⟩ := tasks⟨f⟩()`, and of nothing else: not a parameter, a loop
   parameter, a payload field, a field or an element. A task set is never
@@ -551,6 +557,16 @@ through `r`. A tag has a mode, a place, a parent, and is alive or dead.
 
 Copying a shared borrow copies its tag. Moving an exclusive borrow moves its
 tag. Neither is an access.
+
+A C caller of a compiled control must supply arguments with the ownership
+and borrowing relations of the Rails signature. A by-value owner transfers
+to the callee. Shared borrows may overlap other shared borrows. An
+exclusive borrow requires exclusive access to its place until the call
+releases it. In particular a comparator borrowed by an operation on a
+whole collection must live outside every collection the call consumes
+or borrows exclusively, even if a row's address would stay stable. A
+caller can instead lend a separate comparator value. The C caller
+establishes these conditions before the call.
 
 ### 6.4 Expressions
 
@@ -884,8 +900,10 @@ removes the entry of the least key and gives its key and value, or selects
 `empty` and changes nothing. An operand of one is an operand for a
 parameter of the type its contract gives, as for any control: a collection
 that the contract takes as `&~` is written `&~p` or is a name of that borrow
-type, which passes the borrow itself ([W8]). `trim` of the prelude is a
-function and not one of them.
+type, which passes the borrow itself ([W8]). `trim` is a prelude function. It returns an owned string
+with leading and trailing Unicode White_Space characters removed. It
+preserves the bytes between those boundaries and returns the empty string
+when the entire input is whitespace.
 
 Storage is the host's, and running out of it is not an outcome.
 
@@ -1027,6 +1045,15 @@ meaning ([reference](../reference/contingency.md)). In core terms:
   fault unless `B₂` can end otherwise than by `terminate`. This is the one
   form in which a control goes on after a fault below it, and the control
   cannot tell that there was one.
+
+  For `async boundary b`, supervision pushes the normal body onto the
+  supervising task's activation stack in its current turn. At an await
+  the task yields to its existing pool. No new root, set or cancellation
+  flag is created. A fault from the protected work takes the same retained
+  values into the synchronous contingency as above. If the task or the
+  activation is stopped, [E-Stop] withdraws pending operations and releases
+  live owners once, skipping the contingency. An ordinary host outcome
+  named `cancelled` follows its selected path ([E-AwaitHost]).
 
 ### 6.10 Stuck states
 
@@ -1701,7 +1728,11 @@ the set that owns it.
 - **[TK4] Stops.** A task can be stopped wherever it waits at an `await`
   ([E-Stop]), so everything it holds there is fault-releasable. At every
   `await` of an `async control`, at statement `i`, the condition of [F2]
-  holds: no name in scope whose type is not fault-releasable is available. A
+  holds: no name in scope whose type is not fault-releasable is available.
+  This includes the live retained values at an await in an async boundary.
+  At `supervise` of an async boundary the caller's remaining live values
+  satisfy the same condition after the operands move. The boundary runs
+  immediately and checks its own values at the points where it may suspend. A
   name in the care of a lexical boundary that encloses the `await` has a
   fault-releasable type. The operands that `await f(ō)` and `spawn f(ō)` pass
   by value have fault-releasable types: `f` holds them while it waits for
@@ -1722,9 +1753,14 @@ the set that owns it.
   whose type is `tasks⟨f⟩` with a producer that permits `faults`. No task set
   is available at a lexical `boundary` statement: the same entailment holds
   there for every name of a task set type. A set bound inside the body of a
-  boundary belongs to that body. `supervise` is not such a statement: the
-  bodies of a named boundary do not await ([W10]), so the fault of a member
-  is never delivered inside them.
+  boundary belongs to that body. A synchronous named boundary runs to its
+  end in the current turn. At supervision of an async boundary, a fault
+  from a member of the caller's set can arrive while the boundary is
+  suspended. [E-MemberFault] stops the activations above the set owner
+  and delivers that fault in the owner. The caller therefore checks [F1]
+  and [F2] on histories with a live set whose producer permits faults.
+  A fault from a member of a set owned inside the normal boundary body
+  reaches that body, where [F6] applies.
 - **[TK6] Facts.** `count` is a measure (fact logic, [A3]).
 
   | From | Fact |
@@ -2172,3 +2208,7 @@ and what asked for it:
 | 10 December 2026 | [W6] lets a view be lent exclusively, as `&~W`, the type of a parameter of a control or of a control type and of nothing else, and lends no view shared. [W8] lets a name and a loop parameter of view type be bound `~`, and assigns a view only in its fields that hold no borrow and no view. [L5] says that lending a view uses it as passing it does, and that the borrow holds the loans of the view. Section 10. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): its `next` takes the iterator by exclusive borrow and advances it, so a view must be mutable as far as an index in it. The checker accepted a statement that lent a view and, exclusively, the vector the view borrows, and the run was stuck (`v2/tests/iterators/stuck/mutable_views.rails`, `both` and `owing`): lending the view had held none of its loans. |
 | 10 December 2026 | The grammar has the origin `y.*` of a payload field. [T4] says what it names; [L1] what a payload derived from it holds, and that the borrow fields of the view behind an `&~V` parameter are places of their own; [L2] that its origin is live throughout; [L4] what such a payload may hold; [L5] that a use of the parameter uses the view's borrows; [E-Extern] and [E-Host] how a host gives one, and that a place named through a borrow of the view behind an argument is reached through that borrow. Section 10. | The author's choice of 10 December 2026 for the iterator trait (plan, phase 5): `next` gives an item that outlives the call that gave it while the iterator is lent again, as with Rust's `Iterator<Item = &T>`. With `∈ it` an item holds the loan on the cursor, so a second call of `next` is refused while the first item is used. The text of [L5] on lending a view was right; the checker had departed from it (review RC47). |
 | 11 December 2026 | Section 6.6 and the prelude specify checked indexed `swap`, with the outcomes `swapped` and `out_of_bounds`. | The author selected indexed exchange through an exclusive vector borrow and an unchanged vector on a bounds miss, including the case of two equal invalid indices. |
+| 11 December 2026 | Section 6.6 specifies which characters the prelude function `trim` removes. | The maintained host and both interpreters use Unicode whitespace. Native code recognized only four ASCII characters (RB25). |
+| 11 December 2026 | Section 3 describes the contextual declaration modifier `copy`. | The core reader refused its own printed text for a legal Rails field named `copy`. The round-trip and invalid modifier cases are in oracle section 16.113. |
+| 11 December 2026 | Section 6.3 states the ownership and borrowing obligations of callers of generated C entry points. | The author chose the same rules as Rails. A comparator borrowed by a whole-collection operation must be separate from the collections consumed or lent exclusively. |
+| 11 December 2026 | [W10], [E-Supervise], [TK4] and [TK5] specify explicitly async named boundaries. The normal body can suspend in the supervising task and the contingency runs synchronously. | The author selected this form after the two-client settings comparison documented in corpus section 8. |
