@@ -32,3 +32,23 @@ jobs:
           PY
           if v2/applications/settings/host/loopback/smoke.sh v2/target/debug/vn2 > "$RUNNER_TEMP/kept-live.log" 2>&1; then exit 1; fi
           grep -F 'vn2_call_listen(port, &listener, &untouched, &failed)' "$RUNNER_TEMP/kept-live.log"
+      - name: A withdrawal which consumes a queued peer loses that client
+        if: matrix.runner == 'ubuntu-24.04'
+        run: |
+          git restore -- v2/applications/settings/host/loopback/lib.rs
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("v2/applications/settings/host/loopback/wait.c")
+          s=p.read_text()
+          old="    settings_accept_withdraw(r->host_state);"
+          assert s.count(old)==1
+          new="""    int fd, ms;
+              if (!settings_accept_ready(r->host_state, &fd, &ms)) {
+                  struct pollfd sleep = {.fd = fd, .events = POLLIN};
+                  if (poll(&sleep, 1, 100) > 0) settings_accept_ready(r->host_state, &fd, &ms);
+              }
+          """
+          p.write_text(s.replace(old,new+old))
+          PY
+          if v2/applications/settings/host/loopback/smoke.sh v2/target/debug/vn2 > "$RUNNER_TEMP/consumed-on-withdraw.log" 2>&1; then exit 1; fi
+          grep -F 'cancel left queued client intact' "$RUNNER_TEMP/consumed-on-withdraw.log"
