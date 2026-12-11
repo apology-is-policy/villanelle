@@ -31,3 +31,55 @@ fn compare_runs(source: &str) {
 fn two_supervised_members_share_the_ready_pool_and_keep_their_owners() {
     compare_runs(include_str!("async_boundary_native/protected_members.core"));
 }
+
+#[test]
+fn the_host_observes_no_turn_for_entry_or_return_and_one_for_the_actual_await() {
+    use std::{fs, process::Command};
+
+    let program = villanelle_v2::load(include_str!("async_boundary_native/turns.core")).unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let dir = std::env::temp_dir().join(format!("vn2_supervise_turns_{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    fs::write(
+        dir.join("host.c"),
+        include_str!("async_boundary_native/turns.c"),
+    )
+    .unwrap();
+    for bits in [32, 64] {
+        fs::write(
+            dir.join("module.ll"),
+            codegen::emit_llvm(&program, bits).unwrap(),
+        )
+        .unwrap();
+        fs::write(dir.join("module.h"), codegen::emit_c_header(&program, bits)).unwrap();
+        for opt in ["-O0", "-O2"] {
+            let build = Command::new("clang")
+                .current_dir(&dir)
+                .args([
+                    opt,
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-Wno-override-module",
+                    "module.ll",
+                    "host.c",
+                    "-o",
+                    "host",
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                build.status.success(),
+                "{}",
+                String::from_utf8_lossy(&build.stderr)
+            );
+            let run = Command::new(dir.join("host")).output().unwrap();
+            assert!(
+                run.status.success(),
+                "usize{bits} {opt}: {}",
+                String::from_utf8_lossy(&run.stderr)
+            );
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

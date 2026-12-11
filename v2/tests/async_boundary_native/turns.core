@@ -1,0 +1,35 @@
+extern control mark(id : u32, phase : u32) ■ { ok {} } uses test.mark
+
+async control beat(id : u32) ■ { ok {} } uses test.mark
+    ⊤ ▷ m : Δ mark(id, 2) ▸ ok {}
+    ⊤ ▷ ■ ok {}
+
+async boundary protect(id : u32) {
+    ⊤ ▷ m : Δ mark(id, 1) ▸ ok {}
+    ⊤ ▷ b : Δ await beat(id) ▸ ok {}
+    ⊤ ▷ n : Δ mark(id, 3) ▸ ok {}
+    ⊤ ▷ terminate
+} contingency (reason : string) {
+    ⊤ ▷ terminate
+}
+
+async control worker(id : u32) ■ { done {} } uses test.mark
+    ⊤ ▷ m : Δ mark(id, 0) ▸ ok {}
+    ⊤ ▷ supervise protect(id)
+    ⊤ ▷ n : Δ mark(id, 4) ▸ ok {}
+    ⊤ ▷ ■ done {}
+
+async control pair() ■ { done {} } uses test.mark
+    ⊤ ▷ ~pool : tasks⟨worker⟩ := tasks⟨worker⟩()
+    ⊤ ▷ spawn worker(1) into pool
+    ⊤ ▷ spawn worker(2) into pool
+    ⊤ ▷ d : ↻ drain() {
+            ⊤ ▷ n : Δ await next(pool) ▸ done {} │ empty {}
+            n.done ▷ ↑ drain()
+            n.empty ▷ □ drained {}
+        } ▸ drained {}
+    ⊤ ▷ ■ done {}
+
+control example() ■ { done {} } uses test.mark
+    ⊤ ▷ r : Δ run pair() ▸ done {}
+    ⊤ ▷ ■ done {}
