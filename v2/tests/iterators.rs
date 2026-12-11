@@ -20,6 +20,7 @@ const ITEMS_STUCK: &str = include_str!("iterators/stuck/items.rails");
 const TRAIT: &str = include_str!("iterators/trait.rails");
 const TRAIT_STUCK: &str = include_str!("iterators/stuck/trait.rails");
 const WALKS: &str = include_str!("iterators/walks.rails");
+const WALK_EXPRESSIONS: &str = include_str!("iterators/walk_expressions.rails");
 const WALKS_STUCK: &str = include_str!("iterators/stuck/walks.rails");
 
 /// A view bound `~` is assigned in its fields of kind `copy`, and lent as
@@ -977,6 +978,61 @@ fn a_walk_of_an_iterator_lends_a_hidden_copy_of_it_to_next_each_round_u10() {
     assert!(printed.contains("⊤ ▷ ~_v1 := c\n"), "{printed}");
 }
 
+/// A constructor in the header is evaluated as an iterator expression. The
+/// item, and both bindings of a vector position, can leave under their own
+/// names ([U9], [U10]). The core still refuses ordinary shadowing ([W4])
+/// and a conditional whose result would lend the view ([C1]).
+#[test]
+fn walks_bind_their_named_outputs_and_read_constructed_iterators_u9_u10() {
+    let report = script::check_surface(WALK_EXPRESSIONS);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert_eq!((report.runs, report.compared), (4, 4));
+    let program = villanelle_v2::load_surface(WALK_EXPRESSIONS).expect("named outputs resolve");
+    check::check(&program)
+        .expect("named outputs check")
+        .revalidate()
+        .expect("valid certificates");
+    assert_eq!(surface::format(WALK_EXPRESSIONS).unwrap(), WALK_EXPRESSIONS);
+
+    let plain = "control braced(values: &[u32]) exits done {n: usize} {
+    ~n: usize := 0;
+    for x in cursor {values, 0} {
+        n <- n +| 1;
+    }
+    c := cursor {values, 1};
+    for y in c { n <- n +| 1; }
+    exit done {n};
+}
+//! run braced([3, 5]) => done done {3}
+//! run braced([]) => done done {0}";
+    let source = format!("{WALK_EXPRESSIONS}\n{plain}\n");
+    let report = script::check_surface(&source);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert_eq!((report.runs, report.compared), (6, 6));
+    let plain_program = villanelle_v2::load_surface(&source).expect("plain walk resolves");
+    check::check(&plain_program).expect("plain walk checks");
+
+    for (header, expected) in [
+        ("∀ x ∈ l", "`x` is bound in two nested bodies [W4]"),
+        (
+            "∀ y ∈ ? pick → l │ r",
+            "a conditional stands where cursor is expected; a conditional lends nothing [C1]",
+        ),
+    ] {
+        let source = format!(
+            "{WALK_EXPRESSIONS}\ncontrol bad(values: &[u32], x: u32, pick: bool) ■ done
+│ l := cursor {{values, 0}}
+│ r := cursor {{values, 1}}
+│ {header}
+│ ║ ■ done
+│ ■ done
+╵\n"
+        );
+        let error = villanelle_v2::load_surface(&source).expect_err(header);
+        assert!(error.contains(expected), "{header}: {error}");
+    }
+}
+
 /// Where a walk of an iterator is refused, a run is stuck: a view of the kind
 /// `drop` walked after a walk moved it ([O2]), the vector that a walk lends
 /// grown in its body, the vector that it lends exclusively read there, and an
@@ -1086,9 +1142,14 @@ implement iterator for cursor
 #[test]
 fn walks_of_iterators_run_in_compiled_code_as_in_the_oracle_u10() {
     let printed = printed_with_runs(&rails_path("walks.rails"), WALKS);
+    let expressions = printed_with_runs(&rails_path("walk_expressions.rails"), WALK_EXPRESSIONS);
     let stuck = printed_with_runs(&rails_path("stuck/walks.rails"), WALKS_STUCK);
     for bits in [32, 64] {
         assert_eq!(verify_native("walks.rails", &printed, bits), 22);
+        assert_eq!(
+            verify_native("walk_expressions.rails", &expressions, bits),
+            4
+        );
         assert_eq!(verify_native("stuck/walks.rails", &stuck, bits), 3);
     }
 }

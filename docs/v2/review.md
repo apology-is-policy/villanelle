@@ -1748,7 +1748,10 @@ checker of `17b436b` accepts the program it had before. The two seeds that
 timed out in the full gate of 8 December (3085 and 4087) changed with the
 conditionals and are accepted in 0.03 seconds. The full gate of 10
 December, with closures in one program in four, refuses the same two
-seeds in the same places. Owed: the queries that take
+seeds in the same places. At the iterator checkpoint `48438e9`, the
+checker accepted 9,998 of 10,000. The saved programs for both refusals
+were byte-identical to their previous inputs (oracle section 16.66).
+Owed: the queries that take
 the steps, traced as for RC35 and RC38, and a repair measured on the
 kernels, these two seeds and the long campaigns of every slice.
 
@@ -1767,6 +1770,14 @@ again, for a view a name owns and for the view behind an `&~V`. Held by
 `through` and `inner` in `v2/tests/iterators/stuck/items.rails`
 (`the_checker_refuses_an_item_exactly_where_a_run_is_stuck_l3_l4`), each
 accepted and stuck without the change.
+
+**RC49. An item held a loan on a separate exclusive field of a view.**
+Found on 11 December 2026, open. A view holds both a shared source and a
+separate exclusive scratch vector. After a control returns an item from
+the source with origin `∈ it.*`, a write to scratch can precede a read of
+the item. The oracle returns the source value and agrees with the erased
+semantics. The checker at `48438e9` refuses that write under [L3]. A write
+to the source while the item is live must still be refused.
 
 **RC48. A vector literal or a box held a view.** Found on 10 December 2026
 while probing the abstract view of the trait `iterator`, closed the same
@@ -4096,6 +4107,25 @@ instances held to the marks again, and `S<τ̄>` taken for no type parameter
 A template takes such a value apart by `Δ ▾c`: unmarked, the decision
 lends it, and its abstract instance refuses a payload moved out of the loan
 ([O3]), as every instance at a resource does.
+
+**RS23. A named leave could not export a walk's item under its own name.**
+Found and closed on 11 December 2026. At `48438e9`, writing `□ above {x}`
+in the iterator walk of `first_above` was refused with “`x` is bound in two
+nested bodies [W4]”. Giving the inner and outer names distinct spellings
+checked and produced the expected traces. Ordinary loops already renamed
+these two binders under [U9]. Walks now use that same renaming, including
+the parameters and invariant of a positional walk. The braced reader also
+refused a constructor in a walk header at its first field separator [G8].
+`walks_bind_their_named_outputs_and_read_constructed_iterators_u9_u10` in
+`v2/tests/iterators.rs` exercises both surface spellings and retains the
+[W4] refusal for shadowing and the [C1] refusal for a conditional of view
+type. Four runs of `walk_expressions.rails` agree with the erased and
+native evaluations at both native size settings (oracle section 16.67).
+
+**RS24. A scalar conditional inside a constructor is read as decision arms.**
+Found on 11 December 2026, open. In a walk over
+`cursor {values, ? skip → 1 │ 0}`, the condition chooses the initial scalar
+position. The Rails reader at `48438e9` refuses it at [Y4].
 
 **RS22.** Found and closed on 10 December 2026, with the trait `iterator`.
 [U12] lends the receiver of the method form as the control declares, and

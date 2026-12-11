@@ -1,0 +1,29 @@
+view struct cursor {values: &[u32], at: usize}
+
+implement iterator for cursor
+│ type item := u32
+│ control next(it: &~cursor) ■ found {value: &u32 ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.values) → ■ finished
+│ │ value: &u32 := it.values[it.at]
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+control head(values: &[u32]) ■ auto
+│ ∀ x ∈ cursor {values, 0}
+│ ║ □ took {x}
+╞═ took: ■ found {x}
+│ ■ absent
+╵
+//! run head([5, 6]) => done found {5}
+//! run head([]) => done absent
+
+control position(values: &[u32], wanted: u32) ■ found {index: usize, item: &u32 ∈ values} │ absent
+│ ∀ i, x ∈ values
+│ ║ ? x = wanted → □ took {i, x}
+╞═ took: ■ found {i, x}
+│ ■ absent
+╵
+//! run position([7, 4], 4) => done found {1, 4}
+//! run position([7, 4], 8) => done absent
