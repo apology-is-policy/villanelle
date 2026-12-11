@@ -1,4 +1,4 @@
-name: Compare real checked-swap dispatch through the public stable sort
+name: Compare public indexed exchange for both actual emitters
 on: workflow_dispatch
 permissions:
   contents: read
@@ -10,57 +10,33 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          fetch-depth: 2
-      - run: |
-          df -h .
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-          cargo fmt --manifest-path v2/Cargo.toml --check
-          cargo clippy --manifest-path v2/Cargo.toml --all-targets --locked -- -D warnings
-      - run: cargo test --manifest-path v2/Cargo.toml --locked --test impossible_successors --test collection_swap_native --test collection_swap --test guarded_merge_native --test library_stable_sort
       - run: |
           set -euo pipefail
-          mkdir results
-          bench=experiments/collections_review/powersort_native
-          mkdir -p "$bench"
-          git fetch -q --depth=1 origin a21859a8217b5991710c3e5c92d384811d41b1e8
-          git show FETCH_HEAD:experiments/collections_review/powersort_native/consumer.rails > "$bench/consumer.rails"
-          cp "$bench/consumer.rails" results/
-          for variant in current previous; do
-            if [[ "$variant" = previous ]]; then git show HEAD^:v2/src/codegen.rs > v2/src/codegen.rs; fi
-            cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
-            cp v2/target/release/vn2 "$RUNNER_TEMP/$variant"
-            "$RUNNER_TEMP/$variant" test "$bench/consumer.rails" | tee "results/$variant-oracle.txt"
-            "$RUNNER_TEMP/$variant" check "$bench/consumer.rails" --certificates > "results/$variant-certificates.txt"
-            "$RUNNER_TEMP/$variant" validate "results/$variant-certificates.txt" | tee "results/$variant-validate.txt"
-            "$RUNNER_TEMP/$variant" emit-llvm "$bench/consumer.rails" > "results/$variant.ll"
-            "$RUNNER_TEMP/$variant" emit-c "$bench/consumer.rails" > "results/$variant.h"
-            cp v2/src/codegen.rs "results/$variant-emitter.rs"
-            sha256sum v2/src/codegen.rs "$RUNNER_TEMP/$variant" "results/$variant.ll"
+          df -h .
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          git fetch -q --depth=1 origin 15982fe4c92979301de2316a8344cc48a152939e
+          mkdir source
+          for file in exchange.rails measure.c baseline.rs; do
+            git show FETCH_HEAD:experiments/collections_review/indexed_swap/$file > source/$file
           done
-          cmp results/current.h results/previous.h
-          cmp results/current-certificates.txt results/previous-certificates.txt
-          cp results/current.h results/module.h
-          cd results
-          python3 - <<'PYTIME'
-          import csv,os,subprocess,time
-          from pathlib import Path
-          small=Path('../v2/tests/slice1_surface/spend.rails')
-          with open('emission.csv','w') as f:
-              w=csv.writer(f); w.writerow(['round','variant','source','nanoseconds'])
-              for i in range(24):
-                  order=('current','previous') if i%2==0 else ('previous','current')
-                  for source in (small,Path('../experiments/collections_review/powersort_native/consumer.rails')):
-                      for variant in order:
-                          start=time.monotonic_ns()
-                          subprocess.run([Path(os.environ['RUNNER_TEMP'])/variant,'emit-llvm',source],stdout=subprocess.DEVNULL,check=True)
-                          w.writerow([i,variant,source.name,time.monotonic_ns()-start])
-          PYTIME
+          git fetch -q --depth=1 origin 36df834f9738ef23861218d29b551c33154f403a
+          for variant in current previous; do
+            if [[ "$variant" = previous ]]; then git show FETCH_HEAD:v2/src/codegen.rs > v2/src/codegen.rs; fi
+            cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
+            cli=v2/target/release/vn2
+            "$cli" format source/exchange.rails --check
+            "$cli" check --certificates source/exchange.rails > source/$variant-certificates.txt
+            "$cli" validate source/$variant-certificates.txt
+            "$cli" emit-llvm source/exchange.rails > source/$variant.ll
+            "$cli" emit-c source/exchange.rails > source/$variant.h
+          done
+          cmp source/current.h source/previous.h
+          cmp source/current-certificates.txt source/previous-certificates.txt
+          sha256sum source/*.ll
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
         with:
-          name: emitted
-          path: results/
+          name: exchange-source
+          path: source/
   measure:
     needs: emit
     strategy:
@@ -69,11 +45,10 @@ jobs:
         runner: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          name: emitted
-          path: results
+          name: exchange-source
+          path: exchange
       - run: |
           df -h .
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
@@ -84,52 +59,47 @@ jobs:
           chosen=$(command -v clang-18 || command -v clang-17 || command -v clang-16 || command -v clang-15)
           ln -s "$chosen" "$RUNNER_TEMP/native-clang/clang"
           echo "$RUNNER_TEMP/native-clang" >> "$GITHUB_PATH"
-      - name: Compare both object orders and collect allocations, workspace, movement and sanitizers
+      - working-directory: exchange
         run: |
           set -euo pipefail
-          git fetch -q --depth=1 origin a21859a8217b5991710c3e5c92d384811d41b1e8
-          for file in driver.c rust.rs instrument.py summarize.py natural_controls_rust.py natural_controls_layout.sh; do
-            git show FETCH_HEAD:experiments/collections_review/powersort_native/$file > results/$file
-          done
-          cd results
-          cp previous.ll old.ll
-          tail -n +9 natural_controls_layout.sh > paired.partial
-          { echo 'set -euo pipefail'; cat paired.partial; } > paired.sh
-          grep -q '^python3 natural_controls_rust.py' paired.sh
-          bash paired.sh
+          cp current.h exchange.h
+          { rustc -Vv; clang --version; lscpu; uname -sm; } > environment.txt
           cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
+          rustc --edition 2024 -D warnings -C opt-level=3 -C target-cpu=native --crate-type=staticlib baseline.rs -o rust.a
           for variant in current previous; do
-            cp "$variant.ll" module.ll
-            python3 instrument.py
-            rustc --edition 2024 -D warnings -C opt-level=3 -C target-cpu=native -C panic=abort --crate-type staticlib --cfg traffic rust.rs -o counts.a
-            clang -O3 -march=native -Wno-override-module -c counts.ll -o counts.o
-            clang -O3 -march=native -std=c11 -Wall -Wextra -Werror -DCOUNTS driver.c counts.o counts.a -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=aligned_alloc,--wrap=posix_memalign -ldl -lpthread -lm -o counts
-            taskset -c "$cpu" ./counts > "$variant-counts.csv"
-            clang -O2 -g -Wno-override-module -fsanitize=address -c asan.ll -o asan.o
-            nm -u asan.o | grep -E '__asan_report_(load|store)' > "$variant-asan-symbols.txt"
-            clang -O2 -g -DQUICK -fsanitize=address,undefined -fno-sanitize-recover=all -std=c11 driver.c asan.o rust.a -ldl -lpthread -lm -o sanity
-            ASAN_OPTIONS=detect_leaks=1 ./sanity > "$variant-sanitizer.csv"
+            clang -O3 -march=native -Wno-override-module -c $variant.ll -o $variant.o
           done
-          cut -d, -f1-6,8- current-counts.csv > current-work.csv
-          cut -d, -f1-6,8- previous-counts.csv > previous-work.csv
-          cmp current-work.csv previous-work.csv
-          python3 - <<'PYWORK'
-          import csv,collections
-          with open('current-work.csv') as file:
-              rows=collections.defaultdict(dict)
-              for row in csv.DictReader(file):
-                  name=row.pop("implementation"); key=tuple(row[k] for k in ('n','pattern','descending'))
-                  rows[key][name]=row
-              assert len(rows)==132,len(rows)
-              for key,group in rows.items():
-                  assert group['rails']==group['rust_powersort'],key
-          PYWORK
+          nm -g --defined-only previous.o | awk '{print $NF" old_"$NF}' > symbols
+          objcopy --redefine-syms=symbols previous.o old.o
+          python3 - <<'PYC'
+          from pathlib import Path
+          p=Path('measure.c');s=p.read_text()
+          controls={
+              'static Swap volatile implementations[] = {vn2_call_exchange, rust_checked_swap};':
+                  'extern int32_t old_vn2_call_exchange(vn2_vec *, uint64_t, uint64_t);\nstatic const char *labels[] = {"current", "previous", "rust"};\nstatic Swap volatile implementations[] = {vn2_call_exchange, old_vn2_call_exchange, rust_checked_swap};',
+              'TRIALS = 11':'TRIALS = 24','half < 2':'half < 3',
+              '(trial + half) % 2':'(trial + half) % 3',
+              'language ? "rust" : "rails"':'labels[language]'}
+          for a,b in controls.items():
+              assert s.count(a)==1,a
+              s=s.replace(a,b)
+          p.write_text(s)
+          PYC
+          for order in current_first previous_first; do
+            objs=(current.o old.o)
+            if [[ "$order" = previous_first ]]; then objs=(old.o current.o); fi
+            clang -std=c11 -O3 -march=native -Wall -Wextra -Werror measure.c "${objs[@]}" rust.a -lm -ldl -lpthread -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -o compare
+            taskset -c "$cpu" ./compare > "$order.csv"
+            nm -nS compare | grep -E '(vn2_call_exchange|rust_checked_swap)' > "$order-addresses.txt"
+            objdump -d --disassemble=vn2_call_exchange compare > "$order-current.asm"
+            objdump -d --disassemble=old_vn2_call_exchange compare > "$order-previous.asm"
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: measurements-${{ matrix.runner }}
+          name: exchange-${{ matrix.runner }}
           path: |
-            results/*.csv
-            results/environment.txt
-            results/*-addresses.txt
-            results/*-asan-symbols.txt
+            exchange/*.csv
+            exchange/environment.txt
+            exchange/*-addresses.txt
+            exchange/*.asm
