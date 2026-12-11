@@ -1,3 +1,5 @@
+import "powersort_schedule.rails" as schedule
+
 pub trait comparator
 │ type item
 │ control compare(rule: &self, left: &item, right: &item) ■ before │ equal │ after
@@ -145,4 +147,69 @@ control merge_adjacent<order: comparator>(
 │ ║ ┆ Δ slide_owner(~values, left, right): moved
 │ ║ ┆ ↑ back(left, right)
 │ ║ ↑ back(j, right)
+╵
+
+┄ Poll the pending runs. A submitted boundary keeps its original power while
+┄ the run to its left absorbs deeper siblings.
+control merge_pending<order: comparator>(
+    values: &~[order.item], scratch: &~[order.item], stack: &~[schedule.pending_run],
+    first: usize, end: usize, power: usize, rule: &order
+) ⊢ first < end ∧ end ≤ len(values) ∧ len(scratch) = 0
+    ■ held ⇐ power > 0 ∧ len(values) = len(old(values)) ∧ len(scratch) = 0
+    ■ finished ⇐ power = 0 ∧ len(values) = len(old(values)) ∧ len(scratch) = 0
+    ■ invalid ⇐ len(values) = len(old(values)) ∧ len(scratch) = 0
+│ n := len(values)
+│ ↻ collapse(low: usize := first)
+│ ║ ⊢ low < end ∧ end ≤ n ∧ len(values) = n ∧ len(scratch) = 0
+│ ║ Δ schedule.schedule_step(~stack, low, end, power)
+│ ║ ├ merge {left, middle, right} →
+│ ║ │ ┆ Δ merge_adjacent(~values, ~scratch, left, middle, right, rule): merged
+│ ║ │ ┆ ↑ collapse(left)
+│ ║ ├ held     → ■ held
+│ ║ ├ finished → ■ finished
+│ ║ └ invalid  → ■ invalid
+╵
+
+┄ Repair an inconsistent private stack by stable insertion over the current
+┄ vector. Earlier stable merges have retained the order of every equal pair.
+control repair_order<order: comparator>(values: &~[order.item], rule: &order)
+    ■ repaired ⇐ len(values) = len(old(values))
+│ n := len(values)
+│ ? n < 2 → ■ repaired
+│ ↻ repair(i: usize := 1)
+│ ║ ⊢ i ≤ n ∧ len(values) = n
+│ ║ ? i = n → ■ repaired
+│ ║ Δ insert_at(~values, 0, i, rule): inserted
+│ ║ ↑ repair(i + 1)
+╵
+
+pub control sort<order: comparator>(source: [order.item], rule: &order)
+    ■ sorted {values: [order.item]}
+│ ~values := source
+│ n := len(values)
+│ ? n < 2 → ■ sorted {values}
+│ ~scratch: [order.item] := []
+│ ~stack: [schedule.pending_run] := []
+│ Δ prepare_run(~values, 0, rule): prepared {initial} │ finished → ⊥
+│
+│ ↻ runs(first: usize := 0, end: usize := initial)
+│ ║ ⊢ first < end ∧ end ≤ n ∧ len(values) = n ∧ len(scratch) = 0
+│ ║ ? end = n →
+│ ║ ┆ Δ merge_pending(~values, ~scratch, ~stack, first, end, 0, rule)
+│ ║ ┆ ├ finished →
+│ ║ ┆ │ ┆ values.append(scratch)
+│ ║ ┆ │ ┆ ■ sorted {values}
+│ ║ ┆ ├ held    → ⊥
+│ ║ ┆ └ invalid → □ repair
+│ ║ Δ prepare_run(~values, end, rule): prepared {next_end} │ finished → ⊥
+│ ║ Δ boundary_power(first, end, next_end, n): found {power}
+│ ║ ? power = 0 → □ repair
+│ ║ Δ merge_pending(~values, ~scratch, ~stack, first, end, power, rule)
+│ ║ ├ held     → ↑ runs(end, next_end)
+│ ║ ├ finished → ⊥
+│ ║ └ invalid  → □ repair
+╞═ repair
+│ ┆ Δ repair_order(~values, rule): repaired
+│ ┆ values.append(scratch)
+│ ┆ ■ sorted {values}
 ╵
