@@ -1,49 +1,66 @@
-name: Slice generator validation
+name: Inherited seed 4 diagnostic
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
+  actions: read
 env:
   CARGO_INCREMENTAL: '0'
   CARGO_TERM_COLOR: never
-  RUSTUP_TOOLCHAIN: 1.97.1
-
 jobs:
-  focus:
-    name: Focused tests
+  diagnose:
+    name: Classify exact previous and current seed 4 mutant
     runs-on: ubuntu-24.04
     defaults:
       run:
-        working-directory: v2
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-      - run: cargo fmt --check
-      - if: always()
-        run: cargo clippy --locked --all-targets -- -D warnings
-      - if: always()
-        run: cargo test --locked --lib drawing_a_slice_reborrows_the_source_and_keeps_its_values
-      - if: always()
-        run: cargo test --locked --test harness swapping_unequal_slice_bounds_is_stuck_and_rejected_p5
-      - if: always()
-        run: cargo test --locked --test harness generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them
-      - if: always()
-        run: cargo test --locked --test harness the_checker_accepts_generated_programs_with_the_forms_of_phase_five
-      - if: always()
-        run: cargo test --locked --test harness the_mutator_reverses_reachable_slices_in_a_generated_program
-      - if: always()
-        run: cargo test --locked --test audit --no-fail-fast
-      - if: always()
-        run: cargo build --locked --release --bin vn2
-      - if: always()
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48736798446
+          name: candidate-executable
+          path: ${{ runner.temp }}
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48736798446
+          name: mutants-40
+          path: ${{ runner.temp }}/mutants
+      - name: Confirm baseline fingerprint and check exact saved input
         run: |
+          tar -xzf "$RUNNER_TEMP/vn2.tgz" -C "$RUNNER_TEMP"
           mkdir -p results
-          ./target/release/vn2 fuzz --slice 5 --seed 563 --count 1 --mutants --seconds 10 --out results/programs | tee results/report.txt
+          python3 - <<'PY'
+          import hashlib, os, pathlib, subprocess, time
+          base = pathlib.Path(os.environ["RUNNER_TEMP"])
+          source = base / "mutants/programs/seed4-timeout-0.core"
+          fingerprint = hashlib.sha256(source.read_bytes()).hexdigest()
+          assert fingerprint == "2af82e02ab19460831b22a607fd4d3652ca6e6e40d69f2a6a65b04896c2dae2e"
+          with pathlib.Path("results/exact.txt").open("w") as log:
+              print(f"SHA256 {fingerprint}", file=log)
+              for seconds in (10, 90):
+                  start = time.monotonic()
+                  try:
+                      result = subprocess.run([base / "vn2", "check", "--counts", source], capture_output=True, timeout=seconds)
+                  except subprocess.TimeoutExpired:
+                      print(f"deadline {seconds}s reached", file=log)
+                      if seconds == 90:
+                          raise
+                  else:
+                      output = (result.stdout + result.stderr).decode()
+                      print(f"deadline {seconds}s status {result.returncode} elapsed {time.monotonic()-start:.3f}s\n{output}", file=log)
+                      assert result.returncode == 0 or (result.returncode == 1 and "[" in output and "]" in output)
+          PY
+          cat results/exact.txt
+      - name: Repeat the original seed 4 mutant campaign with its 10-second limit
+        if: always()
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/vn2" fuzz --slice 5 --seed 4 --count 1 --mutants --seconds 10 --out results/programs | tee results/replay.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: reachable-slice-mutants
-          path: v2/results
-
+          name: seed-4-isolated-replay
+          path: results
