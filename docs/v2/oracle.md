@@ -5777,6 +5777,25 @@ the exact boundary and direction in native code at both widths and
 optimization levels. These checks cover run detection. The complete sort
 and its workload timings are still owed.
 
+### 16.80 Powersort boundary depth at full width, 11 December 2026
+
+For two adjacent nonempty runs inside the source, `boundary_power`
+returns the first binary digit at which their normalized midpoints
+differ. The control represents a doubled midpoint by its relation to
+the total length and a remainder. Comparing a remainder to its
+complement allows doubling it without overflowing a `usize`. In the
+loop, the separation of the two remainders bounds the next level. All
+arithmetic is checked, including the depth increment.
+
+The independent test uses widened fixed-point midpoint prefixes. There
+are 275 cases at 32 bits and 339 at 64 bits, including the largest
+representable total and depths of 32 and 64 respectively. All 614
+oracle/erased runs and 1,228 compiled runs at `-O0` and `-O2` gave the
+expected depth. Three callers with invalid boundaries are refused at
+[P3] and stuck at [X7]. A mutant that fails to count the next level
+gives 1 where two unit runs at the start of a four-element vector
+require 2. Run `cargo test --test library_ordering` from the v2 crate.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

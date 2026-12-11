@@ -4745,7 +4745,9 @@ Approved by the author on 23 November 2026, in this order:
    406 oracle/erased cases and 20 compiled runs are recorded in oracle
    section 16.79. The author chose public checked indexed swap and a
    guarded shorter-run merge private to the ordering library (plan,
-   phase 5). The whole-sort speed and storage exits remain open.
+   phase 5). The boundary depth used to schedule merges is checked
+   for the full unsigned width on both target sizes (oracle section
+   16.80). The whole-sort speed and storage exits remain open.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.
