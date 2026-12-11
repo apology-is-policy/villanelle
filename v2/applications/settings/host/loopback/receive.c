@@ -9,7 +9,7 @@ typedef struct { int32_t request, malformed, headers_too_large, body_too_large,
 extern void loopback_store_text(void *, const char *, size_t);
 extern void *settings_receive_start(const void *);
 extern void settings_pending_withdraw(void *);
-extern int32_t settings_receive_complete(void *, fields, tags);
+extern int32_t settings_receive_complete(void *, const void *, fields, tags);
 
 void loopback_begin_headers(void *out, size_t count) {
     vn2_map_string_string_entry *entries = count ? calloc(count, sizeof *entries) : NULL;
@@ -38,7 +38,7 @@ int32_t vn2_complete_http_receive(struct vn2_wait_http_receive *r) {
         VN2_HTTP_RECEIVE_UNSUPPORTED_TRANSFER, VN2_HTTP_RECEIVE_UNSUPPORTED_EXPECTATION,
         VN2_HTTP_RECEIVE_TIMED_OUT, VN2_HTTP_RECEIVE_DISCONNECTED, VN2_HTTP_RECEIVE_FAILED,
         VN2_HTTP_RECEIVE_CANCELLED};
-    int32_t tag = settings_receive_complete(r->host_state, out, outcomes);
+    int32_t tag = settings_receive_complete(r->host_state, *r->in_connection, out, outcomes);
     r->host_state = NULL;
     return tag;
 }

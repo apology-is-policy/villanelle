@@ -7047,6 +7047,20 @@ key-parity fixture escapes braces when printing a literal Rails key and
 retains all 19 original keys. [Formatter regression and removed-fix
 test](https://github.com/apology-is-policy/villanelle/actions/runs/48829103378)
 
+### 16.153 Request and response values in a process report, 11 December 2026
+
+The network report includes the selected receive outcome, method, target,
+headers and body. The send, emergency reply and finish events use the
+connection token established by accept. The fixture checks typed values and
+actual peer output.
+
+Run `applications/settings/host/smoke.sh target/debug/vn2`. A separate
+comparison with the frozen settings service produced identical 149-, 162- and
+168-byte HTTP messages on GET, Unicode PUT and POST lookup. It checked the
+persisted file and the matching primitive payloads for these exchanges.
+[Frozen service
+comparison](https://github.com/apology-is-policy/villanelle/actions/runs/48824074913)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
