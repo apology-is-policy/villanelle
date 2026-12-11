@@ -1,6 +1,8 @@
 //! Parts of the phase 5 library's Powersort that do not move an element.
+#[path = "library_support/ordering.rs"]
+mod ordering;
 use std::fmt::Write;
-use villanelle_v2::{certificate, check, codegen, script, surface};
+use villanelle_v2::{certificate, check, codegen, script};
 
 const ORDERING: &str = include_str!("../library/ordering.rails");
 const SCAN: &str = "
@@ -52,10 +54,10 @@ fn the_run_is_the_longest_ordered_prefix_and_only_strict_descent_can_be_reversed
             .unwrap();
         }
     }
-    let report = script::check_surface(&source);
+    let report = script::check_surface_entry(ordering::ENTRY, &source);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!((report.runs, report.compared), (406, 406));
-    let checked = check::check(&villanelle_v2::load_surface(&source).unwrap()).unwrap();
+    let checked = check::check(&ordering::elaborate(&source).unwrap().resolve().unwrap()).unwrap();
     let count = checked.certificates.len();
     assert!(count > 0);
     assert_eq!(
@@ -70,11 +72,12 @@ fn a_run_called_without_an_element_is_stuck_and_rejected() {
         "{ORDERING}\n{}\n//! run scan([], 0) => stuck X7 E-Call\n",
         SCAN.replace("│ ? first ≥ len(values) → ■ empty\n", "")
     );
-    let report = script::check_surface(&source);
+    let report = script::check_surface_entry(ordering::ENTRY, &source);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!(report.runs, 1);
     assert!(report.stuck_in.contains_key("scan"));
-    let error = check::check(&villanelle_v2::load_surface(&source).unwrap()).unwrap_err();
+    let error =
+        check::check(&ordering::elaborate(&source).unwrap().resolve().unwrap()).unwrap_err();
     assert_eq!(error.clause, "P3");
 }
 
@@ -88,7 +91,7 @@ fn native_run_boundaries_retain_equal_keys_and_respect_the_start() {
         ("[0, 7, 5, 1, 4], 1", "done found {4, true}"),
     ];
     let source = format!("{ORDERING}\n{SCAN}");
-    let tree = surface::elaborate_with_warnings(&source)
+    let tree = ordering::elaborate(&source)
         .unwrap()
         .closed_program()
         .unwrap();
@@ -124,7 +127,7 @@ fn boundary_power_is_the_first_differing_midpoint_digit_at_either_width() {
     use villanelle_v2::differential::{Verdict, compare};
     use villanelle_v2::host::Script;
 
-    let tree = surface::elaborate_with_warnings(ORDERING)
+    let tree = ordering::elaborate(ORDERING)
         .unwrap()
         .closed_program()
         .unwrap();
@@ -214,12 +217,12 @@ control unchecked_power(first: usize, middle: usize, end: usize, total: usize) �
 //! run unchecked_power(1, 2, 5, 4) => stuck X7 E-Call
 "
     );
-    let report = script::check_surface(&source);
+    let report = script::check_surface_entry(ordering::ENTRY, &source);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!(report.runs, 3);
     assert!(report.stuck_in.contains_key("unchecked_power"));
     assert_eq!(
-        check::check(&villanelle_v2::load_surface(&source).unwrap())
+        check::check(&ordering::elaborate(&source).unwrap().resolve().unwrap())
             .unwrap_err()
             .clause,
         "P3"
