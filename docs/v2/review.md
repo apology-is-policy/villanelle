@@ -516,9 +516,9 @@ are held in `v2/tests/native_borrow_contract.rs` (oracle section 16.126).
 The ported settings CLI now runs against real files and strict JSON,
 reports actual typed events and reads the process statuses of its two
 annotated entries from the source. Its HTTP list and lookup handlers
-return the maintained byte-level responses in process. Porting the full
-service and qualifying the phase 8 application remain open. See oracle
-sections 16.118–16.125.
+return the maintained byte-level responses in process. The production server and its two-client exit subsequently landed in
+sections 16.155 and 16.156. The 5,000–10,000-line Phase 8 application
+exit remains open. See also oracle sections 16.118–16.125.
 
 The full gate at checkpoint 60 repeated all twenty campaigns. Each
 exited zero with no retained witness. Their reports were byte-identical
@@ -4020,6 +4020,16 @@ for both cancellation classes and both target word widths at -O0 and -O2.
 Its independent C consumer checks callback counts and resource identity.
 On Linux it also checks ownership of the allocated fault text under
 LeakSanitizer. Oracle section 16.147 gives the command.
+
+**RB28.** Found on 11 December 2026 in the ordinary native vector
+element projection. A checked control takes a shared byte vector and
+returns its element at a valid `usize` position. With a 32-bit language
+word on a 64-bit target the generated pointer index is signed at the
+point where LLVM widens it. The C caller compared the returned pointer
+to the address of the original element. At 2,147,483,652 the observed
+offset was −2,147,483,644 at both optimization levels. With a 64-bit
+language word both builds returned the requested address. A separate
+test covers a whole range selected from the same vector.
 
 ## 8. Rails reader and formatter (`surface.rs`)
 

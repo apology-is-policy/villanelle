@@ -7140,6 +7140,31 @@ total is 93 ordinarily equivalent and seven valid mutants. [Audit draw and
 independent witness
 tests](https://github.com/apology-is-policy/villanelle/actions/runs/48836331851)
 
+### 16.159 Complete comparison of insertion movement on owning rows, 11 December 2026
+
+The 108 workloads cover nine sizes, six input patterns and two directions. Two
+x86-64 hosts and an Arm host ran both link orders. After each sort the C
+caller checked stable order, original owner address and contents. Each of 648
+workloads and layouts has eleven timed samples per implementation after
+warm-up. Across the six implementations the archive contains 46,656
+observations including warm-ups.
+
+A comparison-first block shift exceeded 1.2× its matched Rust on eight
+combinations; the largest ratio was 1.230 on EPYC at 4,096 random descending
+records. The original source exceeded 1.2× its own matched Rust on seventeen
+combinations in this run. The whole-sort performance exit stays open. Run
+`python3 summarize.py` in the [measurement
+archive](https://github.com/apology-is-policy/villanelle/tree/8e1d71be182b0940afd1297a890bd8d038a237cc/experiments/collections_review/powersort_native/insertion_workloads)
+to reproduce all 648 result rows.
+
+Instrumenting entry to the insertion routine gave zero calls on all five
+reverse-input cases among the remaining misses. At 4,096 random descending
+records each implementation entered insertion 3,781 times. The 4,096-row
+duplicate control entered it 3,790 times. This count locates which cases
+exercise insertion; it does not measure how much time those calls take.
+[Dynamic counts with sorted-owner
+validation](https://github.com/apology-is-policy/villanelle/actions/runs/48837336328)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

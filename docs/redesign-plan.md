@@ -338,6 +338,23 @@ misses with call order and code placement controlled on the original EPYC
 against the direction-specific scan in this replay was 1.203924. The
 ordinary compiler remains the default. The speed exit is open.
 
+A second study compared moving each displaced block once with the
+published insertion by swaps. On two EPYC 9V74 samples the plain block
+reduced the duplicate workload's time by 10–17% and the random workload's
+by 11–16% against the original Villanelle implementation. Selecting the
+comparison direction after the first move was needed reduced those times
+further. On the full 108 workloads, two x86-64 hosts and one Arm host ran
+each case in two link orders. The directed candidate exceeded 1.2× its
+matched Rust in 8 of 648 combinations, with a worst case of 1.230× for
+4,096 random descending records. The original source exceeded 1.2× its
+own matched Rust in 17 combinations in the same run. The five residual reverse-input cases made zero calls to
+insertion in each of the three variants. The random descending case made
+3,781 calls. [Insertion counts](https://github.com/apology-is-policy/villanelle/actions/runs/48837336328).
+Retain the current
+algorithm and workspace while the remaining cases are investigated.
+[Counted movement and comparator traces](https://github.com/apology-is-policy/villanelle/tree/fa5c2a2605145116f7ea78437d93db11bc1ea72d/experiments/collections_review/powersort_native/insertion_movement)
+and [complete workload results](https://github.com/apology-is-policy/villanelle/tree/8e1d71be182b0940afd1297a890bd8d038a237cc/experiments/collections_review/powersort_native/insertion_workloads).
+
 The workload explains part of the gap to the standard sort. At 4,096
 duplicate-heavy rows descending, both Powersorts used 61,055 comparisons
 and requested 65,728 bytes. Rust's standard sort used 20,906 comparisons
