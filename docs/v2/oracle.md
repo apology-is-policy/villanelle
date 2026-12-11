@@ -5269,11 +5269,9 @@ made through a shared borrow field of the view holds, of the loans of
 At a call, a payload `∈ y.*` holds the loans of the operand for `y` but
 those on the view itself (`held_through`, `operand_root`, `on_the_view`),
 in the loan pass and in the pass that carries loans round loops; the fact
-pass records the roots as for `∈ y`. The loans of every borrow of the view
-are given to the payload, those of an exclusive field too, where the rule
-gives only the shared ones: sound, since a loan held longer only refuses
-more, and a view with both kinds of field and an item `∈ it.*` is not yet
-in any program. The pass that carries loans round loops also gave the
+pass records the roots as for `∈ y`. At this checkpoint the loans of every
+borrow of the view were given to the payload. This could keep a separate
+exclusive field lent too long. Section 16.69 records the correction. The pass that carries loans round loops also gave the
 borrow of an owned view `&~c` none of the loans of `c`, as the loan pass
 had not before 16.63; it gives them now. And lending a view, owned or
 behind an `&~V`, makes an access behind each of its borrows in that
@@ -5402,8 +5400,8 @@ run of both files that ends runs natively as in the oracle at both widths.
 Of eleven breaks of the change, ten fail a test. The eleventh makes both
 fields of the abstract view exclusive and fails none, and cannot: generic
 code names neither field, so no borrow is made behind the shared one, and
-the checker gives an item `∈ it.*` the loans of every borrow of the view
-(section 16.64). The shared field states what an item derives from, as
+the checker at this checkpoint gave an item `∈ it.*` the loans of every
+borrow of the view (sections 16.64 and 16.69). The shared field states what an item derives from, as
 [T4] has it.
 
 ### 16.66 `∀` over an implementation of `iterator`, 10 December 2026
@@ -5532,6 +5530,142 @@ in `drawing_a_slice_reborrows_the_source_and_keeps_its_values`. Tests in
 `v2/tests/harness.rs` require [E-Slice] in the generated executions and
 check each of the two actual seed 563 mutants separately. The audit under
 `v2/tests/audit/slice5.txt` explains the 100 current accepted mutants.
+
+### 16.69 An item from a view with shared and exclusive fields, 11 December 2026
+
+At a view constructor the loan checker records which fields carry each
+loan on each history. For a payload with origin `∈ it.*`, it omits a loan
+known to be held solely by an exclusive field. A shared field retains
+every ancestor of its reborrow, even when that ancestor was lent
+exclusively. A nested view retains the classification of its own fields.
+An ordinary origin can be repackaged into new fields by the callee. Where
+the resulting field is unknown its loans remain possible shared sources.
+The loop pass likewise retains loans whose field is unknown.
+
+`v2/tests/iterators/mixed_origins.rails` keeps a scalar borrowed from one
+field across a write to the other, keeps a vector element across a push
+to the other vector, uses a shared reborrow of an exclusive ancestor
+inside a nested view, and repackages an exclusive field into a shared
+one by an ordinary return. `v2/tests/mixed_origins.rs` checks the four
+originals and revalidates their certificates. Redirecting each write to
+the borrowed source produces `X4 B1` in the oracle and [L3] in precisely
+the affected controls (review RC49).
+
+### 16.70 Expressions inside iterator constructors, 11 December 2026
+
+A constructor field may contain a scalar conditional or a slice. Both had
+tokens that the reader also recognizes in a decision. A brace now looks
+only at its own nesting level for arm separators. A conditional at that
+level owns its own arrow and bar (review RS24).
+
+`offset` and `prefix` in `v2/tests/iterators/walk_expressions.rails`
+contribute five oracle/erased runs. They cover both initial offsets, an
+empty slice, a nonempty prefix and a rejected length handled by the
+program. The braced comparison runs conditional expressions inside the
+two arms of a real decision. Removing the bracket-depth correction while
+keeping the conditional fix still refuses the prefix constructor. The
+unchecked version in `stuck/walks.rails` finishes on an in-bounds input
+and ends at `X7 E-Slice` otherwise; the checker refuses that control at
+[P5]. The validated certificate text for the combined short gate contains
+3,383 certificates.
+
+### 16.71 Generated views of live places, 11 December 2026
+
+The slice 5 generator draws a view with one exclusive field or one to three
+shared fields of the same integer type. At a selected statement it chooses
+places of that type which the active histories permit it to lend, builds
+the view, and reads one of its fields into an ordinary integer name. The
+view's last use is the projection. On the first 900 seeds, 64 programs
+differed from the slice generator of section 16.68. They constructed 88
+views, of which 15 were exclusive and 73 shared. Eight projections used a
+later field with a different source from the first. In seed 17, changing
+`window8.source1` to `source0` changed the result of `g1(50)` from
+`ok {true, 3}` to `ok {false, 3}`. In seed 111, writing `v3[0]` before
+the field was read gave `X4 B1` and [L3]. Writing it after that read
+finished normally. The unit test `generated_view_reads_the_selected_source_and_holds_it_until_that_read`
+exercises both orders and checks the value read and the value subsequently
+written to the source.
+
+With `vn2 fuzz --slice 5 --seed 1 --count 900 --seconds 10`, all 900
+programs checked and the interpreters agreed on 143,514 runs. Every
+tracked construct was reached. At `--count 300 --native`, 93,864 compiled
+runs agreed with 46,932 oracle runs at the two widths. The first 40 seeds
+with `--mutants --seconds 10` produced 17,175 mutants. Resolution refused
+2,473, the checker rejected 2,688 (1,841 with a stuck run), and 12,013
+were accepted with no stuck run. The one timeout was the same seed 4
+mutant as in section 16.68. In the 100-mutant audit, 92 original–mutant
+pairs were byte-identical to their previous draws. Eight new explanations
+cover one changed and seven unchanged programs. The draw made 173,216
+paired comparisons with 1,611 differing observations and no stuck run.
+
+### 16.72 Generated Rails vector walks, 11 December 2026
+
+A slice 5 campaign now also generates Rails programs that walk elements
+or positions of a borrowed or owned vector, sometimes through a borrowed
+tail slice. The draw varies the integer type, early exit, inferred or
+written contract, and the number and order of output operations. The
+lowered program and an explicit core loop are each checked against the
+ordered values calculated directly from the input. The reference loop
+indexes the original vector even when the Rails walk takes a tail slice.
+Empty, singleton and longer inputs run on both widths. The draw uses its
+own seed stream. `--show` still gives the core program;
+`vn2 fuzz --slice 5 --seed 47 --count 1 --show-rails` gives the Rails
+source and its expectations. A finding under `--out` retains both
+sources for replay.
+
+`vn2 fuzz --slice 5 --seed 1 --count 900 --seconds 10` drew 57 source
+programs alongside the 900 core programs. Both versions of every walk
+checked. The 342 input/width pairs agreed with the independent result.
+The 143,514 ordinary core runs also agreed. With `--count 300 --native`,
+14 Rails programs gave 84 pairs and 168 compiled executions at the two
+widths and optimization levels. The ordinary core programs in that run
+gave 93,864 compiled observations. Neither campaign found a discrepancy.
+The source tests include a walk with an incorrect position and an
+independently altered reference loop. Each is caught while still well typed.
+
+### 16.73 Mutating a loan held in a generated view, 11 December 2026
+
+The slice 5 mutator now visits the distinct places explicitly borrowed
+by a view constructor. It can borrow a place exclusively or access a
+place already lent exclusively before the program reads the field. Repeated
+shared fields over the same place give one target. Seed 111 holds a loan
+of `v3[0]` in the second field of `window4`. Its original finishes.
+Inserting `&~v3[0]` before the field read makes the oracle stop at [X4]
+and the checker refuse [L3]. Removing the field traversal loses that mutant.
+
+`vn2 fuzz --slice 5 --seed 1 --count 40 --mutants --seconds 10`
+produced 17,187 mutants. Of these, 2,478 failed resolution, 2,689 were
+rejected by the checker (1,842 observed stuck) and 12,019 checked.
+The remaining input was the same unanswered seed 4 mutant as in section
+16.68. Twelve mutants were added, including one newly observed stuck.
+The accepted-mutant audit compared 173,216 runs and observed 1,611
+differences. Its 100 labels stayed the same. Ninety-nine selected source
+pairs were byte-identical. Seed 17 mutant 143 now removes the unused
+struct `v10`. The revised audit entry identifies the allocation that
+can be refused and the next statement that would otherwise run.
+
+### 16.74 Walking generated iterator implementations, 11 December 2026
+
+A second draw on seeds without a vector walk declares a view and
+implements the prelude iterator for it. It walks forward or backward,
+skipping zero to three items. A shared cursor can be copied and walked
+twice. A cursor that borrows a log exclusively moves into the walk. Its
+`next` logs each returned item, including one that makes the loop body
+exit early. An explicit core loop and a separate calculation on the
+input vector check the output and the log. Tests change the traversal
+direction or the value written to the log. Both programs still check and
+produce different observations. Walking the moved cursor twice is
+refused at [O2] and stuck at [X2] on the second walk.
+
+`vn2 fuzz --slice 5 --seed 1 --count 900 --seconds 10` drew 50 declared
+iterators alongside the 57 vector walks of section 16.72. All 107 source
+pairs checked. On 642 input/width pairs both programs agreed with the
+calculated observations. The 900 ordinary core programs gave 143,514
+runs. With `--count 300 --native`, 13 iterators and 14 vector walks gave
+162 input/width pairs and 324 compiled executions of the lowered Rails
+at two optimization levels. The 93,864 compiled observations of the
+ordinary programs still agreed with the oracle. Both campaigns had zero
+findings.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

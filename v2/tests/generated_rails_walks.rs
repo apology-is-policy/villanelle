@@ -17,6 +17,7 @@ fn the_seeded_rails_source_varies_the_walk_and_the_ordered_observations() {
         .filter(|s| s.starts_with("control walk(values:"))
         .count();
     assert_eq!((vectors, iterators.len()), (29, 23));
+    assert_eq!(sources.len() - vectors - iterators.len(), 37);
     for fragment in [
         "■ auto",
         "it.source[it.at]",
@@ -57,7 +58,11 @@ fn the_seeded_rails_source_varies_the_walk_and_the_ordered_observations() {
             "{}\n{source}",
             report.failures.join("\n")
         );
-        let inputs = source.lines().filter(|l| l.starts_with("//! run")).count();
+        let inputs = if source.starts_with("control walk(low:") {
+            4
+        } else {
+            3
+        };
         assert_eq!((report.runs, report.compared), (inputs, inputs));
     }
 
