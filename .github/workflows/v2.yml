@@ -72,7 +72,7 @@ jobs:
           set -euo pipefail
           git fetch -q --depth=1 origin a21859a8217b5991710c3e5c92d384811d41b1e8
           cd comparison
-          for file in driver.c rust.rs; do
+          for file in driver.c rust.rs natural_controls_rust.py; do
             git show FETCH_HEAD:experiments/collections_review/powersort_native/$file > "$file"
           done
           python3 - <<'PYDRIVER'
@@ -81,8 +81,9 @@ jobs:
           declaration="""
           extern int32_t early_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
           extern int32_t late_vn2_call_arrange(const vn2_vec *, const Direction *, vn2_vec *);
-          static Sort const sorts[] = {vn2_call_arrange,early_vn2_call_arrange,late_vn2_call_arrange,rust_powersort,rust_standard};
-          static const char *names[] = {"normal","early","late","rust_powersort","rust_std"};
+          extern int32_t scan_powersort(const vn2_vec *, const Direction *, vn2_vec *);
+          static Sort const sorts[] = {vn2_call_arrange,early_vn2_call_arrange,late_vn2_call_arrange,rust_powersort,scan_powersort,rust_standard};
+          static const char *names[] = {"normal","early","late","rust_original","rust_matched","rust_std"};
           """
           assert s.count('#ifdef LAYOUT')==1
           p.write_text(s.replace('#ifdef LAYOUT','#ifdef LOOP_STUDY\n'+declaration+'\n#elif defined(LAYOUT)'))
@@ -90,6 +91,9 @@ jobs:
           { rustc -Vv; clang --version; lscpu; uname -sm; } > environment.txt
           sha256sum ordinary.ll early.ll limited.ll > sha256.txt
           rustc --edition 2024 -D warnings -C opt-level=3 -C target-cpu=native -C panic=abort --crate-type staticlib rust.rs -o rust.a
+          python3 natural_controls_rust.py
+          rustc --edition 2024 -D warnings -C opt-level=3 -C target-cpu=native -C panic=abort --crate-name rust_scan --crate-type lib --emit=obj rust_scan.rs -o rust_scan.o
+          objcopy --redefine-sym=rust_powersort=scan_powersort --redefine-sym=rust_standard=scan_standard rust_scan.o scan.link.o
           cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
           for file in ordinary early limited; do
             clang -O3 -march=native -Wno-override-module -c "$file.ll" -o "$file.o"
@@ -105,7 +109,7 @@ jobs:
           size -A ordinary.o early.o limited.o > sections.txt
           for order in normal_first variants_first; do
             if [[ "$order" = normal_first ]]; then objs=(normal.link.o early.link.o late.link.o); else objs=(late.link.o early.link.o normal.link.o); fi
-            clang -DLOOP_STUDY -std=c11 -O3 -march=native -Wall -Wextra -Werror driver.c "${objs[@]}" rust.a -ldl -lpthread -lm -o compare
+            clang -DLOOP_STUDY -std=c11 -O3 -march=native -Wall -Wextra -Werror driver.c "${objs[@]}" scan.link.o rust.a -ldl -lpthread -lm -o compare
             taskset -c "$cpu" ./compare > "$order.csv"
             nm -nS compare | grep vn2_call_arrange > "$order-addresses.txt"
           done
