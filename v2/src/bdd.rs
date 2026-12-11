@@ -341,3 +341,39 @@ impl Bdd {
         formula == TRUE
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_retry_minimizes_history_outcomes_before_the_number_of_literals() {
+        let mut diagram = Bdd::with_witness_lengths(1);
+        let history = diagram.variable(0);
+        let a = diagram.variable(1);
+        let b = diagram.variable(2);
+        let c = diagram.variable(3);
+        let both = diagram.and(b, c);
+
+        // A shorter path selecting an outcome loses to leaving it unselected.
+        let goal = diagram.or(history, both);
+        assert_eq!(
+            diagram.shortest_witness(goal),
+            Some(BTreeMap::from([(0, false), (2, true), (3, true)]))
+        );
+        // With the same history the one-row model wins over following low.
+        let goal = diagram.or(a, both);
+        assert_eq!(
+            diagram.shortest_witness(goal),
+            Some(BTreeMap::from([(1, true)]))
+        );
+        // A tie retains low, and the constants have zero or no witnesses.
+        let goal = diagram.iff(a, b);
+        assert_eq!(
+            diagram.shortest_witness(goal),
+            Some(BTreeMap::from([(1, false), (2, false)]))
+        );
+        assert_eq!(diagram.shortest_witness(TRUE), Some(BTreeMap::new()));
+        assert_eq!(diagram.shortest_witness(FALSE), None);
+    }
+}
