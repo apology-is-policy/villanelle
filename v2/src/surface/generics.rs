@@ -553,6 +553,35 @@ impl Instances {
         out
     }
 
+    /// Closed merge, movement helper, and concrete trait method. All three are
+    /// taken from the registry that actually instantiated the standard declarations.
+    pub(super) fn merge_instances(
+        &self,
+        module: &super::modules::OrderingModule,
+    ) -> Vec<[String; 3]> {
+        let made = self.made.borrow();
+        made.names
+            .iter()
+            .filter_map(|((template, arguments), merge)| {
+                if template != &module.merge {
+                    return None;
+                }
+                let [order] = arguments.as_slice() else {
+                    return None;
+                };
+                let implementation = self
+                    .implementations
+                    .get(&(module.comparator.clone(), order.clone()))?;
+                let item = implementation.get("item")?;
+                let slide = made
+                    .names
+                    .get(&(module.slide.clone(), vec![item.clone()]))?;
+                let compare = implementation_control(&module.comparator, order, "compare");
+                Some([merge.clone(), slide.clone(), compare])
+            })
+            .collect()
+    }
+
     /// The index among the declarations of the program of the template
     /// `name`.
     pub(super) fn index_of(&self, name: &str) -> usize {
