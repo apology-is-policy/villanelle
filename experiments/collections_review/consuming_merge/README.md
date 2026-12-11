@@ -41,3 +41,33 @@ experiments/collections_review/consuming_merge/measure.sh v2/target/release/vn2 
 The script checks the actual Rails source, validates the certificates, confirms the guarded body in the emitted LLVM, and writes raw timings, counts, medians, sanitizer results and both optimized assembly files. For the empty-side comparison, apply `empty-control.patch` to a separate checkout with the library and compiler at `3140a35`, rebuild the compiler, and repeat the same command with a second results directory.
 
 The raw CSV files under `results/` are gzip-compressed. Each set retains the elapsed time and batch size of every measured pair, the instrumented counts, sanitizer observations and compiler and host details. The first two baseline measurements ran independently. The third baseline and the empty exit shared a host. [Initial run](https://github.com/apology-is-policy/villanelle/actions/runs/48761676967) · [Independent repeat](https://github.com/apology-is-policy/villanelle/actions/runs/48762041607) · [Baseline and empty exit](https://github.com/apology-is-policy/villanelle/actions/runs/48762341494) · [Allocated empty inputs](https://github.com/apology-is-policy/villanelle/actions/runs/48762395920)
+
+## Cost of the public call
+
+A further run compared three entry points on one Xeon 6975P-C. It called
+the importing Rails control, the closed public `ordering.merge` C wrapper,
+and the same optimized Rust function. It held work and owners identical.
+Six warm-ups visited all six execution orders. Each order then ran twice.
+Each ratio below is a median across shapes of the geometric mean of the six
+within-order median paired ratios, so the three columns need not divide exactly.
+
+| Input | Cases | Import / Rust | Direct / Rust | Import / direct |
+| --- | ---: | ---: | ---: | ---: |
+| Both nonempty | 128 | 0.930 | 0.916 | 1.008 |
+| Empty left, populated right | 32 | 1.171 | 0.846 | 1.431 |
+| Populated left, empty right | 32 | 1.820 | 1.122 | 1.838 |
+
+The extra public call accounts for much of the observed right-empty cost on
+this host. Its effect on the median with two nonempty inputs is smaller. The
+raw rows also include two empty vectors. Comparisons, join and merge row
+writes, allocation/reallocation/free counts and requested bytes matched for
+all three implementations on every shape; instrumented owner checks also ran
+under AddressSanitizer. These timings concern the call boundaries in this
+consumer. [Three-entry run](https://github.com/apology-is-policy/villanelle/actions/runs/48764255897)
+
+To reproduce, use the library and compiler at `36acaa47`, copy this experiment
+directory into that checkout, apply `public-entries.patch` at the repository
+root, and run the same build and measurement commands above. The raw output
+and per-shape ratios are under `results/public-entries/`. The compiled sort
+and merge bodies were also compared independently with their measured source.
+[LLVM comparison](https://github.com/apology-is-policy/villanelle/actions/runs/48763982409)

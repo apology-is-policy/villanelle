@@ -1,0 +1,106 @@
+--- a/experiments/collections_review/consuming_merge/driver.c
++++ b/experiments/collections_review/consuming_merge/driver.c
+@@ -103,9 +103,10 @@
+ #if defined(COUNTS) || defined(QUICK)
+   batch = 1;
+ #endif
+-  for (unsigned k = 0; k < 2; ++k) {
+-    unsigned method = (k + round) % 2;
+-    Combine volatile combine = method ? rust_combine : vn2_call_combine;
++  for (unsigned k = 0; k < 3; ++k) {
++    unsigned method = (round % 3 + (round / 3 % 2 ? 3 - k : k)) % 3;
++    Combine const paths[] = {vn2_call_combine, vn2_call_ordering__merge_27e8_direction_27e9_, rust_combine};
++    Combine volatile combine=paths[method];
+     Sample *samples = calloc(batch, sizeof(*samples));
+     for (size_t j = 0; j < batch; ++j) {
+       Sample *s = &samples[j];
+@@ -163,7 +164,7 @@
+     free(samples);
+     printf("%zu,%zu,%s,%d,%d,%s,%u,%zu,%" PRIu64
+            ",%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu\n",
+-           n, cut, names[pattern], down, spare, method ? "rust" : "rails",
++           n, cut, names[pattern], down, spare, method == 2 ? "rust" : method == 1 ? "direct" : "rails",
+            round, batch, elapsed, counts.comparisons, counts.merge_rows,
+            counts.join_rows, counts.relocated, counts.allocs, counts.reallocs,
+            counts.requested, counts.frees);
+@@ -210,7 +211,7 @@
+ #if defined(COUNTS) || defined(QUICK)
+   const unsigned rounds = 1;
+ #else
+-  const unsigned rounds = 10;
++  const unsigned rounds = 18;
+ #endif
+   for (unsigned r = 0; r < rounds; ++r) {
+     trial(0, 0, 0, 0, 0, r);
+--- a/experiments/collections_review/consuming_merge/summarize.py
++++ b/experiments/collections_review/consuming_merge/summarize.py
+@@ -1,47 +1,23 @@
+-"""Verify matched logical work and summarize order-balanced paired measurements."""
+-import csv
++import csv,math,statistics
+ from collections import defaultdict
+-from math import sqrt
+-from statistics import median
+-
+-keys = ("n", "left", "pattern", "descending", "left_spare")
+-def key(row):
+-    return tuple(row[k] for k in keys)
+-
+-with open("counts.csv") as f:
+-    work = defaultdict(dict)
+-    for row in csv.DictReader(f):
+-        work[key(row)][row["implementation"]] = row
+-assert len(work) == 193
+-for k, methods in work.items():
+-    rail, rust = methods["rails"], methods["rust"]
+-    for column in ("comparisons", "merge_rows", "join_rows"):
+-        assert rail[column] == rust[column], (k, column, rail, rust)
+-    n, left = map(int, k[:2])
+-    assert int(rail["join_rows"]) == (n - left if left else 0)
+-    if 0 < left < n:
+-        assert int(rail["merge_rows"]) > 0 and int(rail["comparisons"]) > 0
+-        assert int(rail["allocations"]) + int(rail["reallocations"]) > 0
+-
+-with open("time.csv") as f:
+-    times = defaultdict(lambda: defaultdict(dict))
+-    for row in csv.DictReader(f):
+-        r = int(row["round"])
+-        if r >= 2:
+-            times[key(row)][row["implementation"]][r] = int(row["ns"]) / int(row["batch"])
+-assert times.keys() == work.keys()
+-with open("medians.csv", "w") as out:
+-    table = csv.writer(out, lineterminator="\n")
+-    table.writerow((*keys, "rails_ns", "rust_ns", "rails_first_ratio", "rust_first_ratio",
+-                    "pooled_pair_median", "order_balanced_ratio"))
+-    for k, methods in times.items():
+-        rails, rust = methods["rails"], methods["rust"]
+-        assert rails.keys() == rust.keys() == set(range(2, 10))
+-        ratios = [rails[r] / rust[r] for r in range(2, 10)]
+-        # Multiplicative first/second effects invert when the order flips.
+-        # Keep each order visible and weight their log ratios equally.
+-        rails_first = median(ratios[::2])
+-        rust_first = median(ratios[1::2])
+-        table.writerow((*k, median(rails.values()), median(rust.values()), rails_first,
+-                        rust_first, median(ratios), sqrt(rails_first * rust_first)))
+-print(f"{len(work)} cases with both public ownership paths and matching logical writes")
++from pathlib import Path
++key=lambda row: tuple(row[col] for col in ("n","left","pattern","descending","left_spare"))
++counts=defaultdict(dict)
++for row in csv.DictReader(open("counts.csv")): counts[key(row)][row["implementation"]]=row
++assert len(counts)==193
++for pair in counts.values():
++    assert set(pair)=={"rails","direct","rust"}
++    for col in ("comparisons","join_rows","merge_rows","allocations","reallocations","frees","requested_bytes"):
++        assert len({pair[method][col] for method in pair})==1
++times=defaultdict(lambda:defaultdict(dict))
++for row in csv.DictReader(open("time.csv")):
++    if (r:=int(row["round"]))>=6:times[key(row)][row["implementation"]][r]=int(row["ns"])/int(row["batch"])
++with open("wrapper_costs.csv","w") as out:
++    writer=csv.writer(out,lineterminator="\n")
++    writer.writerow(["n","left","pattern","descending","left_spare","rails_ns","direct_ns","rust_ns","import_over_rust","direct_over_rust","import_over_direct"])
++    for k,methods in times.items():
++        assert all(set(values)==set(range(6,18)) for values in methods.values())
++        def ratio(a,b):
++            strata=[statistics.median(methods[a][r]/methods[b][r] for r in range(6+i,18,6)) for i in range(6)]
++            return statistics.geometric_mean(strata)
++        writer.writerow([*k,*[statistics.median(methods[m].values()) for m in ("rails","direct","rust")],ratio("rails","rust"),ratio("direct","rust"),ratio("rails","direct")])
