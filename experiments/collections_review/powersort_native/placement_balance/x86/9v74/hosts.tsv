@@ -1,0 +1,5 @@
+replica	model	clang	matched
+1	AMD EPYC 9V74 80-Core Processor	15.0.7	true
+2	AMD EPYC 7763 64-Core Processor	15.0.7	false
+3	Intel(R) Xeon(R) 6973P-C	15.0.7	false
+4	AMD EPYC 7763 64-Core Processor	15.0.7	false

@@ -1,0 +1,6 @@
+runner,file,archive,uncompressed_bytes,sha256
+placement-9v74-1,measure-a.csv,raw/placement-9v74-1-measure-a.csv.gz,544404,c40c2a47eafd5e9fd1a17ab11b05eac849807e8d0a2f98a8d16fff86275061e9
+placement-9v74-1,measure-b.csv,raw/placement-9v74-1-measure-b.csv.gz,570461,b129ce9d08b28f9d4488c6a8c28c76d0b9f624c04b2109428fc651f4fc302c7d
+placement-9v74-1,layout-a.nm.selected,raw/placement-9v74-1-layout-a.nm.selected.gz,504,6b499fd95dc49dc14727c015a2a6247b474023db6b1cb7aae41614eb119b06cf
+placement-9v74-1,layout-b.nm.selected,raw/placement-9v74-1-layout-b.nm.selected.gz,504,bca3540ea6faf768d2ded360c4391bbe83d9c7acd6ec5c7085cbc677d241802a
+placement-9v74-1,sha256.txt,raw/placement-9v74-1-sha256.txt.gz,694,d19eb8d5517193dd06cac33a7bb2e011a09040b4432c2383fb5e470ad2e5c3c7
