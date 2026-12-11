@@ -1016,6 +1016,7 @@ pub enum BuiltinOp {
     Push,
     Pop,
     Take,
+    Swap,
     SplitOff,
     Append,
     Get,
@@ -1057,6 +1058,7 @@ impl BuiltinOp {
             BuiltinOp::Push => "push",
             BuiltinOp::Pop => "pop",
             BuiltinOp::Take => "take",
+            BuiltinOp::Swap => "swap",
             BuiltinOp::SplitOff => "split_off",
             BuiltinOp::Append => "append",
             BuiltinOp::Get => "get",
@@ -1087,7 +1089,8 @@ impl BuiltinOp {
             | BuiltinOp::TotalOrder
             | BuiltinOp::Truncate(_) => true,
             BuiltinOp::Insert => index == 1 || index == 2,
-            BuiltinOp::SplitOff
+            BuiltinOp::Swap
+            | BuiltinOp::SplitOff
             | BuiltinOp::Pop
             | BuiltinOp::Get
             | BuiltinOp::Remove
