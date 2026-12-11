@@ -18,3 +18,9 @@ pub control literal(i: usize) ■ result {is_boundary: bool}
 pub control at_boundary(s: &string, i: usize) ■ result {is_boundary: bool}
 │ ■ result {is_scalar_boundary(s, i)}
 ╵
+
+pub control bytes(v: &[u8], a: usize, b: usize)
+    ■ slice {part: &[u8] ∈ v} │ invalid_range
+│ ? a > b ∨ b > len(v) → ■ invalid_range
+│ ■ slice {&v[a..b]}
+╵
