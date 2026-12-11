@@ -30,6 +30,7 @@ impl fmt::Display for ParseError {
 enum Tok {
     Name(String),
     TextJoin,
+    TextStep,
     Number(String),
     /// A float literal: digits with a decimal point, an exponent or both.
     Float(String),
@@ -270,13 +271,16 @@ fn lex(source: &str) -> Result<Vec<Token>, ParseError> {
                 index += 1;
             }
             let name: String = characters[start..index].iter().collect();
-            if name != "$text_join" {
-                return Err(ParseError {
-                    line,
-                    message: format!("unknown core operation `{name}`"),
-                });
+            match name.as_str() {
+                "$text_join" => Tok::TextJoin,
+                "$text_step" => Tok::TextStep,
+                _ => {
+                    return Err(ParseError {
+                        line,
+                        message: format!("unknown core operation `{name}`"),
+                    });
+                }
             }
-            Tok::TextJoin
         } else if character.is_ascii_alphabetic() || character == '_' {
             while index < characters.len()
                 && (characters[index].is_ascii_alphanumeric() || characters[index] == '_')
@@ -531,6 +535,10 @@ impl Parser {
                 Ok("false".to_string())
             }
             // Allow `outcome` as an operation name (`Δ outcome(x)`).
+            Tok::TextStep if what == "an operation" => {
+                self.advance();
+                Ok("$text_step".to_string())
+            }
             Tok::Outcome if what == "an operation" => {
                 self.advance();
                 Ok("outcome".to_string())
