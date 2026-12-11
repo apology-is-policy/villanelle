@@ -8,6 +8,7 @@ use std::{
 pub enum Value<'a> {
     Number(u32),
     Text(&'a str),
+    StringMap(&'a std::collections::BTreeMap<String, String>),
     Opaque { ty: &'static str, token: u64 },
 }
 
