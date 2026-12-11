@@ -14,6 +14,7 @@
 //! | `erased` | The erased semantics gives the same observation ([R1] to [R3]) |
 //! | `rejected` | The checker accepts a valid program ([N3], [J5]) |
 //! | `limit` | The checker reaches a verdict within its counted search budget ([J6]) |
+//! | `checker-error` | The solver reports a checked model and the kernel validates its proofs ([M1], [V1]) |
 //! | `panic`, `timeout` | The checker answers, and in time |
 //! | `unsound` | A mutant that the checker accepts has no stuck run |
 //! | `native` | The compiled program, at `-O0` and `-O2`, ends as the oracle does and with the same trace ([R1] to [R3]) |
@@ -189,6 +190,8 @@ pub enum Checked {
     Rejected(String),
     /// The checker reached its deterministic search limit ([J6]) before the deadline.
     Limited(String),
+    /// An internal failure checking a model or validating a proof.
+    Defect(String),
     Panicked(String),
     TimedOut,
 }
@@ -214,8 +217,10 @@ struct Refusal {
 }
 
 fn checker_error(error: check::Error) -> (Checked, Option<Refusal>) {
-    if error.clause == "J6" {
-        return (Checked::Limited(error.to_string()), None);
+    match error.clause {
+        "J6" => return (Checked::Limited(error.to_string()), None),
+        "M1" | "V1" => return (Checked::Defect(error.to_string()), None),
+        _ => {}
     }
     (
         Checked::Rejected(error.to_string()),
@@ -560,6 +565,10 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
             find(report, "limit", message, &printed);
             false
         }
+        Checked::Defect(message) => {
+            find(report, "checker-error", message, &printed);
+            false
+        }
         Checked::Panicked(message) => {
             find(report, "panic", message, &printed);
             false
@@ -748,6 +757,7 @@ impl Report {
                 }
                 ("limit", message)
             }
+            Checked::Defect(message) => ("checker-error", message),
             Checked::Panicked(message) => ("panic", message),
             Checked::TimedOut => (
                 "timeout",
@@ -1054,6 +1064,26 @@ impl Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_and_certificate_defects_report_the_checker_diagnostic_without_a_refusal_site() {
+        for (clause, message) in [
+            ("M1", "a defect of the compiler: inconsistent model"),
+            ("V1", "certificate rejected by the kernel: wrong goal"),
+        ] {
+            let error = check::Error {
+                control: "entry".into(),
+                line: 7,
+                clause,
+                message: message.into(),
+                counterexample: None,
+            };
+            let diagnostic = error.to_string();
+            let (answer, refusal) = checker_error(error);
+            assert_eq!(answer, Checked::Defect(diagnostic));
+            assert!(refusal.is_none());
+        }
+    }
 
     #[test]
     fn a_counted_limit_retains_the_mutant_and_its_stuck_run_without_a_rejection() {

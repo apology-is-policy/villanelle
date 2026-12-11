@@ -468,6 +468,17 @@ sort met it on 53 of 108 timing cases. Phase 5 still owes the remaining
 timing cases, the collection library rewrite and the phase 8 application.
 See oracle sections 16.91–16.96 and the [twenty campaign runs](https://github.com/apology-is-policy/villanelle/actions/runs/48758749221).
 
+The public collection library now contains the eight modules of the
+paper corpus. Their new owning and borrowing paths are exercised at both
+target widths and optimization levels: stable ordering and consuming
+merge, ordered and linear search, splitting and joining batches,
+membership, reduction, bounded traversal and partition. Each has
+independently predicted successful runs and failure cases. The native
+swap control also exercises a pre-bound exclusive borrow and a fresh one.
+The ordinary Intel 4,096-row adjacent-swap case still takes 1.227×
+same-algorithm Rust (oracle sections 16.97–16.105). The full-sort speed
+exit and the 5,000–10,000-line application remain open.
+
 ## 4. The generator and what rests on it
 
 **RG1. `generate::valid` is one fixed program** (`v2/src/generate.rs:452`).
@@ -812,6 +823,18 @@ findings. Their stuck-rejection counts were 64 and 65. The new finding
 retains a real 32-bit run of `g1(-32768,-2147483638)` stuck at [X7].
 Held by `a_counted_limit_retains_the_mutant_and_its_stuck_run_without_a_rejection`
 in `v2/src/fuzz.rs`. Closed on 11 December 2026 (oracle section 16.90).
+
+**RG19. The audit counted an internal checker failure as a rejection.**
+Found and closed on 11 December 2026. A caught panic, a failed checked
+model [M1] or a compiler-generated certificate refused by the kernel [V1]
+could increase the audit's semantic rejection count. Injecting each at
+seed 4, mutation 174, reproduced an incorrect successful CLI exit. The
+corrected CLI returns status 1 and retains the original source and the
+diagnostic beside it. Later valid draws keep their original place.
+Held by `internal_errors_do_not_count_as_rejections_or_displace_the_accepted_sample`
+and the [old/current CLI comparison](https://github.com/apology-is-policy/villanelle/actions/runs/48761228009).
+The normal draw still gives a genuine semantic rejection (oracle section
+16.106).
 
 ## 5. Checker (`check.rs`, `facts.rs`, `kernel.rs`, `bdd.rs`)
 
@@ -4506,6 +4529,7 @@ A finding is closed here with the date and the test that holds it.
 | RG16 | Closed 4 December 2026. The differential harness draws the contents of a box and bounds recursive draws through variants and outcomes. Two regressions in `v2/tests/boxed_host.rs` (section 4). |
 | RG17 | Closed on 9 December 2026. No generated run made a map of more than four entries; one map in three that a host or an entry draws now has 3 to 24 entries more, from a source of its own, and the harness gives one past a leaf as a tree where its count is odd. Generated runs seldom changed a tree; one program of slice 5 in two now changes a copy of a map (`generate/valid/changes.rs`), and the harness checks the shape of each tree it releases. In seeds 1 to 600, 28 changed programs have runs given a map past a leaf: inserts into a tree in 7, removals and rebalances in 4, `pop_first` in 2; a count not kept gives 12 findings and a share that does nothing 2. A finger kept after a remove gives none and is held by `checked_map_tree.core` alone (section 4) |
 | RG18 | Closed 11 December 2026. A [J6] limit is a replayable finding with its original mutation and available oracle witness. The normal harness regression and the one-seed CLI comparison distinguish it from a semantic rejection and a timeout (section 4). |
+| RG19 | Closed 11 December 2026. A checker panic, [M1] or [V1] is reported as an internal failure. An injected CLI audit retains its source, its diagnostic and the later accepted sample (section 4). |
 | RB1 | Closed 23 November 2026. `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (`v2/tests/backend_slice2.rs`) compiles the files of `v2/tests/slice2/` that the checker accepts whole, `erased_nested_ownership.core` and `checked_faults_and_boundaries.core`, and compares the 36 runs of their directives with the oracle at `-O0` and `-O2`, end and trace; 19 of them differed before. `vn2 fuzz --slice 2 --native` gave no difference on 300 programs |
 | RB2 | Closed 23 November 2026 (with RO4). The controls `retries` and `collects` of `checked_faults_and_boundaries.core`, in the same test |
 | RB3 | Closed 23 November 2026. The controls `passes_on`, `keeps_message`, `faults_again`, `retries_with_text` and `supervises` of the same file, whose messages own memory, in the same test |

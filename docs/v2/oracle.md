@@ -6330,6 +6330,25 @@ thresholds. Replacing one typed transfer with a byte copy met 113. It improved
 the original 32-byte adjacent case on Intel while regressing on other layouts
 and misses. The library keeps typed movement.
 
+### 16.106 Internal checker diagnostics in a mutation audit, 11 December 2026
+
+The mutation harness distinguishes an internal [M1] model error, a [V1]
+certificate error and a checker panic from a semantic rejection or a search
+limit. The audit retains the mutation's original source, its seed and index
+and the diagnostic. With `--out` the source and explanation are written
+together. An affected audit exits unsuccessfully and continues to sample later
+accepted draws.
+
+Run `cargo test
+internal_errors_do_not_count_as_rejections_or_displace_the_accepted_sample`.
+The [instrumented CLI
+comparison](https://github.com/apology-is-policy/villanelle/actions/runs/48761228009)
+injected each of panic, [M1] and [V1] at a chosen mutation. The old audit
+returned success with one rejection in each case. The corrected audit reported
+zero rejections, one internal failure and status 1. It preserved the same
+accepted sample byte-for-byte, the exact mutant and its diagnostic. Without
+injection the draw retained a genuine rejection and returned success (RG19).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
