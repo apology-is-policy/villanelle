@@ -6744,6 +6744,19 @@ authority, and an occupied-port reply retains its error. The nine expectations
 run through both interpreters and four native configurations. Changing each
 inclusive maximum to an exclusive maximum fails the upper-bound case.
 
+### 16.133 A comparator borrowed from a read-only search source, 11 December 2026
+
+Read-only queries may share a source with their comparator and needle. The
+public C caller searches the vector returned by the owning merge, lending both
+a row field as the comparator and the second equal row as the needle. The
+result points to the first equal row and retains the original owner.
+
+Run `cargo test --test native_borrow_contract`. The two sort directions
+exercise different positions in the result. Three Rails cases also check the
+first matching name and an empty source through both interpreters. The
+existing negative cases keep the same shared input out of a source that is
+consumed or mutated.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

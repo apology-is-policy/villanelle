@@ -61,9 +61,9 @@ fn a_live_rule_borrowed_from_the_collection_prevents_a_move_or_mutation() {
     );
 }
 
-const PUBLIC_MERGE: &str = r#"
-struct row {rank: u8, name: string}
+const PUBLIC_COLLECTIONS: &str = r#"
 struct direction {down: bool}
+struct row {rank: u8, name: string, hint: direction}
 implement ordering.comparator for direction
 │ type item := row
 │ control compare(rule: &direction, a: &row, b: &row) ■ before │ equal │ after
@@ -78,6 +78,20 @@ implement ordering.comparator for direction
 control combine(left: [row], right: [row], rule: &direction) ■ merged {values: [row]}
 │ forward ordering.merge(left, right, rule)
 ╵
+control locate(source: &[row], rule: &direction, needle: &row)
+    ■ found {value: &row ∈ source} │ missing
+│ ■ Δ search.first_equal(source, rule, needle)
+│ ├ found {index, value} → found {value}
+│ └ missing              → missing
+╵
+control read_inside(source: &[row], at: usize) ■ found {name: string} │ missing
+│ ? at ≥ len(source) → ■ missing
+│ Δ locate(source, source[at].hint, source[at]): found {value} │ missing → ■
+│ ■ found {clone(value.name)}
+╵
+//! run read_inside([row {2, "first", direction {false}}, row {2, "other", direction {false}}, row {4, "last", direction {false}}], 1) => done found {"first"}
+//! run read_inside([row {4, "high", direction {true}}, row {2, "tie1", direction {true}}, row {2, "tie2", direction {true}}], 2) => done found {"tie1"}
+//! run read_inside([], 0) => done missing
 "#;
 
 // The independently allocated names move into the output and are released there.
@@ -95,7 +109,7 @@ static void exercise(unsigned down) {
         owners[i] = malloc(1);
         assert(owners[i]);
         *owners[i] = (char)('a' + i);
-        vn2_struct_row row = {i == 2, {owners[i], 1, 1}};
+        vn2_struct_row row = {i == 2, {owners[i], 1, 1}, {(uint8_t)down}};
         if (i < 2) left[i] = row; else right[0] = row;
     }
     const vn2_struct_direction rule = {(uint8_t)down};
@@ -104,6 +118,14 @@ static void exercise(unsigned down) {
     assert(out.len == 3 && rule.down == down);
     vn2_struct_row *rows = out.data;
     const unsigned order[2][3] = {{0, 1, 2}, {2, 0, 1}};
+    // The returned vector can now be searched by shared borrow. Both the
+    // comparator and the needle live in the source; the result points to
+    // the first equal row even when the needle denotes the second one.
+    vn2_slice source = {rows, out.len};
+    unsigned first_tie = down ? 1 : 0;
+    const vn2_struct_row *needle = &rows[first_tie + 1], *found = NULL;
+    assert(vn2_call_locate(&source, &needle->hint, needle, &found) == VN2_LOCATE_FOUND);
+    assert(found == &rows[first_tie] && found->name.data == owners[0]);
     for (unsigned i = 0; i < 3; ++i) {
         unsigned id = order[down][i];
         assert(rows[i].rank == (id == 2));
@@ -125,15 +147,16 @@ fn a_c_caller_keeps_the_comparator_separate_and_recovers_every_owner() {
     let tmp = std::env::temp_dir().join(format!("vn2_c_borrow_contract_{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
     let caller = tmp.join("caller.rails");
-    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("library/ordering.rails");
-    std::fs::write(
-        &caller,
-        format!(
-            "import \"{}\" as ordering\n{PUBLIC_MERGE}",
-            library.display()
-        ),
-    )
-    .unwrap();
+    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("library");
+    let source = format!(
+        "import \"{}\" as ordering\nimport \"{}\" as search\n{PUBLIC_COLLECTIONS}",
+        library.join("ordering.rails").display(),
+        library.join("ordered_search.rails").display()
+    );
+    std::fs::write(&caller, &source).unwrap();
+    let report = script::check_surface_entry(caller.to_str().unwrap(), &source);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (3, 3));
     let program = load_surface_file(caller.to_str().unwrap()).unwrap();
     check::check(&program).unwrap().revalidate().unwrap();
     std::fs::write(tmp.join("host.c"), HOST).unwrap();
