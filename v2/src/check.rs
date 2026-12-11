@@ -4466,7 +4466,11 @@ impl<'a> BodyChecker<'a> {
                     let bounds_and_length = self.solver.bdd.and(both_in, same_length);
                     self.solver.bdd.and(bounds_and_length, self_swap)
                 } else {
-                    self.solver.bdd.not(both_in)
+                    // A capture gives the post-state a fresh term. Relate
+                    // that captured term back to the original vector on a miss.
+                    let miss = self.solver.bdd.not(both_in);
+                    let unchanged = self.solver.eq(new, old);
+                    self.solver.bdd.and(miss, unchanged)
                 }
             }
             (BuiltinOp::SplitOff, 0) => {

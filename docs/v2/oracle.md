@@ -5985,6 +5985,18 @@ miss preserves `[2]`. The interpreter and erased semantics agree on these
 two runs and the native test checks both widths at both optimization
 levels. With the earlier emitter the first request was three bytes.
 
+### 16.88 The state denoted by a captured swap miss, 11 December 2026
+
+Capture `swap(&~v, i, j)` on `[4,9]`, then decide its outcome. On
+`out_of_bounds` the original length and both elements are available to
+the checker. The [comparison with the previous checker](https://github.com/apology-is-policy/villanelle/actions/runs/48756971724)
+shows the former [P1] refusal with a model assigning length three to the
+post-state of the two-element vector. The repaired test accepts a left
+miss, a right miss and a success. If a distinct valid swap takes place
+before the captured miss is decided, an assertion that the first element
+is still four fails at [X7] in the oracle and is rejected at [P1].
+Run `cargo test --test checker_slice2 a_captured_swap_miss` in `v2`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
