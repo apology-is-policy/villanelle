@@ -4720,8 +4720,11 @@ Approved by the author on 23 November 2026, in this order:
    position walks on vectors and borrowed slices. The 900-seed campaign
    includes 57 such programs and 342 input/width pairs compared with
    explicit core loops and independently calculated observations (oracle
-   section 16.72). The iterator trait, map, integer range and by-value
-   vector still lack generated source walks. A field-directed mutator
+   section 16.72). The generator also declares iterator implementations
+   and walks them. The 900-seed campaign drew 50 such implementations,
+   exercising copied cursors and moved cursors with observable pulls
+   (oracle section 16.74). Map, integer range and by-value vector walks
+   still lack source draws. A field-directed mutator
    now exercises the element loan of seed 111 before projection. The
    original finishes and the new borrow is refused by [L3] and stuck at
    [X4]. The 40-seed campaign and the 100-pair audit are recorded in

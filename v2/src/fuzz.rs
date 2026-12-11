@@ -811,6 +811,12 @@ impl Report {
                 walks.programs, walks.accepted_pairs, walks.compared_pairs, walks.native_runs
             ));
         }
+        if walks.iterator_programs > 0 {
+            out.push_str(&format!(
+                "{} of the Rails walks call a declared iterator implementation\n",
+                walks.iterator_programs
+            ));
+        }
         if self.faulted + self.terminated > 0 {
             out.push_str(&format!(
                 "{} of the runs end in a fault and {} with `terminate n`\n",

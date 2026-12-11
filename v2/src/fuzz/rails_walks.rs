@@ -1,4 +1,5 @@
-//! Seeded Rails vector walks ([U10]). Each draw has two renderings: the
+//! Seeded Rails walks over vectors and iterator implementations ([U10], [U25]).
+//! Each draw has two renderings: the
 //! original Rails and an explicit core loop indexing the original vector.
 //! Both must produce the ordered observations computed here from the inputs.
 
@@ -9,6 +10,8 @@ use crate::host::Script;
 use crate::rng::{Rng, mix};
 use crate::{script, surface};
 use std::fmt::Write;
+
+mod iterators;
 
 #[derive(Clone, Copy)]
 enum Emit {
@@ -35,13 +38,24 @@ impl Emit {
     }
 }
 
-struct Walk {
-    element: &'static str,
+#[derive(Clone, Copy)]
+struct Vector {
     borrowed: bool,
     tail: bool,
     typed_tail: bool,
-    inferred: bool,
     indexed: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Source {
+    Vector(Vector),
+    Iterator(iterators::Cursor),
+}
+
+struct Walk {
+    element: &'static str,
+    source: Source,
+    inferred: bool,
     stop: Option<u64>,
     emits: Vec<Emit>,
     inputs: Vec<Vec<u64>>,
@@ -51,7 +65,7 @@ impl Walk {
     fn draw(seed: u64) -> Option<Self> {
         let mut rng = Rng::new(mix(&[seed, 0x7261696c77616c6b]));
         if !rng.chance(1, 16) {
-            return None;
+            return iterators::draw(seed);
         }
         let element = *rng.pick(&["u8", "u16", "u32"]);
         let borrowed = rng.chance(1, 2);
@@ -74,11 +88,13 @@ impl Walk {
         }
         Some(Self {
             element,
-            borrowed,
-            tail,
-            typed_tail,
+            source: Source::Vector(Vector {
+                borrowed,
+                tail,
+                typed_tail,
+                indexed,
+            }),
             inferred,
-            indexed,
             stop,
             emits,
             inputs: vec![vec![], vec![rng.below(200)], data],
@@ -86,8 +102,12 @@ impl Walk {
     }
 
     fn expected(&self, input: &[u64]) -> String {
+        let vector = match self.source {
+            Source::Vector(vector) => vector,
+            Source::Iterator(cursor) => return cursor.expected(self, input),
+        };
         let mut out = Vec::new();
-        for (i, &item) in input.iter().skip(usize::from(self.tail)).enumerate() {
+        for (i, &item) in input.iter().skip(usize::from(vector.tail)).enumerate() {
             if Some(item) == self.stop {
                 break;
             }
@@ -110,8 +130,12 @@ impl Walk {
     }
 
     fn rails(&self) -> String {
+        let vector = match self.source {
+            Source::Vector(vector) => vector,
+            Source::Iterator(cursor) => return cursor.rails(self),
+        };
         let ty = self.element;
-        let mode = if self.borrowed { "&" } else { "" };
+        let mode = if vector.borrowed { "&" } else { "" };
         let contract = if self.inferred {
             "auto"
         } else {
@@ -119,9 +143,9 @@ impl Walk {
         };
         let mut source =
             format!("control walk(values: {mode}[{ty}]) ■ {contract}\n│ ~out: [u64] := []\n");
-        let place = if self.tail {
+        let place = if vector.tail {
             source.push_str("│ ? len(values) = 0 → ■ seen {out}\n");
-            let annotation = if self.typed_tail {
+            let annotation = if vector.typed_tail {
                 format!(": &[{ty}]")
             } else {
                 String::new()
@@ -131,7 +155,7 @@ impl Walk {
         } else {
             "values"
         };
-        let names = if self.indexed { "i, item" } else { "item" };
+        let names = if vector.indexed { "i, item" } else { "item" };
         writeln!(source, "│ ∀ {names} ∈ {place}").unwrap();
         if let Some(stop) = self.stop {
             writeln!(source, "│ ║ ? item = {stop} → ■ seen {{out}}").unwrap();
@@ -144,13 +168,17 @@ impl Walk {
     }
 
     fn reference(&self) -> String {
-        let start = usize::from(self.tail);
-        let mode = if self.borrowed { "&" } else { "" };
+        let vector = match self.source {
+            Source::Vector(vector) => vector,
+            Source::Iterator(cursor) => return cursor.reference(self),
+        };
+        let start = usize::from(vector.tail);
+        let mode = if vector.borrowed { "&" } else { "" };
         let mut source = format!(
             "control walk(values : {mode}[{}])\n    ■ {{ seen {{out : [u64]}} }}\n    ⊤ ▷ ~out : [u64] := []\n",
             self.element
         );
-        if self.tail {
+        if vector.tail {
             source.push_str("    ⊤ ▷ empty : ? len(values) = 0\n    empty.true ▷ ■ seen {out}\n");
         }
         writeln!(source, "    ⊤ ▷ scan : ↻ visit(at : usize := {start}) {{\n        ⊢ {start} ≤ at ∧ at ≤ len(values)").unwrap();
@@ -162,7 +190,7 @@ impl Walk {
             )
             .unwrap();
         }
-        let position = if self.tail { "at - 1" } else { "at" };
+        let position = if vector.tail { "at - 1" } else { "at" };
         for (site, emit) in self.emits.iter().enumerate() {
             writeln!(
                 source,
@@ -190,6 +218,7 @@ pub fn source(seed: u64, fuel: u64) -> Option<String> {
 #[derive(Clone, Debug, Default)]
 pub struct Counts {
     pub programs: u64,
+    pub iterator_programs: u64,
     pub accepted_pairs: u64,
     /// One pair is the same input and width on the lowered and explicit core.
     pub compared_pairs: u64,
@@ -203,6 +232,7 @@ pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
     let rails = walk.rails();
     let reference = format!("{}{}", walk.reference(), directives);
     report.rails_walks.programs += 1;
+    report.rails_walks.iterator_programs += u64::from(matches!(walk.source, Source::Iterator(_)));
     if let Err(detail) = compare_walk(
         &walk,
         &rails,
@@ -229,7 +259,9 @@ fn compare_walk(
     options: &Options,
     counts: &mut Counts,
 ) -> Result<(), String> {
-    let lowered = surface::elaborate(rails)
+    let lowered = surface::elaborate_with_warnings(rails)
+        .map_err(|error| error.to_string())?
+        .closed_program()
         .map_err(|error| error.to_string())?
         .print();
     let lowered = format!("{lowered}\n{directives}");
@@ -316,7 +348,7 @@ mod tests {
         let walk = (1..=512)
             .filter_map(Walk::draw)
             .find(|walk| {
-                !walk.tail
+                matches!(walk.source, Source::Vector(vector) if !vector.tail)
                     && walk.stop.is_none()
                     && walk.emits.iter().any(|e| matches!(e, Emit::Element))
             })

@@ -5644,6 +5644,29 @@ pairs were byte-identical. Seed 17 mutant 143 now removes the unused
 struct `v10`. The revised audit entry identifies the allocation that
 can be refused and the next statement that would otherwise run.
 
+### 16.74 Walking generated iterator implementations, 11 December 2026
+
+A second draw on seeds without a vector walk declares a view and
+implements the prelude iterator for it. It walks forward or backward,
+skipping zero to three items. A shared cursor can be copied and walked
+twice. A cursor that borrows a log exclusively moves into the walk. Its
+`next` logs each returned item, including one that makes the loop body
+exit early. An explicit core loop and a separate calculation on the
+input vector check the output and the log. Tests change the traversal
+direction or the value written to the log. Both programs still check and
+produce different observations. Walking the moved cursor twice is
+refused at [O2] and stuck at [X2] on the second walk.
+
+`vn2 fuzz --slice 5 --seed 1 --count 900 --seconds 10` drew 50 declared
+iterators alongside the 57 vector walks of section 16.72. All 107 source
+pairs checked. On 642 input/width pairs both programs agreed with the
+calculated observations. The 900 ordinary core programs gave 143,514
+runs. With `--count 300 --native`, 13 iterators and 14 vector walks gave
+162 input/width pairs and 324 compiled executions of the lowered Rails
+at two optimization levels. The 93,864 compiled observations of the
+ordinary programs still agreed with the oracle. Both campaigns had zero
+findings.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
