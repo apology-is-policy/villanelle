@@ -82,6 +82,19 @@ static void dial_and_close(void) {
     vn2_withdraw_connect(&w);
     assert(!w.host_state);
     peer_eof(peer);
+    assert(loopback_signals_install() == 0);
+    owner = NULL;
+    reason = (vn2_string){0};
+    w = (struct vn2_wait_connect){.in_host=&local, .in_port=port, .in_timeout_ms=2000,
+                                  .out_0_connected_0=&owner, .out_3_unreachable_0=&reason};
+    vn2_start_connect(&w);
+    peer = accept_peer(listener);
+    assert(raise(SIGTERM) == 0);
+    assert(vn2_pick_waiting(&w.host_state, 1) == 0);
+    assert(vn2_complete_connect(&w) == VN2_CONNECT_CANCELLED);
+    assert(!w.host_state && !owner && !reason.data);
+    peer_eof(peer);
+    assert(loopback_signals_restore() == 0);
     assert(close(listener) == 0);
 }
 

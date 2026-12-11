@@ -5,14 +5,14 @@
 #include <limits.h>
 #include <poll.h>
 #include <stdbool.h>
-#include <stdlib.h>
-
 #include <stdint.h>
+#include <stdlib.h>
 
 extern bool settings_pending_ready(void *, int *, bool *, int *);
 extern bool settings_pending_cancel(void *);
 extern void settings_pending_poll_error(void *, int);
 extern void settings_pending_withdraw(void *);
+
 static inline uint64_t settings_pick_waiting(void *const *states, uint64_t count) {
     if (!count || count >= SIZE_MAX / sizeof(struct pollfd) ||
         (uint64_t)(nfds_t)(count + 1) != count + 1) abort();
