@@ -174,7 +174,7 @@ fn walking_a_generated_moved_cursor_twice_is_stuck_and_rejected_o2() {
     let (program, _) = source.split_once("//! check").unwrap();
     let wrong = program.replace(
         "│ ■ seen {out, log}\n╵",
-        "│ ∀ again ∈ iter\n│ ║ out.push(u64(again))\n│ ■ seen {out, log}\n╵",
+        "│ ∀ extra ∈ iter\n│ ║ out.push(u64(extra))\n│ ■ seen {out, log}\n╵",
     );
     let script = format!("{wrong}//! run walk([]) => stuck X2 E-Var\n");
     let report = script::check_surface(&script);
