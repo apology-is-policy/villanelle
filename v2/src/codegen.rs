@@ -6615,8 +6615,6 @@ fn emit_body_unit<'a>(
         if let Some(ptr) = unit_out_fault {
             fields.push(("ptr".into(), ptr));
         }
-        let types: Vec<_> = fields.iter().map(|(ty, _)| ty.as_str()).collect();
-        let _ = writeln!(out, "%vn2.await.{name} = type {{ {} }}", types.join(", "));
         tasks::emit_nested_entry(out, name.as_str(), &fields, &emitter.slots, points);
     } else {
         let _ = writeln!(out, "entry:");
@@ -8635,6 +8633,28 @@ fn emit_program_bodies<'a>(
     term_tys: &[Option<Type>],
     usize_bits: u32,
 ) -> Result<(), String> {
+    // LLVM needs the full operand layout before a containing member's GEP,
+    // including across recursive supervision edges.
+    for (id, boundary) in program
+        .boundaries
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| b.is_async)
+    {
+        let mut fields: Vec<_> = boundary
+            .parameters
+            .iter()
+            .map(|p| llvm_ty(program, &p.ty, usize_bits))
+            .collect();
+        if boundary.may_fault {
+            fields.push("ptr".into());
+        }
+        let _ = writeln!(
+            body_out,
+            "%vn2.await.boundary_{id} = type {{ {} }}",
+            fields.join(", ")
+        );
+    }
     tasks::emit_support(body_out, program, reg, term_tys)?;
     // Named boundaries (`@vn2_boundary_<id>` + `@vn2_boundary_b2_<id>`).
     for (bid, bdef) in program.boundaries.iter().enumerate() {
