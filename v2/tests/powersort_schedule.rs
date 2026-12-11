@@ -240,7 +240,9 @@ fn compiled_schedule_emits_the_same_triples_and_never_exceeds_a_words_stack() {
 
 #[test]
 fn an_inverted_power_comparison_changes_the_merge_order() {
-    let mutant = SCHEDULE.replace("depth > power", "depth < power");
+    // Draining still removes a record. Reverse only the incoming-boundary
+    // decision so the mutant satisfies the stack-size and mode contracts.
+    let mutant = SCHEDULE.replace("depth > power", "power = 0 ∨ depth < power");
     let core = core(&mutant, "");
     check::check(&villanelle_v2::load(&core).unwrap()).unwrap();
     let (want, _) = expected(&[2, 4, 6, 8]);
