@@ -18,18 +18,18 @@ extern async control tick(id: u32) ■ ready │ cancelled uses io.net
 extern control mark(n: usize) ■ marked uses io.net
 control plain(source: [entry]) ■ done {n: usize}
 │ rule := ascending {}
-│ Δ ordering.sort(▾source, &rule): sorted {values}
+│ Δ ordering.sort(source, &rule): sorted {values}
 │ ■ done {len(values)}
 ╵
 async control work(source: [entry]) ■ done {n: usize} │ stopped uses io.net
 │ Δ await tick(1): ready │ cancelled → ■ stopped
-│ Δ plain(▾source): done {n}
+│ Δ plain(source): done {n}
 │ Δ mark(n): marked
 │ Δ await tick(2): ready │ cancelled → ■ stopped
 │ ■ done {n}
 ╵
 control run_work(source: [entry]) ■ done {n: usize} │ stopped uses io.net
-│ forward run work(▾source)
+│ forward run work(source)
 ╵
 "#;
 
