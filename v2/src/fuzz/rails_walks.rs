@@ -1,7 +1,5 @@
-//! Seeded Rails walks over vectors and iterator implementations ([U10], [U25]).
-//! Each draw has two renderings: the
-//! original Rails and an explicit core loop indexing the original vector.
-//! Both must produce the ordered observations computed here from the inputs.
+//! Seeded [U10] walks. The generated Rails and an independently written
+//! core loop must both produce the observations calculated from the inputs.
 
 use super::{Checked, Finding, Options, Report, checker, configs};
 use crate::codegen::run_native_batch;
@@ -12,6 +10,7 @@ use crate::{script, surface};
 use std::fmt::Write;
 
 mod iterators;
+mod maps;
 mod ranges;
 
 #[derive(Clone, Copy)]
@@ -51,6 +50,7 @@ struct Vector {
 enum Source {
     Vector(Vector),
     Iterator(iterators::Cursor),
+    Map(maps::Map),
     Range(ranges::Range),
 }
 
@@ -67,7 +67,9 @@ impl Walk {
     fn draw(seed: u64) -> Option<Self> {
         let mut rng = Rng::new(mix(&[seed, 0x7261696c77616c6b]));
         if !rng.chance(1, 16) {
-            return iterators::draw(seed).or_else(|| ranges::draw(seed));
+            return iterators::draw(seed)
+                .or_else(|| ranges::draw(seed))
+                .or_else(|| maps::draw(seed));
         }
         let element = *rng.pick(&["u8", "u16", "u32"]);
         let borrowed = rng.chance(1, 2);
@@ -107,6 +109,7 @@ impl Walk {
         let vector = match self.source {
             Source::Vector(vector) => vector,
             Source::Iterator(cursor) => return cursor.expected(self, input),
+            Source::Map(map) => return map.expected(self, input),
             Source::Range(range) => return range.expected(input),
         };
         let mut out = Vec::new();
@@ -121,8 +124,9 @@ impl Walk {
 
     fn arguments(&self, input: &[u64]) -> String {
         match self.source {
+            Source::Map(map) => map.arguments(input),
             Source::Range(range) => range.arguments(input),
-            _ => format!("{input:?}"),
+            Source::Vector(_) | Source::Iterator(_) => format!("{input:?}"),
         }
     }
 
@@ -144,6 +148,7 @@ impl Walk {
         let vector = match self.source {
             Source::Vector(vector) => vector,
             Source::Iterator(cursor) => return cursor.rails(self),
+            Source::Map(map) => return map.rails(self),
             Source::Range(range) => return range.rails(self),
         };
         let ty = self.element;
@@ -183,6 +188,7 @@ impl Walk {
         let vector = match self.source {
             Source::Vector(vector) => vector,
             Source::Iterator(cursor) => return cursor.reference(self),
+            Source::Map(map) => return map.reference(self),
             Source::Range(range) => return range.reference(self),
         };
         let start = usize::from(vector.tail);
@@ -232,6 +238,7 @@ pub fn source(seed: u64, fuel: u64) -> Option<String> {
 pub struct Counts {
     pub programs: u64,
     pub iterator_programs: u64,
+    pub map_programs: u64,
     pub range_programs: u64,
     pub accepted_pairs: u64,
     /// One pair is the same input and width on the lowered and explicit core.
@@ -247,6 +254,7 @@ pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
     let reference = format!("{}{}", walk.reference(), directives);
     report.rails_walks.programs += 1;
     report.rails_walks.iterator_programs += u64::from(matches!(walk.source, Source::Iterator(_)));
+    report.rails_walks.map_programs += u64::from(matches!(walk.source, Source::Map(_)));
     report.rails_walks.range_programs += u64::from(matches!(walk.source, Source::Range(_)));
     if let Err(detail) = compare_walk(
         &walk,
@@ -321,8 +329,11 @@ fn compare_walk(
                     || !result.oracle.trace.is_empty()
                 {
                     return Err(format!(
-                        "{label}({input:?}), usize {bits}: expected {expected}, got {} with {:?}, {:?}",
-                        result.oracle.end, result.oracle.trace, result.verdict
+                        "{label}({}), usize {bits}: expected {expected}, got {} with {:?}, {:?}",
+                        walk.arguments(input),
+                        result.oracle.end,
+                        result.oracle.trace,
+                        result.verdict
                     ));
                 }
             }
@@ -343,7 +354,8 @@ fn compare_walk(
                     let expected = walk.expected(input);
                     if end.to_string() != expected || !trace.is_empty() {
                         return Err(format!(
-                            "native({input:?}) usize {bits} -O{level}: expected {expected}, got {end} with {trace:?}"
+                            "native({}) usize {bits} -O{level}: expected {expected}, got {end} with {trace:?}",
+                            walk.arguments(input)
                         ));
                     }
                     counts.native_runs += 1;
@@ -382,6 +394,26 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.starts_with("explicit core loop("), "{err}");
+        assert_eq!(counts.accepted_pairs, 1);
+    }
+    #[test]
+    fn the_map_reference_must_visit_the_largest_key() {
+        let walk = Walk::draw(116).unwrap();
+        assert!(matches!(walk.source, Source::Map(_)));
+        let options = Options::default();
+        let directives = walk.directives(options.fuel);
+        let reference = walk.reference().replace("k = 256", "k ≥ 255");
+        let mut counts = Counts::default();
+        let error = compare_walk(
+            &walk,
+            &walk.rails(),
+            &directives,
+            &format!("{reference}{directives}"),
+            &options,
+            &mut counts,
+        )
+        .unwrap_err();
+        assert!(error.starts_with("explicit core loop({255 ↦"), "{error}");
         assert_eq!(counts.accepted_pairs, 1);
     }
 }

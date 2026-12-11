@@ -12,12 +12,40 @@ fn the_seeded_rails_source_varies_the_walk_and_the_ordered_observations() {
         .iter()
         .filter(|s| s.contains("implement iterator"))
         .collect();
+    let maps: Vec<_> = sources
+        .iter()
+        .filter(|s| s.contains("∀ key, value ∈ table"))
+        .collect();
     let vectors = sources
         .iter()
         .filter(|s| s.starts_with("control walk(values:"))
         .count();
-    assert_eq!((vectors, iterators.len()), (29, 23));
-    assert_eq!(sources.len() - vectors - iterators.len(), 37);
+    let ranges = sources
+        .iter()
+        .filter(|s| s.starts_with("control walk(low:"))
+        .count();
+    assert_eq!(
+        (vectors, iterators.len(), ranges, maps.len()),
+        (29, 23, 37, 32)
+    );
+    assert_eq!(
+        sources.len(),
+        vectors + iterators.len() + ranges + maps.len()
+    );
+    for fragment in [
+        "■ auto",
+        "table: &u8 ⇀",
+        "table: u8 ⇀",
+        "║ ? value =",
+        "║ position ←",
+        "run walk(∅)",
+        "run walk({255 ↦",
+    ] {
+        assert!(
+            maps.iter().any(|source| source.contains(fragment)),
+            "{fragment}"
+        );
+    }
     for fragment in [
         "■ auto",
         "it.source[it.at]",
@@ -202,6 +230,73 @@ fn walking_a_generated_moved_cursor_twice_is_stuck_and_rejected_o2() {
     let error = villanelle_v2::check::check(&typed)
         .expect_err("the old name moved into the first traversal");
     assert_eq!(error.clause, "O2");
+}
+
+#[test]
+fn ordered_map_walks_match_sorted_entries_and_exhaustive_key_lookup_at_both_widths() {
+    // Seed 12 exits in the middle of a 72-entry map held by value. Seed 116
+    // walks all 67 entries of a shared map. Both input maps start with keys
+    // 255 and 0, and the other keys arrive in the order of the seed's draw.
+    for (seed, size) in [(12, 72), (116, 67)] {
+        let options = fuzz::Options {
+            slice: 5,
+            native: true,
+            entries: 1,
+            hosts: 1,
+            ..Default::default()
+        };
+        let report = fuzz::campaign(seed, 1, &options);
+        assert!(
+            report.findings.is_empty(),
+            "seed {seed}: {:?}",
+            report.findings
+        );
+        let counts = report.rails_walks;
+        assert_eq!(
+            (
+                counts.map_programs,
+                counts.accepted_pairs,
+                counts.compared_pairs,
+                counts.native_runs
+            ),
+            (1, 1, 6, 12)
+        );
+        let source = fuzz::rails_walk_source(seed, 200_000).unwrap();
+        let data = source
+            .lines()
+            .rfind(|line| line.starts_with("//! run"))
+            .unwrap();
+        let (_, literal) = data.split_once("walk({").unwrap();
+        let (literal, _) = literal.split_once("})").unwrap();
+        let keys: Vec<u8> = literal
+            .split(',')
+            .map(|entry| {
+                let (key, _) = entry.split_once('↦').unwrap();
+                key.trim().parse().unwrap()
+            })
+            .collect();
+        assert_eq!(&keys[..2], &[255, 0]);
+        assert_eq!(keys.len(), size);
+        assert_eq!(
+            keys.into_iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            size
+        );
+        assert!(source.contains("out.push(u64(key))"));
+        let wrong = source.replace("out.push(u64(key))", "out.push(u64(value))");
+        let result = script::check_surface(&wrong);
+        assert_eq!(result.runs, 3);
+        assert!(result.stuck.is_empty());
+        assert!(
+            result
+                .failures
+                .iter()
+                .any(|message| message.contains("run walk: expected")),
+            "{:?}",
+            result.failures
+        );
+    }
 }
 
 #[test]

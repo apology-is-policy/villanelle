@@ -1760,6 +1760,9 @@ December, with closures in one program in four, refuses the same two
 seeds in the same places. At the iterator checkpoint `48438e9`, the
 checker accepted 9,998 of 10,000. The saved programs for both refusals
 were byte-identical to their previous inputs (oracle section 16.66).
+The full comparison on 11 December after adding the source walks again
+retained both inputs. All 2,278 generated Rails pairs checked in the
+10,000-seed campaign (oracle section 16.76).
 Owed: the queries that take
 the steps, traced as for RC35 and RC38, and a repair measured on the
 kernels, these two seeds and the long campaigns of every slice.
@@ -4726,7 +4729,10 @@ Approved by the author on 23 November 2026, in this order:
    (oracle section 16.74). It draws half-open integer walks with equal,
    reversed, singleton and longer ranges, including signed and unsigned
    64-bit limits. The same 900 seeds draw 58 such walks (oracle section
-   16.75). Map and by-value vector walks still lack source draws. A field-directed mutator
+   16.75). They also draw 50 ordered-map walks. Both the original and an
+   exhaustive core lookup agree with independently sorted entries (oracle
+   section 16.76). By-value vector walks still lack source draws. A field-directed
+   mutator
    now exercises the element loan of seed 111 before projection. The
    original finishes and the new borrow is refused by [L3] and stuck at
    [X4]. The 40-seed campaign and the 100-pair audit are recorded in

@@ -817,6 +817,12 @@ impl Report {
                 walks.iterator_programs
             ));
         }
+        if walks.map_programs > 0 {
+            out.push_str(&format!(
+                "{} of the Rails walks visit ordered map entries\n",
+                walks.map_programs
+            ));
+        }
         if walks.range_programs > 0 {
             out.push_str(&format!(
                 "{} Rails walks traverse an integer range\n",

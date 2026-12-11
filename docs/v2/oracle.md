@@ -5688,6 +5688,39 @@ source walks. All 330 input/width pairs and 660 compiled walk executions
 gave the expected results, alongside 93,864 matching compiled core
 observations. Both campaigns had zero findings.
 
+### 16.76 Ordered map walks in the source generator, 11 December 2026
+
+A slice 5 seed can now walk the entries of an owned or borrowed map in
+Rails. It receives its keys out of order. An explicit core loop tries
+each possible `u8` key with `get`, and the third comparison computes the
+expected sequence using a Rust `BTreeMap`. The draw varies the emitted
+keys, values and positions, the declared result, and early exit. Seed
+12 stops during a 72-key owned map. Seed 116 traverses a borrowed map
+of 67 keys. Empty inputs and a singleton with key 255 are exercised in
+both. Stopping the reference search before 255 loses this singleton.
+Emitting the value in place of its key keeps a well-typed Rails walk but
+changes the observations.
+
+`vn2 fuzz --slice 5 --seed 1 --count 900 --seconds 10` drew 50 map
+walks and retained all 165 preceding source draws. All 215 source pairs
+and 1,406 input/width comparisons agreed, alongside 143,514 ordinary
+core runs. With `--count 300 --native`, 17 of the 65 walks traversed
+maps. Both optimization levels and widths yielded 864 compiled
+executions of the source programs, alongside the 93,864 compiled
+observations of the ordinary programs. Both campaigns had zero findings.
+
+The full regression comparison at the tenth checkpoint used the same
+twenty campaigns as at `48438e9` (section 16.66). Eighteen reports
+were byte-identical. All twenty exit statuses and all three previous
+finding files matched. The changed slice 5 draw gave 1,600,245 ordinary
+runs at 10,000 seeds, compared with 1,601,463 at the preceding gate.
+It added 2,278 Rails pairs, all checked, and 14,756 input/width
+comparisons. The two existing [J6] refusals at seeds 3338 and 4762
+remain. The 40-seed mutant campaign gave 17,187 mutants and retained
+the identical unanswered seed 4 input (section 16.73). Those two
+campaigns returned status 1. No new finding was observed. The complete
+reports and witness files are in [the campaign run](https://github.com/apology-is-policy/villanelle/actions/runs/48743608696).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
