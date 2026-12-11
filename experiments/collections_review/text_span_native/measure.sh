@@ -30,7 +30,16 @@ if [[ -n ${3:-} ]]; then
     options+=(-DCOMPARE_PREVIOUS)
     objects+=("$out/previous.o")
 fi
-clang -std=c11 -O3 -march=native -Wall -Wextra -Werror -I"$out" "${options[@]}" "$probe/driver.c" \
-    "${objects[@]}" -Wl,--wrap=malloc,--wrap=realloc,--wrap=free -o "$out/probe"
-"$out/probe" > "$out/raw.csv"
-objdump -dr "$out/probe" > "$out/disassembly.txt"
+run_probe() {
+    local target=$1
+    shift
+    mkdir -p "$target"
+    clang -std=c11 -O3 -march=native -Wall -Wextra -Werror -I"$out" "${options[@]}" "$probe/driver.c" \
+        "$@" -Wl,--wrap=malloc,--wrap=realloc,--wrap=free -o "$target/probe"
+    "$target/probe" > "$target/raw.csv"
+    objdump -dr "$target/probe" > "$target/disassembly.txt"
+}
+run_probe "$out" "${objects[@]}"
+if [[ -n ${3:-} ]]; then
+    run_probe "$out/previous_first" "$out/previous.o" "$out/matched.o" "$out/module.o"
+fi
