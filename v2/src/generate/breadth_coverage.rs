@@ -374,6 +374,7 @@ impl Coverage {
             typed::Expr::Struct(_, items, _)
             | typed::Expr::Variant(_, _, items, _)
             | typed::Expr::Vector(items, _)
+            | typed::Expr::TextJoin(items)
             | typed::Expr::Call(_, items, _) => {
                 for item in items {
                     self.expressions(item);

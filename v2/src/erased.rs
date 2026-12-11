@@ -19,8 +19,8 @@
 use crate::host::{Completion, Host};
 use crate::int::Int;
 use crate::oracle::{
-    Config, Event, FrameRequests, HOST_SCOPE, RuntimePlace, RuntimeStep, ScopeId, TaskSetId, Value,
-    lent_within, list, through_stored_borrows,
+    Config, Event, HOST_SCOPE, RuntimePlace, RuntimeStep, ScopeId, StorageRequests, TaskSetId,
+    Value, lent_within, list, through_stored_borrows,
 };
 use crate::syntax::escape_string;
 use crate::typed::{
@@ -115,7 +115,7 @@ impl Shape {
 /// The arithmetic of the machine.
 #[derive(Clone, Copy)]
 struct Arith<'a> {
-    frames: &'a FrameRequests<'a>,
+    frames: &'a StorageRequests<'a>,
     program: &'a Program,
     usize_bits: u32,
 }
@@ -480,6 +480,17 @@ impl Arith<'_> {
                 self.int_value(len, IntType::Usize)
             }
             Expr::Clone(place, _) => self.eval(place, names)?,
+            Expr::TextJoin(parts) => {
+                let mut text = String::new();
+                for part in parts {
+                    let value = self.eval(part, names)?;
+                    crate::oracle::append_text_part(&mut text, value)?;
+                }
+                if self.frames.denies_text(text.len()) {
+                    return Err("interpolation exceeds text capacity".into());
+                }
+                Value::String(text)
+            }
             Expr::Trim(arg) => {
                 let Value::String(s) = self.eval(arg, names)? else {
                     return Err("`trim` on non-string".to_string());
@@ -805,6 +816,11 @@ fn collect_consumed_vars(
         Expr::Struct(_, fields, _) | Expr::Variant(_, _, fields, _) | Expr::Vector(fields, _) => {
             for f in fields {
                 collect_consumed_vars(program, body, f, true, out);
+            }
+        }
+        Expr::TextJoin(parts) => {
+            for part in parts {
+                collect_consumed_vars(program, body, part, false, out);
             }
         }
         Expr::Field(base, _, _, _)
@@ -2012,6 +2028,20 @@ impl<'a> Machine<'a> {
             Expr::Clone(place, _) => {
                 let v = self.eval_expr(place)?;
                 self.deref_value(&v)?
+            }
+            Expr::TextJoin(parts) => {
+                let mut text = String::new();
+                for part in parts {
+                    let value = {
+                        let value = self.eval_expr(part)?;
+                        self.deref_value(&value)?
+                    };
+                    crate::oracle::append_text_part(&mut text, value)?;
+                }
+                if self.arith.frames.denies_text(text.len()) {
+                    return Err("interpolation exceeds text capacity".into());
+                }
+                Value::String(text)
             }
             Expr::Trim(arg) => {
                 let v = self.eval_expr(arg)?;
@@ -3900,7 +3930,7 @@ pub fn run(
             )
         })
         .collect();
-    let frames = FrameRequests::new(config);
+    let frames = StorageRequests::new(config);
     let arith = Arith {
         frames: &frames,
         program,

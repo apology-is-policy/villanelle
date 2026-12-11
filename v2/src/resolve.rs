@@ -1004,6 +1004,7 @@ impl Typer<'_> {
                 (Some(a), _) | (_, Some(a)) => Some(a),
                 (None, None) => None,
             },
+            syntax::Expr::Call(name, _) if name == "$text_join" => Some(Type::String),
             syntax::Expr::Call(name, arguments) => {
                 if let Some((_, Type::Callable(callable))) = self.scope.find(name) {
                     return match &callable.result {
@@ -1954,6 +1955,25 @@ impl Typer<'_> {
             }
             syntax::Expr::Cond(condition, chosen, other) => {
                 self.conditional(condition, chosen, other, expected)
+            }
+            syntax::Expr::Call(name, parts) if name == "$text_join" => {
+                if *expected != Type::String {
+                    return self.error(format!(
+                        "interpolation yields string, and {expected} is expected"
+                    ));
+                }
+                let mut built = Vec::with_capacity(parts.len());
+                for part in parts {
+                    let part = self.infer(part)?;
+                    if !matches!(part.ty(), Type::String | Type::Int(_)) {
+                        return self.error(format!(
+                            "interpolation reads an integer or a string, found {}",
+                            part.ty()
+                        ));
+                    }
+                    built.push(part);
+                }
+                Ok(Expr::TextJoin(built))
             }
             syntax::Expr::Call(name, arguments) => {
                 if let Some((var, Type::Callable(callable))) = self.scope.find(name) {
@@ -5351,7 +5371,10 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
             calls(base, out);
             calls(idx, out);
         }
-        Expr::Struct(_, items, _) | Expr::Variant(_, _, items, _) | Expr::Vector(items, _) => {
+        Expr::Struct(_, items, _)
+        | Expr::Variant(_, _, items, _)
+        | Expr::Vector(items, _)
+        | Expr::TextJoin(items) => {
             for item in items {
                 calls(item, out);
             }

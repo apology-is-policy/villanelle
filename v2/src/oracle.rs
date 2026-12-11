@@ -355,16 +355,18 @@ pub struct FrameRefusal {
     pub after: u64,
 }
 
-pub(crate) struct FrameRequests<'a> {
+pub(crate) struct StorageRequests<'a> {
+    config: &'a Config,
     refusal: Option<&'a FrameRefusal>,
     remaining: std::cell::Cell<u64>,
     refused: std::cell::Cell<bool>,
 }
 
-impl<'a> FrameRequests<'a> {
+impl<'a> StorageRequests<'a> {
     pub(crate) fn new(config: &'a Config) -> Self {
         let refusal = config.frame_refusal.as_ref();
         Self {
+            config,
             refusal,
             remaining: std::cell::Cell::new(refusal.map_or(0, |r| r.after)),
             refused: std::cell::Cell::new(false),
@@ -381,6 +383,14 @@ impl<'a> FrameRequests<'a> {
         }
         self.refused.set(true);
         true
+    }
+
+    pub(crate) fn denies_text(&self, len: usize) -> bool {
+        if self.config.exceeds(0, len) {
+            self.refused.set(true);
+            return true;
+        }
+        false
     }
 
     pub(crate) fn refused(&self) -> bool {
@@ -1300,7 +1310,7 @@ impl Env for ActivationEnv<'_> {
 }
 
 struct Evaluator<'a> {
-    frames: &'a FrameRequests<'a>,
+    frames: &'a StorageRequests<'a>,
     program: &'a Program,
     config: &'a Config,
 }
@@ -1383,6 +1393,20 @@ fn sign(operator: Arithmetic) -> &'static str {
         Arithmetic::Divide => "÷",
         Arithmetic::Remainder => "mod",
     }
+}
+
+/// The bytes contributed by an interpolation operand. Both interpreters
+/// check its type independently when reading a program.
+pub(crate) fn append_text_part(out: &mut String, value: Value) -> Result<(), &'static str> {
+    match value {
+        Value::String(s) => out.push_str(&s),
+        Value::Int(i) => {
+            use std::fmt::Write;
+            write!(out, "{i}").expect("writing to a String");
+        }
+        _ => return Err("interpolation requires an integer or a string"),
+    }
+    Ok(())
 }
 
 fn value_len(value: &Value) -> Result<Int, Fail> {
@@ -1535,6 +1559,19 @@ impl Evaluator<'_> {
             Expr::EmptyMap(_) => Value::Map(BTreeMap::new()),
             Expr::Len(place) => Value::Int(value_len(&self.value(place, env)?)?),
             Expr::Clone(place, _) => self.value(place, env)?,
+            Expr::TextJoin(parts) => {
+                let mut text = String::new();
+                for part in parts {
+                    let value = self.value(part, env)?;
+                    if let Err(message) = append_text_part(&mut text, value) {
+                        return fail(10, "E-Text", message);
+                    }
+                }
+                if self.frames.denies_text(text.len()) {
+                    return fail(0, "E-Exhaust", "interpolation exceeds text capacity");
+                }
+                Value::String(text)
+            }
             Expr::Trim(arg) => {
                 let Value::String(s) = self.value(arg, env)? else {
                     return fail(10, "E-Fn", "`trim` expects a string");
@@ -1798,6 +1835,16 @@ impl Evaluator<'_> {
             Expr::EmptyMap(_) => Value::Map(BTreeMap::new()),
             Expr::Len(place) => Value::Int(value_len(&self.term(place, env)?)?),
             Expr::Clone(place, _) => self.term(place, env)?,
+            Expr::TextJoin(parts) => {
+                let mut text = String::new();
+                for part in parts {
+                    let value = self.term(part, env)?;
+                    if let Err(message) = append_text_part(&mut text, value) {
+                        return fail(10, "E-Text", message);
+                    }
+                }
+                Value::String(text)
+            }
             Expr::Trim(arg) => {
                 let Value::String(s) = self.term(arg, env)? else {
                     return fail(10, "E-Formula", "`trim` expects a string");
@@ -1969,7 +2016,7 @@ impl Evaluator<'_> {
 type Given = (Completion<Value>, Vec<Value>);
 
 struct Machine<'a> {
-    frames: &'a FrameRequests<'a>,
+    frames: &'a StorageRequests<'a>,
     program: &'a Program,
     config: &'a Config,
     host: &'a mut dyn Host,
@@ -2837,6 +2884,22 @@ impl<'a> Machine<'a> {
                 v
             }
             Expr::Unbox(inner, _) => self.eval_expr(inner, consumed)?,
+            Expr::TextJoin(parts) => {
+                let mut text = String::new();
+                for part in parts {
+                    let value = {
+                        let value = self.eval_expr(part, false)?;
+                        self.deref_checked(&value)?
+                    };
+                    if let Err(message) = append_text_part(&mut text, value) {
+                        return fail(10, "E-Text", message);
+                    }
+                }
+                if self.frames.denies_text(text.len()) {
+                    return fail(0, "E-Exhaust", "interpolation exceeds text capacity");
+                }
+                Value::String(text)
+            }
             Expr::Trim(arg) => {
                 let v = self.eval_expr(arg, false)?;
                 let Value::String(s) = self.deref_checked(&v)? else {
@@ -5775,7 +5838,7 @@ pub fn signature_holds(
         old_parameters: arguments,
         fields: payload,
     };
-    let frames = FrameRequests::new(config);
+    let frames = StorageRequests::new(config);
     let evaluator = Evaluator {
         program,
         config,
@@ -5797,7 +5860,7 @@ pub fn run(
     // (section 4.3 of the core).
     let closed = crate::closing::closed(program);
     let program = &*closed;
-    let frames = FrameRequests::new(config);
+    let frames = StorageRequests::new(config);
     let mut machine = Machine {
         frames: &frames,
         program,
