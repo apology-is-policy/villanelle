@@ -78,6 +78,9 @@ implement ordering.comparator for direction
 control combine(left: [row], right: [row], rule: &direction) ■ merged {values: [row]}
 │ forward ordering.merge(left, right, rule)
 ╵
+
+//! run combine([row {0, "a"}, row {0, "b"}], [row {1, "c"}], direction {false}) => done merged {[row {0, "a"}, row {0, "b"}, row {1, "c"}]}
+//! run combine([row {0, "a"}, row {0, "b"}], [row {1, "c"}], direction {true}) => done merged {[row {1, "c"}, row {0, "a"}, row {0, "b"}]}
 "#;
 
 // The independently allocated names move into the output and are released there.
@@ -126,14 +129,14 @@ fn a_c_caller_keeps_the_comparator_separate_and_recovers_every_owner() {
     std::fs::create_dir_all(&tmp).unwrap();
     let caller = tmp.join("caller.rails");
     let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("library/ordering.rails");
-    std::fs::write(
-        &caller,
-        format!(
-            "import \"{}\" as ordering\n{PUBLIC_MERGE}",
-            library.display()
-        ),
-    )
-    .unwrap();
+    let source = format!(
+        "import \"{}\" as ordering\n{PUBLIC_MERGE}",
+        library.display()
+    );
+    std::fs::write(&caller, &source).unwrap();
+    let report = script::check_surface_entry(caller.to_str().unwrap(), &source);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (2, 2));
     let program = load_surface_file(caller.to_str().unwrap()).unwrap();
     check::check(&program).unwrap().revalidate().unwrap();
     std::fs::write(tmp.join("host.c"), HOST).unwrap();
