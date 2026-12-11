@@ -24,4 +24,5 @@ jobs:
           p.write_text(s.replace("drop(owner.stream);","std::mem::forget(owner.stream);"))
           PYTHON
           if v2/applications/settings/host/client/smoke.sh v2/target/debug/vn2 > "$RUNNER_TEMP/wrong.log" 2>&1; then exit 1; fi
+          tail -10 "$RUNNER_TEMP/wrong.log"
           grep -F 'poll(&p, 1, 1500) == 1' "$RUNNER_TEMP/wrong.log"
