@@ -1,13 +1,28 @@
 extern resource http_listener
+extern resource http_connection on fault release
 extern control http_listen(port: u32)
     ■ listening {listener: http_listener, authority: string} │ failed {message: string}
     uses net.listen
+extern async control http_accept(listener: &http_listener, idle_ms: u32)
+    ■ accepted {connection: http_connection} │ idle │ failed {message: string} │ cancelled
+    uses net.accept
+extern control http_close(connection: http_connection) ■ closed │ failed {message: string}
 extern control http_release(listener: http_listener) ■ released
 
 pub control listen(port: u32)
     ■ listening {listener: http_listener, authority: string} │ failed {message: string}
     uses net.listen
 │ forward http_listen(port)
+╵
+
+pub async control accept_cancellable(listener: &http_listener, idle_ms: u32)
+    ■ accepted {connection: http_connection} │ idle │ failed {message: string} │ cancelled
+    uses net.accept
+│ forward await http_accept(listener, idle_ms)
+╵
+
+pub contingent control close(connection: http_connection) ■ closed │ failed {message: string}
+│ forward http_close(▾connection)
 ╵
 
 pub control release(listener: http_listener) ■ released

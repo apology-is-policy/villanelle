@@ -9,9 +9,9 @@ bits=$(getconf LONG_BIT)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-"$vn2" format "$source" "$host/ownership.rails" --check
-"$vn2" test "$host/ownership.rails"
-"$vn2" check "$source" --certificates > "$tmp/certificates"
+"$vn2" format "$source" "$host/ownership.rails" "$host/accept_smoke.rails" --check
+"$vn2" test "$host/ownership.rails" "$host/accept_smoke.rails"
+"$vn2" check "$source" "$host/accept_smoke.rails" --certificates > "$tmp/certificates"
 "$vn2" validate "$tmp/certificates"
 # The refusal and the stuck run name the second consumption of the same handle.
 mkdir -p "$tmp/host/loopback"
@@ -20,8 +20,6 @@ sed '/^│ loopback.release(▾listener)$/p' "$host/ownership.rails" > "$tmp/hos
 if "$vn2" test "$tmp/host/loopback/repeated.rails" > "$tmp/repeated.log"; then exit 1; fi
 grep -F '[O2]' "$tmp/repeated.log"
 grep -F 'stuck X2 E-Var' "$tmp/repeated.log"
-"$vn2" emit-c "$source" --usize "$bits" > "$tmp/loopback.h"
-"$vn2" emit-llvm "$source" --usize "$bits" > "$tmp/loopback.ll"
 cargo fmt --manifest-path "$host/Cargo.toml" --check
 cargo clippy --locked --manifest-path "$host/Cargo.toml" --target-dir "$tmp/target" --all-targets -- -D warnings
 cargo build --locked --release --manifest-path "$host/Cargo.toml" --target-dir "$tmp/target"
@@ -30,12 +28,22 @@ if [[ $(uname -s) == Linux ]]; then libs+=(-ldl -lrt -lutil); fi
 flags=()
 if [[ ${SANITIZE:-0} == 1 ]]; then
     flags+=(-g -fsanitize=address -fno-omit-frame-pointer)
-    sed '/^define /s/ {$/ sanitize_address {/' "$tmp/loopback.ll" > "$tmp/checked.ll"
-    mv "$tmp/checked.ll" "$tmp/loopback.ll"
 fi
-for opt in 0 2; do
-    "$cc" "-O$opt" "${flags[@]}" -c "$tmp/loopback.ll" -o "$tmp/loopback.o"
-    "$cc" "-O$opt" "${flags[@]}" -std=c11 -Wall -Wextra -Werror -I "$tmp" "$host/adapter.c" \
-        "$host/smoke.c" "$tmp/loopback.o" "$tmp/target/release/libvillanelle_loopback_host.a" "${libs[@]}" -o "$tmp/consumer"
-    "$tmp/consumer"
-done
+native() {
+    local module=$1 driver=$2
+    "$vn2" emit-c "$module" --usize "$bits" > "$tmp/loopback.h"
+    "$vn2" emit-llvm "$module" --usize "$bits" > "$tmp/loopback.ll"
+    if [[ ${SANITIZE:-0} == 1 ]]; then
+        sed '/^define /s/ {$/ sanitize_address {/' "$tmp/loopback.ll" > "$tmp/checked.ll"
+        mv "$tmp/checked.ll" "$tmp/loopback.ll"
+    fi
+    for opt in 0 2; do
+        "$cc" "-O$opt" "${flags[@]}" -c "$tmp/loopback.ll" -o "$tmp/loopback.o"
+        "$cc" "-O$opt" "${flags[@]}" -std=c11 -Wall -Wextra -Werror -I "$tmp" "$host/adapter.c" \
+            "$host/wait.c" "$driver" "$tmp/loopback.o" "$tmp/target/release/libvillanelle_loopback_host.a" \
+            "${libs[@]}" -o "$tmp/consumer"
+        "$tmp/consumer"
+    done
+}
+native "$source" "$host/smoke.c"
+native "$host/accept_smoke.rails" "$host/accept_smoke.c"
