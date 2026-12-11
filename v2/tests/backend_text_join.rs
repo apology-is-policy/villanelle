@@ -117,6 +117,7 @@ control ordered(a : &string, b : &string, c : &string) ■ { result {joined : st
 #include <stdlib.h>
 #include <string.h>
 
+void observed_exhaust(void) { exit(73); }
 static unsigned requests;
 void *observed_malloc(size_t size) {
     // Each trim and then the whole result, including each trailing NUL.
@@ -147,7 +148,8 @@ int main(int argc, char **argv) {
         std::fs::write(dir.join("join.h"), header).unwrap();
         let mut ir = emit_llvm(&typed, bits)
             .unwrap()
-            .replace("@malloc(", "@observed_malloc(");
+            .replace("@malloc(", "@observed_malloc(")
+            .replace("@llvm.trap()", "@observed_exhaust()");
         // Probe the same checked arithmetic used for each segment and the
         // terminating byte, without constructing an invalid input descriptor.
         ir.push_str(&format!(
@@ -196,13 +198,9 @@ done:
                 "last representable sum"
             );
             for mode in ["2", "3"] {
-                use std::os::unix::process::ExitStatusExt;
                 let status = Command::new(&exe).arg(mode).status().unwrap();
-                // llvm.trap, not the allocator or a failed C assertion.
-                assert!(
-                    matches!(status.signal(), Some(4 | 5)),
-                    "usize {bits} {opt} mode {mode}: {status}"
-                );
+                // Only the generated exhaust path can reach this exit.
+                assert_eq!(status.code(), Some(73), "usize {bits} {opt} mode {mode}");
             }
         }
     }
