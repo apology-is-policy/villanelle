@@ -1,0 +1,13 @@
+n,pattern,descending,implementation,total_instructions,main_function,main_function_instructions
+257,random,0,rails,84356,vn2_ctrl_6,67457
+257,random,0,rust_powersort,50698,rust::prepare,18220
+257,random,0,rust_std,43061,"core::slice::sort::stable::quicksort::quicksort::<rust::Row, <[rust::Row]>::sort_by<rust::run::{closure#0}>::{closure#0}>'2",5315
+32,duplicates,1,rails,7597,vn2_ctrl_6,7466
+32,duplicates,1,rust_powersort,4351,rust::prepare,1792
+32,duplicates,1,rust_std,3365,"core::slice::sort::stable::quicksort::quicksort::<rust::Row, <[rust::Row]>::sort_by<rust::run::{closure#0}>::{closure#0}>",730
+4096,sorted,0,rails,61581,vn2_ctrl_6,61450
+4096,sorted,0,rust_powersort,57440,rust::prepare,40982
+4096,sorted,0,rust_std,66105,"core::slice::sort::stable::drift::sort::<rust::Row, <[rust::Row]>::sort_by<rust::run::{closure#0}>::{closure#0}>",24580
+4096,duplicates,0,rails,1566782,vn2_ctrl_6,913741
+4096,duplicates,0,rust_powersort,1088994,rust::prepare,253707
+4096,duplicates,0,rust_std,670094,__memcpy_avx_unaligned_erms,322199
