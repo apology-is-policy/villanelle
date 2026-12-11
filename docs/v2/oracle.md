@@ -7061,6 +7061,15 @@ persisted file and the matching primitive payloads for these exchanges.
 [Frozen service
 comparison](https://github.com/apology-is-policy/villanelle/actions/runs/48824074913)
 
+### 16.154 A pending socket operation in a stopped process report, 11 December 2026
+
+The native reporting fixture parks a socket operation, faults the owner and
+checks the resulting event history. The same opaque connection is released
+once. The existing real peer and file checks still run with reporting enabled.
+
+Run `applications/settings/host/smoke.sh target/debug/vn2`. Changing the
+release label in the report is detected by the Python consumer.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -22,7 +22,8 @@ static const vn2_string body = {contents, sizeof contents - 1, 0};
 static const vn2_string media = {"text/plain; charset=utf-8", 25, 0};
 static const vn2_string allow = {"GET, HEAD", 9, 0};
 
-uint8_t vn2_should_cancel_root(uint64_t turn) { (void)turn; return 0; }
+static int cancel_on_first_turn;
+uint8_t vn2_should_cancel_root(uint64_t turn) { return cancel_on_first_turn && turn == 1; }
 uint64_t vn2_pick_turn(uint64_t count) { require(count > 0, "ready tasks"); return 0; }
 
 static void consume_peer(int peer, const char *suffix, size_t suffix_len) {
@@ -122,6 +123,33 @@ static void reset(void) {
             VN2_LOOPBACK_HTTP__CLOSE_CLOSED, "consume reset connection");
 }
 
+static void withdrawn(void) {
+    struct socket_pair pair = open_pair();
+    struct request_fields fields = {0};
+    cancel_on_first_turn = 1;
+    require(receive_request(pair, &fields) == VN2_LOOPBACK_HTTP__RECEIVE_CANCELLABLE_CANCELLED,
+            "root withdrew pending receive");
+    cancel_on_first_turn = 0;
+    require(shutdown(pair.peer, SHUT_WR) == 0, "peer ends input");
+    require(receive_request(pair, &fields) == VN2_LOOPBACK_HTTP__RECEIVE_CANCELLABLE_FAILED &&
+            text_matches(fields.failed, "request reception already started", 33),
+            "first receive entered the frozen host before its withdrawal");
+    drop_text(fields.failed);
+    vn2_string failed;
+    require(vn2_call_loopback_http__close(pair.connection, &failed) ==
+            VN2_LOOPBACK_HTTP__CLOSE_CLOSED, "consume the borrowed connection");
+    consume_peer(pair.peer, "", 0);
+}
+
+static void implicit_release(void) {
+    struct socket_pair pair = open_pair();
+    vn2_string fault;
+    require(vn2_call_fault_connection(pair.connection, &fault) == VN2_FAULT &&
+            text_matches(fault, "request fault", 13), "propagate the generated fault");
+    drop_text(fault);
+    consume_peer(pair.peer, "", 0);
+}
+
 #define REFUSE(req, tag) refused_request(req, sizeof(req) - 1, VN2_LOOPBACK_HTTP__RECEIVE_CANCELLABLE_##tag)
 
 int main(void) {
@@ -140,6 +168,8 @@ int main(void) {
     REFUSE("", TIMED_OUT);
     REFUSE("", CANCELLED);
     reset();
+    withdrawn();
+    implicit_release();
     vn2_string report;
     require(settings_end_report((bytes){"completed", 9}, false, (bytes){0}, &report),
             "complete structured report");
