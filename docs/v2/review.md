@@ -110,7 +110,7 @@ the draw. Each has an explanation in `v2/tests/audit/slice1.txt` through
 | 2 | 128 | 11 | 17 | 98 | 2 | 0 |
 | 3 | 153 | 25 | 28 | 92 | 8 | 0 |
 | 4 | 143 | 19 | 24 | 89 | 11 | 0 |
-| 5 | 140 | 23 | 17 | 93 | 7 | 0 |
+| 5 | 140 | 22 | 18 | 93 | 7 | 0 |
 
 The phase 5 sample was drawn on 4 December 2026 with
 `vn2 audit --slice 5 --seeds 40 --count 100 --draw 1`.
@@ -156,6 +156,10 @@ The 11 December draw for generated slices (oracle section 16.68) retained
 programs (seeds 1, 3 and 18) and four entries from unchanged programs.
 Of 176,624 paired observations, 1,281 differed. The sample contains 93
 ordinarily equivalent mutants and seven valid changes. None was stuck.
+After views were drawn (section 16.71), the 100 explanations covered 92
+unchanged pairs and eight new ones. Of 173,216 compared observations
+1,611 differed; the classification remains 93 ordinarily equivalent and
+seven valid.
 
 On 4 December the author chose to record ordinary equivalence and
 distinguishing storage refusals separately. The ordinary class compares
@@ -4709,8 +4713,11 @@ Approved by the author on 23 November 2026, in this order:
    in the oracle. Since 11 December the generator draws slices of live
    vector places (oracle section 16.68). Its seed 563 executes two nonempty
    ranges, both of whose reversals are rejected at [P5] and stuck at
-   [E-Slice]. Generated view structs and source-level `∀` walks are
-   still owed.
+   [E-Slice]. The generator also constructs views of one or more live
+   places and reads a scalar through a field. In the standing 900-seed
+   campaign 88 such constructors occurred in 64 programs (oracle section
+   16.71). Source-level `∀` walks and targeted view mutations are still
+   owed.
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.

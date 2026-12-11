@@ -5569,6 +5569,35 @@ and ends at `X7 E-Slice` otherwise; the checker refuses that control at
 [P5]. The validated certificate text for the combined short gate contains
 3,383 certificates.
 
+### 16.71 Generated views of live places, 11 December 2026
+
+The slice 5 generator draws a view with one exclusive field or one to three
+shared fields of the same integer type. At a selected statement it chooses
+places of that type which the active histories permit it to lend, builds
+the view, and reads one of its fields into an ordinary integer name. The
+view's last use is the projection. On the first 900 seeds, 64 programs
+differed from the slice generator of section 16.68. They constructed 88
+views, of which 15 were exclusive and 73 shared. Eight projections used a
+later field with a different source from the first. In seed 17, changing
+`window8.source1` to `source0` changed the result of `g1(50)` from
+`ok {true, 3}` to `ok {false, 3}`. In seed 111, writing `v3[0]` before
+the field was read gave `X4 B1` and [L3]. Writing it after that read
+finished normally. The unit test `generated_view_reads_the_selected_source_and_holds_it_until_that_read`
+exercises both orders and checks the value read and the value subsequently
+written to the source.
+
+With `vn2 fuzz --slice 5 --seed 1 --count 900 --seconds 10`, all 900
+programs checked and the interpreters agreed on 143,514 runs. Every
+tracked construct was reached. At `--count 300 --native`, 93,864 compiled
+runs agreed with 46,932 oracle runs at the two widths. The first 40 seeds
+with `--mutants --seconds 10` produced 17,175 mutants. Resolution refused
+2,473, the checker rejected 2,688 (1,841 with a stuck run), and 12,013
+were accepted with no stuck run. The one timeout was the same seed 4
+mutant as in section 16.68. In the 100-mutant audit, 92 original–mutant
+pairs were byte-identical to their previous draws. Eight new explanations
+cover one changed and seven unchanged programs. The draw made 173,216
+paired comparisons with 1,611 differing observations and no stuck run.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
