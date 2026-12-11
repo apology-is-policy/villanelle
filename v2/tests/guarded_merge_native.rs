@@ -297,11 +297,13 @@ control unwind(input: [parcel]) ■ done faults
 │ fault "stop"
 ╵
 "#;
-    let library = include_str!("../library/ordering.rails");
+    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("library");
     let source = format!("import \"ordering.rails\" as ordering\n{text}");
     let elaborated = surface::elaborate_with_files("app.rails", &mut |path| match path {
         "app.rails" => Ok(source.clone()),
-        "ordering.rails" => Ok(library.into()),
+        "ordering.rails" | "powersort_schedule.rails" => {
+            std::fs::read_to_string(library.join(path)).map_err(|error| error.to_string())
+        }
         _ => Err(format!("unknown module {path}")),
     })
     .unwrap();

@@ -2,6 +2,7 @@
 use villanelle_v2::{load, script, surface, syntax, typed};
 
 const ORDERING: &str = include_str!("../library/ordering.rails");
+const SCHEDULE: &str = include_str!("../library/powersort_schedule.rails");
 const CONSUMER: &str = r#"
 import "unexpected-name.rails" as chosen
 
@@ -45,6 +46,7 @@ control down(input: [u8]) ■ result {output: [u8]}
 fn elaborate(consumer: &str, module: &str) -> surface::Elaborated {
     surface::elaborate_with_files("app.rails", &mut |path| match path {
         "app.rails" => Ok(consumer.to_owned()),
+        "powersort_schedule.rails" => Ok(SCHEDULE.to_owned()),
         "unexpected-name.rails" | "ordering.rails" => Ok(module.to_owned()),
         _ => Err(format!("missing module {path}")),
     })
@@ -65,6 +67,7 @@ fn candidates(program: &typed::Program) -> Vec<(usize, usize)> {
 fn the_complete_standard_module_binds_each_closed_merge_to_its_comparator() {
     let source = elaborate(CONSUMER, ORDERING);
     let program = source.resolve().unwrap();
+    assert!(candidates(&source.resolve_templates().unwrap().unwrap()).is_empty());
     let pairs = candidates(&program);
     assert_eq!(pairs.len(), 2);
     assert_ne!(pairs[0].1, pairs[1].1);
@@ -80,6 +83,7 @@ fn the_complete_standard_module_binds_each_closed_merge_to_its_comparator() {
         "{printed}\n//! run up([4, 2, 3]) => done result {{[2, 3, 4]}}\n"
     ));
     assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (1, 1));
 }
 
 #[test]
@@ -88,11 +92,45 @@ fn changing_the_module_or_supplying_its_usual_filename_retains_the_reference_bod
     let usual = CONSUMER.replace("unexpected-name.rails", "ordering.rails");
     let program = elaborate(&usual, &near).resolve().unwrap();
     assert!(candidates(&program).is_empty());
-    let report = script::check_surface_with_files("app.rails", &usual, &mut |path| {
-        assert_eq!(path, "ordering.rails");
-        Ok(near.clone())
+    let report = script::check_surface_with_files("app.rails", &usual, &mut |path| match path {
+        "ordering.rails" => Ok(near.clone()),
+        "powersort_schedule.rails" => Ok(SCHEDULE.to_owned()),
+        _ => Err(format!("missing module {path}")),
     });
     assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (2, 2));
+}
+
+#[test]
+fn a_modified_merge_keeps_its_own_behavior() {
+    let original = "? first = middle ∨ middle = end → ■ merged";
+    assert_eq!(ORDERING.matches(original).count(), 1);
+    let mut altered = ORDERING.replacen(original, "? first ≤ middle → ■ merged", 1);
+    altered.push_str(
+        r#"
+pub control observe_merge<order: comparator>(source: [order.item], rule: &order)
+    ■ sorted {values: [order.item]}
+│ ~values := source
+│ ~scratch: [order.item] := []
+│ end := len(values)
+│ Δ merge_adjacent(~values, ~scratch, 0, end ÷ 2, end, rule): merged
+│ ■ sorted {values}
+╵
+"#,
+    );
+    let consumer = CONSUMER
+        .replace("chosen.sort(", "chosen.observe_merge(")
+        .replace("result {[2, 3, 4]}", "result {[4, 2, 3]}")
+        .replace("result {[4, 3, 2]}", "result {[2, 4, 3]}");
+    let program = elaborate(&consumer, &altered).resolve().unwrap();
+    assert!(candidates(&program).is_empty());
+    let report = script::check_surface_with_files("app.rails", &consumer, &mut |path| match path {
+        "unexpected-name.rails" => Ok(altered.clone()),
+        "powersort_schedule.rails" => Ok(SCHEDULE.to_owned()),
+        _ => Err(format!("missing module {path}")),
+    });
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (2, 2));
 }
 
 #[test]
