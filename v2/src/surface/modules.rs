@@ -515,7 +515,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
 /// to the library keeps its ordinary implementation until its lowering is reviewed.
 fn is_standard_ordering(source: &str) -> bool {
     const STANDARD: &str = include_str!("../../library/ordering.rails");
-    const EXPECTED: u64 = 0x39b4c10e6419ea9a;
+    const EXPECTED: u64 = 0xfa7e1ff4fc54e561;
     const fn checksum(bytes: &[u8]) -> u64 {
         let mut i = 0;
         let mut hash = 0xcbf29ce484222325u64;
