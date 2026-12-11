@@ -61,3 +61,5 @@ async control schedule(source: &string) ■ done {index: usize} uses io
 pub control spawn_in_host(source: &string) ■ done {index: usize} uses io
 │ forward run schedule(source)
 ╵
+
+//! run spawn_in_host("abc") with [mark_later -> result {&value.row.index}] => done done {7}
