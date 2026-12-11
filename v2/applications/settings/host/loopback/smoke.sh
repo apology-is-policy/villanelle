@@ -9,9 +9,9 @@ bits=$(getconf LONG_BIT)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-"$vn2" format "$source" "$host/ownership.rails" "$host/accept_smoke.rails" --check
-"$vn2" test "$host/ownership.rails" "$host/accept_smoke.rails"
-"$vn2" check "$source" "$host/accept_smoke.rails" --certificates > "$tmp/certificates"
+"$vn2" format "$source" "$host/ownership.rails" "$host/accept_smoke.rails" "$host/receive_cases.rails" --check
+"$vn2" test "$host/ownership.rails" "$host/accept_smoke.rails" "$host/receive_cases.rails"
+"$vn2" check "$source" "$host/accept_smoke.rails" "$host/receive_cases.rails" --certificates > "$tmp/certificates"
 "$vn2" validate "$tmp/certificates"
 # The refusal and the stuck run name the second consumption of the same handle.
 mkdir -p "$tmp/host/loopback"
@@ -40,10 +40,11 @@ native() {
     for opt in 0 2; do
         "$cc" "-O$opt" "${flags[@]}" -c "$tmp/loopback.ll" -o "$tmp/loopback.o"
         "$cc" "-O$opt" "${flags[@]}" -std=c11 -Wall -Wextra -Werror -I "$tmp" "$host/adapter.c" \
-            "$host/wait.c" "$driver" "$tmp/loopback.o" "$tmp/target/release/libvillanelle_loopback_host.a" \
+            "$host/wait.c" "$host/receive.c" "$driver" "$tmp/loopback.o" "$tmp/target/release/libvillanelle_loopback_host.a" \
             "${libs[@]}" -o "$tmp/consumer"
         "$tmp/consumer"
     done
 }
 native "$source" "$host/smoke.c"
 native "$host/accept_smoke.rails" "$host/accept_smoke.c"
+native "$source" "$host/receive_smoke.c"

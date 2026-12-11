@@ -6,6 +6,12 @@ extern control http_listen(port: u32)
 extern async control http_accept(listener: &http_listener, idle_ms: u32)
     ■ accepted {connection: http_connection} │ idle │ failed {message: string} │ cancelled
     uses net.accept
+extern async control http_receive(connection: &http_connection)
+    ■ request {method: string, target: string, headers: string ⇀ string, body: string}
+    ■ malformed {message: string}
+    ■ headers_too_large │ body_too_large │ unsupported_transfer │ unsupported_expectation
+    ■ timed_out │ disconnected │ failed {message: string} │ cancelled
+    uses net.read
 extern control http_close(connection: http_connection) ■ closed │ failed {message: string}
 extern control http_release(listener: http_listener) ■ released
 
@@ -19,6 +25,15 @@ pub async control accept_cancellable(listener: &http_listener, idle_ms: u32)
     ■ accepted {connection: http_connection} │ idle │ failed {message: string} │ cancelled
     uses net.accept
 │ forward await http_accept(listener, idle_ms)
+╵
+
+pub async control receive_cancellable(connection: &http_connection)
+    ■ request {method: string, target: string, headers: string ⇀ string, body: string}
+    ■ malformed {message: string}
+    ■ headers_too_large │ body_too_large │ unsupported_transfer │ unsupported_expectation
+    ■ timed_out │ disconnected │ failed {message: string} │ cancelled
+    uses net.read
+│ forward await http_receive(connection)
 ╵
 
 pub contingent control close(connection: http_connection) ■ closed │ failed {message: string}

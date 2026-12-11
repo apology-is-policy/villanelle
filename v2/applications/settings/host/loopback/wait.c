@@ -7,9 +7,9 @@
 #include <stdlib.h>
 
 extern void *settings_accept_start(const void *, uint32_t);
-extern bool settings_accept_ready(void *, int *, int *);
-extern void settings_accept_poll_error(void *, int);
-extern void settings_accept_withdraw(void *);
+extern bool settings_pending_ready(void *, int *, int *);
+extern void settings_pending_poll_error(void *, int);
+extern void settings_pending_withdraw(void *);
 extern int32_t settings_accept_complete(void *, void **, void *, int32_t, int32_t, int32_t);
 extern bool settings_http_close(void *, void *);
 extern void settings_http_drop_connection(void *);
@@ -19,7 +19,7 @@ void vn2_start_http_accept(struct vn2_wait_http_accept *r) {
 }
 
 void vn2_withdraw_http_accept(struct vn2_wait_http_accept *r) {
-    settings_accept_withdraw(r->host_state);
+    settings_pending_withdraw(r->host_state);
     r->host_state = NULL;
 }
 
@@ -38,7 +38,7 @@ uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
         int soonest = INT_MAX;
         for (uint64_t i = 0; i < count; ++i) {
             int wait_ms;
-            if (settings_accept_ready(states[i], &fds[i].fd, &wait_ms)) {
+            if (settings_pending_ready(states[i], &fds[i].fd, &wait_ms)) {
                 free(fds);
                 return i;
             }
@@ -48,7 +48,7 @@ uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
         // Re-poll the operations after a readiness or timeout wakeup: another
         // outstanding accept can borrow the same listener.
         if (poll(fds, (nfds_t)count, soonest) < 0 && errno != EINTR) {
-            settings_accept_poll_error(states[0], errno);
+            settings_pending_poll_error(states[0], errno);
             free(fds);
             return 0;
         }
