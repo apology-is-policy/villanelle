@@ -104,6 +104,54 @@ fn starts_comment(ch: char, next: Option<char>) -> bool {
     ch == '┄' || ch == '/' && next == Some('/')
 }
 
+/// A newline inside a braced statement's literal cannot be written as a
+/// physical, rail-less line when the statement is drawn as Rails. Preserve
+/// literal newlines as escapes, and join expression lines at token boundaries.
+/// A comment inside a hole is returned for placement beside the statement.
+pub(super) fn on_one_rail(line: &str) -> (String, Vec<String>) {
+    let mut quotes = Quotes::default();
+    let mut chars = line.char_indices().peekable();
+    let mut out = String::new();
+    let mut comments = Vec::new();
+    while let Some((at, ch)) = chars.next() {
+        let next = chars.peek().map(|(_, next)| *next);
+        if quotes.braces.is_empty() && starts_comment(ch, next) {
+            out.push_str(&line[at..]);
+            break;
+        }
+        let in_hole = quotes.braces.last().is_some_and(|depth| *depth != 0);
+        if in_hole && starts_comment(ch, next) {
+            if ch == '/' {
+                chars.next();
+            }
+            let mut comment = String::new();
+            for (_, c) in chars.by_ref() {
+                if c == '\n' {
+                    break;
+                }
+                comment.push(c);
+            }
+            comments.push(comment.trim_end().to_owned());
+            out.push(' ');
+            continue;
+        }
+        if ch == '\n' && !quotes.braces.is_empty() {
+            if in_hole {
+                out.push(' ');
+            } else {
+                if !quotes.escaped {
+                    out.push('\\');
+                }
+                out.push('n');
+            }
+        } else {
+            out.push(ch);
+        }
+        quotes.outside(ch, next);
+    }
+    (out, comments)
+}
+
 fn decode(text: &[char]) -> String {
     let mut value = String::new();
     let mut chars = text.iter().copied();
