@@ -6,7 +6,12 @@
 #include <stdlib.h>
 #include <time.h>
 
-enum { N = 8192, REPEATS = 64, BYTES = 4096, ROUNDS = 17 };
+enum { N = 8192, REPEATS = 64, BYTES = 4096 };
+#ifdef COMPARE_PREVIOUS
+enum { ROUNDS = 18 };
+#else
+enum { ROUNDS = 17 };
+#endif
 struct positions { uint64_t a, b; };
 static struct positions positions[N];
 static unsigned char data[BYTES];
@@ -33,6 +38,16 @@ extern int32_t rust_checked(const vn2_string *, uint64_t, uint64_t, vn2_text_spa
 extern int32_t rust_predicate(const vn2_string *, uint64_t, uint8_t *);
 typedef int32_t (*checked)(const vn2_string *, uint64_t, uint64_t, vn2_text_span *);
 typedef int32_t (*predicate)(const vn2_string *, uint64_t, uint8_t *);
+#ifdef COMPARE_PREVIOUS
+extern int32_t previous_vn2_call_range(const vn2_string *, uint64_t, uint64_t, vn2_text_span *);
+extern int32_t previous_vn2_call_at_boundary(const vn2_string *, uint64_t, uint8_t *);
+#endif
+static const struct { const char *name; checked slice; predicate boundary; } methods[] = {
+    {"rails", vn2_call_range, vn2_call_at_boundary}, {"rust", rust_checked, rust_predicate},
+#ifdef COMPARE_PREVIOUS
+    {"previous", previous_vn2_call_range, previous_vn2_call_at_boundary},
+#endif
+};
 static uint64_t next(void) {
     state ^= state << 13;
     state ^= state >> 7;
@@ -109,6 +124,13 @@ int main(void) {
             hits[1] += boundary;
             int32_t tag = vn2_call_range(&text, a, b, &actual);
             assert(tag == rust_checked(&text, a, b, &expected));
+#ifdef COMPARE_PREVIOUS
+            vn2_text_span prior;
+            uint8_t prior_boundary;
+            assert(previous_vn2_call_at_boundary(&text, a, &prior_boundary) == VN2_AT_BOUNDARY_RESULT);
+            assert(prior_boundary == boundary && previous_vn2_call_range(&text, a, b, &prior) == tag);
+            if (tag == VN2_RANGE_SLICE) assert(prior.len == actual.len && prior.data == actual.data);
+#endif
             if (tag == VN2_RANGE_SLICE) {
                 assert(actual.len == b-a && actual.len == expected.len);
                 assert(actual.data == text.data+a && actual.data == expected.data);
@@ -118,10 +140,11 @@ int main(void) {
         for (unsigned operation = 0; operation < 2; ++operation) {
             uint64_t expected_sum = 0;
             for (unsigned trial = 0; trial <= ROUNDS; ++trial) {
-                for (unsigned pass = 0; pass < 2; ++pass) {
-                    unsigned rust = (trial + pass) % 2;
-                    checked s = operation == 0 ? (rust ? rust_checked : vn2_call_range) : NULL;
-                    predicate p = operation == 1 ? (rust ? rust_predicate : vn2_call_at_boundary) : NULL;
+                unsigned n = sizeof methods/sizeof methods[0];
+                for (unsigned pass = 0; pass < n; ++pass) {
+                    unsigned method = (trial + pass) % n;
+                    checked s = operation == 0 ? methods[method].slice : NULL;
+                    predicate p = operation == 1 ? methods[method].boundary : NULL;
                     allocation_calls = allocation_bytes = free_calls = 0;
                     uint64_t start = ns();
                     uint64_t sum = exercise(&text, s, p);
@@ -131,7 +154,7 @@ int main(void) {
                     assert(sum == expected_sum);
                     if (trial)
                         printf("%s,%s,%s,%u,%u,%u,%" PRIu64 ",0,0,0,%" PRIu64 "\n",
-                               names[workload], operation ? "boundary" : "slice", rust ? "rust" : "rails",
+                               names[workload], operation ? "boundary" : "slice", methods[method].name,
                                trial, N*REPEATS, hits[operation], elapsed, sum);
                 }
             }
