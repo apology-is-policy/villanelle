@@ -123,23 +123,30 @@ pub fn order(slice: u8, seeds: u64, draw: u64) -> Vec<(u64, usize)> {
 /// Draws `count` accepted mutants of the programs of seeds 1 to `seeds` of
 /// `slice`, with the random source of `draw`.
 pub fn sample(slice: u8, seeds: u64, count: usize, draw: u64, effort: Effort) -> Drawn {
-    sample_with(slice, seeds, count, draw, effort, fuzz::checker)
+    sample_with(
+        slice,
+        count,
+        effort,
+        order(slice, seeds, draw),
+        |seed| fuzz::program_in(seed, slice),
+        fuzz::checker,
+    )
 }
 
 fn sample_with(
     slice: u8,
-    seeds: u64,
     count: usize,
-    draw: u64,
     effort: Effort,
+    candidates: impl IntoIterator<Item = (u64, usize)>,
+    program_in: impl Fn(u64) -> crate::syntax::Program,
     mut check: impl FnMut(&str, u64) -> Checked,
 ) -> Drawn {
     let mut drawn = Drawn::default();
-    for (seed, at) in order(slice, seeds, draw) {
+    for (seed, at) in candidates {
         if drawn.sample.len() >= count {
             break;
         }
-        let tree = fuzz::program_in(seed, slice);
+        let tree = program_in(seed);
         let program = tree.print();
         let original = crate::resolve::resolve(&tree).expect("a generated program resolves");
         let mutant = mutate(&tree).swap_remove(at);
@@ -313,17 +320,40 @@ mod tests {
 
     #[test]
     fn internal_errors_do_not_count_as_rejections_or_displace_the_accepted_sample() {
-        // Draw 1221 first tries seed 4's shifted modulus, then an accepted mutant.
         let effort = Effort {
             entries: 1,
             hosts: 1,
             seconds: 60,
             ..Default::default()
         };
-        let draw = 1221;
-        let target = mutate(&fuzz::program_in(4, 5)).swap_remove(174);
-        let source = target.program.print();
-        let ordinary = sample(5, 4, 1, draw, effort);
+        let program =
+            crate::text::parse("control pick() ■ {ok {v : usize}}\n⊤ ▷ ⊢ 0 = 0\n⊤ ▷ ■ ok {3}")
+                .unwrap();
+        let original = program.print();
+        let source = original.replace("0 = 0", "0 ≠ 0");
+        let expected = original.replace("ok {3}", "ok {4}");
+        let mutants = mutate(&program);
+        let index_of = |text: &str| {
+            mutants
+                .iter()
+                .position(|m| m.program.print() == text)
+                .unwrap()
+        };
+        let rejected_at = index_of(&source);
+        let accepted_at = index_of(&expected);
+        // Try the false obligation first, then the changed return. Only the checker
+        // response for the false obligation is replaced in the two error cases.
+        let sample = |checker: &mut dyn FnMut(&str, u64) -> Checked| {
+            sample_with(
+                5,
+                1,
+                effort,
+                [(1, rejected_at), (1, accepted_at)],
+                |_| program.clone(),
+                checker,
+            )
+        };
+        let ordinary = sample(&mut fuzz::checker);
         assert_eq!(ordinary.rejected, 1);
         assert!(
             ordinary.limits.is_empty() && ordinary.failures.is_empty() && ordinary.gaps.is_empty()
@@ -331,6 +361,10 @@ mod tests {
         let [accepted] = ordinary.sample.as_slice() else {
             panic!("expected one accepted mutant")
         };
+        assert_eq!((accepted.seed, accepted.index), (1, accepted_at));
+        assert_eq!(accepted.mutant, expected);
+        assert!(accepted.runs > 0);
+        assert_eq!(accepted.differ, accepted.runs);
         for (injected, detail) in [
             (
                 Checked::Panicked("callback failed".into()),
@@ -341,7 +375,7 @@ mod tests {
                 "g1:41: certificate rejected by the kernel [V1]",
             ),
         ] {
-            let drawn = sample_with(5, 4, 1, draw, effort, |candidate, seconds| {
+            let drawn = sample(&mut |candidate, seconds| {
                 if candidate == source {
                     injected.clone()
                 } else {
@@ -354,9 +388,9 @@ mod tests {
             let [failure] = drawn.failures.as_slice() else {
                 panic!("expected one checker failure")
             };
-            assert_eq!((failure.seed, failure.index), (4, 174));
+            assert_eq!((failure.seed, failure.index), (1, rejected_at));
             assert_eq!(failure.source, source);
-            assert!(failure.detail.contains(&target.detail));
+            assert!(failure.detail.contains(&mutants[rejected_at].detail));
             assert!(failure.detail.ends_with(detail));
             let [kept] = drawn.sample.as_slice() else {
                 panic!("expected one accepted mutant")
