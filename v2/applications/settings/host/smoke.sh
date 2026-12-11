@@ -9,3 +9,6 @@ mkdir "$tmp/data"
 (cd "$tmp/data" && "$tmp/smoke")
 "$host/build.sh" "$vn2" "$tmp/settings"
 python3 "$host/test_cli.py" "$tmp/settings" "$tmp/data"
+"$host/build.sh" --http-smoke "$vn2" "$tmp/http-smoke"
+mkdir "$tmp/http-data"
+(cd "$tmp/http-data" && "$tmp/http-smoke")
