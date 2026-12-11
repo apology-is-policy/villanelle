@@ -1,0 +1,96 @@
+import "../../../v2/library/ordering.rails" as ordering
+
+struct lot {price: u32, owner: string}
+struct tariff {falling: bool}
+struct audited {falling: bool}
+struct delegated {falling: bool}
+struct lent {falling: bool}
+struct paired {falling: bool, extra: bool}
+
+extern control observe(rule: &audited, a: &lot, b: &lot) ■ seen
+extern control host_compare(rule: &delegated, a: &lot, b: &lot) ■ before │ equal │ after
+
+control delegate(rule: &delegated, a: &lot, b: &lot) ■ before │ equal │ after
+│ forward host_compare(rule, a, b)
+╵
+
+control lend(rule: &lent) ■ seen {bit: &bool ∈ rule}
+│ ■ seen {&rule.falling}
+╵
+
+implement ordering.comparator for tariff
+│ type item := lot
+│ control compare(rule: &tariff, a: &lot, b: &lot) ■ before │ equal │ after
+│ │ ? a.price = b.price → ■ equal
+│ │ ? rule.falling →
+│ │ ┆ ? a.price > b.price → ■ before
+│ │ ┆ ■ after
+│ │ ? a.price < b.price → ■ before
+│ │ ■ after
+│ ╵
+╵
+
+implement ordering.comparator for audited
+│ type item := lot
+│ control compare(rule: &audited, a: &lot, b: &lot) ■ before │ equal │ after
+│ │ Δ observe(rule, a, b): seen
+│ │ ? a.price = b.price → ■ equal
+│ │ ? rule.falling →
+│ │ ┆ ? a.price > b.price → ■ before
+│ │ ┆ ■ after
+│ │ ? a.price < b.price → ■ before
+│ │ ■ after
+│ ╵
+╵
+
+implement ordering.comparator for delegated
+│ type item := lot
+│ control compare(rule: &delegated, a: &lot, b: &lot) ■ before │ equal │ after
+│ │ forward delegate(rule, a, b)
+│ ╵
+╵
+
+implement ordering.comparator for lent
+│ type item := lot
+│ control compare(rule: &lent, a: &lot, b: &lot) ■ before │ equal │ after
+│ │ Δ lend(rule): seen {bit}
+│ │ ? a.price = b.price → ■ equal
+│ │ ? bit →
+│ │ ┆ ? a.price > b.price → ■ before
+│ │ ┆ ■ after
+│ │ ? a.price < b.price → ■ before
+│ │ ■ after
+│ ╵
+╵
+
+implement ordering.comparator for paired
+│ type item := lot
+│ control compare(rule: &paired, a: &lot, b: &lot) ■ before │ equal │ after
+│ │ ? a.price = b.price → ■ equal
+│ │ ? rule.falling →
+│ │ ┆ ? a.price > b.price → ■ before
+│ │ ┆ ■ after
+│ │ ? a.price < b.price → ■ before
+│ │ ■ after
+│ ╵
+╵
+
+control ordered_rows(left: [lot], right: [lot], rule: &tariff) ■ merged {values: [lot]}
+│ forward ordering.merge(left, right, rule)
+╵
+
+control observed_rows(left: [lot], right: [lot], rule: &audited) ■ merged {values: [lot]}
+│ forward ordering.merge(left, right, rule)
+╵
+
+control forwarded_rows(left: [lot], right: [lot], rule: &delegated) ■ merged {values: [lot]}
+│ forward ordering.merge(left, right, rule)
+╵
+
+control escaping_rows(left: [lot], right: [lot], rule: &lent) ■ merged {values: [lot]}
+│ forward ordering.merge(left, right, rule)
+╵
+
+control two_field_rows(left: [lot], right: [lot], rule: &paired) ■ merged {values: [lot]}
+│ forward ordering.merge(left, right, rule)
+╵
