@@ -907,6 +907,12 @@ impl Report {
                 walks.map_programs
             ));
         }
+        if walks.text_programs > 0 {
+            out.push_str(&format!(
+                "{} Rails walks visit text scalars, {} oracle steps in the lowered walks and {} in the byte-by-byte references\n",
+                walks.text_programs, walks.text_steps, walks.reference_text_steps
+            ));
+        }
         if walks.owned_vector_programs > 0 {
             out.push_str(&format!(
                 "{} of the Rails walks consume a vector of owned vectors\n",
