@@ -6197,6 +6197,26 @@ order in which the caller closes the two original tokens. The template and
 concrete callers validate their certificates. Closing a token twice is refused
 by [O2] and is stuck at [X2] in the oracle (RS25).
 
+### 16.98 Consuming merge of two ordered vectors, 11 December 2026
+
+`ordering.merge(left, right, rule)` returns one vector containing the original
+owners. Equivalent keys on the left precede those on the right. The wrapper
+remembers the boundary, appends the right input and calls the reviewed
+adjacent merge. Both vectors are consumed even when one is empty. Scratch
+remains private to the ordering module.
+
+Run `cargo test --test library_consuming_merge --test
+guarded_merge_provenance`. The inputs include repeated keys, both comparator
+directions and each choice of shorter side. An independent stable merge checks
+the identities on 98 oracle and erased runs. Native tests compare the real
+public import to its ordinary core on both target widths at both optimization
+levels and carry a resource token per row. A caller that tries to reuse a
+transferred vector is refused by [O2] and stuck at [X2]. Adding the public
+wrapper changed the standard-module checksum. The provenance test first
+observed zero eligible instances, then recovered both after the reviewed
+source was pinned again. Timing the complete consuming wrapper is a separate
+measurement from oracle section 16.96.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

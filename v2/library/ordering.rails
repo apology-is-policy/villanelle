@@ -183,6 +183,19 @@ control repair_order<order: comparator>(values: &~[order.item], rule: &order)
 │ ║ ↑ repair(i + 1)
 ╵
 
+┄ Both inputs are sorted under the same comparator. Left owners precede right owners on ties.
+pub control merge<order: comparator>(left: [order.item], right: [order.item], rule: &order)
+    ■ merged {values: [order.item]}
+│ middle := len(left)
+│ ~values := left
+│ values.append(right)
+│ end := len(values)
+│ ~scratch: [order.item] := []
+│ Δ merge_adjacent(~values, ~scratch, 0, middle, end, rule): merged
+│ values.append(scratch)
+│ ■ merged {values}
+╵
+
 pub control sort<order: comparator>(source: [order.item], rule: &order)
     ■ sorted {values: [order.item]}
 │ ~values := source
