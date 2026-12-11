@@ -1417,7 +1417,14 @@ impl Solver {
         visible_vars: &[(String, TermId, bool)],
         in_loop: bool,
     ) -> Decision {
+        let before=counts::now();
+        let initial_nodes=self.bdd.nodes_made();
         let decision = self.search(negated_goal, visible_vars, in_loop);
+        let after=counts::now();
+        if self.bdd.nodes_made()-initial_nodes>=125000 || matches!(decision,Decision::Limit{..}) {
+            eprintln!("question q={} goal={negated_goal} candidates={} models={} lemmas={} added={} nodes={} answer={}",after.queries,after.candidates-before.candidates,after.models-before.models,after.refuted-before.refuted,after.premises-before.premises,self.bdd.nodes_made()-initial_nodes,match &decision {Decision::Limit{..}=>"limit",Decision::Refuted(_)=>"model",Decision::Proved(_)=>"proof",Decision::Fault(_)=>"fault"});
+        }
+
         let nodes = self.bdd.nodes_made();
         let made = (nodes - self.counted_nodes) as u64;
         self.counted_nodes = nodes;
@@ -1482,8 +1489,21 @@ impl Solver {
             });
             let mut share = (*remaining).min(node_room);
             let before = share;
+            let nodes = solver.bdd.nodes_made();
             let result = solver.conjoin(left, right, &mut share);
-            *remaining -= before - share;
+            let spent = before - share;
+            if spent >= 10000 || result.is_none() {
+                let origin = if let Some(i) = solver.facts.iter().position(|f| *f == right) {
+                    format!("fact {i}")
+                } else if let Some(i) = solver.instances.iter().position(|v| v.formula == right) {
+                    format!("instance {:?}", solver.instances[i].name)
+                } else if let Some(i) = solver.structure.iter().position(|f| *f == right) {
+                    format!("structure {i}")
+                } else { String::from("lemma") };
+                eprintln!("conjoin query={} goal={negated_goal} single={one_at_a_time} left={left} right={right} origin={origin} spent={spent} fresh_nodes={} before={before} remaining={} ok={}",
+                    counts::now().queries, solver.bdd.nodes_made()-nodes, *remaining-spent, result.is_some());
+            }
+            *remaining -= spent;
             result
         };
         let limit = Decision::Limit {
@@ -1498,6 +1518,9 @@ impl Solver {
             parts.push(Part::Structure(idx));
         }
 
+        if one_at_a_time {
+            eprintln!("retry query={} goal={negated_goal} facts={} instances={}",counts::now().queries,self.facts.len(),self.instances.len());
+        }
         'search: while let Some(assignment) = self.bdd.witness(working) {
             if *budget == 0 {
                 return Decision::Limit {
@@ -1579,7 +1602,35 @@ impl Solver {
                 counts.theory_checks += 1;
                 counts.rows += rows.len() as u64;
             });
-            match lia::solve(&rows, budget) {
+            let initial = *budget;
+            let before = counts::now();
+            let answer = lia::solve(&rows, budget);
+            let spent = initial - *budget;
+            if spent >= 20000 || matches!(answer, lia::Outcome::Limit) {
+                let after = counts::now();
+                eprintln!("candidate query={} number={} rows={} steps={} remaining={} exchanges={} entries={} splits={} omega={} splinters={} result={}",
+                    before.queries, before.candidates, rows.len(), spent, *budget,
+                    after.exchanges-before.exchanges, after.entries-before.entries,
+                    after.splits-before.splits, after.omega_tests-before.omega_tests,
+                    after.splinters-before.splinters, match &answer {
+                        lia::Outcome::Limit => "limit",
+                        lia::Outcome::Unsat {..} => "refuted",
+                        lia::Outcome::Sat(_) => "model",
+                    });
+                if matches!(answer, lia::Outcome::Limit) {
+                    let mut variables = std::collections::BTreeSet::new();
+                    for row in &rows {
+                        let terms = row.coeffs.iter().map(|(i,c)| {
+                            variables.insert(*i); format!("{c}*t{i}")
+                        }).collect::<Vec<_>>().join(" ");
+                        eprintln!("row {terms} <= {}", row.rhs);
+                    }
+                    for i in variables {
+                        eprintln!("term t{i} {:?}", self.terms[i]);
+                    }
+                }
+            }
+            match answer {
                 lia::Outcome::Limit => {
                     return Decision::Limit {
                         steps: self.step_limit,
@@ -1656,6 +1707,11 @@ impl Solver {
                                 parts.push(Part::Instance(self.instances[idx].name.clone()));
                             }
                         }
+                    }
+                    if one_at_a_time && !failed.is_empty() {
+                        let kinds=parts[before..].iter().map(|p|format!("{p:?}")).collect::<Vec<_>>().join(";");
+                        let trues=assignment.iter().filter(|(k,v)|**k<self.first_theory_var && **v).map(|(k,_)|format!("{}.{}",self.history_names[*k].0,self.history_names[*k].1)).collect::<Vec<_>>().join(",");
+                        eprintln!("learn q={} candidates={} kind={kinds} history={trues}",counts::now().queries,counts::now().candidates);
                     }
                     for formula in failed {
                         let Some(both) = conjoin(self, working, formula, budget) else {
