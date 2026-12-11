@@ -6996,6 +6996,22 @@ fault, stopped activations, and a member fault reaching the owning caller. The
 source tests also cover imports and a misplaced await in an uncalled boundary.
 Native emission in this checkpoint explicitly refuses the new declaration.
 
+### 16.150 Native supervision with a competing client, 11 December 2026
+
+The native member retains its task identity and task pool on entry to the
+boundary. The normal body can suspend between entry and its synchronous
+contingency. The C scheduler fixture records scheduling opportunities,
+including the actual await. Two protected members exercise independent
+ownership and fault recovery, compared at usize32 and usize64 and at both
+optimization levels. Run `cargo test --test async_boundary_native`.
+
+A real slow peer withheld its request suffix. On four runs the ready peer
+returned in 0.204–0.243 ms. When the slow request faulted before sending, the
+host sent a 500. When it had already sent a 404, the client received that one
+response. All four ready peers received an exact 200. The experiment ran all
+13 paired cases again under AddressSanitizer. [Raw ordinary and sanitized
+results](https://github.com/apology-is-policy/villanelle/tree/76a8cb8281e5a8e93bc8e5587f926302eaff4cbf/experiments/settings_member_scheduling)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
