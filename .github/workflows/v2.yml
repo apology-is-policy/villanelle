@@ -1,7 +1,8 @@
-name: Measure UTF-8 scalar walk with and without the redundant width check
+name: Compare scalar loops at matching code addresses
 on: workflow_dispatch
 permissions:
   contents: read
+  actions: read
 jobs:
   compare:
     strategy:
@@ -11,14 +12,18 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       RUSTUP_TOOLCHAIN: 1.100.1
+      RUNNER_NAME_TYPE: ${{ matrix.runner }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          fetch-depth: 3
       - run: df -h .
-      - run: bash experiments/text_step_fits_study/run.sh
+      - run: bash experiments/text_step_fits_study/layout.sh
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: scalar-fits-${{ matrix.runner }}
-          path: ${{ runner.temp }}/whole-walk
+          name: layout-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/layout/versions.txt
+            ${{ runner.temp }}/layout/*.placements
+            ${{ runner.temp }}/layout/*.csv
+            ${{ runner.temp }}/layout/*.s
