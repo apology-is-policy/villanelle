@@ -1,20 +1,27 @@
-name: Public merge and inferred associated payloads
+name: Complete consuming merge compared with optimized Rust
 on: workflow_dispatch
 permissions:
   contents: read
 env:
   RUSTUP_TOOLCHAIN: 1.97.1
+  CARGO_INCREMENTAL: '0'
 jobs:
-  compare:
+  measure:
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
     steps:
       - uses: actions/checkout@v4
       - run: df -h . && rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cargo test --locked --test generic_associated_payloads --test library_consuming_merge --test guarded_merge_provenance --no-fail-fast
-      - run: cargo run --locked --bin vn2 -- format library/ordering.rails tests/library_support/consuming_merge.rails --check
-      - run: |
-          cargo run --locked --bin vn2 -- check tests/library_support/consuming_merge.rails --certificates > "$RUNNER_TEMP/merge.txt"
-          cargo run --locked --bin vn2 -- validate "$RUNNER_TEMP/merge.txt"
+      - run: cargo build --manifest-path v2/Cargo.toml --release --locked --bin vn2
+      - run: experiments/collections_review/consuming_merge/measure.sh v2/target/release/vn2 measurements
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: consuming-merge-results
+          path: |
+            measurements/*.csv
+            measurements/*.asm
+            measurements/*.ll
+            measurements/*.h
+            measurements/environment.txt
+            measurements/validated.txt
+            measurements/asan-symbols.txt
