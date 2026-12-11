@@ -426,18 +426,26 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
         std::fs::create_dir_all(&directory).map_err(|error| format!("{directory}: {error}"))?;
         for (index, finding) in report.findings.iter().enumerate() {
             let stem = format!("{directory}/seed{}-{}-{index}", finding.seed, finding.kind);
-            let path = if let Some(core) = &finding.reference_core {
+            let (path, replay) = if let Some(core) = &finding.reference_core {
                 let reference = format!("{stem}-reference.core");
                 std::fs::write(&reference, core)
                     .map_err(|error| format!("{reference}: {error}"))?;
-                format!("{stem}.rails")
+                let native = if options.native { " --native" } else { "" };
+                (
+                    format!("{stem}.rails"),
+                    format!(
+                        "--slice 5 --seed {} --count 1 --fuel {} --seconds {}{native}",
+                        finding.seed, options.fuel, options.seconds
+                    ),
+                )
             } else {
-                format!("{stem}.core")
+                (
+                    format!("{stem}.core"),
+                    format!("--seed {} --count 1", finding.seed),
+                )
             };
             let text = format!(
-                "┄ vn2 fuzz --slice {} --seed {} --count 1: {}\n┄ {}\n{}",
-                options.slice,
-                finding.seed,
+                "┄ vn2 fuzz {replay}: {}\n┄ {}\n{}",
                 finding.kind,
                 finding.detail.replace('\n', " "),
                 finding.program

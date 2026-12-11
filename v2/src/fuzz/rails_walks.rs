@@ -306,3 +306,35 @@ fn compare_walk(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_changed_reference_loop_is_reported_even_when_the_rails_walk_is_right() {
+        let walk = (1..=512)
+            .filter_map(Walk::draw)
+            .find(|walk| {
+                !walk.tail
+                    && walk.stop.is_none()
+                    && walk.emits.iter().any(|e| matches!(e, Emit::Element))
+            })
+            .expect("an entire vector walked without an early exit");
+        let options = Options::default();
+        let directives = walk.directives(options.fuel);
+        let reference = walk.reference().replace("u64(values[at])", "u64(0)");
+        let mut counts = Counts::default();
+        let err = compare_walk(
+            &walk,
+            &walk.rails(),
+            &directives,
+            &format!("{reference}{directives}"),
+            &options,
+            &mut counts,
+        )
+        .unwrap_err();
+        assert!(err.starts_with("explicit core loop("), "{err}");
+        assert_eq!(counts.accepted_pairs, 1);
+    }
+}
