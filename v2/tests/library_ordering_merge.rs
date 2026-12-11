@@ -158,9 +158,72 @@ fn invalid_ranges_and_nonempty_workspace_are_stuck_and_rejected() {
         "arrange([], [], 0, 0, 1, false)",
         r#"arrange([], [row {0, "live"}], 0, 0, 0, false)"#,
     ] {
-        let report = script::check_surface(&format!("{unguarded}\n//! run {input} => stuck X7 E-Call\n"));
+        let report = script::check_surface(&format!(
+            "{unguarded}\n//! run {input} => stuck X7 E-Call\n"
+        ));
         assert!(report.failures.is_empty(), "{:?}", report.failures);
         assert_eq!(report.runs, 1);
         assert!(!report.stuck.is_empty());
     }
+}
+
+#[test]
+fn the_shorter_run_sets_comparison_order_and_the_side_of_a_tie() {
+    // The host chooses each outcome and the trace checks the identity of both
+    // arguments. Equal ranks on opposite sides still have different IDs.
+    let caller = CALLER.replace(
+        "struct row {rank: u8, id: string}",
+        "extern control decide(left: &string, right: &string) ■ before │ equal │ after\nstruct row {rank: u8, id: string}",
+    );
+    let begin = caller.find("│ │ ? a.rank").unwrap();
+    let end = caller[begin..].find("│ ╵").unwrap() + begin;
+    let caller = format!(
+        "{}│ │ forward decide(a.id, b.id)\n{}",
+        &caller[..begin],
+        &caller[end..]
+    );
+    let mut source = format!("{LIBRARY}\n{caller}\n//! check\n");
+    for (left, right, steps) in [
+        (
+            &[1, 3][..],
+            &[0, 1, 2, 4][..],
+            &[
+                (1, 3, "after"),
+                (1, 4, "equal"),
+                (2, 4, "after"),
+                (2, 5, "after"),
+                (2, 6, "before"),
+            ][..],
+        ),
+        (
+            &[0, 1, 2, 4][..],
+            &[1, 3][..],
+            &[
+                (4, 6, "after"),
+                (3, 6, "before"),
+                (3, 5, "after"),
+                (2, 5, "equal"),
+            ][..],
+        ),
+    ] {
+        let answers = steps
+            .iter()
+            .map(|(_, _, tag)| format!("decide -> {tag}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        let trace = steps
+            .iter()
+            .map(|(a, b, tag)| format!(r#"decide("id{a}", "id{b}") -> {tag}"#))
+            .collect::<Vec<_>>()
+            .join("; ");
+        let (args, end) = case(left, right, false);
+        writeln!(
+            source,
+            "//! run {args} with [{answers}] => {end} trace [{trace}]"
+        )
+        .unwrap();
+    }
+    let report = script::check_surface(&source);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (2, 2));
 }
