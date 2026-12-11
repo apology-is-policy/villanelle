@@ -7,6 +7,8 @@
 use crate::int::Int;
 use std::fmt;
 
+pub(crate) mod guarded_merge;
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum IntType {
     U8,
@@ -610,7 +612,7 @@ pub enum Comparison {
 }
 
 /// A place `p ::= x | p.x | p[e]` (`docs/v2/core.md` section 3).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
     pub root: VarId,
     pub root_ty: Type,
@@ -618,7 +620,7 @@ pub struct Place {
     pub ty: Type,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PlaceStep {
     Field(StructId, usize, Type),
     Index(Expr, Type),
@@ -644,7 +646,7 @@ impl PlaceStep {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Expr {
     Boolean(bool),
     Integer(Int, IntType),
@@ -780,7 +782,7 @@ impl Expr {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parameter {
     pub name: String,
     pub ty: Type,
@@ -868,7 +870,7 @@ pub struct Function {
     pub lambda: Option<usize>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Alternative {
     pub name: String,
     pub fields: Vec<Parameter>,
@@ -876,7 +878,7 @@ pub struct Alternative {
     pub condition: Option<Expr>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Control {
     pub name: String,
     pub public: bool,
@@ -943,7 +945,7 @@ impl Control {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Var {
     pub name: String,
     pub ty: Type,
@@ -952,7 +954,7 @@ pub struct Var {
     pub body: BodyId,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Site {
     pub name: String,
     pub alternatives: Vec<String>,
@@ -960,7 +962,7 @@ pub struct Site {
     pub body: BodyId,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoopHead {
     pub name: String,
     pub site: SiteId,
@@ -969,7 +971,7 @@ pub struct LoopHead {
     pub invariant: Option<Expr>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Body {
     pub statements: Vec<Statement>,
     pub parent: Option<BodyId>,
@@ -979,14 +981,14 @@ pub struct Body {
 
 /// The bodies of one control (or named boundary). `bodies[0]` is the root
 /// body; the others are loop bodies or lexical boundary/contingency bodies.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ControlBody {
     pub vars: Vec<Var>,
     pub sites: Vec<Site>,
     pub bodies: Vec<Body>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Statement {
     pub selector: Selector,
     pub command: Command,
@@ -1005,7 +1007,7 @@ pub enum Selector {
 
 /// One listed alternative of a decision: the index of the alternative in the
 /// operation's contract, and the names its payload is bound to.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Arm {
     pub alternative: usize,
     pub vars: Vec<VarId>,
@@ -1101,7 +1103,7 @@ impl BuiltinOp {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Operation {
     Control(ControlId),
     /// `await f(ō)` on a defined or extern `async control` ([E-Await], [E-AwaitHost]).
@@ -1190,7 +1192,7 @@ impl Operation {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     Bind {
         var: VarId,
@@ -1306,6 +1308,7 @@ pub struct Program {
     pub boundaries: Vec<BoundaryDef>,
     pub functions: Vec<Function>,
     pub controls: Vec<Control>,
+    pub(crate) guarded_merges: guarded_merge::GuardedMerges,
 }
 
 impl Program {
