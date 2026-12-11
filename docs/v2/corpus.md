@@ -260,7 +260,7 @@ work within, with the cost stated.
 | O10 | A lexical contingency cannot end and let its control continue; the named boundary can. | The server needs the named form, and with it owned copies of two strings for each connection | Keep both forms as v1 has them, or let a lexical contingency end with `terminate` |
 | O11 | `run` inside a member of a task set does not pass the turn, as in v1. | While one connection exchanges, the others wait | Await `exchange` inside a lexical boundary, which needs O10 |
 | O12 | There are no constants at module level. | `prepare` binds its media type as a local | A `function` without parameters serves; nothing to add |
-| O13 | Text interpolation, equality on variants, the limits of a type, recursion and `box` are used and not specified (section 5). | Three programs | Phase 5 and the text library |
+| O13 | Text interpolation, equality on variants, the limits of a type, recursion and `box` are used and not specified (section 5). | Three programs | Closed 11 December 2026 for these three paper programs. The original retry client, parser and interpreter run in both semantics and native code. The actual parser result is also evaluated by the interpreter (oracle section 16.173); the original retry program runs against the production settings service (section 16.169). |
 | O14 | A named request boundary that starts a nested run for socket input can hold up a ready sibling. | The settings server promises concurrent connections. | Closed 11 December 2026 for the production service. An explicitly async named boundary awaits in the member's pool. See section 8 and oracle section 16.156. |
 
 ## 7. Choices and questions
@@ -367,7 +367,9 @@ therefore use successive positions to select a range without constructing
 a separate scalar index. The redesign plan links to the two-machine
 comparison. Core [E-Text] gives the coordinates and the value of
 interpolation. The settings and retry-client executions remain the
-application tests for O13.
+application tests for O13. The live retry client observes the formatted
+server status on an exhausted request, and the parser’s returned tree is
+passed to the interpreter in `v2/tests/corpus_pipeline.rs`.
 
 ## 9. Changes after acceptance
 
@@ -387,3 +389,4 @@ application tests for O13.
 | 11 December 2026 | Closed O14 for the production V2 service and recorded the two-client test. | The settings service now uses the async request boundary in its public serve entry. |
 | 11 December 2026 | Section 8 records the text position decision and the application witnesses for interpolation. | The author approved half-open byte ranges bounded by Unicode scalars. |
 | 11 December 2026 | Section 8 distinguishes external byte positions from proved scalar boundaries. | The author selected the checked operation and the proved slice, both yielding shared text. |
+| 11 December 2026 | O13 records the end-to-end paper clients. | Real retry responses and interpretation of the original parser result exercise the previously missing Phase 5 forms. |

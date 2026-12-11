@@ -7423,6 +7423,22 @@ workspace remain in place. The archive includes every timing and scripts that
 regenerate the 648 original and 42 balanced rows. [Balanced run and
 disassemblies](https://github.com/apology-is-policy/villanelle/actions/runs/48840413372).
 
+### 16.173 A parser result evaluated through its public interface, 11 December 2026
+
+A single Rails consumer imports the two original paper modules. It borrows the
+actual returned tree for the interpreter. Both modules resolve its recursive
+expression type through the parser’s declaration. The wrapper propagates
+syntax outcomes and interpreter errors. Fourteen comparisons cover precedence,
+associativity, shadowing, an unbound Unicode name, arithmetic overflow and
+division by zero, and each form of syntax failure.
+
+Run `cargo test --test corpus_pipeline`. Both interpreters run the cases and
+the native test repeats them at both widths and both optimization levels. The
+original source revalidates 389 certificates. Replacing the returned tree with
+a constant zero before calling the real interpreter fails nine of the fourteen
+expectations. The separate parser and interpreter corpus cases remain in the
+suite.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
