@@ -11,18 +11,38 @@ pub(crate) enum End {
     Send(http_send_outcome),
     Finish(http_connection_finish_outcome),
     PollError(String),
+    Cancelled,
 }
 
 struct Pending {
     poll: Box<dyn FnMut() -> Poll<End>>,
     result: Option<End>,
+    signal_cancellable: bool,
 }
 pub(crate) fn start(poll: impl FnMut() -> Poll<End> + 'static) -> *mut c_void {
+    park(poll, false)
+}
+
+pub(crate) fn start_cancellable(poll: impl FnMut() -> Poll<End> + 'static) -> *mut c_void {
+    park(poll, true)
+}
+
+fn park(poll: impl FnMut() -> Poll<End> + 'static, signal_cancellable: bool) -> *mut c_void {
     Box::into_raw(Box::new(Pending {
         poll: Box::new(poll),
         result: None,
+        signal_cancellable,
     }))
     .cast()
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn settings_pending_cancel(state: *mut c_void) -> bool {
+    let wait = unsafe { &mut *state.cast::<Pending>() };
+    if wait.signal_cancellable {
+        wait.result = Some(End::Cancelled);
+    }
+    wait.signal_cancellable
 }
 
 #[unsafe(no_mangle)]

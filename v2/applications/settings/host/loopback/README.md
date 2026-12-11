@@ -48,9 +48,14 @@ Once a response starts, even if its write fails, a later attempt returns
 The native fixture faults a supervised request and checks the response and EOF.
 It also checks an existing ordinary response, HEAD, and a real peer reset.
 
-The embedding application supplies process-signal handling. The public wait
-callback selects a parked operation to complete. When a pending accept can
-return `cancelled`, that result can wake the scheduler and allow it to sample
-the root-cancellation callback again. The callback has no result for a wake
-with every parked operation still pending. This socket adapter waits for
-socket readiness or a deadline; it installs no signal handler.
+A serving executable can install SIGINT and SIGTERM handling with
+`loopback_signals_install()` from `signals.h`, return
+`loopback_signals_cancelled()` from its root-cancellation callback, and call
+`loopback_signals_restore()` after the run. The handler sets a latch and writes
+to a nonblocking pipe. The host waits on that pipe alongside the sockets.
+With a cancellable accept or receive parked, it can select the operation's
+ordinary `cancelled` result, and the scheduler can then withdraw other
+cancellable requests. A pending send or finish must reach its ordinary
+completion. The public wait callback cannot request a scheduler turn while
+every operation remains pending. Callers opt into process-signal handling per
+serving invocation. Restoration reinstates the preceding process handlers.
