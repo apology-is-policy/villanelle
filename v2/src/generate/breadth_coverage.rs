@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 43] = [
+pub const BREADTH_CONSTRUCTS: [&str; 44] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -56,6 +56,7 @@ pub const BREADTH_CONSTRUCTS: [&str; 43] = [
     "slice",
     "view-construction",
     "view-field-read",
+    "text-join",
 ];
 
 /// Whether every value of `source` is a value of `target` on every target
@@ -374,10 +375,35 @@ impl Coverage {
             typed::Expr::Struct(_, items, _)
             | typed::Expr::Variant(_, _, items, _)
             | typed::Expr::Vector(items, _)
-            | typed::Expr::TextJoin(items)
             | typed::Expr::Call(_, items, _) => {
                 for item in items {
                     self.expressions(item);
+                }
+            }
+            typed::Expr::TextJoin(parts) => {
+                self.hit("text-join");
+                self.hit(match parts.len() {
+                    0 => "text-join-empty",
+                    1 => "text-join-one",
+                    _ => "text-join-many",
+                });
+                for part in parts {
+                    match part.ty() {
+                        Type::String => self.hit("text-part-string"),
+                        Type::Int(IntType::Usize) => self.hit("text-part-usize"),
+                        Type::Int(ty) if ty.is_signed() => self.hit("text-part-signed"),
+                        Type::Int(_) => self.hit("text-part-unsigned"),
+                        _ => {}
+                    }
+                    if let typed::Expr::Var(_, ty) = part {
+                        self.hit("text-part-read");
+                        self.hit(if *ty == Type::String {
+                            "text-read-string"
+                        } else {
+                            "text-read-integer"
+                        });
+                    }
+                    self.expressions(part);
                 }
             }
             // The body of a lambda is that of the function it is lifted

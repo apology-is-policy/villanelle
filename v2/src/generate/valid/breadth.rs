@@ -3,8 +3,7 @@
 //! checked arithmetic of the prelude (section 6.6) and the equality of two
 //! values of data ([E-Compare]).
 //!
-//! Every draw of these forms is behind `Generator.breadth` and comes from a
-//! random source of its own, `Generator.wide`, so that the programs of
+//! Each feature has its own draws within slice 5, so that the programs of
 //! slices 1 to 4 are the programs they were. Slice 5 takes the seeds of
 //! slice 4, but a statement of phase 5 is among the choices of every
 //! statement, so its programs are others from the first statement on.
@@ -27,6 +26,8 @@
 //!   borrow name is compared as what it refers to. Its truth is unknown, so it
 //!   stands where a Boolean may have either value: a test, a Boolean bound
 //!   to a name, an argument.
+//! - An interpolation can stand wherever a string is constructed. String
+//!   and integer places that it reads remain live ([E-Text]).
 //! - In the programs that `Generator.changes` names, a copy of a map is bound
 //!   and changed: inserts, removals of keys that it holds, `pop_first` and
 //!   seeks by position (`changes.rs`).
@@ -193,6 +194,53 @@ impl Generator<'_> {
             .collect();
         self.split(selector, running, &site, &[first, "overflow"], outcomes);
         true
+    }
+
+    /// Build a string at an ordinary data-expression site. A join can observe
+    /// a live integer or string without moving it. Use at most one string
+    /// place per join so loops can extend their strings without doubling them.
+    pub(super) fn string_expression(&mut self, ctx: &super::Ctx, literal: String) -> Expr {
+        let Some(draws) = self.text_draws.as_mut() else {
+            return Expr::String(literal);
+        };
+        if !draws.chance(1, 2) {
+            return Expr::String(literal);
+        }
+        let mut available: Vec<_> = ctx
+            .env
+            .iter()
+            .filter(|(name, slot)| {
+                !slot.gone
+                    && slot.lent.is_none()
+                    && !ctx.lent.contains(*name)
+                    && matches!(slot.ty, Type::String | Type::Int(_))
+            })
+            .collect();
+        let count = draws.index(6);
+        let mut parts = Vec::with_capacity(count);
+        for _ in 0..count {
+            let part = if !available.is_empty() && draws.chance(1, 2) {
+                let (variable, slot) = *draws.pick(&available);
+                if slot.ty == Type::String {
+                    available.retain(|(_, slot)| slot.ty != Type::String);
+                }
+                name(variable)
+            } else if draws.chance(1, 2) {
+                let ty = *draws.pick(&IntType::ALL);
+                if draws.chance(1, 2) {
+                    let end = if draws.chance(1, 2) { "min" } else { "max" };
+                    Expr::Field(Box::new(name(ty.name())), end.to_string())
+                } else {
+                    let low = if ty.is_signed() { -16 } else { 0 };
+                    Expr::Call(ty.name().into(), vec![super::int(draws.range(low, 16))])
+                }
+            } else {
+                let text = *draws.pick(&[literal.as_str(), "", "é", " {x} ", "→"]);
+                Expr::String(text.to_owned())
+            };
+            parts.push(part);
+        }
+        Expr::Call("$text_join".into(), parts)
     }
 
     /// `p = q` or `p ≠ q` for two places of one type of data whose
