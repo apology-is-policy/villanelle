@@ -6864,6 +6864,9 @@ impl Elaborator {
                     };
                 }
                 if !self.functions.contains_key(func) {
+                    if func == "is_scalar_boundary" {
+                        return Some(Type::Bool);
+                    }
                     if func == "trim" {
                         return Some(Type::String);
                     }
@@ -8668,7 +8671,9 @@ impl Elaborator {
     /// Whether `ω(ā)` in `x := ω(ā)` is an operation, which the bind
     /// decides, and not an expression ([U6]).
     fn is_operation(&self, operation: &str, arguments: &[Expr]) -> bool {
-        if self.functions.contains_key(operation) || operation == "trim" {
+        if self.functions.contains_key(operation)
+            || matches!(operation, "trim" | "is_scalar_boundary")
+        {
             return false;
         }
         if arguments.len() == 1

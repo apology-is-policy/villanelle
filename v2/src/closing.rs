@@ -399,6 +399,7 @@ impl<'p> Closer<'p> {
             | Expr::Arithmetic(_, left, right, _)
             | Expr::Compare(_, left, right)
             | Expr::And(left, right)
+            | Expr::ScalarBoundary(left, right)
             | Expr::Or(left, right) => {
                 self.expr(left, own);
                 self.expr(right, own);

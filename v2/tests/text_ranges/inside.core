@@ -1,0 +1,4 @@
+control inside(s : &string, i : usize) ⊢ i ≤ len(s) ■ {checked {}}
+    ⊤ ▷ ⊢ is_scalar_boundary(s, i)
+    ⊤ ▷ ■ checked {}
+//! run inside("a🦊", 2) => stuck X7 E-Oblige

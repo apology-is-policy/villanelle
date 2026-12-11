@@ -556,6 +556,7 @@ impl Solver {
                     | AtomTerm::PurePay(_, _, _, _)
                     | AtomTerm::Index { .. }
                     | AtomTerm::Update { .. }
+                    | AtomTerm::ScalarBoundary(_, _)
                     | AtomTerm::Trim(_)
                     | AtomTerm::Decimal(_)
                     | AtomTerm::TextJoin(_)

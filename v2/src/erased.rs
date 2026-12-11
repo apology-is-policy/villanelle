@@ -491,6 +491,13 @@ impl Arith<'_> {
                 }
                 Value::String(text)
             }
+            Expr::ScalarBoundary(text, index) => {
+                let Value::String(text) = self.eval(text, names)? else {
+                    return Err("a scalar boundary requires a string".into());
+                };
+                let i = self.word(&self.eval(index, names)?, IntType::Usize);
+                Value::Bool(usize::try_from(i).is_ok_and(|i| text.is_char_boundary(i)))
+            }
             Expr::Trim(arg) => {
                 let Value::String(s) = self.eval(arg, names)? else {
                     return Err("`trim` on non-string".to_string());
@@ -840,6 +847,7 @@ fn collect_consumed_vars(
         | Expr::Total(_, _, base, idx, _)
         | Expr::Compare(_, base, idx)
         | Expr::And(base, idx)
+        | Expr::ScalarBoundary(base, idx)
         | Expr::Or(base, idx) => {
             collect_consumed_vars(program, body, base, false, out);
             collect_consumed_vars(program, body, idx, false, out);
@@ -2042,6 +2050,13 @@ impl<'a> Machine<'a> {
                     return Err("interpolation exceeds text capacity".into());
                 }
                 Value::String(text)
+            }
+            Expr::ScalarBoundary(text, index) => {
+                let Value::String(text) = self.deref_value(&self.eval_expr(text)?)? else {
+                    return Err("a scalar boundary requires a string".into());
+                };
+                let i = self.arith.word(&self.eval_expr(index)?, IntType::Usize);
+                Value::Bool(usize::try_from(i).is_ok_and(|i| text.is_char_boundary(i)))
             }
             Expr::Trim(arg) => {
                 let v = self.eval_expr(arg)?;

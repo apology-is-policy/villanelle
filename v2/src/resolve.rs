@@ -1012,6 +1012,11 @@ impl Typer<'_> {
                         CallableResult::Control(_) => self.applied_control(name),
                     };
                 }
+                if name == "is_scalar_boundary"
+                    && !self.globals.function_ids.contains_key(name.as_str())
+                {
+                    return Ok(Some(Type::Bool));
+                }
                 if !self.globals.function_ids.contains_key(name.as_str()) && name == "trim" {
                     return Ok(Some(Type::String));
                 }
@@ -1978,6 +1983,23 @@ impl Typer<'_> {
             syntax::Expr::Call(name, arguments) => {
                 if let Some((var, Type::Callable(callable))) = self.scope.find(name) {
                     return self.apply(name, var, &callable, arguments, expected);
+                }
+                if name == "is_scalar_boundary"
+                    && !self.globals.function_ids.contains_key(name.as_str())
+                {
+                    let [text, index] = arguments.as_slice() else {
+                        return self
+                            .error("`is_scalar_boundary` takes a string and a byte position");
+                    };
+                    if *expected != Type::Bool {
+                        return self.error(format!(
+                            "`is_scalar_boundary` yields bool, and {expected} is expected"
+                        ));
+                    }
+                    return Ok(Expr::ScalarBoundary(
+                        Box::new(self.build(text, &Type::String)?),
+                        Box::new(self.build(index, &Type::Int(IntType::Usize))?),
+                    ));
                 }
                 if !self.globals.function_ids.contains_key(name.as_str()) && name == "trim" {
                     if *expected != Type::String {
@@ -5384,6 +5406,7 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
         | Expr::Total(_, _, left, right, _)
         | Expr::Compare(_, left, right)
         | Expr::And(left, right)
+        | Expr::ScalarBoundary(left, right)
         | Expr::Or(left, right) => {
             calls(left, out);
             calls(right, out);

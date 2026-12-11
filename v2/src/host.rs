@@ -665,6 +665,7 @@ pub fn integer_literals(formula: &Expr, out: &mut Vec<i128>) {
         | Expr::Total(_, _, left, right, _)
         | Expr::Compare(_, left, right)
         | Expr::And(left, right)
+        | Expr::ScalarBoundary(left, right)
         | Expr::Or(left, right) => {
             integer_literals(left, out);
             integer_literals(right, out);
