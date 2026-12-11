@@ -9,6 +9,14 @@
 extern bool settings_valid_utf8(const char *, size_t);
 extern bool settings_quote(const char *, size_t, void *);
 
+typedef struct { const char *data; size_t len; } bytes;
+extern void settings_begin_report(void);
+extern bool settings_report_emit(const char *, size_t);
+extern bool settings_end_report(bytes, bool, bytes, void *);
+
+static bool json_output;
+static bool invalid_emit;
+
 enum message { NONE, UNCERTAIN, INVALID_FILE, STORAGE_FAILED };
 typedef struct { const char *name; int status; enum message field; } outcome;
 
@@ -47,24 +55,41 @@ static const entry_info entries[] = {
 };
 
 void vn2_builtin_emit(const vn2_string *s) {
+    if (json_output) {
+        if (!settings_report_emit(s->data, s->len)) invalid_emit = true;
+        return;
+    }
     if (s->len) fwrite(s->data, 1, s->len, stdout);
     fputc('\n', stdout);
 }
 
 static int finish(outcome end, vn2_string field) {
-    fputs(end.name, stdout);
-    if (end.field != NONE) {
-        vn2_string quoted;
-        bool ok = settings_quote(field.data, field.len, &quoted);
+    if (json_output) {
+        vn2_string report;
+        bool ok = !invalid_emit && settings_end_report((bytes){end.name, strlen(end.name)},
+            end.field != NONE, (bytes){field.data, field.len}, &report);
         if (field.cap) free((void *)field.data);
         if (!ok) {
-            fputs("settings: invalid string in an outcome field\n", stderr);
+            fputs("settings: could not encode the execution report\n", stderr);
             return 1;
         }
-        fputs(" [{\"kind\":\"string\",\"value\":", stdout);
-        fwrite(quoted.data, 1, quoted.len, stdout);
-        fputs("}]", stdout);
-        free((void *)quoted.data);
+        fwrite(report.data, 1, report.len, stdout);
+        free((void *)report.data);
+    } else {
+        fputs(end.name, stdout);
+        if (end.field != NONE) {
+            vn2_string quoted;
+            bool ok = settings_quote(field.data, field.len, &quoted);
+            if (field.cap) free((void *)field.data);
+            if (!ok) {
+                fputs("settings: invalid string in an outcome field\n", stderr);
+                return 1;
+            }
+            fputs(" [{\"kind\":\"string\",\"value\":", stdout);
+            fwrite(quoted.data, 1, quoted.len, stdout);
+            fputs("}]", stdout);
+            free((void *)quoted.data);
+        }
     }
     fputc('\n', stdout);
     if (fflush(stdout) != 0 || ferror(stdout)) {
@@ -108,6 +133,8 @@ int main(int argc, char **argv) {
         const char *arg = argv[i];
         if (options && !strcmp(arg, "--")) {
             options = false;
+        } else if (options && !strcmp(arg, "--json")) {
+            json_output = true;
         } else if (options && !strcmp(arg, "--entry")) {
             if (++i == argc) {
                 fputs("settings: --entry requires a name\n", stderr);
@@ -115,7 +142,7 @@ int main(int argc, char **argv) {
             }
             entry_name = argv[i];
         } else if (options && !strcmp(arg, "--help")) {
-            puts("usage: settings [--entry main|get|set|remove] [--] PATH [KEY [VALUE]]");
+            puts("usage: settings [--json] [--entry main|get|set|remove] [--] PATH [KEY [VALUE]]");
             return 0;
         } else if (options && !strncmp(arg, "--", 2)) {
             fprintf(stderr, "settings: unknown option %s; use -- for literal arguments\n", arg);
@@ -137,6 +164,7 @@ int main(int argc, char **argv) {
                     entry_name, entries[entry].args, nargs);
             return 1;
         }
+        if (json_output) settings_begin_report();
         return invoke((enum entry)entry, args);
     }
     fputs("settings: unknown entry; use --help\n", stderr);

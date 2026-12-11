@@ -46,9 +46,15 @@ returns 4. A message on a terminal outcome uses the typed JSON field format
 of the original CLI. Separate processes in the smoke exercise all five statuses,
 including failed replacements at real filesystem destinations.
 
-The original launcher's `--json` execution report, including file and output
-events, is a separate application-port checkpoint. The current native command
-uses the plain terminal format. The process statuses for `main` and `get` come
+Use `--json` to write the execution report as a single JSON object with
+`events`, the terminal `outcome` and typed `fields`. In execution order it
+records the four settings host operations actually called, their typed
+arguments and results, their declared effects and any Rails `emit` messages.
+Keys and values appear in order in the typed map representation. Local Rails
+string trimming produces no host event. As with the original application's
+report, these events may contain the configuration's plaintext values.
+
+The process statuses for `main` and `get` come
 from the `↦` annotations in their final Rails contracts. The generated header
 exports them as `VN2_STATUS_<CONTROL>_<OUTCOME>`. The launcher keeps the
 original manifest mappings for `set` and `remove`, whose `auto` contracts

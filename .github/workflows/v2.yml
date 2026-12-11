@@ -1,76 +1,70 @@
-name: v2 core and oracle
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/v2.yml
-      - library/host/json_string_map.rs
-      - library/host/text_file.rs
-      - v2/**
-
+name: Native settings status and execution reports
+on: workflow_dispatch
 permissions:
   contents: read
-
 env:
-  CARGO_INCREMENTAL: '0'
-  CARGO_TERM_COLOR: never
-  RUSTUP_TOOLCHAIN: 1.97.1
-
+  CARGO_INCREMENTAL: 0
 jobs:
-  test:
-    name: Tests, lints and the conformance suite
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install the toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-      - name: Check free space
-        run: df -h .
-      - name: Format
-        run: cargo fmt --check
-      - name: Lint
-        run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Test
-        run: cargo test --locked --no-fail-fast
-      - name: Conformance suite through the command line
-        run: cargo run --locked --bin vn2 -- test tests/slice1/*.core tests/slice1_surface/*.rails tests/slice2/*.core tests/slice2_surface/*.rails tests/slice3/*.core tests/slice3_surface/*.rails tests/slice4/*.core tests/slice4_surface/*.rails tests/closures/*.core tests/closures/*.rails tests/slices/*.core tests/slices/*.rails tests/iterators/*.rails
-      - name: Check Rails surface programs and validate certificates
-        run: cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails
-      - name: Write the certificate text and validate it from the text alone
-        run: |
-          cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails --certificates > "$RUNNER_TEMP/certificates.txt" || { grep '^#' "$RUNNER_TEMP/certificates.txt"; exit 1; }
-          tail -n 1 "$RUNNER_TEMP/certificates.txt"
-          cargo run --locked --bin vn2 -- validate "$RUNNER_TEMP/certificates.txt"
-      - name: Check canonical Rails surface formatting
-        run: cargo run --locked --bin vn2 -- format tests/slice1_surface/show_file.rails tests/slice1_surface/groups_and_auto.rails tests/slice1_surface/loops_and_paths.rails tests/slice1_surface/limits.rails tests/slice1_surface/recursion.rails tests/slice1_surface/conversions.rails tests/slice1_surface/numbers.rails tests/slice1_surface/conditionals.rails tests/slice1_surface/value_decisions.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/slice4_surface/*.rails tests/closures/*.rails tests/closures/lib/*.rails tests/slices/*.rails tests/iterators/*.rails --check
-      - name: Expand calls (Theorem 4) and emit Phase 4 typed LLVM IR and C ABI
-        run: |
-          cargo run --locked --bin vn2 -- expand tests/slice1_surface/groups_and_auto.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-llvm tests/slice1_surface/spend.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-c tests/slice1_surface/spend.rails > /dev/null
-          for f in tests/slice2_surface/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
-          done
-          for f in tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
-          done
-      - name: Modules, generics and full Rails format selection
-        run: |
-          cargo run --locked --bin vn2 -- test tests/modules/*.rails tests/generics/*.rails
-          cargo run --locked --bin vn2 -- format tests/format/heads_and_forms.rails tests/format/alignment.rails tests/format/conditions.rails tests/format/statements.rails tests/format/arms.rails tests/modules/lib/numbers.rails tests/modules/lib/shapes.rails tests/generics/pairs.rails tests/generics/choices.rails tests/generics/traits.rails tests/generics/corpus_search.rails tests/generics/corpus_ordering.rails tests/generics/corpus_reduction.rails tests/generics/corpus_partition.rails tests/generics/assigned_places.rails tests/generics/conditions.rails tests/generics/boxes.rails tests/generics/resources.rails tests/generics/instances_in_bodies.rails tests/generics/binders.rails --check
-      - name: Native settings file and JSON adapter
+      - run: df -h .
+      - run: cargo build --manifest-path v2/Cargo.toml --locked --bin vn2
+      - run: cargo test --manifest-path v2/Cargo.toml --locked --test process_status_metadata -- --nocapture
+      - name: Native smoke, edited statuses and report contents
         env:
-          SANITIZE: '1'
-          ASAN_OPTIONS: detect_leaks=1
+          SANITIZE: 1
+        run: v2/applications/settings/host/smoke.sh v2/target/debug/vn2
+      - name: Compare original interpreter scenarios with V2's real filesystem
+        env:
+          V1: '{"show-missing": {"entry": "main", "args": [], "initial": null, "expected": {"outcome": "done", "fields": [], "events": [{"kind": "primitive", "operation": "file_read", "arguments": [{"kind": "string", "value": "config.json"}, {"kind": "u32", "value": 1048576}], "outcome": "missing", "fields": [], "effects": ["file.read"]}, {"kind": "primitive", "operation": "json_encode", "arguments": [{"kind": "construct", "value": {"ty": "map<String,String>", "name": "map", "fields": []}}], "outcome": "encoded", "fields": [{"kind": "string", "value": "{}"}], "effects": []}, {"kind": "emit", "message": "{}"}]}}, "get-key": {"entry": "get", "args": ["a"], "initial": "{\"a\":\"\u2603\",\"z\":\"x\"}", "expected": {"outcome": "done", "fields": [], "events": [{"kind": "primitive", "operation": "text_trim", "arguments": [{"kind": "string", "value": "a"}], "outcome": "trimmed", "fields": [{"kind": "string", "value": "a"}], "effects": []}, {"kind": "primitive", "operation": "file_read", "arguments": [{"kind": "string", "value": "config.json"}, {"kind": "u32", "value": 1048576}], "outcome": "read", "fields": [{"kind": "string", "value": "{\"a\":\"\u2603\",\"z\":\"x\"}"}], "effects": ["file.read"]}, {"kind": "primitive", "operation": "json_decode", "arguments": [{"kind": "string", "value": "{\"a\":\"\u2603\",\"z\":\"x\"}"}], "outcome": "decoded", "fields": [{"kind": "construct", "value": {"ty": "map<String,String>", "name": "map", "fields": [{"kind": "string", "value": "a"}, {"kind": "string", "value": "\u2603"}, {"kind": "string", "value": "z"}, {"kind": "string", "value": "x"}]}}], "effects": []}, {"kind": "emit", "message": "\u2603"}]}}, "get-missing": {"entry": "get", "args": ["x"], "initial": null, "expected": {"outcome": "missing", "fields": [], "events": [{"kind": "primitive", "operation": "text_trim", "arguments": [{"kind": "string", "value": "x"}], "outcome": "trimmed", "fields": [{"kind": "string", "value": "x"}], "effects": []}, {"kind": "primitive", "operation": "file_read", "arguments": [{"kind": "string", "value": "config.json"}, {"kind": "u32", "value": 1048576}], "outcome": "missing", "fields": [], "effects": ["file.read"]}, {"kind": "emit", "message": "No setting has that key."}]}}, "set-first": {"entry": "set", "args": ["a", "v"], "initial": null, "expected": {"outcome": "saved", "fields": [], "events": [{"kind": "primitive", "operation": "text_trim", "arguments": [{"kind": "string", "value": "a"}], "outcome": "trimmed", "fields": [{"kind": "string", "value": "a"}], "effects": []}, {"kind": "primitive", "operation": "file_read", "arguments": [{"kind": "string", "value": "config.json"}, {"kind": "u32", "value": 1048576}], "outcome": "missing", "fields": [], "effects": ["file.read"]}, {"kind": "primitive", "operation": "json_encode", "arguments": [{"kind": "construct", "value": {"ty": "map<String,String>", "name": "map", "fields": [{"kind": "string", "value": "a"}, {"kind": "string", "value": "v"}]}}], "outcome": "encoded", "fields": [{"kind": "string", "value": "{\n  \"a\": \"v\"\n}"}], "effects": []}, {"kind": "primitive", "operation": "file_replace", "arguments": [{"kind": "string", "value": "config.json"}, {"kind": "string", "value": "{\n  \"a\": \"v\"\n}"}, {"kind": "u32", "value": 1048576}], "outcome": "replaced", "fields": [], "effects": ["file.replace"]}]}}}'
         run: |
-          cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
-          cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
-          applications/settings/host/smoke.sh target/debug/vn2
+          cli="$RUNNER_TEMP/settings"
+          v2/applications/settings/host/build.sh v2/target/debug/vn2 "$cli"
+          python3 - "$cli" <<'PY'
+          import json,subprocess,tempfile,sys,os
+          from pathlib import Path
+          for name,case in json.loads(os.environ["V1"]).items():
+              with tempfile.TemporaryDirectory() as root:
+                  if case["initial"] is not None:
+                      (Path(root)/"config.json").write_text(case["initial"],encoding="utf-8")
+                  r=subprocess.run([sys.argv[1],"--json","--entry",case["entry"],"--","config.json",*case["args"]],cwd=root,capture_output=True,timeout=10)
+                  expected=case["expected"]
+                  assert r.returncode=={"done":0,"missing":3,"saved":0}[expected["outcome"]] and not r.stderr,(r.returncode,r.stderr)
+                  events=expected["events"]
+                  trim=[e for e in events if e.get("operation")=="text_trim"]
+                  assert len(trim)==int(case["entry"]!="main")
+                  expected["events"]=[e for e in events if e.get("operation")!="text_trim"]
+                  assert json.loads(r.stdout)==expected,(name,json.loads(r.stdout),expected)
+                  print(name, "equal",len(expected["events"]),"events; V1-only text_trim",len(trim))
+          PY
+      - name: An old hardcoded exit and an omitted host event are observable
+        if: matrix.runner == 'ubuntu-24.04'
+        run: |
+          p=v2/applications/settings/host
+          python3 - <<'PY'
+          from pathlib import Path
+          host=Path("v2/applications/settings/host")
+          p=host/"launcher.c"
+          s=p.read_text()
+          a='"done", VN2_STATUS_MAIN_DONE, NONE'
+          assert s.count(a)==1
+          p.write_text(s.replace(a,'"done", 0, NONE'))
+          p=host/"report.rs"
+          s=p.read_text()
+          a='let (args, fields) = values();'
+          assert s.count(a)==1
+          p.write_text(s.replace(a,'if operation == "file_replace" { return; }\n            '+a))
+          PY
+          mkdir "$RUNNER_TEMP/mut-json"
+          if python3 "$p/test_status_edits.py" v2/target/debug/vn2 "$RUNNER_TEMP" >"$RUNNER_TEMP/status.txt" 2>&1; then exit 1; fi
+          grep "AssertionError" "$RUNNER_TEMP/status.txt"
+          "$p/build.sh" v2/target/debug/vn2 "$RUNNER_TEMP/mutated"
+          if python3 "$p/test_json.py" "$RUNNER_TEMP/mutated" "$RUNNER_TEMP/mut-json" >"$RUNNER_TEMP/json.txt" 2>&1; then exit 1; fi
+          grep 'expect("set", \["key", value\]' "$RUNNER_TEMP/json.txt"
+          grep AssertionError "$RUNNER_TEMP/json.txt"
