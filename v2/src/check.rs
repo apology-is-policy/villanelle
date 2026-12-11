@@ -1371,7 +1371,17 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
             let holds = translate_formula(program, solver, c, env);
             let tl = translate_term(program, solver, l, env);
             let tr = translate_term(program, solver, r, env);
+            let mode = std::env::var("RC46_MODE").unwrap_or_default();
+            if mode.contains("fold") {
+                if holds == bdd::TRUE || tl == tr { return tl; }
+                if holds == bdd::FALSE { return tr; }
+            }
+            let key = (holds, ty.deref_type().clone(), tl.clone(), tr.clone());
+            if mode.contains("reuse") && let Some(&known) = solver.conditional_terms.get(&key) {
+                return LinearTerm::var(known);
+            }
             let id = solver.fresh_var("_cond".to_string(), None, false);
+            if mode.contains("reuse") { solver.conditional_terms.insert(key,id); }
             solver.register_sort(id, ty.deref_type());
             solver.instantiate_all();
             let fails = solver.bdd.not(holds);

@@ -199,6 +199,7 @@ pub struct Solver {
     pub lemmas: Vec<TheoryLemma>,
     /// The count of steps that one query may take ([J6]).
     pub step_limit: u64,
+    pub(crate) conditional_terms: HashMap<(Formula, Type, LinearTerm, LinearTerm), TermId>,
     /// The nodes of the diagram that the counts have ([`counts::Counts`]).
     counted_nodes: usize,
 }
@@ -240,6 +241,7 @@ impl Solver {
             lemmas: Vec::new(),
             step_limit: STEP_LIMIT_HERE.with(std::cell::Cell::get),
             counted_nodes: 0,
+            conditional_terms: HashMap::new(),
         };
         solver.usize_max_term = solver.intern_term(AtomTerm::UsizeMax);
         solver
