@@ -6607,6 +6607,20 @@ stored map instead of the selected value changes the required bytes. It calls
 the request handlers in process. Socket framing and write endpoints have
 separate qualification.
 
+### 16.123 Selecting a settings request, 11 December 2026
+
+The settings request selector checks the host header and the origin first. It
+then selects a handler or returns a rejection with the status, message or
+allowed methods of the original service. It requires an empty body on the
+settings GET path.
+
+Run `cargo test --test settings_http`. The table crosses four method
+spellings, four target classes, two request bodies and four header cases. Each
+of the 128 results has an independent expected tag and payload and an empty
+effect trace. They run through both interpreters and 512 native executions.
+Reordering the host and origin checks changes the expected 403 message on the
+combined header case. The write handlers and socket framing are separate work.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

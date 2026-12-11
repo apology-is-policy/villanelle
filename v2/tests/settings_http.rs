@@ -53,3 +53,69 @@ fn accepting_extra_key_fields_changes_the_response_before_any_storage_access() {
         "{error}"
     );
 }
+
+#[test]
+fn the_route_checks_authority_and_origin_before_selecting_a_method_and_target() {
+    // All four methods are tried against all four target classes with and without a body.
+    // Header errors also take precedence over a malformed method or unknown target.
+    use std::fmt::Write as _;
+    let mut cases = String::new();
+    let mut count = 0;
+    for (headers, header_error) in [
+        (r#"{"host" ↦ "localhost:8123"}"#, None),
+        ("∅", Some(r#"text {400, "Host header required"}"#)),
+        (
+            r#"{"host" ↦ "localhost:8124", "origin" ↦ "here"}"#,
+            Some(r#"text {403, "Host must match the listening address"}"#),
+        ),
+        (
+            r#"{"host" ↦ "localhost:8123", "origin" ↦ ""}"#,
+            Some(r#"text {403, "Browser-origin requests are unsupported"}"#),
+        ),
+    ] {
+        for (target, results) in [
+            (
+                "/settings",
+                [
+                    "list",
+                    "update",
+                    r#"method_not_allowed {"GET, PUT"}"#,
+                    r#"method_not_allowed {"GET, PUT"}"#,
+                ],
+            ),
+            (
+                "/lookup",
+                [
+                    r#"method_not_allowed {"POST"}"#,
+                    r#"method_not_allowed {"POST"}"#,
+                    "lookup",
+                    r#"method_not_allowed {"POST"}"#,
+                ],
+            ),
+            (
+                "/remove",
+                [
+                    r#"method_not_allowed {"POST"}"#,
+                    r#"method_not_allowed {"POST"}"#,
+                    "remove",
+                    r#"method_not_allowed {"POST"}"#,
+                ],
+            ),
+            ("/Settings", [r#"text {404, "Unknown endpoint"}"#; 4]),
+        ] {
+            for (method, endpoint) in ["GET", "PUT", "POST", "get"].into_iter().zip(results) {
+                for body in ["", "x"] {
+                    let want = header_error.unwrap_or(if endpoint == "list" && !body.is_empty() {
+                        r#"text {400, "GET must have an empty body"}"#
+                    } else {
+                        endpoint
+                    });
+                    writeln!(cases, r#"//! run select_endpoint("localhost:8123", "{method}", "{target}", {headers}, "{body}") => done {want} trace []"#).unwrap();
+                    count += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(count, 128);
+    settings::check_native_cases(FILE, SOURCE, &cases, count);
+}

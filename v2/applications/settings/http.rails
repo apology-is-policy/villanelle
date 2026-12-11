@@ -6,6 +6,33 @@ pub outcome response
 ├ text {status: u32, body: string}
 └ method_not_allowed {allow: string}
 
+control select_endpoint(
+    authority: &string, method: &string, target: &string, headers: &string ⇀ string, body: &string
+) ■ list │ update │ lookup │ remove │ text {status: u32, body_text: string}
+    │ method_not_allowed {allow: string}
+│ Δ headers.get("host")
+│ ├ found {host}
+│ └ missing → ■ text {400, "Host header required"}
+│ ? host ≠ authority → ■ text {403, "Host must match the listening address"}
+│ Δ headers.get("origin")
+│ ├ found → ■ text {403, "Browser-origin requests are unsupported"}
+│ └ missing
+│
+│ ? target = "/settings" →
+│ ┆ ? method = "GET" →
+│ ┆ ┆ ? body ≠ "" → ■ text {400, "GET must have an empty body"}
+│ ┆ ┆ ■ list
+│ ┆ ? method = "PUT" → ■ update
+│ ┆ ■ method_not_allowed {"GET, PUT"}
+│ ? target = "/lookup" →
+│ ┆ ? method = "POST" → ■ lookup
+│ ┆ ■ method_not_allowed {"POST"}
+│ ? target = "/remove" →
+│ ┆ ? method = "POST" → ■ remove
+│ ┆ ■ method_not_allowed {"POST"}
+│ ■ text {404, "Unknown endpoint"}
+╵
+
 control list_settings(path: &string) ■ auto
 │ Δ settings.load(path)
 │ ├ loaded {values}
