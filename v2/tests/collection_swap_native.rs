@@ -10,7 +10,7 @@ use villanelle_v2::{
 };
 
 const EXCHANGE: &str = "
-struct row {name : string, payload : [u32]}
+struct row {marker : u8, name : string, payload : [u32]}
 
 control exchange(values : &~[row], left : usize, right : usize)
     ■ { swapped {} │ out_of_bounds {} }
@@ -49,6 +49,7 @@ control use_nested(input : [[u8]], k : u8)
 const HOST: &str = r#"
 #include "swap.h"
 #include <assert.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <stdio.h>
 
@@ -72,6 +73,7 @@ void forbidden_free(void *p) {
 }
 
 typedef vn2_struct_row row;
+_Static_assert(offsetof(row, name) > sizeof(uint8_t), "test padding before an owning field");
 
 static void check_call(vn2_vec *v, row *storage, const row originals[5],
                        unsigned order[5], unsigned offset, uint64_t a, uint64_t b) {
@@ -88,6 +90,7 @@ static void check_call(vn2_vec *v, row *storage, const row originals[5],
     assert(v->data == before.data && v->len == before.len && v->cap == before.cap);
     for (unsigned i = 0; i < 5; ++i) {
         const row *expected = &originals[order[i]];
+        assert(storage[i].marker == expected->marker);
         assert(storage[i].name.data == expected->name.data);
         assert(storage[i].name.len == expected->name.len && storage[i].name.cap == expected->name.cap);
         assert(storage[i].payload.data == expected->payload.data);
@@ -109,7 +112,7 @@ static void exercise(unsigned offset, int is_static) {
         assert(name && payload);
         *name = (char)('a' + i);
         *payload = 100 + i;
-        storage[i] = (row){{name, 1, 1}, {payload, 1, 1}};
+        storage[i] = (row){(uint8_t)(20 + i), {name, 1, 1}, {payload, 1, 1}};
         originals[i] = storage[i];
     }
     vn2_vec v = {storage + offset, 5 - offset,
