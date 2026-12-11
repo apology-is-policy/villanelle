@@ -680,8 +680,23 @@ impl Generator<'_> {
                 };
                 Type::Map(Box::new(key), Box::new(self.element_type()))
             }
-            _ => Type::Vector(Box::new(self.element_type())),
+            _ => Type::Vector(Box::new(self.vector_element_type())),
         }
+    }
+
+    fn vector_element_type(&mut self) -> Type {
+        if self.floats {
+            // Leave the ordinary element draw untouched when the vector
+            // does not acquire a float type.
+            let mut draw = crate::rng::Rng::new(crate::rng::mix(&[
+                self.rng.clone().word(),
+                u64::from_le_bytes(*b"floatvec"),
+            ]));
+            if draw.chance(1, 4) {
+                return Type::Float(self.float_type());
+            }
+        }
+        self.element_type()
     }
 
     /// The resources, the structs and the variants of the program, and for

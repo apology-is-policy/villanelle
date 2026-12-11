@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 46] = [
+pub const BREADTH_CONSTRUCTS: [&str; 48] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -40,6 +40,8 @@ pub const BREADTH_CONSTRUCTS: [&str; 46] = [
     "float-between",
     "float-compare",
     "float-f32",
+    "float-vector-f32",
+    "float-vector-f64",
     "function-arg-f32",
     "function-arg-f64",
     "total-order",
@@ -288,6 +290,15 @@ impl Coverage {
     /// The comparisons of data, the conversions, the total operators and
     /// the floats in `expr`.
     fn expressions(&mut self, expr: &typed::Expr) {
+        if let typed::Expr::Vector(items, Type::Vector(element)) = expr
+            && !items.is_empty()
+            && let Type::Float(ty) = element.as_ref()
+        {
+            self.hit(match ty {
+                FloatType::F32 => "float-vector-f32",
+                FloatType::F64 => "float-vector-f64",
+            });
+        }
         match expr {
             typed::Expr::FloatArithmetic(_, _, _, ty)
             | typed::Expr::FloatNegate(_, ty)
