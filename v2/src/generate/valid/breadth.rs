@@ -90,6 +90,12 @@ impl Generator<'_> {
 
     /// A statement of phase 5, or `false` where none could be written.
     pub(super) fn breadth_step(&mut self, selector: &Selector, running: &[usize]) -> bool {
+        if self.float_slices
+            && self.float_cuts.chance(1, 4)
+            && self.bind_float_slice(selector, running)
+        {
+            return true;
+        }
         if self.slices && self.cuts.chance(1, 3) && self.bind_slice(selector, running) {
             return true;
         }

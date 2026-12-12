@@ -175,6 +175,29 @@ fn compiled_code_runs_a_slice_as_its_data_and_length_rb23() {
     }
 }
 
+const FLOATS: &str = include_str!("slices/float_slices.core");
+
+/// Slices of vectors of `f64` and `f32`: an element read through a slice,
+/// given to a function, summed, cloned and doubled in `f32`, and an empty
+/// slice. The checker accepts the file and the kernel validates its
+/// certificates; each run, with −0.0, NaN from ∞ − ∞ and an `f32` product
+/// that overflows among them, ends in compiled code at both widths, -O0 and
+/// -O2, as the oracle and the erased semantics end it.
+#[test]
+fn compiled_code_reads_slices_of_floats_as_the_oracle_does() {
+    let report = script::check(FLOATS);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (7, 7));
+    let program = villanelle_v2::load(FLOATS).expect("resolves");
+    check::check(&program)
+        .unwrap_or_else(|error| panic!("{error}"))
+        .revalidate()
+        .expect("certificates replay");
+    for bits in [32, 64] {
+        assert_eq!(verify_native("float_slices", FLOATS, bits), 7);
+    }
+}
+
 /// A C host gives compiled code slices and takes one back (review RB23): the
 /// header declares `struct vn2_slice`, the data and the length of what a
 /// slice borrows, which the C interface passes at its address as it does

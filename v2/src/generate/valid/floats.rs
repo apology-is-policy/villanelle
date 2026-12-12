@@ -27,8 +27,9 @@
 //! floats, function types take and give them and lambdas capture them. A
 //! float place may be lent shared, or exclusively when writable. Where the
 //! program has conditionals, a float expression may be one
-//! (`Generator.float_conditionals`, drawn from `float_choices`). Map keys
-//! still receive the earlier types. Literals alone are `f64` ([C1]); a name,
+//! (`Generator.float_conditionals`, drawn from `float_choices`), and where
+//! it has slices, a fresh vector of floats may be sliced and read
+//! (`slices.rs`). Map keys still receive the earlier types. Literals alone are `f64` ([C1]); a name,
 //! a conversion or the result of a function gives a term the type `f32`.
 
 use super::{

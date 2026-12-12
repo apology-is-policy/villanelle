@@ -1204,6 +1204,11 @@ struct Generator<'r> {
     /// slice 5 without them are those they were.
     slices: bool,
     cuts: Rng,
+    /// Whether the program slices fresh vectors of floats (a program with
+    /// slices and floats), with a source of its own, so that a program in
+    /// which none is written is the program it was.
+    float_slices: bool,
+    float_cuts: Rng,
     /// A separate draw selects interpolation and its operands. Other programs
     /// retain the same choices of expressions and statements.
     text_draws: Option<Rng>,
@@ -3962,6 +3967,8 @@ pub fn valid(rng: &mut Rng) -> Program {
         calling: false,
         slices: false,
         cuts: Rng::new(0),
+        float_slices: false,
+        float_cuts: Rng::new(0),
         text_draws: None,
         view: None,
         view_draws: Rng::new(0),
@@ -4054,6 +4061,9 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     // One in four has slices.
     let mut cuts = Rng::new(mix(&[rng.clone().word(), 0x736c6963]));
     let slices = breadth && cuts.chance(1, 4);
+    // One in two of those with floats too slices fresh float vectors.
+    let mut float_cuts = Rng::new(mix(&[rng.clone().word(), 0x66736c63]));
+    let float_slices = slices && floats && float_cuts.chance(1, 2);
     let mut text_draws = Rng::new(mix(&[rng.clone().word(), 0x74657874]));
     let text_enabled = breadth && text_draws.chance(1, 4);
     let mut view_draws = Rng::new(mix(&[rng.clone().word(), 0x76696577]));
@@ -4118,6 +4128,8 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         calling: false,
         slices,
         cuts,
+        float_slices,
+        float_cuts,
         text_draws: text_enabled.then_some(text_draws),
         view,
         view_draws,
