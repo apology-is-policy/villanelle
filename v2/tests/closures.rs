@@ -444,6 +444,16 @@ const REFUSED: &[(&str, &str)] = &[
         "C1",
         "control t(g : (u32) → u32) ■ { out }\n⊤ ▷ ■ out\ncontrol c() ■ { out }\n⊤ ▷ r : Δ t(nowhere) ▸ out\n⊤ ▷ ■ out",
     ),
+    // [C1]: a lambda for a float function type gives that float, and a
+    // function given by name has the precision of each parameter.
+    (
+        "C1",
+        "control t(g : (i8) → f32) ■ { out }\n⊤ ▷ ■ out\ncontrol c() ■ { out }\n⊤ ▷ r : Δ t(m ↦ f64(m)) ▸ out\n⊤ ▷ ■ out",
+    ),
+    (
+        "W14",
+        "function scale(x : f64, k : f64) : f64 := x * k\ncontrol t(g : (f64, f32) → f64) ■ { out }\n⊤ ▷ ■ out\ncontrol c() ■ { out }\n⊤ ▷ r : Δ t(scale) ▸ out\n⊤ ▷ ■ out",
+    ),
     (
         "W14",
         "function double(x : u32) : u32 := x * 2\ncontrol t(g : (u32) → u32) ■ { out }\n⊤ ▷ ■ out\nboundary b(n : u32) {\n    ⊤ ▷ r : Δ t(double) ▸ out\n    ⊤ ▷ terminate\n} contingency (m : string) {\n    ⊤ ▷ terminate\n}\ncontrol c() ■ { out }\n⊤ ▷ supervise b(1)\n⊤ ▷ ■ out",
@@ -564,6 +574,30 @@ fn callable_parameters_run_in_compiled_code_as_the_oracle_runs_them_w14_w15() {
     for bits in [32, 64] {
         assert_eq!(verify_native("e_callable", CLAUSES, bits), 22);
         assert_eq!(verify_native("checked_callable", CHECKED, bits), 19);
+    }
+}
+
+const FLOATS: &str = include_str!("closures/float_callable.core");
+
+/// Function types of floats ([W14], [C1]): a function given by name and
+/// lambdas that capture an `f64` and an `f32`. The checker accepts the file
+/// and the kernel validates its certificates; each run ends as the oracle,
+/// the erased semantics and compiled code at both widths, -O0 and -O2, say,
+/// among them a signed zero, NaN, an f32 product rounded and one that
+/// overflows to -inf.
+#[test]
+fn callable_parameters_of_float_types_run_in_compiled_code_as_the_oracle_runs_them() {
+    let report = script::check(FLOATS);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert!(report.stuck.is_empty());
+    assert_eq!((report.runs, report.compared), (8, 8));
+    let program = villanelle_v2::load(FLOATS).expect("resolves");
+    check::check(&program)
+        .expect("accepted")
+        .revalidate()
+        .expect("certificates replay");
+    for bits in [32, 64] {
+        assert_eq!(verify_native("float_callable", FLOATS, bits), 8);
     }
 }
 

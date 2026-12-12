@@ -1183,6 +1183,12 @@ struct Generator<'r> {
     /// of the control being written, and the choosers written so far.
     closures: bool,
     lambdas: Rng,
+    /// Whether a function type written for a callable parameter may take or
+    /// give a float, and a lambda capture one (a program with closures and
+    /// floats); with a source of its own, so that the closures of a program
+    /// without floats are those they were.
+    float_closures: bool,
+    float_lambdas: Rng,
     applicable: Vec<(String, crate::typed::Callable)>,
     choosers: Vec<Sig>,
     /// Whether the control being written is the caller written last in a
@@ -3942,6 +3948,8 @@ pub fn valid(rng: &mut Rng) -> Program {
         offer: None,
         closures: false,
         lambdas: Rng::new(0),
+        float_closures: false,
+        float_lambdas: Rng::new(0),
         applicable: Vec::new(),
         choosers: Vec::new(),
         calling: false,
@@ -4030,6 +4038,9 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     // One in four has closures.
     let mut lambdas = Rng::new(mix(&[rng.clone().word(), 0x636c6f73]));
     let closures = breadth && lambdas.chance(1, 4);
+    // A program with floats and closures may have floats in its closures.
+    let float_lambdas = Rng::new(mix(&[rng.clone().word(), 0x66636c6f]));
+    let float_closures = floats && closures;
     // One in four has slices.
     let mut cuts = Rng::new(mix(&[rng.clone().word(), 0x736c6963]));
     let slices = breadth && cuts.chance(1, 4);
@@ -4088,6 +4099,8 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         offer: None,
         closures,
         lambdas,
+        float_closures,
+        float_lambdas,
         applicable: Vec::new(),
         choosers: Vec::new(),
         calling: false,
