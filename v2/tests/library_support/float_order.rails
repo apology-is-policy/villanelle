@@ -1,0 +1,27 @@
+import "../../library/ordering.rails" as ordering
+import "../../library/ordered_search.rails" as search
+
+struct row {wide: f64, narrow: f32, name: string}
+struct rule {wide: bool}
+
+implement ordering.comparator for rule
+│ type item := row
+│ control compare(order: &rule, a: &row, b: &row) ■ before │ equal │ after
+│ │ ? order.wide → ■ Δ total_order(a.wide, b.wide): before │ equal │ after
+│ │ ■ Δ total_order(a.narrow, b.narrow): before │ equal │ after
+│ ╵
+╵
+
+control query(rows: [row], wide: bool, needle: row)
+    ■ hit {sorted: [row], lower: usize, upper: usize, index: usize, name: string}
+    ■ miss {sorted: [row], lower: usize, upper: usize, insertion: usize}
+│ order := rule {wide}
+│ Δ ordering.sort(rows, order): sorted {values}
+│ Δ search.lower_bound(&values, order, needle): position {lo}
+│ Δ search.upper_bound(&values, order, needle): position {hi}
+│ Δ search.first_equal(&values, order, needle)
+│ ├ found {index, value}
+│ └ missing {insertion} → ■ miss {values, lo, hi, insertion}
+│ name := clone(value.name)
+│ ■ hit {values, lo, hi, index, name}
+╵

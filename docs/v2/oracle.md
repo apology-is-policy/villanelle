@@ -7755,6 +7755,25 @@ the replay has SHA-256
 and [full study and build
 commands](https://github.com/apology-is-policy/villanelle/tree/b5bed9b305078f017464d8b9d10a0d939f67bd08/experiments/collections_review/reverse_swap_movement)
 
+### 16.187 Sorting and searching by the total order of floats, 12 December 2026
+
+`tests/library_float_order.rs` sorts 64 owning rows through the ordinary
+`ordering.sort` and queries them with `lower_bound`, `upper_bound` and
+`first_equal` of `ordered_search`, under a comparator that decides with
+`Δ total_order` on an `f64` or an `f32` field. The keys are −∞, −3, −0, +0,
+1.5, 8, +∞ and NaN, eight rows each, in two runs, and the two columns put
+different owners in each class. The expected sorted vector, the bounds, the
+first index and the name of its owner are computed independently in Rust as
+a stable sort by the rank of the key in the specified total order. Eighteen
+queries (eight keys and one absent key at each precision) run in both
+interpreters and in compiled code at both widths and optimization levels.
+
+Three comparator mutants fail the test: deciding on the other column,
+reversing the `f32` comparison, and answering `equal` where the `f64` keys
+compare equal by `=`, which puts +0 rows beside −0 rows and breaks the
+order of the sorted vector. [Hosted
+run](https://github.com/apology-is-policy/villanelle/actions/runs/48860102634)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
