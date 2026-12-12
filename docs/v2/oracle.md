@@ -7808,6 +7808,33 @@ programs of slice 5 over 1,598,661 runs, the mutant campaign of the first 40
 programs is unchanged (17,296 mutants), and the eighteen reports of slices 1
 to 4 are byte-identical to those of checkpoint 120. [Campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/49016625849)
 
+### 16.189 Float fields of generated structs and variants, 12 December 2026
+
+The generator of slice 5 can give a declared struct or a variant constructor
+fields of either float precision. One program in two of those that use floats
+may have them, and each integer field of such a program becomes a float with
+chance one in three. Both draws come from sources of their own, so a field
+that stays an integer leaves every other choice of its program as it was. A
+type with a float field does not compare ([C1], `comparable`), so no
+generated equality or map key reaches one. The coverage counts a struct or
+variant value built with a float item, as `float-field-f32` and
+`float-field-f64`. Over 10,000 programs, 235 build an f32 field (671 sites)
+and 403 an f64 field (1,274 sites); 7,912 of the first 200,000 programs
+change. Both constructs are reached within the first 63 seeds of the breadth
+harness and among the seeds that the checker test accepts. A generator that
+never chooses a float field fails both tests.
+
+The change moved fixed witnesses, each re-chosen by a scan for its property:
+the shared float loan of `generated_float_borrows` is now seed 74,244 (`g2(1)`
+ends `right {r4}`, 1.0, and −1.0 with the read negated); the two map rows of
+`generated_float_maps` are now seeds 9053 (`g0(−0.0, −55, "key")` gives the row
+5 ↦ −0.0) and 14,798 (`g0(38, NaN, 255)` gives 5 ↦ NaN); the harness takes the
+first function given by name from seed 128 and `borrow-f64-shared` from seed
+12, and the interpolation test reads a constant of seed 14. The 100-mutant
+audit of slice 5 was redrawn: fifteen pairs left and fifteen from the changed
+seeds 12, 23 and 26 replaced them, each explained as ordinarily equivalent
+(`v2/tests/audit/slice5.txt`).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

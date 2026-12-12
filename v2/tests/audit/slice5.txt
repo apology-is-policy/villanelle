@@ -1,8 +1,8 @@
 ┄ Phase 5 audit of 100 accepted mutants. `vn2 audit --slice 5`
-┄ (seeds 1 to 40, draw 1): 146 draws. Resolution refused 25 and the checker
-┄ rejected 21. Each accepted mutant was compared with its original on
-┄ 784 to 2,688 runs. Across 170,304 comparisons, 1,504 observations differed
-┄ and no execution was stuck. Of the 100, 93 are ordinarily equivalent and 7 valid.
+┄ (seeds 1 to 40, draw 1): 145 draws. Resolution refused 25 and the checker
+┄ rejected 20. Each accepted mutant was compared with its original on
+┄ 784 to 2,688 runs. Across 169,328 comparisons, 1,120 observations differed
+┄ and no execution was stuck. Of the 100, 94 are ordinarily equivalent and 6 valid.
 ┄ An [E-Exhaust] sentence records a separate possible storage observation,
 ┄ including where a value or a call frame is made in only one execution.
 ┄ These are consequences of the core rule. The draw measures normal runs.
@@ -65,6 +65,12 @@
 ┄ pairs, 98 kept identical original and mutant sources. Two mutants from
 ┄ the changed seed 4 replaced 13/176 and 38/92. Both new mutations keep
 ┄ the same outcome and trace on 1,184 sampled runs apiece.
+┄ Redrawn on 12 December after declared structs and variants could hold
+┄ floats. Among the first forty programs seeds 12, 23 and 26 changed. Fifteen
+┄ pairs left the draw: eight from those seeds and seven from unchanged seeds
+┄ (6, 11, 18, 35, 38) that fell past its end. All fifteen replacements come
+┄ from seeds 12, 23 and 26, and each is ordinarily equivalent, with no
+┄ observation differing on its 1,184 to 1,568 sampled runs.
 
 seed 1, mutant 21, RemoveStatement in `g0`: equivalent. The first iteration has i5 = 0 and takes t7.true. The removed binding sets v8 to 4 * (x6 - x6) = 0. No statement reads v8 and the loop leaves with v9. [E-Exhaust] Only the original can be refused storage for v8 before making v9.
 
@@ -92,10 +98,6 @@ seed 4, mutant 195, FlipComparison in `g2`: equivalent. The pure function f0 alw
 
 seed 6, mutant 22, SwapStatements in `g0`: equivalent. f0 always gives -1, so l2 leaves on its second iteration with v8 = 2 * -1 = -2, and q0 is given -v8 mod v8 = 2 mod -2 = 0. q0 gives none only where p0 ≥ 2147483646, so d16.none never happens and the original's ⊥ is never reached. Both versions exit high {r11} with r11 = &v8 = -2 on every run, and ⊥ makes no value.
 
-seed 6, mutant 82, ShiftLiteral in `g0`: equivalent. Both loops start with i3 = 0. On the second iteration the counter is 1 or 2, both satisfying i3 ≥ 1. The counter has no other use. The loop leaves in both executions with 2 * f0(...) = -2. For g0(0, true, 0) both called q0(0, false), then e0(), and returned high {-2}.
-
-seed 6, mutant 257, SwapStatements in `c0`: equivalent. l8 runs once with i9 = 0. Under t10.false, v11 copies p3 and r12 borrows the independent bool v2. Both bindings precede the read_leaf call that uses v11. Nothing reads r12 or writes v2. [E-Exhaust] The integer and borrow are bound in opposite orders, before the same calls.
-
 seed 6, mutant 307, ShiftLiteral in `c0`: equivalent. v2 does change: with p1 = 8 and p2 = 0 the right side is -8 - (-8 - 0) = 0 in the original and -8 - (-7 - 0) = -1 in the mutant, so v2 is 0 > 0, false, against 0 > -1, true. But v2 is read only by r12 := &v2 in the one iteration of l8, and nothing reads r12, so no observation depends on v2.
 
 seed 6, mutant 400, ExtendBorrow in `c0`: equivalent. l8 has no ↑, so it runs once with i9 = 0 and t10.false, and the added z0, a shared borrow of the &bool r12, is made on every run that reaches t21. Nothing reads z0 or writes through it, and both versions go on to □ stop, emit and fault "key". [E-Exhaust] Only the mutant asks for z0 after t21. A refusal there ends it exhausted where the original goes on to make v22 and fault "key".
@@ -116,17 +118,23 @@ seed 10, mutant 0, DropFaultRelease in `rs1`: equivalent. No run holds an rs1 va
 
 seed 11, mutant 258, ShiftLiteral in `g1`: equivalent. 9 -| u32.max and 8 -| u32.max both saturate at u32.min = 0, since u32.max exceeds both, and 0 ≥ 7 mod 5 = 2 is false, so the payload of □ low is true in both versions. Nothing reads s3's low payload v23 either.
 
-seed 11, mutant 283, ExtendBorrow in `g1`: equivalent. Inserting the fresh key len(v24) + 6 makes v24 nonempty. The item at len(v24) ÷ 3 lends its key as v27. The added shared reborrow of v27 has no reader and ends before the later exclusive borrow of v24. [E-Exhaust] Only the mutant can be refused storage for z0 on d30.item.
-
-seed 11, mutant 328, SwapStatements in `g2`: equivalent. The await of q0 reads v4. Constructing v11 reads only u64.max and u64.min. On either alternative of the await, subsequent code sees the same variant. [E-Exhaust] A refusal at the construction of v11 can stop the mutant before this net event, while the original constructs v11 after the await.
-
 seed 11, mutant 579, SwapStatements in `c0`: equivalent. v4 := v2 ≠ 17 and the binding of v5 read only v2 = 1 +| 3 * 5 = 16 at u64 (1 < 4 chooses 1 - u64.min), not each other. v4 is true and v5 is -9 +% (0 mod 3 * 0) = -9 in either order (16 mod 3 * (16 mod 5) = 1 ≤ 1 chooses -9), and nothing reads either before ■ stop {}. c0 calls no host and both make the same two values, so a refusal ends both alike.
 
-seed 12, mutant 467, ContainAwait in `g1`: equivalent. The only outcome of q1 is done. The added local boundary encloses the following await of q0, which declares no fault, and the return of 2 and st1.m0. It has no captures or additional call frame. Stopping g1 skips the contingency by [E-Stop].
+seed 12, mutant 208, ShiftLiteral in `g0`: equivalent. f0 returns its third argument, so f0(f0(19, f32(3.0e38), 22), f32(0.5), 14) is 14 whether the inner third argument is 22 or 21, and both satisfy f0's precondition. The assertion compares v17 with the expression that defined it in both versions.
 
-seed 12, mutant 673, ExtendBorrow in `c0`: equivalent. On d3.more the result v4 is a shared borrow from h2. The added shared reborrow ends without a reader or an exclusive write while h2 is live. [E-Exhaust] Only the mutant can be refused storage for z0 on d3.more.
+seed 12, mutant 264, ExtendBorrow in `g0`: equivalent. z0 reborrows the key v38 that entry_at lent from v4. No statement reads z0 or writes v4 afterwards. [E-Exhaust] Only the mutant can be refused storage for z0.
 
-seed 12, mutant 681, ExtendBorrow in `c0`: equivalent. On d3.stop the result v8 is a shared borrow from h2. The added shared reborrow ends without a reader or an exclusive write while h2 is live. [E-Exhaust] Only the mutant can be refused storage for z0 on d3.stop.
+seed 12, mutant 432, SwapStatements in `w0`: equivalent. l27 starts with i28 = 2, so t31 is true on its only iteration and the loop leaves high {v5, …}, which does not read x30. The swapped assignment would store 1 * 1 - (usize.max +| v23 mod 7) mod 2 = 1 - 1 = 0, the value x30 starts with (… mod 1). x30 is not read after the loop.
+
+seed 12, mutant 637, ShiftLiteral in `w0`: equivalent. m42 is bound only in the contingency of b41. Its body decides t39 and makes v40, and neither can fault (f0's arguments lie in its precondition), so the contingency with the changed len(m42) mod 8 never runs.
+
+seed 12, mutant 868, ShiftLiteral in `c1`: equivalent. The nested conditional is i32.max (0 ≥ 0 gives 7, 0 ≠ 7 gives 4294967295, which is not 8). v3 is the i32 that e1 gives, so v3 ÷ 1 ≤ i32.max and v3 ÷ 2 ≤ i32.max are both true.
+
+seed 12, mutant 883, ShiftLiteral in `c1`: equivalent. 0 ÷ 2 and 0 ÷ 3 are both 0, so 3 - 3 ≥ 0 still selects 7 and the conditional is still i32.max.
+
+seed 12, mutant 887, ShiftLiteral in `c1`: equivalent. The changed literal is the arm `2` of a test that is always true (0 ≥ 0), so it is never selected.
+
+seed 12, mutant 894, ShiftLiteral in `c1`: equivalent. 4294967295 differs from both 8 + 0 and 8 + 1, so the conditional is i32.max in both versions.
 
 seed 13, mutant 57, ShiftLiteral in `g0`: equivalent. The second factor 0 mod 8 mod 3 is 0, so v1 is (1 + 9) mod 5 * 0 = 0 in the original and (3 + 9) mod 5 * 0 = 2 * 0 = 0 in the mutant, at u64. Every later read of v1 (v2, v3, v5, v12) sees 0 in both.
 
@@ -162,8 +170,6 @@ seed 18, mutant 256, RemoveStatement in `w0`: equivalent. The preceding uncondit
 
 seed 18, mutant 590, ShiftLiteral in `c0`: equivalent. Changing (5 - 3) mod 7 to (5 - 4) mod 7 changes v1 from 2 to 1. v3 copies v1, so its obligation still holds. In the conditional payload both values select p0.m1 mod 9 since both are at most 9. The other exit and the map operations use neither value.
 
-seed 18, mutant 597, ShiftLiteral in `c0`: valid. The first insert leaves exactly one entry in v4. The original seeks position 1 ÷ 2 = 0, removes the entry and returns some {p0.m1, [4]}. The mutant seeks position 1 ÷ 1 = 1, gets finished and takes the earlier exit with some {p0.m1 mod 9, [p0.m1 ÷ 16 + 6]}. The draw observed 384 differences. [E-Exhaust] Only the original clones the found key into v11. A refusal there stops it before remove.
-
 seed 18, mutant 733, ShiftLiteral in `c1`: equivalent. On d4.missing, g0 returns the sole permitted value -9223372036854775797 as v12. It exceeds both -9223372036854775798 and -9223372036854775799. The done payload remains false. On d4.found this exit is skipped.
 
 seed 18, mutant 761, ExtendBorrow in `c1`: equivalent. z0 borrows r10, a shared borrow of v1. The intervening call of g0 takes no arguments and no later statement writes v1. Nothing reads z0. [E-Exhaust] Only the mutant requests storage for z0 before deciding the exit on d4.missing or continuing on d4.found.
@@ -180,13 +186,7 @@ seed 21, mutant 115, SwapStatements in `c0`: equivalent. The shared reference to
 
 seed 21, mutant 169, ExtendBorrow in `c0`: equivalent. The new shared reference to r8 is never read. It binds only z0 on the two alternatives of d1 and performs no write. [E-Exhaust] The additional reference to r8 can be refused on a run where the original returns high.
 
-seed 23, mutant 156, ShiftLiteral in `g1`: equivalent. The initial v4 can differ. The emit has only the outcome done, and its argument precedes the changed binding. After e0, v4 is assigned (3 + u8(i32(v4 mod 9 * 0))) * 4 = 12. Neither host call reads the changed value and later uses see 12.
-
-seed 23, mutant 280, ShiftLiteral in `c0`: equivalent. The inner condition tests u32.max = 0 and chooses 7. The test 7 < 0 mod 9 is false, and both possible fallbacks, 0 and 1, differ from 5. The obligation is 6 ÷ 7 ≤ 8 in both executions.
-
-seed 23, mutant 357, ShiftLiteral in `c1`: equivalent. 0.1 ≥ 3.0e-5 chooses 1 on the right. On the left, p0 ≥ 3 gives 2 and a smaller p0 gives 4 or 5. Every case satisfies the comparison and c1 returns some {}.
-
-seed 23, mutant 364, ShiftLiteral in `c1`: equivalent. The float comparison chooses 1. Both 1 mod 9 and 1 mod 10 give 1, so the right side of t2 stays 1 for every p0.
+seed 23, mutant 286, FlipComparison in `g2`: equivalent. 5 ≥ u32(2) and 5 > u32(2) are both true, so h5 holds the same vector [true, true].
 
 seed 24, mutant 2, SwapStatements in `read_leaf`: equivalent. The leaf and fork alternatives of shape exclude each other. At a leaf the recursive decision is skipped in either order and both return found {value}. At a fork the leaf exit is skipped in either order, and both recurse on child0 and return found {result}, with the frame requested at the same point.
 
@@ -204,7 +204,17 @@ seed 24, mutant 543, ShiftLiteral in `w1`: equivalent. No statement of the progr
 
 seed 25, mutant 285, DropGuard in `c0`: equivalent. The length of the string "key" is three, so checked_sub(3, 15) selects overflow. The new checked_add on -2 and -2 succeeds and no guard or operand reads d18 or its payload. [E-Exhaust] The original skips the built-in addition on d5.overflow. A refusal of storage for its result can stop the mutant before high.
 
-seed 26, mutant 180, ShiftLiteral in `g1`: equivalent. p2 is a u8, so p2 ≥ -1 and p2 ≥ -0, which is p2 ≥ 0, are both true for every value from 0 to 255, and the obligation holds in both versions on every run past d1. It is an obligation in the body, not a precondition of g1, so both admit the same entries, and it makes no value.
+seed 26, mutant 8, DropGuard in `read_leaf`: equivalent. The leaf exit precedes the recursive call. At a leaf the control leaves found {value} before the unguarded statement. At a fork the dropped guard was true. Both recurse on child0 with the frame requested at the same point.
+
+seed 26, mutant 85, ShiftLiteral in `g1`: equivalent. On the only iteration i3 = 0, so t5 is true. v11 = (0 + x4 mod 4) ÷ 6 is 0 for x4 = 5 and for x4 = 4. g1 leaves cancelled {} before x4 is read anywhere else.
+
+seed 26, mutant 87, ShiftLiteral in `g1`: equivalent. The invariant is checked only on the one iteration, where i3 = 0, and 0 ≤ 3 and 0 ≤ 4 both hold.
+
+seed 26, mutant 297, ShiftLiteral in `w1`: equivalent. 1 mod 6 and 1 mod 5 are both 1.
+
+seed 26, mutant 350, DropGuard in `c2`: equivalent. l16 starts with i17 = 0 and restarts l11 by ↑ on every pass, so t19 (i17 ≥ 4) is never true. Without its guard v20 is still 6 *| 3 - v14 = 18, since v14 = 0, and no statement reads it. [E-Exhaust] Only the mutant can be refused storage for v20.
+
+seed 26, mutant 418, ShiftLiteral in `c2`: equivalent. p1 ÷ 7 - p1 ÷ 7 = 0, and 0 mod 4 = 0 mod 5.
 
 seed 27, mutant 207, ShiftLiteral in `c1`: equivalent. p3 minus itself is zero. Multiplying by its remainder modulo five gives zero in both comparisons.
 
@@ -234,8 +244,6 @@ seed 35, mutant 71, ShiftLiteral in `g0`: equivalent. 5 ÷ 7 and 5 ÷ 6 are both
 
 seed 35, mutant 146, ShiftLiteral in `g2`: equivalent. read_leaf follows child0 at every fork, so tree3 finds leaf2 = 5 mod 9 = 5 in both and never visits the changed leaf, child1 of the root's child2. The two trees have the same shape, so they make the same boxes. Moreover g1 exits only miss, so d4.miss returns none {¬(-7 < -8)} before the last exit, the only reader of leaf2.
 
-seed 35, mutant 202, ShiftLiteral in `w0`: equivalent. 6 mod 3 = 0 differs from both 5 and 4, so the conditional still selects 3. Its multiplier includes 0 mod 7, and both executions call f0(0) and bind the initial v1 to 5.
-
 seed 35, mutant 312, ShiftLiteral in `w0`: equivalent. No statement of the program supervises w0, so its contingency never runs. Even there the inner conditional gives 3 (2 > 4294967294 is false, 0 ≥ 0 true), and 3 differs from both 9 mod 8 = 1 and 9 mod 9 = 0, so the right side is 6 in both, the left side is u32.max (6 ≠ u32.max), t4 is false in both, and nothing reads t4 before escalate.
 
 seed 35, mutant 358, RemoveStatement in `c0`: valid. The removed d17 calls the host e1, of effect log, on every run of c0, and the mutant never calls e1: l3 leaves on its first iteration (i4 = 0), so d10 under t6.false never runs. Nothing reads v18, but the mutant's trace lacks that event. The audit observed 384 different runs. [E-Exhaust] Only the original makes the payload v18 of d17. A refusal there stops it before it runs g1, where the mutant goes on.
@@ -257,8 +265,6 @@ seed 37, mutant 930, ShiftLiteral in `c1`: equivalent. Every i16 value mod 1 is 
 seed 37, mutant 931, ShiftLiteral in `c1`: equivalent. Every i16 value mod 1 is 0, so the lambda gives 0 whether its condition chooses 32766, 32765 or v4. Its callee c0 calls p0 only as p0(5), where v4 = 4 ≥ 5 is false anyway, so v1 in c0 is 4 mod 1 = 0 in both versions.
 
 seed 37, mutant 1073, ShiftLiteral in `c2`: equivalent. The assignment can change v17: for v11 = 2, 0 ≥ 2 ÷ 3 = 0 is true but 0 ≥ 2 ÷ 2 = 1 is false. The next statement is ■ right {∅}, though, and no statement of c2 reads v17. Dividing the u16 v11 by the constant 2 or 3 has no obligation, and both versions assign v17 once, so they make the same requests.
-
-seed 38, mutant 393, ExtendBorrow in `c1`: equivalent. v12 contains the distinct keys p1 and 0, since p1 ≥ 18. d20 finishes at position 17 and d27 at position 0 gives next = 1. d31 therefore finds the second entry. The mutant reborrows its value v29 just before leaving the loop. No statement uses z0 or writes the map while it is held. [E-Exhaust] Only the mutant can be refused storage for z0.
 
 seed 39, mutant 1, SwapStatements in `read_leaf`: equivalent. The leaf and fork alternatives exclude each other. At a leaf the recursive decision is skipped in either order and both return found {value}. At a fork the leaf exit is skipped in either order, and both recurse on child1 and return found {result}, with the frame requested at the same point.
 
