@@ -19,7 +19,9 @@
 //! - A control that is not async, not an entry, does not fault and is not
 //!   contingent has, one time in two, one callable parameter more, the last
 //!   of its parameters: a function type `(τ̄) → τ` of integers and Booleans,
-//!   or the control type of a chooser. Its first statement uses it, and so
+//!   in a program with floats, two times in three one with an `f32` or
+//!   `f64` among them (`Generator.float_closures`, drawn from a source of
+//!   its own, `float_lambdas`), or the control type of a chooser. Its first statement uses it, and so
 //!   may later ones (`Step::Apply`), outside contingencies: `v := x(ē)` for
 //!   a function parameter, whose value is any of its type (a name bound to
 //!   a call has the interval of its type, [I8]), and `Δ x(ē)` for a control
@@ -34,7 +36,7 @@
 //!   type, a lambda. A lambda's parameters are fresh names with the
 //!   intervals of their types, and its body is an expression of the result
 //!   type over them and over the integers and Booleans that the operation
-//!   can read, whose obligations hold for every value of the parameters
+//!   can read (and its floats, where the program has float closures), whose obligations hold for every value of the parameters
 //!   and wherever the operation is ([P9]). It reads no name that an operand
 //!   before it lends exclusively ([L3]); it is the last operand, so none
 //!   after it lends what it captures. Beside an exclusive text operand, it
@@ -48,7 +50,7 @@ use super::{
 };
 use super::{End, Path, Tri, tasks::Mode};
 use crate::syntax::Binary;
-use crate::typed::{BorrowMode, Callable, CallableResult};
+use crate::typed::{BorrowMode, Callable, CallableResult, FloatType};
 
 /// Whether a control of the signature `sig` has a callable parameter.
 pub(super) fn takes_callable(sig: &Sig) -> bool {
@@ -233,6 +235,9 @@ impl Generator<'_> {
     /// before, so that it may be passed on, that of a function with no
     /// precondition, that of a chooser, or a function type of its own.
     fn callable_type(&mut self) -> Callable {
+        if self.float_closures && self.float_lambdas.chance(2, 3) {
+            return self.float_callable();
+        }
         let earlier: Vec<Callable> = self
             .callables
             .iter()
@@ -266,6 +271,39 @@ impl Generator<'_> {
             Type::Bool
         } else {
             Type::Int(*self.lambdas.pick(&self.palette))
+        };
+        Callable {
+            parameters,
+            result: CallableResult::Function(result),
+        }
+    }
+
+    /// A function type with a float among its parameters or as its result,
+    /// drawn from `float_lambdas` alone: the result is a float two times in
+    /// three, each parameter one time in two, and where neither is, the
+    /// result is.
+    fn float_callable(&mut self) -> Callable {
+        let draws = &mut self.float_lambdas;
+        let float = |draws: &mut crate::rng::Rng| {
+            Type::Float(if draws.chance(2, 3) {
+                FloatType::F64
+            } else {
+                FloatType::F32
+            })
+        };
+        let mut parameters = Vec::new();
+        for _ in 0..1 + draws.index(2) {
+            parameters.push(if draws.chance(1, 2) {
+                float(draws)
+            } else {
+                Type::Int(*draws.pick(&self.palette))
+            });
+        }
+        let any = parameters.iter().any(|ty| matches!(ty, Type::Float(_)));
+        let result = if !any || draws.chance(2, 3) {
+            float(draws)
+        } else {
+            Type::Int(*draws.pick(&self.palette))
         };
         Callable {
             parameters,
@@ -475,7 +513,8 @@ impl Generator<'_> {
             .env
             .iter()
             .filter(|(captured, slot)| {
-                matches!(slot.ty, Type::Int(_) | Type::Bool)
+                (matches!(slot.ty, Type::Int(_) | Type::Bool)
+                    || self.float_closures && matches!(slot.ty, Type::Float(_)))
                     && !slot.gone
                     && slot.lent != Some(BorrowMode::Exclusive)
                     && !ctx.exclusive.contains(*captured)

@@ -7835,6 +7835,45 @@ audit of slice 5 was redrawn: fifteen pairs left and fifteen from the changed
 seeds 12, 23 and 26 replaced them, each explained as ordinarily equivalent
 (`v2/tests/audit/slice5.txt`).
 
+### 16.190 Floats in generated closures, 12 December 2026
+
+A function type that the generator of slice 5 writes for a callable
+parameter took and gave only integers and Booleans; a float reached one only
+when a free pure function with a float parameter was given by name (10 of
+10,000 programs). In a program with closures and floats, two function types
+in three are now drawn from a source of their own: each parameter a float of
+either precision one time in two, the result a float two times in three, and
+the result a float wherever no parameter is. A lambda there may capture a
+float name as it captures an integer, lent shared for the call ([W15]). A
+program without floats draws nothing more, so its closures are those they
+were. The coverage counts a control parameter of a function type with a
+float (`callable-float`) and a lambda that captures a float
+(`lambda-capture-float`, a capture lent as `&f32` or `&f64`). Over 10,000
+programs, 106 have the first (124 sites) and 12 the second (20 sites); 2,009
+of the first 200,000 programs change, none among the first forty, so the
+audit draw of slice 5 is unchanged. Seed 1951 holds both in the breadth
+harness and among the seeds the checker test accepts; a generator that
+writes no float function type, and one that captures no float, each fail
+both tests.
+
+No conformance file had a float function type, so compiled code had never
+run one. `tests/closures/float_callable.core` gives a function of type
+`(f64, f32) → f64` by name and two lambdas, one capturing an `f64` and one an
+`f32` and giving an `f32`. The checker accepts it (20 certificates), and its
+eight runs agree in the oracle, the erased semantics and compiled code at
+both widths, `-O0` and `-O2`. Among them are −0.0, NaN from ∞ − ∞, the
+product 3 × 0.1 in `f32` (exactly 0.30000000447, which rounds to the `f32`
+nearest 0.3), and −128 × `f32.max`, which overflows to −∞. A lambda of the
+other precision is refused by [C1], and a function whose parameter has the
+other precision by [W14].
+
+The change moved one witness of section 16.188: seed 1329's `c3` now passes
+a lambda to a control that needs host answers, so its scripted run is not
+compared. Seed 37,143 replaces it: `c0(0, 0)` inserts
+`f32(0.5 * (16777217.0 * 16777217.0))`, whose literals are read at `f32`
+(16777217 rounds to 2^24), so the row holds 2^47, printed
+`140737490000000.0`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

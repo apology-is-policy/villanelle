@@ -53,7 +53,11 @@ control probe(input : i32 ⇀ f32, key : i32) ■ { ok {} }
 #[test]
 fn generated_controls_return_the_inserted_float_row() {
     for (seed, invocation, expected) in [
-        (1329, "c3()", "done more {{\"ok\" ↦ 16777216.0}, 9}"),
+        (
+            37143,
+            "c0(0, 0)",
+            "done some {{\"key\" ↦ 140737490000000.0}}",
+        ),
         (9053, "g0(-0.0, -55, \"key\")", "done none {{-5 ↦ -0.0}}"),
         (2195, "g1()", "done left {{4 ↦ 0.1}}"),
         (

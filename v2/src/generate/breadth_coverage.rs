@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 56] = [
+pub const BREADTH_CONSTRUCTS: [&str; 58] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -62,6 +62,8 @@ pub const BREADTH_CONSTRUCTS: [&str; 56] = [
     "decide-parameter",
     "lambda-operand",
     "lambda-capture",
+    "callable-float",
+    "lambda-capture-float",
     "function-operand",
     "control-operand",
     "pass-on-operand",
@@ -155,6 +157,18 @@ impl Coverage {
                         typed::CallableResult::Function(_) => "function-parameter",
                         typed::CallableResult::Control(_) => "control-parameter",
                     });
+                    let result = match &callable.result {
+                        typed::CallableResult::Function(result) => Some(result),
+                        typed::CallableResult::Control(_) => None,
+                    };
+                    if callable
+                        .parameters
+                        .iter()
+                        .chain(result)
+                        .any(|ty| matches!(ty, Type::Float(_)))
+                    {
+                        self.hit("callable-float");
+                    }
                 }
             }
             if let Some(unit) = &control.body {
@@ -483,6 +497,12 @@ impl Coverage {
                     self.hit("lambda-capture");
                 }
                 for capture in captures {
+                    // A capture is lent to the lifted function ([W15]).
+                    if let Type::Ref(_, inner) = capture.ty()
+                        && matches!(inner.as_ref(), Type::Float(_))
+                    {
+                        self.hit("lambda-capture-float");
+                    }
                     self.expressions(capture);
                 }
             }
