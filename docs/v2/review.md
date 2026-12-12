@@ -4891,8 +4891,9 @@ Approved by the author on 23 November 2026, in this order:
    float literals alone the type `u32`, where [C1] gives `f64`; fixed the
    same day, with a test that accepts and one that refuses. Since
    11 December, generated pure functions can take and return floats of
-   either precision (oracle section 16.181). Float elements and loans
-   still need their own generator evidence.
+   either precision (oracle section 16.181), and generated vectors can
+   hold them (oracle section 16.182). Loans of floats still need their
+   own generator evidence.
    The counted B+tree that the author chose for `k ⇀ v` on 7 and 8
    December (plan, phase 5), added by Claude on 8 December 2026, is in
    compiled code for the native harness (oracle section 16.45): a map of

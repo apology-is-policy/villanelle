@@ -7626,6 +7626,44 @@ mutation campaign tried 17,260 mutants. The targeted jobs recorded 1,548
 compiled runs with zero findings. [Reports and recorded
 digests](https://github.com/apology-is-policy/villanelle/actions/runs/48855257812)
 
+### 16.182 Floats held in generated vectors, 11 December 2026
+
+The ordinary generator can select f32 or f64 as the element type of a vector.
+It constructs and uses these vectors through the same paths as other
+elements. The new observations count resolved nonempty vectors. A vector type
+in a signature or an empty literal contributes zero. Removing float element
+selection makes the seeded generation test fail. Counting only the vector
+type incorrectly counts the empty example. Seed 43 constructs nonempty
+vectors of both precisions.
+
+The 100-accepted-mutant draw retained 98 original and mutant pairs byte for
+byte. Two survivors from seed 4 replaced two from other seeds. Moving a
+length threshold from two to one gives the same answer for a vector that has
+three elements. Reversing the second comparison in a conjunction preserves
+its false guard because the first operand calls a function whose body is
+always false. Each pair kept its complete end and trace in 960 further runs
+at both widths with varied hosts, capacities and frame refusals. The fixed
+draw made 170,304 comparisons, with 1,504 differing observations, no stuck
+accepted mutant and no search limit. [Normal generator campaign and source
+pairs](https://github.com/apology-is-policy/villanelle/actions/runs/48854888780)
+
+In the ten-thousand-seed run the checker accepted every program. The campaign
+recorded 1,599,891 interpreter comparisons and zero findings. The forty-seed
+mutation campaign tried 17,296 mutants. The targeted jobs recorded 3,996
+compiled runs with zero findings. [Reports and recorded
+digests](https://github.com/apology-is-policy/villanelle/actions/runs/48854888780)
+
+The previous audit unit test expected the first two mutations of a generated
+seed to include a rejection followed by an acceptance. After its vector
+changed, it counted zero rejections and failed before reaching the injected
+failure. The revised test feeds the ordinary sampler two real mutations of a
+short control. The first breaks a proof. The second changes the return from
+three to four. It checks the refused and retained sources and both
+internal-error diagnostics. The production drawing order is unchanged.
+Counting a checker defect as a rejection made the replacement test fail with
+one rejected instead of zero. [Focused diagnostic test and removed-fix
+case](https://github.com/apology-is-policy/villanelle/actions/runs/48858919092)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
