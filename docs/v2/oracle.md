@@ -7664,6 +7664,28 @@ Counting a checker defect as a rejection made the replacement test fail with
 one rejected instead of zero. [Focused diagnostic test and removed-fix
 case](https://github.com/apology-is-policy/villanelle/actions/runs/48858919092)
 
+### 16.183 A typed read-only direction in the native merge, 11 December 2026
+
+An experiment selects a private merge only when the sealed comparator reads a
+shared receiver’s single Boolean field and ordinary integer row fields. On
+4,096 random descending rows the copied-direction build took 0.885 to 0.933
+times the ordinary program on three EPYC 9V74 runners in six link placements.
+On an EPYC 9V45 it took 1.021 to 1.063 times the ordinary program. A
+split-loop candidate also moved in opposite directions across those
+processors. Retain the ordinary lowering.
+
+The three native modes and the same-algorithm Rust code agreed on the complete
+ordered sequence of 64,769 comparisons, 108,145 row writes, three allocation
+requests of 65,728 bytes in total and two frees. The C caller also observed
+comparator identity in a case excluded from specialization. The archive
+verifies the raw evidence of each CPU, 25 ordered-pair streams, ten
+physical-work counters and the C qualification records. Its README gives the
+commands to reproduce the 144 medians, whose output has SHA-256
+`b64fec6659559d983434f6654eebdd9217273e60f30cf562c1aa14afae4872d1`.
+[Archive](../../experiments/collections_review/merge_rule_eligibility/README.md)
+and [compiler source and ordinary
+callers](https://github.com/apology-is-policy/villanelle/tree/4e4e7ee7a162b3a7d23f20280808e4464512b69b/experiments/collections_review/merge_rule_eligibility)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
