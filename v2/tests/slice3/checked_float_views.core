@@ -1,0 +1,36 @@
+// Views whose fields borrow floats ([W6], [T1], [L5], [E-Float]): a field
+// of type `&f64` or `&~f32` stands for the float it borrows. A shared view
+// is copied and read; an exclusive one writes through its field, and the
+// owner has the value written once the view is gone. The checker accepts
+// every control, and compiled code runs each as the oracle does.
+
+view struct pair {low : &f64, high : &f64}
+
+view struct cell {value : &~f32}
+
+// The width of a pair read through a function, and a copy of the view.
+function width(p : pair) : f64 := p.high - p.low
+
+control span(a : f64, b : f64) ■ { result {w : f64, copied : f64, low : f64} }
+⊤ ▷ p : pair := pair {&a, &b}
+⊤ ▷ q := p
+⊤ ▷ ■ result {width(p), width(q), q.low}
+
+// A write through the exclusive field rounds to `f32`; the owner is read
+// once the view is gone.
+control scaled(x : f32, k : f64) ■ { result {before : f32, after : f32} }
+⊤ ▷ ~v : f32 := x
+⊤ ▷ c : cell := cell {&~v}
+⊤ ▷ seen : f32 := c.value
+⊤ ▷ c.value ← f32(f64(seen) * k)
+⊤ ▷ ■ result {seen, v}
+
+//! check
+//! run span(1.0, 3.5) => done result {2.5, 2.5, 1.0}
+//! run span(-0.0, 0.0) => done result {0.0, 0.0, -0.0}
+//! run span(inf, inf) => done result {NaN, NaN, inf}
+//! run span(NaN, 1.0) => done result {NaN, NaN, NaN}
+//! run scaled(0.5, 3.0) => done result {0.5, 1.5}
+//! run scaled(3.0e38, 10.0) => done result {3e38, inf}
+//! run scaled(-0.0, 1.0e300) => done result {-0.0, -0.0}
+//! run scaled(1.0, 0.1) => done result {1.0, 0.1}
