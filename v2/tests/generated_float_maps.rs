@@ -54,12 +54,12 @@ control probe(input : i32 ⇀ f32, key : i32) ■ { ok {} }
 fn generated_controls_return_the_inserted_float_row() {
     for (seed, invocation, expected) in [
         (1329, "c3()", "done more {{\"ok\" ↦ 16777216.0}, 9}"),
-        (1711, "g0(1, [])", "done hit {0, {\"b\" ↦ -0.0}}"),
+        (9053, "g0(-0.0, -55, \"key\")", "done none {{-5 ↦ -0.0}}"),
         (2195, "g1()", "done left {{4 ↦ 0.1}}"),
         (
-            2797,
-            "g1(false, \"a\", -0.0) with [e0 -> some]",
-            "done none {{-9 ↦ NaN}, 1}",
+            14798,
+            "g0(38, NaN, 255)",
+            "done none {-18446744073709550, {5 ↦ NaN}}",
         ),
     ] {
         let source = format!(

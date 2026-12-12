@@ -4911,8 +4911,9 @@ Approved by the author on 23 November 2026, in this order:
    either precision (oracle section 16.181), and generated vectors can
    hold them (oracle section 16.182), and generated programs lend float
    places shared and exclusively (oracle section 16.185), and maps hold
-   float values (oracle section 16.188). Named data fields of float type
-   are not yet generated; [C1] keeps floats out of map keys.
+   float values (oracle section 16.188), and declared structs and variants
+   have float fields (oracle section 16.189). [C1] keeps floats out of map
+   keys and out of compared types.
    The counted B+tree that the author chose for `k ⇀ v` on 7 and 8
    December (plan, phase 5), added by Claude on 8 December 2026, is in
    compiled code for the native harness (oracle section 16.45): a map of

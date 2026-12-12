@@ -68,31 +68,32 @@ fn writing_the_owner_invalidates_the_exclusive_float_loan() {
     }
 }
 
-/// Seed 45950 binds `v2 := f0(0.1)` with `f0` the identity, lends it as
-/// `r7 : &f64`, and its control `c2` ends `miss {7, f0(5.0e-324) - 0.1 ÷ r7}`.
-/// Negating the read of the loan flips the sign of the quotient.
+/// Seed 74244 binds `v1 := f64(f32(0.5 ÷ (0.5 - 1.0e-45)))`, lends it as
+/// `r4 : &f64`, and its control `g2` ends `right {r4}`. Negating the read of
+/// the loan flips the sign of the result.
 #[test]
 fn a_shared_float_loan_contributes_its_value_to_a_generated_result() {
-    let (source, negated) = paired_programs(45950, "0.1 ÷ r7}", "0.1 ÷ (-r7)}");
+    let (source, negated) = paired_programs(74244, "■ right {r4}", "■ right {(-r4)}");
     for program in [&source, &negated] {
         check::check(program).unwrap().revalidate().unwrap();
     }
-    let tiny = f64::from_bits(1);
+    // 1.0e-45 is far below half an ulp of 0.5 in f64.
+    let value = f64::from((0.5f64 / (0.5 - 1.0e-45)) as f32);
+    assert_eq!(value, 1.0);
     let float = |value| Value::Float(FloatType::F64, Float::new(value));
     for bits in [32, 64] {
-        for (program, expected) in [(&source, tiny - 0.1 / 0.1), (&negated, tiny - 0.1 / -0.1)] {
-            let result = compare(program, "c2", vec![], bits, 0);
+        for (program, expected) in [(&source, value), (&negated, -value)] {
+            let result = compare(program, "g2", vec![Value::Int(Int::from_u64(1))], bits, 0);
             assert_eq!(result.verdict, differential::Verdict::Same);
             let End::Done {
                 alternative,
                 payload,
             } = result.oracle.end
             else {
-                panic!("expected a miss result, got {}", result.oracle.end);
+                panic!("expected a right result, got {}", result.oracle.end);
             };
-            assert_eq!(alternative, "miss");
-            assert_eq!(payload, vec![Value::Int(Int::from_u64(7)), float(expected)]);
+            assert_eq!(alternative, "right");
+            assert_eq!(payload, vec![float(expected)]);
         }
     }
-    assert_eq!((tiny - 0.1 / 0.1, tiny - 0.1 / -0.1), (-1.0, 1.0));
 }
