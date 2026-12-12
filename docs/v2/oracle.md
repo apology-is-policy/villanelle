@@ -7774,6 +7774,40 @@ compare equal by `=`, which puts +0 rows beside −0 rows and breaks the
 order of the sorted vector. [Hosted
 run](https://github.com/apology-is-policy/villanelle/actions/runs/48860102634)
 
+### 16.188 Float values in generated maps, 12 December 2026
+
+The generator of slice 5 can give a map float values of either precision.
+The draw comes from a source of its own, after the key and the ordinary value
+type, so a map that is not chosen leaves every other choice of its program as
+it was. A fresh, empty float-valued map that a binding or an exit takes is
+sometimes given one entry first: a literal key and a generated float, by
+`insert` through an exclusive borrow, with both outcomes rejoining. The
+coverage counts an `insert` whose value is a float, not a declared type, a
+lookup or an empty map. Over 10,000 programs, 82 insert an f32 value (94
+sites) and 180 an f64 value (228 sites). Seeds 114 and 129 hold the two
+constructs in the breadth harness. Four generated controls (seeds 1329,
+1711, 2195 and 2797) return a map holding the inserted row, among them −0.0
+and NaN, and agree in both interpreters and in compiled code at both widths
+and optimization levels. A generator that never chooses a float value type,
+and one that never fills the fresh map, each fail that test.
+
+The draft (Astra's) moved three fixed witnesses: seed 83 no longer lends a
+float, and seed 78,764's run took another path, as did the coverage of
+`borrow-f64-shared` at seed 43. A scan of seeds 1 to 120,000 for each
+witness's property chose seed 5544 for the exclusive loan (redirecting the
+write `r2 ← f32(7 ÷ 7)` to the owner is refused at [L3] and stuck at [B1] at
+the reborrow) and seed 45950 for the shared one (`c2` ends
+`miss {7, 5.0e-324 − 0.1 ÷ r7}`, −1.0, and 1.0 with the read negated, both
+derived by hand); seed 63 now holds `borrow-f64-shared`. The 100-mutant
+audit draw of slice 5 is byte-identical before and after.
+
+The 10,000-seed campaign first recorded a checker timeout at seed 1861
+(RC52, review section 5), closed in the preceding checkpoint. With it, all
+twenty campaigns exit zero with no finding; the checker accepted all 10,000
+programs of slice 5 over 1,598,661 runs, the mutant campaign of the first 40
+programs is unchanged (17,296 mutants), and the eighteen reports of slices 1
+to 4 are byte-identical to those of checkpoint 120. [Campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/49016625849)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

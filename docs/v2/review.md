@@ -4910,8 +4910,9 @@ Approved by the author on 23 November 2026, in this order:
    11 December, generated pure functions can take and return floats of
    either precision (oracle section 16.181), and generated vectors can
    hold them (oracle section 16.182), and generated programs lend float
-   places shared and exclusively (oracle section 16.185). Named data
-   fields and map keys of float type are not yet generated.
+   places shared and exclusively (oracle section 16.185), and maps hold
+   float values (oracle section 16.188). Named data fields of float type
+   are not yet generated; [C1] keeps floats out of map keys.
    The counted B+tree that the author chose for `k ⇀ v` on 7 and 8
    December (plan, phase 5), added by Claude on 8 December 2026, is in
    compiled code for the native harness (oracle section 16.45): a map of
