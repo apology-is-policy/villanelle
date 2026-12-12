@@ -7733,6 +7733,28 @@ checkpoint. It made 170,304 comparisons, with 1,504 differing observations,
 zero stuck accepted mutants and zero search limits. [Source pairs and
 observations](https://github.com/apology-is-policy/villanelle/actions/runs/48858659760)
 
+### 16.186 Distinct-slot transfers in a short descending run, 11 December 2026
+
+The public sort of 31 reverse-ordered owning rows compares 30 adjacent pairs
+and exchanges 15 distinct pairs without allocating. The whole-row copy
+version shortened the reversal itself in both link placements on the
+original EPYC 9V74. The complete sort took 43.29 and 46.47 ns, against 45.38
+and 44.71 ns for ordinary code. Its ratios to matched Rust were 1.195 and
+1.322, against 1.253 and 1.272 for ordinary code. Using the loop distance to
+remove the redundant equality check gave ratios of 1.232 and 1.272. Retain
+the ordinary lowering. The Phase 5 time exit remains open.
+
+The public exchange qualification compared 29,580 calls, including equal
+indices and bounds misses. Four native alternatives retained owner
+comparisons and storage counts in five complete-sort workloads. The
+experimental LLVM did not repeat the cancellation campaign. The archive
+verifies 225 raw files and reproduces 800 timing medians from eight workers;
+the replay has SHA-256
+`d6586ed86d03170d156f5a9fb0d874eed5bb2666b9d735103b0051474d7e3243`.
+[Archive](../../experiments/collections_review/reverse_swap_movement/README.md)
+and [full study and build
+commands](https://github.com/apology-is-policy/villanelle/tree/b5bed9b305078f017464d8b9d10a0d939f67bd08/experiments/collections_review/reverse_swap_movement)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
