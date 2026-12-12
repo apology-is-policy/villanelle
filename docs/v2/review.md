@@ -4912,8 +4912,9 @@ Approved by the author on 23 November 2026, in this order:
    hold them (oracle section 16.182), and generated programs lend float
    places shared and exclusively (oracle section 16.185), and maps hold
    float values (oracle section 16.188), and declared structs and variants
-   have float fields (oracle section 16.189). [C1] keeps floats out of map
-   keys and out of compared types.
+   have float fields (oracle section 16.189), and function types and lambda
+   captures hold floats (oracle section 16.190). [C1] keeps floats out of
+   map keys and out of compared types.
    The counted B+tree that the author chose for `k ⇀ v` on 7 and 8
    December (plan, phase 5), added by Claude on 8 December 2026, is in
    compiled code for the native harness (oracle section 16.45): a map of
