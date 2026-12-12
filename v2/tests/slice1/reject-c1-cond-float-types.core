@@ -1,0 +1,6 @@
+┄ [C1] The branches of a float conditional have one float type: an `f32`
+┄ and an `f64` are two.
+control f(a : f32, b : f64) ■ { result {value : f64} }
+⊤ ▷ ■ result {? a < 0.0 → a │ b}
+
+//! reject C1

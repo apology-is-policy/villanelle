@@ -7874,6 +7874,48 @@ compared. Seed 37,143 replaces it: `c0(0, 0)` inserts
 (16777217 rounds to 2^24), so the row holds 2^47, printed
 `140737490000000.0`.
 
+### 16.191 Float conditionals in generated programs, 12 December 2026
+
+The generator of slice 5 wrote the conditional `? c → a │ b` at integer
+types only (section 16.50), and no conformance file had a float one. In one
+program in two of those with conditionals and floats, a float expression of
+either precision is now a conditional one time in six where it is not an
+atom, drawn from a source of its own. Its condition is drawn as any
+condition, and each branch as a float expression on the history that the
+condition chooses it on, as an integer conditional's is. What the generator
+knows of its type is [C1]'s: the float type of a typed branch, which a
+literal branch takes, with branches of two float types refused, and the
+condition and each branch evaluated with their obligations ([P7]). A unit
+test holds each of these, and each of three mutants of it fails: the
+conditional untyped, two precisions accepted, and no conditional ever
+written (the last also fails both phase-five harness tests). The coverage
+counts `float-conditional-f32` and `float-conditional-f64`. Over 10,000
+programs, 89 write the first (186 sites) and 127 the second (365 sites).
+2,839 of the first 200,000 programs change, none among the first forty, so
+the audit draw is unchanged. Seed 59 holds both in the breadth harness and
+among the seeds that the checker test accepts. The checker accepts all of
+the first 1,500 programs of the slice, over 242,592 runs, with no finding.
+
+`tests/slice1/checked_float_cond.core` is accepted whole (22 certificates),
+and its thirteen runs agree in the oracle, the erased semantics and compiled
+code at both widths, `-O0` and `-O2`. They cover:
+
+- a literal branch of `f32`, with −0.0 and NaN failing `x < 0.0`;
+- an index read only under its condition;
+- a NaN that makes `a > b` false, so the second branch is chosen;
+- an `f64` conditional converted to `f32`, with 1.0e300 and its negation
+  rounding to ±∞.
+
+`reject-c1-cond-float-types.core` refuses branches of `f32` and `f64` by
+[C1].
+
+The change moved the shared float loan of section 16.189: seed 74,244 now
+writes a float conditional. Seed 94,319 replaces it. It destructures
+`v27 := f32(1.0e-45 ÷ 1.0)` from a struct with a float field, and its
+literals are read at `f32`, so `v27` is the least subnormal, 2^-149. The
+control lends `v27` as `r30 : &f32`, and `g0()` ends `none {r30}`: 1e-45,
+and −1e-45 with the read negated.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

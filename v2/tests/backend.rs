@@ -1665,6 +1665,17 @@ fn floats_run_in_compiled_code_as_in_the_oracle_e_float() {
     for width in [64, 32] {
         verify_native_specs(&program, &specs, width);
     }
+    // Float conditionals ([E-Cond]): a literal branch of `f32`, an index read
+    // only under its condition, a NaN condition, and a conditional of `f64`
+    // converted to `f32` that rounds to infinity.
+    let conditional = include_str!("slice1/checked_float_cond.core");
+    let (cond_program, cond_specs) =
+        villanelle_v2::script::native_runs(conditional).expect("native runs");
+    assert_eq!(cond_specs.len(), 13);
+    villanelle_v2::check::check(&cond_program).expect("the checker accepts the file");
+    for width in [64, 32] {
+        verify_native_specs(&cond_program, &cond_specs, width);
+    }
     // The Numbers in Rails form, the total operators and a conversion as a
     // receiver among them, as the reader gives them to the core.
     let rails = include_str!("slice1_surface/numbers.rails");
