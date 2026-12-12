@@ -23,8 +23,11 @@
 //!
 //! A float enters a program as the type of a name, a parameter or a payload
 //! field (`Generator::value_type`), including the parameters and results of
-//! some pure functions. Vectors may hold floats. A float place may be lent
-//! shared, or exclusively when writable. Named data fields and map keys
+//! some pure functions. Vectors, map values and named data fields may hold
+//! floats, function types take and give them and lambdas capture them. A
+//! float place may be lent shared, or exclusively when writable. Where the
+//! program has conditionals, a float expression may be one
+//! (`Generator.float_conditionals`, drawn from `float_choices`). Map keys
 //! still receive the earlier types. Literals alone are `f64` ([C1]); a name,
 //! a conversion or the result of a function gives a term the type `f32`.
 
@@ -105,6 +108,18 @@ impl Lib<'_> {
                 }
             }
             Expr::Unary(Unary::Negate, inner) => self.float(inner, env, evaluated),
+            // [E-Cond], [C1], [P7]: the condition is evaluated, and each
+            // branch where the condition chooses it; the branches have one
+            // type, which a literal takes.
+            Expr::Cond(condition, chosen, other) => {
+                self.boolean(condition, env, evaluated)?;
+                let a = self.float(chosen, &self.chosen_by(condition, true, env), evaluated)?;
+                let b = self.float(other, &self.chosen_by(condition, false, env), evaluated)?;
+                match (a, b) {
+                    (Some(x), Some(y)) if x != y => None,
+                    _ => Some(a.or(b)),
+                }
+            }
             Expr::Binary(
                 Binary::Add | Binary::Subtract | Binary::Multiply | Binary::Divide,
                 left,
@@ -199,6 +214,9 @@ impl Generator<'_> {
         if depth == 0 || self.fractions.chance(1, 4) {
             return self.float_atom(env, ty);
         }
+        if self.float_conditionals && self.float_choices.chance(1, 6) {
+            return self.float_conditional(env, ty, depth);
+        }
         if self.float_calls
             && self
                 .functions
@@ -242,6 +260,18 @@ impl Generator<'_> {
                 }
             }
         }
+    }
+
+    /// `? c → a │ b` of the float type `ty`, each branch drawn on the
+    /// history that the condition chooses it on (`conditionals.rs`).
+    fn float_conditional(&mut self, env: &Env, ty: FloatType, depth: u8) -> Expr {
+        let condition = self.gen_bool(env, depth - 1).0;
+        let lib = self.lib();
+        let then = lib.chosen_by(&condition, true, env);
+        let otherwise = lib.chosen_by(&condition, false, env);
+        let chosen = self.propose_float(&then, ty, depth - 1);
+        let other = self.propose_float(&otherwise, ty, depth - 1);
+        Expr::Cond(Box::new(condition), Box::new(chosen), Box::new(other))
     }
 
     /// An integer to convert to a float, of the type of a name most often;

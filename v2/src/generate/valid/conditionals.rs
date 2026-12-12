@@ -159,6 +159,59 @@ mod tests {
         assert!(lib.int(&never, &env, u8_).is_none());
     }
 
+    /// [C1], [E-Cond], [P7] for floats: a conditional has the float type of
+    /// a typed branch, a literal branch takes it, literals alone are of no
+    /// type yet, branches of two float types are refused, and so is a
+    /// condition whose obligations do not hold.
+    #[test]
+    fn a_float_conditional_has_the_type_of_its_branches_c1() {
+        use crate::typed::FloatType;
+        let types = Types::default();
+        let lib = Lib {
+            functions: &[],
+            types: &types,
+        };
+        let mut env = Env::new();
+        env.insert("x".to_string(), slot(0, 255));
+        for (name_, ty) in [("a", FloatType::F32), ("b", FloatType::F64)] {
+            let mut float = slot(0, 0);
+            float.ty = Type::Float(ty);
+            float.know = Know::Opaque;
+            env.insert(name_.to_string(), float);
+        }
+        let small = bin(Binary::Less, name("x"), int(10));
+        let literal = || Expr::Float("0.5".to_string());
+        assert_eq!(
+            lib.float(&cond(small.clone(), name("a"), literal()), &env, true),
+            Some(Some(FloatType::F32))
+        );
+        assert_eq!(
+            lib.float(&cond(small.clone(), literal(), name("b")), &env, true),
+            Some(Some(FloatType::F64))
+        );
+        assert_eq!(
+            lib.float(&cond(small.clone(), literal(), literal()), &env, true),
+            Some(None)
+        );
+        assert_eq!(
+            lib.float(&cond(small, name("a"), name("b")), &env, true),
+            None
+        );
+        let overflowing = bin(Binary::Less, bin(Binary::Add, name("x"), int(200)), int(3));
+        assert_eq!(
+            lib.float(
+                &cond(overflowing.clone(), name("a"), literal()),
+                &env,
+                false
+            ),
+            Some(Some(FloatType::F32))
+        );
+        assert_eq!(
+            lib.float(&cond(overflowing, name("a"), literal()), &env, true),
+            None
+        );
+    }
+
     /// A Boolean name keeps the expression it is bound to as its definition
     /// only where every name in it is never assigned, a conditional's
     /// condition and branches included.

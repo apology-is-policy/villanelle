@@ -464,8 +464,8 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// wrapping and saturating operators, and of the floats their arithmetic, a
 /// negation, a conversion from an integer and one between `f32` and `f64`,
 /// a comparison, an expression of `f32`, `Δ total_order`, a decided
-/// conversion of a float to an integer and a struct or variant field of
-/// each float type; a key that `entry_at` found in a
+/// conversion of a float to an integer, a struct or variant field of
+/// each float type and a conditional of each float type; a key that `entry_at` found in a
 /// copy of a map removed from it (RG17); a conditional expression; and of
 /// the closures a parameter of a function type and one of a control type,
 /// a call of the first and a decision on the second, a lambda with and
@@ -941,7 +941,7 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 
 /// The checker accepts the programs with the forms of phase 5 that the
 /// generator calls valid: those of the first 20 seeds and of seeds 28, 43, 49,
-/// 63, 69, 114, 126, 128, 129, 156, 171, 337, 821 and 1951. They hold every construct of
+/// 59, 63, 69, 114, 126, 128, 129, 156, 171, 337, 821 and 1951. They hold every construct of
 /// [`BREADTH_CONSTRUCTS`] (seed 49
 /// a parameter of a callable type passed on, seed 63 a function given for
 /// one by name, seed 2 the decision on a control parameter; seed 69 the
@@ -950,7 +950,8 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 /// removal of a key that `entry_at` found in a copy of a map, which no
 /// program of the first 20 has; seeds 1, 11, 12 and 18 hold conditional
 /// expressions, seed 171 passes an f32 to a named function, and seed 1951
-/// gives lambdas of float function types, two of which capture floats). Seed 63 uses the value that `truncated` gives: a
+/// gives lambdas of float function types, two of which capture floats, and
+/// seed 59 writes float conditionals of both precisions). Seed 63 uses the value that `truncated` gives: a
 /// generator that took it to be 0 writes a conversion of it to `i8` there,
 /// which the checker refuses by [P5]. Among the obligations are those of the
 /// operands of checked
@@ -972,7 +973,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
     for seed in (1..=20).chain([
-        28, 43, 49, 63, 69, 114, 126, 128, 129, 156, 171, 337, 821, 1951,
+        28, 43, 49, 59, 63, 69, 114, 126, 128, 129, 156, 171, 337, 821, 1951,
     ]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
@@ -984,7 +985,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
         );
     }
     assert!(findings.is_empty(), "{}", findings.join("\n"));
-    assert_eq!(accepted, 34);
+    assert_eq!(accepted, 35);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }

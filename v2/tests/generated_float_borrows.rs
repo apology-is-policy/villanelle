@@ -2,7 +2,6 @@
 use villanelle_v2::{
     check, differential, fuzz,
     host::{Arithmetic, Seeded},
-    int::Int,
     oracle::{Config, End, Value},
     resolve, text,
     typed::{Float, FloatType, Program},
@@ -68,31 +67,32 @@ fn writing_the_owner_invalidates_the_exclusive_float_loan() {
     }
 }
 
-/// Seed 74244 binds `v1 := f64(f32(0.5 ÷ (0.5 - 1.0e-45)))`, lends it as
-/// `r4 : &f64`, and its control `g2` ends `right {r4}`. Negating the read of
-/// the loan flips the sign of the result.
+/// Seed 94319 destructures `v27 := f32(1.0e-45 ÷ 1.0)` from a struct with
+/// a float field, lends it as `r30 : &f32`, and its control `g0` ends
+/// `none {r30}`. Negating the read of the loan flips the sign of the result.
 #[test]
 fn a_shared_float_loan_contributes_its_value_to_a_generated_result() {
-    let (source, negated) = paired_programs(74244, "■ right {r4}", "■ right {(-r4)}");
+    let (source, negated) = paired_programs(94319, "■ none {r30}", "■ none {(-r30)}");
     for program in [&source, &negated] {
         check::check(program).unwrap().revalidate().unwrap();
     }
-    // 1.0e-45 is far below half an ulp of 0.5 in f64.
-    let value = f64::from((0.5f64 / (0.5 - 1.0e-45)) as f32);
-    assert_eq!(value, 1.0);
-    let float = |value| Value::Float(FloatType::F64, Float::new(value));
+    // Inside `f32(…)` the literals are read at `f32` ([C1]): 1.0e-45 is the
+    // least subnormal, 2^-149, and dividing it by 1.0 leaves it.
+    let value = f32::from_bits(1);
+    assert_eq!(value, 1.0e-45f32);
+    let float = |value: f32| Value::Float(FloatType::F32, Float::new(f64::from(value)));
     for bits in [32, 64] {
         for (program, expected) in [(&source, value), (&negated, -value)] {
-            let result = compare(program, "g2", vec![Value::Int(Int::from_u64(1))], bits, 0);
+            let result = compare(program, "g0", vec![], bits, 0);
             assert_eq!(result.verdict, differential::Verdict::Same);
             let End::Done {
                 alternative,
                 payload,
             } = result.oracle.end
             else {
-                panic!("expected a right result, got {}", result.oracle.end);
+                panic!("expected a none result, got {}", result.oracle.end);
             };
-            assert_eq!(alternative, "right");
+            assert_eq!(alternative, "none");
             assert_eq!(payload, vec![float(expected)]);
         }
     }
