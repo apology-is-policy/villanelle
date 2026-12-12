@@ -745,6 +745,23 @@ impl Generator<'_> {
         true
     }
 
+    /// Sometimes make an integer field of a declared struct or variant a
+    /// float. The draw has a source of its own, so a field that stays an
+    /// integer leaves every other choice of the program as it was. A type
+    /// with a float field does not compare ([C1], `comparable`).
+    fn float_field(&mut self, ty: Type, salt: [u8; 8]) -> Type {
+        if self.float_fields && matches!(ty, Type::Int(_)) {
+            let mut draw = crate::rng::Rng::new(crate::rng::mix(&[
+                self.rng.clone().word(),
+                u64::from_le_bytes(salt),
+            ]));
+            if draw.chance(1, 3) {
+                return Type::Float(self.float_type());
+            }
+        }
+        ty
+    }
+
     fn vector_element_type(&mut self) -> Type {
         if self.floats {
             // Leave the ordinary element draw untouched when the vector
@@ -819,6 +836,7 @@ impl Generator<'_> {
                     8 => self.resource_type().unwrap_or(Type::Bool),
                     _ => self.random_type(),
                 };
+                let ty = self.float_field(ty, *b"fltfield");
                 fields.push((format!("m{position}"), ty));
             }
             let all_copy = fields
@@ -851,6 +869,7 @@ impl Generator<'_> {
                         Some(resource) => resource,
                         None => self.element_type(),
                     };
+                    let ty = self.float_field(ty, *b"fltvfeld");
                     fields.push((format!("m{position}"), ty));
                 }
                 constructors.push((constructor, fields));

@@ -463,14 +463,16 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// boxed tree, a widening and a narrowing conversion, each of the six
 /// wrapping and saturating operators, and of the floats their arithmetic, a
 /// negation, a conversion from an integer and one between `f32` and `f64`,
-/// a comparison, an expression of `f32`, `Δ total_order` and a decided
-/// conversion of a float to an integer; a key that `entry_at` found in a
+/// a comparison, an expression of `f32`, `Δ total_order`, a decided
+/// conversion of a float to an integer and a struct or variant field of
+/// each float type; a key that `entry_at` found in a
 /// copy of a map removed from it (RG17); a conditional expression; and of
 /// the closures a parameter of a function type and one of a control type,
 /// a call of the first and a decision on the second, a lambda with and
 /// without captures, a function and a control given by name and a
-/// parameter passed on. Seed 63 holds the one function given by name in
-/// the first 63 programs. Seeds 114 and 129 insert f32 and f64 map values,
+/// parameter passed on. Seed 128 holds the first function given by name,
+/// since seed 63 gained float fields. Seeds 114 and 129 insert f32 and f64
+/// map values,
 /// four additional witnesses lend floats, and seed
 /// 171 passes an f32 to a named function.
 ///
@@ -490,10 +492,11 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     let additional = [
         (171, "function-arg-f32"),
+        (128, "function-operand"),
         (114, "float-map-insert-f32"),
         (129, "float-map-insert-f64"),
         (156, "borrow-f32-shared"),
-        (63, "borrow-f64-shared"),
+        (12, "borrow-f64-shared"),
         (821, "borrow-f32-exclusive"),
         (337, "borrow-f64-exclusive"),
     ];
@@ -590,16 +593,18 @@ control render(active : bool, n : i64, word : string) ■ { shown {text : string
     assert!(error.to_string().contains("found bool"), "{error}");
 }
 
-/// Seed 23 builds the message it gives `emit` from its unsigned parameter
-/// and its loop program's local `usize`. The paper spelling denotes the same
-/// expression; replacing just the generated limit with a Boolean does not type.
+/// Seed 14 joins two literals and the limit `i16.min` into a message;
+/// replacing just the generated limit with a Boolean does not type. (Seed 23
+/// held such a join until its structs could have float fields.) The paper
+/// spelling of a join denotes the same expression.
 #[test]
 fn a_generated_interpolation_has_the_rails_spelling_and_refuses_a_boolean_part() {
+    const GENERATED: &str = r#"$text_join("key", "→", i16.min)"#;
     const JOIN: &str = r#"$text_join("é", i16.max, p1, v1, " {x} ")"#;
-    let generated = fuzz::program_in(23, 5).print();
-    assert_eq!(generated.matches(JOIN).count(), 1);
+    let generated = fuzz::program_in(14, 5).print();
+    assert_eq!(generated.matches(GENERATED).count(), 1);
     let valid = fuzz::campaign_without_checker(
-        23,
+        14,
         1,
         &fuzz::Options {
             slice: 5,
@@ -608,7 +613,7 @@ fn a_generated_interpolation_has_the_rails_spelling_and_refuses_a_boolean_part()
     );
     assert!(valid.findings.is_empty(), "{:?}", valid.findings);
     assert!(valid.rules.contains("E-Text"));
-    let invalid = generated.replacen(JOIN, &JOIN.replace("i16.max", "true"), 1);
+    let invalid = generated.replacen(GENERATED, &GENERATED.replace("i16.min", "true"), 1);
     let tree = text::parse(&invalid).unwrap();
     let error = resolve::resolve(&tree).unwrap_err();
     assert!(error.to_string().contains("found bool"), "{error}");
@@ -933,7 +938,7 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 
 /// The checker accepts the programs with the forms of phase 5 that the
 /// generator calls valid: those of the first 20 seeds and of seeds 28, 43, 49,
-/// 63, 69, 114, 129, 156, 171, 337 and 821. They hold every construct of
+/// 63, 69, 114, 126, 128, 129, 156, 171, 337 and 821. They hold every construct of
 /// [`BREADTH_CONSTRUCTS`] (seed 49
 /// a parameter of a callable type passed on, seed 63 a function given for
 /// one by name, seed 2 the decision on a control parameter; seed 69 the
@@ -962,7 +967,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut accepted = 0;
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
-    for seed in (1..=20).chain([28, 43, 49, 63, 69, 114, 129, 156, 171, 337, 821]) {
+    for seed in (1..=20).chain([28, 43, 49, 63, 69, 114, 126, 128, 129, 156, 171, 337, 821]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
         coverage.observe(&fuzz::program_in(seed, 5));
@@ -973,7 +978,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
         );
     }
     assert!(findings.is_empty(), "{}", findings.join("\n"));
-    assert_eq!(accepted, 31);
+    assert_eq!(accepted, 33);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }

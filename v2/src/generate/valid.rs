@@ -1162,6 +1162,8 @@ struct Generator<'r> {
     fractions: Rng,
     /// Whether a generated pure function may take a float parameter.
     float_calls: bool,
+    /// Whether declared structs and variants may have float fields.
+    float_fields: bool,
     /// Whether the program changes copies of its maps (`changes.rs`), and a
     /// source of its own for every choice of it, so that the programs of
     /// slice 5 without it are those they were.
@@ -3932,6 +3934,7 @@ pub fn valid(rng: &mut Rng) -> Program {
         floats: false,
         fractions: Rng::new(0),
         float_calls: false,
+        float_fields: false,
         changes: false,
         edits: Rng::new(0),
         conditionals: false,
@@ -4017,6 +4020,7 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     let mut fractions = Rng::new(mix(&[rng.clone().word(), 0x666c6f74]));
     let floats = numbers && fractions.chance(1, 2);
     let float_calls = floats && Rng::new(mix(&[rng.clone().word(), 0x6663616c])).chance(1, 2);
+    let float_fields = floats && Rng::new(mix(&[rng.clone().word(), 0x66666c64])).chance(1, 2);
     // One in two changes copies of its maps.
     let mut edits = Rng::new(mix(&[rng.clone().word(), 0x63686e67]));
     let changes = breadth && edits.chance(1, 2);
@@ -4076,6 +4080,7 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         floats,
         fractions,
         float_calls,
+        float_fields,
         changes,
         edits,
         conditionals,
