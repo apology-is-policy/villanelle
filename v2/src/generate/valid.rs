@@ -1174,6 +1174,11 @@ struct Generator<'r> {
     /// one, so that the programs of slice 5 without it are those they were.
     conditionals: bool,
     choices: Rng,
+    /// Whether a float expression may be a conditional (a program with
+    /// conditionals and floats), with a source of its own for that choice,
+    /// so that a program in which none is chosen is the program it was.
+    float_conditionals: bool,
+    float_choices: Rng,
     /// A name that the operands of the next call take where a parameter is
     /// a borrow of its type (`changes.rs`).
     offer: Option<String>,
@@ -3945,6 +3950,8 @@ pub fn valid(rng: &mut Rng) -> Program {
         edits: Rng::new(0),
         conditionals: false,
         choices: Rng::new(0),
+        float_conditionals: false,
+        float_choices: Rng::new(0),
         offer: None,
         closures: false,
         lambdas: Rng::new(0),
@@ -4035,6 +4042,9 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     // One in four has conditional expressions.
     let mut choices = Rng::new(mix(&[rng.clone().word(), 0x636f6e64]));
     let conditionals = breadth && choices.chance(1, 4);
+    // One in two of those with floats too writes float conditionals.
+    let mut float_choices = Rng::new(mix(&[rng.clone().word(), 0x66636e64]));
+    let float_conditionals = floats && conditionals && float_choices.chance(1, 2);
     // One in four has closures.
     let mut lambdas = Rng::new(mix(&[rng.clone().word(), 0x636c6f73]));
     let closures = breadth && lambdas.chance(1, 4);
@@ -4096,6 +4106,8 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         edits,
         conditionals,
         choices,
+        float_conditionals,
+        float_choices,
         offer: None,
         closures,
         lambdas,

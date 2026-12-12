@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 58] = [
+pub const BREADTH_CONSTRUCTS: [&str; 60] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -56,6 +56,8 @@ pub const BREADTH_CONSTRUCTS: [&str; 58] = [
     "truncate",
     "remove-found-key",
     "conditional",
+    "float-conditional-f32",
+    "float-conditional-f64",
     "function-parameter",
     "control-parameter",
     "apply-parameter",
@@ -424,8 +426,14 @@ impl Coverage {
                 self.expressions(left);
                 self.expressions(right);
             }
-            typed::Expr::Cond(condition, chosen, other, _) => {
+            typed::Expr::Cond(condition, chosen, other, ty) => {
                 self.hit("conditional");
+                if let Type::Float(ty) = ty {
+                    self.hit(match ty {
+                        FloatType::F32 => "float-conditional-f32",
+                        FloatType::F64 => "float-conditional-f64",
+                    });
+                }
                 self.expressions(condition);
                 self.expressions(chosen);
                 self.expressions(other);

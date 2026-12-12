@@ -1,0 +1,39 @@
+┄ Float conditionals in a program that the checker accepts whole ([E-Cond],
+┄ [C1], [P7], [E-Float]). The branches have one float type, which a literal
+┄ branch takes; only the branch that the condition chooses is evaluated,
+┄ and a branch owes its obligations only under its condition.
+
+┄ A literal branch takes the type of the other, `f32`. A NaN or a negative
+┄ zero fails the test and is given back.
+control clamp(x : f32) ■ { result {value : f32} }
+⊤ ▷ ■ result {? x < 0.0 → 0.0 │ x}
+
+┄ The index is read only where it is below the length ([P7]).
+control pick(values : [f64], i : usize) ■ { result {value : f64} }
+⊤ ▷ ■ result {? i < len(values) → values[i] │ -1.0}
+
+┄ A conditional as an operand, chosen by a comparison of floats: a NaN
+┄ makes the comparison false.
+control larger(a : f64, b : f64) ■ { result {value : f64} }
+⊤ ▷ ■ result {(? a > b → a │ b) * 2.0}
+
+┄ Both precisions, and a conditional converted from `f64` to `f32`, which
+┄ rounds 1.0e300 to infinity.
+control both(a : f32, n : u8) ■ { result {wide : f64, narrow : f32} }
+⊤ ▷ w := ? n > 10 → f64(a) │ 1.0e300
+⊤ ▷ ■ result {w, f32(? n = 0 → w │ -w)}
+
+//! check
+//! run clamp(-2.5) => done result {0.0}
+//! run clamp(1.5) => done result {1.5}
+//! run clamp(-0.0) => done result {-0.0}
+//! run clamp(NaN) => done result {NaN}
+//! run pick([1.5, 2.5], 1) => done result {2.5}
+//! run pick([1.5], 3) => done result {-1.0}
+//! run pick([], 0) => done result {-1.0}
+//! run larger(1.0, 3.0) => done result {6.0}
+//! run larger(NaN, 3.0) => done result {6.0}
+//! run larger(3.0, NaN) => done result {NaN}
+//! run both(0.5, 20) => done result {0.5, -0.5}
+//! run both(0.5, 0) => done result {1e300, inf}
+//! run both(0.5, 5) => done result {1e300, -inf}
