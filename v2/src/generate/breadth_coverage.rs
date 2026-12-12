@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 60] = [
+pub const BREADTH_CONSTRUCTS: [&str; 62] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -70,6 +70,8 @@ pub const BREADTH_CONSTRUCTS: [&str; 60] = [
     "control-operand",
     "pass-on-operand",
     "slice",
+    "slice-f32",
+    "slice-f64",
     "view-construction",
     "view-field-read",
     "text-join",
@@ -310,8 +312,16 @@ impl Coverage {
         for step in &place.steps {
             match step {
                 typed::PlaceStep::Index(index, _) => self.expressions(index),
-                typed::PlaceStep::Range(from, to, _) => {
+                typed::PlaceStep::Range(from, to, ty) => {
                     self.hit("slice");
+                    if let Type::Vector(element) = ty
+                        && let Type::Float(precision) = element.as_ref()
+                    {
+                        self.hit(match precision {
+                            FloatType::F32 => "slice-f32",
+                            FloatType::F64 => "slice-f64",
+                        });
+                    }
                     self.expressions(from);
                     self.expressions(to);
                 }

@@ -357,14 +357,15 @@ impl Generator<'_> {
     }
 
     /// Keep a projection's loan as well as every loan reaching its root
-    /// through a borrow name ([L1]). A slice projects every index of its base.
+    /// through a borrow name ([L1]). A slice projects every index of its
+    /// base. The name bound.
     pub(super) fn bind_lent_spot(
         &mut self,
         selector: &Selector,
         running: &[usize],
         mode: BorrowMode,
         spot: Spot,
-    ) {
+    ) -> String {
         let env = self.merged_env(running);
         let mut loans = match env.get(&spot.root) {
             Some(slot) if matches!(slot.ty, Type::Ref(_, _)) => slot.loans.clone(),
@@ -389,6 +390,7 @@ impl Generator<'_> {
         let mut slot = self.slot(&ty, false, variable(spot.know));
         slot.loans = loans;
         self.bind_name(running, &bound, &slot);
+        bound
     }
 
     /// `t : &τ := s` copies a shared borrow name, and `q : &~τ := r` moves

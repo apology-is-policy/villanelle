@@ -1,0 +1,34 @@
+// Slices of vectors of floats ([E-Slice], [C1], [P5], [E-Float]): a range
+// of a vector of `f64` or `f32`, its length, an element read through it,
+// and the slice passed to a function and cloned. The checker accepts every
+// control, and compiled code runs each as the oracle does.
+
+function first(xs : &[f64]) ⊢ len(xs) ≥ 1 : f64 := xs[0]
+
+function sum2(xs : &[f64]) ⊢ len(xs) ≥ 2 : f64 := xs[0] + xs[1]
+
+// The middle two of at least three: the first through a function, the sum
+// of both, and the slice cloned.
+control middle(values : [f64]) ⊢ len(values) ≥ 3
+    ■ { result {a : f64, total : f64, n : usize, copy : [f64]} }
+⊤ ▷ r : &[f64] := &values[1..3]
+⊤ ▷ ■ result {first(r), sum2(r), len(r), clone(r)}
+
+// An element of an `f32` slice doubled in `f32`.
+control doubled(values : [f32]) ⊢ len(values) ≥ 2 ■ { result {last : f32, n : usize} }
+⊤ ▷ r : &[f32] := &values[0..2]
+⊤ ▷ ■ result {r[1] * 2.0, len(r)}
+
+// An empty slice of a vector of floats has no element to read.
+control nothing(values : [f64]) ■ { result {n : usize} }
+⊤ ▷ r : &[f64] := &values[0..0]
+⊤ ▷ ■ result {len(r)}
+
+//! check
+//! run middle([1.0, 2.5, -0.0, 7.0]) => done result {2.5, 2.5, 2, [2.5, -0.0]}
+//! run middle([NaN, inf, -inf]) => done result {inf, NaN, 2, [inf, -inf]}
+//! run middle([0.1, 0.2, 0.3]) => done result {0.2, 0.5, 2, [0.2, 0.3]}
+//! run doubled([3.4028235e38, 3.4028235e38]) => done result {inf, 2}
+//! run doubled([0.1, 16777217.0, 5.0]) => done result {33554432.0, 2}
+//! run nothing([]) => done result {0}
+//! run nothing([NaN]) => done result {0}

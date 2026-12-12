@@ -7916,6 +7916,46 @@ literals are read at `f32`, so `v27` is the least subnormal, 2^-149. The
 control lends `v27` as `r30 : &f32`, and `g0()` ends `none {r30}`: 1e-45,
 and −1e-45 with the read negated.
 
+### 16.192 Slices of float vectors in generated programs, 12 December 2026
+
+The generator of slice 5 wrote slices of float vectors only by chance, and
+never read one. A new coverage count shows it: over 10,000 programs, 2 sliced
+an `f32` vector and 4 an `f64` one. All six slices were empty, because a
+float vector seldom has a known length where a slice is drawn: of 558 slice
+sites, 8 had a float vector to choose, and 7 of those had length 0.
+
+In one program in two of those with slices and floats, a step now binds a
+fresh vector of one to four floats of either precision, slices it within its
+length, and, where the slice is not empty, reads one of its elements at a
+literal index below the slice's length (`x : τ := r[i]`, proved by [P5] from
+[A3]). Every choice comes from a source of its own. Over 10,000 programs, 31
+now slice an `f32` vector (38 sites) and 64 an `f64` one (78 sites). Of the 81
+programs whose text slices a named float vector, 34 read an element through
+the slice; before the change it was 2. 1,525 of the first 200,000 programs
+change and none among the first forty, so the audit draw is unchanged; no
+fixed witness moved. The checker accepts all of the first 2,000 programs,
+over 322,848 runs, with no finding.
+
+A unit test draws the step on 64 seeds and checks the vector, the range and
+the index. It also runs each draw as a program the checker accepts, whose
+element and length agree with the vector's item evaluated alone. It fails:
+
+- when the index is one too high, by the checker's own [P5] refusal with its
+  assertion removed;
+- when no element is read.
+
+Seed 6251 reads through a slice of each precision and holds `slice-f32` and
+`slice-f64` in the breadth harness and in the checker test. A generator
+without the step fails both tests.
+
+`tests/slices/float_slices.core` takes ranges of `f64` and `f32` vectors,
+reads an element directly and through a function, sums and clones a slice,
+doubles an `f32` element, and takes an empty slice. It is accepted whole
+(25 certificates), and its seven runs agree in the oracle, the erased
+semantics and compiled code at both widths, `-O0` and `-O2`. Among them are
+−0.0 kept by a clone, NaN from ∞ − ∞, and an `f32` doubling that overflows
+to ∞.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
