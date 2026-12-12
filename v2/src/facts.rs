@@ -188,7 +188,12 @@ pub struct Solver {
     /// ([`Instance::Term`]).
     term_instances: HashMap<TermId, usize>,
     instantiated_terms: HashSet<TermId>,
-    instantiated_pairs: HashSet<(TermId, TermId)>,
+    /// Every pair of terms `i < j` below this count has had its pairwise
+    /// instances made. Terms are only appended, so the pairs still to make
+    /// are those whose second term is at or past it.
+    paired: usize,
+    /// The pairs of terms walked so far, each once (RC52).
+    pair_steps: u64,
     instantiated_ext: HashSet<(TermId, TermId)>,
     /// The terms that are no constructor terms and have a field term for
     /// every field of their struct, with those field terms: the sides of
@@ -233,7 +238,8 @@ impl Solver {
             instances: Vec::new(),
             term_instances: HashMap::new(),
             instantiated_terms: HashSet::new(),
-            instantiated_pairs: HashSet::new(),
+            paired: 0,
+            pair_steps: 0,
             instantiated_ext: HashSet::new(),
             whole: Vec::new(),
             instantiated_update_frames: HashSet::new(),
@@ -548,15 +554,16 @@ impl Solver {
             }
 
             // Pairwise theory and congruence instances ([A3], [A4], [A5], [I10]).
+            // The pairs are made in the order of `i`, then of `j`, as a
+            // walk of every pair would make them.
             let len = self.terms.len();
             for i in 0..len {
-                for j in (i + 1)..len {
-                    if !self.instantiated_pairs.insert((i, j)) {
-                        continue;
-                    }
+                for j in (i + 1).max(self.paired)..len {
+                    self.pair_steps += 1;
                     self.instantiate_term_pair(i, j);
                 }
             }
+            self.paired = len;
 
             // [A4] struct extensionality across pairs where both have full fields.
             self.instantiate_struct_extensionality();
@@ -1940,5 +1947,34 @@ mod tests {
         assert_eq!(solver.conjoin(even, odd, &mut cached), Some(both));
         assert_eq!(cached, 1);
         assert_eq!(solver.conjoin(even, odd, &mut 0), None);
+    }
+
+    /// RC52: the pairwise instances are made once for each pair of terms, and
+    /// a later call walks only the pairs that a new term makes. Walking every
+    /// pair again on each call, and skipping those done through a set of the
+    /// pairs, made the program of slice-5 seed 1861 take more than ten
+    /// seconds with the generator of float-valued maps.
+    #[test]
+    fn each_pair_of_terms_is_walked_once_across_calls() {
+        let mut solver = Solver::new(Vec::new());
+        let var = |n: usize| AtomTerm::Var {
+            name: format!("x{n}"),
+            ty: None,
+            is_value_term: false,
+        };
+        for n in 0..6 {
+            solver.intern_term(var(n));
+        }
+        solver.instantiate_all();
+        let first = solver.terms.len() as u64;
+        assert_eq!(solver.pair_steps, first * (first - 1) / 2);
+        let instances = solver.instances.len();
+        solver.instantiate_all();
+        assert_eq!(solver.pair_steps, first * (first - 1) / 2);
+        assert_eq!(solver.instances.len(), instances);
+        solver.intern_term(var(6));
+        solver.instantiate_all();
+        let second = solver.terms.len() as u64;
+        assert_eq!(solver.pair_steps, second * (second - 1) / 2);
     }
 }

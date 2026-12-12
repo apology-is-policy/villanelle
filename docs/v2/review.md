@@ -2070,6 +2070,22 @@ terms of that specific capture. If another swap moves the owners afterwards,
 deciding the earlier outcome cannot recover the old order. The checker
 refuses that assertion at [P1] and the oracle gets stuck at [X7].
 
+**RC52. The pairwise instances cost a quadratic walk on every pass.** Found
+and closed on 12 December 2026. With the generator of float-valued maps,
+the 10,000-seed campaign of slice 5 recorded a timeout at seed 1861: the
+checker took 15.75 seconds on it locally, with 274 queries. Sampling put
+the time in `Solver::instantiate_all`, which walked every pair of terms on
+each pass of its fixpoint and on each call, and skipped the pairs already
+made by looking them up in a hashed set of all pairs. Terms are only
+appended, so the pairs made are exactly those below a count of terms; the
+walk now starts at that count and makes the same pairs in the same order.
+Seed 1861 checks in 0.83 seconds with the same search counts. The
+certificate text of the 37 Rails files of the gate (3,563 certificates,
+with counts) and of seed 1861, and the reports of 300 programs of slices 2
+and 4, are byte-identical before and after. The test
+`each_pair_of_terms_is_walked_once_across_calls` in `facts.rs` counts the
+pairs walked; keeping every pair on a later call walks 42 where 21 are new.
+
 ## 6. Oracle and erased interpreter, slices 2 to 4
 
 Each probe states what the core requires as a run directive. 21 of 56 fail.
@@ -4742,6 +4758,7 @@ A finding is closed here with the date and the test that holds it.
 | RC49 | Closed 11 December 2026. `v2/tests/mixed_origins.rs` checks four items after writes to a separate root, rejects writes to their actual sources at [L3], and compares the oracle outcomes (section 5). |
 | RC50 | Closed 11 December 2026. A later tableau splits in reverse term order. The seed-4 modulus mutation gets [P1] and is stuck at [X7]. The unshifted program checks. Held by `the_shifted_modulus_of_seed_four_gets_an_arithmetic_answer` (section 5). |
 | RC51 | Closed 11 December 2026. The unchanged post-state of a captured swap miss refers to that capture. `a_captured_swap_miss_preserves_the_vector_at_capture` also rejects a stale element assertion after a subsequent swap (section 5). |
+| RC52 | Closed 12 December 2026 (found the same day). The pairwise instances are walked from a count of the terms already paired instead of through a set of every pair; the same pairs in the same order. Held by `each_pair_of_terms_is_walked_once_across_calls` (section 5). |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |
