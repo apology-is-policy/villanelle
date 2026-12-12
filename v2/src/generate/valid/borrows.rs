@@ -260,7 +260,12 @@ impl Generator<'_> {
         self.lendable_roots(running, mode, false)
     }
 
-    fn lendable_roots(&self, running: &[usize], mode: BorrowMode, float_roots: bool) -> Vec<Spot> {
+    pub(super) fn lendable_roots(
+        &self,
+        running: &[usize],
+        mode: BorrowMode,
+        float_roots: bool,
+    ) -> Vec<Spot> {
         let env = self.merged_env(running);
         let loans = self.live_loans(running);
         let counters = self.counters();

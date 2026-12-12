@@ -7956,6 +7956,53 @@ semantics and compiled code at both widths, `-O0` and `-O2`. Among them are
 −0.0 kept by a clone, NaN from ∞ − ∞, and an `f32` doubling that overflows
 to ∞.
 
+### 16.193 Views of floats in generated programs, 12 December 2026
+
+The view `read_window` that the generator of slice 5 declares had fields that
+borrow an integer of the palette, and no test anywhere had a view with a
+float field. In one program in two of those with floats and a view, the
+view's fields now borrow floats of one precision, `&f64` two times in three
+and `&f32` otherwise, drawn from a source of their own. A float view is
+built from float places that may be lent in its mode ([L3]). Where there is
+none, the step first binds one, writable where the view lends exclusively.
+The read of a field then gives a name of that float.
+
+The coverage counts a read of a view field of each float type
+(`view-field-f32`, `view-field-f64`). Over 10,000 programs, 34 read the
+first (51 sites) and 46 the second (70 sites). Without the fresh source, 9
+and 11 programs did.
+
+1,753 of the first 200,000 programs change. None is among the first forty,
+so the audit draw is unchanged, and no fixed witness moved. The checker
+accepts all of the first 2,000 programs, over 322,896 runs, with no finding.
+Seeds 527 and 375 hold the constructs in the breadth harness and in the
+checker test, and a generator that never draws a float view fails both.
+
+A unit test draws the step on 64 seeds of both precisions and both modes, in
+all four shapes of the view. It checks:
+
+- each field's declared borrow of the float;
+- the read, which gives −0.0, NaN or the fresh source's value, as a program
+  that the checker accepts and the oracle runs;
+- a write to the source before the read, refused by [L3] where the run is
+  stuck at [B1].
+
+It fails three mutants:
+
+- fields declared over the integer;
+- a fresh source that is never writable, which an exclusive view cannot
+  borrow;
+- no fresh source.
+
+`tests/slice3/checked_float_views.core` has a shared view of two `&f64`
+fields, read through a function and copied, and an exclusive view of `&~f32`
+written through. It is accepted whole (21 certificates), and its eight runs
+agree in the oracle, the erased semantics and compiled code at both widths,
+`-O0` and `-O2`. Among them are −0.0, NaN from ∞ − ∞, an `f32` written as
+3e38 × 10 that overflows to ∞, and `f32(0.1)`. A write to the owner while
+the exclusive view is still read is stuck at [B1] and refused by [L3]
+(`stuck_and_rejected`).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

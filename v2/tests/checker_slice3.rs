@@ -2811,3 +2811,44 @@ fn scalar_steps_supply_a_valid_u32_and_two_proved_byte_boundaries() {
     done_and_accepted("E-TextStep", include_str!("text_ranges/step.core"));
     stuck_and_rejected("P1", include_str!("text_ranges/step_stuck.core"));
 }
+
+/// Views whose fields borrow floats (oracle section 16.193): the file is
+/// accepted and every run is done; each ends in compiled code at both widths,
+/// -O0 and -O2, as the oracle ends it, with −0.0, NaN and an `f32` written
+/// through an exclusive field that overflows to infinity. The owner of a
+/// float that an exclusive view borrows is not written while the view is
+/// read: stuck at [B1], refused by [L3].
+#[test]
+fn views_with_float_fields_read_write_and_hold_their_sources() {
+    use villanelle_v2::{codegen, script};
+    let source = include_str!("slice3/checked_float_views.core");
+    done_and_accepted("W6", source);
+    let (typed, runs) = script::native_runs(source).unwrap();
+    assert_eq!(runs.len(), 8);
+    let expected: Vec<String> = source
+        .lines()
+        .filter_map(|line| line.strip_prefix("//! run "))
+        .map(|run| run.split_once(" => ").unwrap().1.to_string())
+        .collect();
+    for bits in [32, 64] {
+        for opt in [0, 2] {
+            let native = codegen::run_native_batch(&typed, &runs, bits, opt).unwrap();
+            let ends: Vec<String> = native.iter().map(|(end, _)| end.to_string()).collect();
+            assert_eq!(ends, expected, "usize{bits} -O{opt}");
+        }
+    }
+    stuck_and_rejected(
+        "L3",
+        "view struct cell {value : &~f32}
+
+control scaled(x : f32) ■ { result {seen : f32} }
+⊤ ▷ ~v : f32 := x
+⊤ ▷ c : cell := cell {&~v}
+⊤ ▷ v ← 2.0
+⊤ ▷ seen : f32 := c.value
+⊤ ▷ ■ result {seen}
+
+//! run scaled(0.5) => stuck X4 B1
+",
+    );
+}

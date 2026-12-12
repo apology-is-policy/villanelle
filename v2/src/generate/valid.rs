@@ -4069,6 +4069,19 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     let mut view_draws = Rng::new(mix(&[rng.clone().word(), 0x76696577]));
     let view =
         (breadth && view_draws.chance(1, 4)).then(|| views::View::draw(&mut view_draws, &palette));
+    // One view in two of a program with floats borrows floats.
+    let mut float_views = Rng::new(mix(&[rng.clone().word(), 0x66766577]));
+    let view = view.map(|view| {
+        if floats && float_views.chance(1, 2) {
+            view.of_floats(if float_views.chance(2, 3) {
+                crate::typed::FloatType::F64
+            } else {
+                crate::typed::FloatType::F32
+            })
+        } else {
+            view
+        }
+    });
     Generator {
         rng,
         functions: Vec::new(),

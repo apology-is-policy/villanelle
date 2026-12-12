@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 62] = [
+pub const BREADTH_CONSTRUCTS: [&str; 64] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -74,6 +74,8 @@ pub const BREADTH_CONSTRUCTS: [&str; 62] = [
     "slice-f64",
     "view-construction",
     "view-field-read",
+    "view-field-f32",
+    "view-field-f64",
     "text-join",
 ];
 
@@ -223,8 +225,14 @@ impl Coverage {
                         typed::Expr::Struct(id, _, _) if program.structs[*id].is_view => {
                             self.hit("view-construction");
                         }
-                        typed::Expr::Field(_, id, _, _) if program.structs[*id].is_view => {
+                        typed::Expr::Field(_, id, _, ty) if program.structs[*id].is_view => {
                             self.hit("view-field-read");
+                            if let Type::Float(precision) = ty {
+                                self.hit(match precision {
+                                    FloatType::F32 => "view-field-f32",
+                                    FloatType::F64 => "view-field-f64",
+                                });
+                            }
                         }
                         _ => {}
                     }
