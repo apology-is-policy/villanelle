@@ -7686,6 +7686,27 @@ commands to reproduce the 144 medians, whose output has SHA-256
 and [compiler source and ordinary
 callers](https://github.com/apology-is-policy/villanelle/tree/4e4e7ee7a162b3a7d23f20280808e4464512b69b/experiments/collections_review/merge_rule_eligibility)
 
+### 16.184 Relative search positions and borrowed row identities, 11 December 2026
+
+A consumer of the ordinary ordered-search library lends an interior slice to
+`lower_bound`, `upper_bound` and `first_equal`. A returned index is relative to
+that slice. The returned row has the address of the matching row in the
+backing buffer. The native C caller in `tests/native_borrow_contract.rs`
+compares both, computed independently, for all 21 valid half-open windows of
+five owning rows, six probes and two directions. At two target widths and two
+optimization levels this gives 1,008 calls.
+
+For keys 2, 2, 2, 5 and 8, the window from 1 to 4 contains two leading equal
+keys. Searching for 2 returns lower bound 0, upper bound 2 and a borrow of the
+backing row at index 1. The key 3 inserts at position 2. At the empty window
+at the end, every position is zero. Both interpreters run these three cases.
+A native mutant that kept the length of a range but dropped its offset
+(`PlaceStep::Range` in `codegen.rs` storing the container's data pointer)
+returned a different row pointer, and the C caller failed its row-address
+assertion at the first width and optimization level. [Public window
+comparison and offset
+mutant](https://github.com/apology-is-policy/villanelle/actions/runs/48855767379)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
