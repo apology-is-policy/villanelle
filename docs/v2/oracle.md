@@ -7707,6 +7707,32 @@ assertion at the first width and optimization level. [Public window
 comparison and offset
 mutant](https://github.com/apology-is-policy/villanelle/actions/runs/48855767379)
 
+### 16.185 Borrowing floating-point places in generated programs, 11 December 2026
+
+A separate random draw can choose a live standalone float when binding a
+shared or exclusive loan. Ordinary place selection continues to include
+vector projections, and a draw that selects no float root keeps the earlier
+list and position. The generator observes a borrow only when resolution gives
+its place a float precision. Over 10,000 programs the counts for shared f32,
+shared f64, exclusive f32 and exclusive f64 were 143, 308, 10 and 26. Before
+standalone selection, the counts were 4, 13, 1 and 4. Seeds 156, 43, 821 and
+337 hold the four constructs in the harness; a generator that never lends a
+float root fails it at seed 156.
+
+Seed 83 reads a borrowed f64 in the expression that computes the first
+element of its returned vector. Negating the read changes the sign of the
+returned subnormal number. Seed 78,764 assigns through its exclusive loan
+after an earlier host cancellation. Redirecting the write to the owner
+instead invalidates the subsequent reborrow. The checker refuses the changed
+program by [L3]. The oracle encounters [X4] at [B1] after the same two host
+events, on both word widths.
+
+The full draw of one hundred accepted mutants from the first forty programs
+retained every source file, mutant file and observation from the vector
+checkpoint. It made 170,304 comparisons, with 1,504 differing observations,
+zero stuck accepted mutants and zero search limits. [Source pairs and
+observations](https://github.com/apology-is-policy/villanelle/actions/runs/48858659760)
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 48] = [
+pub const BREADTH_CONSTRUCTS: [&str; 52] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -42,6 +42,10 @@ pub const BREADTH_CONSTRUCTS: [&str; 48] = [
     "float-f32",
     "float-vector-f32",
     "float-vector-f64",
+    "borrow-f32-shared",
+    "borrow-f64-shared",
+    "borrow-f32-exclusive",
+    "borrow-f64-exclusive",
     "function-arg-f32",
     "function-arg-f64",
     "total-order",
@@ -357,7 +361,19 @@ impl Coverage {
             }
         }
         match expr {
-            typed::Expr::Borrow(_, place, _) => self.place_expressions(place),
+            typed::Expr::Borrow(mode, place, _) => {
+                if let Type::Float(precision) = &place.ty {
+                    let key = match (mode, precision) {
+                        (typed::BorrowMode::Shared, FloatType::F32) => "borrow-f32-shared",
+                        (typed::BorrowMode::Shared, FloatType::F64) => "borrow-f64-shared",
+                        (typed::BorrowMode::Exclusive, FloatType::F32) => "borrow-f32-exclusive",
+                        (typed::BorrowMode::Exclusive, FloatType::F64) => "borrow-f64-exclusive",
+                    };
+                    self.hit(key);
+                }
+                self.place_expressions(place);
+            }
+
             typed::Expr::Move(inner, _)
             | typed::Expr::Field(inner, _, _, _)
             | typed::Expr::Len(inner)

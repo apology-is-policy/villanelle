@@ -4892,8 +4892,9 @@ Approved by the author on 23 November 2026, in this order:
    same day, with a test that accepts and one that refuses. Since
    11 December, generated pure functions can take and return floats of
    either precision (oracle section 16.181), and generated vectors can
-   hold them (oracle section 16.182). Loans of floats still need their
-   own generator evidence.
+   hold them (oracle section 16.182), and generated programs lend float
+   places shared and exclusively (oracle section 16.185). Named data
+   fields and map keys of float type are not yet generated.
    The counted B+tree that the author chose for `k ⇀ v` on 7 and 8
    December (plan, phase 5), added by Claude on 8 December 2026, is in
    compiled code for the native harness (oracle section 16.45): a map of
