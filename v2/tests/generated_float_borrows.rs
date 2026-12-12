@@ -36,19 +36,22 @@ fn compare(
     )
 }
 
+/// Seed 5544 lends `v1 : f32` exclusively as `r2`, writes through the loan,
+/// reborrows it as `r4` and writes again, and its control `g1` ends
+/// `miss {"key", st1 {0}}` with no host event. Writing the first value to the
+/// owner instead ends the loan before the reborrow.
 #[test]
 fn writing_the_owner_invalidates_the_exclusive_float_loan() {
-    let (source, changed) = paired_programs(78764, "r3 ← 0.5", "v2 ← 0.5");
+    let (source, changed) = paired_programs(5544, "r2 ← f32(7 ÷ 7)", "v1 ← f32(7 ÷ 7)");
     check::check(&source).unwrap().revalidate().unwrap();
     assert_eq!(check::check(&changed).unwrap_err().clause, "L3");
 
     for bits in [32, 64] {
-        let run = |program| compare(program, "g0", vec![Value::Int(Int::from_u64(1))], bits, 3);
+        let run = |program| compare(program, "g1", vec![], bits, 0);
         let good = run(&source);
         assert_eq!(good.verdict, differential::Verdict::Same);
-        assert!(matches!(good.oracle.end, End::Faulted(ref message) if message.is_empty()));
-        assert_eq!(good.oracle.trace[0].to_string(), "q0(3) -> cancelled {}");
-        assert_eq!(good.oracle.trace[1].to_string(), "q0(6) -> high {}");
+        assert_eq!(good.oracle.end.to_string(), r#"done miss {"key", st1 {0}}"#);
+        assert!(good.oracle.trace.is_empty());
 
         let bad = run(&changed);
         let End::Stuck(stuck) = bad.oracle.end else {
@@ -57,36 +60,39 @@ fn writing_the_owner_invalidates_the_exclusive_float_loan() {
                 bad.oracle.end
             );
         };
-        assert_eq!((stuck.state, stuck.clause), (4, "B1"));
-        assert_eq!(bad.oracle.trace, good.oracle.trace[..2]);
+        assert_eq!(
+            (stuck.state, stuck.clause, stuck.control.as_str()),
+            (4, "B1", "g1")
+        );
+        assert!(bad.oracle.trace.is_empty());
     }
 }
 
+/// Seed 45950 binds `v2 := f0(0.1)` with `f0` the identity, lends it as
+/// `r7 : &f64`, and its control `c2` ends `miss {7, f0(5.0e-324) - 0.1 ÷ r7}`.
+/// Negating the read of the loan flips the sign of the quotient.
 #[test]
-fn a_shared_float_loan_contributes_its_value_to_a_generated_vector_result() {
-    let (source, negated) = paired_programs(83, "r19 * 5.0e-324", "-r19 * 5.0e-324");
+fn a_shared_float_loan_contributes_its_value_to_a_generated_result() {
+    let (source, negated) = paired_programs(45950, "0.1 ÷ r7}", "0.1 ÷ (-r7)}");
     for program in [&source, &negated] {
         check::check(program).unwrap().revalidate().unwrap();
     }
-    // The source borrows the integer quotient i32.max / 3 converted to f64.
-    let magnitude = f64::from(i32::MAX / 3) * f64::from_bits(1);
+    let tiny = f64::from_bits(1);
     let float = |value| Value::Float(FloatType::F64, Float::new(value));
     for bits in [32, 64] {
-        for (program, expected) in [(&source, magnitude), (&negated, -magnitude)] {
-            let result = compare(program, "c0", vec![Value::Bool(false)], bits, 0);
+        for (program, expected) in [(&source, tiny - 0.1 / 0.1), (&negated, tiny - 0.1 / -0.1)] {
+            let result = compare(program, "c2", vec![], bits, 0);
             assert_eq!(result.verdict, differential::Verdict::Same);
             let End::Done {
                 alternative,
                 payload,
             } = result.oracle.end
             else {
-                panic!("expected a high result, got {}", result.oracle.end);
+                panic!("expected a miss result, got {}", result.oracle.end);
             };
-            assert_eq!(alternative, "high");
-            assert_eq!(
-                payload,
-                vec![Value::Vector(vec![float(expected)]), float(0.0)]
-            );
+            assert_eq!(alternative, "miss");
+            assert_eq!(payload, vec![Value::Int(Int::from_u64(7)), float(expected)]);
         }
     }
+    assert_eq!((tiny - 0.1 / 0.1, tiny - 0.1 / -0.1), (-1.0, 1.0));
 }
