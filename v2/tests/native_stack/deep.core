@@ -1,0 +1,10 @@
+┄ RB30: a recursion that its depth bounds only, run natively past the stack
+┄ of a thread (`native_stack.rs`).
+control down(n : u64) ■ { counted {value : u64} }
+    ⊤ ▷ t : ? n = 0
+    t.true ▷ ■ counted {7}
+    ⊤ ▷ c : Δ down(n - 1) ▸ counted {v}
+    ⊤ ▷ ■ counted {v}
+
+//! check
+//! run down(3) => done counted {7}

@@ -4212,6 +4212,11 @@ an entry into a cycle, and a control or function that a cycle calls, are
 on none. Five mutants fail it: dropping the `spawn`, supervision, capture
 or `await` edge, or taking every reached unit for one on a cycle.
 
+The check is in compiled code since the same day (oracle section 16.198),
+so the `SIGSEGV` above is gone: past the limit the program ends on the
+trap of `@vn2_exhaust`, status 133 on the same machine. RB30 stays open
+until the cost of the check is measured, as the author's choice asks.
+
 ## 8. Rails reader and formatter (`surface.rs`)
 
 **RS1. 1 of the 17 corpus files reads** **(reproduced)**, and that one prints

@@ -8174,6 +8174,68 @@ leaves, tasks, named boundaries, loops and recursive calls. Resources and
 captured outcomes were not classified; a resource's fields come from the
 host, and a captured outcome carries its payload as the control gives it.
 
+### 16.198 The stack checked on calls within a cycle, 13 December 2026
+
+Review finding RB30: compiled code took every frame from the stack of its
+thread and asked nothing. A recursion deeper than that stack ended the
+process on `SIGSEGV`, where [E-Call] and [E-Exhaust] end the run
+`exhausted`. By the author's choice of 13 December 2026, compiled code now
+checks the stack on a call within a cycle of the call graph, and nowhere
+else:
+- `codegen::units_in_cycles` gives the units on a cycle (functions, which
+  [W5] keeps off every cycle, defined controls and named boundaries).
+- A decision, capture, `run`, `await`, `spawn` or supervision, written in a
+  unit on a cycle and naming a unit on a cycle, calls
+  `@vn2_stack_check` once its operands are evaluated and before the
+  callee starts: the place where the instrumented profile asks for a frame
+  (section 16.28). A contingency, which names no boundary, counts as on a
+  cycle wherever the program has one.
+- `@vn2_stack_check` compares the address of the calling frame
+  (`llvm.frameaddress`) with a thread-local limit, and ends the run on
+  `@vn2_exhaust` below it. In a program that is the trap that every
+  refusal ends on (RB17); in the native harness it ends the run
+  `exhausted` and goes on with the next.
+- The first `vn2_call_*` entry on a thread, or the harness's `main`, calls
+  `@vn2_stack_enter`. It asks the system for the bounds of the thread's
+  stack (Darwin: `pthread_get_stackaddr_np` and `pthread_get_stacksize_np`;
+  Linux: `pthread_getattr_np` and `pthread_attr_getstack`) and records the
+  lowest address plus a reserve. The reserve is an eighth of the stack, at
+  least 64 KiB and at most half. It is meant for what runs below a check:
+  chains of calls without a cycle, and the host's controls. It is a fixed
+  share, not computed from the frames of those chains.
+- Where the bounds cannot be had, the limit stays 0 and no check fails. The
+  module names no target, so it is compiled for the system the compiler
+  runs on, and the system is chosen when the module is written. A program
+  without a cycle has no limit and no check, and its code is as before.
+
+`v2/tests/native_stack.rs` holds it with three tests:
+- `the_units_on_a_cycle_are_those_that_reach_themselves_rb30` is the
+  analysis (review section 7).
+- `only_a_call_within_a_cycle_checks_the_stack_rb30` requires exactly one
+  check in each body of a unit on a cycle of `cycles.core` (nine bodies at
+  both widths), none in an entry into a cycle or a unit that a cycle calls,
+  and neither check nor limit in a program without a cycle.
+- `a_recursion_past_the_stack_of_a_thread_ends_exhausted_rb30` builds
+  `deep.core` with the C host `host.c` at both widths, `-O0` and `-O2`.
+  Depth 1,000 returns `counted {7}` on the main thread and on a thread with
+  a stack of 512 KiB. Depth 10⁹ on either ends on the trap (`SIGTRAP` or
+  `SIGILL`). The thread enters after the main thread has recorded its own
+  limit.
+
+Five mutants each fail at least one of these tests:
+- the check left out;
+- no `@vn2_stack_enter` at the C entry;
+- a limit shared by all threads;
+- the caller's place on a cycle ignored;
+- no reserve.
+
+On the Apple M2 of RB30, with the 8,176 KB stack of its main thread, the
+deepest `down` that returns is about 91,240 frames at `-O0` and 152,214 at
+`-O2`, against 130,211 and 173,717 with no check. The difference is the
+reserve, and at `-O0` the frame pointer that the check asks for. Past it
+the process ends with status 133 at both levels. The cost of the check on a
+recursion that fits is measured separately.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

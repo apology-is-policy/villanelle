@@ -1786,6 +1786,9 @@ struct RuntimeRegistry<'a> {
     needed_release: BTreeSet<usize>,
     /// The declarations of the intrinsics of LLVM that the code calls.
     needed_intrinsics: BTreeSet<String>,
+    /// The units on a cycle of the call graph, whose calls among themselves
+    /// check the stack (review finding RB30).
+    cyclic: BTreeSet<cycles::Unit>,
 }
 
 impl<'a> RuntimeRegistry<'a> {
@@ -1824,6 +1827,7 @@ impl<'a> RuntimeRegistry<'a> {
             needed_drop: BTreeSet::new(),
             needed_release: BTreeSet::new(),
             needed_intrinsics: BTreeSet::new(),
+            cyclic: cycles::units_in_cycles(program),
         }
     }
 
@@ -2375,7 +2379,104 @@ fn emit_grown_capacity(
     (format!("%{label}_cap"), format!("%{label}_bytes"))
 }
 
+/// The limit of the stack of each thread and the check of a call within a
+/// cycle of the call graph (review finding RB30, the author's choice of
+/// 13 December 2026). The first entry on a thread, a `vn2_call_*` or the
+/// harness's `main`, asks the system for the bounds of the thread's stack,
+/// and the limit is its lowest address plus a reserve: an eighth of the
+/// stack, at least 64 KiB and at most half of it, for what runs below a
+/// check (the calls of a chain without a cycle and the host's controls).
+/// Where the bounds cannot be had the limit stays 0, and no check fails.
+/// The check reads the address of the frame that calls, which a sanitizer
+/// that moves locals to the heap leaves on the stack.
+/// The module is compiled for the system the compiler runs on, as it
+/// already is, since it names no target; the bounds are asked of Darwin
+/// with `pthread_get_stackaddr_np` and `pthread_get_stacksize_np`, and of
+/// Linux with `pthread_getattr_np` and `pthread_attr_getstack`.
+fn stack_support() -> String {
+    let find = if cfg!(target_os = "macos") {
+        "declare ptr @pthread_self()
+declare ptr @pthread_get_stackaddr_np(ptr)
+declare i64 @pthread_get_stacksize_np(ptr)
+
+define internal void @vn2_stack_enter() noinline nounwind {
+entry:
+  %old = load i64, ptr @vn2_stack_limit
+  %known = icmp ne i64 %old, 0
+  br i1 %known, label %done, label %find
+find:
+  %self = call ptr @pthread_self()
+  %high = call ptr @pthread_get_stackaddr_np(ptr %self)
+  %size = call i64 @pthread_get_stacksize_np(ptr %self)
+  %top = ptrtoint ptr %high to i64
+  %low = sub i64 %top, %size
+"
+    } else {
+        "declare i64 @pthread_self()
+declare i32 @pthread_getattr_np(i64, ptr)
+declare i32 @pthread_attr_getstack(ptr, ptr, ptr)
+declare i32 @pthread_attr_destroy(ptr)
+
+define internal void @vn2_stack_enter() noinline nounwind {
+entry:
+  %attr = alloca [128 x i8], align 16
+  %addr = alloca ptr, align 8
+  %bytes = alloca i64, align 8
+  %old = load i64, ptr @vn2_stack_limit
+  %known = icmp ne i64 %old, 0
+  br i1 %known, label %done, label %ask
+ask:
+  %self = call i64 @pthread_self()
+  %asked = call i32 @pthread_getattr_np(i64 %self, ptr %attr)
+  %given = icmp eq i32 %asked, 0
+  br i1 %given, label %find, label %done
+find:
+  %read = call i32 @pthread_attr_getstack(ptr %attr, ptr %addr, ptr %bytes)
+  %freed = call i32 @pthread_attr_destroy(ptr %attr)
+  %base = load ptr, ptr %addr
+  %size = load i64, ptr %bytes
+  %low = ptrtoint ptr %base to i64
+"
+    };
+    format!(
+        "@vn2_stack_limit = internal thread_local global i64 0
+{find}  %eighth = lshr i64 %size, 3
+  %small = icmp ult i64 %eighth, 65536
+  %floor = select i1 %small, i64 65536, i64 %eighth
+  %half = lshr i64 %size, 1
+  %over = icmp ugt i64 %floor, %half
+  %reserve = select i1 %over, i64 %half, i64 %floor
+  %limit = add i64 %low, %reserve
+  store i64 %limit, ptr @vn2_stack_limit
+  br label %done
+done:
+  ret void
+}}
+
+declare ptr @llvm.frameaddress.p0(i32)
+
+define internal fastcc void @vn2_stack_check() alwaysinline nounwind {{
+entry:
+  %frame = call ptr @llvm.frameaddress.p0(i32 0)
+  %at = ptrtoint ptr %frame to i64
+  %limit = load i64, ptr @vn2_stack_limit
+  %past = icmp ult i64 %at, %limit
+  br i1 %past, label %exhausted, label %room, !prof !{{!\"branch_weights\", i32 1, i32 1048575}}
+exhausted:
+  call void @vn2_exhaust()
+  unreachable
+room:
+  ret void
+}}
+
+"
+    )
+}
+
 fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
+    if !reg.cyclic.is_empty() {
+        out.push_str(&stack_support());
+    }
     let program = reg.program;
     let u = reg.usize_ty;
     let ub = reg.usize_bits;
@@ -4254,6 +4355,9 @@ struct IrEmitter<'a, 'r> {
     /// Whether a member's fault can reach this activation of a root task at
     /// its waits ([E-MemberFault], `tasks::member_fault`).
     member_faults: bool,
+    /// Whether the unit being written may lie on a cycle of the call graph:
+    /// its calls to units on a cycle check the stack (RB30).
+    on_cycle: bool,
     code: String,
     next_reg: usize,
     next_label: usize,
@@ -4278,9 +4382,22 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             resume_points: None,
             can_stop: false,
             member_faults: false,
+            on_cycle: false,
             code: String::new(),
             next_reg: 0,
             next_label: 0,
+        }
+    }
+
+    /// A call within a cycle of the call graph asks, once its operands are
+    /// evaluated and before the callee starts, whether the stack of the
+    /// thread can hold another frame; past the limit the run ends
+    /// `exhausted` ([E-Call], [E-Exhaust]; the author's choice of
+    /// 13 December 2026 for RB30).
+    fn check_stack(&mut self, callee: cycles::Unit) {
+        if self.on_cycle && self.reg.cyclic.contains(&callee) {
+            self.code
+                .push_str("  call fastcc void @vn2_stack_check()\n");
         }
     }
 
@@ -5661,6 +5778,15 @@ fn emit_body_unit<'a>(
     }
     let plan = plan;
     let mut emitter = IrEmitter::new(program, reg);
+    // A contingency names no boundary here, so it is taken to be on a cycle
+    // where the program has one.
+    emitter.on_cycle = match unit {
+        UnitKind::Control { id, .. } => emitter.reg.cyclic.contains(&cycles::Unit::Control(id)),
+        UnitKind::NamedBoundaryB1 { id, .. } => {
+            emitter.reg.cyclic.contains(&cycles::Unit::Boundary(id))
+        }
+        UnitKind::NamedBoundaryB2 => !emitter.reg.cyclic.is_empty(),
+    };
 
     emitter.can_stop = match unit {
         UnitKind::Control {
@@ -6357,6 +6483,7 @@ fn emit_body_unit<'a>(
                     } else {
                         None
                     };
+                    emitter.check_stack(cycles::Unit::Boundary(*bid));
                     let tag_reg = emitter.fresh_reg();
                     if bdef.is_async {
                         let stop = |em: &mut IrEmitter<'_, '_>| stop_activation(em, b_id, s_idx);
@@ -6884,6 +7011,7 @@ fn emit_operation_call(
             };
 
             if !is_extern {
+                em.check_stack(cycles::Unit::Control(*cid));
                 em.reg.request_frame(&mut em.code, &callee.name);
             }
             let tag_reg = em.fresh_reg();
@@ -8793,7 +8921,10 @@ fn emit_program_bodies<'a>(
                 control,
                 term_tys[id].as_ref(),
                 usize_bits,
-                reg.has_root_cancel,
+                WrapperEntry {
+                    tracks_cancel: reg.has_root_cancel,
+                    checks_stack: !reg.cyclic.is_empty(),
+                },
             );
         }
     }
@@ -8912,6 +9043,15 @@ fn emit_function<'a>(
     let _ = writeln!(out, "}}\n");
 }
 
+/// What a C entry saves and records before the control runs: the
+/// cancellation state of the enclosing run, and the limit of the thread's
+/// stack where the program has a cycle (RB30).
+#[derive(Clone, Copy)]
+struct WrapperEntry {
+    tracks_cancel: bool,
+    checks_stack: bool,
+}
+
 fn emit_control_c_wrapper(
     out: &mut String,
     program: &Program,
@@ -8919,8 +9059,12 @@ fn emit_control_c_wrapper(
     control: &Control,
     term_ty: Option<&Type>,
     usize_bits: u32,
-    tracks_cancel: bool,
+    entry: WrapperEntry,
 ) {
+    let WrapperEntry {
+        tracks_cancel,
+        checks_stack,
+    } = entry;
     let mut c_params = Vec::new();
     for (idx, param) in control.parameters.iter().enumerate() {
         c_params.push(format!(
@@ -8948,6 +9092,10 @@ fn emit_control_c_wrapper(
         c_params.join(", ")
     );
     let _ = writeln!(out, "entry:");
+    // The first entry on a thread records the limit of its stack (RB30).
+    if checks_stack {
+        out.push_str("  call void @vn2_stack_enter()\n");
+    }
 
     if tracks_cancel {
         out.push_str("  %saved_turn = load i64, ptr @vn2_turn_number\n  %saved_cancel = load i1, ptr @vn2_root_cancelled\n  store i64 0, ptr @vn2_turn_number\n  store i1 false, ptr @vn2_root_cancelled\n");
@@ -10711,6 +10859,9 @@ scripted:
     let mut main_out = String::new();
     let _ = writeln!(main_out, "define i32 @main() nounwind {{");
     let _ = writeln!(main_out, "entry:");
+    if !reg.cyclic.is_empty() {
+        main_out.push_str("  call void @vn2_stack_enter()\n");
+    }
     for (run_idx, spec) in specs.iter().enumerate() {
         if reg.has_root_cancel {
             let _ = writeln!(
