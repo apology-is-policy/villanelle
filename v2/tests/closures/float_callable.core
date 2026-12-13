@@ -1,7 +1,8 @@
 // Floats through callable parameters ([W14], [W15], [C1], section 4.3 of
 // the core): a function type may take and give `f32` and `f64`, a function
 // of that type is given by name, and a lambda may capture a float, lent
-// shared for the call. The checker accepts the whole file, every run is
+// shared for the call. A control type may take a float and give one in a
+// payload, and a control of that type is given by name and decided on. The checker accepts the whole file, every run is
 // done, and compiled code runs them as the oracle does.
 
 function scale(x : f64, k : f32) : f64 := x * f64(k)
@@ -29,6 +30,24 @@ control narrowed(n : i8, c : f32) ■ { result {value : f32} }
 ⊤ ▷ r : Δ narrow(m ↦ f32(m) * c, n) ▸ result {v}
 ⊤ ▷ ■ result {v}
 
+// A chooser of floats: it compares its parameter with a bound and gives an
+// `f32` where it is below. A NaN is not below, nor is it at least.
+control sign(x : f64) ■ { below {r : f32} │ at_least }
+⊤ ▷ t : ? x < 0.0
+t.true ▷ ■ below {f32(-x)}
+⊤ ▷ ■ at_least
+
+control decide(c : (f64) ■ { below {r : f32} │ at_least }, x : f64)
+    ■ { magnitude {m : f32} │ none }
+⊤ ▷ d : Δ c(x * 2.0) ▸ below {r} │ at_least
+d.below ▷ ■ magnitude {r}
+⊤ ▷ ■ none
+
+control by_chooser(x : f64) ■ { magnitude {m : f32} │ none }
+⊤ ▷ r : Δ decide(sign, x) ▸ magnitude {m} │ none
+r.magnitude ▷ ■ magnitude {m}
+⊤ ▷ ■ none
+
 //! check
 //! run by_name(3.0) => done result {1.5}
 //! run by_name(-0.0) => done result {-0.0}
@@ -38,3 +57,7 @@ control narrowed(n : i8, c : f32) ■ { result {value : f32} }
 //! run by_lambda(inf, -inf) => done result {NaN}
 //! run narrowed(3, 0.1) => done result {0.3}
 //! run narrowed(-128, 3.4028235e38) => done result {-inf}
+//! run by_chooser(-0.75) => done magnitude {1.5}
+//! run by_chooser(-1.0e300) => done magnitude {inf}
+//! run by_chooser(-0.0) => done none
+//! run by_chooser(NaN) => done none
