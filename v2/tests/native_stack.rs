@@ -93,11 +93,36 @@ fn only_a_call_within_a_cycle_checks_the_stack_rb30() {
                 let name = rest.split('@').nth(1).unwrap_or("");
                 current = format!("@{}", name.split('(').next().unwrap());
             }
-            if line.trim() == "call fastcc void @vn2_stack_check()" {
+            if line.trim().starts_with("call fastcc void @vn2_stack_check") {
                 assert!(checking.insert(current.clone()), "two checks in {current}");
             }
         }
         assert_eq!(checking, expected, "usize {bits}");
+        // A synchronous control on a cycle takes the limit from its caller
+        // and checks against it; an async one, a member and a boundary ask
+        // their thread. A control on no cycle takes no limit, and an entry
+        // into a cycle reads the thread's limit for the call.
+        let signature = |name: &str| {
+            let head = format!("define internal fastcc i32 @vn2_ctrl_{}(", id(name));
+            ir.lines()
+                .find(|line| line.starts_with(&head))
+                .unwrap_or_else(|| panic!("no {head}"))
+                .to_string()
+        };
+        for name in ["count", "even", "odd", "captured", "nested"] {
+            assert!(signature(name).contains(", i64 %vn2_limit)"), "{name}");
+        }
+        for name in ["descend", "fan", "leaf", "entry", "run_descend", "run_fan"] {
+            assert!(!signature(name).contains("vn2_limit"), "{name}");
+        }
+        assert_eq!(
+            ir.matches("call fastcc void @vn2_stack_check_at(i64 %vn2_limit)")
+                .count(),
+            5,
+            "count, even, odd, captured and nested"
+        );
+        // descend, fan, the member of fan, and the work of layer.
+        assert_eq!(ir.matches("call fastcc void @vn2_stack_check()").count(), 4);
     }
     let acyclic = "control leaf(n : u32) ■ { total {value : u32} }\n⊤ ▷ ■ total {n}\n\n\
         control entry(n : u32) ■ { total {value : u32} }\n\

@@ -1798,6 +1798,20 @@ impl<'a> RuntimeRegistry<'a> {
         }
     }
 
+    /// Whether the defined control `id` takes the limit of the stack from
+    /// its caller as its last argument (RB30): a synchronous control on a
+    /// cycle whose body is written as a unit. It then checks against that
+    /// value, and asks its thread for nothing.
+    fn takes_limit(&self, id: ControlId) -> bool {
+        let control = &self.program.controls[id];
+        self.cyclic.contains(&cycles::Unit::Control(id))
+            && control.body.is_some()
+            && !control.is_async
+            && !control.takes_callable()
+            && !(self.program.guarded_merge_comparator(id).is_some()
+                && self.refused_frame.is_none())
+    }
+
     fn new(program: &'a Program, usize_bits: u32) -> Self {
         Self {
             program,
@@ -2454,6 +2468,19 @@ done:
 }}
 
 declare ptr @llvm.frameaddress.p0(i32)
+
+define internal fastcc void @vn2_stack_check_at(i64 %limit) alwaysinline nounwind {{
+entry:
+  %frame = call ptr @llvm.frameaddress.p0(i32 0)
+  %at = ptrtoint ptr %frame to i64
+  %past = icmp ult i64 %at, %limit
+  br i1 %past, label %exhausted, label %room, !prof !{{!\"branch_weights\", i32 1, i32 1048575}}
+exhausted:
+  call void @vn2_exhaust()
+  unreachable
+room:
+  ret void
+}}
 
 define internal fastcc void @vn2_stack_check() alwaysinline nounwind {{
 entry:
@@ -4358,6 +4385,8 @@ struct IrEmitter<'a, 'r> {
     /// Whether the unit being written may lie on a cycle of the call graph:
     /// its calls to units on a cycle check the stack (RB30).
     on_cycle: bool,
+    /// The limit of the stack that the unit was given by its caller.
+    limit: Option<String>,
     code: String,
     next_reg: usize,
     next_label: usize,
@@ -4383,6 +4412,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             can_stop: false,
             member_faults: false,
             on_cycle: false,
+            limit: None,
             code: String::new(),
             next_reg: 0,
             next_label: 0,
@@ -4396,9 +4426,35 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
     /// 13 December 2026 for RB30).
     fn check_stack(&mut self, callee: cycles::Unit) {
         if self.on_cycle && self.reg.cyclic.contains(&callee) {
-            self.code
-                .push_str("  call fastcc void @vn2_stack_check()\n");
+            match &self.limit {
+                Some(limit) => {
+                    let _ = writeln!(
+                        self.code,
+                        "  call fastcc void @vn2_stack_check_at(i64 {limit})"
+                    );
+                }
+                None => self
+                    .code
+                    .push_str("  call fastcc void @vn2_stack_check()\n"),
+            }
         }
+    }
+
+    /// The last argument of a call of `callee` where it takes the limit of
+    /// the stack: the limit this unit was given, or else the thread's.
+    fn limit_argument(&mut self, callee: ControlId) -> Option<String> {
+        if !self.reg.takes_limit(callee) {
+            return None;
+        }
+        let limit = match &self.limit {
+            Some(limit) => limit.clone(),
+            None => {
+                let limit = self.fresh_reg();
+                let _ = writeln!(self.code, "  {limit} = load i64, ptr @vn2_stack_limit");
+                limit
+            }
+        };
+        Some(format!("i64 {limit}"))
     }
 
     fn fresh_reg(&mut self) -> String {
@@ -5787,6 +5843,11 @@ fn emit_body_unit<'a>(
         }
         UnitKind::NamedBoundaryB2 => !emitter.reg.cyclic.is_empty(),
     };
+    if let UnitKind::Control { id, frame: None } = unit
+        && emitter.reg.takes_limit(id)
+    {
+        emitter.limit = Some("%vn2_limit".to_string());
+    }
 
     emitter.can_stop = match unit {
         UnitKind::Control {
@@ -5863,6 +5924,9 @@ fn emit_body_unit<'a>(
             || matches!(unit, UnitKind::NamedBoundaryB1 { id, .. } if program.boundaries[id].is_async)
         {
             sig_parts.push("ptr %owner_scheduler".into());
+        }
+        if let Some(limit) = &emitter.limit {
+            sig_parts.push(format!("i64 {limit}"));
         }
         let _ = writeln!(
             out,
@@ -7133,6 +7197,7 @@ fn emit_operation_call(
                 if matches!(op_kind, Operation::RunControl(_)) {
                     call_args.push("ptr null".into());
                 }
+                call_args.extend(em.limit_argument(*cid));
                 let _ = writeln!(
                     em.code,
                     "  {tag_reg} = call fastcc i32 @vn2_ctrl_{cid}({})",
@@ -8924,6 +8989,7 @@ fn emit_program_bodies<'a>(
                 WrapperEntry {
                     tracks_cancel: reg.has_root_cancel,
                     checks_stack: !reg.cyclic.is_empty(),
+                    passes_limit: reg.takes_limit(id),
                 },
             );
         }
@@ -9050,6 +9116,8 @@ fn emit_function<'a>(
 struct WrapperEntry {
     tracks_cancel: bool,
     checks_stack: bool,
+    /// The control takes the limit of the stack as its last argument.
+    passes_limit: bool,
 }
 
 fn emit_control_c_wrapper(
@@ -9064,6 +9132,7 @@ fn emit_control_c_wrapper(
     let WrapperEntry {
         tracks_cancel,
         checks_stack,
+        passes_limit,
     } = entry;
     let mut c_params = Vec::new();
     for (idx, param) in control.parameters.iter().enumerate() {
@@ -9169,6 +9238,10 @@ fn emit_control_c_wrapper(
 
     if control.is_async {
         internal_args.push("ptr null".into());
+    }
+    if passes_limit {
+        out.push_str("  %vn2_limit = load i64, ptr @vn2_stack_limit\n");
+        internal_args.push("i64 %vn2_limit".into());
     }
 
     let _ = writeln!(
@@ -11030,6 +11103,13 @@ scripted:
             reg.request_frame(&mut main_out, &control.name);
         }
         let tag = format!("%r{run_idx}_tag");
+        if reg.takes_limit(cid) {
+            let _ = writeln!(
+                main_out,
+                "  %r{run_idx}_limit = load i64, ptr @vn2_stack_limit"
+            );
+            call_args.push(format!("i64 %r{run_idx}_limit"));
+        }
         let _ = writeln!(
             main_out,
             "  {tag} = call fastcc i32 @vn2_ctrl_{cid}({})",

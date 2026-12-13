@@ -1,0 +1,16 @@
+control down(n : u64) ■ { counted {value : u64} }
+    ⊤ ▷ t : ? n = 0
+    t.true ▷ ■ counted {7}
+    ⊤ ▷ c : Δ down(n - 1) ▸ counted {v}
+    ⊤ ▷ ■ counted {v}
+
+control fib(n : u32) ■ { r {value : u64} }
+    ⊤ ▷ t : ? n < 2
+    t.true ▷ ■ r {1}
+    ⊤ ▷ a : Δ fib(n - 1) ▸ r {x}
+    ⊤ ▷ b : Δ fib(n - 2) ▸ r {y}
+    ⊤ ▷ ■ r {x +| y}
+
+//! check
+//! run down(10) => done counted {7}
+//! run fib(10) => done r {89}
