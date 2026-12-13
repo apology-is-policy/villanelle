@@ -4841,6 +4841,26 @@ fn qualified_layout_effects() {
     }
 }
 
+/// RS14: a comment after an interior comma of `uses` stays after that comma
+/// when the width moves `uses` to a continuation and the next effect begins
+/// a written line. It went to the line of `■` before.
+#[test]
+fn qualified_layout_interior_effect_comma() {
+    let member = "a".repeat(72);
+    for contract in ["ok", "auto"] {
+        let source = format!(
+            "control main() ■ {contract} uses net.{member}, ┄ Keep.\n    cache.write\n│ ■ ok\n╵\n//! run main() => done ok\n"
+        );
+        check_plain_layout(
+            &source,
+            &format!(") ■ {contract}\n    uses net.{member}, ┄ Keep.\n        cache.write\n"),
+            1,
+            &source.replace("cache.write", "cache.7"),
+            "G8",
+        );
+    }
+}
+
 #[test]
 fn qualified_layout_clause_comments() {
     let parameter = "n".repeat(90);
