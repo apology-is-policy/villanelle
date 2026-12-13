@@ -1,0 +1,92 @@
+┄ RB30: the units on a cycle of the call graph, by each kind of edge, and
+┄ units that are not on one although they call or are called by one.
+function twice(n : u32) ⊢ n ≤ 1000 : u32 := n + n
+
+control leaf(n : u32) ■ { total {value : u32} }
+⊤ ▷ ■ total {n}
+
+┄ Direct recursion, which also calls a function and a control on no cycle.
+control count(n : u32) ⊢ n ≤ 1000 ■ { total {value : u32} }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ total {twice(n)}
+⊤ ▷ l : Δ leaf(n) ▸ total {seen}
+⊤ ▷ r : Δ count(n - 1) ▸ total {rest}
+⊤ ▷ ■ total {seen}
+
+┄ Mutual recursion.
+control even(n : u32) ■ { yes │ no }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ yes
+⊤ ▷ r : Δ odd(n - 1) ▸ yes │ no
+r.yes ▷ ■ yes
+⊤ ▷ ■ no
+
+control odd(n : u32) ■ { yes │ no }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ no
+⊤ ▷ r : Δ even(n - 1) ▸ yes │ no
+r.yes ▷ ■ yes
+⊤ ▷ ■ no
+
+┄ A capture of the control itself.
+control captured(n : u32) ■ { total {value : u32} }
+⊤ ▷ t : ? n = 0
+t.true ▷ ■ total {0}
+⊤ ▷ r := capture captured(n - 1)
+⊤ ▷ d : Δ outcome(▾r) ▸ total {rest}
+⊤ ▷ ■ total {rest}
+
+┄ A recursive await.
+async control descend(depth : u32) ■ { done }
+⊤ ▷ z : ? depth = 0
+z.true ▷ ■ done
+⊤ ▷ r : Δ await descend(depth - 1) ▸ done
+⊤ ▷ ■ done
+
+control run_descend(depth : u32) ■ { done }
+⊤ ▷ r : Δ run descend(depth) ▸ done
+⊤ ▷ ■ done
+
+┄ A control that spawns itself into a set and drains it.
+async control fan(n : u32) ■ { done }
+⊤ ▷ z : ? n = 0
+z.true ▷ ■ done
+⊤ ▷ ~set : tasks⟨fan⟩ := tasks⟨fan⟩()
+⊤ ▷ spawn fan(n - 1) into set
+⊤ ▷ a : Δ await next(set) ▸ done │ empty {}
+a.empty ▷ ⊥
+⊤ ▷ e : Δ await next(set) ▸ done │ empty {}
+e.done ▷ ⊥
+⊤ ▷ ■ done
+
+control run_fan(n : u32) ■ { done }
+⊤ ▷ r : Δ run fan(n) ▸ done
+⊤ ▷ ■ done
+
+┄ A named boundary whose work calls the control that supervises it.
+boundary layer(n : u32) {
+    ⊤ ▷ t : ? n = 0
+    t.false ▷ r : Δ nested(n - 1) ▸ done
+    ⊤ ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ ⊥
+}
+
+control nested(n : u32) ■ { done }
+⊤ ▷ supervise layer(n)
+⊤ ▷ ■ done
+
+┄ The entry calls into a cycle and is on none.
+control entry(n : u32) ■ { yes │ no }
+⊤ ▷ r : Δ even(n) ▸ yes │ no
+r.yes ▷ ■ yes
+⊤ ▷ ■ no
+
+//! check
+//! run count(3) => done total {3}
+//! run even(4) => done yes
+//! run captured(2) => done total {0}
+//! run run_descend(3) => done done
+//! run entry(3) => done no
+//! run nested(3) => done done
+//! run run_fan(3) => done done

@@ -4199,6 +4199,19 @@ cycle. A call past the limit ends the run on `@vn2_exhaust`, as RB17's
 refusals do. The cost of the check is to be measured. Code without a
 cycle is unchanged.
 
+The first part is in the crate since the same day, and is not yet used by
+the backend. `codegen::units_in_cycles` finds the functions, defined
+controls and named boundaries that reach themselves through a call, a
+decision, a capture, `run`, `await`, `spawn`, a supervision or a function
+or control given as a value. Its edges come from every expression, so it
+may over-approximate and never under-approximates.
+`the_units_on_a_cycle_are_those_that_reach_themselves_rb30`
+(`v2/tests/native_stack.rs`, fixture `cycles.core`: 7 runs, 62
+certificates) closes a cycle with each kind of edge. It also requires that
+an entry into a cycle, and a control or function that a cycle calls, are
+on none. Five mutants fail it: dropping the `spawn`, supervision, capture
+or `await` edge, or taking every reached unit for one on a cycle.
+
 ## 8. Rails reader and formatter (`surface.rs`)
 
 **RS1. 1 of the 17 corpus files reads** **(reproduced)**, and that one prints

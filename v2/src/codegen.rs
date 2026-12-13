@@ -24,6 +24,7 @@
 //!   cover the names of the bodies around it, so every scope that ends at a
 //!   statement is ended by the formulas of that statement.
 
+mod cycles;
 mod guarded_merge;
 mod host_wait;
 mod root_cancel;
@@ -47,6 +48,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::process::Command as ProcessCommand;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+pub use cycles::{Unit, units_in_cycles};
 
 /// The identifier that the name of a declaration has in the symbols of the
 /// module and of its C interface (`vn2_call_<name>`, `vn2_struct_<name>`, ...):
