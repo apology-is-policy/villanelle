@@ -8171,8 +8171,32 @@ it is not a gap either. Together with sections 16.181 to 16.196, the forms
 that the coverage map names for floats are functions, vectors, maps,
 fields, borrows, closures, choosers, conditionals, slices, views, boxed
 leaves, tasks, named boundaries, loops and recursive calls. Resources and
-captured outcomes were not classified; a resource's fields come from the
-host, and a captured outcome carries its payload as the control gives it.
+captured outcomes were left unclassified here; section 16.199 classifies
+them.
+
+### 16.199 Floats in captured outcomes, 13 December 2026
+
+The last forms that section 16.197 left unclassified are resources and
+captured outcomes. A resource holds no float: it is a handle of the host,
+`extern resource R`, whose value `res(r)` has no fields ([E-Resource]). A
+captured outcome carries the payload of the operation it captured, so it
+carries a float where that operation gives one.
+
+`capture-float` now counts a capture whose outcome type has a float payload
+field. Over the first 10,000 programs of slice 5 it has 165 programs and 211
+sites. No seed among the first 63 programs, and none of the checker seeds,
+had one. Seed 130 joins both. Its contingent host control
+`e1(p0 : [i16]) ■ { some {r0 : f64, r1 : string} }` is captured as
+`v7 := capture e1([])` and decided as `Δ outcome(v7) ▸ some {v8, v9}`, which
+binds the float. The checker accepts the program, so the accepted count of
+the checker test becomes 42. The same program's capture of `c0`, which
+takes `f32` arguments but gives `stop {}`, does not count. Dropping the hit
+fails both harness tests. The generator is unchanged.
+
+With this, every form that the generator writes is classified: each one
+that can hold a float is named in the coverage map and held by a witness,
+and text interpolation, map keys, compared types, fault messages and
+resources hold none by the specification.
 
 ### 16.198 The stack checked on calls within a cycle, 13 December 2026
 

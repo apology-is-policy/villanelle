@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 72] = [
+pub const BREADTH_CONSTRUCTS: [&str; 73] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -85,6 +85,7 @@ pub const BREADTH_CONSTRUCTS: [&str; 72] = [
     "supervise-float",
     "loop-float",
     "recursive-float",
+    "capture-float",
 ];
 
 /// Whether every value of `source` is a value of `target` on every target
@@ -222,6 +223,17 @@ impl Coverage {
                                 || arms.iter().flatten().any(|var| float(&unit.vars[*var].ty)) =>
                         {
                             self.hit("loop-float");
+                        }
+                        // A capture of an operation that may give a float,
+                        // which a later decision on the outcome binds.
+                        typed::Command::Capture { outcome_id, .. }
+                            if program.outcomes[*outcome_id]
+                                .alternatives
+                                .iter()
+                                .flat_map(|alternative| &alternative.fields)
+                                .any(|field| float(&field.ty)) =>
+                        {
+                            self.hit("capture-float");
                         }
                         _ => {}
                     }
