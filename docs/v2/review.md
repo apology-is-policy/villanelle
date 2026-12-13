@@ -4160,7 +4160,7 @@ addresses with real UTF-8 data, two word widths and two optimization
 levels. A separate run used the stock allocator and memory copy. See
 oracle section 16.167.
 
-**RB30.** Found on 13 December 2026, open. [E-Fn], [E-Call] and
+**RB30.** Found and closed on 13 December 2026. [E-Fn], [E-Call] and
 [E-Exhaust] say that a call whose frame the host cannot store ends the run
 `exhausted` before the callee starts. In compiled code without the
 instrumented profile, no frame is requested, so nothing checks it. A
@@ -4214,8 +4214,14 @@ or `await` edge, or taking every reached unit for one on a cycle.
 
 The check is in compiled code since the same day (oracle section 16.198),
 so the `SIGSEGV` above is gone: past the limit the program ends on the
-trap of `@vn2_exhaust`, status 133 on the same machine. RB30 stays open
-until the cost of the check is measured, as the author's choice asks.
+trap of `@vn2_exhaust`, status 133 on the same machine. The cost was
+measured as the author's choice asks. A synchronous control on a cycle
+takes the limit as an argument, so at `-O2` the check costs nothing
+measurable on a linear or a tree recursion, which also match Rust's time
+(oracle section 16.198, `experiments/stack_check`). At `-O0` it costs 11%
+to 14%. RB30 closed on 13 December 2026, held by the three tests of
+`v2/tests/native_stack.rs`. Not measured: x86-64 and Linux, where the
+strict workflow runs the tests but times nothing.
 
 ## 8. Rails reader and formatter (`surface.rs`)
 
@@ -4905,7 +4911,7 @@ A finding is closed here with the date and the test that holds it.
 | RB25 | Closed 11 December 2026. The 25-scalar matrix in `v2/tests/string_trim.rs` holds the settings-key boundary at both target widths and optimization levels (section 7). |
 | RB26 | Closed 11 December 2026. `impossible_successors.rs` and `native_exit_histories.rs` hold the public C witness, 24 branch layouts and the reachable negative (section 7). |
 | RB27 | Closed 11 December 2026. `host_stop_committed.rs` checks both cancellation classes at both word widths and optimization levels, including the owned fault message (section 7). |
-| RB30 | Open, found 13 December 2026. A native recursion deeper than the OS stack ends on `SIGSEGV` (status 139), not the `exhausted` trap that [E-Exhaust] and RB17 give; measured on arm64 macOS at about 130,211 frames at `-O0` and 173,717 at `-O2` (section 7). The author chose on 13 December 2026 a stack check on calls within a call-graph cycle, ending on `@vn2_exhaust`. |
+| RB30 | Closed 13 December 2026. A native recursion deeper than the OS stack ended on `SIGSEGV`; a call within a cycle of the call graph now checks the stack and ends on `@vn2_exhaust` (status 133 on arm64 macOS), at no measurable cost at `-O2` (section 7, oracle section 16.198). Tests: `v2/tests/native_stack.rs`. |
 | RB22 | Found and closed 9 December 2026. Expansion took a decision on a callable parameter for a call of the control of its name, and could put in place a callee that decides on that control, where the parameter takes the decision. `expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14` (`v2/tests/closures.rs`); three mutants each fail it |
 | RB21 | Found and closed 5 December 2026. `fresh_names_follow_declaration_order_rb21` and the signature-width matrix compare exact expansions. |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |
@@ -4983,7 +4989,9 @@ Approved by the author on 23 November 2026, in this order:
    `v2/tests/frame_storage.rs` agree in both interpreters and in 60 native
    comparisons at both widths and optimization levels (oracle section 16.28). The OS stack
    limit of a standalone native program was measured on 13 December 2026:
-   past it the process ends on `SIGSEGV`, not `exhausted` (RB30, open).
+   past it the process ended on `SIGSEGV`, not `exhausted`. Since the same
+   day a call within a cycle checks the stack and ends `exhausted` (RB30,
+   closed; oracle section 16.198).
    Numbers (plan, phase 5), added by Claude on 7 December 2026: the
    conversions between integer types, `u64(x)` ([E-Convert]), and the
    wrapping and saturating operators ([E-Arith], [A11]) are in the core

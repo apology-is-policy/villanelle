@@ -189,6 +189,9 @@ merge.buffer:
         if term_tys[compare].is_some() {
             args.push("ptr %out_term".into());
         }
+        // A comparator on a cycle of the call graph takes the limit of the
+        // stack (RB30).
+        args.extend(em.limit_argument(compare));
         let args = args.join(", ");
         let next_destination = if front {
             format!("  %front.hole.next = getelementptr {ll}, ptr %front.hole, i64 1\n")

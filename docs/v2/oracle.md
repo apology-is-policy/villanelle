@@ -3050,8 +3050,8 @@ both widths of `usize`, at `-O0` and `-O2`. The 60 end results and trace
 prefixes agree with both interpreters. The ordinary harness emits the
 extra calls only when the profile specifies a refusal. The physical limit
 of an operating-system thread stack was measured on 13 December 2026: a
-recursion past it ends the process on `SIGSEGV`, not `exhausted` (review
-finding RB30, open).
+recursion past it ended the process on `SIGSEGV`, not `exhausted` (review
+finding RB30, closed the same day by section 16.198).
 
 ### 16.29 Equality on structs and variants, 3 December 2026
 
@@ -8233,8 +8233,40 @@ On the Apple M2 of RB30, with the 8,176 KB stack of its main thread, the
 deepest `down` that returns is about 91,240 frames at `-O0` and 152,214 at
 `-O2`, against 130,211 and 173,717 with no check. The difference is the
 reserve, and at `-O0` the frame pointer that the check asks for. Past it
-the process ends with status 133 at both levels. The cost of the check on a
-recursion that fits is measured separately.
+the process ends with status 133 at both levels.
+
+The first form of the check read the limit from the thread-local variable at
+every check. On Darwin that is a call through the variable's descriptor, and
+it made a tree recursion 1.23 times slower at `-O2`. Since the same day, a
+synchronous defined control on a cycle, written as a unit and not as the
+native merge, takes the limit as its last argument (`i64 %vn2_limit`). It
+checks against that argument with `@vn2_stack_check_at` and passes it to the
+controls of its cycle. A caller off the cycle, a C entry and the harness's
+`main` read the thread's limit once for the call. Async controls, members
+and named boundaries keep the thread-local check: they already take their
+scheduler as the last argument, and they run as frames of the scheduler.
+`only_a_call_within_a_cycle_checks_the_stack_rb30` counts five checks
+against an argument and four against the thread in `cycles.core`. It
+requires the argument of each synchronous control on a cycle, and of no
+other control. Three more mutants fail the tests: the argument ignored, and
+0 passed by a caller or by the C entry.
+
+`python3 -B experiments/stack_check/measure.py VN2` measures the cost. It
+compiles the module of `kernels.core` with the check, and without the check,
+the entry and the argument. Both run in the same C loop (`bench.c`), beside
+the same recursion in Rust (`fib.rs`, `-C opt-level=3`, rustc 1.97.1).
+Results: Apple M2, Apple clang 21.0.0, medians of 11 alternating trials,
+nanoseconds a call, equal checksums.
+
+| Kernel | `-O0` with | `-O0` without | `-O2` with | `-O2` without | Rust |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `down`, 10,001 deep | 9.402 | 8.219 | 6.018 | 6.032 | 6.069 |
+| `fib(27)` | 3.065 | 2.755 | 1.268 | 1.271 | 1.265 |
+
+At `-O2` the check costs nothing that these runs can tell apart, and the
+recursion is as fast as Rust's. At `-O0` it costs 14% and 11%: the call of
+`llvm.frameaddress` and the frame pointer it keeps. Not measured: x86-64,
+Linux, and async recursion, which keeps the thread-local check.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
