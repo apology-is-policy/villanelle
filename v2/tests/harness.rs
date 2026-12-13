@@ -485,7 +485,8 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// declares a boxed tree with `f32` leaves. Seed 337 spawns an async
 /// control with a float argument; seeds 4 and 59, within the first 63,
 /// await a float and supervise a named boundary with one, and seed 26
-/// leaves a loop with a float. Seed 375 forwards a float in a recursive call.
+/// leaves a loop with a float. Seed 375 forwards a float in a recursive call,
+/// and seed 130 captures a host control that gives an `f64` and binds it.
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -520,6 +521,7 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         (72, "boxed-float-leaf-f32"),
         (337, "spawn-float"),
         (375, "recursive-float"),
+        (130, "capture-float"),
     ];
     let missing = report.coverage.missing_breadth();
     assert!(
@@ -959,7 +961,7 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 
 /// The checker accepts the programs with the forms of phase 5 that the
 /// generator calls valid: those of the first 20 seeds and of seeds 28, 43, 49,
-/// 59, 63, 69, 72, 114, 126, 128, 129, 156, 171, 337, 375, 527, 745, 821,
+/// 59, 63, 69, 72, 114, 126, 128, 129, 130, 156, 171, 337, 375, 527, 745, 821,
 /// 1879, 1951 and 6251. They hold every construct of
 /// [`BREADTH_CONSTRUCTS`] (seed 49
 /// a parameter of a callable type passed on, seed 63 a function given for
@@ -977,7 +979,8 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 /// 63 declare boxed trees with `f32` and `f64` leaves, seed 4 awaits a
 /// float, seed 337 spawns with one and seed 59 supervises a named boundary
 /// with one; seeds 59 and 69 loop with a float and seed 375 forwards one
-/// in a recursive call). Seed 63 uses the value that `truncated` gives: a
+/// in a recursive call, and seed 130 captures an outcome with an `f64` field
+/// and decides it). Seed 63 uses the value that `truncated` gives: a
 /// generator that took it to be 0 writes a conversion of it to `i8` there,
 /// which the checker refuses by [P5]. Among the obligations are those of the
 /// operands of checked
@@ -999,8 +1002,8 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
     for seed in (1..=20).chain([
-        28, 43, 49, 59, 63, 69, 72, 114, 126, 128, 129, 156, 171, 337, 375, 527, 745, 821, 1879,
-        1951, 6251,
+        28, 43, 49, 59, 63, 69, 72, 114, 126, 128, 129, 130, 156, 171, 337, 375, 527, 745, 821,
+        1879, 1951, 6251,
     ]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
@@ -1012,7 +1015,9 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
         );
     }
     assert!(findings.is_empty(), "{}", findings.join("\n"));
-    assert_eq!(accepted, 41);
+    // Seed 130 joined for `capture-float` on 13 December 2026; the checker
+    // accepts its program, so 41 became 42.
+    assert_eq!(accepted, 42);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }
