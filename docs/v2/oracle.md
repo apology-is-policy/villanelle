@@ -3049,7 +3049,9 @@ activation uses the frame it already has. All fifteen cases run natively at
 both widths of `usize`, at `-O0` and `-O2`. The 60 end results and trace
 prefixes agree with both interpreters. The ordinary harness emits the
 extra calls only when the profile specifies a refusal. The physical limit
-of an operating-system thread stack is unmeasured.
+of an operating-system thread stack was measured on 13 December 2026: a
+recursion past it ends the process on `SIGSEGV`, not `exhausted` (review
+finding RB30, open).
 
 ### 16.29 Equality on structs and variants, 3 December 2026
 
