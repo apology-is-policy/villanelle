@@ -282,7 +282,9 @@ continuation if it fits there, or follows on a comment line. When formatting
 splits a declaration, a trailing comment on its parameter list, predicate,
 result, final effect, function body or field list follows the last token of
 that part. The same holds for a boundary’s captures and a contingency’s
-message parameter. The fields of a struct that does not fit fill lines four spaces
+message parameter. A trailing comment after the comma of an effect stays
+after that comma when the next effect begins a written line, even where the
+width has moved `uses` to a continuation. The fields of a struct that does not fit fill lines four spaces
 in, as a head's parameters do, and `}` closes them in the first column. A
 label whose short form does not fit, alone or aligned with the labels
 before it, has its statements below it, as a block. Within the rail of a
@@ -1451,3 +1453,4 @@ and what asked for it:
 | 11 December 2026 | The text interpolation row refers to [E-Text]. A scalar walk reports UTF-8 byte positions. | The author selected these positions for the Phase 5 text library. |
 | 11 December 2026 | Section 4.3 admits a shared text range wherever `&string` is expected. | The author chose one shared text type for whole strings and substrings. |
 | 11 December 2026 | [U10] walks text and borrowed substrings with an optional UTF-8 position. | The author selected byte positions and a guaranteed-valid `u32` scalar. |
+| 13 December 2026 | A trailing comment after an interior effect comma stays after that comma when the next effect begins a written line. | RS14. With `uses` moved to a continuation by the width, the comment went to the line of `■`. |
