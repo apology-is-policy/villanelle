@@ -1290,6 +1290,7 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
             "checked_cond_data.core",
             "checked_equality.core",
             "checked_faults_and_boundaries.core",
+            "checked_float_tree.core",
             "checked_map_tree.core",
             "checked_nested_boundaries.core",
             "checked_pop_first.core",
@@ -1301,8 +1302,9 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
         ]
     );
     // `checked_cond_data.core` (15 runs) since 9 December 2026: conditionals
-    // of strings, structs and vectors, which the checker accepts whole.
-    assert_eq!(runs, 320);
+    // of strings, structs and vectors, which the checker accepts whole;
+    // `checked_float_tree.core` (5 runs) since 12 December 2026.
+    assert_eq!(runs, 325);
 }
 
 /// `ir` with no string freed by the program: the calls that release a
@@ -1335,11 +1337,12 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     for (name, program, specs) in &checked_core_files() {
         let ir = emit_native_harness_llvm(program, specs, 64).unwrap();
         let leaking = without_string_releases(&ir);
-        // The RO21 fixture carries only tags and u8 payloads. It serves as
-        // the control case for this mutation at both optimization levels.
+        // The RO21 fixture carries only tags and u8 payloads, and the float
+        // trees only floats and boxes. They serve as the control cases for
+        // this mutation at both optimization levels.
         assert_eq!(
             ir == leaking,
-            name == "scripted_outcome_types.core",
+            name == "scripted_outcome_types.core" || name == "checked_float_tree.core",
             "{name}"
         );
         for level in [0, 2] {
@@ -1370,9 +1373,10 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     // separators copied from them are strings of `trim`.
     // `checked_cond_data.core` adds 30 runs and no leak: its strings are
     // literals and clones of literals the host gives, and `clone` of a
-    // string that owns no storage owns none.
-    assert_eq!((runs, seen), (640, 58));
-    // The allocations of the fourteen files, at `-O0` and at `-O2`
+    // string that owns no storage owns none. `checked_float_tree.core` adds
+    // 10 runs and no leak: it holds no string.
+    assert_eq!((runs, seen), (650, 58));
+    // The allocations of the fifteen files, at `-O0` and at `-O2`
     // (`checked_arithmetic.core` makes 3, the strings of `trim` in
     // `describe`; `checked_box.core` makes 69: one for each box that a run or its host
     // builds, a clone of one included, its three vector literals, the
@@ -1380,7 +1384,8 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     // `checked_cond_data.core` makes 2: the vector literal of `values` and
     // the storage that `push` asks for an empty one;
     // `checked_equality.core` makes 4: the strings that `trim` builds for
-    // a comparison; `checked_map_tree.core` makes 1,141: the arrays, leaves
+    // a comparison; `checked_float_tree.core` makes 80: the sixteen boxes
+    // of the four trees that each of its five runs builds (5, 5, 3 and 3); `checked_map_tree.core` makes 1,141: the arrays, leaves
     // and nodes of the counted B+tree that a map becomes past four entries
     // in the harness, oracle section 16.45, those of the maps that entries
     // and a host give it, a tree where it has an odd number of entries and
@@ -1392,8 +1397,8 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     assert_eq!(
         made,
         [
-            3, 3, 69, 69, 34, 34, 2, 2, 4, 4, 21, 21, 1141, 1141, 50, 50, 19, 19, 2, 2, 7, 7, 32,
-            32, 0, 0, 0, 0
+            3, 3, 69, 69, 34, 34, 2, 2, 4, 4, 21, 21, 80, 80, 1141, 1141, 50, 50, 19, 19, 2, 2, 7,
+            7, 32, 32, 0, 0, 0, 0
         ]
     );
 }
@@ -2047,8 +2052,10 @@ fn checked_arithmetic_runs_in_compiled_code_as_the_oracle_runs_it() {
 /// that ends, and every run of the checked file, at both widths, at `-O0`
 /// and `-O2`, ends with the oracle's end and trace, and the erased
 /// semantics' (the harness counts every allocation, so a box left live is
-/// a difference). So does the expression tree of the corpus, written in
-/// Rails (`boxes.rails`). The production lowering takes the programs too.
+/// a difference). So do trees with `f64` and `f32` leaves, whose sums in
+/// two groupings differ in the last place and by overflow
+/// (`checked_float_tree.core`), and the expression tree of the corpus,
+/// written in Rails (`boxes.rails`). The production lowering takes the programs too.
 #[test]
 fn boxes_run_in_compiled_code_as_the_oracle_runs_them_e_box() {
     let rails = include_str!("slice2_surface/boxes.rails");
@@ -2067,6 +2074,12 @@ fn boxes_run_in_compiled_code_as_the_oracle_runs_them_e_box() {
             "checked_box.core",
             include_str!("slice2/checked_box.core").to_string(),
             30,
+        ),
+        // Trees whose leaves hold floats, summed in the tree's grouping.
+        (
+            "checked_float_tree.core",
+            include_str!("slice2/checked_float_tree.core").to_string(),
+            5,
         ),
         (
             "boxes.rails",

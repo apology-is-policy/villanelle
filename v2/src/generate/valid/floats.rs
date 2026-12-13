@@ -29,8 +29,9 @@
 //! program has conditionals, a float expression may be one
 //! (`Generator.float_conditionals`, drawn from `float_choices`), and where
 //! it has slices, a fresh vector of floats may be sliced and read
-//! (`slices.rs`); its view may borrow floats (`views.rs`). Map keys still
-//! receive the earlier types. Literals alone are `f64` ([C1]); a name,
+//! (`slices.rs`); its view may borrow floats (`views.rs`), and its boxed
+//! tree hold float leaves (`boxes.rs`). Map keys still receive the earlier
+//! types. Literals alone are `f64` ([C1]); a name,
 //! a conversion or the result of a function gives a term the type `f32`.
 
 use super::{
