@@ -8048,6 +8048,49 @@ it in with their counts brought up to date, each derived before it was run:
 - it makes 80 allocations at each level: the sixteen boxes of its four
   trees (5, 5, 3 and 3) in each of five runs.
 
+### 16.195 Floats in generated choosers, 13 December 2026
+
+A chooser, the control that the generator of slice 5 writes for parameters
+of a control type, took only integers and Booleans and gave only integers
+(the gap recorded at checkpoint 130). In a program with float closures
+(section 16.190), each parameter and each payload field of a chooser is now
+a float one time in three, `f64` two times in three and `f32` otherwise. The
+draws come from a source of their own, so every other choice of the chooser
+is as it was. A chooser's tests may compare its float parameters, as any
+condition may, and it gives a float payload as a float expression. When the
+type of a callable parameter is drawn, a chooser with a float is taken one
+time in three, from the same source, before the float function types of
+section 16.190 are drawn.
+
+`chooser-float` counts a control parameter of a control type with a float
+among its parameters or payload fields. `callable-float` now counts function
+types only, which is all it counted before. Over 10,000 programs, 57 have a
+float chooser type (58 sites). Function types with a float fell from 106 to
+63 programs, and lambdas that capture a float from 12 to 7. 4,800 of the
+first 200,000 programs change, and none is among the first forty, so the
+audit draw is unchanged. The checker accepts all of the first 2,000
+programs, over 322,908 runs, with no finding.
+
+Seed 1879 holds `chooser-float` in the breadth harness and in the checker
+test. Its chooser `j1(p0 : f64, p1 : i32)` gives an `f32` or an `f64`, and a
+control decides on it as `Δ p0(f64(…), 6)`. A generator whose choosers take
+no float fails both tests.
+
+The change moved two witnesses. Seed 1951 no longer captures a float, and
+seed 745 takes `callable-float` and `lambda-capture-float` in its place;
+1951 stays among the checker seeds. Seed 37,143 no longer returns its map
+row, and seed 63,931 replaces it. That program is unchanged since checkpoint
+125, and `g0(2, 0, 2147483635)` inserts `f32(3.0e38)` under `""`, read at
+`f32` and printed `3e38`. Seeds 59, 63, 375 and 527 also changed, and each
+of their tests still holds.
+
+`tests/closures/float_callable.core` gains a chooser `(f64) ■ { below
+{r : f32} │ at_least }` given by name and decided on, for 12 runs and 31
+certificates. It compiles at both widths, `-O0` and `-O2`, and agrees with
+the oracle: −0.75 gives 1.5, −1.0e300 gives an `f32` that overflows to ∞,
+and −0.0 and NaN are not below zero. A control of the other float precision,
+given for the control type, is refused by [W14].
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

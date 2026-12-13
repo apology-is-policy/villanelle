@@ -636,7 +636,9 @@ in the fourth checkpoint, and the audit of slice 5 was redrawn there.
 Known gaps, found while writing the batch and not closed by it:
 
 - a parameter of a control type (a chooser) still takes only integers and
-  Booleans, so no generated decision on a control parameter passes a float;
+  Booleans, so no generated decision on a control parameter passes a float.
+  Closed on 13 December (oracle section 16.195; seed 1879 in both
+  phase-five harness tests);
 - floats in generated text interpolation were not examined.
 
 No survey of every generator form was made, so others may remain.
@@ -4941,8 +4943,9 @@ Approved by the author on 23 November 2026, in this order:
    captures hold floats (oracle section 16.190), and conditionals give
    floats (oracle section 16.191), and slices of float vectors are read
    (oracle section 16.192), and views borrow floats (oracle section
-   16.193), and boxed trees hold float leaves (oracle section 16.194).
-   [C1] keeps floats out of map keys and out of compared types.
+   16.193), and boxed trees hold float leaves (oracle section 16.194), and
+   choosers take and give floats (oracle section 16.195). [C1] keeps floats
+   out of map keys and out of compared types.
    The counted B+tree that the author chose for `k ⇀ v` on 7 and 8
    December (plan, phase 5), added by Claude on 8 December 2026, is in
    compiled code for the native harness (oracle section 16.45): a map of
