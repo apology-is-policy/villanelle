@@ -8091,6 +8091,52 @@ the oracle: −0.75 gives 1.5, −1.0e300 gives an `f32` that overflows to ∞,
 and −0.0 and NaN are not below zero. A control of the other float precision,
 given for the control type, is refused by [W14].
 
+### 16.196 Floats across tasks and named boundaries, 13 December 2026
+
+The known gaps of checkpoint 130 said that no survey of the generator's
+forms had been made. Part of one has been made now: the forms of slice 4,
+and the named boundaries. `tasks.rs`, `faults.rs` and `recursion.rs` never
+name a float. They do not need to, because an async control, a host async
+control and a named boundary draw their parameters and payload fields
+through `value_type`, which gives a float one time in six in a program with
+floats. An async control keeps a float, since a float is of the kind `copy`
+and so [TK4] admits it. No test held this, and the coverage map did not
+name it.
+
+Three constructs now name it:
+- `await-float` counts an `await`, `run` or `await next` whose callee takes
+  a float, or whose arm binds a float payload field.
+- `spawn-float` counts a `spawn` given a float argument.
+- `supervise-float` counts the supervision of a named boundary given a
+  float argument.
+
+The generator is unchanged, so no program changes. Over the first 10,000
+programs of slice 5, 1,261 have a float. Of those:
+
+| Construct | Programs | Sites |
+| --- | ---: | ---: |
+| `await-float` | 730 | 1,991 |
+| `spawn-float` | 101 | 201 |
+| `supervise-float` | 44 | 62 |
+
+A scan of the declarations of the same programs, outside the suite, finds
+549 defined async controls with a float parameter, 572 with a float payload
+field, 700 host async controls with a float in their signature and 184 named
+boundaries with a float parameter.
+
+Seed 4 awaits a float and seed 59 supervises `w0(…, f64(8 - 2))`; both are
+among the first 63 programs that the breadth harness runs. Seed 337 spawns
+`g0(f64(p0))` into a set of `async control g0(p1 : f64)`; it joins the
+harness's witnesses. All three seeds are already checker seeds, so the
+accepted count stays 41. Dropping any one of the three hits from
+`Coverage::tasks_with_floats` fails both harness tests.
+
+The rest of the survey was not made: loop parameters, recursive arguments
+and fault messages are not classified by type. Two forms keep floats out by
+the specification, not by a gap: text interpolation takes only strings and
+integers (`$text_join`, `tests/rails_interpolation.rs`), and [C1] keeps
+floats out of map keys and compared types.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
