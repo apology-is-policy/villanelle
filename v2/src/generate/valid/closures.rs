@@ -59,6 +59,24 @@ pub(super) fn takes_callable(sig: &Sig) -> bool {
         .any(|(_, ty)| matches!(ty, Type::Callable(_)))
 }
 
+/// Whether a callable type takes or gives a float: among its parameters,
+/// its result, or the payload fields of its contract.
+fn has_float(callable: &Callable) -> bool {
+    let float = |ty: &Type| matches!(ty, Type::Float(_));
+    match &callable.result {
+        CallableResult::Function(result) => callable.parameters.iter().chain([result]).any(float),
+        CallableResult::Control(alternatives) => callable
+            .parameters
+            .iter()
+            .chain(
+                alternatives
+                    .iter()
+                    .flat_map(|(_, fields)| fields.iter().map(|(_, ty)| ty)),
+            )
+            .any(float),
+    }
+}
+
 /// The control type `(τ̄) ■ K` of a chooser.
 fn type_of(sig: &Sig) -> Callable {
     Callable {
@@ -96,8 +114,33 @@ impl Generator<'_> {
     /// alternative where none did.
     pub(super) fn chooser(&mut self, index: usize) -> Control {
         self.fresh = 0;
+        // In a program with float closures, a parameter or a payload field
+        // is now and then a float, drawn from a source of its own, so that
+        // every other choice of the chooser is as it was.
+        let mut floats = self.float_closures.then(|| {
+            crate::rng::Rng::new(crate::rng::mix(&[
+                self.lambdas.clone().word(),
+                u64::from_le_bytes(*b"fltchoos"),
+            ]))
+        });
+        let mut float = |ty: Type| {
+            let Some(draws) = &mut floats else {
+                return ty;
+            };
+            if !draws.chance(1, 3) {
+                return ty;
+            }
+            Type::Float(if draws.chance(2, 3) {
+                FloatType::F64
+            } else {
+                FloatType::F32
+            })
+        };
         let params: Vec<(String, Type)> = (0..1 + self.lambdas.index(2))
             .map(|position| (format!("p{position}"), self.scalar()))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|(parameter, ty)| (parameter, float(ty)))
             .collect();
         let names = {
             let count = 2 + self.lambdas.index(2);
@@ -114,6 +157,15 @@ impl Generator<'_> {
                 } else {
                     Vec::new()
                 };
+                (alternative, fields)
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|(alternative, fields)| {
+                let fields = fields
+                    .into_iter()
+                    .map(|(field, ty)| (field, float(ty)))
+                    .collect();
                 (alternative, fields)
             })
             .collect();
@@ -164,6 +216,7 @@ impl Generator<'_> {
                     Type::Int(int_ty) => self
                         .gen_int_in(&here, *int_ty, value_range(*int_ty))
                         .map_or_else(|| int(0), |(expr, _)| expr),
+                    Type::Float(precision) => self.gen_float(&here, *precision, 1),
                     _ => int(0),
                 })
                 .collect();
@@ -235,8 +288,20 @@ impl Generator<'_> {
     /// before, so that it may be passed on, that of a function with no
     /// precondition, that of a chooser, or a function type of its own.
     fn callable_type(&mut self) -> Callable {
-        if self.float_closures && self.float_lambdas.chance(2, 3) {
-            return self.float_callable();
+        if self.float_closures {
+            // The control type of a chooser with a float, now and then.
+            let floating: Vec<Callable> = self
+                .choosers
+                .iter()
+                .map(type_of)
+                .filter(has_float)
+                .collect();
+            if !floating.is_empty() && self.float_lambdas.chance(1, 3) {
+                return self.float_lambdas.pick(&floating).clone();
+            }
+            if self.float_lambdas.chance(2, 3) {
+                return self.float_callable();
+            }
         }
         let earlier: Vec<Callable> = self
             .callables

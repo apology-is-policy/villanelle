@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 66] = [
+pub const BREADTH_CONSTRUCTS: [&str; 67] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -67,6 +67,7 @@ pub const BREADTH_CONSTRUCTS: [&str; 66] = [
     "lambda-operand",
     "lambda-capture",
     "callable-float",
+    "chooser-float",
     "lambda-capture-float",
     "function-operand",
     "control-operand",
@@ -175,17 +176,23 @@ impl Coverage {
                         typed::CallableResult::Function(_) => "function-parameter",
                         typed::CallableResult::Control(_) => "control-parameter",
                     });
-                    let result = match &callable.result {
-                        typed::CallableResult::Function(result) => Some(result),
-                        typed::CallableResult::Control(_) => None,
-                    };
-                    if callable
-                        .parameters
-                        .iter()
-                        .chain(result)
-                        .any(|ty| matches!(ty, Type::Float(_)))
-                    {
-                        self.hit("callable-float");
+                    let float = |ty: &Type| matches!(ty, Type::Float(_));
+                    match &callable.result {
+                        typed::CallableResult::Function(result) => {
+                            if callable.parameters.iter().chain([result]).any(float) {
+                                self.hit("callable-float");
+                            }
+                        }
+                        // A control type (a chooser's) with a float among its
+                        // parameters or the payload fields of its contract.
+                        typed::CallableResult::Control(alternatives) => {
+                            let fields = alternatives
+                                .iter()
+                                .flat_map(|(_, fields)| fields.iter().map(|(_, ty)| ty));
+                            if callable.parameters.iter().chain(fields).any(float) {
+                                self.hit("chooser-float");
+                            }
+                        }
                     }
                 }
             }
