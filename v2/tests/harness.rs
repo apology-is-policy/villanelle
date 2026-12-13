@@ -484,7 +484,8 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// seeds 527 and 375 read a view field of `&f32` and of `&f64`. Seed 72
 /// declares a boxed tree with `f32` leaves. Seed 337 spawns an async
 /// control with a float argument; seeds 4 and 59, within the first 63,
-/// await a float and supervise a named boundary with one.
+/// await a float and supervise a named boundary with one, and seed 26
+/// leaves a loop with a float. Seed 375 forwards a float in a recursive call.
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -518,6 +519,7 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         (375, "view-field-f64"),
         (72, "boxed-float-leaf-f32"),
         (337, "spawn-float"),
+        (375, "recursive-float"),
     ];
     let missing = report.coverage.missing_breadth();
     assert!(
@@ -974,7 +976,8 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 /// read a view field that borrows an `f32` and an `f64`, and seeds 72 and
 /// 63 declare boxed trees with `f32` and `f64` leaves, seed 4 awaits a
 /// float, seed 337 spawns with one and seed 59 supervises a named boundary
-/// with one). Seed 63 uses the value that `truncated` gives: a
+/// with one; seeds 59 and 69 loop with a float and seed 375 forwards one
+/// in a recursive call). Seed 63 uses the value that `truncated` gives: a
 /// generator that took it to be 0 writes a conversion of it to `i8` there,
 /// which the checker refuses by [P5]. Among the obligations are those of the
 /// operands of checked
