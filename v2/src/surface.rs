@@ -12604,6 +12604,14 @@ impl FormatLines<'_> {
         self.starts.push(start);
     }
 
+    /// The source line marked last goes on to the line about to be pushed,
+    /// so that its trailing comment follows its last construct there.
+    fn carry_trailing(&mut self) {
+        if let Some(&(source, _)) = self.starts.last() {
+            self.mark_at(source as u32 + 1, self.text.len());
+        }
+    }
+
     fn push(&mut self, text: String) {
         self.text.push(text);
     }
@@ -14341,6 +14349,13 @@ impl<'l, 's> SignatureLines<'l, 's> {
             if layout.start.is_some()
                 || self.current.chars().count() + 1 + first.chars().count() + reserved > self.width
             {
+                if layout.start.is_some() {
+                    // The line being ended holds the last construct of the
+                    // source line before the written break, perhaps after
+                    // a break the width made: its trailing comment follows
+                    // the comma here, not the line where the signature began.
+                    self.lines.carry_trailing();
+                }
                 self.lines.push(std::mem::take(&mut self.current));
                 if let Some(line) = layout.start {
                     self.lines.mark(line);
