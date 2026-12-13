@@ -8137,6 +8137,41 @@ the specification, not by a gap: text interpolation takes only strings and
 integers (`$text_join`, `tests/rails_interpolation.rs`), and [C1] keeps
 floats out of map keys and compared types.
 
+### 16.197 Floats in loops and recursive calls, 13 December 2026
+
+This finishes the survey of section 16.196. A loop draws its parameters and
+the payloads it leaves with through the same types as the body around it,
+and a recursive call (section 16.33) forwards every parameter of its
+control. So a loop or a recursive call carries a float wherever the program
+has one in scope. Two constructs now hold it:
+- `loop-float` counts a loop that starts with a float or leaves with one.
+- `recursive-float` counts a recursive call that forwards a float.
+
+Over the first 10,000 programs of slice 5:
+
+| Construct | Programs | Sites |
+| --- | ---: | ---: |
+| `loop-float` | 399 | 521 |
+| `recursive-float` | 118 | 126 |
+
+A scan of the resolved programs outside the suite gives the same 118, and
+250 loops that start with a float and 254 that leave with one, whose union
+is the 399. Seed 26 leaves a loop with `high {0.5 * 100.0 + 1.0e300 ÷ 0.5,
+v34}` and is among the first 63 programs of the breadth harness. Seed 375
+forwards `p0 : f32` in `Δ c1(p0, depth19 - 1)` and joins the harness's
+witnesses. Seeds 59 and 69 hold `loop-float` and seed 375 holds
+`recursive-float` in the checker test. All three are checker seeds already,
+so the accepted count stays 41. Dropping either hit fails both harness
+tests. The generator is unchanged.
+
+A fault message is a string ([E-Fault]; `resolve` builds it at `string`), so
+it is not a gap either. Together with sections 16.181 to 16.196, the forms
+that the coverage map names for floats are functions, vectors, maps,
+fields, borrows, closures, choosers, conditionals, slices, views, boxed
+leaves, tasks, named boundaries, loops and recursive calls. Resources and
+captured outcomes were not classified; a resource's fields come from the
+host, and a captured outcome carries its payload as the control gives it.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

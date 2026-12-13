@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 70] = [
+pub const BREADTH_CONSTRUCTS: [&str; 72] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -83,6 +83,8 @@ pub const BREADTH_CONSTRUCTS: [&str; 70] = [
     "await-float",
     "spawn-float",
     "supervise-float",
+    "loop-float",
+    "recursive-float",
 ];
 
 /// Whether every value of `source` is a value of `target` on every target
@@ -201,11 +203,27 @@ impl Coverage {
             }
             if let Some(unit) = &control.body {
                 for statement in unit.bodies.iter().flat_map(|body| &body.statements) {
-                    if matches!(statement.command, typed::Command::Decide {
-                        op_kind: typed::Operation::Control(callee), ..
-                    } if callee == id)
-                    {
-                        self.hit("recursive-call");
+                    let float = |ty: &Type| matches!(ty, Type::Float(_));
+                    match &statement.command {
+                        typed::Command::Decide {
+                            op_kind: typed::Operation::Control(callee),
+                            arguments,
+                            ..
+                        } if *callee == id => {
+                            self.hit("recursive-call");
+                            // A recursive call that forwards a float.
+                            if arguments.iter().any(|argument| float(&argument.ty())) {
+                                self.hit("recursive-float");
+                            }
+                        }
+                        // A loop that starts with a float or leaves with one.
+                        typed::Command::Loop { initial, arms, .. }
+                            if initial.iter().any(|value| float(&value.ty()))
+                                || arms.iter().flatten().any(|var| float(&unit.vars[*var].ty)) =>
+                        {
+                            self.hit("loop-float");
+                        }
+                        _ => {}
                     }
                     self.tasks_with_floats(program, &statement.command);
                 }
