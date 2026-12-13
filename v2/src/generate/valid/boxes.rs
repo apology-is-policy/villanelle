@@ -1,15 +1,20 @@
 //! Recursive variants in generated programs. Their scalar leaves come from
 //! the enclosing body. A decision follows one of the boxed children to a leaf.
+//! In one program in two of those with floats, the leaves are floats of one
+//! precision, drawn from a source of their own.
 
 use super::{
     Alternative, Arm, CallMode, Command, Control, Declaration, Env, Expr, Generator, IntType,
     Range, Selector, Type, Val, name, parameter, stmt,
 };
 use crate::syntax::{VariantConstructor, VariantDecl};
+use crate::typed::FloatType;
 
 #[derive(Clone, Copy)]
 pub(super) struct Tree {
     leaf: IntType,
+    /// The float that a leaf holds in place of `leaf`.
+    float: Option<FloatType>,
     children: usize,
     follow: usize,
 }
@@ -22,8 +27,16 @@ impl Tree {
         Type::Box(Box::new(Type::Named(TREE.into())))
     }
 
+    /// The type of what a leaf holds.
+    fn scalar(self) -> Type {
+        match self.float {
+            Some(precision) => Type::Float(precision),
+            None => Type::Int(self.leaf),
+        }
+    }
+
     fn declarations(self) -> [Declaration; 2] {
-        let scalar = Type::Int(self.leaf);
+        let scalar = self.scalar();
         let boxed = Self::boxed_type();
         let children: Vec<_> = (0..self.children).map(|i| format!("child{i}")).collect();
         let variant = VariantDecl {
@@ -107,7 +120,11 @@ impl Tree {
 
     fn value(self, generator: &mut Generator<'_>, env: &Env, depth: usize) -> Expr {
         let (constructor, fields) = if depth == 0 || generator.wide.chance(1, 3) {
-            ("leaf", vec![generator.gen_int(env, self.leaf, 1).0])
+            let value = match self.float {
+                Some(precision) => generator.gen_float(env, precision, 1),
+                None => generator.gen_int(env, self.leaf, 1).0,
+            };
+            ("leaf", vec![value])
         } else {
             (
                 "fork",
@@ -129,8 +146,25 @@ impl Generator<'_> {
         let children = 1 + self.wide.index(3);
         let tree = Tree {
             leaf: *self.wide.pick(&self.palette),
+            float: None,
             children,
             follow: self.wide.index(children),
+        };
+        let mut leaves = crate::rng::Rng::new(crate::rng::mix(&[
+            self.rng.clone().word(),
+            u64::from_le_bytes(*b"fltleafs"),
+        ]));
+        let tree = if self.floats && leaves.chance(1, 4) {
+            Tree {
+                float: Some(if leaves.chance(2, 3) {
+                    FloatType::F64
+                } else {
+                    FloatType::F32
+                }),
+                ..tree
+            }
+        } else {
+            tree
         };
         declarations.extend(tree.declarations());
         self.tree = Some(tree);
@@ -155,12 +189,12 @@ impl Generator<'_> {
                 }],
             },
         );
-        let ty = Type::Int(tree.leaf);
-        let slot = self.slot(
-            &ty,
-            false,
-            super::Know::Int(Val::value(tree.leaf, Range::ALL)),
-        );
+        let ty = tree.scalar();
+        let know = match tree.float {
+            Some(_) => super::Know::Opaque,
+            None => super::Know::Int(Val::value(tree.leaf, Range::ALL)),
+        };
+        let slot = self.slot(&ty, false, know);
         let outcomes = running
             .iter()
             .map(|&index| {

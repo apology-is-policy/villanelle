@@ -8003,6 +8003,51 @@ agree in the oracle, the erased semantics and compiled code at both widths,
 the exclusive view is still read is stuck at [B1] and refused by [L3]
 (`stuck_and_rejected`).
 
+### 16.194 Boxed trees with float leaves in generated programs, 12 December 2026
+
+The recursive variant `branching` that the generator of slice 5 declares
+held an integer of the palette in its leaves, and no test had a recursive
+variant with float leaves. In one program in four of those with floats and
+a tree, its leaves now hold a float: `f64` two times in three, `f32`
+otherwise, drawn from a source of its own. The values built for it are float
+expressions, and the leaf that `read_leaf` gives back is a name of that
+float, of which nothing is known.
+
+The coverage counts a recursive variant with a float field
+(`boxed-float-leaf-f32`, `boxed-float-leaf-f64`). Over 10,000 programs, 64
+have the first and 152 the second. A draw of one in two changed 8,400 of the
+first 200,000 programs, seed 26 of the audit among them; one in four changes
+4,308 and none among the first forty, so the audit draw is unchanged. Eight
+fixed witnesses are among the changed programs: seeds 63, 69, 337, 527,
+2195, 6251, 37,143 and 94,319, each with float leaves in its tree and the
+rest of its text as it was. Each test that names them, and each witness's
+own check in the breadth harness, still holds. The checker accepts all of
+the first 2,000 programs, over 322,836 runs, with no finding.
+
+The test that gives each generated tree reader two-level trees now gives a
+tree of float leaves float values, and it asserts that an `f64` tree occurs
+among seeds 1 to 64 (seed 63). Seed 72 holds `boxed-float-leaf-f32` in the
+breadth harness and in the checker test, with seed 63 for `f64`. A generator
+that never draws float leaves fails all three tests.
+
+`tests/slice2/checked_float_tree.core` sums a tree of `f64` leaves by
+recursion in its two groupings, reads its first leaf, and reads an `f32`
+leaf two boxes down. The sum `0.1 + (0.2 + 0.3)` is 0.6, and
+`(0.1 + 0.2) + 0.3` is 0.6000000000000001. The sum
+`1e308 + (1e308 − 1e308)` is 1e308, and `(1e308 + 1e308) − 1e308` is ∞. The
+file is accepted whole (47 certificates). Its five runs agree in the oracle
+and the erased semantics, as their directives say, and compiled code ends
+each as the oracle does at both widths, `-O0` and `-O2`, with no allocation
+left live. The two tests that walk the checked files of `tests/slice2` take
+it in with their counts brought up to date, each derived before it was run:
+
+- runs rise from 320 to 325 at one level, and from 640 to 650 at both, with
+  no new leak (58), since the file holds no string;
+- it is a control case of the string-release mutation, as the RO21 fixture
+  is;
+- it makes 80 allocations at each level: the sixteen boxes of its four
+  trees (5, 5, 3 and 3) in each of five runs.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

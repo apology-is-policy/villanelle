@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 64] = [
+pub const BREADTH_CONSTRUCTS: [&str; 66] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -26,6 +26,8 @@ pub const BREADTH_CONSTRUCTS: [&str; 64] = [
     "recursive-call",
     "box-build",
     "boxed-self-field",
+    "boxed-float-leaf-f32",
+    "boxed-float-leaf-f64",
     "convert-widening",
     "convert-narrowing",
     "wrap-add",
@@ -143,11 +145,21 @@ impl Coverage {
     /// already resolves each generated program as part of the comparison.
     pub(crate) fn observe_typed(&mut self, program: &typed::Program) {
         for (id, variant) in program.variants.iter().enumerate() {
-            for field in variant.constructors.iter().flat_map(|ctor| &ctor.fields) {
-                if let Type::Box(inner) = &field.ty
-                    && matches!(inner.as_ref(), Type::Variant(child, _) if *child == id)
-                {
-                    self.hit("boxed-self-field");
+            let fields = || variant.constructors.iter().flat_map(|ctor| &ctor.fields);
+            let recursive = fields().any(|field| {
+                matches!(&field.ty, Type::Box(inner)
+                    if matches!(inner.as_ref(), Type::Variant(child, _) if *child == id))
+            });
+            if recursive {
+                self.hit("boxed-self-field");
+                // A recursive variant whose leaves hold floats.
+                for field in fields() {
+                    if let Type::Float(precision) = &field.ty {
+                        self.hit(match precision {
+                            FloatType::F32 => "boxed-float-leaf-f32",
+                            FloatType::F64 => "boxed-float-leaf-f64",
+                        });
+                    }
                 }
             }
         }
