@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 67] = [
+pub const BREADTH_CONSTRUCTS: [&str; 70] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -80,6 +80,9 @@ pub const BREADTH_CONSTRUCTS: [&str; 67] = [
     "view-field-f32",
     "view-field-f64",
     "text-join",
+    "await-float",
+    "spawn-float",
+    "supervise-float",
 ];
 
 /// Whether every value of `source` is a value of `target` on every target
@@ -204,6 +207,7 @@ impl Coverage {
                     {
                         self.hit("recursive-call");
                     }
+                    self.tasks_with_floats(program, &statement.command);
                 }
             }
             for expr in control.precondition.iter().chain(
@@ -258,6 +262,48 @@ impl Coverage {
                 }
                 self.command_expressions(&statement.command);
             }
+        }
+    }
+
+    /// Floats that cross a task or a named boundary: an `await`, `run` or
+    /// `await next` whose callee takes a float or whose arm binds a float
+    /// payload field ([E-Await], [E-Run], [E-Next]), a `spawn` given a float
+    /// ([E-Spawn]), and a supervision of a named boundary given a float.
+    fn tasks_with_floats(&mut self, program: &typed::Program, command: &typed::Command) {
+        let float = |ty: &Type| matches!(ty, Type::Float(_));
+        match command {
+            typed::Command::Decide {
+                op_kind:
+                    typed::Operation::AwaitControl(callee)
+                    | typed::Operation::RunControl(callee)
+                    | typed::Operation::AwaitNext(_, callee),
+                arms,
+                ..
+            } => {
+                let callee = &program.controls[*callee];
+                let takes = callee.parameters.iter().any(|p| float(&p.ty));
+                let binds = arms.iter().any(|arm| {
+                    !arm.vars.is_empty()
+                        && callee.contract[arm.alternative]
+                            .fields
+                            .iter()
+                            .any(|field| float(&field.ty))
+                });
+                if takes || binds {
+                    self.hit("await-float");
+                }
+            }
+            typed::Command::Spawn { arguments, .. }
+                if arguments.iter().any(|argument| float(&argument.ty())) =>
+            {
+                self.hit("spawn-float");
+            }
+            typed::Command::Supervise { arguments, .. }
+                if arguments.iter().any(|argument| float(&argument.ty())) =>
+            {
+                self.hit("supervise-float");
+            }
+            _ => {}
         }
     }
 

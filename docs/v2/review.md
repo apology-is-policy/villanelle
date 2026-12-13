@@ -647,7 +647,12 @@ Known gaps, found while writing the batch and not closed by it:
   `v2/tests/rails_interpolation.rs` refuses `"{1.5}"`. Admitting floats
   would be a language decision, and none has been asked for.
 
-No survey of every generator form was made, so others may remain.
+No survey of every generator form was made, so others may remain. On
+13 December part of one was made (oracle section 16.196): async controls,
+host async controls, spawns and named boundaries already carry floats, and
+`await-float`, `spawn-float` and `supervise-float` now hold that in the
+breadth harness and the checker test. Loop parameters, recursive arguments
+and fault messages were not surveyed.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
@@ -4958,7 +4963,9 @@ Approved by the author on 23 November 2026, in this order:
    floats (oracle section 16.191), and slices of float vectors are read
    (oracle section 16.192), and views borrow floats (oracle section
    16.193), and boxed trees hold float leaves (oracle section 16.194), and
-   choosers take and give floats (oracle section 16.195). [C1] keeps floats
+   choosers take and give floats (oracle section 16.195), and awaits,
+   spawns and named boundaries are held to carry floats (oracle section
+   16.196). [C1] keeps floats
    out of map keys and out of compared types.
    The counted B+tree that the author chose for `k ⇀ v` on 7 and 8
    December (plan, phase 5), added by Claude on 8 December 2026, is in
