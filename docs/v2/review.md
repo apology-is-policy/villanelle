@@ -654,7 +654,9 @@ host async controls, spawns and named boundaries already carry floats, and
 breadth harness and the checker test. The same day loops and recursive
 calls were found to carry floats as well, held by `loop-float` and
 `recursive-float` (oracle section 16.197). A fault message is a string by
-[E-Fault]. Resources and captured outcomes were not classified.
+[E-Fault]. Captured outcomes carry floats too, held by `capture-float`
+(oracle section 16.199), and a resource is a handle of the host with no
+fields. That finishes the survey.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
