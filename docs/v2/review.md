@@ -616,6 +616,31 @@ consumer, standalone floating-point C caller and exhaustive scalar
 decoder also ran in their focused tests (oracle sections 16.169–16.176).
 [Complete campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/48846372959).
 
+At checkpoint 120 (Claude, 12 December) all twenty campaign commands exited
+zero with no finding, and their eighteen reports of slices 1 to 4 were
+byte-identical to checkpoint 110.
+[Complete campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/48859891290).
+
+Checkpoint 130 (Claude, 12 December) closes a batch of float breadth in the
+generator of slice 5 (oracle sections 16.187–16.194) and RC52. Each
+checkpoint ran the twenty campaigns before it was committed. The last run is
+on the code of the final checkpoint. All twenty commands exited zero with no
+finding, and the eighteen reports of slices 1 to 4 are byte-identical to
+checkpoint 120. The 10,000-seed campaign of slice 5 accepted all 10,000
+programs (1,598,970 runs; 1,599,591 at checkpoint 120). The mutant campaign
+of its first forty programs grew from 17,296 to 17,844 mutants: 12,463 were
+accepted with no stuck run, and 1,876 of the rejected ones have a stuck run.
+The growth comes from seeds 12, 23 and 26, whose structs gained float fields
+in the fourth checkpoint, and the audit of slice 5 was redrawn there.
+[Campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/49043928517).
+Known gaps, found while writing the batch and not closed by it:
+
+- a parameter of a control type (a chooser) still takes only integers and
+  Booleans, so no generated decision on a control parameter passes a float;
+- floats in generated text interpolation were not examined.
+
+No survey of every generator form was made, so others may remain.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
