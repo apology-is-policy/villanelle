@@ -1,0 +1,45 @@
+// A recursive variant whose leaves hold floats ([E-Box], [E-Float], [T2]):
+// a boxed tree of `f64` leaves is summed by recursion and its first leaf
+// read, and one of `f32` leaves is built and read back. Every control is
+// accepted by the checker, so the file runs in compiled code, where the
+// harness counts every allocation that a run leaves live.
+
+variant tree { leaf {value : f64} │ fork {left : box⟨tree⟩, right : box⟨tree⟩} }
+
+variant small { leaf {value : f32} │ fork {child : box⟨small⟩} }
+
+contingent control total(t : box⟨tree⟩) ■ { sum {value : f64} }
+⊤ ▷ shape : Δ tree(t) ▸ leaf {value} │ fork {left, right}
+shape.leaf ▷ ■ sum {value}
+shape.fork ▷ a : Δ total(▾left) ▸ sum {x}
+shape.fork ▷ b : Δ total(▾right) ▸ sum {y}
+shape.fork ▷ ■ sum {x + y}
+
+contingent control first(t : box⟨tree⟩) ■ { found {value : f64} }
+⊤ ▷ shape : Δ tree(t) ▸ leaf {value} │ fork {left, right}
+shape.leaf ▷ ■ found {value}
+shape.fork ▷ r : Δ first(▾left) ▸ found {v}
+shape.fork ▷ ■ found {v}
+
+contingent control deepest(t : box⟨small⟩) ■ { found {value : f32} }
+⊤ ▷ shape : Δ small(t) ▸ leaf {value} │ fork {child}
+shape.leaf ▷ ■ found {value}
+shape.fork ▷ r : Δ deepest(▾child) ▸ found {v}
+shape.fork ▷ ■ found {v}
+
+// The sum of three leaves grouped as the tree is, `a + (b + c)` and
+// `(a + b) + c`, the first leaf, and an `f32` leaf two boxes down.
+control build(a : f64, b : f64, c : f64, d : f32)
+    ■ { result {right : f64, left : f64, head : f64, low : f32} }
+⊤ ▷ s : Δ total(box(tree.fork {box(tree.leaf {a}), box(tree.fork {box(tree.leaf {b}), box(tree.leaf {c})})})) ▸ sum {x}
+⊤ ▷ t : Δ total(box(tree.fork {box(tree.fork {box(tree.leaf {a}), box(tree.leaf {b})}), box(tree.leaf {c})})) ▸ sum {w}
+⊤ ▷ h : Δ first(box(tree.fork {box(tree.leaf {a}), box(tree.leaf {b})})) ▸ found {y}
+⊤ ▷ l : Δ deepest(box(small.fork {box(small.fork {box(small.leaf {d})})})) ▸ found {z}
+⊤ ▷ ■ result {x, w, y, z}
+
+//! check
+//! run build(1.0, 2.5, -0.5, 0.25) => done result {3.0, 3.0, 1.0, 0.25}
+//! run build(-0.0, -0.0, -0.0, -0.0) => done result {-0.0, -0.0, -0.0, -0.0}
+//! run build(inf, -inf, 1.0, NaN) => done result {NaN, NaN, inf, NaN}
+//! run build(0.1, 0.2, 0.3, 3.4028235e38) => done result {0.6, 0.6000000000000001, 0.1, 3.4028235e38}
+//! run build(1.0e308, 1.0e308, -1.0e308, 1.0e-45) => done result {1e308, inf, 1e308, 1e-45}

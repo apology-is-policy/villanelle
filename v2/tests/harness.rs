@@ -466,7 +466,8 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// a comparison, an expression of `f32`, `Δ total_order`, a decided
 /// conversion of a float to an integer, a struct or variant field of
 /// each float type, a conditional of each float type, a slice of a
-/// vector of each float type and a view field borrowing each float type; a key that `entry_at` found in a
+/// vector of each float type, a view field borrowing each float type and a
+/// boxed tree with leaves of each float type; a key that `entry_at` found in a
 /// copy of a map removed from it (RG17); a conditional expression; and of
 /// the closures a parameter of a function type and one of a control type,
 /// a call of the first and a decision on the second, a lambda with and
@@ -478,7 +479,8 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// 171 passes an f32 to a named function, and seed 1951 gives a control a
 /// float function type and a lambda for it that captures a float. Seed 6251
 /// slices a fresh vector of each float type and reads through both, and
-/// seeds 527 and 375 read a view field of `&f32` and of `&f64`.
+/// seeds 527 and 375 read a view field of `&f32` and of `&f64`. Seed 72
+/// declares a boxed tree with `f32` leaves.
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -509,6 +511,7 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         (6251, "slice-f64"),
         (527, "view-field-f32"),
         (375, "view-field-f64"),
+        (72, "boxed-float-leaf-f32"),
     ];
     let missing = report.coverage.missing_breadth();
     assert!(
@@ -948,8 +951,8 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 
 /// The checker accepts the programs with the forms of phase 5 that the
 /// generator calls valid: those of the first 20 seeds and of seeds 28, 43, 49,
-/// 59, 63, 69, 114, 126, 128, 129, 156, 171, 337, 375, 527, 821, 1951 and
-/// 6251. They hold every construct of
+/// 59, 63, 69, 72, 114, 126, 128, 129, 156, 171, 337, 375, 527, 821, 1951
+/// and 6251. They hold every construct of
 /// [`BREADTH_CONSTRUCTS`] (seed 49
 /// a parameter of a callable type passed on, seed 63 a function given for
 /// one by name, seed 2 the decision on a control parameter; seed 69 the
@@ -961,7 +964,8 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 /// gives lambdas of float function types, two of which capture floats, and
 /// seed 59 writes float conditionals of both precisions, seed 6251 reads
 /// an element through a slice of each float type, and seeds 527 and 375
-/// read a view field that borrows an `f32` and an `f64`). Seed 63 uses the value that `truncated` gives: a
+/// read a view field that borrows an `f32` and an `f64`, and seeds 72 and
+/// 63 declare boxed trees with `f32` and `f64` leaves). Seed 63 uses the value that `truncated` gives: a
 /// generator that took it to be 0 writes a conversion of it to `i8` there,
 /// which the checker refuses by [P5]. Among the obligations are those of the
 /// operands of checked
@@ -983,7 +987,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
     for seed in (1..=20).chain([
-        28, 43, 49, 59, 63, 69, 114, 126, 128, 129, 156, 171, 337, 375, 527, 821, 1951, 6251,
+        28, 43, 49, 59, 63, 69, 72, 114, 126, 128, 129, 156, 171, 337, 375, 527, 821, 1951, 6251,
     ]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
@@ -995,7 +999,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
         );
     }
     assert!(findings.is_empty(), "{}", findings.join("\n"));
-    assert_eq!(accepted, 38);
+    assert_eq!(accepted, 39);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }
@@ -1872,13 +1876,17 @@ fn generated_runs_change_copies_of_maps_that_are_trees_rg17() {
 /// Supply the generated tree reader with two-level trees. The leaf values
 /// identify both choices of child. Each reader follows the same declared
 /// child at both levels, and through the seeds all three positions occur.
+/// A tree whose leaves hold floats (seed 63, `f64`) is given float leaves of
+/// the same values and gives back the float.
 #[test]
 fn generated_boxed_trees_return_the_selected_leaf() {
     use villanelle_v2::int::Int;
     use villanelle_v2::oracle::Value;
+    use villanelle_v2::typed::{Float, Type};
 
     let mut positions = BTreeSet::new();
     let mut arities = BTreeSet::new();
+    let mut leaves = BTreeSet::new();
     for seed in 1..=64 {
         let program = resolve::resolve(&fuzz::program_in(seed, 5)).unwrap();
         let Some((id, variant)) = program
@@ -1890,6 +1898,8 @@ fn generated_boxed_trees_return_the_selected_leaf() {
             continue;
         };
         let arity = variant.constructors[1].fields.len();
+        let leaf_ty = variant.constructors[0].fields[0].ty.clone();
+        leaves.insert(leaf_ty.to_string());
         let fork = |children| Value::Variant {
             ty: id,
             name: variant.name.clone(),
@@ -1902,7 +1912,10 @@ fn generated_boxed_trees_return_the_selected_leaf() {
             name: variant.name.clone(),
             constructor: 0,
             constructor_name: "leaf".into(),
-            fields: vec![Value::Int(Int::from_u64(n as u64))],
+            fields: vec![match &leaf_ty {
+                Type::Float(precision) => Value::Float(*precision, Float::new(n as f64)),
+                _ => Value::Int(Int::from_u64(n as u64)),
+            }],
         };
         let run = |tree| {
             let mut host = Arithmetic(fuzz::host_of(&program, seed, 5));
@@ -1922,10 +1935,15 @@ fn generated_boxed_trees_return_the_selected_leaf() {
                 panic!("seed {seed}: {}", result.oracle.end)
             };
             assert_eq!(alternative, "found");
-            let [Value::Int(n)] = &payload[..] else {
-                panic!("seed {seed}: {payload:?}")
-            };
-            n.to_i128().unwrap()
+            match (&payload[..], &leaf_ty) {
+                ([Value::Int(n)], Type::Int(_)) => n.to_i128().unwrap(),
+                ([Value::Float(precision, x)], Type::Float(expected))
+                    if precision == expected && x.value().fract() == 0.0 =>
+                {
+                    x.value() as i128
+                }
+                _ => panic!("seed {seed}: {payload:?} for a leaf of {leaf_ty}"),
+            }
         };
         let selected = run(fork((0..arity).map(leaf).collect()));
         assert!((0..arity as i128).contains(&selected));
@@ -1940,6 +1958,7 @@ fn generated_boxed_trees_return_the_selected_leaf() {
     }
     assert_eq!(positions, BTreeSet::from([0, 1, 2]));
     assert_eq!(arities, BTreeSet::from([1, 2, 3]));
+    assert!(leaves.contains("f64"), "{leaves:?}");
 }
 
 /// Phase 5 RC42. All five programs run in the oracle and erased semantics.
