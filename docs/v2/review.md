@@ -658,6 +658,38 @@ calls were found to carry floats as well, held by `loop-float` and
 (oracle section 16.199), and a resource is a handle of the host with no
 fields. That finishes the survey.
 
+Checkpoint 140 (Claude, 13 December) closes RS14 (its interior effect
+comma), finishes the float survey that checkpoint 130 left open (oracle
+sections 16.195 to 16.197 and 16.199), and closes RB30 (oracle section
+16.198): a native recursion past the stack now ends `exhausted`, by the
+author's choice of that day, at no cost measured at `-O2`. Each checkpoint
+that changed code ran the twenty campaigns before it was committed. The
+fifth and sixth changed no emitted code and ran the strict workflow alone.
+The last run is on the code of the ninth checkpoint; the tenth changes only
+this document and the records. All twenty commands exited zero with no
+finding. The eighteen reports of slices 1 to 4 are byte-identical to
+checkpoint 130, including where compiled code now checks the stack. The
+10,000-seed campaign of slice 5 accepted all 10,000 programs (1,600,128
+runs; 1,598,970 at checkpoint 130). The first checkpoint's float choosers
+changed 4,800 of the first 200,000 programs, none among the first forty.
+The mutant campaign of the first forty programs is unchanged except for
+the list of constructs it does not reach, which names the five new
+coverage constructs it lacks.
+[Campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/49100990829).
+Known gaps, found while writing the batch and not closed by it:
+
+- the cost of the stack check was measured on an Apple M2 alone; x86-64
+  and Linux run the tests in the strict workflow but time nothing, and
+  async recursion keeps a thread-local check that was not timed;
+- the reserve below the limit of the stack is a fixed share, an eighth
+  between 64 KiB and half, not computed from the frames of the chains it
+  covers;
+- two questions found on the way need the author: a bound on an
+  associated type (RS1 owes it; v2 has no kind bounds on type parameters),
+  and the conditional move that matches the standard library's binary
+  search on x86 (oracle section 16.81), which needs a hint or a rule for
+  `? c → a │ b`.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
