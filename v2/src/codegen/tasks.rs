@@ -761,6 +761,7 @@ pub(super) fn spawn(
     // A member frame can contain a leaf child inline. Give a nested owner
     // separate storage so even recursive spawns have finite frame layouts.
     let child = &em.program.controls[id];
+    em.check_stack(super::cycles::Unit::Control(id));
     em.reg.request_frame(&mut em.code, &child.name);
     let heap_frame = repeated
         || (em.resume_points.is_some()
