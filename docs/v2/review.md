@@ -701,9 +701,16 @@ x86-64 turns into `cmov` where it had a jump (oracle section 16.202). The
 fourth times it on one hosted x86-64 runner (oracle section 16.203): with
 random needles the kernel at `u32` takes 0.82 to 1.02 times Rust's
 `partition_point`, where it took 1.7 to 6.2 times with a jump, and with one
-needle repeated it gives up the jump's advantage, as Rust does. The generic
-library on owning rows of oracle section 16.81 is not timed on x86-64. The
-fifth has the generator of slice 5 write selects (oracle section 16.204).
+needle repeated it gives up the jump's advantage, as Rust does. The fifth
+has the generator of slice 5 write selects (oracle section 16.204). The
+sixth times the generic library on owning rows of oracle section 16.81 on a
+hosted x86-64 runner (oracle section 16.205), and finds no change: LLVM's
+InstCombine distributes the select over the phi of the comparator's
+decision and drops the mark, so the loop keeps its jump and the library
+stays at 2.2 to 3.7 times Rust's `partition_point` with random needles on
+4,096 rows. Known gap, open: a select whose condition is the value of a
+decision loses its hint in optimization (next experiment in that
+section).
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
@@ -4272,6 +4279,21 @@ to 14%. RB30 closed on 13 December 2026, held by the three tests of
 `v2/tests/native_stack.rs`. Not measured: x86-64 and Linux, where the
 strict workflow runs the tests but times nothing.
 
+**RB31.** Found on 13 December 2026, open. The select of [E-Select] is
+compiled as `select` marked `!unpredictable`, which keeps x86's conversion
+of a `cmov` to a jump away. Where the select's condition is the value of a
+decision, as `advance` in `bound` of `v2/library/ordered_search.rails` is,
+LLVM's InstCombine distributes the select over the phi of the decision's
+arms and makes a select without the mark, and SimplifyCFG makes the
+decision a jump again. On a hosted x86-64 runner the generic library on
+owning rows compiles to the same instructions with the select as without
+it, and stays at 2.2 to 3.7 times Rust's `partition_point` with random
+needles on 4,096 rows (oracle section 16.205). A select whose condition is
+a comparison keeps its mark (oracle sections 16.202 and 16.203). The mark is
+a hint and the language promises nothing more, so no program is wrong; the
+cost is the one of oracle section 16.81. Next: emit a value decision of
+`bool` whose arms are literals or names as selects on the decided tag.
+
 ## 8. Rails reader and formatter (`surface.rs`)
 
 **RS1. 1 of the 17 corpus files reads** **(reproduced)**, and that one prints
@@ -4961,6 +4983,7 @@ A finding is closed here with the date and the test that holds it.
 | RB26 | Closed 11 December 2026. `impossible_successors.rs` and `native_exit_histories.rs` hold the public C witness, 24 branch layouts and the reachable negative (section 7). |
 | RB27 | Closed 11 December 2026. `host_stop_committed.rs` checks both cancellation classes at both word widths and optimization levels, including the owned fault message (section 7). |
 | RB30 | Closed 13 December 2026. A native recursion deeper than the OS stack ended on `SIGSEGV`; a call within a cycle of the call graph now checks the stack and ends on `@vn2_exhaust` (status 133 on arm64 macOS), at no measurable cost at `-O2` (section 7, oracle section 16.198). Tests: `v2/tests/native_stack.rs`. |
+| RB31 | Open since 13 December 2026. A select whose condition is the value of a decision loses its `!unpredictable` mark in LLVM's InstCombine, so the generic ordered search keeps its jump on x86-64 (section 7, oracle section 16.205). |
 | RB22 | Found and closed 9 December 2026. Expansion took a decision on a callable parameter for a call of the control of its name, and could put in place a callee that decides on that control, where the parameter takes the decision. `expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14` (`v2/tests/closures.rs`); three mutants each fail it |
 | RB21 | Found and closed 5 December 2026. `fresh_names_follow_declaration_order_rb21` and the signature-width matrix compare exact expansions. |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |

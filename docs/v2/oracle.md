@@ -8471,6 +8471,43 @@ fails if a select's branch is narrowed by the condition. Not writing the
 coverage hit, or never choosing a select, fails the breadth harness and the
 checker's harness test.
 
+### 16.205 The select on owning rows, and where the hint is lost, 13 December 2026
+
+`experiments/ordered_bounds/owned_select.sh` restores the probe of section
+16.81 (commit e574f7ba: 32-byte rows with an owned identity, the generic
+library through a Rails comparator, Rust's `partition_point` on the same
+rows) and runs its `run.sh` with the library as it is and as it was before
+section 16.202, three rounds each. A hosted `ubuntu-24.04` runner (Intel
+Xeon 6975P-C, clang 18.1.3, rustc 1.97.1) ran it in workflow run
+49274365257 from a validation branch. Results:
+`experiments/ordered_bounds/results/x86-owned-select`.
+
+The select changed nothing here. With random needles on 4,096 rows the
+library took 64.349, 66.096 and 69.286 ns for the three queries, 3.734,
+3.257 and 2.230 times Rust's; before, 64.728, 66.402 and 69.364. Over all
+18 cases the two builds are within 0.92% of each other, and the
+assembly of the probe's module (`select.asm`, `jump.asm`) is the same
+instruction for instruction, with a `jb` in each search loop. Both builds
+made no allocation in the hot loop and passed the probe's checks.
+
+The emitted IR of the probe holds the marked select. LLVM's `opt -O3`
+(22.1.8, run on the M2) removes it in the first InstCombine of `bound`'s
+instance: the condition `advance` is a phi of the comparator's decision,
+`true`, `upper` and `false`, and InstCombine distributes the select over
+that phi, folding two incomings to a branch value and making a new select
+without the mark for the third. SimplifyCFG then makes the decision's
+diamond a jump. In the kernel of section 16.202 the condition is a
+comparison, which nothing distributes, and the mark survives. Freezing the
+condition before the select does not keep it either: InstCombine looks
+through the freeze.
+
+So the gap of section 16.81 is closed for a select whose condition is a
+comparison, and stays open for the generic library, whose condition is the
+value of a decision. This is a gap of code generation, recorded in the
+review. Next experiment: emit a value decision of `bool` whose arms are
+literals or names as selects on the decided tag, so that no phi stands
+under the select, and run the probe again.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
