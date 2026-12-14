@@ -743,6 +743,32 @@ impl Kernel {
                 let length = variable(self.find(&AtomTerm::Len(u.clone()))?);
                 self.eq(query, &length, &number(0))
             }
+            // [A3]: `len("…") = n`, the bytes of the literal.
+            AtomTerm::StrLit(text) => {
+                let length = variable(self.find(&AtomTerm::Len(u.clone()))?);
+                self.eq(query, &length, &number(text.len() as i128))
+            }
+            // [A3]: at a numeral, `is_scalar_boundary` of a string literal
+            // is what the bytes of the literal say.
+            AtomTerm::ScalarBoundary(text, index) => {
+                let literal = match as_variable(text).and_then(|text| query.terms.get(text)) {
+                    Some(AtomTerm::StrLit(literal)) => literal.as_bytes(),
+                    _ => return Err(format!("the text of the term u{id} is no string literal")),
+                };
+                let Some(position) = index.as_constant().and_then(|k| k.to_i128()) else {
+                    return Err(format!("the position of the term u{id} is no numeral"));
+                };
+                // A scalar begins at a byte that continues none, and the
+                // text ends at its length.
+                let begins = usize::try_from(position).is_ok_and(|k| {
+                    k == literal.len() || literal.get(k).is_some_and(|byte| byte & 0xC0 != 0x80)
+                });
+                if begins {
+                    self.le(query, &number(1), &u)
+                } else {
+                    self.le(query, &u, &number(0))
+                }
+            }
             // [A5]: `V.c {t̄} is c`, written with the number of `c`.
             AtomTerm::VariantCtor {
                 variant_id,
@@ -922,9 +948,7 @@ impl Kernel {
             AtomTerm::Var { .. }
             | AtomTerm::PureAlt(_, _)
             | AtomTerm::PurePay(_, _, _, _)
-            | AtomTerm::StrLit(_)
             | AtomTerm::StructCtor(_, _)
-            | AtomTerm::ScalarBoundary(_, _)
             | AtomTerm::Trim(_)
             | AtomTerm::Decimal(_)
             | AtomTerm::TextJoin(_)

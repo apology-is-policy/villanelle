@@ -1677,7 +1677,11 @@ are review finding RC26: two values of a struct without fields are equal,
 two values of a variant with one constructor are equal, and a value of a
 variant with three constructors is one of the three. The checker knows
 the constructor of a variant value only where a decision has taken the
-value apart.
+value apart. Since 14 December 2026 the file has 61 runs of 52 controls
+(section 16.213): the length of a string literal is of [A3] now, proved
+beside a statement that a run finds false, as its scalar boundaries at a
+numeral are, so the checker refuses 23 and proves 25, and four are true
+and not proved, one of them what the logic leaves out.
 
 With a literal as a term of its type the campaigns answer as before,
 program for program and mutant for mutant. The search of the 13,073
@@ -8861,6 +8865,74 @@ machines timed (SHA-256 `2c892eaa…7045`); those of `08ec7258` and
 `53bb30f3` were built from the commits by the run. Not measured: Apple silicon (the macOS clock
 steps by a microsecond, too coarse for the small workloads), other row
 types and comparators, other AMD processors.
+
+### 16.213 The length and the boundaries of a string literal, 14 December 2026
+
+The fact logic knows two things of a string literal since the author's
+choice of 14 December (facts, [A3] and [J3]): `len("…") = n`, the bytes
+of its text, and at a numeral whether `is_scalar_boundary` holds. A
+program can then take a range of a literal's text with proofs, where
+before the bounds of `&s[1..6]` could not be proved for any `s`, since
+the length of a literal was not known.
+
+Both are instances that the search makes for a term (`instantiate_term`
+of `facts.rs`) and that the kernel computes again from the literal in the
+certificate (`of_term` of `kernel.rs`), as the length of a vector literal
+is. The kernel has its own reading of the bytes: a scalar begins at a
+byte that continues none. The predicate of a text is, in the crate, the
+ends of the text or a term for the answer between them (section 16.160),
+and the instance of [A3] gives that term its answer where the text is a
+string literal and the position a numeral. A slice needs a place, so a
+program slices a name that holds the literal, and the name is another
+term. The search therefore asks every string literal among the terms
+about every numeral that the query asks of any text, by adding the term
+for it, and the congruence of the predicate ([S5]) carries the literal's
+answer to a name that is equal to it. A name that holds another literal
+gets that literal's answers.
+
+The checker had answered the predicate of a literal at a numeral since
+11 December, while it built the formula, with `true` or `false` in place
+of a term (review RC53). No axiom stood behind the answer, and the
+certificate held nothing of it for the kernel to check. That is removed:
+the answer comes from the instance alone.
+
+`tests/string_literal_facts.rs` holds the clauses against the oracle, on
+the literal `aß€🦊z` of eleven bytes and five scalars: the length, of
+the literal and of a name bound to it, with the number of scalars and a
+parameter's length refused; the predicate at eleven positions, with
+five wrong answers and a position that is a parameter refused; and
+ranges of a name bound to the literal, with a position that is a name of
+a numeral and a second literal in the same control, where four ranges
+with an end inside a scalar or past the end, the boundaries of another
+literal of the same length, and a parameter of that length are refused.
+Each refused program is stuck in the oracle. The accepted ones are
+validated by the kernel as given and from their certificate text, which
+holds the term of the predicate. `tests/slice2/facts_data.core` has the
+length and the boundaries among its axioms with a false statement beside
+each (61 runs, section 12); it listed the length as true and not proved.
+In `tests/kernel.rs` the texts of the instances that are held against
+real values have scalars of more than one byte, the predicate is asked at
+numerals, and both new families are among those required; four wrong
+numbers each make an instance false; and
+`the_predicate_has_an_answer_only_for_a_string_literal_at_a_numeral` asks
+the kernel to refuse an answer for a name and for a position that is a
+name.
+
+Eleven mutants each fail a test: the number of scalars for the length, in
+the search and the kernel, in the search alone and in the kernel alone;
+the answers exchanged in both and in the kernel alone; no literal asked
+about the numerals of other texts; a boundary at every position past the
+end; the checker's constant answer put back; a kernel that answers for a
+text that is no literal, and one that answers for a position that is no
+numeral as for zero; and a search that does. The two kernel mutants
+passed the test as first written, because the kernel refused the instance
+for want of a row and not for what the term was; the test puts the rows
+in the query now.
+
+Not done: a position that is not a numeral has no answer from a literal,
+so a loop over the positions of a literal proves its ranges as it does
+for any text, from `$text_step`; and the scalars of a literal are no
+terms.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

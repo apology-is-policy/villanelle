@@ -273,7 +273,8 @@ piece of program text denotes at a statement.
   The length of a text slice in bytes is the same difference under
   [P5]. The predicate `is_scalar_boundary(s, i)` has equal answers for
   equal text and position. Zero and `len(s)` are boundaries of `s`,
-  including when `s` is itself a substring.
+  including when `s` is itself a substring. Between them [A3] gives the
+  answer for a string literal at a numeral, and nothing gives it elsewhere.
   `clone(p)` denotes the same term as `p`.
 - **[I8] Functions.** `fn(ē)` denotes the body of `fn` with the argument terms
   in place of its parameters. Functions are not recursive ([W5]), so this
@@ -411,8 +412,15 @@ apply to (section 6).
   these terms, and the logic knows nothing else about a literal: its elements
   are whatever was put there, as for any constructor term. Different string
   literals are different values.
-  What `len` counts in a string is for the text library to say, and the logic
-  does not know the length of a string literal.
+  `len` of a string counts the bytes of its UTF-8 text (core, [E-Text]),
+  and a string literal has the length it shows: `len("…") = n`, where `n`
+  is the number of bytes of the text that the literal denotes, with its
+  escapes read. Where `is_scalar_boundary` ([I7]) is applied to a string
+  literal and a numeral, its answer is the one that the bytes give: it
+  holds at zero, at `n` and at the first byte of each scalar, and at no
+  other position. The logic knows nothing else of a string literal. A
+  position that is not a numeral has what [I7] says of every text, and no
+  byte and no scalar of a literal is a term.
 
 ### 5.2 Structs, variants and vectors
 
@@ -524,8 +532,12 @@ here, so that two compilers cannot disagree about a program.
   irrelevant.
 - **[J3] Instances.** The instance set of a query is the least set that holds:
   the range of every term to which [A1] gives one; [A2]; [A3] for every
-  measure term; the length of [A3] for every vector literal and every `∅`
-  among the terms, whether or not the query applies `len` to it; the instance
+  measure term; the length of [A3] for every vector literal, every string
+  literal and every `∅` among the terms, whether or not the query applies
+  `len` to it; the answer of [A3] for every string literal among the terms
+  at every numeral to which the query applies `is_scalar_boundary`, whatever
+  text it applies it to, so that a text equal to the literal has the
+  literal's answer by [S5]; the instance
   of [A7] to [A11] for every quotient, remainder,
   product and other operator application; the first two parts of [A6] for
   every update term `t[i ↦ e]`; and the frame part of [A6] for every update
@@ -1336,3 +1348,17 @@ it.
     `‽ c → e₁ │ e₂` (core, [E-Select], the author's choice of 13 December
     2026) the term of the conditional. Both its branches are evaluated, but
     its value is the conditional's.
+35. **14 December 2026, [A3], [J3] and [I7]: string literals.** The logic
+    knows the length in bytes of a string literal and, at a position that
+    is a numeral, whether it is a scalar boundary of the literal (the
+    author's choice of 14 December 2026, plan phase 5). Both are instances
+    of [J3], as the length of a vector literal is, so the kernel computes
+    them from the literal in the certificate. A slice needs a place, so a
+    program slices a name that holds the literal: [J3] therefore asks every
+    literal about every numeral that the query asks of any text, and
+    congruence carries the answer to the name. Before, [A3] said that the
+    logic did not know the length of a string literal, which dated from
+    before [E-Text] fixed that text positions count bytes; and since
+    11 December the crate had answered `is_scalar_boundary` of a literal
+    at a numeral while it built the formula, with no axiom behind the
+    answer and nothing in the certificate for the kernel to check.

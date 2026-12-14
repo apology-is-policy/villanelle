@@ -2661,18 +2661,12 @@ fn the_rule_files_of_the_data_are_rejected_exactly_where_a_run_is_stuck() {
 /// The statements of `facts_data.core` that are true of every run and that
 /// the checker does not prove: two that the logic leaves out ([A3]), and
 /// three of review finding RC26, which [A4] and [A5] entail.
-const LEFT_OUT: [(&str, &str, &str, &str); 5] = [
+const LEFT_OUT: [(&str, &str, &str, &str); 4] = [
     (
         "facts_data",
         "literal_elements",
         "P1",
         "the logic knows the length of a vector literal and nothing of its elements",
-    ),
-    (
-        "facts_data",
-        "literal_text_length",
-        "P1",
-        "what `len` counts in a string is for the text library to say",
     ),
     (
         "facts_data",
@@ -2702,8 +2696,12 @@ const LEFT_OUT: [(&str, &str, &str, &str); 5] = [
 /// what `LEFT_OUT` lists.
 #[test]
 fn the_axioms_of_the_data_are_proved_and_what_they_do_not_say_is_not() {
+    // Since 14 December 2026 the length of a string literal and its scalar
+    // boundaries at a numeral are of [A3] (the author's choice): each is
+    // proved here beside a statement that a run finds false. Before, the
+    // length was listed in `LEFT_OUT` as true and not proved.
     let counts = held_against_the_oracle(&["facts_data"], &LEFT_OUT, &[]);
-    assert_eq!(counts, (21, 23));
+    assert_eq!(counts, (23, 25));
 }
 
 /// Review finding RC25 ([M2], [M7]): a name of a data type has no number,

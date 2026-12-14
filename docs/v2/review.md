@@ -2212,6 +2212,24 @@ and 4, are byte-identical before and after. The test
 `each_pair_of_terms_is_walked_once_across_calls` in `facts.rs` counts the
 pairs walked; keeping every pair on a later call walks 42 where 21 are new.
 
+**RC53. The checker answered the predicate of a string literal outside the
+logic.** Found and closed on 14 December 2026. Since the text ranges of
+11 December, `scalar_boundary` of `check.rs` replaced
+`is_scalar_boundary` of a string literal at a numeral by `true` or `false`
+while it built the formula. The fact logic said then that it knew nothing
+of a string literal but that two are different ([A3]), so the answer had
+no axiom, and the certificate held no term of it: the kernel validated a
+query in which the answer was already a constant. The answers were the
+right ones, and no program that gets stuck was accepted by them; the
+length of a literal was not known, so no range of a literal with an end
+inside it could be proved either way. Found while the author's choice of
+14 December was built: [A3] gives the length and the answer now, both are
+instances that the kernel computes from the literal ([J3]), and the
+constant is gone (oracle section 16.213). Held by
+`at_a_numeral_the_boundaries_of_a_string_literal_are_known_a3`
+(`v2/tests/string_literal_facts.rs`), which asks that the certificate hold
+the term of the predicate; with the constant put back it fails.
+
 ## 6. Oracle and erased interpreter, slices 2 to 4
 
 Each probe states what the core requires as a run directive. 21 of 56 fail.
@@ -4997,6 +5015,7 @@ A finding is closed here with the date and the test that holds it.
 | RC49 | Closed 11 December 2026. `v2/tests/mixed_origins.rs` checks four items after writes to a separate root, rejects writes to their actual sources at [L3], and compares the oracle outcomes (section 5). |
 | RC50 | Closed 11 December 2026. A later tableau splits in reverse term order. The seed-4 modulus mutation gets [P1] and is stuck at [X7]. The unshifted program checks. Held by `the_shifted_modulus_of_seed_four_gets_an_arithmetic_answer` (section 5). |
 | RC51 | Closed 11 December 2026. The unchanged post-state of a captured swap miss refers to that capture. `a_captured_swap_miss_preserves_the_vector_at_capture` also rejects a stale element assertion after a subsequent swap (section 5). |
+| RC53 | Found and closed 14 December 2026. The checker replaced `is_scalar_boundary` of a string literal at a numeral by a constant while it built the formula, with no axiom behind it and nothing in the certificate; [A3] gives the answer now, as an instance that the kernel computes (section 5, oracle section 16.213). Test: `at_a_numeral_the_boundaries_of_a_string_literal_are_known_a3` (`v2/tests/string_literal_facts.rs`). |
 | RC52 | Closed 12 December 2026 (found the same day). The pairwise instances are walked from a count of the terms already paired instead of through a set of every pair; the same pairs in the same order. Held by `each_pair_of_terms_is_walked_once_across_calls` (section 5). |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |

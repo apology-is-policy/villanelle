@@ -633,6 +633,54 @@ impl Solver {
                 let len_id = self.intern_derived(AtomTerm::Len(u));
                 Some(self.eq(&LinearTerm::var(len_id), &LinearTerm::from_i128(0)))
             }
+            // [A3]: a string literal has the length that it shows, in bytes.
+            // A numeral at which the query asks the predicate of some text
+            // is asked of the literal too ([J3]), so that a text equal to
+            // the literal has the literal's answer by [S5].
+            AtomTerm::StrLit(text) => {
+                let asked: Vec<LinearTerm> = self
+                    .terms
+                    .iter()
+                    .filter_map(|term| match term {
+                        AtomTerm::ScalarBoundary(_, index) if index.as_constant().is_some() => {
+                            Some(index.clone())
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                for index in asked {
+                    self.intern_derived(AtomTerm::ScalarBoundary(u.clone(), index));
+                }
+                let len_id = self.intern_derived(AtomTerm::Len(u));
+                Some(self.eq(
+                    &LinearTerm::var(len_id),
+                    &LinearTerm::from_i128(text.len() as i128),
+                ))
+            }
+            // [A3]: at a numeral, the predicate of a string literal is what
+            // its bytes say. The term stands for the answer between the ends
+            // of the text (`scalar_boundary` of the checker).
+            AtomTerm::ScalarBoundary(text, index) => {
+                if let Some(holds) = literal_boundary(&self.terms, &text, &index) {
+                    return Some(if holds {
+                        self.le(&LinearTerm::from_i128(1), &u)
+                    } else {
+                        self.le(&u, &LinearTerm::from_i128(0))
+                    });
+                }
+                if index.as_constant().is_some() {
+                    let literals: Vec<TermId> = (0..self.terms.len())
+                        .filter(|id| matches!(self.terms[*id], AtomTerm::StrLit(_)))
+                        .collect();
+                    for literal in literals {
+                        self.intern_derived(AtomTerm::ScalarBoundary(
+                            LinearTerm::var(literal),
+                            index.clone(),
+                        ));
+                    }
+                }
+                None
+            }
             AtomTerm::VariantCtor {
                 variant_id,
                 ctor_idx,
@@ -767,8 +815,6 @@ impl Solver {
             | AtomTerm::Index { .. }
             | AtomTerm::PureAlt(_, _)
             | AtomTerm::PurePay(_, _, _, _)
-            | AtomTerm::StrLit(_)
-            | AtomTerm::ScalarBoundary(_, _)
             | AtomTerm::Trim(_)
             | AtomTerm::Decimal(_)
             | AtomTerm::TextJoin(_)
@@ -1882,6 +1928,18 @@ impl Solver {
             int_model,
         })
     }
+}
+
+/// [A3]: whether a scalar of the string literal `text` begins at the numeral
+/// `index`, or the literal ends there. `None` where the text is no literal
+/// or the position no numeral: the theory says nothing of the predicate
+/// there. Past the end no scalar begins. The kernel has its own.
+fn literal_boundary(terms: &[AtomTerm], text: &LinearTerm, index: &LinearTerm) -> Option<bool> {
+    let AtomTerm::StrLit(literal) = terms.get(text.as_var()?)? else {
+        return None;
+    };
+    let position = index.as_constant()?.to_i128()?;
+    Some(usize::try_from(position).is_ok_and(|position| literal.is_char_boundary(position)))
 }
 
 #[cfg(test)]

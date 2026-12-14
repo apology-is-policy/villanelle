@@ -59,6 +59,29 @@ control empty_map_wrong()
     ⊤ ▷ ⊢ len(m) = 1
     ⊤ ▷ ■ ok {}
 
+// [A3] A string literal has the length of its bytes: `ß` is two of them.
+control literal_text_length()
+    ■ { ok {} }
+    ⊤ ▷ ⊢ len("aß") = 3
+    ⊤ ▷ ■ ok {}
+
+control literal_text_length_wrong()
+    ■ { ok {} }
+    ⊤ ▷ ⊢ len("aß") = 2
+    ⊤ ▷ ■ ok {}
+
+// [A3] At a numeral, the scalar boundaries of a string literal are known.
+control literal_boundaries()
+    ■ { ok {} }
+    ⊤ ▷ ⊢ is_scalar_boundary("aß", 1) ∧ ¬is_scalar_boundary("aß", 2)
+    ⊤ ▷ ⊢ is_scalar_boundary("aß", 3) ∧ ¬is_scalar_boundary("aß", 4)
+    ⊤ ▷ ■ ok {}
+
+control literal_boundaries_wrong()
+    ■ { ok {} }
+    ⊤ ▷ ⊢ is_scalar_boundary("aß", 2)
+    ⊤ ▷ ■ ok {}
+
 // [A3] Different string literals are different values.
 control strings_differ(s : string) ⊢ s = "a"
     ■ { ok {} }
@@ -333,12 +356,6 @@ control literal_elements(a : u8)
     ⊤ ▷ ⊢ [a, 2][0] = a
     ⊤ ▷ ■ ok {}
 
-// [A3] What `len` counts in a string is for the text library to say.
-control literal_text_length()
-    ■ { ok {} }
-    ⊤ ▷ ⊢ len("ab") = 2
-    ⊤ ▷ ■ ok {}
-
 // [A4] A struct without fields has one value (review finding RC26).
 control one_value(u : unit, w : unit)
     ■ { ok {} }
@@ -364,6 +381,10 @@ control one_of_its_constructors(c : color)
 //! run literal_length_wrong(1, 2) => stuck X7 E-Oblige
 //! run empty_map() => done ok {}
 //! run empty_map_wrong() => stuck X7 E-Oblige
+//! run literal_text_length() => done ok {}
+//! run literal_text_length_wrong() => stuck X7 E-Oblige
+//! run literal_boundaries() => done ok {}
+//! run literal_boundaries_wrong() => stuck X7 E-Oblige
 //! run strings_differ("a") => done ok {}
 //! run strings_differ_wrong("a") => stuck X7 E-Oblige
 //! run field_of_constructor(1, 2) => done ok {}
@@ -412,7 +433,6 @@ control one_of_its_constructors(c : color)
 //! run symbols("a ", "a ", [1], 0, 0) => done ok {}
 //! run symbols_wrong("a", "b") => stuck X7 E-Oblige
 //! run literal_elements(1) => done ok {}
-//! run literal_text_length() => done ok {}
 //! run one_value(unit {}, unit {}) => done ok {}
 //! run one_constructor(one.only, one.only) => done ok {}
 //! run one_of_its_constructors(color.green) => done ok {}

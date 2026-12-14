@@ -1054,20 +1054,9 @@ fn valid_slice(
 
 /// [E-Text]: the ends are always boundaries. At an interior byte the
 /// predicate depends on the text and the position, with congruence [S5].
+/// For a string literal at a numeral the answer is an instance of [A3],
+/// as the literal's length is, which the kernel computes too.
 fn scalar_boundary(solver: &mut Solver, text: &LinearTerm, index: &LinearTerm) -> Formula {
-    if let Some(AtomTerm::StrLit(literal)) = text.as_var().map(|id| &solver.terms[id])
-        && let Some(n) = index.as_constant()
-    {
-        return if n
-            .to_i128()
-            .and_then(|i| usize::try_from(i).ok())
-            .is_some_and(|i| literal.is_char_boundary(i))
-        {
-            bdd::TRUE
-        } else {
-            bdd::FALSE
-        };
-    }
     let len = solver.intern_term(AtomTerm::Len(text.clone()));
     let bit = solver.intern_term(AtomTerm::ScalarBoundary(text.clone(), index.clone()));
     solver.instantiate_all();

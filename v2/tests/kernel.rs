@@ -504,6 +504,76 @@ fn the_kernel_refuses_what_is_not_an_instance() {
     );
 }
 
+/// [A3] answers `is_scalar_boundary` for a string literal at a numeral and
+/// for nothing else. The kernel grants no instance for the predicate of a
+/// name, nor for a literal at a position that is a name. A numeral that the
+/// query asks of a name is asked of every literal by the search ([J3]), and
+/// the kernel grants that term its answer, which rests on the literal alone.
+#[test]
+fn the_predicate_has_an_answer_only_for_a_string_literal_at_a_numeral() {
+    let mut solver = Solver::new(Vec::new());
+    let s = solver.fresh_var("s".to_string(), None, true);
+    let i = solver.fresh_var("i".to_string(), Some(IntType::Usize), true);
+    let literal = solver.intern_term(AtomTerm::StrLit("ß".to_string()));
+    let at = LinearTerm::from_i128;
+    let of_name = solver.intern_term(AtomTerm::ScalarBoundary(var(s), at(1)));
+    let at_name = solver.intern_term(AtomTerm::ScalarBoundary(var(literal), var(i)));
+    let end = solver.intern_term(AtomTerm::ScalarBoundary(var(literal), at(2)));
+    // The checker writes the row of an answer wherever it writes the
+    // predicate, so the rows of both answers are in the query: the kernel
+    // refuses the two instances below for what their terms are, and not for
+    // want of a row.
+    for term in [of_name, at_name] {
+        solver.le(&at(1), &var(term));
+        solver.le(&var(term), &at(0));
+    }
+    solver.instantiate_all();
+    let inside = solver
+        .terms
+        .iter()
+        .position(|term| *term == AtomTerm::ScalarBoundary(var(literal), at(1)))
+        .expect("the numeral asked of `s` is asked of the literal");
+    assert!(!solver.given[inside]);
+    let made = |term: TermId| {
+        solver
+            .instances
+            .iter()
+            .any(|instance| instance.name == Instance::Term(term))
+    };
+    assert!(made(literal) && made(inside) && made(end));
+    assert!(!made(of_name) && !made(at_name));
+
+    let query = solver.query(bdd::TRUE);
+    let mut kernel = Kernel::new();
+    for (what, term) in [("a name", of_name), ("a position that is a name", at_name)] {
+        assert!(
+            kernel.instance(&query, &Instance::Term(term)).is_err(),
+            "the kernel must refuse the predicate of {what}"
+        );
+    }
+    // One is inside `ß` and two is its end: the answers of the bytes hold,
+    // and the other answers do not.
+    let length = solver
+        .terms
+        .iter()
+        .position(|term| *term == AtomTerm::Len(var(literal)))
+        .expect("the length of the literal");
+    let mut holds = |term: TermId, answers: [i128; 2], bytes: i128| {
+        let values = BTreeMap::from([
+            (inside, int(answers[0])),
+            (end, int(answers[1])),
+            (length, int(bytes)),
+        ]);
+        kernel
+            .instance_holds(&query, &Instance::Term(term), &values)
+            .expect("an instance of [A3]")
+    };
+    assert!(holds(inside, [0, 1], 2) && holds(end, [0, 1], 2) && holds(literal, [0, 1], 2));
+    assert!(!holds(inside, [1, 1], 2));
+    assert!(!holds(end, [0, 0], 2));
+    assert!(!holds(literal, [0, 1], 1));
+}
+
 /// What stands beside a term is the checker's to say. The frame instance of
 /// [A6] speaks of an element `v[j]` that the checker did not write. The
 /// search adds it, with the element type of another vector on which `j` is
@@ -638,6 +708,10 @@ fn shape(constructor: usize, fields: Vec<Value>) -> Value {
         fields,
     }
 }
+
+/// The texts that a name holds and a literal shows. Two have a scalar of
+/// more than one byte, so that a position inside the text is no boundary.
+const TEXTS: [&str; 6] = ["", "a", " a", "b ", "ß", "a🦊"];
 
 fn number_value(value: i128) -> Value {
     Value::Int(int(value))
@@ -788,7 +862,7 @@ impl Ty {
             Ty::I8 => number_value(*rng.pick(&[-128, -1, 0, 1, 127])),
             Ty::Usize => number_value(*rng.pick(&[0, 0, 1, 1, 2, 3, 4, (1 << 32) - 1])),
             Ty::Bool => Value::Bool(rng.chance(1, 2)),
-            Ty::Text => Value::String(rng.pick(&["", "a", " a", "b "]).to_string()),
+            Ty::Text => Value::String(rng.pick(&TEXTS).to_string()),
             Ty::Pair | Ty::Label => {
                 let (id, name, fields) = self.fields().expect("a struct");
                 structure(
@@ -1021,6 +1095,7 @@ impl World {
         }
         match &self.solver.terms[id] {
             AtomTerm::Len(_) | AtomTerm::VariantTag { .. } => Ty::Usize,
+            AtomTerm::ScalarBoundary(_, _) => Ty::Bool,
             AtomTerm::Index { base, .. } => {
                 let base = base.as_var().expect("an element of a term");
                 self.type_of(base).element().expect("a vector")
@@ -1080,6 +1155,15 @@ impl World {
                 let fields = fields.iter().zip(CONSTRUCTORS[ctor_idx].1);
                 let fields = fields.map(|(field, ty)| self.operand(field, *ty));
                 shape(ctor_idx, fields.collect())
+            }
+            AtomTerm::ScalarBoundary(text, index) => {
+                let (Value::String(text), Value::Int(at)) =
+                    (self.value(of(&text)), self.operand(&index, Ty::Usize))
+                else {
+                    panic!("`is_scalar_boundary` of no text or at no number");
+                };
+                let at = at.to_i128().and_then(|at| usize::try_from(at).ok());
+                Value::Bool(at.is_some_and(|at| text.is_char_boundary(at)))
             }
             AtomTerm::Len(base) => match self.value(of(&base)) {
                 Value::Vector(items) => number_value(items.len() as i128),
@@ -1198,7 +1282,13 @@ impl World {
     }
 
     fn step(&mut self, rng: &mut Rng) {
-        match rng.below(20) {
+        match rng.below(22) {
+            // The predicate of a text at a numeral ([A3], [S5]).
+            20 | 21 => {
+                let of = self.any(rng, Ty::Text);
+                let at = LinearTerm::from_i128(rng.below(6) as i128);
+                self.write(AtomTerm::ScalarBoundary(var(of), at), Ty::Bool);
+            }
             // A field, or every field ([A4]).
             0..=2 => {
                 let ty = *rng.pick(&[Ty::Pair, Ty::Label]);
@@ -1250,7 +1340,7 @@ impl World {
                 self.empty_map(ty);
             }
             14 => {
-                let text = rng.pick(&["", "a", " a", "b "]).to_string();
+                let text = rng.pick(&TEXTS).to_string();
                 self.write(AtomTerm::StrLit(text), Ty::Text);
             }
             15 => {
@@ -1325,6 +1415,8 @@ fn family(solver: &Solver, instance: &Instance) -> &'static str {
             AtomTerm::Len(_) => "A3 measure",
             AtomTerm::VecLit(_, _) => "A3 vector literal",
             AtomTerm::EmptyMap(_, _) => "A3 empty map",
+            AtomTerm::StrLit(_) => "A3 string literal",
+            AtomTerm::ScalarBoundary(_, _) => "A3 literal boundary",
             AtomTerm::VariantCtor { .. } => "A5 constructor",
             AtomTerm::VariantTag { .. } => "A5 one constructor",
             AtomTerm::Update { .. } => "A6 length and element",
@@ -1452,6 +1544,8 @@ fn the_instances_of_the_data_axioms_hold_for_real_values() {
         "A3 vector literal",
         "A3 empty map",
         "A3 string literals",
+        "A3 string literal",
+        "A3 literal boundary",
         "A4 field",
         "A4 one to one",
         "A4 extension",
@@ -1501,6 +1595,15 @@ fn a_wrong_value_makes_the_instance_of_its_axiom_false() {
     let length = world.length(v);
     let a = world.write(AtomTerm::StrLit("a".to_string()), Ty::Text);
     let other_text = world.write(AtomTerm::StrLit("b".to_string()), Ty::Text);
+    // `ß` is two bytes: one is inside it, and two is its end.
+    let sharp = world.write(AtomTerm::StrLit("ß".to_string()), Ty::Text);
+    let boundary = |world: &mut World, at: i128| {
+        let at = LinearTerm::from_i128(at);
+        world.write(AtomTerm::ScalarBoundary(var(sharp), at), Ty::Bool)
+    };
+    let inside = boundary(&mut world, 1);
+    let at_end = boundary(&mut world, 2);
+    let past = boundary(&mut world, 3);
     // [A4]: `pair {x, b}` is the value of `p` and of `q`.
     let made = world.pair(var(x), var(b));
     let other = world.pair(var(y), var(b));
@@ -1591,6 +1694,30 @@ fn a_wrong_value_makes_the_instance_of_its_axiom_false() {
             other_text,
             numbers[&a].clone(),
             pair(a, other_text),
+        ),
+        (
+            "[A3] a string literal of two bytes with the length of its one scalar",
+            length_of(&world, sharp),
+            int(1),
+            Instance::Term(sharp),
+        ),
+        (
+            "[A3] a boundary inside a scalar of a literal",
+            inside,
+            int(1),
+            Instance::Term(inside),
+        ),
+        (
+            "[A3] no boundary at the end of a literal",
+            at_end,
+            int(0),
+            Instance::Term(at_end),
+        ),
+        (
+            "[A3] a boundary past the end of a literal",
+            past,
+            int(1),
+            Instance::Term(past),
         ),
         (
             "[A4] a field that is not the argument",
