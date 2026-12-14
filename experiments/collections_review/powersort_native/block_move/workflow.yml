@@ -1,0 +1,47 @@
+name: Measure the stable sort with the block move
+on: workflow_dispatch
+permissions:
+  contents: read
+env:
+  RUSTUP_TOOLCHAIN: 1.97.1
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: never
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
+        # Two machines of each kind: the hosted processors differ.
+        sample: [1, 2]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          df -h .
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Select a Clang that supports opaque pointers
+        if: matrix.runner == 'ubuntu-22.04'
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-clang"
+          chosen=$(command -v clang-18 || command -v clang-17 || command -v clang-16 || command -v clang-15)
+          ln -s "$chosen" "$RUNNER_TEMP/native-clang/clang"
+          echo "$RUNNER_TEMP/native-clang" >> "$GITHUB_PATH"
+      - name: Build both compilers, time and count
+        env:
+          OUT: ${{ runner.temp }}/block-move
+        run: experiments/collections_review/powersort_native/block_move/hosted.sh 53bb30f36a6af9478eebbf06d5e505ccf1852b9f 08ec72586962516c7cf9992c97a2cacd91c1fca1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: block-move-${{ matrix.runner }}-${{ matrix.sample }}
+          path: |
+            ${{ runner.temp }}/block-move/*.csv
+            ${{ runner.temp }}/block-move/*.txt
+            ${{ runner.temp }}/block-move/*.asm
+            ${{ runner.temp }}/block-move/current.ll
+            ${{ runner.temp }}/block-move/block_move.ll
+            ${{ runner.temp }}/block-move/published.ll
+            ${{ runner.temp }}/block-move/block.rs

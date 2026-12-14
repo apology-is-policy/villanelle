@@ -8789,6 +8789,79 @@ loaded once, in the block before the loop, and a branch on it chooses
 between two copies of the scan, one for each direction. Section 16.212 has
 the times.
 
+### 16.212 The block move and the borrowed struct, timed, 14 December 2026
+
+`experiments/collections_review/powersort_native/block_move` times the
+public stable sort on owning rows as three compilers make it, in one
+process on each host: the library of `53bb30f3`, whose insertion
+exchanges neighbours (`published`); the library of section 16.209 under
+the compiler of that section (`block_move`); and the same library with a
+borrowed struct marked `dereferenceable` (`current`, section 16.211).
+Beside them run the same Powersort in Rust with each insertion and Rust's
+`slice::sort_by`. There are 108 workloads (nine sizes from 31 to 32,768
+rows, six patterns, two directions), 12 rounds of each, and two link
+orders on each of six GitHub-hosted machines: a Xeon 6973P-C and an EPYC
+9V74 with Clang 15, an EPYC 9V74 and a Xeon 8573C with Clang 18, and two
+Neoverse-N2 with Clang 18. The report in that directory has every table;
+its 1,296 ratios are in `summary.csv`.
+
+Against Rust with the same insertion (scan, then `rotate_right(1)`), a
+ratio over 1.2 is the miss of the exit of phase 4:
+
+- `published`, against Rust with exchanges: 58 of 1,296;
+- `block_move`: 289 of 1,296, up to 47 of 108 on an x86-64 sample and 1 to
+  5 on arm64. The scan loads the comparator's direction in every round
+  (section 16.209);
+- `current`: 10 of 1,296, the worst 1.252. Two workloads are over in both
+  link orders of a machine, random ranks at 4,096 rows on the two EPYC
+  9V74, at 1.205 to 1.221. That gap is open. On those machines the
+  inserting patterns average 0.93 to 1.07 by size up to 65 rows, where
+  most of the work is the insertion, and 1.03 to 1.21 from 257 rows,
+  where most of it is merging.
+
+The geometric mean of `current` / `published` over all ratios is 0.808: the
+block move gives 0.913 of it and the attribute 0.885. On the three patterns
+that insert, `current` takes 0.63 to 0.78 of the published library's time
+by machine. Two results are worse than before, and both are with Clang 15.
+On `equal` inputs `current` takes 1.22 times `block_move`'s time on the
+Xeon 6973P-C (1.24 to 1.71 on the 12 workloads of 63 rows and more, in
+both link orders) and 1.13 on the EPYC 9V74, where Clang 18 gives 1.04 to
+1.05 and arm64 0.98 to 0.99; it stays at 0.59 to 0.94 of Rust's time. The
+loop that finds a run was not read in the assembly, and the cause is not
+known. And on the Xeon 6973P-C the block move alone is no faster than the
+exchanges (1.030 on the inserting patterns; 0.72 to 0.86 on the other
+machines).
+
+The counted build holds what is compared: on 132 workloads `current` and
+`block_move` make the same comparisons, write the same rows and ask the
+allocator for the same bytes as Rust with the same insertion, and
+`published` as Rust with exchanges; the block move writes fewer rows than
+the exchanges in 54 workloads and as many in 78.
+
+A first run with two compilers showed one workload, `runs` ascending at
+32,768 rows, slower than the published library on all six samples (1.05
+to 1.28). It was the measurement: the timed region holds the request for
+the merge's workspace, 512 KiB, and glibc answers it from fresh pages in
+some rounds and from kept pages in others, by what earlier trials freed.
+The driver counts minor page faults now, and the slow rounds are those
+with 128 faults; which rounds they are differs between implementations
+and not between machines, so the median of 11 rounds fell on either side.
+The ratios above are taken with an allocator that keeps its pages
+(`M_MMAP_THRESHOLD`, `M_TRIM_THRESHOLD`), in which no measured round
+faults; the same binaries with the allocator as it comes are in
+`raw/default`, where at 32,768 rows `current` / matched Rust reaches 1.60
+on an inserting input against 1.19 with the steady allocator. The earlier
+measurements of this sort used the allocator as it comes, so their ratios
+at 32,768 rows carry this error; they were not repeated.
+
+The compiler change was timed from a branch before it was committed. The
+module that the compiler of section 16.211 (`be911b0b`) emits for the
+study's `consumer.rails` is, byte for byte, the `current.ll` that the six
+machines timed (SHA-256 `2c892eaa…7045`); those of `08ec7258` and
+`53bb30f3` were built from the commits by the run. Not measured: Apple silicon (the macOS clock
+steps by a microsecond, too coarse for the small workloads), other row
+types and comparators, other AMD processors.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
