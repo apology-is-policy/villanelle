@@ -5831,7 +5831,11 @@ The eight benchmark variants allocated zero bytes in all 144 instrumented
 batches. The emitted rank comparison branched to choose the next base.
 A diagnostic build that selected the base with a conditional move took
 0.956–1.036 times the standard library across 18 workloads. Production
-code still owes that improvement on random queries. The selected source
+code still owes that improvement on random queries. It has it since 13
+December 2026: the library chooses its base by a select (section 16.202),
+and compiled code keeps the select's mark through LLVM (section 16.207);
+on a hosted runner the same probe takes 0.974 to 1.032 times the standard
+library in all 18 cases. The selected source
 also took 9.957 ns on the repeated middle upper-bound query at 4,096
 rows, against 8.123 ns for the earlier source. Run `bash compare.sh
 /path/to/vn2` in the [benchmark snapshot](https://github.com/apology-is-policy/villanelle/tree/e574f7ba70c2cc207be387ae314ff6e887d7c331/experiments/ordered_bounds/owned_probe)
