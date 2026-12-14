@@ -603,6 +603,20 @@ On 14 December 2026 the author chose three more:
   text of a literal with proofs. Before, the logic knew nothing of a string
   literal but that two different ones are different values.
 
+The same day, after batch 160 was published, the author chose the service
+that the application ports: `beanstalkd`, a work queue written in C under
+the MIT licence. Its server is 4,967 lines without blank lines, and its
+tests 2,497. It has a text protocol over TCP, its own log on disk with
+compaction and recovery, timeouts on jobs (time to run, delay, a reserve
+that waits), and one event loop for many clients. It is the one candidate
+whose durable storage is in its own source, and its tests drive the server
+over the wire, so they can be run against the port. Its last commit was of
+18 March 2025. The other candidates were `nsqd` (Go, about 8,700 lines with
+its lookup daemon; its disk queue is an external module) and `mochi-mqtt`
+(Go, about 9,100 lines; storage through hooks to external engines). The
+sizes were counted in shallow clones on 14 December 2026. The port is not
+begun.
+
 ### Phase 6. Algebra at compile time
 
 - **Symbolic automata.** The checker already computes, for each instruction, the
