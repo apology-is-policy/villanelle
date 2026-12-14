@@ -695,10 +695,11 @@ Checkpoint 150 (Claude, from 13 December) builds the select. Its first
 checkpoint gives the core form (oracle section 16.200): grammar, [E-Select],
 [C1], [P7], [E-Formula] and [I14], the oracle, the erased interpreter, the
 checker and compiled code, with `select … !unpredictable`. The second gives
-the Rails form and the word `!?` (oracle section 16.201). The ordered search
-that motivated it, the measurement on x86-64 and the generator follow in
-later checkpoints; until the third, the x86 gap of oracle section 16.81
-stays open.
+the Rails form and the word `!?` (oracle section 16.201). The third has the
+ordered search choose its base by a select, which a cross compilation for
+x86-64 turns into `cmov` where it had a jump (oracle section 16.202). Until
+x86-64 is timed, the gap of oracle section 16.81 stays open. The generator
+follows.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to

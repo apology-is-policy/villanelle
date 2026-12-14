@@ -151,6 +151,15 @@ fn native_bounds_and_first_equal_return_the_same_indices_and_payloads() {
         }
     }
     let (typed, runs) = script::native_runs(&program).unwrap();
+    // The comparison chooses the next base by a select ([E-Select]), which
+    // compiled code asks to keep free of a jump: one marked select in the
+    // search loop of each instance of `bound` that the consumer reaches.
+    let ir = codegen::emit_llvm(&typed, 64).unwrap();
+    let marked = ir
+        .lines()
+        .filter(|line| line.contains(" = select i1 ") && line.ends_with(", !unpredictable !{}"))
+        .count();
+    assert!(marked >= 1, "{marked} marked selects");
     for bits in [32, 64] {
         for opt in [0, 2] {
             let results = codegen::run_native_batch(&typed, &runs, bits, opt).unwrap();

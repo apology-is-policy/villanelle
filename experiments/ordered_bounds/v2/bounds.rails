@@ -16,8 +16,7 @@ pub control lower_bound(source: &[u32], needle: u32) ■ position {index: usize}
 │ ║
 │ ║ half: usize := size ÷ 2
 │ ║ middle: usize := base + half
-│ ║ ~next: usize := base
-│ ║ ? source[middle] < needle → next ← middle
+│ ║ next: usize := ‽ source[middle] < needle → middle │ base
 │ ║ ↑ search(next, size - half)
 ╵
 
@@ -31,8 +30,7 @@ pub control upper_bound(source: &[u32], needle: u32) ■ position {index: usize}
 │ ║
 │ ║ half: usize := size ÷ 2
 │ ║ middle: usize := base + half
-│ ║ ~next: usize := base
-│ ║ ? source[middle] ≤ needle → next ← middle
+│ ║ next: usize := ‽ source[middle] ≤ needle → middle │ base
 │ ║ ↑ search(next, size - half)
 ╵
 

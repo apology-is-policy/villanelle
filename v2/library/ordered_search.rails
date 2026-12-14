@@ -22,7 +22,8 @@ pub control first_equal<order: ordering.comparator>(
 │ ■ missing {index}
 ╵
 
-┄ Both halves have the same remaining size. The comparison chooses only the base.
+┄ Both halves have the same remaining size. The comparison chooses only the base,
+┄ by a select: both candidates are at hand, so compiled code need not jump on it.
 control bound<order: ordering.comparator>(
     source: &[order.item], rule: &order, needle: &order.item, upper: bool
 ) ■ position {index: usize} ⇐ index ≤ len(source)
@@ -43,7 +44,6 @@ control bound<order: ordering.comparator>(
 │ ║ ├ before → true
 │ ║ ├ equal  → upper
 │ ║ └ after  → false
-│ ║ ~next_base: usize := base
-│ ║ ? advance → next_base ← middle
+│ ║ next_base: usize := ‽ advance → middle │ base
 │ ║ ↑ search(next_base, size - half)
 ╵

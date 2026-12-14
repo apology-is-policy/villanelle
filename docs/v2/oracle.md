@@ -8364,6 +8364,40 @@ by `selects_run_in_compiled_code_as_in_the_oracle_e_select`), and
 field begin arms, writing `?` for a select, and dropping the core text's
 `!?`: each fails at least one of these tests.
 
+### 16.202 The ordered search selects its base, 13 December 2026
+
+`bound` in `v2/library/ordered_search.rails` chose the next base by a
+mutable name and a test, `~next_base := base` and `? advance → next_base ←
+middle`, which section 16.81 found compiled to a jump on x86-64. It is
+`next_base: usize := ‽ advance → middle │ base` now, and the `lower_bound`
+and `upper_bound` of the kernel `experiments/ordered_bounds/v2/bounds.rails`
+choose theirs the same way. Both candidates are names already computed, so
+evaluating both costs nothing. The library checks with 1,754 certificates
+(1,758 before; the test and the assignment are gone), the kernel with 127
+(129).
+
+`native_bounds_and_first_equal_return_the_same_indices_and_payloads`
+(`v2/tests/library_ordered_search.rs`) now also asks for a marked select in
+the IR of its consumer; the library as it was fails that. Its 96 native runs
+and the 490 oracle and erased runs of the module's other tests are
+unchanged.
+
+The kernel's module, emitted by `vn2 emit-llvm` and compiled for
+`x86_64-unknown-linux-gnu` by Apple clang 21.0.0 at `-O3` on the M2, has a
+`cmovb` in the loop of `lower_bound`, a `cmova` in that of `upper_bound`
+and one in `first_equal`, where the same source before this change has none
+and a `jb` in each loop. This is the code of a cross compilation; no x86-64
+machine ran it here.
+
+On the M2, where AArch64 chose with `csel` before as after, the kernel's
+`measure.py` (13 trials, 200,000 queries each) gives, against Rust's
+`partition_point`, ratios of 1.034, 0.994 and 0.850 for the three queries on
+4,096 values with random needles, and 1.002, 0.992 and 0.921 on 1,048,576;
+the run before (`experiments/ordered_bounds/results/v2`, now replaced) gave
+0.948, 0.935, 0.870 and 1.128, 0.979, 0.977. Both are within the spread of
+one run on this machine, so no change is claimed there. The time on x86-64
+is not measured yet.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
