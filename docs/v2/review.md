@@ -4292,7 +4292,9 @@ needles on 4,096 rows (oracle section 16.205). A select whose condition is
 a comparison keeps its mark (oracle sections 16.202 and 16.203). The mark is
 a hint and the language promises nothing more, so no program is wrong; the
 cost is the one of oracle section 16.81. Next: emit a value decision of
-`bool` whose arms are literals or names as selects on the decided tag.
+`bool` whose arms are literals or names as selects on the decided tag. In
+hand-edited IR that shape keeps the mark and gives a `cmov` (oracle section
+16.206).
 
 ## 8. Rails reader and formatter (`surface.rs`)
 

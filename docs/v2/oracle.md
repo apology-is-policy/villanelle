@@ -8508,6 +8508,30 @@ review. Next experiment: emit a value decision of `bool` whose arms are
 literals or names as selects on the decided tag, so that no phi stands
 under the select, and run the probe again.
 
+### 16.206 Shapes of the condition that keep the mark, 13 December 2026
+
+`experiments/ordered_bounds/rb31_shapes.py` takes the module of the probe of
+section 16.205 as `vn2` emits it and rewrites, by text, how the instance of
+`bound` reads `advance` just before its select. In the emitted module each
+arm of the comparator's decision stores its value of `advance` in a slot,
+which becomes a phi. The `tag` shape computes `advance` after the decision
+instead, by two selects on the decided tag, with the arms' values. The
+`barrier` shape passes `advance` through an empty inline assembly. Through
+LLVM 22.1.8's `opt -O3` and `llc -O3` for x86-64, on the M2:
+
+| Shape | Marked selects after -O3 | `cmov` in `lower` | Jumps in `lower` |
+| --- | ---: | ---: | ---: |
+| emitted | 0 | 0 | 6 |
+| `tag` | 7 | 1 | 4 |
+| `barrier` | 7 | 1 | 3 |
+
+Both keep the mark, and the loop of `lower` chooses its base with a `cmov`.
+The barrier hides the condition from every optimization, so it is no way to
+compile a select. The `tag` shape is a way to compile a value decision whose
+arms bind one name to a literal or a name, and it is the next step of RB31.
+These are shapes of hand-edited IR: nothing here was timed, and the
+compiler is unchanged.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
