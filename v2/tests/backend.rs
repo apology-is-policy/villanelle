@@ -1430,11 +1430,12 @@ fn the_operands_of_an_again_are_computed_at_the_entry_of_its_loop_rb6() {
 
 #[test]
 fn a_borrowed_parameter_is_aligned_and_dereferenceable_for_the_call_rb6() {
-    // Review RB6: a parameter that borrows a scalar, a string, a vector or a
-    // map carries the `align` and `dereferenceable` of what it borrows, in
-    // the control and in its C entry, so that LLVM loads the data and the
-    // length of a borrowed vector before a loop whose body is not sure to
-    // run. A borrow of a struct carries none yet; `&~` keeps `noalias`. A
+    // Review RB6: a parameter that borrows a scalar, a string, a vector, a
+    // map or a struct carries the `align` and `dereferenceable` of what it
+    // borrows, in the control and in its C entry, so that LLVM loads the
+    // data and the length of a borrowed vector before a loop whose body is
+    // not sure to run (a struct since oracle section 16.211, where
+    // `borrowed_struct_attributes` holds its sizes); `&~` keeps `noalias`. A
     // shared borrow of a vector is a slice since review RB23: its data and
     // length are given, and there is nothing to load.
     let source = "struct pair {a : u32, b : u32}\n\
@@ -1467,7 +1468,7 @@ fn a_borrowed_parameter_is_aligned_and_dereferenceable_for_the_call_rb6() {
         let rest = format!(
             "ptr align 4 dereferenceable(4) %p1, ptr {word} %p2, \
              ptr align 1 dereferenceable(1) %p3, ptr noalias {vector} %p4, \
-             ptr noalias {vector} %p5, ptr %p6"
+             ptr noalias {vector} %p5, ptr align 4 dereferenceable(8) %p6"
         );
         let control = header(&ir, "define internal fastcc i32 @vn2_ctrl_0(");
         assert!(

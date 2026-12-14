@@ -3428,7 +3428,8 @@ control and in its C entry: what it borrows is a place that outlives the
 call, and nothing that the call does frees it, since the callee reaches it
 only through the borrow ([B1]), and a write or a push changes it in place.
 Both loads of the vector then leave the loop. A borrow of a struct, a variant
-or an outcome carries none yet.
+or an outcome carries none yet (a struct does since 14 December, section
+16.211).
 `a_borrowed_parameter_is_aligned_and_dereferenceable_for_the_call_rb6`
 asks for the attributes of seven
 parameters at both widths, in the control and its entry; four breaks each
@@ -8745,6 +8746,48 @@ inside another, and a map of two entries. The program's one scripted run
 agrees in the oracle and the erased semantics. With the variants and the
 outcomes after the structs again the test fails at the order and the host
 does not compile.
+
+### 16.211 A borrowed struct is dereferenceable, 14 December 2026
+
+A parameter of a control that borrows a struct, `&S` or `&~S`, carries the
+`align` and the `dereferenceable` of the struct now, in the control and in
+its C entry, as one that borrows a scalar, a string, a vector or a map
+does since section 16.34 (`borrow_attributes`). The reason is the one
+given there: what it borrows is a place that outlives the call, and
+nothing that the call does frees it. A borrow of a variant or of an
+outcome carries none yet.
+
+The attribute promises LLVM that so many bytes may be read, so a size
+greater than the struct's would be a wrong promise.
+`a_borrowed_struct_is_dereferenceable_for_its_size_in_c_and_in_llvm`
+(`tests/borrowed_struct_attributes.rs`) asks three things to agree for
+seven structs at both widths: `sizeof` and `_Alignof` of the header's
+type in C; the size that LLVM gives the module's type, asked of the
+module by a function added to it; and the attributes of the parameter in
+the C entry. The structs are a `bool`; a `u8` and a `u64`; a `u32` and a
+string; a struct, a vector and a `u16`; none; a `u16` and a `u8`, of
+alignment 2; and a variant, an `f32`, a box, a map, a unit variant, a
+struct, an `f64` and a last `u8`. A C host calls a control on each at
+`-O0` and `-O2`, and the last control reads the last byte. An exclusive
+borrow has the attributes beside its `noalias`. Four mutants each fail
+the test: no attribute for a struct, the size plus one, the alignment of
+a pointer for every struct, and a size of eight bytes at most. The test
+of section 16.34 asked for `ptr %p6` for its `&pair`; it asks for `ptr
+align 4 dereferenceable(8) %p6` now, and the first three mutants fail it
+too. The header of the seventh struct was one that C refused (section
+16.210, review RB32).
+
+`the_insertion_scans_and_then_moves_one_block` (section 16.209) asks
+that the rule of the insertion, a `&by_rank` of one `bool`, be `ptr align
+1 dereferenceable(1)`; without the attribute it fails. That is the load
+that section 16.209 found in every round of the scan. Read in what `opt
+-O3` of LLVM 22.1.4 makes of the module of
+`experiments/collections_review/powersort_native/block_move`: without the
+attribute the direction is loaded inside the loop, in the block of the
+comparison that follows the test of equal ranks; with it the direction is
+loaded once, in the block before the loop, and a branch on it chooses
+between two copies of the scan, one for each direction. Section 16.212 has
+the times.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

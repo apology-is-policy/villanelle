@@ -254,5 +254,13 @@ fn the_insertion_scans_and_then_moves_one_block() {
         assert!(!body.contains("swap_items_"), "{body}");
         // The miss of the move is proved impossible, and no tag is made for it.
         assert!(!body.contains("phi i32 [ 1, %slide_out_of_bounds_"));
+        // The rule can be read before the scan: its direction is loaded once
+        // for an insertion when LLVM takes the load out of the loop (oracle
+        // section 16.211).
+        let signature = body.lines().next().unwrap();
+        assert!(
+            signature.contains("ptr align 1 dereferenceable(1) %p3"),
+            "{signature}"
+        );
     }
 }
