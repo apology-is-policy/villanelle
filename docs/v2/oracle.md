@@ -8717,6 +8717,35 @@ comparison of the ranks, so LLVM may not move it before the loop. No time
 is measured in this section, and the counts of comparisons and writes are
 those of the next.
 
+### 16.210 The header defines a variant before the struct that holds it, 14 December 2026
+
+The C header gave the structs first, each after the structs among its
+fields, and then the variants and the outcomes. A struct with a field of a
+variant that has a payload, or of an outcome, is declared in C with that
+field by value, so the header named `struct vn2_variant_…` before C had
+its definition, and a C compiler refused it (review RB32). The module was
+not affected, and no host of the suite had such a struct.
+
+A variant in the header is `{ int32_t tag; uint64_t payload[n]; }` and an
+outcome the same, with `n` the words of the widest payload: neither names
+another type of the program. `emit_c_header` writes them before the
+structs now, and the order among the structs is as it was. A unit variant
+is an `int32_t` and a boxed one a pointer, which needed no definition.
+
+`a_struct_that_holds_a_variant_or_an_outcome_has_a_header_that_c_accepts_rb32`
+(`tests/c_header_order.rs`) declares two structs ahead of the variant and
+the outcome they hold, one of them holding the other, and a map whose
+values are one of the structs. It asks of the header that each of the
+four definitions stand before its first use (the entry type of a map
+holds its key and its value by value, and is defined after the structs),
+compiles a host against it with `-Wall -Werror` at both widths and at
+`-O0` and `-O2`, and the host reads a struct that the module made, gives
+the module one that it made itself, with each constructor, one struct
+inside another, and a map of two entries. The program's one scripted run
+agrees in the oracle and the erased semantics. With the variants and the
+outcomes after the structs again the test fails at the order and the host
+does not compile.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

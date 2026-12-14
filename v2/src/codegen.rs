@@ -1380,6 +1380,29 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
             "static inline void *vn2_vec_storage(const vn2_vec *v, size_t element) {{\n    if (v->cap & VN2_VEC_TAIL) {{\n        return (char *)v->data - (size_t)(v->cap & ~VN2_VEC_TAIL) * element;\n    }}\n    return v->cap != 0 ? v->data : NULL;\n}}"
         );
         let _ = writeln!(out, "#endif");
+        // A variant or an outcome is its tag and its words, whatever it holds,
+        // and a struct may hold one by value: they are defined first (review
+        // RB32).
+        for (vid, v) in program.variants.iter().enumerate() {
+            if !is_unit_variant(program, vid) {
+                let words = variant_payload_words(program, vid, usize_bits);
+                let _ = writeln!(
+                    out,
+                    "typedef struct vn2_variant_{name} {{ int32_t tag; uint64_t payload[{words}]; }} vn2_variant_{name};",
+                    name = symbol_name(&v.name)
+                );
+            }
+        }
+        for (oid, o) in program.outcomes.iter().enumerate() {
+            if !is_unit_outcome(program, oid) {
+                let words = outcome_payload_words(program, oid, usize_bits);
+                let _ = writeln!(
+                    out,
+                    "typedef struct vn2_outcome_{name} {{ int32_t tag; uint64_t payload[{words}]; }} vn2_outcome_{name};",
+                    name = symbol_name(&o.name)
+                );
+            }
+        }
         let mut visited = vec![false; program.structs.len()];
         let mut struct_order = Vec::with_capacity(program.structs.len());
         fn visit_struct(
@@ -1429,26 +1452,6 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
             }
             let _ = writeln!(out, "}} vn2_struct_{};", symbol_name(&s.name));
             text_view_abi::write_returned_declaration(&mut out, program, sid, usize_bits);
-        }
-        for (vid, v) in program.variants.iter().enumerate() {
-            if !is_unit_variant(program, vid) {
-                let words = variant_payload_words(program, vid, usize_bits);
-                let _ = writeln!(
-                    out,
-                    "typedef struct vn2_variant_{name} {{ int32_t tag; uint64_t payload[{words}]; }} vn2_variant_{name};",
-                    name = symbol_name(&v.name)
-                );
-            }
-        }
-        for (oid, o) in program.outcomes.iter().enumerate() {
-            if !is_unit_outcome(program, oid) {
-                let words = outcome_payload_words(program, oid, usize_bits);
-                let _ = writeln!(
-                    out,
-                    "typedef struct vn2_outcome_{name} {{ int32_t tag; uint64_t payload[{words}]; }} vn2_outcome_{name};",
-                    name = symbol_name(&o.name)
-                );
-            }
         }
         for r in &program.resources {
             if r.on_fault_release {

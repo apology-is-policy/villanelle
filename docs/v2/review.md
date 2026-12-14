@@ -4332,6 +4332,25 @@ by `selects_run_in_compiled_code_as_in_the_oracle_e_select`
 `step` of `checked_select.core`, whose arms are out of the contract's
 order. Not measured: other comparators, AMD for this probe.
 
+**RB32.** Found and closed on 14 December 2026. The C header
+(`emit_c_header`) defined the structs, each after the structs it holds,
+and the variants and the outcomes after all of them. A struct that holds a
+variant with a payload, or an outcome, by value then named a type that C
+had not yet seen whole, and a C compiler refused the header (`field has
+incomplete type`). No compiled program was wrong: the module was the same,
+and a host that could not include the header could not be built. No test
+gave a C host such a struct; those of the suite hold scalars, strings,
+vectors, maps, boxes and other structs. It was found when a test of a
+borrowed struct, written the same day, put a variant in one. In C a
+variant and an outcome are a tag and words, whatever they hold, so the
+header defines them first now (oracle section 16.210). Held by
+`a_struct_that_holds_a_variant_or_an_outcome_has_a_header_that_c_accepts_rb32`
+(`v2/tests/c_header_order.rs`), whose host makes each struct and reads
+what the module wrote into one, at both widths and levels under `-Wall
+-Werror`; with the old order it fails. The entry type of a map, which
+holds its key and value by value, is defined after every struct, and the
+same host uses one whose value is a struct.
+
 ## 8. Rails reader and formatter (`surface.rs`)
 
 **RS1. 1 of the 17 corpus files reads** **(reproduced)**, and that one prints
@@ -5022,6 +5041,7 @@ A finding is closed here with the date and the test that holds it.
 | RB27 | Closed 11 December 2026. `host_stop_committed.rs` checks both cancellation classes at both word widths and optimization levels, including the owned fault message (section 7). |
 | RB30 | Closed 13 December 2026. A native recursion deeper than the OS stack ended on `SIGSEGV`; a call within a cycle of the call graph now checks the stack and ends on `@vn2_exhaust` (status 133 on arm64 macOS), at no measurable cost at `-O2` (section 7, oracle section 16.198). Tests: `v2/tests/native_stack.rs`. |
 | RB31 | Closed 13 December 2026. A select whose condition was the value of a decision lost its `!unpredictable` mark in LLVM's InstCombine; compiled code now reads such a condition through the decision's tag, and the generic ordered search matches Rust's `partition_point` on x86-64 (section 7, oracle sections 16.205 to 16.207). Test: `selects_run_in_compiled_code_as_in_the_oracle_e_select`. |
+| RB32 | Found and closed 14 December 2026. The C header defined a struct before a variant or an outcome that it holds by value, and C refused it; they are defined first now (section 7, oracle section 16.210). Test: `a_struct_that_holds_a_variant_or_an_outcome_has_a_header_that_c_accepts_rb32` (`v2/tests/c_header_order.rs`). |
 | RB22 | Found and closed 9 December 2026. Expansion took a decision on a callable parameter for a call of the control of its name, and could put in place a callee that decides on that control, where the parameter takes the decision. `expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14` (`v2/tests/closures.rs`); three mutants each fail it |
 | RB21 | Found and closed 5 December 2026. `fresh_names_follow_declaration_order_rb21` and the signature-width matrix compare exact expansions. |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |
