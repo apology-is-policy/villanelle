@@ -742,6 +742,144 @@ Known gaps, found while writing the batch and not closed by it:
   clang makes, only for the mark in the IR; the assembly of oracle sections
   16.203 and 16.207 is the evidence that it is honoured.
 
+Checkpoint 160 (Claude, 14 December) gives the library's sort the insertion
+that the author chose that day, and the fact logic the length and the
+boundaries of a string literal. Its first checkpoint records the author's
+choices of 13 and 14 December in the plan. The second builds the checked
+block move `slide` (oracle section 16.208): core section 6.6, the prelude,
+[U12], the oracle, the erased interpreter, the checker and compiled code.
+The third has `insert_at` of `v2/library/ordering.rails` scan and then move
+one block (oracle section 16.209). The fourth closes RB32, found while the
+test of the fifth was written: the C header defined a struct before a
+variant or an outcome that it holds by value, and C refused it (oracle
+section 16.210). The fifth gives a parameter that borrows a struct its
+`align` and `dereferenceable` (oracle section 16.211), with which LLVM
+reads the comparator's direction once before the scan and not in every
+round of it. The sixth times the published library, the block move and the
+borrowed struct in one process against the same Powersort in Rust, on six
+hosted machines (oracle section 16.212). The seventh makes the byte length
+of a string literal, and whether a numeral is a scalar boundary of one,
+instances of [A3] that the kernel computes again (oracle section 16.213),
+and closes RC53, found with it. The eighth closes RC54, which the campaigns
+of the seventh found: a literal has the instance of its length where a
+text is measured, and not in every query (oracle section 16.214). The
+ninth brings the roadmap rows of `CLAUDE.md` and of the README up to date
+and is this paragraph.
+
+Fifty-one mutants each fail a test: 21 of the block move, 6 of the
+library's text, the old order of the header, 4 of the attribute, 11 of the
+literal's facts and 8 of when a literal has its length. Four of them
+passed every test as first written, and each then got its test: an oracle
+whose `slide` does not access the vector through its borrow, a checker
+whose miss names the first index as the one outside, and two kernels that
+answer the predicate for a text that is no literal or a position that is
+no numeral. The second of these, made in `swap`, had passed the tests of
+`swap` as published; `a_swap_miss_does_not_say_which_index_is_outside`
+holds it now. Two published expectations changed.
+`a_borrowed_parameter_is_aligned_and_dereferenceable_for_the_call_rb6`
+asked for `ptr %p6` where a control borrows a struct, which recorded that
+section 16.34 gave a struct no attribute and was no requirement of the
+language. It asks for `ptr align 4 dereferenceable(8) %p6` now, and
+`a_borrowed_struct_is_dereferenceable_for_its_size_in_c_and_in_llvm` holds
+the size and the alignment against C and against LLVM. And three tests of
+`v2/tests/kernel.rs` asked for the instance of a literal's length in
+queries that they built without the measure of a text, which the checker
+writes beside the predicate. Since the eighth checkpoint they write the
+measure, and assert what they asserted.
+
+The timing (oracle section 16.212,
+`experiments/collections_review/powersort_native/block_move`) has 108
+workloads on two machines of each of three kinds of hosted runner, in two
+link orders: 1,296 ratios for each pair of implementations. The library
+with both changes takes more than 1.2 times the same algorithm in Rust in
+10 of them, and 1.252 times at worst. The published library was over in 58
+against Rust with its insertion, and the block move alone in 289. Over all
+ratios the library takes 0.808 of the published library's time (geometric
+mean). The first run of the study showed one workload slower than the
+published library on every machine. That was an error of the harness: the
+merge's workspace of 512 KiB came from fresh pages in some rounds and from
+kept pages in others, differently for each implementation, and the page
+faults were inside the timed region. The driver counts them now, and the
+ratios are taken with an allocator that keeps its pages.
+
+Each checkpoint that changed the crate ran the strict workflow on a branch
+of its own before it was built on. The second, third, fifth, seventh and
+eighth ran the twenty campaigns as well. The fourth changes only the C
+header, which no campaign reads. The sixth touches no path of the crate,
+and the ninth and tenth change only documents and records, so the last run
+is on the code of the eighth checkpoint. In every run all twenty commands
+exited zero with no finding. The reports of the second, third and fifth
+were byte-identical to checkpoint 150. Those of the seventh were not, in
+fifteen of twenty, where the eighteen of slices 1 to 4 had been expected to
+stay: the search built 9 to 21% more nodes of diagrams for as many
+queries, and twelve mutants that had been refused were accepted (RC54,
+section 5). Each of the twelve was read. Each rests on the length of a
+literal and none has a stuck run (oracle section 16.214). Against
+checkpoint 150, the last run stands so:
+
+- the five reports of slice 1 are byte-identical;
+- the three 10,000-seed campaigns of slices 2 to 4 and that of slice 5
+  accepted all 10,000 programs, with the runs they had (1,599,312 in
+  slice 5);
+- the mutant campaigns of slices 3, 4 and 5 count the twelve mutants:
+  1,775 rejected where 1,779 were, 3,255 where 3,257 were, and 2,842 where
+  2,848 were, with the same 1,274, 2,258 and 1,925 of them refused with a
+  stuck run. No other line of a report differs but the line of the search;
+- in the fifteen reports of slices 2 to 5 the search adds 0.6 to 8.0% more
+  premises, writes 0.3 to 6.1% more rows and builds 0.1 to 4.2% more nodes
+  of diagrams than at checkpoint 150. Against the seventh checkpoint the
+  fifteen differ in that line alone.
+
+[Campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/49385553284),
+[those of the seventh checkpoint](https://github.com/apology-is-policy/villanelle/actions/runs/49372985385).
+Known gaps, found while writing the batch and not closed by it:
+
+- the exit of phase 5 for the sort is not met. Random ranks at 4,096 rows
+  take 1.205 and 1.208 times the same algorithm in Rust ascending on one
+  AMD EPYC 9V74 and 1.217 and 1.221 descending on the other, in the two
+  link orders of each. The other six ratios over 1.2 are over in one link
+  order and at 0.79 to 1.20 in the other. What is left is in the sizes
+  that merge, and its cause was not looked for;
+- with Clang 15, inputs of equal ranks take up to 1.71 times the time they
+  took before the borrowed struct was marked, on 12 of 18 such workloads
+  of the Intel Xeon 6973P-C (still 0.78 of Rust's time). The code of the
+  loop that finds a run was not read, so the cause is not known. On the
+  same machine the block move alone is no faster than the exchanges on
+  the patterns that insert (1.030);
+- every time is from a GitHub-hosted runner. Apple silicon was not timed
+  (the clock of macOS steps by a microsecond), nor another type of row or
+  comparator, nor an AMD processor other than the EPYC 9V74;
+- the earlier studies of this sort
+  (`experiments/collections_review/powersort_native/insertion_workloads`)
+  used the allocator as it comes, so their ratios at 32,768 rows may carry
+  the error of the page faults. They were not repeated;
+- the generator writes no `slide`, as it writes no `swap`, so no campaign
+  reaches either, and the fact logic says nothing of where the elements
+  are after a move;
+- a mutant of the checker passed the published tests of `swap`. The tests
+  of the other built-in operations were not searched for the like;
+- a borrow of a variant or of an outcome carries no `dereferenceable` yet;
+- a literal answers the predicate at numerals alone. A position that is no
+  numeral has no answer from a literal, and the scalars of a literal are
+  no terms (oracle section 16.213);
+- what the search still adds over checkpoint 150 is in controls that
+  measure a text: there every literal of the control has its length, and
+  [S5] pairs it with the lengths of vectors and maps, which it can never
+  equal. The length of a vector literal and of `∅` is an instance of every
+  query as before. Neither was measured apart. The slice 3 mutant
+  campaign has the most left, 8.0% more premises;
+- the checker's time was not measured, only its counts. The durations of
+  the hosted jobs say nothing: the 10,000-seed campaign of slice 1, whose
+  work did not change, took 208, 202 and 249 seconds in the campaigns of
+  the fifth, seventh and eighth checkpoints;
+- in the README, only the phase rows and the cell of slice 4 for compiled
+  code were brought up to date. The other cells of its table of slices
+  were not held against the table of this section, and the list of states
+  in `docs/v2/README.md` was not brought up to date either;
+- the table of section 9 had no rows for RB28 and RB29, which section 7
+  closes. They were added in the eighth checkpoint, from the text of
+  section 7.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
@@ -2238,7 +2376,7 @@ the eighteen of slices 1 to 4 had been expected to stay as they were: a
 string literal is in the programs of every slice but the first. The
 search made the instance of [A3] for each literal among the terms, as [J3]
 then said, with a term for its length that [S5] pairs with every other
-length. For the same queries the checker made 5 to 9% more candidates,
+length. For as many queries the checker made 5 to 9% more candidates,
 wrote 11 to 16% more rows, added 19 to 28% more premises and built 9 to
 21% more nodes of diagrams, and most literals are messages and keys that
 nothing measures. A literal now waits for its instance until a term is

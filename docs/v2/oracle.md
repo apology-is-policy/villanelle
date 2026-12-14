@@ -8977,7 +8977,8 @@ the twelve above, as the reports count them.
 
 The work of the search. Over the fifteen reports the checker made 5 to 9%
 more candidates, wrote 11 to 16% more rows, added 19 to 28% more premises
-and built 9 to 21% more nodes of diagrams, for the same queries. Section
+and built 9 to 21% more nodes of diagrams, for as many queries (their
+number moved by less than one in ten thousand). Section
 16.213 gave every string literal among the terms the instance of its
 length, as [J3] gave it to a vector literal. The instance adds the term
 `len("…")`, which [S5] pairs with every other length among the terms, and
@@ -9029,11 +9030,15 @@ asked, one that always does (the search of section 16.213), one for which
 the length of anything counts, one for which a term of no known sort is no
 text, one that does not walk the terms again in the pass, one that takes a
 literal that waits for done, one for which only a term of no known sort
-counts, and one that reads the terms for a length once. The second to the
-fifth fail the new test alone. No program of the suite has a length of a
-term of no known sort, or a length that an instance adds after a literal:
-the test of the search holds those two, and the others are held by the
-programs of section 16.213 as well.
+counts, and one that reads the terms for a length once. They were run
+against `string_literal_facts`, `kernel`, `checker_slice2` and
+`library_text_ranges`, and the second to the fifth fail the new test
+alone. The fourth and the fifth change no count of the search on the
+first 300 programs of each of slices 2 to 5: no program there has a
+length of a term of no known sort, or a length that an instance adds
+after a literal, so the test of the search is what holds those two, and
+what the search adds over its work before section 16.213 comes from
+terms of the sort `string`.
 
 Not done. The instance of a vector literal's length and of `∅` is made as
 before, whether or not a length is asked, and [S5] pairs the lengths of
