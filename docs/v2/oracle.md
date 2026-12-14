@@ -8573,6 +8573,103 @@ compared with these. This closes the gap of section 16.81 for this probe.
 Not measured: other comparators, AMD for this probe, and arm64, where the
 choice was a `csel` before.
 
+### 16.208 The checked block move, 14 December 2026
+
+`slide(values, from, to)` is in the crate through oracle, checker and
+compiled code (core section 6.6, the author's choice of 14 December; the
+names are the specification's, core section 11). It moves the element at
+`from` to `to` through an exclusive borrow of the vector, and the elements
+between by one index toward `from`.
+
+`typed::BuiltinOp::Slide` shares the resolver's arm with `swap`: a vector
+lent exclusively, two indices of `usize`, and the alternatives `moved` and
+`out_of_bounds`. The oracle removes the element and inserts it; the erased
+interpreter rotates the range between the two indices, so the two
+semantics say what a move is in two ways and are compared on every run.
+The checker gives a slide the facts of an exchange: both indices within
+and the length kept on `moved`, the vector as it was where the indices are
+equal and on a miss, and an index outside on a miss. After a hit the
+vector has a new name, so no fact about an element survives a move,
+neither of the element moved nor of one between. An alternative that
+cannot happen is reported ([U16]). Rails has the method form
+`v.slide(i, j)` and the call form `slide(~v, i, j)` ([U12]); a control of
+a program named `slide` keeps its own name beside the method, as one
+named `swap` does.
+
+Compiled code tests the two bounds, and for two different indices reads
+the owner at `from`, moves the owners between with one
+`llvm.memmove.p0.p0.i64`, down or up as the indices say, and writes the
+owner at `to`. Equal indices read and write nothing. A miss that leads
+straight to `⊥` branches to its `unreachable`, as that of `swap` does
+(section 16.105), so the test of bounds that the checker proved is LLVM's
+to remove.
+
+`tests/slice2_surface/slide.rails` is the thirteenth surface file of
+slice 2, with 20 runs and 90 certificates: every direction and distance
+on four strings, the misses on either index and on both, an empty vector,
+the facts kept by a move to its own index and by a miss, and an ordered
+insert, which finds its index by reading the vector and moves the new
+last element there. `tests/collection_slide.rs` holds the clauses, each
+with a program that is accepted and runs to its end and one that is stuck
+and rejected: what each alternative says of the indices and the length
+([P1], seven wrong assertions), `⊥` on an alternative ([P6]), a fact about
+the element moved or one between after a move in either direction ([P1],
+six assertions), a loan of an element across a slide ([L3], stuck at
+[X4]), also where the slide moves nothing, a captured slide whose miss
+keeps the vector as it was at the capture and not after a later move (the
+case of RC51), [U16] on either alternative, and the errors of arity and
+type. The prelude's contract is
+proved by forwarding it, with five runs (`tests/corpus.rs`, 43 runs with
+18 entries).
+
+`tests/collection_slide_native.rs` compiles at both widths and at `-O0`
+and `-O2`. A C host calls the operation on rows that own a string and a
+vector, for every pair of indices of a vector of six and of a tail of
+four, the index one past the end included, and three pairs with the
+largest index: 133 calls for each build. After each it compares the
+marker, both buffer addresses and both descriptors of every row with a
+model, the hidden prefix of the tail included, and the vector's own
+descriptor. It aborts on any allocation or release by the operation, and
+counts the three operand allocations of a place written in the call and
+of one bound before it (the order of RB24). On 40 bytes with a guard of
+eight on each side, 112 moves leave the guards as they were. Four fault
+runs release each resource once, in its position after the move. Seven
+runs decide a slide late or through a captured outcome and keep the tag;
+four runs take the guarded form, whose IR must branch from the miss to
+`unreachable` and hold no tag for it.
+
+Twenty-one mutants each fail a test of these. In compiled code: the
+direction flipped, the block copied the other way, the owner written at
+`from`, the owner read at `to`, the second index not tested, the miss not
+forwarded (the IR), and one element too many in the block (the C host
+alone, by a row or a guard byte past the block). In the oracle: no move,
+an index equal to the length taken for a hit, and no access through the
+borrow. In the erased interpreter: the range rotated the other way, and an
+index at the length accepted. In the checker: a slide that changes
+nothing, a hit with no bounds, a hit with no length, equal indices that
+forget the vector, a miss that forgets it, a miss with no index outside, a
+miss that says the first index is outside, one that says the second, and
+no [U16].
+
+Two of them passed every test as first written, and each then got its
+test. The oracle without the access through the borrow: a move of two
+different elements writes the vector, which ends a loan by itself, so
+only a slide that moves nothing shows the access
+(`a_use_of_the_exclusive_borrow_that_moves_nothing_ends_an_element_loan`,
+which runs for `swap` as well). The checker whose miss names the first
+index: no program asserted that on a miss by the second. The same
+mutant of `swap` passed `collection_swap`, `checker_slice2` and `corpus`
+as published; `a_swap_miss_does_not_say_which_index_is_outside` now fails
+it and its twin for the second index. The checker itself was right in
+both operations.
+
+Not done. The generator writes no `slide`, as it writes no `swap`, so no
+campaign reaches either: what holds them are the tests above. The fact
+logic says nothing of where the elements are after a move, as after an
+exchange; a program cannot yet prove that a vector it keeps ordered is
+ordered. No time is measured here: the library's sort does not use the
+operation yet.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

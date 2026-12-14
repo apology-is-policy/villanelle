@@ -3533,18 +3533,25 @@ impl<'g, 'a> Builder<'g, 'a> {
                     contract,
                 ))
             }
-            "swap" => {
-                let [values, left, right] = arguments else {
-                    return fail(line, "C1", "`swap` takes 3 arguments");
+            // The exchange and the block move take a vector lent exclusively
+            // and two indices, and each has a hit and a miss (section 6.6).
+            "swap" | "slide" => {
+                let (op, hit) = if operation == "swap" {
+                    (BuiltinOp::Swap, "swapped")
+                } else {
+                    (BuiltinOp::Slide, "moved")
                 };
-                let (collection, place) = self.exclusive_operand("swap", values, line)?;
+                let [values, first, second] = arguments else {
+                    return fail(line, "C1", format!("`{operation}` takes 3 arguments"));
+                };
+                let (collection, place) = self.exclusive_operand(operation, values, line)?;
                 if !matches!(place.ty, Type::Vector(_)) {
-                    return fail(line, "C1", "`swap` requires a vector place");
+                    return fail(line, "C1", format!("`{operation}` requires a vector place"));
                 }
                 let index = Type::Int(IntType::Usize);
-                let left = typer.build(left, &index)?;
-                let right = typer.build(right, &index)?;
-                let contract: Vec<_> = ["swapped", "out_of_bounds"]
+                let first = typer.build(first, &index)?;
+                let second = typer.build(second, &index)?;
+                let contract: Vec<_> = [hit, "out_of_bounds"]
                     .into_iter()
                     .map(|name| Alternative {
                         name: name.to_string(),
@@ -3555,11 +3562,11 @@ impl<'g, 'a> Builder<'g, 'a> {
                 Ok((
                     0,
                     Operation::Builtin {
-                        op: BuiltinOp::Swap,
+                        op,
                         target: Some(place.clone()),
                         contract: contract.clone(),
                     },
-                    vec![collection, left, right],
+                    vec![collection, first, second],
                     contract,
                 ))
             }

@@ -1,0 +1,69 @@
+┄ The element at `from` goes to `to`. Either outcome preserves the length.
+control relocate(source: [string], from: usize, to: usize)
+    ■ changed {values: [string]} │ miss {values: [string]}
+│ ~v := source
+│ n := len(v)
+│ Δ v.slide(from, to): moved │ out_of_bounds
+╞═ moved
+│ ┆ ⊢ from < len(v) ∧ to < len(v) ∧ len(v) = n
+│ ┆ ■ changed {v}
+╞═ out_of_bounds
+│ ┆ ⊢ (from ≥ len(v) ∨ to ≥ len(v)) ∧ len(v) = n
+│ ┆ ■ miss {v}
+╵
+
+control same_index(source: [u8], i: usize) ■ same {value: u8} │ missing
+│ ~v := source
+│ ? i ≥ len(v) → ■ missing
+│ before: u8 := v[i]
+│ Δ slide(~v, i, i): moved │ out_of_bounds → ⊥
+│ ⊢ v[i] = before
+│ ■ same {v[i]}
+╵
+
+control unchanged_on_miss(source: [u8], last: usize) ■ same {value: u8} │ missing
+│ ~v := source
+│ ? len(v) = 0 → ■ missing
+│ before: u8 := v[0]
+│ Δ v.slide(last, len(v)): moved → ⊥ │ out_of_bounds
+│ ⊢ v[0] = before
+│ ■ same {v[0]}
+╵
+
+┄ An ordered insert: the new last element goes before the first greater one.
+control insert_ordered(source: [u8], value: u8) ■ inserted {values: [u8]}
+│ ~v := source
+│ v.push(value)
+│ last := len(v) - 1
+│ ↻ find(at: usize := last)
+│ ║ ⊢ at ≤ last ∧ last < len(v)
+│ ║ ? at = 0 →
+│ ║ ┆ Δ v.slide(last, 0): moved │ out_of_bounds → ⊥
+│ ║ ┆ ■ inserted {v}
+│ ║ previous := at - 1
+│ ║ ? v[previous] > value → ↑ find(previous)
+│ ║ Δ v.slide(last, at): moved │ out_of_bounds → ⊥
+│ ║ ■ inserted {v}
+╵
+
+//! check
+//! run relocate(["a", "b", "c", "d"], 0, 2) => done changed {["b", "c", "a", "d"]}
+//! run relocate(["a", "b", "c", "d"], 3, 1) => done changed {["a", "d", "b", "c"]}
+//! run relocate(["a", "b", "c", "d"], 0, 3) => done changed {["b", "c", "d", "a"]}
+//! run relocate(["a", "b", "c", "d"], 3, 0) => done changed {["d", "a", "b", "c"]}
+//! run relocate(["a", "b", "c"], 1, 2) => done changed {["a", "c", "b"]}
+//! run relocate(["a", "b", "c"], 2, 1) => done changed {["a", "c", "b"]}
+//! run relocate(["a", "b"], 1, 1) => done changed {["a", "b"]}
+//! run relocate(["a", "b"], 0, 2) => done miss {["a", "b"]}
+//! run relocate(["a", "b"], 2, 0) => done miss {["a", "b"]}
+//! run relocate(["a"], 2, 2) => done miss {["a"]}
+//! run relocate([], 0, 0) => done miss {[]}
+//! run same_index([6, 9], 1) => done same {9}
+//! run same_index([], 0) => done missing
+//! run unchanged_on_miss([7, 9], 1) => done same {7}
+//! run unchanged_on_miss([], 0) => done missing
+//! run insert_ordered([], 5) => done inserted {[5]}
+//! run insert_ordered([2, 4, 6], 5) => done inserted {[2, 4, 5, 6]}
+//! run insert_ordered([2, 4, 6], 1) => done inserted {[1, 2, 4, 6]}
+//! run insert_ordered([2, 4, 6], 7) => done inserted {[2, 4, 6, 7]}
+//! run insert_ordered([2, 4, 4], 4) => done inserted {[2, 4, 4, 4]}

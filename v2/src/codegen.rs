@@ -6569,7 +6569,7 @@ fn emit_body_unit<'a>(
                     let swap_miss = if matches!(
                         op_kind,
                         Operation::Builtin {
-                            op: BuiltinOp::Swap,
+                            op: BuiltinOp::Swap | BuiltinOp::Slide,
                             ..
                         }
                     ) && let Some(next) = b.statements.get(s_idx + 1)
@@ -7716,6 +7716,7 @@ fn emit_builtin_call(
             on_done(em, &tag_reg, out_slots, vec![v_op]);
         }
         BuiltinOp::Swap => emit_swap(em, body, arguments, out_slots, swap_miss, on_done),
+        BuiltinOp::Slide => emit_slide(em, body, arguments, out_slots, swap_miss, on_done),
         BuiltinOp::Take => emit_take(em, body, arguments, out_slots, on_done),
         BuiltinOp::SplitOff => emit_split_off(em, body, arguments, out_slots, on_done),
         BuiltinOp::Append => emit_append(em, body, arguments, out_slots, on_done),
@@ -8316,6 +8317,141 @@ fn emit_swap(
         let _ = writeln!(
             em.code,
             "  {tag} = phi i32 [ 1, %{missed_label} ], [ 0, %{within_label} ], [ 0, %{move_label} ]"
+        );
+        on_done(em, &tag, out_slots, Vec::new());
+    }
+}
+
+/// Move the owner at `from` to `to` in the existing buffer: the owner is
+/// read, the owners between the two indices are moved by one element toward
+/// `from` in one block, and the owner is written at `to` (section 6.6). A
+/// tail's data pointer already addresses its first visible element.
+fn emit_slide(
+    em: &mut IrEmitter<'_, '_>,
+    body: &ControlBody,
+    arguments: &[Expr],
+    out_slots: &[Vec<String>],
+    miss_arm: Option<&str>,
+    on_done: impl FnOnce(&mut IrEmitter<'_, '_>, &str, &[Vec<String>], Vec<ReadOperand>),
+) {
+    em.reg
+        .needed_intrinsics
+        .insert("declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1 immarg)".into());
+    let operands = em.emit_exprs_ordered(arguments, &VarAccess::ControlSlots(body));
+    let [vector_ptr, from, to] = operands.as_slice() else {
+        unreachable!("resolved slide takes a vector borrow and two indices");
+    };
+    let Type::Vector(element) = arguments[0].ty().deref_type().clone() else {
+        unreachable!();
+    };
+    let element = em.llvm_ty(&element);
+    let u = em.usize_ty();
+    let length_ptr = em.fresh_reg();
+    let length = em.fresh_reg();
+    let from_ok = em.fresh_reg();
+    let to_ok = em.fresh_reg();
+    let valid = em.fresh_reg();
+    let distinct = em.fresh_reg();
+    let within_label = em.fresh_label("slide_in_bounds");
+    let missed_label = em.fresh_label("slide_out_of_bounds");
+    let move_label = em.fresh_label("slide_items");
+    let down_label = em.fresh_label("slide_down");
+    let up_label = em.fresh_label("slide_up");
+    let place_label = em.fresh_label("slide_place");
+    let done_label = em.fresh_label("slide_done");
+    let _ = writeln!(
+        em.code,
+        "  {length_ptr} = getelementptr %vn2.vec, ptr {vector_ptr}, i32 0, i32 1"
+    );
+    let _ = writeln!(em.code, "  {length} = load {u}, ptr {length_ptr}");
+    let _ = writeln!(em.code, "  {from_ok} = icmp ult {u} {from}, {length}");
+    let _ = writeln!(em.code, "  {to_ok} = icmp ult {u} {to}, {length}");
+    let _ = writeln!(em.code, "  {valid} = and i1 {from_ok}, {to_ok}");
+    let _ = writeln!(em.code, "  {distinct} = icmp ne {u} {from}, {to}");
+    let _ = writeln!(
+        em.code,
+        "  br i1 {valid}, label %{within_label}, label %{missed_label}"
+    );
+    // A forwarded miss has no arm bindings or history writes before its successor.
+    // Slide has evaluated every operand and has no result fields or pending drops.
+    let miss_next = miss_arm.unwrap_or(&done_label);
+    let _ = writeln!(em.code, "{missed_label}:");
+    let _ = writeln!(em.code, "  br label %{miss_next}");
+    let _ = writeln!(em.code, "{within_label}:");
+    let _ = writeln!(
+        em.code,
+        "  br i1 {distinct}, label %{move_label}, label %{done_label}"
+    );
+    let _ = writeln!(em.code, "{move_label}:");
+    let data = em.fresh_reg();
+    let _ = writeln!(em.code, "  {data} = load ptr, ptr {vector_ptr}");
+    let from_index = em.emit_zext_usize_to_i64(from);
+    let to_index = em.emit_zext_usize_to_i64(to);
+    let from_ptr = em.fresh_reg();
+    let to_ptr = em.fresh_reg();
+    let item = em.fresh_reg();
+    let forward = em.fresh_reg();
+    let _ = writeln!(
+        em.code,
+        "  {from_ptr} = getelementptr {element}, ptr {data}, i64 {from_index}"
+    );
+    let _ = writeln!(
+        em.code,
+        "  {to_ptr} = getelementptr {element}, ptr {data}, i64 {to_index}"
+    );
+    let _ = writeln!(em.code, "  {item} = load {element}, ptr {from_ptr}");
+    let _ = writeln!(
+        em.code,
+        "  {forward} = icmp ult i64 {from_index}, {to_index}"
+    );
+    let _ = writeln!(
+        em.code,
+        "  br i1 {forward}, label %{down_label}, label %{up_label}"
+    );
+    // With `from < to` the owners at `from + 1` through `to` go one index
+    // down, and with `to < from` those at `to` through `from - 1` one up.
+    for (label, low, high, down) in [
+        (&down_label, &from_index, &to_index, true),
+        (&up_label, &to_index, &from_index, false),
+    ] {
+        let low_ptr = if down { &from_ptr } else { &to_ptr };
+        let above = em.fresh_reg();
+        let count = em.fresh_reg();
+        let end = em.fresh_reg();
+        let bytes = em.fresh_reg();
+        let (destination, source) = if down {
+            (low_ptr, &above)
+        } else {
+            (&above, low_ptr)
+        };
+        let _ = writeln!(em.code, "{label}:");
+        let _ = writeln!(
+            em.code,
+            "  {above} = getelementptr {element}, ptr {low_ptr}, i64 1"
+        );
+        let _ = writeln!(em.code, "  {count} = sub i64 {high}, {low}");
+        let _ = writeln!(
+            em.code,
+            "  {end} = getelementptr {element}, ptr null, i64 {count}"
+        );
+        let _ = writeln!(em.code, "  {bytes} = ptrtoint ptr {end} to i64");
+        let _ = writeln!(
+            em.code,
+            "  call void @llvm.memmove.p0.p0.i64(ptr {destination}, ptr {source}, i64 {bytes}, i1 false)"
+        );
+        let _ = writeln!(em.code, "  br label %{place_label}");
+    }
+    let _ = writeln!(em.code, "{place_label}:");
+    let _ = writeln!(em.code, "  store {element} {item}, ptr {to_ptr}");
+    let _ = writeln!(em.code, "  br label %{done_label}");
+    let _ = writeln!(em.code, "{done_label}:");
+    if miss_arm.is_some() {
+        on_done(em, "0", out_slots, Vec::new());
+    } else {
+        let tag = em.fresh_reg();
+        let _ = writeln!(
+            em.code,
+            "  {tag} = phi i32 [ 1, %{missed_label} ], [ 0, %{within_label} ], [ 0, %{place_label} ]"
         );
         on_done(em, &tag, out_slots, Vec::new());
     }

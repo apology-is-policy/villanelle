@@ -1040,6 +1040,10 @@ pub enum BuiltinOp {
     Pop,
     Take,
     Swap,
+    /// `slide(values, from, to)` (section 6.6, the author's choice of
+    /// 14 December 2026): the element at `from` goes to `to`, and those
+    /// between go one index toward `from`.
+    Slide,
     SplitOff,
     Append,
     Get,
@@ -1084,6 +1088,7 @@ impl BuiltinOp {
             BuiltinOp::Pop => "pop",
             BuiltinOp::Take => "take",
             BuiltinOp::Swap => "swap",
+            BuiltinOp::Slide => "slide",
             BuiltinOp::SplitOff => "split_off",
             BuiltinOp::Append => "append",
             BuiltinOp::Get => "get",
@@ -1116,6 +1121,7 @@ impl BuiltinOp {
             | BuiltinOp::Truncate(_) => true,
             BuiltinOp::Insert => index == 1 || index == 2,
             BuiltinOp::Swap
+            | BuiltinOp::Slide
             | BuiltinOp::SplitOff
             | BuiltinOp::Pop
             | BuiltinOp::Get

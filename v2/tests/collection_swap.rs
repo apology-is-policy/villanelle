@@ -118,3 +118,30 @@ fn swap_requires_an_exclusive_vector_and_two_usize_indices() {
     let error = villanelle_v2::load_surface(&wrong).unwrap_err();
     assert!(error.contains("takes 2 index arguments"), "{error}");
 }
+
+// A miss says that one of the two indices is outside, and not which. The
+// tests above did not hold a checker that named the first (found with the
+// block move, 14 December 2026).
+#[test]
+fn a_swap_miss_does_not_say_which_index_is_outside() {
+    for (wrong, run) in [
+        ("i ≥ len(v)", "[4, 9], 0, 2"),
+        ("j ≥ len(v)", "[4, 9], 2, 0"),
+    ] {
+        let source = format!(
+            "control inspect(source : [u8], i : usize, j : usize)
+    ■ {{ done {{}} }}
+    ⊤ ▷ ~v : [u8] := source
+    ⊤ ▷ s : Δ swap(&~v, i, j) ▸ swapped {{}} │ out_of_bounds {{}}
+    s.out_of_bounds ▷ ⊢ {wrong}
+    ⊤ ▷ ■ done {{}}
+//! run inspect({run}) => stuck X7 E-Oblige
+"
+        );
+        let runs = script::check(&source);
+        assert!(runs.failures.is_empty(), "{:?}", runs.failures);
+        assert_eq!(runs.runs, 1);
+        let error = check::check(&villanelle_v2::load(&source).unwrap()).unwrap_err();
+        assert_eq!(error.clause, "P1", "{error}");
+    }
+}

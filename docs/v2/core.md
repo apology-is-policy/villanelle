@@ -865,8 +865,8 @@ admits `(W′, fault(message), ū)`.
   its payload. Between those two events exactly one slot holds `res(r)`.
 
 Built-in operations `op` behave as extern controls with fixed contracts and no
-host state, except for the collection shapes they change by [B5], and the elements exchanged by `swap`. They are
-`push`, `pop`, `take`, `swap`, `split_off`, `append`, `get`, `insert`, `remove`,
+host state, except for the collection shapes they change by [B5], and the elements exchanged by `swap` or moved by `slide`. They are
+`push`, `pop`, `take`, `swap`, `slide`, `split_off`, `append`, `get`, `insert`, `remove`,
 `entry_at`, `pop_first` and `emit`, and
 `checked_add`, `checked_sub`, `checked_mul` and `checked_div` for each integer
 type, with the contracts of the corpus prelude
@@ -902,6 +902,23 @@ the vector's length. An exchange transfers the owned elements with their
 identities and obligations. It invokes no destructor or host operation
 and requests no new buffer. The exclusive borrow follows [B3] on both
 outcomes.
+
+`slide(values, from, to)` borrows the vector exclusively. If both indices
+are less than its length, it moves the element at `from` to the index `to`,
+moves each element between the two by one index toward `from`, and selects
+`moved`: with `from < to` the elements at `from + 1` through `to` each go
+one index down, and with `to < from` those at `to` through `from - 1` each
+go one index up. Every other element keeps its index, and the elements
+between keep their order. Equal valid indices select `moved` and keep every
+element in place. If either index is outside the vector, it selects
+`out_of_bounds` and leaves every element in place. Both outcomes preserve
+the vector's length. As an exchange does, the move transfers the owned
+elements with their identities and obligations, invokes no destructor or
+host operation and requests no new buffer, and the exclusive borrow follows
+[B3] on both outcomes. It is the block move of an insertion: a sort finds
+the index for an element by comparisons that read the vector, and then
+moves the element there with one `slide`, where it took one `swap` for each
+index passed.
 
 The contracts of the collections give lengths; what the three bulk
 operations do with the elements is this (the author's choice of 2 December
@@ -2204,6 +2221,19 @@ the reference programs. The views of section 4.3 are this document's too:
 with one parameter in the place of each callable parameter, an instance
 keeps the names and the order of the parameters of its control.
 
+On 14 December 2026 the author chose a public checked block move for the
+insertion of the library's stable sort: an operation beside `swap` that
+moves one element to another index and moves those between by one. The
+other choices were a move private to the library, as its guarded merge is,
+and insertion by adjacent exchanges as before. An exchange for each index
+passed writes each element passed twice, and the block move writes it
+once; a private move would have left every other insertion in a program to
+the exchanges. The names are this document's, not the author's: `slide`,
+its parameters `from` and `to` and its alternative `moved` are those of the
+library's reference move `slide_owner`, and `out_of_bounds` is the miss of
+`swap`. So is the choice that equal valid indices select `moved`, as equal
+valid indices of `swap` select `swapped`.
+
 ## 12. Changes after acceptance
 
 The author accepted this document on 20 November 2026. What changed afterwards,
@@ -2276,3 +2306,4 @@ and what asked for it:
 | 11 December 2026 | [C1], [E-Slice], [E-Text] and [P5] specify checked and proved shared text ranges, including the origin of a returned substring. | The author selected `&string` for both whole and partial shared text and both forms of range selection. |
 | 11 December 2026 | [E-Text] specifies the scalar step, its byte positions and the scalar validity guarantee. | The author selected a guaranteed-valid `u32` for the item of a text walk. |
 | 13 December 2026 | The grammar of expressions has the select `‽ e → e │ e`, with the word `!?`. [E-Select] says that the condition and both branches are evaluated in order and that release code asks for a choice without a jump, which is not promised; [C1] types it and asks that its type be `copy`; [P7] says that both branches owe their obligations unconditionally; [E-Formula] reads it as the conditional. | The author's choice of 13 December 2026. A binary search written with `?` was compiled on x86-64 with a jump where Rust's uses `cmov`, and marking the choice by hand closed the gap (oracle section 16.81). A conditional cannot carry the mark, since only one of its branches may be evaluated. |
+| 14 December 2026 | Section 6.6 and the prelude specify the checked block move `slide`, with the outcomes `moved` and `out_of_bounds`; section 11 records the choice and which names are this document's. | The author's choice of 14 December 2026 for the insertion of the stable sort (plan, phase 5): a public operation that moves one element to another index and those between by one, through an exclusive vector borrow, with the vector unchanged on a bounds miss. |

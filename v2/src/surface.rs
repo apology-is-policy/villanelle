@@ -7336,22 +7336,23 @@ impl Elaborator {
                             ),
                         )))
                     }
-                    ("swap", Some(Type::Vector(_))) => {
+                    ("swap" | "slide", Some(Type::Vector(_))) => {
                         let [left, right] = arguments.as_slice() else {
-                            return fail(line, "C1", "`swap` takes 2 index arguments");
+                            return fail(line, "C1", format!("`{method}` takes 2 index arguments"));
                         };
                         let index = Type::Int(IntType::Usize);
                         let left = self.check_arg_into(left, &index, selection, ctx, out, line)?;
                         let right =
                             self.check_arg_into(right, &index, selection, ctx, out, line)?;
+                        let hit = if method == "swap" { "swapped" } else { "moved" };
                         Ok(Some((
-                            "swap".to_string(),
+                            method.to_string(),
                             vec![
                                 Expr::Borrow(BorrowMode::Exclusive, Box::new(receiver.clone())),
                                 left,
                                 right,
                             ],
-                            two_alts(("swapped", Vec::new()), ("out_of_bounds", Vec::new())),
+                            two_alts((hit, Vec::new()), ("out_of_bounds", Vec::new())),
                         )))
                     }
                     ("split_off", Some(Type::Vector(elem))) => {
@@ -7635,8 +7636,9 @@ impl Elaborator {
                             ),
                         )))
                     }
-                    "split_off" | "append" | "swap" => {
-                        let arity = if operation == "swap" { 3 } else { 2 };
+                    "split_off" | "append" | "swap" | "slide" => {
+                        let indexed = operation == "swap" || operation == "slide";
+                        let arity = if indexed { 3 } else { 2 };
                         if arguments.len() != arity {
                             return fail(
                                 line,
@@ -7663,7 +7665,7 @@ impl Elaborator {
                             out,
                             line,
                         )?;
-                        if operation == "swap" {
+                        if indexed {
                             let index = Type::Int(IntType::Usize);
                             let left = self.check_arg_into(
                                 &arguments[1],
@@ -7681,10 +7683,15 @@ impl Elaborator {
                                 out,
                                 line,
                             )?;
+                            let hit = if operation == "swap" {
+                                "swapped"
+                            } else {
+                                "moved"
+                            };
                             return Ok(Some((
-                                "swap".to_string(),
+                                operation.to_string(),
                                 vec![rec, left, right],
-                                two_alts(("swapped", Vec::new()), ("out_of_bounds", Vec::new())),
+                                two_alts((hit, Vec::new()), ("out_of_bounds", Vec::new())),
                             )));
                         }
                         if operation == "append" {

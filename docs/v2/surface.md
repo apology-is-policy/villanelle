@@ -867,6 +867,9 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   A vector's checked exchange is `Δ v.swap(i, j): swapped │ out_of_bounds`.
   Its call form is `Δ swap(~v, i, j)` with the same two outcomes.
   Both indices have type `usize` (core, section 6.6).
+  A vector's checked block move is `Δ v.slide(i, j): moved │ out_of_bounds`,
+  which moves the element at `i` to `j`. Its call form is
+  `Δ slide(~v, i, j)`, and its indices have type `usize` too.
 
 - **[U19] Tasks.** The task forms are the core's own (core, sections 6.12 and
   7.8), with arguments passed as [U11] says:
@@ -1464,3 +1467,4 @@ and what asked for it:
 | 11 December 2026 | [U10] walks text and borrowed substrings with an optional UTF-8 position. | The author selected byte positions and a guaranteed-valid `u32` scalar. |
 | 13 December 2026 | A trailing comment after an interior effect comma stays after that comma when the next effect begins a written line. | RS14. With `uses` moved to a continuation by the width, the comment went to the line of `■`. |
 | 13 December 2026 | Section 4.3 has the select `‽ c → a │ b`, and [G8] its word `!?`. | The author's choice of the select in the core (core, [E-Select]). |
+| 14 December 2026 | [U12] lists the method and call forms for the checked block move `slide`. | The author's choice of a public block move for the insertion of the stable sort, with the two outcomes of core section 6.6. |

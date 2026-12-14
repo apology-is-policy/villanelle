@@ -2783,6 +2783,7 @@ fn changes_collection(op: BuiltinOp, alt_pos: usize) -> bool {
         | BuiltinOp::Pop
         | BuiltinOp::Remove
         | BuiltinOp::Swap
+        | BuiltinOp::Slide
         | BuiltinOp::SplitOff
         | BuiltinOp::PopFirst => alt_pos == 0,
         BuiltinOp::Insert | BuiltinOp::Append => true,
@@ -4562,7 +4563,11 @@ impl<'a> BodyChecker<'a> {
                 let len_other = LinearTerm::var(len_other_id);
                 self.solver.eq(&len_new, &len_old.add(&len_other))
             }
-            (BuiltinOp::Swap, _) => {
+            // The exchange and the block move say the same of the vector:
+            // both indices are within it and its length is kept where the
+            // operation hits, equal indices leave it as it was, and a miss
+            // has an index outside it and leaves it as it was (section 6.6).
+            (BuiltinOp::Swap | BuiltinOp::Slide, _) => {
                 let [_, left, right] = operands else { return };
                 let left_in = self.solver.lt(left, &len_old);
                 let right_in = self.solver.lt(right, &len_old);
@@ -4637,13 +4642,14 @@ impl<'a> BodyChecker<'a> {
             BuiltinOp::Push
             | BuiltinOp::Pop
             | BuiltinOp::Swap
+            | BuiltinOp::Slide
             | BuiltinOp::SplitOff
             | BuiltinOp::Append
             | BuiltinOp::Insert
             | BuiltinOp::Remove
             | BuiltinOp::PopFirst => {
-                // A successful swap changes elements and preserves length. The other
-                // operations change the collection as specified by [B5].
+                // A successful swap or slide changes elements and preserves length.
+                // The other operations change the collection as specified by [B5].
                 if let Some(place) = target {
                     let old = translate_place(self.program, &mut self.solver, place, env);
                     if changes_collection(op, alt_pos) {
@@ -5991,6 +5997,7 @@ impl<'a> BodyChecker<'a> {
                     op: BuiltinOp::Pop
                         | BuiltinOp::Take
                         | BuiltinOp::Swap
+                        | BuiltinOp::Slide
                         | BuiltinOp::SplitOff
                         | BuiltinOp::Insert
                         | BuiltinOp::Remove

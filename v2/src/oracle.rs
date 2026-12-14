@@ -4351,6 +4351,40 @@ impl<'a> Machine<'a> {
                 }
                 Ok((0, Vec::new()))
             }
+            BuiltinOp::Slide => {
+                let from = integer(vals[1].clone())?
+                    .to_i128()
+                    .and_then(|i| usize::try_from(i).ok());
+                let to = integer(vals[2].clone())?
+                    .to_i128()
+                    .and_then(|i| usize::try_from(i).ok());
+                let Value::Ref { place, tag, .. } = vals.remove(0) else {
+                    return fail(10, "E-Extern", "`slide` requires an exclusive borrow");
+                };
+                self.access_tag(tag, &place, Access::Assign)?;
+                let Value::Vector(mut items) = self.read_place(&place)? else {
+                    return fail(10, "E-Extern", "`slide` on non-vector");
+                };
+                let (Some(from), Some(to)) = (from, to) else {
+                    return Ok((1, Vec::new()));
+                };
+                if from >= items.len() || to >= items.len() {
+                    return Ok((1, Vec::new()));
+                }
+                if from != to {
+                    // The elements between go one index toward `from`.
+                    let item = items.remove(from);
+                    items.insert(to, item);
+                    self.write_runtime_place(
+                        &place,
+                        tag,
+                        Value::Vector(items),
+                        false,
+                        Access::Assign,
+                    )?;
+                }
+                Ok((0, Vec::new()))
+            }
             BuiltinOp::SplitOff => {
                 // [B5]: split_off is a write access to the whole vector; it
                 // changes the vector only where `at` is within it (6.6).

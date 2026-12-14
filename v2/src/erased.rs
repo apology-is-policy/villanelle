@@ -2832,6 +2832,28 @@ impl<'a> Machine<'a> {
                 }
                 Ok((0, Vec::new()))
             }
+            BuiltinOp::Slide => {
+                let from = self.arith.word(&vals[1], IntType::Usize);
+                let to = self.arith.word(&vals[2], IntType::Usize);
+                let Value::Ref { place, .. } = vals.remove(0) else {
+                    return Err("`slide` requires an exclusive borrow".to_string());
+                };
+                let Value::Vector(mut items) = self.read_place(&place)? else {
+                    return Err("`slide` on non-vector".to_string());
+                };
+                if from >= items.len() as u64 || to >= items.len() as u64 {
+                    return Ok((1, Vec::new()));
+                }
+                // The elements between go one index toward `from`.
+                if from < to {
+                    items[from as usize..=to as usize].rotate_left(1);
+                    self.write_place(&place, Value::Vector(items))?;
+                } else if to < from {
+                    items[to as usize..=from as usize].rotate_right(1);
+                    self.write_place(&place, Value::Vector(items))?;
+                }
+                Ok((0, Vec::new()))
+            }
             BuiltinOp::SplitOff => {
                 let at = self.arith.word(&vals.remove(1), IntType::Usize);
                 let Value::Ref { place, .. } = vals.remove(0) else {

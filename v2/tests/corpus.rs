@@ -602,12 +602,13 @@ fn verify_native_specs(label: &str, program: &Program, specs: &[NativeRunSpec], 
 /// The built-in operations of the core (section 6.6), which the prelude
 /// lists with their contracts: the bulk operations `split_off`, `append` and
 /// `pop_first` and checked arithmetic among them, which the author added on
-/// 2 December 2026.
+/// 2 December 2026, and the block move `slide`, on 14 December.
 const OPERATIONS: &[&str] = &[
     "push",
     "pop",
     "take",
     "swap",
+    "slide",
     "split_off",
     "append",
     "get",
@@ -770,6 +771,14 @@ control swap_in(values: [u8], left: usize, right: usize)
 │ └ out_of_bounds → missing {items}
 ╵
 
+control slide_in(values: [u8], from: usize, to: usize)
+    ■ changed {values: [u8]} │ missing {values: [u8]}
+│ ~items := values
+│ ■ Δ the_slide(&~items, from, to)
+│ ├ moved         → changed {items}
+│ └ out_of_bounds → missing {items}
+╵
+
 control split_in(values: [u8], at: usize) ■ split {head: [u8], tail: [u8]} │ out_of_bounds {values: [u8]}
 │ ~items := values
 │ ■ Δ the_split_off(&~items, at): split {tail} → split {items, tail} │ out_of_bounds → out_of_bounds {items}
@@ -819,6 +828,11 @@ control trim_of(text: string) ■ done {trimmed: string}
 //! run swap_in([1, 2, 3], 2, 2) => done changed {[1, 2, 3]}
 //! run swap_in([1, 2, 3], 3, 0) => done missing {[1, 2, 3]}
 //! run swap_in([1, 2, 3], 0, 3) => done missing {[1, 2, 3]}
+//! run slide_in([1, 2, 3, 4], 3, 1) => done changed {[1, 4, 2, 3]}
+//! run slide_in([1, 2, 3, 4], 0, 2) => done changed {[2, 3, 1, 4]}
+//! run slide_in([1, 2, 3], 2, 2) => done changed {[1, 2, 3]}
+//! run slide_in([1, 2, 3], 3, 0) => done missing {[1, 2, 3]}
+//! run slide_in([1, 2, 3], 0, 3) => done missing {[1, 2, 3]}
 //! run split_in([1, 2, 3], 1) => done split {[1], [2, 3]}
 //! run split_in([1, 2, 3], 3) => done split {[1, 2, 3], []}
 //! run split_in([1, 2, 3], 4) => done out_of_bounds {[1, 2, 3]}
@@ -855,7 +869,7 @@ fn each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle
             "{name} is no operation of the core"
         );
     }
-    assert_eq!(names.len(), 17, "{names:?}");
+    assert_eq!(names.len(), 18, "{names:?}");
     let program = format!("{}{PRELUDE_RUNS}", prelude_program(&entries));
     let report = script::check_surface(&program);
     assert!(
@@ -863,5 +877,5 @@ fn each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle
         "{:?}\n{program}",
         report.failures
     );
-    assert_eq!(report.runs, 38);
+    assert_eq!(report.runs, 43);
 }
