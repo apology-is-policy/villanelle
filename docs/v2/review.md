@@ -697,9 +697,13 @@ checkpoint gives the core form (oracle section 16.200): grammar, [E-Select],
 checker and compiled code, with `select … !unpredictable`. The second gives
 the Rails form and the word `!?` (oracle section 16.201). The third has the
 ordered search choose its base by a select, which a cross compilation for
-x86-64 turns into `cmov` where it had a jump (oracle section 16.202). Until
-x86-64 is timed, the gap of oracle section 16.81 stays open. The generator
-follows.
+x86-64 turns into `cmov` where it had a jump (oracle section 16.202). The
+fourth times it on one hosted x86-64 runner (oracle section 16.203): with
+random needles the kernel at `u32` takes 0.82 to 1.02 times Rust's
+`partition_point`, where it took 1.7 to 6.2 times with a jump, and with one
+needle repeated it gives up the jump's advantage, as Rust does. The generic
+library on owning rows of oracle section 16.81 is not timed on x86-64. The
+generator follows.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to

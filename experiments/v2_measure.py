@@ -91,8 +91,15 @@ def environment(here):
             return run(*command).stdout.strip()
         except (OSError, SystemExit):
             return "unknown"
+    def machine():
+        if platform.system() != "Linux":
+            return output("sysctl", "-n", "machdep.cpu.brand_string")
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
+        return "unknown"
     return {
-        "machine": output("sysctl", "-n", "machdep.cpu.brand_string"),
+        "machine": machine(),
         "system": platform.platform(),
         "clang": output("clang", "--version").splitlines()[0],
         "rustc": output("rustc", "--version"),
@@ -114,9 +121,11 @@ def build(vn2, here, kernel, driver, rust, into):
     (into / "module-counted.ll").write_text(counted(module))
     (into / "module.h").write_text(run(str(vn2), "emit-c", str(program)).stdout)
     (into / "driver.c").write_text((here / driver).read_text())
+    # On Linux the system linker takes no LLVM bitcode; lld does.
+    linker = ["-fuse-ld=lld"] if platform.system() == "Linux" else []
     for name, ir in (("villanelle", "module.ll"), ("villanelle-counted", "module-counted.ll")):
         run("clang", "-O3", "-flto", "-Wall", "-Wextra", "-Werror", "-Wno-override-module",
-            ir, "driver.c", "-o", name, cwd=into)
+            *linker, ir, "driver.c", "-o", name, cwd=into)
     for name, extra in (("rust", []), ("rust-counted", ["--cfg", "allocation_counts"])):
         run("rustc", "--edition", "2021", "-C", "opt-level=3", *extra,
             str(here / rust), "-o", str(into / name))

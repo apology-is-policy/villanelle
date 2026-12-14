@@ -8398,6 +8398,47 @@ the run before (`experiments/ordered_bounds/results/v2`, now replaced) gave
 one run on this machine, so no change is claimed there. The time on x86-64
 is not measured yet.
 
+### 16.203 The select on x86-64, 13 December 2026
+
+`experiments/ordered_bounds/v2/hosted.sh` measures the kernel of section
+16.202 as it is (`select`) and as it was before (`jump`, from commit
+62dd0624), alternating, three rounds of the kernel's `measure.py` each (13
+trials of 200,000 queries a round), and writes the assembly of both modules.
+The driver and `experiments/v2_measure.py` run on Linux now: a monotonic
+clock, `malloc_usable_size`, the machine's name from `/proc/cpuinfo`, and
+`lld` for the link, since the system linker takes no LLVM bitcode. The
+macOS build is unchanged. A GitHub-hosted `ubuntu-24.04` runner (AMD EPYC
+9V45, Ubuntu clang 18.1.3, rustc 1.97.1) ran it in workflow run 49258534157
+from a validation branch whose workflow did only this. The medians over the
+rounds are in `experiments/ordered_bounds/results/x86-select/combined.csv`,
+each round's summary and environment beside them, and `select.s` and
+`jump.s`: the loops of `lower_bound`, `upper_bound` and `first_equal` have a
+`cmov` in `select.s` and none in `jump.s`, as in the cross compilation of
+section 16.202.
+
+Times per query in ns, against Rust's `partition_point` (the median of both
+builds' Rust runs):
+
+| Query, 4,096 values | `select` | `jump` | Rust |
+| --- | ---: | ---: | ---: |
+| Lower bound, random needles | 7.730 | 49.814 | 8.050 |
+| Upper bound, random needles | 9.595 | 49.077 | 11.700 |
+| First equal, random needles | 9.213 | 49.422 | 9.386 |
+| Lower bound, one needle repeated | 7.816 | 4.340 | 8.010 |
+
+With random needles on 128 values or more, `select` takes 0.820 to 1.019
+times Rust's time and `jump` 1.736 to 6.188. With one needle repeated, which
+the branch predictor learns, `jump` is faster than both, at 0.286 to 0.673
+times Rust, and `select` takes 0.775 to 1.059: a choice without a jump pays
+for both candidates where a jump would have been predicted. That is the
+trade the author chose with the select, and Rust's standard library makes
+the same one. `library_lower_bound`, which chooses both start and count by a
+test, is unchanged at 6.174 times Rust on random needles.
+
+So on this machine the gap of section 16.81 is closed for the kernel at
+`u32`. Not measured: the generic library on owning rows that section 16.81
+timed, Intel processors, and any machine other than one hosted runner.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
