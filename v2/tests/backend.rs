@@ -1281,8 +1281,9 @@ fn conditionals_run_in_compiled_code_as_in_the_oracle_e_cond() {
 fn selects_run_in_compiled_code_as_in_the_oracle_e_select() {
     // The author's choice of 13 December 2026. Compiled code computes both
     // branches and chooses with a `select` that asks for no jump: every run
-    // of the checked file and every run of the rule file that ends, at both
-    // widths, -O0 and -O2.
+    // of the checked file and of the Rails file, as the reader gives it to
+    // the core, and every run of the rule file that ends, at both widths,
+    // -O0 and -O2.
     let checked = include_str!("slice1/checked_select.core");
     let (program, _) = villanelle_v2::script::native_runs(checked).expect("native runs");
     villanelle_v2::check::check(&program).expect("the checker accepts the file");
@@ -1294,9 +1295,17 @@ fn selects_run_in_compiled_code_as_in_the_oracle_e_select() {
     // `larger`, `per`, the two of `sign`, `doubled`, `wide`, `either`,
     // `larger_of`, `nearer` and `steps`.
     assert!(marked >= 10, "{marked} marked selects");
+    let rails = include_str!("slice1_surface/selects.rails");
+    let tree = surface::elaborate(rails).expect("selects.rails reads");
+    let runs: Vec<&str> = rails
+        .lines()
+        .filter(|line| line.starts_with("//! run"))
+        .collect();
+    let printed = format!("{}\n{}\n", tree.print(), runs.join("\n"));
     for (label, source, count) in [
         ("checked_select", checked, 23),
         ("e-select", include_str!("slice1/e-select.core"), 19),
+        ("selects.rails", printed.as_str(), 11),
     ] {
         let (program, specs) = villanelle_v2::script::native_runs(source).expect("native runs");
         assert_eq!(specs.len(), count, "{label}");

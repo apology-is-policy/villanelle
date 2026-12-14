@@ -388,6 +388,7 @@ fn lex(source: &str) -> Result<Vec<Token>, ParseError> {
                 '<' if pair('-') => (Tok::Assign, 2),
                 '<' if pair('=') => (Tok::LessEqual, 2),
                 '<' => (Tok::Less, 1),
+                '!' if pair('?') => (Tok::Select, 2),
                 '!' if pair('=') => (Tok::NotEqual, 2),
                 '!' => (Tok::Not, 1),
                 '=' if pair('=') => (Tok::Equal, 2),

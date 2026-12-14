@@ -8344,6 +8344,26 @@ The erased interpreter evaluating a select as a conditional is an
 equivalent mutant on what is compared: it runs only where the oracle's run
 ends, and there both branches end and have no effects.
 
+### 16.201 The select in Rails, 13 December 2026
+
+The Rails reader takes `‽` and its word `!?` as one token (surface, [G8]).
+`!?` was free: `!` is the word for `¬`, and `¬ ?` without brackets reads in
+no program. The core text takes `!?` too, as it takes `=>` for `→`. Where
+the reader takes a conditional it takes a select, a field of a constructor
+included, whose arrow and bar belong to the select. The formatter writes
+`‽`. A line that begins with `‽` or `!?` is refused as no statement, and a
+select in an unbracketed operand as no expression ([G8]); a select of
+`string` is refused by [C1] in the core.
+
+Tests: `v2/tests/slice1_surface/selects.rails` (11 runs; in canonical form,
+accepted by the checker with the other Rails files, and run in compiled code
+by `selects_run_in_compiled_code_as_in_the_oracle_e_select`), and
+`g8_a_select_reads_in_glyph_and_word_form_where_a_value_stands`
+(`v2/tests/surface.rs`). Mutants: dropping the reader's `!?`, dropping its
+`‽`, reading a select as a conditional, letting the arrow of a select in a
+field begin arms, writing `?` for a select, and dropping the core text's
+`!?`: each fails at least one of these tests.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1,0 +1,40 @@
+┄ Selects in Rails form: `‽ c → a │ b` evaluates the condition and both
+┄ branches, and is the value of `a` where `c` holds and of `b` where it does
+┄ not (core, [E-Select]). Its type is `copy`, and its word form is
+┄ `!? c => a | b`. A function can select, and the second branch may be a
+┄ select, which chains.
+function larger(a: u32, b: u32): u32 := ‽ a ≥ b → a │ b
+
+pub control largest(a: u32, b: u32, c: u32) ■ result {value: u32} ⇐ value ≥ a ∧ value ≥ c
+│ ■ result {larger(larger(a, b), c)}
+╵
+
+pub control sign(a: i32) ■ result {value: i8}
+│ ■ result {‽ a < 0 → -1 │ ‽ a = 0 → 0 │ 1}
+╵
+
+┄ The value of the select is never zero, so it divides.
+pub control per(a: u32, b: u32) ■ result {value: u32}
+│ d := ‽ b = 0 → 1 │ b
+│ ■ result {a ÷ d}
+╵
+
+pub control offset(a: u16, wide: bool) ⊢ a ≤ 60000 ■ result {value: u16}
+│ ■ result {a + (‽ wide → 1000 │ 1)}
+╵
+
+pub control nearer(x: f64, y: f64) ■ result {value: f64}
+│ ■ result {‽ x < y → x │ y}
+╵
+
+//! run largest(3, 9, 4) => done result {9}
+//! run largest(3, 2, 4) => done result {4}
+//! run sign(-7) => done result {-1}
+//! run sign(0) => done result {0}
+//! run sign(12) => done result {1}
+//! run per(9, 0) => done result {9}
+//! run per(9, 2) => done result {4}
+//! run offset(5, true) => done result {1005}
+//! run offset(60000, false) => done result {60001}
+//! run nearer(1.5, 2.5) => done result {1.5}
+//! run nearer(NaN, 1.0) => done result {1.0}

@@ -5462,3 +5462,94 @@ control a(t: u32) ■ result {value: u64}
         assert!(error.to_string().contains(message), "{error}\n{source}");
     }
 }
+
+/// [G8], core [E-Select]: the select `‽ c → a │ b` and its word form
+/// `!? c => a | b` read wherever an expression does, the formatter writes
+/// the glyph, and the core text reads and prints it. It is a value: it
+/// begins no statement and no unbracketed operand, and its type is `copy`.
+#[test]
+fn g8_a_select_reads_in_glyph_and_word_form_where_a_value_stands() {
+    let word = "\
+control pick(a: u32, b: u32) exits result {value: u32} {
+    m := !? a >= b => a | b;
+    exit result {m};
+}
+";
+    let canonical = "\
+control pick(a: u32, b: u32) ■ result {value: u32}
+│ m := ‽ a ≥ b → a │ b
+│ ■ result {m}
+╵
+";
+    assert_eq!(
+        surface::format(word).expect("the word form reads"),
+        canonical
+    );
+    let core = surface::elaborate(word).expect("elaborates").print();
+    assert!(core.contains("⊤ ▷ m := ‽ a ≥ b → a │ b"), "{core}");
+    assert_eq!(core, surface::elaborate(canonical).unwrap().print());
+    // The core text reads the word too, and prints the glyph.
+    let text = "control f(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {!? a ≥ b → a │ b}
+";
+    let printed = villanelle_v2::text::parse(text).expect("reads").print();
+    assert!(printed.contains("result {‽ a ≥ b → a │ b}"), "{printed}");
+    // A select in a field of a constructor keeps its arrow and bar.
+    let field = "\
+struct span {low: u32, high: u32}
+
+control pick(a: u32, b: u32) ■ result {value: u32}
+│ s := span {‽ a ≤ b → a │ b, ‽ a ≤ b → b │ a}
+│ ■ result {s.high - s.low}
+╵
+//! run pick(3, 9) => done result {6}
+//! run pick(9, 3) => done result {6}
+";
+    let report = script::check_surface(field);
+    assert!(
+        report.failures.is_empty() && report.runs == 2,
+        "{:?}",
+        report.failures
+    );
+    assert_eq!(surface::format(field).expect("formats"), field);
+
+    for (clause, message, body) in [
+        (
+            "G8",
+            "expected a statement, found select",
+            "│ ‽ a ≥ b → ■ result {a}\n│ ■ result {b}\n",
+        ),
+        (
+            "G8",
+            "expected a statement, found select",
+            "│ !? a ≥ b → ■ result {a}\n│ ■ result {b}\n",
+        ),
+        (
+            "G8",
+            "expected an expression, found select",
+            "│ ■ result {a + ‽ a ≥ b → a │ b}\n",
+        ),
+    ] {
+        let source = format!(
+            "control pick(a: u32, b: u32) ■ result {{value: u32}}\n{body}╵\n//! reject {clause}\n"
+        );
+        let report = script::check_surface(&source);
+        assert!(
+            report.failures.is_empty(),
+            "{:?}\n{source}",
+            report.failures
+        );
+        assert_eq!(report.rejected.as_deref(), Some(clause), "{source}");
+        let error = surface::elaborate(&source).expect_err("the reader refuses it");
+        assert!(error.to_string().contains(message), "{error}\n{source}");
+    }
+    let text = "\
+control pick(flag: bool) ■ result {value: string}
+│ ■ result {‽ flag → \"l\" │ \"r\"}
+╵
+//! reject C1
+";
+    let report = script::check_surface(text);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.rejected.as_deref(), Some("C1"));
+}

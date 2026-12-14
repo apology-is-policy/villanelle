@@ -1295,6 +1295,8 @@ enum Tok {
     MapArrow,
     EmptyMap,
     Test,
+    /// `‽`, or `!?`: the select ([G8], core [E-Select]).
+    Select,
     Oblige,
     When,
     Impossible,
@@ -1546,6 +1548,7 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
                 '∧' => (Tok::And, 1),
                 '∨' => (Tok::Or, 1),
                 '¬' => (Tok::Not, 1),
+                '‽' => (Tok::Select, 1),
                 '÷' => (Tok::Slash, 1),
                 '~' => (Tok::Tilde, 1),
                 ',' => (Tok::Comma, 1),
@@ -1584,6 +1587,7 @@ fn lex_fragment(source: &str, base_line: u32) -> Result<Vec<Token>, Error> {
                 '<' if pair('-') => (Tok::Assign, 2),
                 '<' if pair('=') => (Tok::LessEqual, 2),
                 '<' => (Tok::Less, 1),
+                '!' if pair('?') => (Tok::Select, 2),
                 '!' if pair('=') => (Tok::NotEqual, 2),
                 '!' => (Tok::Not, 1),
                 other => {
@@ -3059,14 +3063,19 @@ impl Parser {
         })
     }
 
-    /// `? e₁ → e₂ │ e₃` ([G8], core [E-Cond]), or an operator expression. A
-    /// conditional in the condition or the first branch is bracketed; the
-    /// second branch may be one, which chains. A conditional in an operand
-    /// of an operator is bracketed too.
+    /// `? e₁ → e₂ │ e₃` ([G8], core [E-Cond]), the select `‽ e₁ → e₂ │ e₃`
+    /// (core [E-Select]), or an operator expression. A conditional or a
+    /// select in the condition or the first branch is bracketed; the second
+    /// branch may be one, which chains. One in an operand of an operator is
+    /// bracketed too.
     fn conditional(&mut self) -> Result<Expr, Error> {
-        if !self.eat(&Tok::Test) {
+        let choice = if self.eat(&Tok::Test) {
+            crate::typed::Choice::Branch
+        } else if self.eat(&Tok::Select) {
+            crate::typed::Choice::Select
+        } else {
             return self.binary(1);
-        }
+        };
         let condition = self.binary(1)?;
         self.expect(Tok::Arrow, "G8", "`→` after the condition of a conditional")?;
         let chosen = self.binary(1)?;
@@ -3077,7 +3086,7 @@ impl Parser {
         )?;
         let other = self.nested(|parser| parser.conditional())?;
         let expr = Expr::Cond(
-            crate::typed::Choice::Branch,
+            choice,
             Box::new(condition),
             Box::new(chosen),
             Box::new(other),
@@ -3125,9 +3134,9 @@ impl Parser {
                         return false;
                     }
                 }
-                // A conditional opens an expression in a field. Its arrow
-                // and bar belong to that expression.
-                Tok::Test if depth == 1 => return false,
+                // A conditional or a select opens an expression in a
+                // field. Its arrow and bar belong to that expression.
+                Tok::Test | Tok::Select if depth == 1 => return false,
                 Tok::Arrow | Tok::Bar | Tok::Ellipsis if depth == 1 => return true,
                 Tok::End => return false,
                 _ => {}
@@ -14735,8 +14744,11 @@ fn format_surface_expr_prec(out: &mut String, expr: &Expr, minimum: u8) {
             out.push_str(name);
             out.push_str(".count()");
         }
-        Expr::Cond(_, condition, chosen, other) => {
-            out.push_str("? ");
+        Expr::Cond(choice, condition, chosen, other) => {
+            out.push_str(match choice {
+                crate::typed::Choice::Branch => "? ",
+                crate::typed::Choice::Select => "‽ ",
+            });
             format_surface_expr_prec(out, condition, 1);
             out.push_str(" → ");
             format_surface_expr_prec(out, chosen, 1);

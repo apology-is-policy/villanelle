@@ -487,7 +487,7 @@ Expr   ::= literal | name | Expr . name | Place [ Expr ] | QName ( Arg,* )
          | Expr . name ( Arg,* ) | name { Expr,* } | name . name [{ Expr,* }]
          | [ Expr,* ] | ∅ | len ( Place ) | clone ( Place )
          | ( Expr ) | ¬ Expr | - Expr
-         | Expr op Expr | ? Expr → Expr │ Expr
+         | Expr op Expr | ? Expr → Expr │ Expr | ‽ Expr → Expr │ Expr
 Place  ::= name | Place . name | Place [ Expr ]
 Arg    ::= Expr | name ↦ Expr | ( name,* ) ↦ Expr
          | [&] Place [ Expr .. Expr ]
@@ -534,6 +534,14 @@ conditional, which chains, as `? a < 0 → -1 │ ? a = 0 → 0 │ 1`, and a
 conditional in the condition, in the first branch or in an operand is
 bracketed. The formatter writes it on one line. Where its type is not
 `copy`, its branches are values built for it (core, [C1]).
+
+A select `‽ c → a │ b` evaluates `c` and then both branches, and is the
+value of `a` where `c` holds and of `b` where it does not (core, [E-Select],
+the author's choice of 13 December 2026); its word form is `!? c => a | b`.
+Its type is `copy`. It is written, bound and bracketed as a conditional is,
+the two chain into each other, and the formatter writes it on one line. It
+is a value: a line that begins with `‽` is no test. Compiled code computes
+both branches and asks for a choice without a jump, which is not promised.
 
 Operators, loosest first: `∨`; `∧`; `= ≠ < ≤ > ≥` (not associative);
 `+ - +% -% +| -|`; `* ÷ mod *% *|`; unary `¬` and `-`. `+%`, `-%` and `*%`
@@ -1067,6 +1075,7 @@ The stored text is the glyph form with its rails. Nobody is asked to type it.
   | `↻` | `loop` | `⊥` | `impossible` |
   | `↑` | `again` | `←` | `<-` |
   | `?` | `if` | `↦` | `\|->` |
+  | `‽` | `!?` | | |
   | `&` | `ref` | `…` | `..` |
   | `~` | `mutable` | `∅` | `map {}` |
   | `▾` | `move` | `┄` | `//` |
@@ -1454,3 +1463,4 @@ and what asked for it:
 | 11 December 2026 | Section 4.3 admits a shared text range wherever `&string` is expected. | The author chose one shared text type for whole strings and substrings. |
 | 11 December 2026 | [U10] walks text and borrowed substrings with an optional UTF-8 position. | The author selected byte positions and a guaranteed-valid `u32` scalar. |
 | 13 December 2026 | A trailing comment after an interior effect comma stays after that comma when the next effect begins a written line. | RS14. With `uses` moved to a continuation by the width, the comment went to the line of `■`. |
+| 13 December 2026 | Section 4.3 has the select `‽ c → a │ b`, and [G8] its word `!?`. | The author's choice of the select in the core (core, [E-Select]). |
