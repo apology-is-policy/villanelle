@@ -713,6 +713,34 @@ condition that keeps the mark (oracle section 16.206), and the eighth makes
 compiled code use it, which closes RB31: the generic library takes 0.97 to
 1.03 times Rust's `partition_point` on a hosted x86-64 runner (oracle
 section 16.207).
+The ninth points oracle section 16.81 at the sections that closed its gap.
+
+Each checkpoint that changed code ran the twenty campaigns before it was
+committed; the fourth, sixth, seventh and ninth changed no code of the crate
+and ran the strict workflow alone. The last run is on the code of the
+eighth checkpoint; the ninth and tenth change only documents and records.
+All twenty commands exited zero with no finding. Against checkpoint 140,
+the eighteen reports of slices 1 to 4 are byte-identical. The two of slice 5
+changed with the fifth checkpoint, as derived there: the 10,000-seed
+campaign accepted all 10,000 programs (1,599,312 runs; 1,600,128 at
+checkpoint 140), and the mutant campaign of the first forty programs found
+nothing and lists `float-select` among the constructs it does not reach.
+The first, second, third, fifth and eighth checkpoints' campaigns were
+compared with the one before each, and only the fifth changed a report.
+[Campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/49287631724).
+Known gaps, found while writing the batch and not closed by it:
+
+- the select's times on x86-64 come from GitHub-hosted runners, one of each
+  model named in oracle sections 16.203, 16.205 and 16.207, and the
+  owning-row probe ran with one comparator; AMD processors were not timed
+  with the probe after RB31, and arm64 chose with `csel` before the select;
+- reading a condition through the tag covers a name of `bool` bound in each
+  arm of one decision to a literal or a parameter, in a control without a
+  task frame; a select whose condition is another phi, such as a name
+  assigned in a loop, may still lose its mark, and nothing measures that;
+- the select's mark is a hint: no test asks for a `cmov` in the code that
+  clang makes, only for the mark in the IR; the assembly of oracle sections
+  16.203 and 16.207 is the evidence that it is honoured.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
