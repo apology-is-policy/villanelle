@@ -66,18 +66,19 @@ control reverse_run<item>(values: &~[item], first: usize, end: usize)
 │ ║ ↑ reverse(lo + 1, last)
 ╵
 
-┄ Move the new element left only across strictly greater predecessors.
+┄ The new element goes before its strictly greater predecessors. The scan
+┄ leaves every owner in place, and one block move then makes room.
 control insert_at<order: comparator>(values: &~[order.item], first: usize, at: usize, rule: &order)
     ⊢ first ≤ at ∧ at < len(values)
     ■ inserted ⇐ len(values) = len(old(values))
 │ n := len(values)
-│ ↻ insert(i: usize := at)
-│ ║ ⊢ first ≤ i ∧ i < n ∧ len(values) = n
-│ ║ ? i = first → ■ inserted
-│ ║ previous := i - 1
-│ ║ Δ rule.compare(values[i], values[previous]): before │ equal → ■ inserted │ after → ■ inserted
-│ ║ Δ values.swap(previous, i): swapped │ out_of_bounds → ⊥
-│ ║ ↑ insert(previous)
+│ ↻ find(i: usize := at)
+│ ║ ⊢ first ≤ i ∧ i ≤ at ∧ at < n ∧ len(values) = n
+│ ║ ? i > first →
+│ ║ ┆ previous := i - 1
+│ ║ ┆ Δ rule.compare(values[at], values[previous]): before → ↑ find(previous) │ equal │ after
+│ ║ Δ values.slide(at, i): moved │ out_of_bounds → ⊥
+│ ║ ■ inserted
 ╵
 
 ┄ Keep a long natural run. Extend a short one to 32 elements or the end of the vector.

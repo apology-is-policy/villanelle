@@ -219,3 +219,40 @@ control unwind(input: [parcel]) ■ done faults
         }
     }
 }
+
+// The insertion reads the vector while it looks for the index, and then
+// moves the new element there with the elements between in one block (the
+// author's choice of 14 December 2026): its code has one block move in each
+// direction and no exchange.
+#[test]
+fn the_insertion_scans_and_then_moves_one_block() {
+    let typed = ordering::elaborate(&format!("{ORDERING}\n{ROWS}"))
+        .unwrap()
+        .resolve()
+        .unwrap();
+    check::check(&typed).unwrap().revalidate().unwrap();
+    for bits in [32, 64] {
+        let ir = codegen::emit_llvm(&typed, bits).unwrap();
+        let wrapper = ir
+            .split("\ndefine ")
+            .find(|function| function.starts_with("i32 @vn2_call_insert_at_"))
+            .expect("the C entry of the insertion");
+        let callee = wrapper
+            .split("call fastcc i32 @")
+            .nth(1)
+            .and_then(|rest| rest.split('(').next())
+            .expect("the insertion's control");
+        let body = ir
+            .split("\ndefine ")
+            .find(|function| function.starts_with(&format!("internal fastcc i32 @{callee}(")))
+            .expect("the insertion's body");
+        assert_eq!(
+            body.matches("call void @llvm.memmove.p0.p0.i64(").count(),
+            2
+        );
+        assert_eq!(body.matches("store %vn2.struct.").count(), 1, "{body}");
+        assert!(!body.contains("swap_items_"), "{body}");
+        // The miss of the move is proved impossible, and no tag is made for it.
+        assert!(!body.contains("phi i32 [ 1, %slide_out_of_bounds_"));
+    }
+}

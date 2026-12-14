@@ -8670,6 +8670,53 @@ exchange; a program cannot yet prove that a vector it keeps ordered is
 ordered. No time is measured here: the library's sort does not use the
 operation yet.
 
+### 16.209 The stable sort inserts by one block move, 14 December 2026
+
+`insert_at` of `v2/library/ordering.rails` extends a short run to 32
+elements (section 16.91) and repairs the order after an inconsistent
+schedule (section 16.94). It compared the new element with its predecessor
+and exchanged the two, one index at a time. It now compares the new
+element, where it stands, with its predecessors from the nearest, and then
+moves it before the last one that was greater with one `slide` (section
+16.208, the author's choice of 14 December). The pairs compared are the
+same owners in the same order and roles: after `k` exchanges the new
+element stood at `at - k`, and now stands at `at` throughout. An owner
+passed is written once where it was written twice. The contract of
+`insert_at` is unchanged; its loop keeps `first ≤ i ∧ i ≤ at ∧ at < n`,
+from which the checker proves that the slide cannot miss, so the arm of
+`out_of_bounds` is `⊥`.
+
+The compiler takes the library for the reviewed one only where its text
+has the pinned checksum (`is_standard_ordering`, section 16.95), which is
+the new text's. The three declarations by which it recognises the guarded
+merge, `merge_adjacent`, `slide_owner` and `comparator`, are as they were,
+and the tests of sections 16.95 and 16.96 pass on them.
+
+What held the insertion holds it still: every vector of up to four rows
+over three ranks, from each first index and in both directions, with the
+boundary cases at 31 to 65 rows, in the oracle and compiled at both
+widths and levels; the release of prepared resources in stable order; the
+repair; and the public sort (`library_ordering_extend`,
+`library_stable_sort`, `library_ordering`). One test is new:
+`the_insertion_scans_and_then_moves_one_block` asks that the code of the
+insertion hold the two block moves of a slide, one write of a row, no
+exchange and no tag for the miss. Six mutants each fail a test: an equal
+predecessor passed, which is not stable; the element always moved to the
+first index; the scan comparing the element at `i`; the scan stopping one
+before the first index; the move made the other way; and the text changed
+without its checksum, which the tests of the guarded merge fail.
+
+Read in the optimised IR of the insertion on rows of a `u32` and a
+string, for arm64 (`opt -O3` of LLVM 22.1.8 on `vn2 emit-llvm`): the two
+bounds tests of the slide are assumptions and no branch; the rank of the
+new element is loaded once, before the scan; and the comparator's
+direction, a `bool` behind its `&direction`, is loaded in every round.
+The parameter is a plain pointer, without the `dereferenceable` that a
+borrowed vector has (section 16.34), and the load stands behind the
+comparison of the ranks, so LLVM may not move it before the loop. No time
+is measured in this section, and the counts of comparisons and writes are
+those of the next.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
