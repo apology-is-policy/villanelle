@@ -22,29 +22,65 @@
 //! that value, the branch is drawn and evaluated on the history as it is,
 //! which asks more than [P7] does. What is known of the value is the hull
 //! of what is known of the two branches, wherever the condition goes.
+//!
+//! In one program with conditionals in two, one conditional in three is a
+//! select `‽ c → a │ b` ([E-Select]), chosen from a source of its own,
+//! `Generator.picks`. Both of its branches are evaluated, so each is drawn
+//! and evaluated on the history as it is, where the select is. A program in
+//! which no select is chosen draws nothing more from the other sources, so
+//! it is the program it was.
 
 use super::{Env, Expr, Generator, IntType, Lib, Range, Val};
+use crate::typed::Choice;
 
 impl Generator<'_> {
     /// `? c → a │ b` of type `ty`, each branch drawn where the condition
-    /// chooses it.
+    /// chooses it; or, in a program with selects, sometimes `‽ c → a │ b`,
+    /// each branch drawn where the select is evaluated.
     pub(super) fn conditional(&mut self, env: &Env, ty: IntType, depth: u8) -> Expr {
+        let choice = self.choice();
         let condition = self.gen_bool(env, depth - 1).0;
         let lib = self.lib();
-        let then = lib.chosen_by(&condition, true, env);
-        let otherwise = lib.chosen_by(&condition, false, env);
+        let then = lib.branch_env(choice, &condition, true, env);
+        let otherwise = lib.branch_env(choice, &condition, false, env);
         let chosen = self.operand(&then, ty, depth);
         let other = self.operand(&otherwise, ty, depth);
         Expr::Cond(
-            crate::typed::Choice::Branch,
+            choice,
             Box::new(condition),
             Box::new(chosen),
             Box::new(other),
         )
     }
+
+    /// Whether the conditional being written is a select ([E-Select]): one in
+    /// three in a program with selects, drawn from a source of their own.
+    pub(super) fn choice(&mut self) -> Choice {
+        if self.selects && self.picks.chance(1, 3) {
+            Choice::Select
+        } else {
+            Choice::Branch
+        }
+    }
 }
 
 impl Lib<'_> {
+    /// The history on which a branch of a conditional or a select is drawn
+    /// and evaluated: the one that the condition chooses it on, or for a
+    /// select, which evaluates both branches, `env` itself ([E-Select]).
+    pub(super) fn branch_env(
+        &self,
+        choice: Choice,
+        condition: &Expr,
+        polarity: bool,
+        env: &Env,
+    ) -> Env {
+        match choice {
+            Choice::Branch => self.chosen_by(condition, polarity, env),
+            Choice::Select => env.clone(),
+        }
+    }
+
     /// The history on which the branch that the condition chooses with the
     /// value `polarity` is evaluated: `env` narrowed by that value, or `env`
     /// itself where the condition cannot have it.
@@ -59,9 +95,11 @@ impl Lib<'_> {
 
     /// What is known of `? condition → chosen │ other`, as [`Lib::int`]
     /// gives it: the condition is evaluated with its obligations, and so is
-    /// each branch where the condition chooses it.
+    /// each branch where the condition chooses it, or wherever the select
+    /// is evaluated.
     pub(super) fn conditional(
         &self,
+        choice: Choice,
         condition: &Expr,
         chosen: &Expr,
         other: &Expr,
@@ -69,8 +107,8 @@ impl Lib<'_> {
         fit: Option<IntType>,
     ) -> Option<Val> {
         self.boolean(condition, env, fit.is_some())?;
-        let a = self.int(chosen, &self.chosen_by(condition, true, env), fit)?;
-        let b = self.int(other, &self.chosen_by(condition, false, env), fit)?;
+        let a = self.int(chosen, &self.branch_env(choice, condition, true, env), fit)?;
+        let b = self.int(other, &self.branch_env(choice, condition, false, env), fit)?;
         Some(Val {
             flow: a.flow.hull(b.flow),
             // [I14]: the term of a conditional has no interval of its type,
@@ -107,6 +145,59 @@ mod tests {
             Box::new(chosen),
             Box::new(other),
         )
+    }
+
+    /// [E-Select], [P7], [I14]: a select owes both branches' obligations
+    /// wherever it is evaluated, so a branch cannot rely on its condition;
+    /// its value is the hull of the branches, as a conditional's is.
+    #[test]
+    fn a_select_owes_both_branches_on_the_history_as_it_is_e_select() {
+        let types = Types::default();
+        let lib = Lib {
+            functions: &[],
+            types: &types,
+        };
+        let mut env = Env::new();
+        env.insert("x".to_string(), slot(0, 255));
+        let u8_ = Some(IntType::U8);
+        let small = bin(Binary::Less, name("x"), int(10));
+        let select = |condition: Expr, chosen: Expr, other: Expr| {
+            Expr::Cond(
+                Choice::Select,
+                Box::new(condition),
+                Box::new(chosen),
+                Box::new(other),
+            )
+        };
+        // `x + 200` fits a `u8` only where `x < 10`: a conditional may rely
+        // on that, a select may not.
+        let relying = select(small.clone(), bin(Binary::Add, name("x"), int(200)), int(3));
+        assert!(lib.int(&relying, &env, u8_).is_none());
+        assert!(
+            lib.int(
+                &cond(small.clone(), bin(Binary::Add, name("x"), int(200)), int(3)),
+                &env,
+                u8_
+            )
+            .is_some()
+        );
+        let total = select(small.clone(), bin(Binary::Add, name("x"), int(0)), int(3));
+        let val = lib
+            .int(&total, &env, u8_)
+            .expect("both branches fit everywhere");
+        assert_eq!(val.flow, Range::new(0, 255));
+        assert_eq!((val.declared, val.constant), (Range::ALL, None));
+        // The history on which a branch is drawn is the one as it is.
+        let narrowed = lib.branch_env(Choice::Branch, &small, true, &env);
+        let whole = lib.branch_env(Choice::Select, &small, true, &env);
+        assert_ne!(
+            format!("{:?}", narrowed.get("x").map(|slot| &slot.know)),
+            format!("{:?}", whole.get("x").map(|slot| &slot.know))
+        );
+        assert_eq!(
+            format!("{:?}", whole.get("x").map(|slot| &slot.know)),
+            format!("{:?}", env.get("x").map(|slot| &slot.know))
+        );
     }
 
     /// [E-Cond], [P7], [I14]: a branch owes its obligations only where its

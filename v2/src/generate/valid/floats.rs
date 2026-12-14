@@ -114,10 +114,13 @@ impl Lib<'_> {
             // [E-Cond], [C1], [P7]: the condition is evaluated, and each
             // branch where the condition chooses it; the branches have one
             // type, which a literal takes.
-            Expr::Cond(_, condition, chosen, other) => {
+            // A select evaluates both branches wherever it is ([E-Select]).
+            Expr::Cond(choice, condition, chosen, other) => {
                 self.boolean(condition, env, evaluated)?;
-                let a = self.float(chosen, &self.chosen_by(condition, true, env), evaluated)?;
-                let b = self.float(other, &self.chosen_by(condition, false, env), evaluated)?;
+                let then = self.branch_env(*choice, condition, true, env);
+                let otherwise = self.branch_env(*choice, condition, false, env);
+                let a = self.float(chosen, &then, evaluated)?;
+                let b = self.float(other, &otherwise, evaluated)?;
                 match (a, b) {
                     (Some(x), Some(y)) if x != y => None,
                     _ => Some(a.or(b)),
@@ -268,14 +271,15 @@ impl Generator<'_> {
     /// `? c → a │ b` of the float type `ty`, each branch drawn on the
     /// history that the condition chooses it on (`conditionals.rs`).
     fn float_conditional(&mut self, env: &Env, ty: FloatType, depth: u8) -> Expr {
+        let choice = self.choice();
         let condition = self.gen_bool(env, depth - 1).0;
         let lib = self.lib();
-        let then = lib.chosen_by(&condition, true, env);
-        let otherwise = lib.chosen_by(&condition, false, env);
+        let then = lib.branch_env(choice, &condition, true, env);
+        let otherwise = lib.branch_env(choice, &condition, false, env);
         let chosen = self.propose_float(&then, ty, depth - 1);
         let other = self.propose_float(&otherwise, ty, depth - 1);
         Expr::Cond(
-            crate::typed::Choice::Branch,
+            choice,
             Box::new(condition),
             Box::new(chosen),
             Box::new(other),

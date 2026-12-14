@@ -8439,6 +8439,38 @@ So on this machine the gap of section 16.81 is closed for the kernel at
 `u32`. Not measured: the generic library on owning rows that section 16.81
 timed, Intel processors, and any machine other than one hosted runner.
 
+### 16.204 Generated selects, 13 December 2026
+
+The generator of slice 5 writes selects. In one program with conditionals
+in two, one conditional in three, of an integer or a float type, is
+`‽ c → a │ b`, chosen from a source of its own (`Generator.picks`). Both
+branches are drawn and evaluated with their obligations on the history
+where the select is, not narrowed by the condition, since both are
+evaluated ([E-Select], [P7]); `Lib::branch_env` says which history a branch
+has. Coverage counts `select` and `float-select`.
+
+Of the first 200,000 programs of slice 5, 24,094 changed: 24,051 hold a
+select, and 43 drew one that the generator then discarded, which changed
+what came after. With the choice of a select made never true, the source
+still drawn, all 200,000 programs are byte for byte those of checkpoint
+150.4. Of the first 10,000, 1,169 changed, and 1,164 hold `select` (6,496
+sites) and 57 `float-select` (107). Within the first 63 seeds of the
+breadth harness, seeds 11 and 59 are the first of each, and the checker's
+seeds include both; its count of accepted programs stays 42. Of the first
+forty programs, which the mutant campaign and the audit read, seeds 11 and
+35 changed. The audit of slice 5 was drawn again: seven pairs left it, six
+of those seeds and one of an unchanged program that fell past the end of a
+draw of 148 (145 before; the checker rejected 23 where it rejected 20), and
+seven of seeds 11 and 35 came in, six ordinarily equivalent and one valid,
+each explained in `v2/tests/audit/slice5.txt`.
+
+`a_select_owes_both_branches_on_the_history_as_it_is_e_select`
+(`generate/valid/conditionals.rs`) asks that a select whose branch relies
+on its condition be known as nothing, where the conditional is known. It
+fails if a select's branch is narrowed by the condition. Not writing the
+coverage hit, or never choosing a select, fails the breadth harness and the
+checker's harness test.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -710,8 +710,8 @@ impl Lib<'_> {
                 self.int(&sig.body, &inner, None)
             }
             // [E-Cond], [I14], [P7] (`conditionals.rs`).
-            Expr::Cond(_, condition, chosen, other) => {
-                self.conditional(condition, chosen, other, env, fit)
+            Expr::Cond(choice, condition, chosen, other) => {
+                self.conditional(*choice, condition, chosen, other, env, fit)
             }
             _ => None,
         }
@@ -1179,6 +1179,11 @@ struct Generator<'r> {
     /// so that a program in which none is chosen is the program it was.
     float_conditionals: bool,
     float_choices: Rng,
+    /// Whether a conditional may be written as a select `‽` (a program with
+    /// conditionals), with a source of its own for that choice, so that a
+    /// program in which none is chosen is the program it was.
+    selects: bool,
+    picks: Rng,
     /// A name that the operands of the next call take where a parameter is
     /// a borrow of its type (`changes.rs`).
     offer: Option<String>,
@@ -3957,6 +3962,8 @@ pub fn valid(rng: &mut Rng) -> Program {
         choices: Rng::new(0),
         float_conditionals: false,
         float_choices: Rng::new(0),
+        selects: false,
+        picks: Rng::new(0),
         offer: None,
         closures: false,
         lambdas: Rng::new(0),
@@ -4018,7 +4025,8 @@ pub fn valid_tasks(rng: &mut Rng) -> Program {
 /// saturating operators of phase 5 Numbers (`numbers.rs`), and in half of
 /// those floats (`floats.rs`); in one in two changes to a copy of a map that
 /// the run may be given long (`changes.rs`, RG17); and in one in four
-/// conditional expressions (`conditionals.rs`); and in one in four
+/// conditional expressions (`conditionals.rs`), in half of those some
+/// written as selects; and in one in four
 /// closures: callable parameters, lambdas and the functions and controls
 /// given for them (`closures.rs`). One in four programs may assemble strings
 /// by observing strings and decimal integers in its current scope ([E-Text]).
@@ -4052,6 +4060,9 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     // One in two of those with floats too writes float conditionals.
     let mut float_choices = Rng::new(mix(&[rng.clone().word(), 0x66636e64]));
     let float_conditionals = floats && conditionals && float_choices.chance(1, 2);
+    // One in two of those with conditionals writes some of them as selects.
+    let mut picks = Rng::new(mix(&[rng.clone().word(), 0x73656c65]));
+    let selects = conditionals && picks.chance(1, 2);
     // One in four has closures.
     let mut lambdas = Rng::new(mix(&[rng.clone().word(), 0x636c6f73]));
     let closures = breadth && lambdas.chance(1, 4);
@@ -4131,6 +4142,8 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         choices,
         float_conditionals,
         float_choices,
+        selects,
+        picks,
         offer: None,
         closures,
         lambdas,

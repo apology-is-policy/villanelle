@@ -703,7 +703,7 @@ random needles the kernel at `u32` takes 0.82 to 1.02 times Rust's
 `partition_point`, where it took 1.7 to 6.2 times with a jump, and with one
 needle repeated it gives up the jump's advantage, as Rust does. The generic
 library on owning rows of oracle section 16.81 is not timed on x86-64. The
-generator follows.
+fifth has the generator of slice 5 write selects (oracle section 16.204).
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to

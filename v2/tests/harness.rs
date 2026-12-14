@@ -468,7 +468,8 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// each float type, a conditional of each float type, a slice of a
 /// vector of each float type, a view field borrowing each float type and a
 /// boxed tree with leaves of each float type; a key that `entry_at` found in a
-/// copy of a map removed from it (RG17); a conditional expression; and of
+/// copy of a map removed from it (RG17); a conditional expression, and a
+/// select of an integer type and of a float type (seeds 11 and 59); and of
 /// the closures a parameter of a function type and one of a control type,
 /// a call of the first and a decision on the second, a lambda with and
 /// without captures, a function and a control given by name and a
