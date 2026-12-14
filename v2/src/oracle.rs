@@ -9,9 +9,9 @@ use crate::host::{Completion, Host};
 use crate::int::Int;
 use crate::syntax::escape_string;
 use crate::typed::{
-    self, Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Command, Comparison, Control,
-    ControlBody, ControlId, Expr, Float, FloatType, Kind, Operation, OutcomeId, Place, PlaceStep,
-    Program, ResourceId, Selector, SiteId, StructId, Type, VarId, VarRef, VariantId,
+    self, Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Choice, Command, Comparison,
+    Control, ControlBody, ControlId, Expr, Float, FloatType, Kind, Operation, OutcomeId, Place,
+    PlaceStep, Program, ResourceId, Selector, SiteId, StructId, Type, VarId, VarRef, VariantId,
 };
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;
@@ -1686,9 +1686,17 @@ impl Evaluator<'_> {
             Expr::Or(left, right) => {
                 Value::Bool(boolean(self.value(left, env)?)? || boolean(self.value(right, env)?)?)
             }
+            // [E-Select]: the condition and both branches are evaluated, in
+            // that order, and then one value is chosen.
+            Expr::Cond(Choice::Select, condition, chosen, other, _) => {
+                let holds = boolean(self.value(condition, env)?)?;
+                let chosen = self.value(chosen, env)?;
+                let other = self.value(other, env)?;
+                if holds { chosen } else { other }
+            }
             // [E-Cond]: only the branch that the condition chooses is
             // evaluated.
-            Expr::Cond(condition, chosen, other, _) => {
+            Expr::Cond(Choice::Branch, condition, chosen, other, _) => {
                 if boolean(self.value(condition, env)?)? {
                     self.value(chosen, env)?
                 } else {
@@ -1907,7 +1915,9 @@ impl Evaluator<'_> {
                 let right = boolean(self.term(right, env)?)?;
                 Value::Bool(left || right)
             }
-            Expr::Cond(condition, chosen, other, _) => {
+            // A formula has no order of evaluation and its terms are total
+            // ([E-Formula]), so `‽` is `?` here.
+            Expr::Cond(_, condition, chosen, other, _) => {
                 if boolean(self.term(condition, env)?)? {
                     self.term(chosen, env)?
                 } else {
@@ -3017,7 +3027,17 @@ impl<'a> Machine<'a> {
             // [E-Cond]: the condition is read, and the branch it chooses is
             // evaluated as the conditional is, consumed or read; the other
             // branch is not evaluated.
-            Expr::Cond(condition, chosen, other, _) => {
+            // [E-Select]: the condition is read, both branches are evaluated
+            // as the select is, and then one value is chosen. Its type is
+            // `copy` ([C1]), so evaluating the other branch consumes nothing.
+            Expr::Cond(Choice::Select, condition, chosen, other, _) => {
+                let holds = boolean(self.eval_expr(condition, false)?)?;
+                let chosen = self.eval_expr(chosen, consumed)?;
+                let other = self.eval_expr(other, consumed)?;
+                self.count("E-Select");
+                if holds { chosen } else { other }
+            }
+            Expr::Cond(Choice::Branch, condition, chosen, other, _) => {
                 let holds = boolean(self.eval_expr(condition, false)?)?;
                 self.count("E-Cond");
                 self.eval_expr(if holds { chosen } else { other }, consumed)?

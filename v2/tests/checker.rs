@@ -2562,3 +2562,79 @@ control limited(a : u32) ■ { result {value : u32} ⇐ value ≤ 10 }
 ",
     );
 }
+
+#[test]
+fn a_select_owes_both_branches_wherever_it_is_evaluated_e_select_p7() {
+    // The author's choice of 13 December 2026. Both branches of a select are
+    // evaluated whatever the condition is, so each owes its division and
+    // its overflow wherever the select is evaluated ([E-Select], [P7]).
+    done_and_accepted(
+        "P5",
+        "control share(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {‽ b ≠ 0 → a ÷ (b +| 1) │ 0}
+
+//! run share(9, 0) => done result {0}
+//! run share(9, 3) => done result {2}
+",
+    );
+    stuck_and_rejected(
+        "P5",
+        "control share(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {‽ b ≠ 0 → a ÷ b │ 0}
+
+//! run share(9, 0) => stuck X7 E-Arith
+",
+    );
+    done_and_accepted(
+        "P5",
+        "control doubled(delay : u32, limit : u32) ⊢ delay ≤ 1000 ■ { result {value : u32} }
+⊤ ▷ next : u32 := ‽ delay ≥ limit ÷ 2 → delay * 2 │ limit
+⊤ ▷ ■ result {next}
+
+//! run doubled(1000, 4000000000) => done result {4000000000}
+//! run doubled(1000, 10) => done result {2000}
+",
+    );
+    stuck_and_rejected(
+        "P5",
+        "control doubled(delay : u32, limit : u32) ■ { result {value : u32} }
+⊤ ▷ next : u32 := ‽ delay ≤ limit ÷ 2 → delay * 2 │ limit
+⊤ ▷ ■ result {next}
+
+//! run doubled(3000000000, 4000000000) => stuck X7 E-Arith
+",
+    );
+    // A function body owes both branches too ([P8]).
+    stuck_and_rejected(
+        "P5",
+        "function portion(a : u32, b : u32) : u32 := ‽ b ≠ 0 → a ÷ b │ 0
+
+control portioned(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {portion(a, b)}
+
+//! run portioned(9, 0) => stuck X7 E-Arith
+",
+    );
+    // [I14]: the value is the first branch where the condition holds and
+    // the second where it does not.
+    done_and_accepted(
+        "P1",
+        "control larger(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ x : u32 := ‽ a ≥ b → a │ b
+⊤ ▷ ⊢ x ≥ a ∧ x ≥ b ∧ (x = a ∨ x = b)
+⊤ ▷ ■ result {x}
+
+//! run larger(1, 2) => done result {2}
+",
+    );
+    stuck_and_rejected(
+        "P1",
+        "control larger(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ x : u32 := ‽ a ≥ b → a │ b
+⊤ ▷ ⊢ x = a
+⊤ ▷ ■ result {x}
+
+//! run larger(1, 2) => stuck X7 E-Oblige
+",
+    );
+}

@@ -539,7 +539,7 @@ impl Coverage {
                 self.expressions(left);
                 self.expressions(right);
             }
-            typed::Expr::Cond(condition, chosen, other, ty) => {
+            typed::Expr::Cond(_, condition, chosen, other, ty) => {
                 self.hit("conditional");
                 if let Type::Float(ty) = ty {
                     self.hit(match ty {

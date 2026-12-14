@@ -1,0 +1,73 @@
+┄ [E-Select] `‽ e₁ → e₂ │ e₃` evaluates the condition and then both
+┄ branches, the first before the second; its value is that of the branch
+┄ the condition chooses. The branch it does not choose is evaluated too, so
+┄ a branch cannot rely on the condition: the select is stuck where either
+┄ branch is.
+control larger(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {‽ a ≥ b → a │ b}
+
+control share(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {‽ b ≠ 0 → a ÷ b │ 0}
+
+┄ The first branch is evaluated before the second, so where both would be
+┄ stuck the first one is.
+control ordered(n : u32, d : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {‽ d = 0 → u32(u8(n)) │ n ÷ d}
+
+┄ The second branch may be a select or a conditional, which chains; a
+┄ conditional branch of a select is evaluated as the select's branch is, and
+┄ then chooses as a conditional does.
+control sign(a : i32) ■ { result {value : i8} }
+⊤ ▷ ■ result {‽ a < 0 → -1 │ ‽ a = 0 → 0 │ 1}
+
+control ratio(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {? a = 0 ∨ b = 0 → 0 │ ‽ a ≥ b → a ÷ b │ b ÷ a}
+
+control guarded(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {‽ b = 0 → 0 │ (? b ≠ 0 → a ÷ b │ 0)}
+
+┄ A select of `bool` in a test, one of floats, and one in the body of a
+┄ function, where it is evaluated as in a statement.
+control either(a : bool, b : bool, c : bool) ■ { yes │ no }
+⊤ ▷ t : ? (‽ a → b │ c)
+t.true ▷ ■ yes
+t.false ▷ ■ no
+
+control nearer(x : f64, y : f64) ■ { result {value : f64} }
+⊤ ▷ ■ result {‽ x < y → x │ y}
+
+function portion(a : u32, b : u32) : u32 := ‽ b ≠ 0 → a ÷ b │ 0
+
+control portioned(a : u32, b : u32) ■ { result {value : u32} }
+⊤ ▷ ■ result {portion(a, b)}
+
+┄ In a formula a select is the conditional on the same operands
+┄ ([E-Formula]): its terms have values whichever is chosen.
+control past(a : u8) ⊢ (‽ a = 255 → a + 1 │ 0) ≠ 256 ■ { ok }
+⊤ ▷ ■ ok
+
+//! run larger(3, 9) => done result {9}
+//! run larger(9, 3) => done result {9}
+//! run share(9, 3) => done result {3}
+//! run share(9, 0) => stuck X7 E-Arith
+//! run ordered(7, 7) => done result {1}
+//! run ordered(7, 0) => stuck X7 E-Arith
+//! run ordered(300, 0) => stuck X7 E-Convert
+//! run ordered(300, 3) => stuck X7 E-Convert
+//! run sign(-7) => done result {-1}
+//! run sign(0) => done result {0}
+//! run sign(12) => done result {1}
+//! run ratio(9, 3) => done result {3}
+//! run ratio(3, 9) => done result {3}
+//! run ratio(0, 5) => done result {0}
+//! run guarded(9, 0) => done result {0}
+//! run guarded(9, 3) => done result {3}
+//! run either(true, true, false) => done yes
+//! run either(true, false, true) => done no
+//! run either(false, false, true) => done yes
+//! run nearer(1.5, 2.5) => done result {1.5}
+//! run nearer(NaN, 1.0) => done result {1.0}
+//! run portioned(9, 3) => done result {3}
+//! run portioned(9, 0) => stuck X7 E-Arith
+//! run past(7) => done ok
+//! run past(255) => not-an-execution

@@ -10,10 +10,10 @@ use crate::int::Int;
 use crate::syntax;
 use crate::typed::{
     Alternative, Arithmetic, Arm, Body, BodyId, BorrowMode, BoundaryDef, BoundaryId, BuiltinOp,
-    Callable, CallableResult, Callee, Command, Comparison, Control, ControlBody, ControlId, Expr,
-    FloatType, Function, FunctionId, IntType, Kind, LoopHead, Operation, OutcomeDef, OutcomeId,
-    Overflow, Parameter, Place, PlaceStep, Program, ResourceDef, ResourceId, Selector, Site,
-    SiteId, Statement, StructDef, StructId, Type, Var, VarId, VarRef, VariantConstructor,
+    Callable, CallableResult, Callee, Choice, Command, Comparison, Control, ControlBody, ControlId,
+    Expr, FloatType, Function, FunctionId, IntType, Kind, LoopHead, Operation, OutcomeDef,
+    OutcomeId, Overflow, Parameter, Place, PlaceStep, Program, ResourceDef, ResourceId, Selector,
+    Site, SiteId, Statement, StructDef, StructId, Type, Var, VarId, VarRef, VariantConstructor,
     VariantDef, VariantId,
 };
 use std::borrow::Cow;
@@ -117,7 +117,7 @@ fn literal_default(expr: &syntax::Expr) -> Type {
 pub(crate) fn float_literal(expr: &syntax::Expr) -> bool {
     match expr {
         syntax::Expr::Float(_) => true,
-        syntax::Expr::Cond(_, chosen, other) => float_literal(chosen) || float_literal(other),
+        syntax::Expr::Cond(_, _, chosen, other) => float_literal(chosen) || float_literal(other),
         syntax::Expr::Unary(syntax::Unary::Negate, inner) => float_literal(inner),
         syntax::Expr::Binary(operator, left, right) if operator.level() > 3 => {
             float_literal(left) || float_literal(right)
@@ -995,15 +995,17 @@ impl Typer<'_> {
                     (None, None) => None,
                 }
             }
-            syntax::Expr::Cond(_, chosen, other) => match (self.kind(chosen)?, self.kind(other)?) {
-                (Some(a), Some(b)) if a != b => {
-                    return self.error(format!(
-                        "the branches of a conditional have the types {a} and {b}"
-                    ));
+            syntax::Expr::Cond(_, _, chosen, other) => {
+                match (self.kind(chosen)?, self.kind(other)?) {
+                    (Some(a), Some(b)) if a != b => {
+                        return self.error(format!(
+                            "the branches of a conditional have the types {a} and {b}"
+                        ));
+                    }
+                    (Some(a), _) | (_, Some(a)) => Some(a),
+                    (None, None) => None,
                 }
-                (Some(a), _) | (_, Some(a)) => Some(a),
-                (None, None) => None,
-            },
+            }
             syntax::Expr::Call(name, _) if name == "$text_join" => Some(Type::String),
             syntax::Expr::Call(name, arguments) => {
                 if let Some((_, Type::Callable(callable))) = self.scope.find(name) {
@@ -1959,8 +1961,8 @@ impl Typer<'_> {
             syntax::Expr::Binary(operator, left, right) => {
                 self.binary(*operator, left, right, expected)
             }
-            syntax::Expr::Cond(condition, chosen, other) => {
-                self.conditional(condition, chosen, other, expected)
+            syntax::Expr::Cond(choice, condition, chosen, other) => {
+                self.conditional(*choice, condition, chosen, other, expected)
             }
             syntax::Expr::Call(name, parts) if name == "$text_join" => {
                 if *expected != Type::String {
@@ -2079,9 +2081,12 @@ impl Typer<'_> {
     /// lends nothing, so its type holds no borrow or view; and where its type
     /// is not `copy`, its branches are values built for it, not places, since
     /// a branch is consumed where the conditional is and nothing records
-    /// which branch moved its name.
+    /// which branch moved its name. A select `‽` evaluates both branches
+    /// ([E-Select]), so its type is `copy`: neither branch is consumed for
+    /// nothing.
     fn conditional(
         &self,
+        choice: Choice,
         condition: &syntax::Expr,
         chosen: &syntax::Expr,
         other: &syntax::Expr,
@@ -2090,6 +2095,12 @@ impl Typer<'_> {
         if self.globals.contains_borrow_or_view(expected) {
             return self.error(format!(
                 "a conditional stands where {expected} is expected; a conditional lends nothing"
+            ));
+        }
+        if choice == Choice::Select && self.globals.kind(expected) != Kind::Copy {
+            return self.error(format!(
+                "a select `‽` stands where {expected} is expected; it evaluates both \
+                 branches, so its type is copy"
             ));
         }
         let condition = self.build(condition, &Type::Bool)?;
@@ -2104,6 +2115,7 @@ impl Typer<'_> {
             ));
         }
         Ok(Expr::Cond(
+            choice,
             Box::new(condition),
             Box::new(chosen),
             Box::new(other),
@@ -2129,7 +2141,7 @@ impl Typer<'_> {
                 items.iter().any(|item| self.names_or_moves(item, true))
             }
             Expr::Box(inner, _) => self.names_or_moves(inner, true),
-            Expr::Cond(_, chosen, other, _) => {
+            Expr::Cond(_, _, chosen, other, _) => {
                 self.names_or_moves(chosen, consumed) || self.names_or_moves(other, consumed)
             }
             _ => false,
@@ -5388,7 +5400,7 @@ fn marks_a_read(expr: &syntax::Expr, read: bool) -> bool {
             marks_a_read(left, true) || marks_a_read(right, true)
         }
         // A branch is consumed where the conditional is ([E-Cond]).
-        E::Cond(condition, chosen, other) => {
+        E::Cond(_, condition, chosen, other) => {
             marks_a_read(condition, true) || marks_a_read(chosen, read) || marks_a_read(other, read)
         }
         E::Call(_, arguments) => arguments
@@ -5457,7 +5469,7 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
             calls(left, out);
             calls(right, out);
         }
-        Expr::Cond(condition, chosen, other, _) => {
+        Expr::Cond(_, condition, chosen, other, _) => {
             calls(condition, out);
             calls(chosen, out);
             calls(other, out);
@@ -6685,7 +6697,7 @@ fn syntax_mentions(expr: &syntax::Expr, name: &str) -> bool {
         E::Slice(base, from, to) => {
             syntax_mentions(base, name) || syntax_mentions(from, name) || syntax_mentions(to, name)
         }
-        E::Cond(c, a, b) => {
+        E::Cond(_, c, a, b) => {
             syntax_mentions(c, name) || syntax_mentions(a, name) || syntax_mentions(b, name)
         }
         E::Struct(_, items) | E::Variant(_, _, items) | E::Vector(items) | E::Call(_, items) => {

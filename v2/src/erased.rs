@@ -24,7 +24,7 @@ use crate::oracle::{
 };
 use crate::syntax::escape_string;
 use crate::typed::{
-    Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Command, Comparison, Control,
+    Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Choice, Command, Comparison, Control,
     ControlBody, ControlId, Expr, Float, FloatType, IntType, Kind, Operation, Overflow, Place,
     PlaceStep, Program, Selector, SiteId, Type, VarId, VarRef,
 };
@@ -614,11 +614,18 @@ impl Arith<'_> {
                     self.eval(right, names)?
                 }
             }
-            Expr::Cond(condition, chosen, other, _) => {
+            Expr::Cond(choice, condition, chosen, other, _) => {
                 let Value::Bool(holds) = self.eval(condition, names)? else {
                     return Err("the condition of a conditional is no bool".to_string());
                 };
-                self.eval(if holds { chosen } else { other }, names)?
+                // [E-Select] evaluates both branches, [E-Cond] the chosen one.
+                if *choice == Choice::Select {
+                    let chosen = self.eval(chosen, names)?;
+                    let other = self.eval(other, names)?;
+                    if holds { chosen } else { other }
+                } else {
+                    self.eval(if holds { chosen } else { other }, names)?
+                }
             }
             Expr::Call(id, arguments, _) => {
                 let mut vals = Vec::with_capacity(arguments.len());
@@ -853,7 +860,7 @@ fn collect_consumed_vars(
             collect_consumed_vars(program, body, idx, false, out);
         }
         // [C1]: a branch moves no name, so a conditional consumes none.
-        Expr::Cond(condition, chosen, other, _) => {
+        Expr::Cond(_, condition, chosen, other, _) => {
             collect_consumed_vars(program, body, condition, false, out);
             collect_consumed_vars(program, body, chosen, consumed, out);
             collect_consumed_vars(program, body, other, consumed, out);
@@ -2183,11 +2190,18 @@ impl<'a> Machine<'a> {
                     self.eval_expr(right)?
                 }
             }
-            Expr::Cond(condition, chosen, other, _) => {
+            Expr::Cond(choice, condition, chosen, other, _) => {
                 let Value::Bool(holds) = self.eval_expr(condition)? else {
                     return Err("the condition of a conditional is no bool".to_string());
                 };
-                self.eval_expr(if holds { chosen } else { other })?
+                // [E-Select] evaluates both branches, [E-Cond] the chosen one.
+                if *choice == Choice::Select {
+                    let chosen = self.eval_expr(chosen)?;
+                    let other = self.eval_expr(other)?;
+                    if holds { chosen } else { other }
+                } else {
+                    self.eval_expr(if holds { chosen } else { other })?
+                }
             }
             Expr::Call(id, arguments, _) => {
                 let mut vals = Vec::with_capacity(arguments.len());

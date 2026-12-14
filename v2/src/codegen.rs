@@ -40,7 +40,7 @@ use crate::int::Int;
 use crate::oracle::{Config, Event, HOST_SCOPE, RuntimePlace, RuntimeStep, Value};
 use crate::script;
 use crate::typed::{
-    Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Command, Comparison, Control,
+    Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Choice, Command, Comparison, Control,
     ControlBody, ControlId, Expr, Float, FloatType, Function, FunctionId, IntType, Kind, Operation,
     Overflow, Place, PlaceStep, Program, Selector, SiteId, Type, VarId, VarRef,
 };
@@ -424,7 +424,7 @@ fn cheap(expr: &Expr, fixed: &dyn Fn(VarId) -> bool) -> bool {
             scalar(&left.ty()) && cheap(left, fixed) && cheap(right, fixed)
         }
         Expr::And(left, right) | Expr::Or(left, right) => cheap(left, fixed) && cheap(right, fixed),
-        Expr::Cond(condition, chosen, other, ty) => {
+        Expr::Cond(_, condition, chosen, other, ty) => {
             scalar(ty) && cheap(condition, fixed) && cheap(chosen, fixed) && cheap(other, fixed)
         }
         _ => false,
@@ -5453,12 +5453,29 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 let _ = writeln!(self.code, "  {reg} = load i1, ptr {tmp}");
                 reg
             }
+            // [E-Select]: the condition and both branches are evaluated, and
+            // `select` chooses, marked `!unpredictable` so that the backend
+            // keeps it free of a branch where it can (x86's conversion of
+            // `cmov` to a jump honours the mark). Its type is `copy` ([C1]).
+            // The mark is a hint: nothing promises code without a branch.
+            Expr::Cond(Choice::Select, condition, chosen, other, ty) => {
+                let ll = self.llvm_ty(ty.deref_type());
+                let c = self.emit_expr(condition, access);
+                let first = self.emit_expr(chosen, access);
+                let second = self.emit_expr(other, access);
+                let reg = self.fresh_reg();
+                let _ = writeln!(
+                    self.code,
+                    "  {reg} = select i1 {c}, {ll} {first}, {ll} {second}, !unpredictable !{{}}"
+                );
+                reg
+            }
             // [E-Cond]: only the branch that the condition chooses is
             // evaluated, so a branch whose obligation holds only under its
             // condition is never executed outside it. A branch of a type
             // that is not copy is a value built for the conditional ([C1]),
             // which the conditional's reader consumes or destroys.
-            Expr::Cond(condition, chosen, other, ty) => {
+            Expr::Cond(_, condition, chosen, other, ty) => {
                 let ll = self.llvm_ty(ty.deref_type());
                 let tmp = self.alloc_temp(&ll);
                 let c = self.emit_expr(condition, access);

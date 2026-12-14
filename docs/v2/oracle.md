@@ -8292,6 +8292,58 @@ recursion is as fast as Rust's. At `-O0` it costs 14% and 11%: the call of
 `llvm.frameaddress` and the frame pointer it keeps. Not measured: x86-64,
 Linux, and async recursion, which keeps the thread-local check.
 
+### 16.200 The select in the core, 13 December 2026
+
+The author chose on 13 December a second value-position choice beside the
+conditional: the select `‽ c → a │ b`, with the word `!?`. It evaluates
+`c`, then `a`, then `b`, and its value is `a` where `c` holds and `b`
+otherwise ([E-Select]). Its type is `copy` ([C1]), so evaluating the
+branch it does not choose consumes nothing. Because both branches are
+evaluated, compiled code computes both and chooses with LLVM's `select`,
+marked `!unpredictable`. The mark asks the x86 pass that turns a `cmov`
+into a jump to leave it, which is the gap of section 16.81. It is a hint:
+no promise of code without a branch or of constant time is made.
+
+`typed::Choice` tells the two choices apart in `Expr::Cond`, so every site
+that handles a conditional handles the select. The oracle and the erased
+interpreter evaluate both branches, the oracle counting `E-Select`; a
+formula reads a select as the conditional ([E-Formula], [I14]), since its
+terms have values whichever is chosen. The checker owes the obligations of
+both branches under the guard of the select itself ([P7]), where those of a
+conditional's branch are owed under its condition. `resolve` refuses with
+[C1] a select whose type is not `copy`.
+
+Tests:
+
+- `v2/tests/slice1/e-select.core`: 25 runs, the order of the branches
+  (`ordered(300, 3)` is stuck by [E-Convert] in the branch the condition
+  does not choose, `ordered(7, 0)` by [E-Arith] in the second), chains with
+  `?`, a function body and a formula. `E-Select` joins the rules that
+  `slice_one_conforms` asks for.
+- `v2/tests/slice1/checked_select.core`: 23 runs the checker accepts whole,
+  run in compiled code at both widths, -O0 and -O2, by
+  `selects_run_in_compiled_code_as_in_the_oracle_e_select`
+  (`v2/tests/backend.rs`), which also counts at least ten marked selects in
+  its IR. The 19 runs of `e-select.core` that end run there too.
+- `v2/tests/slice1/reject-c1-select-not-copy.core`: a select of `string`.
+- `a_select_owes_both_branches_wherever_it_is_evaluated_e_select_p7`
+  (`v2/tests/checker.rs`): three accepted and four refused programs,
+  each run in the oracle, with `‽ b ≠ 0 → a ÷ b │ 0` stuck and refused.
+
+Mutants, each run against these tests:
+
+| Mutant | Caught by |
+| --- | --- |
+| the oracle evaluates a select in a statement as a conditional | the checker test: `share(9, 0)` ends |
+| the oracle evaluates a select in a function body as a conditional | the checker test: `portioned(9, 0)` ends |
+| the checker owes a branch under its condition | the checker test: `share` is accepted |
+| `resolve` admits a select that is not `copy` | `slice_one_conforms`: the `string` select is accepted |
+| compiled code drops `!unpredictable` | the backend test: no marked select |
+
+The erased interpreter evaluating a select as a conditional is an
+equivalent mutant on what is compared: it runs only where the oracle's run
+ends, and there both branches end and have no effects.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1278,6 +1278,35 @@ fn conditionals_run_in_compiled_code_as_in_the_oracle_e_cond() {
 }
 
 #[test]
+fn selects_run_in_compiled_code_as_in_the_oracle_e_select() {
+    // The author's choice of 13 December 2026. Compiled code computes both
+    // branches and chooses with a `select` that asks for no jump: every run
+    // of the checked file and every run of the rule file that ends, at both
+    // widths, -O0 and -O2.
+    let checked = include_str!("slice1/checked_select.core");
+    let (program, _) = villanelle_v2::script::native_runs(checked).expect("native runs");
+    villanelle_v2::check::check(&program).expect("the checker accepts the file");
+    let ir = villanelle_v2::codegen::emit_llvm(&program, 64).expect("emits");
+    let marked = ir
+        .lines()
+        .filter(|line| line.contains(" = select i1 ") && line.ends_with(", !unpredictable !{}"))
+        .count();
+    // `larger`, `per`, the two of `sign`, `doubled`, `wide`, `either`,
+    // `larger_of`, `nearer` and `steps`.
+    assert!(marked >= 10, "{marked} marked selects");
+    for (label, source, count) in [
+        ("checked_select", checked, 23),
+        ("e-select", include_str!("slice1/e-select.core"), 19),
+    ] {
+        let (program, specs) = villanelle_v2::script::native_runs(source).expect("native runs");
+        assert_eq!(specs.len(), count, "{label}");
+        for width in [64, 32] {
+            verify_native_specs(&program, &specs, width);
+        }
+    }
+}
+
+#[test]
 fn signed_remainder_handles_the_smallest_dividend_rb20() {
     let source = include_str!("slice1/checked_remainder.core");
     let (program, specs) = villanelle_v2::script::native_runs(source).expect("native runs");

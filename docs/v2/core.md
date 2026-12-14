@@ -204,7 +204,7 @@ Operand       o ::= e | &p | &~p | &p[e..e] | x̄ ↦ e | fn⟨τ̄⟩ | f⟨τ�
 Expression    e ::= n | r | true | false | "…" | x | e.x | S {ē} | V.c {ē} | [ē] | ∅
                   | fn⟨τ̄⟩(ē) | e ⊕ e | ⊖ e | len(p) | p[e] | clone(p) | W {ō}
                   | tasks⟨f⟩() | count(x) | τ.min | τ.max | τ(e) | box(e)
-                  | ? e → e │ e | x(ē)
+                  | ? e → e │ e | ‽ e → e │ e | x(ē)
 Place         p ::= x | p.x | p[e]
 ```
 
@@ -649,6 +649,17 @@ term of a formula.
   (the author's choice of 9 December 2026). The second branch may be a
   conditional, which chains; a conditional in the condition, in the first
   branch or in an operand of an operator is bracketed.
+- **[E-Select]** `‽ e₁ → e₂ │ e₃`, the select, evaluates `e₁`, then `e₂`,
+  then `e₃`, whatever `e₁` is; its value is that of `e₂` where `e₁` is true
+  and that of `e₃` where it is false. Both branches are evaluated, so the
+  select is stuck where either branch is, in that order: neither may rely
+  on the condition. Its type is `copy` ([C1]), so evaluating a branch
+  consumes nothing. It chains and is bracketed as the conditional is, and
+  stands only where an expression does. `!?` is its word. Release code
+  computes the two branches and then chooses between their values, and
+  asks the compiler below it to keep the choice free of a jump. That is a
+  request: nothing promises code without a branch or a time that does not
+  depend on the condition (the author's choice of 13 December 2026).
 - **[E-Compare]** `e₁ = e₂` reads both operands and is true when their values
   are equal: the same boolean, integer or text, or two values built by the
   same constructor of one struct or variant from fields that are equal, field
@@ -741,7 +752,8 @@ Otherwise `c` runs:
   values, but each depends only on the operands of its term: the same term on
   equal operands has the same value wherever it is evaluated. A formula has
   no order of evaluation: every name it mentions is read, on both sides of
-  `∧` and `∨`. A function in a formula is its body on the argument terms
+  `∧` and `∨`. A select `‽` in a formula is the conditional `?` on the same
+  operands, since its terms have values whichever is chosen. A function in a formula is its body on the argument terms
   ([fact logic](facts.md), [I8]), and its precondition is not asked there.
 - **[E-Test]** `d : ? e`. Evaluate `e`; add `d.true` or `d.false` to the scope's
   history.
@@ -1372,7 +1384,8 @@ causes an error, and every reported error comes with a feasible history.
   otherwise: a branch is a value built for the conditional, such as a
   literal, a constructor of such values, `clone(p)` or a call, since no site
   records which branch the condition chose and so which name would have
-  moved. A conversion `τ(e)` has the
+  moved. A select `‽ e₁ → e₂ │ e₃` is typed as the conditional is, and its
+  type is `copy` ([E-Select]). A conversion `τ(e)` has the
   type `τ`. For an integer type `τ` its one operand is an integer of any
   integer type, and a literal there is a literal of `τ` ([E-Convert]); a
   float is its operand only where the conversion is the operation of a
@@ -1635,6 +1648,9 @@ Each of these is an entailment by [N2], on the histories that run the statement.
   operand is true, and those of the right operand of `∨` where it is false
   ([E-Bool]); those of the first branch of a conditional where its
   condition is true, and those of the second where it is false ([E-Cond]).
+  The obligations of both branches of a select are proved wherever the
+  select is evaluated, the first branch's before the second's
+  ([E-Select]).
 - **[P8]** A function body is checked as one expression under the function's
   precondition, with [P5] for its primitives and with [O3] and [O3a]; by
   [W5a] it owns nothing. A call of a function in an expression is checked by
@@ -2259,3 +2275,4 @@ and what asked for it:
 | 11 December 2026 | [E-Text] specifies text positions, scalar iteration and the owned result of interpolation. | The author selected byte positions on scalar boundaries following the text position study in the redesign plan. Corpus section 5 uses string and integer interpolation. |
 | 11 December 2026 | [C1], [E-Slice], [E-Text] and [P5] specify checked and proved shared text ranges, including the origin of a returned substring. | The author selected `&string` for both whole and partial shared text and both forms of range selection. |
 | 11 December 2026 | [E-Text] specifies the scalar step, its byte positions and the scalar validity guarantee. | The author selected a guaranteed-valid `u32` for the item of a text walk. |
+| 13 December 2026 | The grammar of expressions has the select `‽ e → e │ e`, with the word `!?`. [E-Select] says that the condition and both branches are evaluated in order and that release code asks for a choice without a jump, which is not promised; [C1] types it and asks that its type be `copy`; [P7] says that both branches owe their obligations unconditionally; [E-Formula] reads it as the conditional. | The author's choice of 13 December 2026. A binary search written with `?` was compiled on x86-64 with a jump where Rust's uses `cmov`, and marking the choice by hand closed the gap (oracle section 16.81). A conditional cannot carry the mark, since only one of its branches may be evaluated. |

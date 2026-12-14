@@ -35,7 +35,12 @@ impl Generator<'_> {
         let otherwise = lib.chosen_by(&condition, false, env);
         let chosen = self.operand(&then, ty, depth);
         let other = self.operand(&otherwise, ty, depth);
-        Expr::Cond(Box::new(condition), Box::new(chosen), Box::new(other))
+        Expr::Cond(
+            crate::typed::Choice::Branch,
+            Box::new(condition),
+            Box::new(chosen),
+            Box::new(other),
+        )
     }
 }
 
@@ -96,7 +101,12 @@ mod tests {
     }
 
     fn cond(condition: Expr, chosen: Expr, other: Expr) -> Expr {
-        Expr::Cond(Box::new(condition), Box::new(chosen), Box::new(other))
+        Expr::Cond(
+            crate::typed::Choice::Branch,
+            Box::new(condition),
+            Box::new(chosen),
+            Box::new(other),
+        )
     }
 
     /// [E-Cond], [P7], [I14]: a branch owes its obligations only where its

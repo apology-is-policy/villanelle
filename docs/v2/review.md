@@ -688,7 +688,16 @@ Known gaps, found while writing the batch and not closed by it:
   associated type (RS1 owes it; v2 has no kind bounds on type parameters),
   and the conditional move that matches the standard library's binary
   search on x86 (oracle section 16.81), which needs a hint or a rule for
-  `? c → a │ b`.
+  `? c → a │ b`. The author answered the second on 13 December with the
+  select `‽ c → a │ b` (core, [E-Select]); see below.
+
+Checkpoint 150 (Claude, from 13 December) builds the select. Its first
+checkpoint gives the core form (oracle section 16.200): grammar, [E-Select],
+[C1], [P7], [E-Formula] and [I14], the oracle, the erased interpreter, the
+checker and compiled code, with `select … !unpredictable`. The Rails form,
+the ordered search that motivated it, the measurement on x86-64 and the
+generator follow in later checkpoints; until the third, the x86 gap of
+oracle section 16.81 stays open.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to

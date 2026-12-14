@@ -240,7 +240,7 @@ fn expr(expr_: &Expr, out: &mut BTreeSet<Unit>) {
             expr(left, out);
             expr(right, out);
         }
-        Expr::Cond(condition, chosen, other, _) => {
+        Expr::Cond(_, condition, chosen, other, _) => {
             expr(condition, out);
             expr(chosen, out);
             expr(other, out);

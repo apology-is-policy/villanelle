@@ -404,7 +404,7 @@ impl<'p> Closer<'p> {
                 self.expr(left, own);
                 self.expr(right, own);
             }
-            Expr::Cond(condition, chosen, other, _) => {
+            Expr::Cond(_, condition, chosen, other, _) => {
                 self.expr(condition, own);
                 self.expr(chosen, own);
                 self.expr(other, own);

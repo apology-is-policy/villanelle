@@ -464,7 +464,7 @@ impl Lib<'_> {
             },
             Expr::Len(_) => Some(IntType::Usize),
             // [C1]: the branches of a conditional have one type.
-            Expr::Cond(_, chosen, other) => {
+            Expr::Cond(_, _, chosen, other) => {
                 self.anchor(chosen, env).or_else(|| self.anchor(other, env))
             }
             _ => None,
@@ -710,7 +710,7 @@ impl Lib<'_> {
                 self.int(&sig.body, &inner, None)
             }
             // [E-Cond], [I14], [P7] (`conditionals.rs`).
-            Expr::Cond(condition, chosen, other) => {
+            Expr::Cond(_, condition, chosen, other) => {
                 self.conditional(condition, chosen, other, env, fit)
             }
             _ => None,
@@ -2238,7 +2238,7 @@ impl Generator<'_> {
             Expr::Binary(_, left, right) => {
                 Self::unchanging(left, env) && Self::unchanging(right, env)
             }
-            Expr::Cond(condition, chosen, other) => {
+            Expr::Cond(_, condition, chosen, other) => {
                 Self::unchanging(condition, env)
                     && Self::unchanging(chosen, env)
                     && Self::unchanging(other, env)

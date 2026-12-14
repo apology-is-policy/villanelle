@@ -114,7 +114,7 @@ impl Lib<'_> {
             // [E-Cond], [C1], [P7]: the condition is evaluated, and each
             // branch where the condition chooses it; the branches have one
             // type, which a literal takes.
-            Expr::Cond(condition, chosen, other) => {
+            Expr::Cond(_, condition, chosen, other) => {
                 self.boolean(condition, env, evaluated)?;
                 let a = self.float(chosen, &self.chosen_by(condition, true, env), evaluated)?;
                 let b = self.float(other, &self.chosen_by(condition, false, env), evaluated)?;
@@ -274,7 +274,12 @@ impl Generator<'_> {
         let otherwise = lib.chosen_by(&condition, false, env);
         let chosen = self.propose_float(&then, ty, depth - 1);
         let other = self.propose_float(&otherwise, ty, depth - 1);
-        Expr::Cond(Box::new(condition), Box::new(chosen), Box::new(other))
+        Expr::Cond(
+            crate::typed::Choice::Branch,
+            Box::new(condition),
+            Box::new(chosen),
+            Box::new(other),
+        )
     }
 
     /// An integer to convert to a float, of the type of a name most often;

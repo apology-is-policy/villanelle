@@ -371,7 +371,9 @@ piece of program text denotes at a statement.
   sort of its type, with the facts `c ⇒ t = t₁` and `¬c ⇒ t = t₂`, and no
   interval of its type, since in a formula its branches are terms of the
   integers ([I2]) and `t` may be a sum that no type holds. The facts define
-  `t` in every model, so nothing is assumed that a run could refute.
+  `t` in every model, so nothing is assumed that a run could refute. A
+  select `‽ c → e₁ │ e₂` (core, [E-Select]) has the same term: what it
+  changes is which branches are evaluated, not its value.
 
 ## 5. The theory
 
@@ -1330,3 +1332,7 @@ it.
 
 33. **11 December 2026, section 4.** [I7] gives the length and endpoint
     facts for shared text ranges following the author’s text-view decision.
+34. **13 December 2026, section 4: the select.** [I14] gives the select
+    `‽ c → e₁ │ e₂` (core, [E-Select], the author's choice of 13 December
+    2026) the term of the conditional. Both its branches are evaluated, but
+    its value is the conditional's.

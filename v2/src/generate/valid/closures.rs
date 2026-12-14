@@ -612,7 +612,12 @@ impl Generator<'_> {
             && let Some(text) = self.text_capture_beside_loan(ctx)
         {
             let empty = bin(Binary::Equal, Expr::Len(Box::new(text)), int(0));
-            body = Expr::Cond(Box::new(empty), Box::new(body), Box::new(other));
+            body = Expr::Cond(
+                crate::typed::Choice::Branch,
+                Box::new(empty),
+                Box::new(body),
+                Box::new(other),
+            );
         }
         Expr::Lambda(names, Box::new(body))
     }

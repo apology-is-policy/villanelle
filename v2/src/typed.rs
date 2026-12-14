@@ -646,6 +646,19 @@ impl PlaceStep {
     }
 }
 
+/// How a conditional chooses its value. `?` evaluates the condition and then
+/// only the branch it chooses ([E-Cond]). `‽` evaluates the condition and
+/// both branches, in that order, and then chooses ([E-Select]): its value is
+/// the same, and since nothing is left unevaluated, compiled code may choose
+/// without a branch. That is a hint to the backend, never a promise of
+/// branch-free or constant-time code (the author's choice of 13 December
+/// 2026).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Choice {
+    Branch,
+    Select,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Expr {
     Boolean(bool),
@@ -709,8 +722,9 @@ pub enum Expr {
     /// box ([E-Box]).
     Unbox(Box<Expr>, Type),
     /// `? e₁ → e₂ │ e₃` of this type: the value of the branch that the
-    /// condition chooses, which alone is evaluated ([E-Cond], [C1]).
-    Cond(Box<Expr>, Box<Expr>, Box<Expr>, Type),
+    /// condition chooses, which alone is evaluated ([E-Cond], [C1]); or
+    /// `‽ e₁ → e₂ │ e₃`, which evaluates both and then chooses ([E-Select]).
+    Cond(Choice, Box<Expr>, Box<Expr>, Box<Expr>, Type),
     /// `x(ē)`: a call of the parameter `x` of a function type, of this
     /// result type ([W14]). Its arguments are those of a function ([W5a]).
     Apply(VarRef, Vec<Expr>, Type),
@@ -766,7 +780,7 @@ impl Expr {
             | Expr::Call(_, _, ty)
             | Expr::Box(_, ty)
             | Expr::Unbox(_, ty)
-            | Expr::Cond(_, _, _, ty)
+            | Expr::Cond(_, _, _, _, ty)
             | Expr::Apply(_, _, ty)
             | Expr::Lambda(_, _, ty)
             | Expr::Callee(_, ty)
@@ -1646,7 +1660,7 @@ pub fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         | Expr::And(left, right)
         | Expr::ScalarBoundary(left, right)
         | Expr::Or(left, right) => occurs(left, wanted) || occurs(right, wanted),
-        Expr::Cond(condition, chosen, other, _) => {
+        Expr::Cond(_, condition, chosen, other, _) => {
             occurs(condition, wanted) || occurs(chosen, wanted) || occurs(other, wanted)
         }
         Expr::Struct(_, items, _)

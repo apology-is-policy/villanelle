@@ -238,7 +238,7 @@ fn expr_depth(expr: &Expr) -> usize {
         Expr::Index(left, right) | Expr::Binary(_, left, right) => {
             expr_depth(left).max(expr_depth(right))
         }
-        Expr::Cond(condition, chosen, other) | Expr::Slice(condition, chosen, other) => {
+        Expr::Cond(_, condition, chosen, other) | Expr::Slice(condition, chosen, other) => {
             expr_depth(condition)
                 .max(expr_depth(chosen))
                 .max(expr_depth(other))
@@ -3076,7 +3076,12 @@ impl Parser {
             "`│` before the second branch of a conditional",
         )?;
         let other = self.nested(|parser| parser.conditional())?;
-        let expr = Expr::Cond(Box::new(condition), Box::new(chosen), Box::new(other));
+        let expr = Expr::Cond(
+            crate::typed::Choice::Branch,
+            Box::new(condition),
+            Box::new(chosen),
+            Box::new(other),
+        );
         self.within_depth(&expr)?;
         Ok(expr)
     }
@@ -6851,7 +6856,7 @@ impl Elaborator {
                         .map(|t| t.deref_type().clone())
                 }
             }
-            Expr::Cond(_, chosen, other) => self
+            Expr::Cond(_, _, chosen, other) => self
                 .expr_type(chosen, scopes)
                 .or_else(|| self.expr_type(other, scopes)),
             Expr::Call(func, arguments) => {
@@ -8796,7 +8801,7 @@ impl Elaborator {
                 Expr::Binary(operator, left, right) if operator.level() > 3 => {
                     literal_only(left) && literal_only(right)
                 }
-                Expr::Cond(_, chosen, other) => literal_only(chosen) && literal_only(other),
+                Expr::Cond(_, _, chosen, other) => literal_only(chosen) && literal_only(other),
                 _ => false,
             }
         }
@@ -11681,7 +11686,7 @@ fn rename_expr(expr: &mut Expr, renames: &HashMap<String, String>) {
             rename_expr(left, renames);
             rename_expr(right, renames);
         }
-        Expr::Cond(condition, chosen, other) | Expr::Slice(condition, chosen, other) => {
+        Expr::Cond(_, condition, chosen, other) | Expr::Slice(condition, chosen, other) => {
             rename_expr(condition, renames);
             rename_expr(chosen, renames);
             rename_expr(other, renames);
@@ -14591,7 +14596,7 @@ fn surface_expr_level(expr: &Expr) -> u8 {
         Expr::Unary(_, _) | Expr::Move(_) | Expr::Borrow(_, _) => 6,
         Expr::Integer(v) if v.is_negative() => 6,
         Expr::Field(_, _) | Expr::Index(_, _) | Expr::Slice(_, _, _) => 7,
-        Expr::Cond(_, _, _) | Expr::Lambda(_, _) => 0,
+        Expr::Cond(_, _, _, _) | Expr::Lambda(_, _) => 0,
         _ => 8,
     }
 }
@@ -14730,7 +14735,7 @@ fn format_surface_expr_prec(out: &mut String, expr: &Expr, minimum: u8) {
             out.push_str(name);
             out.push_str(".count()");
         }
-        Expr::Cond(condition, chosen, other) => {
+        Expr::Cond(_, condition, chosen, other) => {
             out.push_str("? ");
             format_surface_expr_prec(out, condition, 1);
             out.push_str(" → ");

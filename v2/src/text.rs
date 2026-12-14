@@ -11,7 +11,7 @@ use crate::syntax::{
     Function, LoopParameter, OutcomeDecl, Parameter, Place, PlaceStep, Program, ResourceDecl,
     Selector, Statement, StructDecl, Unary, VariantConstructor, VariantDecl,
 };
-use crate::typed::{BorrowMode, Callable, CallableResult, Type};
+use crate::typed::{BorrowMode, Callable, CallableResult, Choice, Type};
 use std::fmt;
 
 #[derive(Clone, Debug)]
@@ -45,6 +45,8 @@ enum Tok {
     Loop,
     Again,
     Test,
+    /// `‽`, the select: a conditional that evaluates both branches ([E-Select]).
+    Select,
     Oblige,
     When,
     Impossible,
@@ -331,6 +333,7 @@ fn lex(source: &str) -> Result<Vec<Token>, ParseError> {
                 '↻' => (Tok::Loop, 1),
                 '↑' => (Tok::Again, 1),
                 '?' => (Tok::Test, 1),
+                '‽' => (Tok::Select, 1),
                 '⊢' => (Tok::Oblige, 1),
                 '⇐' => (Tok::When, 1),
                 '⊥' => (Tok::Impossible, 1),
@@ -1557,13 +1560,21 @@ impl Parser {
     /// operator expression. A conditional in the condition or the first
     /// branch is bracketed; the second branch may be one, which chains.
     fn expr(&mut self) -> Parsed<Expr> {
-        if self.eat(&Tok::Test) {
+        let choice = if self.eat(&Tok::Test) {
+            Some(Choice::Branch)
+        } else if self.eat(&Tok::Select) {
+            Some(Choice::Select)
+        } else {
+            None
+        };
+        if let Some(choice) = choice {
             let condition = self.binary(1)?;
             self.expect(Tok::Arrow, "`→` after the condition")?;
             let chosen = self.binary(1)?;
             self.expect(Tok::Bar, "`│` before the other branch")?;
             let other = self.expr()?;
             return Ok(Expr::Cond(
+                choice,
                 Box::new(condition),
                 Box::new(chosen),
                 Box::new(other),

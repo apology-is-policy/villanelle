@@ -1,0 +1,6 @@
+┄ [C1] The type of a select is `copy`: both its branches are evaluated, so a
+┄ branch of a type that is not `copy` would be made and then dropped.
+control pick(flag : bool) ■ { result {value : string} }
+⊤ ▷ ■ result {‽ flag → "left" │ "right"}
+
+//! reject C1
