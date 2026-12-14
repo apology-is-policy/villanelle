@@ -4387,9 +4387,98 @@ struct IrEmitter<'a, 'r> {
     on_cycle: bool,
     /// The limit of the stack that the unit was given by its caller.
     limit: Option<String>,
+    /// The names of `bool` that a select may read through the tag of the
+    /// decision that binds them (`decided_flags`, review finding RB31), and
+    /// the sites whose tag the unit has stored so far.
+    decided: HashMap<VarId, DecidedFlag>,
+    tags_stored: BTreeSet<SiteId>,
     code: String,
     next_reg: usize,
     next_label: usize,
+}
+
+/// A name of `bool` bound once in each arm of one decision, to a literal or
+/// to a parameter that is not `~` ([`decided_flags`]).
+#[derive(Clone, Debug)]
+struct DecidedFlag {
+    site: SiteId,
+    /// The tag of each arm and what the name is bound to there.
+    arms: Vec<(usize, DecidedValue)>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum DecidedValue {
+    Literal(bool),
+    Parameter(VarId),
+}
+
+/// The names of `bool` in `body`, not `~`, that the statements bind exactly
+/// once in each arm of one decision of `body`, guarded by that arm alone, to
+/// a literal or to a parameter of the unit (the first `parameters` names)
+/// that is not `~`. A select whose condition is such a name reads it as
+/// selects on the decided tag: as a load of a slot stored in each arm it
+/// becomes a phi, which LLVM's InstCombine distributes the select over,
+/// dropping its `!unpredictable` (review finding RB31, oracle section
+/// 16.206). The value is the same: on each history through the decision
+/// the tag names the arm that bound the name, and a parameter that is not
+/// `~` keeps the value it had there.
+fn decided_flags(body: &ControlBody, parameters: usize) -> HashMap<VarId, DecidedFlag> {
+    let mut decisions: HashMap<SiteId, Vec<usize>> = HashMap::new();
+    let mut binds: HashMap<VarId, Vec<(SiteId, usize, DecidedValue)>> = HashMap::new();
+    let mut refused: HashSet<VarId> = HashSet::new();
+    for inner in &body.bodies {
+        for statement in &inner.statements {
+            match &statement.command {
+                Command::Decide { site, arms, .. } => {
+                    decisions.insert(*site, arms.iter().map(|arm| arm.alternative).collect());
+                }
+                Command::Bind { var, value } => {
+                    let value = match value {
+                        Expr::Boolean(b) => Some(DecidedValue::Literal(*b)),
+                        Expr::Var(VarRef::Local(source), Type::Bool)
+                            if *source < parameters && !body.vars[*source].mutable =>
+                        {
+                            Some(DecidedValue::Parameter(*source))
+                        }
+                        _ => None,
+                    };
+                    match (&statement.selector, value) {
+                        (Selector::Atom(site, arm), Some(value)) => {
+                            binds.entry(*var).or_default().push((*site, *arm, value));
+                        }
+                        _ => {
+                            refused.insert(*var);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = HashMap::new();
+    for (var, mut bound) in binds {
+        if refused.contains(&var) || body.vars[var].mutable || body.vars[var].ty != Type::Bool {
+            continue;
+        }
+        let site = bound[0].0;
+        let Some(tags) = decisions.get(&site) else {
+            continue;
+        };
+        bound.sort_by_key(|(_, arm, _)| *arm);
+        let once_each = bound.len() == tags.len()
+            && bound
+                .iter()
+                .enumerate()
+                .all(|(index, (s, arm, _))| *s == site && *arm == index);
+        if once_each {
+            let arms = bound
+                .iter()
+                .map(|(_, arm, value)| (tags[*arm], *value))
+                .collect();
+            out.insert(var, DecidedFlag { site, arms });
+        }
+    }
+    out
 }
 
 enum VarAccess<'b> {
@@ -4413,10 +4502,41 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             member_faults: false,
             on_cycle: false,
             limit: None,
+            decided: HashMap::new(),
+            tags_stored: BTreeSet::new(),
             code: String::new(),
             next_reg: 0,
             next_label: 0,
         }
+    }
+
+    /// A name of [`decided_flags`] as selects on its decision's tag, stored in
+    /// `%sitetag_<site>` where the decision is made.
+    fn decided_condition(&mut self, flag: &DecidedFlag) -> String {
+        let tag = self.fresh_reg();
+        let _ = writeln!(self.code, "  {tag} = load i32, ptr %sitetag_{}", flag.site);
+        let value = |em: &mut Self, value: DecidedValue| match value {
+            DecidedValue::Literal(b) => b.to_string(),
+            DecidedValue::Parameter(var) => {
+                let reg = em.fresh_reg();
+                let _ = writeln!(em.code, "  {reg} = load i1, ptr %slot_{var}");
+                reg
+            }
+        };
+        let (_, last) = flag.arms[flag.arms.len() - 1];
+        let mut result = value(self, last);
+        for &(arm_tag, arm_value) in flag.arms[..flag.arms.len() - 1].iter().rev() {
+            let chosen = value(self, arm_value);
+            let is = self.fresh_reg();
+            let _ = writeln!(self.code, "  {is} = icmp eq i32 {tag}, {arm_tag}");
+            let next = self.fresh_reg();
+            let _ = writeln!(
+                self.code,
+                "  {next} = select i1 {is}, i1 {chosen}, i1 {result}"
+            );
+            result = next;
+        }
+        result
     }
 
     /// A call within a cycle of the call graph asks, once its operands are
@@ -5460,7 +5580,19 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             // The mark is a hint: nothing promises code without a branch.
             Expr::Cond(Choice::Select, condition, chosen, other, ty) => {
                 let ll = self.llvm_ty(ty.deref_type());
-                let c = self.emit_expr(condition, access);
+                let c = match condition.as_ref() {
+                    Expr::Var(VarRef::Local(var), _)
+                        if matches!(access, VarAccess::ControlSlots(_))
+                            && self
+                                .decided
+                                .get(var)
+                                .is_some_and(|flag| self.tags_stored.contains(&flag.site)) =>
+                    {
+                        let flag = self.decided[var].clone();
+                        self.decided_condition(&flag)
+                    }
+                    _ => self.emit_expr(condition, access),
+                };
                 let first = self.emit_expr(chosen, access);
                 let second = self.emit_expr(other, access);
                 let reg = self.fresh_reg();
@@ -5956,6 +6088,17 @@ fn emit_body_unit<'a>(
     for (var_id, var) in body.vars.iter().enumerate() {
         let ll_ty = emitter.llvm_ty(&var.ty);
         emitter.slots.push((format!("%slot_{var_id}"), ll_ty));
+    }
+    // RB31: the tags that a select reads its condition through. Only in a
+    // unit whose slots live for the whole call: no frame of a task.
+    if matches!(unit, UnitKind::Control { id, frame: None } if !program.controls[id].is_async) {
+        emitter.decided = decided_flags(body, params_sig.len());
+        let sites: BTreeSet<SiteId> = emitter.decided.values().map(|flag| flag.site).collect();
+        for site in sites {
+            emitter
+                .slots
+                .push((format!("%sitetag_{site}"), "i32".into()));
+        }
     }
     // [R3]: Allocate `i1` history bits ONLY for atoms mentioned in reachable selectors / cleanup.
     for bit_id in 0..plan.bits {
@@ -6469,6 +6612,11 @@ fn emit_body_unit<'a>(
                                 arm_labels.push(arm_lbl);
                             }
 
+                            if em.decided.values().any(|flag| flag.site == *site) {
+                                let _ =
+                                    writeln!(em.code, "  store i32 {tag_reg}, ptr %sitetag_{site}");
+                                em.tags_stored.insert(*site);
+                            }
                             let _ = writeln!(
                                 em.code,
                                 "  switch i32 {tag_reg}, label %{unreach_lbl} [ {} ]",

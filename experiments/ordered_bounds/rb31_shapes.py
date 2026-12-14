@@ -45,15 +45,20 @@ with tempfile.TemporaryDirectory() as scratch:
     assert marked, "no marked select"
     condition = marked.group(2)
     load = re.search(rf"  {condition} = load i1, ptr (%slot_\d+)\n", module)
-    assert load, "the condition is not a load"
-    slot = load.group(1)
+    # Since the fix of RB31 the compiler reads the condition through the tag
+    # itself; then only the emitted module is measured.
+    slot = load.group(1) if load else None
     # The decision before it: the switch on its tag, and the arms' stores to the slot.
-    head = module[:load.start()]
-    switch = list(re.finditer(r"  switch i32 (%r\d+), label", head))[-1]
-    tag = switch.group(1)
-    stores = re.findall(rf"  store i1 (true|false|%r\d+), ptr {slot}\n", head[switch.end():])
+    head = module[:load.start()] if load else ""
+    variants = {"emitted": module}
+    switches = list(re.finditer(r"  switch i32 (%r\d+), label", head))
+    switch = switches[-1] if load else None
+    tag = switch.group(1) if load else None
+    stores = re.findall(rf"  store i1 (true|false|%r\d+), ptr {slot}\n", head[switch.end():]) \
+        if load else ["true", "true", "true"]
     assert len(stores) == 3, stores
-    loads = dict(re.findall(r"  (%r\d+) = load i1, ptr (%slot_\d+)\n", head[switch.end():]))
+    loads = dict(re.findall(r"  (%r\d+) = load i1, ptr (%slot_\d+)\n", head[switch.end():])) \
+        if load else {}
     values = [loads.get(value, value) for value in stores]
     picked = []
     for index, value in enumerate(values):
@@ -73,11 +78,9 @@ with tempfile.TemporaryDirectory() as scratch:
         + '  %rb31_b = call i8 asm "", "=r,0"(i8 %rb31_z)\n'
         + f"  {condition} = trunc i8 %rb31_b to i1\n"
     )
-    variants = {
-        "emitted": module,
-        "tag": module.replace(load.group(0), tag_shape, 1),
-        "barrier": module.replace(load.group(0), barrier_shape, 1),
-    }
+    if load:
+        variants["tag"] = module.replace(load.group(0), tag_shape, 1)
+        variants["barrier"] = module.replace(load.group(0), barrier_shape, 1)
     print("| Shape | Marked selects after -O3 | cmov in `lower` | Jumps in `lower` |")
     print("| --- | ---: | ---: | ---: |")
     for name, text in variants.items():

@@ -1293,8 +1293,13 @@ fn selects_run_in_compiled_code_as_in_the_oracle_e_select() {
         .filter(|line| line.contains(" = select i1 ") && line.ends_with(", !unpredictable !{}"))
         .count();
     // `larger`, `per`, the two of `sign`, `doubled`, `wide`, `either`,
-    // `larger_of`, `nearer` and `steps`.
-    assert!(marked >= 10, "{marked} marked selects");
+    // `larger_of`, `nearer`, `step` and `steps`.
+    assert!(marked >= 11, "{marked} marked selects");
+    // RB31: `step` reads the name its decision binds through the tag.
+    assert!(
+        ir.contains("load i32, ptr %sitetag_"),
+        "no select reads a tag"
+    );
     let rails = include_str!("slice1_surface/selects.rails");
     let tree = surface::elaborate(rails).expect("selects.rails reads");
     let runs: Vec<&str> = rails
@@ -1303,7 +1308,7 @@ fn selects_run_in_compiled_code_as_in_the_oracle_e_select() {
         .collect();
     let printed = format!("{}\n{}\n", tree.print(), runs.join("\n"));
     for (label, source, count) in [
-        ("checked_select", checked, 23),
+        ("checked_select", checked, 27),
         ("e-select", include_str!("slice1/e-select.core"), 19),
         ("selects.rails", printed.as_str(), 11),
     ] {

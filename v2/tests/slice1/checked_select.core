@@ -36,6 +36,24 @@ control largest(a : u32, b : u32, c : u32) ■ { result {value : u32} ⇐ value 
 control nearer(x : f64, y : f64) ■ { result {value : f64} }
 ⊤ ▷ ■ result {‽ x < y → x │ y}
 
+┄ A name of `bool` bound in each arm of a decision, to a literal or to a
+┄ parameter, that a select reads: compiled code reads it through the tag of
+┄ the decision (review finding RB31). The arms are listed out of the order
+┄ of the contract.
+control order(a : u32, b : u32) ■ { before {} │ equal {} │ after {} }
+⊤ ▷ t : ? a < b
+t.true ▷ ■ before {}
+⊤ ▷ u : ? a = b
+u.true ▷ ■ equal {}
+⊤ ▷ ■ after {}
+
+control step(a : u32, b : u32, upper : bool) ⊢ a ≤ 1000 ■ { result {value : u32} }
+⊤ ▷ d : Δ order(a, b) ▸ equal {} │ after {} │ before {}
+d.equal ▷ advance := upper
+d.after ▷ advance := false
+d.before ▷ advance := true
+⊤ ▷ ■ result {‽ advance → a + 100 │ b}
+
 ┄ The counter steps by two while that stays within the limit, and by one
 ┄ after; both steps are computed, and both fit.
 control steps(limit : u8) ⊢ limit ≤ 200 ■ { done {count : u8} ⇐ count ≤ limit }
@@ -67,6 +85,10 @@ control steps(limit : u8) ⊢ limit ≤ 200 ■ { done {count : u8} ⇐ count �
 //! run nearer(1.5, 2.5) => done result {1.5}
 //! run nearer(2.5, -0.0) => done result {-0.0}
 //! run nearer(NaN, 1.0) => done result {1.0}
+//! run step(1, 2, false) => done result {101}
+//! run step(3, 3, true) => done result {103}
+//! run step(3, 3, false) => done result {3}
+//! run step(5, 2, true) => done result {2}
 //! run steps(5) => done done {3}
 //! run steps(0) => done done {0}
 //! run steps(200) => done done {100}

@@ -8532,6 +8532,43 @@ arms bind one name to a literal or a name, and it is the next step of RB31.
 These are shapes of hand-edited IR: nothing here was timed, and the
 compiler is unchanged.
 
+### 16.207 A select reads a decided name through the tag, 13 December 2026
+
+Compiled code now reads the condition of a select through the decision's
+tag where the condition is a name of `bool` that is not `~` and that the
+statements bind exactly once in each arm of one decision, guarded by that
+arm alone, to a literal or to a parameter that is not `~`
+(`codegen::decided_flags`). The decision stores its tag in
+`%sitetag_<site>`, and the select's condition is a chain of selects on that
+tag, the `tag` shape of section 16.206. The value is the one the name has:
+on every history through the decision the tag names the arm that bound it,
+and such a parameter keeps its value. Only a control without a task frame
+does this, whose slots live for the whole call. `bound` of the ordered
+search is such a case.
+
+`checked_select.core` gains `order` and `step`, whose decision lists its
+arms out of the contract's order, with four runs, compiled at both widths
+and levels; the backend's select test asks that the IR read a tag and that
+11 selects be marked. Three mutants each fail it: no name read through the
+tag (the IR), the arm's position taken for its tag, and `icmp ne` for
+`icmp eq` (both by the runs of `step`). `rb31_shapes.py` now finds the
+emitted module with the mark kept: 7 marked selects after `-O3` and a
+`cmov` in `lower`.
+
+On a hosted x86-64 runner (Intel Xeon Platinum 8573C, clang 18.1.3, rustc
+1.97.1), workflow run 49285871538 ran `owned_select.sh` with this compiler.
+The generic library on owning rows takes 0.974 to 1.032 times Rust's
+`partition_point` in all 18 cases; with random needles on 4,096 rows, 22.620,
+24.925 and 37.944 ns for the three queries against 22.712, 25.361 and
+38.957. The library as it was before the select takes 2.274 to 3.533 times
+there, and is faster with one needle repeated (0.612 to 0.765 times on
+4,096 and 65,536 rows), where `select` matches Rust. No allocation in any
+hot loop. Results: `experiments/ordered_bounds/results/x86-owned-rb31`;
+the run of section 16.205 used another Intel model, so its times are not
+compared with these. This closes the gap of section 16.81 for this probe.
+Not measured: other comparators, AMD for this probe, and arm64, where the
+choice was a `csel` before.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
