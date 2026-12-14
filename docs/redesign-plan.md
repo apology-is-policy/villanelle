@@ -617,6 +617,41 @@ its lookup daemon; its disk queue is an external module) and `mochi-mqtt`
 sizes were counted in shallow clones on 14 December 2026. The port is not
 begun.
 
+The original was then read (commit `25085c5f`), and the author chose four
+things for the port, on the same day:
+
+- **Connections are tasks that share the queues.** The first question
+  recommended one task with the host as the multiplexer, as the original
+  is written, since tasks share no state they can change, cannot wait for
+  one another, wait for one thing at a time and are cancelled only as a
+  whole set. The author asked for a feature instead, and of the
+  [proposal](v2/sharing-proposal.md) chose the recommendation of each
+  part: a **cell**, one value that many tasks reach through shared borrows
+  and open exclusively between two awaits, by the one rule that an `await`
+  is a write to the contents of every cell; a **promise** and a **future**,
+  a pair of owned values by which one task ends the wait of another, the
+  promise of kind `must`; and **`await first`**, a decision on several
+  awaited operations of which the first to complete wins and the others
+  are withdrawn as a cancelled host operation is. The alternatives were
+  mailboxes with no shared state, wake-ups by key, a wait on a condition,
+  and for the third a small task set. The names are the proposal's, not
+  the author's.
+- **Text and bytes.** The language gets two built-in views: the bytes of a
+  text as a shared view, and a checked operation that reads bytes as text.
+  Before, there was no conversion between `string` and `[u8]` in either
+  direction, and a vector is no key of a map. The alternatives were bytes
+  only, which works today, and conversions by the host.
+- **The queues of a tube are binary heaps**, as the original's, in a
+  generic module of the library. Measured in compiled code on an Apple M2
+  (`experiments/collections_review/job_queue`): the heap takes 0.82 to
+  0.97 of the time of the same heap in Rust, and the built-in ordered map
+  with the priority and the id as its key takes 0.89 to 3.64 times the
+  heap's time, and 0.44 to 1.45 of `BTreeMap`'s.
+
+None of the four is in the crate. The port's parts that serve no
+connection (the wire parser, jobs and tubes, the log on disk) wait for the
+views and the heap only.
+
 ### Phase 6. Algebra at compile time
 
 - **Symbolic automata.** The checker already computes, for each instruction, the

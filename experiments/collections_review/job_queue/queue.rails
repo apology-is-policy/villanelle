@@ -1,0 +1,131 @@
+┄ The ready queue of a work queue, in two representations, for the port of
+┄ `beanstalkd` (plan, phase 5): a job is ready with a priority and an id,
+┄ the least priority is taken first and the least id among equal ones, and
+┄ a ready job can be removed by its id (the command `delete`).
+┄
+┄ `churn_heap` keeps a binary heap in a vector, as the original does, with
+┄ the index of each job in a second vector so that a job is removed where
+┄ it is; `churn_map` keeps the built-in ordered map from priority and id.
+┄ Both do the same work: job `i` has the priority `pris[i]` and the id `i`.
+┄ The first `steady` jobs are inserted. Every job after them is inserted
+┄ and one job is removed: the least, or at every `every`-th job the job
+┄ `i - steady / 2` where it is still in the queue. `sum` adds the ids
+┄ removed, wrapping.
+
+copy struct node {pri: u32, id: u64, slot: usize}
+
+copy struct key {pri: u32, id: u64}
+
+function before(a: node, b: node): bool := a.pri < b.pri ∨ (a.pri = b.pri ∧ a.id < b.id)
+
+┄ Moves the node at `start` toward the root while it is before its parent.
+control rise(heap: &~[node], pos: &~[usize], start: usize)
+    ■ settled ⇐ len(heap) = len(old(heap)) ∧ len(pos) = len(old(pos)) │ broken
+│ n: usize := len(heap)
+│ m: usize := len(pos)
+│ ↻ step(k: usize := start)
+│ ║ ⊢ len(heap) = n ∧ len(pos) = m
+│ ║ ? k ≥ n → ■ broken
+│ ║ x := heap[k]
+│ ║ ? x.slot ≥ m → ■ broken
+│ ║ ? k = 0 →
+│ ║ ┆ pos[x.slot] ← 0
+│ ║ ┆ ■ settled
+│ ║ p: usize := (k - 1) / 2
+│ ║ parent := heap[p]
+│ ║ ? ¬before(x, parent) →
+│ ║ ┆ pos[x.slot] ← k
+│ ║ ┆ ■ settled
+│ ║ ? parent.slot ≥ m → ■ broken
+│ ║ heap[k] ← parent
+│ ║ pos[parent.slot] ← k
+│ ║ heap[p] ← x
+│ ║ ↑ step(p)
+╵
+
+┄ Moves the node at `start` toward the leaves while a child is before it.
+control sink(heap: &~[node], pos: &~[usize], start: usize)
+    ■ settled ⇐ len(heap) = len(old(heap)) ∧ len(pos) = len(old(pos)) │ broken
+│ n: usize := len(heap)
+│ m: usize := len(pos)
+│ ↻ step(k: usize := start)
+│ ║ ⊢ len(heap) = n ∧ len(pos) = m
+│ ║ ? k ≥ n → ■ broken
+│ ║ x := heap[k]
+│ ║ ? x.slot ≥ m → ■ broken
+│ ║ ? k ≥ n - 1 - k →
+│ ║ ┆ pos[x.slot] ← k
+│ ║ ┆ ■ settled
+│ ║ l: usize := k + k + 1
+│ ║ r: usize := l + 1
+│ ║ ~s: usize := l
+│ ║ ? r < n →
+│ ║ ┆ ? before(heap[r], heap[l]) → s ← r
+│ ║ child := heap[s]
+│ ║ ? ¬before(child, x) →
+│ ║ ┆ pos[x.slot] ← k
+│ ║ ┆ ■ settled
+│ ║ ? child.slot ≥ m → ■ broken
+│ ║ heap[k] ← child
+│ ║ pos[child.slot] ← k
+│ ║ heap[s] ← x
+│ ║ ↑ step(s)
+╵
+
+control insert(heap: &~[node], pos: &~[usize], x: node) ■ inserted ⇐ len(pos) = len(old(pos)) │ broken
+│ heap.push(x)
+│ ■ Δ rise(~heap, ~pos, len(heap) - 1): settled → inserted │ broken
+╵
+
+┄ Removes the node at `k`: the last node takes its place and moves to where
+┄ it belongs. The slot of the node removed gets the index `usize.max`.
+control remove_at(heap: &~[node], pos: &~[usize], k: usize)
+    ■ removed {x: node} ⇐ len(pos) = len(old(pos)) │ broken
+│ ? k ≥ len(heap) → ■ broken
+│ x := heap[k]
+│ ? x.slot ≥ len(pos) → ■ broken
+│ pos[x.slot] ← usize.max
+│ Δ heap.pop(): item {last} │ empty → ⊥
+│ ? k = len(heap) → ■ removed {x}
+│ heap[k] ← last
+│ Δ rise(~heap, ~pos, k): settled │ broken → ■ broken
+│ Δ sink(~heap, ~pos, k): settled │ broken → ■ broken
+│ ■ removed {x}
+╵
+
+pub control churn_heap(pris: &[u32], steady: usize, every: usize) ⊢ every > 0
+    ■ done {sum: u64} │ broken
+│ ~heap: [node] := []
+│ ~pos: [usize] := []
+│ ↻ each(i: usize := 0, sum: u64 := 0)
+│ ║ ⊢ i ≤ len(pris) ∧ len(pos) = i
+│ ║ ? i = len(pris) → ■ done {sum}
+│ ║ pos.push(0)
+│ ║ Δ insert(~heap, ~pos, node {pris[i], u64(i), i}): inserted │ broken → ■ broken
+│ ║ ? i < steady → ↑ each(i + 1, sum)
+│ ║ ~at: usize := 0
+│ ║ ? i mod every = 0 ∧ i ≥ steady / 2 →
+│ ║ ┆ found: usize := pos[i - steady / 2]
+│ ║ ┆ ? found ≠ usize.max → at ← found
+│ ║ Δ remove_at(~heap, ~pos, at): removed {x} │ broken → ■ broken
+│ ║ ↑ each(i + 1, sum +% x.id)
+╵
+
+pub control churn_map(pris: &[u32], steady: usize, every: usize) ⊢ every > 0
+    ■ done {sum: u64} │ broken
+│ ~ready: key ⇀ usize := ∅
+│ ↻ each(i: usize := 0, sum: u64 := 0)
+│ ║ ⊢ i ≤ len(pris)
+│ ║ ? i = len(pris) → ■ done {sum}
+│ ║ Δ ready.insert(key {pris[i], u64(i)}, i): inserted │ replaced → ■ broken
+│ ║ ? i < steady → ↑ each(i + 1, sum)
+│ ║ ? i mod every = 0 ∧ i ≥ steady / 2 →
+│ ║ ┆ v: usize := i - steady / 2
+│ ║ ┆ Δ ready.remove(key {pris[v], u64(v)}): removed → ↑ each(i + 1, sum +% u64(v)) │ missing
+│ ║ Δ ready.pop_first(): item {least, slot} │ empty → ■ broken
+│ ║ ↑ each(i + 1, sum +% least.id)
+╵
+
+//! check
+//! run churn_heap([5, 3, 9, 3, 1, 7], 2, 2) => done done {8}
+//! run churn_map([5, 3, 9, 3, 1, 7], 2, 2) => done done {8}
