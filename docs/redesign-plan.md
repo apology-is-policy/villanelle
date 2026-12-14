@@ -369,6 +369,28 @@ The merge schedule follows [Munro and Wild](https://doi.org/10.4230/LIPIcs.ESA.2
 A published implementation of the shorter-run cleanup is
 [Rust's merge guard](https://github.com/rust-lang/rust/blob/1.85.0/library/core/src/slice/sort/stable/merge.rs).
 
+On 14 December 2026 the author chose how the stable sort inserts. The
+library extended a short run by adjacent swaps, which is where it missed the
+exit: 17 of the 648 measured combinations of workload, host and link order
+took more than 1.2× the matched Rust, the worst 1.55× at 32,768 rows with
+short runs on an EPYC 9V74. A native body made by hand that finds the
+position and then shifts the displaced rows once missed in 8, the worst
+1.23×, and took 0.86 of the published sort's time in the geometric mean
+(`experiments/collections_review/powersort_native/insertion_workloads`).
+Rails could not write that shift. The choice:
+
+- a checked block move, an operation of the prelude beside the checked
+  swap and as available to ordinary programs: it moves one element of a
+  vector to another index and shifts the elements between by one. It is a
+  permutation of the vector, so it needs no guard, and an ordinary program
+  gets an ordered insert with it;
+- the stable sort inserts with it;
+- the library as written is measured against the same algorithm in Rust
+  before the exit of the sort is judged.
+
+The alternatives were the same move private to the library, as the guarded
+merge is, and insertion by swaps with the misses recorded.
+
 The counted B+tree was measured the same day (`experiments/collections_review`,
 "The counted B+tree"). At 4,096 and 32,768 entries it took 0.70 to 0.81 times
 `BTreeMap`'s time on random updates of u32 keys and 1.04 to 1.27 times for
@@ -537,6 +559,39 @@ For the iterator trait the author chose, later on 10 December 2026:
   over after the loop. Only view structs implement `iterator`, so a type
   parameter that it bounds is an abstract view of the kind `drop`, which
   generic code may walk and drop.
+
+On 13 December 2026 the author chose two things that the kernels and the
+campaigns had asked for (they are in the specification since that day and
+are recorded here on 14 December):
+
+- a native program that recurses past its stack ends `exhausted`, as a
+  refused request for storage does. A call within a cycle of the call graph
+  checks the stack before it is made, and no other call does (core, section
+  6.6; oracle section 16.198);
+- the select `‽ c → a │ b`, with the word `!?`: a conditional in value
+  position that evaluates its condition and both branches, in that order,
+  and chooses afterwards. Its type is of the kind `copy`. Compiled code asks
+  for a choice without a jump, which is a hint and no promise of code free of
+  branches or of constant time. The ordered search chooses its base with it
+  (core, [E-Select]; oracle sections 16.200 to 16.207). A library function
+  was the alternative.
+
+On 14 December 2026 the author chose three more:
+
+- the application of phase 8, which the exit of this phase asks to compile,
+  is a port of an existing, maintained open-source service with a wire
+  protocol, durable storage, timeouts and many concurrent clients. The
+  original is the reference that the port is tested against, and it gives
+  the same program in another language for the repair benchmark of phase 8.
+  The candidates are put to the author with their sizes before the port
+  begins. The alternatives were a module from the C# codebase, the settings
+  service grown to the size, and a lower size criterion;
+- the insertion of the stable sort, above;
+- the fact logic knows the UTF-8 byte length of a string literal, and which
+  constant positions in a literal are scalar boundaries, as it knows the
+  length of a vector literal ([A3]). A program can then slice and walk the
+  text of a literal with proofs. Before, the logic knew nothing of a string
+  literal but that two different ones are different values.
 
 ### Phase 6. Algebra at compile time
 
