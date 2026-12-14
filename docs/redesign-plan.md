@@ -648,9 +648,12 @@ things for the port, on the same day:
   with the priority and the id as its key takes 0.89 to 3.64 times the
   heap's time, and 0.44 to 1.45 of `BTreeMap`'s.
 
-None of the four is in the crate. The port's parts that serve no
-connection (the wire parser, jobs and tubes, the log on disk) wait for the
-views and the heap only.
+Of the four, the first of the two views is in the crate since 14 December
+2026: `&bytes(p)`, a shared borrow of a text read as its UTF-8 bytes, of
+the type `&[u8]` (core, [E-Bytes]; oracle section 16.215). The view that
+reads bytes as text, the heap and the three parts of sharing are not. The
+port's parts that serve no connection (the wire parser, jobs and tubes,
+the log on disk) wait for the second view and the heap only.
 
 ### Phase 6. Algebra at compile time
 

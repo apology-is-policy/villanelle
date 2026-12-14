@@ -270,6 +270,9 @@ piece of program text denotes at a statement.
   of its own for the value behind it. A slice `&p[e₁..e₂]` (core, [E-Slice])
   is a logical name of its own too, whose length is `e₂ - e₁`, at the terms
   of its bounds where it is made; nothing is known of its elements.
+  A byte view `&bytes(p)` (core, [E-Bytes]) is a logical name of its own as
+  well, a vector of `u8` whose length is `len(p)`; nothing is known of its
+  bytes, and nothing of the text follows from them.
   The length of a text slice in bytes is the same difference under
   [P5]. The predicate `is_scalar_boundary(s, i)` has equal answers for
   equal text and position. Zero and `len(s)` are boundaries of `s`,
@@ -1379,3 +1382,12 @@ it.
     measure too, and two literals are different values, so their measures
     never meet. No query changes its answer. The length of a vector
     literal and of `∅` stay as they were.
+
+37. **14 December 2026, [I7]: byte views.** The core has the byte view
+    `&bytes(p)`, a shared borrow of a text read as its UTF-8 bytes (the
+    author's choice of 14 December 2026, plan phase 5). [I7] makes a view
+    a logical name of its own with the length of the text: no term of the
+    logic is a byte of a text, so the bytes of a view are not related to
+    the text, to its scalar boundaries or to another view of it. That
+    loses facts and admits nothing false: a statement about a byte of a
+    literal, true in every run, is not proved.

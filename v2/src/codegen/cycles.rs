@@ -199,7 +199,7 @@ fn place(place: &Place, out: &mut BTreeSet<Unit>) {
                 expr(low, out);
                 expr(high, out);
             }
-            PlaceStep::Field(..) | PlaceStep::Unbox(_) => {}
+            PlaceStep::Field(..) | PlaceStep::Unbox(_) | PlaceStep::Bytes => {}
         }
     }
 }

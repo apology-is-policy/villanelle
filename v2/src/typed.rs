@@ -632,6 +632,10 @@ pub enum PlaceStep {
     /// the last step of the place of a slice
     /// `&p[e₁..e₂]` and of no other place ([E-Slice], [C1]).
     Range(Expr, Expr, Type),
+    /// The text at the place read as its UTF-8 bytes, the last step of the
+    /// place of a byte view `&bytes(p)` and of no other place ([E-Bytes],
+    /// [C1]). The place then has the type `[u8]`.
+    Bytes,
 }
 
 impl PlaceStep {
@@ -641,7 +645,7 @@ impl PlaceStep {
         match self {
             PlaceStep::Index(at, _) => vec![at],
             PlaceStep::Range(from, to, _) => vec![from, to],
-            PlaceStep::Field(..) | PlaceStep::Unbox(_) => Vec::new(),
+            PlaceStep::Field(..) | PlaceStep::Unbox(_) | PlaceStep::Bytes => Vec::new(),
         }
     }
 }
@@ -1644,7 +1648,7 @@ pub fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         Expr::Borrow(_, place, _) => place.steps.iter().any(|step| match step {
             PlaceStep::Index(at, _) => occurs(at, wanted),
             PlaceStep::Range(from, to, _) => occurs(from, wanted) || occurs(to, wanted),
-            PlaceStep::Field(_, _, _) | PlaceStep::Unbox(_) => false,
+            PlaceStep::Field(_, _, _) | PlaceStep::Unbox(_) | PlaceStep::Bytes => false,
         }),
         Expr::Move(inner, _)
         | Expr::Field(inner, _, _, _)

@@ -6447,6 +6447,19 @@ impl Elaborator {
         matches!(expr, Expr::Name(_) | Expr::Field(_, _) | Expr::Index(_, _))
     }
 
+    /// Whether `expr` is the byte view `bytes(p)` of the core ([E-Bytes],
+    /// [U11]): a call of `bytes` with one argument, where the program
+    /// declares no function and no control of that name and no callable
+    /// parameter has it.
+    fn is_byte_view(&self, expr: &Expr, scopes: &[BodyScope]) -> bool {
+        matches!(expr, Expr::Call(func, arguments)
+            if func == "bytes"
+                && arguments.len() == 1
+                && !self.functions.contains_key(func)
+                && !self.controls.contains_key(func)
+                && Self::callable_parameter(func, scopes).is_none())
+    }
+
     fn place_last_name(expr: &Expr) -> Option<String> {
         match expr {
             Expr::Move(inner) | Expr::Borrow(_, inner) => Self::place_last_name(inner),
@@ -6483,6 +6496,9 @@ impl Elaborator {
                 | Expr::Field(inner, _)
                 | Expr::Index(inner, _)
                 | Expr::Slice(inner, _, _) => collect(elab, inner, scopes, out),
+                Expr::Call(_, arguments) if elab.is_byte_view(expr, scopes) => {
+                    collect(elab, &arguments[0], scopes, out)
+                }
                 Expr::Struct(sname, fields)
                     if elab.structs.get(sname).is_some_and(|s| s.is_view) =>
                 {
@@ -6556,8 +6572,13 @@ impl Elaborator {
                 {
                     Ok(expr.clone())
                 }
-                // A range is lent as a slice ([E-Slice] of the core).
-                other if Self::is_place_expr(other) || matches!(other, Expr::Slice(..)) => {
+                // A range is lent as a slice ([E-Slice] of the core), and
+                // the bytes of a text as a byte view ([E-Bytes]).
+                other
+                    if Self::is_place_expr(other)
+                        || matches!(other, Expr::Slice(..))
+                        || self.is_byte_view(other, &ctx.scopes) =>
+                {
                     Ok(Expr::Borrow(BorrowMode::Shared, Box::new(other.clone())))
                 }
                 other => {
@@ -6876,6 +6897,11 @@ impl Elaborator {
                         CallableResult::Function(result) => Some(result.clone()),
                         CallableResult::Control(_) => None,
                     };
+                }
+                // The bytes of a text have the type of a vector of `u8`
+                // ([E-Bytes]).
+                if self.is_byte_view(expr, scopes) {
+                    return Some(Type::Vector(Box::new(Type::Int(IntType::U8))));
                 }
                 if !self.functions.contains_key(func) {
                     if func == "is_scalar_boundary" {

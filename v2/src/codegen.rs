@@ -4891,6 +4891,12 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                     );
                     cur_ptr = self.slice_header(&slice, text);
                 }
+                // [E-Bytes]: a text and a vector have their data and their
+                // length in the same two words, so the bytes of a text are
+                // at its own address; the borrow made there takes those two
+                // words and nothing reads the third through it. The step
+                // ends its place.
+                PlaceStep::Bytes => {}
             }
         }
         let _ = cur_ty;

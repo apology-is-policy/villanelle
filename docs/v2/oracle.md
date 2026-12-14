@@ -9046,6 +9046,104 @@ terms of different sorts, which can never be equal: neither was measured
 here. A program that measures one text gives every literal of its control
 its length.
 
+### 16.215 The bytes of a text as a view, 14 December 2026
+
+For the port of phase 8 the author chose two built-in views between text
+and bytes (14 December 2026; plan, phase 5). This is the first: `&bytes(p)`
+is a shared borrow of the text `p` read as the vector of its UTF-8 bytes,
+of the type `&[u8]` ([E-Bytes], section 6.1, [C1], [L1] of the core; [I7]
+of the fact logic; section 4.3 of the surface). The form and the name are
+the specification's (core section 11). The second view, which reads bytes
+as text, is not in the crate.
+
+- No reader changed: `&bytes(p)` is the borrow of a call, which the core
+  text and Rails read already. `resolve` makes the bytes the last step of
+  the place of a shared borrow (`typed::PlaceStep::Bytes`,
+  `Typer::bytes_place`), of the type `[u8]`, where the program declares no
+  function `bytes` and no callable parameter has the name
+  (`Typer::is_byte_view`); it refuses an exclusive view and the bytes
+  anywhere else by [C1], with the range of a slice (`refuse_range`).
+- A place of the oracle and of the erased semantics says how its borrow
+  reads it (`oracle::Reading`, a field of `RuntimePlace`): as what is
+  stored there, or a text as its bytes. `contains` and `overlaps` do not
+  look at the reading, so the tags of a view are those of the text
+  ([B1], [B2]). The value at a place that is read as bytes is the vector
+  of the bytes of the text there; a range of it is taken of the bytes, so
+  it may end inside a scalar; and an element of a text is its byte at that
+  index, which is the place an index through a view names and the place a
+  host lends from the view it is given. The oracle takes the bytes the
+  text is stored as (`text_bytes`); the erased interpreter encodes each
+  scalar of the text by the table of UTF-8 (`encoded`), so the two say
+  what the bytes are in two ways and are compared on every run. A view is
+  counted as `E-Bytes`.
+- The checker gives a view a fresh logical name, a vector of `u8` with the
+  length of the text (`translate_bytes_term`), and nothing of its bytes;
+  makes no abbreviation of a view bound to a name ([I7]); asks nothing of
+  it, since [E-Bytes] is never stuck; and gives it a loan on the text
+  ([L1]), so that assigning or moving the text while the view is used is
+  refused by [L3].
+- In compiled code a text and a vector have their data and their length
+  in the same two words, so the place of the bytes is the address of the
+  text and the borrow made there is those two words, `%vn2.slice`
+  (`emit_place_ptr`): no instruction is emitted for the view itself.
+- Rails writes `bytes(p)` where a shared borrow of a vector of `u8` is
+  expected, with or without `&` (`Elaborator::is_byte_view`), gives it the
+  origins of its text for `∈`, and the type `[u8]`. A program that
+  declares a function or a control `bytes` calls it.
+
+`v2/tests/byte_views.rs` (10 tests) runs `v2/tests/byte_views/e_bytes.core`
+(18 runs, 13 compared with the erased semantics; stuck `X4 B1`,
+`X7 E-Index`, `X7 E-Slice`): texts with scalars of one, two, three and
+four bytes, the empty text, the bytes of a range of a text, a slice of a
+view that begins and ends inside a scalar and a slice of that, a view in a
+payload with its origin, the bytes of a field, of an element and of what a
+box holds, a function that reads a view where it is, a host that lends one
+byte, and a write beside the text. It holds the checker to the file: the
+checker refuses exactly the four controls with a stuck run, by [P5] for X7
+and [L3] for X4. A formula reads a view as a run does, and the checker
+proves no statement about a byte, a true one included ([I7]).
+`byte_views.rails` reads, checks (115 certificates, which validate again
+from their text), runs and formats: a view with the borrow sign and
+without it, a local named `bytes`, a view bound to a name and lent on, a
+generic control that takes a view at `u8`, and two inferred contracts
+that have the type and the origin of a view. Nine misuses are refused by
+[C1], and in Rails an exclusive view and a view bound with no written
+type; a declared function `bytes` is called; and in Rails a declared
+control `bytes` is what a bind decides, while a bare `bytes(p)` in an
+argument is refused and `&bytes(p)` is the view. In compiled code every
+run that ends agrees with the oracle and the erased semantics at both
+widths, unoptimized and optimized (13 runs and 1), and a C host
+(`byte_views/host.c`) is given views as `struct vn2_slice`, whole and cut
+at every byte of a text of nine bytes that holds a zero byte, checks that
+each points into the text it lent and takes one back.
+
+Twenty-nine of thirty breaks of the new code each fail one of these
+tests: in the oracle the bytes reversed, a
+range of a view taken of the text, a view read as the text, an element
+that is no byte, a step that makes no reading, a view in a formula read as
+the text, and the count; in the erased interpreter each lead, the mark and
+the bits of a continuation, a scalar of four bytes encoded in three, and
+the same four of reading; in `resolve` the bytes of any place, an
+exclusive view, a view of the type of the text, a function that does not
+hide the view, and the bytes outside a borrow reported as a missing
+function; in the checker the bytes without a length and one longer than
+the text, and a bound view made an abbreviation; in the surface a view
+without the borrow sign, without an origin and without a type, and a
+control that does not hide the bare view. The breaks of the origin and of
+the type passed until the Rails file had an inferred contract, which is
+what reads them. The thirtieth makes the loan of a view one on an element
+of the text, as that of a slice is: a text has no other part, so no
+program tells the two loans apart.
+
+In a run of breaks the tests rebuild the `vn2` binary of the tree, so the
+binary left by the run is that of its last break; a probe by hand after it
+needs a build first, which one probe of this checkpoint did not have.
+
+Not done here: the generator writes no byte view and no mutation aims at
+[E-Bytes], so the campaigns do not reach it; no timing was taken, since
+the view emits no code of its own. The fact logic knows the number of the
+bytes of a view and nothing of the bytes (fact logic, change 37).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

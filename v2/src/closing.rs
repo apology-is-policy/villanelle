@@ -360,7 +360,7 @@ impl<'p> Closer<'p> {
                     self.expr(from, own);
                     self.expr(to, own);
                 }
-                PlaceStep::Field(..) | PlaceStep::Unbox(_) => {}
+                PlaceStep::Field(..) | PlaceStep::Unbox(_) | PlaceStep::Bytes => {}
             }
         }
     }

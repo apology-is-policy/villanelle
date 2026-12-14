@@ -19,8 +19,8 @@
 use crate::host::{Completion, Host};
 use crate::int::Int;
 use crate::oracle::{
-    Config, Event, HOST_SCOPE, RuntimePlace, RuntimeStep, ScopeId, StorageRequests, TaskSetId,
-    Value, lent_within, list, through_stored_borrows,
+    Config, Event, HOST_SCOPE, Reading, RuntimePlace, RuntimeStep, ScopeId, StorageRequests,
+    TaskSetId, Value, lent_within, list, through_stored_borrows,
 };
 use crate::syntax::escape_string;
 use crate::typed::{
@@ -880,7 +880,7 @@ fn collect_consumed_vars(
                         collect_consumed_vars(program, body, from, false, out);
                         collect_consumed_vars(program, body, to, false, out);
                     }
-                    PlaceStep::Field(..) | PlaceStep::Unbox(_) => {}
+                    PlaceStep::Field(..) | PlaceStep::Unbox(_) | PlaceStep::Bytes => {}
                 }
             }
         }
@@ -1739,7 +1739,8 @@ impl<'a> Machine<'a> {
                     current = fields.swap_remove(*fidx);
                 }
                 RuntimeStep::Index(idx) => {
-                    let Value::Vector(mut items) = current else {
+                    // An element of a text is its byte there ([E-Bytes]).
+                    let Value::Vector(mut items) = encoded(current) else {
                         return Err("index on non-vector".to_string());
                     };
                     if *idx >= items.len() {
@@ -1780,6 +1781,9 @@ impl<'a> Machine<'a> {
                     current = key.clone();
                 }
                 RuntimeStep::Range(from, to) => {
+                    if place.reading == Reading::Bytes {
+                        current = encoded(current);
+                    }
                     current = match current {
                         Value::Vector(mut items) if from <= to && *to <= items.len() => {
                             items.truncate(*to);
@@ -1793,7 +1797,10 @@ impl<'a> Machine<'a> {
                 }
             }
         }
-        Ok(current)
+        Ok(match place.reading {
+            Reading::Stored => current,
+            Reading::Bytes => encoded(current),
+        })
     }
 
     fn write_place(&mut self, place: &RuntimePlace, new_val: Value) -> Result<(), String> {
@@ -1910,6 +1917,7 @@ impl<'a> Machine<'a> {
                     let to = self.arith.word(&to, IntType::Usize) as usize;
                     cur = cur.range(from, to);
                 }
+                PlaceStep::Bytes => cur = cur.bytes(),
             }
         }
         Ok(cur)
@@ -4076,4 +4084,34 @@ pub fn run(
 /// which no body calls a callable parameter ([`crate::closing`]).
 fn closed_away() -> ! {
     unreachable!("a run is of the closed program")
+}
+
+/// A text as the vector of the bytes that encode its scalars in UTF-8, one
+/// scalar after another ([E-Bytes], [E-Text]); any other value as it is.
+/// The oracle takes the bytes that the text is stored as; this encodes each
+/// scalar by the table of the encoding, so the two are compared on every
+/// run of a byte view.
+fn encoded(value: Value) -> Value {
+    let Value::String(text) = value else {
+        return value;
+    };
+    let mut bytes = Vec::with_capacity(text.len());
+    for scalar in text.chars().map(u32::from) {
+        let (lead, following) = match scalar {
+            0..=0x7F => (scalar, 0),
+            0x80..=0x7FF => (0xC0 | scalar >> 6, 1),
+            0x800..=0xFFFF => (0xE0 | scalar >> 12, 2),
+            _ => (0xF0 | scalar >> 18, 3),
+        };
+        bytes.push(lead);
+        for rest in (0..following).rev() {
+            bytes.push(0x80 | (scalar >> (6 * rest) & 0x3F));
+        }
+    }
+    Value::Vector(
+        bytes
+            .into_iter()
+            .map(|byte| Value::Int(Int::from_u64(u64::from(byte))))
+            .collect(),
+    )
 }

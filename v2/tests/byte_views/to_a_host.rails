@@ -1,0 +1,16 @@
+┄ Byte views across the C interface ([E-Bytes] of the core): a host control
+┄ is given the bytes of a text, whole and from a position on, and a C
+┄ caller is given a view of the text it lent.
+
+extern control checksum(xs: &[u8]) ■ sum {n: u64} uses io
+
+pub control of(s: &string) ■ view {b: &[u8] ∈ s} ⇐ len(b) = len(s)
+│ ■ view {bytes(s)}
+╵
+
+pub control sums(s: &string, from: usize) ⊢ from ≤ len(s) ■ ok {whole: u64, tail: u64} uses io
+│ b: &[u8] := bytes(s)
+│ Δ checksum(b): sum {whole}
+│ Δ checksum(b[from..len(b)]): sum {tail}
+│ ■ ok {whole, tail}
+╵

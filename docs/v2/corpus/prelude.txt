@@ -67,7 +67,9 @@ trait iterator
 │ control next(it: &~self) ■ found {value: &item ∈ it.*} │ finished
 ╵
 
-┄ Text. The functions are effect-free and have one result.
+┄ Text. The functions are effect-free and have one result. The bytes of a
+┄ text are reached by no operation: `bytes(p)` is the byte view of the core
+┄ ([E-Bytes]), written where a shared borrow of a vector of u8 is expected.
 function trim(text: &string): string
 emit(text: &string) ■ done uses console.write
 

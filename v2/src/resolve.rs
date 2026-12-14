@@ -1019,6 +1019,9 @@ impl Typer<'_> {
                 {
                     return Ok(Some(Type::Bool));
                 }
+                if self.is_byte_view(name) {
+                    return Ok(Some(Type::Vector(Box::new(Type::Int(IntType::U8)))));
+                }
                 if !self.globals.function_ids.contains_key(name.as_str()) && name == "trim" {
                     return Ok(Some(Type::String));
                 }
@@ -1194,6 +1197,11 @@ impl Typer<'_> {
         if let syntax::Expr::Slice(base, from, to) = expr {
             return self.range_place(base, from, to);
         }
+        if let syntax::Expr::Call(name, arguments) = expr
+            && self.is_byte_view(name)
+        {
+            return self.bytes_place(arguments);
+        }
         let (place, through_exc) = self.resolve_place(expr)?;
         Ok((unbox_place(place), through_exc))
     }
@@ -1224,13 +1232,49 @@ impl Typer<'_> {
         Ok((place, through_exc))
     }
 
+    /// Whether a call of `name` is the byte view `bytes(p)` ([E-Bytes]): it
+    /// is read so only where no function `bytes` is declared and no
+    /// callable parameter has the name.
+    fn is_byte_view(&self, name: &str) -> bool {
+        name == "bytes"
+            && !self.globals.function_ids.contains_key(name)
+            && !matches!(self.scope.find(name), Some((_, Type::Callable(_))))
+    }
+
+    /// The place of a byte view `&bytes(p)`: the text `p` read as its UTF-8
+    /// bytes, a place of the type `[u8]` ([E-Bytes], [C1]).
+    fn bytes_place(&self, arguments: &[syntax::Expr]) -> Result<(Place, bool), Error> {
+        let [text] = arguments else {
+            return self.error("`bytes` takes one place, a text");
+        };
+        let (place, through_exc) = self.resolve_place(text)?;
+        let mut place = unbox_place(place);
+        if place.ty != Type::String {
+            return self.error(format!(
+                "`bytes` takes a text, and this place has the type {}",
+                place.ty
+            ));
+        }
+        place.steps.push(PlaceStep::Bytes);
+        place.ty = Type::Vector(Box::new(Type::Int(IntType::U8)));
+        Ok((place, through_exc))
+    }
+
     /// [C1]: a range ends the place of a shared borrow, a slice, and is
-    /// part of no other place; an exclusive slice is not in this step.
+    /// part of no other place; an exclusive slice is not in this step. The
+    /// bytes of a text end the place of a byte view in the same way.
     fn refuse_range(&self, place: &Place, mode: BorrowMode) -> Result<(), Error> {
         if is_range(place) {
             let what = match mode {
                 BorrowMode::Shared => "a range stands only in a slice `&p[e₁..e₂]`",
                 BorrowMode::Exclusive => "a slice is a shared borrow: `&~p[e₁..e₂]` is refused",
+            };
+            return self.error(what);
+        }
+        if is_bytes(place) {
+            let what = match mode {
+                BorrowMode::Shared => "the bytes of a text stand only in a byte view `&bytes(p)`",
+                BorrowMode::Exclusive => "a byte view is a shared borrow: `&~bytes(p)` is refused",
             };
             return self.error(what);
         }
@@ -1986,6 +2030,9 @@ impl Typer<'_> {
             syntax::Expr::Call(name, arguments) => {
                 if let Some((var, Type::Callable(callable))) = self.scope.find(name) {
                     return self.apply(name, var, &callable, arguments, expected);
+                }
+                if self.is_byte_view(name) {
+                    return self.error("the bytes of a text stand only in a byte view `&bytes(p)`");
                 }
                 if name == "is_scalar_boundary"
                     && !self.globals.function_ids.contains_key(name.as_str())
@@ -5450,7 +5497,7 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
                         calls(from, out);
                         calls(to, out);
                     }
-                    PlaceStep::Field(..) | PlaceStep::Unbox(_) => {}
+                    PlaceStep::Field(..) | PlaceStep::Unbox(_) | PlaceStep::Bytes => {}
                 }
             }
         }
@@ -6680,6 +6727,11 @@ fn check_control_operands(program: &Program) -> Result<(), Error> {
 /// Whether a place ends with the range of a slice ([E-Slice]).
 pub(crate) fn is_range(place: &Place) -> bool {
     matches!(place.steps.last(), Some(PlaceStep::Range(..)))
+}
+
+/// Whether `place` is that of a byte view `&bytes(p)` ([E-Bytes]).
+pub(crate) fn is_bytes(place: &Place) -> bool {
+    matches!(place.steps.last(), Some(PlaceStep::Bytes))
 }
 
 /// Whether a formula of the core text mentions the name `name` ([W7]).

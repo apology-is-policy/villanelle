@@ -1,0 +1,85 @@
+┄ Byte views in Rails ([E-Bytes] of the core): `bytes(p)` where a shared
+┄ borrow is expected lends the bytes of the text `p`, and `&bytes(p)` says
+┄ so; a view is passed, bound, returned in a payload and walked by `∀` as a
+┄ borrow of a vector of `u8`. `bytes` is no reserved name: a local may have
+┄ it.
+
+control total(xs: &[u8]) ■ sum {n: u64}
+│ ~n: u64 := 0
+│ ∀ x ∈ xs
+│ ║ n ← n +% u64(x)
+│ ■ sum {n}
+╵
+
+control starts_with(line: &[u8], word: &string) ■ yes │ no
+│ w: &[u8] := bytes(word)
+│ ? len(w) > len(line) → ■ no
+│ ∀ i ∈ 0..len(w)
+│ ║ ? line[i] ≠ w[i] → ■ no
+│ ■ yes
+╵
+
+control of(s: &string) ■ view {b: &[u8] ∈ s} ⇐ len(b) = len(s)
+│ ■ view {bytes(s)}
+╵
+
+┄ A view bound to a name has the origin of its text, and a generic control
+┄ takes a view at the type of its bytes.
+control rest(s: &string) ⊢ len(s) > 0 ■ part {b: &[u8] ∈ s}
+│ whole: &[u8] := bytes(s)
+│ ■ part {whole[1..len(whole)]}
+╵
+
+┄ An inferred contract has the type and the origin of a view ([G3]).
+control all(s: &string) ■ auto
+│ ■ view {&bytes(s)}
+╵
+
+control named(s: &string) ■ auto
+│ whole: &[u8] := bytes(s)
+│ ■ view {whole}
+╵
+
+control head<t>(xs: &[t]) ⊢ len(xs) > 0 ■ got {x: &t ∈ xs}
+│ ■ got {xs[0]}
+╵
+
+control lead(s: &string) ⊢ len(s) > 0 ■ got {x: u8}
+│ Δ head(bytes(s)): got {x}
+│ ■ got {x}
+╵
+
+control views()
+    ■ ok {
+          n: usize,
+          t: u64,
+          u: u64,
+          put: bool,
+          get: bool,
+          tail: [u8],
+          x: u8,
+          m: usize,
+          j: usize,
+          k: usize
+      }
+│ line: string := "put 🦊 1"
+│ bytes: &[u8] := bytes(line)
+│ Δ total(bytes): sum {t}
+│ Δ total(&bytes(line)): sum {u}
+│ Δ starts_with(bytes, "put ")
+│ ├ yes → put: bool := true
+│ └ no  → put: bool := false
+│ Δ starts_with(bytes(line), "get ")
+│ ├ yes → get: bool := true
+│ └ no  → get: bool := false
+│ Δ of(line): view {b}
+│ last: &[u8] := b[len(b) - 3..len(b)]
+│ Δ lead(line): got {x}
+│ Δ rest(line): part {after}
+│ Δ all(line): view {one}
+│ Δ named(line): view {two}
+│ ■ ok {len(b), t, u, put, get, clone(last), x, len(after), len(one), len(two)}
+╵
+
+//! check
+//! run views() => done ok {10, 1161, 1161, true, false, [138, 32, 49], 112, 9, 10, 10}

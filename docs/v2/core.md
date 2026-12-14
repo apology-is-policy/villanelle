@@ -200,7 +200,7 @@ Command       c ::= [~]x [: τ] := o                     bind
                   | terminate n                           end the execution (terminator, [F5])
 Operation     ω ::= f⟨τ̄⟩ | α.m | op | outcome | V | x
                   | await f⟨τ̄⟩ | await next | run f⟨τ̄⟩
-Operand       o ::= e | &p | &~p | &p[e..e] | x̄ ↦ e | fn⟨τ̄⟩ | f⟨τ̄⟩
+Operand       o ::= e | &p | &~p | &p[e..e] | &bytes(p) | x̄ ↦ e | fn⟨τ̄⟩ | f⟨τ̄⟩
 Expression    e ::= n | r | true | false | "…" | x | e.x | S {ē} | V.c {ē} | [ē] | ∅
                   | fn⟨τ̄⟩(ē) | e ⊕ e | ⊖ e | len(p) | p[e] | clone(p) | W {ō}
                   | tasks⟨f⟩() | count(x) | τ.min | τ.max | τ(e) | box(e)
@@ -227,6 +227,11 @@ else. A **slice** `&p[e₁..e₂]` is a shared borrow of the elements of the
 vector `p` from position `e₁` up to, and not including, position `e₂`
 ([E-Slice]); it has the type of a shared borrow of a whole vector.
 For text the positions count UTF-8 bytes and the slice has type `&string`.
+A **byte view** `&bytes(p)` is a shared borrow of the text `p` read as the
+vector of its UTF-8 bytes ([E-Bytes]); it has the type `&[u8]`, so the
+bytes of a text stand wherever a shared borrow of a vector of bytes does.
+`bytes(p)` is read so only where no function `bytes` is declared and no
+callable parameter has the name; there it is a call.
 
 A parameter of a control may have a **callable type**: `(τ̄) → τ`, a function
 from the types `τ̄` to `τ`, or `(τ̄) ■ K`, a control with those parameters and
@@ -507,6 +512,16 @@ with `n ≤ m < n′`, or a range `π[m..m′]` with `n ≤ m ≤ m′ ≤ n′`
 **overlap** when one lies within the other, or when they are ranges of one
 vector that share an element.
 
+A text is stored as the bytes that encode its scalars in UTF-8 ([E-Text]),
+and a place of a text has elements and ranges as that of a vector has:
+`π[n]` is the place of its byte `n`, and `π[n..n′]` the range of its bytes
+`n` to `n′ - 1`. A borrow **reads** the text at its place, or the range of
+one, in one of two ways: as text, as every borrow of the type `&string`
+does, or **as bytes**, as a byte view does ([E-Bytes]). Read as bytes, the
+value at the place is the vector of those bytes, each a `u8`. The reading
+belongs to the borrow and names no storage: whether a place lies within
+another, and whether two overlap, is as said above, however they are read.
+
 The values `r` of `f32` and `f64` are those of IEEE 754 ([E-Float]).
 
 A box adds no value of its own: a value of type `box⟨τ⟩` is a value of `τ`,
@@ -690,6 +705,18 @@ term of a formula.
   `n > n′`, or when `n′` is greater than the length of the vector, or of the
   range that `p` borrows. For a string either endpoint inside a UTF-8
   scalar is also stuck (X7). Positions in a substring start at zero.
+- **[E-Bytes]** A byte view `&bytes(p)` resolves `p`, whose indices are
+  evaluated first, to the place `π` of a text, and creates by [B3] a shared
+  borrow of `π` that reads it as bytes (section 6.1). Where `p` is reached
+  through a borrow of a range `π[m..m′]` of a text, the view is of that
+  range, with the same origin. It is never stuck. What is read through the
+  view is the vector of the UTF-8 bytes of the text, as long as the text is
+  ([E-Text]): the index `k` reads the byte at `π[k]`, or at `π[m + k]`,
+  and a slice of the view ([E-Slice]) is a range of those bytes, whose
+  bounds are held to the length alone, since a range of bytes may begin
+  and end inside a scalar. Nothing is written through a view and no view
+  is exclusive ([C1]), so the bytes of a text remain the encoding of its
+  scalars.
 - **[E-Operands]** An operand **lends** when it is `&p` or `&~p`, a view
   constructor with a field that lends, or a lambda with a capture that
   lends, as the view it becomes does (section 4.3). Where a command or a view constructor
@@ -1434,7 +1461,12 @@ causes an error, and every reported error comes with a feasible history.
   type `&[τ]`: a slice stands wherever a shared borrow of a whole vector
   does ([E-Slice]). For a string place the same bounds have type
   `usize` and the result has type `&string`. An exclusive slice `&~p[e₁..e₂]` is refused, and a range
-  is part of no other place. The other comparisons take integers, or floats of one
+  is part of no other place. A byte view `&bytes(p)` takes a place `p` of
+  the type `string`, or of a borrow of one, and has the type `&[u8]`
+  ([E-Bytes]). An exclusive view `&~bytes(p)` is refused, and the bytes of
+  a text are part of no other place: `bytes(p)` is not indexed, measured,
+  cloned or given to a function where it stands, as a name bound to the
+  view is. The other comparisons take integers, or floats of one
   type. The two operands of
 `checked_add`, `checked_sub`, `checked_mul` and `checked_div` have one
 integer type, as those of an arithmetic operator, and the contract is the
@@ -1564,6 +1596,7 @@ every index of one collection overlaps every other.
   of `y`, only the origin of `y.*` ([L2]).
   A slice `&p[e₁..e₂]` is a shared loan on the place `p[e₁]`, which, as every
   index of one collection overlaps every other, covers each element of `p`.
+  A byte view `&bytes(p)` is a shared loan on the place `p`.
 - **[L2] Liveness.** A statement evaluates its operands in the order of
   [E-Operands] and then runs its command, which uses every borrow among their
   values: an
@@ -2035,7 +2068,11 @@ are in the core since 10 December 2026, and so are views that are mutable
 in their fields of kind `copy` and lent exclusively ([W6], [W8], [L5]),
 the first part of the iterator trait, and the origin `y.*` ([T4], [L1],
 [L2], [L4], [E-Extern]), its second. Shared text ranges and their checked
-operation are specified by [E-Slice] and [E-Text].
+operation are specified by [E-Slice] and [E-Text]. The byte view
+`&bytes(p)` ([E-Bytes], section 6.1, [C1], [L1]) is in the core since
+14 December 2026, the first of the two views between text and bytes that
+the author chose that day; the second, which reads bytes as text, is not
+specified yet.
 
 ## 11. Choices made in this draft
 
@@ -2234,6 +2271,19 @@ library's reference move `slide_owner`, and `out_of_bounds` is the miss of
 `swap`. So is the choice that equal valid indices select `moved`, as equal
 valid indices of `swap` select `swapped`.
 
+On 14 December 2026 the author chose two built-in views between text and
+bytes for the port of phase 8 (plan, phase 5): the bytes of a text as a
+shared view, and a checked operation that reads bytes as text. The other
+choices were the first view alone and conversions by the host. The port
+compares the bytes of a command with words, writes texts it has built to
+a socket and keeps names as texts, and a conversion that copies would
+copy every line read and written. The form and the name of the first view
+are this document's, not the author's: an operand `&bytes(p)`, as a slice
+is an operand, of the type `&[u8]`, read as a call where a program
+declares a function `bytes`. A view is made of a place only, so a literal
+is bound to a name first, and it is shared only, since a byte written
+through it could leave a text that is no encoding of scalars.
+
 ## 12. Changes after acceptance
 
 The author accepted this document on 20 November 2026. What changed afterwards,
@@ -2307,3 +2357,4 @@ and what asked for it:
 | 11 December 2026 | [E-Text] specifies the scalar step, its byte positions and the scalar validity guarantee. | The author selected a guaranteed-valid `u32` for the item of a text walk. |
 | 13 December 2026 | The grammar of expressions has the select `‽ e → e │ e`, with the word `!?`. [E-Select] says that the condition and both branches are evaluated in order and that release code asks for a choice without a jump, which is not promised; [C1] types it and asks that its type be `copy`; [P7] says that both branches owe their obligations unconditionally; [E-Formula] reads it as the conditional. | The author's choice of 13 December 2026. A binary search written with `?` was compiled on x86-64 with a jump where Rust's uses `cmov`, and marking the choice by hand closed the gap (oracle section 16.81). A conditional cannot carry the mark, since only one of its branches may be evaluated. |
 | 14 December 2026 | Section 6.6 and the prelude specify the checked block move `slide`, with the outcomes `moved` and `out_of_bounds`; section 11 records the choice and which names are this document's. | The author's choice of 14 December 2026 for the insertion of the stable sort (plan, phase 5): a public operation that moves one element to another index and those between by one, through an exclusive vector borrow, with the vector unchanged on a bounds miss. |
+| 14 December 2026 | Section 3 has the byte view `&bytes(p)`, a shared borrow of a text read as its UTF-8 bytes, of the type `&[u8]`. Section 6.1 says that a place of a text has bytes as elements and ranges, and that a borrow reads it as text or as bytes; [E-Bytes] says how a view is made and what is read through it; [C1] types it and refuses an exclusive view; [L1] has its loan; sections 10 and 11. | The author's choice of 14 December 2026 for the port of phase 8 (plan, phase 5): two built-in views between text and bytes. This is the first; the form and the name are this document's (section 11). |

@@ -500,6 +500,14 @@ may be written too (core, [E-Slice]); a range is written nowhere else, and
 `~p[e₁..e₂]` is refused, since a slice is a shared borrow. The reader takes
 `…` for `..` there as it does in a group, and the formatter writes `..`.
 
+A byte view `bytes(p)` is written in the same places, where a shared borrow
+of a vector of `u8` is expected, and lends the bytes of the text `p` as
+`&bytes(p)` does, which may be written too (core, [E-Bytes]); `~bytes(p)`
+is refused, and so is a view bound with no written type, since an untyped
+bind expects a value. `bytes` is no reserved word: a program that declares
+a function or a control of that name calls it, a parameter of callable
+type of that name is called, and a local may have the name.
+
 A callable type is written only for a parameter of a control ([U27]):
 `&item → bool` takes one parameter, `(&a, &b) → bool` several, `() → u32`
 none, and `(&item) ■ matched │ skipped` is a control whose contract follows
@@ -1468,3 +1476,4 @@ and what asked for it:
 | 13 December 2026 | A trailing comment after an interior effect comma stays after that comma when the next effect begins a written line. | RS14. With `uses` moved to a continuation by the width, the comment went to the line of `■`. |
 | 13 December 2026 | Section 4.3 has the select `‽ c → a │ b`, and [G8] its word `!?`. | The author's choice of the select in the core (core, [E-Select]). |
 | 14 December 2026 | [U12] lists the method and call forms for the checked block move `slide`. | The author's choice of a public block move for the insertion of the stable sort, with the two outcomes of core section 6.6. |
+| 14 December 2026 | Section 4.3 has the byte view `bytes(p)`, written where a shared borrow of a vector of `u8` is expected, with or without `&`. | The author's choice of 14 December 2026 of two built-in views between text and bytes (core, [E-Bytes]). |

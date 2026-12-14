@@ -1,0 +1,161 @@
+// Byte views ([E-Bytes], section 6.1, [E-Index], [E-Slice], [C1], [L1] of
+// the core; [I7] and [A3] of the fact logic): `&bytes(p)` is a shared borrow
+// of the text `p` read as the vector of its UTF-8 bytes, of the type
+// `&[u8]`, so that a control that takes a shared borrow of a vector of
+// bytes takes the bytes of a text. Its length is the length of the text.
+// An index through it reads one byte, and a slice of it may begin and end
+// inside a scalar. Assigning or moving the text ends the view ([B2], [B4]).
+
+function is_ascii(xs : &[u8], i : usize) ⊢ i < len(xs) : bool := xs[i] < 128
+function length(xs : &[u8]) : usize := len(xs)
+
+control size_of(xs : &[u8])
+    ■ { got {n : usize} }
+    ⊤ ▷ ■ got {len(xs)}
+
+control at(xs : &[u8], i : usize) ⊢ i < len(xs)
+    ■ { got {b : u8} }
+    ⊤ ▷ ■ got {xs[i]}
+
+// A view in a payload derives from the parameter it was made from ([L4]).
+control as_bytes(s : &string)
+    ■ { view {b : &[u8] ∈ s} ⇐ len(b) = len(s) }
+    ⊤ ▷ ■ view {&bytes(s)}
+
+// A host lends one byte of the view it was given.
+extern control pick(xs : &[u8])
+    ■ { one {v : &u8 ∈ xs} │ none }
+
+struct named {id : u32, name : string}
+
+// The bytes of `a🦊é€`: one, four, two and three.
+control whole()
+    ■ { ok {n : usize, first : u8, fox : u8, last : u8, c : [u8]} }
+    ⊤ ▷ s : string := "a🦊é€"
+    ⊤ ▷ b : &[u8] := &bytes(s)
+    ⊤ ▷ ⊢ len(b) = len(s)
+    ⊤ ▷ ⊢ len(b) = 10
+    ⊤ ▷ ⊢ length(&bytes(s)) = 10
+    ⊤ ▷ ■ ok {len(b), b[0], b[1], b[6], clone(b)}
+
+control empty()
+    ■ { ok {n : usize, c : [u8]} }
+    ⊤ ▷ s : string := ""
+    ⊤ ▷ d : Δ size_of(&bytes(s)) ▸ got {n}
+    ⊤ ▷ b : &[u8] := &bytes(s)
+    ⊤ ▷ ■ ok {n, clone(b)}
+
+// The bytes of a range of a text are the bytes of that range.
+control of_range()
+    ■ { ok {n : usize, c : [u8]} }
+    ⊤ ▷ s : string := "a🦊é"
+    ⊤ ▷ t : &string := &s[1..5]
+    ⊤ ▷ b : &[u8] := &bytes(t)
+    ⊤ ▷ ⊢ len(b) = 4
+    ⊤ ▷ ■ ok {len(b), clone(b)}
+
+// A slice of a view may begin and end inside a scalar, and a slice of that
+// slice counts from its first byte.
+control sliced()
+    ■ { ok {n : usize, x : u8, c : [u8]} }
+    ⊤ ▷ s : string := "a🦊é"
+    ⊤ ▷ b : &[u8] := &bytes(s)
+    ⊤ ▷ w : &[u8] := &b[2..6]
+    ⊤ ▷ u : &[u8] := &w[1..3]
+    ⊤ ▷ ■ ok {len(u), u[1], clone(w)}
+
+control through_parameter()
+    ■ { ok {n : usize, x : u8} }
+    ⊤ ▷ s : string := "héllo"
+    ⊤ ▷ d : Δ as_bytes(&s) ▸ view {b}
+    ⊤ ▷ ⊢ len(b) = 6
+    ⊤ ▷ e : Δ at(b, 2) ▸ got {x}
+    ⊤ ▷ ■ ok {len(b), x}
+
+// The bytes of a field, of an element and of what a box holds.
+control within()
+    ■ { ok {a : u8, b : u8, c : u8} }
+    ⊤ ▷ r : named := named {7, "né"}
+    ⊤ ▷ v : [string] := ["x", "yz"]
+    ⊤ ▷ k : box⟨string⟩ := box("q")
+    ⊤ ▷ f : &[u8] := &bytes(r.name)
+    ⊤ ▷ g : &[u8] := &bytes(v[1])
+    ⊤ ▷ h : &[u8] := &bytes(k)
+    ⊤ ▷ ⊢ len(g) = len(v[1])
+    ⊤ ▷ z : ? len(v[1]) > 1
+    z.false ▷ ■ ok {f[2], 0, h[0]}
+    z.true ▷ d : Δ at(g, 1) ▸ got {b}
+    z.true ▷ ■ ok {f[2], b, h[0]}
+
+// A function reads a view where it is ([W5a]).
+control read_by_function()
+    ■ { ok {a : bool, b : bool} }
+    ⊤ ▷ s : string := "aé"
+    ⊤ ▷ b : &[u8] := &bytes(s)
+    ⊤ ▷ ■ ok {is_ascii(b, 0), is_ascii(b, 1)}
+
+control hosted()
+    ■ { ok {a : u8} }
+    ⊤ ▷ s : string := "a🦊é"
+    ⊤ ▷ t : &string := &s[1..7]
+    ⊤ ▷ d : Δ pick(&bytes(t)) ▸ one {x} │ none
+    d.one ▷ ■ ok {x}
+    d.none ▷ ■ ok {0}
+
+// A write to another field leaves the view alive.
+control write_beside()
+    ■ { ok {x : u8, id : u32} }
+    ⊤ ▷ ~r : named := named {7, "né"}
+    ⊤ ▷ b : &[u8] := &bytes(r.name)
+    ⊤ ▷ r.id ← 9
+    ⊤ ▷ ■ ok {b[0], r.id}
+
+// X7: an index is compared with the number of bytes.
+control past_view(i : usize)
+    ■ { ok {x : u8} }
+    ⊤ ▷ s : string := "aé"
+    ⊤ ▷ b : &[u8] := &bytes(s)
+    ⊤ ▷ ■ ok {b[i]}
+
+// X7: the bounds of a slice of a view, in order and within its length.
+control past_bytes(a : usize, z : usize)
+    ■ { ok {n : usize} }
+    ⊤ ▷ s : string := "aé"
+    ⊤ ▷ b : &[u8] := &bytes(s)
+    ⊤ ▷ w : &[u8] := &b[a..z]
+    ⊤ ▷ ■ ok {len(w)}
+
+// X4: assigning the text ends the view.
+control assign_under()
+    ■ { ok {x : u8} }
+    ⊤ ▷ ~s : string := "ab"
+    ⊤ ▷ b : &[u8] := &bytes(s)
+    ⊤ ▷ s ← "cd"
+    ⊤ ▷ ■ ok {b[0]}
+
+// X4: moving the text ends the view.
+control move_under()
+    ■ { ok {x : u8, t : string} }
+    ⊤ ▷ s : string := "ab"
+    ⊤ ▷ b : &[u8] := &bytes(s)
+    ⊤ ▷ t : string := ▾s
+    ⊤ ▷ ■ ok {b[0], ▾t}
+
+//! run whole() => done ok {10, 97, 240, 169, [97, 240, 159, 166, 138, 195, 169, 226, 130, 172]}
+//! run empty() => done ok {0, []}
+//! run of_range() => done ok {4, [240, 159, 166, 138]}
+//! run sliced() => done ok {2, 138, [159, 166, 138, 195]}
+//! run through_parameter() => done ok {6, 169}
+//! run within() => done ok {169, 122, 113}
+//! run read_by_function() => done ok {true, false}
+//! run hosted() with [pick -> one {&xs[4]}] => done ok {195}
+//! run hosted() with [pick -> one {&xs[0]}] => done ok {240}
+//! run hosted() with [pick -> none] => done ok {0}
+//! run write_beside() => done ok {110, 9}
+//! run past_view(2) => done ok {169}
+//! run past_view(3) => stuck X7 E-Index
+//! run past_bytes(1, 2) => done ok {1}
+//! run past_bytes(2, 1) => stuck X7 E-Slice
+//! run past_bytes(1, 4) => stuck X7 E-Slice
+//! run assign_under() => stuck X4 B1
+//! run move_under() => stuck X4 B1

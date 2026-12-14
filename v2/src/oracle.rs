@@ -33,12 +33,26 @@ pub enum RuntimeStep {
     Range(usize, usize),
 }
 
-/// A live runtime location `(scope, var, steps)` referred to by a borrow.
+/// How a borrow reads what is stored at its place (section 6.1 of the
+/// core). A reading names no storage of its own: whether a place lies
+/// within another, and whether two overlap, does not depend on it.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum Reading {
+    /// As the value stored there.
+    Stored,
+    /// A text, or a range of one, as the vector of its UTF-8 bytes
+    /// ([E-Bytes]).
+    Bytes,
+}
+
+/// A live runtime location `(scope, var, steps)` referred to by a borrow,
+/// and how the borrow reads it.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct RuntimePlace {
     pub scope: ScopeId,
     pub var: VarId,
     pub steps: Vec<RuntimeStep>,
+    pub reading: Reading,
 }
 
 impl RuntimePlace {
@@ -47,7 +61,16 @@ impl RuntimePlace {
             scope,
             var,
             steps: Vec::new(),
+            reading: Reading::Stored,
         }
+    }
+
+    /// The text at `self`, or the range of one that `self` is, read as its
+    /// bytes ([E-Bytes]).
+    pub fn bytes(&self) -> RuntimePlace {
+        let mut out = self.clone();
+        out.reading = Reading::Bytes;
+        out
     }
 
     pub fn with_step(&self, step: RuntimeStep) -> RuntimePlace {
@@ -57,7 +80,8 @@ impl RuntimePlace {
     }
 
     /// The element `index` of the vector at `self`, or of the range that
-    /// ends `self`, counted from its first element ([E-Index]).
+    /// ends `self`, counted from its first element ([E-Index]). An element
+    /// of the bytes of a text is the byte at that position of the text.
     pub fn element(&self, index: usize) -> RuntimePlace {
         let mut out = self.clone();
         match out.steps.last_mut() {
@@ -201,6 +225,7 @@ impl Value {
                 scope: HOST_SCOPE,
                 var: argument,
                 steps,
+                reading: Reading::Stored,
             },
             tag: 0,
         }
@@ -254,6 +279,7 @@ pub(crate) fn through_stored_borrows<E>(
                 scope: lent.scope,
                 var: lent.var,
                 steps: lent.steps[..cut].to_vec(),
+                reading: Reading::Stored,
             };
             if let Ok(Value::Ref {
                 mode: stored_mode,
@@ -1116,7 +1142,9 @@ fn read_place_from_state(
                 current = fields.swap_remove(*fidx);
             }
             RuntimeStep::Index(idx) => {
-                let Value::Vector(mut items) = current else {
+                // The element of a text is its byte at that position
+                // (section 6.1): the place of an element of a byte view.
+                let Value::Vector(mut items) = text_bytes(current) else {
                     return fail(10, "E-Index", "index on non-vector");
                 };
                 if *idx >= items.len() {
@@ -1163,6 +1191,11 @@ fn read_place_from_state(
             // The value at a range is the vector of its elements (section
             // 6.1); a shape change kills the borrows of the range ([B5]).
             RuntimeStep::Range(from, to) => {
+                // A range of the bytes of a text may end inside a scalar,
+                // so the bytes are taken first ([E-Bytes]).
+                if place.reading == Reading::Bytes {
+                    current = text_bytes(current);
+                }
                 let Some(part) = range_value(current, *from, *to) else {
                     return fail(4, "B1", "range outside the borrowed value");
                 };
@@ -1170,7 +1203,10 @@ fn read_place_from_state(
             }
         }
     }
-    Ok(current)
+    Ok(match place.reading {
+        Reading::Stored => current,
+        Reading::Bytes => text_bytes(current),
+    })
 }
 
 /// Recursively dereferences `Value::Ref` and changes no tag ([E-Formula]).
@@ -1437,6 +1473,19 @@ fn range_value(value: Value, from: usize, to: usize) -> Option<Value> {
     }
 }
 
+/// A text as the vector of its UTF-8 bytes, each a `u8` ([E-Bytes]); any
+/// other value as it is.
+pub(crate) fn text_bytes(value: Value) -> Value {
+    match value {
+        Value::String(text) => Value::Vector(
+            text.bytes()
+                .map(|byte| Value::Int(Int::from_u64(u64::from(byte))))
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
 fn value_len(value: &Value) -> Result<Int, Fail> {
     match value {
         Value::Vector(items) => Ok(Int::from_u64(items.len() as u64)),
@@ -1516,6 +1565,7 @@ impl Evaluator<'_> {
                             };
                             current = part;
                         }
+                        PlaceStep::Bytes => current = text_bytes(current),
                     }
                 }
                 current
@@ -1797,6 +1847,7 @@ impl Evaluator<'_> {
                                 .and_then(|(a, b)| range_value(current, a, b))
                                 .unwrap_or_else(|| self.default_formula_value(container));
                         }
+                        PlaceStep::Bytes => current = text_bytes(current),
                     }
                 }
                 current
@@ -2535,6 +2586,8 @@ impl<'a> Machine<'a> {
                     };
                     cur_place = cur_place.range(from, to);
                 }
+                // [E-Bytes]: the same place, read as its bytes.
+                PlaceStep::Bytes => cur_place = cur_place.bytes(),
             }
         }
         Ok((cur_place, cur_tag))
@@ -2759,6 +2812,8 @@ impl<'a> Machine<'a> {
                 let tag = self.create_borrow_tag(parent_tag, rplace.clone(), *mode)?;
                 self.count(if crate::resolve::is_range(place) {
                     "E-Slice"
+                } else if crate::resolve::is_bytes(place) {
+                    "E-Bytes"
                 } else {
                     "E-Borrow"
                 });

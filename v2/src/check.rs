@@ -485,6 +485,7 @@ fn subst_place(place: &Place, args: &[Expr]) -> Place {
                     ty.clone(),
                 ),
                 PlaceStep::Unbox(ty) => PlaceStep::Unbox(ty.clone()),
+                PlaceStep::Bytes => PlaceStep::Bytes,
             })
             .collect(),
         ty: place.ty.clone(),
@@ -509,6 +510,7 @@ fn unfold_place(program: &Program, place: &Place) -> Place {
                     ty.clone(),
                 ),
                 PlaceStep::Unbox(ty) => PlaceStep::Unbox(ty.clone()),
+                PlaceStep::Bytes => PlaceStep::Bytes,
             })
             .collect(),
         ty: place.ty.clone(),
@@ -1008,9 +1010,24 @@ fn translate_place(program: &Program, solver: &mut Solver, place: &Place, env: &
                 let to = translate_term(program, solver, to, env);
                 cur = translate_slice_term(solver, cur, from, to, ety);
             }
+            PlaceStep::Bytes => cur = translate_bytes_term(solver, cur),
         }
     }
     cur
+}
+
+/// [I7]: the bytes of a text are a logical name of their own, a vector of
+/// `u8` as long as the text ([E-Bytes], [A3]). Nothing else is known of
+/// them: no fact about a byte follows from the text, nor one about the text
+/// from a byte.
+fn translate_bytes_term(solver: &mut Solver, base: LinearTerm) -> LinearTerm {
+    let id = solver.fresh_var("_bytes".to_string(), None, false);
+    solver.register_sort(id, &Type::Vector(Box::new(Type::Int(IntType::U8))));
+    let base_len = solver.intern_term(AtomTerm::Len(base));
+    let bytes_len = solver.intern_term(AtomTerm::Len(LinearTerm::var(id)));
+    solver.instantiate_all();
+    solver.add_def_linear(crate::bdd::TRUE, bytes_len, LinearTerm::var(base_len));
+    LinearTerm::var(id)
 }
 
 /// [I7]: a slice is a logical name of its own, whose length is the
@@ -1102,6 +1119,9 @@ fn functional_update(
     };
     match first {
         PlaceStep::Range(..) => unreachable!("a range is part of no place that is written ([C1])"),
+        PlaceStep::Bytes => {
+            unreachable!("the bytes of a text are part of no place that is written ([C1])")
+        }
         PlaceStep::Unbox(inner) => {
             functional_update(program, solver, cur_term, inner, rest, new_val, env)
         }
@@ -1823,6 +1843,8 @@ fn check_place_obligations(
                 solver.add_fact(guard, within);
                 cur = translate_slice_term(solver, cur, from, to, ety);
             }
+            // [E-Bytes] is never stuck: the bytes of a text owe nothing.
+            PlaceStep::Bytes => cur = translate_bytes_term(solver, cur),
         }
     }
     Ok(())
@@ -5482,6 +5504,7 @@ impl<'a> BodyChecker<'a> {
         self.bound_on(var, at.reach);
         if let Expr::Borrow(_, place, _) = value
             && !crate::resolve::is_range(place)
+            && !crate::resolve::is_bytes(place)
         {
             self.bind_local_borrow(var, at.reach, place, &at.env);
         } else if let Expr::Var(VarRef::Local(src), ty) = value
@@ -7146,8 +7169,8 @@ fn freeze_place(program: &Program, solver: &mut Solver, place: &Place, env: &Env
                 Some(FrozenStep::Index(it, ty.clone()))
             }
             PlaceStep::Unbox(_) => None,
-            PlaceStep::Range(..) => {
-                unreachable!("a slice is not an abbreviation of a place ([I7])")
+            PlaceStep::Range(..) | PlaceStep::Bytes => {
+                unreachable!("a slice or a byte view is not an abbreviation of a place ([I7])")
             }
         })
         .collect();
@@ -7696,6 +7719,8 @@ fn place_to_loan_place(program: &Program, body: &ControlBody, place: &Place) -> 
                 PlaceStep::Range(..) => Some(LoanStep::Elem),
                 // A box is its value: lending into it lends its place ([E-Box]).
                 PlaceStep::Unbox(_) => None,
+                // [L1]: a byte view is a loan on the text itself.
+                PlaceStep::Bytes => None,
             })
             .collect()
     };
