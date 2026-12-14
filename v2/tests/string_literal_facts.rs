@@ -198,3 +198,114 @@ control one_of_two() ■ { got {v : string} }
 ",
     );
 }
+
+/// Review RC54: a string literal has its instance of [A3] once a term is
+/// the length of something that may be a text, and waits until then. The
+/// length of a vector or of a map is none; the length of a term of the sort
+/// `string` is one, and so is the length of a term whose sort nobody said.
+/// The search made the instance for every literal of every query before,
+/// and with it a term that every other length was paired with.
+#[test]
+fn a_literal_has_its_length_once_the_length_of_a_text_is_asked_rc54() {
+    use villanelle_v2::facts::Solver;
+    use villanelle_v2::terms::{AtomTerm, Instance, LinearTerm, TermId};
+    use villanelle_v2::typed::{IntType, Type};
+
+    /// Whether the search made the instance of the literal, and with it the
+    /// term of its length.
+    fn has_length(solver: &Solver, literal: TermId) -> bool {
+        let instance = solver
+            .instances
+            .iter()
+            .any(|instance| matches!(instance.name, Instance::Term(term) if term == literal));
+        let term = solver
+            .terms
+            .iter()
+            .any(|term| matches!(term, AtomTerm::Len(base) if base.as_var() == Some(literal)));
+        assert!(
+            term || !instance,
+            "an instance for u{literal} without the term of its length"
+        );
+        instance
+    }
+    fn literals(solver: &mut Solver) -> (TermId, TermId) {
+        let key = solver.intern_term(AtomTerm::StrLit("key".to_string()));
+        let fox = solver.intern_term(AtomTerm::StrLit("🦊".to_string()));
+        solver.register_sort(key, &Type::String);
+        solver.register_sort(fox, &Type::String);
+        (key, fox)
+    }
+    fn name(solver: &mut Solver, text: &str, ty: Option<Type>) -> LinearTerm {
+        let id = solver.fresh_var(text.to_string(), None, false);
+        if let Some(ty) = ty {
+            solver.register_sort(id, &ty);
+        }
+        LinearTerm::var(id)
+    }
+    let byte = || Box::new(Type::Int(IntType::U8));
+
+    // No length is asked, and then the lengths of a vector and of a map:
+    // the literals wait, and no term stands for a length of theirs.
+    let mut solver = Solver::new(Vec::new());
+    let (key, fox) = literals(&mut solver);
+    solver.instantiate_all();
+    assert!(!has_length(&solver, key) && !has_length(&solver, fox));
+    let vector = name(&mut solver, "vector", Some(Type::Vector(byte())));
+    let map = name(&mut solver, "map", Some(Type::Map(byte(), byte())));
+    solver.intern_term(AtomTerm::Len(vector));
+    solver.intern_term(AtomTerm::Len(map));
+    solver.instantiate_all();
+    assert!(!has_length(&solver, key) && !has_length(&solver, fox));
+    let lengths = |solver: &Solver| {
+        solver
+            .terms
+            .iter()
+            .filter(|term| matches!(term, AtomTerm::Len(_)))
+            .count()
+    };
+    assert_eq!(lengths(&solver), 2, "{:?}", solver.terms);
+
+    // The length of a text is asked after the literals: both have theirs,
+    // and a literal that comes later has its own at once.
+    let text = name(&mut solver, "text", Some(Type::String));
+    solver.intern_term(AtomTerm::Len(text));
+    solver.instantiate_all();
+    assert!(has_length(&solver, key) && has_length(&solver, fox));
+    assert_eq!(lengths(&solver), 5, "{:?}", solver.terms);
+    let late = solver.intern_term(AtomTerm::StrLit("late".to_string()));
+    solver.register_sort(late, &Type::String);
+    solver.instantiate_all();
+    assert!(has_length(&solver, late));
+
+    // The length of a literal is the length of a text.
+    let mut solver = Solver::new(Vec::new());
+    let (key, fox) = literals(&mut solver);
+    solver.intern_term(AtomTerm::Len(LinearTerm::var(key)));
+    solver.instantiate_all();
+    assert!(has_length(&solver, key) && has_length(&solver, fox));
+
+    // So is the length of a term whose sort nobody said.
+    let mut solver = Solver::new(Vec::new());
+    let (key, fox) = literals(&mut solver);
+    let unknown = name(&mut solver, "unknown", None);
+    solver.intern_term(AtomTerm::Len(unknown));
+    solver.instantiate_all();
+    assert!(has_length(&solver, key) && has_length(&solver, fox));
+
+    // A length that an instance speaks of counts, in the pass that makes
+    // it: an update of a term of no known sort comes after the literals,
+    // and its instance has the lengths of the two vectors.
+    let mut solver = Solver::new(Vec::new());
+    let (key, fox) = literals(&mut solver);
+    solver.instantiate_all();
+    let base = name(&mut solver, "base", None);
+    let late = solver.intern_term(AtomTerm::StrLit("late".to_string()));
+    solver.intern_term(AtomTerm::Update {
+        base,
+        index: LinearTerm::from_i128(0),
+        value: LinearTerm::from_i128(7),
+    });
+    assert!(!has_length(&solver, key) && !has_length(&solver, late));
+    solver.instantiate_all();
+    assert!(has_length(&solver, key) && has_length(&solver, fox) && has_length(&solver, late));
+}

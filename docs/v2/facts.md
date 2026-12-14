@@ -532,9 +532,14 @@ here, so that two compilers cannot disagree about a program.
   irrelevant.
 - **[J3] Instances.** The instance set of a query is the least set that holds:
   the range of every term to which [A1] gives one; [A2]; [A3] for every
-  measure term; the length of [A3] for every vector literal, every string
-  literal and every `∅` among the terms, whether or not the query applies
-  `len` to it; the answer of [A3] for every string literal among the terms
+  measure term; the length of [A3] for every vector literal and every `∅`
+  among the terms, whether or not the query applies `len` to it; the length
+  of [A3] for every string literal among the terms, where a term of the
+  query is the measure of a text, `len(t)` with `t` of the sort `string`
+  (without such a term the length of a literal meets nothing: it is the
+  measure of the literal alone, and [S5] gives it to a term equal to the
+  literal only where that term has a measure); the answer of [A3] for every
+  string literal among the terms
   at every numeral to which the query applies `is_scalar_boundary`, whatever
   text it applies it to, so that a text equal to the literal has the
   literal's answer by [S5]; the instance
@@ -1362,3 +1367,15 @@ it.
     11 December the crate had answered `is_scalar_boundary` of a literal
     at a numeral while it built the formula, with no axiom behind the
     answer and nothing in the certificate for the kernel to check.
+36. **14 December 2026, [J3]: the length of a string literal where a text
+    is measured.** [J3] gave the length of [A3] to every string literal
+    among the terms, as to a vector literal. The campaigns of that day
+    showed what it cost: the checker did a tenth to a quarter more work on
+    every generated program that holds a string, for a fact that few of
+    them ask (review RC54). The instance now belongs to the set where a
+    term of the query is the measure of a text. Without such a term the
+    instance says the measure of the literal and nothing else speaks of
+    it: [S5] can give it to another term only where that term has a
+    measure too, and two literals are different values, so their measures
+    never meet. No query changes its answer. The length of a vector
+    literal and of `∅` stay as they were.

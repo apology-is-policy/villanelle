@@ -513,9 +513,14 @@ fn the_kernel_refuses_what_is_not_an_instance() {
 fn the_predicate_has_an_answer_only_for_a_string_literal_at_a_numeral() {
     let mut solver = Solver::new(Vec::new());
     let s = solver.fresh_var("s".to_string(), None, true);
+    solver.term_sorts.insert(s, SortTag::String);
     let i = solver.fresh_var("i".to_string(), Some(IntType::Usize), true);
     let literal = solver.intern_term(AtomTerm::StrLit("ß".to_string()));
     let at = LinearTerm::from_i128;
+    // The checker writes the measure of a text beside its predicate
+    // (`scalar_boundary`), and a literal has its length where a text is
+    // measured ([J3], review RC54).
+    solver.intern_term(AtomTerm::Len(var(s)));
     let of_name = solver.intern_term(AtomTerm::ScalarBoundary(var(s), at(1)));
     let at_name = solver.intern_term(AtomTerm::ScalarBoundary(var(literal), var(i)));
     let end = solver.intern_term(AtomTerm::ScalarBoundary(var(literal), at(2)));
@@ -1288,6 +1293,10 @@ impl World {
                 let of = self.any(rng, Ty::Text);
                 let at = LinearTerm::from_i128(rng.below(6) as i128);
                 self.write(AtomTerm::ScalarBoundary(var(of), at), Ty::Bool);
+                // The checker writes the measure of the text beside the
+                // predicate, and a literal has its length where a text
+                // is measured ([J3], review RC54).
+                self.length(of);
             }
             // A field, or every field ([A4]).
             0..=2 => {
@@ -1604,6 +1613,9 @@ fn a_wrong_value_makes_the_instance_of_its_axiom_false() {
     let inside = boundary(&mut world, 1);
     let at_end = boundary(&mut world, 2);
     let past = boundary(&mut world, 3);
+    // The measure that the checker writes beside the predicate: with it the
+    // three literals have their lengths ([J3], review RC54).
+    world.length(sharp);
     // [A4]: `pair {x, b}` is the value of `p` and of `q`.
     let made = world.pair(var(x), var(b));
     let other = world.pair(var(y), var(b));

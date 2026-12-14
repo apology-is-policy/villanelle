@@ -188,6 +188,10 @@ pub struct Solver {
     /// ([`Instance::Term`]).
     term_instances: HashMap<TermId, usize>,
     instantiated_terms: HashSet<TermId>,
+    /// Whether one of the first `lengths_read` terms is the length of
+    /// something that may be a text ([`Solver::asks_a_text_length`]).
+    text_length_asked: bool,
+    lengths_read: usize,
     /// Every pair of terms `i < j` below this count has had its pairwise
     /// instances made. Terms are only appended, so the pairs still to make
     /// are those whose second term is at or past it.
@@ -238,6 +242,8 @@ impl Solver {
             instances: Vec::new(),
             term_instances: HashMap::new(),
             instantiated_terms: HashSet::new(),
+            text_length_asked: false,
+            lengths_read: 0,
             paired: 0,
             pair_steps: 0,
             instantiated_ext: HashSet::new(),
@@ -440,6 +446,23 @@ impl Solver {
         }
     }
 
+    /// Whether a term is the length of something that may be a text: of a
+    /// term of the sort `string`, or of one whose sort the checker did not
+    /// say. Lengths of vectors, maps and task sets are none. Terms are only
+    /// added and a sort is not taken back, so the answer `true` stays.
+    fn asks_a_text_length(&mut self) -> bool {
+        while !self.text_length_asked && self.lengths_read < self.terms.len() {
+            if let AtomTerm::Len(base) = &self.terms[self.lengths_read] {
+                let other = base.as_var().is_some_and(
+                    |id| matches!(self.term_sorts.get(&id), Some(sort) if *sort != SortTag::String),
+                );
+                self.text_length_asked = !other;
+            }
+            self.lengths_read += 1;
+        }
+        self.text_length_asked
+    }
+
     fn usize_range_formula(&mut self, u: &LinearTerm) -> Formula {
         let low = self.le(&LinearTerm::from_i128(0), u);
         let umax = LinearTerm::var(self.usize_max_term);
@@ -451,9 +474,26 @@ impl Solver {
     /// currently in `self.terms`.
     pub fn instantiate_all(&mut self) {
         let mut idx = 0;
+        // Whether a string literal was passed over because no term asked the
+        // length of a text yet.
+        let mut waiting = false;
         loop {
             let prev_len = self.terms.len();
             while idx < self.terms.len() {
+                // [A3] says the length of a string literal, and only the
+                // length of a text can meet it. Most literals are messages
+                // and keys whose length nothing asks, and the term of each
+                // length would be paired with every other length ([S5]). So
+                // a literal waits for its instance until a term is the
+                // length of something that may be a text (review RC54).
+                if matches!(self.terms[idx], AtomTerm::StrLit(_))
+                    && !self.instantiated_terms.contains(&idx)
+                    && !self.asks_a_text_length()
+                {
+                    waiting = true;
+                    idx += 1;
+                    continue;
+                }
                 // An instance that rests on what the checker wrote beside a
                 // term waits until the checker has written the term.
                 let rests_on_checker = matches!(
@@ -476,6 +516,13 @@ impl Solver {
                     }
                 }
                 idx += 1;
+            }
+            // A length of a text that came after a literal that waits: the
+            // terms are walked again, and the literal has its instance.
+            if waiting && self.asks_a_text_length() {
+                waiting = false;
+                idx = 0;
+                continue;
             }
 
             // [A6] frame axiom for every `Update` together with every index `j`

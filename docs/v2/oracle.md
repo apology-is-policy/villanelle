@@ -8934,6 +8934,113 @@ so a loop over the positions of a literal proves its ranges as it does
 for any text, from `$text_step`; and the scalars of a literal are no
 terms.
 
+Section 16.214 says when the search makes the instance of the length: it
+made it for every literal of every query here, and the campaigns showed
+the cost.
+
+### 16.214 A literal's length where a text is measured, 14 December 2026
+
+The twenty campaigns on the code of section 16.213 exited zero and left no
+finding, and fifteen of their reports differed from those of the checkpoint
+before: all but the five of slice 1, whose programs hold no string. Two
+things had changed (review RC54).
+
+The verdicts of twelve mutants, in four programs. Each was refused before
+and is accepted now, none has a stuck run, and each acceptance rests on the
+length of a literal that the logic did not know:
+
+- seed 11 of slice 3, four mutants. `v1 : string := "key"` and a vector `v8`
+  of three elements; a test `len(v8) > len(v1) mod 7` guards `v8[len(v1) mod
+  7]`. A mutant shifts one of the two sevens to 6 or 8, so the test no
+  longer says that the index is inside. With `len(v1) = 3` the test is
+  false and the index is never read;
+- seed 25 of slice 4, two mutants. `5 - len(v21.m2) mod 6` of the type
+  `usize`, where the field holds `"key"`, becomes `4 - … mod 6` or `5 - …
+  mod 7`, which could be below zero for some length and is 1 or 2 for this
+  one;
+- seed 11 of slice 5, two mutants. `v9 := len(v7)` of the payload `"b"` of a
+  variant, and `⊢ v9 ≤ 18446744073709551615` becomes `<` or `≤ …614`, true
+  of 1;
+- seed 25 of slice 5, four mutants. `checked_sub(len(v3), 1 mod 5 * (len(v3)
+  mod 7) * 5)` with `v3` the `"key"` of an unpacked constructor term is 3 -
+  15 and always `overflow`, so nothing under `difference` is reached: not
+  an overflow in `i16` that two mutants put there, nor an obligation that
+  two others leave unconsumed ([O5]).
+
+Thirty-nine more mutants of these slices are refused by the same clause at
+the same line with another counterexample. The number of mutants refused
+with a stuck run is the same in every report. The lists were made by a
+program that prints the verdict of every mutant of the first forty seeds
+of slices 3, 4 and 5 (47,577 mutants), run with the checker as it was
+before section 16.213 and as that section left it: twelve verdicts differ,
+the twelve above, as the reports count them.
+
+The work of the search. Over the fifteen reports the checker made 5 to 9%
+more candidates, wrote 11 to 16% more rows, added 19 to 28% more premises
+and built 9 to 21% more nodes of diagrams, for the same queries. Section
+16.213 gave every string literal among the terms the instance of its
+length, as [J3] gave it to a vector literal. The instance adds the term
+`len("…")`, which [S5] pairs with every other length among the terms, and
+most literals of a program are messages of faults and keys whose length
+nothing asks.
+
+A literal now waits for its instance until a term is the length of
+something that may be a text: of a term of the sort `string`, or of a term
+whose sort the checker did not say (`asks_a_text_length` and
+`instantiate_all` of `facts.rs`; facts, [J3] and change 36). Lengths of
+vectors, maps and task sets are none. Without such a term the instance
+says the measure of the literal and no other term can meet it, so no query
+changes its answer: the same program gives the same verdict and the same
+first line of its diagnostic for each of the 47,577 mutants with the
+literal waiting as without. The checker writes the measure of a text
+beside its predicate (`scalar_boundary`) and with a range of it, so what
+section 16.213 proves is proved as before. The kernel is as it was: it
+grants the instance of a literal's length to whoever asks it.
+
+On the first 300 programs of slice 2 (`vn2 fuzz --slice 2 --seed 1 --count
+300 --seconds 10`, a release build), with the same 55,965 queries each
+time:
+
+| Checker | Candidates | Rows | Premises added | Nodes of diagrams |
+| --- | ---: | ---: | ---: | ---: |
+| before section 16.213 | 54,822 | 447,611 | 69,050 | 5,384,058 |
+| section 16.213 | 57,948 | 508,370 | 85,050 | 6,109,595 |
+| with the literal waiting | 55,205 | 457,865 | 71,393 | 5,468,771 |
+
+What is left over the first row, under 4%, is in controls where a term
+may be the measure of a text: elsewhere the search is as it was. The
+campaigns on this code are in section 3 of the review.
+
+`a_literal_has_its_length_once_the_length_of_a_text_is_asked_rc54`
+(`tests/string_literal_facts.rs`) asks the search itself: two literals
+have no instance and no term of a length while nothing is measured and
+while a vector and a map are; they have both once a term of the sort
+`string` is measured, and a literal written afterwards has its own at
+once; the length of a literal, and of a term of no known sort, count; and
+so does a length that an instance speaks of in the pass that makes it (an
+update of a term of no known sort, written after the literals). Three
+tests of `tests/kernel.rs` wrote the predicate of a text by hand without
+the measure that the checker writes beside it, and asked for the
+literal's instance: they write the measure now, and assert what they
+asserted.
+
+Eight mutants each fail a test: a search that never takes a length for
+asked, one that always does (the search of section 16.213), one for which
+the length of anything counts, one for which a term of no known sort is no
+text, one that does not walk the terms again in the pass, one that takes a
+literal that waits for done, one for which only a term of no known sort
+counts, and one that reads the terms for a length once. The second to the
+fifth fail the new test alone. No program of the suite has a length of a
+term of no known sort, or a length that an instance adds after a literal:
+the test of the search holds those two, and the others are held by the
+programs of section 16.213 as well.
+
+Not done. The instance of a vector literal's length and of `∅` is made as
+before, whether or not a length is asked, and [S5] pairs the lengths of
+terms of different sorts, which can never be equal: neither was measured
+here. A program that measures one text gives every literal of its control
+its length.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
