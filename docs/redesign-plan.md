@@ -370,14 +370,23 @@ A published implementation of the shorter-run cleanup is
 [Rust's merge guard](https://github.com/rust-lang/rust/blob/1.85.0/library/core/src/slice/sort/stable/merge.rs).
 
 On 14 December 2026 the author chose how the stable sort inserts. The
-library extended a short run by adjacent swaps, which is where it missed the
-exit: 17 of the 648 measured combinations of workload, host and link order
-took more than 1.2× the matched Rust, the worst 1.55× at 32,768 rows with
-short runs on an EPYC 9V74. A native body made by hand that finds the
-position and then shifts the displaced rows once missed in 8, the worst
-1.23×, and took 0.86 of the published sort's time in the geometric mean
-(`experiments/collections_review/powersort_native/insertion_workloads`).
-Rails could not write that shift. The choice:
+library extends a short run by adjacent swaps. Against the same algorithm
+in Rust, 17 of the 648 measured combinations of workload, host and link
+order took more than 1.2× its time, the worst 1.55× at 32,768 rows with
+short runs on an EPYC 9V74
+(`experiments/collections_review/powersort_native/insertion_workloads`,
+whose raw timings give every figure of this paragraph). Two native bodies
+made by hand were measured beside it. The first finds the position and then
+shifts the displaced rows once. It took 0.94 of the published sort's time in
+the geometric mean, and against Rust with the same shift, which takes 0.89
+of the Rust with swaps, it missed 1.2× in 170 of the 648. The second also
+chooses the direction of the comparison once for each insertion scan, which
+is a specialization of compiled code and nothing the library can write. It
+took 0.86 of the published sort's time and missed in 8, the worst 1.23×.
+So the shift makes a sort faster, and the exit harder to meet until
+compiled code reads the comparator as the second body does. Rails could not
+write the shift. The choice, which the author kept when the two bodies were
+told apart:
 
 - a checked block move, an operation of the prelude beside the checked
   swap and as available to ordinary programs: it moves one element of a
@@ -385,8 +394,9 @@ Rails could not write that shift. The choice:
   permutation of the vector, so it needs no guard, and an ordinary program
   gets an ordered insert with it;
 - the stable sort inserts with it;
-- the library as written is measured against the same algorithm in Rust
-  before the exit of the sort is judged.
+- the library as written is measured against Rust with the same shift
+  before the exit of the sort is judged, and how compiled code reads the
+  comparator is the compiler's work toward that exit.
 
 The alternatives were the same move private to the library, as the guarded
 merge is, and insertion by swaps with the misses recorded.
