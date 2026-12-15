@@ -142,6 +142,12 @@ pub struct Report {
     pub accepted: u64,
     /// Runs of compiled programs that ended as the oracle's did.
     pub native_runs: u64,
+    /// Of those, the runs that end `done` or `faulted` and were held to
+    /// what the oracle's run leaves in the places it was lent, one at
+    /// least, and those of them in which the compiled run says that it
+    /// leaves another value in a place than it was given.
+    pub native_lent_runs: u64,
+    pub native_left_changed: u64,
     /// The allocations that the compiled runs made. A run that does not
     /// release every one of its own does not end as the oracle's ([R4]).
     pub native_allocations: u64,
@@ -504,7 +510,9 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
                                 arguments: arguments.clone(),
                                 arithmetic: false,
                                 answers: outcome.answers.clone(),
-                            },
+                                leaves: None,
+                            }
+                            .held_to(&outcome.oracle),
                             end.to_string(),
                             outcome.oracle.trace.clone(),
                             order,
@@ -617,10 +625,10 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
             let specs: Vec<NativeRunSpec> = runs.iter().map(|run| run.1.clone()).collect();
             for level in [0, 2] {
                 let target = format!("usize of {bits} bits, -O{level}");
-                let results = match run_native_counted(&program, &specs, bits, level) {
+                let (results, lefts) = match run_native_counted(&program, &specs, bits, level) {
                     Ok(batch) => {
                         report.native_allocations += batch.allocations;
-                        batch.runs
+                        (batch.runs, batch.left)
                     }
                     Err(error) => {
                         // The runs of a batch share a process. Each one
@@ -657,8 +665,8 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
                     find(report, "native", detail, &printed);
                     continue;
                 }
-                for ((_, spec, end, trace, order), (native_end, native_trace)) in
-                    runs.iter().copied().zip(&results)
+                for (((_, spec, end, trace, order), (native_end, native_trace)), native_left) in
+                    runs.iter().copied().zip(&results).zip(&lefts)
                 {
                     let run = format!("`{}({})`, {target}", spec.entry, show(&spec.arguments));
                     if native_end.to_string() != *end {
@@ -674,6 +682,29 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
                         report.native_waiting_dependent += u64::from(order.waiting);
                         report.native_exhausted +=
                             u64::from(matches!(native_end, erased::End::Exhausted));
+                        // A run that leaves another list than the oracle's
+                        // does not end as the oracle's (`NativeRunSpec::leaves`).
+                        if matches!(
+                            native_end,
+                            erased::End::Done { .. } | erased::End::Faulted(_)
+                        ) && spec.leaves.as_ref().is_some_and(|held| !held.is_empty())
+                        {
+                            report.native_lent_runs += 1;
+                            let given = program
+                                .control(&spec.entry)
+                                .map(|id| {
+                                    let parameters: Vec<_> = program.controls[id]
+                                        .parameters
+                                        .iter()
+                                        .map(|parameter| parameter.ty.clone())
+                                        .collect();
+                                    oracle::lent(&program, &parameters, &spec.arguments)
+                                })
+                                .unwrap_or_default();
+                            let as_given =
+                                native_left.iter().eq(given.iter().map(|(_, value)| value));
+                            report.native_left_changed += u64::from(!as_given);
+                        }
                         let mut given = LongMaps::default();
                         for value in &spec.arguments {
                             given.note(value);
@@ -997,6 +1028,12 @@ impl Report {
                 self.turn_dependent, self.waiting_dependent
             ));
         }
+        if self.lent_runs > 0 {
+            out.push_str(&format!(
+                "{} runs end `done` or `faulted` with a borrow among the arguments of their entry, and {} of them leave another value behind one than they were given\n",
+                self.lent_runs, self.left_changed
+            ));
+        }
         if self.native_runs > 0 {
             out.push_str(&format!(
                 "{} runs of compiled programs end as the oracle's do\n",
@@ -1016,6 +1053,12 @@ impl Report {
                 out.push_str(&format!(
                     "{} of the compiled runs end `exhausted`\n",
                     self.native_exhausted
+                ));
+            }
+            if self.native_lent_runs > 0 {
+                out.push_str(&format!(
+                    "{} of the compiled runs were held to what the oracle's run leaves behind its borrowed arguments, and {} of them leave another value behind one than they were given\n",
+                    self.native_lent_runs, self.native_left_changed
                 ));
             }
             if self.native_long_maps > 0 {

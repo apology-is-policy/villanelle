@@ -246,6 +246,7 @@ fn a_name_enters_a_symbol_as_an_identifier_of_c_and_two_alike_are_refused() {
     );
     assert_eq!(check_symbol_names(&program), Err(error));
     let specs = [NativeRunSpec {
+        leaves: None,
         entry: "pair_27e8_u32_27e9_".into(),
         arguments: vec![Value::Int(Int::from_u64(1))],
         arithmetic: false,
@@ -328,6 +329,7 @@ d.ok ▷ ■ got {pair⟨u32⟩ {v, id}, choice⟨u8⟩.some {7}}
     }
     std::fs::remove_dir_all(&directory).expect("removed");
     let run = |answer: Answer| NativeRunSpec {
+        leaves: None,
         entry: "use⟨u8⟩".into(),
         arguments: vec![Value::Int(Int::from_u64(3))],
         arithmetic: false,
@@ -679,6 +681,7 @@ fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
         villanelle_v2::load_surface(include_str!("slice1_surface/spend.rails")).unwrap();
     let spend_specs = vec![
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -690,6 +693,7 @@ fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
             answers: Vec::new(),
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -701,6 +705,7 @@ fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
             answers: Vec::new(),
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -712,6 +717,7 @@ fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
             answers: Vec::new(),
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -730,6 +736,7 @@ fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
         villanelle_v2::load_surface(include_str!("slice1_surface/show_file.rails")).unwrap();
     let show_specs = vec![
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -744,6 +751,7 @@ fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
             )],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -785,6 +793,7 @@ fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
     let groups_exp_prog = resolve::resolve(&expand::expand(&groups_tree).unwrap()).unwrap();
     let groups_specs = vec![
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -799,6 +808,7 @@ fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
             )],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -813,6 +823,7 @@ fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
             )],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -827,6 +838,7 @@ fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
             )],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -849,6 +861,7 @@ fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
         villanelle_v2::load_surface(include_str!("slice1_surface/loops_and_paths.rails")).unwrap();
     let loops_specs = vec![
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -877,6 +890,7 @@ fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
             ],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -891,6 +905,7 @@ fn native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs() {
             )],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -989,17 +1004,21 @@ fn the_expansion_and_the_compiled_code_agree(
             of_expansion.trace, ended.trace,
             "{name}: the trace of the expansion in the oracle"
         );
-        specs.push(NativeRunSpec {
-            turns: Vec::new(),
-            waiting: Vec::new(),
-            cancel_at_turn: None,
-            capacity: None,
-            refusal: None,
-            entry: ended.entry,
-            arguments: ended.arguments,
-            arithmetic: false,
-            answers: ended.answers,
-        });
+        specs.push(
+            NativeRunSpec {
+                leaves: None,
+                turns: Vec::new(),
+                waiting: Vec::new(),
+                cancel_at_turn: None,
+                capacity: None,
+                refusal: None,
+                entry: ended.entry,
+                arguments: ended.arguments,
+                arithmetic: false,
+                answers: ended.answers,
+            }
+            .held_to(&of_expansion),
+        );
         expected.push((end, ended.trace));
     }
 

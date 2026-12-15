@@ -657,6 +657,36 @@ pub(crate) fn parse_native_end(
     }
 }
 
+/// What a compiled run says that it leaves in the places it was lent, the
+/// text of a `LEFT` line after the index of the run: `(v̄)`, with a value
+/// of the type of each place of `places`.
+pub(crate) fn parse_native_left(
+    program: &Program,
+    places: &[Type],
+    text: &str,
+) -> Result<Vec<Value>, String> {
+    let mut reader = Reader {
+        pieces: pieces(text)?,
+        at: 0,
+    };
+    reader.need("(")?;
+    let raw = reader.values(")")?;
+    if reader.at != reader.pieces.len() {
+        return Err("trailing tokens after what a native run leaves".to_string());
+    }
+    if raw.len() != places.len() {
+        return Err(format!(
+            "{} values are left, and {} places were lent",
+            raw.len(),
+            places.len()
+        ));
+    }
+    raw.iter()
+        .zip(places)
+        .map(|(raw, ty)| resolve_raw_value_typed(program, raw, Some(ty)))
+        .collect()
+}
+
 /// The status of `terminated n`.
 fn status(word: &str) -> Result<u8, String> {
     word.parse()
@@ -1319,6 +1349,20 @@ fn native_specs(
         };
         let (arguments, answers) =
             call_of(&program, raw_spec).map_err(|err| format!("line {}: {err}", raw_spec.line))?;
+        // A compiled run is held to what its directive says that it leaves
+        // behind its borrowed arguments, as the oracle's run is.
+        let leaves = if matches!(
+            raw_spec.expect,
+            RawExpect::Done { .. } | RawExpect::Faulted(_)
+        ) {
+            let given = places_given(&program, &raw_spec.entry, &arguments);
+            Some(
+                stated_leaves(&program, raw_spec, &given)
+                    .map_err(|err| format!("line {}: {err}", raw_spec.line))?,
+            )
+        } else {
+            None
+        };
         specs.push(NativeRunSpec {
             entry: raw_spec.entry.clone(),
             arguments,
@@ -1329,9 +1373,49 @@ fn native_specs(
             capacity,
             refusal: None,
             answers,
+            leaves,
         });
     }
     Ok((program, specs))
+}
+
+/// The places that a run of `entry` on `arguments` is lent, each with its
+/// type and the value given ([`lent`]).
+fn places_given(program: &Program, entry: &str, arguments: &[Value]) -> Vec<(Type, Value)> {
+    program
+        .control(entry)
+        .map(|id| {
+            let parameters: Vec<Type> = program.controls[id]
+                .parameters
+                .iter()
+                .map(|parameter| parameter.ty.clone())
+                .collect();
+            lent(program, &parameters, arguments)
+        })
+        .unwrap_or_default()
+}
+
+/// What a directive says that its run leaves in the places `given`: the
+/// list after `leaves`, and without one what each place was given.
+fn stated_leaves(
+    program: &Program,
+    raw_spec: &RawRunSpec,
+    given: &[(Type, Value)],
+) -> Result<Vec<Value>, String> {
+    match &raw_spec.leaves {
+        None => Ok(given.iter().map(|(_, value)| value.clone()).collect()),
+        Some(written) if written.len() != given.len() => Err(format!(
+            "`leaves` has {} values, and {} borrows are among the arguments of `{}`",
+            written.len(),
+            given.len(),
+            raw_spec.entry
+        )),
+        Some(written) => written
+            .iter()
+            .zip(given)
+            .map(|(raw, (ty, _))| resolve_raw_value_typed(program, raw, Some(ty)))
+            .collect(),
+    }
 }
 
 /// What the directives of one file came to.
@@ -1655,45 +1739,15 @@ fn check_with(
         };
         // What the run is to leave behind the borrows among its arguments:
         // what the directive says, and without `leaves` what it was given.
-        let given = program
-            .control(&raw_spec.entry)
-            .map(|id| {
-                let parameters: Vec<Type> = program.controls[id]
-                    .parameters
-                    .iter()
-                    .map(|parameter| parameter.ty.clone())
-                    .collect();
-                lent(&program, &parameters, &arguments)
-            })
-            .unwrap_or_default();
+        let given = places_given(&program, &raw_spec.entry, &arguments);
         let as_given: Vec<Value> = given.iter().map(|(_, value)| value.clone()).collect();
-        let leaves: Vec<Value> = match &raw_spec.leaves {
-            None => as_given.clone(),
-            Some(written) if written.len() != given.len() => {
-                report.failures.push(format!(
-                    "line {}: `leaves` has {} values, and {} borrows are among the arguments of `{}`",
-                    raw_spec.line,
-                    written.len(),
-                    given.len(),
-                    raw_spec.entry
-                ));
+        let leaves = match stated_leaves(&program, &raw_spec, &given) {
+            Ok(leaves) => leaves,
+            Err(error) => {
+                report
+                    .failures
+                    .push(format!("line {}: {error}", raw_spec.line));
                 continue;
-            }
-            Some(written) => {
-                let resolved = written
-                    .iter()
-                    .zip(&given)
-                    .map(|(raw, (ty, _))| resolve_raw_value_typed(&program, raw, Some(ty)))
-                    .collect::<Result<Vec<_>, _>>();
-                match resolved {
-                    Ok(leaves) => leaves,
-                    Err(error) => {
-                        report
-                            .failures
-                            .push(format!("line {}: {error}", raw_spec.line));
-                        continue;
-                    }
-                }
             }
         };
         let trace = match raw_spec
