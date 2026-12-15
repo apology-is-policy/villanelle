@@ -656,7 +656,8 @@ of a vector of `u8` as text where its bytes are well-formed UTF-8 (core,
 [E-AsText]; oracle section 16.216). The heap is in the library since
 15 December, `v2/library/heap.rails`, generic in its items and their
 order, with the places in a vector of the caller's that heaps can share
-(oracle section 16.219); the author has not confirmed its interface yet.
+(oracle section 16.219); the author confirmed its interface on
+15 December 2026.
 It takes 0.96 to 1.04 of the time of the same generic heap in Rust, and
 1.07 to 1.64 times the time of the study's heap for one `copy` type in
 five cases of six, since generic code moves an item by exchanges. Of the
@@ -669,10 +670,17 @@ in the readers, the oracle and the erased semantics (oracle section
 the value it holds and an opening is its address, at no cost at run
 time), and the generator of slice 5 writes cells in one program in four
 (section 16.223), in one body at a time: no generated task shares a
-cell. The promise and `await first` are
-neither specified in the core nor in the crate. The port's parts that
-serve no connection (the wire parser, jobs and tubes, the log on disk)
-wait for nothing more.
+cell. The promise with its future is specified in the core since
+15 December 2026 ([E-Promise], [E-Give], [E-Abandon], [E-Take], [W17],
+[TK8]) and is in no part of the crate. Three questions that its rules
+raised the author answered that day, with the recommendation in each: a
+run in which every task waits for a promise or a member, and none for the
+host, ends the execution with a result of its own, `deadlocked`
+([E-Rest]); `take` lists `cancelled`, so that a cancelled task that waits
+for a promise learns of it there; and the promise has the kind `must`.
+`await first` is neither specified in the core nor in the crate. The
+port's parts that serve no connection (the wire parser, jobs and tubes,
+the log on disk) wait for nothing more.
 
 ### Phase 6. Algebra at compile time
 

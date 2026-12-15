@@ -151,7 +151,7 @@ checker reasons only from what is written.
   sort `[σ]` of vectors over `σ`.
 - **[S3]** Every other type is an **uninterpreted sort**: `string`, the
   floats `f32` and `f64`, maps, resources, captured outcomes, task sets,
-  cells, and type parameters. The
+  cells, promises and futures, and type parameters. The
   logic knows that a value of such a sort equals itself and nothing more, apart
   from the measures of [A3]. A cell is such a sort for a reason of its own:
   its contents change through an opening while the cell keeps its logical
@@ -347,7 +347,10 @@ piece of program text denotes at a statement.
   occurs in its body, in the body of a control it calls, or in a named boundary
   it supervises, and no resource type occurs in its parameters or payloads,
   and no type there holds a cell (core, [W16]): what an operation does with a
-  cell it is given depends on the contents, of which no term speaks ([S3]). It neither changes nor
+  cell it is given depends on the contents, of which no term speaks ([S3]),
+  and none holds a promise or a future (core, [W17]): what `give` selects
+  depends on whether the future is still there, and what `take` gives on
+  another task. It neither changes nor
   observes the world, and no order of turns can reach it ([E-Turn]), so its
   alternative and its payload are functions of the values it was given. A decision at site
   `d` on a pure operation `f` with argument terms `t̄` (borrows as the values
@@ -1445,3 +1448,15 @@ it.
     control type, so a control that is lent a cell is given for none, and
     a decision on such a parameter stays a decision on a function of its
     arguments (`v2/tests/cell_rules.rs`).
+41. **15 December 2026, [S3], [I10]: promises and futures.** The core has
+    the promise `promise⟨τ⟩` and its future `future⟨τ⟩`, two values that
+    share a link (the author's choice of 14 December 2026, plan phase 5;
+    core, [E-Promise] to [E-Take]). [S3] makes both uninterpreted sorts:
+    a term of one says nothing of the state of its link, which changes
+    while the value keeps its logical name. [I10] takes no operation for
+    pure whose signature holds one, the four built-in operations among
+    them: `give` selects `gone` where the future was destroyed, by code
+    that the giver does not see, and `take` gives what another task gave.
+    Nothing is known of the payload of `take` or of the `value` that
+    `gone` gives back. That loses a fact, that `gone` returns what was
+    given, and admits nothing false.

@@ -1,7 +1,8 @@
 # Sharing between tasks: a proposal
 
 **State: accepted by the author on 14 December 2026; the cell is
-specified, read, run, checked and compiled; the rest is not built.** The
+specified, read, run, checked and compiled; the promise is specified and
+not built; `await first` is neither.** The
 author chose the recommendation of each of the three parts: the cell
 (section 3.1), the promise and the future (3.2) and `await first` (3.3),
 over the alternatives of section 5. The cell is in the [core](core.md)
@@ -10,11 +11,18 @@ written `&~open(p)` and differs from section 3.1 in the points that
 section 11 of the core lists; the crate reads and runs it
 ([oracle](oracle.md), section 16.220), checks it (section 16.221),
 compiles it (section 16.222) and writes it in generated programs, in one
-body at a time (section 16.223). The promise
-and `await first` are in neither; for them this document is the design
-until the core has the rules. The points of section 8 are
-still the author's. The author asked for it before the port of
-`beanstalkd` (plan, phase 5) writes the part that serves connections.
+body at a time (section 16.223). The promise is in the core since the
+same day ([E-Promise], [E-Give], [E-Abandon], [E-Take], [E-Rest], [W17])
+and in no part of the crate. It differs from section 3.2 in the points
+that section 11 of the core lists, three of which the author decided that
+day: a run in which every task waits and none for the host ends the
+execution `deadlocked`, `take` lists `cancelled`, and the promise has the
+kind `must`. `await first` is in neither the core nor the crate; for it
+this document is the design until the core has the rules. Of the points
+of section 8, the names, a shared opening and the mark of a cell after a
+turn that faults are still the author's. The author asked for this
+document before the port of `beanstalkd` (plan, phase 5) writes the part
+that serves connections.
 Every name and spelling below is provisional: they are this document's,
 not the author's.
 
@@ -374,6 +382,6 @@ binlog) do not wait for any of it.
 - Whether a cell is opened for reading too (`open` giving `&τ`), or only
   exclusively.
 - Whether `promise⟨τ⟩` is `must`, as proposed, or `drop` with abandoning
-  as what a drop does.
+  as what a drop does. (Decided on 15 December 2026: `must`.)
 - Whether a turn that faults marks the cell, so that later openings learn
   of it.

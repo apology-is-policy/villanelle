@@ -173,6 +173,7 @@ Origin        o ::= y  |  y.*                     the second for y : &~V ([T4])
 
 Type          τ ::= bool | uN | iN | usize | f32 | f64 | string
                   | S⟨τ̄⟩ | V⟨τ̄⟩ | [τ] | τ ⇀ τ | box⟨τ⟩ | cell⟨τ⟩ | R | outcome⟨K⟩
+                  | promise⟨τ⟩ | future⟨τ⟩
                   | &τ | &~τ | W⟨τ̄⟩ | tasks⟨f⟩
                   | α | α.t
 
@@ -200,6 +201,7 @@ Command       c ::= [~]x [: τ] := o                     bind
                   | terminate n                           end the execution (terminator, [F5])
 Operation     ω ::= f⟨τ̄⟩ | α.m | op | outcome | V | x
                   | await f⟨τ̄⟩ | await next | run f⟨τ̄⟩
+                  | promise⟨τ⟩ | await take
 Operand       o ::= e | &p | &~p | &p[e..e] | &bytes(p) | &~open(p)
                   | x̄ ↦ e | fn⟨τ̄⟩ | f⟨τ̄⟩
 Expression    e ::= n | r | true | false | "…" | x | e.x | S {ē} | V.c {ē} | [ē] | ∅
@@ -249,6 +251,29 @@ of the name is declared and no callable parameter has it; there they are
 calls. A control may have the name: a control is called by a decision and
 in no expression.
 
+A **promise** is how one task waits for what another gives (the author's
+choice of 14 December 2026, section 11). The operation `promise⟨τ⟩` makes
+two values that share one **link**: a `promise⟨τ⟩`, the end that gives,
+and a `future⟨τ⟩`, the end that waits ([E-Promise]). `give` consumes the
+promise and a value of `τ` and leaves the value at the link for the
+future, or gives it back where the future is no more ([E-Give]).
+`abandon` consumes the promise and gives nothing ([E-Abandon]). A task
+that awaits `take` on an exclusive borrow of the future waits until one
+of the two has happened, or until it is cancelled ([E-Take]). The four
+have fixed contracts, as the built-in operations of section 6.6 have:
+
+```text
+promise⟨τ⟩() ■ made {giver : promise⟨τ⟩, taker : future⟨τ⟩}
+give(giver : promise⟨τ⟩, value : τ) ■ given {} │ gone {value : τ}
+abandon(giver : promise⟨τ⟩) ■ done {}
+async take(taker : &~future⟨τ⟩) ■ given {value : τ} │ abandoned {} │ cancelled {}
+```
+
+`promise`, `give`, `abandon` and `take` are read so only where no control
+of the name is declared, as every built-in operation is. `take` of a
+future is awaited and never run, which tells it from the `take` of a
+vector (section 6.6).
+
 A parameter of a control may have a **callable type**: `(τ̄) → τ`, a function
 from the types `τ̄` to `τ`, or `(τ̄) ■ K`, a control with those parameters and
 the contract `K` ([W14]). The operand for it is a function `fn⟨τ̄⟩`, a
@@ -293,7 +318,7 @@ Well-formedness:
   operand and no expression.
 - **[W6]** Borrow types `&τ`, `&~τ` and view types occur only as the types of
   parameters, locals, loop parameters and payload fields, and as fields of view
-  structs. They never occur inside `S`, `V`, `[τ]`, `⇀`, `box⟨τ⟩`, `cell⟨τ⟩` or `outcome⟨K⟩`, never
+  structs. They never occur inside `S`, `V`, `[τ]`, `⇀`, `box⟨τ⟩`, `cell⟨τ⟩`, `promise⟨τ⟩`, `future⟨τ⟩` or `outcome⟨K⟩`, never
   as a type argument, and never as what a borrow refers to, but for one
   case: a view is lent exclusively. `&~W` is the type of a parameter of a
   control, and of a parameter of a control type, and of nothing else; no
@@ -342,7 +367,8 @@ Well-formedness:
 - **[W12]** The alternative `cancelled` never has a payload. An
   `extern async control` that lists it is **cancellable**, and there the
   alternative has no condition either: a cancelled task receives it without
-  the host being asked ([E-AwaitHost]). In the contract of
+  the host being asked ([E-AwaitHost]). The awaited `take` of a future
+  lists it too, with what [E-Take] says of it. In the contract of
   a defined control it is an alternative like any other: the body exits with
   it, in practice to pass on the `cancelled` of an operation it awaited. The
   contract of a producer has no alternative `empty`.
@@ -398,6 +424,26 @@ Well-formedness:
   the values it is given (fact logic, [I10]) and lends it places while it
   may hold an opening ([L3]), and neither would be right of a control that
   opened a cell.
+- **[W17] Promises.** In `promise⟨τ⟩` and `future⟨τ⟩` the type `τ` has the
+  kind `copy` or `drop` ([T1]): what was given and is not taken holds no
+  obligation, and is destroyed with the future that would have taken it
+  ([E-Take]). A type parameter has neither kind until a bound says so
+  ([T1a]), so generic code makes no promise of one. A type **holds a
+  promise**, or **a future**, when it is that type, or a borrow, a vector,
+  a map, a box or a cell of a type that does, or a struct, a variant or
+  `outcome⟨K⟩` with a field or a payload that does, at any depth. Three
+  places take no type that holds either, as they take none that holds a
+  cell ([W16]). No type in the signature of an `extern control` does: a
+  host knows nothing of a link. The key type of a map does not: a promise
+  and a future are not compared ([C1]). And no capability is implemented
+  for such a type, nor with an associated type that is one, and no type in
+  the signature of a control of a capability is one: generic code takes a
+  control of a capability for a function of the values it is given (fact
+  logic, [I10]), and what `give` selects depends on the link, of which no
+  term speaks. A fourth place is the signature of the control with which
+  an execution starts (section 8): an end that the execution was handed
+  would have its other end outside it, and what was given through it
+  would be part of no observation (section 6.11).
 
 A decision with one alternative and no payload is how the core writes a plain
 call such as `emit(e)`.
@@ -411,8 +457,8 @@ Every type has one of three usage kinds, ordered `copy < drop < must`.
 | Kind | Meaning | Types |
 | --- | --- | --- |
 | `copy` | May be duplicated; reading it leaves the source available | `bool`, integers, floats, `&τ`, views of shared borrows, structs and variants declared `copy` whose components are all `copy` |
-| `drop` | Has one owner; reading it by value moves it; may be destroyed silently | `string`, `[τ]`, `τ ⇀ τ`, `box⟨τ⟩`, `cell⟨τ⟩`, `&~τ`, views that hold an exclusive borrow, other structs and variants |
-| `must` | Has one owner; may not be destroyed; must be consumed by an operation | Resources `R`, `outcome⟨K⟩`, task sets |
+| `drop` | Has one owner; reading it by value moves it; may be destroyed silently | `string`, `[τ]`, `τ ⇀ τ`, `box⟨τ⟩`, `cell⟨τ⟩`, `future⟨τ⟩`, `&~τ`, views that hold an exclusive borrow, other structs and variants |
+| `must` | Has one owner; may not be destroyed; must be consumed by an operation | Resources `R`, `outcome⟨K⟩`, task sets, `promise⟨τ⟩` |
 
 - **[T1]** The kind of a struct, variant, vector, map, box or cell is the
   largest kind among its components, and at least `drop` unless it is a
@@ -421,18 +467,24 @@ Every type has one of three usage kinds, ordered `copy < drop < must`.
   struct, a variant or `outcome⟨K⟩` contains itself only inside a vector,
   a map or a box: no field of it, payload of it or field of those holds a
   value of its own type directly, and a cell holds its contents directly,
-  as a field does.
+  as a field does. A promise and a future are neither `copy`, and a struct,
+  a variant or `outcome⟨K⟩` does not contain itself in one.
 - **[T1a]** A type parameter has kind `must` and is not fault-releasable, unless
   its bounds say otherwise. Generic code may do with a value only what the
   bounds of its type allow.
-- **[T2]** Destroying a `drop` value runs no program code and is not observable.
-  An implementation may destroy it at any point after its last use and no later
-  than the end of its scope.
+- **[T2]** Destroying a `drop` value runs no program code and is not observable,
+  with one exception: where a future is destroyed, the holder of its promise
+  finds it gone ([E-Give]). An implementation may destroy a `drop` value at
+  any point after its last use and no later than the end of its scope. A
+  value of a type that holds a future ([W17]) it destroys where section 6
+  does and no earlier: at the end of its scope, where it is overwritten, or
+  with the value it is part of.
 - **[T3]** A type is **fault-releasable** when it has kind `copy` or `drop`, or
   is a resource declared `on fault release`, or is an aggregate (a struct, a
   variant, a vector, a map, a box or a cell) or `outcome⟨K⟩`
   all of whose components and payload types are fault-releasable, or is a task
-  set, whose members can be stopped ([E-Stop]).
+  set, whose members can be stopped ([E-Stop]), or is a promise, which a
+  fault or a stop abandons ([E-Abandon]).
 
 ### 4.2 Contracts
 
@@ -534,6 +586,7 @@ Value   v ::= n | r | true | false | "…"
             | out(a, v̄)                   a captured outcome
             | ref(m, π, t)                a borrow: mode m ∈ {shr, exc}, place π, tag t
             | W {v̄}                       a view
+            | promise(k) | future(k)      the two ends of the link k
 Place   π ::= (ς, x) | π.x | π[n] | π[k]  a variable of scope instance ς, then a path
             | π[n..n′]                    a range of elements, which ends a place
             | open(π)                     the contents of the cell at π
@@ -584,6 +637,13 @@ follows the other's own steps in it. So `open(π)` and the places within it
 lie within no place of which `π` is a part, and overlap none; among
 themselves they lie within and overlap one another as the places of any
 value do, as far as the next step `open`.
+
+A promise is the one exception to the tree. The values `promise(k)` and
+`future(k)` are the two **ends** of the **link** `k`, which is storage of
+its own and part of neither. Each end is owned as any value is, by one
+slot or as a part of one value, and is never copied. What the two share
+is the state of `k` (section 6.12), and through it a value passes from
+the holder of the one to the holder of the other.
 
 ### 6.2 Configurations
 
@@ -1168,11 +1228,12 @@ its control declares.
 ### 6.8 Ending a scope
 
 A value **contains an obligation** when it contains `res(r)` with `r` open, a
-captured outcome, or a task set with members.
+captured outcome, a task set with members, or a promise.
 
 - **[E-Scope]** To end a scope, visit each of its slots. A moved slot is passed
   over. If the value contains an obligation, the configuration is stuck. Any
-  other value is destroyed. Then the owner tags of the scope are killed by [B4].
+  other value is destroyed, and a future in it leaves its link ([E-Take]).
+  Then the owner tags of the scope are killed by [B4].
 
 Payload and argument values are evaluated before the scope ends, so they have
 already moved out of their slots.
@@ -1190,7 +1251,8 @@ not an outcome and cannot be converted into one.
   of [E-Scope], which follows [T3] through each value: an open resource whose
   type is declared `on fault release` is released by the host, which appends a
   release event; an open resource of any other type makes the configuration
-  stuck; a captured outcome and an aggregate are released part by part;
+  stuck; a promise is abandoned ([E-Abandon]), which is no event; a
+  captured outcome and an aggregate are released part by part;
   everything else is destroyed. A release is an event of the trace, so the
   order is part of the meaning. The slots of a scope are visited in the
   reverse of the order in which the text of its body first binds their
@@ -1299,12 +1361,13 @@ excludes.
 | **X10** | A value has the wrong shape, or a decision meets an unlisted alternative | [E-Decide] and typing | Typing [C1], acknowledgement [C2] |
 
 Running forever is not stuck. `host-violation` is not stuck, and neither is
-`exhausted` ([E-Exhaust]).
+`exhausted` ([E-Exhaust]) nor `deadlocked` ([E-Rest]).
 
 ### 6.11 Observations
 
 The observation of an execution is its event trace together with how it ends:
-`done(a, v̄)`, `faulted(message)`, `terminated(n)`, `exhausted`, or divergence.
+`done(a, v̄)`, `faulted(message)`, `terminated(n)`, `exhausted`, `deadlocked`,
+or divergence.
 Where it ends `done` or `faulted`, the observation holds also what stands in
 each place that the execution was given for a borrow among its arguments
 (section 8): a caller of the control would go on with those values. Scope
@@ -1323,6 +1386,16 @@ cancellation flag. A value of type `tasks⟨f⟩` is the identity of a **task
 set**. The **owner** of a set is the activation whose scope holds it, in the
 **owner task**. A **run** is a pool of tasks with one root. Runs nest as calls
 do: the activation that started a run waits at its `run` decision.
+
+A **link** is what a promise and its future share (section 6.1). It is in
+one of four states: `open`, nothing was given and both ends exist;
+`full(v)`, the value `v` was given and not taken, and the future exists;
+`spent`, the promise was abandoned or what it gave was taken, and the
+future exists; and `gone`, the future was destroyed and the promise
+exists. When the second of its ends goes, the link is no more. The
+configuration holds the state of every link, which belongs to no run: an
+end may pass from the tasks of one run to those of another, as any value
+does.
 
 - **[E-Run]** `d : Δ run f(ō) ▸ …`. Evaluate `ō`, check the precondition of `f`
   ([E-Call]) and start a run whose root task has one activation of `f`. The
@@ -1346,6 +1419,22 @@ do: the activation that started a run waits at its `run` decision.
   is `ready`, the host completes an operation that one of them waits for
   ([E-AwaitHost]). A run all of whose tasks wait for the host is not stuck.
   The tasks of the runs around the innermost one stand still until it ends.
+- **[E-Rest]** The innermost run is **at rest** when none of its tasks is
+  `ready` and none waits for an operation of the host: each waits for a
+  link ([E-Take]) or for a member of its set ([E-Next]). No task can end
+  that: the tasks of the runs around stand still ([E-Turn]), and a task of
+  the run would have to have the turn to give, to abandon or to be done.
+  The host can, in one way. It may set the flag of a root, as at any other
+  moment ([E-Cancel]), and where that cancels the root of this run, every
+  task of it that waits for a link is cancelled and `ready` ([E-Take]).
+  Where the host does not, the run at rest ends the execution, with the
+  final result `deadlocked` (the author's choice of 15 December 2026,
+  section 11). As where an execution ends `exhausted` ([E-Exhaust]), no
+  scope ends, nothing is released, no contingency runs and no permission
+  is asked. A run whose root is cancelled is never at rest, and only a
+  promise brings a run to rest: a task that waits at `await next` has a
+  member that is not done, and following such members ends at a task that
+  is `ready`, waits for the host, or waits for a link.
 - **[E-Await]** `d : Δ await f(ō) ▸ …`, with `f` a defined `async control`.
   Evaluate `ō` and call `f` by [E-Call], in the same task, so that its
   parameters are bound. The task then gives up its turn, before the first
@@ -1380,7 +1469,8 @@ do: the activation that started a run waits at its `run` decision.
   task is **cancelled** when its flag is set or the owner task of its set is
   cancelled. Nothing else happens at the `cancel`. A cancelled task learns of
   it only as the alternative `cancelled` of an operation it awaits
-  ([E-AwaitHost]), and it ends by its own exits. The host may set the flag of
+  ([E-AwaitHost]) or of a `take` ([E-Take]), and it ends by its own exits.
+  The host may set the flag of
   a root, which is how a launch policy turns a signal into a request. The root
   of a run that a cancelled task starts, or is waiting for, is cancelled too,
   so a request reaches the operations that synchronous code awaits through
@@ -1414,6 +1504,47 @@ do: the activation that started a run waits at its `run` decision.
   release its undelivered payload in field order. Ending scopes does not pass the turn, so no member runs
   between the fault or the stop and its own stopping, whichever scope is
   ended first.
+- **[E-Promise]** `d : Δ promise⟨τ⟩() ▸ made {x, y}` makes a fresh link `k`
+  in the state `open` and completes with `promise(k)` for `x` and
+  `future(k)` for `y`. A link is storage of its own, so the host may end
+  the execution at this step ([E-Exhaust]).
+- **[E-Give]** `d : Δ give(o₁, o₂) ▸ given {} │ gone {x}`. The operands
+  are evaluated to `promise(k)` and a value `v`, and both are consumed.
+  Where `k` is `open` it becomes `full(v)` and the decision completes with
+  `given`; a task that waits for `k` is `ready` from then on ([E-Take]).
+  Where `k` is `gone` the link is no more and the decision completes with
+  `gone` and `v`, which is the giver's again. The turn does not pass, and
+  the step is no event.
+- **[E-Abandon]** `d : Δ abandon(o) ▸ done {}` consumes `promise(k)`. Where
+  `k` is `open` it becomes `spent`, and a task that waits for `k` is
+  `ready` from then on; where `k` is `gone` the link is no more. A promise
+  that a fault or a stop releases is abandoned in the same way
+  ([E-Unwind], [E-Stop]). The step is no event either.
+- **[E-Take]** `d : Δ await take(o) ▸ given {x} │ abandoned {} │ cancelled {}`.
+  The operand is evaluated to an exclusive borrow of a place that holds
+  `future(k)`. The task gives up its turn. It **waits for** `k` while `k`
+  is `open` and the task is not cancelled ([E-Cancel]), and is `ready`
+  otherwise. When it has the turn again it reads the future through the
+  borrow ([B1]). Where `k` is `full(v)`, `k` becomes `spent` and the
+  decision completes with `given` and `v`. Where `k` is `spent`, it
+  completes with `abandoned`. Where `k` is `open`, the task is cancelled
+  and the decision completes with `cancelled`; the link stays `open`, so a
+  later `give` leaves its value there and a later `take` finds it. So a
+  value that was given before the task awaits is kept for it, and no
+  wake-up is lost. A value that was given is taken by a cancelled task
+  too, since its giver was told `given`: `cancelled` is selected only
+  where there is nothing to take. And a second `take` on a future whose
+  value was taken selects `abandoned`, since the promise is consumed and
+  nothing more will come. A task that is stopped while it waits for a
+  link is stopped as at any `await` ([E-Stop]), and the link is as it was.
+
+  A future **leaves** its link where it is destroyed: at the end of its
+  scope, where it is overwritten, or with the value it is part of
+  ([E-Scope], [E-Assign], [E-Unwind], [E-Stop]). Where `k` is `open` it
+  becomes `gone`. Where `k` is `full(v)`, `v` is destroyed with the
+  future and the link is no more. Where `k` is `spent` the link is no
+  more. This is the one destruction of a `drop` value that another part of
+  the program can see ([T2]): a later `give` selects `gone`.
 
 A task is stopped only while it is `ready`, `waiting` at an `await` or `done`.
 It is never stopped while one of its activations waits at a `run`: the run it
@@ -1612,7 +1743,14 @@ causes an error, and every reported error comes with a feasible history.
   compared or given to a function where it stands, as a name bound to the
   opening is; and it is no place of an opening, so a cell in the contents
   of a cell is opened through a name that holds the opening of the outer
-  one. No formula mentions `cell(e)`, `contents(e)` or an opening. The
+  one. No formula mentions `cell(e)`, `contents(e)` or an opening.
+  `promise⟨τ⟩` is decided with no operand and has the contract of section
+  3 at `τ`, which is a type that [W17] admits. `give` takes a promise and a
+  value of its type, both consumed, and `abandon` takes a promise. `take`
+  is awaited ([W10]) and takes an exclusive borrow of a future: `&~p` for
+  a mutable place `p` of the type `future⟨τ⟩`, or a name of the type
+  `&~future⟨τ⟩`. A promise and a future have no field and no element, and
+  are not measured, compared or cloned; no formula mentions one. The
   other comparisons take integers, or floats of one
   type. The two operands of
 `checked_add`, `checked_sub`, `checked_mul` and `checked_div` have one
@@ -2096,6 +2234,21 @@ the set that owns it.
   done first is the host's choice ([E-Turn]; fact logic, [I10]).
 - **[TK7] Effects.** `spawn f`, `await f` and `run f` count the effects of `f`
   toward the control that contains them ([F3]).
+- **[TK8] Promises.** `promise⟨τ⟩` has kind `must`: `give` and `abandon`
+  consume it, and nothing else does, so by [O5] every history gives or
+  abandons each promise it holds, or passes it on, before the scope that
+  holds it ends. It is fault-releasable ([T3]), so a promise may be
+  available where a `fault` ends its scope ([O5]), where a statement may
+  fault ([F2]) and at an `await` ([TK4]). `future⟨τ⟩` has kind `drop`.
+  `await take` is an `await` for every rule that names one: [W10], [L3]
+  (a), [TK4] and [TK5]. Its operand is an exclusive borrow, so the await
+  is a write to the future ([L3]) and holds a loan on it while the task
+  waits; one task at most waits for a link. Its `cancelled` has no
+  payload and no condition ([W12]). No fact is known of what `take`
+  gives, nor of what `give` selects. `promise`, `give` and
+  `abandon` have no effect ([F3]) and are no functions of their operands:
+  no operation whose signature holds a promise or a future is pure (fact
+  logic, [I10]).
 
 Three consequences. A child may borrow from its parent, because the scope
 that owns the lender cannot end while the set holds the loan. A place lent
@@ -2118,7 +2271,10 @@ parameter types that satisfy its precondition and in which every value of an
 outcome type is one that its operation gives. An argument of a borrow type is
 a borrow of a place of its own, which holds a value of the type lent and
 belongs to no scope of the execution; a view among the arguments has such a
-place for each of its borrows.
+place for each of its borrows. No type in the signature of the entry
+control holds a promise or a future ([W17]): every link is made within the
+execution ([E-Promise]), which has both its ends, and none is left where
+it ends `done`, `faulted` or `terminated`.
 
 **Theorem 1 (safety).** No execution of a checked program under a faithful host
 reaches a stuck configuration, whatever order of turns the host chooses.
@@ -2129,7 +2285,8 @@ conflicts; no obligation is destroyed; no `⊥` is reached; no stated condition
 fails; no fault or effect occurs where it is not permitted.
 
 **Theorem 2 (resources).** In every finite execution of a checked program under
-a faithful host that does not end `exhausted` ([E-Exhaust]), each resource the
+a faithful host that ends neither `exhausted` ([E-Exhaust]) nor `deadlocked`
+([E-Rest]), each resource the
 host created has been closed by exactly one
 completing operation, or released by its declared fault disposition, or is part
 of the final payload.
@@ -2142,7 +2299,12 @@ parameters bound to the arguments, and each exit replaced by the caller's
 continuation for that alternative) yields a checked program, unless the
 decision is in an `async` control and the body of `g` contains `run`.
 For the same host choices at the remaining steps, the two runs have the
-same observations when storage for the eliminated call frames is available.
+same observations when storage for the eliminated call frames is available,
+and when no name bound in the body of `g`, a parameter among them, has a
+type that holds a future ([W17]): the scope of such a name ends with the
+call in the one run and with the scope around the decision in the other,
+and a `give` between the two selects `gone` in the one and `given` in the
+other ([T2]).
 If the original execution ends `exhausted` solely on a request for one of
 those frames, the expanded execution can continue from the same trace prefix
 and may finish. A refusal at a call that remains in both executions still
@@ -2188,6 +2350,18 @@ borrow from an opening is live, every access to the contents goes through
 it. The [review](review.md) says what of this the checker and the fuzzer
 hold.
 
+For a link the invariants add this. Each of its two ends is in one
+available slot, or is an argument or a payload in transit, or is a part of
+one value, and in no two of these, since neither end is `copy`; the state
+of the link says which of the two exist; and it is `full(v)` only while
+the future exists, so a value that was given is taken, or is destroyed
+with the future, or came back by `gone`. One task at most waits for a
+link, since it waits with an exclusive borrow of the future ([L3]). A
+promise is given or abandoned by a holder, or abandoned by the fault or
+the stop that ends its scope ([O5], [T3]), so a link whose promise is no
+more is not `open`, and a task that waits for it is `ready`. Whether the
+holder of a promise ever gives it is no claim of this document.
+
 Order of evidence, as the plan's decision D6 sets it: each claim is first a
 property of the phase 2 fuzzer, where a stuck oracle run of a checked program is
 a defect in the checker or in this document, and is then mechanized in Lean 4 in
@@ -2202,7 +2376,9 @@ removed. It is what release code implements.
 - **[R1]** Slots hold values. There are no moved marks and no tags. A borrow is
   an address. A cell is its contents, with no header, flag or count: a
   borrow of a cell is the address of the contents, and an opening is that
-  address.
+  address. A promise and a future are each the address of their link,
+  which is storage of its own with its state, the value given and the task
+  that waits for it, and is freed when the second of the two goes.
 - **[R2]** `⊢`, invariants, preconditions, outcome conditions and effect
   allowances are not evaluated. Integer arithmetic, conversions and indexing
   are unchecked: a conversion extends the word by the sign of its source and
@@ -2236,7 +2412,12 @@ removed. It is what release code implements.
 - **[R6]** Tasks, sets, turns and cancellation flags are behavior and remain.
   Each task has its own histories.
 - **[R7]** A step ends the execution `exhausted` where [E-Exhaust] says, with
-  the same choices of the host. Release code stops the process there.
+  the same choices of the host. Release code stops the process there. A run
+  at rest ends the execution `deadlocked` ([E-Rest]): release code finds
+  the rest where its scheduler has no task to give the turn and no
+  operation of the host to wait for. It waits there only for a request
+  that its launch policy can still deliver ([E-Cancel]), and stops the
+  process where none can come.
 
 **Theorem 3 (erasure).** For a checked program and a faithful host, the
 instrumented and the erased semantics yield the same observation from the same
@@ -2246,8 +2427,8 @@ The event trace is a device of this specification. Release code performs the
 effects and records nothing; recording, fuel and scripted hosts belong to the
 instrumented profile.
 
-An implementation may also destroy `drop` values early by [T2], and may expand
-calls by Theorem 4.
+An implementation may also destroy `drop` values early by [T2], those that
+hold a future excepted, and may expand calls by Theorem 4.
 
 ## 10. Slices, and what draft 1 leaves out
 
@@ -2304,7 +2485,10 @@ that reads bytes as text ([E-AsText], section 6.1), since 15 December.
 The cell `cell⟨τ⟩` ([E-Cell], [E-Open], [B6], section 6.1, [W16], [T1],
 [C1], [L1], [L3], [L4]) is in the core since 15 December 2026, the first
 of the three parts of the sharing between tasks that the author chose on
-14 December; the promise with its future and `await first` are not.
+14 December. The promise with its future (`promise⟨τ⟩`, `future⟨τ⟩`,
+[E-Promise], [E-Give], [E-Abandon], [E-Take], [E-Rest], [W17], [T2],
+[TK8]) is in the core since the same day, the second part; `await first`
+is not.
 
 ## 11. Choices made in this draft
 
@@ -2537,7 +2721,8 @@ recommendation had been one loop that owns everything. The
 [proposal](sharing-proposal.md) that followed has three parts, a cell
 opened between awaits, a promise with its future, and `await first`, and
 the author accepted each. The cell is in this document since 15 December
-2026; the other two are not. Of the other choices that the proposal
+2026, and so is the promise (below); `await first` is not. Of the other
+choices that the proposal
 weighed, the nearest were mailboxes, where one task owns the state and the
 others send it requests, and no feature, with one loop for all the
 connections (its section 5). A cell costs nothing at run
@@ -2570,6 +2755,45 @@ where the map keeps it; and that no capability is implemented for a type
 that holds a cell, so that generic code need not ask what a capability
 opens. A control whose signature holds a cell is not pure (fact logic,
 [I10]).
+
+The promise with its future is in this document since 15 December 2026
+([E-Promise], [E-Give], [E-Abandon], [E-Take], [E-Rest], [W17], [TK8]).
+Writing its rules raised three questions. The author answered them the
+same day and took the recommendation in each case.
+
+| | Question | Decision |
+| --- | --- | --- |
+| RP1 | With a promise a run can come to rest: none of its tasks is `ready` and none waits for the host. The proposal did not say what happens then. | **The execution ends `deadlocked`** ([E-Rest]), a result of its own, as `exhausted` is one: nothing is released and no contingency runs. Not chosen: to end `exhausted`, which reports an error of the program as a limit of the machine; a fault in the root of the run, after which every await of a control that may be a root may fault; and a cancellation of the root by the host as the rule, by which a deadlock looks like a request to stop. The host may still cancel a root at any moment ([E-Cancel]); with RP2 such a request ends a rest, and [E-Rest] is what happens where none comes. |
+| RP2 | Does `take` list `cancelled`? The proposal gave it `given {value}` and `abandoned`. | **Yes** ([E-Take], [W12]). A cancelled task that waits for a link resumes with `cancelled`, as at a cancellable operation of the host, and the task that asked it to stop need not find and abandon its promise. |
+| RP3 | Has `promise⟨τ⟩` the kind `must`, as the proposal had it, or `drop`, with abandoning as what a drop does? | **`must`** ([TK8]). A task that takes over a waiter cannot forget it, and a fault or a stop abandons the promise ([T3]). |
+
+These are this document's and not the author's. The word **link** for
+what the two ends share: the proposal said slot, which is this document's
+word for where a name keeps its value (section 6.1). That `take` borrows
+the future exclusively, where the proposal wrote `&taker`: one task at
+most waits for a link, by the loan rules, and an implementation keeps one
+waiter. That what is promised has the kind `copy` or `drop` ([W17]),
+where the proposal admitted every fault-releasable type: nothing between
+the two ends holds an obligation, so a future that is destroyed with a
+value given and not taken releases nothing, and no resource is closed by
+a step that is no event. That a future is destroyed where section 6
+destroys it and no earlier ([T2]), and that Theorem 4 says nothing of a
+callee that binds one: the holder of the promise sees the future go,
+which is the one destruction of a `drop` value that is seen. That a value
+given is taken by a cancelled task too, with `cancelled` selected only
+where there is nothing to take, and that a second `take` selects
+`abandoned` ([E-Take]). That no struct contains itself in a promise or a
+future ([T1]), and where no promise stands ([W17]): the signature of an
+extern control, the key of a map, the types and the controls of a
+capability; and the signature of the control with which an execution
+starts (section 8), since what such a control gave through an end it was
+handed would be seen by no observation, as what a control leaves behind a
+borrowed argument was not until this day (section 12). That the awaited
+`take` shares its name with the `take` of a vector. And the name `deadlocked`. A map that holds promises has the kind
+`must` and no operation consumes a map, as `take` consumes a vector: a
+program keeps its promises in vectors until one does. Still the author's,
+with the names: whether a cell is opened shared too, and whether a turn
+that faults marks the cell (proposal, section 8).
 
 ## 12. Changes after acceptance
 
@@ -2649,3 +2873,4 @@ and what asked for it:
 | 15 December 2026 | Section 3 has the cell: the type `cell⟨τ⟩`, the expressions `cell(e)` and `contents(e)`, and the opening `&~open(p)`, an exclusive borrow of the contents of a cell made through any borrow of it. Section 6.1 has the place `open(π)`, which is no part of the place of the cell, and says when one place reaches another; [B6] says what an opening does to the tags and that a write to a place writes the contents of the cells in it; [E-Cell] and [E-Open] evaluate the forms; [E-Build] and [E-Temp] name them. [W16] keeps cells out of the signatures of extern controls, of the keys of maps and of the types that implement a capability, [W5a] `contents` out of functions, [W6] borrows out of cells; [T1] and [T3] give a cell its kind. [C1] types the forms; section 7.5 has the contents as a place of the loan rules and when the contents of two cells are one place; [L1] has the loan of an opening; [L3] counts three more writes, at every `await`, where a way to a cell is given, and with every write to a place that holds one; [L4] keeps a borrow from an opening in its control. Sections 7.8, 8, 9, 10 and 11. | The author's choice of 14 December 2026 for the port of phase 8 (plan, phase 5): the connections are tasks that share the queues through a cell, the first of the three parts of the [proposal](sharing-proposal.md) that the author accepted. The names, the form of the opening, the tag of an opening, [L4] and [W16] are this document's (section 11). |
 | 15 December 2026 | [L3] (a) counts the supervision of an `async boundary` among the writes to the contents of every cell, and says that a named boundary is given no way to a cell. [W16] keeps cells out of the signatures of the controls of a capability, as out of the types that implement one. Sections 7.5 and 8 say "waits" where they said "awaits". [L3] (b) says that an instance of a generic definition is held to it by its own types, and can be refused where the definition is accepted. | Found on the same day, while the checker's rules for a cell were written and held against the oracle (oracle section 16.221). The body of an `async boundary` waits in the task that supervises it ([E-Supervise]), so a member that has the turn in the meantime opens a cell of which the supervising control holds an opening: the run is stuck by [B1], and (a) as first written, which named the `await` alone, did not exclude it. A control of a capability that is lent a cell could open it, which [W16] gives as the reason for the two rules it had; the crate refused such a capability only where generic code was bound by it, in the words of the rule for an extern control. Section 4 says that a generic definition is checked once, and the dynamic semantics and the loan rules are given for closed instances: (b) reads an operand of the type `&α` as no way to a cell and the same operand at `cell⟨u32⟩` as one, so the check of the definition does not answer for such an instance. The rule asks more there than a run needs; it is recorded and not changed. |
 | 15 December 2026 | Section 6.11 counts among the observation of an execution that ends `done` or `faulted` what stands in the places that it was given for the borrows among its arguments, and section 8 says what an argument of a borrow type is: a borrow of a place of its own, and for a view one place for each of its borrows. | Review finding RG21, found the same day by the audit of the generated programs with cells. Section 8 started an execution "on arguments of its parameter types" and did not say what stands behind an argument of the type `&~τ`, and the observation was the trace and the end alone. So two controls that differ only in what they write through a borrow parameter had the same observations, and Theorem 3 said nothing of that write: an erased semantics, or compiled code, that left another value there agreed with the oracle on every run of the control. A caller of the control reads the place after the call, so the write is behavior. `terminated(n)` and `exhausted` end the program, and nothing goes on with the places. Theorems 3 and 4 are claimed for the observation as it now reads; neither semantics changes. |
+| 15 December 2026 | Section 3 has the promise: the types `promise⟨τ⟩` and `future⟨τ⟩`, the operation `promise⟨τ⟩`, `give`, `abandon` and the awaited `take`, with their contracts. Section 6.1 has the two ends of a link, the one thing that two values share. Section 6.12 has the states of a link, [E-Promise], [E-Give], [E-Abandon], [E-Take], how a future leaves its link, and [E-Rest], by which a run at rest ends the execution `deadlocked`; sections 6.10, 6.11, 8 and 9 name that result. [W6] keeps borrows out of a promise, [W17] says what may be promised and where no promise stands, the entry of an execution among those places (section 8), and [W12] and [E-Cancel] count `take` among what gives `cancelled`. [T1] and [T3] give the two ends their kinds, and [T2] excepts a future from the freedom to destroy a `drop` value early, as Theorem 4 and section 9 do. [E-Scope] and [E-Unwind] say what the end of a scope does to each end. [C1] types the forms and [TK8] collects what the task rules say of them. Sections 10 and 11. | The second of the three parts of the sharing between tasks that the author chose on 14 December 2026 for the port of phase 8 (plan, phase 5; [proposal](sharing-proposal.md), section 3.2), and the author's three answers of 15 December 2026 (section 11, RP1 to RP3). The proposal did not say what a run does when every task waits for a promise, when exactly a future is gone, or how many tasks wait for one; section 11 lists what this document added. No part of the crate has the promise yet. |

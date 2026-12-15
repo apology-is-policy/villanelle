@@ -1031,7 +1031,9 @@ Known gaps, found while writing the batch and not closed by it:
   in which the second clause of (c) alone excludes a stuck run;
 - the names `bytes`, `as_text`, `cell`, `open` and `contents`, the Rails
   spelling `~open(c)`, and whether a cell is opened shared too are not
-  confirmed by the author, and neither is the interface of the heap;
+  confirmed by the author, and neither is the interface of the heap (the
+  author confirmed the interface of the heap on 15 December 2026, after
+  this paragraph was written);
 - the library's heap takes 1.07 to 1.64 times the time of the study's heap
   for one `copy` type in five cases of six, which generic code cannot
   match without a bound on its type parameter (RS1). It was timed on one

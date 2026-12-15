@@ -9592,7 +9592,8 @@ generator and the mutations are as section 16.217 left them.
 For the queues of a tube the author chose binary heaps, as the original
 has them, in a generic module of the library (14 December, plan phase 5).
 The module is `library/heap.rails`. Its interface is the implementer's and
-the author has not confirmed it yet.
+the author had not confirmed it when this section was written; the author
+confirmed it on 15 December 2026.
 
 - **The order and the slot.** A rule implements the trait `placed`:
   `compare(rule, left, right)` with the alternatives `before`, `equal`
