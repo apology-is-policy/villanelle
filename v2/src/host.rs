@@ -410,6 +410,8 @@ impl<'p> ValueDraw<'p> {
                 self.box_path.pop();
                 value?
             }
+            // The values of `cell⟨τ⟩` are those of `τ` ([E-Cell]).
+            Type::Cell(inner) => self.value(rng, inner, arguments, next_res)?,
             Type::Struct(sid, name) => {
                 let fields = program.structs[*sid]
                     .fields
@@ -478,7 +480,16 @@ impl<'p> ValueDraw<'p> {
                 }
             }
             Type::Outcome(oid, _) => self.outcome(rng, *oid, next_res)?,
-            _ => Value::Int(Int::zero()),
+            // The types left are written out, so that a type added to the
+            // core is given an arm here: a cell had none, and was drawn as
+            // this 0 (RG20).
+            Type::Named(_)
+            | Type::OutcomeNamed(_)
+            | Type::TasksNamed(_)
+            | Type::Applied(..)
+            | Type::Tasks(..)
+            | Type::Ref(..)
+            | Type::Callable(_) => Value::Int(Int::zero()),
         })
     }
 

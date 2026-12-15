@@ -483,7 +483,19 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   are for a borrow `&p`, made of the place read: a view itself is lent
   shared only ([C1]). Only a program with one of the two forms has them.
   `a_borrow_or_an_access_under_a_reading_is_stuck_and_rejected_l3`
-  (`v2/tests/generated_byte_views.rs`) holds them. `mutate::classify`
+  (`v2/tests/generated_byte_views.rs`) holds them. Since the same day
+  there are two more, for the cell (section 16.223), each aimed at an
+  opening, the exclusive borrow of the contents that `&~open(p)` gave a
+  name: `SecondOpening` (before a statement that mentions the name, the
+  cell at `p` is opened again to a fresh name, which ends the first
+  opening, [B6], [B1], X4) and `AccessOpened` (there, the root of `p` is
+  bound to a fresh name where the root is no borrow name, which moves the
+  cell or what holds it, [B6], [L3] (c), X4). They stand in the place of
+  `ConflictingBorrow` and `AccessLent`, which an opening does not have: a
+  shared opening is no form of the core ([C1]). Only a program with an
+  opening has them.
+  `a_second_opening_or_a_move_under_an_opening_is_stuck_and_rejected_l3`
+  (`v2/tests/generated_cells.rs`) holds them. `mutate::classify`
   runs a mutant in the oracle; across 16 sets of numbers of the template,
   the stuck mutants reach all 15 stuck states of slice 1. They are the
   target rejection set for the phase 3 checker.
@@ -10224,6 +10236,246 @@ puts at nothing is read from the IR, not timed. The promise, the future
 and `await first` are neither specified nor built, and the names and the
 shared opening are still the author's ([proposal](sharing-proposal.md),
 section 8).
+
+### 16.223 Generated cells, 15 December 2026
+
+`vn2 fuzz --slice 5` writes cells (`v2/src/generate/valid/cells.rs`), so
+the campaigns reach the cell of sections 16.220 to 16.222 in the oracle,
+the erased semantics, the checker and compiled code. One program of
+slice 5 in four has them (`Generator.shared`), and that choice and every
+choice of a step come from a random source of its own (`shares`), so a
+program without cells is the program it was: the first 600 programs of
+each of slices 1 to 4 are the same bytes as before
+(`vn2 fuzz --slice S --seed 1 --count 600 --show`), and of the first 900
+of slice 5, 225 changed, the 225 that have cells. **The cell is still
+not done**: no generated task shares one, and the promise and `await
+first` are neither specified nor built.
+
+**What a program with cells declares.** A struct of two cells and four
+controls, of one integer type that the program draws:
+
+```
+struct shared_pair {first : cell⟨τ⟩, second : cell⟨τ⟩}
+contingent control bump_shared(held : &cell⟨τ⟩, by : τ) ■ { done {now : τ} }
+contingent control exchange_shared(both : &shared_pair) ■ { done {first : τ, second : τ} }
+contingent control refill_shared(held : cell⟨τ⟩, by : τ) ■ { done {back : cell⟨τ⟩} }
+contingent control append_shared(held : &cell⟨[τ]⟩, last : τ) ■ { done {count : usize} }
+```
+
+`bump_shared` opens the cell it is lent and adds `by` with `+%`;
+`exchange_shared` opens both cells of the struct it is lent at once and
+exchanges what they hold; `refill_shared` consumes the cell it is given
+(`contents(▾held) -% by`) and gives a new one back; `append_shared`
+pushes through the opening of a cell of a vector. The harness runs each
+of them on its own too, with cells that it draws, and a run shows its end
+and its events, not what it leaves behind a borrow. So each control gives
+back what it wrote through its opening: the contents after the write, or
+the length after the push. The first draft gave back nothing, and the
+audit drew a mutant of it that removed the push of `append_shared` and
+differed on none of 3,072 runs. The five declarations stand after every
+other declaration of the program, so that the controls before them, and
+the runs that the harness draws for those, are what they were: of the
+225 programs with cells among the first 900, 83 have no
+other statement with a cell, and each of those is the program it was with
+the five declarations after it.
+
+**Episodes.** In a program with cells a statement of phase 5 is, one
+time in two, an episode: statements written together, whose cells and
+openings are names that the environment of the generator never holds. The
+environment has the loans of [L1]. It has neither the place `open(p)` nor
+the three writes to the contents of cells that [L3] counts (an `await`,
+an operand that gives a shared way to a cell, a write to a place that
+holds one), so no other step may be given a cell or an opening. What an
+episode gives the statements after it is one plain name read from a cell,
+of which the generator knows what its type says and no more, as the
+checker does: nothing is known of the contents at an opening ([I7]). The
+values that go into a cell are literals from 0 to 100, which every integer
+type has, and integer names of the body that are not lent; what is
+computed in a cell is computed by `+%`, `-%` and `*%`, which are total.
+There are four, drawn evenly:
+
+- **A cell of a scalar**: `c : cell⟨τ⟩ := cell(e)`, bound with `~` half
+  of the time, an opening `r : &~τ := &~open(c)` and a write `r ← r ∘ e`.
+  Then one of four: nothing; `bump_shared(&c, e)`, after which the opening
+  is dead ([L3] (b)); a shared borrow name `w : &cell⟨τ⟩ := &c` that is
+  passed to `bump_shared` and then opened itself; or a write to the cell,
+  `c ← cell(e)`, which is a write to its contents ([L3] (c)), where the
+  name is mutable, and a second opening where it is not. The value comes
+  back by `contents(▾c)`, by a new opening, or through
+  `refill_shared(▾c, e)` and the contents of the cell that it gives.
+- **A cell of a vector**: `c : cell⟨[τ]⟩ := cell([ē])` of up to two
+  items, an opening and a `push` through it, half of the time
+  `append_shared(&c, e)`; then the contents, or through a new opening the
+  length or a `clone`.
+- **The struct**: `s : shared_pair := shared_pair {cell(e), cell(e′)}`,
+  whose two cells are open at once, since two places of a name that owns
+  its value are two cells (core, section 7.5); each opening is written,
+  one with what the other reads; half of the time
+  `exchange_shared(&s)`; then one of the two cells is opened again and
+  read.
+- **A vector of cells**: `v : [cell⟨τ⟩] := [cell(e), …]` of two or
+  three, one element opened at a literal index below the length of the
+  literal ([P5]) and written, half of the time `bump_shared(&v[j], e)`,
+  then an element opened and read. One element is open at a time: every
+  index of one collection overlaps every other.
+
+**Counts.** Of the first 900 programs of slice 5, 225 have cells and
+142 of those at least one episode: 272 episodes, 69 of a scalar, 76 of a
+vector, 59 of the struct and 68 of a vector of cells, with 558 openings.
+They call `bump_shared` 77 times, `exchange_shared` 30, `refill_shared`
+26 and `append_shared` 43, consume a cell by `contents` 83 times, write
+to a cell 11 times and bind 28 shared borrow names of one. The cells of a
+program hold one of the nine integer types, each in 19 to 35 of the 225.
+Of the first forty programs ten have cells (seeds 15, 16, 18, 19, 21, 30,
+32, 33, 39 and 40) and three an episode (18, 19 and 32). In a release
+build, `vn2 fuzz --slice 5 --seed 1 --count 300 --seconds 10` accepts
+all 300 programs and has no finding, on 57,408 runs where checkpoint 170
+had 47,310; the search asks 93,222 queries (89,326 before) and builds
+7,334,975 nodes of diagrams (7,545,568). The same command for slices 2,
+3 and 4 prints what it printed at checkpoint 170.
+
+**The harness gave a run the number 0 for a cell (RG20, found and closed
+here).** `host::ValueDraw::value` draws the arguments of an entry and
+the answers of a host. It had no arm for `cell⟨τ⟩`, and its last arm
+gave the integer 0 for every type without one. No campaign had drawn a
+cell. With the four controls above, every run of `append_shared` was no
+execution: a build with the arm as it was gives each of the ten programs
+with cells among the first forty 36 findings
+(`vn2 fuzz --slice 5 --seed N --count 1`), every one of the kind `host`
+and of that control, as `append_shared(0, 6)`, which ends
+`not-an-execution: (0, 6) are not arguments of append_shared`, since 0
+is no vector. The cells of the other three controls held 0 in every run,
+which is a value of their types and no finding, and no draw of what a
+cell holds. A cell is now drawn as a value of what it holds ([E-Cell]),
+and the last arm names the types that are left, so that a type added to
+the core must be given an arm.
+`a_run_is_given_cells_that_hold_values_of_their_types_rg20`
+(`v2/tests/generated_cells.rs`) holds it: 24 runs of a control that
+takes a `&cell⟨[u32]⟩` and a `cell⟨u32⟩` are given vectors with elements
+and numbers other than 0.
+
+**Coverage and the harness tests.** Coverage counts `cell-made`,
+`cell-opened` and `cell-contents` (`BREADTH_CONSTRUCTS` has 81 names).
+The breadth harness asks that the runs of its programs evaluate [E-Cell],
+[E-Open] and [B6] and count the three names. Programs that the tests of
+`v2/tests/harness.rs` pin changed, and each pin that went is replaced by
+one that holds what it held:
+
+- `float-map-insert-f32` is read at seed 127 (seed 114 held it) and
+  `capture-float` at seed 586 (seed 158); the checker's harness test reads
+  seed 586 too and accepts 45 programs where it accepted 44.
+- The test of RG17 read seed 426, whose program copied a map parameter
+  that runs are given as a tree, changed the copy and wrote it back. That
+  program now has a vector of cells in the place of its copy. Of the first
+  3,000 programs, 133 remove a found key from a copy of a map, and the
+  runs of 53 of them are given a tree. With a share of leaves that does
+  nothing (the break of section 16.45 that only the check of the shape at
+  the release sees) one of the 133 has findings: seed 1009, whose `g0`
+  copies its parameter `p2`, inserts, removes the key that `entry_at`
+  found, pops the first entry, inserts again and releases the copy. The
+  test reads it now: 228 compiled runs, 24 given a map past a leaf and 12
+  a tree, no finding; 4 findings with the count of entries not kept by an
+  insert and 2 with the share that does nothing, each a tree that the
+  check refuses (`MALFORMED TREE`). Both breaks fail the test
+  (`mutants-rg17.log` of the batch). Seed 869, the other program of the test, is
+  unchanged, and sees neither break.
+
+**Two mutation kinds** are aimed at an opening (section 8), the
+exclusive borrow of the contents that `&~open(p)` gave a name. Before a
+statement that mentions the name, `SecondOpening` opens the cell at `p`
+again, to a fresh name, which ends the first opening ([B6]); and
+`AccessOpened` binds the root of `p` to a fresh name where the root is
+no borrow name, which moves the cell or what holds it, and a write to a
+cell ends every opening of it ([B6], [L3] (c)). The statement then uses
+a borrow that is dead (X4 [B1]). They stand in the place of
+`ConflictingBorrow` and `AccessLent`, which an opening does not have: a
+shared opening is no form of the core ([C1]). On the ten changed
+programs of the first forty
+(`vn2 fuzz --slice 5 --seed N --count 1 --mutants --seconds 10`),
+`SecondOpening` gives 107 mutants, all rejected, 106 with a stuck run,
+and `AccessOpened` six, all rejected, five with a stuck run; no campaign
+of the ten has a finding, so no mutant of any kind with a stuck run is
+accepted. The four controls give ten second openings in each program,
+each stuck and rejected, and no access, since what they open is behind a
+borrow parameter; the other mutants are of the episodes of seeds 18, 19
+and 32. The two that are rejected with no stuck run are of an episode of
+seed 18 in a boundary that no control supervises, whose statements no
+run reaches.
+`a_second_opening_or_a_move_under_an_opening_is_stuck_and_rejected_l3`
+(`v2/tests/generated_cells.rs`) holds the seven mutants of a written
+program to their details: each is stuck X4 by [B1], and the checker
+rejects five by [L3] and two by [O2], where a later statement reads the
+name that moved.
+`the_mutants_of_generated_openings_are_rejected_with_their_stuck_runs`
+holds the counts of seeds 19 and 32.
+
+**Tests of the episodes.**
+`each_episode_is_accepted_and_gives_what_following_it_gives`
+(`generate/valid/cells.rs`) draws each of the four episodes 64 times for
+cells of each of the nine integer types. Each drawn episode is made a
+control, after the declarations that a program with cells has; the test
+follows its statements by hand, with cells as places in a store, for four
+inputs, and asks that the checker accept the program, that the oracle and
+the erased semantics give what following gave, that the name given to the
+body be known by its type alone, and that every form an episode writes be
+among those drawn. Each program has five runs of the four controls on
+their own besides, with cells that the directive gives, and each gives
+back what it wrote. `one_program_in_four_has_cells_declared_after_every_other_declaration`
+(`v2/tests/generated_cells.rs`) holds the rates and the place of the
+declarations over the first 900 programs.
+
+**Breaks** (`m_cp2.txt` and `mutants-cp2a.log` to `mutants-cp2c.log` of
+the batch). 51 breaks of the code of this step were written, each one
+change at one place of `v2/src`: four of the rate of the programs with
+cells and of the place of their declarations, twelve of what the four
+controls do and give back, six of the values that go into a cell,
+thirteen of the order of the statements of an episode, one of the draw of
+a cell, ten of the two mutation kinds and five of the coverage. As first
+run, 46 failed a test, four passed every test and one did not compile.
+Three of the four let an episode put into a cell a name that it may not
+read: one that is lent, one whose value has moved, one of another integer
+type. The module test gave each episode one parameter and no other name,
+so it never offered one of those. It now binds three such names in the
+environment of the generator, which the program does not declare, and
+asks that no source mention one. The fourth left what `contents(e)`
+consumes out of the walk of the coverage, and the test of the coverage
+now counts the forms inside one (`contents(cell(4 +% 1))`). The break
+that did not compile wrote the last arm of the draw as it was, which the
+match no longer has; written as an arm that gives a cell the number 0, it
+fails the test of RG20. All 51 fail a test now.
+
+**Compiled code.**
+`vn2 fuzz --slice 5 --seed N --count 1 --native --seconds 10` on each of
+the 225 programs with cells among the first 900: all are accepted, and
+the 136,932 runs of their compiled code, each of 68,466 runs at `-O0`
+and at `-O2`, end as the oracle's do, with no finding. No hosted
+campaign compiles programs of slice 5, so these runs are of an Apple M2
+alone.
+
+**The audit of slice 5 was drawn again**
+(`v2/tests/audit/slice5.txt`): ten of the first forty programs changed
+(seeds 15, 16, 18, 19, 21, 30, 32, 33, 39 and 40; those of 18, 19 and 32
+have episodes). Of 153 draws (150 before) `resolve` refused 32 and the
+checker rejected 21; 72 explanations stand, and 28 pairs came in, all of
+changed programs: 25 ordinarily equivalent and three valid (seed 16,
+mutant 59 admits entries that the program refuses; seed 32, mutants 361
+and 379 each give a loop one round more). Three change a statement that
+no run reaches. The classes are 90 ordinarily equivalent and 10 valid,
+and no mutant was a gap. No mutant of the four controls is among the 100.
+
+What is not done. No generated task shares a cell: the episodes are
+written in one body, and an `await` between an opening and its use, the
+case that [L3] (a) is for, is reached only by the mutants of a body that
+awaits after an episode, not on purpose. No cell is given to a host or
+to a spawned member, and no cell holds a struct, a map, a text or a
+float. The other steps of the generator never see a cell or an opening,
+so a cell is never the operand of a slice, a view, a walk or a closure.
+The two mutation kinds were run on the ten changed programs of the first
+forty and on no later seed. A run shows nothing of what it leaves behind
+a borrowed argument: the four controls give back what they wrote for
+that reason, and a generated control of slice 3 that writes through an
+exclusive borrow parameter and gives nothing back has the same blind
+spot, which this section does not close (RG21, open; review, section 4).
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

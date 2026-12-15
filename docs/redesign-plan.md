@@ -667,7 +667,9 @@ in the readers, the oracle and the erased semantics (oracle section
 16.220), and the checker has its rules since the same day (section
 16.221), and compiled code has the cell too (section 16.222: a cell is
 the value it holds and an opening is its address, at no cost at run
-time); the generator writes none. The promise and `await first` are
+time), and the generator of slice 5 writes cells in one program in four
+(section 16.223), in one body at a time: no generated task shares a
+cell. The promise and `await first` are
 neither specified in the core nor in the crate. The port's parts that
 serve no connection (the wire parser, jobs and tubes, the log on disk)
 wait for nothing more.

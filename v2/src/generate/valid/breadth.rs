@@ -102,6 +102,12 @@ impl Generator<'_> {
         if self.byte_views && self.octets.chance(1, 3) && self.byte_step(selector, running) {
             return true;
         }
+        if let Some(shared) = self.shared
+            && self.shares.chance(1, 2)
+        {
+            self.cell_step(shared, selector, running);
+            return true;
+        }
         if let Some(view) = self.view
             && self.view_draws.chance(1, 3)
             && self.read_view(view, selector, running)

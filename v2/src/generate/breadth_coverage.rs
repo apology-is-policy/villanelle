@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 78] = [
+pub const BREADTH_CONSTRUCTS: [&str; 81] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -85,6 +85,9 @@ pub const BREADTH_CONSTRUCTS: [&str; 78] = [
     "byte-view",
     "as-text",
     "first-scalar",
+    "cell-made",
+    "cell-opened",
+    "cell-contents",
     "await-float",
     "spawn-float",
     "supervise-float",
@@ -442,9 +445,8 @@ impl Coverage {
                     self.expressions(to);
                 }
                 typed::PlaceStep::Bytes => self.hit("byte-view"),
-                typed::PlaceStep::Field(..)
-                | typed::PlaceStep::Unbox(_)
-                | typed::PlaceStep::Open(_) => {}
+                typed::PlaceStep::Open(_) => self.hit("cell-opened"),
+                typed::PlaceStep::Field(..) | typed::PlaceStep::Unbox(_) => {}
             }
         }
     }
@@ -654,6 +656,14 @@ impl Coverage {
             // A name of a callable type is read only as an operand, where
             // it is passed on ([W14]).
             typed::Expr::Var(_, Type::Callable(_)) => self.hit("pass-on-operand"),
+            typed::Expr::Cell(inner, _) => {
+                self.hit("cell-made");
+                self.expressions(inner);
+            }
+            typed::Expr::Contents(inner, _) => {
+                self.hit("cell-contents");
+                self.expressions(inner);
+            }
             _ => {}
         }
     }

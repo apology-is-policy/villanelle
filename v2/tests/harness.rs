@@ -512,7 +512,9 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
     let additional = [
         (171, "function-arg-f32"),
         (128, "function-operand"),
-        (114, "float-map-insert-f32"),
+        // Seed 114 held it until its program gained cells on 15 December
+        // 2026 (oracle section 16.223).
+        (127, "float-map-insert-f32"),
         (129, "float-map-insert-f64"),
         (156, "borrow-f32-shared"),
         (12, "borrow-f64-shared"),
@@ -528,7 +530,8 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         (72, "boxed-float-leaf-f32"),
         (337, "spawn-float"),
         (375, "recursive-float"),
-        (158, "capture-float"),
+        // Seed 158 held it until its program gained cells the same day.
+        (586, "capture-float"),
         (250, "pass-on-operand"),
         // A string read by an interpolation: a program of the first 63 held
         // one until the views between text and bytes were written.
@@ -586,6 +589,19 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         );
     }
     for name in ["byte-view", "as-text", "first-scalar"] {
+        assert!(report.coverage.counts.contains_key(name), "no {name}");
+    }
+    for (rule, form) in [
+        ("E-Cell", "a cell made or consumed"),
+        ("E-Open", "an opening of a cell"),
+        ("B6", "an opening that ends another"),
+    ] {
+        assert!(
+            report.rules.contains(rule),
+            "no generated run evaluated {form}"
+        );
+    }
+    for name in ["cell-made", "cell-opened", "cell-contents"] {
         assert!(report.coverage.counts.contains_key(name), "no {name}");
     }
     for name in [
@@ -988,7 +1004,7 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 /// The checker accepts the programs with the forms of phase 5 that the
 /// generator calls valid: those of the first 20 seeds and of seeds 28, 43, 49,
 /// 59, 63, 69, 72, 114, 126, 128, 129, 130, 156, 158, 171, 250, 337, 375, 527,
-/// 745, 821, 1879, 1951 and 6251. They hold every construct of
+/// 586, 745, 821, 1879, 1951 and 6251. They hold every construct of
 /// [`BREADTH_CONSTRUCTS`] (seed 250
 /// a parameter of a callable type passed on, as seed 49 did until its
 /// program gained the views between text and bytes on 15 December 2026;
@@ -1007,8 +1023,10 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 /// 63 declare boxed trees with `f32` and `f64` leaves, seed 4 awaits a
 /// float, seed 337 spawns with one and seed 59 supervises a named boundary
 /// with one; seeds 59 and 69 loop with a float and seed 375 forwards one
-/// in a recursive call, and seed 158 captures an outcome with an `f64` field,
-/// as seed 130 did; seeds 1 and 6 bind byte views, seeds 1, 12 and 16 read
+/// in a recursive call, and seed 586 captures an outcome with an `f64` field,
+/// as seeds 130 and 158 did until their programs gained the views and
+/// cells; seeds 18, 19, 114 and 158 make cells, open them and take their
+/// contents; seeds 1 and 6 bind byte views, seeds 1, 12 and 16 read
 /// bytes as text, seed 49 through a view given by its name, and seed 63
 /// steps over the first scalar of such a text). Seed 63 uses the value that `truncated` gives: a
 /// generator that took it to be 0 writes a conversion of it to `i8` there,
@@ -1033,7 +1051,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut findings: Vec<String> = Vec::new();
     for seed in (1..=20).chain([
         28, 43, 49, 59, 63, 69, 72, 114, 126, 128, 129, 130, 156, 158, 171, 250, 337, 375, 527,
-        745, 821, 1879, 1951, 6251,
+        586, 745, 821, 1879, 1951, 6251,
     ]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
@@ -1049,8 +1067,10 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     // accepts its program, so 41 became 42. Seeds 158 and 250 joined on 15
     // December 2026 for `capture-float` and `pass-on-operand`, which the
     // programs of seeds 130 and 49 held until they gained the views between
-    // text and bytes; the checker accepts both, so 42 became 44.
-    assert_eq!(accepted, 44);
+    // text and bytes; the checker accepts both, so 42 became 44. Seed 586
+    // joined the same day for `capture-float`, which the program of seed 158
+    // held until it gained cells; the checker accepts it, so 44 became 45.
+    assert_eq!(accepted, 45);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }
@@ -1874,19 +1894,26 @@ fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
 /// of a map that its runs may be given long and changes it (inserts, the
 /// removal of a key that `entry_at` found, `pop_first`, seeks), and calls a
 /// host that takes a map of its type with it
-/// (`generate/valid/changes.rs`). The program of seed 426 copies a
-/// parameter that 18 of its compiled runs are given as a tree, changes the
-/// copy and writes it back behind the parameter, whose referent an exit
-/// shows; the program of seed 869 gives its changed copy to the host `e0`,
+/// (`generate/valid/changes.rs`). The program of seed 1009 copies a
+/// parameter that 12 of its compiled runs are given as a tree, changes the
+/// copy (an insert, the removal of a key that `entry_at` found, a
+/// `pop_first`, an insert) and releases it, shown by nothing (the program
+/// of seed 426 stood here until 15 December 2026, when it gained cells in
+/// the place of its copy, oracle section 16.223: it wrote its copy back
+/// behind the parameter, whose referent an exit showed); the program of
+/// seed 869 gives its changed copy to the host `e0`,
 /// whose event shows it (its control `c0` is the one it was; since 15
 /// December 2026 a boundary after it reads bytes as text, and the program
 /// has 312 compiled runs where it had 252, 66 of them given a long map
 /// where 40 were, and 22 a tree where 18 were). Every compiled run, at both widths and at `-O0`
 /// and `-O2`, ends as the oracle's, and the harness checks the shape of
 /// each tree that it prints or releases. With the count of entries not
-/// kept by an insert, the campaign of seed 426 gives 4 findings, and with a
-/// share of leaves that does nothing 2, which only the check of the shape
-/// at the release sees (oracle section 16.45). Needs `clang`.
+/// kept by an insert, the campaign of seed 1009 gives 4 findings, and with
+/// a share of leaves that does nothing 2, as that of seed 426 did; only
+/// the check of the shape at the release sees either there (oracle
+/// section 16.45). Seed 1009 is the one program among the 133 of the
+/// first 3,000 that remove a found key from a copy of a map whose runs see
+/// the share. Needs `clang`.
 #[test]
 fn generated_runs_change_copies_of_maps_that_are_trees_rg17() {
     let options = fuzz::Options {
@@ -1895,7 +1922,7 @@ fn generated_runs_change_copies_of_maps_that_are_trees_rg17() {
         seconds: 60,
         ..fuzz::Options::default()
     };
-    for (seed, runs, long, trees) in [(426, 432, 36, 18), (869, 312, 66, 22)] {
+    for (seed, runs, long, trees) in [(1009, 228, 24, 12), (869, 312, 66, 22)] {
         let report = fuzz::campaign(seed, 1, &options);
         assert!(
             report.findings.is_empty(),
@@ -1913,11 +1940,12 @@ fn generated_runs_change_copies_of_maps_that_are_trees_rg17() {
             "seed {seed}"
         );
     }
-    let changes = fuzz::program_in(426, 5).print();
+    let changes = fuzz::program_in(1009, 5).print();
     assert!(
-        changes.contains("~v35 : i8 ⇀ u32 := clone(p3)")
-            && changes.contains("Δ remove(&~v35, &v42)")
-            && changes.contains("p3 ← ▾v35"),
+        changes.contains("~v1 : i64 ⇀ i16 := clone(p2)")
+            && changes.contains("Δ remove(&~v1, &v8)")
+            && changes.contains("Δ pop_first(&~v1)")
+            && changes.contains("v1 ← ∅"),
         "{changes}"
     );
     let shown = fuzz::program_in(869, 5).print();

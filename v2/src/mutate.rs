@@ -61,6 +61,16 @@
 //! made of the place read and not of the view of it, which only a shared
 //! borrow takes ([C1]). Only a program with one of the two forms has them.
 //!
+//! For the cell of phase 5, each aimed at an opening, the exclusive borrow
+//! of the contents that `&~open(p)` gave a name: before a statement that
+//! mentions the name, a second opening of `p` ([`Kind::SecondOpening`]),
+//! which ends the first ([B6]), or the root of `p` bound to a fresh name
+//! where the root owns its value ([`Kind::AccessOpened`]): the cell moves,
+//! and a write to a cell ends every opening of it ([B6], [L3] (c)). They
+//! stand in the place of the mutants that a borrow of another place has in
+//! [`Kind::ConflictingBorrow`] and [`Kind::AccessLent`]: a shared opening
+//! is no form of the core ([C1]). Only a program with an opening has them.
+//!
 //! [`classify`] runs a mutant through `resolve` and the oracle across a set of
 //! inputs. The mutants that are stuck in the oracle are those that the checker
 //! of phase 3 must reject.
@@ -165,6 +175,16 @@ pub enum Kind {
     /// text or a vector of bytes is moved, which ends every borrow of it
     /// ([B4], X4; [O2], X2 where a later statement reads the root).
     AccessRead,
+    /// Before a statement that mentions a name bound to an opening
+    /// `&~open(p)`, the cell at `p` is opened again, to a fresh name: the
+    /// second opening ends the first, and the statement uses a borrow that
+    /// is dead ([B6], [B1], X4; [L3]).
+    SecondOpening,
+    /// Before such a statement the root of `p` is bound to a fresh name,
+    /// where the root is no borrow name: the cell moves, or what holds it,
+    /// and a write to a cell ends every opening of it ([B6], [L3] (c), X4;
+    /// [O2], X2 where a later statement reads the root).
+    AccessOpened,
 }
 
 #[derive(Clone, Debug)]
@@ -737,6 +757,9 @@ struct Holder {
     /// bound to the byte view `&bytes(p)`, or it is the text that
     /// `as_text(&p)` gave ([E-Bytes], [E-AsText]). The place is `p` then.
     reading: bool,
+    /// Whether the name is bound to an opening `&~open(p)` ([E-Open]). The
+    /// place is `p`, the cell, then.
+    opening: bool,
 }
 
 /// The text `p` where the place of a borrow is `bytes(p)`, a byte view
@@ -746,6 +769,19 @@ fn viewed(place: &Expr) -> Option<&Expr> {
     match place {
         Expr::Call(name, arguments) if name == "bytes" => match arguments.as_slice() {
             [text] => Some(text),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The cell `p` where the place of a borrow is `open(p)`, an opening
+/// ([E-Open]). No borrow takes the call of a function ([C1]), so in a
+/// program that resolves a borrow of `open(p)` is the opening.
+fn opened(place: &Expr) -> Option<&Expr> {
+    match place {
+        Expr::Call(name, arguments) if name == "open" => match arguments.as_slice() {
+            [cell] => Some(cell),
             _ => None,
         },
         _ => None,
@@ -811,6 +847,7 @@ fn holders_of(
                         payload_borrow(program, operation, arguments, &arm.alternative, position)
                     }),
                     reading: false,
+                    opening: false,
                 });
             }
         }
@@ -818,18 +855,20 @@ fn holders_of(
     };
     match &statement.command {
         Command::Bind { name, value, .. } if borrowed(name) => {
-            let (borrow, reading) = match value {
-                Expr::Borrow(mode, place) => match viewed(place) {
-                    Some(text) => (Some((*mode, text.clone())), true),
-                    None => (Some((*mode, (**place).clone())), false),
+            let (borrow, reading, opening) = match value {
+                Expr::Borrow(mode, place) => match (viewed(place), opened(place)) {
+                    (Some(text), _) => (Some((*mode, text.clone())), true, false),
+                    (None, Some(cell)) => (Some((*mode, cell.clone())), false, true),
+                    (None, None) => (Some((*mode, (**place).clone())), false, false),
                 },
-                _ => (None, false),
+                _ => (None, false, false),
             };
             vec![Holder {
                 name: name.clone(),
                 selector: statement.selector.clone(),
                 borrow,
                 reading,
+                opening,
             }]
         }
         Command::Bind {
@@ -846,6 +885,7 @@ fn holders_of(
                     selector: statement.selector.clone(),
                     borrow: Some((*mode, (**place).clone())),
                     reading: false,
+                    opening: false,
                 }),
                 _ => None,
             }).collect()
@@ -858,6 +898,7 @@ fn holders_of(
                 selector: statement.selector.clone(),
                 borrow: None,
                 reading: false,
+                opening: false,
             })
             .collect(),
         Command::Decide {
@@ -894,6 +935,7 @@ fn holders_of(
                     selector: statement.selector.clone(),
                     borrow: Some((*mode, (**place).clone())),
                     reading: false,
+                    opening: false,
                 }),
                 _ => None,
             })
@@ -1053,7 +1095,34 @@ fn collect_borrows(
 
     for (from, holder) in &holders {
         let name = &holder.name;
-        if let (Some((_, place)), true) = (&holder.borrow, holder.reading) {
+        if let (Some((_, place)), true) = (&holder.borrow, holder.opening) {
+            for index in *from..statements.len() {
+                if !mentions(&statements[index..=index], name) {
+                    continue;
+                }
+                let again = Expr::Call("open".to_string(), vec![place.clone()]);
+                push(
+                    Kind::SecondOpening,
+                    format!("`&~open({place})` before statement {index}, which mentions `{name}`"),
+                    insert(
+                        index,
+                        &holder.selector,
+                        Expr::Borrow(BorrowMode::Exclusive, Box::new(again)),
+                    ),
+                );
+                // A borrow name is copied or moved, which opens nothing
+                // and writes no cell.
+                if let Some(owner) = root_name(place)
+                    && !matches!(types.get(owner), Some(Type::Ref(..)))
+                {
+                    push(
+                        Kind::AccessOpened,
+                        format!("`{owner}` before statement {index}, which mentions `{name}`"),
+                        insert(index, &holder.selector, Expr::Name(owner.to_string())),
+                    );
+                }
+            }
+        } else if let (Some((_, place)), true) = (&holder.borrow, holder.reading) {
             for index in *from..statements.len() {
                 if !mentions(&statements[index..=index], name) {
                     continue;
@@ -1187,6 +1256,7 @@ fn collect_borrows(
                             _ => None,
                         },
                         reading: false,
+                        opening: false,
                     })
                     .collect();
                 path.push(Step::Loop(index));

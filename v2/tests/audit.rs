@@ -249,7 +249,9 @@ fn the_audit_separates_an_unused_vector_from_its_storage_request() {
         .into_iter()
         .filter(|e| e.class == "equivalent" && e.reason.contains("[E-Exhaust]"))
         .count();
-    assert_eq!(apart, 15);
+    // Fifteen until the draw of 15 December 2026, after the generator began
+    // writing cells: five such entries left it and four came in.
+    assert_eq!(apart, 14);
 }
 
 /// Seed 14 calls the supplied pure function once more before the same exit.

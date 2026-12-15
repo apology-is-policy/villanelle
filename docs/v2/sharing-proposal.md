@@ -8,8 +8,9 @@ over the alternatives of section 5. The cell is in the [core](core.md)
 since 15 December 2026 ([E-Cell], [E-Open], [B6], [L3]), where it is
 written `&~open(p)` and differs from section 3.1 in the points that
 section 11 of the core lists; the crate reads and runs it
-([oracle](oracle.md), section 16.220), checks it (section 16.221) and
-compiles it (section 16.222). The promise
+([oracle](oracle.md), section 16.220), checks it (section 16.221),
+compiles it (section 16.222) and writes it in generated programs, in one
+body at a time (section 16.223). The promise
 and `await first` are in neither; for them this document is the design
 until the core has the rules. The points of section 8 are
 still the author's. The author asked for it before the port of

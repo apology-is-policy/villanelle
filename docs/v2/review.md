@@ -182,6 +182,22 @@ fact logic has no term for well-formed bytes, so the checker cannot exclude
 `invalid` there and checks the changed statement; in one of them (seed 1,
 mutant 288, a removed fault) the two texts would end differently if a run
 could reach it.
+The second draw of 15 December, after the generator began writing cells
+(oracle section 16.223), kept 72 explanations. Ten of the first forty
+programs changed (seeds 15, 16, 18, 19, 21, 30, 32, 33, 39 and 40), and
+the other 28 explanations are of mutants of nine of them: 25 ordinarily
+equivalent and three valid. At the same limits 153 draws gave the 100
+pairs; resolution refused 32 and the checker rejected 21. Of 219,296
+compared observations 2,722 differed and no execution was stuck. The
+class totals are 90 ordinarily equivalent and ten valid. Three of the 28
+change a statement that no run reaches: one stands in a boundary that no
+control supervises, and two in a loop that starts on an exit that the
+callee never takes. A first draw of that day, of a draft whose four
+declared controls gave nothing back, held a mutant that removed the push
+of `append_shared` and differed on none of its 3,072 runs: a run shows
+its end and its events, and nothing of what it leaves behind a borrow.
+The controls now give back what they wrote, and that draw was made
+again. The blind spot itself is open (RG21, section 4).
 
 On 4 December the author chose to record ordinary equivalence and
 distinguishing storage refusals separately. The ordinary class compares
@@ -1001,8 +1017,8 @@ Known gaps, found while writing the batch and not closed by it:
   reaches the forms or the rules, which rest on the clause file and the
   tests of oracle sections 16.220 and 16.221 alone (added the same day,
   after the batch: compiled code has cells since the first checkpoint of
-  the next batch, oracle section 16.222, and the generator still writes
-  none);
+  the next batch, oracle section 16.222, and the generator writes them
+  since its second, section 16.223);
 - the rules for a cell refuse programs whose runs end (oracle section
   16.221, "what the rules ask beyond what a run needs"). Nothing is known
   of the contents at an opening. [L3] (b) and (c) go by the type of the
@@ -1362,7 +1378,14 @@ each fail one of them: no program that changes a map, and the key that
 `entry_at` found passed to `remove` as the borrow itself, fail the three
 tests of slice 5 in `tests/harness.rs`; a share that does nothing fails the
 test of `checked_map_tree.core` with the check at the release and without
-it, and gives seed 426 two findings with it and none without.
+it, and gives seed 426 two findings with it and none without. Since
+15 December 2026 the test reads seed 1009 where it read seed 426, whose
+program gained cells in the place of its copy of a map (oracle section
+16.223). Of the first 3,000 programs 133 remove a found key from a copy
+of a map, and seed 1009 is the one whose runs see the share that does
+nothing: 2 findings with it, and 4 with the count not kept, each a tree
+that the check of the shape refuses at the release. Both breaks fail
+the test as before.
 
 **RG18. An undecided mutation could count as a checker rejection.** Found on
 11 December 2026 while replaying the arithmetic example of RC50. The same
@@ -1397,6 +1420,87 @@ Held by `internal_errors_do_not_count_as_rejections_or_displace_the_accepted_sam
 and the [old/current CLI comparison](https://github.com/apology-is-policy/villanelle/actions/runs/48761228009).
 The normal draw still gives a genuine semantic rejection (oracle section
 16.106).
+
+**RG20. The harness gave a run the number 0 for every cell.** Found and
+closed on 15 December 2026, with the first generated programs that
+declare a control with a cell among its parameters (oracle section
+16.223). `host::ValueDraw::value` draws the arguments of an entry and the
+answers of a host by their types. It had no arm for `cell⟨τ⟩`, and its
+last arm gave the integer 0 for every type without one. So a cell of a
+vector was given 0, which is no vector, and each such run was no
+execution, which the campaign reports; a cell of a number held 0 in every
+run, which is a value of its type and was never drawn. A build with the
+arm as it was gives each of the ten programs with cells among seeds 1 to
+40 of slice 5 (15, 16, 18, 19, 21, 30, 32, 33, 39 and 40) 36 findings,
+all of the kind `host` and all of the control `append_shared`, whose
+parameter is a `&cell⟨[τ]⟩`: `append_shared(0, 6)` ends `not-an-execution:
+(0, 6) are not arguments of append_shared`. Seed 17, which has no cell,
+has none. A cell is now drawn as a value of what it holds ([E-Cell]), and
+the match names every type that the last arm is for, so that a type
+added to the core does not fall into it unseen. Held by
+`a_run_is_given_cells_that_hold_values_of_their_types_rg20`
+(`v2/tests/generated_cells.rs`): 24 runs of a control that takes a
+`&cell⟨[u32]⟩` and a `cell⟨u32⟩` are given vectors, some with elements,
+and numbers other than 0. An arm that gives a cell the number 0 fails
+it. The ten programs have no finding now, and the 225 programs with
+cells among the first 900 have none in 68,466 runs.
+
+**RG21. A run shows nothing of what it leaves behind a borrowed argument.
+Open.** Found on 15 December 2026 by the audit of slice 5, while the
+generator was taught to write cells (oracle section 16.223). What two
+runs are compared by is the end and the events of each
+(`differential::differ`, and the same for a compiled run). The place that
+the harness makes for a borrowed argument of an entry is released after
+the run and never read. So two controls that differ only in what they
+write through an exclusive borrow parameter, or through the opening of a
+cell that they are lent, are the same control to every run that enters
+them:
+
+```
+control writes(a : &~u32, n : u32)
+    ⊢ a < 1000 ∧ n < 1000
+    ■ { ok {} }
+    ⊤ ▷ a ← a + n
+    ⊤ ▷ ■ ok {}
+
+control writes_nothing(a : &~u32, n : u32)
+    ⊢ a < 1000 ∧ n < 1000
+    ■ { ok {} }
+    ⊤ ▷ ■ ok {}
+
+//! run writes(3, 4) => done ok {}
+//! run writes_nothing(3, 4) => done ok {}
+```
+
+`vn2 test` on that file prints `1 files, 2 runs, 2 of them compared with
+the erased semantics, 0 failures`, and a directive has no way to say what
+`a` holds after its run. Three things rest on an observation, and each
+has the blind spot. The differential harness: the oracle and the erased
+semantics, or the oracle and compiled code, may write different values
+behind a borrowed argument of an entry and agree on every run, unless
+another control of the program calls that one, reads the place afterwards
+and shows it. The mutants: one that changes only such a write has no
+stuck run and no differing run, so the campaign counts it accepted with
+none found. The audit: it classes such a mutant by its runs, and finds it
+equivalent.
+
+It was found so. The first draft of the four controls that a program
+with cells declares gave back nothing, and the audit drew the mutant of
+seed 21 that removes the push of `append_shared`: it differed on none of
+its 3,072 runs. (That draw was replaced by the one in the repository, and
+its file was not kept; the two controls above can be run again.) The four
+controls now give back what they wrote, the contents after the write or
+the length after the push, so that their own runs show it. That repairs
+those four and nothing else.
+
+Not looked at: which generated controls of slices 3 to 5 write through an
+exclusive borrow parameter and show nothing of the write, how many of the
+runs of the campaigns enter such a control, and whether any of the 300
+explained mutants of slices 3 to 5 (`v2/tests/audit/`) is called
+equivalent for this reason alone. To close it, the observation of a run holds what stands
+behind each borrowed argument of the entry when the run ends, in the
+oracle, in the erased semantics, in the directives of the test files and
+in the native harness, and the audits are drawn again with it.
 
 ## 5. Checker (`check.rs`, `facts.rs`, `kernel.rs`, `bdd.rs`)
 
@@ -5431,6 +5535,8 @@ A finding is closed here with the date and the test that holds it.
 | RG17 | Closed on 9 December 2026. No generated run made a map of more than four entries; one map in three that a host or an entry draws now has 3 to 24 entries more, from a source of its own, and the harness gives one past a leaf as a tree where its count is odd. Generated runs seldom changed a tree; one program of slice 5 in two now changes a copy of a map (`generate/valid/changes.rs`), and the harness checks the shape of each tree it releases. In seeds 1 to 600, 28 changed programs have runs given a map past a leaf: inserts into a tree in 7, removals and rebalances in 4, `pop_first` in 2; a count not kept gives 12 findings and a share that does nothing 2. A finger kept after a remove gives none and is held by `checked_map_tree.core` alone (section 4) |
 | RG18 | Closed 11 December 2026. A [J6] limit is a replayable finding with its original mutation and available oracle witness. The normal harness regression and the one-seed CLI comparison distinguish it from a semantic rejection and a timeout (section 4). |
 | RG19 | Closed 11 December 2026. A checker panic, [M1] or [V1] is reported as an internal failure. An injected CLI audit retains its source, its diagnostic and the later accepted sample (section 4). |
+| RG20 | Closed 15 December 2026. `host::ValueDraw::value` had no arm for a cell and gave every type without one the integer 0: a run of a control with a cell of a vector among its parameters was no execution (36 findings in each of the ten programs with cells among seeds 1 to 40 of slice 5), and a cell of a number always held 0. A cell is drawn as a value of what it holds, and the match names the types of its last arm. `a_run_is_given_cells_that_hold_values_of_their_types_rg20` (`v2/tests/generated_cells.rs`), which an arm that gives 0 fails (section 4) |
+| RG21 | Open since 15 December 2026. A run is compared by its end and its events, so what a control leaves behind a borrowed argument of the entry is seen by no run: two controls that differ only in a write through `&~τ` are the same to `vn2 test`, to the campaigns and to the audit, which drew a mutant without the push of `append_shared` that differed on none of 3,072 runs. The four controls that a program with cells declares give back what they wrote. Not looked at: the other generated controls and the 300 explained mutants of slices 3 to 5. To close: the observation holds what stands behind each borrowed argument at the end of the run, in the oracle, the erased semantics, the directives and the native harness (section 4) |
 | RB1 | Closed 23 November 2026. `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (`v2/tests/backend_slice2.rs`) compiles the files of `v2/tests/slice2/` that the checker accepts whole, `erased_nested_ownership.core` and `checked_faults_and_boundaries.core`, and compares the 36 runs of their directives with the oracle at `-O0` and `-O2`, end and trace; 19 of them differed before. `vn2 fuzz --slice 2 --native` gave no difference on 300 programs |
 | RB2 | Closed 23 November 2026 (with RO4). The controls `retries` and `collects` of `checked_faults_and_boundaries.core`, in the same test |
 | RB3 | Closed 23 November 2026. The controls `passes_on`, `keeps_message`, `faults_again`, `retries_with_text` and `supervises` of the same file, whose messages own memory, in the same test |
