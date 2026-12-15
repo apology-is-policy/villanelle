@@ -1304,9 +1304,13 @@ Running forever is not stuck. `host-violation` is not stuck, and neither is
 ### 6.11 Observations
 
 The observation of an execution is its event trace together with how it ends:
-`done(a, v̄)`, `faulted(message)`, `terminated(n)`, `exhausted`, or divergence. Scope identities, tags, slot
-states and histories are not observable. Given the host's choices, which
-include the order of turns ([E-Turn]), execution is deterministic.
+`done(a, v̄)`, `faulted(message)`, `terminated(n)`, `exhausted`, or divergence.
+Where it ends `done` or `faulted`, the observation holds also what stands in
+each place that the execution was given for a borrow among its arguments
+(section 8): a caller of the control would go on with those values. Scope
+identities, tags, slot states and histories are not observable. Given the
+host's choices, which include the order of turns ([E-Turn]), execution is
+deterministic.
 
 ### 6.12 Tasks
 
@@ -2111,7 +2115,10 @@ host is **faithful** when it never yields `host-violation` and every value of
 an outcome type in its answers is one that its operation gives ([E-Host]). An
 execution starts with one activation of an entry control, on arguments of its
 parameter types that satisfy its precondition and in which every value of an
-outcome type is one that its operation gives.
+outcome type is one that its operation gives. An argument of a borrow type is
+a borrow of a place of its own, which holds a value of the type lent and
+belongs to no scope of the execution; a view among the arguments has such a
+place for each of its borrows.
 
 **Theorem 1 (safety).** No execution of a checked program under a faithful host
 reaches a stuck configuration, whatever order of turns the host chooses.
@@ -2641,3 +2648,4 @@ and what asked for it:
 | 15 December 2026 | [E-AsText] defines well-formed UTF-8 by the table of the Unicode Standard and specifies the built-in operation `as_text`, which reads a shared borrow of a vector of `u8` as text: `text {value}` with a shared borrow of the same place that reads it as text, or `invalid {at}` with the length of the longest well-formed prefix. Section 6.1 has the reading as text, section 6.6 lists the operation, the prelude has its contract, and section 11 says which names are this document's. | The second of the two views between text and bytes that the author chose on 14 December 2026 for the port of phase 8 (plan, phase 5). |
 | 15 December 2026 | Section 3 has the cell: the type `cell⟨τ⟩`, the expressions `cell(e)` and `contents(e)`, and the opening `&~open(p)`, an exclusive borrow of the contents of a cell made through any borrow of it. Section 6.1 has the place `open(π)`, which is no part of the place of the cell, and says when one place reaches another; [B6] says what an opening does to the tags and that a write to a place writes the contents of the cells in it; [E-Cell] and [E-Open] evaluate the forms; [E-Build] and [E-Temp] name them. [W16] keeps cells out of the signatures of extern controls, of the keys of maps and of the types that implement a capability, [W5a] `contents` out of functions, [W6] borrows out of cells; [T1] and [T3] give a cell its kind. [C1] types the forms; section 7.5 has the contents as a place of the loan rules and when the contents of two cells are one place; [L1] has the loan of an opening; [L3] counts three more writes, at every `await`, where a way to a cell is given, and with every write to a place that holds one; [L4] keeps a borrow from an opening in its control. Sections 7.8, 8, 9, 10 and 11. | The author's choice of 14 December 2026 for the port of phase 8 (plan, phase 5): the connections are tasks that share the queues through a cell, the first of the three parts of the [proposal](sharing-proposal.md) that the author accepted. The names, the form of the opening, the tag of an opening, [L4] and [W16] are this document's (section 11). |
 | 15 December 2026 | [L3] (a) counts the supervision of an `async boundary` among the writes to the contents of every cell, and says that a named boundary is given no way to a cell. [W16] keeps cells out of the signatures of the controls of a capability, as out of the types that implement one. Sections 7.5 and 8 say "waits" where they said "awaits". [L3] (b) says that an instance of a generic definition is held to it by its own types, and can be refused where the definition is accepted. | Found on the same day, while the checker's rules for a cell were written and held against the oracle (oracle section 16.221). The body of an `async boundary` waits in the task that supervises it ([E-Supervise]), so a member that has the turn in the meantime opens a cell of which the supervising control holds an opening: the run is stuck by [B1], and (a) as first written, which named the `await` alone, did not exclude it. A control of a capability that is lent a cell could open it, which [W16] gives as the reason for the two rules it had; the crate refused such a capability only where generic code was bound by it, in the words of the rule for an extern control. Section 4 says that a generic definition is checked once, and the dynamic semantics and the loan rules are given for closed instances: (b) reads an operand of the type `&α` as no way to a cell and the same operand at `cell⟨u32⟩` as one, so the check of the definition does not answer for such an instance. The rule asks more there than a run needs; it is recorded and not changed. |
+| 15 December 2026 | Section 6.11 counts among the observation of an execution that ends `done` or `faulted` what stands in the places that it was given for the borrows among its arguments, and section 8 says what an argument of a borrow type is: a borrow of a place of its own, and for a view one place for each of its borrows. | Review finding RG21, found the same day by the audit of the generated programs with cells. Section 8 started an execution "on arguments of its parameter types" and did not say what stands behind an argument of the type `&~τ`, and the observation was the trace and the end alone. So two controls that differ only in what they write through a borrow parameter had the same observations, and Theorem 3 said nothing of that write: an erased semantics, or compiled code, that left another value there agreed with the oracle on every run of the control. A caller of the control reads the place after the call, so the write is behavior. `terminated(n)` and `exhausted` end the program, and nothing goes on with the places. Theorems 3 and 4 are claimed for the observation as it now reads; neither semantics changes. |

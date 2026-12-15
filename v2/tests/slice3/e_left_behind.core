@@ -1,0 +1,87 @@
+// What a run leaves behind the borrows among the arguments of its entry
+// (core, sections 6.11 and 8; review RG21). A caller of the control goes on
+// with these values, so a run that ends `done` or `faulted` shows them with
+// its end and its events. A directive says them with `leaves (v̄)`: one
+// value for each parameter of borrow type and for each borrow of a view, in
+// the order written. A directive without `leaves` says that each is left as
+// it was given.
+
+view struct cursor {items : &~[u32], at : &~usize}
+
+extern control set_flag(b : &~bool)
+    ■ { set {} }
+    uses io
+
+// The two controls differ in what they write and in nothing else: each ends
+// `ok {}` with no event.
+control writes(a : &~u32, n : u32)
+    ⊢ a < 1000 ∧ n < 1000
+    ■ { ok {} }
+    ⊤ ▷ a ← a + n
+    ⊤ ▷ ■ ok {}
+
+control writes_nothing(a : &~u32, n : u32)
+    ⊢ a < 1000 ∧ n < 1000
+    ■ { ok {} }
+    ⊤ ▷ ■ ok {}
+
+// A shared borrow is left as it was given, and has its place in the list.
+control adds(from : &u32, to : &~u32)
+    ⊢ from < 1000 ∧ to < 1000
+    ■ { ok {} }
+    ⊤ ▷ to ← to + from
+    ⊤ ▷ ■ ok {}
+
+// A built-in operation writes through the borrow.
+control grows(values : &~[u32], n : u32)
+    ■ { ok {} }
+    ⊤ ▷ a : Δ push(&~values, n) ▸ done {}
+    ⊤ ▷ ■ ok {}
+
+// What was written before a fault is there after it.
+control writes_then_faults(a : &~u32, n : u32)
+    ■ { ok {} }
+    faults
+    1  ⊤ ▷ a ← 9
+    2  ⊤ ▷ t : ? n = 0
+    3  t.true ▷ fault "after the write"
+    4  t.false ▷ ■ ok {}
+
+// The host writes behind the parameter that it is lent.
+control sets(b : &~bool)
+    ■ { ok {} }
+    uses io
+    ⊤ ▷ d : Δ set_flag(&~b) ▸ set {}
+    ⊤ ▷ ■ ok {}
+
+// A view has a place for each of its borrows.
+control steps(c : cursor)
+    ⊢ c.at < 1000
+    ■ { ok {} }
+    ⊤ ▷ a : Δ push(&~c.items, 7) ▸ done {}
+    ⊤ ▷ c.at ← c.at + 1
+    ⊤ ▷ ■ ok {}
+
+// No borrow among the arguments: nothing is left, and nothing is counted.
+control plain(n : u32)
+    ■ { ok {m : u32} }
+    ⊤ ▷ ■ ok {n}
+
+//! run writes(3, 4) => done ok {} leaves (7)
+//! run writes(3, 0) => done ok {}
+//! run writes(3, 0) => done ok {} leaves (3)
+//! run writes_nothing(3, 4) => done ok {}
+//! run writes_nothing(3, 4) => done ok {} leaves (3)
+//! run adds(5, 6) => done ok {} leaves (5, 11)
+//! run grows([], 1) => done ok {} leaves ([1])
+//! run grows([4, 5], 6) => done ok {} leaves ([4, 5, 6])
+//! run writes_then_faults(1, 0) => faulted "after the write" leaves (9)
+//! run writes_then_faults(1, 1) => done ok {} leaves (9)
+//! run sets(false) with [set_flag -> set ~b <- true] => done ok {} leaves (true)
+//!     trace [set_flag(false) -> set {}]
+//! run sets(false) with [set_flag -> set] => done ok {}
+//! run steps(cursor {[1, 2], 0}) => done ok {} leaves ([1, 2, 7], 1)
+//! run plain(4) => done ok {4}
+//! erased writes(3, 4) => done ok {} leaves (7)
+//! erased grows([4], 5) => done ok {} leaves ([4, 5])
+//! erased writes_nothing(3, 4) => done ok {}

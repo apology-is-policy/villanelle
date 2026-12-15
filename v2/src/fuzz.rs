@@ -134,6 +134,11 @@ pub struct Report {
     /// that ended `exhausted` ([E-Exhaust]).
     pub capacity_runs: u64,
     pub exhausted: u64,
+    /// The runs that end `done` or `faulted` and have a borrow among the
+    /// arguments of their entry, and those of them that leave another
+    /// value behind one than it was given (core, section 6.11; RG21).
+    pub lent_runs: u64,
+    pub left_changed: u64,
     pub accepted: u64,
     /// Runs of compiled programs that ended as the oracle's did.
     pub native_runs: u64,
@@ -441,6 +446,26 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
                 let outcome = compare(&program, &entry, arguments.clone(), &mut host, &config);
                 report.runs += 1;
                 report.capacity_runs += u64::from(capacity.is_some());
+                if matches!(outcome.oracle.end, End::Done { .. } | End::Faulted(_)) {
+                    let parameters: Vec<_> = program
+                        .control(&entry)
+                        .map(|id| &program.controls[id].parameters)
+                        .into_iter()
+                        .flatten()
+                        .map(|parameter| parameter.ty.clone())
+                        .collect();
+                    let given = oracle::lent(&program, &parameters, &arguments);
+                    if !given.is_empty() {
+                        report.lent_runs += 1;
+                        let as_given = outcome
+                            .oracle
+                            .left
+                            .iter()
+                            .map(Option::as_ref)
+                            .eq(given.iter().map(|(_, value)| Some(value)));
+                        report.left_changed += u64::from(!as_given);
+                    }
+                }
                 if host.0.cancelled() {
                     report.cancelled_roots += 1;
                 }

@@ -270,6 +270,7 @@ must yield.
 //!     trace [read(2) -> value {7}; read(2) -> closed {}]
 //! run reads(8) with [first_item -> item {&xs[1]}] => done ok {8}
 //! run bumps(4) with [bump -> done ~x <- 5] => done ok {5}
+//! run grows([4, 5], 6) => done ok {} leaves ([4, 5, 6])
 //! run address(4294967295) usize 32 => stuck X7 E-Arith
 //! reject W1
 ```
@@ -290,8 +291,14 @@ the host leaves behind its parameter `x`. After
 `stuck` with the state and the clause, `exhausted`, `violation`,
 `host-failed`, `fuel`, or `not-an-execution` (the arguments are not values of the parameter types, or
 the precondition of the entry is false; section 8 of the core does not count
-such a run as an execution). `trace [...]` states the events. `reject` names
-the clause by which `resolve` must refuse the program.
+such a run as an execution). `leaves (v̄)`, after `done` or `faulted`, states
+what the run leaves behind the borrows among the arguments of its entry
+(core, section 6.11): one value for each parameter of borrow type and for
+each borrow of a view, in the order written. A directive without `leaves`
+states that each is left as it was given, so a run that writes through a
+borrow of its entry fails until its directive says what it wrote (since
+15 December 2026, section 16.224). `trace [...]` states the events. `reject`
+names the clause by which `resolve` must refuse the program.
 
 In the answer of a scripted host a borrow is written as the place it refers
 to: `&x` or `&~x`, with `x` a parameter of the control that is answered,
@@ -304,7 +311,8 @@ text writes it (section 3): `use⟨u8⟩(3)`, `probe⟨u8⟩ -> ok {5}`, `pair�
 
 Every `run` that ends in `done`, `faulted`, `terminated`, `exhausted` or `fuel` is also carried out under the erased
 semantics with the host's answers replayed, and the two observations must agree
-(Theorem 3). `erased` in the place of `run` states a run of the erased
+(Theorem 3), in what the run leaves behind the borrows among its arguments
+too where it ends `done` or `faulted`. `erased` in the place of `run` states a run of the erased
 semantics alone; it may also end in `undefined` (`⊥`, the end of a body, an
 alternative that the waiting decision does not list, or a division by zero).
 
@@ -10476,6 +10484,126 @@ a borrowed argument: the four controls give back what they wrote for
 that reason, and a generated control of slice 3 that writes through an
 exclusive borrow parameter and gives nothing back has the same blind
 spot, which this section does not close (RG21, open; review, section 4).
+
+### 16.224 What a run leaves behind its borrowed arguments, 15 December 2026
+
+The first step of the repair of RG21 (review, section 4): the two
+interpreters record what a run leaves in the places of the borrows among
+the arguments of its entry, they are compared on it, and a directive
+states it. **RG21 is still open**: a compiled run is compared by its end
+and its events as before, and so is a mutant with its program in the
+audits.
+
+**The specification.** Section 8 of the core started an execution "on
+arguments of its parameter types" and did not say what an argument of the
+type `&~τ` is, and section 6.11 made the observation of the trace and the
+end. Since this step section 8 says that an argument of a borrow type is
+a borrow of a place of its own, with one place for each borrow of a view,
+and section 6.11 counts what stands in those places among the observation
+of an execution that ends `done` or `faulted`, since a caller of the
+control goes on with those values. `terminated(n)` and `exhausted` end
+the program. Neither semantics changes: each had the places
+(`entry_slots`), and nothing read them at the end.
+
+**The interpreters.** `oracle::Run` and `erased::Run` have `left`: the
+value in each such place when the run ends, in the order in which the
+places are made, which `oracle::lent` gives with the type and the given
+value of each (one place for a parameter of borrow type, shared or
+exclusive, and one for each borrow field of a view argument, in the
+order written). In the oracle a place whose value has moved is `None`;
+no run has been seen to leave one, since a move out of a borrow is stuck
+([E-Var]).
+
+**The comparison.** `differential::differ` compares the two lists where
+the runs end `done` or `faulted` (`left_differs`), after the end and the
+events and before the steps. So every compared run of `vn2 test` and of
+the campaigns is held to it, and so is the measure of the runs whose
+observation depends on the host's order (`depends_on_order`), which uses
+the same comparison.
+
+**Directives.** `leaves (v̄)` after `done` or `faulted` states the list
+(section 6): `run grows([4, 5], 6) => done ok {} leaves ([4, 5, 6])`. A
+directive without it states that each place is left as it was given, so
+a run that writes through a borrow of its entry fails until its
+directive says what it wrote. `leaves` after another end is an error of
+the directive, and so is a list of another length than the borrows among
+the arguments.
+
+**The suite under the default.** Of the 2,465 runs of the conformance
+suite before this step, 86 end `done` or `faulted` with a borrow among
+the arguments of their entry, and none of them leaves a place changed:
+where a test wrote through a borrow, a control around the write showed
+it. (With the new file the suite has 381 files and 2,482 runs, 2,086
+compared; 102 with a borrow, and the ten that leave a place changed are
+the new file's. `script::Report` counts them, `lent_runs` and
+`left_changed`.) Thirteen directives of five other tests ran a control
+that writes behind its argument and said nothing of it, and each has its
+`leaves` now. Six are in `checker_slice3.rs`: five reference examples of
+the borrows (`restart` of example 5.3, which leaves `tally {1,
+"restarted"}`; `swap_first_two` of examples 5.5 to 5.8, `[2, 1, 3]`;
+`touch` of examples 6.3 and 6.4 on a key that is missing, the map with
+that key; `make_square` of examples 6.5 and 6.6, `shape.rect {3, 3}`;
+`zero_smallest` of the examples of section 7, `[3, 0, 2]`) and
+`two_elems`, which [L3] refuses and the oracle runs. The others are the
+two runs of `given` in `tests/cells/compiled.core`, `lent` in
+`generated_cells.rs`, and four runs of the controls that a generated
+program with cells declares, in the module test of the episodes. A test
+function stops at its first failing example, so these showed one at a
+time.
+
+**The campaigns count** the runs that end `done` or `faulted` with a
+borrow among the arguments of their entry (`Report.lent_runs`) and those
+of them that leave a place changed (`left_changed`); the summary does
+not print them. Over the first forty programs of slice 3
+(`fuzz::campaign_without_checker`), 792 runs have such a borrow and 55
+leave a place changed; over those of slice 5, 2,525 and 1,050; the two
+semantics agree on each. Each of those writes was compared by nothing
+before this step, unless another control of the program called that one
+and showed the place.
+
+**Tests.** `v2/tests/slice3/e_left_behind.core` has 17 runs: the two
+controls of RG21 that differ only in a write, a shared borrow beside an
+exclusive one, a `push` through a borrow, a write before a fault, the
+write of a host, a view with two borrows, a control with no borrow, and
+three runs of the erased semantics alone. `v2/tests/left_behind.rs` (six
+tests) runs it, and holds thirteen directives that state another value
+than the run leaves to the failure that names both lists; the errors of
+the directive; four controls that are lent a cell and give nothing back,
+among them the one without its push that the audit drew (section
+16.223), which a directive now tells from the one that pushes; the
+comparison place by place; and the counts of the campaigns above. A
+module test of `differential.rs` holds `differ` to the ends at which it
+compares.
+
+**Breaks** (`m_cp3.txt`, `m_cp3b.txt` and their logs, of the batch). 28
+were written, each one change at one place of `v2/src`: four of the list
+that the oracle gives and of the places that `lent` counts, one of the
+erased run, six of the comparison, ten of what a directive is held to
+and of how `leaves` is read, three of the counts of a campaign and four
+of the counts of a report. As first run, 26 failed a test. The two that
+passed were of the counts of a report, which the one file that pinned
+them could not tell apart: each of its runs had a borrow, and of its two
+runs of the erased semantics one left its place changed and one did not.
+The file has a run without a borrow and a third erased run now, and all
+28 fail a test.
+
+**The campaigns.** `vn2 fuzz --slice N --seed 1 --count 300 --seconds 10`
+for the slices 2 to 5, in a release build, prints what it printed before
+this step, byte for byte: 11,756, 12,828, 34,902 and 57,408 runs of 300
+programs each, all accepted, with no finding. The runs whose end or
+events depend on the host's order are counted as before (83 and 519 in
+slice 4, 79 and 436 in slice 5, by the ready task and by the waiting
+operation), so among these programs no run depends on the order in what
+it leaves alone.
+
+Not done. The native harness prints nothing of the places, so compiled
+code that writes another value behind a borrowed argument of an entry
+than the oracle is still not seen: the next step. The audits compare a
+mutant with its program by the end and the events (`audit.rs`), and the
+300 explained mutants of slices 3 to 5 are not drawn again. No generated
+run was looked at for whether its `left` is what the program should
+leave: the campaigns compare the two semantics with each other, and a
+write that both make wrongly is seen by neither.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

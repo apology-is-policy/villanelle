@@ -30,7 +30,7 @@ control sample() ■ { got {x : u32, y : u32} }
     ⊤ ▷ g : &~u32 := &~open(p.first)
     ⊤ ▷ y : u32 := g
     ⊤ ▷ ■ got {contents(▾c), y}
-//! run lent(3) => done done {}
+//! run lent(3) => done done {} leaves (4)
 //! run sample() => done got {5, 8}
 "#;
 

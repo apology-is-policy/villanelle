@@ -242,7 +242,7 @@ control restart(item: &~tally) ■ done
 │ ■ done
 ╵
 
-//! run restart(tally {5, \"a\"}) => done done
+//! run restart(tally {5, \"a\"}) => done done leaves (tally {1, \"restarted\"})
 ",
     );
 
@@ -299,7 +299,7 @@ control swap_first_two(grid: &~[u32]) ⊢ len(grid) ≥ 2 ■ done
 ╵
 
 //! run fill() => done done
-//! run swap_first_two([1, 2, 3]) => done done
+//! run swap_first_two([1, 2, 3]) => done done leaves ([2, 1, 3])
 ",
     );
 
@@ -330,7 +330,7 @@ control two_elems(grid: &~[u32]) ⊢ len(grid) ≥ 2 ■ done
 │ ■ done
 ╵
 
-//! run two_elems([1, 2]) => done done
+//! run two_elems([1, 2]) => done done leaves ([2, 2])
 ",
     );
 
@@ -382,6 +382,7 @@ control touch(settings: &~string ⇀ string, key: &string) ■ kept {length: usi
 
 //! run touch({\"k\" ↦ \"v\"}, \"k\") => done kept {1}
 //! run touch({\"k\" ↦ \"v\"}, \"z\") => done added
+//!     leaves ({\"k\" ↦ \"v\", \"z\" ↦ \"\"}, \"z\")
 ",
     );
 
@@ -426,7 +427,7 @@ control make_square(figure: &~shape) ■ done
 
 //! run longest_side(shape.rect {3, 4}) => done side {4}
 //! run longest_side(shape.circle {2}) => done side {2}
-//! run make_square(shape.rect {3, 4}) => done done
+//! run make_square(shape.rect {3, 4}) => done done leaves (shape.rect {3, 3})
 ",
     );
 
@@ -649,7 +650,7 @@ control first_nonempty(words: &[string]) ■ found {word: &string ∈ words} │
 ╵
 
 //! run longest([\"a\", \"abc\", \"ab\"]) => done found {\"abc\"}
-//! run zero_smallest([3, 1, 2]) => done done
+//! run zero_smallest([3, 1, 2]) => done done leaves ([3, 0, 2])
 //! run report([\"ab\", \"cd\"], \"c\") with [starts_with -> no; starts_with -> yes; emit -> done] => done done
 //! run first_nonempty([\"\", \"x\"]) => done found {\"x\"}
 ",

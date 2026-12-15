@@ -1445,8 +1445,8 @@ and numbers other than 0. An arm that gives a cell the number 0 fails
 it. The ten programs have no finding now, and the 225 programs with
 cells among the first 900 have none in 68,466 runs.
 
-**RG21. A run shows nothing of what it leaves behind a borrowed argument.
-Open.** Found on 15 December 2026 by the audit of slice 5, while the
+**RG21. A run showed nothing of what it leaves behind a borrowed argument.
+Open for compiled runs and for the audits.** Found on 15 December 2026 by the audit of slice 5, while the
 generator was taught to write cells (oracle section 16.223). What two
 runs are compared by is the end and the events of each
 (`differential::differ`, and the same for a compiled run). The place that
@@ -1501,6 +1501,32 @@ equivalent for this reason alone. To close it, the observation of a run holds wh
 behind each borrowed argument of the entry when the run ends, in the
 oracle, in the erased semantics, in the directives of the test files and
 in the native harness, and the audits are drawn again with it.
+
+First step, the same day (oracle section 16.224). The core says what an
+argument of a borrow type is, a borrow of a place of its own, and counts
+what stands in those places among the observation of an execution that
+ends `done` or `faulted` (sections 6.11 and 8). The oracle and the
+erased semantics record it (`Run.left`), `differential::differ` compares
+it, and a directive states it with `leaves (v̄)`; a directive without the
+clause states that each place is left as it was given. The two controls
+above are told apart: `run writes(3, 4) => done ok {}` fails with `leaves
+(7), expected (3)`. Of the 2,465 runs that the conformance suite had, 86
+have a borrow among the arguments of their entry and none leaves a place
+changed: every write through a borrow was shown by a control around it.
+Thirteen directives of five other tests ran a control that writes behind
+its argument and said nothing of it, five reference examples of the
+borrows among them, and each has its clause now. Of the runs of the first forty
+generated programs that end `done` or `faulted` with such a borrow, 55 of
+792 in slice 3 and 1,050 of 2,525 in slice 5 leave a place changed, and
+the two semantics agree on each. Held by `v2/tests/left_behind.rs`,
+`v2/tests/slice3/e_left_behind.core` and the module test of
+`differential.rs`; each of 28 breaks fails one of them. **Still open:**
+the native harness prints nothing of the places, so a compiled run is
+compared with the oracle's by its end and its events as before; the
+audits compare a mutant with its program the same way (`audit.rs`), and
+the 300 explained mutants of slices 3 to 5 are not drawn again; and what
+the generated runs leave was compared between the two semantics and
+looked at by nobody.
 
 ## 5. Checker (`check.rs`, `facts.rs`, `kernel.rs`, `bdd.rs`)
 
@@ -5536,7 +5562,7 @@ A finding is closed here with the date and the test that holds it.
 | RG18 | Closed 11 December 2026. A [J6] limit is a replayable finding with its original mutation and available oracle witness. The normal harness regression and the one-seed CLI comparison distinguish it from a semantic rejection and a timeout (section 4). |
 | RG19 | Closed 11 December 2026. A checker panic, [M1] or [V1] is reported as an internal failure. An injected CLI audit retains its source, its diagnostic and the later accepted sample (section 4). |
 | RG20 | Closed 15 December 2026. `host::ValueDraw::value` had no arm for a cell and gave every type without one the integer 0: a run of a control with a cell of a vector among its parameters was no execution (36 findings in each of the ten programs with cells among seeds 1 to 40 of slice 5), and a cell of a number always held 0. A cell is drawn as a value of what it holds, and the match names the types of its last arm. `a_run_is_given_cells_that_hold_values_of_their_types_rg20` (`v2/tests/generated_cells.rs`), which an arm that gives 0 fails (section 4) |
-| RG21 | Open since 15 December 2026. A run is compared by its end and its events, so what a control leaves behind a borrowed argument of the entry is seen by no run: two controls that differ only in a write through `&~τ` are the same to `vn2 test`, to the campaigns and to the audit, which drew a mutant without the push of `append_shared` that differed on none of 3,072 runs. The four controls that a program with cells declares give back what they wrote. Not looked at: the other generated controls and the 300 explained mutants of slices 3 to 5. To close: the observation holds what stands behind each borrowed argument at the end of the run, in the oracle, the erased semantics, the directives and the native harness (section 4) |
+| RG21 | Open since 15 December 2026, for compiled runs and for the audits; repaired the same day for the two interpreters and the directives (`Run.left`, `leaves (v̄)`, core sections 6.11 and 8, oracle section 16.224; `v2/tests/left_behind.rs`). As found: a run is compared by its end and its events, so what a control leaves behind a borrowed argument of the entry is seen by no run: two controls that differ only in a write through `&~τ` are the same to `vn2 test`, to the campaigns and to the audit, which drew a mutant without the push of `append_shared` that differed on none of 3,072 runs. The four controls that a program with cells declares give back what they wrote. Not looked at: the other generated controls and the 300 explained mutants of slices 3 to 5. To close: the observation holds what stands behind each borrowed argument at the end of the run, in the oracle, the erased semantics, the directives and the native harness (section 4) |
 | RB1 | Closed 23 November 2026. `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (`v2/tests/backend_slice2.rs`) compiles the files of `v2/tests/slice2/` that the checker accepts whole, `erased_nested_ownership.core` and `checked_faults_and_boundaries.core`, and compares the 36 runs of their directives with the oracle at `-O0` and `-O2`, end and trace; 19 of them differed before. `vn2 fuzz --slice 2 --native` gave no difference on 300 programs |
 | RB2 | Closed 23 November 2026 (with RO4). The controls `retries` and `collects` of `checked_faults_and_boundaries.core`, in the same test |
 | RB3 | Closed 23 November 2026. The controls `passes_on`, `keeps_message`, `faults_again`, `retries_with_text` and `supervises` of the same file, whose messages own memory, in the same test |

@@ -618,13 +618,13 @@ mod tests {
     fn runs_of_the_controls(shared: Shared) -> String {
         let ty = shared.scalar;
         format!(
-            "//! run {BUMP}(100, 100) => done done {{{}}}\n\
-             //! run {EXCHANGE}({PAIR} {{1, 2}}) => done done {{2, 1}}\n\
+            "//! run {BUMP}(100, 100) => done done {{{bumped}}} leaves ({bumped})\n\
+             //! run {EXCHANGE}({PAIR} {{1, 2}}) => done done {{2, 1}} leaves ({PAIR} {{2, 1}})\n\
              //! run {REFILL}(7, 100) => done done {{{}}}\n\
-             //! run {APPEND}([1, 2], 3) => done done {{3}}\n\
-             //! run {APPEND}([], 5) => done done {{1}}\n",
-            wrapped(ty, 200),
+             //! run {APPEND}([1, 2], 3) => done done {{3}} leaves ([1, 2, 3])\n\
+             //! run {APPEND}([], 5) => done done {{1}} leaves ([5])\n",
             wrapped(ty, -93),
+            bumped = wrapped(ty, 200),
         )
     }
 

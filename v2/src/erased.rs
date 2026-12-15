@@ -78,6 +78,9 @@ pub struct Run {
     pub end: End,
     pub trace: Vec<Event>,
     pub steps: u64,
+    /// What stands behind each borrow among the arguments of the entry
+    /// when the run ends, in the order of [`crate::oracle::lent`] (RG21).
+    pub left: Vec<Value>,
 }
 
 /// The integer type of the operand of a conversion ([E-Convert]); the
@@ -4012,6 +4015,7 @@ pub fn run(
         end: End::NotAnExecution(detail),
         trace: Vec::new(),
         steps: 0,
+        left: Vec::new(),
     };
     let Some(usize_bits) = (32..=64)
         .find(|bits| Int::power_of_two(*bits).minus(&Int::from_u64(1)) == config.usize_max)
@@ -4120,6 +4124,7 @@ pub fn run(
         end,
         trace: machine.trace,
         steps,
+        left: machine.entry_slots,
     }
 }
 

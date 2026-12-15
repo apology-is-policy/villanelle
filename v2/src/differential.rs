@@ -130,6 +130,16 @@ fn differ(oracle: &oracle::Run, erased: &erased::Run, unused: usize) -> Option<S
             show(&erased.trace)
         ));
     }
+    // What a run leaves behind the borrowed arguments of its entry is
+    // part of what it shows where a caller goes on: at `done` and at a
+    // fault (RG21).
+    if matches!(
+        oracle.end,
+        oracle::End::Done { .. } | oracle::End::Faulted(_)
+    ) && let Some(difference) = left_differs(&oracle.left, &erased.left)
+    {
+        return Some(difference);
+    }
     if oracle.steps != erased.steps {
         return Some(format!(
             "the oracle takes {} steps and the erased run {}",
@@ -142,6 +152,29 @@ fn differ(oracle: &oracle::Run, erased: &erased::Run, unused: usize) -> Option<S
         ));
     }
     None
+}
+
+/// Where what the oracle's run leaves behind the borrows among the
+/// arguments of its entry is not what `other` leaves there. A value that
+/// has moved in the oracle's run is compared with nothing.
+pub fn left_differs(oracle: &[Option<Value>], other: &[Value]) -> Option<String> {
+    if oracle.len() != other.len() {
+        return Some(format!(
+            "the oracle leaves {} places behind the arguments and the erased run {}",
+            oracle.len(),
+            other.len()
+        ));
+    }
+    oracle
+        .iter()
+        .zip(other)
+        .enumerate()
+        .find_map(|(at, (left, other))| match left {
+            Some(left) if left != other => Some(format!(
+                "behind borrowed argument {at} the oracle leaves `{left}` and the erased run `{other}`"
+            )),
+            _ => None,
+        })
 }
 
 /// The host of a replay that gives the oracle's answers in order, and takes
@@ -282,5 +315,84 @@ pub fn compare(
         waiting,
         cancel_at_turn,
         verdict,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::int::Int;
+    use std::collections::BTreeMap;
+
+    fn int(n: u64) -> Value {
+        Value::Int(Int::from_u64(n))
+    }
+
+    fn runs(
+        end: oracle::End,
+        erased_end: erased::End,
+        left: Vec<Option<Value>>,
+        erased_left: Vec<Value>,
+    ) -> (oracle::Run, erased::Run) {
+        (
+            oracle::Run {
+                end,
+                trace: Vec::new(),
+                steps: 3,
+                left,
+                rules: BTreeMap::new(),
+            },
+            erased::Run {
+                end: erased_end,
+                trace: Vec::new(),
+                steps: 3,
+                left: erased_left,
+            },
+        )
+    }
+
+    /// Two runs that agree in their end, their events and their steps
+    /// differ where one leaves another value behind a borrowed argument,
+    /// at `done` and at a fault; at an end with no caller that goes on
+    /// they do not (core, section 6.11; RG21).
+    #[test]
+    fn two_runs_differ_in_what_they_leave_where_a_caller_goes_on() {
+        let done = || oracle::End::Done {
+            alternative: "ok".to_string(),
+            payload: Vec::new(),
+        };
+        let erased_done = || erased::End::Done {
+            alternative: "ok".to_string(),
+            payload: Vec::new(),
+        };
+        let (oracle, erased) = runs(done(), erased_done(), vec![Some(int(7))], vec![int(7)]);
+        assert_eq!(differ(&oracle, &erased, 0), None);
+        let (oracle, erased) = runs(done(), erased_done(), vec![Some(int(7))], vec![int(3)]);
+        assert_eq!(
+            differ(&oracle, &erased, 0).as_deref(),
+            Some("behind borrowed argument 0 the oracle leaves `7` and the erased run `3`")
+        );
+        let (oracle, erased) = runs(
+            oracle::End::Faulted("m".to_string()),
+            erased::End::Faulted("m".to_string()),
+            vec![Some(int(1)), Some(int(7))],
+            vec![int(1), int(3)],
+        );
+        assert_eq!(
+            differ(&oracle, &erased, 0).as_deref(),
+            Some("behind borrowed argument 1 the oracle leaves `7` and the erased run `3`")
+        );
+        // A place whose value moved in the oracle's run is compared with
+        // nothing.
+        let (oracle, erased) = runs(done(), erased_done(), vec![None], vec![int(3)]);
+        assert_eq!(differ(&oracle, &erased, 0), None);
+        for (end, erased_end) in [
+            (oracle::End::Terminated(3), erased::End::Terminated(3)),
+            (oracle::End::OutOfFuel, erased::End::OutOfFuel),
+            (oracle::End::Exhausted, erased::End::Exhausted),
+        ] {
+            let (oracle, erased) = runs(end, erased_end, vec![Some(int(7))], vec![int(3)]);
+            assert_eq!(differ(&oracle, &erased, 0), None, "{}", oracle.end);
+        }
     }
 }

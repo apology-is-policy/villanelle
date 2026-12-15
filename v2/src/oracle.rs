@@ -701,8 +701,40 @@ pub struct Run {
     pub end: End,
     pub trace: Vec<Event>,
     pub steps: u64,
+    /// What stands behind each borrow among the arguments of the entry
+    /// when the run ends, in the order of [`lent`]: `None` where the value
+    /// has moved. A caller of the entry finds these values after the call,
+    /// so a run that ends `done` or `faulted` shows them, as it shows its
+    /// end and its events (RG21).
+    pub left: Vec<Option<Value>>,
     /// How often each rule of the semantics was applied, by clause.
     pub rules: BTreeMap<&'static str, u64>,
+}
+
+/// The places that a run makes for the borrows among `arguments`, the
+/// arguments of an entry with `parameters`: one for a parameter of borrow
+/// type and one for each borrow field of a view, in the order written.
+/// Each is given with the type of what it holds and the value it starts
+/// with.
+pub fn lent(program: &Program, parameters: &[Type], arguments: &[Value]) -> Vec<(Type, Value)> {
+    fn places(program: &Program, ty: &Type, value: &Value, out: &mut Vec<(Type, Value)>) {
+        match (ty, value) {
+            (Type::Ref(_, inner), value) => out.push(((**inner).clone(), value.clone())),
+            (Type::Struct(sid, _), Value::Struct { fields, .. })
+                if program.structs[*sid].is_view =>
+            {
+                for (field, value) in program.structs[*sid].fields.iter().zip(fields) {
+                    places(program, &field.ty, value, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for (ty, value) in parameters.iter().zip(arguments) {
+        places(program, ty, value, &mut out);
+    }
+    out
 }
 
 struct Fail {
@@ -6222,6 +6254,7 @@ pub fn run(
         end: End::NotAnExecution(detail),
         trace: Vec::new(),
         steps: 0,
+        left: Vec::new(),
         rules: BTreeMap::new(),
     };
     let Some(id) = program.control(entry) else {
@@ -6282,6 +6315,7 @@ pub fn run(
                     }),
                     trace: machine.trace,
                     steps: machine.steps,
+                    left: Vec::new(),
                     rules: machine.rules,
                 };
             }
@@ -6319,10 +6353,19 @@ pub fn run(
             }
         }
     };
+    let left = machine
+        .entry_slots
+        .iter()
+        .map(|(_, slot, _)| match slot {
+            Slot::Available(value) => Some(value.clone()),
+            Slot::Moved => None,
+        })
+        .collect();
     Run {
         end,
         trace: machine.trace,
         steps: machine.steps,
+        left,
         rules: machine.rules,
     }
 }

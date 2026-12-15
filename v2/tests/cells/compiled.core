@@ -185,7 +185,8 @@ control doubled()
 //! run released("x") => done ok {2}
 //! run unwound("x") => faulted "unwound"
 //! run given("a", [1, 2], true, false) => done ok {"a", [1, 2, 9], true, false, true}
-//! run given("", [], false, true) => done ok {"", [9], false, true, false}
+//!     leaves ([1, 2, 9], true)
+//! run given("", [], false, true) => done ok {"", [9], false, true, false} leaves ([9], false)
 //! run map_of_queues() => done ok {[4, 5], 1}
 //! run variant_lends() => done ok {[1, 2], 4}
 //! run goes_round(0) => done ok {1}

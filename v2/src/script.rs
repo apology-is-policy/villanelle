@@ -4,7 +4,7 @@ use crate::codegen::NativeRunSpec;
 use crate::differential::{Verdict, compare};
 use crate::host::{Answer, Arithmetic, Completion, Host, Scheduled, Script};
 use crate::int::Int;
-use crate::oracle::{Config, End, Event, RuntimeStep, Value};
+use crate::oracle::{Config, End, Event, RuntimeStep, Value, lent};
 use crate::typed::{BorrowMode, Control, Float, FloatType, Program, Type};
 use crate::{erased, resolve, surface, text};
 use std::collections::{BTreeMap, BTreeSet};
@@ -996,6 +996,10 @@ struct RawRunSpec {
     cancel_at_turn: Option<u64>,
     config: Config,
     expect: RawExpect,
+    /// `leaves (v̄)`: what stands behind each borrow among the arguments
+    /// of the entry when the run ends, in the order of [`lent`]. A
+    /// directive without it says that each is left as it was given.
+    leaves: Option<Vec<RawValue>>,
     trace: Option<Vec<RawEvent>>,
 }
 
@@ -1050,6 +1054,7 @@ fn directive(line: usize, text: &str) -> Result<Directive, String> {
         cancel_at_turn: None,
         config: Config::default(),
         expect: RawExpect::Other("fuel"),
+        leaves: None,
         trace: None,
     };
     while !reader.mark("=>") {
@@ -1148,6 +1153,17 @@ fn directive(line: usize, text: &str) -> Result<Directive, String> {
         "not-an-execution" => RawExpect::Other("not-an-execution"),
         other => return Err(format!("`{other}` is not an end of a run")),
     };
+    if reader.peek_word() == Some("leaves") {
+        if !matches!(spec.expect, RawExpect::Done { .. } | RawExpect::Faulted(_)) {
+            return Err(
+                "`leaves` follows `done` or `faulted`: no other end has a caller that goes on"
+                    .to_string(),
+            );
+        }
+        reader.at += 1;
+        reader.need("(")?;
+        spec.leaves = Some(reader.values(")")?);
+    }
     if reader.peek_word() == Some("trace") {
         reader.at += 1;
         reader.need("[")?;
@@ -1323,6 +1339,11 @@ fn native_specs(
 pub struct Report {
     pub runs: usize,
     pub compared: usize,
+    /// The runs that end `done` or `faulted` with a borrow among the
+    /// arguments of their entry, and those of them that leave a place with
+    /// another value than it was given (core, section 6.11).
+    pub lent_runs: usize,
+    pub left_changed: usize,
     pub failures: Vec<String>,
     pub rules: BTreeMap<&'static str, u64>,
     pub stuck: BTreeSet<String>,
@@ -1632,6 +1653,49 @@ fn check_with(
             },
             RawExpect::Other(s) => Expect::Other(s),
         };
+        // What the run is to leave behind the borrows among its arguments:
+        // what the directive says, and without `leaves` what it was given.
+        let given = program
+            .control(&raw_spec.entry)
+            .map(|id| {
+                let parameters: Vec<Type> = program.controls[id]
+                    .parameters
+                    .iter()
+                    .map(|parameter| parameter.ty.clone())
+                    .collect();
+                lent(&program, &parameters, &arguments)
+            })
+            .unwrap_or_default();
+        let as_given: Vec<Value> = given.iter().map(|(_, value)| value.clone()).collect();
+        let leaves: Vec<Value> = match &raw_spec.leaves {
+            None => as_given.clone(),
+            Some(written) if written.len() != given.len() => {
+                report.failures.push(format!(
+                    "line {}: `leaves` has {} values, and {} borrows are among the arguments of `{}`",
+                    raw_spec.line,
+                    written.len(),
+                    given.len(),
+                    raw_spec.entry
+                ));
+                continue;
+            }
+            Some(written) => {
+                let resolved = written
+                    .iter()
+                    .zip(&given)
+                    .map(|(raw, (ty, _))| resolve_raw_value_typed(&program, raw, Some(ty)))
+                    .collect::<Result<Vec<_>, _>>();
+                match resolved {
+                    Ok(leaves) => leaves,
+                    Err(error) => {
+                        report
+                            .failures
+                            .push(format!("line {}: {error}", raw_spec.line));
+                        continue;
+                    }
+                }
+            }
+        };
         let trace = match raw_spec
             .trace
             .as_ref()
@@ -1677,6 +1741,15 @@ fn check_with(
         };
         if raw_spec.erased {
             let outcome = erased::run(&program, &raw_spec.entry, arguments, host, &raw_spec.config);
+            if !as_given.is_empty()
+                && matches!(
+                    outcome.end,
+                    erased::End::Done { .. } | erased::End::Faulted(_)
+                )
+            {
+                report.lent_runs += 1;
+                report.left_changed += usize::from(outcome.left != as_given);
+            }
             let as_expected = match (&expect, &outcome.end) {
                 (
                     Expect::Done {
@@ -1710,6 +1783,18 @@ fn check_with(
                     "line {}: erased {}: expected {}, got: {}",
                     raw_spec.line, raw_spec.entry, expect, outcome.end
                 ));
+            } else if matches!(
+                outcome.end,
+                erased::End::Done { .. } | erased::End::Faulted(_)
+            ) && outcome.left != leaves
+            {
+                report.failures.push(format!(
+                    "line {}: erased {}: leaves ({}), expected ({})",
+                    raw_spec.line,
+                    raw_spec.entry,
+                    crate::oracle::list(&outcome.left),
+                    crate::oracle::list(&leaves)
+                ));
             } else if let Some(expected) = &trace
                 && *expected != outcome.trace
             {
@@ -1734,6 +1819,15 @@ fn check_with(
         let outcome = compared.oracle;
         for (clause, count) in &outcome.rules {
             *report.rules.entry(clause).or_insert(0) += count;
+        }
+        if !as_given.is_empty() && matches!(outcome.end, End::Done { .. } | End::Faulted(_)) {
+            report.lent_runs += 1;
+            let unchanged = outcome
+                .left
+                .iter()
+                .map(Option::as_ref)
+                .eq(as_given.iter().map(Some));
+            report.left_changed += usize::from(!unchanged);
         }
         let as_expected = match (&expect, &outcome.end) {
             (
@@ -1770,6 +1864,30 @@ fn check_with(
             report.failures.push(format!(
                 "line {}: run {}: expected {}, got: {}",
                 raw_spec.line, raw_spec.entry, expect, outcome.end
+            ));
+            continue;
+        }
+        if matches!(outcome.end, End::Done { .. } | End::Faulted(_))
+            && !outcome
+                .left
+                .iter()
+                .map(Option::as_ref)
+                .eq(leaves.iter().map(Some))
+        {
+            let left: Vec<String> = outcome
+                .left
+                .iter()
+                .map(|left| match left {
+                    Some(value) => value.to_string(),
+                    None => "moved".to_string(),
+                })
+                .collect();
+            report.failures.push(format!(
+                "line {}: run {}: leaves ({}), expected ({})",
+                raw_spec.line,
+                raw_spec.entry,
+                left.join(", "),
+                crate::oracle::list(&leaves)
             ));
             continue;
         }
