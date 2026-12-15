@@ -312,9 +312,23 @@ pub struct NativeRunSpec {
     /// such a run is held against the trace of the run without it.
     pub refusal: Option<u64>,
     pub answers: Vec<(String, Answer)>,
+    /// What the run is to leave behind the borrows among its arguments
+    /// where it ends `done` or `faulted`, in the order of
+    /// [`crate::oracle::lent`], where the maker of the run states it (core,
+    /// section 6.11). A compiled run that leaves another list ends
+    /// `Undefined`, as one that does not free what it allocated does.
+    pub leaves: Option<Vec<Value>>,
 }
 
 impl NativeRunSpec {
+    /// This run, held to what `run`, the oracle's execution of it, leaves
+    /// behind the borrows among its arguments. A place whose value has
+    /// moved states nothing, and then neither does the run.
+    pub fn held_to(mut self, run: &crate::oracle::Run) -> Self {
+        self.leaves = run.left.iter().cloned().collect();
+        self
+    }
+
     /// The configuration of the oracle for this run at `usize_bits`: the
     /// greatest `usize` of the width and the capacity of the run.
     pub fn config(&self, usize_bits: u32) -> Config {
@@ -9666,8 +9680,9 @@ fn next_tmp(tmp_id: &mut usize) -> usize {
 #[derive(Clone, Copy)]
 enum Refs<'a> {
     /// A slot of `main`, which holds what the borrow refers to: the
-    /// arguments of the entry are given as values.
-    Slots,
+    /// arguments of the entry are given as values. Each slot is recorded
+    /// here in the order made, with the type of what it holds.
+    Slots(&'a std::cell::RefCell<Vec<(String, Type)>>),
     /// A place within an argument of the host of this extern control: a
     /// borrow in a payload is a reborrow of one ([E-Extern], [E-Host]).
     Within(&'a Control),
@@ -9739,7 +9754,7 @@ fn emit_harness_value_into(
                 let name = format!("%hsl_{}", next_tmp(tmp_id));
                 harness_store_borrow(ir, &at, ty, dst_ptr, u, &name);
             }
-            (Refs::Slots, _) => {
+            (Refs::Slots(slots), _) => {
                 let inner_ll = llvm_ty(program, inner, reg.usize_bits);
                 let slot = format!("%href_{}", next_tmp(tmp_id));
                 let zero = if **inner == Type::Bool {
@@ -9749,6 +9764,7 @@ fn emit_harness_value_into(
                 };
                 let _ = writeln!(ir, "  {slot} = alloca {inner_ll}");
                 let _ = writeln!(ir, "  store {inner_ll} {zero}, ptr {slot}");
+                slots.borrow_mut().push((slot.clone(), (**inner).clone()));
                 emit_harness_value_into(ir, program, reg, val, inner, &slot, tmp_id, refs);
                 let name = format!("%hsl_{}", next_tmp(tmp_id));
                 harness_store_borrow(ir, &slot, ty, dst_ptr, u, &name);
@@ -11350,6 +11366,13 @@ scripted:
         let cid = program.control(&spec.entry).expect("known entry control");
         let control = &program.controls[cid];
         let mut call_args = Vec::new();
+        // The places that the run is lent, in the order of `oracle::lent`:
+        // one for a parameter of borrow type, one for each borrow of a view.
+        // The harness says what stands in each when the run ends `done` or
+        // `faulted` (core, section 6.11). `slots` are those of `main` behind
+        // the borrows in the arguments, which the harness frees.
+        let slots = std::cell::RefCell::new(Vec::new());
+        let mut lent_places: Vec<(String, Type)> = Vec::new();
         for (pi, (val, param)) in spec.arguments.iter().zip(&control.parameters).enumerate() {
             if matches!(param.ty, Type::Ref(_, _)) {
                 let inner_ll = llvm_ty(program, param.ty.deref_type(), usize_bits);
@@ -11364,6 +11387,9 @@ scripted:
                         "zeroinitializer"
                     }
                 );
+                // A slot made here is behind a borrow in what the
+                // parameter borrows (`&~V` of a view `V`), and no place of
+                // its own.
                 emit_harness_value_into(
                     &mut main_out,
                     program,
@@ -11372,8 +11398,9 @@ scripted:
                     param.ty.deref_type(),
                     &islot,
                     &mut h_tmp,
-                    Refs::Slots,
+                    Refs::Slots(&slots),
                 );
+                lent_places.push((islot.clone(), param.ty.deref_type().clone()));
                 if is_slice(&param.ty) {
                     let name = format!("%r{run_idx}_rsl_{pi}");
                     let slice = harness_slice_of(&mut main_out, &islot, reg.usize_ty, &name);
@@ -11394,6 +11421,10 @@ scripted:
                         "zeroinitializer"
                     }
                 );
+                // A view holds no borrow of a view ([W6]), so each slot
+                // made for an argument given by value is a place of its
+                // own.
+                let first = slots.borrow().len();
                 emit_harness_value_into(
                     &mut main_out,
                     program,
@@ -11402,8 +11433,9 @@ scripted:
                     &param.ty,
                     &slot,
                     &mut h_tmp,
-                    Refs::Slots,
+                    Refs::Slots(&slots),
                 );
+                lent_places.extend(slots.borrow()[first..].iter().cloned());
                 let lr = format!("%r{run_idx}_iv_{pi}");
                 let _ = writeln!(main_out, "  {lr} = load {ll}, ptr {slot}");
                 call_args.push(format!("{ll} {lr}"));
@@ -11492,6 +11524,25 @@ scripted:
         );
 
         let end_lbl = format!("r{run_idx}_end");
+        // `LEFT n (v̄)` after the end of run `n`: what stands in each place
+        // that the run was lent. A run that is lent none writes no such
+        // line.
+        let mut left_line = String::new();
+        if !lent_places.is_empty() {
+            let _ = writeln!(
+                left_line,
+                "  call i32 (ptr, ...) @printf(ptr @h_fmt_left_hdr, i32 {run_idx})"
+            );
+            for (at, (place, ty)) in lent_places.iter().enumerate() {
+                if at > 0 {
+                    let _ = writeln!(left_line, "  call i32 (ptr, ...) @printf(ptr @h_fmt_sep)");
+                }
+                let tid = reg.type_ids[ty];
+                let _ = writeln!(left_line, "  call void @vn2_print_val_{tid}(ptr {place})");
+            }
+            let _ = writeln!(left_line, "  call i32 @putchar(i32 41)");
+            let _ = writeln!(left_line, "  call i32 @putchar(i32 10)");
+        }
         let mut sw = String::new();
         for alt_idx in 0..control.contract.len() {
             let _ = write!(sw, " i32 {alt_idx}, label %r{run_idx}_a{alt_idx}");
@@ -11537,6 +11588,7 @@ scripted:
             }
             let _ = writeln!(main_out, "  call i32 @putchar(i32 125)");
             let _ = writeln!(main_out, "  call i32 @putchar(i32 10)");
+            main_out.push_str(&left_line);
             let _ = writeln!(main_out, "  br label %{end_lbl}");
         }
         if let Some(ref fs) = fault_slot {
@@ -11550,6 +11602,7 @@ scripted:
             let stid = reg.intern_type(&Type::String);
             reg.require_drop(stid);
             let _ = writeln!(main_out, "  call fastcc void @vn2_str_drop(ptr {fs})");
+            main_out.push_str(&left_line);
             let _ = writeln!(main_out, "  br label %{end_lbl}");
         }
         if let Some((ref ts, ref tty)) = term_slot {
@@ -11578,6 +11631,14 @@ scripted:
                     main_out,
                     "  call fastcc void @vn2_drop_{tid}(ptr %r{run_idx}_rin_{pi})"
                 );
+            }
+        }
+        // And the slots behind the borrows in its arguments.
+        for (slot, ty) in slots.borrow().iter() {
+            if needs_drop(program, ty) {
+                let tid = reg.intern_type(ty);
+                reg.require_drop(tid);
+                let _ = writeln!(main_out, "  call fastcc void @vn2_drop_{tid}(ptr {slot})");
             }
         }
         let _ = writeln!(main_out, "  %r{run_idx}_live = load i64, ptr @vn2_h_live");
@@ -11689,6 +11750,10 @@ define internal void @vn2_exhaust() cold noreturn nounwind {
     let _ = writeln!(
         harness_globals,
         "@h_fmt_term_hdr = private unnamed_addr constant [20 x i8] c\"DONE %d terminated \\00\""
+    );
+    let _ = writeln!(
+        harness_globals,
+        "@h_fmt_left_hdr = private unnamed_addr constant [10 x i8] c\"LEFT %d (\\00\""
     );
     let _ = writeln!(
         harness_globals,
@@ -11851,6 +11916,10 @@ fn run_with_limit(
 pub struct NativeBatch {
     /// The end and the trace of each run.
     pub runs: Vec<(erased::End, Vec<Event>)>,
+    /// What each run left behind the borrows among its arguments, in the
+    /// order of [`crate::oracle::lent`]: empty for a run that is lent no
+    /// place, and for one that ends otherwise than `done` or `faulted`.
+    pub left: Vec<Vec<Value>>,
     /// How many allocations the runs made together.
     pub allocations: u64,
     /// How many requests for storage the harness and the runs made
@@ -11965,6 +12034,10 @@ fn native_results(
     stdout: &str,
 ) -> Result<NativeBatch, String> {
     let mut results: Vec<(erased::End, Vec<Event>)> = Vec::new();
+    // What each run left, and the run of `specs` that each result is of,
+    // where its line says so.
+    let mut left: Vec<Vec<Value>> = Vec::new();
+    let mut run_of: Vec<Option<usize>> = Vec::new();
     let mut current_events = Vec::new();
     let mut allocations = 0;
     let mut asked = 0;
@@ -11985,12 +12058,45 @@ fn native_results(
                 .map_err(|e| format!("native end `{end_text}`: {e}"))?;
             let events = std::mem::take(&mut current_events);
             results.push((end, events));
+            left.push(Vec::new());
+            run_of.push(Some(run_idx));
+        } else if let Some(rest) = line.strip_prefix("LEFT ") {
+            // The places of the run that has just ended.
+            let (idx_str, text) = rest
+                .split_once(' ')
+                .ok_or_else(|| format!("malformed LEFT line: {line}"))?;
+            let run_idx: usize = idx_str
+                .parse()
+                .map_err(|_| format!("bad run index in `{line}`"))?;
+            if run_of.last() != Some(&Some(run_idx)) {
+                return Err(format!("`{line}` does not follow the end of run {run_idx}"));
+            }
+            let spec = &specs[run_idx];
+            let parameters: Vec<Type> = program
+                .control(&spec.entry)
+                .map(|cid| {
+                    program.controls[cid]
+                        .parameters
+                        .iter()
+                        .map(|parameter| parameter.ty.clone())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let places: Vec<Type> = crate::oracle::lent(program, &parameters, &spec.arguments)
+                .into_iter()
+                .map(|(ty, _)| ty)
+                .collect();
+            *left.last_mut().expect("a run that ended") =
+                script::parse_native_left(program, &places, text)
+                    .map_err(|e| format!("native `{line}`: {e}"))?;
         } else if line == "HOST_FAILED" {
             let events = std::mem::take(&mut current_events);
             results.push((
                 erased::End::HostFailed("native script exhausted or mismatched".to_string()),
                 events,
             ));
+            left.push(Vec::new());
+            run_of.push(None);
         } else if let Some(count) = line.strip_prefix("LIVE ") {
             // The count of the run that has just ended.
             let run = results
@@ -12011,8 +12117,27 @@ fn native_results(
         }
     }
 
+    // A run that is held to what it leaves ([`NativeRunSpec::leaves`]) and
+    // leaves another list did what no execution of the program does (core,
+    // section 6.11). The values are compared as the ends are, as written.
+    for (((end, _), run), left) in results.iter_mut().zip(&run_of).zip(&left) {
+        let Some(stated) = run.and_then(|run| specs[run].leaves.as_ref()) else {
+            continue;
+        };
+        if !matches!(end, erased::End::Done { .. } | erased::End::Faulted(_)) {
+            continue;
+        }
+        let (left, stated) = (crate::oracle::list(left), crate::oracle::list(stated));
+        if left != stated {
+            *end = erased::End::Undefined(format!(
+                "the run ended as `{end}` and leaves ({left}) behind its borrowed arguments, where ({stated}) is to be left"
+            ));
+        }
+    }
+
     Ok(NativeBatch {
         runs: results,
+        left,
         allocations,
         asked,
     })

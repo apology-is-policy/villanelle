@@ -86,6 +86,9 @@ fn verify_native_specs(
     };
 
     let mut expected = Vec::with_capacity(specs.len());
+    // Each run is held to what the oracle's leaves behind its borrowed
+    // arguments (core, section 6.11).
+    let mut held = Vec::with_capacity(specs.len());
     for (idx, spec) in specs.iter().enumerate() {
         let config = Config {
             capacity: spec.capacity.map(Int::from_u64),
@@ -137,12 +140,13 @@ fn verify_native_specs(
             "{label} run {idx} ({}, usize={usize_bits}): oracle vs erased trace mismatch",
             spec.entry
         );
+        held.push(spec.clone().held_to(&oracle_out));
         expected.push((expected_end, oracle_out.trace));
     }
 
-    let native_o0 = run_native_batch(program, specs, usize_bits, 0)
+    let native_o0 = run_native_batch(program, &held, usize_bits, 0)
         .unwrap_or_else(|e| panic!("{label} (usize={usize_bits}, -O0) failed:\n{e}"));
-    let native_o2 = run_native_batch(program, specs, usize_bits, 2)
+    let native_o2 = run_native_batch(program, &held, usize_bits, 2)
         .unwrap_or_else(|e| panic!("{label} (usize={usize_bits}, -O2) failed:\n{e}"));
 
     assert_eq!(native_o0.len(), expected.len(), "{label} -O0 count");
@@ -346,6 +350,7 @@ pub control run_slice3_mut_and_loops(use_a: bool)
 
     let specs = vec![
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -357,6 +362,7 @@ pub control run_slice3_mut_and_loops(use_a: bool)
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -368,6 +374,7 @@ pub control run_slice3_mut_and_loops(use_a: bool)
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -495,6 +502,7 @@ fn slice_three_surface_programs_agree_across_oracle_erased_expanded_and_native()
             include_str!("slice3_surface/borrows_and_variants.rails"),
             vec![
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -506,6 +514,7 @@ fn slice_three_surface_programs_agree_across_oracle_erased_expanded_and_native()
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -517,6 +526,7 @@ fn slice_three_surface_programs_agree_across_oracle_erased_expanded_and_native()
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -532,6 +542,7 @@ fn slice_three_surface_programs_agree_across_oracle_erased_expanded_and_native()
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -546,6 +557,7 @@ fn slice_three_surface_programs_agree_across_oracle_erased_expanded_and_native()
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -567,6 +579,7 @@ fn slice_three_surface_programs_agree_across_oracle_erased_expanded_and_native()
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -594,6 +607,7 @@ fn slice_three_surface_programs_agree_across_oracle_erased_expanded_and_native()
             include_str!("slice3_surface/views_and_loops.rails"),
             vec![
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -605,6 +619,7 @@ fn slice_three_surface_programs_agree_across_oracle_erased_expanded_and_native()
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -619,6 +634,7 @@ fn slice_three_surface_programs_agree_across_oracle_erased_expanded_and_native()
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -633,6 +649,7 @@ fn slice_three_surface_programs_agree_across_oracle_erased_expanded_and_native()
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -666,6 +683,7 @@ fn slice_three_core_programs_agree_natively() {
     let borrows_core = villanelle_v2::load(include_str!("slice3/borrows_and_tags.core")).unwrap();
     let borrows_specs = vec![
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -680,6 +698,7 @@ fn slice_three_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -694,6 +713,7 @@ fn slice_three_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -705,6 +725,7 @@ fn slice_three_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -716,6 +737,7 @@ fn slice_three_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -727,6 +749,7 @@ fn slice_three_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -744,6 +767,7 @@ fn slice_three_core_programs_agree_natively() {
     let views_core = villanelle_v2::load(include_str!("slice3/views_and_variants.core")).unwrap();
     let views_specs = vec![
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -755,6 +779,7 @@ fn slice_three_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -766,6 +791,7 @@ fn slice_three_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -777,6 +803,7 @@ fn slice_three_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -798,6 +825,7 @@ fn slice_three_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -819,6 +847,7 @@ fn slice_three_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -834,6 +863,7 @@ fn slice_three_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -874,6 +904,7 @@ pub control call_host_borrows(m: &string ⇀ string, b: &bool) ■ out {found: b
     );
     let ext_specs = vec![
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -901,6 +932,7 @@ pub control call_host_borrows(m: &string ⇀ string, b: &bool) ■ out {found: b
             ],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,

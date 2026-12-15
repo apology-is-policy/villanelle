@@ -297,8 +297,10 @@ what the run leaves behind the borrows among the arguments of its entry
 each borrow of a view, in the order written. A directive without `leaves`
 states that each is left as it was given, so a run that writes through a
 borrow of its entry fails until its directive says what it wrote (since
-15 December 2026, section 16.224). `trace [...]` states the events. `reject`
-names the clause by which `resolve` must refuse the program.
+15 December 2026, section 16.224). A compiled run of the directive is held
+to the same list (`script::native_runs`, section 16.225). `trace [...]`
+states the events. `reject` names the clause by which `resolve` must refuse
+the program.
 
 In the answer of a scripted host a borrow is written as the place it refers
 to: `&x` or `&~x`, with `x` a parameter of the control that is answered,
@@ -1912,9 +1914,13 @@ paired native-performance suite (`v2/tests/backend_slice2.rs`):
   and `@vn2_h_free`, which keep the number of live allocations in
   `@vn2_h_live` and the number made in `@vn2_h_made`. Where a run has
   ended, `main` frees what the harness kept: the value behind each
-  reference it gave the entry control, and the places its hosts lent, which
-  are globals (`@h_lent_<n>`) written when the answer is given. A host
-  frees what it was given by value. `main` then writes `LIVE n` if the
+  reference it gave the entry control, that behind each borrow of a view
+  it gave (since section 16.225, RB33), and the places its hosts lent,
+  which are globals (`@h_lent_<n>`) written when the answer is given.
+  Before it frees them, where the run ended `done` or `faulted`, `main`
+  writes `LEFT n (v̄)` after the `DONE` line: what stands behind each
+  borrow among the arguments of the entry (section 16.225). A host frees
+  what it was given by value. `main` then writes `LIVE n` if the
   number is not zero and sets it to zero for the next run, and
   `run_native_batch` gives that run the end `undefined`; at its end `main`
   writes `MADE n`, which `run_native_counted` returns with the runs.
@@ -10594,7 +10600,14 @@ programs each, all accepted, with no finding. The runs whose end or
 events depend on the host's order are counted as before (83 and 519 in
 slice 4, 79 and 436 in slice 5, by the ready task and by the waiting
 operation), so among these programs no run depends on the order in what
-it leaves alone.
+it leaves alone. Among the 10,000 programs of slice 5 that the hosted
+campaign runs, seven runs do, all of one control of seed 753, which is
+lent a vector and leaves it otherwise when the first waiting operation
+completes first: the campaign counts 14,377 runs that depend on the
+waiting operation where it counted 14,370, and a copy of the crate that
+prints each run whose replay differs in what it leaves and in nothing
+else prints those seven over the same programs. The other nineteen
+reports of the hosted campaigns are the same bytes as before this step.
 
 Not done. The native harness prints nothing of the places, so compiled
 code that writes another value behind a borrowed argument of an entry
@@ -10604,6 +10617,136 @@ mutant with its program by the end and the events (`audit.rs`), and the
 run was looked at for whether its `left` is what the program should
 leave: the campaigns compare the two semantics with each other, and a
 write that both make wrongly is seen by neither.
+
+### 16.225 What a compiled run leaves behind its borrowed arguments, 15 December 2026
+
+The second step of the repair of RG21 (review, section 4): the native
+harness says what a compiled run leaves in the places of the borrows
+among the arguments of its entry, and a compiled run is held to it.
+**RG21 is still open for the audits**, which compare a mutant with its
+program by the end and the events.
+
+**The harness.** For a run, `main` has a place for each borrow among the
+arguments of the entry, in the order of `oracle::lent`: the slot that it
+makes for a parameter of borrow type, and for a view given by value the
+slot behind each of its borrows. Where the run ends `done` or `faulted`,
+`main` writes after the `DONE` line
+
+```
+LEFT n (v̄)
+```
+
+with the value in each place, written as a payload is. A run that is
+lent no place writes no such line, and neither does one that ends
+`terminated` or `exhausted`: the program ends there (core, section
+6.11).
+
+**The slots of a view (RB33, found and closed with this step).** `main`
+made a slot for each borrow of a view argument and freed none of them.
+A compiled run that was given a view of a vector that is not empty, or
+that pushed through a borrow of its view, ended with an allocation live,
+which the driver reads as `undefined` ([R4]). No run of the tests or of
+a campaign had ended so: the entries that the suite runs in compiled
+code are given no such view. `main` frees those slots now, with the
+places of the borrow parameters. A view holds no borrow of a view
+([W6]), so each slot of a view given by value is a place of its own; a
+parameter `&~V` of a view `V` is one place, which holds the view with
+what its borrows refer to, and the slots behind those are freed and are
+no places.
+
+**The driver.** `native_results` reads the line strictly: it follows the
+`DONE` line of the same run, and has one value for each place that the
+run was lent, read by the type of the place, and nothing after them; a
+batch with another line is an error. `NativeBatch.left` has the list of
+each run. A run can be held to a list, `NativeRunSpec::leaves`: where
+the run ends `done` or `faulted` and leaves another, its end is
+`undefined`, as that of a run that leaves an allocation live is, and
+the text has both lists (`the run ended as … and leaves (7) behind its
+borrowed arguments, where (3) is to be left`). So whatever compares the
+end of a compiled run with the oracle's holds the run to the list, and
+no comparison had to learn it.
+
+**Who states the list.** `script::native_runs` and
+`native_surface_runs` hold the compiled run of a directive to what the
+directive states (section 6): the list after `leaves`, and without the
+clause what the places were given. `NativeRunSpec::held_to` takes the
+list of an oracle's run; the campaigns hold every compiled run so
+(`fuzz.rs`), and so do the helpers of `backend_slice2.rs` and
+`backend_slice3.rs` and the comparison of an expansion in `backend.rs`,
+which build their runs by hand. A run built by hand that states nothing
+is held to nothing, and still says what it leaves.
+
+**The suite under it.** As first built, with every compiled run of a
+directive held to its list, the 894 tests before this step pass: no
+compiled run of the suite leaves another list than its directive states,
+after the thirteen directives of section 16.224 were given theirs.
+
+**The campaigns** count, of the compiled runs that end as the oracle's,
+those held to a list of one place at least and those of them that say
+they leave a place changed (`Report.native_lent_runs`,
+`native_left_changed`), and a report prints them, with the two counts
+of section 16.224 for the interpreters, where a run was lent a place:
+
+```
+N runs end `done` or `faulted` with a borrow among the arguments of their entry, and M of them leave another value behind one than they were given
+N of the compiled runs were held to what the oracle's run leaves behind its borrowed arguments, and M of them leave another value behind one than they were given
+```
+
+The reports of slices 1 and 2 have neither line, and those of slices 3
+to 5 gain them and are otherwise as before.
+
+**Measured.** Over the first 300 programs of a slice (`vn2 fuzz --slice
+N --seed 1 --count 300 --seconds 10`, a release build), the reports of
+slices 3, 4 and 5 gain the line of the interpreters and are otherwise
+the same bytes as before this step: 4,992 runs are lent a place and 308
+of them leave one changed in slice 3, 11,878 and 1,026 in slice 4,
+17,842 and 7,407 in slice 5. The report of slice 2 is the same bytes.
+With `--native`, on an Apple M2: in slice 3, 25,656 compiled runs end as
+the oracle's, 9,984 of them held to a list of one place at least and 616
+that leave a place changed; in slice 5, 114,816 compiled runs, 35,684
+and 14,814, the report otherwise the same bytes as before this step.
+Neither has a finding. Each count of compiled runs is twice that of the
+interpreters: every such run is compiled at two levels.
+
+**Tests.** `v2/tests/left_behind_native.rs` (eight tests). The 17 runs
+of `slice3/e_left_behind.core` in compiled code, at both widths and
+levels, each leave what their directive states; eight directives that
+state another list end `undefined` with both lists, one after a fault,
+two of a view. A run that states nothing is held to nothing, and one
+that ends `exhausted` says nothing and is held to nothing. Four
+controls with views: the view given by value and borrowed (`walk(c :
+&~cursor)` leaves `cursor {[1, 2, 7], 1}`, one place), a view within a
+view, and two views, each of which pushes through a borrow and leaves no
+allocation live. The text that the harness gave is read for where the
+line is written (18 places for the 17 runs: once for each run that is
+lent a place, twice where the entry can fault, and none for the run that
+is lent nothing), and three changes of that text, compiled and run
+(`run_native_ir`), are refused: the line of another run, one value for
+two places, a value after the list. A native campaign of the programs
+of seeds 15 and 38 to 40 of slice 3, in which 55 runs leave a place
+changed, has no finding, holds each such run at both levels and prints
+both lines; one of two programs of slice 2 prints neither.
+
+**Breaks** (`m_cp4.txt`, `m_cp4b.txt` and their logs, of the batch).
+31 were written, each one change at one place of `v2/src`: one of
+`held_to`, twelve of what the harness writes and frees, five of what the
+driver reads and holds a run to, five of what a directive gives its
+compiled run and of how the line is read, and eight of the campaigns and
+their report. All fail a test; one of them did so when it was written
+again, since as first written it did not compile. Two more that I set
+out to write would have changed nothing, and showed two lines of the
+draft to be without effect: a mark on a slot made behind another slot,
+which the places of a view given by value never need ([W6]), and an
+order of freeing. Both lines were removed.
+
+Not done. The audits compare a mutant with its program by the end and
+the events (`audit.rs`), and the 300 explained mutants of slices 3 to 5
+are not drawn again: the next step. A C host that calls a compiled
+control (`emit_c_header`, the tests under `tests/support`) reads what
+the control left through its own pointers, and no test of this step is
+of one. As for the interpreters, no generated run was looked at for
+whether what it leaves is what the program should leave: the campaigns
+compare the semantics and compiled code with each other.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

@@ -1446,8 +1446,8 @@ it. The ten programs have no finding now, and the 225 programs with
 cells among the first 900 have none in 68,466 runs.
 
 **RG21. A run showed nothing of what it leaves behind a borrowed argument.
-Open for compiled runs and for the audits.** Found on 15 December 2026 by the audit of slice 5, while the
-generator was taught to write cells (oracle section 16.223). What two
+Open for the audits.** Found on 15 December 2026 by the audit of slice 5,
+while the generator was taught to write cells (oracle section 16.223). What two
 runs are compared by is the end and the events of each
 (`differential::differ`, and the same for a compiled run). The place that
 the harness makes for a borrowed argument of an entry is released after
@@ -1497,10 +1497,11 @@ Not looked at: which generated controls of slices 3 to 5 write through an
 exclusive borrow parameter and show nothing of the write, how many of the
 runs of the campaigns enter such a control, and whether any of the 300
 explained mutants of slices 3 to 5 (`v2/tests/audit/`) is called
-equivalent for this reason alone. To close it, the observation of a run holds what stands
-behind each borrowed argument of the entry when the run ends, in the
-oracle, in the erased semantics, in the directives of the test files and
-in the native harness, and the audits are drawn again with it.
+equivalent for this reason alone. To close it, the observation of a run
+holds what stands behind each borrowed argument of the entry when the
+run ends, in the oracle, in the erased semantics, in the directives of
+the test files and in the native harness, and the audits are drawn again
+with it.
 
 First step, the same day (oracle section 16.224). The core says what an
 argument of a borrow type is, a borrow of a place of its own, and counts
@@ -1515,18 +1516,30 @@ have a borrow among the arguments of their entry and none leaves a place
 changed: every write through a borrow was shown by a control around it.
 Thirteen directives of five other tests ran a control that writes behind
 its argument and said nothing of it, five reference examples of the
-borrows among them, and each has its clause now. Of the runs of the first forty
-generated programs that end `done` or `faulted` with such a borrow, 55 of
-792 in slice 3 and 1,050 of 2,525 in slice 5 leave a place changed, and
-the two semantics agree on each. Held by `v2/tests/left_behind.rs`,
-`v2/tests/slice3/e_left_behind.core` and the module test of
-`differential.rs`; each of 28 breaks fails one of them. **Still open:**
-the native harness prints nothing of the places, so a compiled run is
-compared with the oracle's by its end and its events as before; the
-audits compare a mutant with its program the same way (`audit.rs`), and
-the 300 explained mutants of slices 3 to 5 are not drawn again; and what
-the generated runs leave was compared between the two semantics and
-looked at by nobody.
+borrows among them, and each has its clause now. Of the runs of the
+first forty generated programs that end `done` or `faulted` with such a
+borrow, 55 of 792 in slice 3 and 1,050 of 2,525 in slice 5 leave a place
+changed, and the two semantics agree on each. Held by
+`v2/tests/left_behind.rs`, `v2/tests/slice3/e_left_behind.core` and the
+module test of `differential.rs`; each of 28 breaks fails one of them.
+
+Second step, the same day (oracle section 16.225). The native harness
+writes `LEFT n (v̄)` after the end of a run that ends `done` or
+`faulted`, what stands in each place that the run was lent, and a
+compiled run is held to a list (`NativeRunSpec::leaves`): that of its
+directive, or that of the oracle's run, which the campaigns and the
+helpers of the backend tests give it. A compiled run that leaves another
+list ends `undefined`, so every comparison of its end with the oracle's
+holds it. Of the two controls above, the compiled run of `writes(3, 4)`
+under the directive without `leaves` ends `undefined: the run ended as
+`done ok {}` and leaves (7) behind its borrowed arguments, where (3) is
+to be left`. The step found RB33 (section 7): the harness freed nothing
+of what stands behind the borrows of a view argument. Held by
+`v2/tests/left_behind_native.rs`. **Still open:** the audits compare a
+mutant with its program by the end and the events (`audit.rs`), and the
+300 explained mutants of slices 3 to 5 are not drawn again; and what the
+generated runs leave was compared between the semantics and compiled
+code and looked at by nobody.
 
 ## 5. Checker (`check.rs`, `facts.rs`, `kernel.rs`, `bdd.rs`)
 
@@ -4870,6 +4883,25 @@ what the module wrote into one, at both widths and levels under `-Wall
 holds its key and value by value, is defined after every struct, and the
 same host uses one whose value is a struct.
 
+**RB33.** Found and closed on 15 December 2026, in the native harness
+and not in a compiled program. For a view among the arguments of an
+entry, `main` makes a slot for what each borrow of the view refers to
+(`emit_harness_value_into`), and it freed none of them when the run had
+ended, where it freed the place of a parameter of borrow type. A run
+that was given a view of a vector that is not empty, or that pushed
+through a borrow of its view, ended with an allocation live, and the
+driver gives such a run the end `undefined` ([R4]): the harness would
+have reported a defect of compiled code that was its own. No run of the
+suite or of a campaign had ended so, since none gave an entry such a
+view; it was found when the harness was taught to say what stands in
+those slots (RG21, oracle section 16.225). `main` records each slot and
+frees it with the places of the parameters. Held by
+`the_places_of_a_view_argument_are_said_and_freed`
+(`v2/tests/left_behind_native.rs`): four controls that push through a
+borrow of a view given by value, borrowed, within a view and beside
+another, at both widths and levels; without the freeing each ends
+`undefined`.
+
 ## 8. Rails reader and formatter (`surface.rs`)
 
 **RS1. 1 of the 17 corpus files reads** **(reproduced)**, and that one prints
@@ -5562,7 +5594,7 @@ A finding is closed here with the date and the test that holds it.
 | RG18 | Closed 11 December 2026. A [J6] limit is a replayable finding with its original mutation and available oracle witness. The normal harness regression and the one-seed CLI comparison distinguish it from a semantic rejection and a timeout (section 4). |
 | RG19 | Closed 11 December 2026. A checker panic, [M1] or [V1] is reported as an internal failure. An injected CLI audit retains its source, its diagnostic and the later accepted sample (section 4). |
 | RG20 | Closed 15 December 2026. `host::ValueDraw::value` had no arm for a cell and gave every type without one the integer 0: a run of a control with a cell of a vector among its parameters was no execution (36 findings in each of the ten programs with cells among seeds 1 to 40 of slice 5), and a cell of a number always held 0. A cell is drawn as a value of what it holds, and the match names the types of its last arm. `a_run_is_given_cells_that_hold_values_of_their_types_rg20` (`v2/tests/generated_cells.rs`), which an arm that gives 0 fails (section 4) |
-| RG21 | Open since 15 December 2026, for compiled runs and for the audits; repaired the same day for the two interpreters and the directives (`Run.left`, `leaves (v̄)`, core sections 6.11 and 8, oracle section 16.224; `v2/tests/left_behind.rs`). As found: a run is compared by its end and its events, so what a control leaves behind a borrowed argument of the entry is seen by no run: two controls that differ only in a write through `&~τ` are the same to `vn2 test`, to the campaigns and to the audit, which drew a mutant without the push of `append_shared` that differed on none of 3,072 runs. The four controls that a program with cells declares give back what they wrote. Not looked at: the other generated controls and the 300 explained mutants of slices 3 to 5. To close: the observation holds what stands behind each borrowed argument at the end of the run, in the oracle, the erased semantics, the directives and the native harness (section 4) |
+| RG21 | Open since 15 December 2026, for the audits; repaired the same day for the two interpreters and the directives (`Run.left`, `leaves (v̄)`, core sections 6.11 and 8, oracle section 16.224; `v2/tests/left_behind.rs`) and for compiled runs (the `LEFT` line of the native harness, `NativeRunSpec::leaves`, oracle section 16.225; `v2/tests/left_behind_native.rs`). As found: a run is compared by its end and its events, so what a control leaves behind a borrowed argument of the entry is seen by no run: two controls that differ only in a write through `&~τ` are the same to `vn2 test`, to the campaigns and to the audit, which drew a mutant without the push of `append_shared` that differed on none of 3,072 runs. The four controls that a program with cells declares give back what they wrote. Not looked at: the 300 explained mutants of slices 3 to 5, and whether what a generated run leaves is what its program should leave. To close: the audits compare a mutant with its program on what their runs leave, and are drawn again (section 4) |
 | RB1 | Closed 23 November 2026. `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (`v2/tests/backend_slice2.rs`) compiles the files of `v2/tests/slice2/` that the checker accepts whole, `erased_nested_ownership.core` and `checked_faults_and_boundaries.core`, and compares the 36 runs of their directives with the oracle at `-O0` and `-O2`, end and trace; 19 of them differed before. `vn2 fuzz --slice 2 --native` gave no difference on 300 programs |
 | RB2 | Closed 23 November 2026 (with RO4). The controls `retries` and `collects` of `checked_faults_and_boundaries.core`, in the same test |
 | RB3 | Closed 23 November 2026. The controls `passes_on`, `keeps_message`, `faults_again`, `retries_with_text` and `supervises` of the same file, whose messages own memory, in the same test |
@@ -5588,6 +5620,7 @@ A finding is closed here with the date and the test that holds it.
 | RB30 | Closed 13 December 2026. A native recursion deeper than the OS stack ended on `SIGSEGV`; a call within a cycle of the call graph now checks the stack and ends on `@vn2_exhaust` (status 133 on arm64 macOS), at no measurable cost at `-O2` (section 7, oracle section 16.198). Tests: `v2/tests/native_stack.rs`. |
 | RB31 | Closed 13 December 2026. A select whose condition was the value of a decision lost its `!unpredictable` mark in LLVM's InstCombine; compiled code now reads such a condition through the decision's tag, and the generic ordered search matches Rust's `partition_point` on x86-64 (section 7, oracle sections 16.205 to 16.207). Test: `selects_run_in_compiled_code_as_in_the_oracle_e_select`. |
 | RB32 | Found and closed 14 December 2026. The C header defined a struct before a variant or an outcome that it holds by value, and C refused it; they are defined first now (section 7, oracle section 16.210). Test: `a_struct_that_holds_a_variant_or_an_outcome_has_a_header_that_c_accepts_rb32` (`v2/tests/c_header_order.rs`). |
+| RB33 | Found and closed 15 December 2026. The native harness freed nothing of what stands behind the borrows of a view among the arguments of an entry, so a run given a view of a vector that is not empty, or one that pushes through a borrow of its view, ended with an allocation live, which the driver reads as `undefined` ([R4]); no run of the suite or of a campaign was given such a view. `main` records the slots and frees them. Test `the_places_of_a_view_argument_are_said_and_freed` in `v2/tests/left_behind_native.rs` (oracle section 16.225). |
 | RB22 | Found and closed 9 December 2026. Expansion took a decision on a callable parameter for a call of the control of its name, and could put in place a callee that decides on that control, where the parameter takes the decision. `expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14` (`v2/tests/closures.rs`); three mutants each fail it |
 | RB21 | Found and closed 5 December 2026. `fresh_names_follow_declaration_order_rb21` and the signature-width matrix compare exact expansions. |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |

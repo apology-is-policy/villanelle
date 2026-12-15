@@ -102,6 +102,7 @@ fn run(
         );
     }
     let spec = villanelle_v2::codegen::NativeRunSpec {
+        leaves: None,
         entry: entry.into(),
         arguments: vec![Value::Int(Int::from_u64(7))],
         arithmetic: false,

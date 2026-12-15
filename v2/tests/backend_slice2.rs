@@ -92,6 +92,9 @@ fn verify_native_specs(
     };
 
     let mut expected = Vec::with_capacity(specs.len());
+    // Each run is held to what the oracle's leaves behind its borrowed
+    // arguments (core, section 6.11).
+    let mut held = Vec::with_capacity(specs.len());
     for (idx, spec) in specs.iter().enumerate() {
         let config = Config {
             capacity: spec.capacity.map(Int::from_u64),
@@ -144,12 +147,13 @@ fn verify_native_specs(
             "{label} run {idx} ({}, usize={usize_bits}): oracle vs erased trace mismatch",
             spec.entry
         );
+        held.push(spec.clone().held_to(&oracle_out));
         expected.push((expected_end, oracle_out.trace));
     }
 
-    let native_o0 = run_native_batch(program, specs, usize_bits, 0)
+    let native_o0 = run_native_batch(program, &held, usize_bits, 0)
         .unwrap_or_else(|e| panic!("{label} (usize={usize_bits}, -O0) failed:\n{e}"));
-    let native_o2 = run_native_batch(program, specs, usize_bits, 2)
+    let native_o2 = run_native_batch(program, &held, usize_bits, 2)
         .unwrap_or_else(|e| panic!("{label} (usize={usize_bits}, -O2) failed:\n{e}"));
 
     assert_eq!(native_o0.len(), expected.len(), "{label} -O0 count");
@@ -330,6 +334,7 @@ control run_all(fail_now: bool) ■ done {total: u32, count: usize, slen: usize}
 
     let specs = vec![
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -347,6 +352,7 @@ control run_all(fail_now: bool) ■ done {total: u32, count: usize, slen: usize}
             ],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -434,6 +440,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
             include_str!("slice2_surface/records_and_variants.rails"),
             vec![
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -455,6 +462,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -476,6 +484,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -497,6 +506,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -517,6 +527,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -543,6 +554,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
             include_str!("slice2_surface/collections_and_foreach.rails"),
             vec![
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -559,6 +571,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -573,6 +586,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -587,6 +601,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     answers: vec![],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -604,6 +619,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
             include_str!("slice2_surface/show_file_resource.rails"),
             vec![
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -629,6 +645,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     ],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -640,6 +657,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     answers: vec![("open".to_string(), ans("not_found", vec![]))],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -651,6 +669,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     answers: vec![("open".to_string(), ans("denied", vec![]))],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -669,6 +688,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     ],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -697,6 +717,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
             include_str!("slice2_surface/boundaries_and_faults.rails"),
             vec![
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -714,6 +735,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     ],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -728,6 +750,7 @@ fn slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native() {
                     )],
                 },
                 NativeRunSpec {
+                    leaves: None,
                     turns: Vec::new(),
                     waiting: Vec::new(),
                     cancel_at_turn: None,
@@ -761,6 +784,7 @@ fn slice_two_core_programs_agree_natively() {
     let rec_core = villanelle_v2::load(include_str!("slice2/records_and_variants.core")).unwrap();
     let rec_specs = vec![
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -782,6 +806,7 @@ fn slice_two_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -803,6 +828,7 @@ fn slice_two_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -824,6 +850,7 @@ fn slice_two_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -844,6 +871,7 @@ fn slice_two_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -864,6 +892,7 @@ fn slice_two_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -886,6 +915,7 @@ fn slice_two_core_programs_agree_natively() {
         villanelle_v2::load(include_str!("slice2/collections_and_builtins.core")).unwrap();
     let col_specs = vec![
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -897,6 +927,7 @@ fn slice_two_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -908,6 +939,7 @@ fn slice_two_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -919,6 +951,7 @@ fn slice_two_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -936,6 +969,7 @@ fn slice_two_core_programs_agree_natively() {
     let own_core =
         villanelle_v2::load(include_str!("slice2/ownership_and_resources.core")).unwrap();
     let own_specs = vec![NativeRunSpec {
+        leaves: None,
         turns: Vec::new(),
         waiting: Vec::new(),
         cancel_at_turn: None,
@@ -962,6 +996,7 @@ fn slice_two_core_programs_agree_natively() {
     let cap_core = villanelle_v2::load(include_str!("slice2/captured_outcomes.core")).unwrap();
     let cap_specs = vec![
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -973,6 +1008,7 @@ fn slice_two_core_programs_agree_natively() {
             answers: vec![("fetch".to_string(), ans("ok", vec![u32_val(42)]))],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -990,6 +1026,7 @@ fn slice_two_core_programs_agree_natively() {
     let flt_core = villanelle_v2::load(include_str!("slice2/faults_and_boundaries.core")).unwrap();
     let flt_specs = vec![
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -1007,6 +1044,7 @@ fn slice_two_core_programs_agree_natively() {
             ],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -1021,6 +1059,7 @@ fn slice_two_core_programs_agree_natively() {
             )],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -1032,6 +1071,7 @@ fn slice_two_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -1055,6 +1095,7 @@ fn slice_two_core_programs_agree_natively() {
             ],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -1066,6 +1107,7 @@ fn slice_two_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -1077,6 +1119,7 @@ fn slice_two_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -1088,6 +1131,7 @@ fn slice_two_core_programs_agree_natively() {
             answers: vec![],
         },
         NativeRunSpec {
+            leaves: None,
             turns: Vec::new(),
             waiting: Vec::new(),
             cancel_at_turn: None,
@@ -1104,6 +1148,7 @@ fn slice_two_core_programs_agree_natively() {
     // 6. lexical_boundaries.core: every run of the file that ends.
     let lex_core = villanelle_v2::load(include_str!("slice2/lexical_boundaries.core")).unwrap();
     let spec = |entry: &str, arguments: Vec<Value>, answers: Vec<(&str, Answer)>| NativeRunSpec {
+        leaves: None,
         turns: Vec::new(),
         waiting: Vec::new(),
         cancel_at_turn: None,
