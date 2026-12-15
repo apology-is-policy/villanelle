@@ -9559,6 +9559,109 @@ study's variant file, which is the file of the tree without its comments,
 built on a branch; no run measured the committed tree itself. The
 generator and the mutations are as section 16.217 left them.
 
+### 16.219 A binary heap with places in the library, 15 December 2026
+
+For the queues of a tube the author chose binary heaps, as the original
+has them, in a generic module of the library (14 December, plan phase 5).
+The module is `library/heap.rails`. Its interface is the implementer's and
+the author has not confirmed it yet.
+
+- **The order and the slot.** A rule implements the trait `placed`:
+  `compare(rule, left, right)` with the alternatives `before`, `equal`
+  and `after`, as `comparator` of `ordering.rails` has it, and
+  `slot(rule, value)`, which gives a number that no other item of the heap
+  has. A type parameter has one bound, so the trait repeats `compare`.
+- **The heap and the places are the caller's.** The heap is a vector of
+  items, `&~[order.item]`, in which no item is before its parent, the item
+  at half its index, so that the least stands first; the caller reads it
+  as any vector. The places are a second vector, `&~[usize]`: `places[s]`
+  is the index of the item whose slot is `s`, and `usize.max` after that
+  item was removed. Several heaps can share one vector of places where an
+  item is in one of them at a time, which is what a job of the original
+  has: one index, in the ready heap of its tube or in the delayed one. An
+  item whose slot is past the end of the places has no place kept, so
+  with no places the module is a queue of priorities and nothing more.
+- **The operations.** `insert(heap, places, rule, value)`;
+  `pop_least(heap, places, rule)` with `item {value}` and `empty`;
+  `remove(heap, places, rule, slot)` with `removed {value}` and `absent`;
+  `remove_at(heap, places, rule, index)`, which asks that the index is
+  within the heap. `remove` gives `absent` unless the slot has a place,
+  the place is within this heap and the item there has the slot: a place
+  that another heap wrote is never taken for one of this heap. The module
+  has no operation that changes the order of an item where it stands; the
+  item is removed and inserted.
+- **Items move by the checked exchange `swap`** (section 16.82), since
+  generic code cannot ask that an item is `copy` (review, RS1): the module
+  takes any type of item, and pays for it (below).
+
+What the checker proves of the module, and what it does not. Every index
+is within its vector: each `out_of_bounds` of an exchange and the `empty`
+of the removal are `⊥`, and `vn2 check v2/library/heap.rails` validates
+832 certificates. Each alternative ensures the lengths: one item more
+after `inserted`, one less after `removed` and `item`, the same after
+`absent`, an empty heap before and after `empty`, and the same number of
+places after each. A caller reads on from these with no test, and
+`churn_library` of `experiments/collections_review/job_queue` has no
+alternative for a broken queue, as the study's own heap had. That the
+least item stands first and that a place is the index of its item the
+checker does not prove: the contents of a collection are outside the fact
+logic. The test holds them.
+
+`v2/tests/library_heap.rs` has three tests.
+
+- A driver (`tests/library_support/heap.rails`) plays steps on two heaps
+  that share their places: insertions, removals of the least, by slot and
+  at an index, and moves of the least job from one heap to the other. The
+  test draws 108 lists of 12 to 48 steps, with one, three or a thousand
+  priorities, with places for none, half or all of the slots, and with a
+  rule that reads the ids or holds jobs of one priority equal. The module's
+  algorithm written again in Rust foretells the order of each heap and
+  every place at the end, and each id taken. Beside it the test keeps what
+  each heap holds as an ordered set and checks after every step, with no
+  knowledge of the algorithm, that each heap holds its members and no
+  other job, that no job is before its parent, that the places are those
+  of the jobs whose slot has one, that a job taken is the least, and that
+  a removal by slot gives the job where the heap holds it and its slot
+  has a place, and nothing otherwise. The runs take each of 21 ways
+  through the module at least once, which the test asks: among them a job
+  that rises after a removal, a place past the end of the heap asked, and
+  another job at the place. The oracle and the erased semantics agree on
+  the 111 runs of the file, and compiled code gives the 108 ends at 32
+  and 64 bits, at `-O0` and `-O2`.
+- `remove_at` with an index that may be past the end is refused ([P3])
+  and its run is stuck.
+- A caller, `lengths`, reads the heap and the places after each operation
+  by the lengths ensured alone. With one insertion less its call of
+  `remove_at` is refused ([P3]); with one removal less, or with no
+  insertion, a `⊥` may run ([P6]); each with its stuck run.
+
+Each of 65 breaks of the module fails a test: every comparison turned or
+answered otherwise, every index and child chosen otherwise, every place
+not written or written wrong, each test of `remove`, and each length
+ensured left out. 64 did at first. The last, `pop_least` ensuring nothing
+of the places where it takes a job, survived until `lengths` read a place
+after its last removal. The checker refuses 20 of the 65 before any run,
+7 in the module and 13 in `lengths`; the other 45 check, and only a run
+shows them.
+
+Measured on an Apple M2 under load, in the study's workload
+(`experiments/collections_review/job_queue`, its README has the tables):
+the module takes 0.961 to 1.038 of the time of the same generic heap in
+Rust, and allocates as often. **It takes 1.07 to 1.64 times the time of
+the study's own heap in five cases of six** (0.76 in the sixth), and 1.01
+to 1.29 times that heap's time in Rust, more than 1.2 times in one case
+(1.286, equal priorities at depth 16). The study's heap is written for
+one `copy` type of item and holds the moving item in a name. In Rust the
+generic heap with the item held takes 0.78 to 0.94 of the time it takes
+by exchanges; the same in Villanelle needs a bound on the type parameter
+and is not measured. One machine and one compiler of each kind; no hosted
+runner measured it.
+
+The module belongs to the certificates of the library
+(`tests/library_certificates.rs`, eleven modules). The forged goal of
+that test is now sought in the part of `membership.rails`, which is no
+longer the first module of the list.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

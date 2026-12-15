@@ -1,12 +1,13 @@
-"""The ready queue of a work queue as a binary heap and as the built-in
-ordered map, compiled Villanelle v2 against the same two in Rust.
+"""The ready queue of a work queue as a binary heap, as the heap of the
+library and as the built-in ordered map, compiled Villanelle v2 against
+the same three in Rust.
 
 The kernel is `queue.rails`, the driver `driver.c` and the Rust baselines
-`queue.rs`. A case is a structure (`heap`, `map`), a pattern of priorities
-(`random`, `equal`) and the number of jobs the queue holds while 65,536
-more are each inserted with one removal. The building, the counting of
-allocations, the interleaved trials and the results are those of
-`experiments/v2_measure.py`.
+`queue.rs`. A case is a structure (`heap`, `library`, `map`), a pattern
+of priorities (`random`, `equal`) and the number of jobs the queue holds
+while 65,536 more are each inserted with one removal. The building, the
+counting of allocations, the interleaved trials and the results are those
+of `experiments/v2_measure.py`.
 
 Usage (from the repository root):
     python3 -B experiments/collections_review/job_queue/measure.py VN2 RESULTS
@@ -25,7 +26,7 @@ CHURN = 65536
 EVERY = 4
 CASES = {f"{structure} {pattern} {steady}": (structure, pattern, steady)
          for pattern in ("random", "equal") for steady in (16, 1024, 65536)
-         for structure in ("heap", "map")}
+         for structure in ("heap", "library", "map")}
 
 
 @functools.lru_cache(maxsize=None)

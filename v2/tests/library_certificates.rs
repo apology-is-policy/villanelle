@@ -2,7 +2,8 @@
 use std::process::Command;
 use villanelle_v2::certificate;
 
-const MODULES: [&str; 10] = [
+const MODULES: [&str; 11] = [
+    "library/heap.rails",
     "library/membership.rails",
     "library/ordered_search.rails",
     "library/ordering.rails",
@@ -61,8 +62,10 @@ fn the_installed_modules_are_canonical_and_every_exported_question_has_a_valid_p
     )));
 
     // A trivially closed membership goal has no proof for the opposite terminal.
-    let forged = text.replacen("\ngoal n0\n", "\ngoal n1\n", 1);
-    assert_ne!(forged, text);
+    let (before, membership) = text.split_once("\n# library/membership.rails\n").unwrap();
+    let forged_part = membership.replacen("\ngoal n0\n", "\ngoal n1\n", 1);
+    assert_ne!(forged_part, membership);
+    let forged = format!("{before}\n# library/membership.rails\n{forged_part}");
     let error = certificate::validate(&forged).unwrap_err();
     assert!(
         error.contains("contains_key") && error.contains("leave a case open"),

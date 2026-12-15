@@ -5,22 +5,27 @@
 ┄
 ┄ `churn_heap` keeps a binary heap in a vector, as the original does, with
 ┄ the index of each job in a second vector so that a job is removed where
-┄ it is; `churn_map` keeps the built-in ordered map from priority and id.
-┄ Both do the same work: job `i` has the priority `pris[i]` and the id `i`.
+┄ it is; `churn_library` keeps the same in the heap of the library, which
+┄ is generic in its items and their order; `churn_map` keeps the built-in
+┄ ordered map from priority and id.
+┄ All do the same work: job `i` has the priority `pris[i]` and the id `i`.
 ┄ The first `steady` jobs are inserted. Every job after them is inserted
 ┄ and one job is removed: the least, or at every `every`-th job the job
 ┄ `i - steady / 2` where it is still in the queue. `sum` adds the ids
 ┄ removed, wrapping.
 
+import "../../../v2/library/heap.rails" as library
+
 copy struct node {pri: u32, id: u64, slot: usize}
 
 copy struct key {pri: u32, id: u64}
 
-function before(a: node, b: node): bool := a.pri < b.pri ∨ (a.pri = b.pri ∧ a.id < b.id)
+function before(a: node, b: node): bool := a.pri < b.pri ∨ a.pri = b.pri ∧ a.id < b.id
 
 ┄ Moves the node at `start` toward the root while it is before its parent.
 control rise(heap: &~[node], pos: &~[usize], start: usize)
-    ■ settled ⇐ len(heap) = len(old(heap)) ∧ len(pos) = len(old(pos)) │ broken
+    ■ settled ⇐ len(heap) = len(old(heap)) ∧ len(pos) = len(old(pos))
+    ■ broken
 │ n: usize := len(heap)
 │ m: usize := len(pos)
 │ ↻ step(k: usize := start)
@@ -31,7 +36,7 @@ control rise(heap: &~[node], pos: &~[usize], start: usize)
 │ ║ ? k = 0 →
 │ ║ ┆ pos[x.slot] ← 0
 │ ║ ┆ ■ settled
-│ ║ p: usize := (k - 1) / 2
+│ ║ p: usize := (k - 1) ÷ 2
 │ ║ parent := heap[p]
 │ ║ ? ¬before(x, parent) →
 │ ║ ┆ pos[x.slot] ← k
@@ -45,7 +50,8 @@ control rise(heap: &~[node], pos: &~[usize], start: usize)
 
 ┄ Moves the node at `start` toward the leaves while a child is before it.
 control sink(heap: &~[node], pos: &~[usize], start: usize)
-    ■ settled ⇐ len(heap) = len(old(heap)) ∧ len(pos) = len(old(pos)) │ broken
+    ■ settled ⇐ len(heap) = len(old(heap)) ∧ len(pos) = len(old(pos))
+    ■ broken
 │ n: usize := len(heap)
 │ m: usize := len(pos)
 │ ↻ step(k: usize := start)
@@ -72,7 +78,9 @@ control sink(heap: &~[node], pos: &~[usize], start: usize)
 │ ║ ↑ step(s)
 ╵
 
-control insert(heap: &~[node], pos: &~[usize], x: node) ■ inserted ⇐ len(pos) = len(old(pos)) │ broken
+control insert(heap: &~[node], pos: &~[usize], x: node)
+    ■ inserted ⇐ len(pos) = len(old(pos))
+    ■ broken
 │ heap.push(x)
 │ ■ Δ rise(~heap, ~pos, len(heap) - 1): settled → inserted │ broken
 ╵
@@ -80,7 +88,8 @@ control insert(heap: &~[node], pos: &~[usize], x: node) ■ inserted ⇐ len(pos
 ┄ Removes the node at `k`: the last node takes its place and moves to where
 ┄ it belongs. The slot of the node removed gets the index `usize.max`.
 control remove_at(heap: &~[node], pos: &~[usize], k: usize)
-    ■ removed {x: node} ⇐ len(pos) = len(old(pos)) │ broken
+    ■ removed {x: node} ⇐ len(pos) = len(old(pos))
+    ■ broken
 │ ? k ≥ len(heap) → ■ broken
 │ x := heap[k]
 │ ? x.slot ≥ len(pos) → ■ broken
@@ -104,10 +113,49 @@ pub control churn_heap(pris: &[u32], steady: usize, every: usize) ⊢ every > 0
 │ ║ Δ insert(~heap, ~pos, node {pris[i], u64(i), i}): inserted │ broken → ■ broken
 │ ║ ? i < steady → ↑ each(i + 1, sum)
 │ ║ ~at: usize := 0
-│ ║ ? i mod every = 0 ∧ i ≥ steady / 2 →
-│ ║ ┆ found: usize := pos[i - steady / 2]
+│ ║ ? i mod every = 0 ∧ i ≥ steady ÷ 2 →
+│ ║ ┆ found: usize := pos[i - steady ÷ 2]
 │ ║ ┆ ? found ≠ usize.max → at ← found
 │ ║ Δ remove_at(~heap, ~pos, at): removed {x} │ broken → ■ broken
+│ ║ ↑ each(i + 1, sum +% x.id)
+╵
+
+┄ The order of `before`, for the heap of the library.
+struct by_key {}
+
+implement library.placed for by_key
+│ type item := node
+│ control compare(rule: &self, left: &node, right: &node) ■ before │ equal │ after
+│ │ ? left.pri < right.pri → ■ before
+│ │ ? left.pri > right.pri → ■ after
+│ │ ? left.id < right.id → ■ before
+│ │ ? left.id > right.id → ■ after
+│ │ ■ equal
+│ ╵
+│ control slot(rule: &self, value: &node) ■ at {slot: usize}
+│ │ ■ at {value.slot}
+│ ╵
+╵
+
+┄ The work of `churn_heap` with the heap of the library. What the library
+┄ ensures of the length of the heap shows that a job is there to be taken,
+┄ so that no step can end `broken`.
+pub control churn_library(pris: &[u32], steady: usize, every: usize) ⊢ every > 0
+    ■ done {sum: u64} │ broken
+│ ~queue: [node] := []
+│ ~places: [usize] := []
+│ rule := by_key {}
+│ ↻ each(i: usize := 0, sum: u64 := 0)
+│ ║ ⊢ i ≤ len(pris) ∧ len(places) = i
+│ ║ ? i = len(pris) → ■ done {sum}
+│ ║ places.push(usize.max)
+│ ║ Δ library.insert(~queue, ~places, rule, node {pris[i], u64(i), i}): inserted
+│ ║ ? i < steady → ↑ each(i + 1, sum)
+│ ║ ? i mod every = 0 ∧ i ≥ steady ÷ 2 →
+│ ║ ┆ Δ library.remove(~queue, ~places, rule, i - steady ÷ 2)
+│ ║ ┆ ├ removed {x} → ↑ each(i + 1, sum +% x.id)
+│ ║ ┆ └ absent
+│ ║ Δ library.pop_least(~queue, ~places, rule): item {x} │ empty → ⊥
 │ ║ ↑ each(i + 1, sum +% x.id)
 ╵
 
@@ -119,8 +167,8 @@ pub control churn_map(pris: &[u32], steady: usize, every: usize) ⊢ every > 0
 │ ║ ? i = len(pris) → ■ done {sum}
 │ ║ Δ ready.insert(key {pris[i], u64(i)}, i): inserted │ replaced → ■ broken
 │ ║ ? i < steady → ↑ each(i + 1, sum)
-│ ║ ? i mod every = 0 ∧ i ≥ steady / 2 →
-│ ║ ┆ v: usize := i - steady / 2
+│ ║ ? i mod every = 0 ∧ i ≥ steady ÷ 2 →
+│ ║ ┆ v: usize := i - steady ÷ 2
 │ ║ ┆ Δ ready.remove(key {pris[v], u64(v)}): removed → ↑ each(i + 1, sum +% u64(v)) │ missing
 │ ║ Δ ready.pop_first(): item {least, slot} │ empty → ■ broken
 │ ║ ↑ each(i + 1, sum +% least.id)
@@ -128,4 +176,5 @@ pub control churn_map(pris: &[u32], steady: usize, every: usize) ⊢ every > 0
 
 //! check
 //! run churn_heap([5, 3, 9, 3, 1, 7], 2, 2) => done done {8}
+//! run churn_library([5, 3, 9, 3, 1, 7], 2, 2) => done done {8}
 //! run churn_map([5, 3, 9, 3, 1, 7], 2, 2) => done done {8}

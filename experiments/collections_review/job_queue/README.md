@@ -12,7 +12,8 @@ as the key.
 
 ## What is measured
 
-`queue.rails` has both, doing the same work. Job `i` has the id `i` and
+`queue.rails` has both, doing the same work (and since 15 December a
+third control, for the heap of the library: see the last section). Job `i` has the id `i` and
 the priority `pris[i]`. The first `steady` jobs are inserted; every job
 after them is inserted and one job is removed: the least, or at every
 fourth job the job `i - steady / 2`, by its id, where it is still in the
@@ -70,5 +71,83 @@ measured it.
 ## Choice
 
 The author chose the binary heap, as the original has it, as a generic
-module of the library (14 December 2026). It is not written yet:
-`queue.rails` is the study's own heap.
+module of the library (14 December 2026).
+
+## The heap of the library
+
+The module is `v2/library/heap.rails` since 15 December 2026 (oracle
+section 16.219). It is generic in its items and their order: a rule
+implements the trait `placed`, which compares two items and gives the slot
+of one, and the heap moves its items by the checked exchange `swap`, since
+generic code cannot ask that an item is `copy` (review, RS1). The places
+are a vector of the caller's, as `pos` is here.
+
+`churn_library` in `queue.rails` does the work of `churn_heap` with it,
+and has no alternative `broken` to give: what the module ensures of the
+length of the heap shows the checker that a job is there to be taken.
+`queue.rs` has the same module written again in Rust (`library`): a trait
+with the two operations, the same comparisons, exchanges by `swap` and
+tests of a slot against the length of the places.
+
+```sh
+python3 -B experiments/collections_review/job_queue/measure.py VN2 \
+    experiments/collections_review/job_queue/results/apple-m2-library
+python3 -B experiments/collections_review/job_queue/held.py \
+    experiments/collections_review/job_queue/results/apple-m2-library
+```
+
+Apple M2, macOS, Apple clang 21.0.0, rustc 1.97.1; another project's job
+was running (load 2.9). Milliseconds for one call
+([summary](results/apple-m2-library/summary.csv)); the heap and the map
+of the first table were measured again in the same session and are in
+the summary:
+
+| Priorities | Depth | Library heap | The same in Rust | Library / Rust | Study's heap | Library / study's | Library / Rust's study heap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| random | 16 | 1.11 | 1.16 | 0.961 | 0.84 | 1.333 | 1.178 |
+| random | 1,024 | 2.68 | 2.58 | 1.038 | 2.13 | 1.258 | 1.178 |
+| random | 65,536 | 6.24 | 6.31 | 0.988 | 5.84 | 1.068 | 1.013 |
+| equal | 16 | 0.97 | 0.98 | 0.990 | 0.59 | 1.636 | 1.286 |
+| equal | 1,024 | 2.12 | 2.14 | 0.993 | 2.80 | 0.757 | 0.709 |
+| equal | 65,536 | 3.61 | 3.72 | 0.970 | 3.38 | 1.067 | 1.016 |
+
+- The library's heap takes 0.961 to 1.038 of the time of the same generic
+  heap in Rust, and allocates as often (20 to 32 times in a call).
+- **It takes 1.07 to 1.64 times the time of the study's own heap in five
+  cases of six**, and 0.76 of it in the sixth. Against the study's heap in
+  Rust it takes 1.01 to 1.29 times in those five, more than 1.2 times in
+  one (1.286, equal priorities at depth 16). The study's heap is written
+  for one type of item, which is `copy`: it reads the moving item once and
+  holds it.
+- In this session the study's heap takes 0.786 to 0.952 of its time in
+  Rust, and the map 0.450 to 1.426 of `BTreeMap`'s (1.242 and 1.426 in the
+  two cases of the gap above).
+
+**What the exchanges cost, in Rust alone.** `held` in `queue.rs` is the
+generic heap with the moving item held in a name and written once at each
+step, which asks that an item is `Copy`. `held.py` times the three heaps
+of `queue.rs` in 13 shuffled rounds of 8 calls
+([medians](results/apple-m2-library/held.csv)):
+
+| Priorities | Depth | Study's heap | Generic by `swap` | Generic, item held | Held / by `swap` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| random | 16 | 0.95 | 1.15 | 0.90 | 0.781 |
+| random | 1,024 | 2.25 | 2.62 | 2.06 | 0.787 |
+| random | 65,536 | 6.10 | 6.28 | 5.89 | 0.938 |
+| equal | 16 | 0.76 | 0.99 | 0.84 | 0.847 |
+| equal | 1,024 | 2.97 | 2.14 | 1.82 | 0.854 |
+| equal | 65,536 | 3.54 | 3.72 | 3.27 | 0.877 |
+
+With the item held, the generic heap takes 0.78 to 0.94 of the time it
+takes by exchanges. It is then faster than the study's heap in five cases
+(0.62 to 0.97 of its time) and takes 1.11 times its time in one, equal
+priorities at depth 16, where it takes 1.31 times by exchanges. So in
+Rust the exchange is what the generic heap pays over the study's, and a
+module that could ask for `copy` items would not pay it. Villanelle has
+no such bound on a type parameter yet (RS1), and the same heap in
+Villanelle with the item held is not written or measured. Why the study's
+heap is the slowest of the three with equal priorities at depth 1,024, in
+Rust and in Villanelle alike, was not looked into.
+
+One machine, under load, one compiler of each kind. No hosted runner
+measured it.

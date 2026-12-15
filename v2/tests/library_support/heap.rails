@@ -1,0 +1,146 @@
+import "../../library/heap.rails" as heap
+
+struct job {pri: u32, id: u64, slot: usize}
+
+┄ The least priority first. Where `ids` holds the least id is first among
+┄ equal priorities, and otherwise jobs of one priority are equal.
+struct by_priority {ids: bool}
+
+implement heap.placed for by_priority
+│ type item := job
+│ control compare(rule: &self, left: &job, right: &job) ■ before │ equal │ after
+│ │ ? left.pri < right.pri → ■ before
+│ │ ? left.pri > right.pri → ■ after
+│ │ ? ¬rule.ids → ■ equal
+│ │ ? left.id < right.id → ■ before
+│ │ ? left.id > right.id → ■ after
+│ │ ■ equal
+│ ╵
+│ control slot(rule: &self, value: &job) ■ at {slot: usize}
+│ │ ■ at {value.slot}
+│ ╵
+╵
+
+┄ A step acts on one of two heaps that share their places, on the second
+┄ where `second` holds. Of kind 0 it inserts a job of the priority `pri`;
+┄ of kind 1 it takes the least job; of kind 2 it removes the job whose slot
+┄ is `at`; of kind 3 it removes the job at the index `at`; of any other
+┄ kind it moves the least job to the other heap.
+copy struct step {kind: u8, second: bool, pri: u32, at: usize}
+
+control no_places(count: usize) ■ made {places: [usize]} ⇐ len(places) = count
+│ ~places: [usize] := []
+│ ↻ fill
+│ ║ ⊢ len(places) ≤ count
+│ ║ ? len(places) = count → ■ made {places}
+│ ║ places.push(usize.max)
+│ ║ ↑ fill
+╵
+
+┄ The ids of the jobs in the order of a heap.
+control ids(queue: &[job]) ■ listed {order: [u64]}
+│ ~order: [u64] := []
+│ ↻ jobs(i: usize := 0)
+│ ║ ⊢ i ≤ len(queue)
+│ ║ ? i = len(queue) → ■ listed {order}
+│ ║ order.push(queue[i].id)
+│ ║ ↑ jobs(i + 1)
+╵
+
+┄ The place kept for each slot, and `none` where no place is kept.
+control kept_of(places: &[usize], none: usize) ■ listed {kept: [usize]}
+│ ~kept: [usize] := []
+│ ↻ slots(s: usize := 0)
+│ ║ ⊢ s ≤ len(places)
+│ ║ ? s = len(places) → ■ listed {kept}
+│ ║ ? places[s] = usize.max →
+│ ║ ┆ kept.push(none)
+│ ║ ┆ ↑ slots(s + 1)
+│ ║ kept.push(places[s])
+│ ║ ↑ slots(s + 1)
+╵
+
+┄ Step `i` on the heap `queue`. The job that it inserts has the id `i` and
+┄ the slot `i`. The id taken is `u64.max` where the step removed no job.
+control act(
+    queue: &~[job], other: &~[job], places: &~[usize], rule: &by_priority, s: step, i: usize
+)
+    ■ inserted
+    ■ took {id: u64}
+│ ? s.kind = 0 →
+│ ┆ Δ heap.insert(~queue, ~places, rule, job {s.pri, u64(i), i}): inserted
+│ ┆ ■ inserted
+│ ? s.kind = 1 →
+│ ┆ Δ heap.pop_least(~queue, ~places, rule): item {value} │ empty → ■ took {u64.max}
+│ ┆ ■ took {value.id}
+│ ? s.kind = 2 →
+│ ┆ Δ heap.remove(~queue, ~places, rule, s.at): removed {value} │ absent → ■ took {u64.max}
+│ ┆ ■ took {value.id}
+│ ? s.kind = 3 →
+│ ┆ ? s.at ≥ len(queue) → ■ took {u64.max}
+│ ┆ Δ heap.remove_at(~queue, ~places, rule, s.at): removed {value}
+│ ┆ ■ took {value.id}
+│ Δ heap.pop_least(~queue, ~places, rule): item {value} │ empty → ■ took {u64.max}
+│ id := value.id
+│ Δ heap.insert(~other, ~places, rule, value): inserted
+│ ■ took {id}
+╵
+
+┄ Plays the steps on two heaps whose places are `tracked` long. `taken` has
+┄ the id that each step other than an insertion took, `first` and `second`
+┄ the ids in the order of each heap at the end, and `kept` the place of
+┄ each slot, with the number of steps where none is kept.
+control play(steps: &[step], tracked: usize, ids: bool)
+    ■ played {taken: [u64], first: [u64], second: [u64], kept: [usize]}
+│ Δ no_places(tracked): made {given}
+│ ~places: [usize] := given
+│ ~first: [job] := []
+│ ~second: [job] := []
+│ ~taken: [u64] := []
+│ rule := by_priority {ids}
+│ ↻ each(i: usize := 0)
+│ ║ ⊢ i ≤ len(steps)
+│ ║ ? i = len(steps) →
+│ ║ ┆ Δ ids(first): listed {a}
+│ ║ ┆ Δ ids(second): listed {b}
+│ ║ ┆ Δ kept_of(places, len(steps)): listed {kept}
+│ ║ ┆ ■ played {taken, a, b, kept}
+│ ║ s := steps[i]
+│ ║ ? s.second →
+│ ║ ┆ Δ act(~second, ~first, ~places, rule, s, i)
+│ ║ ┆ ├ inserted → ↑ each(i + 1)
+│ ║ ┆ └ took {id} →
+│ ║ ┆   ┆ taken.push(id)
+│ ║ ┆   ┆ ↑ each(i + 1)
+│ ║ Δ act(~first, ~second, ~places, rule, s, i)
+│ ║ ├ inserted → ↑ each(i + 1)
+│ ║ └ took {id} →
+│ ║   ┆ taken.push(id)
+│ ║   ┆ ↑ each(i + 1)
+╵
+
+┄ The lengths that the module ensures let a caller read a heap and its
+┄ places after each operation with no test, and say what cannot be: a job
+┄ taken from an empty heap, an empty heap that holds a job, and more than
+┄ one job left at the end.
+control lengths(a: u32, b: u32, slot: usize) ■ read {taken: u64, place: usize, gone: bool}
+│ Δ no_places(2): made {given}
+│ ~places: [usize] := given
+│ ~queue: [job] := []
+│ rule := by_priority {true}
+│ Δ heap.pop_least(~queue, ~places, rule): empty │ item {none} → ⊥
+│ Δ heap.insert(~queue, ~places, rule, job {a, 0, 0}): inserted
+│ Δ heap.insert(~queue, ~places, rule, job {b, 1, 1}): inserted
+│ Δ heap.insert(~queue, ~places, rule, job {a, 2, 2}): inserted
+│ Δ heap.remove(~queue, ~places, rule, slot): removed {first} │ absent
+│ Δ heap.remove_at(~queue, ~places, rule, 1): removed {second}
+│ place := places[1]
+│ Δ heap.pop_least(~queue, ~places, rule): item {third} │ empty → ⊥
+│ ? len(queue) > 1 → ⊥
+│ ■ read {third.id, place, places[1] = usize.max}
+╵
+
+//! check
+//! run play([step {0, false, 5, 0}, step {0, false, 3, 0}, step {0, false, 9, 0}, step {1, false, 0, 0}], 3, true) => done played {[1], [0, 2], [], [0, 4, 1]}
+//! run lengths(4, 2, 0) => done read {1, 0, true}
+//! run lengths(4, 2, 5) => done read {1, 0, true}

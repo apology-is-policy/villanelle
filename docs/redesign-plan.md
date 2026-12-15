@@ -653,9 +653,16 @@ Of the four, the two views are in the crate: since 14 December 2026
 type `&[u8]` (core, [E-Bytes]; oracle section 16.215), and since
 15 December the built-in operation `as_text`, which reads a shared borrow
 of a vector of `u8` as text where its bytes are well-formed UTF-8 (core,
-[E-AsText]; oracle section 16.216). The heap and the three parts of
-sharing are not. The port's parts that serve no connection (the wire
-parser, jobs and tubes, the log on disk) wait for the heap only.
+[E-AsText]; oracle section 16.216). The heap is in the library since
+15 December, `v2/library/heap.rails`, generic in its items and their
+order, with the places in a vector of the caller's that heaps can share
+(oracle section 16.219); the author has not confirmed its interface yet.
+It takes 0.96 to 1.04 of the time of the same generic heap in Rust, and
+1.07 to 1.64 times the time of the study's heap for one `copy` type in
+five cases of six, since generic code moves an item by exchanges. The
+three parts of sharing are not in the crate. The port's parts that serve
+no connection (the wire parser, jobs and tubes, the log on disk) wait
+for nothing more.
 
 ### Phase 6. Algebra at compile time
 
