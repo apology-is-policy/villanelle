@@ -8,6 +8,11 @@
 ┄ bulk operations (RG15). Explained by Claude (two agents, read and checked
 ┄ against the programs and the oracle; 0 carried over from the first draw,
 ┄ for mutants that are the same). Classes: 89 equivalent, 11 valid.
+┄ Run again on 15 December 2026 with what a run leaves behind its borrowed
+┄ arguments compared (RG21, oracle section 16.226): the same draw, mutant
+┄ by mutant. Of the 112,384 runs of the 100 mutants, 43,008 end `done` or
+┄ `faulted` with a borrow among the arguments of their entry, and none of
+┄ them leaves another value behind one than the program's run.
 
 seed 1, mutant 79, ShiftLiteral in `g0`: equivalent. The divisor `(9 - 8) mod 8 * ((7 + 2) mod 4)` is 1 and the mutant's `(9 - 8) mod 8 * ((8 + 2) mod 4)` is 2; both divide 40 (and 8), so v1 is 0 in both, and every later read of v1 (the push of d3, v12, `v1 ← v1 mod 4`, `⊢ v1 ≤ 3`, v25) sees the same value.
 seed 2, mutant 71, ShiftLiteral in `g0`: equivalent. No guard or expression reads t7 (the work of b9 goes on to `v8 := 3`, and its contingency is `⊥`), and `p0 ÷ 6 mod 9 > 6` cannot be stuck (nonzero divisors, u64 results), so only the unread alternative of t7 can change.

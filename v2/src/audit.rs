@@ -61,9 +61,20 @@ pub struct Sampled {
     pub mutant: String,
     /// The runs tried, none of them stuck.
     pub runs: u64,
-    /// The runs whose end or trace differs from the run of the program with
-    /// the same entry, arguments and host.
+    /// The runs that differ from the run of the program with the same
+    /// entry, arguments and host: in the end, in the trace, or, where the
+    /// run ends `done` or `faulted`, in what it leaves behind the borrows
+    /// among its arguments (core, section 6.11).
     pub differ: u64,
+    /// The runs that end `done` or `faulted` with a borrow among the
+    /// arguments of their entry, and those of them that leave another list
+    /// behind those borrows than the program's run does.
+    pub lent: u64,
+    pub leave_otherwise: u64,
+    /// Of the runs that differ, those that differ in what they leave and in
+    /// nothing else: a run of the mutant that no end and no event tells
+    /// from the program's (RG21).
+    pub leave_alone: u64,
 }
 
 /// A draw whose checker returned no verdict, with its exact input and diagnostic.
@@ -133,6 +144,24 @@ pub fn sample(slice: u8, seeds: u64, count: usize, draw: u64, effort: Effort) ->
     )
 }
 
+impl Drawn {
+    /// What the runs of the kept mutants leave behind their borrowed
+    /// arguments, as `vn2 audit` says it after the sample; nothing where no
+    /// run is lent a place (core, section 6.11; RG21).
+    pub fn lent_runs(&self) -> Option<String> {
+        let total = |count: fn(&Sampled) -> u64| -> u64 { self.sample.iter().map(count).sum() };
+        let lent = total(|sampled| sampled.lent);
+        (lent > 0).then(|| {
+            format!(
+                "of the {} runs of the kept mutants, {lent} end `done` or `faulted` with a borrow among the arguments of their entry; {} of them leave another value behind one than the program's run, and {} of those have the end and the events of the program's run",
+                total(|sampled| sampled.runs),
+                total(|sampled| sampled.leave_otherwise),
+                total(|sampled| sampled.leave_alone)
+            )
+        })
+    }
+}
+
 fn sample_with(
     slice: u8,
     count: usize,
@@ -185,6 +214,9 @@ fn sample_with(
         }
         let mut runs = 0;
         let mut differ = 0;
+        let mut lent = 0;
+        let mut leave_otherwise = 0;
+        let mut leave_alone = 0;
         let mut stuck = None;
         let mut runs_rng = Rng::new(mix(&[seed, at as u64, 0x72756e73]));
         'runs: for (bits, config) in fuzz::configs(effort.fuel) {
@@ -202,8 +234,22 @@ fn sample_with(
                         crate::host::Arithmetic(fuzz::host_of(&original, host_seed, slice));
                     let before =
                         oracle::run(&original, &entry, arguments.clone(), &mut host, &config);
-                    if before.end.to_string() != run.end.to_string() || before.trace != run.trace {
+                    // What a run leaves behind the borrows among its
+                    // arguments is part of what it shows where a caller
+                    // goes on: at `done` and at a fault (core, section
+                    // 6.11; RG21).
+                    let shown_otherwise =
+                        before.end.to_string() != run.end.to_string() || before.trace != run.trace;
+                    let is_lent = matches!(run.end, End::Done { .. } | End::Faulted(_))
+                        && !run.left.is_empty();
+                    let leaves_otherwise = is_lent && before.left != run.left;
+                    lent += u64::from(is_lent);
+                    leave_otherwise += u64::from(leaves_otherwise);
+                    if shown_otherwise || leaves_otherwise {
                         differ += 1;
+                    }
+                    if leaves_otherwise && !shown_otherwise {
+                        leave_alone += 1;
                     }
                     if let End::Stuck(state) = &run.end {
                         stuck = Some(format!(
@@ -236,6 +282,9 @@ fn sample_with(
             mutant: source,
             runs,
             differ,
+            lent,
+            leave_otherwise,
+            leave_alone,
         });
     }
     drawn
@@ -299,8 +348,18 @@ impl Sampled {
             .zip(self.mutant.lines())
             .take_while(|(a, b)| a == b)
             .count();
+        // Where a run differs from the program's in what it leaves behind
+        // a borrowed argument and in nothing else, the line says how many.
+        let leave_alone = if self.leave_alone > 0 {
+            format!(
+                ", {} of them in what they leave behind a borrowed argument alone",
+                self.leave_alone
+            )
+        } else {
+            String::new()
+        };
         format!(
-            "== seed {}, mutant {}: {:?} in `{}` ({}); {} runs, none stuck, {} differ from the program's\n{}-- the declaration of the program\n{}\n",
+            "== seed {}, mutant {}: {:?} in `{}` ({}); {} runs, none stuck, {} differ from the program's{leave_alone}\n{}-- the declaration of the program\n{}\n",
             self.seed,
             self.index,
             self.kind,
@@ -400,5 +459,147 @@ mod tests {
                 (accepted.seed, accepted.index, &accepted.mutant)
             );
         }
+    }
+
+    /// A mutant that changes only what a control writes behind a borrowed
+    /// parameter has runs that no end and no event tells from the
+    /// program's: the audit counts them as differing, and says that they
+    /// differ in what they leave alone (RG21), after a fault as at `done`.
+    /// A mutant of a write that the control gives back leaves another
+    /// value and ends otherwise, and one that changes what a control gives
+    /// back and nothing it writes leaves what the program leaves. A run of
+    /// the control without a borrow is lent nothing.
+    #[test]
+    fn a_mutant_that_changes_only_what_a_run_leaves_differs_from_its_program() {
+        let effort = Effort {
+            entries: 8,
+            hosts: 1,
+            seconds: 60,
+            ..Default::default()
+        };
+        let program = crate::text::parse(
+            "control writes(a : &~u32, n : u32)\n    ⊢ a < 1000 ∧ n < 1000\n    ■ { ok {m : u32} }\n    ⊤ ▷ a ← a + 2\n    ⊤ ▷ ■ ok {7}\n\ncontrol breaks(a : &~u32)\n    ⊢ a < 1000\n    ■ { ok {} }\n    faults\n    ⊤ ▷ a ← a + 3\n    ⊤ ▷ fault \"after the write\"\n\ncontrol gives(a : &~u32)\n    ⊢ a < 1000\n    ■ { ok {m : u32} }\n    ⊤ ▷ a ← a + 4\n    ⊤ ▷ ■ ok {a}\n\ncontrol plain(n : u32)\n    ■ { ok {m : u32} }\n    ⊤ ▷ ■ ok {n}\n",
+        )
+        .unwrap();
+        let original = program.print();
+        let mutants = mutate(&program);
+        // The mutants that change the line with `mark` and no other.
+        let changes_only = |mark: &str| -> Vec<usize> {
+            mutants
+                .iter()
+                .enumerate()
+                .filter(|(_, mutant)| {
+                    let text = mutant.program.print();
+                    text.lines().count() == original.lines().count()
+                        && original
+                            .lines()
+                            .zip(text.lines())
+                            .all(|(old, new)| old == new || old.contains(mark))
+                })
+                .map(|(at, _)| at)
+                .collect()
+        };
+        let sample = |mark: &str| {
+            let drawn = sample_with(
+                3,
+                usize::MAX,
+                effort,
+                changes_only(mark).into_iter().map(|at| (1, at)),
+                |_| program.clone(),
+                fuzz::checker,
+            );
+            assert!(drawn.gaps.is_empty(), "{mark}: {:?}", drawn.gaps);
+            assert!(!drawn.sample.is_empty(), "no accepted mutant of `{mark}`");
+            for kept in &drawn.sample {
+                // Each control but `plain` is lent a place, and `plain` runs.
+                assert!(0 < kept.lent && kept.lent < kept.runs, "{}", kept.show());
+            }
+            drawn
+        };
+        // The line of the sums of a draw: of the runs that are lent a
+        // place, `otherwise` leave another list, and `alone` of those
+        // differ from the program's run in that alone.
+        let sums = |drawn: &Drawn, otherwise: fn(&Sampled) -> u64, alone: fn(&Sampled) -> u64| {
+            let total =
+                |count: fn(&Sampled) -> u64| -> u64 { drawn.sample.iter().map(count).sum() };
+            Some(format!(
+                "of the {} runs of the kept mutants, {} end `done` or `faulted` with a borrow among the arguments of their entry; {} of them leave another value behind one than the program's run, and {} of those have the end and the events of the program's run",
+                total(|kept| kept.runs),
+                total(|kept| kept.lent),
+                total(otherwise),
+                total(alone)
+            ))
+        };
+        for mark in ["a ← a + 2", "a ← a + 3"] {
+            let drawn = sample(mark);
+            for kept in &drawn.sample {
+                assert!(kept.differ > 0, "{}", kept.show());
+                assert_eq!(
+                    (kept.leave_otherwise, kept.leave_alone),
+                    (kept.differ, kept.differ),
+                    "{}",
+                    kept.show()
+                );
+                assert!(
+                    kept.show().contains(&format!(
+                        "{} differ from the program's, {} of them in what they leave behind a borrowed argument alone\n",
+                        kept.differ, kept.leave_alone
+                    )),
+                    "{}",
+                    kept.show()
+                );
+            }
+            assert_eq!(
+                drawn.lent_runs(),
+                sums(&drawn, |kept| kept.differ, |kept| kept.differ)
+            );
+        }
+        // The write that is given back: another value is left, and shown.
+        // The line of the sums has the runs that leave another list and
+        // none that does so alone.
+        let drawn = sample("a ← a + 4");
+        assert_eq!(drawn.lent_runs(), sums(&drawn, |kept| kept.differ, |_| 0));
+        for kept in &drawn.sample {
+            assert!(kept.differ > 0, "{}", kept.show());
+            assert_eq!(
+                (kept.leave_otherwise, kept.leave_alone),
+                (kept.differ, 0),
+                "{}",
+                kept.show()
+            );
+        }
+        // What is given back and not written: nothing else is left.
+        let drawn = sample("■ ok {7}");
+        assert_eq!(drawn.lent_runs(), sums(&drawn, |_| 0, |_| 0));
+        for kept in &drawn.sample {
+            assert!(kept.differ > 0, "{}", kept.show());
+            assert_eq!(
+                (kept.leave_otherwise, kept.leave_alone),
+                (0, 0),
+                "{}",
+                kept.show()
+            );
+            assert!(
+                kept.show()
+                    .contains(&format!("{} differ from the program's\n", kept.differ)),
+                "{}",
+                kept.show()
+            );
+        }
+        // A program in which no run is lent a place says nothing of it.
+        let plain = crate::text::parse(
+            "control plain(n : u32)\n    ■ { ok {m : u32} }\n    ⊤ ▷ ■ ok {7}\n",
+        )
+        .unwrap();
+        let drawn = sample_with(
+            3,
+            usize::MAX,
+            effort,
+            (0..mutate(&plain).len()).map(|at| (1, at)),
+            |_| plain.clone(),
+            fuzz::checker,
+        );
+        assert!(!drawn.sample.is_empty());
+        assert_eq!(drawn.lent_runs(), None);
     }
 }

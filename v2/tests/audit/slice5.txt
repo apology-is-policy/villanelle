@@ -106,6 +106,13 @@
 ┄ supervises, and seed 16, mutants 211 and 301 in a loop that starts on an
 ┄ exit that the callee never takes. Nineteen of the 100 have an
 ┄ [E-Exhaust] sentence. No mutant of the four controls is in the draw.
+┄ Run again the same day with what a run leaves behind its borrowed
+┄ arguments compared (RG21, oracle section 16.226): the same draw, mutant
+┄ by mutant. Of the 219,296 runs of the 100 mutants, 78,336 end `done` or
+┄ `faulted` with a borrow among the arguments of their entry; 192 of them
+┄ leave another value behind one than the program's run, and each of
+┄ those ends otherwise or has other events as well: no mutant of the
+┄ sample differs from its program in what its runs leave alone.
 
 seed 1, mutant 280, DropGuard in `c0`: equivalent. v4 holds the bytes C3 A9 ED 9F BF, the text of é and U+D7FF, and nothing writes it before d7. So as_text gives text on every run, and l50, which d7.invalid guards, never starts. The checker has no fact that excludes invalid and checks the obligation under ⊤ too. It holds there: p2 ≥ 10 and p3 ≥ 120 make both remainders at least 0, so their product is ≥ -7.
 

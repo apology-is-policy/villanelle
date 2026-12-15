@@ -357,6 +357,9 @@ fn audit_command(arguments: &[String]) -> Result<bool, String> {
         drawn.timed_out,
         drawn.gaps.len()
     );
+    if let Some(line) = drawn.lent_runs() {
+        println!("{line}");
+    }
     for (records, heading, label, suffix) in [
         (
             &drawn.limits,

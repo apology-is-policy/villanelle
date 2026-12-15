@@ -8,6 +8,11 @@
 ┄ bulk operations (RG15). Explained by Claude (two agents, read and checked
 ┄ against the programs and the oracle; 1 carried over from the first draw,
 ┄ for mutants that are the same). Classes: 92 equivalent, 8 valid.
+┄ Run again on 15 December 2026 with what a run leaves behind its borrowed
+┄ arguments compared (RG21, oracle section 16.226): the same draw, mutant
+┄ by mutant. Of the 80,352 runs of the 100 mutants, 37,648 end `done` or
+┄ `faulted` with a borrow among the arguments of their entry, and none of
+┄ them leaves another value behind one than the program's run.
 
 seed 1, mutant 10, SwapStatements in `c0`: equivalent. Both swapped tests `t13` and `t14` are guarded by `t4.false`, which never holds: `i3` is the initial 4 of `l2` (its body has no `↑ l2`), so `t4 : ? 0 < i3` is always true; and neither test reads the other.
 seed 1, mutant 232, ShiftLiteral in `c1`: equivalent. `i19` is always the initial 0 of `l18` (its body has no `↑ l18`), and `0 < 4` and `0 < 5` are both true, so `t22.true` holds either way and the loop exits by `■ right {p1}`.

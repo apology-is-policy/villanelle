@@ -975,7 +975,9 @@ that theirs put after its end, where before it moved every draw. It then
 runs the mutant and the program on the same entries and hosts, at both
 widths of `usize`, with 24 entries for each width, 8 hosts for each entry
 and 200,000 steps of fuel (`audit::Effort`), and counts the runs whose end
-or trace differ. A stuck run of an accepted mutant is a gap and is
+or trace differ, and since 15 December 2026 those that end `done` or
+`faulted` and leave another list behind their borrowed arguments than the
+program's run (section 16.226). A stuck run of an accepted mutant is a gap and is
 reported, not kept. It prints each kept mutant with its change and the
 declaration it changes, and with `--out` writes the program and the mutant
 as core text. `v2/tests/audit/sliceN.txt` explains each mutant of the draw
@@ -10498,7 +10500,8 @@ interpreters record what a run leaves in the places of the borrows among
 the arguments of its entry, they are compared on it, and a directive
 states it. **RG21 is still open**: a compiled run is compared by its end
 and its events as before, and so is a mutant with its program in the
-audits.
+audits. (The second and the third step, sections 16.225 and 16.226,
+close it.)
 
 **The specification.** Section 8 of the core started an execution "on
 arguments of its parameter types" and did not say what an argument of the
@@ -10624,7 +10627,8 @@ The second step of the repair of RG21 (review, section 4): the native
 harness says what a compiled run leaves in the places of the borrows
 among the arguments of its entry, and a compiled run is held to it.
 **RG21 is still open for the audits**, which compare a mutant with its
-program by the end and the events.
+program by the end and the events. (The third step, section 16.226,
+closes it.)
 
 **The harness.** For a run, `main` has a place for each borrow among the
 arguments of the entry, in the order of `oracle::lent`: the slot that it
@@ -10747,6 +10751,117 @@ the control left through its own pointers, and no test of this step is
 of one. As for the interpreters, no generated run was looked at for
 whether what it leaves is what the program should leave: the campaigns
 compare the semantics and compiled code with each other.
+
+### 16.226 What the runs of an audited mutant leave behind their borrowed arguments, 15 December 2026
+
+The third step of the repair of RG21 (review, section 4), which closes
+it: the audit compares a mutant with its program on what their runs
+leave behind the borrows among the arguments of an entry, and the draws
+of the five slices were made again with it.
+
+**The comparison.** `audit::sample_with` runs a kept mutant and its
+program on the same entries, arguments and hosts (section 8) and counts
+the runs of the mutant that differ from the program's. A run differed
+where its end or its trace did. It differs now also where it ends `done`
+or `faulted`, is lent a place, and leaves another list than the
+program's run (`Run.left`, section 16.224): what a caller that goes on
+finds in the places it lent (core, section 6.11). A mutant that changes
+only what a control writes behind a borrowed parameter had no differing
+run and was a candidate for "equivalent"; its runs differ now.
+
+**Three counts** beside the runs and the differing runs of a kept mutant
+(`audit::Sampled`): `lent`, its runs that end `done` or `faulted` with a
+borrow among the arguments of their entry; `leave_otherwise`, those of
+them that leave another list than the program's run; and `leave_alone`,
+those of the latter whose end and events are the program's, the runs
+that only this comparison tells apart. The line of a mutant
+(`Sampled::show`) names the last where there is one, after its count of
+differing runs:
+
+```
+…; R runs, none stuck, D differ from the program's, K of them in what they leave behind a borrowed argument alone
+```
+
+and is as it was where there is none. After the line of the draw, `vn2
+audit` prints the sums over the kept mutants (`Drawn::lent_runs`) where
+a run of one is lent a place, and nothing where none is:
+
+```
+of the N runs of the kept mutants, L end `done` or `faulted` with a borrow among the arguments of their entry; M of them leave another value behind one than the program's run, and K of those have the end and the events of the program's run
+```
+
+**The draws, made again.** `vn2 audit --slice N` for the five slices, in
+a release build of the crate before this step and of the crate with it
+(`cp5/` of the batch: `before-sN.txt`, `after-sN.txt`). The draws of
+slices 1 and 2 are the same bytes: their programs lend an entry nothing.
+In those of slices 3, 4 and 5 the line of every mutant is the same, the
+same mutants with the same counts of runs and of differing runs, and one
+line is added:
+
+| Slice | Runs of the 100 mutants | Lent a place at `done` or `faulted` | Leave another list than the program's run | Of those, with the program's end and events |
+| --- | ---: | ---: | ---: | ---: |
+| 3 | 80,352 | 37,648 | 0 | 0 |
+| 4 | 112,384 | 43,008 | 0 | 0 |
+| 5 | 219,296 | 78,336 | 192 | 0 |
+
+So no run of the 300 explained mutants differs from its program's in
+what it leaves alone, and the count of differing runs of each mutant is
+what it was: none of the 300 is called equivalent because the audit
+could not see what its runs leave, which the review had recorded as not
+looked at. The 192 runs of slice 5 that leave another list end otherwise
+or have other events as well, and were counted as differing before. The
+heads of `v2/tests/audit/slice3.txt`, `slice4.txt` and `slice5.txt` say
+that the draw was run again and give its counts; no explanation in them
+changed.
+
+**Tests.** The module test of `audit.rs`,
+`a_mutant_that_changes_only_what_a_run_leaves_differs_from_its_program`,
+audits the mutants of single lines of a program of four controls. Those
+of a write behind `a : &~u32` that the control gives back nothing of
+(`a ← a + 2`, then `■ ok {7}`), and of a write before a fault (`a ← a +
+3`, then `fault`): each differing run of each kept mutant differs in
+what it leaves alone, and the line of the mutant says so. Those of a
+write that the control gives back (`a ← a + 4`, then `■ ok {a}`): each
+differing run leaves another list and none alone. Those of what a
+control gives back and does not write (`■ ok {7}`): the runs differ and
+none leaves another list, and the line of the mutant is as before this
+step. The line of the sums is held for each of these draws, with its
+four numbers. The draw of a program whose one control has no borrow has
+no line of the sums. In `v2/tests/audit.rs`,
+`the_audit_says_what_the_runs_of_its_mutants_leave` draws the first four
+mutants of slice 3 with a small effort (30 runs, 8 of them lent a place,
+none that leaves another list; each of the four is among the explained)
+and two of slice 1, which have no line; and
+`the_command_prints_what_the_runs_of_its_mutants_leave` runs `vn2 audit
+--slice 3 --count 4` and `--slice 1 --count 4` and finds the line once,
+directly after the line of the draw, in the first and not in the second.
+
+**Breaks** (`m_cp5.txt` and its two logs, of the batch). 15 were written,
+each one change at one place: the comparison of what is left switched
+off, taken at `done` alone, and taken for a run that is lent nothing;
+the count of the lent runs and that of the runs that leave another list,
+each fed by the other's condition; a run that leaves another list not
+counted as differing; the runs that differ in what they leave alone
+taken without the one and without the other of their two conditions; the
+line of a mutant that never names them and that always does; the line of
+the sums printed where no run is lent a place and never printed, and
+with one of its sums in the place of another, at two places; and `vn2
+audit` without the line. As first run (`mutants-cp5.log`), 14 failed a
+test and one passed every test: the line of the sums with the count of
+the runs that leave another list alone in the place of the count of
+those that leave another list. In every draw of the tests the two were
+equal, both the differing runs or both 0. The module test holds the
+line of the sums now for each of its draws, that of the write that is
+given back among them, where the counts differ, and all 15 fail a test
+(`mutants-cp5b.log`): fourteen the module test, and the last, of the
+command, `the_command_prints_what_the_runs_of_its_mutants_leave`.
+
+Not done. No generated run was looked at for whether what it leaves is
+what its program should leave: the interpreters, compiled code and the
+audit compare runs with each other. The audit runs its mutants in the
+oracle alone, as before. A C host that calls a compiled control reads
+what the control left through its own pointers, and no test of these
+three steps is of one (section 16.225).
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

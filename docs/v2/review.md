@@ -197,7 +197,9 @@ declared controls gave nothing back, held a mutant that removed the push
 of `append_shared` and differed on none of its 3,072 runs: a run shows
 its end and its events, and nothing of what it leaves behind a borrow.
 The controls now give back what they wrote, and that draw was made
-again. The blind spot itself is open (RG21, section 4).
+again. The blind spot itself was closed the same day (RG21, section 4):
+the audit compares what the runs of a mutant leave, and the draw, run
+again with it, is the same mutant by mutant.
 
 On 4 December the author chose to record ordinary equivalence and
 distinguishing storage refusals separately. The ordinary class compares
@@ -1445,9 +1447,10 @@ and numbers other than 0. An arm that gives a cell the number 0 fails
 it. The ten programs have no finding now, and the 225 programs with
 cells among the first 900 have none in 68,466 runs.
 
-**RG21. A run showed nothing of what it leaves behind a borrowed argument.
-Open for the audits.** Found on 15 December 2026 by the audit of slice 5,
-while the generator was taught to write cells (oracle section 16.223). What two
+**RG21. A run showed nothing of what it leaves behind a borrowed
+argument.** Found on 15 December 2026 by the audit of slice 5, while the
+generator was taught to write cells (oracle section 16.223), and closed
+the same day in the three steps below. What two
 runs are compared by is the end and the events of each
 (`differential::differ`, and the same for a compiled run). The place that
 the harness makes for a borrowed argument of an entry is released after
@@ -1535,11 +1538,54 @@ under the directive without `leaves` ends `undefined: the run ended as
 `done ok {}` and leaves (7) behind its borrowed arguments, where (3) is
 to be left`. The step found RB33 (section 7): the harness freed nothing
 of what stands behind the borrows of a view argument. Held by
-`v2/tests/left_behind_native.rs`. **Still open:** the audits compare a
-mutant with its program by the end and the events (`audit.rs`), and the
-300 explained mutants of slices 3 to 5 are not drawn again; and what the
-generated runs leave was compared between the semantics and compiled
-code and looked at by nobody.
+`v2/tests/left_behind_native.rs`. Left for the third step: the audits
+compared a mutant with its program by the end and the events
+(`audit.rs`), and the 300 explained mutants of slices 3 to 5 had not
+been drawn again.
+
+Third step, the same day (oracle section 16.226), which closes the
+finding. The audit counts a run of a mutant as differing from the
+program's also where it ends `done` or `faulted` and leaves another list
+behind its borrowed arguments (`audit::sample_with`). For each kept
+mutant it counts the runs that are lent a place, those of them that
+leave another list than the program's run, and those of the latter that
+have the program's end and events (`Sampled.lent`, `leave_otherwise`,
+`leave_alone`); the line of a mutant names the last, and `vn2 audit`
+prints the sums after the line of the draw. In the module test, each
+accepted mutant of a write that its control gives back nothing of (`a ←
+a + 2`, then `■ ok {7}`) has runs that differ from the program's in what
+they leave alone, after a fault as at `done`: before this step it had
+none that differ. The draws of the five slices were run again. Those of
+slices 1 and 2 are the same bytes, and in those of slices 3 to 5 every
+mutant has the runs and the differing runs it had. Of the 80,352 runs of
+the 100 mutants of slice 3, 37,648 end `done` or `faulted` with a borrow
+among the arguments of their entry, and none leaves another list than
+the program's run; of the 112,384 of slice 4, 43,008 and none; of the
+219,296 of slice 5, 78,336 and 192, each of which ends otherwise or has
+other events as well. So none of the 300 explained mutants is called
+equivalent because the audit could not see what its runs leave, no
+explanation changed, and the heads of the three files give the counts.
+Held by the module test of `audit.rs`
+(`a_mutant_that_changes_only_what_a_run_leaves_differs_from_its_program`)
+and by `the_audit_says_what_the_runs_of_its_mutants_leave` and
+`the_command_prints_what_the_runs_of_its_mutants_leave` in
+`v2/tests/audit.rs`; each of 15 breaks fails one of them, one of them
+since the module test holds the line of the sums for every draw it
+makes.
+
+Of what the finding recorded as not looked at, the third question is
+answered so. The other two (which generated controls write behind a
+borrowed parameter and show nothing of the write, and how many runs
+enter one) were not counted, and are no longer questions of what the
+evidence missed: since the first two steps the campaigns compare the
+places of every run between the two semantics, and with compiled code
+where a campaign compiles, and the hosted campaigns of the second step
+had no finding (in the wide campaign of slice 5, 623,005 runs end `done`
+or `faulted` with a borrow among the arguments of their entry and
+259,398 of them leave a place changed). **Not done:** what the generated
+runs leave was compared between the semantics, with compiled code and
+between a mutant and its program, and looked at by nobody for whether it
+is what the program should leave.
 
 ## 5. Checker (`check.rs`, `facts.rs`, `kernel.rs`, `bdd.rs`)
 
@@ -5594,7 +5640,7 @@ A finding is closed here with the date and the test that holds it.
 | RG18 | Closed 11 December 2026. A [J6] limit is a replayable finding with its original mutation and available oracle witness. The normal harness regression and the one-seed CLI comparison distinguish it from a semantic rejection and a timeout (section 4). |
 | RG19 | Closed 11 December 2026. A checker panic, [M1] or [V1] is reported as an internal failure. An injected CLI audit retains its source, its diagnostic and the later accepted sample (section 4). |
 | RG20 | Closed 15 December 2026. `host::ValueDraw::value` had no arm for a cell and gave every type without one the integer 0: a run of a control with a cell of a vector among its parameters was no execution (36 findings in each of the ten programs with cells among seeds 1 to 40 of slice 5), and a cell of a number always held 0. A cell is drawn as a value of what it holds, and the match names the types of its last arm. `a_run_is_given_cells_that_hold_values_of_their_types_rg20` (`v2/tests/generated_cells.rs`), which an arm that gives 0 fails (section 4) |
-| RG21 | Open since 15 December 2026, for the audits; repaired the same day for the two interpreters and the directives (`Run.left`, `leaves (v̄)`, core sections 6.11 and 8, oracle section 16.224; `v2/tests/left_behind.rs`) and for compiled runs (the `LEFT` line of the native harness, `NativeRunSpec::leaves`, oracle section 16.225; `v2/tests/left_behind_native.rs`). As found: a run is compared by its end and its events, so what a control leaves behind a borrowed argument of the entry is seen by no run: two controls that differ only in a write through `&~τ` are the same to `vn2 test`, to the campaigns and to the audit, which drew a mutant without the push of `append_shared` that differed on none of 3,072 runs. The four controls that a program with cells declares give back what they wrote. Not looked at: the 300 explained mutants of slices 3 to 5, and whether what a generated run leaves is what its program should leave. To close: the audits compare a mutant with its program on what their runs leave, and are drawn again (section 4) |
+| RG21 | Closed 15 December 2026, in three steps: the two interpreters and the directives (`Run.left`, `leaves (v̄)`, core sections 6.11 and 8, oracle section 16.224; `v2/tests/left_behind.rs`), compiled runs (the `LEFT` line of the native harness, `NativeRunSpec::leaves`, oracle section 16.225; `v2/tests/left_behind_native.rs`), and the audits, which count a run of a mutant as differing where it leaves another list than the program's run (oracle section 16.226; the module test of `audit.rs`, and `the_audit_says_what_the_runs_of_its_mutants_leave` and `the_command_prints_what_the_runs_of_its_mutants_leave` in `v2/tests/audit.rs`). As found: a run is compared by its end and its events, so what a control leaves behind a borrowed argument of the entry is seen by no run: two controls that differ only in a write through `&~τ` are the same to `vn2 test`, to the campaigns and to the audit, which drew a mutant without the push of `append_shared` that differed on none of 3,072 runs. The four controls that a program with cells declares give back what they wrote. The draws of the 300 explained mutants of slices 3 to 5, run again, are the same mutant by mutant, and no run of them differs from its program's in what it leaves alone. Not looked at: whether what a generated run leaves is what its program should leave (section 4) |
 | RB1 | Closed 23 November 2026. `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (`v2/tests/backend_slice2.rs`) compiles the files of `v2/tests/slice2/` that the checker accepts whole, `erased_nested_ownership.core` and `checked_faults_and_boundaries.core`, and compares the 36 runs of their directives with the oracle at `-O0` and `-O2`, end and trace; 19 of them differed before. `vn2 fuzz --slice 2 --native` gave no difference on 300 programs |
 | RB2 | Closed 23 November 2026 (with RO4). The controls `retries` and `collects` of `checked_faults_and_boundaries.core`, in the same test |
 | RB3 | Closed 23 November 2026. The controls `passes_on`, `keeps_message`, `faults_again`, `retries_with_text` and `supervises` of the same file, whose messages own memory, in the same test |

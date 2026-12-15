@@ -139,6 +139,89 @@ fn the_explained_mutants_are_those_the_audit_draws() {
     }
 }
 
+/// The audit compares a mutant with its program on what their runs leave
+/// behind the borrows among the arguments of an entry, and says how many
+/// runs are lent a place (RG21; oracle section 16.226). The first mutants
+/// that a draw of slice 3 keeps have such runs, and none leaves another
+/// value than the program's run; a draw of slice 1, whose programs have no
+/// borrow, says nothing of it.
+#[test]
+fn the_audit_says_what_the_runs_of_its_mutants_leave() {
+    let effort = villanelle_v2::audit::Effort {
+        entries: 2,
+        hosts: 1,
+        fuel: 20_000,
+        seconds: 60,
+    };
+    let drawn = villanelle_v2::audit::sample(3, 40, 4, 1, effort);
+    assert_eq!(drawn.sample.len(), 4);
+    assert!(drawn.gaps.is_empty(), "{:?}", drawn.gaps);
+    assert_eq!(
+        drawn.lent_runs().as_deref(),
+        Some(
+            "of the 30 runs of the kept mutants, 8 end `done` or `faulted` with a borrow among the arguments of their entry; 0 of them leave another value behind one than the program's run, and 0 of those have the end and the events of the program's run"
+        )
+    );
+    let explained = audited(3);
+    for sampled in &drawn.sample {
+        assert!(
+            explained
+                .iter()
+                .any(|entry| (entry.seed, entry.index) == (sampled.seed, sampled.index)),
+            "seed {}, mutant {} is not explained",
+            sampled.seed,
+            sampled.index
+        );
+        assert_eq!(sampled.leave_alone, 0, "{}", sampled.show());
+    }
+    let without = villanelle_v2::audit::sample(1, 25, 2, 1, effort);
+    assert_eq!(without.sample.len(), 2);
+    assert_eq!(without.lent_runs(), None);
+}
+
+/// `vn2 audit` prints that line after the line of the draw, where a run of
+/// a kept mutant is lent a place, and does not where none is.
+#[test]
+fn the_command_prints_what_the_runs_of_its_mutants_leave() {
+    let printed = |slice: &str| -> Vec<String> {
+        let ran = std::process::Command::new(env!("CARGO_BIN_EXE_vn2"))
+            .args(["audit", "--slice", slice, "--count", "4"])
+            .output()
+            .expect("vn2 runs");
+        assert!(
+            ran.status.success(),
+            "{}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        String::from_utf8_lossy(&ran.stdout)
+            .lines()
+            .map(str::to_string)
+            .collect()
+    };
+    let with = printed("3");
+    let drawn = villanelle_v2::audit::sample(3, 40, 4, 1, Default::default());
+    let line = drawn.lent_runs().expect("a run of slice 3 is lent a place");
+    let draw = with
+        .iter()
+        .position(|printed| printed.starts_with("slice 3, seeds 1 to 40, draw 1: 4 accepted"))
+        .expect("the line of the draw");
+    assert_eq!(with.get(draw + 1), Some(&line), "{with:#?}");
+    assert_eq!(with.iter().filter(|printed| **printed == line).count(), 1);
+    let without = printed("1");
+    assert!(
+        without
+            .iter()
+            .any(|printed| printed.starts_with("slice 1, seeds 1 to 25, draw 1: 4 accepted")),
+        "{without:#?}"
+    );
+    assert!(
+        !without
+            .iter()
+            .any(|printed| printed.contains("of the kept mutants")),
+        "{without:#?}"
+    );
+}
+
 /// The seeds and the number of draws that the head of the sample of `slice`
 /// gives: "(seeds 1 to S, draw 1): D draws".
 fn drawn_from(slice: u8) -> (u64, usize) {
