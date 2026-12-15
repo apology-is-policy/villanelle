@@ -1,0 +1,11 @@
+┄ The built-in operation `as_text` as a kernel (core, [E-AsText]): the
+┄ bytes lent are read as text, and a call gives the number of the bytes
+┄ where they are text, or of those before the first that is part of none.
+
+pub control validate(bytes: &[u8]) ■ text {n: usize} │ invalid {at: usize}
+│ Δ as_text(bytes): text {value} → ■ text {len(value)} │ invalid {at} → ■ invalid {at}
+╵
+
+//! check
+//! run validate([104, 195, 169]) => done text {3}
+//! run validate([104, 195]) => done invalid {1}

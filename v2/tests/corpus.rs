@@ -602,7 +602,9 @@ fn verify_native_specs(label: &str, program: &Program, specs: &[NativeRunSpec], 
 /// The built-in operations of the core (section 6.6), which the prelude
 /// lists with their contracts: the bulk operations `split_off`, `append` and
 /// `pop_first` and checked arithmetic among them, which the author added on
-/// 2 December 2026, and the block move `slide`, on 14 December.
+/// 2 December 2026, the block move `slide`, on 14 December, and `as_text`,
+/// which reads bytes as text, the second of the two views the author chose
+/// that day.
 const OPERATIONS: &[&str] = &[
     "push",
     "pop",
@@ -617,6 +619,7 @@ const OPERATIONS: &[&str] = &[
     "entry_at",
     "pop_first",
     "emit",
+    "as_text",
     "checked_add",
     "checked_sub",
     "checked_mul",
@@ -807,6 +810,10 @@ control trim_of(text: string) ■ done {trimmed: string}
 │ ■ done {the_trim(text)}
 ╵
 
+control text_of(bytes: [u8]) ■ text {value: string} │ invalid {at: usize}
+│ ■ Δ the_as_text(&bytes): text {value} → text {clone(value)} │ invalid {at} → invalid {at}
+╵
+
 //! run push_on([1, 2], 3) => done done {[1, 2, 3]}
 //! run push_on([], 3) => done done {[3]}
 //! run pop_from([1, 2]) => done item {2, [1]}
@@ -842,6 +849,9 @@ control trim_of(text: string) ■ done {trimmed: string}
 //! run pop_first_of(∅) => done empty {∅}
 //! run emit_of("hi") => done done trace [emit("hi") -> done]
 //! run trim_of("  a b ") => done done {"a b"}
+//! run text_of([104, 195, 169]) => done text {"hé"}
+//! run text_of([]) => done text {""}
+//! run text_of([104, 195, 40]) => done invalid {1}
 //! run the_checked_add(40, 2) => done sum {42}
 //! run the_checked_add(9223372036854775807, 1) => done overflow
 //! run the_checked_sub(2, 44) => done difference {-42}
@@ -869,7 +879,7 @@ fn each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle
             "{name} is no operation of the core"
         );
     }
-    assert_eq!(names.len(), 18, "{names:?}");
+    assert_eq!(names.len(), 19, "{names:?}");
     let program = format!("{}{PRELUDE_RUNS}", prelude_program(&entries));
     let report = script::check_surface(&program);
     assert!(
@@ -877,5 +887,5 @@ fn each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle
         "{:?}\n{program}",
         report.failures
     );
-    assert_eq!(report.runs, 43);
+    assert_eq!(report.runs, 46);
 }

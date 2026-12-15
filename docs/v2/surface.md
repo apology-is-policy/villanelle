@@ -878,6 +878,10 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   A vector's checked block move is `Δ v.slide(i, j): moved │ out_of_bounds`,
   which moves the element at `i` to `j`. Its call form is
   `Δ slide(~v, i, j)`, and its indices have type `usize` too.
+  Bytes are read as text by `Δ b.as_text(): text {value} │ invalid {at}`,
+  where `b` is a vector of `u8`, a shared borrow of one or a byte view
+  `bytes(p)`; the receiver is lent shared, and `value` is a `&string` that
+  holds its loan. Its call form is `Δ as_text(b)` (core, [E-AsText]).
 
 - **[U19] Tasks.** The task forms are the core's own (core, sections 6.12 and
   7.8), with arguments passed as [U11] says:
@@ -1477,3 +1481,4 @@ and what asked for it:
 | 13 December 2026 | Section 4.3 has the select `‽ c → a │ b`, and [G8] its word `!?`. | The author's choice of the select in the core (core, [E-Select]). |
 | 14 December 2026 | [U12] lists the method and call forms for the checked block move `slide`. | The author's choice of a public block move for the insertion of the stable sort, with the two outcomes of core section 6.6. |
 | 14 December 2026 | Section 4.3 has the byte view `bytes(p)`, written where a shared borrow of a vector of `u8` is expected, with or without `&`. | The author's choice of 14 December 2026 of two built-in views between text and bytes (core, [E-Bytes]). |
+| 15 December 2026 | [U12] lists the method and call forms of `as_text`, which reads bytes as text. | The second of the two views that the author chose on 14 December 2026 (core, [E-AsText]). |

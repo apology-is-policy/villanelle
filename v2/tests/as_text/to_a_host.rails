@@ -1,0 +1,18 @@
+┄ Bytes read as text across the C interface ([E-AsText] of the core): a C
+┄ caller lends bytes and is given the text that they are, which points into
+┄ them, or the number of the bytes before the first that is no text; and a
+┄ host control is given that text.
+
+extern control shout(text: &string) ■ heard {n: usize} uses io
+
+pub control read(line: &[u8]) ■ text {value: &string ∈ line} │ invalid {at: usize}
+│ forward as_text(line)
+╵
+
+pub control say(line: &[u8], from: usize) ⊢ from ≤ len(line)
+    ■ said {n: usize} │ invalid {at: usize}
+    uses io
+│ Δ as_text(line[from..len(line)]): text {value} │ invalid {at} → ■ invalid {at}
+│ Δ shout(value): heard {n}
+│ ■ said {n}
+╵

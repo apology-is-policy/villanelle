@@ -70,8 +70,14 @@ trait iterator
 ┄ Text. The functions are effect-free and have one result. The bytes of a
 ┄ text are reached by no operation: `bytes(p)` is the byte view of the core
 ┄ ([E-Bytes]), written where a shared borrow of a vector of u8 is expected.
+┄ `as_text` reads bytes as text where they are well-formed UTF-8 and copies
+┄ nothing; where they are not, `at` is the number of the bytes before the
+┄ first that is part of no scalar ([E-AsText]).
 function trim(text: &string): string
 emit(text: &string) ■ done uses console.write
+as_text(bytes: &[u8])
+    ■ text {value: &string ∈ bytes} ⇐ len(value) = len(bytes)
+    ■ invalid {at: usize} ⇐ at < len(bytes)
 
 ┄ Checked arithmetic, for each integer type, written here at i64. An infix
 ┄ operator is used where the result is proved to fit, and one of these where

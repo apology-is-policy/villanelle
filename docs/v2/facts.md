@@ -272,7 +272,12 @@ piece of program text denotes at a statement.
   of its bounds where it is made; nothing is known of its elements.
   A byte view `&bytes(p)` (core, [E-Bytes]) is a logical name of its own as
   well, a vector of `u8` whose length is `len(p)`; nothing is known of its
-  bytes, and nothing of the text follows from them.
+  bytes, and nothing of the text follows from them. The text that `as_text`
+  gives (core, [E-AsText]) is a payload field, so a logical name of its own
+  as well: the contract of the operation gives it the length of the bytes,
+  and gives `at` as less than that length on `invalid`; the logic has no
+  term for well-formed bytes, so neither alternative is excluded for any
+  operand, a byte view included.
   The length of a text slice in bytes is the same difference under
   [P5]. The predicate `is_scalar_boundary(s, i)` has equal answers for
   equal text and position. Zero and `len(s)` are boundaries of `s`,
@@ -1391,3 +1396,13 @@ it.
     the text, to its scalar boundaries or to another view of it. That
     loses facts and admits nothing false: a statement about a byte of a
     literal, true in every run, is not proved.
+
+38. **15 December 2026, [I7]: bytes read as text.** The core has the
+    built-in operation `as_text` ([E-AsText]), the second of the two views
+    the author chose on 14 December 2026. [I7] says what the logic knows
+    of it: the two conditions of its contract, on lengths. The logic has no
+    predicate for well-formed bytes, so a decision on `as_text` has both
+    alternatives live whatever its operand is, the byte view of a text
+    included, which every run answers with `text`. That loses a fact and
+    admits nothing false: a program handles an alternative that no run
+    takes.

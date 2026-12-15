@@ -9054,7 +9054,7 @@ is a shared borrow of the text `p` read as the vector of its UTF-8 bytes,
 of the type `&[u8]` ([E-Bytes], section 6.1, [C1], [L1] of the core; [I7]
 of the fact logic; section 4.3 of the surface). The form and the name are
 the specification's (core section 11). The second view, which reads bytes
-as text, is not in the crate.
+as text, followed on 15 December (section 16.216).
 
 - No reader changed: `&bytes(p)` is the borrow of a call, which the core
   text and Rails read already. `resolve` makes the bytes the last step of
@@ -9143,6 +9143,135 @@ Not done here: the generator writes no byte view and no mutation aims at
 [E-Bytes], so the campaigns do not reach it; no timing was taken, since
 the view emits no code of its own. The fact logic knows the number of the
 bytes of a view and nothing of the bytes (fact logic, change 37).
+
+### 16.216 Bytes read as text, 15 December 2026
+
+The second of the two views that the author chose for the port of phase 8
+(14 December 2026; plan, phase 5): the built-in operation `as_text` takes a
+shared borrow of a vector of `u8` and decides whether its bytes are
+well-formed UTF-8. It gives `text {value}`, a shared borrow of the same
+place read as text, or `invalid {at}`, the length of the longest
+well-formed prefix ([E-AsText] and section 6.1 of the core; [I7] of the
+fact logic; [U12] of the surface; the prelude). The name, the names of the
+alternatives and their fields are the specification's (core section 11).
+
+- `resolve` gives the operation its contract (`BuiltinOp::AsText`): the
+  operand is built for the type `&[u8]`, so a borrow of a place, a name of
+  that type, a slice and a byte view are operands, and `value` has the
+  origin of the operand.
+- A place of the oracle and of the erased semantics has a third reading
+  (`oracle::Reading::Text`): a vector of `u8`, or a range of one, as the
+  text its bytes encode. `RuntimePlace::text` makes it, and of the bytes of
+  a text it makes the stored reading again, as `bytes` does of a vector
+  read as text; so the text of a byte view is the text, held to its
+  scalar boundaries where the view was a range. The oracle reads the bytes
+  through the tag of the borrow ([B1]), asks the standard library whether
+  they are text (`bytes_text`, `String::from_utf8` and `valid_up_to`), and
+  makes the text a borrow of its own through that tag ([B3]). The erased
+  interpreter reads the table of [E-AsText] (`well_formed`) and decodes
+  each scalar by it (`decoded`), so the two say what is well-formed, and
+  what text the bytes are, in two ways and are compared on every run. The
+  operation is counted as `E-AsText`.
+- The checker gives each alternative the condition of the prelude:
+  `len(value) = len(bytes)` on `text` and `at < len(bytes)` on `invalid`
+  (`apply_builtin_facts`). It has no term for well-formed bytes, so both
+  alternatives are live for every operand, a byte view included (fact
+  logic, change 38); an alternative that the lengths exclude is reported
+  by [U16].
+- Compiled code calls `@vn2_utf8_prefix` (`codegen/utf8_prefix.ll`,
+  emitted where a module uses the operation), which gives the length of
+  the longest well-formed prefix: letters sixteen at a time while none of
+  sixteen has its high bit, then one at a time, and a sequence by its
+  first byte, which gives the bounds of the second. The text is the two
+  words of the bytes that were lent (`codegen/as_text.rs`): nothing is
+  copied.
+- Rails has the method form `b.as_text()` on a vector of `u8`, a borrow of
+  one or a byte view, and the call form `as_text(b)`; the text has the
+  origins of the receiver. `as_text` is a built-in operation of a module
+  ([U21]): a declared control of the name is called by the plain call, and
+  the method form reaches the built-in.
+
+`v2/tests/as_text.rs` (10 tests) runs `v2/tests/as_text/e_as_text.core`
+(39 runs, 32 compared with the erased semantics; stuck `X4 B1`,
+`X7 E-Oblige`, `X7 E-Slice`): bytes that are text and bytes that are not,
+no bytes, the text in a payload with its origin and the conditions of the
+prelude proved of it, the text stepped through, asked for a boundary,
+compared, measured by a function and cut to a range, a range of a vector
+read as text, a range of the bytes of a text read as text at and inside
+its scalar boundaries, the bytes of the text again and the text of those,
+the bytes of a field, of an element and of what a box holds, a write
+beside the bytes and one after the last use of the text. It holds the
+checker to the file: the checker refuses exactly the seven controls with a
+stuck run, by [P5] where a run cuts the text inside a scalar, by [L3]
+where a byte is written or pushed under the text or the bytes are read
+through a borrow that a write ended, and by [P1] for three statements
+that the contract does not give (a text has a byte, a prefix has one,
+more than one byte follows the prefix).
+
+The table of [E-AsText] is a test of its own: 18 sequences at the bounds
+of its rows, each with the scalar it encodes, and 46 just outside them or
+cut short, each between letters in seven ways (none, and enough that
+compiled code tests letters sixteen at a time before the sequence, after
+it or both), and three where `at` follows a scalar of several bytes: 451
+runs, in which a well-formed sequence is found where it stands with its
+scalar and an ill-formed one is refused where it begins. The expected
+values are written in the test and computed by none of the three that are
+compared.
+
+`as_text.rails` reads, checks (116 certificates, which validate again
+from their text), runs and formats: the method form and the call form, a
+`forward`, an inferred contract with the type and the origin of the text,
+a walk of its scalars, an interpolation, a slice and a byte view as the
+receiver, and a decision that gives a value. Eight misuses are refused by
+[C1] and three more in Rails; a decision that lists one alternative is
+refused by [C2], and its run that takes the other has no arm (X10); a
+text given out under the origin of another parameter is refused by [L4].
+A declared control `as_text` is called, and in Rails the method form
+still reaches the built-in. An `invalid` arm for a vector of no bytes is
+reported by [U16]. The prelude's entry is proved and run with the others
+(`tests/corpus.rs`, 46 runs). In compiled code every run that ends agrees
+with the oracle and the erased semantics at both widths, unoptimized and
+optimized (32 runs, the 451 of the table and 1), and a C caller
+(`as_text/host.c`) is given the text as `struct vn2_text_span` at the
+address of the bytes it lent, the position for bytes cut inside a scalar
+and for a surrogate after 33 letters, and lends bytes that end where a
+page that may not be read begins, letters alone and letters before a
+sequence cut short, so that a byte read past the bytes lent ends the
+process.
+
+Sixty-one of sixty-one breaks of the new code each fail one of these
+tests (`python3 -B mutants.py V2 as_text LIST`, the list kept with the
+batch's records): in the oracle the two readings confused each way, the
+text read as the vector, no access through the borrow, no borrow of its
+own for the text, and `at` one more or zero; in the erased interpreter
+each bound of the table widened, a first byte dropped, the bits of a
+first and of a following byte, one byte too few after `E0`, the text at
+the stored reading, and `at` one more; in the checker the two facts
+exchanged, each weakened, each strengthened past what a run gives, none,
+and no report by [U16]; in `resolve` a text with no origin; in compiled
+code the alternatives exchanged, `at` the length, an empty text, each
+bound of the validator widened and each exact bound refused, a sequence
+read past the bytes left, sixteen bytes read where eight are left, the
+second eight of sixteen not tested, and `FF` taken for a letter; in the
+surface no origin, arguments dropped in either form, the method on a
+vector of any type, and the name not a built-in of a module. The break
+that reads sixteen bytes where eight are left gives every answer right:
+with it, and with the C caller's bytes at the end of a page left out, all
+ten tests pass, and with those bytes the process ends at the read. On
+this machine nothing else sees a read of that kind.
+
+Timed on an Apple M2 against `std::str::from_utf8` of Rust on the same
+bytes (`experiments/bytes_as_text`: six patterns of scalars at 16 to
+65,536 bytes, every call checked against Python's decoder, no
+allocation): compiled Villanelle takes 0.643 to 1.077 times the time of
+Rust, 0.948 in the geometric mean of 24 cases, with nine above 1. Another
+project's job was running, and no x86-64 machine was measured.
+
+Not done here: the generator writes neither view and no mutation aims at
+[E-Bytes] or [E-AsText], so the campaigns reach neither. The fact logic
+excludes neither alternative for any operand: a program that reads the
+bytes of a text as text writes an arm for `invalid` that no run takes
+(fact logic, change 38).
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

@@ -1,0 +1,234 @@
+// Bytes read as text ([E-AsText], section 6.1, [L1] of the core; [I7] of
+// the fact logic; the prelude): `Δ as_text(b)` reads the bytes of a shared
+// borrow of a vector of `u8`. Where they are well-formed UTF-8 it gives
+// `text {value}`, a shared borrow of the same place read as text, with the
+// number of the bytes as its length; where they are not, `invalid {at}`,
+// with the length of their longest well-formed prefix. The text holds the
+// loan of the bytes ([L4]): a byte written while it lives ends it ([B2]).
+
+function size(t : &string) : usize := len(t)
+
+struct packet {id : u32, data : [u8]}
+
+control decode(xs : &[u8])
+    ■ { ok {n : usize, c : string} │ bad {at : usize} }
+    ⊤ ▷ d : Δ as_text(xs) ▸ text {value} │ invalid {at}
+    d.text ▷ ⊢ len(value) = len(xs)
+    d.text ▷ ■ ok {len(value), clone(value)}
+    d.invalid ▷ ⊢ at < len(xs)
+    d.invalid ▷ ■ bad {at}
+
+control of(xs : [u8])
+    ■ { ok {n : usize, c : string} │ bad {at : usize} }
+    ⊤ ▷ d : Δ decode(&xs) ▸ ok {n, c} │ bad {at}
+    d.ok ▷ ■ ok {n, ▾c}
+    d.bad ▷ ■ bad {at}
+
+// The text in a payload derives from the parameter that lent the bytes
+// ([L4]), and the conditions of the prelude are proved of it ([P4]).
+control lend(xs : &[u8])
+    ■ { text {t : &string ∈ xs} ⇐ len(t) = len(xs) │ invalid {at : usize} ⇐ at < len(xs) }
+    ⊤ ▷ d : Δ as_text(xs) ▸ text {value} │ invalid {at}
+    d.text ▷ ■ text {value}
+    d.invalid ▷ ■ invalid {at}
+
+// The text is stepped through, asked for a boundary, compared and measured
+// by a function as any text is.
+control walked(xs : [u8])
+    ■ { ok {first : u32, next : usize, edge : bool, same : bool, n : usize} │ bad {at : usize} }
+    ⊤ ▷ d : Δ lend(&xs) ▸ text {t} │ invalid {at}
+    d.invalid ▷ ■ bad {at}
+    d.text ▷ e : Δ $text_step(t, 0) ▸ found {value, next} │ finished
+    d.text ∧ e.finished ▷ ■ ok {0, 0, is_scalar_boundary(t, 1), t = "é", size(t)}
+    d.text ∧ e.found ▷ ■ ok {value, next, is_scalar_boundary(t, 1), t = "é", size(t)}
+
+// The scalar at a byte position of the text, for the table of [E-AsText].
+control scalar_at(xs : [u8], p : usize)
+    ■ { ok {n : usize, scalar : u32, next : usize} │ none {n : usize} │ bad {at : usize} }
+    ⊤ ▷ d : Δ as_text(&xs) ▸ text {t} │ invalid {at}
+    d.invalid ▷ ■ bad {at}
+    d.text ▷ e : Δ $text_step(t, p) ▸ found {value, next} │ finished
+    d.text ∧ e.finished ▷ ■ none {len(t)}
+    d.text ∧ e.found ▷ ■ ok {len(t), value, next}
+
+// X7: a range of the text is held to its scalar boundaries, as of any text.
+control part(xs : [u8], a : usize, z : usize)
+    ■ { ok {c : string} │ bad {at : usize} }
+    ⊤ ▷ d : Δ as_text(&xs) ▸ text {t} │ invalid {at}
+    d.invalid ▷ ■ bad {at}
+    d.text ▷ w : &string := &t[a..z]
+    d.text ▷ ■ ok {clone(w)}
+
+// A range of a vector is read as text: positions count from its first byte.
+control of_range(xs : [u8], a : usize, z : usize) ⊢ a ≤ z ∧ z ≤ len(xs)
+    ■ { ok {n : usize, c : string} │ bad {at : usize} }
+    ⊤ ▷ d : Δ as_text(&xs[a..z]) ▸ text {t} │ invalid {at}
+    d.text ▷ ⊢ len(t) = z - a
+    d.text ▷ ■ ok {len(t), clone(t)}
+    d.invalid ▷ ⊢ at < z - a
+    d.invalid ▷ ■ bad {at}
+
+// The bytes of a text are text, and a range of them is where both its ends
+// are scalar boundaries: `a`, a fox of four bytes and `é` of two.
+control of_view(a : usize, z : usize) ⊢ a ≤ z ∧ z ≤ 7
+    ■ { ok {c : string} │ bad {at : usize} }
+    ⊤ ▷ s : string := "a🦊é"
+    ⊤ ▷ b : &[u8] := &bytes(s)
+    ⊤ ▷ w : &[u8] := &b[a..z]
+    ⊤ ▷ d : Δ as_text(w) ▸ text {t} │ invalid {at}
+    d.text ▷ ■ ok {clone(t)}
+    d.invalid ▷ ■ bad {at}
+
+// The bytes of the text that a vector was read as are the vector's.
+control back(xs : [u8])
+    ■ { ok {n : usize, x : u8, c : [u8]} │ bad {at : usize} }
+    ⊤ ▷ d : Δ as_text(&xs) ▸ text {t} │ invalid {at}
+    d.invalid ▷ ■ bad {at}
+    d.text ▷ b : &[u8] := &bytes(t)
+    d.text ▷ ⊢ len(b) = len(xs)
+    d.text ▷ z : ? len(b) > 1
+    d.text ∧ z.true ▷ ■ ok {len(b), b[1], clone(b)}
+    d.text ∧ z.false ▷ ■ ok {len(b), 0, clone(b)}
+
+// Read as text, as bytes and as text again, the bytes of a vector are the
+// text they were read as first; so are the bytes of a text.
+control twice(xs : [u8])
+    ■ { ok {c : string, e : string} │ bad }
+    ⊤ ▷ s : string := "né"
+    ⊤ ▷ d : Δ as_text(&xs) ▸ text {t} │ invalid {x}
+    ⊤ ▷ f : Δ as_text(&bytes(s)) ▸ text {u} │ invalid {y}
+    d.text ∧ f.text ▷ g : Δ as_text(&bytes(t)) ▸ text {v} │ invalid {z}
+    d.text ∧ f.text ▷ h : Δ as_text(&bytes(u)) ▸ text {w} │ invalid {q}
+    d.text ∧ f.text ∧ g.text ∧ h.text ▷ ■ ok {clone(v), clone(w)}
+    ¬(d.text ∧ f.text ∧ g.text ∧ h.text) ▷ ■ bad
+
+// The bytes of a field, of an element and of what a box holds.
+control within()
+    ■ { ok {a : string, at : usize, c : string} │ other }
+    ⊤ ▷ r : packet := packet {7, [110, 195, 169]}
+    ⊤ ▷ v : [[u8]] := [[120], [121, 255]]
+    ⊤ ▷ k : box⟨[u8]⟩ := box([113])
+    ⊤ ▷ d : Δ as_text(&r.data) ▸ text {f} │ invalid {x}
+    ⊤ ▷ e : Δ as_text(&v[1]) ▸ text {g} │ invalid {at}
+    ⊤ ▷ h : Δ as_text(&k) ▸ text {q} │ invalid {y}
+    d.text ∧ e.invalid ∧ h.text ▷ ■ ok {clone(f), at, clone(q)}
+    ¬(d.text ∧ e.invalid ∧ h.text) ▷ ■ other
+
+// No vector of no bytes is `invalid`: `at` would be less than zero.
+control none_in_empty()
+    ■ { ok {n : usize} }
+    ⊤ ▷ xs : [u8] := []
+    ⊤ ▷ d : Δ as_text(&xs) ▸ text {t} │ invalid {at}
+    d.text ▷ ■ ok {len(t)}
+    d.invalid ▷ ⊥
+
+// A write to another field leaves the text alive.
+control write_beside()
+    ■ { ok {c : string, id : u32} │ bad }
+    ⊤ ▷ ~r : packet := packet {7, [110, 195, 169]}
+    ⊤ ▷ d : Δ as_text(&r.data) ▸ text {t} │ invalid {at}
+    d.invalid ▷ ■ bad
+    d.text ▷ r.id ← 9
+    d.text ▷ ■ ok {clone(t), r.id}
+
+// A byte is written once the text is used no more.
+control write_after()
+    ■ { ok {c : string, x : [u8]} │ bad }
+    ⊤ ▷ ~xs : [u8] := [104, 105]
+    ⊤ ▷ d : Δ as_text(&xs) ▸ text {t} │ invalid {at}
+    d.invalid ▷ ■ bad
+    d.text ▷ c : string := clone(t)
+    d.text ▷ xs[0] ← 255
+    d.text ▷ ■ ok {▾c, ▾xs}
+
+// X4: a byte written under the text ends it.
+control write_under()
+    ■ { ok {c : string} │ bad }
+    ⊤ ▷ ~xs : [u8] := [104, 105]
+    ⊤ ▷ d : Δ as_text(&xs) ▸ text {t} │ invalid {at}
+    d.invalid ▷ ■ bad
+    d.text ▷ xs[0] ← 255
+    d.text ▷ ■ ok {clone(t)}
+
+// X4: so does a change of the shape of the vector ([B5]).
+control push_under()
+    ■ { ok {c : string} │ bad }
+    ⊤ ▷ ~xs : [u8] := [104, 105]
+    ⊤ ▷ d : Δ as_text(&xs) ▸ text {t} │ invalid {at}
+    d.invalid ▷ ■ bad
+    d.text ▷ e : Δ push(&~xs, 33) ▸ done
+    d.text ▷ ■ ok {clone(t)}
+
+// X4: the operation reads the bytes through the borrow it is given,
+// whatever it finds.
+control read_dead()
+    ■ { ok {n : usize} }
+    ⊤ ▷ ~xs : [u8] := [104, 255]
+    ⊤ ▷ b : &[u8] := &xs
+    ⊤ ▷ xs[0] ← 105
+    ⊤ ▷ d : Δ as_text(b) ▸ text {t} │ invalid {at}
+    d.text ▷ ■ ok {len(t)}
+    d.invalid ▷ ■ ok {at}
+
+// X7: nothing says that a text has a byte, that a prefix has one, or that
+// more than one byte follows the prefix.
+control claims_some(xs : [u8])
+    ■ { ok {n : usize} │ bad {at : usize} }
+    ⊤ ▷ d : Δ as_text(&xs) ▸ text {t} │ invalid {at}
+    d.text ▷ ⊢ len(t) > 0
+    d.text ▷ ■ ok {len(t)}
+    d.invalid ▷ ■ bad {at}
+
+control claims_prefix(xs : [u8])
+    ■ { ok {n : usize} │ bad {at : usize} }
+    ⊤ ▷ d : Δ as_text(&xs) ▸ text {t} │ invalid {at}
+    d.text ▷ ■ ok {len(t)}
+    d.invalid ▷ ⊢ at > 0
+    d.invalid ▷ ■ bad {at}
+
+control claims_more(xs : [u8])
+    ■ { ok {n : usize} │ bad {at : usize} }
+    ⊤ ▷ d : Δ as_text(&xs) ▸ text {t} │ invalid {at}
+    d.text ▷ ■ ok {len(t)}
+    d.invalid ▷ ⊢ at + 1 < len(xs)
+    d.invalid ▷ ■ bad {at}
+
+//! run of([104, 105]) => done ok {2, "hi"}
+//! run of([]) => done ok {0, ""}
+//! run of([104, 255, 105]) => done bad {1}
+//! run walked([195, 169]) => done ok {233, 2, false, true, 2}
+//! run walked([]) => done ok {0, 0, false, false, 0}
+//! run walked([97, 128]) => done bad {1}
+//! run scalar_at([97, 240, 159, 166, 138], 1) => done ok {5, 129418, 5}
+//! run scalar_at([97, 240, 159, 166, 138], 5) => done none {5}
+//! run scalar_at([97, 240, 159, 166], 1) => done bad {1}
+//! run part([97, 195, 169], 1, 3) => done ok {"é"}
+//! run part([97, 195, 169], 2, 3) => stuck X7 E-Slice
+//! run part([97, 195], 0, 1) => done bad {1}
+//! run of_range([255, 104, 105, 255], 1, 3) => done ok {2, "hi"}
+//! run of_range([255, 104, 105, 255], 1, 4) => done bad {2}
+//! run of_range([255, 104, 105, 255], 2, 2) => done ok {0, ""}
+//! run of_view(0, 7) => done ok {"a🦊é"}
+//! run of_view(1, 5) => done ok {"🦊"}
+//! run of_view(2, 5) => done bad {0}
+//! run of_view(0, 3) => done bad {1}
+//! run of_view(5, 6) => done bad {0}
+//! run of_view(7, 7) => done ok {""}
+//! run back([97, 195, 169]) => done ok {3, 195, [97, 195, 169]}
+//! run back([97]) => done ok {1, 0, [97]}
+//! run back([200]) => done bad {0}
+//! run twice([104, 105]) => done ok {"hi", "né"}
+//! run twice([104, 255]) => done bad
+//! run within() => done ok {"né", 1, "q"}
+//! run none_in_empty() => done ok {0}
+//! run write_beside() => done ok {"né", 9}
+//! run write_after() => done ok {"hi", [255, 105]}
+//! run write_under() => stuck X4 B1
+//! run push_under() => stuck X4 B1
+//! run read_dead() => stuck X4 B1
+//! run claims_some([104]) => done ok {1}
+//! run claims_some([]) => stuck X7 E-Oblige
+//! run claims_prefix([104, 255]) => done bad {1}
+//! run claims_prefix([255]) => stuck X7 E-Oblige
+//! run claims_more([255, 104, 105]) => done bad {0}
+//! run claims_more([104, 255]) => stuck X7 E-Oblige

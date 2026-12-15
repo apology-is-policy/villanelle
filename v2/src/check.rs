@@ -2802,6 +2802,7 @@ fn changes_collection(op: BuiltinOp, alt_pos: usize) -> bool {
         | BuiltinOp::Get
         | BuiltinOp::EntryAt
         | BuiltinOp::TextStep
+        | BuiltinOp::AsText
         | BuiltinOp::Emit
         | BuiltinOp::CheckedAdd
         | BuiltinOp::CheckedSub
@@ -4624,6 +4625,7 @@ impl<'a> BodyChecker<'a> {
                 | BuiltinOp::EntryAt
                 | BuiltinOp::Emit
                 | BuiltinOp::TextStep
+                | BuiltinOp::AsText
                 | BuiltinOp::TotalOrder
                 | BuiltinOp::Truncate(_)
                 | BuiltinOp::CheckedAdd
@@ -4717,6 +4719,25 @@ impl<'a> BodyChecker<'a> {
                     let finished = self.solver.bdd.not(found);
                     self.solver.add_fact(atom, finished);
                 }
+            }
+            BuiltinOp::AsText => {
+                // The conditions of the contract ([E-AsText], [I7]): the
+                // text has the length of the bytes, and `at` is less than
+                // it. The logic has no term for well-formed bytes.
+                let (Some(bytes), Some(field)) = (arg_terms.first(), field_terms.first()) else {
+                    return;
+                };
+                let len_bytes_id = self.solver.intern_term(AtomTerm::Len(bytes.clone()));
+                let len_bytes = LinearTerm::var(len_bytes_id);
+                let fact = if alt_pos == 0 {
+                    let len_text_id = self.solver.intern_term(AtomTerm::Len(field.clone()));
+                    self.solver.instantiate_all();
+                    self.solver.eq(&LinearTerm::var(len_text_id), &len_bytes)
+                } else {
+                    self.solver.instantiate_all();
+                    self.solver.lt(field, &len_bytes)
+                };
+                self.solver.add_fact(atom, fact);
             }
             BuiltinOp::Get => {
                 if alt_pos == 0
@@ -6015,6 +6036,7 @@ impl<'a> BodyChecker<'a> {
                         | BuiltinOp::Remove
                         | BuiltinOp::Get
                         | BuiltinOp::EntryAt
+                        | BuiltinOp::AsText
                         | BuiltinOp::PopFirst
                         | BuiltinOp::CheckedAdd
                         | BuiltinOp::CheckedSub,

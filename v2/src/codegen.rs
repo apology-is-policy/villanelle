@@ -24,6 +24,7 @@
 //!   cover the names of the bodies around it, so every scope that ends at a
 //!   statement is ended by the formulas of that statement.
 
+mod as_text;
 mod cycles;
 mod guarded_merge;
 mod host_wait;
@@ -1781,6 +1782,8 @@ struct RuntimeRegistry<'a> {
     needed_libc: bool,
     needed_str: bool,
     needed_text_join: bool,
+    /// `@vn2_utf8_prefix`, the validation that `as_text` asks ([E-AsText]).
+    needed_utf8_prefix: bool,
     needed_vec_grow: bool,
     /// `@vn2_vec_release`, which frees the storage of a vector, a tail
     /// ([`vector_tail_bit`]) among them.
@@ -1839,6 +1842,7 @@ impl<'a> RuntimeRegistry<'a> {
             needed_libc: false,
             needed_str: false,
             needed_text_join: false,
+            needed_utf8_prefix: false,
             needed_vec_grow: false,
             needed_vec_release: false,
             needed_eq: BTreeSet::new(),
@@ -2551,6 +2555,9 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
 
     if reg.needed_text_join {
         text_join::runtime(out, u);
+    }
+    if reg.needed_utf8_prefix {
+        as_text::runtime(out, u);
     }
 
     if reg.needed_str {
@@ -7589,6 +7596,7 @@ fn emit_builtin_call(
     let u = em.usize_ty();
     match op {
         BuiltinOp::TextStep => text_step::emit(em, body, arguments, out_slots, on_done),
+        BuiltinOp::AsText => as_text::emit(em, body, arguments, out_slots, on_done),
         BuiltinOp::TotalOrder => emit_total_order(em, body, arguments, out_slots, on_done),
         BuiltinOp::Truncate(target) => {
             emit_truncate(em, body, target, arguments, out_slots, on_done)

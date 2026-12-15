@@ -518,7 +518,12 @@ and a place of a text has elements and ranges as that of a vector has:
 `n` to `n′ - 1`. A borrow **reads** the text at its place, or the range of
 one, in one of two ways: as text, as every borrow of the type `&string`
 does, or **as bytes**, as a byte view does ([E-Bytes]). Read as bytes, the
-value at the place is the vector of those bytes, each a `u8`. The reading
+value at the place is the vector of those bytes, each a `u8`. In the same
+way a borrow reads a vector of `u8` at its place, or the range of one, as
+that vector, or **as text**, as the borrow that `as_text` gives does
+([E-AsText]). Read as text, the value at the place is the text that those
+bytes encode. A text read as bytes and then as text is read as it is
+stored, and so is a vector read as text and then as bytes. The reading
 belongs to the borrow and names no storage: whether a place lies within
 another, and whether two overlap, is as said above, however they are read.
 
@@ -894,7 +899,7 @@ admits `(W′, fault(message), ū)`.
 Built-in operations `op` behave as extern controls with fixed contracts and no
 host state, except for the collection shapes they change by [B5], and the elements exchanged by `swap` or moved by `slide`. They are
 `push`, `pop`, `take`, `swap`, `slide`, `split_off`, `append`, `get`, `insert`, `remove`,
-`entry_at`, `pop_first` and `emit`, and
+`entry_at`, `pop_first`, `emit` and `as_text` ([E-AsText]), and
 `checked_add`, `checked_sub`, `checked_mul` and `checked_div` for each integer
 type, with the contracts of the corpus prelude
 ([`prelude.txt`](corpus/prelude.txt)), which writes those of checked
@@ -988,6 +993,42 @@ returns `slice {text: &string ∈ s}` exactly when `a ≤ b ≤ len(s)` and
 both positions are scalar boundaries. Otherwise it returns `invalid_range`.
 Neither outcome consumes or alters the source. For the example above,
 `1..5` borrows the fox, `2..5` is invalid and `8..8` borrows empty text.
+
+**[E-AsText]** Bytes are **well-formed UTF-8** when they are, one after
+another, sequences of this table, each of which encodes one scalar (the
+Unicode Standard, table 3-7). The bounds are inclusive.
+
+| Scalars | First byte | Second | Third | Fourth |
+| --- | --- | --- | --- | --- |
+| U+0000 to U+007F | `00..7F` | | | |
+| U+0080 to U+07FF | `C2..DF` | `80..BF` | | |
+| U+0800 to U+0FFF | `E0` | `A0..BF` | `80..BF` | |
+| U+1000 to U+CFFF | `E1..EC` | `80..BF` | `80..BF` | |
+| U+D000 to U+D7FF | `ED` | `80..9F` | `80..BF` | |
+| U+E000 to U+FFFF | `EE..EF` | `80..BF` | `80..BF` | |
+| U+10000 to U+3FFFF | `F0` | `90..BF` | `80..BF` | `80..BF` |
+| U+40000 to U+FFFFF | `F1..F3` | `80..BF` | `80..BF` | `80..BF` |
+| U+100000 to U+10FFFF | `F4` | `80..8F` | `80..BF` | `80..BF` |
+
+No scalar has two sequences, none of U+D800 through U+DFFF has one, and
+none lies past U+10FFFF, so the well-formed bytes are exactly the bytes
+that texts are stored as. The empty sequence of bytes is well-formed.
+
+The built-in operation `as_text(bytes)` takes a shared borrow of a vector
+of `u8` and reads the vector through it, a read access ([B1]); it changes
+nothing and copies nothing. Where the bytes are well-formed it selects
+`text` with `value`: a shared borrow that [B3] makes, through the borrow
+`bytes`, of the place of `bytes`, and that reads the place as text (section
+6.1). So `value` is the text that those bytes encode, with their number as
+its length, for as long as the borrow lives: a byte written to the vector
+ends it as a write ends any shared borrow ([B2]). Otherwise the operation
+selects `invalid` with `at`, the greatest `k` for which the first `k` bytes
+are well-formed. That is the position of the first byte that belongs to no
+sequence of the table, so `at < len(bytes)`, and the bytes before it are
+well-formed. Where `bytes` is a byte view ([E-Bytes]), its place is that
+of a text, or of a range of one, and `value` reads it as text again: the
+operation selects `text` for the view of a whole text, and for a range of
+its bytes exactly when both ends of the range are scalar boundaries.
 
 A C caller receiving shared text supplies storage for its byte pointer and
 length. The byte range keeps the origin and lifetime declared on the Rails
@@ -2071,8 +2112,8 @@ the first part of the iterator trait, and the origin `y.*` ([T4], [L1],
 operation are specified by [E-Slice] and [E-Text]. The byte view
 `&bytes(p)` ([E-Bytes], section 6.1, [C1], [L1]) is in the core since
 14 December 2026, the first of the two views between text and bytes that
-the author chose that day; the second, which reads bytes as text, is not
-specified yet.
+the author chose that day, and the second, the built-in operation `as_text`
+that reads bytes as text ([E-AsText], section 6.1), since 15 December.
 
 ## 11. Choices made in this draft
 
@@ -2284,6 +2325,20 @@ declares a function `bytes`. A view is made of a place only, so a literal
 is bound to a name first, and it is shared only, since a byte written
 through it could leave a text that is no encoding of scalars.
 
+The second view is the built-in operation `as_text` (15 December 2026).
+These are this document's and not the author's: the name, the names of its
+alternatives and of their fields, and the payload of `invalid`. It is a
+decision, since bytes may be no text, and `invalid` gives the position of
+the first byte that is part of no scalar, which a reply to a client or a
+diagnostic names; the bytes before it are text. It gives a borrow and copies
+nothing, as the first view does, and an owned text is a `clone` of what it
+gives. What is well-formed is the definition of the Unicode Standard,
+with no other encoding of a scalar admitted, since [E-Text] promises that
+a scalar step finds a scalar. The alternatives considered were a function
+with a precondition, which no program could meet for bytes from a socket,
+and a conversion that consumes the vector and gives an owned text, which
+the port would follow with a copy wherever it keeps the bytes.
+
 ## 12. Changes after acceptance
 
 The author accepted this document on 20 November 2026. What changed afterwards,
@@ -2358,3 +2413,4 @@ and what asked for it:
 | 13 December 2026 | The grammar of expressions has the select `‽ e → e │ e`, with the word `!?`. [E-Select] says that the condition and both branches are evaluated in order and that release code asks for a choice without a jump, which is not promised; [C1] types it and asks that its type be `copy`; [P7] says that both branches owe their obligations unconditionally; [E-Formula] reads it as the conditional. | The author's choice of 13 December 2026. A binary search written with `?` was compiled on x86-64 with a jump where Rust's uses `cmov`, and marking the choice by hand closed the gap (oracle section 16.81). A conditional cannot carry the mark, since only one of its branches may be evaluated. |
 | 14 December 2026 | Section 6.6 and the prelude specify the checked block move `slide`, with the outcomes `moved` and `out_of_bounds`; section 11 records the choice and which names are this document's. | The author's choice of 14 December 2026 for the insertion of the stable sort (plan, phase 5): a public operation that moves one element to another index and those between by one, through an exclusive vector borrow, with the vector unchanged on a bounds miss. |
 | 14 December 2026 | Section 3 has the byte view `&bytes(p)`, a shared borrow of a text read as its UTF-8 bytes, of the type `&[u8]`. Section 6.1 says that a place of a text has bytes as elements and ranges, and that a borrow reads it as text or as bytes; [E-Bytes] says how a view is made and what is read through it; [C1] types it and refuses an exclusive view; [L1] has its loan; sections 10 and 11. | The author's choice of 14 December 2026 for the port of phase 8 (plan, phase 5): two built-in views between text and bytes. This is the first; the form and the name are this document's (section 11). |
+| 15 December 2026 | [E-AsText] defines well-formed UTF-8 by the table of the Unicode Standard and specifies the built-in operation `as_text`, which reads a shared borrow of a vector of `u8` as text: `text {value}` with a shared borrow of the same place that reads it as text, or `invalid {at}` with the length of the longest well-formed prefix. Section 6.1 has the reading as text, section 6.6 lists the operation, the prelude has its contract, and section 11 says which names are this document's. | The second of the two views between text and bytes that the author chose on 14 December 2026 for the port of phase 8 (plan, phase 5). |

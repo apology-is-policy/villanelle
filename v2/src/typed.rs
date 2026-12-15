@@ -1053,6 +1053,10 @@ pub enum BuiltinOp {
     Get,
     /// A Unicode scalar and the byte position immediately after it ([E-Text]).
     TextStep,
+    /// `as_text(bytes)` ([E-AsText], the author's choice of 14 December
+    /// 2026): the bytes lent read as text where they are well-formed UTF-8,
+    /// and the length of their longest well-formed prefix where not.
+    AsText,
     Insert,
     Remove,
     EntryAt,
@@ -1097,6 +1101,7 @@ impl BuiltinOp {
             BuiltinOp::Append => "append",
             BuiltinOp::Get => "get",
             BuiltinOp::TextStep => "$text_step",
+            BuiltinOp::AsText => "as_text",
             BuiltinOp::Insert => "insert",
             BuiltinOp::Remove => "remove",
             BuiltinOp::EntryAt => "entry_at",
@@ -1130,6 +1135,7 @@ impl BuiltinOp {
             | BuiltinOp::Pop
             | BuiltinOp::Get
             | BuiltinOp::TextStep
+            | BuiltinOp::AsText
             | BuiltinOp::Remove
             | BuiltinOp::EntryAt
             | BuiltinOp::PopFirst

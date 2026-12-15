@@ -43,6 +43,9 @@ pub enum Reading {
     /// A text, or a range of one, as the vector of its UTF-8 bytes
     /// ([E-Bytes]).
     Bytes,
+    /// A vector of `u8`, or a range of one, as the text that its bytes
+    /// encode ([E-AsText]).
+    Text,
 }
 
 /// A live runtime location `(scope, var, steps)` referred to by a borrow,
@@ -66,10 +69,24 @@ impl RuntimePlace {
     }
 
     /// The text at `self`, or the range of one that `self` is, read as its
-    /// bytes ([E-Bytes]).
+    /// bytes ([E-Bytes]): a vector read as text is read as it is stored.
     pub fn bytes(&self) -> RuntimePlace {
         let mut out = self.clone();
-        out.reading = Reading::Bytes;
+        out.reading = match self.reading {
+            Reading::Text => Reading::Stored,
+            Reading::Stored | Reading::Bytes => Reading::Bytes,
+        };
+        out
+    }
+
+    /// The bytes at `self`, or the range of them that `self` is, read as
+    /// text ([E-AsText]): a text read as bytes is read as it is stored.
+    pub fn text(&self) -> RuntimePlace {
+        let mut out = self.clone();
+        out.reading = match self.reading {
+            Reading::Bytes => Reading::Stored,
+            Reading::Stored | Reading::Text => Reading::Text,
+        };
         out
     }
 
@@ -1203,10 +1220,14 @@ fn read_place_from_state(
             }
         }
     }
-    Ok(match place.reading {
-        Reading::Stored => current,
-        Reading::Bytes => text_bytes(current),
-    })
+    match place.reading {
+        Reading::Stored => Ok(current),
+        Reading::Bytes => Ok(text_bytes(current)),
+        Reading::Text => match bytes_text(&current) {
+            Ok(text) => Ok(Value::String(text)),
+            Err(_) => fail(10, "E-AsText", "bytes read as text are no text"),
+        },
+    }
 }
 
 /// Recursively dereferences `Value::Ref` and changes no tag ([E-Formula]).
@@ -1484,6 +1505,24 @@ pub(crate) fn text_bytes(value: Value) -> Value {
         ),
         other => other,
     }
+}
+
+/// The text that a vector of `u8` encodes, or the length of its longest
+/// well-formed prefix ([E-AsText]), by the validation of the standard
+/// library.
+pub(crate) fn bytes_text(value: &Value) -> Result<String, usize> {
+    let Value::Vector(items) = value else {
+        return Err(0);
+    };
+    let bytes: Vec<u8> = items
+        .iter()
+        .map(|item| match item {
+            Value::Int(byte) => byte.to_i128().and_then(|byte| u8::try_from(byte).ok()),
+            _ => None,
+        })
+        .collect::<Option<_>>()
+        .ok_or(0usize)?;
+    String::from_utf8(bytes).map_err(|error| error.utf8_error().valid_up_to())
 }
 
 fn value_len(value: &Value) -> Result<Int, Fail> {
@@ -4656,6 +4695,36 @@ impl<'a> Machine<'a> {
                     Ok((0, vec![result]))
                 } else {
                     Ok((1, Vec::new()))
+                }
+            }
+            BuiltinOp::AsText => {
+                // `as_text(bytes: &[u8]) ■ text {value: &string ∈ bytes}
+                // │ invalid {at: usize}`: a read through the borrow, and on
+                // `text` a borrow of the same place that reads it as text.
+                let Value::Ref { place, tag, .. } = vals.remove(0) else {
+                    return fail(10, "E-AsText", "`as_text` requires a borrow of bytes");
+                };
+                self.access_tag(tag, &place, Access::Read)?;
+                let bytes = self.read_place(&place)?;
+                if !matches!(bytes, Value::Vector(_)) {
+                    return fail(10, "E-AsText", "`as_text` of a value that is no vector");
+                }
+                self.count("E-AsText");
+                match bytes_text(&bytes) {
+                    Ok(_) => {
+                        let text = place.text();
+                        let text_tag =
+                            self.create_borrow_tag(tag, text.clone(), BorrowMode::Shared)?;
+                        Ok((
+                            0,
+                            vec![Value::Ref {
+                                mode: BorrowMode::Shared,
+                                place: text,
+                                tag: text_tag,
+                            }],
+                        ))
+                    }
+                    Err(at) => Ok((1, vec![Value::Int(Int::from_u64(at as u64))])),
                 }
             }
             BuiltinOp::TextStep => {

@@ -3983,6 +3983,52 @@ impl<'g, 'a> Builder<'g, 'a> {
                     contract,
                 ))
             }
+            "as_text" => {
+                let [bytes] = arguments else {
+                    return fail(line, "C1", "`as_text` takes 1 argument");
+                };
+                // [E-AsText]: the operand is a shared borrow of a vector of
+                // `u8`, and the text holds the loans of that borrow.
+                let bytes = typer.build(
+                    bytes,
+                    &Type::Ref(
+                        BorrowMode::Shared,
+                        Box::new(Type::Vector(Box::new(Type::Int(IntType::U8)))),
+                    ),
+                )?;
+                let contract = vec![
+                    Alternative {
+                        name: "text".to_string(),
+                        fields: vec![Parameter {
+                            name: "value".to_string(),
+                            ty: Type::Ref(BorrowMode::Shared, Box::new(Type::String)),
+                            origins: vec![0],
+                            held: Vec::new(),
+                        }],
+                        condition: None,
+                    },
+                    Alternative {
+                        name: "invalid".to_string(),
+                        fields: vec![Parameter {
+                            name: "at".to_string(),
+                            ty: Type::Int(IntType::Usize),
+                            origins: Vec::new(),
+                            held: Vec::new(),
+                        }],
+                        condition: None,
+                    },
+                ];
+                Ok((
+                    0,
+                    Operation::Builtin {
+                        op: BuiltinOp::AsText,
+                        target: None,
+                        contract: contract.clone(),
+                    },
+                    vec![bytes],
+                    contract,
+                ))
+            }
             "$text_step" => {
                 let [source, at] = arguments else {
                     return fail(

@@ -24,7 +24,7 @@ use std::path::{Component, Path, PathBuf};
 /// core program, as a control of an imported file does, so that it is called
 /// by its name while the method form reaches the built-in ([U12]). A host
 /// declaration with one takes the built-in's place, as in a core program.
-pub(super) const BUILTIN_OPERATIONS: [&str; 17] = [
+pub(super) const BUILTIN_OPERATIONS: [&str; 18] = [
     "push",
     "pop",
     "take",
@@ -38,6 +38,7 @@ pub(super) const BUILTIN_OPERATIONS: [&str; 17] = [
     "entry_at",
     "pop_first",
     "emit",
+    "as_text",
     "checked_add",
     "checked_sub",
     "checked_mul",

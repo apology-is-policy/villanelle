@@ -1,0 +1,61 @@
+┄ Bytes read as text in Rails ([E-AsText] of the core, [U12]): `b.as_text()`
+┄ and `as_text(b)` decide whether the bytes lent are well-formed UTF-8. The
+┄ text is a shared borrow of the same bytes and holds their loan; it is
+┄ walked, measured, sliced and interpolated as any text is.
+
+control name_of(line: &[u8])
+    ■ name {text: &string ∈ line} ⇐ len(text) = len(line)
+    ■ invalid {at: usize} ⇐ at < len(line)
+│ Δ line.as_text()
+│ ├ text {value} → ■ name {value}
+│ └ invalid {at} → ■ invalid {at}
+╵
+
+control checked(line: &[u8]) ■ text {value: &string ∈ line} │ invalid {at: usize}
+│ forward as_text(line)
+╵
+
+┄ An inferred contract has the type and the origin of the text ([G3]).
+control inferred(line: &[u8]) ■ auto
+│ Δ as_text(line)
+│ ├ text {value} → ■ text {value}
+│ └ invalid {at} → ■ invalid {at}
+╵
+
+control tally(line: &[u8]) ■ scalars {n: usize} │ invalid {at: usize}
+│ Δ line.as_text(): text {value} │ invalid {at} → ■ invalid {at}
+│ ~n: usize := 0
+│ ∀ scalar ∈ value
+│ ║ n ← n +% 1
+│ ■ scalars {n}
+╵
+
+control greet(name: [u8]) ■ said {line: string} │ invalid {at: usize}
+│ Δ name.as_text(): text {value} │ invalid {at} → ■ invalid {at}
+│ ■ said {"hello, {value}!"}
+╵
+
+control word(line: &[u8]) ⊢ len(line) ≥ 3 ■ word {text: &string ∈ line} │ invalid {at: usize}
+│ Δ as_text(line[0..3]): text {value} │ invalid {at} → ■ invalid {at}
+│ ■ word {value}
+╵
+
+control texts()
+    ■ ok {a: string, b: usize, c: usize, d: string, e: usize, f: string, g: usize, h: usize}
+│ data: [u8] := [255, 104, 195, 169, 255]
+│ Δ name_of(data[1..4]): name {text} │ invalid → ■ ok {"", 0, 0, "", 0, "", 0, 0}
+│ Δ checked(data[1..5]): text → b: usize := 0 │ invalid {at} → b: usize := at
+│ c := Δ as_text(data[1..2]): text {one} → len(one) │ invalid {first} → first
+│ line: string := "put 🦊"
+│ Δ bytes(line).as_text(): text {whole} │ invalid → ■ ok {"", 1, 0, "", 0, "", 0, 0}
+│ Δ tally(bytes(line)): scalars {n} → e: usize := n │ invalid {second} → e: usize := second
+│ Δ greet([118, 110]): said {greeting} → f: string := greeting │ invalid → f: string := ""
+│ Δ inferred(data[1..4])
+│ ├ text {middle}   → g: usize := len(middle)
+│ └ invalid {third} → g: usize := third
+│ Δ word(bytes(line)): word {start} → h: usize := len(start) │ invalid {fourth} → h: usize := fourth
+│ ■ ok {clone(text), b, c, clone(whole), e, f, g, h}
+╵
+
+//! check
+//! run texts() => done ok {"hé", 3, 1, "put 🦊", 5, "hello, vn!", 3, 3}

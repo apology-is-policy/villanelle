@@ -7504,6 +7504,28 @@ impl Elaborator {
                             ),
                         )))
                     }
+                    // [E-AsText]: the receiver is lent shared, and the text
+                    // holds its loan.
+                    ("as_text", Some(Type::Vector(elem))) if *elem == Type::Int(IntType::U8) => {
+                        if !arguments.is_empty() {
+                            return fail(line, "C1", "`as_text` takes 0 arguments");
+                        }
+                        Ok(Some((
+                            "as_text".to_string(),
+                            vec![Expr::Borrow(BorrowMode::Shared, Box::new(receiver.clone()))],
+                            two_alts(
+                                (
+                                    "text",
+                                    vec![p_orig(
+                                        "value",
+                                        Type::Ref(BorrowMode::Shared, Box::new(Type::String)),
+                                        "bytes",
+                                    )],
+                                ),
+                                ("invalid", vec![p("at", Type::Int(IntType::Usize))]),
+                            ),
+                        )))
+                    }
                     ("entry_at", Some(Type::Map(k, v))) => {
                         if arguments.len() != 1 {
                             return fail(line, "C1", "`entry_at` takes 1 argument");
@@ -7886,6 +7908,32 @@ impl Elaborator {
                             two_alts(
                                 ("removed", vec![p("previous", *v)]),
                                 ("missing", Vec::new()),
+                            ),
+                        )))
+                    }
+                    "as_text" => {
+                        if arguments.len() != 1 {
+                            return fail(line, "C1", "`as_text` takes 1 argument");
+                        }
+                        let lent = Type::Ref(
+                            BorrowMode::Shared,
+                            Box::new(Type::Vector(Box::new(Type::Int(IntType::U8)))),
+                        );
+                        let bytes =
+                            self.check_arg_into(&arguments[0], &lent, selection, ctx, out, line)?;
+                        Ok(Some((
+                            "as_text".to_string(),
+                            vec![bytes],
+                            two_alts(
+                                (
+                                    "text",
+                                    vec![p_orig(
+                                        "value",
+                                        Type::Ref(BorrowMode::Shared, Box::new(Type::String)),
+                                        "bytes",
+                                    )],
+                                ),
+                                ("invalid", vec![p("at", Type::Int(IntType::Usize))]),
                             ),
                         )))
                     }
@@ -10327,6 +10375,7 @@ impl Elaborator {
                             let arg_idx = if origin_param == "_self"
                                 || ((core_operation == "get" || core_operation == "entry_at")
                                     && origin_param == "map")
+                                || (core_operation == "as_text" && origin_param == "bytes")
                             {
                                 Some(0)
                             } else {

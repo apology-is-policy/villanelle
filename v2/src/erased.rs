@@ -1797,10 +1797,11 @@ impl<'a> Machine<'a> {
                 }
             }
         }
-        Ok(match place.reading {
-            Reading::Stored => current,
-            Reading::Bytes => encoded(current),
-        })
+        match place.reading {
+            Reading::Stored => Ok(current),
+            Reading::Bytes => Ok(encoded(current)),
+            Reading::Text => decoded(&current),
+        }
     }
 
     fn write_place(&mut self, place: &RuntimePlace, new_val: Value) -> Result<(), String> {
@@ -3055,6 +3056,25 @@ impl<'a> Machine<'a> {
                     _ => Ok((1, Vec::new())),
                 }
             }
+            BuiltinOp::AsText => {
+                let Value::Ref { place, .. } = vals.remove(0) else {
+                    return Err("`as_text` requires a borrow of bytes".to_string());
+                };
+                let bytes = byte_values(&self.read_place(&place)?)?;
+                let (prefix, _) = well_formed(&bytes);
+                if prefix == bytes.len() {
+                    Ok((
+                        0,
+                        vec![Value::Ref {
+                            mode: BorrowMode::Shared,
+                            place: place.text(),
+                            tag: 0,
+                        }],
+                    ))
+                } else {
+                    Ok((1, vec![Value::Int(Int::from_u64(prefix as u64))]))
+                }
+            }
             BuiltinOp::TextStep => {
                 let Value::String(text) = self.deref_value(&vals[0])? else {
                     return Err("a scalar walk requires a string".into());
@@ -4114,4 +4134,72 @@ fn encoded(value: Value) -> Value {
             .map(|byte| Value::Int(Int::from_u64(u64::from(byte))))
             .collect(),
     )
+}
+
+/// The bytes of a vector of `u8`.
+fn byte_values(value: &Value) -> Result<Vec<u8>, String> {
+    let Value::Vector(items) = value else {
+        return Err("bytes are read of a value that is no vector".to_string());
+    };
+    items
+        .iter()
+        .map(|item| match item {
+            Value::Int(byte) => byte.to_i128().and_then(|byte| u8::try_from(byte).ok()),
+            _ => None,
+        })
+        .collect::<Option<_>>()
+        .ok_or_else(|| "a vector of bytes holds a value that is no byte".to_string())
+}
+
+/// The length of the longest prefix of `bytes` that is well-formed UTF-8,
+/// and the scalars that the prefix encodes, by the table of [E-AsText]:
+/// the first byte of a sequence says how many follow and between which
+/// bounds the second lies, and the others lie from 80 through BF. The
+/// oracle asks the standard library; this reads the table, so the two are
+/// compared on every run of `as_text`.
+fn well_formed(bytes: &[u8]) -> (usize, Vec<u32>) {
+    let mut scalars = Vec::new();
+    let mut at = 0;
+    while let Some(&lead) = bytes.get(at) {
+        let (low, high, following, head) = match lead {
+            0x00..=0x7F => (0x00, 0x00, 0, lead),
+            0xC2..=0xDF => (0x80, 0xBF, 1, lead & 0x1F),
+            0xE0 => (0xA0, 0xBF, 2, lead & 0x0F),
+            0xE1..=0xEC | 0xEE..=0xEF => (0x80, 0xBF, 2, lead & 0x0F),
+            0xED => (0x80, 0x9F, 2, lead & 0x0F),
+            0xF0 => (0x90, 0xBF, 3, lead & 0x07),
+            0xF1..=0xF3 => (0x80, 0xBF, 3, lead & 0x07),
+            0xF4 => (0x80, 0x8F, 3, lead & 0x07),
+            _ => break,
+        };
+        let Some(rest) = bytes.get(at + 1..at + 1 + following) else {
+            break;
+        };
+        let second = rest.first().is_none_or(|byte| (low..=high).contains(byte));
+        let others = rest.iter().skip(1).all(|byte| (0x80..=0xBF).contains(byte));
+        if !(second && others) {
+            break;
+        }
+        scalars.push(rest.iter().fold(u32::from(head), |scalar, byte| {
+            scalar << 6 | u32::from(byte & 0x3F)
+        }));
+        at += 1 + following;
+    }
+    (at, scalars)
+}
+
+/// A vector of `u8` as the text that its bytes encode ([E-AsText]): each
+/// scalar decoded by the table, where [`encoded`] goes the other way.
+fn decoded(value: &Value) -> Result<Value, String> {
+    let bytes = byte_values(value)?;
+    let (prefix, scalars) = well_formed(&bytes);
+    if prefix != bytes.len() {
+        return Err("bytes read as text are no text".to_string());
+    }
+    scalars
+        .into_iter()
+        .map(char::from_u32)
+        .collect::<Option<String>>()
+        .map(Value::String)
+        .ok_or_else(|| "bytes read as text hold a value that is no scalar".to_string())
 }
