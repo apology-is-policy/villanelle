@@ -999,7 +999,10 @@ Known gaps, found while writing the batch and not closed by it:
 - a cell is not compiled: compiled code refuses, by name, every
   declaration that uses one. The generator writes no cell, so no campaign
   reaches the forms or the rules, which rest on the clause file and the
-  tests of oracle sections 16.220 and 16.221 alone;
+  tests of oracle sections 16.220 and 16.221 alone (added the same day,
+  after the batch: compiled code has cells since the first checkpoint of
+  the next batch, oracle section 16.222, and the generator still writes
+  none);
 - the rules for a cell refuse programs whose runs end (oracle section
   16.221, "what the rules ask beyond what a run needs"). Nothing is known
   of the contents at an opening. [L3] (b) and (c) go by the type of the
@@ -2877,6 +2880,28 @@ generic instances too. Test: `a_generic_function_named_bytes_is_called`
 (`v2/tests/byte_views.rs`), which runs two calls at two types and asks
 that `&bytes(s)` beside the function is no view; it fails with the old
 test of the name.
+
+**RO24.** Found on 15 December 2026 with the first run that was given a
+cell, while compiled code was given cells (oracle section 16.222), and
+closed the same day. The oracle refused every value of a type that holds
+a cell as an argument of a run, with "are not arguments of":
+`Config::fits` and `Config::fits_in_program` looked through a box for
+the type whose values a value is, and not through a cell, against
+[E-Cell] of the core, by which the values of `cell⟨τ⟩` are those of `τ`.
+The reader of the directives of a file had the same gap and an older
+one, of 3 December, for a box: it took the type of a float, of the
+elements of a vector, of the entries of a map and of a captured outcome
+from the parameter only where neither a box nor a cell stood around it,
+so `1.5` was "no value of `box⟨f32⟩`", and an outcome was looked up by
+the name of its alternative alone. No run was wrong: runs were refused,
+and no file of the suite gave a run a boxed float. Both look through
+boxes and cells in any order now (`Type::held`, `script::written_as`).
+Test: `a_run_is_given_a_cell_and_a_box_as_the_values_they_hold_ro24`
+(`v2/tests/cells_native.rs`): a float, a vector, a struct and a map
+behind cells and boxes, a key that is no `u8` refused, a captured
+outcome of the second of two outcome types with one alternative name,
+and `fits` asked directly; ten breaks, of the two checks, of the four
+readings and two of each helper, each fail it.
 
 ## 7. Backend and expansion (`codegen.rs`, `expand.rs`)
 
@@ -5343,6 +5368,7 @@ A finding is closed here with the date and the test that holds it.
 | RO21 | Closed 4 December 2026. Run directives resolve nominal outcomes from their declared type. Test `scripted_outcomes_are_read_in_the_declared_type_ro21` in `v2/tests/conformance.rs`. |
 | RO22 | Closed 8 December 2026. The erased semantics forms a saturating product of two words with `checked_mul`; one past `i128` takes the bound of its sign, where `u64.max *| u64.max` gave 0. Tests: the control `product` of `v2/tests/slice1/e-arith-total.core` and of `checked_total.core` (compiled too), each failing with the old `erased.rs`. |
 | RO23 | Closed 15 December 2026. `resolve` asks the generic declarations too before it reads `bytes(p)` as the byte view: a call of a generic function named `bytes` was refused as a view that stands outside a borrow. Test `a_generic_function_named_bytes_is_called` in `v2/tests/byte_views.rs`, which fails with the old test of the name (the break `the byte view hides a generic function`, oracle section 16.220). |
+| RO24 | Closed 15 December 2026. A run is given a value of a type that holds a cell, and a directive writes a float, a vector, a map and a captured outcome behind boxes and cells: `Config::fits`, `fits_in_program` and the reader of directives look through both (`Type::held`), where they looked through a box alone or through neither. Test `a_run_is_given_a_cell_and_a_box_as_the_values_they_hold_ro24` in `v2/tests/cells_native.rs` (oracle section 16.222). |
 | RC1 | Closed 24 November 2026. A loop renames at its entry every place its body lends exclusively ([I9]), a borrow bound in the body among them. `a_loop_renames_what_its_body_lends_exclusively_i9` (`v2/tests/checker_slice3.rs`): the six programs of the review (an assertion on a later turn, an overflow, an index past the end, a write through a field of a view, the precondition of a call through the borrow, an assertion after the loop), each stuck in the oracle and refused ([P1], [P3], [P5]) where it was accepted with validated certificates, and three of them with an invariant that says what the borrow writes, which run to their end and are accepted |
 | RC2 | Closed 23 November 2026. A captured operation writes its `&~` operand at the capture: the place gets a fresh name there, and the conditions of the alternative relate the collection before and after when the outcome is decided ([I12] of the [fact logic](facts.md), which says so since that day). `a_captured_operation_writes_where_it_is_captured_i12_b5` (`v2/tests/checker_slice2.rs`) holds it with the program of the finding and three more that are stuck in the oracle and refused, and four that end and are accepted with what the alternative says of the length |
 | RC3 | Closed 23 November 2026. The record of a capture goes with the value: an assignment to the name drops it, a bind or an assignment of a captured outcome carries it to the new name, and a loop that assigns the name drops it at its entry. `the_facts_of_a_capture_go_with_the_captured_value_i12` holds it, with a program that is stuck and refused for the assignment and one for the loop |

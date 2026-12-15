@@ -394,7 +394,7 @@ fn resolve_outcome_raw(
     fields: &[RawValue],
     expected: Option<&Type>,
 ) -> Result<Value, String> {
-    let oid = match expected.map(Type::deref_type) {
+    let oid = match expected.map(written_as) {
         Some(Type::Outcome(id, _)) => Some(*id),
         _ => program.outcomes.iter().position(|o| {
             o.alternatives
@@ -455,13 +455,20 @@ fn float_value(text: &str, ty: FloatType) -> Result<Value, String> {
     Ok(Value::Float(ty, value))
 }
 
+/// The type as whose value a directive writes a value of `ty`: what a
+/// borrow refers to, and what a box or a cell holds, since the values of
+/// `box⟨τ⟩` and of `cell⟨τ⟩` are those of `τ` ([E-Box], [E-Cell]).
+fn written_as(ty: &Type) -> &Type {
+    ty.deref_type().held()
+}
+
 fn resolve_raw_value_typed(
     program: &Program,
     raw: &RawValue,
     expected: Option<&Type>,
 ) -> Result<Value, String> {
     match raw {
-        RawValue::Float(text) => match expected.map(Type::deref_type) {
+        RawValue::Float(text) => match expected.map(written_as) {
             Some(Type::Float(ty)) => float_value(text, *ty),
             Some(other) => Err(format!("`{text}` is no value of {other}")),
             None => float_value(text, FloatType::F64),
@@ -470,7 +477,7 @@ fn resolve_raw_value_typed(
             resolve_outcome_raw(program, ctor, fields, expected)
         }
         RawValue::Vector(items) => {
-            let elem_ty = match expected.map(Type::deref_type) {
+            let elem_ty = match expected.map(written_as) {
                 Some(Type::Vector(inner)) => Some(&**inner),
                 _ => None,
             };
@@ -482,7 +489,7 @@ fn resolve_raw_value_typed(
             ))
         }
         RawValue::Map(entries) => {
-            let (k_ty, v_ty) = match expected.map(Type::deref_type) {
+            let (k_ty, v_ty) = match expected.map(written_as) {
                 Some(Type::Map(k, v)) => (Some(&**k), Some(&**v)),
                 _ => (None, None),
             };

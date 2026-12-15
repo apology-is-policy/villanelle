@@ -675,24 +675,6 @@ fn closed_away() -> ! {
     unreachable!("compiled code is emitted for the closed program")
 }
 
-/// Refuses a program that uses a cell: compiled code does not have cells
-/// yet (core [E-Cell], [E-Open]; the oracle and the erased semantics run
-/// them). The answer names the first declaration that uses one.
-pub fn cells_not_compiled(program: &Program) -> Result<(), String> {
-    match program.first_use_of_a_cell() {
-        Some((what, name)) => Err(format!(
-            "cells are not compiled yet: the {what} `{name}` uses a cell, in its signature or in its body"
-        )),
-        None => Ok(()),
-    }
-}
-
-/// No form of a cell reaches the emitter: [`cells_not_compiled`] refuses a
-/// program that uses one before any code is emitted.
-fn cell_refused() -> ! {
-    unreachable!("a program that uses a cell is refused before code is emitted")
-}
-
 fn needs_drop(program: &Program, ty: &Type) -> bool {
     match ty {
         Type::Cell(inner) => needs_drop(program, inner),
@@ -965,7 +947,9 @@ fn borrow_attributes(program: &Program, ty: &Type, usize_bits: u32) -> String {
         // Its data and its length are given, not an address.
         return String::new();
     }
-    match **inner {
+    // A cell is where its value is ([E-Cell]), so a borrow of one is a
+    // borrow of that storage. What an opening writes, it writes in place.
+    match inner.uncelled() {
         Type::Bool
         | Type::Int(_)
         | Type::Float(_)
@@ -1056,8 +1040,13 @@ fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
         Type::Ref(BorrowMode::Shared, inner) => {
             if **inner == Type::Bool {
                 "const uint8_t *".to_string()
-            } else {
+            } else if program.cells_within(inner).is_empty() {
                 format!("const {} *", c_header_value_ty(program, inner, usize_bits))
+            } else {
+                // An opening writes the contents of a cell through a shared
+                // borrow of it ([E-Open]): what the borrow refers to is
+                // not `const` for the caller.
+                format!("{} *", c_header_value_ty(program, inner, usize_bits))
             }
         }
         Type::Ref(BorrowMode::Exclusive, inner) => {
@@ -1328,6 +1317,8 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
  * Keep a shared argument outside storage the call consumes or mutates.
  * Access an exclusive borrow only through that argument and its reborrows.
  * In particular, keep the comparator outside any collection being sorted or merged.
+ * A shared borrow of a cell, or of a value that holds one, is declared without
+ * const: the callee may write the value that a cell holds through it.
  */
 ",
     );
@@ -1442,7 +1433,8 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
             }
             visited[sid] = true;
             for f in &program.structs[sid].fields {
-                if let Type::Struct(dep, _) = f.ty.deref_type() {
+                // A cell of a struct holds it by value, as the field does.
+                if let Type::Struct(dep, _) = f.ty.deref_type().uncelled() {
                     visit_struct(program, *dep, visited, order);
                 }
             }
@@ -1597,8 +1589,8 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
 
 /// The word of a type in the names of the C interface that are made of
 /// types, the accessor functions of a map ([`map_accessor_prefix`]): a
-/// scalar or `string` as it is written, `vec_<τ>`, `box_<τ>` and
-/// `map_<k>_<v>`, and a declared type by [`symbol_name`] of its name.
+/// scalar or `string` as it is written, `vec_<τ>`, `box_<τ>`, `cell_<τ>`
+/// and `map_<k>_<v>`, and a declared type by [`symbol_name`] of its name.
 fn type_word(program: &Program, ty: &Type) -> String {
     match ty {
         Type::Bool => "bool".to_string(),
@@ -1607,6 +1599,7 @@ fn type_word(program: &Program, ty: &Type) -> String {
         Type::String => "string".to_string(),
         Type::Vector(e) => format!("vec_{}", type_word(program, e)),
         Type::Box(e) => format!("box_{}", type_word(program, e)),
+        Type::Cell(e) => format!("cell_{}", type_word(program, e)),
         Type::Map(k, v) => format!("map_{}_{}", type_word(program, k), type_word(program, v)),
         Type::Ref(_, inner) => format!("ref_{}", type_word(program, inner)),
         Type::Struct(sid, _) => symbol_name(&program.structs[*sid].name).into_owned(),
@@ -1642,7 +1635,9 @@ pub fn c_map_types(program: &Program) -> Vec<(Type, Type)> {
             return;
         }
         match ty {
-            Type::Vector(e) | Type::Box(e) | Type::Ref(_, e) => visit(program, e, seen, maps),
+            Type::Vector(e) | Type::Box(e) | Type::Cell(e) | Type::Ref(_, e) => {
+                visit(program, e, seen, maps)
+            }
             Type::Map(k, v) => {
                 visit(program, k, seen, maps);
                 visit(program, v, seen, maps);
@@ -2119,6 +2114,12 @@ impl<'a> RuntimeRegistry<'a> {
                     self.require_drop(et);
                 }
             }
+            // A cell is dropped as what it holds ([E-Cell]), which needs a
+            // drop where the cell does.
+            Type::Cell(e) => {
+                let et = self.intern_type(&e);
+                self.require_drop(et);
+            }
             Type::Map(k, v) => {
                 self.needed_libc = true;
                 if needs_drop(self.program, &k) {
@@ -2199,6 +2200,12 @@ impl<'a> RuntimeRegistry<'a> {
                     let et = self.intern_type(&e);
                     self.require_release(et);
                 }
+            }
+            // A cell is released as what it holds ([E-Cell]), which needs
+            // a release where the cell does.
+            Type::Cell(e) => {
+                let et = self.intern_type(&e);
+                self.require_release(et);
             }
             Type::Map(k, v) => {
                 self.needed_libc = true;
@@ -3728,6 +3735,12 @@ fn emit_type_cleanup(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize, is
             let _ = writeln!(out, "  call void @free(ptr %held)");
             let _ = writeln!(out, "  ret void");
         }
+        // A cell is the value it holds, where the cell is ([E-Cell]).
+        Type::Cell(inner) => {
+            let itid = reg.type_ids[inner.deref_type()];
+            let _ = writeln!(out, "  call fastcc void @vn2_{fname}_{itid}(ptr %p)");
+            let _ = writeln!(out, "  ret void");
+        }
         Type::Vector(elem) => {
             let e_ll = llvm_ty(program, elem, reg.usize_bits);
             let _ = writeln!(out, "  %v = load %vn2.vec, ptr %p");
@@ -4869,7 +4882,12 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
         let mut cur_ty = place.root_ty.deref_type().clone();
         for step in &place.steps {
             match step {
-                PlaceStep::Open(_) => cell_refused(),
+                // [E-Open]: the contents of a cell are where the cell is
+                // ([E-Cell]), so the opening is made at the address of the
+                // cell, through whatever borrow led to it. The step ends
+                // its place, but for the step into a box that the contents
+                // are ([C1]).
+                PlaceStep::Open(_) => {}
                 PlaceStep::Field(sid, fidx, fty) => {
                     let s_ll = self.llvm_ty(&Type::Struct(*sid, String::new()));
                     let gep = self.fresh_reg();
@@ -5036,7 +5054,9 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
 
     fn emit_expr(&mut self, expr: &Expr, access: &VarAccess<'_>) -> String {
         match expr {
-            Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
+            // [E-Cell]: a cell is the value it is made of, and its contents
+            // are that value.
+            Expr::Cell(inner, _) | Expr::Contents(inner, _) => self.emit_expr(inner, access),
             Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => closed_away(),
             // [E-Float]: IEEE 754 at the type's width, with no flag that
             // lets LLVM reassociate, contract or assume ([R2]).
@@ -9098,7 +9118,6 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     let closed = crate::closing::closed(program);
     let program = &*closed;
     check_symbol_names(program)?;
-    cells_not_compiled(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     // A map past one leaf is a counted B+tree (oracle section 16.47).
     reg.map_tree = Some(PRODUCTION_MAP_ORDER);
@@ -9873,6 +9892,11 @@ fn emit_harness_value_into(
                 }
             }
         }
+        // [E-Cell]: a value of a cell is the value it holds, where the
+        // cell is.
+        (_, Type::Cell(inner)) => {
+            emit_harness_value_into(ir, program, reg, val, inner, dst_ptr, tmp_id, refs);
+        }
         // [E-Box]: a value of a box is the value it holds, which the host
         // keeps in storage of its own.
         (_, Type::Box(inner)) => {
@@ -10555,6 +10579,11 @@ fn emit_printers(
                 let _ = writeln!(out, "  %held = load ptr, ptr %p");
                 let _ = writeln!(out, "  call void @vn2_print_val_{itid}(ptr %held)");
             }
+            // So is a cell, which is where its value is ([E-Cell]).
+            Type::Cell(inner) => {
+                let itid = reg.type_ids[inner.deref_type()];
+                let _ = writeln!(out, "  call void @vn2_print_val_{itid}(ptr %p)");
+            }
             Type::Vector(elem) => {
                 let etid = reg.type_ids[elem.deref_type()];
                 let e_ll = llvm_ty(program, elem, reg.usize_bits);
@@ -10682,7 +10711,7 @@ fn register_print_type(reg: &mut RuntimeRegistry<'_>, ty: &Type, used: &mut BTre
                 }
             }
         }
-        Type::Vector(elem) | Type::Box(elem) => {
+        Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => {
             register_print_type(reg, elem, used);
         }
         Type::Map(k, v) => {
@@ -10757,7 +10786,6 @@ pub fn emit_native_harness_with_frame_refusal(
         ));
     }
     check_symbol_names(program)?;
-    cells_not_compiled(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;
     reg.map_tree = Some(HARNESS_MAP_ORDER);

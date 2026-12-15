@@ -507,7 +507,7 @@ impl Config {
         if let (Value::Ref { mode, .. }, Type::Ref(exp_mode, _)) = (value, ty) {
             return mode == exp_mode;
         }
-        match (value, ty.deref_type().unboxed()) {
+        match (value, ty.deref_type().held()) {
             (Value::Bool(_), Type::Bool) => true,
             (Value::Int(value), Type::Int(ty)) => {
                 let (least, greatest) = ty.bounds(&self.usize_max);
@@ -536,7 +536,7 @@ impl Config {
         if let (Value::Ref { mode, .. }, Type::Ref(exp_mode, _)) = (value, ty) {
             return mode == exp_mode;
         }
-        match (value, ty.deref_type().unboxed()) {
+        match (value, ty.deref_type().held()) {
             (Value::Bool(_), Type::Bool) => true,
             (Value::Int(value), Type::Int(ty)) => {
                 let (least, greatest) = ty.bounds(&self.usize_max);

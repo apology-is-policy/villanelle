@@ -492,6 +492,28 @@ impl Type {
         }
         ty
     }
+
+    /// The `τ` inside every `cell⟨…⟩` around it: a cell is the value it
+    /// holds ([E-Cell]), and compiled code keeps it as that value, where
+    /// the cell is.
+    pub fn uncelled(&self) -> &Type {
+        let mut ty = self;
+        while let Type::Cell(inner) = ty {
+            ty = inner;
+        }
+        ty
+    }
+
+    /// The `τ` inside every `box⟨…⟩` and `cell⟨…⟩` around it, in whatever
+    /// order they stand: the values of this type are those of `τ`
+    /// ([E-Box], [E-Cell]).
+    pub fn held(&self) -> &Type {
+        let mut ty = self;
+        while let Type::Box(inner) | Type::Cell(inner) = ty {
+            ty = inner;
+        }
+        ty
+    }
 }
 
 impl fmt::Display for Type {
@@ -1406,19 +1428,6 @@ impl Command {
     }
 }
 
-/// Whether one of the forms of a cell stands in `expr`: `cell(e)`,
-/// `contents(e)` or an opening `&~open(p)` ([E-Cell], [E-Open]).
-pub fn cell_form_occurs(expr: &Expr) -> bool {
-    occurs(expr, &|part| match part {
-        Expr::Cell(..) | Expr::Contents(..) => true,
-        Expr::Borrow(_, place, _) => place
-            .steps
-            .iter()
-            .any(|step| matches!(step, PlaceStep::Open(_))),
-        _ => false,
-    })
-}
-
 pub(crate) type ProcessStatuses =
     std::collections::HashMap<String, std::collections::HashMap<String, u8>>;
 
@@ -1588,66 +1597,6 @@ impl Program {
             }
             _ => {}
         }
-    }
-
-    /// Whether the bodies of `unit` use a cell: a name of a type that holds
-    /// one, or one of the forms of a cell in a statement or an invariant.
-    pub fn unit_uses_cell(&self, unit: &ControlBody) -> bool {
-        unit.vars.iter().any(|var| self.cell_occurs(&var.ty))
-            || unit.bodies.iter().any(|body| {
-                body.head
-                    .iter()
-                    .filter_map(|head| head.invariant.as_ref())
-                    .any(cell_form_occurs)
-                    || body.statements.iter().any(|statement| {
-                        statement.command.exprs().into_iter().any(cell_form_occurs)
-                    })
-            })
-    }
-
-    /// The first declaration of the program that uses a cell, by what it is
-    /// and its name: a function, a named boundary or a control, in its
-    /// signature or in its body.
-    pub fn first_use_of_a_cell(&self) -> Option<(&'static str, &str)> {
-        let holds = |fields: &[Parameter]| fields.iter().any(|field| self.cell_occurs(&field.ty));
-        for function in &self.functions {
-            if holds(&function.parameters)
-                || self.cell_occurs(&function.result)
-                || cell_form_occurs(&function.body)
-            {
-                return Some(("function", &function.name));
-            }
-        }
-        for boundary in &self.boundaries {
-            if holds(&boundary.parameters)
-                || self.unit_uses_cell(&boundary.body)
-                || self.unit_uses_cell(&boundary.contingency)
-            {
-                return Some(("boundary", &boundary.name));
-            }
-        }
-        self.controls
-            .iter()
-            .find(|control| self.control_uses_cell(control))
-            .map(|control| ("control", control.name.as_str()))
-    }
-
-    /// Whether `control` uses a cell, in its signature or in its body.
-    pub fn control_uses_cell(&self, control: &Control) -> bool {
-        control
-            .parameters
-            .iter()
-            .any(|parameter| self.cell_occurs(&parameter.ty))
-            || control.contract.iter().any(|alternative| {
-                alternative
-                    .fields
-                    .iter()
-                    .any(|field| self.cell_occurs(&field.ty))
-            })
-            || control
-                .body
-                .as_ref()
-                .is_some_and(|body| self.unit_uses_cell(body))
     }
 
     /// Whether `ty` is `&~σ` or a view containing an exclusive borrow.

@@ -65,7 +65,9 @@ fn can_consume_name(program: &Program, expr: &Expr) -> bool {
         Expr::Vector(fields, _) | Expr::Struct(_, fields, _) | Expr::Variant(_, _, fields, _) => {
             fields.iter().any(moves_name)
         }
-        Expr::Box(field, _) => moves_name(field),
+        // A cell made of a name, and the contents of a cell that is one,
+        // consume it as a box does ([E-Cell]).
+        Expr::Box(field, _) | Expr::Cell(field, _) | Expr::Contents(field, _) => moves_name(field),
         _ => false,
     })
 }

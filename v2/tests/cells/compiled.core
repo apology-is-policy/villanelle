@@ -1,0 +1,201 @@
+// Cells in compiled code (oracle section 16.222; [E-Cell], [E-Open] of the
+// core). A cell is the value it holds, where the cell is, so compiled code
+// owes a cell what it owes that value: its release at the end of a scope
+// and where a fault unwinds, its place among the arguments and the results
+// of a run, and the borrow of it, which is the address of the cell and not
+// the view that a shared borrow of a vector or of a text is. Every control
+// of this file is checked, and every run ends; `v2/tests/cells_native.rs`
+// compares each with the oracle and the erased semantics.
+
+struct labelled {name : cell⟨string⟩, n : u32}
+struct counters {hits : cell⟨u32⟩, misses : cell⟨u32⟩, label : string}
+variant slot {full {held : cell⟨[u32]⟩, tag : u32} │ free {}}
+view struct watching {queue : &cell⟨[u32]⟩, count : &cell⟨u32⟩}
+
+// A cell that holds storage is released with its scope: as a name, in a
+// field of a struct, in the elements of a vector, in a variant, in a box
+// and as the value of a map, where the one that an insertion replaces is
+// released too.
+control released(s : string)
+    ■ { ok {n : usize} }
+    ⊤ ▷ a : cell⟨string⟩ := cell($text_join(s, "a"))
+    ⊤ ▷ b : labelled := labelled {cell($text_join(s, "b")), 2}
+    ⊤ ▷ c : [cell⟨string⟩] := [cell($text_join(s, "c")), cell($text_join(s, "d"))]
+    ⊤ ▷ d : slot := slot.full {cell([1, 2, 3]), 4}
+    ⊤ ▷ e : box⟨cell⟨string⟩⟩ := box(cell($text_join(s, "e")))
+    ⊤ ▷ ~m : u32 ⇀ cell⟨string⟩ := ∅
+    ⊤ ▷ i : Δ insert(&~m, 1, cell($text_join(s, "f"))) ▸ inserted {} │ replaced {old}
+    ⊤ ▷ j : Δ insert(&~m, 1, cell($text_join(s, "g"))) ▸ inserted {} │ replaced {was}
+    ⊤ ▷ ■ ok {len(c)}
+
+// A fault releases the cells of the scopes it unwinds.
+control unwound(s : string) ■ { never }
+    faults
+    ⊤ ▷ a : cell⟨string⟩ := cell($text_join(s, "a"))
+    ⊤ ▷ c : [cell⟨string⟩] := [cell($text_join(s, "c"))]
+    ⊤ ▷ d : slot := slot.full {cell([1, 2, 3]), 4}
+    ⊤ ▷ fault "unwound"
+
+// A run is given a cell by value and behind a borrow, of a text, of a
+// vector and of a `bool`, and gives cells back.
+control given(a : cell⟨string⟩, b : &cell⟨[u32]⟩, c : cell⟨bool⟩, d : &cell⟨bool⟩)
+    ■ { ok {a : cell⟨string⟩, xs : [u32], c : cell⟨bool⟩, was : bool, now : bool} }
+    ⊤ ▷ q : &~[u32] := &~open(b)
+    ⊤ ▷ p : Δ push(&~q, 9) ▸ done {}
+    ⊤ ▷ f : &~bool := &~open(d)
+    ⊤ ▷ was : bool := f
+    ⊤ ▷ f ← ¬was
+    ⊤ ▷ g : &~bool := &~open(d)
+    ⊤ ▷ now : bool := g
+    ⊤ ▷ r : &~[u32] := &~open(b)
+    ⊤ ▷ ■ ok {▾a, clone(r), ▾c, was, now}
+
+// `get` gives a shared borrow of the value of a map. Of a cell of a vector
+// it is the address of the cell, through which an opening appends.
+control map_of_queues()
+    ■ { ok {xs : [u32], n : usize} │ other {} }
+    ⊤ ▷ ~m : u32 ⇀ cell⟨[u32]⟩ := ∅
+    ⊤ ▷ i : Δ insert(&~m, 7, cell([4])) ▸ inserted {} │ replaced {old}
+    i.replaced ▷ ■ other {}
+    ⊤ ▷ k : u32 := 7
+    ⊤ ▷ g : Δ get(&m, &k) ▸ found {v} │ missing {}
+    g.missing ▷ ■ other {}
+    g.found ▷ q : &~[u32] := &~open(v)
+    g.found ▷ p : Δ push(&~q, 5) ▸ done {}
+    g.found ▷ r : &~[u32] := &~open(v)
+    g.found ▷ ■ ok {clone(r), len(m)}
+
+// A variant that is decided by a borrow lends its fields, a cell of a
+// vector by its address.
+control variant_lends()
+    ■ { ok {xs : [u32], tag : u32} │ other {} }
+    ⊤ ▷ s : slot := slot.full {cell([1]), 4}
+    ⊤ ▷ d : Δ slot(&s) ▸ full {held, tag} │ free {}
+    d.free ▷ ■ other {}
+    d.full ▷ q : &~[u32] := &~open(held)
+    d.full ▷ p : Δ push(&~q, 2) ▸ done {}
+    d.full ▷ ■ ok {clone(q), tag}
+
+// A cell goes round a loop as a parameter that is not `~`, and an opening
+// writes it in the body: the operand of the `↑` reads what was written.
+control goes_round(n : u32) ⊢ n ≤ 10
+    ■ { ok {x : u32} }
+    ⊤ ▷ s : ↻ walk(i : u32 := 0, c : cell⟨u32⟩ := cell(1)) {
+        ⊢ i ≤ n
+        ⊤ ▷ e : ? i = n
+        e.true ▷ □ out {contents(▾c)}
+        ⊤ ▷ q : &~u32 := &~open(c)
+        ⊤ ▷ q ← q *% 3
+        ⊤ ▷ ↑ walk(i + 1, cell(contents(▾c) +% 1))
+    } ▸ out {x}
+    ⊤ ▷ ■ ok {x}
+
+// A control that is lent a struct opens the cells in it, and the control
+// that lent it reads through its own openings what the calls wrote.
+control count(c : &counters, hit : bool)
+    ■ { done {} }
+    ⊤ ▷ t : ? hit
+    t.true ▷ h : &~u32 := &~open(c.hits)
+    t.true ▷ h ← h +% 1
+    t.false ▷ m : &~u32 := &~open(c.misses)
+    t.false ▷ m ← m +% 1
+    ⊤ ▷ ■ done {}
+
+control counted(n : u32) ⊢ n ≤ 20
+    ■ { ok {hits : u32, misses : u32, label : usize} }
+    ⊤ ▷ c : counters := counters {cell(0), cell(0), "c"}
+    ⊤ ▷ s : ↻ walk(i : u32 := 0, r : &counters := &c) {
+        ⊢ i ≤ n
+        ⊤ ▷ e : ? i = n
+        e.true ▷ □ out {}
+        ⊤ ▷ third : bool := i = 3 ∨ i = 6 ∨ i = 9
+        ⊤ ▷ d : Δ count(r, third) ▸ done {}
+        ⊤ ▷ ↑ walk(i + 1, r)
+    } ▸ out {}
+    ⊤ ▷ h : &~u32 := &~open(c.hits)
+    ⊤ ▷ hits : u32 := h
+    ⊤ ▷ m : &~u32 := &~open(c.misses)
+    ⊤ ▷ ■ ok {hits, m, len(c.label)}
+
+// A part of an interpolation that makes a cell of a name consumes the
+// name, whose text an earlier part has read: the earlier part keeps a copy.
+control joined(input : string)
+    ■ { ok {t : string} }
+    ⊤ ▷ s : string := trim(input)
+    ⊤ ▷ ■ ok {$text_join(s, len([cell(s)]))}
+
+// And so does a part that consumes a cell for its contents, which an
+// earlier part has read through an opening.
+control joined_contents(input : string)
+    ■ { ok {t : string} }
+    ⊤ ▷ c : cell⟨string⟩ := cell(trim(input))
+    ⊤ ▷ q : &~string := &~open(c)
+    ⊤ ▷ ■ ok {$text_join(q, len([contents(▾c)]))}
+
+// A view holds shared borrows of cells, and a control that is given the
+// view opens each through its field.
+control noted(w : watching, x : u32)
+    ■ { done {} }
+    ⊤ ▷ q : &~[u32] := &~open(w.queue)
+    ⊤ ▷ p : Δ push(&~q, x) ▸ done {}
+    ⊤ ▷ n : &~u32 := &~open(w.count)
+    ⊤ ▷ n ← n +% 1
+    ⊤ ▷ ■ done {}
+
+control watched()
+    ■ { ok {xs : [u32], n : u32} }
+    ⊤ ▷ queue : cell⟨[u32]⟩ := cell([])
+    ⊤ ▷ count : cell⟨u32⟩ := cell(0)
+    ⊤ ▷ a : Δ noted(watching {&queue, &count}, 3) ▸ done {}
+    ⊤ ▷ b : Δ noted(watching {&queue, &count}, 4) ▸ done {}
+    ⊤ ▷ ■ ok {contents(▾queue), contents(▾count)}
+
+// Cells move as the values they hold: out of a vector by `pop` and
+// `take`, within one by `swap`, and a variant that was in a cell is
+// decided by value.
+control moved_about()
+    ■ { ok {last : string, first : string, tag : u32} │ other {} }
+    ⊤ ▷ ~cells : [cell⟨string⟩] := [cell($text_join("a", 1)), cell($text_join("b", 2)), cell($text_join("c", 3))]
+    ⊤ ▷ w : Δ swap(&~cells, 0, 2) ▸ swapped {} │ out_of_bounds {}
+    w.out_of_bounds ▷ ■ other {}
+    ⊤ ▷ p : Δ pop(&~cells) ▸ item {last} │ empty {}
+    p.empty ▷ ■ other {}
+    ⊤ ▷ t : Δ take(▾cells) ▸ item {head, tail} │ empty {}
+    t.empty ▷ ■ other {}
+    ⊤ ▷ held : cell⟨slot⟩ := cell(slot.full {cell([5]), 6})
+    ⊤ ▷ d : Δ slot(contents(▾held)) ▸ full {xs, tag} │ free {}
+    d.free ▷ ■ other {}
+    ⊤ ▷ ■ ok {contents(▾last), contents(▾head), tag}
+
+// A cell of a cell is one value, opened twice.
+control twice(c : &cell⟨cell⟨u32⟩⟩)
+    ■ { done {} }
+    ⊤ ▷ o : &~cell⟨u32⟩ := &~open(c)
+    ⊤ ▷ p : &~u32 := &~open(o)
+    ⊤ ▷ p ← p +% 1
+    ⊤ ▷ ■ done {}
+
+control doubled()
+    ■ { ok {x : u32} }
+    ⊤ ▷ c : cell⟨cell⟨u32⟩⟩ := cell(cell(6))
+    ⊤ ▷ a : Δ twice(&c) ▸ done {}
+    ⊤ ▷ b : Δ twice(&c) ▸ done {}
+    ⊤ ▷ ■ ok {contents(contents(▾c))}
+
+//! run released("x") => done ok {2}
+//! run unwound("x") => faulted "unwound"
+//! run given("a", [1, 2], true, false) => done ok {"a", [1, 2, 9], true, false, true}
+//! run given("", [], false, true) => done ok {"", [9], false, true, false}
+//! run map_of_queues() => done ok {[4, 5], 1}
+//! run variant_lends() => done ok {[1, 2], 4}
+//! run goes_round(0) => done ok {1}
+//! run goes_round(2) => done ok {13}
+//! run goes_round(3) => done ok {40}
+//! run counted(0) => done ok {0, 0, 1}
+//! run counted(7) => done ok {2, 5, 1}
+//! run counted(10) => done ok {3, 7, 1}
+//! run joined("  owned  ") => done ok {"owned1"}
+//! run joined_contents("  owned  ") => done ok {"owned1"}
+//! run watched() => done ok {[3, 4], 2}
+//! run moved_about() => done ok {"a1", "c3", 6}
+//! run doubled() => done ok {8}

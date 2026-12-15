@@ -7,7 +7,7 @@
 //! each of which the oracle runs too.
 
 use villanelle_v2::check::{self, CheckedProgram};
-use villanelle_v2::{codegen, load, script};
+use villanelle_v2::{load, script};
 
 const CLAUSES: &str = include_str!("cells/e_cell.core");
 const RAILS: &str = include_str!("cells/cells.rails");
@@ -1302,7 +1302,7 @@ fn a_cell_of_a_parameter_type_may_be_a_cell_of_any_type_7_5() {
 
 /// The Rails file is accepted whole, with the abstract instances of its
 /// generic declarations, and the kernel validates its certificates.
-/// Compiled code does not have cells yet.
+/// Its runs in compiled code are held in `cells_native.rs`.
 #[test]
 fn the_cells_of_the_rails_file_are_checked_with_its_generic_declarations() {
     let report = script::check_surface(RAILS);
@@ -1335,7 +1335,6 @@ fn the_cells_of_the_rails_file_are_checked_with_its_generic_declarations() {
             "trim_to⟨‹trim_to.t›⟩"
         ]
     );
-    assert!(codegen::emit_llvm(&program, 64).is_err());
 }
 
 /// A named boundary that owns a cell is checked: in a parameter, in its

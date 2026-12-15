@@ -1,16 +1,15 @@
 # Sharing between tasks: a proposal
 
 **State: accepted by the author on 14 December 2026; the cell is
-specified, read, run and checked, and not compiled; the rest is not
-built.** The
+specified, read, run, checked and compiled; the rest is not built.** The
 author chose the recommendation of each of the three parts: the cell
 (section 3.1), the promise and the future (3.2) and `await first` (3.3),
 over the alternatives of section 5. The cell is in the [core](core.md)
 since 15 December 2026 ([E-Cell], [E-Open], [B6], [L3]), where it is
 written `&~open(p)` and differs from section 3.1 in the points that
 section 11 of the core lists; the crate reads and runs it
-([oracle](oracle.md), section 16.220) and checks it (section 16.221),
-and does not compile it yet. The promise
+([oracle](oracle.md), section 16.220), checks it (section 16.221) and
+compiles it (section 16.222). The promise
 and `await first` are in neither; for them this document is the design
 until the core has the rules. The points of section 8 are
 still the author's. The author asked for it before the port of

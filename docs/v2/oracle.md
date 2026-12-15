@@ -10076,6 +10076,155 @@ cell, so no campaign reaches these rules; the promise and the future and
 names and of a shared opening, which are the author's
 ([proposal](sharing-proposal.md), section 8).
 
+### 16.222 Cells in compiled code, 15 December 2026
+
+The third step for the cell of sections 16.220 and 16.221: compiled code
+has cells, and refuses no program for one. **The cell is still not
+done**: the generator writes none, so no campaign reaches a compiled
+cell, and the promise and `await first` are neither specified nor built.
+
+- **What a cell is in compiled code.** The value it holds, where the cell
+  is ([E-Cell]): a `cell⟨τ⟩` has the LLVM type, the size and the
+  alignment of a `τ` (`llvm_ty`, `type_size_align`), `cell(e)` and
+  `contents(e)` are the value of `e` (`emit_expr`), and the step of an
+  opening adds nothing to the address of its place (`emit_place_ptr`,
+  [E-Open]): an opening is the address of the cell, through whatever
+  borrow led to it. A cell costs nothing at run time, as the proposal
+  asked.
+- **A borrow of a cell is an address.** A shared borrow of a vector or of
+  a text is its data and its length (`is_slice`, section 16.61), and a
+  shared borrow of a cell of one is not: an opening made through it
+  appends, so `&cell⟨[τ]⟩` and `&cell⟨string⟩` are the address of the
+  vector and of the text. That is why the cell stays in the types of the
+  program that the backend reads. The first plan was to erase cells from
+  the closed program before code is emitted, and it was dropped for three
+  reasons found in the code: the erased `&cell⟨[τ]⟩` is a slice; the
+  backend builds the types of borrows from the types of collections (the
+  borrow that `get` gives of the value of a map, the fields that a
+  variant decided by a borrow lends), so the owned type has to say `cell`
+  too; and a name that is not `~` no longer keeps its value once the cell
+  in it is a plain value, which two places of the backend rely on (below).
+- **What compiled code owes a cell is what it owes the value.** The
+  registry of types holds a cell type as itself (`intern_type`); its
+  drop and its release call those of what it holds (`require_drop`,
+  `require_release`, `emit_type_cleanup`), and so does
+  its printer in the harness (`emit_printers`, `register_print_type`),
+  which writes a cell among the arguments of a run as its value
+  (`emit_harness_value_into`). No host control is given a cell ([W16]),
+  so no place that a host names goes into one (`emit_host_place`).
+- **Attributes.** A parameter that borrows a cell has the `align` and
+  the `dereferenceable` of a borrow of the value (`borrow_attributes`):
+  the storage is there for the call, and an opening writes it in place.
+  `noalias` stays on exclusive borrows alone, where [L3] (b) holds it:
+  no operand gives a shared way to a cell while an opening of one of its
+  type is live. No module says `readonly` of what a shared borrow refers
+  to. The one `readonly` of the backend, on the receiver of the guarded
+  merge (section 16.96, `codegen/guarded_merge.rs`), is given for a
+  receiver of the kind `copy`,
+  which a cell never is ([T1]); and the merge meets no cell at all, since
+  no control of a trait has one in its signature ([W16], RS26).
+- **Values that the lowering keeps.** Two places compute early or read
+  late what a name that is not `~` holds: the operands of an `↑` that
+  are computed at the entry of the body (`loop_invariant_operands`,
+  section 16.34) and the flags that a decision binds (`decided_flags`,
+  RB31). Both take names and literals alone, and the contents of a cell
+  are read by `contents(e)` or through an opening, which is neither: the
+  operand `cell(contents(▾c) +% 1)` of an `↑` is computed at the `↑`,
+  after the opening in the body wrote `c` (`goes_round`).
+- **Interpolation.** A part that makes a cell of a name, or consumes a
+  named cell for its contents, consumes the name as a box does, so an
+  earlier part that read its text keeps a copy (`can_consume_name`,
+  section 16.151): `$text_join(s, len([cell(s)]))` and
+  `$text_join(q, len([contents(▾c)]))`, where `q` is an opening of `c`.
+- **The C interface.** A parameter `&cell⟨τ⟩` is a pointer to a `τ`,
+  and the header declares what a shared borrow refers to without `const`
+  where a cell is within it (`Program::cells_within`): the callee writes
+  there. A cell given by value is given by the address of its value, as
+  every value that is no scalar, a cell of a scalar too. A struct is
+  declared after the struct that it holds in a cell; a map in a cell, and
+  a map whose values are cells, have their accessor functions, with
+  `cell_<τ>` in the name (`type_word`, `c_map_types`). A C caller that
+  lends a cell of a `bool` keeps 0 or 1 in it: the entry of the C
+  interface copies a `&bool` in and out of the call
+  (`emit_control_c_wrapper`), and a cell cannot be copied, since two
+  borrows of one cell are one address.
+- **Removed.** `codegen::cells_not_compiled` and what it asked
+  (`Program::first_use_of_a_cell`, `unit_uses_cell`, `control_uses_cell`,
+  `typed::cell_form_occurs`). Three expectations of the refusal are
+  replaced. The two tests of `v2/tests/cells.rs` that held it expected an
+  error by name for each program; `a_cell_is_compiled_wherever_it_stands`
+  and `the_header_of_a_program_with_cells_is_written`
+  (`v2/tests/cells_native.rs`) compile and run the same programs. The
+  last line of `the_cells_of_the_rails_file_are_checked_with_its_generic_
+  declarations` (`v2/tests/cell_rules.rs`) asked that `emit_llvm` fails
+  for the Rails file, whose runs `cells_native.rs` now compares. The old
+  expectation was right for a backend with no cells and is wrong for this
+  one.
+
+**RO24**, found with the first run that was given a cell, and closed. The
+oracle refused every value of a type that holds a cell as an argument of
+a run ("are not arguments of"): `Config::fits` and `fits_in_program`
+looked through a box and not through a cell, against [E-Cell], by which
+the values of `cell⟨τ⟩` are those of `τ`. The reader of the directives
+of a file had the same gap, and an older one for a box: it took the type
+of a float, of the elements of a vector, of the entries of a map and of
+a captured outcome from the parameter only where no box or cell stood
+around it, so `1.5` was "no value of `box⟨f32⟩`". Both look through
+boxes and cells in any order now (`Type::held`, `script::written_as`).
+No run was wrong: runs were refused. Test:
+`a_run_is_given_a_cell_and_a_box_as_the_values_they_hold_ro24`.
+
+Tests (`v2/tests/cells_native.rs`, eight; each run in the oracle, the
+erased semantics and compiled code at both widths, unoptimized and
+optimized, and a run of compiled code that does not free what it
+allocated ends `undefined`, [R4]): the 31 runs of
+`tests/cells/e_cell.core` that end (the other 32 are stuck, and compiled
+code has no behaviour to compare there); the four of `cells.rails`, with
+tasks that open one cell between their waits; the 17 of
+`tests/cells/compiled.core`, a new file whose controls are all checked:
+the release of a cell with its scope as a name, in a struct, a vector, a
+variant, a box and a map, and where a fault unwinds; cells among the
+arguments and the results of a run, by value and behind a borrow, of a
+text, a vector and a `bool`; the borrow that `get` gives of a cell of a
+vector, and the one a variant lends; a view of two cells; `pop`, `take`
+and `swap` of cells; a cell of a cell; the loop and the two
+interpolations above; and a control that opens the cells of a struct it
+is lent, twenty times from a loop of its caller. A C caller
+(`tests/cells/to_a_caller.rails`, `caller.c`) lends cells by their
+addresses, two addresses of one cell among them, and reads what the
+openings wrote, in a struct, a vector, a struct in a cell and two maps.
+The test of the attributes reads the parameters in the IR.
+
+Breaks (`mutants-cp1.log` of the batch): 32 written, one for each arm
+above, for the four arms of a cell that the backend had and never
+reached (`needs_drop`, `llvm_ty`, `type_size_align`,
+`c_header_value_ty`), and ten for RO24. 31 fail a test. The one that
+did not showed an arm that was not needed, which is removed: the
+registry interned what a cell holds when the cell was interned, and each
+request that looks it up interns it first.
+
+The code of a program without a cell did not change. Of the 589 `.core`
+and `.rails` files under `v2/tests` and `v2/library`, the backend of
+checkpoint 170 (`6e07b415`) compiles 361, and `vn2 emit-llvm` gives each
+of them the IR it gave before, byte for byte, at both widths (722
+modules, 33.9 MB). Their headers (`vn2 emit-c`) differ by the one
+sentence of the comment and by nothing else. Both backends refuse 224
+files with the same message (223 files of rejections and a module that
+one of them imports), and this one alone compiles the four files with
+cells. In a release build, `vn2 fuzz --slice N --seed 1 --count 300
+--seconds 10` prints for each of the slices 2 to 5 what it printed at
+checkpoint 170.
+
+Not done, and where it stands. The generator writes no cell, so the
+campaigns compile none: what holds compiled cells is the files above. A
+cell of a scalar that a C caller gives by value goes by its address (a
+choice of this section, for the one rule; by value would be the other).
+Nothing is measured: no kernel has a cell, and the cost that the proposal
+puts at nothing is read from the IR, not timed. The promise, the future
+and `await first` are neither specified nor built, and the names and the
+shared opening are still the author's ([proposal](sharing-proposal.md),
+section 8).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

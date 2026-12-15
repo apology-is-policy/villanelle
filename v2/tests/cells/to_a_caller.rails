@@ -1,0 +1,77 @@
+┄ Cells across the C interface ([E-Cell] and [E-Open] of the core, oracle
+┄ section 16.222): a C caller lends a cell to a defined control as the
+┄ address of the value the cell holds, and reads there what an opening
+┄ wrote. The header declares what a shared borrow refers to without
+┄ `const` where a cell is in it. No host control is given a cell ([W16]).
+
+┄ A struct that holds another in a cell is declared in the header after
+┄ it, wherever the two stand here, and a map that is in a cell, or has
+┄ cells for its values, has its accessor functions there.
+struct vault {inside: cell<plain>, index: cell<u32 ⇀ u32>, held: u32 ⇀ cell<u64>}
+struct account {balance: cell<u64>, moves: cell<[u32]>, live: cell<bool>, owner: u32}
+
+pub control add(to: &cell<u64>, amount: u64) ■ done
+│ b: &~u64 := ~open(to)
+│ b ← b +% amount
+│ ■ done
+╵
+
+pub control record(a: &account, amount: u32) ■ done {count: u64} │ closed
+│ o: &~bool := ~open(a.live)
+│ ? o = false → ■ closed
+│ m: &~[u32] := ~open(a.moves)
+│ m.push(amount)
+│ n: usize := len(m)
+│ Δ add(a.balance, u64(amount)): done
+│ ■ done {u64(n)}
+╵
+
+pub control close(a: &account) ■ done
+│ o: &~bool := ~open(a.live)
+│ o ← false
+│ ■ done
+╵
+
+pub control made(first: u32, owner: u32) ■ made {a: account}
+│ ■ made {account {cell(u64(first)), cell([first]), cell(true), owner}}
+╵
+
+pub control spent(a: account) ■ left {balance: u64, moves: [u32]}
+│ account {balance, moves, live, owner} := a
+│ ■ left {contents(balance), contents(moves)}
+╵
+
+struct plain {n: u32}
+
+pub control peek(p: &plain) ■ ok {n: u32}
+│ ■ ok {p.n}
+╵
+
+pub control kept(v: &vault, key: u32, n: u32) ■ ok {inside: u32, entries: u64} │ absent
+│ p: &~plain := ~open(v.inside)
+│ p.n ← n
+│ inside: u32 := p.n
+│ index: &~u32 ⇀ u32 := ~open(v.index)
+│ Δ index.insert(key, n): inserted │ replaced {old}
+│ entries: u64 := u64(len(index))
+│ Δ v.held.get(key): found {at} │ missing → ■ absent
+│ b: &~u64 := ~open(at)
+│ b ← b +% u64(n)
+│ ■ ok {inside, entries}
+╵
+
+pub control vaulted(key: u32) ■ made {v: vault}
+│ ~held: u32 ⇀ cell<u64> := ∅
+│ Δ held.insert(key, cell(100)): inserted │ replaced {old}
+│ ■ made {vault {cell(plain {0}), cell(∅), held}}
+╵
+
+pub control emptied(v: vault) ■ left {n: u32}
+│ vault {inside, index, held} := v
+│ ■ left {contents(inside).n}
+╵
+
+pub control both(c: cell<u32>, flag: cell<bool>) ■ ok {next: cell<u32>, was: cell<bool>}
+│ n: u32 := contents(c)
+│ ■ ok {cell(n +% 1), flag}
+╵
