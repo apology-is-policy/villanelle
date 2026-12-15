@@ -2,6 +2,10 @@
    given the text they are, which is those bytes where they lie, or the
    number of the bytes before the first that is no text; and a host control
    that is given the text. */
+/* `MAP_ANON` is no name of ISO C, which the suite compiles this file as:
+   glibc 2.35 declares it only where this is defined before the first
+   header. */
+#define _DEFAULT_SOURCE
 #include "module.h"
 #include <assert.h>
 #include <stddef.h>
