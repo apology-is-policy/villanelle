@@ -9265,7 +9265,13 @@ bytes (`experiments/bytes_as_text`: six patterns of scalars at 16 to
 65,536 bytes, every call checked against Python's decoder, no
 allocation): compiled Villanelle takes 0.643 to 1.077 times the time of
 Rust, 0.948 in the geometric mean of 24 cases, with nine above 1. Another
-project's job was running, and no x86-64 machine was measured.
+project's job was running. The same script on three hosted machines the
+same day, two rounds each: 0.534 to 0.957 on an AMD EPYC 9V74 with Clang
+15, 0.599 to 1.082 on the same processor with Clang 18, and 0.803 to 1.286
+on an Arm Neoverse-N2 with Clang 18. **On the Neoverse-N2, text of scalars
+of four bytes takes 1.24 to 1.29 times the time of Rust's at 256 bytes and
+more**, in both rounds; every other case there is at most 1.026. The cause
+was not read; the study's README has the next experiment.
 
 Not done here: the generator writes neither view and no mutation aims at
 [E-Bytes] or [E-AsText], so the campaigns reach neither. The fact logic

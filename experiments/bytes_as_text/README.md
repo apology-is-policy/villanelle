@@ -66,6 +66,54 @@ bytes:
 | `mixed` | 1.850 | 2.129 |
 | `late` | 0.030 | 0.031 |
 
+### Hosted machines
+
+The same script on three hosted Linux machines (15 December 2026; the
+tree of the commit that added the operation, `eb5be123`, on a branch that
+also carried the workflow, which is the commit `f25de7d` of each
+`environment.json`; two rounds each, of which the table has the first; the
+second differs by 0.03 at most; the Arm machine's `environment.json` has
+no name for its processor, which `lscpu` gave as Neoverse-N2): an AMD EPYC 9V74 with Clang
+15, the same processor with Clang 18, and an Arm Neoverse-N2 with Clang
+18, each with rustc 1.97.1
+([Clang 15](results/epyc-9v74-clang-15/round-1/summary.csv),
+[Clang 18](results/epyc-9v74-clang-18/round-1/summary.csv),
+[Neoverse-N2](results/neoverse-n2-clang-18/round-1/summary.csv)).
+
+| Case | EPYC, Clang 15 | EPYC, Clang 18 | Neoverse-N2 |
+| --- | ---: | ---: | ---: |
+| `ascii` 16 | 0.534 | 0.600 | 0.803 |
+| `ascii` 256 | 0.630 | 0.629 | 0.885 |
+| `ascii` 4,096 | 0.700 | 0.700 | 0.857 |
+| `ascii` 65,536 | 0.737 | 0.739 | 0.861 |
+| `latin` 16 | 0.814 | 0.916 | 0.880 |
+| `latin` 256 | 0.920 | 0.967 | 0.913 |
+| `latin` 4,096 | 0.872 | 0.889 | 0.928 |
+| `latin` 65,536 | 0.849 | 0.861 | 0.904 |
+| `cjk` 16 | 0.637 | 0.770 | 0.897 |
+| `cjk` 256 | 0.626 | 0.752 | 0.984 |
+| `cjk` 4,096 | 0.628 | 0.753 | 0.996 |
+| `cjk` 65,536 | 0.625 | 0.751 | 0.991 |
+| `emoji` 16 | 0.842 | 0.975 | 1.142 |
+| `emoji` 256 | 0.864 | 1.008 | **1.242** |
+| `emoji` 4,096 | 0.861 | 1.002 | **1.285** |
+| `emoji` 65,536 | 0.859 | 1.001 | **1.280** |
+| `mixed` 16 | 0.895 | 0.943 | 0.981 |
+| `mixed` 256 | 0.957 | 1.053 | 1.026 |
+| `mixed` 4,096 | 0.879 | 1.082 | 0.980 |
+| `mixed` 65,536 | 0.818 | 1.042 | 0.874 |
+| `late` 16 | 0.889 | 1.072 | 1.005 |
+| `late` 256 | 0.771 | 0.842 | 1.004 |
+| `late` 4,096 | 0.738 | 0.733 | 0.833 |
+| `late` 65,536 | 0.741 | 0.739 | 0.858 |
+| Geometric mean | 0.770 | 0.855 | 0.967 |
+
+On the EPYC every ratio is below 1 with Clang 15 and at most 1.082 with
+Clang 18. **On the Neoverse-N2, text in which every scalar has four bytes
+takes 1.24 to 1.29 times the time of Rust's** at 256 bytes and more, in
+both rounds (1.235 to 1.286 in the second), and 1.14 at 16 bytes; every
+other case there is at most 1.026. The cause was not read.
+
 ## What the figures do not say
 
 - Every call of a run reads the same bytes, so the processor learns the
@@ -74,13 +122,18 @@ bytes:
   Rust alike (0.58 and 2.13, 0.48 and 0.93). The figures of those two
   patterns below 65,536 bytes are of bytes read before, not of bytes
   fresh from a socket.
-- One machine, an Apple M2. No x86-64 machine was measured.
+- Four machines, each measured once or twice on one day; the hosted ones
+  are shared, and the Apple M2 ran another job.
 - Not measured: bytes that are ill-formed early, where both return after
   a few bytes; more than 65,536 bytes; bytes that begin at an odd address
   (the driver's begin where `malloc` puts them).
 
 ## Remaining gap and next experiment
 
-No ratio above 1.08 on this machine. The next measurement is the same
-script on hosted x86-64 machines, where the loads of sixteen bytes and
-the order of the tests of a sequence may weigh otherwise.
+One gap: scalars of four bytes on the Neoverse-N2, 1.24 to 1.29 times the
+time of `from_utf8`. On the other three machines the same case takes 0.84
+to 1.05 times. The next experiment reads the code that Clang 18 makes of
+the four-byte path of `@vn2_utf8_prefix` for that processor beside that
+of Rust, which tests the second byte by the pair of the first two bytes
+where the validator chooses two bounds by the first, and times the path
+written Rust's way.

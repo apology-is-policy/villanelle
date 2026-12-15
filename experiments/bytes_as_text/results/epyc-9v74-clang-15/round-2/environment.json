@@ -1,0 +1,31 @@
+{
+  "before": {
+    "machine": "AMD EPYC 9V74 80-Core Processor",
+    "system": "Linux-6.8.0-1073-azure-x86_64-with-glibc2.35",
+    "clang": "Ubuntu clang version 15.0.7",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "commit": "f25de7d",
+    "load": [
+      1.65478515625,
+      0.666015625,
+      0.2373046875
+    ]
+  },
+  "after": {
+    "machine": "AMD EPYC 9V74 80-Core Processor",
+    "system": "Linux-6.8.0-1073-azure-x86_64-with-glibc2.35",
+    "clang": "Ubuntu clang version 15.0.7",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "commit": "f25de7d",
+    "load": [
+      1.3642578125,
+      0.70458984375,
+      0.26806640625
+    ]
+  },
+  "trials": 13,
+  "repetitions": 2000,
+  "check": "1 files checked, 6 certificates validated, 0 failures",
+  "test": "1 files, 2 runs, 2 of them compared with the erased semantics, 0 failures",
+  "aggregate_types_added_rb14": false
+}
