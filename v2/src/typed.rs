@@ -336,6 +336,13 @@ pub enum Type {
     /// ([E-Cell], [E-Open], [B6]). Its values are those of `τ`; the
     /// contents are a place of their own and no part of the cell's.
     Cell(Box<Type>),
+    /// `promise⟨τ⟩`: the end of a link that gives a value of `τ`, of the
+    /// kind `must`: `give` or `abandon` consumes it ([E-Promise], [TK8]).
+    Promise(Box<Type>),
+    /// `future⟨τ⟩`: the end of a link that waits, of the kind `drop`; a
+    /// task awaits `take` on an exclusive borrow of it ([E-Take]). It
+    /// leaves its link where it is destroyed ([T2]).
+    Future(Box<Type>),
     /// `(τ̄) → τ` or `(τ̄) ■ K`: the type of a callable parameter of a control,
     /// and of nothing else ([W14]).
     Callable(Box<Callable>),
@@ -546,6 +553,8 @@ impl fmt::Display for Type {
             Type::Vector(elem) => write!(formatter, "[{elem}]"),
             Type::Box(inner) => write!(formatter, "box⟨{inner}⟩"),
             Type::Cell(inner) => write!(formatter, "cell⟨{inner}⟩"),
+            Type::Promise(inner) => write!(formatter, "promise⟨{inner}⟩"),
+            Type::Future(inner) => write!(formatter, "future⟨{inner}⟩"),
             Type::Map(k, v) => write!(formatter, "{k} ⇀ {v}"),
             Type::Ref(BorrowMode::Shared, inner) => write!(formatter, "&{inner}"),
             Type::Ref(BorrowMode::Exclusive, inner) => write!(formatter, "&~{inner}"),
@@ -994,14 +1003,17 @@ impl Control {
     }
 
     /// Whether the operation is locally pure ([I10]): not `async`, no effects,
-    /// and no resource type and no type that holds a cell anywhere in its
-    /// parameters or payloads. This is the whole of [I10] for an extern
-    /// control; for a defined one, which may reach a `run`, use
-    /// `Program::control_is_pure`.
+    /// and no resource type and no type that holds a cell, a promise or a
+    /// future anywhere in its parameters or payloads. This is the whole of
+    /// [I10] for an extern control; for a defined one, which may reach a
+    /// `run`, use `Program::control_is_pure`.
     pub fn is_pure(&self, program: &Program) -> bool {
         // What an operation does with a cell depends on the contents, of
-        // which no term speaks.
-        let impure = |ty: &Type| -> bool { program.resource_occurs(ty) || program.cell_occurs(ty) };
+        // which no term speaks; and what `give` selects depends on the
+        // link, of which none speaks either.
+        let impure = |ty: &Type| -> bool {
+            program.resource_occurs(ty) || program.cell_occurs(ty) || program.link_end_occurs(ty)
+        };
         !self.is_async
             && self.uses.is_empty()
             && !self
@@ -1121,6 +1133,14 @@ pub enum BuiltinOp {
     /// where `x` truncated toward zero is a value of this integer type,
     /// `outside` otherwise.
     Truncate(IntType),
+    /// `promise⟨τ⟩()` ([E-Promise]): a fresh link, and its two ends in the
+    /// payload of `made`.
+    Promise,
+    /// `give(g, v)` ([E-Give]): consumes the promise and the value;
+    /// `given` where the future is there, `gone {value}` where it is not.
+    Give,
+    /// `abandon(g)` ([E-Abandon]): consumes the promise and gives nothing.
+    Abandon,
 }
 
 impl BuiltinOp {
@@ -1158,6 +1178,9 @@ impl BuiltinOp {
             BuiltinOp::CheckedDiv => "checked_div",
             BuiltinOp::TotalOrder => "total_order",
             BuiltinOp::Truncate(ty) => ty.name(),
+            BuiltinOp::Promise => "promise",
+            BuiltinOp::Give => "give",
+            BuiltinOp::Abandon => "abandon",
         }
     }
 
@@ -1172,7 +1195,10 @@ impl BuiltinOp {
             | BuiltinOp::CheckedMul
             | BuiltinOp::CheckedDiv
             | BuiltinOp::TotalOrder
-            | BuiltinOp::Truncate(_) => true,
+            | BuiltinOp::Truncate(_)
+            | BuiltinOp::Promise
+            | BuiltinOp::Give
+            | BuiltinOp::Abandon => true,
             BuiltinOp::Insert => index == 1 || index == 2,
             BuiltinOp::Swap
             | BuiltinOp::Slide
@@ -1198,6 +1224,11 @@ pub enum Operation {
     AwaitNext(VarId, ControlId),
     /// `run f(ō)` starting a task run from a synchronous control ([E-Run]).
     RunControl(ControlId),
+    /// `await take(o)` on an exclusive borrow of a future ([E-Take]), with
+    /// the contract of section 3 at the type of the future.
+    AwaitTake {
+        contract: Vec<Alternative>,
+    },
     Builtin {
         op: BuiltinOp,
         /// For `Push`, `Pop`, `Insert`, `Remove`: the mutable target place.
@@ -1227,6 +1258,7 @@ impl Operation {
                 &program.controls[*id].name
             }
             Operation::AwaitNext(_, _) => "next",
+            Operation::AwaitTake { .. } => "take",
             Operation::Builtin { op, .. } => op.name(),
             Operation::Outcome(_) => "outcome",
             Operation::Variant { id, .. } => &program.variants[*id].name,
@@ -1248,9 +1280,9 @@ impl Operation {
                 });
                 alts
             }
-            Operation::Builtin { contract, .. } | Operation::Parameter { contract, .. } => {
-                contract.clone()
-            }
+            Operation::Builtin { contract, .. }
+            | Operation::Parameter { contract, .. }
+            | Operation::AwaitTake { contract } => contract.clone(),
             Operation::Outcome(id) => program.outcomes[*id].alternatives.clone(),
             Operation::Variant { id, borrow } => program.variants[*id]
                 .constructors
@@ -1431,6 +1463,25 @@ impl Command {
 pub(crate) type ProcessStatuses =
     std::collections::HashMap<String, std::collections::HashMap<String, u8>>;
 
+/// A declaration that uses a promise or a future: what it is, its name,
+/// and where it has one ([`Program::first_use_of_a_promise`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PromiseUse<'a> {
+    pub what: &'static str,
+    pub name: &'a str,
+    pub at: &'static str,
+}
+
+impl std::fmt::Display for PromiseUse<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "the {} `{}` has a promise or a future {}",
+            self.what, self.name, self.at
+        )
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Program {
     pub structs: Vec<StructDef>,
@@ -1599,6 +1650,202 @@ impl Program {
         }
     }
 
+    /// Whether `ty` holds a promise or a future ([W17]): it is one, or a
+    /// borrow, a vector, a map, a box or a cell of a type that does, or a
+    /// struct, a variant or `outcome⟨K⟩` with a field or a payload that
+    /// does, at any depth, or a callable type with one in its signature.
+    pub fn link_end_occurs(&self, ty: &Type) -> bool {
+        self.finds(ty, true, &|ty| {
+            matches!(ty, Type::Promise(_) | Type::Future(_))
+        })
+    }
+
+    /// Whether `ty` holds a future ([W17]), behind a borrow too: a name of
+    /// such a type keeps a callee from being expanded (Theorem 4).
+    pub fn holds_future(&self, ty: &Type) -> bool {
+        self.finds(ty, true, &|ty| matches!(ty, Type::Future(_)))
+    }
+
+    /// Whether a value of `ty` has a future in it, which leaves its link
+    /// where the value is destroyed ([T2], [E-Take]): the type holds a
+    /// future and not behind a borrow. What a promise or a future is of
+    /// is at the link and in no value of the type.
+    pub fn owns_future(&self, ty: &Type) -> bool {
+        self.finds(ty, false, &|ty| matches!(ty, Type::Future(_)))
+    }
+
+    /// Whether a type that is `wanted` stands in `ty`: as the type itself
+    /// or in a component at any depth, and with `borrows` behind a borrow
+    /// and in the signature of a callable type too. It does not look into
+    /// what a promise or a future is of.
+    fn finds(&self, ty: &Type, borrows: bool, wanted: &dyn Fn(&Type) -> bool) -> bool {
+        fn go(
+            program: &Program,
+            ty: &Type,
+            borrows: bool,
+            wanted: &dyn Fn(&Type) -> bool,
+            seen: &mut Vec<Type>,
+        ) -> bool {
+            if wanted(ty) {
+                return true;
+            }
+            match ty {
+                Type::Ref(_, inner) => borrows && go(program, inner, borrows, wanted, seen),
+                Type::Vector(inner) | Type::Box(inner) | Type::Cell(inner) => {
+                    go(program, inner, borrows, wanted, seen)
+                }
+                Type::Map(key, value) => {
+                    go(program, key, borrows, wanted, seen)
+                        || go(program, value, borrows, wanted, seen)
+                }
+                Type::Callable(callable) => {
+                    borrows
+                        && (callable
+                            .parameters
+                            .iter()
+                            .any(|parameter| go(program, parameter, borrows, wanted, seen))
+                            || match &callable.result {
+                                CallableResult::Function(result) => {
+                                    go(program, result, borrows, wanted, seen)
+                                }
+                                CallableResult::Control(contract) => contract
+                                    .iter()
+                                    .flat_map(|(_, fields)| fields)
+                                    .any(|(_, field)| go(program, field, borrows, wanted, seen)),
+                            })
+                }
+                Type::Struct(_, _) | Type::Variant(_, _) | Type::Outcome(_, _) => {
+                    if seen.contains(ty) {
+                        return false;
+                    }
+                    seen.push(ty.clone());
+                    let fields: Vec<&Parameter> = match ty {
+                        Type::Struct(id, _) => program.structs[*id].fields.iter().collect(),
+                        Type::Variant(id, _) => program.variants[*id]
+                            .constructors
+                            .iter()
+                            .flat_map(|constructor| constructor.fields.iter())
+                            .collect(),
+                        Type::Outcome(id, _) => program.outcomes[*id]
+                            .alternatives
+                            .iter()
+                            .flat_map(|alternative| alternative.fields.iter())
+                            .collect(),
+                        _ => Vec::new(),
+                    };
+                    fields
+                        .iter()
+                        .any(|field| go(program, &field.ty, borrows, wanted, seen))
+                }
+                _ => false,
+            }
+        }
+        go(self, ty, borrows, wanted, &mut Vec::new())
+    }
+
+    /// Whether the bodies of `unit` use a promise or a future: a name of a
+    /// type that holds one, or one of the four operations ([E-Promise],
+    /// [E-Give], [E-Abandon], [E-Take]).
+    pub fn unit_uses_promise(&self, unit: &ControlBody) -> bool {
+        let of_a_promise = |operation: &Operation| {
+            matches!(
+                operation,
+                Operation::AwaitTake { .. }
+                    | Operation::Builtin {
+                        op: BuiltinOp::Promise | BuiltinOp::Give | BuiltinOp::Abandon,
+                        ..
+                    }
+            )
+        };
+        unit.vars.iter().any(|var| self.link_end_occurs(&var.ty))
+            || unit.bodies.iter().any(|body| {
+                body.statements
+                    .iter()
+                    .any(|statement| match &statement.command {
+                        Command::Decide { op_kind, .. } => of_a_promise(op_kind),
+                        Command::Capture { operation, .. } => of_a_promise(operation),
+                        _ => false,
+                    })
+            })
+    }
+
+    /// Whether `control` uses a promise or a future, in its signature or
+    /// in its body.
+    pub fn control_uses_promise(&self, control: &Control) -> bool {
+        control
+            .parameters
+            .iter()
+            .any(|parameter| self.link_end_occurs(&parameter.ty))
+            || control.contract.iter().any(|alternative| {
+                alternative
+                    .fields
+                    .iter()
+                    .any(|field| self.link_end_occurs(&field.ty))
+            })
+            || control
+                .body
+                .as_ref()
+                .is_some_and(|body| self.unit_uses_promise(body))
+    }
+
+    /// Whether the named boundary `boundary` uses a promise or a future.
+    pub fn boundary_uses_promise(&self, boundary: &BoundaryDef) -> bool {
+        boundary
+            .parameters
+            .iter()
+            .any(|parameter| self.link_end_occurs(&parameter.ty))
+            || self.unit_uses_promise(&boundary.body)
+            || self.unit_uses_promise(&boundary.contingency)
+    }
+
+    /// The first declaration of the program that uses a promise or a
+    /// future: a type with one in a field or a payload, whether or not
+    /// anything is of that type, a named boundary, a control, or a
+    /// function, which may be lent one ([W5a]).
+    pub fn first_use_of_a_promise(&self) -> Option<PromiseUse<'_>> {
+        let among =
+            |fields: &[Parameter]| fields.iter().any(|field| self.link_end_occurs(&field.ty));
+        fn found<'a>(what: &'static str, name: &'a str, at: &'static str) -> PromiseUse<'a> {
+            PromiseUse { what, name, at }
+        }
+        if let Some(def) = self.structs.iter().find(|def| among(&def.fields)) {
+            return Some(found("struct", &def.name, "in a field"));
+        }
+        if let Some(def) = self.variants.iter().find(|def| {
+            def.constructors
+                .iter()
+                .any(|constructor| among(&constructor.fields))
+        }) {
+            return Some(found("variant", &def.name, "in a payload"));
+        }
+        if let Some(def) = self.outcomes.iter().find(|def| {
+            def.alternatives
+                .iter()
+                .any(|alternative| among(&alternative.fields))
+        }) {
+            return Some(found("outcome", &def.name, "in a payload"));
+        }
+        let within = "in its signature or in its body";
+        if let Some(boundary) = self
+            .boundaries
+            .iter()
+            .find(|boundary| self.boundary_uses_promise(boundary))
+        {
+            return Some(found("boundary", &boundary.name, within));
+        }
+        if let Some(control) = self
+            .controls
+            .iter()
+            .find(|control| self.control_uses_promise(control))
+        {
+            return Some(found("control", &control.name, within));
+        }
+        self.functions
+            .iter()
+            .find(|function| among(&function.parameters) || self.link_end_occurs(&function.result))
+            .map(|function| found("function", &function.name, "in its signature"))
+    }
+
     /// Whether `ty` is `&~σ` or a view containing an exclusive borrow.
     pub fn has_exclusive_borrow(&self, ty: &Type) -> bool {
         match ty {
@@ -1627,7 +1874,9 @@ impl Program {
             | Type::Outcome(_, _)
             | Type::OutcomeNamed(_)
             | Type::Tasks(_, _)
-            | Type::TasksNamed(_) => Kind::Must,
+            | Type::TasksNamed(_)
+            | Type::Promise(_) => Kind::Must,
+            Type::Future(_) => Kind::Drop,
             Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => {
                 Kind::Drop.max(self.kind(elem))
             }
@@ -1646,7 +1895,10 @@ impl Program {
             | Type::String
             | Type::Ref(_, _)
             | Type::Tasks(_, _)
-            | Type::TasksNamed(_) => true,
+            | Type::TasksNamed(_)
+            // A fault or a stop abandons a promise ([T3], [E-Abandon]).
+            | Type::Promise(_)
+            | Type::Future(_) => true,
             Type::Struct(id, _) => self.structs[*id].fault_releasable,
             Type::Variant(id, _) => self.variants[*id].fault_releasable,
             Type::Resource(id, _) => self.resources[*id].on_fault_release,
@@ -1676,7 +1928,10 @@ impl Program {
                 | Type::TasksNamed(_)
                 | Type::Named(_)
                 | Type::Applied(..)
-                | Type::OutcomeNamed(_) => false,
+                | Type::OutcomeNamed(_)
+                // What is promised holds no obligation ([W17]).
+                | Type::Promise(_)
+                | Type::Future(_) => false,
                 Type::Ref(_, inner)
                 | Type::Vector(inner)
                 | Type::Box(inner)
@@ -1736,7 +1991,11 @@ impl Program {
             | Type::TasksNamed(_) => false,
             Type::Struct(id, _) => self.structs[*id].holds_obligation,
             Type::Variant(id, _) => self.variants[*id].holds_obligation,
-            Type::Resource(_, _) | Type::Outcome(_, _) | Type::OutcomeNamed(_) => true,
+            Type::Resource(_, _)
+            | Type::Outcome(_, _)
+            | Type::OutcomeNamed(_)
+            | Type::Promise(_) => true,
+            Type::Future(_) => false,
             Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => self.holds_obligation(elem),
             Type::Map(k, v) => self.holds_obligation(k) || self.holds_obligation(v),
             Type::Named(_) | Type::Applied(..) => false,
@@ -1758,8 +2017,9 @@ impl Program {
             Type::Vector(elem) | Type::Box(elem) => self.is_clonable(elem),
             Type::Map(k, v) => self.is_clonable(k) && self.is_clonable(v),
             // The contents of a cell are read only through an opening
-            // ([B6]), so no cell is cloned ([E-Build]).
-            Type::Cell(_) => false,
+            // ([B6]), so no cell is cloned ([E-Build]); and neither end of
+            // a link is, of which there is one ([C1]).
+            Type::Cell(_) | Type::Promise(_) | Type::Future(_) => false,
             Type::Ref(_, _) | Type::Named(_) | Type::Applied(..) | Type::Callable(_) => false,
         }
     }
@@ -1795,6 +2055,7 @@ impl Program {
                         } => match op_kind {
                             Operation::RunControl(_)
                             | Operation::AwaitControl(_)
+                            | Operation::AwaitTake { .. }
                             | Operation::AwaitNext(_, _) => return true,
                             Operation::Control(cid) if !seen_ctrl[*cid] => {
                                 seen_ctrl[*cid] = true;

@@ -1,0 +1,856 @@
+// Promises ([E-Promise], [E-Give], [E-Abandon], [E-Take], [E-Rest],
+// section 6.12 and [C1] of the core; the author's choices of 14 and
+// 15 December 2026, `docs/v2/sharing-proposal.md`): `promise⟨τ⟩()` makes
+// a link and its two ends, a `promise⟨τ⟩` that gives and a `future⟨τ⟩`
+// that waits. `give` consumes the promise and a value, which is left at
+// the link for the future or comes back where the future is no more;
+// `abandon` consumes the promise and gives nothing; a task awaits `take`
+// on an exclusive borrow of the future. A future leaves its link where it
+// is destroyed: at the end of its scope, where it is overwritten, with
+// the value that holds it, and with a temporary. A promise is an
+// obligation, which a fault or a stop abandons. A run in which every task
+// waits and none for the host is at rest, and ends the execution
+// `deadlocked` where the host cancels no root. None of the four steps is
+// an event. `v2/tests/promises.rs` holds the runs of this file.
+
+struct both {g : promise⟨u32⟩, f : future⟨u32⟩}
+struct holder {f : future⟨u32⟩, n : u32}
+struct inner {f : future⟨u32⟩}
+variant maybe {some {f : future⟨u32⟩} │ nothing {}}
+
+extern async control pulse() ■ { ok {} } uses io
+extern async control pause() ■ { ok {} │ cancelled {} } uses io
+extern control note(n : u32) ■ { ok {} } uses io
+extern control tick() ■ { more {} │ enough {} } uses io
+
+// What was given before the task awaits is kept for it ([E-Take]).
+async control kept() ■ { got {v : u32} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    p.made ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    p.made ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// A promise that was abandoned gives nothing ([E-Abandon]).
+async control let_down() ■ { got {v : u32} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    p.made ▷ d : Δ abandon(g) ▸ done {}
+    p.made ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// A second `take` on a future whose value was taken selects `abandoned`:
+// the promise is consumed, and nothing more will come.
+async control taken_twice() ■ { twice {v : u32, w : u32} │ once {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    p.made ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    p.made ▷ t : Δ await take(&~f) ▸ given {v} │ abandoned {} │ cancelled {}
+    t.given ▷ u : Δ await take(&~f) ▸ given {w} │ abandoned {} │ cancelled {}
+    u.given ▷ ■ twice {v, w}
+    u.abandoned ▷ ■ once {v}
+    ¬t.given ∨ u.cancelled ▷ ■ other {}
+
+// The task holds both ends and gives nothing: no task of the run is ready
+// and none waits for the host. The run is at rest ([E-Rest]). The host may
+// cancel its root, which wakes the task with `cancelled`; the link stays
+// open, so what is given after that is found by a later `take`.
+async control alone() ■ { got {v : u32} │ none {} │ late {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    p.made ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ d : Δ give(g, 9) ▸ given {} │ gone {back}
+    t.cancelled ▷ u : Δ await take(&~f) ▸ given {later} │ abandoned {} │ cancelled {}
+    u.given ▷ ■ late {later}
+    t.cancelled ∧ ¬u.given ▷ ■ other {}
+
+// A task that is cancelled before it awaits `take` gives up its turn all
+// the same, and takes what was given: `cancelled` is selected only where
+// there is nothing to take.
+async control cancelled_and_given() ■ { got {v : u32} │ none {} │ stopped {} │ unheld {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    p.made ▷ w : Δ await pause() ▸ ok {} │ cancelled {}
+    w.ok ▷ a : Δ abandon(g) ▸ done {}
+    w.ok ▷ ■ unheld {}
+    w.cancelled ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    w.cancelled ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// The same task, with nothing given: `take` selects `cancelled` at once.
+async control cancelled_and_empty() ■ { stopped {} │ other {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    p.made ▷ w : Δ await pause() ▸ ok {} │ cancelled {}
+    p.made ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    p.made ▷ a : Δ abandon(g) ▸ done {}
+    t.cancelled ▷ ■ stopped {}
+    ¬t.cancelled ▷ ■ other {}
+
+// ---- A future leaves its link where it is destroyed ----
+
+control drops(f : future⟨u32⟩) ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+// At the end of its scope: the callee's parameter. The giver finds the
+// future gone and has its value again ([E-Give]).
+control gone_with_its_scope() ■ { came_back {v : u32} │ left {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    p.made ▷ c : Δ drops(f) ▸ done {}
+    p.made ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    d.gone ▷ ■ came_back {value}
+    d.given ▷ ■ left {}
+
+// The same with the future alive: the value is left at the link, and is
+// destroyed with the future at the end of this scope.
+control left_at_the_link() ■ { came_back {v : u32} │ left {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    p.made ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    d.gone ▷ ■ came_back {value}
+    d.given ▷ ■ left {}
+
+// Where it is overwritten ([E-Assign]): the first future is replaced by
+// the second, whose link stays open.
+control overwritten() ■ { first_gone {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
+    ⊤ ▷ f ← k
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ e : Δ give(h, 8) ▸ given {} │ gone {other_back}
+    d.gone ∧ e.given ▷ ■ first_gone {value}
+    ¬(d.gone ∧ e.given) ▷ ■ other {}
+
+// A name that has moved holds nothing that is its own: assigning it
+// destroys no future, and the future that moved is where it went.
+control moved_and_assigned() ■ { held {} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
+    ⊤ ▷ kept_here : future⟨u32⟩ := f
+    ⊤ ▷ f ← k
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ e : Δ give(h, 8) ▸ given {} │ gone {other_back}
+    d.given ∧ e.given ▷ ■ held {}
+    ¬(d.given ∧ e.given) ▷ ■ other {}
+
+// A component that is overwritten: the future in the field.
+control field_overwritten() ■ { first_gone {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
+    ⊤ ▷ ~s : holder := holder {f, 1}
+    ⊤ ▷ s.f ← k
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ e : Δ give(h, 8) ▸ given {} │ gone {other_back}
+    d.gone ∧ e.given ▷ ■ first_gone {value}
+    ¬(d.gone ∧ e.given) ▷ ■ other {}
+
+// And the future in an element.
+control element_overwritten() ■ { first_gone {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
+    ⊤ ▷ ~fs : [future⟨u32⟩] := [f]
+    ⊤ ▷ fs[0] ← k
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ e : Δ give(h, 8) ▸ given {} │ gone {other_back}
+    d.gone ∧ e.given ▷ ■ first_gone {value}
+    ¬(d.gone ∧ e.given) ▷ ■ other {}
+
+// Through a borrow: `r ← e` assigns what `r` refers to.
+control slot_overwritten(r : &~future⟨u32⟩, k : future⟨u32⟩) ■ { done {} }
+    ⊤ ▷ r ← k
+    ⊤ ▷ ■ done {}
+
+control overwritten_through_a_borrow() ■ { first_gone {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
+    ⊤ ▷ c : Δ slot_overwritten(&~f, k) ▸ done {}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ e : Δ give(h, 8) ▸ given {} │ gone {other_back}
+    d.gone ∧ e.given ▷ ■ first_gone {value}
+    ¬(d.gone ∧ e.given) ▷ ■ other {}
+
+// With the value it is part of: a vector of futures that a callee is given.
+control drops_all(fs : [future⟨u32⟩]) ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+control gone_with_its_holder() ■ { both_gone {v : u32, w : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
+    ⊤ ▷ c : Δ drops_all([f, k]) ▸ done {}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ e : Δ give(h, 8) ▸ given {} │ gone {other_back}
+    d.gone ∧ e.gone ▷ ■ both_gone {value, other_back}
+    ¬(d.gone ∧ e.gone) ▷ ■ other {}
+
+// A variant, a box, a cell and a map: each takes the futures in it along.
+control drops_a_variant(m : maybe) ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+control drops_a_box(b : box⟨future⟨u32⟩⟩) ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+control drops_a_cell(c : cell⟨future⟨u32⟩⟩) ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+control drops_a_map(m : u32 ⇀ future⟨u32⟩) ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+control gone_with_each_holder() ■ { all_gone {sum : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g1, f1}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {g2, f2}
+    ⊤ ▷ r : Δ promise⟨u32⟩() ▸ made {g3, f3}
+    ⊤ ▷ s : Δ promise⟨u32⟩() ▸ made {g4, f4}
+    ⊤ ▷ ~m : u32 ⇀ future⟨u32⟩ := ∅
+    ⊤ ▷ i : Δ insert(&~m, 1, f4) ▸ inserted {} │ replaced {old}
+    ⊤ ▷ a : Δ drops_a_variant(maybe.some {f1}) ▸ done {}
+    ⊤ ▷ b : Δ drops_a_box(box(f2)) ▸ done {}
+    ⊤ ▷ c : Δ drops_a_cell(cell(f3)) ▸ done {}
+    ⊤ ▷ d : Δ drops_a_map(m) ▸ done {}
+    ⊤ ▷ w : Δ give(g1, 1) ▸ given {} │ gone {v1}
+    ⊤ ▷ x : Δ give(g2, 2) ▸ given {} │ gone {v2}
+    ⊤ ▷ y : Δ give(g3, 4) ▸ given {} │ gone {v3}
+    ⊤ ▷ z : Δ give(g4, 8) ▸ given {} │ gone {v4}
+    w.gone ∧ x.gone ∧ y.gone ∧ z.gone ▷ ■ all_gone {v1 + v2 + v3 + v4}
+    ¬(w.gone ∧ x.gone ∧ y.gone ∧ z.gone) ▷ ■ other {}
+
+// With a temporary: the vector is measured and no name holds it
+// ([E-Temp]), so the futures in it leave before `give`.
+control gone_with_a_temporary() ■ { gone {n : usize, v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ n : usize := len([f])
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    d.gone ▷ ■ gone {n, value}
+    d.given ▷ ■ other {}
+
+// The struct of a field that is read is such a temporary too.
+control gone_with_a_read_struct() ■ { gone {n : u32, v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ n : u32 := holder {f, 4}.n
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    d.gone ▷ ■ gone {n, value}
+    d.given ▷ ■ other {}
+
+// So are the contents of a cell that is consumed where a field of them
+// is read or they are measured, the box of a struct, and the vector of an
+// element.
+control gone_with_read_contents() ■ { gone {n : u32, v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ c : cell⟨holder⟩ := cell(holder {f, 4})
+    ⊤ ▷ n : u32 := contents(c).n
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    d.gone ▷ ■ gone {n, value}
+    d.given ▷ ■ other {}
+
+control gone_with_measured_contents() ■ { gone {n : usize, v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ c : cell⟨[future⟨u32⟩]⟩ := cell([f])
+    ⊤ ▷ n : usize := len(contents(c))
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    d.gone ▷ ■ gone {n, value}
+    d.given ▷ ■ other {}
+
+control gone_with_a_read_box() ■ { gone {n : u32, v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ n : u32 := box(holder {f, 4}).n
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    d.gone ▷ ■ gone {n, value}
+    d.given ▷ ■ other {}
+
+control gone_with_a_read_element() ■ { gone {n : u32, v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ n : u32 := [holder {f, 4}][0].n
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    d.gone ▷ ■ gone {n, value}
+    d.given ▷ ■ other {}
+
+// A place that is read keeps what it holds: measuring a vector that a
+// name holds destroys nothing.
+control read_in_place() ■ { held {n : usize} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ fs : [future⟨u32⟩] := [f]
+    ⊤ ▷ n : usize := len(fs)
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    d.given ▷ ■ held {n}
+    d.gone ▷ ■ other {}
+
+// Each round of a loop ends the scope of its body: the future of the
+// round before is gone when the next round gives.
+control gone_each_round() ■ { counted {gone : u32} }
+    ⊤ ▷ lp : ↻ go(i : u32 := 0, gone : u32 := 0) {
+          ⊤ ▷ c : ? i < 3
+          c.false ▷ □ out {gone}
+          c.true ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+          c.true ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
+          c.true ▷ kept_here : future⟨u32⟩ := k
+          c.true ▷ x : Δ drops(f) ▸ done {}
+          c.true ▷ d : Δ give(g, i) ▸ given {} │ gone {value}
+          c.true ▷ e : Δ give(h, i) ▸ given {} │ gone {other_back}
+          d.gone ∧ e.given ▷ ↑ go(i + 1, gone + 1)
+          c.true ∧ ¬(d.gone ∧ e.given) ▷ ↑ go(i + 1, gone)
+      } ▸ out {total}
+    ⊤ ▷ ■ counted {total}
+
+// The scope of a boundary's work, of what a boundary has in its care
+// ([E-Boundary]) and of a contingency end as any scope does: a named
+// boundary whose work ends by `terminate`, a boundary in a body that is
+// given the future into its care and whose work falls off its end, and a
+// contingency that runs with the future it retains.
+boundary lets_go(f : future⟨u32⟩) {
+    ⊤ ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+control gone_with_a_boundary() ■ { came_back {v : u32} │ left {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ supervise lets_go(f)
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    d.gone ▷ ■ came_back {value}
+    d.given ▷ ■ left {}
+
+control gone_with_what_is_cared_for() ■ { came_back {n : u32, v : u32} │ left {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ b : boundary {
+          ⊤ ▷ n : u32 := 1
+      } contingency [f] (m : string) {
+          ⊤ ▷ escalate
+      }
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    d.gone ▷ ■ came_back {1, value}
+    d.given ▷ ■ left {}
+
+boundary keeps_and_lets_go(f : future⟨u32⟩) retains f {
+    ⊤ ▷ fault "the work fails"
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+control gone_with_a_contingency() ■ { came_back {v : u32} │ left {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ supervise keeps_and_lets_go(f)
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    d.gone ▷ ■ came_back {value}
+    d.given ▷ ■ left {}
+
+// A loop that is left ends the scope of its body: the giver leaves the
+// loop in the payload of `□`, and the future stays behind.
+control gone_with_a_loop_left() ■ { came_back {v : u32} │ left {} }
+    ⊤ ▷ lp : ↻ go() {
+          ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+          ⊤ ▷ □ out {g}
+      } ▸ out {giver}
+    ⊤ ▷ d : Δ give(giver, 7) ▸ given {} │ gone {value}
+    d.gone ▷ ■ came_back {value}
+    d.given ▷ ■ left {}
+
+// A contingency that restarts a loop ends the scopes up to it
+// ([E-Contingency]): the future of the round, to which the contingency
+// gave, is destroyed with what it was given, and no link is left.
+control gone_with_a_recover() ■ { done {} } uses io
+    ⊤ ▷ lp : ↻ go() {
+          ⊤ ▷ t : Δ tick() ▸ more {} │ enough {}
+          t.enough ▷ □ out {}
+          t.more ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+          t.more ▷ b : boundary {
+                ⊤ ▷ fault "again"
+            } contingency [g] (m : string) {
+                ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+                ⊤ ▷ recover ↑ go
+            }
+          t.more ▷ ↑ go()
+      } ▸ out {}
+    ⊤ ▷ ■ done {}
+
+// `terminate n` ends every scope of the entry's activation
+// ([E-Contingency]), and no link is left where the execution ends.
+control ends_early() ■ { done {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ a : Δ abandon(g) ▸ done {}
+    ⊤ ▷ b : boundary {
+          ⊤ ▷ fault "stop"
+      } contingency (m : string) {
+          ⊤ ▷ terminate 3
+      }
+    ⊤ ▷ ■ done {}
+
+// What was given and is not taken is destroyed with the future, and a
+// future in it leaves its link in turn: the inner giver finds it gone.
+control given_a_future() ■ { inner_gone {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨future⟨u32⟩⟩() ▸ made {g, f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
+    ⊤ ▷ d : Δ give(g, k) ▸ given {} │ gone {back}
+    d.given ▷ c : Δ drops_outer(f) ▸ done {}
+    d.given ▷ e : Δ give(h, 8) ▸ given {} │ gone {other_back}
+    e.gone ▷ ■ inner_gone {other_back}
+    ¬e.gone ▷ ■ other {}
+
+control drops_outer(f : future⟨future⟨u32⟩⟩) ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+// ---- A promise is an obligation ----
+
+// Left where its scope ends: stuck ([E-Scope], X5).
+control forgotten() ■ { done {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ ■ done {}
+
+// Overwritten: stuck ([E-Assign], X5).
+control promise_overwritten() ■ { done {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {~g, f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
+    ⊤ ▷ g ← h
+    ⊤ ▷ d : Δ abandon(g) ▸ done {}
+    ⊤ ▷ ■ done {}
+
+// In a temporary that is read and not consumed: stuck ([E-Temp], X5).
+control promise_read_and_dropped() ■ { done {n : usize} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ n : usize := len([g])
+    ⊤ ▷ ■ done {n}
+
+// A promise in a struct is an obligation of the struct.
+control forgotten_in_a_struct() ■ { done {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ pair : both := both {g, f}
+    ⊤ ▷ ■ done {}
+
+// Given twice: the second `give` finds the name moved ([E-Var], X2).
+control given_twice() ■ { done {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ e : Δ give(g, 8) ▸ given {} │ gone {other_back}
+    ⊤ ▷ ■ done {}
+
+// A future that has moved is no operand of `take`.
+async control taken_after_it_moved() ■ { done {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ d : Δ abandon(g) ▸ done {}
+    ⊤ ▷ c : Δ drops(f) ▸ done {}
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    ⊤ ▷ ■ done {}
+
+// A fault abandons the promise that its scope holds ([E-Unwind], [T3]):
+// the work of the named boundary faults with the promise in it, and the
+// future, which the supervisor holds, finds it abandoned.
+boundary gives_up(g : promise⟨u32⟩) {
+    ⊤ ▷ fault "the giver fails"
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control abandoned_by_a_fault() ■ { got {v : u32} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ supervise gives_up(g)
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// A fault that leaves the entry unwinds both ends.
+control faults_with_both() ■ { done {} } faults
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ fault "both ends go"
+    ⊤ ▷ ■ done {}
+
+// ---- Two tasks ----
+
+async control waiter(f : future⟨u32⟩) ■ { got {v : u32} │ none {} │ stopped {} }
+    ⊤ ▷ ~mine : future⟨u32⟩ := f
+    ⊤ ▷ t : Δ await take(&~mine) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// One task gives and another takes. Where the waiter has the turn first
+// it waits for the link, and the `give` makes it ready.
+async control across() ■ { got {v : u32} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ ~pool : tasks⟨waiter⟩ := tasks⟨waiter⟩()
+    ⊤ ▷ spawn waiter(f) into pool
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ a : Δ await next(pool) ▸ got {v} │ none {} │ stopped {} │ empty {}
+    a.empty ▷ ⊥
+    ¬a.empty ▷ e : Δ await next(pool) ▸ got {w} │ none {} │ stopped {} │ empty {}
+    ¬a.empty ∧ ¬e.empty ▷ ⊥
+    a.got ▷ ■ got {v}
+    a.none ▷ ■ none {}
+    a.stopped ▷ ■ stopped {}
+
+// The owner gives up its turn before it gives or abandons, so that the
+// waiter may wait first. `how`: 0 gives, 1 abandons, 2 cancels the set
+// and then abandons.
+async control settled(how : u32) ■ { got {v : u32} │ none {} │ stopped {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ ~pool : tasks⟨waiter⟩ := tasks⟨waiter⟩()
+    ⊤ ▷ spawn waiter(f) into pool
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ c : ? how = 0
+    c.true ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ k : ? how = 2
+    k.true ▷ cancel pool
+    k.true ▷ y : Δ await pulse() ▸ ok {}
+    c.false ▷ b : Δ abandon(g) ▸ done {}
+    ⊤ ▷ a : Δ await next(pool) ▸ got {v} │ none {} │ stopped {} │ empty {}
+    a.empty ▷ ⊥
+    ¬a.empty ▷ e : Δ await next(pool) ▸ got {w} │ none {} │ stopped {} │ empty {}
+    ¬a.empty ∧ ¬e.empty ▷ ⊥
+    a.got ▷ ■ got {v}
+    a.none ▷ ■ none {}
+    a.stopped ▷ ■ stopped {}
+
+// A task that is stopped while it waits for a link is stopped as at any
+// `await`: the work that holds the set of the waiter faults, the waiter
+// is stopped, and its future leaves the link, which the giver finds gone.
+async boundary owns_a_waiter(f : future⟨u32⟩) {
+    ⊤ ▷ ~pool : tasks⟨waiter⟩ := tasks⟨waiter⟩()
+    ⊤ ▷ spawn waiter(f) into pool
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ fault "the owner fails"
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control stopped_while_waiting() ■ { came_back {v : u32} │ left {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ supervise owns_a_waiter(f)
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    d.gone ▷ ■ came_back {value}
+    d.given ▷ ■ left {}
+
+async control giver(g : promise⟨u32⟩) ■ { done {} } uses io
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ ■ done {}
+
+// A stop abandons the promise that the stopped task holds ([E-Stop],
+// [T3]). Here the giver is stopped before its first turn, and what its
+// spawn was given is released.
+async boundary owns_a_giver(g : promise⟨u32⟩) {
+    ⊤ ▷ ~pool : tasks⟨giver⟩ := tasks⟨giver⟩()
+    ⊤ ▷ spawn giver(g) into pool
+    ⊤ ▷ fault "the owner fails"
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control abandoned_by_a_stop() ■ { got {v : u32} │ none {} │ stopped {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ supervise owns_a_giver(g)
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// Here the giver waits for the host when its owner's work faults: its
+// request is withdrawn and its scope unwound.
+async boundary owns_a_waiting_giver(g : promise⟨u32⟩) {
+    ⊤ ▷ ~pool : tasks⟨giver⟩ := tasks⟨giver⟩()
+    ⊤ ▷ spawn giver(g) into pool
+    ⊤ ▷ w : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ fault "the owner fails"
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control abandoned_at_its_await() ■ { got {v : u32} │ none {} │ stopped {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ supervise owns_a_waiting_giver(g)
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// Each of two tasks holds the promise that the other waits for, and takes
+// before it gives: no task of the run is ready and none waits for the
+// host ([E-Rest]). Where the host cancels the root, the first that has the
+// turn has `cancelled` and gives, and the other takes what it gave:
+// `cancelled` is selected only where there is nothing to take. Its own
+// `give` finds the future of the first gone.
+async control takes_then_gives(f : future⟨u32⟩, g : promise⟨u32⟩) ■ { got {v : u32} │ none {} }
+    ⊤ ▷ ~mine : future⟨u32⟩ := f
+    ⊤ ▷ t : Δ await take(&~mine) ▸ given {value} │ abandoned {} │ cancelled {}
+    ⊤ ▷ d : Δ give(g, 1) ▸ given {} │ gone {back}
+    t.given ▷ ■ got {value}
+    ¬t.given ▷ ■ none {}
+
+async control each_waits_for_the_other() ■ { woken {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
+    ⊤ ▷ ~pool : tasks⟨takes_then_gives⟩ := tasks⟨takes_then_gives⟩()
+    ⊤ ▷ spawn takes_then_gives(f, h) into pool
+    ⊤ ▷ spawn takes_then_gives(k, g) into pool
+    ⊤ ▷ a : Δ await next(pool) ▸ got {v} │ none {} │ empty {}
+    ⊤ ▷ b : Δ await next(pool) ▸ got {w} │ none {} │ empty {}
+    ⊤ ▷ c : Δ await next(pool) ▸ got {x} │ none {} │ empty {}
+    a.none ∧ b.got ∧ c.empty ▷ ■ woken {w}
+    ¬(a.none ∧ b.got ∧ c.empty) ▷ ■ other {}
+
+// A member that faults while its owner waits for a link: the owner takes
+// the fault at its `await` ([E-MemberFault]), and the link is as it was.
+async control fails() ■ { done {} } faults
+    ⊤ ▷ fault "the member fails"
+    ⊤ ▷ ■ done {}
+
+async boundary waits_with_a_member(f : future⟨u32⟩) {
+    ⊤ ▷ ~mine : future⟨u32⟩ := f
+    ⊤ ▷ ~pool : tasks⟨fails⟩ := tasks⟨fails⟩()
+    ⊤ ▷ spawn fails() into pool
+    ⊤ ▷ t : Δ await take(&~mine) ▸ given {early} │ abandoned {} │ cancelled {}
+    ⊤ ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+// The owner's fault ends the scope of the future too: the giver finds it
+// gone, and the link, which was open while the owner waited, is no more.
+async control owner_waits() ■ { caught {back : bool} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ supervise waits_with_a_member(f)
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    d.given ▷ ■ caught {false}
+    d.gone ▷ ■ caught {true}
+
+// ---- Runs ----
+
+async control takes(f : future⟨u32⟩) ■ { got {v : u32} │ none {} │ stopped {} }
+    ⊤ ▷ ~mine : future⟨u32⟩ := f
+    ⊤ ▷ t : Δ await take(&~mine) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// A link belongs to no run: the future passes into a run that the holder
+// of the promise started, after it gave.
+control given_before_the_run() ■ { got {v : u32} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ r : Δ run takes(f) ▸ got {v} │ none {} │ stopped {}
+    r.got ▷ ■ got {v}
+    r.none ▷ ■ none {}
+    r.stopped ▷ ■ stopped {}
+
+// The holder of the promise waits at `run`, and the tasks around the
+// innermost run stand still: the run inside is at rest.
+control waits_at_run() ■ { got {v : u32} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ r : Δ run takes(f) ▸ got {v} │ none {} │ stopped {}
+    ⊤ ▷ d : Δ abandon(g) ▸ done {}
+    r.got ▷ ■ got {v}
+    r.none ▷ ■ none {}
+    r.stopped ▷ ■ stopped {}
+
+// ---- Places ----
+
+// `take` through a name of the type `&~future⟨τ⟩`: the borrow itself is
+// the operand ([W8]).
+async control takes_through(r : &~future⟨u32⟩) ■ { got {v : u32} │ none {} │ stopped {} }
+    ⊤ ▷ t : Δ await take(r) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+async control lends_its_future() ■ { got {v : u32} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ c : Δ await takes_through(&~f) ▸ got {v} │ none {} │ stopped {}
+    c.got ▷ ■ got {v}
+    c.none ▷ ■ none {}
+    c.stopped ▷ ■ stopped {}
+
+// The borrow is read where `take` is awaited ([B1]): one that an
+// assignment to its place ended is no operand.
+async control dead_at_the_await() ■ { done {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
+    ⊤ ▷ r : &~future⟨u32⟩ := &~f
+    ⊤ ▷ f ← k
+    ⊤ ▷ d : Δ abandon(g) ▸ done {}
+    ⊤ ▷ e : Δ abandon(h) ▸ done {}
+    ⊤ ▷ t : Δ await take(r) ▸ given {value} │ abandoned {} │ cancelled {}
+    ⊤ ▷ ■ done {}
+
+// And where the task has the turn again: the owner of the place ends the
+// borrow that its member waits through. The member is ready, since the
+// future that it waited for has left its link, and reads through a
+// borrow that is dead.
+async control ended_while_waiting() ■ { done {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
+    ⊤ ▷ ~pool : tasks⟨takes_through⟩ := tasks⟨takes_through⟩()
+    ⊤ ▷ spawn takes_through(&~f) into pool
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ f ← k
+    ⊤ ▷ a : Δ await next(pool) ▸ got {v} │ none {} │ stopped {} │ empty {}
+    ⊤ ▷ d : Δ abandon(g) ▸ done {}
+    ⊤ ▷ e : Δ abandon(h) ▸ done {}
+    ⊤ ▷ ■ done {}
+
+// Both ends leave the control that made them in the payload of its exit,
+// by a decision and in a captured outcome, which holds the promise as an
+// obligation. No execution starts with `makes`: its other ends would be
+// outside it (section 8, [W17]).
+control makes() ■ { made {g : promise⟨u32⟩, f : future⟨u32⟩} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ ■ made {g, f}
+
+async control handed_out() ■ { got {v : u32} │ none {} │ stopped {} }
+    ⊤ ▷ m : Δ makes() ▸ made {g, ~f}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+async control captured() ■ { got {v : u32} │ none {} │ stopped {} }
+    ⊤ ▷ r := capture makes()
+    ⊤ ▷ m : Δ outcome(▾r) ▸ made {g, ~f}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// The future in a field of a struct, and both ends taken apart.
+async control in_a_struct() ■ { got {v : u32} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ pair : both := both {g, f}
+    ⊤ ▷ both {mine, ~theirs} := pair
+    ⊤ ▷ d : Δ give(mine, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ t : Δ await take(&~theirs) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// A future in a field is taken from where it stands.
+async control in_a_field() ■ { got {v : u32, n : u32} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ ~s : holder := holder {f, 4}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ t : Δ await take(&~s.f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value, s.n}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// Promises kept in a vector, taken out one by one and given.
+async control from_a_vector() ■ { sum {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, ~k}
+    ⊤ ▷ gs : [promise⟨u32⟩] := [g, h]
+    ⊤ ▷ a : Δ take(gs) ▸ item {first, rest} │ empty {}
+    a.item ▷ b : Δ take(rest) ▸ item {second, last} │ empty {}
+    b.item ▷ c : Δ take(last) ▸ item {third, more} │ empty {}
+    c.empty ▷ d : Δ give(first, 3) ▸ given {} │ gone {value}
+    c.empty ▷ e : Δ give(second, 4) ▸ given {} │ gone {other_back}
+    c.empty ▷ t : Δ await take(&~f) ▸ given {v} │ abandoned {} │ cancelled {}
+    c.empty ▷ u : Δ await take(&~k) ▸ given {w} │ abandoned {} │ cancelled {}
+    t.given ∧ u.given ▷ ■ sum {v + w}
+    ¬(t.given ∧ u.given) ▷ ■ other {}
+
+// What is given is any value that is `copy` or `drop`: a vector comes
+// back to the giver where the future is gone, and a future that was given
+// is taken and then taken from.
+control gives_a_vector() ■ { came_back {v : [u32]} │ left {} }
+    ⊤ ▷ p : Δ promise⟨[u32]⟩() ▸ made {g, f}
+    ⊤ ▷ c : Δ drops_a_vector(f) ▸ done {}
+    ⊤ ▷ d : Δ give(g, [1, 2]) ▸ given {} │ gone {value}
+    d.gone ▷ ■ came_back {value}
+    d.given ▷ ■ left {}
+
+control drops_a_vector(f : future⟨[u32]⟩) ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+async control relayed() ■ { got {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨future⟨u32⟩⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
+    ⊤ ▷ d : Δ give(g, k) ▸ given {} │ gone {back}
+    ⊤ ▷ e : Δ give(h, 8) ▸ given {} │ gone {other_back}
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {~inside} │ abandoned {} │ cancelled {}
+    t.given ▷ u : Δ await take(&~inside) ▸ given {value} │ abandoned {} │ cancelled {}
+    u.given ▷ ■ got {value}
+    ¬(t.given ∧ u.given) ▷ ■ other {}
+
+// ---- No event ----
+
+// Making, giving, abandoning and taking are no events: the trace of the
+// run has the two operations of the host and nothing else.
+async control quiet() ■ { got {v : u32} │ other {} } uses io
+    ⊤ ▷ a : Δ note(1) ▸ ok {}
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ e : Δ abandon(h) ▸ done {}
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    ⊤ ▷ b : Δ note(2) ▸ ok {}
+    t.given ▷ ■ got {value}
+    ¬t.given ▷ ■ other {}
+
+//! run kept() => done got {7}
+//! run let_down() => done none
+//! run taken_twice() => done once {7}
+//! run alone() => deadlocked
+//! run alone() cancel_at 1 => done late {9}
+//! run alone() cancel_at 2 => deadlocked
+//! run cancelled_and_given() with [pause -> ok] => done unheld
+//! run cancelled_and_given() cancel_at 1 => done got {7}
+//! run cancelled_and_empty() cancel_at 1 => done stopped
+//! run cancelled_and_empty() with [pause -> ok] => deadlocked
+//! run gone_with_its_scope() => done came_back {7}
+//! run left_at_the_link() => done left
+//! run overwritten() => done first_gone {7}
+//! run moved_and_assigned() => done held
+//! run field_overwritten() => done first_gone {7}
+//! run element_overwritten() => done first_gone {7}
+//! run overwritten_through_a_borrow() => done first_gone {7}
+//! run gone_with_its_holder() => done both_gone {7, 8}
+//! run gone_with_each_holder() => done all_gone {15}
+//! run gone_with_a_temporary() => done gone {1, 7}
+//! run gone_with_a_read_struct() => done gone {4, 7}
+//! run gone_with_read_contents() => done gone {4, 7}
+//! run gone_with_measured_contents() => done gone {1, 7}
+//! run gone_with_a_read_box() => done gone {4, 7}
+//! run gone_with_a_read_element() => done gone {4, 7}
+//! run read_in_place() => done held {1}
+//! run gone_each_round() => done counted {3}
+//! run gone_with_a_boundary() => done came_back {7}
+//! run gone_with_what_is_cared_for() => done came_back {1, 7}
+//! run gone_with_a_contingency() => done came_back {7}
+//! run gone_with_a_loop_left() => done came_back {7}
+//! run gone_with_a_recover() with [tick -> more; tick -> more; tick -> enough] => done done
+//! run ends_early() => terminated 3
+//! run given_a_future() => done inner_gone {8}
+//! run forgotten() => stuck X5 E-Scope
+//! run promise_overwritten() => stuck X5 E-Assign
+//! run promise_read_and_dropped() => stuck X5 E-Temp
+//! run given_twice() => stuck X2 E-Var
+//! run forgotten_in_a_struct() => stuck X5 E-Scope
+//! run taken_after_it_moved() => stuck X2 E-Var
+//! run abandoned_by_a_fault() => done none
+//! run faults_with_both() => faulted "both ends go"
+//! run across() => done got {7}
+//! run across() turns [1] => done got {7}
+//! run settled(0) with [pulse -> ok] => done got {7}
+//! run settled(1) with [pulse -> ok] => done none
+//! run settled(2) with [pulse -> ok; pulse -> ok] => done stopped
+//! run stopped_while_waiting() with [pulse -> ok] => done came_back {7}
+//! run abandoned_by_a_stop() => done none
+//! run abandoned_at_its_await() with [pause -> ok] => done none
+//! run each_waits_for_the_other() => deadlocked
+//! run each_waits_for_the_other() cancel_at 1 => done woken {1}
+//! run each_waits_for_the_other() cancel_at 3 => done woken {1}
+//! run each_waits_for_the_other() cancel_at 4 => deadlocked
+//! run owner_waits() => done caught {true}
+//! run given_before_the_run() => done got {7}
+//! run waits_at_run() => deadlocked
+//! run lends_its_future() => done got {7}
+//! run makes() => not-an-execution
+//! run handed_out() => done got {7}
+//! run captured() => done got {7}
+//! run dead_at_the_await() => stuck X4 B1
+//! run ended_while_waiting() with [pulse -> ok] => stuck X4 B1
+//! run in_a_struct() => done got {7}
+//! run in_a_field() => done got {7, 4}
+//! run from_a_vector() => done sum {7}
+//! run gives_a_vector() => done came_back {[1, 2]}
+//! run relayed() => done got {8}
+//! run quiet() with [note -> ok; note -> ok] => done got {7} trace [note(1) -> ok; note(2) -> ok]

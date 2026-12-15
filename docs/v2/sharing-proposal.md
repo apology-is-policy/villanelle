@@ -1,8 +1,9 @@
 # Sharing between tasks: a proposal
 
 **State: accepted by the author on 14 December 2026; the cell is
-specified, read, run, checked and compiled; the promise is specified and
-not built; `await first` is neither.** The
+specified, read, run, checked and compiled; the promise is specified,
+and read and run in the core text alone, neither checked nor compiled;
+`await first` is neither specified nor built.** The
 author chose the recommendation of each of the three parts: the cell
 (section 3.1), the promise and the future (3.2) and `await first` (3.3),
 over the alternatives of section 5. The cell is in the [core](core.md)
@@ -12,8 +13,11 @@ section 11 of the core lists; the crate reads and runs it
 ([oracle](oracle.md), section 16.220), checks it (section 16.221),
 compiles it (section 16.222) and writes it in generated programs, in one
 body at a time (section 16.223). The promise is in the core since the
-same day ([E-Promise], [E-Give], [E-Abandon], [E-Take], [E-Rest], [W17])
-and in no part of the crate. It differs from section 3.2 in the points
+same day ([E-Promise], [E-Give], [E-Abandon], [E-Take], [E-Rest], [W17]),
+and the core text, the oracle and the erased semantics of the crate read
+and run it (section 16.227), while Rails does not read its forms and the
+checker and compiled code refuse a program that uses one. It differs
+from section 3.2 in the points
 that section 11 of the core lists, three of which the author decided that
 day: a run in which every task waits and none for the host ends the
 execution `deadlocked`, `take` lists `cancelled`, and the promise has the

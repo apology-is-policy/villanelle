@@ -1180,6 +1180,7 @@ fn directive(line: usize, text: &str) -> Result<Directive, String> {
         "host-failed" => RawExpect::Other("host-failed"),
         "fuel" => RawExpect::Other("fuel"),
         "exhausted" => RawExpect::Other("exhausted"),
+        "deadlocked" => RawExpect::Other("deadlocked"),
         "not-an-execution" => RawExpect::Other("not-an-execution"),
         other => return Err(format!("`{other}` is not an end of a run")),
     };
@@ -1450,6 +1451,7 @@ fn kind(end: &End) -> &'static str {
         End::HostFailed(_) => "host-failed",
         End::OutOfFuel => "fuel",
         End::Exhausted => "exhausted",
+        End::Deadlocked => "deadlocked",
         End::NotAnExecution(_) => "not-an-execution",
     }
 }
@@ -1827,6 +1829,7 @@ fn check_with(
                             erased::End::HostFailed(_) => "host-failed",
                             erased::End::OutOfFuel => "fuel",
                             erased::End::Exhausted => "exhausted",
+                            erased::End::Deadlocked => "deadlocked",
                             erased::End::NotAnExecution(_) => "not-an-execution",
                         }
                 }

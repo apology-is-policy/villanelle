@@ -570,6 +570,9 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
                     }
                     End::Stuck(_) => "stuck",
                     End::OutOfFuel => "fuel",
+                    // No generated program has a promise, and only one
+                    // brings a run to rest ([E-Rest]).
+                    End::Deadlocked => "deadlocked",
                     _ => "host",
                 };
                 find(

@@ -105,6 +105,7 @@ fn differ(oracle: &oracle::Run, erased: &erased::Run, unused: usize) -> Option<S
         (oracle::End::Terminated(n1), erased::End::Terminated(n2)) => n1 == n2,
         (oracle::End::OutOfFuel, erased::End::OutOfFuel) => true,
         (oracle::End::Exhausted, erased::End::Exhausted) => true,
+        (oracle::End::Deadlocked, erased::End::Deadlocked) => true,
         _ => false,
     };
     if !same_end {
@@ -139,6 +140,29 @@ fn differ(oracle: &oracle::Run, erased: &erased::Run, unused: usize) -> Option<S
     ) && let Some(difference) = left_differs(&oracle.left, &erased.left)
     {
         return Some(difference);
+    }
+    // Where every scope has ended, every promise was given or abandoned
+    // and every future has left its link, so no link is left (core,
+    // section 8). A future that erased code did not destroy where the
+    // oracle does shows here, and nowhere else where no `give` follows.
+    if matches!(
+        oracle.end,
+        oracle::End::Done { .. } | oracle::End::Faulted(_) | oracle::End::Terminated(_)
+    ) && (oracle.links != 0 || erased.links != 0)
+    {
+        return Some(format!(
+            "the oracle's run ends with {} links and the erased run with {}, and every scope has ended",
+            oracle.links, erased.links
+        ));
+    }
+    // A run at rest releases nothing ([E-Rest]): its links stay, and the
+    // two runs have as many. A future that erased code destroyed where
+    // the oracle keeps it shows here, where no `give` follows.
+    if matches!(oracle.end, oracle::End::Deadlocked) && oracle.links != erased.links {
+        return Some(format!(
+            "the oracle's run is at rest with {} links and the erased run with {}",
+            oracle.links, erased.links
+        ));
     }
     if oracle.steps != erased.steps {
         return Some(format!(
@@ -281,6 +305,7 @@ pub fn compare(
             | oracle::End::Faulted(_)
             | oracle::End::Terminated(_)
             | oracle::End::Exhausted
+            | oracle::End::Deadlocked
             | oracle::End::OutOfFuel
     ) {
         return Outcome {
@@ -339,6 +364,7 @@ mod tests {
                 end,
                 trace: Vec::new(),
                 steps: 3,
+                links: 0,
                 left,
                 rules: BTreeMap::new(),
             },
@@ -346,6 +372,7 @@ mod tests {
                 end: erased_end,
                 trace: Vec::new(),
                 steps: 3,
+                links: 0,
                 left: erased_left,
             },
         )
@@ -394,5 +421,72 @@ mod tests {
             let (oracle, erased) = runs(end, erased_end, vec![Some(int(7))], vec![int(3)]);
             assert_eq!(differ(&oracle, &erased, 0), None, "{}", oracle.end);
         }
+    }
+
+    /// Where every scope has ended no link is left (core, section 8): two
+    /// runs that agree in all else differ where either has one, at `done`,
+    /// at a fault and at `terminated`. A run at rest keeps its links, as
+    /// does any end at which nothing is released, and an end of one kind
+    /// is no end of another.
+    #[test]
+    fn two_runs_differ_where_a_link_is_left_when_every_scope_has_ended() {
+        let ends = || {
+            [
+                (
+                    oracle::End::Done {
+                        alternative: "ok".to_string(),
+                        payload: Vec::new(),
+                    },
+                    erased::End::Done {
+                        alternative: "ok".to_string(),
+                        payload: Vec::new(),
+                    },
+                    "none",
+                ),
+                (
+                    oracle::End::Faulted("m".to_string()),
+                    erased::End::Faulted("m".to_string()),
+                    "none",
+                ),
+                (
+                    oracle::End::Terminated(3),
+                    erased::End::Terminated(3),
+                    "none",
+                ),
+                (oracle::End::Deadlocked, erased::End::Deadlocked, "as many"),
+                (oracle::End::OutOfFuel, erased::End::OutOfFuel, "any"),
+                (oracle::End::Exhausted, erased::End::Exhausted, "any"),
+            ]
+        };
+        for (in_oracle, in_erased) in [(0, 0), (1, 0), (0, 2), (1, 1)] {
+            for (end, erased_end, links) in ends() {
+                let (mut oracle, mut erased) = runs(end, erased_end, Vec::new(), Vec::new());
+                oracle.links = in_oracle;
+                erased.links = in_erased;
+                let said = differ(&oracle, &erased, 0);
+                // Where every scope has ended no link is left, and a run
+                // at rest keeps its links, as many in both runs.
+                let expected = match links {
+                    "none" if (in_oracle, in_erased) != (0, 0) => Some(format!(
+                        "the oracle's run ends with {in_oracle} links and the erased run with {in_erased}, and every scope has ended"
+                    )),
+                    "as many" if in_oracle != in_erased => Some(format!(
+                        "the oracle's run is at rest with {in_oracle} links and the erased run with {in_erased}"
+                    )),
+                    _ => None,
+                };
+                assert_eq!(said, expected, "{}", oracle.end);
+            }
+        }
+        let (oracle, erased) = runs(
+            oracle::End::Deadlocked,
+            erased::End::Exhausted,
+            Vec::new(),
+            Vec::new(),
+        );
+        assert_eq!(
+            differ(&oracle, &erased, 0).as_deref(),
+            Some("the oracle ends in `deadlocked` and the erased run in `exhausted`")
+        );
     }
 }

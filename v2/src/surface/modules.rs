@@ -1022,9 +1022,11 @@ impl Renamer<'_> {
             }
             Type::OutcomeNamed(name) => self.rename(name, &[Kind::Control, Kind::Outcome], line),
             Type::TasksNamed(name) => self.rename(name, &[Kind::Control], line),
-            Type::Vector(element) | Type::Box(element) | Type::Cell(element) => {
-                self.ty(element, line)
-            }
+            Type::Vector(element)
+            | Type::Box(element)
+            | Type::Cell(element)
+            | Type::Promise(element)
+            | Type::Future(element) => self.ty(element, line),
             Type::Map(key, value) => {
                 self.ty(key, line)?;
                 self.ty(value, line)

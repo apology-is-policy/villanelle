@@ -205,8 +205,56 @@ fn translate_opening(solver: &mut Solver, contents: &Type) -> LinearTerm {
     LinearTerm::var(id)
 }
 
+/// The clause of the error that refuses a program for its use of a promise
+/// or a future. It names no rule of the core: the rules of a promise
+/// ([TK8], and what [L3] and [O5] say of one) are not in the checker yet,
+/// so that it accepts no program with a promise. A stand-in, named as one
+/// in the review.
+pub const PROMISES_NOT_CHECKED: &str = "promises are not checked yet";
+
+/// The error that refuses a program for the use that the declaration
+/// `found` makes of a promise or a future.
+fn promise_not_checked(found: crate::typed::PromiseUse<'_>, line: u32) -> Error {
+    Error {
+        control: found.name.to_string(),
+        line,
+        clause: PROMISES_NOT_CHECKED,
+        message: format!(
+            "{found}, and the checker does not have the rules of a promise yet (core [TK8]): it accepts no program with one"
+        ),
+        counterexample: None,
+    }
+}
+
+/// No promise and no future reaches the search: a program that uses one is
+/// refused before any declaration is read ([`PROMISES_NOT_CHECKED`]).
+fn promise_refused() -> ! {
+    unreachable!("a program that uses a promise or a future is refused before it is checked")
+}
+
 /// Checks every function, named boundary, and defined control of `program`.
 pub fn check(program: &Program) -> Result<CheckedProgram, Error> {
+    if let Some(found) = program.first_use_of_a_promise() {
+        // The line of a boundary, the first statement of a control, and 1
+        // for a type or a function, whose declarations keep no line.
+        let line = match found.what {
+            "boundary" => program
+                .boundaries
+                .iter()
+                .find(|boundary| boundary.name == found.name)
+                .map_or(1, |boundary| boundary.line),
+            "control" => program
+                .controls
+                .iter()
+                .find(|control| control.name == found.name)
+                .and_then(|control| control.body.as_ref())
+                .and_then(|body| body.bodies.first())
+                .and_then(|root| root.statements.first())
+                .map_or(1, |statement| statement.line),
+            _ => 1,
+        };
+        return Err(promise_not_checked(found, line));
+    }
     let mut certificates = Proofs::default();
     let mut warnings = Vec::new();
     for (id, function) in program.functions.iter().enumerate() {
@@ -2861,6 +2909,7 @@ fn collect_operand_modified(program: &Program, arg: &Expr, out: &mut BTreeSet<Va
 /// Whether the selected alternative can change the collection or its elements.
 fn changes_collection(op: BuiltinOp, alt_pos: usize) -> bool {
     match op {
+        BuiltinOp::Promise | BuiltinOp::Give | BuiltinOp::Abandon => promise_refused(),
         BuiltinOp::Push
         | BuiltinOp::Pop
         | BuiltinOp::Remove
@@ -4644,6 +4693,7 @@ impl<'a> BodyChecker<'a> {
         let len_new = LinearTerm::var(len_new_id);
         let one = LinearTerm::from_i128(1);
         let fact = match (op, alt_pos) {
+            (BuiltinOp::Promise | BuiltinOp::Give | BuiltinOp::Abandon, _) => promise_refused(),
             (BuiltinOp::Push, 0) | (BuiltinOp::Insert, 0) => {
                 self.solver.eq(&len_new, &len_old.add(&one))
             }
@@ -4747,6 +4797,7 @@ impl<'a> BodyChecker<'a> {
         env: &Env,
     ) {
         match op {
+            BuiltinOp::Promise | BuiltinOp::Give | BuiltinOp::Abandon => promise_refused(),
             BuiltinOp::Push
             | BuiltinOp::Pop
             | BuiltinOp::Swap
@@ -6200,6 +6251,7 @@ impl<'a> BodyChecker<'a> {
         post: &mut [LinearTerm],
     ) -> Result<(), Error> {
         match op_kind {
+            Operation::AwaitTake { .. } => promise_refused(),
             // A decision on a control parameter: the control given is pure,
             // with no precondition, no faults and no condition ([W14]), so
             // only its operands are checked.
@@ -6343,6 +6395,7 @@ impl<'a> BodyChecker<'a> {
     ) {
         let contract_alt = &decision.contract[arm.alternative];
         match decision.operation {
+            Operation::AwaitTake { .. } => promise_refused(),
             // The contract of a control type has no condition ([W14]).
             Operation::Parameter { .. } => {}
             Operation::AwaitNext(set, producer) => {

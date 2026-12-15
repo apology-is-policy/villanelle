@@ -263,6 +263,10 @@ struct Globals<'a> {
     /// The controls whose contract has a payload that holds a borrow or a
     /// view: `outcome⟨f⟩` names none of them ([T6]).
     borrowing_contracts: HashSet<&'a str>,
+    /// Whether the kinds of the declared types are computed: until then a
+    /// struct has no kind to hold what is promised to ([W17]), and the
+    /// fields that are resolved before are asked once it has.
+    kinds_known: bool,
     instances: &'a dyn Instances,
 }
 
@@ -399,6 +403,87 @@ impl Globals<'_> {
         occurs(self, ty, &mut Vec::new())
     }
 
+    /// Whether `ty` holds a promise or a future ([W17]): as the type
+    /// itself, behind a borrow or in a component at any depth.
+    fn link_end_occurs(&self, ty: &Type) -> bool {
+        fn occurs(globals: &Globals<'_>, ty: &Type, seen: &mut Vec<Type>) -> bool {
+            match ty {
+                Type::Promise(_) | Type::Future(_) => true,
+                Type::Ref(_, inner)
+                | Type::Vector(inner)
+                | Type::Box(inner)
+                | Type::Cell(inner) => occurs(globals, inner, seen),
+                Type::Map(key, value) => occurs(globals, key, seen) || occurs(globals, value, seen),
+                Type::Struct(id, _) | Type::Variant(id, _) | Type::Outcome(id, _) => {
+                    if seen.contains(ty) {
+                        return false;
+                    }
+                    seen.push(ty.clone());
+                    let fields: Vec<&Parameter> = match ty {
+                        Type::Struct(_, _) => globals.structs[*id].fields.iter().collect(),
+                        Type::Variant(_, _) => globals.variants[*id]
+                            .constructors
+                            .iter()
+                            .flat_map(|constructor| constructor.fields.iter())
+                            .collect(),
+                        _ => globals.outcomes[*id]
+                            .alternatives
+                            .iter()
+                            .flat_map(|alternative| alternative.fields.iter())
+                            .collect(),
+                    };
+                    fields.iter().any(|field| occurs(globals, &field.ty, seen))
+                }
+                _ => false,
+            }
+        }
+        occurs(self, ty, &mut Vec::new())
+    }
+
+    /// [W17]: no type in the signature of an extern control holds a promise
+    /// or a future. A host knows nothing of a link.
+    fn no_link_for_a_host(
+        &self,
+        control: &syntax::Control,
+        what: &str,
+        field: &Parameter,
+    ) -> Result<(), Error> {
+        if control.external && self.link_end_occurs(&field.ty) {
+            return fail(
+                control.line,
+                "W17",
+                format!(
+                    "{what} `{}` of the extern control `{}` has the type `{}`, which holds a promise or a future: a host knows nothing of a link",
+                    field.name, control.name, field.ty
+                ),
+            );
+        }
+        Ok(())
+    }
+
+    /// [W17]: what `promise⟨τ⟩` or `future⟨τ⟩` is of has the kind `copy`
+    /// or `drop`. The type in `ty` that is of a type of the kind `must`,
+    /// found without going into the fields of a struct or a variant, which
+    /// are asked of where they are declared.
+    fn must_promised_in(&self, ty: &Type) -> Option<Type> {
+        match ty {
+            Type::Promise(inner) | Type::Future(inner) => {
+                if self.kind(inner) == Kind::Must {
+                    Some(ty.clone())
+                } else {
+                    self.must_promised_in(inner)
+                }
+            }
+            Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) | Type::Cell(inner) => {
+                self.must_promised_in(inner)
+            }
+            Type::Map(key, value) => self
+                .must_promised_in(key)
+                .or_else(|| self.must_promised_in(value)),
+            _ => None,
+        }
+    }
+
     /// [W16]: no cell type occurs in the signature of an extern control. A
     /// host is lent the contents of a cell, by an opening, and never the
     /// cell.
@@ -488,6 +573,22 @@ impl Globals<'_> {
                 let resolved_inner = self.resolve_type(inner, false, in_outcome, line)?;
                 Ok(Type::Cell(Box::new(resolved_inner)))
             }
+            // What is promised holds no borrow and no view ([W6]), which
+            // no type takes inside it, and has the kind `copy` or `drop`
+            // ([W17]).
+            Type::Promise(inner) | Type::Future(inner) => {
+                let resolved_inner = self.resolve_type(inner, false, in_outcome, line)?;
+                let resolved = match ty {
+                    Type::Promise(_) => Type::Promise(Box::new(resolved_inner)),
+                    _ => Type::Future(Box::new(resolved_inner)),
+                };
+                if self.kinds_known
+                    && let Some(found) = self.must_promised_in(&resolved)
+                {
+                    return must_promised(line, &found);
+                }
+                Ok(resolved)
+            }
             Type::Map(k, v) => {
                 let rk = self.resolve_type(k, false, in_outcome, line)?;
                 let rv = self.resolve_type(v, false, in_outcome, line)?;
@@ -496,6 +597,9 @@ impl Globals<'_> {
                 }
                 if self.cell_occurs(&rk) {
                     return cell_key(line, &rk);
+                }
+                if self.link_end_occurs(&rk) {
+                    return link_key(line, &rk);
                 }
                 Ok(Type::Map(Box::new(rk), Box::new(rv)))
             }
@@ -667,16 +771,19 @@ impl Globals<'_> {
             Type::Vector(elem) | Type::Box(elem) => self.is_clonable(elem),
             Type::Map(k, v) => self.is_clonable(k) && self.is_clonable(v),
             // The contents of a cell are read only through an opening
-            // ([B6]), so no cell is cloned ([E-Build]).
-            Type::Cell(_) => false,
+            // ([B6]), so no cell is cloned ([E-Build]); and neither end of
+            // a link is ([C1]).
+            Type::Cell(_) | Type::Promise(_) | Type::Future(_) => false,
             Type::Ref(_, _) | Type::Named(_) | Type::Applied(..) => false,
         }
     }
 
     /// Whether a float occurs in `ty`, in a component at any depth ([C1]:
-    /// no key of a map holds one). The fields of a struct or a variant
-    /// declared later than the type that names it may not be resolved yet;
-    /// `float_keys` asks again of every declared field once they are.
+    /// no key of a map holds one), a payload of an outcome type among
+    /// them (RO25). The fields of a struct or a variant declared later
+    /// than the type that names it may not be resolved yet, nor the
+    /// payloads of an outcome; every declared field and payload is asked
+    /// again once they are.
     fn holds_float(&self, ty: &Type) -> bool {
         fn holds(globals: &Globals<'_>, ty: &Type, seen: &mut Vec<Type>) -> bool {
             match ty {
@@ -711,6 +818,19 @@ impl Globals<'_> {
                         .collect();
                     fields.iter().any(|field| holds(globals, field, seen))
                 }
+                Type::Outcome(id, _) => {
+                    if seen.contains(ty) {
+                        return false;
+                    }
+                    seen.push(ty.clone());
+                    let fields: Vec<Type> = globals.outcomes[*id]
+                        .alternatives
+                        .iter()
+                        .flat_map(|alternative| alternative.fields.iter())
+                        .map(|field| field.ty.clone())
+                        .collect();
+                    fields.iter().any(|field| holds(globals, field, seen))
+                }
                 _ => false,
             }
         }
@@ -730,12 +850,21 @@ impl Globals<'_> {
         self.key_in(ty, &|key| self.cell_occurs(key))
     }
 
+    /// The key type of a map within `ty` that holds a promise or a future
+    /// ([W17]), found as one that holds a float is.
+    fn link_key_in(&self, ty: &Type) -> Option<Type> {
+        self.key_in(ty, &|key| self.link_end_occurs(key))
+    }
+
     /// The first key type of a map within `ty` that is `refused`.
     fn key_in(&self, ty: &Type, refused: &dyn Fn(&Type) -> bool) -> Option<Type> {
         match ty {
-            Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) | Type::Cell(inner) => {
-                self.key_in(inner, refused)
-            }
+            Type::Ref(_, inner)
+            | Type::Vector(inner)
+            | Type::Box(inner)
+            | Type::Cell(inner)
+            | Type::Promise(inner)
+            | Type::Future(inner) => self.key_in(inner, refused),
             Type::Map(key, value) => {
                 if refused(key) {
                     Some((**key).clone())
@@ -771,7 +900,9 @@ impl Globals<'_> {
             | Type::Outcome(_, _)
             | Type::OutcomeNamed(_)
             | Type::Tasks(_, _)
-            | Type::TasksNamed(_) => Kind::Must,
+            | Type::TasksNamed(_)
+            | Type::Promise(_) => Kind::Must,
+            Type::Future(_) => Kind::Drop,
             Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => {
                 Kind::Drop.max(self.kind(elem))
             }
@@ -789,7 +920,10 @@ impl Globals<'_> {
             | Type::String
             | Type::Ref(_, _)
             | Type::Tasks(_, _)
-            | Type::TasksNamed(_) => true,
+            | Type::TasksNamed(_)
+            // A fault or a stop abandons a promise ([T3], [E-Abandon]).
+            | Type::Promise(_)
+            | Type::Future(_) => true,
             Type::Struct(id, _) => self.structs[*id].fault_releasable,
             Type::Variant(id, _) => self.variants[*id].fault_releasable,
             Type::Resource(id, _) => self.resources[*id].on_fault_release,
@@ -814,7 +948,11 @@ impl Globals<'_> {
             | Type::TasksNamed(_) => false,
             Type::Struct(id, _) => self.structs[*id].holds_obligation,
             Type::Variant(id, _) => self.variants[*id].holds_obligation,
-            Type::Resource(_, _) | Type::Outcome(_, _) | Type::OutcomeNamed(_) => true,
+            Type::Resource(_, _)
+            | Type::Outcome(_, _)
+            | Type::OutcomeNamed(_)
+            | Type::Promise(_) => true,
+            Type::Future(_) => false,
             Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => self.holds_obligation(elem),
             Type::Map(k, v) => self.holds_obligation(k) || self.holds_obligation(v),
             Type::Named(_) | Type::Applied(..) => false,
@@ -3353,6 +3491,11 @@ impl<'g, 'a> Builder<'g, 'a> {
                     );
                 }
                 let Some(callee) = self.globals.control_ids.get(operation).copied() else {
+                    // `take` of a future is awaited, where no control has
+                    // the name ([E-Take]).
+                    if operation == "take" {
+                        return self.resolve_take(arguments, line);
+                    }
                     return fail(line, "C1", format!("`{operation}` is not a control"));
                 };
                 if !self.controls[callee].is_async {
@@ -3694,6 +3837,66 @@ impl<'g, 'a> Builder<'g, 'a> {
         typer.build(argument, &Type::Ref(BorrowMode::Shared, Box::new(ty)))
     }
 
+    /// `await take(o)` ([E-Take], [C1]): the operand is an exclusive
+    /// borrow of a future, `&~p` for a mutable place or a name of the type
+    /// `&~future⟨τ⟩`, and the contract is that of section 3 at `τ`.
+    fn resolve_take(
+        &mut self,
+        arguments: &[syntax::Expr],
+        line: u32,
+    ) -> Result<(ControlId, Operation, Vec<Expr>, Vec<Alternative>), Error> {
+        let [taker] = arguments else {
+            return fail(line, "C1", "`await take` takes 1 operand, the future");
+        };
+        let refused = |found: String| {
+            fail(
+                line,
+                "C1",
+                format!(
+                    "`await take` takes an exclusive borrow of a future: `&~p`, or a name of the type `&~future⟨τ⟩`{found}"
+                ),
+            )
+        };
+        let (taker, place) = match self.exclusive_operand("take", taker, line) {
+            Ok(found) => found,
+            // What is wrong with the place of `&~p` is said of the place.
+            Err(error) if matches!(taker, syntax::Expr::Borrow(BorrowMode::Exclusive, _)) => {
+                return Err(error);
+            }
+            Err(_) => return refused(String::new()),
+        };
+        let Type::Future(given) = &place.ty else {
+            return refused(format!(", and the place has the type {}", place.ty));
+        };
+        let empty = |name: &str| Alternative {
+            name: name.to_string(),
+            fields: Vec::new(),
+            condition: None,
+        };
+        let contract = vec![
+            Alternative {
+                name: "given".to_string(),
+                fields: vec![Parameter {
+                    name: "value".to_string(),
+                    ty: (**given).clone(),
+                    origins: Vec::new(),
+                    held: Vec::new(),
+                }],
+                condition: None,
+            },
+            empty("abandoned"),
+            empty("cancelled"),
+        ];
+        Ok((
+            0,
+            Operation::AwaitTake {
+                contract: contract.clone(),
+            },
+            vec![taker],
+            contract,
+        ))
+    }
+
     fn resolve_builtin_op(
         &mut self,
         operation: &str,
@@ -3701,7 +3904,126 @@ impl<'g, 'a> Builder<'g, 'a> {
         line: u32,
     ) -> Result<(ControlId, Operation, Vec<Expr>, Vec<Alternative>), Error> {
         let typer = self.typer(Mode::Expression, line);
+        let field = |name: &str, ty: Type| Parameter {
+            name: name.to_string(),
+            ty,
+            origins: Vec::new(),
+            held: Vec::new(),
+        };
+        // [E-Promise]: `promise⟨τ⟩()`, with no operand; the name of the
+        // operation keeps the type as it is written.
+        if let Some(written) = operation
+            .strip_prefix("promise⟨")
+            .and_then(|rest| rest.strip_suffix('⟩'))
+            && !self.globals.control_ids.contains_key("promise")
+        {
+            if !arguments.is_empty() {
+                return fail(line, "C1", "`promise⟨τ⟩` takes no operand");
+            }
+            let Ok(written) = crate::text::parse_type(written) else {
+                return fail(line, "C1", format!("`{operation}`: `{written}` is no type"));
+            };
+            // [W6], [W17]: what is promised holds no borrow and is `copy`
+            // or `drop`, which the type of the promise is asked.
+            let giver =
+                self.globals
+                    .resolve_type(&Type::Promise(Box::new(written)), false, false, line)?;
+            let Type::Promise(given) = &giver else {
+                unreachable!("a promise type resolves to one");
+            };
+            let taker = Type::Future(given.clone());
+            let contract = vec![Alternative {
+                name: "made".to_string(),
+                fields: vec![field("giver", giver.clone()), field("taker", taker)],
+                condition: None,
+            }];
+            return Ok((
+                0,
+                Operation::Builtin {
+                    op: BuiltinOp::Promise,
+                    target: None,
+                    contract: contract.clone(),
+                },
+                Vec::new(),
+                contract,
+            ));
+        }
         match operation {
+            "promise" => fail(
+                line,
+                "C1",
+                "`promise` is written with the type of what it gives: `promise⟨τ⟩()`",
+            ),
+            // [E-Give]: a promise and a value of its type, both consumed.
+            "give" => {
+                let [giver, value] = arguments else {
+                    return fail(
+                        line,
+                        "C1",
+                        "`give` takes 2 operands, the promise and the value",
+                    );
+                };
+                let giver = typer.infer(giver)?;
+                let Type::Promise(given) = giver.ty() else {
+                    return fail(
+                        line,
+                        "C1",
+                        format!("`give` takes a promise, found {}", giver.ty()),
+                    );
+                };
+                let value = typer.build(value, &given)?;
+                let contract = vec![
+                    Alternative {
+                        name: "given".to_string(),
+                        fields: Vec::new(),
+                        condition: None,
+                    },
+                    Alternative {
+                        name: "gone".to_string(),
+                        fields: vec![field("value", *given)],
+                        condition: None,
+                    },
+                ];
+                Ok((
+                    0,
+                    Operation::Builtin {
+                        op: BuiltinOp::Give,
+                        target: None,
+                        contract: contract.clone(),
+                    },
+                    vec![giver, value],
+                    contract,
+                ))
+            }
+            // [E-Abandon]: a promise, consumed.
+            "abandon" => {
+                let [giver] = arguments else {
+                    return fail(line, "C1", "`abandon` takes 1 operand, the promise");
+                };
+                let giver = typer.infer(giver)?;
+                if !matches!(giver.ty(), Type::Promise(_)) {
+                    return fail(
+                        line,
+                        "C1",
+                        format!("`abandon` takes a promise, found {}", giver.ty()),
+                    );
+                }
+                let contract = vec![Alternative {
+                    name: "done".to_string(),
+                    fields: Vec::new(),
+                    condition: None,
+                }];
+                Ok((
+                    0,
+                    Operation::Builtin {
+                        op: BuiltinOp::Abandon,
+                        target: None,
+                        contract: contract.clone(),
+                    },
+                    vec![giver],
+                    contract,
+                ))
+            }
             "push" => {
                 if arguments.len() != 2 {
                     return fail(line, "C1", "`push` takes 2 arguments");
@@ -5856,6 +6178,9 @@ fn check_type_cycles(
             // A cell is the value it holds ([E-Cell]), in no storage of
             // its own, so what its contents hold directly the cell does.
             Type::Cell(inner) => collect_direct_deps(inner, deps),
+            // A struct does not contain itself in a promise or a future
+            // ([T1]): what a link holds is of no size either.
+            Type::Promise(inner) | Type::Future(inner) => collect_direct_deps(inner, deps),
             // A vector or map is heap-allocated, so `[V]` does not have infinite size,
             // though we still compute its kind via fixed point.
             _ => {}
@@ -5953,6 +6278,27 @@ fn cell_key<T>(line: u32, key: &Type) -> Result<T, Error> {
     )
 }
 
+/// [W17]: a promise or a future in the key type of a map is refused:
+/// neither is compared ([C1]).
+fn link_key<T>(line: u32, key: &Type) -> Result<T, Error> {
+    fail(
+        line,
+        "W17",
+        format!("the key type {key} of a map holds a promise or a future, which are not compared"),
+    )
+}
+
+/// [W17]: what is promised has the kind `copy` or `drop`.
+fn must_promised<T>(line: u32, found: &Type) -> Result<T, Error> {
+    fail(
+        line,
+        "W17",
+        format!(
+            "`{found}` is of a type of the kind `must`: what is promised is `copy` or `drop`, since what was given and is not taken is destroyed with the future"
+        ),
+    )
+}
+
 fn compute_type_properties(
     globals: &mut Globals<'_>,
     source_structs: &[&syntax::StructDecl],
@@ -6026,6 +6372,9 @@ fn compute_type_properties(
     // [C1]: no declared field is a map whose key holds a float. The fields
     // are all resolved now, which they may not have been when a map type
     // naming a struct declared after it was.
+    // [W17]: the same of a promise or a future in a key, and of what is
+    // promised, whose kind is known now.
+    globals.kinds_known = true;
     for (sid, st) in globals.structs.iter().enumerate() {
         for field in &st.fields {
             if let Some(key) = globals.float_key_in(&field.ty) {
@@ -6033,6 +6382,12 @@ fn compute_type_properties(
             }
             if let Some(key) = globals.cell_key_in(&field.ty) {
                 return cell_key(source_structs[sid].line, &key);
+            }
+            if let Some(key) = globals.link_key_in(&field.ty) {
+                return link_key(source_structs[sid].line, &key);
+            }
+            if let Some(found) = globals.must_promised_in(&field.ty) {
+                return must_promised(source_structs[sid].line, &found);
             }
         }
     }
@@ -6043,6 +6398,12 @@ fn compute_type_properties(
             }
             if let Some(key) = globals.cell_key_in(&field.ty) {
                 return cell_key(source_variants[vid].line, &key);
+            }
+            if let Some(key) = globals.link_key_in(&field.ty) {
+                return link_key(source_variants[vid].line, &key);
+            }
+            if let Some(found) = globals.must_promised_in(&field.ty) {
+                return must_promised(source_variants[vid].line, &found);
             }
         }
     }
@@ -6160,6 +6521,7 @@ pub fn resolve_with(
         resources: Vec::new(),
         outcomes: Vec::new(),
         borrowing_contracts: HashSet::new(),
+        kinds_known: false,
         instances,
     };
 
@@ -6356,6 +6718,27 @@ pub fn resolve_with(
 
     check_type_cycles(&globals, &source_structs, &source_variants, &outcome_lines)?;
     compute_type_properties(&mut globals, &source_structs, &source_variants)?;
+    // The payloads of the outcomes are asked as the fields were. [W17]:
+    // they were resolved before the kinds were known. [C1], [W16], [W17]:
+    // a key of a map in one may hold a float, a cell, a promise or a
+    // future through an outcome whose payloads were resolved after it
+    // (RO25).
+    for (id, outcome) in globals.outcomes.iter().enumerate() {
+        for field in outcome.alternatives.iter().flat_map(|a| a.fields.iter()) {
+            if let Some(key) = globals.float_key_in(&field.ty) {
+                return float_key(outcome_lines[id], &key);
+            }
+            if let Some(key) = globals.cell_key_in(&field.ty) {
+                return cell_key(outcome_lines[id], &key);
+            }
+            if let Some(key) = globals.link_key_in(&field.ty) {
+                return link_key(outcome_lines[id], &key);
+            }
+            if let Some(found) = globals.must_promised_in(&field.ty) {
+                return must_promised(outcome_lines[id], &found);
+            }
+        }
+    }
 
     let mut functions: Vec<Function> = Vec::new();
     for function in &source_functions {
@@ -6434,6 +6817,7 @@ pub fn resolve_with(
         let parameters = resolve_control_parameters(&globals, control)?;
         for parameter in &parameters {
             globals.no_cell_for_a_host(control, "the parameter", parameter)?;
+            globals.no_link_for_a_host(control, "the parameter", parameter)?;
         }
         let mut contract: Vec<Alternative> = Vec::new();
         for alternative in &control.contract {
@@ -6479,6 +6863,7 @@ pub fn resolve_with(
             )?;
             for field in &fields {
                 globals.no_cell_for_a_host(control, "the payload field", field)?;
+                globals.no_link_for_a_host(control, "the payload field", field)?;
             }
             // [W7]: a field may have the name of a parameter, and then the
             // condition of its alternative does not mention that name.

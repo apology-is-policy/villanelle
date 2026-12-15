@@ -6413,7 +6413,12 @@ impl Elaborator {
     fn holds_obligation(&self, ty: &Type) -> bool {
         fn inner(elab: &Elaborator, ty: &Type, seen: &mut HashSet<String>) -> bool {
             match ty {
-                Type::Resource(_, _) | Type::Outcome(_, _) | Type::OutcomeNamed(_) => true,
+                // A promise is consumed by `give` or `abandon` and by
+                // nothing else ([TK8] of the core).
+                Type::Resource(_, _)
+                | Type::Outcome(_, _)
+                | Type::OutcomeNamed(_)
+                | Type::Promise(_) => true,
                 Type::Ref(_, _)
                 | Type::Bool
                 | Type::Int(_)
@@ -6421,6 +6426,7 @@ impl Elaborator {
                 | Type::String
                 | Type::TasksNamed(_)
                 | Type::Tasks(_, _)
+                | Type::Future(_)
                 | Type::Callable(_) => false,
                 Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => inner(elab, elem, seen),
                 Type::Map(k, v) => inner(elab, k, seen) || inner(elab, v, seen),

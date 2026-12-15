@@ -15,12 +15,17 @@
 //!   carries a flag of its own.
 //! - **[R5]** Under a fault, resources declared `on fault release` are released
 //!   under the same condition.
+//!
+//! A future is the one `drop` value whose destruction another part of the
+//! program can see ([T2]): it leaves its link where section 6 destroys it,
+//! at the end of its scope, where it is overwritten and with a temporary
+//! that holds it, under the formula of [R4].
 
 use crate::host::{Completion, Host};
 use crate::int::Int;
 use crate::oracle::{
-    Config, Event, HOST_SCOPE, Reading, RuntimePlace, RuntimeStep, ScopeId, StorageRequests,
-    TaskSetId, Value, lent_within, list, through_stored_borrows,
+    Config, Event, HOST_SCOPE, LinkId, Reading, RuntimePlace, RuntimeStep, ScopeId,
+    StorageRequests, TaskSetId, Value, lent_within, list, through_stored_borrows,
 };
 use crate::syntax::escape_string;
 use crate::typed::{
@@ -28,6 +33,7 @@ use crate::typed::{
     ControlBody, ControlId, Expr, Float, FloatType, IntType, Kind, Operation, Overflow, Place,
     PlaceStep, Program, Selector, SiteId, Type, VarId, VarRef,
 };
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 
@@ -48,6 +54,8 @@ pub enum End {
     /// A step would have made a length or a count greater than the capacity
     /// ([E-Exhaust], [R7]).
     Exhausted,
+    /// The innermost run came to rest ([E-Rest], [R7]).
+    Deadlocked,
     NotAnExecution(String),
 }
 
@@ -68,6 +76,7 @@ impl fmt::Display for End {
             End::HostFailed(detail) => write!(formatter, "host-failed: {detail}"),
             End::OutOfFuel => formatter.write_str("fuel"),
             End::Exhausted => formatter.write_str("exhausted"),
+            End::Deadlocked => formatter.write_str("deadlocked"),
             End::NotAnExecution(detail) => write!(formatter, "not-an-execution: {detail}"),
         }
     }
@@ -78,6 +87,9 @@ pub struct Run {
     pub end: End,
     pub trace: Vec<Event>,
     pub steps: u64,
+    /// The links that are when the run ends: none where it ends `done`,
+    /// `faulted` or `terminated` (core, section 8).
+    pub links: usize,
     /// What stands behind each borrow among the arguments of the entry
     /// when the run ends, in the order of [`crate::oracle::lent`] (RG21).
     pub left: Vec<Value>,
@@ -750,7 +762,10 @@ fn may_fault(program: &Program, command: &Command, tasks: bool) -> bool {
             | Operation::AwaitControl(control)
             | Operation::RunControl(control)
             | Operation::AwaitNext(_, control) => program.controls[*control].faults,
-            Operation::Builtin { .. } | Operation::Outcome(_) | Operation::Variant { .. } => false,
+            Operation::Builtin { .. }
+            | Operation::Outcome(_)
+            | Operation::Variant { .. }
+            | Operation::AwaitTake { .. } => false,
         },
         _ => false,
     }
@@ -984,6 +999,12 @@ fn compute_body_availability(
                     }
                 }
                 Operation::AwaitNext(_, _) => {}
+                // The operand of `take` is a borrow ([E-Take]).
+                Operation::AwaitTake { .. } => {
+                    for arg in arguments {
+                        collect_consumed_vars(program, body, arg, false, &mut consumed);
+                    }
+                }
                 Operation::Builtin { op, .. } => {
                     for (i, arg) in arguments.iter().enumerate() {
                         let is_val = op.consumes(i);
@@ -1332,13 +1353,13 @@ fn plan(program: &Program, body: &ControlBody, param_count: usize) -> Plan {
         }
     }
     // [R3]: also allocate bits for any atom mentioned in a destruction /
-    // fault-release availability formula of a variable that can hold a resource.
+    // fault-release availability formula of a variable that can hold a
+    // resource, or a future, which leaves its link where it is destroyed.
     let mut avail_selectors = Vec::new();
     for body_snaps in &plan.avail_at {
         for snap in body_snaps {
             for (var_id, sel) in snap.iter().enumerate() {
-                if (program.holds_obligation(&body.vars[var_id].ty)
-                    || matches!(body.vars[var_id].ty, Type::Tasks(_, _)))
+                if released(program, &body.vars[var_id].ty)
                     && let Some(s) = sel
                 {
                     avail_selectors.push(s.clone());
@@ -1363,6 +1384,14 @@ fn plan(program: &Program, body: &ControlBody, param_count: usize) -> Plan {
         plan.own[site.body].extend(bits.iter().flatten());
     }
     plan
+}
+
+/// Whether the end of a name of the type `ty` does something that a run
+/// shows: it holds an obligation that a fault releases or a task set whose
+/// members are stopped ([R5]), or a future, which leaves its link ([R4],
+/// [T2]). The formulas of such a name have their bits ([R3]).
+fn released(program: &Program, ty: &Type) -> bool {
+    program.holds_obligation(ty) || matches!(ty, Type::Tasks(_, _)) || program.owns_future(ty)
 }
 
 fn selects(selector: &Selector, plan: &Plan, bits: &[bool]) -> bool {
@@ -1479,11 +1508,28 @@ enum TaskState {
         prod_id: ControlId,
     },
     WaitingRun,
+    /// At `await take(o)`: the task waits for the link while it is open
+    /// and the task is not cancelled ([E-Take]); `place` is where the
+    /// future is.
+    WaitingTake {
+        link: LinkId,
+        place: RuntimePlace,
+    },
     Done {
         alternative: usize,
         payload: Vec<Value>,
     },
     Stopped,
+}
+
+/// The state of a link (core, section 6.12); one whose second end has gone
+/// has none.
+#[derive(Clone, Debug)]
+enum Link {
+    Open,
+    Full(Value),
+    Spent,
+    Gone,
 }
 
 struct Task {
@@ -1512,6 +1558,14 @@ struct Machine<'a> {
     stack: Vec<Activation>,
     tasks: Vec<Task>,
     task_sets: Vec<TaskSet>,
+    /// The state of each link by its number, and `None` for one that is no
+    /// more. An expression that reads a temporary destroys it, and the
+    /// futures in it leave their links, so the evaluation of an expression
+    /// changes this and nothing else of the machine.
+    links: RefCell<Vec<Option<Link>>>,
+    /// What erased code has no behavior for, met where a link was used:
+    /// the run ends `undefined` at the step that set it.
+    undefined: RefCell<Option<String>>,
     runs: Vec<TaskRun>,
     current_task: usize,
     has_turn: bool,
@@ -1973,7 +2027,7 @@ impl<'a> Machine<'a> {
                 }
             }
             Expr::Field(base, _, fidx, fty) => {
-                let base_val = self.eval_expr(base)?;
+                let base_val = self.eval_read(base)?;
                 let base_val = match base_val {
                     Value::Ref { place, .. } => self.read_place(&place)?,
                     other => other,
@@ -1991,7 +2045,7 @@ impl<'a> Machine<'a> {
                 }
             }
             Expr::Index(base, idx_expr, _) => {
-                let base_val = self.eval_expr(base)?;
+                let base_val = self.eval_read(base)?;
                 let base_val = match base_val {
                     Value::Ref { place, .. } => self.read_place(&place)?,
                     other => other,
@@ -2058,7 +2112,7 @@ impl<'a> Machine<'a> {
                 self.arith.int_value(n, IntType::Usize)
             }
             Expr::Len(place) => {
-                let v = self.eval_expr(place)?;
+                let v = self.eval_read(place)?;
                 let v = self.deref_value(&v)?;
                 let len = match v {
                     Value::Vector(v) => v.len() as u64,
@@ -2244,6 +2298,146 @@ impl<'a> Machine<'a> {
         })
     }
 
+    /// The value of `expr` where it is read and not consumed, as the
+    /// struct of a field, the vector of an element and what is measured
+    /// are. A value that no name holds is destroyed when its reader is
+    /// done ([E-Temp]), and a future in it leaves its link ([T2]). The
+    /// other expressions that read an operand take none of a type that
+    /// holds a future ([C1]).
+    fn eval_read(&self, expr: &Expr) -> Result<Value, String> {
+        match expr {
+            Expr::Unbox(inner, _) => self.eval_read(inner),
+            Expr::Cond(Choice::Branch, condition, chosen, other, _) => {
+                let Value::Bool(holds) = self.eval_expr(condition)? else {
+                    return Err("the condition of a conditional is no bool".to_string());
+                };
+                self.eval_read(if holds { chosen } else { other })
+            }
+            Expr::Struct(..)
+            | Expr::Box(..)
+            | Expr::Cell(..)
+            | Expr::Contents(..)
+            | Expr::Variant(..)
+            | Expr::Vector(..)
+            | Expr::EmptyMap(_)
+            | Expr::Clone(..)
+            | Expr::Call(..) => {
+                let value = self.eval_expr(expr)?;
+                self.destroy(&value);
+                Ok(value)
+            }
+            _ => self.eval_expr(expr),
+        }
+    }
+
+    /// The link `link` in a state that has no successor for the step
+    /// `what`: erased code has no behavior there.
+    fn no_link(&self, link: LinkId, what: &str) {
+        self.undefined
+            .borrow_mut()
+            .get_or_insert_with(|| format!("{what} on the link {link}, which has no such end"));
+    }
+
+    /// [E-Abandon]: the promise of `link` is consumed and gives nothing.
+    fn abandon(&self, link: LinkId) {
+        let mut links = self.links.borrow_mut();
+        match links.get_mut(link as usize) {
+            Some(state @ Some(Link::Open)) => *state = Some(Link::Spent),
+            Some(state @ Some(Link::Gone)) => *state = None,
+            _ => {
+                drop(links);
+                self.no_link(link, "`abandon`");
+            }
+        }
+    }
+
+    /// [E-Take], the last paragraph: the future of `link` leaves it. What
+    /// was given and not taken is destroyed with it.
+    fn leave(&self, link: LinkId) {
+        let left = {
+            let mut links = self.links.borrow_mut();
+            match links.get_mut(link as usize) {
+                Some(state @ Some(Link::Open)) => {
+                    *state = Some(Link::Gone);
+                    Some(None)
+                }
+                Some(state @ Some(Link::Full(_))) => match state.take() {
+                    Some(Link::Full(value)) => Some(Some(value)),
+                    _ => None,
+                },
+                Some(state @ Some(Link::Spent)) => {
+                    *state = None;
+                    Some(None)
+                }
+                _ => None,
+            }
+        };
+        match left {
+            Some(Some(value)) => self.destroy(&value),
+            Some(None) => {}
+            None => self.no_link(link, "the end of a future"),
+        }
+    }
+
+    /// Destroys `value`: each future in it leaves its link ([R4], [T2]).
+    fn destroy(&self, value: &Value) {
+        match value {
+            Value::Future(link) => self.leave(*link),
+            Value::Struct { fields, .. }
+            | Value::Variant { fields, .. }
+            | Value::Vector(fields)
+            | Value::Outcome {
+                payload: fields, ..
+            } => {
+                for field in fields {
+                    self.destroy(field);
+                }
+            }
+            Value::Map(entries) => {
+                for (key, entry) in entries {
+                    self.destroy(key);
+                    self.destroy(entry);
+                }
+            }
+            Value::Bool(_)
+            | Value::Int(_)
+            | Value::Float(..)
+            | Value::String(_)
+            | Value::Resource { .. }
+            | Value::Ref { .. }
+            | Value::TaskSet(_)
+            | Value::Promise(_) => {}
+        }
+    }
+
+    /// [R4]: the frame `frame` ends at the statement at `point`, by the
+    /// formulas after its arguments have moved: each name of its body
+    /// whose formula holds on the current history is destroyed, and so
+    /// are the captures of a boundary. Only a future shows it ([T2]).
+    fn end_frame(&mut self, frame: &BodyFrame, point: (BodyId, usize)) {
+        let (body, plan) = self.laid_out();
+        let act = self.stack.last().expect("an activation");
+        let mut destroyed = Vec::new();
+        if let Some(snap) = plan.avail_at[point.0].get(point.1) {
+            for (var_id, var) in body.vars.iter().enumerate() {
+                if var.body != frame.body || !self.program.owns_future(&var.ty) {
+                    continue;
+                }
+                if let Some(sel) = &snap[var_id]
+                    && selects(sel, plan, &act.bits)
+                {
+                    destroyed.push(act.slots[var_id].clone());
+                }
+            }
+        }
+        if let FrameKind::LexicalBoundary { captures, .. } = &frame.kind {
+            destroyed.extend(captures.iter().cloned());
+        }
+        for value in &destroyed {
+            self.destroy(value);
+        }
+    }
+
     fn eval_operands(&self, exprs: &[Expr]) -> Result<Vec<Value>, String> {
         let mut results: Vec<Option<Value>> = vec![None; exprs.len()];
         for (i, expr) in exprs.iter().enumerate() {
@@ -2354,6 +2548,10 @@ impl<'a> Machine<'a> {
             Value::TaskSet(set_id) => {
                 self.stop_task_set(*set_id);
             }
+            // A promise that a fault or a stop releases is abandoned, and
+            // a future leaves its link ([E-Abandon], [R5]).
+            Value::Promise(link) => self.abandon(*link),
+            Value::Future(link) => self.leave(*link),
             Value::Bool(_)
             | Value::Int(_)
             | Value::Float(..)
@@ -2416,9 +2614,12 @@ impl<'a> Machine<'a> {
                     self.release_value_resources(v);
                 }
             }
+            // A task stopped while it waits for a link: the link is as
+            // it was ([E-Take]).
             TaskState::HostFault(_)
             | TaskState::Ready
             | TaskState::WaitingNext { .. }
+            | TaskState::WaitingTake { .. }
             | TaskState::WaitingRun
             | TaskState::Stopped => {}
         }
@@ -2560,7 +2761,7 @@ impl<'a> Machine<'a> {
                 if var.body != frame_body || exclude.contains(&var_id) {
                     continue;
                 }
-                if !self.program.holds_obligation(&var.ty) && !matches!(var.ty, Type::Tasks(_, _)) {
+                if !released(self.program, &var.ty) {
                     continue;
                 }
                 if let Some(sel) = &snap[var_id]
@@ -2800,6 +3001,44 @@ impl<'a> Machine<'a> {
     ) -> Result<(usize, Vec<Value>), String> {
         let mut vals = self.eval_operands(arguments)?;
         match op {
+            // [E-Promise]: a fresh link, which is storage that the host may
+            // refuse ([R7]).
+            BuiltinOp::Promise => {
+                if self.arith.frames.denies("promise") {
+                    return Err("link refused".to_string());
+                }
+                let mut links = self.links.borrow_mut();
+                let link = links.len() as LinkId;
+                links.push(Some(Link::Open));
+                Ok((0, vec![Value::Promise(link), Value::Future(link)]))
+            }
+            // [E-Give]
+            BuiltinOp::Give => {
+                let value = vals.remove(1);
+                let Value::Promise(link) = vals.remove(0) else {
+                    return Err("`give` on a value that is no promise".to_string());
+                };
+                let mut links = self.links.borrow_mut();
+                match links.get_mut(link as usize) {
+                    Some(state @ Some(Link::Open)) => {
+                        *state = Some(Link::Full(value));
+                        Ok((0, Vec::new()))
+                    }
+                    Some(state @ Some(Link::Gone)) => {
+                        *state = None;
+                        Ok((1, vec![value]))
+                    }
+                    _ => Err(format!("`give` on the link {link}, which has no promise")),
+                }
+            }
+            // [E-Abandon]
+            BuiltinOp::Abandon => {
+                let Value::Promise(link) = vals.remove(0) else {
+                    return Err("`abandon` on a value that is no promise".to_string());
+                };
+                self.abandon(link);
+                Ok((0, Vec::new()))
+            }
             BuiltinOp::Push => {
                 let elem = vals.remove(1);
                 let Value::Ref { place, .. } = vals.remove(0) else {
@@ -3196,6 +3435,19 @@ impl<'a> Machine<'a> {
                 self.park_current(TaskState::Ready);
                 Ok(None)
             }
+            // [E-Take]: the task reads the future behind the borrow, gives
+            // up its turn and waits for the link.
+            Operation::AwaitTake { .. } => {
+                let mut values = self.eval_operands(arguments)?;
+                let Value::Ref { place, .. } = values.remove(0) else {
+                    return Err("`take` requires an exclusive borrow".to_string());
+                };
+                let Value::Future(link) = self.read_place(&place)? else {
+                    return Err("`take` on a place that holds no future".to_string());
+                };
+                self.park_current(TaskState::WaitingTake { link, place });
+                Ok(None)
+            }
             Operation::AwaitNext(set_var, prod_id) => {
                 let Value::TaskSet(set_id) =
                     self.stack.last().expect("an activation").slots[*set_var]
@@ -3354,8 +3606,9 @@ impl<'a> Machine<'a> {
                 ..
             } = last_kind
             {
+                let ended = self.top().frames.pop().expect("a frame");
+                self.end_frame(&ended, (current, position));
                 let top = self.top();
-                top.frames.pop();
                 if let Some(bit) = plan.bit[site][0] {
                     top.bits[bit] = true;
                 }
@@ -3394,10 +3647,26 @@ impl<'a> Machine<'a> {
             }
             Command::Assign { var, value } => {
                 let val = self.eval_expr(value)?;
-                let existing = self.stack.last().expect("an activation").slots[*var].clone();
+                let act = self.stack.last().expect("an activation");
+                let existing = act.slots[*var].clone();
                 if let Value::Ref { place, .. } = existing {
+                    // [E-Assign]: what the borrow refers to is replaced,
+                    // and the value that was there is destroyed.
+                    if program.owns_future(body.vars[*var].ty.deref_type()) {
+                        self.destroy(&self.read_place(&place)?);
+                    }
                     self.write_place(&place, val)?;
                 } else {
+                    // The name is destroyed where it is available after
+                    // the value has moved ([R4]); a moved name holds
+                    // nothing that is its own.
+                    if program.owns_future(&body.vars[*var].ty)
+                        && plan.avail_at[current][position][*var]
+                            .as_ref()
+                            .is_some_and(|formula| selects(formula, plan, &act.bits))
+                    {
+                        self.destroy(&existing);
+                    }
                     self.top().slots[*var] = val;
                 }
                 self.top().positions[current] += 1;
@@ -3427,6 +3696,10 @@ impl<'a> Machine<'a> {
             Command::AssignPlace { target, value } => {
                 let val = self.eval_expr(value)?;
                 let rplace = self.resolve_place(target)?;
+                // [E-Assign]: the component that is replaced is destroyed.
+                if program.owns_future(&target.ty) {
+                    self.destroy(&self.read_place(&rplace)?);
+                }
                 self.write_place(&rplace, val)?;
                 self.top().positions[current] += 1;
             }
@@ -3565,6 +3838,7 @@ impl<'a> Machine<'a> {
             } => {
                 let values = self.eval_operands(arguments)?;
                 while let Some(frame) = self.top().frames.pop() {
+                    self.end_frame(&frame, (current, position));
                     if frame.body == *target {
                         break;
                     }
@@ -3580,6 +3854,7 @@ impl<'a> Machine<'a> {
                     self.top().bits[bit] = true;
                 }
                 while let Some(frame) = self.top().frames.pop() {
+                    self.end_frame(&frame, (current, position));
                     if matches!(frame.kind, FrameKind::Loop) {
                         break;
                     }
@@ -3603,6 +3878,10 @@ impl<'a> Machine<'a> {
                 payload,
             } => {
                 let values = self.eval_operands(payload)?;
+                let frames = self.top().frames.clone();
+                for frame in frames.iter().rev() {
+                    self.end_frame(frame, (current, position));
+                }
                 let popped = self.stack.pop().expect("an activation");
                 if self.stack.is_empty() {
                     let cur = self.current_task;
@@ -3648,6 +3927,10 @@ impl<'a> Machine<'a> {
             Command::Impossible => return Err("`⊥` has no behavior".to_string()),
             Command::Terminate(None) => {
                 // The body of a named boundary ends; its supervisor goes on.
+                let frames = self.top().frames.clone();
+                for frame in frames.iter().rev() {
+                    self.end_frame(frame, (current, position));
+                }
                 self.stack.pop();
                 if self.stack.is_empty() {
                     return Err("`terminate` outside a body of a named boundary".to_string());
@@ -3656,6 +3939,12 @@ impl<'a> Machine<'a> {
                 self.top().positions[caller_body] += 1;
             }
             Command::Terminate(Some(status)) => {
+                // Every scope of the entry's activation ends
+                // ([E-Contingency], [R4]).
+                let frames = self.top().frames.clone();
+                for frame in frames.iter().rev() {
+                    self.end_frame(frame, (current, position));
+                }
                 self.stack.pop();
                 return Ok(Some(End::Terminated(*status)));
             }
@@ -3701,6 +3990,7 @@ impl<'a> Machine<'a> {
                 let values = self.eval_operands(&operands)?;
                 let mut found = false;
                 while let Some(frame) = self.top().frames.pop() {
+                    self.end_frame(&frame, (current, position));
                     if frame.body == *target_loop {
                         found = true;
                         break;
@@ -3851,6 +4141,17 @@ impl<'a> Machine<'a> {
                         ready.push(tid);
                     }
                 }
+                // [E-Take]: the task waits while the link is open and the
+                // task is not cancelled.
+                TaskState::WaitingTake { link, .. } => {
+                    let open = matches!(
+                        self.links.borrow().get(link as usize),
+                        Some(Some(Link::Open))
+                    );
+                    if !open || self.is_task_cancelled(tid) {
+                        ready.push(tid);
+                    }
+                }
                 _ => {}
             }
         }
@@ -3861,6 +4162,33 @@ impl<'a> Machine<'a> {
                 let message = message.clone();
                 self.activate_task(tid);
                 return self.trigger_unwind(message);
+            }
+            if let TaskState::WaitingTake { place, .. } = &self.tasks[tid].state {
+                // [E-Take]: the task has the turn again and reads the
+                // future behind the borrow.
+                let place = place.clone();
+                self.activate_task(tid);
+                let Value::Future(link) = self.read_place(&place)? else {
+                    return Err("`take` on a place that holds no future".to_string());
+                };
+                let taken = {
+                    let mut links = self.links.borrow_mut();
+                    match links.get_mut(link as usize) {
+                        Some(state @ Some(Link::Full(_))) => match state.replace(Link::Spent) {
+                            Some(Link::Full(value)) => Some((0, vec![value])),
+                            _ => None,
+                        },
+                        Some(Some(Link::Spent)) => Some((1, Vec::new())),
+                        // Nothing was given: the task is cancelled.
+                        Some(Some(Link::Open)) => Some((2, Vec::new())),
+                        _ => None,
+                    }
+                };
+                let Some((alternative, payload)) = taken else {
+                    return Err(format!("`take` on the link {link}, which has no future"));
+                };
+                self.complete(alternative, &payload)?;
+                return Ok(None);
             }
             if let TaskState::WaitingNext { set_id, prod_id } = self.tasks[tid].state {
                 self.activate_task(tid);
@@ -3899,6 +4227,13 @@ impl<'a> Machine<'a> {
             }
         }
         if waiting_tids.is_empty() {
+            // [E-Rest]: the run is at rest, and the host cancelled no root.
+            if run_tasks
+                .iter()
+                .any(|&tid| matches!(self.tasks[tid].state, TaskState::WaitingTake { .. }))
+            {
+                return Ok(Some(End::Deadlocked));
+            }
             return Ok(Some(End::HostFailed(
                 "no ready or waiting task in run".to_string(),
             )));
@@ -4015,6 +4350,7 @@ pub fn run(
         end: End::NotAnExecution(detail),
         trace: Vec::new(),
         steps: 0,
+        links: 0,
         left: Vec::new(),
     };
     let Some(usize_bits) = (32..=64)
@@ -4033,6 +4369,9 @@ pub fn run(
         return refuse(format!(
             "`{entry}` takes a callable parameter, and is invoked only by a decision or a capture in a defined control ([W14])"
         ));
+    }
+    if let Some(found) = crate::oracle::entry_link_end(program, control) {
+        return refuse(found);
     }
     if arguments.len() != control.parameters.len() {
         return refuse(format!(
@@ -4087,6 +4426,8 @@ pub fn run(
             cancelled: false,
         }],
         task_sets: Vec::new(),
+        links: RefCell::new(Vec::new()),
+        undefined: RefCell::new(None),
         runs: vec![TaskRun {
             root_task: 0,
             caller_task: None,
@@ -4112,7 +4453,11 @@ pub fn run(
                 break End::OutOfFuel;
             }
             steps += 1;
-            match machine.step_scheduler() {
+            let stepped = machine.step_scheduler();
+            if let Some(detail) = machine.undefined.borrow_mut().take() {
+                break End::Undefined(detail);
+            }
+            match stepped {
                 Ok(None) => {}
                 Ok(Some(end)) => break end,
                 Err(_) if machine.exhausted || frames.refused() => break End::Exhausted,
@@ -4120,10 +4465,12 @@ pub fn run(
             }
         }
     };
+    let links = machine.links.borrow().iter().flatten().count();
     Run {
         end,
         trace: machine.trace,
         steps,
+        links,
         left: machine.entry_slots,
     }
 }

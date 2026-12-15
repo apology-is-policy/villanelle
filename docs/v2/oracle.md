@@ -10864,6 +10864,297 @@ oracle alone, as before. A C host that calls a compiled control reads
 what the control left through its own pointers, and no test of these
 three steps is of one (section 16.225).
 
+### 16.227 Promises: read and run in the core text, and not yet in Rails, checked or compiled, 15 December 2026
+
+The second part of the sharing that the author chose for the port of
+phase 8 (14 December 2026; [proposal](sharing-proposal.md), section 3.2),
+with the author's three answers of 15 December (core section 11, RP1 to
+RP3). `promise⟨τ⟩()` makes a link and its two ends, a `promise⟨τ⟩` and a
+`future⟨τ⟩`; `give` and `abandon` consume the promise; a task awaits
+`take` on an exclusive borrow of the future; and a run in which every
+task waits and none for the host is at rest, and ends the execution
+`deadlocked` ([E-Promise], [E-Give], [E-Abandon], [E-Take], [E-Rest],
+[W17], [T1] to [T3], [C1], [TK8] of the core, which the checkpoint before
+this one specified).
+
+**This is the first of several steps, and the promise is not done.** The
+core text, the oracle and the erased semantics have it. Rails does not
+read the forms that section 4.3 of the surface gives them. The checker
+and compiled code do not have them: each refuses, by name, every program
+that uses a promise or a future, and both refusals are stand-ins. So no
+program with a promise is checked and none is compiled, the generator
+writes none, and no claim of the core about a promise (Theorem 1 for a
+link, [TK8], what [L3] says of an `await`) is held by a test. The prelude
+lists none of the four operations: its test proves each entry in the
+checker.
+
+- **Reading.** The core text reads the types `promise⟨τ⟩` and
+  `future⟨τ⟩` (`text::ty`); the two names are types only before `⟨`, as
+  `cell` and `box` are, so a struct, a control and a local of either name
+  are what they were. The operation `promise⟨τ⟩` keeps its type in its
+  name in the syntax tree, as it prints, and `resolve` reads the type back
+  (`text::parse_type`) where no control named `promise` is declared
+  (`resolve_builtin_op`). `give` and `abandon` are built-in operations
+  beside it (`BuiltinOp::{Promise, Give, Abandon}`), and `await take(o)`
+  is `Operation::AwaitTake` where no control is named `take`
+  (`resolve_take`); a `take` that is not awaited takes from a vector, as
+  before. `resolve` refuses by [W17] a promise of a type of the kind
+  `must`, asked again of every field and payload once the kinds are known
+  (`must_promised_in`, `kinds_known`), a promise or a future in the key
+  type of a map, in a struct or a variant declared before the one that
+  holds it and through an outcome that is read after the map too
+  (`link_key_in`; RO25, below), and in the signature of an extern control
+  (`no_link_for_a_host`); by [W6] a borrow or a view in what is promised,
+  which no type takes inside it; by [T1] an end of a link in a `copy`
+  struct and a struct that contains itself in one; by [C1] the operands
+  (no operand of `promise⟨τ⟩`, a promise for `give` and `abandon` and no
+  borrow of one, a value of the promised type, and for `take` an exclusive
+  borrow of a mutable place that holds a future), each of the three other
+  forms awaited or written as an expression, and a field, an element, a
+  measure, a comparison, an order, a clone and a formula of either end; by
+  [W10] `await take` outside an `async` control; by [W5a] a function that
+  is given either end by value. A function may be lent one, with which it
+  can do nothing: [W17] has no clause for functions and needs none.
+- **The oracle.** The two ends are `Value::Promise(k)` and
+  `Value::Future(k)`, and `Machine.links` has the state of each link
+  (`Link::{Open, Full, Spent, Gone}`; a link whose second end has gone has
+  none). A promise is an obligation (`contains_obligation`), so one that
+  is left at the end of a scope, overwritten or dropped with a temporary
+  is stuck (X5), as an open resource is. `Machine::destroy` makes each
+  future in a value leave its link, with what was given and not taken,
+  where the value is destroyed: at the end of a scope, for its names and
+  for what a boundary has in its care ([E-Scope], [E-Boundary]); where a
+  name, a component or what a borrow refers to is assigned ([E-Assign]);
+  and with a temporary that was read ([E-Temp]). Unwinding abandons a
+  promise and makes a future leave ([E-Unwind], [E-Stop]). At
+  `await take(o)` the task reads the future through the borrow ([B1]) and
+  gives up its turn (`TaskState::WaitingTake`); it is ready when its link
+  is not open or the task is cancelled, and reads through the borrow again
+  when it has the turn. Where no task of the innermost run is ready, none
+  waits for the host and one waits for a link, the host having been asked
+  in that step whether it cancels the root, the execution ends
+  `End::Deadlocked`. The rules are counted as `E-Promise`, `E-Give`,
+  `E-Abandon` (for a promise that a fault or a stop abandons too),
+  `E-Take` (where a task gives up its turn) and `E-Rest`. A link is
+  storage of its own: the frame refusal named `promise` ends the execution
+  `exhausted` at [E-Promise] (`Config.frame_refusal`). `Run.links` says how
+  many links are when the run ends, and `oracle::entry_link_end` is the
+  rule of section 8: no execution starts with a control whose signature
+  holds either end, in a parameter or in a payload.
+- **The erased semantics.** It keeps no moved marks, and a future must
+  leave its link exactly where the oracle's does ([T2]). It goes by the
+  formulas of [R3] and [R4]: a name whose type owns a future (one that is
+  not behind a borrow, `Program::owns_future`) has its bits, as a name
+  that holds an obligation has (`erased::released`), and
+  `Machine::end_frame` destroys the names of a frame whose formula holds,
+  after the arguments of the statement have moved, at every end of a frame
+  that is no unwinding: the end of a boundary's work, with what it has in
+  its care, `↑`, `□`, `■`, `terminate` and `recover`. An assignment
+  destroys a name where its formula holds, and a component or what a
+  borrow refers to always. A temporary is destroyed by its reader
+  (`eval_read`): the struct of a field, the vector of an element and what
+  `len` measures, through a box too. No other reader takes a temporary
+  that can hold a future, since a temporary is no operand for a parameter
+  that borrows, of a function or of a control ([C1]). The links are in a
+  `RefCell`, since the evaluation of an expression is otherwise a reading
+  of the machine. A link that is used in a state with no successor ends
+  the run `undefined` and says which.
+- **The comparison.** `differential::differ` takes `deadlocked` for an
+  end that both runs have, and asks that neither run has a link left where
+  every scope has ended, at `done`, at a fault and at `terminated`: a
+  future that erased code did not destroy where the oracle does shows
+  there, and nowhere else where no `give` follows. Two runs at rest, which
+  release nothing, are asked for as many links. A directive expects
+  `=> deadlocked`.
+- **Expansion.** A decision on a control that binds a name whose type
+  holds a future is kept (`expand::Reason::Future`, Theorem 4 of the
+  core): put in place, the scope of the name would end with the scope
+  around the decision.
+- **The two refusals.** `check::PROMISES_NOT_CHECKED` and
+  `codegen::promises_not_compiled` (`emit_llvm`, the native harness and
+  `vn2 emit-c`) refuse the whole program and name the first declaration
+  that uses a promise or a future, and where
+  (`Program::first_use_of_a_promise`, `typed::PromiseUse`): a struct, a
+  variant or an outcome by a field or a payload, whether or not anything
+  is of the type; a named boundary or a control by its signature or its
+  body; a function by its signature. Unlike the refusal that the cell had,
+  no control of such a program is checked.
+
+**What the code asked of the specification.** [E-Take] said that the task
+reads the future through its borrow when it has the turn again. It reads
+it where `take` is awaited too, since the task waits for the link of the
+future that the place holds; a borrow that is dead there is stuck at the
+`await`. The core says so now (section 12). A second question, of a
+parameter of control type whose signature holds a promise, is answered by
+the specification as it stands. The fact logic takes a decision on such a
+parameter for a function of what it is given ([I8]), which what `give`
+selects is not; and a control with an end of a link in its signature is
+not pure ([I10]; `Control::is_pure`), so `resolve` refuses it where it is
+given for a parameter of control type ([W14]). The refusals below have the
+program.
+
+**RO25, found here and closed** (review, section 6). A break of this step
+took away the question of [W17] for the key type of a map in the payloads
+of the declared outcomes, and no test failed. The program that only that
+question refuses has a key that holds a future through an outcome read
+after the map, and the same program with a cell for the future was
+accepted, against [W16]: the payloads were asked once, where each was
+read, and the fields of structs and variants a second time, once all were.
+With a float it was accepted in either order, against [C1]:
+`Globals::holds_float` looked in the fields of structs and variants and
+not in the payloads of an outcome, so `outcome⟨f⟩ ⇀ u32` was a type where
+a payload of `f` is an `f64`, and both semantics ran a map of captured
+outcomes ordered by the floats in them. `holds_float` looks in the
+payloads now, and the pass over the outcomes, the contracts of the
+controls among them, asks the three questions of the keys as the passes
+over the structs and the variants do. [C1] of the core says where the
+float may stand. `v2/tests/map_keys.rs` (two tests): eleven programs, each
+refused with its line, its key type and its clause, and each accepted with
+one change (an integer for the float, a box for the cell, a vector for the
+future, or the type as the values of the map); and a map keyed by captured
+outcomes of integers, which both semantics run in the order of the
+payloads (two runs, both compared), refused with a float for the integer.
+
+**What the tests found in the code of this step**, each repaired:
+
+- The erased semantics ended no frame at `terminate n`, where section 8 of
+  the core leaves no link, so a future that was alive there stayed at its
+  link; and the comparison asked the links at `done` and at a fault alone.
+  `Command::Terminate(Some(_))` ends the frames of its activation,
+  innermost first, and the comparison asks at `terminated` too (the entry
+  `ends_early` of the clause file, and the unit test of `differential`).
+- `emit_llvm` met the stand-in's `unreachable!` for a program in which a
+  struct holds a promise and no control uses one: the refusal asked the
+  controls and the boundaries alone. `first_use_of_a_promise` asks the
+  declared types and the functions too.
+- A program that breaks [O6] has no erased behavior. The first clause file
+  had four programs in which the work of a boundary in a loop moves a name
+  of the body around the loop and the contingency restarts the loop. The
+  oracle keeps what has moved; the erased run goes by the formulas of
+  [R3], whose bits the restart cleared, finds the name available where its
+  scope ends, and makes a future leave a link that it left before. It ends
+  `undefined` and says so, and the comparison of the links found all
+  four. The theorems of section 9 of the core are of checked programs, and
+  the checker has no rules for a promise yet, so the clause programs are
+  written as a checked program would be; the test
+  `a_program_that_breaks_o6_has_no_erased_behavior` holds one such program
+  with the two ends that the comparison reports, and beside it the same
+  program with the move before the loop, on which the two runs agree.
+- `take` on `&~f` where `f` is not mutable said what the operand of `take`
+  is, and says now that `f` is not a mutable place; one message had a run
+  of spaces in it; and a question of [W6] in the reading of the two types
+  was dead, since no type takes a borrow or a view inside it.
+
+**Tests** (`v2/tests/promises.rs`, eleven, and one unit test of
+`differential`):
+
+- `a_link_has_two_ends_e_promise_e_give_e_abandon_e_take_e_rest` runs the
+  clause file `v2/tests/promises/e_promise.core`: 69 runs of 59 entries (74
+  controls and seven named boundaries). 60 are compared with the erased
+  semantics and agree in their ends, their events and their steps; eight
+  controls are stuck, each by the rule that a table of the test names (a
+  promise given twice and a future taken after it moved, [E-Var]; a
+  promise left in a name and in a struct, [E-Scope]; one overwritten,
+  [E-Assign]; one read and dropped with its temporary, [E-Temp]; a borrow
+  that an assignment ended before the await and one ended while the task
+  waited, [B1]); and one entry is no execution. Six runs end `deadlocked`
+  and one `terminated`. The runs apply [E-Promise] 94 times, [E-Give] 65,
+  [E-Abandon] 14, [E-Take] 42 and [E-Rest] 6: the five numbers were
+  counted by hand, run by run, before the oracle's were read, and the test
+  holds the oracle to them. The file has the three alternatives of `take`
+  with both orders of the turns, a cancelled task that still takes what
+  was given, a task set whose members wait for each other, a future in a
+  struct, a variant, a vector, a box, a cell and the values of a map, each
+  destroyed with its holder, what a boundary has in its care, a loop left
+  and a loop restarted with a future alive, and a promise passed on
+  through a payload and through a capture.
+- `the_core_text_of_a_promise_reads_back_as_it_prints`: the clause file
+  printed, read again and printed is the same text, with each form as it
+  is written, and the printed program runs as the file does.
+- `a_promise_is_must_and_a_future_is_drop_tk8`: the kind, the obligation,
+  the release at a fault, and that neither is cloned or compared, asked of
+  the loaded program for the two types, for a vector of each, and for the
+  three structs and the variant of the clause file as the reader computed
+  them.
+- `a_run_that_ends_leaves_no_link_and_a_run_at_rest_leaves_its_links`:
+  eight entries with the number of links that each run leaves, none where
+  it ends `done`, at a fault or `terminated`, and one or two where it ends
+  `deadlocked`, in both semantics.
+- `a_link_that_the_host_refuses_ends_the_execution_exhausted_e_exhaust`:
+  the first and the second link of a run refused, and the run with both
+  granted.
+- `no_execution_starts_with_an_end_of_a_link_w17`: five controls with an
+  end in a parameter or a payload, directly and in a struct, each refused
+  as an entry with the words of the rule.
+- `each_misuse_of_a_promise_is_refused_where_the_program_is_read`: 71
+  programs, each refused by its clause with its words (34 by [C1], 23 by
+  [W17], five by [W6], three by [T1], two each by [C2] and [W5a], one each
+  by [W10] and [W14]), and eight programs beside them that are accepted,
+  each a refused one without what it has too much.
+- `a_declared_control_of_the_name_of_a_form_is_called`: a struct, a local,
+  a function and a control named as a form or a type of the promise.
+- `a_callee_that_binds_a_future_is_not_expanded_theorem_4`: the decisions
+  that the expansion keeps for `Reason::Future`, by the control that
+  decides and its callee, in the order of the file; a callee that binds a
+  promise alone is expanded, and one that is lent a future is kept.
+- `the_checker_and_compiled_code_refuse_a_program_with_a_promise_by_name`:
+  the two stand-ins, for a use in a body, by an operation alone, in a
+  signature, a payload, a boundary, a struct, a variant and a function,
+  through `check::check`, `emit_llvm`, the native harness and the commands
+  `check`, `emit-llvm` and `emit-c`.
+- `two_runs_differ_where_a_link_is_left_when_every_scope_has_ended` (in
+  `differential.rs`): a link left by either run at `done`, at a fault and
+  at `terminated` is a difference; at `deadlocked` the two runs differ
+  where one has more links than the other; and where a run ends
+  `exhausted` or out of steps the links are not asked.
+
+**Breaks** (`m_cp7_*.txt`, `m_cp7b_*.txt`, `m_cp7c.txt`, `m_cp7d.txt` and
+their logs, of the batch). Each is one change at one place of `v2/src`, run against
+`promises.rs`, and those of the comparison against the unit test. 118 were
+written with the draft, 41 of the erased semantics, 36 of the oracle, 16
+of `resolve`, 14 of `typed` and 11 of the other modules: 109 failed a
+test, two did not build and seven passed every test. One of the seven was
+miswritten and is replaced. Four showed a test that was missing, and each
+has one now: a callee that is lent a future, a program whose only use of
+a promise is the operation, a payload of a declared outcome that promises
+a type of the kind `must`, and a control with a promise given for a
+parameter of control type. A second round of 13 had those four, the one
+that was replaced, the two written again and six new ones: nine failed a
+test and four passed every test, a promise with the kind `drop` in
+`typed`, one that holds no obligation in `resolve`, and the question of
+the key in the pass over the variants and in the pass over the outcomes.
+The test of the kinds, a variant declared after a variant and the
+programs of RO25 are for them. A third round of nine, those four, a
+future with the kind `must` and four of RO25, run against `map_keys.rs`
+too: all nine fail a test. So do the two of the comparison at rest, with
+which it was added: two runs at rest that may differ in their links, and
+a run at rest held to none.
+
+Two of the first seven pass every test and stay, since they change nothing
+a program can show:
+
+- *a future behind a borrow is owned* (`Program::owns_future` looking
+  through borrows): the erased semantics spends bits on a name that
+  borrows a future, and destroying a borrow destroys nothing;
+- *the names of a body are no use of a promise* (the stand-ins asking the
+  parameters, the payloads and the operations alone): a name of such a
+  type has it from a parameter, from a payload, which is found first with
+  its outcome, or from an operation of the same body.
+
+Not done. Rails does not read the forms (the next step). The checker has
+no rule of a promise and compiled code has no link: both refuse by the
+stand-ins above, so nothing here is checked or compiled, and no test
+holds [TK8], Theorem 1 for a link or what [L3] says of an `await take`.
+The generator writes no promise, so no campaign reaches a link: the rules
+rest on the clause file and the tests above. The prelude lists none of
+the operations. `await first`, the third part of the sharing, is neither
+specified nor built. The runs that cancel their root are of a root that
+waits for a link itself and of members whose own bodies do: no run of the
+clause file cancels the root while a task waits for a link in a callee
+that it awaits. And where the first clause file broke [O6], nothing but
+the care of the writer keeps the clause programs within the rules until
+the checker has them.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

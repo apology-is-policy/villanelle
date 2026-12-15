@@ -689,8 +689,27 @@ fn closed_away() -> ! {
     unreachable!("compiled code is emitted for the closed program")
 }
 
+/// Refuses a program that uses a promise or a future: compiled code does
+/// not have them yet (core [E-Promise], [E-Give], [E-Abandon], [E-Take];
+/// the oracle and the erased semantics run them). A stand-in for the code
+/// of a link, named as one in the review. The answer names the first
+/// declaration that uses one.
+pub fn promises_not_compiled(program: &Program) -> Result<(), String> {
+    match program.first_use_of_a_promise() {
+        Some(found) => Err(format!("promises are not compiled yet: {found}")),
+        None => Ok(()),
+    }
+}
+
+/// No promise and no future reaches the emitter: [`promises_not_compiled`]
+/// refuses a program that uses one before any code is emitted.
+fn promise_refused() -> ! {
+    unreachable!("a program that uses a promise or a future is refused before code is emitted")
+}
+
 fn needs_drop(program: &Program, ty: &Type) -> bool {
     match ty {
+        Type::Promise(_) | Type::Future(_) => promise_refused(),
         Type::Cell(inner) => needs_drop(program, inner),
         Type::Callable(_) => closed_away(),
         Type::Bool | Type::Int(_) | Type::Float(_) | Type::Ref(_, _) | Type::Resource(_, _) => {
@@ -895,6 +914,7 @@ fn is_text_span(ty: &Type) -> bool {
 
 fn llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
+        Type::Promise(_) | Type::Future(_) => promise_refused(),
         Type::Cell(inner) => llvm_ty(program, inner, usize_bits),
         Type::Callable(_) => closed_away(),
         _ if is_slice(ty) => "%vn2.slice".to_string(),
@@ -1015,6 +1035,7 @@ fn c_header_scalar_ty(ty: &Type, usize_bits: u32) -> &'static str {
 
 fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
+        Type::Promise(_) | Type::Future(_) => promise_refused(),
         Type::Cell(inner) => c_header_value_ty(program, inner, usize_bits),
         Type::Callable(_) => closed_away(),
         Type::Bool
@@ -1106,6 +1127,7 @@ fn align_up(offset: usize, align: usize) -> usize {
 fn type_size_align(program: &Program, ty: &Type, usize_bits: u32) -> (usize, usize) {
     let u_bytes = if usize_bits <= 32 { 4 } else { 8 };
     match ty {
+        Type::Promise(_) | Type::Future(_) => promise_refused(),
         Type::Cell(inner) => type_size_align(program, inner, usize_bits),
         Type::Callable(_) => closed_away(),
         Type::Float(FloatType::F32) => (4, 4),
@@ -7211,6 +7233,7 @@ fn emit_operation_call(
 
     match op_kind {
         Operation::Parameter { .. } => closed_away(),
+        Operation::AwaitTake { .. } => promise_refused(),
         Operation::AwaitNext(_, _) => unreachable!("handled before allocating output slots"),
         Operation::Control(cid) | Operation::RunControl(cid) | Operation::AwaitControl(cid) => {
             let callee = &program.controls[*cid];
@@ -7653,6 +7676,7 @@ fn emit_builtin_call(
 ) {
     let u = em.usize_ty();
     match op {
+        BuiltinOp::Promise | BuiltinOp::Give | BuiltinOp::Abandon => promise_refused(),
         BuiltinOp::TextStep => text_step::emit(em, body, arguments, out_slots, on_done),
         BuiltinOp::AsText => as_text::emit(em, body, arguments, out_slots, on_done),
         BuiltinOp::TotalOrder => emit_total_order(em, body, arguments, out_slots, on_done),
@@ -9132,6 +9156,7 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     let closed = crate::closing::closed(program);
     let program = &*closed;
     check_symbol_names(program)?;
+    promises_not_compiled(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     // A map past one leaf is a counted B+tree (oracle section 16.47).
     reg.map_tree = Some(PRODUCTION_MAP_ORDER);
@@ -10802,6 +10827,7 @@ pub fn emit_native_harness_with_frame_refusal(
         ));
     }
     check_symbol_names(program)?;
+    promises_not_compiled(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;
     reg.map_tree = Some(HARNESS_MAP_ORDER);

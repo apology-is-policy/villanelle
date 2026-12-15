@@ -72,6 +72,11 @@ pub enum Reason {
     /// The callee decides on a control that a callable parameter of the
     /// caller names: put in place, the parameter would take that decision.
     Hidden,
+    /// The callee binds a name whose type holds a future ([W17]): its scope
+    /// ends with the call, and put in place it would end with the scope
+    /// around the decision, where a `give` between the two selects another
+    /// alternative (Theorem 4, [T2]).
+    Future,
 }
 
 impl std::fmt::Display for Kept {
@@ -81,6 +86,7 @@ impl std::fmt::Display for Kept {
             Reason::ExitInBoundary => "it has an exit inside a boundary",
             Reason::RunIntoAsync => "it holds `run` and the decision is in an async control",
             Reason::Callable => "it takes a callable parameter",
+            Reason::Future => "it binds a name whose type holds a future",
             Reason::Hidden => {
                 "it decides on a control that a callable parameter of the caller names"
             }
@@ -135,7 +141,20 @@ pub fn expand(program: &Program) -> Result<Program, resolve::Error> {
 /// names the decisions it kept.
 pub fn expansion(program: &Program) -> Result<Expansion, resolve::Error> {
     // Ensure the input program is well-resolved before expanding.
-    let _ = resolve::resolve(program)?;
+    let typed = resolve::resolve(program)?;
+    // A callee that binds a name whose type holds a future is kept, as one
+    // that reaches itself is (Theorem 4).
+    let binds_future: HashSet<String> = typed
+        .controls
+        .iter()
+        .filter(|control| {
+            control
+                .body
+                .as_ref()
+                .is_some_and(|body| body.vars.iter().any(|var| typed.holds_future(&var.ty)))
+        })
+        .map(|control| control.name.clone())
+        .collect();
 
     let mut controls_by_name: HashMap<String, Control> = HashMap::new();
     let mut defined = Vec::new();
@@ -158,7 +177,7 @@ pub fn expansion(program: &Program) -> Result<Expansion, resolve::Error> {
     let max_rounds = controls_by_name.len().max(1) + 1;
     for _ in 0..max_rounds {
         let mut snapshot = controls_by_name.clone();
-        snapshot.retain(|name, _| !recursive.contains(name));
+        snapshot.retain(|name, _| !recursive.contains(name) && !binds_future.contains(name));
         let mut any_expanded = false;
         // Fresh names are visible in printed core. Allocate them in declaration
         // order in every round, independently of the lookup table's hash seed.
@@ -184,7 +203,7 @@ pub fn expansion(program: &Program) -> Result<Expansion, resolve::Error> {
 
     // Now also expand any defined control calls inside named boundaries.
     let mut final_controls = controls_by_name.clone();
-    final_controls.retain(|name, _| !recursive.contains(name));
+    final_controls.retain(|name, _| !recursive.contains(name) && !binds_future.contains(name));
     let mut declarations = Vec::new();
     for decl in &program.declarations {
         match decl {
@@ -229,6 +248,7 @@ pub fn expansion(program: &Program) -> Result<Expansion, resolve::Error> {
                     &controls_by_name,
                     &hidden_by(c, &controls_by_name),
                     &recursive,
+                    &binds_future,
                     &mut kept,
                 );
             }
@@ -241,6 +261,7 @@ pub fn expansion(program: &Program) -> Result<Expansion, resolve::Error> {
                         &controls_by_name,
                         &[],
                         &recursive,
+                        &binds_future,
                         &mut kept,
                     );
                 }
@@ -321,6 +342,7 @@ fn kept_decisions(
     controls: &HashMap<String, Control>,
     hidden: &[String],
     recursive: &HashSet<String>,
+    binds_future: &HashSet<String>,
     kept: &mut Vec<Kept>,
 ) {
     for stmt in statements {
@@ -342,6 +364,8 @@ fn kept_decisions(
                 };
                 let reason = if recursive.contains(operation) {
                     Reason::Recursive
+                } else if binds_future.contains(operation) {
+                    Reason::Future
                 } else if has_exit_in_boundary(&callee.body) {
                     Reason::ExitInBoundary
                 } else if into_async && contains_run(&callee.body) {
@@ -361,21 +385,32 @@ fn kept_decisions(
                 });
             }
             Command::Loop { body, .. } => {
-                kept_decisions(holder, body, into_async, controls, hidden, recursive, kept);
-            }
-            Command::Boundary {
-                body, contingency, ..
-            } => {
-                kept_decisions(holder, body, into_async, controls, hidden, recursive, kept);
                 kept_decisions(
                     holder,
-                    contingency,
+                    body,
                     into_async,
                     controls,
                     hidden,
                     recursive,
+                    binds_future,
                     kept,
                 );
+            }
+            Command::Boundary {
+                body, contingency, ..
+            } => {
+                for part in [body, contingency] {
+                    kept_decisions(
+                        holder,
+                        part,
+                        into_async,
+                        controls,
+                        hidden,
+                        recursive,
+                        binds_future,
+                        kept,
+                    );
+                }
             }
             _ => {}
         }

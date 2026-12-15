@@ -672,7 +672,10 @@ time), and the generator of slice 5 writes cells in one program in four
 (section 16.223), in one body at a time: no generated task shares a
 cell. The promise with its future is specified in the core since
 15 December 2026 ([E-Promise], [E-Give], [E-Abandon], [E-Take], [W17],
-[TK8]) and is in no part of the crate. Three questions that its rules
+[TK8]), and the core text, the oracle and the erased semantics read and
+run it since the same day (oracle section 16.227): Rails does not read
+its forms yet, and the checker and compiled code refuse every program
+that uses one. Three questions that its rules
 raised the author answered that day, with the recommendation in each: a
 run in which every task waits for a promise or a member, and none for the
 host, ends the execution with a result of its own, `deadlocked`

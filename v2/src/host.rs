@@ -412,6 +412,9 @@ impl<'p> ValueDraw<'p> {
             }
             // The values of `cell⟨τ⟩` are those of `τ` ([E-Cell]).
             Type::Cell(inner) => self.value(rng, inner, arguments, next_res)?,
+            // No value outside an execution is an end of a link: every
+            // link is made within it ([E-Promise]; core, section 8).
+            Type::Promise(_) | Type::Future(_) => return None,
             Type::Struct(sid, name) => {
                 let fields = program.structs[*sid]
                     .fields
@@ -973,6 +976,14 @@ fn push_value(words: &mut Vec<u64>, value: &Value) {
         Value::TaskSet(id) => {
             words.push(11);
             words.push(*id);
+        }
+        Value::Promise(link) => {
+            words.push(13);
+            words.push(*link);
+        }
+        Value::Future(link) => {
+            words.push(14);
+            words.push(*link);
         }
         Value::Float(ty, value) => {
             words.push(12);

@@ -682,6 +682,15 @@ impl Parser {
             self.expect_close_angle()?;
             return Ok(Type::Cell(Box::new(inner)));
         }
+        if (name == "promise" || name == "future") && self.eat_open_angle() {
+            let inner = Box::new(self.ty()?);
+            self.expect_close_angle()?;
+            return Ok(if name == "promise" {
+                Type::Promise(inner)
+            } else {
+                Type::Future(inner)
+            });
+        }
         let name = self.instance_suffix(name)?;
         Ok(Type::from_name(&name).unwrap_or(Type::Named(name)))
     }
@@ -1826,6 +1835,24 @@ fn describe(tok: &Tok) -> String {
         Tok::End => "the end of the text".to_string(),
         other => format!("{other:?}").to_lowercase(),
     }
+}
+
+/// Reads one type in the core text form, and nothing after it: the type
+/// that the operation `promise⟨τ⟩` is written with, which the name of the
+/// operation keeps as it is printed ([E-Promise]).
+pub(crate) fn parse_type(source: &str) -> Result<Type, ParseError> {
+    let mut parser = Parser {
+        tokens: lex(source)?,
+        position: 0,
+    };
+    let ty = parser.ty()?;
+    if parser.peek() != &Tok::End {
+        return parser.error(format!(
+            "expected the end of the type, found {}",
+            describe(parser.peek())
+        ));
+    }
+    Ok(ty)
 }
 
 /// Reads a program in the core text form.
