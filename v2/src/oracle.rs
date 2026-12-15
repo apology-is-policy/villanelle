@@ -31,6 +31,11 @@ pub enum RuntimeStep {
     /// The elements from the first position up to the second, which end
     /// the place of a slice ([E-Slice], section 6.1 of the core).
     Range(usize, usize),
+    /// Into the contents of the cell at the place before it: `open(π)`
+    /// ([E-Open], [B6]). A cell is its value, so the step names no
+    /// component of it; it tells the contents, a place of their own, from
+    /// the cell (section 6.1 of the core).
+    Contents,
 }
 
 /// How a borrow reads what is stored at its place (section 6.1 of the
@@ -142,8 +147,17 @@ impl RuntimePlace {
 
     /// Whether `other` lies within `self` (section 6.1 of the core): `self`
     /// is a prefix of it, or `self` ends with a range and `other` has, at
-    /// that step, an element or a range within it.
+    /// that step, an element or a range within it; and no step of `other`
+    /// after those of `self` goes into a cell, since the contents of a cell
+    /// are no part of its place ([B6]).
     pub fn contains(&self, other: &RuntimePlace) -> bool {
+        self.reaches(other) && !other.steps[self.steps.len()..].contains(&RuntimeStep::Contents)
+    }
+
+    /// Whether `other` lies within `self` or within the contents of a cell
+    /// that lies within `self`, at any depth: what a write to `self` writes
+    /// ([B6]).
+    pub fn reaches(&self, other: &RuntimePlace) -> bool {
         if self.scope != other.scope
             || self.var != other.var
             || other.steps.len() < self.steps.len()
@@ -368,6 +382,7 @@ impl fmt::Display for Value {
                         RuntimeStep::MapValue(key) => write!(formatter, "[{key}]")?,
                         RuntimeStep::MapKey(key) => write!(formatter, "[key {key}]")?,
                         RuntimeStep::Range(from, to) => write!(formatter, "[{from}..{to}]")?,
+                        RuntimeStep::Contents => write!(formatter, ".open")?,
                     }
                 }
                 Ok(())
@@ -782,6 +797,8 @@ enum Access {
     Shape,
     /// A host writes behind an argument it was lent exclusively ([E-Extern]).
     Host,
+    /// A cell is opened ([B6]): a write to its contents.
+    Open,
 }
 
 impl Access {
@@ -820,6 +837,7 @@ impl Death {
             }
             Death::By(Access::Shape) => "a change of shape of its collection ended it ([B2], [B5])",
             Death::By(Access::Host) => "a write of the host behind it ended it ([B2], [E-Extern])",
+            Death::By(Access::Open) => "another opening of its cell ended it ([B6])",
             Death::ScopeEnd => "the scope of what it refers to ended ([B4])",
         }
     }
@@ -970,10 +988,14 @@ impl TagTable {
             if entry.dead.is_some() || anc.contains(&u_id) {
                 continue;
             }
-            if !entry.place.overlaps(place) {
-                continue;
-            }
-            if access.writes() || entry.mode == TagMode::Exclusive {
+            let ends = if entry.place.overlaps(place) {
+                access.writes() || entry.mode == TagMode::Exclusive
+            } else {
+                // [B6]: a write to a place writes the contents of every
+                // cell in it; a read of a cell is no read of its contents.
+                access.writes() && place.reaches(&entry.place)
+            };
+            if ends {
                 to_kill.push(u_id);
             }
         }
@@ -1003,6 +1025,45 @@ impl TagTable {
             dead: None,
         });
         Ok((id, killed))
+    }
+
+    /// `[B6]`: opens the cell at `cell`, reached through the tag `through`.
+    /// It is a read access to the cell, whatever the mode of `through`;
+    /// then every live tag of a place within the contents is killed, with
+    /// its descendants; then the contents get a fresh exclusive tag, whose
+    /// parent is `through`. With the tag and the place of the contents,
+    /// whether a tag was killed.
+    fn open(
+        &mut self,
+        through: TagId,
+        cell: &RuntimePlace,
+    ) -> Result<(TagId, RuntimePlace, bool), Fail> {
+        let mut killed = self.access(through, cell, Access::Read)?;
+        let contents = cell.with_step(RuntimeStep::Contents);
+        let earlier: Vec<TagId> = self
+            .by_root
+            .get(&(cell.scope, cell.var))
+            .map(|ids| {
+                ids.iter()
+                    .copied()
+                    .filter(|id| {
+                        let tag = &self.tags[*id as usize];
+                        tag.dead.is_none() && contents.reaches(&tag.place)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        for id in earlier {
+            self.kill_with_descendants(id, Death::By(Access::Open));
+            killed = true;
+        }
+        let id = self.push(Tag {
+            mode: TagMode::Exclusive,
+            place: contents.clone(),
+            parent: Some(through),
+            dead: None,
+        });
+        Ok((id, contents, killed))
     }
 }
 
@@ -1218,6 +1279,8 @@ fn read_place_from_state(
                 };
                 current = part;
             }
+            // A cell is the value it holds ([E-Cell]).
+            RuntimeStep::Contents => {}
         }
     }
     match place.reading {
@@ -1545,9 +1608,12 @@ impl Evaluator<'_> {
             Expr::String(value) => Value::String(value.clone()),
             Expr::Var(var, _) => env.get(*var)?,
             Expr::Old(idx, _) => env.get_old(*idx)?,
-            Expr::Move(inner, _) | Expr::Box(inner, _) | Expr::Unbox(inner, _) => {
-                self.value(inner, env)?
-            }
+            // A box is its value ([E-Box]), and so is a cell ([E-Cell]).
+            Expr::Move(inner, _)
+            | Expr::Box(inner, _)
+            | Expr::Unbox(inner, _)
+            | Expr::Cell(inner, _)
+            | Expr::Contents(inner, _) => self.value(inner, env)?,
             Expr::FloatArithmetic(op, left, right, ty) => {
                 let left = self.value(left, env)?;
                 let right = self.value(right, env)?;
@@ -1561,7 +1627,7 @@ impl Evaluator<'_> {
                 let mut current = env.get(VarRef::Local(place.root))?;
                 for step in &place.steps {
                     match step {
-                        PlaceStep::Unbox(_) => {}
+                        PlaceStep::Unbox(_) | PlaceStep::Open(_) => {}
                         PlaceStep::Field(_, fidx, _) => {
                             let Value::Struct { mut fields, .. } = current else {
                                 return fail(10, "E-Field", "field access on non-struct");
@@ -1840,9 +1906,11 @@ impl Evaluator<'_> {
             Expr::String(value) => Value::String(value.clone()),
             Expr::Var(var, _) => env.get(*var)?,
             Expr::Old(idx, _) => env.get_old(*idx)?,
-            Expr::Move(inner, _) | Expr::Box(inner, _) | Expr::Unbox(inner, _) => {
-                self.term(inner, env)?
-            }
+            Expr::Move(inner, _)
+            | Expr::Box(inner, _)
+            | Expr::Unbox(inner, _)
+            | Expr::Cell(inner, _)
+            | Expr::Contents(inner, _) => self.term(inner, env)?,
             // A float operation is total ([E-Float]): a term has the value
             // that a run computes.
             Expr::FloatArithmetic(op, left, right, ty) => {
@@ -1858,7 +1926,7 @@ impl Evaluator<'_> {
                 let mut current = env.get(VarRef::Local(place.root))?;
                 for step in &place.steps {
                     match step {
-                        PlaceStep::Unbox(_) => {}
+                        PlaceStep::Unbox(_) | PlaceStep::Open(_) => {}
                         PlaceStep::Field(_, fidx, _) => {
                             if let Value::Struct { mut fields, .. } = current {
                                 current = fields.swap_remove(*fidx);
@@ -2627,6 +2695,19 @@ impl<'a> Machine<'a> {
                 }
                 // [E-Bytes]: the same place, read as its bytes.
                 PlaceStep::Bytes => cur_place = cur_place.bytes(),
+                // [E-Open], [B6]: the cell is read through the tag it is
+                // reached by, the earlier borrows of its contents end, and
+                // the contents are borrowed under a tag of their own.
+                PlaceStep::Open(_) => {
+                    let (tag, contents, killed) = self.tags.open(cur_tag, &cur_place)?;
+                    self.count("B1");
+                    self.count("B6");
+                    if killed {
+                        self.count("B2");
+                    }
+                    cur_place = contents;
+                    cur_tag = tag;
+                }
             }
         }
         Ok((cur_place, cur_tag))
@@ -2759,6 +2840,8 @@ impl<'a> Machine<'a> {
             expr,
             Expr::Struct(_, _, _)
                 | Expr::Box(_, _)
+                | Expr::Cell(_, _)
+                | Expr::Contents(_, _)
                 | Expr::Variant(_, _, _, _)
                 | Expr::Vector(_, _)
                 | Expr::EmptyMap(_)
@@ -2848,8 +2931,16 @@ impl<'a> Machine<'a> {
             Expr::Move(inner, _) => self.eval_expr(inner, true)?,
             Expr::Borrow(mode, place, _) => {
                 let (rplace, parent_tag) = self.resolve_place(place)?;
-                let tag = self.create_borrow_tag(parent_tag, rplace.clone(), *mode)?;
-                self.count(if crate::resolve::is_range(place) {
+                // [E-Open]: the borrow of an opening is the one that
+                // resolving its place made ([B6]); any other is made here.
+                let tag = if crate::resolve::is_opening(place) {
+                    parent_tag
+                } else {
+                    self.create_borrow_tag(parent_tag, rplace.clone(), *mode)?
+                };
+                self.count(if crate::resolve::is_opening(place) {
+                    "E-Open"
+                } else if crate::resolve::is_range(place) {
                     "E-Slice"
                 } else if crate::resolve::is_bytes(place) {
                     "E-Bytes"
@@ -2999,6 +3090,13 @@ impl<'a> Machine<'a> {
                 v
             }
             Expr::Unbox(inner, _) => self.eval_expr(inner, consumed)?,
+            // [E-Cell]: a cell is the value it is made of, and its contents
+            // are the value of the cell that is consumed for them.
+            Expr::Cell(inner, _) | Expr::Contents(inner, _) => {
+                let v = self.eval_expr(inner, true)?;
+                self.count("E-Cell");
+                v
+            }
             Expr::TextJoin(parts) => {
                 let mut text = String::new();
                 for part in parts {
@@ -6039,6 +6137,14 @@ fn update_nested(
         }
         RuntimeStep::MapKey(_) => fail(4, "B1", "cannot assign through a map key borrow"),
         RuntimeStep::Range(_, _) => fail(4, "B1", "cannot assign through a slice"),
+        // A cell is the value it holds ([E-Cell]).
+        RuntimeStep::Contents => {
+            if rest.is_empty() {
+                Ok(std::mem::replace(current, new_val))
+            } else {
+                update_nested(current, rest, new_val)
+            }
+        }
     }
 }
 

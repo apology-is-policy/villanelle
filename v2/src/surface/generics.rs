@@ -271,17 +271,40 @@ impl Instances {
     /// trait's control under the same replacement.
     /// Only a view struct, or an instance of a generic one, implements the
     /// trait `iterator` of the prelude: `is_view` says whether the struct of
-    /// a name is one.
+    /// a name is one. No trait is implemented for a type that holds a cell,
+    /// which `holds_cell` says, and no associated type of an implementation
+    /// holds one (core, [W16]): generic code holds a control of a trait to
+    /// be a function of what it is given, and gives it borrows while it
+    /// may hold an opening.
     pub(super) fn add_implementation(
         &mut self,
         implementation: &ImplementDecl,
         is_view: &dyn Fn(&str) -> bool,
+        holds_cell: &dyn Fn(&Type) -> bool,
     ) -> Result<Vec<(SurfaceControl, SurfaceControl)>, Error> {
         let line = implementation.line;
         let trait_name = &implementation.trait_name;
         let Some(declared) = self.traits.get(trait_name).cloned() else {
             return fail(line, "U25", format!("`{trait_name}` is no trait"));
         };
+        let no_cell = |what: &str, ty: &Type, line: u32| {
+            if holds_cell(ty) {
+                return fail(
+                    line,
+                    "W16",
+                    format!(
+                        "{what} `{}`, which holds a cell: a control of a trait opens no cell",
+                        super::format_surface_type(ty)
+                    ),
+                );
+            }
+            Ok(())
+        };
+        no_cell(
+            &format!("`{trait_name}` is implemented for"),
+            &implementation.ty,
+            line,
+        )?;
         if trait_name == ITERATOR
             && !matches!(&implementation.ty, Type::Named(name) | Type::Applied(name, _) if is_view(name))
         {
@@ -313,6 +336,11 @@ impl Instances {
                         );
                     }
                     let mut value = value.clone().expect("an implementation gives the type");
+                    no_cell(
+                        &format!("the associated type `{name}` of an implementation is"),
+                        &value,
+                        *line,
+                    )?;
                     self.close_type(&mut value, *line)?;
                     if types.insert(name.clone(), value).is_some() {
                         return fail(*line, "U25", format!("the type `{name}` is given twice"));
@@ -654,7 +682,7 @@ impl Instances {
                     format!("`{name}` is generic, and a type names it with its types: `{name}<…>`"),
                 )
             }
-            Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) => {
+            Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) | Type::Cell(inner) => {
                 self.close_type(inner, line)
             }
             Type::Map(key, value) => {
@@ -822,7 +850,7 @@ fn substitute(ty: &mut Type, map: &HashMap<String, Type>, line: u32) -> Result<(
             }
             Ok(())
         }
-        Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) => {
+        Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) | Type::Cell(inner) => {
             substitute(inner, map, line)
         }
         Type::Map(key, value) => {
@@ -850,7 +878,7 @@ fn names_parameter(ty: &Type, parameters: &[&str], members: bool) -> bool {
         Type::Applied(_, arguments) => arguments
             .iter()
             .any(|argument| names_parameter(argument, parameters, members)),
-        Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) => {
+        Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) | Type::Cell(inner) => {
             names_parameter(inner, parameters, members)
         }
         Type::Map(key, value) => {
@@ -880,6 +908,7 @@ fn unresolve(ty: &Type) -> Type {
         Type::Map(key, value) => Type::Map(Box::new(unresolve(key)), Box::new(unresolve(value))),
         Type::Ref(mode, inner) => Type::Ref(*mode, Box::new(unresolve(inner))),
         Type::Box(inner) => Type::Box(Box::new(unresolve(inner))),
+        Type::Cell(inner) => Type::Cell(Box::new(unresolve(inner))),
         Type::Callable(callable) => Type::Callable(Box::new(callable.map_types(unresolve))),
         other => other.clone(),
     }
@@ -913,7 +942,9 @@ fn unify(
             unify(pattern_key, key, parameters, bound, of);
             unify(pattern_value, value, parameters, bound, of);
         }
-        (Type::Box(pattern), Type::Box(actual)) => unify(pattern, actual, parameters, bound, of),
+        (Type::Box(pattern), Type::Box(actual)) | (Type::Cell(pattern), Type::Cell(actual)) => {
+            unify(pattern, actual, parameters, bound, of)
+        }
         // A callable type is matched part by part: its parameter types in
         // order, and the result or each alternative's payload types in
         // order ([U27]); a part that does not match gives nothing, and the

@@ -677,6 +677,11 @@ impl Parser {
             self.expect_close_angle()?;
             return Ok(Type::Box(Box::new(inner)));
         }
+        if name == "cell" && self.eat_open_angle() {
+            let inner = self.ty()?;
+            self.expect_close_angle()?;
+            return Ok(Type::Cell(Box::new(inner)));
+        }
         let name = self.instance_suffix(name)?;
         Ok(Type::from_name(&name).unwrap_or(Type::Named(name)))
     }

@@ -144,6 +144,12 @@ trait Scope {
     fn is_mutable(&self, _var: VarId) -> bool {
         false
     }
+    /// Whether the names are those of the body of a control, where a
+    /// statement consumes a value; a function and a lambda read what they
+    /// are given ([W5a], [W15]).
+    fn is_a_body(&self) -> bool {
+        false
+    }
 }
 
 struct SignatureScope<'a> {
@@ -301,7 +307,7 @@ impl Globals<'_> {
         match ty {
             Type::Ref(_, _) => true,
             Type::Struct(id, _) => self.structs[*id].is_view,
-            Type::Vector(elem) => self.contains_borrow_or_view(elem),
+            Type::Vector(elem) | Type::Cell(elem) => self.contains_borrow_or_view(elem),
             Type::Map(k, v) => self.contains_borrow_or_view(k) || self.contains_borrow_or_view(v),
             _ => false,
         }
@@ -316,9 +322,10 @@ impl Globals<'_> {
         fn occurs(globals: &Globals<'_>, ty: &Type, seen: &mut Vec<Type>) -> bool {
             match ty {
                 Type::Resource(_, name) => !stands_for_parameter(name),
-                Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
-                    occurs(globals, inner, seen)
-                }
+                Type::Ref(_, inner)
+                | Type::Vector(inner)
+                | Type::Box(inner)
+                | Type::Cell(inner) => occurs(globals, inner, seen),
                 Type::Map(key, value) => occurs(globals, key, seen) || occurs(globals, value, seen),
                 Type::Struct(id, _) | Type::Variant(id, _) | Type::Outcome(id, _) => {
                     if seen.contains(ty) {
@@ -354,6 +361,64 @@ impl Globals<'_> {
             }
             _ => false,
         }
+    }
+
+    /// Whether a cell type occurs in `ty`: as the type itself, behind a
+    /// borrow or in a component at any depth ([W16]).
+    fn cell_occurs(&self, ty: &Type) -> bool {
+        fn occurs(globals: &Globals<'_>, ty: &Type, seen: &mut Vec<Type>) -> bool {
+            match ty {
+                Type::Cell(_) => true,
+                Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
+                    occurs(globals, inner, seen)
+                }
+                Type::Map(key, value) => occurs(globals, key, seen) || occurs(globals, value, seen),
+                Type::Struct(id, _) | Type::Variant(id, _) | Type::Outcome(id, _) => {
+                    if seen.contains(ty) {
+                        return false;
+                    }
+                    seen.push(ty.clone());
+                    let fields: Vec<&Parameter> = match ty {
+                        Type::Struct(_, _) => globals.structs[*id].fields.iter().collect(),
+                        Type::Variant(_, _) => globals.variants[*id]
+                            .constructors
+                            .iter()
+                            .flat_map(|constructor| constructor.fields.iter())
+                            .collect(),
+                        _ => globals.outcomes[*id]
+                            .alternatives
+                            .iter()
+                            .flat_map(|alternative| alternative.fields.iter())
+                            .collect(),
+                    };
+                    fields.iter().any(|field| occurs(globals, &field.ty, seen))
+                }
+                _ => false,
+            }
+        }
+        occurs(self, ty, &mut Vec::new())
+    }
+
+    /// [W16]: no cell type occurs in the signature of an extern control. A
+    /// host is lent the contents of a cell, by an opening, and never the
+    /// cell.
+    fn no_cell_for_a_host(
+        &self,
+        control: &syntax::Control,
+        what: &str,
+        field: &Parameter,
+    ) -> Result<(), Error> {
+        if control.external && self.cell_occurs(&field.ty) {
+            return fail(
+                control.line,
+                "W16",
+                format!(
+                    "{what} `{}` of the extern control `{}` has the type `{}`, which holds a cell: a host is lent the contents, by an opening",
+                    field.name, control.name, field.ty
+                ),
+            );
+        }
+        Ok(())
     }
 
     /// Resolves a syntactic `Type` into a canonical `typed::Type`.
@@ -418,11 +483,19 @@ impl Globals<'_> {
                 let resolved_inner = self.resolve_type(inner, false, in_outcome, line)?;
                 Ok(Type::Box(Box::new(resolved_inner)))
             }
+            // The contents of a cell hold no borrow and no view ([W6]).
+            Type::Cell(inner) => {
+                let resolved_inner = self.resolve_type(inner, false, in_outcome, line)?;
+                Ok(Type::Cell(Box::new(resolved_inner)))
+            }
             Type::Map(k, v) => {
                 let rk = self.resolve_type(k, false, in_outcome, line)?;
                 let rv = self.resolve_type(v, false, in_outcome, line)?;
                 if self.holds_float(&rk) {
                     return float_key(line, &rk);
+                }
+                if self.cell_occurs(&rk) {
+                    return cell_key(line, &rk);
                 }
                 Ok(Type::Map(Box::new(rk), Box::new(rv)))
             }
@@ -593,6 +666,9 @@ impl Globals<'_> {
             | Type::TasksNamed(_) => false,
             Type::Vector(elem) | Type::Box(elem) => self.is_clonable(elem),
             Type::Map(k, v) => self.is_clonable(k) && self.is_clonable(v),
+            // The contents of a cell are read only through an opening
+            // ([B6]), so no cell is cloned ([E-Build]).
+            Type::Cell(_) => false,
             Type::Ref(_, _) | Type::Named(_) | Type::Applied(..) => false,
         }
     }
@@ -605,9 +681,10 @@ impl Globals<'_> {
         fn holds(globals: &Globals<'_>, ty: &Type, seen: &mut Vec<Type>) -> bool {
             match ty {
                 Type::Float(_) => true,
-                Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
-                    holds(globals, inner, seen)
-                }
+                Type::Ref(_, inner)
+                | Type::Vector(inner)
+                | Type::Box(inner)
+                | Type::Cell(inner) => holds(globals, inner, seen),
                 Type::Map(key, value) => holds(globals, key, seen) || holds(globals, value, seen),
                 Type::Struct(id, _) => {
                     if seen.contains(ty) {
@@ -644,15 +721,27 @@ impl Globals<'_> {
     /// into the fields of a struct or a variant, which are asked of where
     /// they are declared.
     fn float_key_in(&self, ty: &Type) -> Option<Type> {
+        self.key_in(ty, &|key| self.holds_float(key))
+    }
+
+    /// The key type of a map within `ty` that holds a cell ([W16]), found as
+    /// one that holds a float is.
+    fn cell_key_in(&self, ty: &Type) -> Option<Type> {
+        self.key_in(ty, &|key| self.cell_occurs(key))
+    }
+
+    /// The first key type of a map within `ty` that is `refused`.
+    fn key_in(&self, ty: &Type, refused: &dyn Fn(&Type) -> bool) -> Option<Type> {
         match ty {
-            Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
-                self.float_key_in(inner)
+            Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) | Type::Cell(inner) => {
+                self.key_in(inner, refused)
             }
             Type::Map(key, value) => {
-                if self.holds_float(key) {
+                if refused(key) {
                     Some((**key).clone())
                 } else {
-                    self.float_key_in(key).or_else(|| self.float_key_in(value))
+                    self.key_in(key, refused)
+                        .or_else(|| self.key_in(value, refused))
                 }
             }
             _ => None,
@@ -683,7 +772,9 @@ impl Globals<'_> {
             | Type::OutcomeNamed(_)
             | Type::Tasks(_, _)
             | Type::TasksNamed(_) => Kind::Must,
-            Type::Vector(elem) | Type::Box(elem) => Kind::Drop.max(self.kind(elem)),
+            Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => {
+                Kind::Drop.max(self.kind(elem))
+            }
             Type::Map(k, v) => Kind::Drop.max(self.kind(k)).max(self.kind(v)),
             Type::Named(_) | Type::Applied(..) => Kind::Drop,
         }
@@ -703,7 +794,9 @@ impl Globals<'_> {
             Type::Variant(id, _) => self.variants[*id].fault_releasable,
             Type::Resource(id, _) => self.resources[*id].on_fault_release,
             Type::Outcome(id, _) => self.outcomes[*id].fault_releasable,
-            Type::Vector(elem) | Type::Box(elem) => self.is_fault_releasable(elem),
+            Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => {
+                self.is_fault_releasable(elem)
+            }
             Type::Map(k, v) => self.is_fault_releasable(k) && self.is_fault_releasable(v),
             Type::Named(_) | Type::Applied(..) | Type::OutcomeNamed(_) => false,
         }
@@ -722,7 +815,7 @@ impl Globals<'_> {
             Type::Struct(id, _) => self.structs[*id].holds_obligation,
             Type::Variant(id, _) => self.variants[*id].holds_obligation,
             Type::Resource(_, _) | Type::Outcome(_, _) | Type::OutcomeNamed(_) => true,
-            Type::Vector(elem) | Type::Box(elem) => self.holds_obligation(elem),
+            Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => self.holds_obligation(elem),
             Type::Map(k, v) => self.holds_obligation(k) || self.holds_obligation(v),
             Type::Named(_) | Type::Applied(..) => false,
         }
@@ -1022,6 +1115,25 @@ impl Typer<'_> {
                 if self.is_byte_view(name) {
                     return Ok(Some(Type::Vector(Box::new(Type::Int(IntType::U8)))));
                 }
+                // [C1]: `cell(e)` is a cell of what `e` is, and `open(p)`
+                // and `contents(e)` are what the cell holds.
+                if let [inner] = arguments.as_slice() {
+                    if self.is_cell_form(name, "cell") {
+                        // A literal for the contents has the type that it
+                        // has where nothing is expected of it.
+                        let contents = match self.kind(inner)? {
+                            Some(ty) => ty.deref_type().clone(),
+                            None => self.infer(inner)?.ty(),
+                        };
+                        return Ok(Some(Type::Cell(Box::new(contents))));
+                    }
+                    if self.is_cell_form(name, "open") || self.is_cell_form(name, "contents") {
+                        return Ok(match self.kind(inner)?.as_ref().map(Type::unboxed) {
+                            Some(Type::Cell(contents)) => Some((**contents).clone()),
+                            _ => None,
+                        });
+                    }
+                }
                 if !self.globals.function_ids.contains_key(name.as_str()) && name == "trim" {
                     return Ok(Some(Type::String));
                 }
@@ -1202,8 +1314,58 @@ impl Typer<'_> {
         {
             return self.bytes_place(arguments);
         }
+        if let syntax::Expr::Call(name, arguments) = expr
+            && self.is_cell_form(name, "open")
+        {
+            return self.open_place(arguments);
+        }
         let (place, through_exc) = self.resolve_place(expr)?;
         Ok((unbox_place(place), through_exc))
+    }
+
+    /// Whether a call of `name` is the form `form` of a cell: `cell(e)`,
+    /// `open(p)` or `contents(e)` ([E-Cell], [E-Open]). It is read so only
+    /// where no function of that name is declared and no callable
+    /// parameter has it, as `bytes(p)` is.
+    fn is_cell_form(&self, name: &str, form: &str) -> bool {
+        name == form
+            && !self.globals.function_ids.contains_key(name)
+            && !self.globals.instances.is_generic(name)
+            && !matches!(self.scope.find(name), Some((_, Type::Callable(_))))
+    }
+
+    /// The place of an opening `&~open(p)`: the contents of the cell `p`
+    /// ([E-Open], [C1]). The cell is read, through a shared borrow as well
+    /// as any other way, and its contents are a mutable place whatever the
+    /// cell is reached through: the answer says so as it does of a place
+    /// that passes through an exclusive borrow.
+    fn open_place(&self, arguments: &[syntax::Expr]) -> Result<(Place, bool), Error> {
+        let [cell] = arguments else {
+            return self.error("`open` takes one place, a cell");
+        };
+        let (place, _) = self.resolve_place(cell)?;
+        let mut place = unbox_place(place);
+        let Type::Cell(contents) = &place.ty else {
+            return self.error(format!(
+                "`open` takes a cell, and this place has the type {}",
+                place.ty
+            ));
+        };
+        let contents = (**contents).clone();
+        place.steps.push(PlaceStep::Open(contents.clone()));
+        place.ty = contents;
+        Ok((unbox_place(place), true))
+    }
+
+    /// [C1]: the contents of a cell end the place of an opening
+    /// `&~open(p)`, an exclusive borrow, and are part of no other place.
+    fn refuse_shared_opening(&self, place: &Place) -> Result<(), Error> {
+        if is_opening(place) {
+            return self.error(
+                "a cell is opened by an exclusive borrow, `&~open(p)`, and its contents stand nowhere else",
+            );
+        }
+        Ok(())
     }
 
     /// The place of a slice `&p[e₁..e₂]`: the range of the elements of the
@@ -1232,12 +1394,55 @@ impl Typer<'_> {
         Ok((place, through_exc))
     }
 
+    /// `cell(e)`, a cell with the value of `e` for its contents, or
+    /// `contents(e)`, the contents of the cell `e`; either consumes its
+    /// operand ([E-Cell], [C1]). A formula builds and takes apart no cell:
+    /// what a cell holds is known only through an opening ([B6]).
+    fn cell_form(
+        &self,
+        name: &str,
+        arguments: &[syntax::Expr],
+        expected: &Type,
+    ) -> Result<Expr, Error> {
+        let [operand] = arguments else {
+            return self.error(format!("`{name}` takes one value"));
+        };
+        if self.mode != Mode::Expression {
+            return self.error(format!(
+                "`{name}(…)` stands in no formula: what a cell holds is read through an opening"
+            ));
+        }
+        if name == "cell" {
+            let Type::Cell(contents) = expected else {
+                return self.error(format!("`cell(…)` stands where {expected} is expected"));
+            };
+            self.holds_no_borrow(contents, "a cell")?;
+            let built = self.build(operand, contents)?;
+            return Ok(Expr::Cell(Box::new(built), expected.clone()));
+        }
+        if matches!(expected, Type::Ref(..) | Type::Callable(_)) {
+            return self.error(format!("`contents(…)` stands where {expected} is expected"));
+        }
+        // [W5a], [W15]: a function and a lambda read what they are given
+        // and keep nothing, and `contents(e)` consumes a cell.
+        if !self.scope.is_a_body() {
+            return fail(
+                self.line,
+                "W5a",
+                "`contents(…)` consumes a cell, and stands in the body of a control: a function reads its arguments",
+            );
+        }
+        let built = self.build(operand, &Type::Cell(Box::new(expected.clone())))?;
+        Ok(Expr::Contents(Box::new(built), expected.clone()))
+    }
+
     /// Whether a call of `name` is the byte view `bytes(p)` ([E-Bytes]): it
-    /// is read so only where no function `bytes` is declared and no
-    /// callable parameter has the name.
+    /// is read so only where no function `bytes` is declared, a generic one
+    /// neither, and no callable parameter has the name.
     fn is_byte_view(&self, name: &str) -> bool {
         name == "bytes"
             && !self.globals.function_ids.contains_key(name)
+            && !self.globals.instances.is_generic(name)
             && !matches!(self.scope.find(name), Some((_, Type::Callable(_))))
     }
 
@@ -1277,6 +1482,9 @@ impl Typer<'_> {
                 BorrowMode::Exclusive => "a byte view is a shared borrow: `&~bytes(p)` is refused",
             };
             return self.error(what);
+        }
+        if mode == BorrowMode::Shared {
+            self.refuse_shared_opening(place)?;
         }
         Ok(())
     }
@@ -1387,6 +1595,8 @@ impl Typer<'_> {
                 let (place, through_exc) = self.lent_place(inner)?;
                 if *mode == BorrowMode::Exclusive {
                     self.refuse_range(&place, *mode)?;
+                } else {
+                    self.refuse_shared_opening(&place)?;
                 }
                 if *mode == BorrowMode::Exclusive
                     && !self.scope.is_mutable(place.root)
@@ -1500,6 +1710,8 @@ impl Typer<'_> {
                 let (place, through_exc) = self.lent_place(inner)?;
                 if *mode == BorrowMode::Exclusive {
                     self.refuse_range(&place, *mode)?;
+                } else {
+                    self.refuse_shared_opening(&place)?;
                 }
                 if *mode == BorrowMode::Exclusive
                     && !self.scope.is_mutable(place.root)
@@ -1736,7 +1948,9 @@ impl Typer<'_> {
     }
 
     fn build(&self, expr: &syntax::Expr, expected: &Type) -> Result<Expr, Error> {
-        if marks_a_read(expr, false) {
+        let consumes =
+            |name: &str| self.is_cell_form(name, "cell") || self.is_cell_form(name, "contents");
+        if marks_a_read(expr, false, &consumes) {
             return fail(
                 self.line,
                 "O3",
@@ -2034,6 +2248,14 @@ impl Typer<'_> {
                 if self.is_byte_view(name) {
                     return self.error("the bytes of a text stand only in a byte view `&bytes(p)`");
                 }
+                if self.is_cell_form(name, "open") {
+                    return self.error(
+                        "the contents of a cell stand only in an opening `&~open(p)`, an exclusive borrow",
+                    );
+                }
+                if self.is_cell_form(name, "cell") || self.is_cell_form(name, "contents") {
+                    return self.cell_form(name, arguments, expected);
+                }
                 if name == "is_scalar_boundary"
                     && !self.globals.function_ids.contains_key(name.as_str())
                 {
@@ -2187,7 +2409,9 @@ impl Typer<'_> {
             Expr::Struct(_, items, _) | Expr::Variant(_, _, items, _) | Expr::Vector(items, _) => {
                 items.iter().any(|item| self.names_or_moves(item, true))
             }
-            Expr::Box(inner, _) => self.names_or_moves(inner, true),
+            Expr::Box(inner, _) | Expr::Cell(inner, _) | Expr::Contents(inner, _) => {
+                self.names_or_moves(inner, true)
+            }
             Expr::Cond(_, _, chosen, other, _) => {
                 self.names_or_moves(chosen, consumed) || self.names_or_moves(other, consumed)
             }
@@ -2466,6 +2690,10 @@ impl Scope for Builder<'_, '_> {
 
     fn is_mutable(&self, var: VarId) -> bool {
         self.vars[var].mutable
+    }
+
+    fn is_a_body(&self) -> bool {
+        true
     }
 }
 
@@ -3326,6 +3554,8 @@ impl<'g, 'a> Builder<'g, 'a> {
                     let (place, through_exc) = typer.lent_place(inner)?;
                     if *mode == BorrowMode::Exclusive {
                         typer.refuse_range(&place, *mode)?;
+                    } else {
+                        typer.refuse_shared_opening(&place)?;
                     }
                     if *mode == BorrowMode::Exclusive && !self.is_mutable_place(&place, through_exc)
                     {
@@ -5471,7 +5701,7 @@ fn resolve_control_parameters(
 /// constructor. An operand of an operator, an argument of a function, the
 /// base of a field or an index and the place of `len` or `clone` are read,
 /// and a read moves nothing ([O3]).
-fn marks_a_read(expr: &syntax::Expr, read: bool) -> bool {
+fn marks_a_read(expr: &syntax::Expr, read: bool, consumes: &dyn Fn(&str) -> bool) -> bool {
     use syntax::Expr as E;
     match expr {
         E::Integer(_)
@@ -5483,31 +5713,40 @@ fn marks_a_read(expr: &syntax::Expr, read: bool) -> bool {
         | E::EmptyMap
         | E::TasksEmpty(_)
         | E::Count(_) => false,
-        E::Move(inner) => read || marks_a_read(inner, false),
-        E::Struct(_, fields) | E::Variant(_, _, fields) | E::Vector(fields) => {
-            fields.iter().any(|field| marks_a_read(field, false))
-        }
-        E::Box(inner) => marks_a_read(inner, false),
+        E::Move(inner) => read || marks_a_read(inner, false, consumes),
+        E::Struct(_, fields) | E::Variant(_, _, fields) | E::Vector(fields) => fields
+            .iter()
+            .any(|field| marks_a_read(field, false, consumes)),
+        E::Box(inner) => marks_a_read(inner, false, consumes),
         E::Borrow(_, inner)
         | E::Field(inner, _)
         | E::Len(inner)
         | E::Clone(inner)
-        | E::Unary(_, inner) => marks_a_read(inner, true),
+        | E::Unary(_, inner) => marks_a_read(inner, true, consumes),
         E::Slice(base, from, to) => {
-            marks_a_read(base, true) || marks_a_read(from, true) || marks_a_read(to, true)
+            marks_a_read(base, true, consumes)
+                || marks_a_read(from, true, consumes)
+                || marks_a_read(to, true, consumes)
         }
         E::Index(left, right) | E::Binary(_, left, right) => {
-            marks_a_read(left, true) || marks_a_read(right, true)
+            marks_a_read(left, true, consumes) || marks_a_read(right, true, consumes)
         }
         // A branch is consumed where the conditional is ([E-Cond]).
         E::Cond(_, condition, chosen, other) => {
-            marks_a_read(condition, true) || marks_a_read(chosen, read) || marks_a_read(other, read)
+            marks_a_read(condition, true, consumes)
+                || marks_a_read(chosen, read, consumes)
+                || marks_a_read(other, read, consumes)
         }
-        E::Call(_, arguments) => arguments
-            .iter()
-            .any(|argument| marks_a_read(argument, true)),
+        // A function reads its arguments ([W5a]); `cell(e)` and
+        // `contents(e)` consume theirs ([E-Cell]).
+        E::Call(name, arguments) => {
+            let read = !consumes(name);
+            arguments
+                .iter()
+                .any(|argument| marks_a_read(argument, read, consumes))
+        }
         // A lambda reads what it captures ([W15]).
-        E::Lambda(_, body) => marks_a_read(body, true),
+        E::Lambda(_, body) => marks_a_read(body, true, consumes),
     }
 }
 
@@ -5534,6 +5773,8 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
         | Expr::Clone(inner, _)
         | Expr::Box(inner, _)
         | Expr::Unbox(inner, _)
+        | Expr::Cell(inner, _)
+        | Expr::Contents(inner, _)
         | Expr::Trim(inner) => calls(inner, out),
         Expr::Borrow(_, place, _) => {
             for step in &place.steps {
@@ -5543,7 +5784,10 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
                         calls(from, out);
                         calls(to, out);
                     }
-                    PlaceStep::Field(..) | PlaceStep::Unbox(_) | PlaceStep::Bytes => {}
+                    PlaceStep::Field(..)
+                    | PlaceStep::Unbox(_)
+                    | PlaceStep::Bytes
+                    | PlaceStep::Open(_) => {}
                 }
             }
         }
@@ -5609,6 +5853,9 @@ fn check_type_cycles(
             Type::Variant(id, _) => deps.push(Node::Variant(*id)),
             // A captured outcome holds its payload by value (RO13).
             Type::Outcome(id, _) => deps.push(Node::Outcome(*id)),
+            // A cell is the value it holds ([E-Cell]), in no storage of
+            // its own, so what its contents hold directly the cell does.
+            Type::Cell(inner) => collect_direct_deps(inner, deps),
             // A vector or map is heap-allocated, so `[V]` does not have infinite size,
             // though we still compute its kind via fixed point.
             _ => {}
@@ -5693,6 +5940,19 @@ fn float_key<T>(line: u32, key: &Type) -> Result<T, Error> {
     )
 }
 
+/// [W16]: a cell in the key type of a map is refused: a map keeps its keys
+/// in their order, and an opening would change one where it stands.
+fn cell_key<T>(line: u32, key: &Type) -> Result<T, Error> {
+    fail(
+        line,
+        "W16",
+        format!(
+            "the key type {key} of a map holds a cell, whose contents an opening would change \
+             where the map keeps the key"
+        ),
+    )
+}
+
 fn compute_type_properties(
     globals: &mut Globals<'_>,
     source_structs: &[&syntax::StructDecl],
@@ -5771,12 +6031,18 @@ fn compute_type_properties(
             if let Some(key) = globals.float_key_in(&field.ty) {
                 return float_key(source_structs[sid].line, &key);
             }
+            if let Some(key) = globals.cell_key_in(&field.ty) {
+                return cell_key(source_structs[sid].line, &key);
+            }
         }
     }
     for (vid, var) in globals.variants.iter().enumerate() {
         for field in var.constructors.iter().flat_map(|c| c.fields.iter()) {
             if let Some(key) = globals.float_key_in(&field.ty) {
                 return float_key(source_variants[vid].line, &key);
+            }
+            if let Some(key) = globals.cell_key_in(&field.ty) {
+                return cell_key(source_variants[vid].line, &key);
             }
         }
     }
@@ -6166,6 +6432,9 @@ pub fn resolve_with(
             return fail(line, "C1", format!("`{}` is declared twice", control.name));
         }
         let parameters = resolve_control_parameters(&globals, control)?;
+        for parameter in &parameters {
+            globals.no_cell_for_a_host(control, "the parameter", parameter)?;
+        }
         let mut contract: Vec<Alternative> = Vec::new();
         for alternative in &control.contract {
             if contract
@@ -6208,6 +6477,9 @@ pub fn resolve_with(
                 line,
                 "the payload field",
             )?;
+            for field in &fields {
+                globals.no_cell_for_a_host(control, "the payload field", field)?;
+            }
             // [W7]: a field may have the name of a parameter, and then the
             // condition of its alternative does not mention that name.
             if let Some(condition) = &alternative.condition
@@ -6773,6 +7045,15 @@ fn check_control_operands(program: &Program) -> Result<(), Error> {
 /// Whether a place ends with the range of a slice ([E-Slice]).
 pub(crate) fn is_range(place: &Place) -> bool {
     matches!(place.steps.last(), Some(PlaceStep::Range(..)))
+}
+
+/// Whether `place` is that of an opening `&~open(p)`, the contents of a
+/// cell ([E-Open]).
+pub(crate) fn is_opening(place: &Place) -> bool {
+    place
+        .steps
+        .iter()
+        .any(|step| matches!(step, PlaceStep::Open(_)))
 }
 
 /// Whether `place` is that of a byte view `&bytes(p)` ([E-Bytes]).

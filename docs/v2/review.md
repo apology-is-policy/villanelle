@@ -2714,6 +2714,21 @@ of the total operators has 27 runs and asks for
 `@llvm.umul.with.overflow.i64`); each fails with the old `erased.rs`. With
 the repair the 1,472,901 runs of the same campaign agree.
 
+**RO23.** Found on 15 December 2026, while the forms of a cell were held to
+the same rule, and closed the same day. `resolve` read a call of a generic
+function named `bytes` as the byte view of 14 December (oracle section
+16.215): `Typer::is_byte_view` asked whether a function of the name is
+declared among the functions with no type parameter, and a generic one is
+kept apart until it is given its types. So `bytes(xs)`, a call of the
+declared `function bytes<t>(x: &[t]): usize`, was refused with "the bytes
+of a text stand only in a byte view `&bytes(p)`", against the core, which
+reads the view "only where no function `bytes` is declared". No program
+was accepted that should not be: a call was refused. The test asks the
+generic instances too. Test: `a_generic_function_named_bytes_is_called`
+(`v2/tests/byte_views.rs`), which runs two calls at two types and asks
+that `&bytes(s)` beside the function is no view; it fails with the old
+test of the name.
+
 ## 7. Backend and expansion (`codegen.rs`, `expand.rs`)
 
 **RB1. A change of ownership inside a nested body is invisible to the
@@ -5160,6 +5175,7 @@ A finding is closed here with the date and the test that holds it.
 | RO20 | Closed 3 December 2026. A built-in operation captured at two types has an outcome type for each, that of its own contract ([C4]), where both had the type of the first (`intern_outcome_for_contract` in `v2/src/resolve.rs`). Test: `captures` of `v2/tests/slice2/op_checked.core` (`checked_mul` at `u8` and at `usize`) and of `checked_arithmetic.core` (`checked_add` at `u8` and at `i64`), in the oracle, the checker and compiled code; refused by [C1] before |
 | RO21 | Closed 4 December 2026. Run directives resolve nominal outcomes from their declared type. Test `scripted_outcomes_are_read_in_the_declared_type_ro21` in `v2/tests/conformance.rs`. |
 | RO22 | Closed 8 December 2026. The erased semantics forms a saturating product of two words with `checked_mul`; one past `i128` takes the bound of its sign, where `u64.max *| u64.max` gave 0. Tests: the control `product` of `v2/tests/slice1/e-arith-total.core` and of `checked_total.core` (compiled too), each failing with the old `erased.rs`. |
+| RO23 | Closed 15 December 2026. `resolve` asks the generic declarations too before it reads `bytes(p)` as the byte view: a call of a generic function named `bytes` was refused as a view that stands outside a borrow. Test `a_generic_function_named_bytes_is_called` in `v2/tests/byte_views.rs`, which fails with the old test of the name (the break `the byte view hides a generic function`, oracle section 16.220). |
 | RC1 | Closed 24 November 2026. A loop renames at its entry every place its body lends exclusively ([I9]), a borrow bound in the body among them. `a_loop_renames_what_its_body_lends_exclusively_i9` (`v2/tests/checker_slice3.rs`): the six programs of the review (an assertion on a later turn, an overflow, an index past the end, a write through a field of a view, the precondition of a call through the borrow, an assertion after the loop), each stuck in the oracle and refused ([P1], [P3], [P5]) where it was accepted with validated certificates, and three of them with an invariant that says what the borrow writes, which run to their end and are accepted |
 | RC2 | Closed 23 November 2026. A captured operation writes its `&~` operand at the capture: the place gets a fresh name there, and the conditions of the alternative relate the collection before and after when the outcome is decided ([I12] of the [fact logic](facts.md), which says so since that day). `a_captured_operation_writes_where_it_is_captured_i12_b5` (`v2/tests/checker_slice2.rs`) holds it with the program of the finding and three more that are stuck in the oracle and refused, and four that end and are accepted with what the alternative says of the length |
 | RC3 | Closed 23 November 2026. The record of a capture goes with the value: an assignment to the name drops it, a bind or an assignment of a captured outcome carries it to the new name, and a loop that assigns the name drops it at its entry. `the_facts_of_a_capture_go_with_the_captured_value_i12` holds it, with a program that is stuck and refused for the assignment and one for the loop |

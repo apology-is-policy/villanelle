@@ -172,7 +172,7 @@ Payload field q ::= x : τ  |  x : τ ∈ ō          the second for a borrow or
 Origin        o ::= y  |  y.*                     the second for y : &~V ([T4])
 
 Type          τ ::= bool | uN | iN | usize | f32 | f64 | string
-                  | S⟨τ̄⟩ | V⟨τ̄⟩ | [τ] | τ ⇀ τ | box⟨τ⟩ | R | outcome⟨K⟩
+                  | S⟨τ̄⟩ | V⟨τ̄⟩ | [τ] | τ ⇀ τ | box⟨τ⟩ | cell⟨τ⟩ | R | outcome⟨K⟩
                   | &τ | &~τ | W⟨τ̄⟩ | tasks⟨f⟩
                   | α | α.t
 
@@ -200,10 +200,12 @@ Command       c ::= [~]x [: τ] := o                     bind
                   | terminate n                           end the execution (terminator, [F5])
 Operation     ω ::= f⟨τ̄⟩ | α.m | op | outcome | V | x
                   | await f⟨τ̄⟩ | await next | run f⟨τ̄⟩
-Operand       o ::= e | &p | &~p | &p[e..e] | &bytes(p) | x̄ ↦ e | fn⟨τ̄⟩ | f⟨τ̄⟩
+Operand       o ::= e | &p | &~p | &p[e..e] | &bytes(p) | &~open(p)
+                  | x̄ ↦ e | fn⟨τ̄⟩ | f⟨τ̄⟩
 Expression    e ::= n | r | true | false | "…" | x | e.x | S {ē} | V.c {ē} | [ē] | ∅
                   | fn⟨τ̄⟩(ē) | e ⊕ e | ⊖ e | len(p) | p[e] | clone(p) | W {ō}
                   | tasks⟨f⟩() | count(x) | τ.min | τ.max | τ(e) | box(e)
+                  | cell(e) | contents(e)
                   | ? e → e │ e | ‽ e → e │ e | x(ē)
 Place         p ::= x | p.x | p[e]
 ```
@@ -232,6 +234,20 @@ vector of its UTF-8 bytes ([E-Bytes]); it has the type `&[u8]`, so the
 bytes of a text stand wherever a shared borrow of a vector of bytes does.
 `bytes(p)` is read so only where no function `bytes` is declared and no
 callable parameter has the name; there it is a call.
+
+A **cell** `cell⟨τ⟩` holds one value of `τ`, its **contents**, and is how
+the tasks of a run share one place (the author's choice of 14 December
+2026, section 11). `cell(e)` makes a cell of the value of `e`, and
+`contents(e)` consumes a cell and is what it held ([E-Cell]). An
+**opening** `&~open(p)` is an exclusive borrow of the contents of the cell
+at the place `p`, of the type `&~τ`; it is made through the owner of the
+cell or through any borrow of it, a shared one too ([E-Open], [B6]). The
+contents are reached in no other way: a cell has no field, is not indexed,
+measured, compared or cloned, and `open(p)` stands only under `&~`
+([C1]). `cell`, `open` and `contents` are read so only where no function
+of the name is declared and no callable parameter has it; there they are
+calls. A control may have the name: a control is called by a decision and
+in no expression.
 
 A parameter of a control may have a **callable type**: `(τ̄) → τ`, a function
 from the types `τ̄` to `τ`, or `(τ̄) ■ K`, a control with those parameters and
@@ -271,10 +287,13 @@ Well-formedness:
 - **[W5a]** A function reads its arguments and keeps nothing. Its parameters
   have types of kind `copy`, or shared borrow types `&τ`. The argument for a
   borrow parameter is a place, which the function reads where it is; no borrow
-  value is made. Its result is not a borrow or a view.
+  value is made. Its result is not a borrow or a view. `contents(e)`
+  consumes a cell, so it stands in the body of a control and not in a
+  function or a lambda; and neither opens a cell, since an opening is an
+  operand and no expression.
 - **[W6]** Borrow types `&τ`, `&~τ` and view types occur only as the types of
   parameters, locals, loop parameters and payload fields, and as fields of view
-  structs. They never occur inside `S`, `V`, `[τ]`, `⇀`, `box⟨τ⟩` or `outcome⟨K⟩`, never
+  structs. They never occur inside `S`, `V`, `[τ]`, `⇀`, `box⟨τ⟩`, `cell⟨τ⟩` or `outcome⟨K⟩`, never
   as a type argument, and never as what a borrow refers to, but for one
   case: a view is lent exclusively. `&~W` is the type of a parameter of a
   control, and of a parameter of a control type, and of nothing else; no
@@ -362,6 +381,21 @@ Well-formedness:
   **captures**: of a type that is not callable, not an exclusive borrow and
   not a view. A captured name is read where the operation is ([O3]): it is
   available there ([O1]), and the lambda moves nothing.
+- **[W16] Where no cell stands.** A type **holds a cell** when it is a cell
+  type, or a borrow, a vector, a map or a box of a type that does, or a
+  struct, a variant or `outcome⟨K⟩` with a field or a payload that does,
+  at any depth. Three places take no such type. No type in the signature of
+  an `extern control` holds a cell, neither a parameter type nor the type of
+  a payload field: a host knows nothing of an opening, and is lent the
+  contents of a cell for one call, by an opening given for a parameter of
+  the type `&~τ`. The key type of a map holds no cell: a map keeps its keys
+  in their order, and an opening would change a key where it stands,
+  through the shared borrow of it that `entry_at` gives. And no capability
+  is implemented for a type that holds a cell, nor with an associated type
+  that does: generic code takes a control of a capability for a function of
+  the values it is given (fact logic, [I10]) and lends it places while it
+  may hold an opening ([L3]), and neither would be right of a control that
+  opened a cell.
 
 A decision with one alternative and no payload is how the core writes a plain
 call such as `emit(e)`.
@@ -375,15 +409,17 @@ Every type has one of three usage kinds, ordered `copy < drop < must`.
 | Kind | Meaning | Types |
 | --- | --- | --- |
 | `copy` | May be duplicated; reading it leaves the source available | `bool`, integers, floats, `&τ`, views of shared borrows, structs and variants declared `copy` whose components are all `copy` |
-| `drop` | Has one owner; reading it by value moves it; may be destroyed silently | `string`, `[τ]`, `τ ⇀ τ`, `box⟨τ⟩`, `&~τ`, views that hold an exclusive borrow, other structs and variants |
+| `drop` | Has one owner; reading it by value moves it; may be destroyed silently | `string`, `[τ]`, `τ ⇀ τ`, `box⟨τ⟩`, `cell⟨τ⟩`, `&~τ`, views that hold an exclusive borrow, other structs and variants |
 | `must` | Has one owner; may not be destroyed; must be consumed by an operation | Resources `R`, `outcome⟨K⟩`, task sets |
 
-- **[T1]** The kind of a struct, variant, vector, map or box is the largest
-  kind among its components, and at least `drop` unless it is a struct or a
-  variant declared `copy`; a box is never `copy`. A struct, a variant or
-  `outcome⟨K⟩` contains itself only inside a vector, a map or a box: no
-  field of it, payload of it or field of those holds a value of its own type
-  directly.
+- **[T1]** The kind of a struct, variant, vector, map, box or cell is the
+  largest kind among its components, and at least `drop` unless it is a
+  struct or a variant declared `copy`; a box is never `copy`, and neither
+  is a cell, nor a struct or a variant with a field that holds one. A
+  struct, a variant or `outcome⟨K⟩` contains itself only inside a vector,
+  a map or a box: no field of it, payload of it or field of those holds a
+  value of its own type directly, and a cell holds its contents directly,
+  as a field does.
 - **[T1a]** A type parameter has kind `must` and is not fault-releasable, unless
   its bounds say otherwise. Generic code may do with a value only what the
   bounds of its type allow.
@@ -392,7 +428,7 @@ Every type has one of three usage kinds, ordered `copy < drop < must`.
   than the end of its scope.
 - **[T3]** A type is **fault-releasable** when it has kind `copy` or `drop`, or
   is a resource declared `on fault release`, or is an aggregate (a struct, a
-  variant, a vector, a map or a box) or `outcome⟨K⟩`
+  variant, a vector, a map, a box or a cell) or `outcome⟨K⟩`
   all of whose components and payload types are fault-releasable, or is a task
   set, whose members can be stopped ([E-Stop]).
 
@@ -498,6 +534,7 @@ Value   v ::= n | r | true | false | "…"
             | W {v̄}                       a view
 Place   π ::= (ς, x) | π.x | π[n] | π[k]  a variable of scope instance ς, then a path
             | π[n..n′]                    a range of elements, which ends a place
+            | open(π)                     the contents of the cell at π
 Slot      ::= v | ◌                       available with value v, or moved
 ```
 
@@ -532,6 +569,19 @@ The values `r` of `f32` and `f64` are those of IEEE 754 ([E-Float]).
 A box adds no value of its own: a value of type `box⟨τ⟩` is a value of `τ`,
 which the box keeps in storage of its own ([E-Box]). A place within a box is
 a place within that value, and no step of a path goes into the box.
+
+A cell adds no value of its own either: a value of type `cell⟨τ⟩` is a value
+of `τ`, its **contents**, kept where the cell is. But the contents are a
+place of their own, `open(π)` for the cell at `π`, and no part of the place
+of the cell, as what is behind a borrow is no part of the borrow. One place
+**reaches** another when it is a prefix of it, or a range that holds its
+element as said above, whatever steps follow: a place reaches the contents
+of every cell in it, the contents of the cells in those, and so on. A place
+lies within another only when the other reaches it and no step `open`
+follows the other's own steps in it. So `open(π)` and the places within it
+lie within no place of which `π` is a part, and overlap none; among
+themselves they lie within and overlap one another as the places of any
+value do, as far as the next step `open`.
 
 ### 6.2 Configurations
 
@@ -575,6 +625,22 @@ through `r`. A tag has a mode, a place, a parent, and is alive or dead.
 - **[B5]** Operations that change the shape of a collection (insert, remove,
   push, pop) are write accesses to the whole collection. Reading or writing one
   element is an access to that element's place only.
+- **[B6] Cells.** The contents of a cell are reached through an **opening**
+  and in no other way. Opening the cell at `π`, where `π` is reached through
+  the tag `t`, is a read access through `t` to `π` ([B1], [B2]). It then
+  kills every live tag whose place `open(π)` reaches (section 6.1): the
+  earlier openings of the cell, the borrows made through them, and the
+  openings of the cells in its contents. And it makes a fresh tag with the
+  mode `exc`, the place `open(π)` and the parent `t`. So an opening asks no
+  more of the cell than a shared borrow does and leaves the borrows of the
+  cell alive, and at any moment one tag at most, with the tags made through
+  it, gives access to the contents. A write access to a place `π′`, by any
+  of [B2] to [B5], also kills every live tag whose place `π′` reaches and
+  that does not lie within `π′`: a write to a cell, or to a place that holds
+  one, is a write to its contents. A read access kills no such tag: reading
+  a cell does not read its contents. Nothing happens to a tag at an `await`
+  or at a turn ([E-Turn]): an opening that the opening of another task
+  ended while its task waited is dead where it is next used ([B1]).
 
 Copying a shared borrow copies its tag. Moving an exclusive borrow moves its
 tag. Neither is an access.
@@ -596,8 +662,8 @@ establishes these conditions before the call.
 
 An expression is **consumed** when its value is kept: as the value of a bind,
 the source of an assignment, an operand given by value, a payload field, a
-field of a constructor, the operand of `box`, or the value of a loop
-parameter. Every other
+field of a constructor, the operand of `box`, of `cell` or of `contents`,
+or the value of a loop parameter. Every other
 occurrence is a **read**: an operand of an operator, an argument of a
 function, the base of a field or an index, the place of `len` or `clone`, a
 term of a formula.
@@ -695,6 +761,13 @@ term of a formula.
   ([E-Field], [E-Index], [E-Borrow]), and a decision on it takes its value
   apart. Consumed, a box moves whole ([E-Var]); destroyed, it destroys its
   value ([T2]).
+- **[E-Cell]** `cell(e)` consumes `e`, and its value, a cell, is the value
+  of `e`: a cell keeps its contents where it is itself, so the step asks
+  for no storage. `contents(e)` consumes `e`, a cell, and its value is the
+  contents. Consumed, a cell moves whole and its contents with it
+  ([E-Var]), by a write access to its place, which ends every borrow of
+  the contents ([B6]); destroyed, it destroys its contents ([T2]). Nothing
+  else reads a cell: its contents are borrowed by an opening ([E-Open]).
 - **[E-Fn]** `fn⟨τ̄⟩(ē)` evaluates the arguments left to right and then the body
   of `fn` with its parameters bound. A place given for a borrow parameter is
   read where it is ([W5a]). It is stuck when the precondition of `fn` is false
@@ -722,6 +795,15 @@ term of a formula.
   and end inside a scalar. Nothing is written through a view and no view
   is exclusive ([C1]), so the bytes of a text remain the encoding of its
   scalars.
+- **[E-Open]** An opening `&~open(p)` resolves `p`, whose indices are
+  evaluated first, to the place `π` of a cell, reached through the owner
+  tag or, when the path passes through a borrow, through that borrow's
+  tag, and opens the cell by [B6]. Its value is the exclusive borrow of
+  `open(π)` with the tag that the opening made. A cell in a box is opened
+  as the cell, and contents that are a box are lent as what the box holds
+  ([E-Box]). An opening is stuck where a read of `π` through that tag is
+  ([B1]), and nowhere else: what was borrowed from the contents before is
+  ended, not asked for.
 - **[E-Operands]** An operand **lends** when it is `&p` or `&~p`, a view
   constructor with a field that lends, or a lambda with a capture that
   lends, as the view it becomes does (section 4.3). Where a command or a view constructor
@@ -732,9 +814,11 @@ term of a formula.
   length first.
 - **[E-Build]** `S {ē}`, `V.c {ē}`, `[ē]`, `∅`, `W {ō}` and `clone(p)` build
   values. `clone` reads its place and requires a type whose components are all
-  clonable; resources, captured outcomes and exclusive borrows are not.
+  clonable; resources, captured outcomes, exclusive borrows and cells are
+  not: a clone of a cell would read its contents with no opening.
 - **[E-Temp]** A value that was read and not consumed, and that no slot holds
-  (the result of a constructor, a function or `clone`), is destroyed when its
+  (the result of a constructor, a function, `clone`, `cell` or `contents`),
+  is destroyed when its
   reader is done. If it contains an obligation (section 6.8), stuck.
 
 There are no partial moves: a component of kind `drop` or `must` leaves its
@@ -1484,8 +1568,8 @@ causes an error, and every reported error comes with a feasible history.
   integer and float types, `string`, a struct that is not a view and a variant whose
   fields all have such types, a box of one of them, which compares as what
   it holds, and a borrow of one of them, which compares
-  as what it refers to; vectors, maps, resources, outcome types, task sets
-  and views do not compare. The floats compare as [E-Float] says, and a
+  as what it refers to; vectors, maps, resources, outcome types, task sets,
+  cells and views do not compare. The floats compare as [E-Float] says, and a
   struct or a variant that holds a float, in a field at any depth, does not
   compare, since IEEE's `=` is not an equality of values; nor is a float
   in the key type of a map. `box(e)` has the type `box⟨τ⟩` where `e` has
@@ -1507,7 +1591,23 @@ causes an error, and every reported error comes with a feasible history.
   ([E-Bytes]). An exclusive view `&~bytes(p)` is refused, and the bytes of
   a text are part of no other place: `bytes(p)` is not indexed, measured,
   cloned or given to a function where it stands, as a name bound to the
-  view is. The other comparisons take integers, or floats of one
+  view is. `cell(e)` has the type `cell⟨τ⟩` where `e` has the type `τ`,
+  and where a cell type is expected `e` is typed as its contents
+  ([E-Cell]). `contents(e)` has the type `τ` where `e` has the type
+  `cell⟨τ⟩`, and stands in the body of a control only ([W5a]). A cell is
+  a value of its own type: it is consumed where `cell⟨τ⟩` is expected and
+  not where `τ` is, and a value of `τ` is no cell. An opening `&~open(p)`
+  takes a place `p` of the type `cell⟨τ⟩`, of a borrow of one in either
+  mode, or of a box of one, and has the type `&~τ`, or `&~σ` where `τ` is
+  `box⟨σ⟩` ([E-Open], [W13]). The contents of a cell are a mutable place
+  whatever the place of the cell is: `p` need not be one. A shared opening
+  `&open(p)` is refused, and the contents of a cell are part of no other
+  place: `open(p)` has no field and no element, is not measured, cloned,
+  compared or given to a function where it stands, as a name bound to the
+  opening is; and it is no place of an opening, so a cell in the contents
+  of a cell is opened through a name that holds the opening of the outer
+  one. No formula mentions `cell(e)`, `contents(e)` or an opening. The
+  other comparisons take integers, or floats of one
   type. The two operands of
 `checked_add`, `checked_sub`, `checked_mul` and `checked_div` have one
 integer type, as those of an arithmetic operator, and the contract is the
@@ -1614,6 +1714,16 @@ holds the borrow, and what is behind it belongs to someone else. A field of a
 view that has borrow type counts as a borrow name here. In a place,
 every index of one collection overlaps every other.
 
+The **contents** of the cell at a place `p`, written `open(p)`, with a
+path, are a place too, and no part of `p` ([B6]): a loan on `p` and a loan
+on `open(p)` do not overlap, and `open(p)` is not behind the parameter that
+`p` is behind. The contents of two cells, `open(p)` and `open(p′)`, are
+taken for one place unless the two cannot be one cell: unless the types of
+`p` and `p′` differ and neither mentions a type parameter; or `p` and `p′`
+do not overlap, and both are places of names that own their values in this
+body, or both are places behind one borrow name. Two borrow names may
+refer to one cell, and so may a borrow name and a name that owns.
+
 - **[L1] Creation.** `&p` or `&~p` at statement `i` creates a loan on `p` with
   `G = Rᵢ`. A borrow bound to a name is held by that name. A borrow passed as an
   argument is held by the operation, and by the payload names that the contract
@@ -1638,6 +1748,11 @@ every index of one collection overlaps every other.
   A slice `&p[e₁..e₂]` is a shared loan on the place `p[e₁]`, which, as every
   index of one collection overlaps every other, covers each element of `p`.
   A byte view `&bytes(p)` is a shared loan on the place `p`.
+  An opening `&~open(p)` is an exclusive loan on `open(p)`, and it reads
+  `p` ([L3]). Where `p` is reached through a borrow name `r`, its holder
+  becomes a holder of every loan that `r` holds, as the holder of any
+  borrow made through `r` does. Nothing is known of the contents where a
+  cell is opened (fact logic, [I7]).
 - **[L2] Liveness.** A statement evaluates its operands in the order of
   [E-Operands] and then runs its command, which uses every borrow among their
   values: an
@@ -1678,7 +1793,30 @@ every index of one collection overlaps every other.
   through a borrow name `r` is a read or a write of `*r.π`. Passing, moving or
   copying `r` itself is an access to all of `*r`: a write when `r` is
   exclusive, a read when it is shared. Ending a scope is a
-  write to every name of that scope that owns its value. An access **goes
+  write to every name of that scope that owns its value.
+  Three more accesses are writes to the contents of cells ([B6]).
+  (a) Every `await`, of a control, of a host operation or of `next`, is a
+  write to the contents of every cell: another task may open any of them
+  while this one waits ([E-Turn]).
+  (b) An operand of an operation, a `spawn`, a `run` or a capture that
+  gives a way to a cell and does not lend it exclusively is a write to the
+  contents of every cell of the type `cell⟨τ⟩`, for each `τ` such that the
+  type behind the borrow holds `cell⟨τ⟩` ([W16]), in the contents of a
+  cell too. Such an operand is a shared borrow `&p`, a slice, a name of
+  shared borrow type, or a view with a field of shared borrow type. The
+  operation may open every cell it is given a way to, and a shared borrow
+  says nothing of who else holds one. Two cell types are taken for one
+  here unless they differ and neither mentions a type parameter; a type
+  parameter by itself holds no cell, since no capability opens one
+  ([W16]). An argument of a function is no such access, and neither is a
+  capture of a lambda: neither opens a cell ([W5a]).
+  (c) A write to a place is a write to the contents of every cell in it:
+  to `open(p′)` for each place `p′` of a cell type within it.
+  The writes of (a) and (b) are made by the command, when every operand of
+  the statement has been evaluated, so a borrow among those operands is
+  used after them ([L2]): no borrow from an opening is an operand of an
+  `await`, and none is given together with a way to its cell.
+  An access **goes
   through** a loan when it is made through one of the loan's holders. For an
   access at statement `i` to place `p′`, and every loan `⟨p, m, G, H⟩` with `p`
   overlapping `p′` that the access does not go through, if the access is a
@@ -1691,7 +1829,11 @@ every index of one collection overlaps every other.
   not the view, its fields that hold no borrow, nor what an exclusive borrow
   of it refers to. Loans on the control's own names cannot be
   live there, because the exit ends their scope ([L3]); the same holds for `□`
-  and `↑` and the names of the loop scopes they end.
+  and `↑` and the names of the loop scopes they end. The contents of a
+  cell behind a parameter are not behind the parameter, so a payload field
+  holds no loan on the contents of a cell: no borrow from an opening
+  leaves the control that made it. The caller would hold it by a loan on
+  the cell, which a second opening does not conflict with.
 - **[L5] Views.** A view is a holder of every loan its borrow fields hold. A
   use of the view uses each borrow field in that field's own mode: copying,
   moving or passing the view is a read of what is behind each shared field and
@@ -1708,6 +1850,14 @@ exclusive parameter only if they borrow places that do not overlap, because
 the exit uses both at once. And a borrow stored in an outer name inside a loop
 cannot point at anything the iteration owns, because ending the iteration is a
 write to it.
+
+And three for cells. A borrow from an opening lives between two awaits of
+its task, since each `await` writes the contents of every cell. Two
+openings are live together only where they are of two cells of different
+types, of two cells that the body owns, or of two cells behind one borrow.
+And a control that is lent a cell opens it only where its caller holds no
+opening of a cell of that type, since lending the cell wrote their
+contents.
 
 Because a body is a straight line, liveness is one backward pass over
 statements whose `Rⱼ` the forward pass has already computed.
@@ -1934,7 +2084,11 @@ the set that owns it.
 Three consequences. A child may borrow from its parent, because the scope
 that owns the lender cannot end while the set holds the loan. A place lent
 exclusively to a child cannot be read by the parent until the set is drained,
-so nothing the parent knows about its own names changes at an `await`. And a
+so nothing the parent knows about its own names changes at an `await`. The
+contents of a cell are the one exception, and a chosen one (section 11):
+every task that holds a borrow of the cell may change them while another
+waits, so no borrow of them is live across an `await` ([L3]) and nothing
+is known of them where they are opened next. And a
 fault that leaves a member reaches the boundary around its set, never an
 alternative of `await next`.
 
@@ -2003,6 +2157,17 @@ scope at statement `i` to the checker's state there:
   available slot of a scope of its owner task, and the owner task is at an
   `await` whenever a member has the turn.
 
+For the contents of a cell the Loans invariant rests on four steps. A
+borrow from an opening lives within one turn of its task, since an `await`
+ends it ([L3] (a)). In that turn no other task of the run executes
+([E-Turn]). A control called within the turn, and the tasks of a run
+started within it, reach the cell only where they are given a way to it,
+which ends the borrow as well ([L3] (b), (c)). And a task is stopped only
+where it waits ([E-Stop]), where it holds no such borrow. So while a
+borrow from an opening is live, every access to the contents goes through
+it. The [review](review.md) says what of this the checker and the fuzzer
+hold.
+
 Order of evidence, as the plan's decision D6 sets it: each claim is first a
 property of the phase 2 fuzzer, where a stuck oracle run of a checked program is
 a defect in the checker or in this document, and is then mechanized in Lean 4 in
@@ -2015,7 +2180,9 @@ The **erased semantics** is the instrumented semantics with the bookkeeping
 removed. It is what release code implements.
 
 - **[R1]** Slots hold values. There are no moved marks and no tags. A borrow is
-  an address.
+  an address. A cell is its contents, with no header, flag or count: a
+  borrow of a cell is the address of the contents, and an opening is that
+  address.
 - **[R2]** `⊢`, invariants, preconditions, outcome conditions and effect
   allowances are not evaluated. Integer arithmetic, conversions and indexing
   are unchecked: a conversion extends the word by the sign of its source and
@@ -2114,6 +2281,10 @@ operation are specified by [E-Slice] and [E-Text]. The byte view
 14 December 2026, the first of the two views between text and bytes that
 the author chose that day, and the second, the built-in operation `as_text`
 that reads bytes as text ([E-AsText], section 6.1), since 15 December.
+The cell `cell⟨τ⟩` ([E-Cell], [E-Open], [B6], section 6.1, [W16], [T1],
+[C1], [L1], [L3], [L4]) is in the core since 15 December 2026, the first
+of the three parts of the sharing between tasks that the author chose on
+14 December; the promise with its future and `await first` are not.
 
 ## 11. Choices made in this draft
 
@@ -2339,6 +2510,47 @@ with a precondition, which no program could meet for bytes from a socket,
 and a conversion that consumes the vector and gives an owned text, which
 the port would follow with a copy wherever it keeps the bytes.
 
+On 14 December 2026 the author chose how the connections of the port of
+phase 8 share its queues (plan, phase 5): each connection is a task, and
+the tasks share through a feature designed for it, where the
+recommendation had been one loop that owns everything. The
+[proposal](sharing-proposal.md) that followed has three parts, a cell
+opened between awaits, a promise with its future, and `await first`, and
+the author accepted each. The cell is in this document since 15 December
+2026; the other two are not. Of the other choices that the proposal
+weighed, the nearest were mailboxes, where one task owns the state and the
+others send it requests, and no feature, with one loop for all the
+connections (its section 5). A cell costs nothing at run
+time and needs no rule that the borrow rules do not already have: an
+`await` is a write to the contents of every cell, and the conflict rule
+does the rest. What it costs the program is that the contents change at
+every `await` behind the back of the task, which the rules make visible,
+since no borrow and no fact of them survives one; and that a turn that
+faults leaves the contents as the fault found them.
+
+These are this document's and not the author's. The names `cell`, `open`
+and `contents`, and the form `&~open(p)`, an operand as a slice is; the
+proposal wrote `open(c)`. `contents(e)`, which the proposal described as
+taking the value out again and did not write. That only an exclusive
+opening exists: the proposal leaves a shared one to the author (its
+section 8). That no tag is kept for the contents of a cell ([B6]): an
+opening is a borrow made through the tag that reaches the cell, so an
+opening made through an exclusive borrow of the cell ends when that borrow
+does, and one made through the owner or a shared borrow ends at the next
+opening or the next write to the cell. That a way to a cell is any shared
+borrow through whose type the cell is reached, a view too, and that cells
+of different types are different cells ([L3]); the proposal named the
+borrow of the cell and a view that holds one. [L4], that no borrow from
+an opening leaves its control, which the proposal did not consider: the
+caller would hold such a borrow by a loan on the cell, and open the cell
+again under it. And [W16]: that no signature of an extern control holds a
+cell, since a host knows nothing of an opening and is lent the contents;
+that no key of a map holds one, since an opening would change the key
+where the map keeps it; and that no capability is implemented for a type
+that holds a cell, so that generic code need not ask what a capability
+opens. A control whose signature holds a cell is not pure (fact logic,
+[I10]).
+
 ## 12. Changes after acceptance
 
 The author accepted this document on 20 November 2026. What changed afterwards,
@@ -2414,3 +2626,4 @@ and what asked for it:
 | 14 December 2026 | Section 6.6 and the prelude specify the checked block move `slide`, with the outcomes `moved` and `out_of_bounds`; section 11 records the choice and which names are this document's. | The author's choice of 14 December 2026 for the insertion of the stable sort (plan, phase 5): a public operation that moves one element to another index and those between by one, through an exclusive vector borrow, with the vector unchanged on a bounds miss. |
 | 14 December 2026 | Section 3 has the byte view `&bytes(p)`, a shared borrow of a text read as its UTF-8 bytes, of the type `&[u8]`. Section 6.1 says that a place of a text has bytes as elements and ranges, and that a borrow reads it as text or as bytes; [E-Bytes] says how a view is made and what is read through it; [C1] types it and refuses an exclusive view; [L1] has its loan; sections 10 and 11. | The author's choice of 14 December 2026 for the port of phase 8 (plan, phase 5): two built-in views between text and bytes. This is the first; the form and the name are this document's (section 11). |
 | 15 December 2026 | [E-AsText] defines well-formed UTF-8 by the table of the Unicode Standard and specifies the built-in operation `as_text`, which reads a shared borrow of a vector of `u8` as text: `text {value}` with a shared borrow of the same place that reads it as text, or `invalid {at}` with the length of the longest well-formed prefix. Section 6.1 has the reading as text, section 6.6 lists the operation, the prelude has its contract, and section 11 says which names are this document's. | The second of the two views between text and bytes that the author chose on 14 December 2026 for the port of phase 8 (plan, phase 5). |
+| 15 December 2026 | Section 3 has the cell: the type `cell⟨τ⟩`, the expressions `cell(e)` and `contents(e)`, and the opening `&~open(p)`, an exclusive borrow of the contents of a cell made through any borrow of it. Section 6.1 has the place `open(π)`, which is no part of the place of the cell, and says when one place reaches another; [B6] says what an opening does to the tags and that a write to a place writes the contents of the cells in it; [E-Cell] and [E-Open] evaluate the forms; [E-Build] and [E-Temp] name them. [W16] keeps cells out of the signatures of extern controls, of the keys of maps and of the types that implement a capability, [W5a] `contents` out of functions, [W6] borrows out of cells; [T1] and [T3] give a cell its kind. [C1] types the forms; section 7.5 has the contents as a place of the loan rules and when the contents of two cells are one place; [L1] has the loan of an opening; [L3] counts three more writes, at every `await`, where a way to a cell is given, and with every write to a place that holds one; [L4] keeps a borrow from an opening in its control. Sections 7.8, 8, 9, 10 and 11. | The author's choice of 14 December 2026 for the port of phase 8 (plan, phase 5): the connections are tasks that share the queues through a cell, the first of the three parts of the [proposal](sharing-proposal.md) that the author accepted. The names, the form of the opening, the tag of an opening, [L4] and [W16] are this document's (section 11). |

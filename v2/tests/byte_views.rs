@@ -212,6 +212,28 @@ fn a_declared_function_named_bytes_is_called() {
     assert!(error.contains("expected a place"), "{error}");
 }
 
+/// A generic function named `bytes` is called as any function of the name
+/// is, and hides the view. The reader took its calls for the view until
+/// 15 December 2026 and refused them: it asked only for a function with no
+/// type parameter.
+#[test]
+fn a_generic_function_named_bytes_is_called() {
+    let declared = "function bytes<t>(x: &[t]): usize := len(x)\n\n";
+    let source = format!(
+        "{declared}control c() ■ out {{a: usize, b: usize}}\n│ xs: [u32] := [4, 5]\n\
+         │ ys: [bool] := [true]\n│ ■ out {{bytes(xs), bytes(ys)}}\n╵\n\n\
+         //! run c() => done out {{2, 1}}\n"
+    );
+    let report = script::check_surface(&source);
+    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
+    assert_eq!((report.runs, report.compared), (1, 1));
+    let lent = format!(
+        "{declared}control c() ■ out\n│ s: string := \"ab\"\n│ b: &[u8] := &bytes(s)\n│ ■ out\n╵\n"
+    );
+    let error = villanelle_v2::load_surface(&lent).expect_err("the function hides the view");
+    assert!(error.contains("expected a place"), "{error}");
+}
+
 /// In Rails a declared control of the name is what `bytes(a)` names: a bind
 /// decides it ([U6]), and it does not stand in an argument, where no
 /// control is called. `&bytes(p)` is the view there, as in the core.

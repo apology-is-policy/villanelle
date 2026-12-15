@@ -266,6 +266,9 @@ impl SortTag {
             Type::Map(k, v) => Some(SortTag::Map(k.to_string(), v.to_string())),
             Type::Tasks(id, _) => Some(SortTag::Tasks(*id)),
             Type::Box(_) => unreachable!("the type inside every box"),
+            // A cell is no term: what it holds is known only through an
+            // opening, and there as a fresh value ([B6]).
+            Type::Cell(_) => None,
             Type::Named(_)
             | Type::Applied(..)
             | Type::OutcomeNamed(_)

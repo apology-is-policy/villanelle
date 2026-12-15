@@ -675,8 +675,27 @@ fn closed_away() -> ! {
     unreachable!("compiled code is emitted for the closed program")
 }
 
+/// Refuses a program that uses a cell: compiled code does not have cells
+/// yet (core [E-Cell], [E-Open]; the oracle and the erased semantics run
+/// them). The answer names the first declaration that uses one.
+pub fn cells_not_compiled(program: &Program) -> Result<(), String> {
+    match program.first_use_of_a_cell() {
+        Some((what, name)) => Err(format!(
+            "cells are not compiled yet: the {what} `{name}` uses a cell, in its signature or in its body"
+        )),
+        None => Ok(()),
+    }
+}
+
+/// No form of a cell reaches the emitter: [`cells_not_compiled`] refuses a
+/// program that uses one before any code is emitted.
+fn cell_refused() -> ! {
+    unreachable!("a program that uses a cell is refused before code is emitted")
+}
+
 fn needs_drop(program: &Program, ty: &Type) -> bool {
     match ty {
+        Type::Cell(inner) => needs_drop(program, inner),
         Type::Callable(_) => closed_away(),
         Type::Bool | Type::Int(_) | Type::Float(_) | Type::Ref(_, _) | Type::Resource(_, _) => {
             false
@@ -880,6 +899,7 @@ fn is_text_span(ty: &Type) -> bool {
 
 fn llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
+        Type::Cell(inner) => llvm_ty(program, inner, usize_bits),
         Type::Callable(_) => closed_away(),
         _ if is_slice(ty) => "%vn2.slice".to_string(),
         Type::Float(float_ty) => llvm_float_ty(*float_ty).to_string(),
@@ -997,6 +1017,7 @@ fn c_header_scalar_ty(ty: &Type, usize_bits: u32) -> &'static str {
 
 fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
+        Type::Cell(inner) => c_header_value_ty(program, inner, usize_bits),
         Type::Callable(_) => closed_away(),
         Type::Bool
         | Type::Int(_)
@@ -1082,6 +1103,7 @@ fn align_up(offset: usize, align: usize) -> usize {
 fn type_size_align(program: &Program, ty: &Type, usize_bits: u32) -> (usize, usize) {
     let u_bytes = if usize_bits <= 32 { 4 } else { 8 };
     match ty {
+        Type::Cell(inner) => type_size_align(program, inner, usize_bits),
         Type::Callable(_) => closed_away(),
         Type::Float(FloatType::F32) => (4, 4),
         Type::Float(FloatType::F64) => (8, 8),
@@ -4847,6 +4869,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
         let mut cur_ty = place.root_ty.deref_type().clone();
         for step in &place.steps {
             match step {
+                PlaceStep::Open(_) => cell_refused(),
                 PlaceStep::Field(sid, fidx, fty) => {
                     let s_ll = self.llvm_ty(&Type::Struct(*sid, String::new()));
                     let gep = self.fresh_reg();
@@ -5013,6 +5036,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
 
     fn emit_expr(&mut self, expr: &Expr, access: &VarAccess<'_>) -> String {
         match expr {
+            Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
             Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => closed_away(),
             // [E-Float]: IEEE 754 at the type's width, with no flag that
             // lets LLVM reassociate, contract or assume ([R2]).
@@ -9074,6 +9098,7 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     let closed = crate::closing::closed(program);
     let program = &*closed;
     check_symbol_names(program)?;
+    cells_not_compiled(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     // A map past one leaf is a counted B+tree (oracle section 16.47).
     reg.map_tree = Some(PRODUCTION_MAP_ORDER);
@@ -10732,6 +10757,7 @@ pub fn emit_native_harness_with_frame_refusal(
         ));
     }
     check_symbol_names(program)?;
+    cells_not_compiled(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;
     reg.map_tree = Some(HARNESS_MAP_ORDER);

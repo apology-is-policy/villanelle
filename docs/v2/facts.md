@@ -151,9 +151,11 @@ checker reasons only from what is written.
   sort `[σ]` of vectors over `σ`.
 - **[S3]** Every other type is an **uninterpreted sort**: `string`, the
   floats `f32` and `f64`, maps, resources, captured outcomes, task sets,
-  and type parameters. The
+  cells, and type parameters. The
   logic knows that a value of such a sort equals itself and nothing more, apart
-  from the measures of [A3].
+  from the measures of [A3]. A cell is such a sort for a reason of its own:
+  its contents change through an opening while the cell keeps its logical
+  name ([I7]), so no term of a cell says what it holds.
 
 A borrow type has the sort of what it refers to ([I7]). A view has the sort of
 a struct whose fields are what its borrows refer to.
@@ -278,6 +280,16 @@ piece of program text denotes at a statement.
   and gives `at` as less than that length on `invalid`; the logic has no
   term for well-formed bytes, so neither alternative is excluded for any
   operand, a byte view included.
+  An opening `&~open(p)` (core, [E-Open]) is a logical name of its own for
+  the contents of the cell where it is made. Nothing is known of them
+  there, whatever an earlier opening of the cell learned or wrote: every
+  task that holds a borrow of the cell may have changed them since, and
+  the loan rules end every borrow of them at an `await` (core, [L3]).
+  While the name lives it is read and written as a borrow that arrives as
+  a parameter is, and a write through it gives the cell no new logical
+  name. `cell(e)` and `contents(e)` are logical names of which nothing is
+  known, the value of `e` included, and no formula mentions either or an
+  opening (core, [C1]).
   The length of a text slice in bytes is the same difference under
   [P5]. The predicate `is_scalar_boundary(s, i)` has equal answers for
   equal text and position. Zero and `len(s)` are boundaries of `s`,
@@ -332,7 +344,9 @@ piece of program text denotes at a statement.
 - **[I10] Pure operations.** An operation is **pure** when its set of effects
   is empty, whether declared or inferred ([F3]), it is not `async`, no `run`
   occurs in its body, in the body of a control it calls, or in a named boundary
-  it supervises, and no resource type occurs in its parameters or payloads. It neither changes nor
+  it supervises, and no resource type occurs in its parameters or payloads,
+  and no type there holds a cell (core, [W16]): what an operation does with a
+  cell it is given depends on the contents, of which no term speaks ([S3]). It neither changes nor
   observes the world, and no order of turns can reach it ([E-Turn]), so its
   alternative and its payload are functions of the values it was given. A decision at site
   `d` on a pure operation `f` with argument terms `t̄` (borrows as the values
@@ -1406,3 +1420,17 @@ it.
     included, which every run answers with `text`. That loses a fact and
     admits nothing false: a program handles an alternative that no run
     takes.
+
+39. **15 December 2026, [S3], [I7], [I10]: cells.** The core has the cell
+    `cell⟨τ⟩`, whose contents are borrowed by an opening `&~open(p)`
+    through any borrow of it (the author's choice of 14 December 2026,
+    plan phase 5). [S3] makes a cell an uninterpreted sort, and [I7] an
+    opening a logical name of its own of which nothing is known where it
+    is made, and `cell(e)` and `contents(e)` names of which nothing is
+    known. A term that related a cell to what it holds would be false
+    after the next write through an opening, which gives the cell no new
+    name. That loses facts and admits nothing false: `contents(cell(7))`
+    is not known to be 7, and what one opening established is established
+    again in the next. [I10] takes no operation for pure whose signature
+    holds a cell: two decisions on it with one borrow of a cell would be
+    given one answer, and the contents may have changed between them.

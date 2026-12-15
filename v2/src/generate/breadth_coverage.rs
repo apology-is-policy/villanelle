@@ -442,7 +442,9 @@ impl Coverage {
                     self.expressions(to);
                 }
                 typed::PlaceStep::Bytes => self.hit("byte-view"),
-                typed::PlaceStep::Field(..) | typed::PlaceStep::Unbox(_) => {}
+                typed::PlaceStep::Field(..)
+                | typed::PlaceStep::Unbox(_)
+                | typed::PlaceStep::Open(_) => {}
             }
         }
     }

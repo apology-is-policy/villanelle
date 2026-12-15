@@ -1,0 +1,106 @@
+┄ Cells in Rails ([E-Cell], [E-Open] and [B6] of the core, [U11] of the
+┄ surface): `cell<t>` holds one value, `cell(e)` makes one, `~open(c)`
+┄ lends its contents exclusively through any borrow of the cell, and
+┄ `contents(c)` consumes the cell for them. A place where a shared borrow
+┄ is expected is lent, so the members of a set are given the cell by its
+┄ name, and each opens it between its waits.
+
+struct job {id: u32, from: u32}
+struct queue {ready: [job], served: u32}
+
+extern async control pulse() ■ ok uses io
+
+┄ A control that is lent the cell opens it for one change.
+control put(common: &cell<queue>, id: u32, from: u32) ■ done
+│ q: &~queue := ~open(common)
+│ q.ready.push(job {id, from})
+│ ■ done
+╵
+
+control take(common: &cell<queue>) ■ got {j: job} │ none
+│ q: &~queue := ~open(common)
+│ Δ q.ready.pop(): item {j} │ empty → ■ none
+│ q.served ← q.served + 1
+│ ■ got {j}
+╵
+
+┄ A connection puts two jobs and takes one, and waits between the three:
+┄ nothing of the queue is borrowed while it waits.
+async control connection(common: &cell<queue>, name: u32) ■ done {taken: u32} uses io
+│ Δ put(common, name * 10, name): done
+│ Δ await pulse(): ok
+│ Δ put(common, name * 10 + 1, name): done
+│ Δ await pulse(): ok
+│ Δ take(common): got {j} → ■ done {j.id} │ none → ■ done {0}
+╵
+
+async control serve() ■ served {taken: [u32], left: [u32], count: u32} uses io
+│ common: cell<queue> := cell(queue {[], 0})
+│ ~connections: tasks<connection> := tasks()
+│ spawn connection(common, 1) into connections
+│ spawn connection(common, 2) into connections
+│ ~taken: [u32] := []
+│ ↻ drain
+│ ║ Δ await next connections: done {id} → taken.push(id) │ empty → □
+│ ║ ↑ drain
+│ q: queue := contents(common)
+│ ~left: [u32] := []
+│ ∀ j ∈ q.ready
+│ ║ left.push(j.id)
+│ ■ served {taken, left, q.served}
+╵
+
+pub control run_serve() ■ served {taken: [u32], left: [u32], count: u32} uses io
+│ forward run serve()
+╵
+
+┄ A generic struct holds a cell of its type parameter, and a generic
+┄ control opens it.
+struct counted<t> {inside: cell<t>, opened: cell<u32>}
+
+control store<t>(holder: &counted<t>, value: t) ■ done
+│ slot: &~t := ~open(holder.inside)
+│ slot ← value
+│ times: &~u32 := ~open(holder.opened)
+│ times ← times + 1
+│ ■ done
+╵
+
+control stored() ■ ok {text: string, times: u32}
+│ holder: counted<string> := counted {cell(""), cell(0)}
+│ Δ store(holder, "one"): done
+│ Δ store(holder, "two"): done
+│ counted {inside, opened} := holder
+│ ■ ok {contents(inside), contents(opened)}
+╵
+
+┄ A bind with no written type takes the type of a cell of literals and of
+┄ what `contents` gives. A generic control is lent a cell, and its type
+┄ parameter is found in the type of the contents; another is given an
+┄ opening, and its type parameter is found in the type of the opening.
+control count_in<t>(slot: &cell<[t]>) ■ counted {n: usize}
+│ q: &~[t] := ~open(slot)
+│ ■ counted {len(q)}
+╵
+
+control trim_to<t>(xs: &~[t], n: usize) ■ done
+│ ↻ trim
+│ ║ ? len(xs) ≤ n → □
+│ ║ Δ xs.pop(): item {x} │ empty → □
+│ ║ ↑ trim
+│ ■ done
+╵
+
+control filled() ■ ok {xs: [u32], before: usize}
+│ k := cell([1, 2, 3, 4])
+│ Δ count_in(k): counted {before}
+│ Δ trim_to(~open(k), 2): done
+│ ~v := contents(k)
+│ v.push(10)
+│ ■ ok {v, before}
+╵
+
+//! run run_serve() with [pulse -> ok; pulse -> ok; pulse -> ok; pulse -> ok] => done served {[11, 21], [10, 20], 2}
+//! run serve() with [pulse -> ok; pulse -> ok; pulse -> ok; pulse -> ok] turns [1] => done served {[11, 21], [20, 10], 2}
+//! run stored() => done ok {"two", 2}
+//! run filled() => done ok {[1, 2, 10], 4}

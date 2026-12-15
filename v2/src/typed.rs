@@ -331,6 +331,11 @@ pub enum Type {
     /// of `τ`; a place of this type is read, lent and decided as the `τ`
     /// inside it ([C1]).
     Box(Box<Type>),
+    /// `cell⟨τ⟩`: one value of `τ`, its contents, which an opening
+    /// `&~open(p)` lends exclusively through any borrow of the cell
+    /// ([E-Cell], [E-Open], [B6]). Its values are those of `τ`; the
+    /// contents are a place of their own and no part of the cell's.
+    Cell(Box<Type>),
     /// `(τ̄) → τ` or `(τ̄) ■ K`: the type of a callable parameter of a control,
     /// and of nothing else ([W14]).
     Callable(Box<Callable>),
@@ -518,6 +523,7 @@ impl fmt::Display for Type {
             }
             Type::Vector(elem) => write!(formatter, "[{elem}]"),
             Type::Box(inner) => write!(formatter, "box⟨{inner}⟩"),
+            Type::Cell(inner) => write!(formatter, "cell⟨{inner}⟩"),
             Type::Map(k, v) => write!(formatter, "{k} ⇀ {v}"),
             Type::Ref(BorrowMode::Shared, inner) => write!(formatter, "&{inner}"),
             Type::Ref(BorrowMode::Exclusive, inner) => write!(formatter, "&~{inner}"),
@@ -636,6 +642,11 @@ pub enum PlaceStep {
     /// place of a byte view `&bytes(p)` and of no other place ([E-Bytes],
     /// [C1]). The place then has the type `[u8]`.
     Bytes,
+    /// Into the contents of the cell at the place, of this type: the last
+    /// step of the place of an opening `&~open(p)`, but for the step into a
+    /// box that the contents are, and of no other place ([E-Open], [B6],
+    /// [C1]).
+    Open(Type),
 }
 
 impl PlaceStep {
@@ -645,7 +656,9 @@ impl PlaceStep {
         match self {
             PlaceStep::Index(at, _) => vec![at],
             PlaceStep::Range(from, to, _) => vec![from, to],
-            PlaceStep::Field(..) | PlaceStep::Unbox(_) | PlaceStep::Bytes => Vec::new(),
+            PlaceStep::Field(..) | PlaceStep::Unbox(_) | PlaceStep::Bytes | PlaceStep::Open(_) => {
+                Vec::new()
+            }
         }
     }
 }
@@ -725,6 +738,12 @@ pub enum Expr {
     /// or an index, or the place of `len` ([C1]). It is the value of the
     /// box ([E-Box]).
     Unbox(Box<Expr>, Type),
+    /// `cell(e)`: a cell whose contents are the value of `e` ([E-Cell]);
+    /// the type is `cell⟨τ⟩`.
+    Cell(Box<Expr>, Type),
+    /// `contents(e)`: the contents of the cell `e`, which it consumes, of
+    /// this type ([E-Cell]).
+    Contents(Box<Expr>, Type),
     /// `? e₁ → e₂ │ e₃` of this type: the value of the branch that the
     /// condition chooses, which alone is evaluated ([E-Cond], [C1]); or
     /// `‽ e₁ → e₂ │ e₃`, which evaluates both and then chooses ([E-Select]).
@@ -784,6 +803,8 @@ impl Expr {
             | Expr::Call(_, _, ty)
             | Expr::Box(_, ty)
             | Expr::Unbox(_, ty)
+            | Expr::Cell(_, ty)
+            | Expr::Contents(_, ty)
             | Expr::Cond(_, _, _, _, ty)
             | Expr::Apply(_, _, ty)
             | Expr::Lambda(_, _, ty)
@@ -1341,6 +1362,61 @@ pub enum Command {
 }
 
 /// [G4] Final contract defaults, by the control and alternative of a Rails entry.
+impl Command {
+    /// The expressions that the command evaluates: its operands, its value
+    /// or its condition, and the indices of the place it assigns.
+    pub fn exprs(&self) -> Vec<&Expr> {
+        match self {
+            Command::Bind { value, .. }
+            | Command::Unpack { value, .. }
+            | Command::Assign { value, .. }
+            | Command::Oblige(value)
+            | Command::Test {
+                condition: value, ..
+            }
+            | Command::Fault { message: value, .. } => vec![value],
+            Command::AssignPlace { target, value } => {
+                let mut out: Vec<&Expr> = target.steps.iter().flat_map(PlaceStep::exprs).collect();
+                out.push(value);
+                out
+            }
+            Command::Capture { arguments, .. }
+            | Command::Decide { arguments, .. }
+            | Command::Supervise { arguments, .. }
+            | Command::Spawn { arguments, .. }
+            | Command::Loop {
+                initial: arguments, ..
+            }
+            | Command::Again { arguments, .. }
+            | Command::Leave {
+                payload: arguments, ..
+            }
+            | Command::Exit {
+                payload: arguments, ..
+            } => arguments.iter().collect(),
+            Command::Boundary { .. }
+            | Command::Cancel { .. }
+            | Command::Impossible
+            | Command::Terminate(_)
+            | Command::Escalate
+            | Command::Recover { .. } => Vec::new(),
+        }
+    }
+}
+
+/// Whether one of the forms of a cell stands in `expr`: `cell(e)`,
+/// `contents(e)` or an opening `&~open(p)` ([E-Cell], [E-Open]).
+pub fn cell_form_occurs(expr: &Expr) -> bool {
+    occurs(expr, &|part| match part {
+        Expr::Cell(..) | Expr::Contents(..) => true,
+        Expr::Borrow(_, place, _) => place
+            .steps
+            .iter()
+            .any(|step| matches!(step, PlaceStep::Open(_))),
+        _ => false,
+    })
+}
+
 pub(crate) type ProcessStatuses =
     std::collections::HashMap<String, std::collections::HashMap<String, u8>>;
 
@@ -1380,10 +1456,120 @@ impl Program {
         match ty {
             Type::Ref(_, _) => true,
             Type::Struct(id, _) => self.structs[*id].is_view,
-            Type::Vector(elem) => self.contains_borrow_or_view(elem),
+            Type::Vector(elem) | Type::Cell(elem) => self.contains_borrow_or_view(elem),
             Type::Map(k, v) => self.contains_borrow_or_view(k) || self.contains_borrow_or_view(v),
             _ => false,
         }
+    }
+
+    /// Whether a cell type occurs in `ty`: as the type itself, behind a
+    /// borrow or in a component at any depth ([W16]).
+    pub fn cell_occurs(&self, ty: &Type) -> bool {
+        fn occurs(program: &Program, ty: &Type, seen: &mut Vec<Type>) -> bool {
+            match ty {
+                Type::Cell(_) => true,
+                Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
+                    occurs(program, inner, seen)
+                }
+                Type::Map(key, value) => occurs(program, key, seen) || occurs(program, value, seen),
+                Type::Callable(callable) => {
+                    callable
+                        .parameters
+                        .iter()
+                        .any(|parameter| occurs(program, parameter, seen))
+                        || match &callable.result {
+                            CallableResult::Function(result) => occurs(program, result, seen),
+                            CallableResult::Control(contract) => contract
+                                .iter()
+                                .flat_map(|(_, fields)| fields)
+                                .any(|(_, field)| occurs(program, field, seen)),
+                        }
+                }
+                Type::Struct(_, _) | Type::Variant(_, _) | Type::Outcome(_, _) => {
+                    if seen.contains(ty) {
+                        return false;
+                    }
+                    seen.push(ty.clone());
+                    let fields: Vec<&Parameter> = match ty {
+                        Type::Struct(id, _) => program.structs[*id].fields.iter().collect(),
+                        Type::Variant(id, _) => program.variants[*id]
+                            .constructors
+                            .iter()
+                            .flat_map(|constructor| constructor.fields.iter())
+                            .collect(),
+                        Type::Outcome(id, _) => program.outcomes[*id]
+                            .alternatives
+                            .iter()
+                            .flat_map(|alternative| alternative.fields.iter())
+                            .collect(),
+                        _ => Vec::new(),
+                    };
+                    fields.iter().any(|field| occurs(program, &field.ty, seen))
+                }
+                _ => false,
+            }
+        }
+        occurs(self, ty, &mut Vec::new())
+    }
+
+    /// Whether the bodies of `unit` use a cell: a name of a type that holds
+    /// one, or one of the forms of a cell in a statement or an invariant.
+    pub fn unit_uses_cell(&self, unit: &ControlBody) -> bool {
+        unit.vars.iter().any(|var| self.cell_occurs(&var.ty))
+            || unit.bodies.iter().any(|body| {
+                body.head
+                    .iter()
+                    .filter_map(|head| head.invariant.as_ref())
+                    .any(cell_form_occurs)
+                    || body.statements.iter().any(|statement| {
+                        statement.command.exprs().into_iter().any(cell_form_occurs)
+                    })
+            })
+    }
+
+    /// The first declaration of the program that uses a cell, by what it is
+    /// and its name: a function, a named boundary or a control, in its
+    /// signature or in its body.
+    pub fn first_use_of_a_cell(&self) -> Option<(&'static str, &str)> {
+        let holds = |fields: &[Parameter]| fields.iter().any(|field| self.cell_occurs(&field.ty));
+        for function in &self.functions {
+            if holds(&function.parameters)
+                || self.cell_occurs(&function.result)
+                || cell_form_occurs(&function.body)
+            {
+                return Some(("function", &function.name));
+            }
+        }
+        for boundary in &self.boundaries {
+            if holds(&boundary.parameters)
+                || self.unit_uses_cell(&boundary.body)
+                || self.unit_uses_cell(&boundary.contingency)
+            {
+                return Some(("boundary", &boundary.name));
+            }
+        }
+        self.controls
+            .iter()
+            .find(|control| self.control_uses_cell(control))
+            .map(|control| ("control", control.name.as_str()))
+    }
+
+    /// Whether `control` uses a cell, in its signature or in its body.
+    pub fn control_uses_cell(&self, control: &Control) -> bool {
+        control
+            .parameters
+            .iter()
+            .any(|parameter| self.cell_occurs(&parameter.ty))
+            || control.contract.iter().any(|alternative| {
+                alternative
+                    .fields
+                    .iter()
+                    .any(|field| self.cell_occurs(&field.ty))
+            })
+            || control
+                .body
+                .as_ref()
+                .is_some_and(|body| self.unit_uses_cell(body))
     }
 
     /// Whether `ty` is `&~σ` or a view containing an exclusive borrow.
@@ -1415,7 +1601,9 @@ impl Program {
             | Type::OutcomeNamed(_)
             | Type::Tasks(_, _)
             | Type::TasksNamed(_) => Kind::Must,
-            Type::Vector(elem) | Type::Box(elem) => Kind::Drop.max(self.kind(elem)),
+            Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => {
+                Kind::Drop.max(self.kind(elem))
+            }
             Type::Map(k, v) => Kind::Drop.max(self.kind(k)).max(self.kind(v)),
             Type::Named(_) | Type::Applied(..) => Kind::Drop,
         }
@@ -1436,7 +1624,9 @@ impl Program {
             Type::Variant(id, _) => self.variants[*id].fault_releasable,
             Type::Resource(id, _) => self.resources[*id].on_fault_release,
             Type::Outcome(id, _) => self.outcomes[*id].fault_releasable,
-            Type::Vector(elem) | Type::Box(elem) => self.is_fault_releasable(elem),
+            Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => {
+                self.is_fault_releasable(elem)
+            }
             Type::Map(k, v) => self.is_fault_releasable(k) && self.is_fault_releasable(v),
             Type::Named(_) | Type::Applied(..) | Type::OutcomeNamed(_) => false,
         }
@@ -1460,9 +1650,10 @@ impl Program {
                 | Type::Named(_)
                 | Type::Applied(..)
                 | Type::OutcomeNamed(_) => false,
-                Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
-                    occurs(program, inner, seen)
-                }
+                Type::Ref(_, inner)
+                | Type::Vector(inner)
+                | Type::Box(inner)
+                | Type::Cell(inner) => occurs(program, inner, seen),
                 Type::Map(key, value) => occurs(program, key, seen) || occurs(program, value, seen),
                 Type::Struct(_, _) | Type::Variant(_, _) | Type::Outcome(_, _) => {
                     if seen.contains(ty) {
@@ -1519,7 +1710,7 @@ impl Program {
             Type::Struct(id, _) => self.structs[*id].holds_obligation,
             Type::Variant(id, _) => self.variants[*id].holds_obligation,
             Type::Resource(_, _) | Type::Outcome(_, _) | Type::OutcomeNamed(_) => true,
-            Type::Vector(elem) | Type::Box(elem) => self.holds_obligation(elem),
+            Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => self.holds_obligation(elem),
             Type::Map(k, v) => self.holds_obligation(k) || self.holds_obligation(v),
             Type::Named(_) | Type::Applied(..) => false,
         }
@@ -1539,6 +1730,9 @@ impl Program {
             | Type::TasksNamed(_) => false,
             Type::Vector(elem) | Type::Box(elem) => self.is_clonable(elem),
             Type::Map(k, v) => self.is_clonable(k) && self.is_clonable(v),
+            // The contents of a cell are read only through an opening
+            // ([B6]), so no cell is cloned ([E-Build]).
+            Type::Cell(_) => false,
             Type::Ref(_, _) | Type::Named(_) | Type::Applied(..) | Type::Callable(_) => false,
         }
     }
@@ -1654,7 +1848,10 @@ pub fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         Expr::Borrow(_, place, _) => place.steps.iter().any(|step| match step {
             PlaceStep::Index(at, _) => occurs(at, wanted),
             PlaceStep::Range(from, to, _) => occurs(from, wanted) || occurs(to, wanted),
-            PlaceStep::Field(_, _, _) | PlaceStep::Unbox(_) | PlaceStep::Bytes => false,
+            PlaceStep::Field(_, _, _)
+            | PlaceStep::Unbox(_)
+            | PlaceStep::Bytes
+            | PlaceStep::Open(_) => false,
         }),
         Expr::Move(inner, _)
         | Expr::Field(inner, _, _, _)
@@ -1662,6 +1859,8 @@ pub fn occurs(expr: &Expr, wanted: &dyn Fn(&Expr) -> bool) -> bool {
         | Expr::Clone(inner, _)
         | Expr::Box(inner, _)
         | Expr::Unbox(inner, _)
+        | Expr::Cell(inner, _)
+        | Expr::Contents(inner, _)
         | Expr::Trim(inner)
         | Expr::Negate(inner, _)
         | Expr::Convert(inner, _)

@@ -199,7 +199,7 @@ fn place(place: &Place, out: &mut BTreeSet<Unit>) {
                 expr(low, out);
                 expr(high, out);
             }
-            PlaceStep::Field(..) | PlaceStep::Unbox(_) | PlaceStep::Bytes => {}
+            PlaceStep::Field(..) | PlaceStep::Unbox(_) | PlaceStep::Bytes | PlaceStep::Open(_) => {}
         }
     }
 }
@@ -228,7 +228,9 @@ fn expr(expr_: &Expr, out: &mut BTreeSet<Unit>) {
         | Expr::ToFloat(inner, _)
         | Expr::Not(inner)
         | Expr::Box(inner, _)
-        | Expr::Unbox(inner, _) => expr(inner, out),
+        | Expr::Unbox(inner, _)
+        | Expr::Cell(inner, _)
+        | Expr::Contents(inner, _) => expr(inner, out),
         Expr::Index(left, right, _)
         | Expr::ScalarBoundary(left, right)
         | Expr::Total(_, _, left, right, _)

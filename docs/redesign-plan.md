@@ -659,10 +659,16 @@ order, with the places in a vector of the caller's that heaps can share
 (oracle section 16.219); the author has not confirmed its interface yet.
 It takes 0.96 to 1.04 of the time of the same generic heap in Rust, and
 1.07 to 1.64 times the time of the study's heap for one `copy` type in
-five cases of six, since generic code moves an item by exchanges. The
-three parts of sharing are not in the crate. The port's parts that serve
-no connection (the wire parser, jobs and tubes, the log on disk) wait
-for nothing more.
+five cases of six, since generic code moves an item by exchanges. Of the
+three parts of sharing, the cell is specified since 15 December (core,
+[E-Cell], [E-Open], [B6], [L3]; written `cell⟨τ⟩`, `cell(e)`,
+`&~open(p)` and `contents(e)`, names that are the specification's) and is
+in the readers, the oracle and the erased semantics (oracle section
+16.220); the checker and compiled code refuse a program that uses one,
+by name, until they have its rules. The promise and `await first` are
+neither specified in the core nor in the crate. The port's parts that
+serve no connection (the wire parser, jobs and tubes, the log on disk)
+wait for nothing more.
 
 ### Phase 6. Algebra at compile time
 

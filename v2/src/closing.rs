@@ -360,7 +360,10 @@ impl<'p> Closer<'p> {
                     self.expr(from, own);
                     self.expr(to, own);
                 }
-                PlaceStep::Field(..) | PlaceStep::Unbox(_) | PlaceStep::Bytes => {}
+                PlaceStep::Field(..)
+                | PlaceStep::Unbox(_)
+                | PlaceStep::Bytes
+                | PlaceStep::Open(_) => {}
             }
         }
     }
@@ -391,7 +394,9 @@ impl<'p> Closer<'p> {
             | Expr::ToFloat(inner, _)
             | Expr::Not(inner)
             | Expr::Box(inner, _)
-            | Expr::Unbox(inner, _) => self.expr(inner, own),
+            | Expr::Unbox(inner, _)
+            | Expr::Cell(inner, _)
+            | Expr::Contents(inner, _) => self.expr(inner, own),
             Expr::Borrow(_, place, _) => self.place(place, own),
             Expr::Index(left, right, _)
             | Expr::Total(_, _, left, right, _)

@@ -187,6 +187,31 @@ impl CheckedProgram {
     }
 }
 
+/// The clause of the error that refuses a declaration for its use of a
+/// cell. It names no rule of the core: the rules of a cell ([B6], and the
+/// accesses that [L3] counts for one) are not in the checker yet, so that
+/// it accepts no program with a cell.
+pub const CELLS_NOT_CHECKED: &str = "cells are not checked yet";
+
+/// The error that refuses the declaration `name` for its use of a cell.
+fn cell_not_checked(name: &str, line: u32) -> Error {
+    Error {
+        control: name.to_string(),
+        line,
+        clause: CELLS_NOT_CHECKED,
+        message: format!(
+            "`{name}` uses a cell, in its signature or in its body, and the checker does not have the rules of a cell yet (core [B6], [L3]): it accepts no such declaration"
+        ),
+        counterexample: None,
+    }
+}
+
+/// No form of a cell reaches the search: a declaration that uses one is
+/// refused before its body is read ([`CELLS_NOT_CHECKED`]).
+fn cell_refused() -> ! {
+    unreachable!("a declaration that uses a cell is refused before its body is read")
+}
+
 /// Checks every function, named boundary, and defined control of `program`.
 pub fn check(program: &Program) -> Result<CheckedProgram, Error> {
     let mut certificates = Proofs::default();
@@ -475,6 +500,7 @@ fn subst_place(place: &Place, args: &[Expr]) -> Place {
             .steps
             .iter()
             .map(|step| match step {
+                PlaceStep::Open(_) => cell_refused(),
                 PlaceStep::Field(sid, fidx, ty) => PlaceStep::Field(*sid, *fidx, ty.clone()),
                 PlaceStep::Index(idx, ty) => {
                     PlaceStep::Index(subst_parameters(idx, args), ty.clone())
@@ -500,6 +526,7 @@ fn unfold_place(program: &Program, place: &Place) -> Place {
             .steps
             .iter()
             .map(|step| match step {
+                PlaceStep::Open(_) => cell_refused(),
                 PlaceStep::Field(sid, fidx, ty) => PlaceStep::Field(*sid, *fidx, ty.clone()),
                 PlaceStep::Index(idx, ty) => {
                     PlaceStep::Index(unfold_functions(program, idx), ty.clone())
@@ -522,6 +549,7 @@ fn unfold_place(program: &Program, place: &Place) -> Place {
 /// depends on the names it is read in ([`applied`]).
 fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
     match expr {
+        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
         Expr::Apply(var, arguments, ty) => Expr::Apply(
             *var,
             arguments
@@ -644,6 +672,7 @@ fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
 
 fn subst_parameters(expr: &Expr, args: &[Expr]) -> Expr {
     match expr {
+        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
         Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => {
             unreachable!("the body of a function or a lambda holds no callable ([W14], [W15])")
         }
@@ -996,6 +1025,7 @@ fn translate_place(program: &Program, solver: &mut Solver, place: &Place, env: &
     let mut cur = env.lookup(VarRef::Local(place.root));
     for step in &place.steps {
         match step {
+            PlaceStep::Open(_) => cell_refused(),
             PlaceStep::Field(sid, fidx, fty) => {
                 cur = translate_field_term(solver, cur, *sid, *fidx, fty);
             }
@@ -1118,6 +1148,7 @@ fn functional_update(
         return new_val;
     };
     match first {
+        PlaceStep::Open(_) => cell_refused(),
         PlaceStep::Range(..) => unreachable!("a range is part of no place that is written ([C1])"),
         PlaceStep::Bytes => {
             unreachable!("the bytes of a text are part of no place that is written ([C1])")
@@ -1183,6 +1214,7 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
         return LinearTerm::constant(c);
     }
     match &unfolded {
+        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
         // [I8]: a call of a callable parameter; one with a `Bool` result is
         // a formula, named below ([I13]).
         Expr::Apply(var, arguments, ty) if *ty != Type::Bool => {
@@ -1776,6 +1808,7 @@ fn check_place_obligations(
     let mut cur = env.lookup(VarRef::Local(place.root));
     for step in &place.steps {
         match step {
+            PlaceStep::Open(_) => cell_refused(),
             PlaceStep::Field(sid, fidx, fty) => {
                 cur = translate_field_term(solver, cur, *sid, *fidx, fty);
             }
@@ -1867,6 +1900,7 @@ fn check_expr_obligations(
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
     match expr {
+        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
         // [P8]: a call of a function parameter has no precondition; its
         // arguments carry their own obligations, in order.
         Expr::Apply(_, arguments, _) => {
@@ -2426,6 +2460,7 @@ fn check_expr_pure_ownership(
     line: u32,
 ) -> Result<(), Error> {
     match expr {
+        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
         Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => {
             unreachable!("the body of a function or a lambda holds no callable ([W14], [W15])")
         }
@@ -2629,6 +2664,15 @@ fn check_function(
     function: &Function,
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
+    if function
+        .parameters
+        .iter()
+        .any(|parameter| program.cell_occurs(&parameter.ty))
+        || program.cell_occurs(&function.result)
+        || crate::typed::cell_form_occurs(&function.body)
+    {
+        return Err(cell_not_checked(&function.name, 1));
+    }
     let fn_param_tys: Vec<Type> = function.parameters.iter().map(|p| p.ty.clone()).collect();
     if function.lambda.is_some() {
         // [P9]: a lambda's body is checked at the statement that gives it,
@@ -2698,6 +2742,7 @@ fn check_function(
 
 fn collect_read_vars(expr: &Expr, out: &mut Vec<VarId>) {
     match expr {
+        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
         // A callable parameter is not read by a call of it ([W14]); a
         // lambda reads the names it captures ([W15]).
         Expr::Apply(_, args, _) | Expr::Lambda(_, args, _) => {
@@ -3573,6 +3618,7 @@ impl<'a> BodyChecker<'a> {
         in_loop: bool,
     ) -> Result<(), Error> {
         match expr {
+            Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
             // A call reads its arguments, and a lambda the names it
             // captures, which are available where the operation is
             // ([W15]).
@@ -7185,6 +7231,7 @@ fn freeze_place(program: &Program, solver: &mut Solver, place: &Place, env: &Env
         .steps
         .iter()
         .filter_map(|s| match s {
+            PlaceStep::Open(_) => cell_refused(),
             PlaceStep::Field(sid, fidx, ty) => Some(FrozenStep::Field(*sid, *fidx, ty.clone())),
             PlaceStep::Index(idx_expr, ty) => {
                 let it = translate_term(program, solver, idx_expr, env);
@@ -7267,6 +7314,7 @@ fn outcome_control(program: &Program, outcome: OutcomeId) -> Option<ControlId> {
 
 fn max_param_index(expr: &Expr) -> usize {
     match expr {
+        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
         // The callable parameter called is a parameter the formula names.
         Expr::Apply(var, args, _) => args
             .iter()
@@ -7384,6 +7432,15 @@ fn check_boundary(
     certificates: &mut Proofs,
     warnings: &mut Vec<crate::surface::Warning>,
 ) -> Result<bool, Error> {
+    if boundary
+        .parameters
+        .iter()
+        .any(|parameter| program.cell_occurs(&parameter.ty))
+        || program.unit_uses_cell(&boundary.body)
+        || program.unit_uses_cell(&boundary.contingency)
+    {
+        return Err(cell_not_checked(&boundary.name, boundary.line));
+    }
     // 1. Check `B₁` (`boundary.body`) with `permits_faults = true` and `retains` checked ([F6]).
     let (solver1, site_atoms1) = solver_for_control_body(program, &boundary.body);
     let var_count1 = boundary.body.vars.len();
@@ -7525,6 +7582,14 @@ fn check_control(
     warnings: &mut Vec<crate::surface::Warning>,
 ) -> Result<(), Error> {
     let body = control.body.as_ref().expect("a defined control");
+    if program.control_uses_cell(control) {
+        let line = body
+            .bodies
+            .first()
+            .and_then(|root| root.statements.first())
+            .map_or(1, |statement| statement.line);
+        return Err(cell_not_checked(&control.name, line));
+    }
     let (solver, site_atoms) = solver_for_control_body(program, body);
     let var_count = body.vars.len();
     let constants = find_constant_locals(program, body, control.parameters.len());
@@ -7734,6 +7799,7 @@ fn place_to_loan_place(program: &Program, body: &ControlBody, place: &Place) -> 
         steps
             .iter()
             .filter_map(|s| match s {
+                PlaceStep::Open(_) => cell_refused(),
                 PlaceStep::Field(sid, fidx, _) => Some(LoanStep::Field(*sid, *fidx)),
                 PlaceStep::Index(_, _) => Some(LoanStep::Elem),
                 // [L1]: a slice is a loan on an element, which covers every
@@ -7919,6 +7985,7 @@ fn decompose_place_expr<'e>(
 
 fn collect_expr_mentions(expr: &Expr, out: &mut BTreeSet<VarId>) {
     match expr {
+        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
         Expr::Apply(_, items, _) | Expr::Lambda(_, items, _) => {
             for item in items {
                 collect_expr_mentions(item, out);
@@ -8811,6 +8878,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         line: u32,
     ) -> Result<Vec<CarriedLoan>, Error> {
         match expr {
+            Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
             // [L1]: a lambda lends each name it captures shared, as `&z`
             // does, and gives the loans to what it is an operand of, as the
             // view of its captures does (section 4.3); a captured name of

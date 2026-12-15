@@ -410,9 +410,11 @@ impl Arith<'_> {
                 _ => return Err("a name of a signature stands in a body".to_string()),
             },
             Expr::Old(_, _) => return Err("`old` evaluated in erased code".to_string()),
-            Expr::Move(inner, _) | Expr::Box(inner, _) | Expr::Unbox(inner, _) => {
-                self.eval(inner, names)?
-            }
+            Expr::Move(inner, _)
+            | Expr::Box(inner, _)
+            | Expr::Unbox(inner, _)
+            | Expr::Cell(inner, _)
+            | Expr::Contents(inner, _) => self.eval(inner, names)?,
             Expr::Borrow(_, _, _) => return Err("borrow in function".to_string()),
             Expr::Field(base, _, fidx, _) => {
                 let Value::Struct { mut fields, .. } = self.eval(base, names)? else {
@@ -823,9 +825,11 @@ fn collect_consumed_vars(
                 }
             }
         }
-        Expr::Move(inner, _) | Expr::Box(inner, _) => {
-            collect_consumed_vars(program, body, inner, true, out)
-        }
+        // `cell(e)` and `contents(e)` consume their operand ([E-Cell]).
+        Expr::Move(inner, _)
+        | Expr::Box(inner, _)
+        | Expr::Cell(inner, _)
+        | Expr::Contents(inner, _) => collect_consumed_vars(program, body, inner, true, out),
         Expr::Unbox(inner, _) => collect_consumed_vars(program, body, inner, consumed, out),
         Expr::Struct(_, fields, _) | Expr::Variant(_, _, fields, _) | Expr::Vector(fields, _) => {
             for f in fields {
@@ -880,7 +884,10 @@ fn collect_consumed_vars(
                         collect_consumed_vars(program, body, from, false, out);
                         collect_consumed_vars(program, body, to, false, out);
                     }
-                    PlaceStep::Field(..) | PlaceStep::Unbox(_) | PlaceStep::Bytes => {}
+                    PlaceStep::Field(..)
+                    | PlaceStep::Unbox(_)
+                    | PlaceStep::Bytes
+                    | PlaceStep::Open(_) => {}
                 }
             }
         }
@@ -1795,6 +1802,8 @@ impl<'a> Machine<'a> {
                         _ => return Err("dangling slice".to_string()),
                     };
                 }
+                // A cell is the value it holds ([E-Cell]).
+                RuntimeStep::Contents => {}
             }
         }
         match place.reading {
@@ -1919,6 +1928,8 @@ impl<'a> Machine<'a> {
                     cur = cur.range(from, to);
                 }
                 PlaceStep::Bytes => cur = cur.bytes(),
+                // [E-Open]: the contents of the cell, a place of their own.
+                PlaceStep::Open(_) => cur.steps.push(RuntimeStep::Contents),
             }
         }
         Ok(cur)
@@ -1944,9 +1955,12 @@ impl<'a> Machine<'a> {
             }
             Expr::Var(_, _) => return Err("a name of a signature stands in a body".to_string()),
             Expr::Old(_, _) => return Err("`old` evaluated in erased code".to_string()),
-            Expr::Move(inner, _) | Expr::Box(inner, _) | Expr::Unbox(inner, _) => {
-                self.eval_expr(inner)?
-            }
+            // A box is its value ([E-Box]), and so is a cell ([E-Cell]).
+            Expr::Move(inner, _)
+            | Expr::Box(inner, _)
+            | Expr::Unbox(inner, _)
+            | Expr::Cell(inner, _)
+            | Expr::Contents(inner, _) => self.eval_expr(inner)?,
             Expr::Borrow(mode, place, _) => {
                 let rplace = self.resolve_place(place)?;
                 Value::Ref {
@@ -3970,6 +3984,15 @@ fn update_nested_erased(
         }
         RuntimeStep::MapKey(_) => Err("cannot assign through a map key borrow".to_string()),
         RuntimeStep::Range(_, _) => Err("cannot assign through a slice".to_string()),
+        // A cell is the value it holds ([E-Cell]).
+        RuntimeStep::Contents => {
+            if rest.is_empty() {
+                *current = new_val;
+                Ok(())
+            } else {
+                update_nested_erased(current, rest, new_val)
+            }
+        }
     }
 }
 

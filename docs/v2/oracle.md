@@ -9662,6 +9662,165 @@ The module belongs to the certificates of the library
 that test is now sought in the part of `membership.rails`, which is no
 longer the first module of the list.
 
+### 16.220 Cells: read and run, and not yet checked or compiled, 15 December 2026
+
+For the connections of the port of phase 8 the author chose tasks that
+share its queues through a feature designed for that, and accepted the
+three parts of the [proposal](sharing-proposal.md) (14 December 2026; plan,
+phase 5). This is the first, the cell: `cell⟨τ⟩` holds one value,
+`cell(e)` makes one, `contents(e)` consumes one for what it holds, and an
+opening `&~open(p)` borrows the contents exclusively through any borrow of
+the cell, a shared one too ([E-Cell], [E-Open], [B6], section 6.1, [W16],
+[T1], [C1], [L1], [L3], [L4] of the core; [S3], [I7] of the fact logic;
+section 4.3 of the surface). The names and the form are the
+specification's (core section 11).
+
+**This is the first of two steps, and the cell is not done.** The core
+text, Rails, the oracle and the erased semantics have it. The checker and
+compiled code do not: each refuses, by name, every program that uses one.
+The loan rules that the core gives a cell ([L1], the three writes of [L3],
+[L4], and when the contents of two cells are one place) are written in the
+specification and built nowhere, so no program with a cell is checked and
+no claim of the core about one is held by a test. The generator writes no
+cell.
+
+- **Reading.** The core text reads the type `cell⟨τ⟩`; the three forms are
+  calls in the syntax tree, as `bytes(p)` is. `resolve` reads them as the
+  forms where no function, no generic function and no callable parameter
+  has the name (`Typer::is_cell_form`): `typed::Expr::Cell` and
+  `Expr::Contents`, and for an opening the last step of the place of an
+  exclusive borrow (`PlaceStep::Open`, `Typer::open_place`), a mutable
+  place whatever the place of the cell is. It refuses by [C1] a shared
+  opening, the contents anywhere but under `&~`, an opening of an opening,
+  a clone or a comparison of a cell, a conditional whose branch consumes
+  one, and every form in a formula; by [W5a] `contents` in a function or
+  a lambda; by [W16] a cell in the signature of an extern control; by [T1]
+  a cell in a `copy` struct and a struct that holds itself in one; by [W6]
+  a borrow in a cell.
+- **The oracle.** A cell is the value it holds, as a box is, and its
+  contents are a place of their own, the step `RuntimeStep::Contents`:
+  `RuntimePlace::contains`, which is "lies within", stops at that step,
+  and `RuntimePlace::reaches` does not. `TagTable::open` is [B6]: a read
+  access to the cell through the tag that reaches it, then the death of
+  every live tag whose place the contents reach (`Access::Open`; a stuck
+  run says "another opening of its cell ended it ([B6])"), then a fresh
+  exclusive tag at the contents, a child of the tag that the cell was
+  reached by. At a write, `TagTable::access` ends the tags that the
+  written place reaches and does not hold. No tag is kept with a cell,
+  where the plan of this step had one: so an opening made through an
+  exclusive borrow of the cell ends when that borrow does (core, section
+  11). An opening is counted as `E-Open` and `B6`, and each `cell(e)` and
+  `contents(e)` as `E-Cell`.
+- **The erased semantics.** A cell is its value and an opening the place
+  of the cell with the step; `cell` and `contents` consume their operand.
+- **Rails.** `cell<t>`, `cell(e)`, `contents(e)`, and `~open(p)` where an
+  exclusive borrow is expected, bound with its type
+  (`Elaborator::is_cell_form`). The operands of `cell` and `contents`
+  carry the marks of [U11]; a bind with no written type takes the type of
+  a cell of literals and of what `contents` gives; generic declarations
+  unify, substitute and close through a cell. A control with the name of
+  a form is called by a decision and by the bind whose whole value it is
+  ([U6]), and hides the form nowhere else; a function of the name is
+  called.
+- **The two refusals.** `check::CELLS_NOT_CHECKED`: the checker refuses a
+  function, a named boundary and a control that uses a cell, in its
+  signature or in its body (`Program::control_uses_cell`,
+  `unit_uses_cell`, `typed::cell_form_occurs`), before any rule meets
+  one. `codegen::cells_not_compiled`: `emit_llvm`, the native harness and
+  `vn2 emit-c` refuse the program and name the first declaration that
+  uses one (`Program::first_use_of_a_cell`). A control of the same
+  program that uses no cell is checked as before.
+
+`resolve` also refuses, by [W16], a cell in the key type of a map, in a
+field declared before the struct that holds the cell too (`cell_key_in`):
+an opening would change a key where the map keeps it, through the borrow
+that `entry_at` gives. And Rails refuses a trait implemented for a type
+that holds a cell, or with an associated type that does
+(`Instances::add_implementation`, `written_type_holds_cell`): generic code
+takes a control of a trait for a function of what it is given. The draft
+of this step accepted both; neither had a run, since the checker accepts
+no cell.
+
+`v2/tests/cells.rs` (11 tests) runs `v2/tests/cells/e_cell.core`: 38 runs
+of 34 controls, 21 of them compared with the erased semantics and 17 stuck
+(13 by `X4 B1`, two by `X2 E-Var`, one each by `X5 E-Scope` and
+`X5 E-Temp`). The file has a cell made, opened, written and opened again;
+an operation and a host given an opening; two cells in two names, in two
+fields and in two elements, where equal indices are one cell; an opening
+through a shared borrow made before another opening; a control that is
+lent a cell and opens it, and its caller after it; a cell lent exclusively
+and assigned whole; a cell in the contents of a cell; a box of a cell and
+a cell of a box; a cell as the value of a map; a cell of a resource,
+consumed for it or left; a conditional that chooses between two cells
+built for it; and two tasks that share a cell, in two orders of turns.
+Each stuck control is held to the oracle's words for what ended its
+borrow: another opening, an assignment, a move, an exclusive borrow, a
+shared borrow of the cell under an exclusive one, a change of shape. The
+test counts by hand, from the file, the openings (62, `E-Open` and `B6`)
+and the cells made or consumed (59, `E-Cell`). A second test holds
+`contains`, `reaches` and `overlaps` to section 6.1 on places written out.
+The checker is asked of each of the 34 controls and refuses each by the
+name of the refusal, and a use of a cell is found where it stands alone:
+in a parameter, in a payload field that no exit gives, in a field of a
+struct at depth, in a local, in an expression, in the name of a payload,
+in a loop parameter; in the result of a function and in its parameter; in
+a parameter, the body and the contingency of a named boundary. Compiled
+code refuses the same programs and names the declaration, in a module, in
+the harness and by `vn2 emit-c`, which the test runs. 39 programs are
+refused where they are read, each by its clause and its words.
+`cells.rails` reads, runs (4 runs, all compared) and formats to itself:
+two connections that put and take through a cell that a set lends them,
+with the jobs left in the queue telling the two orders of turns apart; a
+generic struct of cells; a bind with no written type of a cell of literals
+and of `contents`; and two generic controls, one lent a cell and one given
+an opening, whose type parameter is found in the contents. Two more tests
+hold the names: a declared function, a generic one and a callable
+parameter of the name of a form are called, in the core and in Rails; a
+control of the name is called by a decision and by its bind, and stands
+beside the form.
+
+**RO23**, found here and closed (review, section 6): a generic function
+named `bytes` was taken for the byte view of section 16.215 and its calls
+refused; `Typer::is_byte_view` asks the generic declarations too. The
+test `a_generic_function_named_bytes_is_called` makes `byte_views.rs` 11
+tests.
+
+**Breaks.** 76 breaks of the code of this step were written, each one
+change at one place of `v2/src`, and run against `cells.rs` and
+`byte_views.rs` as they stand: 69 fail a test and 7 pass every test. Of
+the 62 written with the first draft, 47 failed a test at once. Nine of the
+other 15 showed a test that was missing, and each has one now: a run that
+consumes one cell twice in the operands of an operator; a callable
+parameter named `open` beside an opening; a move mark on the argument of a
+function; a payload field of a cell type that no exit gives; a function
+whose result alone holds a cell; and in Rails a generic control that is
+given an opening, a bind with no written type of a cell of literals, a
+type parameter found within a cell, and a function of the name of a form
+whose result a bind with no written type needs. Of the 14 written for the
+code added since the first draft (the key of a map, the trait, the
+signature of a function), 12 failed at once and one asked for a variant
+declared after the map that holds it.
+
+The seven that pass change nothing a program can show, and stay:
+
+- *a parameter of a cell type is no use of a cell*, *the checker reads a
+  boundary that takes a cell* and *compiled code does not ask the
+  parameters of a boundary*: the parameters of a defined control and of a
+  boundary are names of its body, where the same question finds them, and
+  an extern control has no cell in its signature ([W16]);
+- *an opening is no form of a cell*: the place of an opening starts at a
+  name whose type holds a cell;
+- *the checker does not ask the body of a function*: a function builds a
+  cell only into its result, whose type then holds one, and `contents`
+  stands in no function ([W5a]);
+- *in Rails a form of a cell hides a callable parameter*: the type of a
+  call of a callable parameter is found before the forms are asked, and
+  such a call gives no value that holds an obligation, so [U11] asks no
+  mark of its operand;
+- *a key that holds a cell is not sought within the key of a map*: a key
+  type with such a key within it holds a cell itself. The same branch was
+  dead in the search for a float in a key.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

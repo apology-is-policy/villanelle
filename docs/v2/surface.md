@@ -508,6 +508,27 @@ bind expects a value. `bytes` is no reserved word: a program that declares
 a function or a control of that name calls it, a parameter of callable
 type of that name is called, and a local may have the name.
 
+A cell is written as in the core: `cell<t>` is its type, `cell(e)` makes
+one, and `contents(e)` consumes one for what it holds (core, [E-Cell]). An
+opening is written `~open(p)` where an exclusive borrow is expected, and
+lends the contents of the cell `p` as `&~open(p)` does, which may be
+written too (core, [E-Open]): as an argument for a parameter of the type
+`&~τ`, and as the value of a bind whose written type is `&~τ`, as in
+`q: &~queue := ~open(common)`. A bind with no written type expects a
+value, so an opening bound without one is refused; `open(p)` with no mark
+is refused as every exclusive loan written without its mark is ([U11]),
+and `&open(p)` as in the core. The operand of `cell` and that of
+`contents` are consumed, and carry the move mark `▾` where their type
+holds an obligation ([U11]). `cell`, `open` and `contents` are no
+reserved words: a program that declares a function of that name calls it,
+a parameter of callable type of that name is called, and a local, a
+struct or a control may have the name. A control of the name is called
+where Rails calls a control, by a decision and by the bind or the
+assignment whose whole value it is ([U6]); in every other position the
+form is read, as in the core. No trait is implemented for a type that
+holds a cell, and no associated type of an implementation holds one
+(core, [W16]): a control of a trait opens no cell.
+
 A callable type is written only for a parameter of a control ([U27]):
 `&item → bool` takes one parameter, `(&a, &b) → bool` several, `() → u32`
 none, and `(&item) ■ matched │ skipped` is a control whose contract follows
@@ -821,7 +842,8 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   | By value, and the type holds an obligation | `▾p` | `p` (a move) |
 
   A type **holds an obligation** when it is a resource, a captured outcome,
-  or a struct, a variant, a vector or a map with a component that does. A
+  or a struct, a variant, a vector, a map, a box or a cell with a component
+  that does. A
   type parameter and an associated type do not count: a value of such a type
   moves unmarked, like a `drop` value, although its kind is `must` ([T1a]).
   The mark shows where something that is known to need completing changes
@@ -1227,6 +1249,7 @@ their rules come with the core's draft 2 or with phase 5.
 | --- | --- | --- |
 | Lexical fault boundaries | `fault boundary` and its contingency, as in v1. The named form is [G12]. | Draft 2 of this document, with a Rails drawing |
 | Recursion and owned boxes | A control that calls itself; `box<expr>`, `box(e)` | Phase 5. The corpus states what its parser and interpreter assume. |
+| Cells | `common: cell<queue> := cell(queue {[], 0})`, `q: &~queue := ~open(common)`, `contents(common)` | Since 15 December 2026: section 4.3, for the tasks of the port of phase 8 (core, [B6]); the promise and `await first` of the same choice later |
 | Callable parameters and function values | `accepts: &item → bool`, `value ↦ value ≥ limit`, `test: (&item) ■ matched │ skipped` | Since 9 December 2026: [U27], for closures that do not escape the call; escaping closures later in phase 5 |
 | Resource protocols | `protocol a? ; (b │ c)` | Phase 6 |
 | Modules and visibility | `import "…" as name`, `pub` | Since 1 December 2026: [U21] to [U23], section 7 |
@@ -1482,3 +1505,4 @@ and what asked for it:
 | 14 December 2026 | [U12] lists the method and call forms for the checked block move `slide`. | The author's choice of a public block move for the insertion of the stable sort, with the two outcomes of core section 6.6. |
 | 14 December 2026 | Section 4.3 has the byte view `bytes(p)`, written where a shared borrow of a vector of `u8` is expected, with or without `&`. | The author's choice of 14 December 2026 of two built-in views between text and bytes (core, [E-Bytes]). |
 | 15 December 2026 | [U12] lists the method and call forms of `as_text`, which reads bytes as text. | The second of the two views that the author chose on 14 December 2026 (core, [E-AsText]). |
+| 15 December 2026 | Section 4.3 has the cell: the type `cell<t>`, `cell(e)`, `contents(e)` and the opening `~open(p)`, written where an exclusive borrow is expected and bound with its type; it says where a declared function, callable parameter or control of one of the three names is called, and that no trait is implemented for a type that holds a cell. [U11] counts a box and a cell among the types that hold an obligation where a component does, as the reader does. Section 11 lists the form. | The author's choice of 14 December 2026 for the port of phase 8 (core, [E-Cell], [E-Open], [B6]). The spelling `~open(p)` is this document's: the [proposal](sharing-proposal.md) wrote `open(c)`, and every exclusive loan of Rails carries the mark. |

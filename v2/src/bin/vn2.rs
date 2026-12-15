@@ -551,6 +551,7 @@ fn command() -> ExitCode {
                 };
                 codegen::check_symbol_names(&program)?;
                 codegen::check_c_names(&program)?;
+                codegen::cells_not_compiled(&program)?;
                 print!("{}", codegen::emit_c_header(&program, usize_bits));
                 Ok(true)
             })

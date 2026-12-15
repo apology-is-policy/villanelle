@@ -2394,6 +2394,13 @@ impl Parser {
                 self.expect(Tok::Greater, clause, "`>`")?;
                 return Ok(Type::Box(Box::new(inner)));
             }
+            if name == "cell" && self.peek_next() == &Tok::Less {
+                self.advance();
+                self.advance();
+                let inner = self.map_ty(clause)?;
+                self.expect(Tok::Greater, clause, "`>`")?;
+                return Ok(Type::Cell(Box::new(inner)));
+            }
         }
         let name = self.name(clause, "a type")?;
         if let Some(ty) = Type::from_name(&name) {
@@ -4923,6 +4930,44 @@ struct ImplementDecl {
     line: u32,
 }
 
+/// Whether the written type `ty` holds a cell (core, [W16]): it is a cell
+/// type, or a borrow, a vector, a map or a box of a type that does, or a
+/// struct or a variant with a field that does, or an instance of a generic
+/// one with such a field or such a type argument. `fields_of` has the field
+/// types of each declared struct and variant.
+fn written_type_holds_cell(
+    ty: &Type,
+    fields_of: &HashMap<String, Vec<Type>>,
+    seen: &mut HashSet<String>,
+) -> bool {
+    let declared = |name: &String, seen: &mut HashSet<String>| {
+        seen.insert(name.clone())
+            && fields_of.get(name).is_some_and(|fields| {
+                fields
+                    .iter()
+                    .any(|field| written_type_holds_cell(field, fields_of, seen))
+            })
+    };
+    match ty {
+        Type::Cell(_) => true,
+        Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
+            written_type_holds_cell(inner, fields_of, seen)
+        }
+        Type::Map(key, value) => {
+            written_type_holds_cell(key, fields_of, seen)
+                || written_type_holds_cell(value, fields_of, seen)
+        }
+        Type::Named(name) => declared(name, seen),
+        Type::Applied(name, arguments) => {
+            arguments
+                .iter()
+                .any(|argument| written_type_holds_cell(argument, fields_of, seen))
+                || declared(name, seen)
+        }
+        _ => false,
+    }
+}
+
 /// What a list of lines holds: the declarations of a file, or the items of
 /// a trait or of an implementation, read without their rail ([Y11]).
 #[derive(Clone, Copy, PartialEq)]
@@ -6377,7 +6422,7 @@ impl Elaborator {
                 | Type::TasksNamed(_)
                 | Type::Tasks(_, _)
                 | Type::Callable(_) => false,
-                Type::Vector(elem) | Type::Box(elem) => inner(elab, elem, seen),
+                Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => inner(elab, elem, seen),
                 Type::Map(k, v) => inner(elab, k, seen) || inner(elab, v, seen),
                 Type::Named(name) => {
                     if (elab.resources.contains(name) && !generics::stands_for_parameter(name))
@@ -6433,7 +6478,7 @@ impl Elaborator {
                     || self.outcomes.contains_key(name))
             }
             Type::Applied(..) => true,
-            Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
+            Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) | Type::Cell(inner) => {
                 self.names_type_parameter(inner)
             }
             Type::Map(key, value) => {
@@ -6457,6 +6502,22 @@ impl Elaborator {
                 && arguments.len() == 1
                 && !self.functions.contains_key(func)
                 && !self.controls.contains_key(func)
+                && Self::callable_parameter(func, scopes).is_none())
+    }
+
+    /// Whether `expr` is the form `form` of a cell of the core: `cell(e)`,
+    /// `open(p)` or `contents(e)` ([E-Cell], [E-Open], [U11]). It is a call
+    /// of that name with one argument, where the program declares no
+    /// function of the name and no callable parameter has it, as in the
+    /// core. A control of the name does not hide the form: a control is
+    /// called by a decision, and by the bind or the assignment whose whole
+    /// value it is ([U6], `is_operation`), which is read before any
+    /// expression is.
+    fn is_cell_form(&self, expr: &Expr, form: &str, scopes: &[BodyScope]) -> bool {
+        matches!(expr, Expr::Call(func, arguments)
+            if func == form
+                && arguments.len() == 1
+                && !self.functions.contains_key(func)
                 && Self::callable_parameter(func, scopes).is_none())
     }
 
@@ -6496,7 +6557,11 @@ impl Elaborator {
                 | Expr::Field(inner, _)
                 | Expr::Index(inner, _)
                 | Expr::Slice(inner, _, _) => collect(elab, inner, scopes, out),
-                Expr::Call(_, arguments) if elab.is_byte_view(expr, scopes) => {
+                // An opening holds what the name of its cell holds.
+                Expr::Call(_, arguments)
+                    if elab.is_byte_view(expr, scopes)
+                        || elab.is_cell_form(expr, "open", scopes) =>
+                {
                     collect(elab, &arguments[0], scopes, out)
                 }
                 Expr::Struct(sname, fields)
@@ -6670,6 +6735,31 @@ impl Elaborator {
                             return Ok(Expr::Vector(checked));
                         }
                         Ok(expr.clone())
+                    }
+                    // `cell(e)` and `contents(e)` consume their operand
+                    // ([E-Cell]), which is marked as the value of a slot of
+                    // its type is.
+                    Expr::Call(func, arguments) if self.is_cell_form(expr, "cell", &ctx.scopes) => {
+                        let Type::Cell(contents) = expected else {
+                            return Ok(expr.clone());
+                        };
+                        let operand = self.check_arg_into(
+                            &arguments[0],
+                            contents,
+                            selection,
+                            ctx,
+                            out,
+                            line,
+                        )?;
+                        Ok(Expr::Call(func.clone(), vec![operand]))
+                    }
+                    Expr::Call(func, arguments)
+                        if self.is_cell_form(expr, "contents", &ctx.scopes) =>
+                    {
+                        let cell = Type::Cell(Box::new(expected.clone()));
+                        let operand =
+                            self.check_arg_into(&arguments[0], &cell, selection, ctx, out, line)?;
+                        Ok(Expr::Call(func.clone(), vec![operand]))
                     }
                     other => {
                         if ob && marks && Self::is_place_expr(other) {
@@ -6902,6 +6992,25 @@ impl Elaborator {
                 // ([E-Bytes]).
                 if self.is_byte_view(expr, scopes) {
                     return Some(Type::Vector(Box::new(Type::Int(IntType::U8))));
+                }
+                // `cell(e)` is a cell of what `e` is, and `open(p)` and
+                // `contents(e)` are what the cell holds ([E-Cell]).
+                if self.is_cell_form(expr, "cell", scopes) {
+                    return self
+                        .expr_type(&arguments[0], scopes)
+                        .map(|ty| Type::Cell(Box::new(ty.deref_type().clone())));
+                }
+                if self.is_cell_form(expr, "open", scopes)
+                    || self.is_cell_form(expr, "contents", scopes)
+                {
+                    return match self
+                        .expr_type(&arguments[0], scopes)
+                        .as_ref()
+                        .map(|ty| ty.deref_type().unboxed())
+                    {
+                        Some(Type::Cell(contents)) => Some((**contents).clone()),
+                        _ => None,
+                    };
                 }
                 if !self.functions.contains_key(func) {
                     if func == "is_scalar_boundary" {
@@ -9070,22 +9179,38 @@ impl Elaborator {
                             }
                         })
                     })
-                    .or_else(|| match &checked_value {
+                    .or_else(|| {
                         // [G3]: a float literal that nothing else types is
                         // an `f64`, as the core takes it ([E-Float]).
-                        value if resolve::float_literal(value) => Some(Type::Float(FloatType::F64)),
-                        Expr::Vector(items)
-                            if items.first().is_some_and(resolve::float_literal) =>
-                        {
-                            Some(Type::Vector(Box::new(Type::Float(FloatType::F64))))
+                        fn of_literals(value: &Expr) -> Option<Type> {
+                            match value {
+                                value if resolve::float_literal(value) => {
+                                    Some(Type::Float(FloatType::F64))
+                                }
+                                Expr::Vector(items)
+                                    if items.first().is_some_and(resolve::float_literal) =>
+                                {
+                                    Some(Type::Vector(Box::new(Type::Float(FloatType::F64))))
+                                }
+                                Expr::Integer(_)
+                                | Expr::Unary(Unary::Negate, _)
+                                | Expr::Binary(_, _, _) => Some(Type::Int(IntType::U32)),
+                                Expr::Vector(items) if !items.is_empty() => {
+                                    Some(Type::Vector(Box::new(Type::Int(IntType::U32))))
+                                }
+                                _ => None,
+                            }
                         }
-                        Expr::Integer(_)
-                        | Expr::Unary(Unary::Negate, _)
-                        | Expr::Binary(_, _, _) => Some(Type::Int(IntType::U32)),
-                        Expr::Vector(items) if !items.is_empty() => {
-                            Some(Type::Vector(Box::new(Type::Int(IntType::U32))))
+                        match &checked_value {
+                            // A cell of literals is a cell of the type
+                            // that they have where nothing types them.
+                            Expr::Call(_, arguments)
+                                if self.is_cell_form(&checked_value, "cell", &ctx.scopes) =>
+                            {
+                                of_literals(&arguments[0]).map(|ty| Type::Cell(Box::new(ty)))
+                            }
+                            value => of_literals(value),
                         }
-                        _ => None,
                     });
                 let origins = self.expr_origins(&checked_value, &ctx.scopes);
                 if let Some(inferred) = inferred {
@@ -12052,11 +12177,32 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         })
         .collect();
     let is_view = |name: &str| views.contains(name);
+    // [W16]: no capability is implemented for a type that holds a cell.
+    let fields_of: HashMap<String, Vec<Type>> = top_decls
+        .iter()
+        .filter_map(|decl| match decl {
+            TopDecl::Struct(st, ..) => Some((
+                st.name.clone(),
+                st.fields.iter().map(|field| field.ty.clone()).collect(),
+            )),
+            TopDecl::Variant(variant) => Some((
+                variant.name.clone(),
+                variant
+                    .constructors
+                    .iter()
+                    .flat_map(|constructor| constructor.ctor.fields.iter())
+                    .map(|field| field.ty.clone())
+                    .collect(),
+            )),
+            _ => None,
+        })
+        .collect();
+    let holds_cell = |ty: &Type| written_type_holds_cell(ty, &fields_of, &mut HashSet::new());
     let mut conformance = Vec::new();
     for index in 0..top_decls.len() {
         if let TopDecl::Implement(implementation) = &top_decls[index] {
             let made = instances
-                .add_implementation(implementation, &is_view)
+                .add_implementation(implementation, &is_view, &holds_cell)
                 .map_err(|error| within_files(&files, index, error))?;
             for (signature, control) in made {
                 let written = signature.name.clone();
@@ -14028,6 +14174,7 @@ fn format_surface_type(ty: &Type) -> String {
         Type::Ref(BorrowMode::Exclusive, inner) => format!("&~{}", format_surface_type(inner)),
         Type::Vector(elem) => format!("[{}]", format_surface_type(elem)),
         Type::Box(inner) => format!("box<{}>", format_surface_type(inner)),
+        Type::Cell(inner) => format!("cell<{}>", format_surface_type(inner)),
         Type::Map(k, v) => format!("{} ⇀ {}", format_surface_type(k), format_surface_type(v)),
         Type::OutcomeNamed(name) | Type::Outcome(_, name) => format!("outcome<{name}>"),
         Type::Applied(name, arguments) => {
