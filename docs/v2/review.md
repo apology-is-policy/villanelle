@@ -899,6 +899,136 @@ Known gaps, found while writing the batch and not closed by it:
   closes. They were added in the eighth checkpoint, from the text of
   section 7.
 
+Checkpoint 170 (Claude, 14 and 15 December) begins the work for the
+application of phase 8, which the author chose on 14 December: a port of
+the work queue `beanstalkd`. The port itself is not begun. The batch
+builds what the author chose for it once the original was read. Its first
+checkpoint records the choice of the application in the plan. The second
+records the choices for the port, with the proposal for sharing between
+tasks (`docs/v2/sharing-proposal.md`, accepted that day) and the study of
+the queues of a tube (`experiments/collections_review/job_queue`). The
+third builds the bytes of a text as a view, `&bytes(p)` of the type
+`&[u8]` (oracle section 16.215): the core, the fact logic, Rails, the
+oracle, the erased semantics, the checker and compiled code. The fourth
+builds the operation `as_text` through the same seven, which reads a
+shared borrow of a vector of `u8` as text where its bytes are well-formed
+UTF-8 (oracle section 16.216). The fifth records its timing against
+Rust's `from_utf8` on hosted machines (`experiments/bytes_as_text`). The
+sixth has the generator of slice 5 write both views in one program in
+four, with two mutation kinds aimed at the loan of a name that reads a
+place the other way (oracle section 16.217). The seventh writes the
+validator of `as_text` again and closes the gap that the fifth had found
+on an Arm Neoverse-N2 (oracle section 16.218). The eighth adds a generic
+binary heap with places to the library, `v2/library/heap.rails` (oracle
+section 16.219). The ninth specifies the cell of the proposal in the
+core, the fact logic and the surface, and reads and runs it in the oracle
+and the erased semantics (oracle section 16.220); it closes RO23, found
+with it. The tenth gives the checker its rules for a cell (oracle section
+16.221) and closes RC55 and RS26, found while they were written. This
+paragraph follows it in a commit of documents.
+
+404 breaks of the code were written in the batch, each one change at one
+place, and run against the tests of their checkpoint: 30 of the byte
+view, 61 of `as_text`, 39 of the generator and 18 of the two mutation
+kinds, 66 of the validator, 65 of the heap, 76 of the forms of a cell and
+49 of the checker's rules for one. 395 fail a test. Nine pass every test,
+each with the reason why no program can show it: one of the byte view,
+seven of the forms of a cell and one of the rules (oracle sections
+16.215, 16.220 and 16.221). Breaks that passed every test as first
+written showed tests that were missing, and each has its test now: three
+unit tests of the generator, which let it write a literal's length by
+scalars, a fresh vector of ill-formed rows alone and an exclusive borrow
+name as an operand; one of the mutation kinds, whose borrow was bound on
+every history; five rows of the validator's table, a byte of `00` to `3F`
+in each place that a mask tests; `pop_least` of the heap with nothing
+ensured of the places; ten of the forms of a cell (oracle section
+16.220); and three of the rules, the sort of a cell, the move that
+`cell(e)` and `contents(e)` make without the mark, and the contents of a
+cell outside a loop. Seven breaks of the validator are caught only by the
+C caller that puts the bytes at the end of a page.
+
+Three findings were made and closed in the batch: RO23 (section 6), RC55
+(section 5) and RS26 (section 8). The last two are corrections of the
+specification, [L3] (a) and [W16] of the core, which the oracle showed
+before the rules were published. Two errors of the ninth checkpoint were
+found by the tenth, when the checker first read its files (oracle section
+16.221): the Rails file `v2/tests/cells/cells.rails` had two generic
+controls that the checker refuses in their abstract instances, and seven
+controls of the clause file added to the contents of a cell with `+`,
+which [P5] refuses where nothing is known of them. The runs of both
+files were as the oracle says in either state, and the ninth checkpoint
+claimed no check of them.
+
+Each checkpoint that changed the crate ran the strict workflow on a branch
+of its own, and its runs were read before the next was committed on it:
+the third, fourth, sixth, seventh, eighth, ninth and tenth. The strict
+run of the tenth has 878 tests, where checkpoint 160 had 820, with the
+380 files, 2,465 runs and 3,678 certificates of the workflow's lists,
+which hold no file of this batch: the files of the byte views, of
+`as_text` and of the cell are run by their tests. The sixth, seventh,
+ninth and tenth ran the twenty campaigns as well. The third and fourth
+did not, since no generated program held either view before the sixth,
+whose campaigns are the first on their code. The eighth changed no file
+under `v2/src`. In every run all twenty commands exited zero with no
+finding. Against checkpoint 160 the last run stands so:
+
+- the eighteen reports of slices 1 to 4 are byte-identical, in each of
+  the four runs;
+- the two of slice 5 differ since the sixth checkpoint, as the change to
+  its generator says, and are byte-identical in the three runs since.
+  The 10,000 programs are accepted, with 1,598,118 runs where they had
+  1,599,312, and no listed construct is left unreached; the search asks
+  3,117,262 queries where it asked 3,108,917 and builds 298,117,928
+  nodes of diagrams where it built 307,199,004. The mutant campaign has
+  18,479 mutants where it had 18,071: 2,978 are rejected where 2,842
+  were, 2,012 of them with a stuck run where 1,925 were, and none with a
+  stuck run is accepted. The two new kinds made 22 of them: 7 are
+  refused at reading and 15 rejected, 12 of those with a stuck run;
+- no report differs between the ninth checkpoint and the tenth. No
+  generated program holds a cell, and what the checker asks of a program
+  without one did not change.
+
+[Campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/49507798033),
+[those of the sixth checkpoint](https://github.com/apology-is-policy/villanelle/actions/runs/49446259037).
+
+Known gaps, found while writing the batch and not closed by it:
+
+- the port is not begun, and of the sharing that the author chose for it
+  only the cell is specified. The promise, the future and `await first`
+  are neither specified nor built;
+- a cell is not compiled: compiled code refuses, by name, every
+  declaration that uses one. The generator writes no cell, so no campaign
+  reaches the forms or the rules, which rest on the clause file and the
+  tests of oracle sections 16.220 and 16.221 alone;
+- the rules for a cell refuse programs whose runs end (oracle section
+  16.221, "what the rules ask beyond what a run needs"). Nothing is known
+  of the contents at an opening. [L3] (b) and (c) go by the type of the
+  cell, and (b) counts the operands of a built-in operation too. [L4]
+  keeps every borrow from an opening in its control. An instance of a
+  generic control at a type that holds a cell can be refused where the
+  generic declaration is accepted (core, [L3] (b)). No program was found
+  in which the second clause of (c) alone excludes a stuck run;
+- the names `bytes`, `as_text`, `cell`, `open` and `contents`, the Rails
+  spelling `~open(c)`, and whether a cell is opened shared too are not
+  confirmed by the author, and neither is the interface of the heap;
+- the library's heap takes 1.07 to 1.64 times the time of the study's heap
+  for one `copy` type in five cases of six, which generic code cannot
+  match without a bound on its type parameter (RS1). It was timed on one
+  machine, an Apple M2 under other load, and on no hosted runner;
+- the library's map against `BTreeMap` in the two cases of the study where
+  it is slower: 1.242 and 1.426 on 15 December, 1.284 and 1.451 the day
+  before (`experiments/collections_review/job_queue`);
+- `as_text` on an AMD EPYC 9V45 with Clang 15 takes 1.08 to 1.20 times
+  the time of `from_utf8` for text of scalars of four bytes, and the
+  adopted validator was not timed on an Arm Neoverse-V3
+  (`experiments/bytes_as_text`). The fact logic knows nothing of a byte
+  and excludes neither alternative of `as_text`;
+- no hosted campaign compiles the programs of slice 5. The 121 of its
+  first 900 programs that the sixth checkpoint changed were compiled and
+  run against the oracle on an Apple M2 alone (oracle section 16.217);
+- the gaps of checkpoint 160 stand as its paragraph has them. None was
+  worked on in this batch.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
