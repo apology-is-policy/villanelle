@@ -3,8 +3,9 @@
 //! `τ`, and an opening `&~open(p)` is an exclusive borrow of it, made
 //! through any borrow of the cell ([E-Cell], [E-Open], [B6], section 6.1,
 //! [C1], [W16] of the core), in the core text, Rails, the oracle and the
-//! erased semantics. The checker and compiled code do not have cells yet:
-//! each refuses a declaration that uses one, by a named error.
+//! erased semantics. The checker's rules for a cell are held in
+//! `cell_rules.rs`. Compiled code does not have cells yet: it refuses a
+//! declaration that uses one, by a named error.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,8 +24,25 @@ const ENDED_BY: &[(&str, &str)] = &[
         "an assignment to its place ended it ([B2], [B4])",
     ),
     (
+        "borrowed_and_owned",
+        "another opening of its cell ended it ([B6])",
+    ),
+    (
+        "captured_under",
+        "another opening of its cell ended it ([B6])",
+    ),
+    // The cell of the iteration before, whose scope the restart ended.
+    (
+        "goes_round_with_a_cell",
+        "the scope of what it refers to ended ([B4])",
+    ),
+    (
         "grown_under",
         "a change of shape of its collection ended it ([B2], [B5])",
+    ),
+    (
+        "inner_and_outer",
+        "another opening of its cell ended it ([B6])",
     ),
     (
         "lent_exclusively_under",
@@ -41,14 +59,24 @@ const ENDED_BY: &[(&str, &str)] = &[
         "opened_through_dead",
         "an assignment to its place ended it ([B2], [B4])",
     ),
+    // The exclusive borrow of the cell, which the opening read under.
+    (
+        "opened_under_exclusive",
+        "a read of its place ended it, an exclusive borrow ([B2])",
+    ),
     (
         "outer_ends_inner",
+        "another opening of its cell ended it ([B6])",
+    ),
+    (
+        "passed_on_under",
         "another opening of its cell ended it ([B6])",
     ),
     (
         "read_ends_exclusive",
         "a shared borrow of its place ended it, an exclusive borrow ([B2], [B3])",
     ),
+    ("run_under", "another opening of its cell ended it ([B6])"),
     (
         "second_ends_first",
         "another opening of its cell ended it ([B6])",
@@ -57,13 +85,41 @@ const ENDED_BY: &[(&str, &str)] = &[
         "second_ends_what_the_first_lent",
         "another opening of its cell ended it ([B6])",
     ),
+    ("seen_under", "another opening of its cell ended it ([B6])"),
+    (
+        "sliced_under",
+        "another opening of its cell ended it ([B6])",
+    ),
+    (
+        "spawned_under",
+        "another opening of its cell ended it ([B6])",
+    ),
     (
         "taken_under",
         "a move of what it refers to ended it ([B2], [B4])",
     ),
+    // The borrow that `leaks` gave of the contents of the caller's cell.
+    (
+        "takes_a_leak",
+        "another opening of its cell ended it ([B6])",
+    ),
     (
         "two_elements",
         "another opening of its cell ended it ([B6])",
+    ),
+    ("two_ways", "another opening of its cell ended it ([B6])"),
+    (
+        "waits_for_a_member",
+        "another opening of its cell ended it ([B6])",
+    ),
+    (
+        "waits_in_a_control",
+        "another opening of its cell ended it ([B6])",
+    ),
+    // The shared borrow of the struct, through which the cell was reached.
+    (
+        "written_beside",
+        "an assignment to its place ended it ([B2], [B4])",
     ),
 ];
 
@@ -82,10 +138,11 @@ const OTHERWISE_STUCK: &[(&str, &str)] = &[
 fn an_opening_borrows_the_contents_of_a_cell_e_cell_e_open_b6() {
     let report = script::check(CLAUSES);
     assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
-    assert_eq!(report.runs, 38);
+    assert_eq!(report.runs, 63);
     // Every run that is not stuck ends in the erased semantics as in the
     // oracle: a cell is its value there, and an opening a borrow of it.
-    assert_eq!(report.compared, 21);
+    assert_eq!(report.compared, 31);
+    assert_eq!(ENDED_BY.len(), 28);
     let stuck: Vec<&str> = report.stuck.iter().map(String::as_str).collect();
     assert_eq!(stuck, ["X2 E-Var", "X4 B1", "X5 E-Scope", "X5 E-Temp"]);
     let expected: BTreeMap<String, BTreeSet<String>> = ENDED_BY
@@ -122,8 +179,10 @@ fn an_opening_borrows_the_contents_of_a_cell_e_cell_e_open_b6() {
 /// consumed in them, counted by hand from the file: [E-Open] and [B6]
 /// count the first, and [E-Cell] the second. The opening through a dead
 /// borrow is not made, the function that makes a cell is no step of a
-/// run, and a `contents` whose cell is not available is not counted.
-const RULES: (u64, u64) = (62, 59);
+/// run, and a `contents` whose cell is not available is not counted. The
+/// 38 runs that the file had before the checker's rules make (62, 59), and
+/// the 25 runs added with them 55 openings and 38 cells more.
+const RULES: (u64, u64) = (117, 97);
 
 #[test]
 fn the_core_text_of_a_cell_reads_back_as_it_prints() {
@@ -186,98 +245,74 @@ fn the_contents_of_a_cell_lie_outside_its_place_6_1() {
     assert!(of(1).contains(&of(1)) && !of(1).overlaps(&of(2)));
 }
 
-/// Until the checker has the rules of a cell ([B6] and the accesses that
-/// [L3] counts for one), it accepts no declaration that uses one: every
-/// control of the clause file is refused by the error named for it, the
-/// controls whose runs all end among them.
-#[test]
-fn the_checker_refuses_every_use_of_a_cell_by_name() {
-    // The function of the file makes a cell, and a function that is
-    // refused is the error of the whole program.
-    let program = villanelle_v2::load(CLAUSES).expect("resolves");
-    let error = check::check_each(&program).expect_err("the function makes a cell");
-    assert_eq!(error.clause, check::CELLS_NOT_CHECKED, "{error}");
-    assert_eq!(error.control, "wrapped");
-
-    let without = CLAUSES
-        .replace(
-            "function wrapped(x : u32) : cell⟨u32⟩ := cell(x)",
-            "function wrapped(x : u32) : u32 := x",
-        )
-        .replace(":= wrapped(4)", ":= cell(wrapped(4))");
-    let report = script::check(&without);
-    assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
-    assert_eq!(report.runs, 38);
-    let program = villanelle_v2::load(&without).expect("resolves");
-    let verdicts = check::check_each(&program).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(verdicts.len(), 34);
-    for (control, verdict) in &verdicts {
-        let error = verdict
-            .as_ref()
-            .unwrap_or_else(|| panic!("`{control}` uses a cell and is accepted"));
-        assert_eq!(error.clause, check::CELLS_NOT_CHECKED, "{control}: {error}");
-        assert!(error.message.contains("uses a cell"), "{error}");
-    }
-    let whole = check::check(&program).expect_err("no control is accepted");
-    assert_eq!(whole.clause, check::CELLS_NOT_CHECKED);
-}
-
-/// A use of a cell is found wherever it stands: in the type of a
-/// parameter, a payload field, a local or a field of a struct at any
+/// Compiled code finds a use of a cell wherever it stands: in the type of
+/// a parameter, a payload field, a local or a field of a struct at any
 /// depth, and in an expression of a statement where no name has such a
-/// type. A control beside it that uses none is checked as before.
+/// type, and names the first declaration that has one. The checker accepts
+/// each of these programs, and the oracle runs it.
 #[test]
-fn a_use_of_a_cell_is_found_in_a_signature_a_type_and_an_expression() {
+fn compiled_code_finds_a_cell_in_a_signature_a_type_and_an_expression() {
     let plain = "control plain(x : u32) ■ { ok {y : u32} }\n⊤ ▷ ■ ok {x}\n";
-    for (name, uses) in [
+    let checked_and_run = |source: &str| {
+        let report = script::check(source);
+        assert!(
+            report.failures.is_empty() && report.stuck.is_empty(),
+            "{:?}\n{source}",
+            report.failures
+        );
+        assert_eq!((report.runs, report.compared), (1, 1), "{source}");
+        let program =
+            villanelle_v2::load(source).unwrap_or_else(|error| panic!("{error}\n{source}"));
+        check::check(&program)
+            .unwrap_or_else(|error| panic!("{error}\n{source}"))
+            .revalidate()
+            .unwrap_or_else(|error| panic!("the kernel rejected {error}\n{source}"));
+        program
+    };
+    for (name, uses, run) in [
         (
             "by_parameter",
-            "control by_parameter(c : &cell⟨u32⟩) ■ { ok }\n⊤ ▷ ■ ok\n",
+            "control by_parameter(c : &cell⟨u32⟩) ■ { ok }\n⊤ ▷ ■ ok\n\
+             control calls() ■ { ok }\n⊤ ▷ k : cell⟨u32⟩ := cell(1)\n⊤ ▷ d : Δ by_parameter(&k) ▸ ok\n⊤ ▷ ■ ok\n",
+            "calls() => done ok",
         ),
         // The one use is the type of a payload field of an alternative
         // that the body does not exit by.
         (
             "by_payload",
             "control by_payload() ■ { ok {d : cell⟨u32⟩} │ none }\n⊤ ▷ ■ none\n",
+            "by_payload() => done none",
         ),
         (
             "by_field",
-            "struct inner {c : [cell⟨u32⟩]}\nstruct holder {i : inner}\ncontrol by_field(h : &holder) ■ { ok }\n⊤ ▷ ■ ok\n",
+            "struct inner {c : [cell⟨u32⟩]}\nstruct holder {i : inner}\ncontrol by_field(h : &holder) ■ { ok }\n⊤ ▷ ■ ok\n\
+             control calls() ■ { ok }\n⊤ ▷ h : holder := holder {inner {[cell(1)]}}\n⊤ ▷ d : Δ by_field(&h) ▸ ok\n⊤ ▷ ■ ok\n",
+            "calls() => done ok",
         ),
         (
             "by_local",
             "struct holder {c : cell⟨u32⟩, n : u32}\ncontrol by_local() ■ { ok }\n⊤ ▷ h : holder := holder {cell(1), 2}\n⊤ ▷ ■ ok\n",
+            "by_local() => done ok",
         ),
         (
             "by_expression",
             "control by_expression() ■ { ok {x : u32} }\n⊤ ▷ ■ ok {contents(cell(7))}\n",
+            "by_expression() => done ok {7}",
         ),
         // The one use is the name of a payload, bound by a decision.
         (
             "by_payload_name",
             "control by_payload_name() ■ { ok }\n⊤ ▷ d : Δ maker() ▸ made {k}\n⊤ ▷ ■ ok\n\
              control maker() ■ { made {k : cell⟨u32⟩} }\n⊤ ▷ ■ made {cell(1)}\n",
+            "by_payload_name() => done ok",
         ),
         (
             "by_invariant_free_loop",
             "control by_invariant_free_loop() ■ { ok {x : u32} }\n⊤ ▷ l : ↻ once(x : u32 := contents(cell(7))) {\n⊤ ▷ □ out {x}\n} ▸ out {y}\n⊤ ▷ ■ ok {y}\n",
+            "by_invariant_free_loop() => done ok {7}",
         ),
     ] {
-        let source = format!("{plain}{uses}");
-        let program =
-            villanelle_v2::load(&source).unwrap_or_else(|error| panic!("{name}: {error}"));
-        let verdicts = check::check_each(&program).unwrap_or_else(|error| panic!("{error}"));
-        let verdict = |control: &str| {
-            verdicts
-                .iter()
-                .find(|(checked, _)| checked == control)
-                .unwrap_or_else(|| panic!("no verdict on `{control}`"))
-                .1
-                .as_ref()
-                .map(|error| error.clause)
-        };
-        assert_eq!(verdict("plain"), None, "{name}");
-        assert_eq!(verdict(name), Some(check::CELLS_NOT_CHECKED), "{name}");
+        let program = checked_and_run(&format!("{plain}{uses}//! run {run}\n"));
         // Compiled code names the declaration it refuses the program for.
         let refused = codegen::emit_llvm(&program, 64).expect_err("no code for a cell");
         assert!(
@@ -285,27 +320,26 @@ fn a_use_of_a_cell_is_found_in_a_signature_a_type_and_an_expression() {
             "{name}: {refused}"
         );
     }
-    // A function and a named boundary that use a cell are found too. The
-    // first function has a cell in the type of its result alone, the second
-    // in the type of a parameter alone; a function builds a cell only into
-    // its result, so none uses one in its body alone.
+    // A function that uses a cell is found too. The first has a cell in
+    // the type of its result alone, the second in the type of a parameter
+    // alone; a function builds a cell only into its result, so none uses
+    // one in its body alone.
     let made = "function made(x : u32) : cell⟨u32⟩ := cell(x)\n";
-    let rest = "control c() ■ { ok }\n⊤ ▷ ■ ok\n";
-    for (name, function) in [
+    for (name, function, body) in [
         (
             "passed",
             "function passed(x : u32) : cell⟨u32⟩ := made(x)\n",
+            "⊤ ▷ k : cell⟨u32⟩ := passed(4)\n⊤ ▷ ■ ok {contents(▾k)}\n",
         ),
-        ("given", "function given(k : &cell⟨u32⟩) : u32 := 1\n"),
+        (
+            "given",
+            "function given(k : &cell⟨u32⟩) : u32 := 4\n",
+            "⊤ ▷ k : cell⟨u32⟩ := made(1)\n⊤ ▷ ■ ok {given(k)}\n",
+        ),
     ] {
-        let program = villanelle_v2::load(&format!("{function}{made}{rest}")).expect("resolves");
-        for error in [
-            check::check(&program).expect_err("a cell"),
-            check::check_each(&program).expect_err("a cell"),
-        ] {
-            assert_eq!(error.clause, check::CELLS_NOT_CHECKED, "{name}");
-            assert_eq!(error.control, name);
-        }
+        let program = checked_and_run(&format!(
+            "{function}{made}control c() ■ {{ ok {{x : u32}} }}\n{body}//! run c() => done ok {{4}}\n"
+        ));
         let refused = codegen::emit_llvm(&program, 64).expect_err("no code for a cell");
         assert!(
             refused.contains(&format!("the function `{name}`")),
@@ -324,29 +358,17 @@ fn a_use_of_a_cell_is_found_in_a_signature_a_type_and_an_expression() {
         } else {
             "⊤ ▷ held : cell⟨u32⟩ := cell(1)\n"
         };
-        let source = format!(
+        let program = checked_and_run(&format!(
             "boundary guarded({parameters}) {{\n{body}⊤ ▷ terminate\n}} contingency(m : string) {{\n\
              {contingency}⊤ ▷ terminate\n}}\n\
-             control runs() ■ {{ ok }} faults\n{held}⊤ ▷ supervise guarded({arguments})\n⊤ ▷ ■ ok\n"
-        );
-        let program = villanelle_v2::load(&source).unwrap_or_else(|error| panic!("{error}"));
-        for error in [
-            check::check(&program).expect_err("a cell"),
-            check::check_each(&program).expect_err("a cell"),
-        ] {
-            assert_eq!(error.clause, check::CELLS_NOT_CHECKED, "{source}");
-            assert_eq!(error.control, "guarded", "{source}");
-        }
+             control runs() ■ {{ ok }} faults\n{held}⊤ ▷ supervise guarded({arguments})\n⊤ ▷ ■ ok\n\
+             //! run runs() => done ok\n"
+        ));
         let refused = codegen::emit_llvm(&program, 64).expect_err("no code for a cell");
         assert!(refused.contains("the boundary `guarded`"), "{refused}");
     }
-    let source = "boundary guarded() {\n⊤ ▷ terminate\n} contingency(m : string) {\n\
-                  ⊤ ▷ terminate\n}\ncontrol runs() ■ { ok } faults\n⊤ ▷ supervise guarded()\n⊤ ▷ ■ ok\n";
-    let program = villanelle_v2::load(source).unwrap_or_else(|error| panic!("{error}"));
-    check::check(&program).unwrap_or_else(|error| panic!("{error}"));
     // The program that uses none compiles as before.
-    let program = villanelle_v2::load(plain).expect("resolves");
-    check::check(&program).unwrap_or_else(|error| panic!("{error}"));
+    let program = checked_and_run(&format!("{plain}//! run plain(3) => done ok {{3}}\n"));
     codegen::emit_llvm(&program, 64).unwrap_or_else(|error| panic!("{error}"));
 }
 
@@ -416,19 +438,17 @@ fn cells_in_rails_read_and_run_as_the_core() {
     for written in [
         "k := cell([1, 2, 3, 4])",
         "Δ count_in(k): counted {before}",
-        "Δ trim_to(~open(k), 2): done",
+        "Δ trim_to(~open(k), 2): done {cut}",
         "~v := contents(k)",
         "q: &~queue := ~open(common)",
         "common: cell<queue> := cell(queue {[], 0})",
         "spawn connection(common, 1) into connections",
         "q: queue := contents(common)",
         "struct counted<t> {inside: cell<t>, opened: cell<u32>}",
+        "slot: &~[t] := ~open(holder.inside)",
     ] {
         assert!(RAILS.contains(written), "{written}");
     }
-    let program = villanelle_v2::load_surface(RAILS).unwrap_or_else(|error| panic!("{error}"));
-    let error = check::check(&program).expect_err("the checker has no cells yet");
-    assert_eq!(error.clause, check::CELLS_NOT_CHECKED, "{error}");
 }
 
 /// What is refused where a program is read, by its clause and its words.
@@ -644,6 +664,15 @@ const REFUSED: &[(&str, &str, &str)] = &[
         "O3",
         "a move mark stands on an expression that is read",
         "control c() ■ { out {x : u32} }\n⊤ ▷ k : cell⟨u32⟩ := cell(1)\n⊤ ▷ ■ out {contents(▾k) + contents(▾k) + len(▾k)}",
+    ),
+    // A cell that is no place is consumed wherever it stands: nothing
+    // reads one but an opening and a parameter that borrows, and the
+    // argument for that is a place. So no function leaves a cell that it
+    // makes unconsumed, of an empty vector of a resource either.
+    (
+        "C1",
+        "for a parameter of type &cell⟨[handle]⟩ is a place",
+        "extern resource handle\nfunction probe(c : &cell⟨[handle]⟩) : u32 := 1\nfunction f(x : u32) : u32 := x + probe(cell([]))\ncontrol c() ■ { out {x : u32} }\n⊤ ▷ ■ out {f(1)}",
     ),
 ];
 
@@ -881,6 +910,55 @@ fn no_trait_is_implemented_for_a_type_that_holds_a_cell_w16() {
         } else {
             source.replace("row {1, cell(0)}", "row {1}")
         };
+        match villanelle_v2::load_surface(&source) {
+            Err(error) if error.contains(message) && error.contains("[W16]") => {}
+            other => panic!("{other:?}, `{message}` expected:\n{source}"),
+        }
+    }
+    // Nor does the signature of a control of a trait hold a cell, in a
+    // parameter or in a payload, of an outcome that it names too: such a
+    // control could open the cell, and generic code decides it as a
+    // function of the values it is given. The trait is refused where it
+    // is read, whether or not anything implements or uses it.
+    let watcher = |declared: &str, parameter: &str, contract: &str| {
+        format!(
+            "{declared}trait watcher\n│ control peek(with: &self{parameter}) ■ {contract}\n╵\n\n\
+             control c() ■ out\n│ ■ out\n╵\n"
+        )
+    };
+    let seen = "outcome seen\n├ zero {k: [cell<u32>]}\n└ other\n\n";
+    let holder = "struct holder {inside: u32 ⇀ cell<u32>}\n\n";
+    villanelle_v2::load_surface(&watcher("", ", c: &u32", "zero {k: [u32]} │ other"))
+        .unwrap_or_else(|error| panic!("{error}"));
+    villanelle_v2::load_surface(&watcher(&seen.replace("cell<u32>", "u32"), "", "…seen"))
+        .unwrap_or_else(|error| panic!("{error}"));
+    for (declared, parameter, contract, message) in [
+        (
+            "",
+            ", c: &cell<u32>",
+            "zero │ other",
+            "the parameter `c` of the control `peek` of the trait `watcher` has the type `&cell<u32>`, which holds a cell: a control of a trait opens no cell",
+        ),
+        (
+            holder,
+            ", c: &~holder",
+            "zero │ other",
+            "the parameter `c` of the control `peek` of the trait `watcher` has the type `&~holder`, which holds a cell",
+        ),
+        (
+            "",
+            "",
+            "zero {k: cell<u32>} │ other",
+            "the payload field `k` of the control `peek` of the trait `watcher` has the type `cell<u32>`, which holds a cell",
+        ),
+        (
+            seen,
+            "",
+            "…seen",
+            "the payload field `k` of the control `peek` of the trait `watcher` has the type `[cell<u32>]`, which holds a cell",
+        ),
+    ] {
+        let source = watcher(declared, parameter, contract);
         match villanelle_v2::load_surface(&source) {
             Err(error) if error.contains(message) && error.contains("[W16]") => {}
             other => panic!("{other:?}, `{message}` expected:\n{source}"),

@@ -526,8 +526,11 @@ struct or a control may have the name. A control of the name is called
 where Rails calls a control, by a decision and by the bind or the
 assignment whose whole value it is ([U6]); in every other position the
 form is read, as in the core. No trait is implemented for a type that
-holds a cell, and no associated type of an implementation holds one
-(core, [W16]): a control of a trait opens no cell.
+holds a cell, no associated type of an implementation holds one, and no
+type in the signature of a control of a trait does, a payload of an
+outcome that it names included (core, [W16]): a control of a trait opens
+no cell. The trait is refused where it is declared, whether or not
+anything implements it or is bound by it.
 
 A callable type is written only for a parameter of a control ([U27]):
 `&item → bool` takes one parameter, `(&a, &b) → bool` several, `() → u32`
@@ -1506,3 +1509,4 @@ and what asked for it:
 | 14 December 2026 | Section 4.3 has the byte view `bytes(p)`, written where a shared borrow of a vector of `u8` is expected, with or without `&`. | The author's choice of 14 December 2026 of two built-in views between text and bytes (core, [E-Bytes]). |
 | 15 December 2026 | [U12] lists the method and call forms of `as_text`, which reads bytes as text. | The second of the two views that the author chose on 14 December 2026 (core, [E-AsText]). |
 | 15 December 2026 | Section 4.3 has the cell: the type `cell<t>`, `cell(e)`, `contents(e)` and the opening `~open(p)`, written where an exclusive borrow is expected and bound with its type; it says where a declared function, callable parameter or control of one of the three names is called, and that no trait is implemented for a type that holds a cell. [U11] counts a box and a cell among the types that hold an obligation where a component does, as the reader does. Section 11 lists the form. | The author's choice of 14 December 2026 for the port of phase 8 (core, [E-Cell], [E-Open], [B6]). The spelling `~open(p)` is this document's: the [proposal](sharing-proposal.md) wrote `open(c)`, and every exclusive loan of Rails carries the mark. |
+| 15 December 2026 | Section 4.3 says that no type in the signature of a control of a trait holds a cell, and that the trait is refused where it is declared. | The core's [W16] as corrected on this day (core, section 12). The reader refused such a trait only where a generic declaration was bound by it, with the message of the rule for an extern control, since the abstract instance holds the controls of a bound as signatures ([U24]). |

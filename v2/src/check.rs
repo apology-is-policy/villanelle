@@ -187,29 +187,22 @@ impl CheckedProgram {
     }
 }
 
-/// The clause of the error that refuses a declaration for its use of a
-/// cell. It names no rule of the core: the rules of a cell ([B6], and the
-/// accesses that [L3] counts for one) are not in the checker yet, so that
-/// it accepts no program with a cell.
-pub const CELLS_NOT_CHECKED: &str = "cells are not checked yet";
-
-/// The error that refuses the declaration `name` for its use of a cell.
-fn cell_not_checked(name: &str, line: u32) -> Error {
-    Error {
-        control: name.to_string(),
-        line,
-        clause: CELLS_NOT_CHECKED,
-        message: format!(
-            "`{name}` uses a cell, in its signature or in its body, and the checker does not have the rules of a cell yet (core [B6], [L3]): it accepts no such declaration"
-        ),
-        counterexample: None,
-    }
+/// Whether `place` is the place of an opening `&~open(p)`: the contents of
+/// a cell ([E-Open]).
+fn opens(place: &Place) -> bool {
+    place
+        .steps
+        .iter()
+        .any(|step| matches!(step, PlaceStep::Open(_)))
 }
 
-/// No form of a cell reaches the search: a declaration that uses one is
-/// refused before its body is read ([`CELLS_NOT_CHECKED`]).
-fn cell_refused() -> ! {
-    unreachable!("a declaration that uses a cell is refused before its body is read")
+/// [I7]: the contents of a cell where it is opened are a logical name of
+/// their own, of which nothing is known. No term of the cell speaks of
+/// them, and another task may have written them since the last opening.
+fn translate_opening(solver: &mut Solver, contents: &Type) -> LinearTerm {
+    let id = solver.fresh_var("_open".to_string(), None, false);
+    solver.register_sort(id, contents);
+    LinearTerm::var(id)
 }
 
 /// Checks every function, named boundary, and defined control of `program`.
@@ -500,7 +493,7 @@ fn subst_place(place: &Place, args: &[Expr]) -> Place {
             .steps
             .iter()
             .map(|step| match step {
-                PlaceStep::Open(_) => cell_refused(),
+                PlaceStep::Open(ty) => PlaceStep::Open(ty.clone()),
                 PlaceStep::Field(sid, fidx, ty) => PlaceStep::Field(*sid, *fidx, ty.clone()),
                 PlaceStep::Index(idx, ty) => {
                     PlaceStep::Index(subst_parameters(idx, args), ty.clone())
@@ -526,7 +519,7 @@ fn unfold_place(program: &Program, place: &Place) -> Place {
             .steps
             .iter()
             .map(|step| match step {
-                PlaceStep::Open(_) => cell_refused(),
+                PlaceStep::Open(ty) => PlaceStep::Open(ty.clone()),
                 PlaceStep::Field(sid, fidx, ty) => PlaceStep::Field(*sid, *fidx, ty.clone()),
                 PlaceStep::Index(idx, ty) => {
                     PlaceStep::Index(unfold_functions(program, idx), ty.clone())
@@ -549,7 +542,10 @@ fn unfold_place(program: &Program, place: &Place) -> Place {
 /// depends on the names it is read in ([`applied`]).
 fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
     match expr {
-        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
+        Expr::Cell(inner, ty) => Expr::Cell(Box::new(unfold_functions(program, inner)), ty.clone()),
+        Expr::Contents(inner, ty) => {
+            Expr::Contents(Box::new(unfold_functions(program, inner)), ty.clone())
+        }
         Expr::Apply(var, arguments, ty) => Expr::Apply(
             *var,
             arguments
@@ -672,7 +668,10 @@ fn unfold_functions(program: &Program, expr: &Expr) -> Expr {
 
 fn subst_parameters(expr: &Expr, args: &[Expr]) -> Expr {
     match expr {
-        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
+        Expr::Cell(inner, ty) => Expr::Cell(Box::new(subst_parameters(inner, args)), ty.clone()),
+        Expr::Contents(inner, ty) => {
+            Expr::Contents(Box::new(subst_parameters(inner, args)), ty.clone())
+        }
         Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => {
             unreachable!("the body of a function or a lambda holds no callable ([W14], [W15])")
         }
@@ -1025,7 +1024,7 @@ fn translate_place(program: &Program, solver: &mut Solver, place: &Place, env: &
     let mut cur = env.lookup(VarRef::Local(place.root));
     for step in &place.steps {
         match step {
-            PlaceStep::Open(_) => cell_refused(),
+            PlaceStep::Open(contents) => cur = translate_opening(solver, contents),
             PlaceStep::Field(sid, fidx, fty) => {
                 cur = translate_field_term(solver, cur, *sid, *fidx, fty);
             }
@@ -1148,7 +1147,9 @@ fn functional_update(
         return new_val;
     };
     match first {
-        PlaceStep::Open(_) => cell_refused(),
+        PlaceStep::Open(_) => unreachable!(
+            "a write to the contents of a cell gives no name a new value, and is no update ([I7])"
+        ),
         PlaceStep::Range(..) => unreachable!("a range is part of no place that is written ([C1])"),
         PlaceStep::Bytes => {
             unreachable!("the bytes of a text are part of no place that is written ([C1])")
@@ -1214,7 +1215,13 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
         return LinearTerm::constant(c);
     }
     match &unfolded {
-        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
+        // [I7]: a cell that is made, and what `contents` gives of one, are
+        // names of which nothing is known.
+        Expr::Cell(_, ty) | Expr::Contents(_, ty) => {
+            let id = solver.fresh_var("_cell".to_string(), None, false);
+            solver.register_sort(id, ty);
+            LinearTerm::var(id)
+        }
         // [I8]: a call of a callable parameter; one with a `Bool` result is
         // a formula, named below ([I13]).
         Expr::Apply(var, arguments, ty) if *ty != Type::Bool => {
@@ -1808,7 +1815,8 @@ fn check_place_obligations(
     let mut cur = env.lookup(VarRef::Local(place.root));
     for step in &place.steps {
         match step {
-            PlaceStep::Open(_) => cell_refused(),
+            // No step with an obligation follows an opening ([C1]).
+            PlaceStep::Open(_) => {}
             PlaceStep::Field(sid, fidx, fty) => {
                 cur = translate_field_term(solver, cur, *sid, *fidx, fty);
             }
@@ -1900,7 +1908,18 @@ fn check_expr_obligations(
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
     match expr {
-        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
+        Expr::Cell(inner, _) | Expr::Contents(inner, _) => check_expr_obligations(
+            program,
+            solver,
+            inner,
+            guard,
+            env,
+            control,
+            line,
+            visible_vars,
+            in_loop,
+            certificates,
+        ),
         // [P8]: a call of a function parameter has no precondition; its
         // arguments carry their own obligations, in order.
         Expr::Apply(_, arguments, _) => {
@@ -2460,7 +2479,23 @@ fn check_expr_pure_ownership(
     line: u32,
 ) -> Result<(), Error> {
     match expr {
-        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
+        // A cell that a function makes consumes the value given for it, as
+        // a box does ([E-Cell]).
+        Expr::Cell(inner, ty) => {
+            if !consumed && program.kind(ty) == Kind::Must {
+                return Err(Error {
+                    control: control.to_string(),
+                    line,
+                    clause: "O3a",
+                    message: "temporary value of kind `must` cannot be discarded".to_string(),
+                    counterexample: None,
+                });
+            }
+            check_expr_pure_ownership(program, param_types, inner, true, control, line)
+        }
+        Expr::Contents(..) => {
+            unreachable!("`contents` stands in no function and no lambda ([W5a])")
+        }
         Expr::Apply(..) | Expr::Lambda(..) | Expr::Callee(..) => {
             unreachable!("the body of a function or a lambda holds no callable ([W14], [W15])")
         }
@@ -2664,15 +2699,6 @@ fn check_function(
     function: &Function,
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
-    if function
-        .parameters
-        .iter()
-        .any(|parameter| program.cell_occurs(&parameter.ty))
-        || program.cell_occurs(&function.result)
-        || crate::typed::cell_form_occurs(&function.body)
-    {
-        return Err(cell_not_checked(&function.name, 1));
-    }
     let fn_param_tys: Vec<Type> = function.parameters.iter().map(|p| p.ty.clone()).collect();
     if function.lambda.is_some() {
         // [P9]: a lambda's body is checked at the statement that gives it,
@@ -2742,7 +2768,7 @@ fn check_function(
 
 fn collect_read_vars(expr: &Expr, out: &mut Vec<VarId>) {
     match expr {
-        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
+        Expr::Cell(inner, _) | Expr::Contents(inner, _) => collect_read_vars(inner, out),
         // A callable parameter is not read by a call of it ([W14]); a
         // lambda reads the names it captures ([W15]).
         Expr::Apply(_, args, _) | Expr::Lambda(_, args, _) => {
@@ -3596,7 +3622,11 @@ impl<'a> BodyChecker<'a> {
                 }
                 Ok(())
             }
-            Expr::Box(inner, _) => self.check_consume_expr(inner, r_i, line, visible_vars, in_loop),
+            // A box and a cell consume what they are made of, and
+            // `contents` its cell ([E-Box], [E-Cell]).
+            Expr::Box(inner, _) | Expr::Cell(inner, _) | Expr::Contents(inner, _) => {
+                self.check_consume_expr(inner, r_i, line, visible_vars, in_loop)
+            }
             Expr::Borrow(_, place, _) => {
                 self.check_available(place.root, r_i, line, visible_vars, in_loop)?;
                 for idx in place.steps.iter().flat_map(PlaceStep::exprs) {
@@ -3618,7 +3648,22 @@ impl<'a> BodyChecker<'a> {
         in_loop: bool,
     ) -> Result<(), Error> {
         match expr {
-            Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
+            // What `cell(e)` or `contents(e)` gives where it is only read
+            // is a temporary value, as a box is ([E-Temp]).
+            Expr::Cell(inner, ty) | Expr::Contents(inner, ty) => {
+                if self.program.kind(ty) == Kind::Must
+                    && self.is_feasible(r_i, visible_vars, in_loop)
+                {
+                    return Err(Error {
+                        control: self.owner_name.clone(),
+                        line,
+                        clause: "O3a",
+                        message: "temporary value of kind `must` cannot be discarded".to_string(),
+                        counterexample: None,
+                    });
+                }
+                self.check_consume_expr(inner, r_i, line, visible_vars, in_loop)
+            }
             // A call reads its arguments, and a lambda the names it
             // captures, which are available where the operation is
             // ([W15]).
@@ -4159,6 +4204,8 @@ impl<'a> BodyChecker<'a> {
             return out;
         }
         match expr {
+            // [I7]: a write through an opening gives no name a new value.
+            Expr::Borrow(_, place, _) if opens(place) => {}
             Expr::Borrow(_, place, _) => {
                 out.push((r_i, place.root));
                 for (lg, rv) in self.var_loan_roots[place.root].clone() {
@@ -4417,7 +4464,9 @@ impl<'a> BodyChecker<'a> {
         env: &Env,
         cumulative: bool,
     ) {
-        if guard == bdd::FALSE {
+        // [I7]: a write to the contents of a cell gives the cell, and what
+        // holds it, no new logical name.
+        if guard == bdd::FALSE || opens(place) {
             return;
         }
         // Alternative outcomes write from their common entry state. Multiple
@@ -5572,6 +5621,7 @@ impl<'a> BodyChecker<'a> {
         if let Expr::Borrow(_, place, _) = value
             && !crate::resolve::is_range(place)
             && !crate::resolve::is_bytes(place)
+            && !opens(place)
         {
             self.bind_local_borrow(var, at.reach, place, &at.env);
         } else if let Expr::Var(VarRef::Local(src), ty) = value
@@ -7231,7 +7281,11 @@ fn freeze_place(program: &Program, solver: &mut Solver, place: &Place, env: &Env
         .steps
         .iter()
         .filter_map(|s| match s {
-            PlaceStep::Open(_) => cell_refused(),
+            PlaceStep::Open(_) => {
+                unreachable!(
+                    "an opening is a logical name of its own, and abbreviates no place ([I7])"
+                )
+            }
             PlaceStep::Field(sid, fidx, ty) => Some(FrozenStep::Field(*sid, *fidx, ty.clone())),
             PlaceStep::Index(idx_expr, ty) => {
                 let it = translate_term(program, solver, idx_expr, env);
@@ -7314,7 +7368,7 @@ fn outcome_control(program: &Program, outcome: OutcomeId) -> Option<ControlId> {
 
 fn max_param_index(expr: &Expr) -> usize {
     match expr {
-        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
+        Expr::Cell(inner, _) | Expr::Contents(inner, _) => max_param_index(inner),
         // The callable parameter called is a parameter the formula names.
         Expr::Apply(var, args, _) => args
             .iter()
@@ -7432,15 +7486,6 @@ fn check_boundary(
     certificates: &mut Proofs,
     warnings: &mut Vec<crate::surface::Warning>,
 ) -> Result<bool, Error> {
-    if boundary
-        .parameters
-        .iter()
-        .any(|parameter| program.cell_occurs(&parameter.ty))
-        || program.unit_uses_cell(&boundary.body)
-        || program.unit_uses_cell(&boundary.contingency)
-    {
-        return Err(cell_not_checked(&boundary.name, boundary.line));
-    }
     // 1. Check `B₁` (`boundary.body`) with `permits_faults = true` and `retains` checked ([F6]).
     let (solver1, site_atoms1) = solver_for_control_body(program, &boundary.body);
     let var_count1 = boundary.body.vars.len();
@@ -7582,14 +7627,6 @@ fn check_control(
     warnings: &mut Vec<crate::surface::Warning>,
 ) -> Result<(), Error> {
     let body = control.body.as_ref().expect("a defined control");
-    if program.control_uses_cell(control) {
-        let line = body
-            .bodies
-            .first()
-            .and_then(|root| root.statements.first())
-            .map_or(1, |statement| statement.line);
-        return Err(cell_not_checked(&control.name, line));
-    }
     let (solver, site_atoms) = solver_for_control_body(program, body);
     let var_count = body.vars.len();
     let constants = find_constant_locals(program, body, control.parameters.len());
@@ -7678,6 +7715,10 @@ enum LoanRoot {
     /// which the caller lent before the call and which nothing in it can
     /// change: what a payload `∈ y.*` may hold ([T4], [L4]).
     ParamHeld(usize),
+    /// The contents of the cell at the place, which has the cell type
+    /// given: a place of their own and no part of the cell's ([B6],
+    /// section 7.5).
+    Contents(Box<LoanPlace>, Type),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -7694,7 +7735,69 @@ struct LoanPlace {
 
 impl LoanPlace {
     fn overlaps(&self, other: &LoanPlace) -> bool {
-        self.root == other.root && self.steps.iter().zip(&other.steps).all(|(a, b)| a == b)
+        match (&self.root, &other.root) {
+            // The contents of two cells are one place unless the two
+            // cannot be one cell (section 7.5). A loan on the contents has
+            // no path of its own: a borrow made through an opening is a
+            // borrow behind the name of the opening.
+            (LoanRoot::Contents(cell, ty), LoanRoot::Contents(other_cell, other_ty)) => {
+                one_cell(cell, ty, other_cell, other_ty)
+            }
+            // The contents of a cell are no part of a place of a name.
+            (LoanRoot::Contents(..), _) | (_, LoanRoot::Contents(..)) => false,
+            (root, other_root) => {
+                root == other_root && self.steps.iter().zip(&other.steps).all(|(a, b)| a == b)
+            }
+        }
+    }
+}
+
+/// How a command waits ([L3] (a)), in the words of the message: by an
+/// `await`,
+const AWAIT: &str = "`await`";
+/// or by the supervision of an `async boundary`, whose body waits in the
+/// supervising task.
+const SUPERVISE: &str = "supervise an `async boundary`, whose body waits,";
+
+/// Whether a cell type mentions a type parameter: the resource that stands
+/// for one in an abstract instance (`‹f.p›`), in the type or in the name
+/// of an instance it holds.
+fn mentions_a_parameter(ty: &Type) -> bool {
+    ty.to_string().contains('‹')
+}
+
+/// Whether two cell types are taken for one: unless they differ and
+/// neither mentions a type parameter (section 7.5, [L3]).
+fn one_cell_type(a: &Type, b: &Type) -> bool {
+    a == b || mentions_a_parameter(a) || mentions_a_parameter(b)
+}
+
+/// Whether two places that do not overlap are told apart by their roots:
+/// both are places of names that own their values, or both are places
+/// behind one borrow name. Two borrow names may refer to one cell, and so
+/// may a borrow name and a name that owns (section 7.5).
+fn told_apart(a: &LoanRoot, b: &LoanRoot) -> bool {
+    match (a, b) {
+        (LoanRoot::Owned(_), LoanRoot::Owned(_)) => true,
+        (LoanRoot::Behind(..), LoanRoot::Behind(..)) => a == b,
+        _ => false,
+    }
+}
+
+/// Whether the cells at the places `a` and `b`, of the cell types given,
+/// are taken for one cell (section 7.5).
+fn one_cell(a: &LoanPlace, a_ty: &Type, b: &LoanPlace, b_ty: &Type) -> bool {
+    one_cell_type(a_ty, b_ty) && (a.overlaps(b) || !told_apart(&a.root, &b.root))
+}
+
+/// The borrow name through which a place with the root `root` is reached,
+/// with the fields of its view that lead to the borrow: for the contents
+/// of a cell, the name through which the cell is reached ([L1]).
+fn reached_through(root: &LoanRoot) -> Option<(VarId, &[(StructId, usize)])> {
+    match root {
+        LoanRoot::Behind(var, prefix) => Some((*var, prefix)),
+        LoanRoot::Contents(cell, _) => reached_through(&cell.root),
+        LoanRoot::Owned(_) | LoanRoot::ParamOrigin(_) | LoanRoot::ParamHeld(_) => None,
     }
 }
 
@@ -7794,12 +7897,41 @@ fn view_borrow_field_paths(
 }
 
 fn place_to_loan_place(program: &Program, body: &ControlBody, place: &Place) -> LoanPlace {
-    let root_ty = &body.vars[place.root].ty;
+    let opening = place
+        .steps
+        .iter()
+        .position(|step| matches!(step, PlaceStep::Open(_)));
+    let Some(at) = opening else {
+        return loan_place_of(program, body, place.root, &place.steps);
+    };
+    let PlaceStep::Open(contents) = &place.steps[at] else {
+        unreachable!("the step that was found")
+    };
+    // The contents of a cell are a place of their own ([B6]). Nothing
+    // follows the opening but the step into a box that the contents are
+    // ([C1]), which names no part.
+    LoanPlace {
+        root: LoanRoot::Contents(
+            Box::new(loan_place_of(program, body, place.root, &place.steps[..at])),
+            Type::Cell(Box::new(contents.clone())),
+        ),
+        steps: Vec::new(),
+    }
+}
+
+/// The place of the name `root` with `steps`, none of which is an opening.
+fn loan_place_of(
+    program: &Program,
+    body: &ControlBody,
+    root: VarId,
+    steps: &[PlaceStep],
+) -> LoanPlace {
+    let root_ty = &body.vars[root].ty;
     let convert_steps = |steps: &[PlaceStep]| -> Vec<LoanStep> {
         steps
             .iter()
             .filter_map(|s| match s {
-                PlaceStep::Open(_) => cell_refused(),
+                PlaceStep::Open(_) => unreachable!("the place of an opening is taken apart at it"),
                 PlaceStep::Field(sid, fidx, _) => Some(LoanStep::Field(*sid, *fidx)),
                 PlaceStep::Index(_, _) => Some(LoanStep::Elem),
                 // [L1]: a slice is a loan on an element, which covers every
@@ -7815,19 +7947,19 @@ fn place_to_loan_place(program: &Program, body: &ControlBody, place: &Place) -> 
     let lent_view = lent_view(program, root_ty);
     if matches!(root_ty, Type::Ref(_, _)) && lent_view.is_none() {
         return LoanPlace {
-            root: LoanRoot::Behind(place.root, Vec::new()),
-            steps: convert_steps(&place.steps),
+            root: LoanRoot::Behind(root, Vec::new()),
+            steps: convert_steps(steps),
         };
     }
     if program.is_view(root_ty) || lent_view.is_some() {
         let mut prefix = Vec::new();
-        for (idx, step) in place.steps.iter().enumerate() {
+        for (idx, step) in steps.iter().enumerate() {
             if let PlaceStep::Field(sid, fidx, fty) = step {
                 prefix.push((*sid, *fidx));
                 if matches!(fty, Type::Ref(_, _)) {
                     return LoanPlace {
-                        root: LoanRoot::Behind(place.root, prefix),
-                        steps: convert_steps(&place.steps[idx + 1..]),
+                        root: LoanRoot::Behind(root, prefix),
+                        steps: convert_steps(&steps[idx + 1..]),
                     };
                 }
             } else {
@@ -7837,14 +7969,14 @@ fn place_to_loan_place(program: &Program, body: &ControlBody, place: &Place) -> 
     }
     // A place within the view behind an `&~V` that goes through none of
     // its borrows is a place behind the parameter itself.
-    let root = if lent_view.is_some() {
-        LoanRoot::Behind(place.root, Vec::new())
+    let at = if lent_view.is_some() {
+        LoanRoot::Behind(root, Vec::new())
     } else {
-        LoanRoot::Owned(place.root)
+        LoanRoot::Owned(root)
     };
     LoanPlace {
-        root,
-        steps: convert_steps(&place.steps),
+        root: at,
+        steps: convert_steps(steps),
     }
 }
 
@@ -7865,7 +7997,7 @@ fn on_the_view(root: &LoanRoot, view: VarId) -> bool {
     match root {
         LoanRoot::Owned(v) | LoanRoot::ParamOrigin(v) => *v == view,
         LoanRoot::Behind(v, prefix) => *v == view && prefix.is_empty(),
-        LoanRoot::ParamHeld(_) => false,
+        LoanRoot::ParamHeld(_) | LoanRoot::Contents(..) => false,
     }
 }
 
@@ -7985,7 +8117,7 @@ fn decompose_place_expr<'e>(
 
 fn collect_expr_mentions(expr: &Expr, out: &mut BTreeSet<VarId>) {
     match expr {
-        Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
+        Expr::Cell(inner, _) | Expr::Contents(inner, _) => collect_expr_mentions(inner, out),
         Expr::Apply(_, items, _) | Expr::Lambda(_, items, _) => {
             for item in items {
                 collect_expr_mentions(item, out);
@@ -8227,6 +8359,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             LoanRoot::ParamHeld(pidx) => {
                 format!("origin({}.*)", self.bc.body.vars[*pidx].name)
             }
+            LoanRoot::Contents(cell, _) => format!("open({})", self.describe_place(cell)),
         };
         for step in &place.steps {
             match step {
@@ -8746,9 +8879,9 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
     ) -> Result<(), Error> {
         let loan_count = self.loans.len();
         for lid in 0..loan_count {
-            let (l_place, l_mode, l_created, l_holders) = {
+            let (l_place, l_mode) = {
                 let l = &self.loans[lid];
-                (l.place.clone(), l.mode, l.created_on, l.holders.clone())
+                (l.place.clone(), l.mode)
             };
             if !l_place.overlaps(access_place) {
                 continue;
@@ -8756,41 +8889,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             if !is_write && l_mode == BorrowMode::Shared {
                 continue;
             }
-            let mut through_guard = bdd::FALSE;
-            let mut holder_live = bdd::FALSE;
-            for Holding {
-                holder: h,
-                guard: hg,
-                ..
-            } in &l_holders
-            {
-                if Some(*h) == through {
-                    through_guard = self.bc.solver.bdd.or(through_guard, *hg);
-                }
-                let used = match h {
-                    Holder::Temp(_) => {
-                        if active_temps.contains(h) {
-                            ctx.r_i
-                        } else {
-                            bdd::FALSE
-                        }
-                    }
-                    Holder::Var(vid) => {
-                        let after = ctx.after_live.get(vid).copied().unwrap_or(bdd::FALSE);
-                        if ctx.later_in_stmt.contains(vid) {
-                            self.bc.solver.bdd.or(after, ctx.r_i)
-                        } else {
-                            after
-                        }
-                    }
-                };
-                let h_live = self.bc.solver.bdd.and(*hg, used);
-                holder_live = self.bc.solver.bdd.or(holder_live, h_live);
-            }
-            let not_through = self.bc.solver.bdd.not(through_guard);
-            let r_not_through = self.bc.solver.bdd.and(ctx.r_i, not_through);
-            let created_and_live = self.bc.solver.bdd.and(l_created, holder_live);
-            let conflict = self.bc.solver.bdd.and(r_not_through, created_and_live);
+            let conflict = self.conflict(lid, through, ctx, active_temps);
             if conflict != bdd::FALSE {
                 let desc = self.describe_place(&l_place);
                 let action = if is_write { "write" } else { "read" };
@@ -8798,6 +8897,219 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 let msg = format!(
                     "cannot {action} `{access_desc}` while `{desc}` is lent and its borrow is still used"
                 );
+                require_entailment(
+                    &mut self.bc.solver,
+                    conflict,
+                    &self.bc.owner_name,
+                    line,
+                    "L3",
+                    msg,
+                    ctx.visible,
+                    ctx.in_loop,
+                    self.bc.certificates,
+                )?;
+            }
+        }
+        if is_write {
+            self.check_cells_written(access_place, through, ctx, active_temps, line)?;
+        }
+        Ok(())
+    }
+
+    /// The histories on which an access of this statement that does not
+    /// go through the loan `lid` is made while the loan is live ([L2],
+    /// [L3]).
+    fn conflict(
+        &mut self,
+        lid: usize,
+        through: Option<Holder>,
+        ctx: &EvalCtx<'_>,
+        active_temps: &[Holder],
+    ) -> Formula {
+        let (l_created, l_holders) = {
+            let l = &self.loans[lid];
+            (l.created_on, l.holders.clone())
+        };
+        let mut through_guard = bdd::FALSE;
+        let mut holder_live = bdd::FALSE;
+        for Holding {
+            holder: h,
+            guard: hg,
+            ..
+        } in &l_holders
+        {
+            if Some(*h) == through {
+                through_guard = self.bc.solver.bdd.or(through_guard, *hg);
+            }
+            let used = match h {
+                Holder::Temp(_) => {
+                    if active_temps.contains(h) {
+                        ctx.r_i
+                    } else {
+                        bdd::FALSE
+                    }
+                }
+                Holder::Var(vid) => {
+                    let after = ctx.after_live.get(vid).copied().unwrap_or(bdd::FALSE);
+                    if ctx.later_in_stmt.contains(vid) {
+                        self.bc.solver.bdd.or(after, ctx.r_i)
+                    } else {
+                        after
+                    }
+                }
+            };
+            let h_live = self.bc.solver.bdd.and(*hg, used);
+            holder_live = self.bc.solver.bdd.or(holder_live, h_live);
+        }
+        let not_through = self.bc.solver.bdd.not(through_guard);
+        let r_not_through = self.bc.solver.bdd.and(ctx.r_i, not_through);
+        let created_and_live = self.bc.solver.bdd.and(l_created, holder_live);
+        self.bc.solver.bdd.and(r_not_through, created_and_live)
+    }
+
+    /// Whether a loan on the contents of a cell is held in this body.
+    fn lends_contents(&self) -> bool {
+        self.loans
+            .iter()
+            .any(|loan| matches!(loan.place.root, LoanRoot::Contents(..)))
+    }
+
+    /// The type of the place `place`, where its root and its steps tell it.
+    fn place_type(&self, place: &LoanPlace) -> Option<Type> {
+        let program = self.bc.program;
+        let mut ty = match &place.root {
+            LoanRoot::Owned(var) => self.bc.body.vars[*var].ty.clone(),
+            LoanRoot::Behind(var, prefix) => match prefix.last() {
+                // Behind a borrow of a view: what that field refers to.
+                Some(&(sid, fidx)) => program.structs[sid].fields[fidx].ty.deref_type().clone(),
+                None => self.bc.body.vars[*var].ty.deref_type().clone(),
+            },
+            LoanRoot::Contents(_, Type::Cell(contents)) => (**contents).clone(),
+            LoanRoot::Contents(..) | LoanRoot::ParamOrigin(_) | LoanRoot::ParamHeld(_) => {
+                return None;
+            }
+        };
+        for step in &place.steps {
+            ty = match step {
+                LoanStep::Field(sid, fidx) => program.structs[*sid].fields[*fidx].ty.clone(),
+                LoanStep::Elem => match ty.unboxed() {
+                    Type::Vector(element) => (**element).clone(),
+                    Type::Map(_, value) => (**value).clone(),
+                    _ => return None,
+                },
+            };
+        }
+        Some(ty)
+    }
+
+    /// [L3] (c): a write to a place is a write to the contents of every
+    /// cell in it. The contents of a cell elsewhere are written with them
+    /// where that cell is taken for one of those (section 7.5): where it
+    /// has the type of one, and the roots of the two places do not tell
+    /// them apart.
+    fn check_cells_written(
+        &mut self,
+        written: &LoanPlace,
+        through: Option<Holder>,
+        ctx: &EvalCtx<'_>,
+        active_temps: &[Holder],
+        line: u32,
+    ) -> Result<(), Error> {
+        if !self.lends_contents() {
+            return Ok(());
+        }
+        // The cell types within the place; `None` where its type is not
+        // told, and it is taken to hold a cell of every type.
+        let within = self
+            .place_type(written)
+            .map(|ty| self.bc.program.cells_within(&ty));
+        for lid in 0..self.loans.len() {
+            let (cell, cell_ty) = match &self.loans[lid].place.root {
+                LoanRoot::Contents(cell, cell_ty) => ((**cell).clone(), cell_ty.clone()),
+                _ => continue,
+            };
+            let written_with = cell.overlaps(written)
+                || (!told_apart(&cell.root, &written.root)
+                    && within
+                        .as_ref()
+                        .is_none_or(|types| types.iter().any(|ty| one_cell_type(ty, &cell_ty))));
+            if !written_with {
+                continue;
+            }
+            let conflict = self.conflict(lid, through, ctx, active_temps);
+            if conflict != bdd::FALSE {
+                let desc = self.describe_place(&self.loans[lid].place.clone());
+                let access_desc = self.describe_place(written);
+                let msg = format!(
+                    "cannot write `{access_desc}` while `{desc}` is lent and its borrow is still used: a write to a place writes the contents of every cell in it"
+                );
+                require_entailment(
+                    &mut self.bc.solver,
+                    conflict,
+                    &self.bc.owner_name,
+                    line,
+                    "L3",
+                    msg,
+                    ctx.visible,
+                    ctx.in_loop,
+                    self.bc.certificates,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    /// [L3] (a) and (b): the writes that the command of a statement makes
+    /// to the contents of cells when its operands are evaluated, so that a
+    /// borrow among their values, which `active_temps` hold, is used after
+    /// them ([L2]). (a) A command that waits, an `await` or the
+    /// supervision of an `async boundary`, writes the contents of every
+    /// cell: another task may open any of them while this one waits.
+    /// `waits` says how the command waits, in the words of the message.
+    /// (b) An operand that gives a way to a cell and does not lend it
+    /// exclusively writes the contents of every cell of that type: the
+    /// operation may open every cell it is given a way to.
+    fn check_command_cells(
+        &mut self,
+        waits: Option<&str>,
+        arguments: &[Expr],
+        ctx: &EvalCtx<'_>,
+        active_temps: &[Holder],
+        line: u32,
+    ) -> Result<(), Error> {
+        if !self.lends_contents() {
+            return Ok(());
+        }
+        let mut given = Vec::new();
+        for argument in arguments {
+            for ty in self.bc.program.cells_shared_by(&argument.ty()) {
+                if !given.contains(&ty) {
+                    given.push(ty);
+                }
+            }
+        }
+        for lid in 0..self.loans.len() {
+            let cell_ty = match &self.loans[lid].place.root {
+                LoanRoot::Contents(_, cell_ty) => cell_ty.clone(),
+                _ => continue,
+            };
+            let way = given.iter().find(|ty| one_cell_type(ty, &cell_ty));
+            if waits.is_none() && way.is_none() {
+                continue;
+            }
+            let conflict = self.conflict(lid, None, ctx, active_temps);
+            if conflict != bdd::FALSE {
+                let desc = self.describe_place(&self.loans[lid].place.clone());
+                let msg = if let Some(waits) = waits {
+                    format!(
+                        "cannot {waits} while `{desc}` is lent and its borrow is still used: an `await` writes the contents of every cell"
+                    )
+                } else {
+                    let ty = way.expect("a way to a cell of the type");
+                    format!(
+                        "cannot give a way to a cell of the type `{ty}` while `{desc}` is lent and its borrow is still used: the operation may open the cell"
+                    )
+                };
                 require_entailment(
                     &mut self.bc.solver,
                     conflict,
@@ -8878,7 +9190,13 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         line: u32,
     ) -> Result<Vec<CarriedLoan>, Error> {
         match expr {
-            Expr::Cell(..) | Expr::Contents(..) => cell_refused(),
+            // `cell(e)` and `contents(e)` consume their operand ([E-Cell]):
+            // of a name that is not `copy` a move, which is a write to it
+            // ([L3]). Neither value holds a borrow ([W6]).
+            Expr::Cell(inner, _) | Expr::Contents(inner, _) => {
+                self.eval_loan_expr(inner, true, ctx, active_temps, line)?;
+                Ok(Vec::new())
+            }
             // [L1]: a lambda lends each name it captures shared, as `&z`
             // does, and gives the loans to what it is an operand of, as the
             // view of its captures does (section 4.3); a captured name of
@@ -9008,10 +9326,12 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     self.eval_loan_expr(ie, false, &ictx, active_temps, line)?;
                 }
                 let lp = place_to_loan_place(self.bc.program, self.bc.body, place);
-                let through = match &lp.root {
-                    LoanRoot::Behind(v, _) => Some(Holder::Var(*v)),
-                    _ => None,
-                };
+                let through = reached_through(&lp.root).map(|(var, _)| Holder::Var(var));
+                // [L1]: an opening reads the cell, and is an exclusive
+                // loan on its contents.
+                if let LoanRoot::Contents(cell, _) = &lp.root {
+                    self.check_access(cell, false, through, ctx, active_temps, line)?;
+                }
                 self.check_access(
                     &lp,
                     *mode == BorrowMode::Exclusive,
@@ -9084,8 +9404,8 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     guard: ctx.r_i,
                     exclusive_field_only: false,
                 }];
-                if let LoanRoot::Behind(var, prefix) = &lp.root {
-                    let inherited = self.inherited_behind(*var, prefix, ctx.r_i);
+                if let Some((var, prefix)) = reached_through(&lp.root) {
+                    let inherited = self.inherited_behind(var, prefix, ctx.r_i);
                     self.attach_holder_loans(temp, &inherited, ctx.r_i);
                     ret.extend(inherited);
                 } else if self.lends_a_view(&lp, &place.ty) {
@@ -9368,11 +9688,17 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         let program = self.bc.program;
         let body = self.bc.body;
         let is_outside = |root: &LoanRoot| -> bool {
+            // The contents of a cell are outside the loop where the cell is.
+            let mut root = root;
+            while let LoanRoot::Contents(cell, _) = root {
+                root = &cell.root;
+            }
             match root {
                 LoanRoot::ParamOrigin(_) | LoanRoot::ParamHeld(_) => true,
                 LoanRoot::Owned(v) | LoanRoot::Behind(v, _) => {
                     ancestors.contains(&body.vars[*v].body)
                 }
+                LoanRoot::Contents(..) => unreachable!("followed to the place of the cell"),
             }
         };
 
@@ -9845,6 +10171,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 } => {
                     let mut temps = Vec::new();
                     let loans = self.eval_loan_operands(arguments, &ctx, &mut temps, line)?;
+                    self.check_command_cells(None, arguments, &ctx, &temps, line)?;
                     for (param, src) in self.bc.program.controls[*control]
                         .parameters
                         .iter()
@@ -9954,9 +10281,19 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     let mut temps = Vec::new();
                     self.eval_loan_expr(condition, false, &ctx, &mut temps, line)?;
                 }
-                Command::Capture { arguments, .. } => {
+                Command::Capture {
+                    operation,
+                    arguments,
+                    ..
+                } => {
                     let mut temps = Vec::new();
                     let _ = self.eval_loan_operands(arguments, &ctx, &mut temps, line)?;
+                    let waits = matches!(
+                        operation,
+                        Operation::AwaitControl(_) | Operation::AwaitNext(_, _)
+                    )
+                    .then_some(AWAIT);
+                    self.check_command_cells(waits, arguments, &ctx, &temps, line)?;
                 }
                 Command::Decide {
                     site,
@@ -9967,6 +10304,12 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 } => {
                     let mut temps = Vec::new();
                     let arg_loans = self.eval_loan_operands(arguments, &ctx, &mut temps, line)?;
+                    let waits = matches!(
+                        op_kind,
+                        Operation::AwaitControl(_) | Operation::AwaitNext(_, _)
+                    )
+                    .then_some(AWAIT);
+                    self.check_command_cells(waits, arguments, &ctx, &temps, line)?;
                     let contract = op_kind.contract(self.bc.program);
                     for (pos, arm) in arms.iter().enumerate() {
                         let atom = self.bc.atom(*site, pos);
@@ -10088,9 +10431,19 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     let b2_leaves = self.check_body_loans(*b2, in_loop)?;
                     leaves.extend(b2_leaves);
                 }
-                Command::Supervise { arguments, .. } => {
+                Command::Supervise {
+                    boundary,
+                    arguments,
+                } => {
                     let mut temps = Vec::new();
                     let _ = self.eval_loan_operands(arguments, &ctx, &mut temps, line)?;
+                    // The body of an `async boundary` waits in the task
+                    // that supervises it ([E-Supervise]). A boundary is
+                    // given no way to a cell: its parameters own what
+                    // they hold.
+                    if self.bc.program.boundaries[*boundary].is_async {
+                        self.check_command_cells(Some(SUPERVISE), &[], &ctx, &temps, line)?;
+                    }
                 }
                 Command::Again {
                     body: target,
@@ -10158,6 +10511,11 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                                     }
                                     LoanRoot::Behind(_, _) => true,
                                     LoanRoot::Owned(_) => false,
+                                    // [L4]: the contents of a cell behind a
+                                    // parameter are not behind the
+                                    // parameter, and no borrow from an
+                                    // opening leaves the control.
+                                    LoanRoot::Contents(..) => false,
                                 };
                                 if !allowed {
                                     let created_and_held =
@@ -10278,12 +10636,12 @@ fn expr_structural_external_loans(
                     .steps
                     .iter()
                     .all(|step| matches!(step, LoanStep::Field(_, _)));
-            if (matches!(lp.root, LoanRoot::Behind(_, _)) || lends_a_view)
+            if (reached_through(&lp.root).is_some() || lends_a_view)
                 && let Some(inherited) = env.get(&place.root)
             {
-                let shared_field = match &lp.root {
-                    LoanRoot::Behind(var, prefix) => {
-                        lent_view(program, &body.vars[*var].ty).is_some()
+                let shared_field = match reached_through(&lp.root) {
+                    Some((var, prefix)) => {
+                        lent_view(program, &body.vars[var].ty).is_some()
                             && prefix.last().is_some_and(|&(sid, fidx)| {
                                 matches!(
                                     program.structs[sid].fields[fidx].ty,
@@ -10291,7 +10649,7 @@ fn expr_structural_external_loans(
                                 )
                             })
                     }
-                    _ => false,
+                    None => false,
                 };
                 out.extend(
                     inherited

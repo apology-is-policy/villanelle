@@ -284,7 +284,8 @@ piece of program text denotes at a statement.
   the contents of the cell where it is made. Nothing is known of them
   there, whatever an earlier opening of the cell learned or wrote: every
   task that holds a borrow of the cell may have changed them since, and
-  the loan rules end every borrow of them at an `await` (core, [L3]).
+  the loan rules end every borrow of them where the task waits, at an
+  `await` and at the supervision of an `async boundary` (core, [L3] (a)).
   While the name lives it is read and written as a borrow that arrives as
   a parameter is, and a write through it gives the cell no new logical
   name. `cell(e)` and `contents(e)` are logical names of which nothing is
@@ -1434,3 +1435,13 @@ it.
     again in the next. [I10] takes no operation for pure whose signature
     holds a cell: two decisions on it with one borrow of a cell would be
     given one answer, and the contents may have changed between them.
+40. **15 December 2026, [I7], [I10]: where a borrow of the contents
+    ends, and what purity keeps out.** [I7] said that the loan rules end
+    every borrow of the contents of a cell at an `await`; the core's [L3]
+    (a) counts the supervision of an `async boundary` too since this day
+    (core, section 12), and [I7] says "where the task waits". Nothing of
+    the logic changes. A consequence of [I10] that the first entry did not
+    name: the core's [W14] gives only a pure control for a parameter of
+    control type, so a control that is lent a cell is given for none, and
+    a decision on such a parameter stays a decision on a function of its
+    arguments (`v2/tests/cell_rules.rs`).

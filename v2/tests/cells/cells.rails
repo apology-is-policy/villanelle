@@ -20,13 +20,13 @@ control put(common: &cell<queue>, id: u32, from: u32) ■ done
 control take(common: &cell<queue>) ■ got {j: job} │ none
 │ q: &~queue := ~open(common)
 │ Δ q.ready.pop(): item {j} │ empty → ■ none
-│ q.served ← q.served + 1
+│ q.served ← q.served +% 1
 │ ■ got {j}
 ╵
 
 ┄ A connection puts two jobs and takes one, and waits between the three:
 ┄ nothing of the queue is borrowed while it waits.
-async control connection(common: &cell<queue>, name: u32) ■ done {taken: u32} uses io
+async control connection(common: &cell<queue>, name: u32) ⊢ name < 100 ■ done {taken: u32} uses io
 │ Δ put(common, name * 10, name): done
 │ Δ await pulse(): ok
 │ Δ put(common, name * 10 + 1, name): done
@@ -55,19 +55,21 @@ pub control run_serve() ■ served {taken: [u32], left: [u32], count: u32} uses 
 ╵
 
 ┄ A generic struct holds a cell of its type parameter, and a generic
-┄ control opens it.
+┄ control opens it. The control is checked once, for every type of its
+┄ parameter ([U24]): it adds to the contents and assigns nothing of the
+┄ type `t`, which it may not drop ([O4]).
 struct counted<t> {inside: cell<t>, opened: cell<u32>}
 
-control store<t>(holder: &counted<t>, value: t) ■ done
-│ slot: &~t := ~open(holder.inside)
-│ slot ← value
+control store<t>(holder: &counted<[t]>, value: t) ■ done
+│ slot: &~[t] := ~open(holder.inside)
+│ slot.push(value)
 │ times: &~u32 := ~open(holder.opened)
-│ times ← times + 1
+│ times ← times +% 1
 │ ■ done
 ╵
 
-control stored() ■ ok {text: string, times: u32}
-│ holder: counted<string> := counted {cell(""), cell(0)}
+control stored() ■ ok {texts: [string], times: u32}
+│ holder: counted<[string]> := counted {cell([]), cell(0)}
 │ Δ store(holder, "one"): done
 │ Δ store(holder, "two"): done
 │ counted {inside, opened} := holder
@@ -83,24 +85,26 @@ control count_in<t>(slot: &cell<[t]>) ■ counted {n: usize}
 │ ■ counted {len(q)}
 ╵
 
-control trim_to<t>(xs: &~[t], n: usize) ■ done
+control trim_to<t>(xs: &~[t], n: usize) ■ done {cut: [t]}
+│ ~cut: [t] := []
 │ ↻ trim
 │ ║ ? len(xs) ≤ n → □
 │ ║ Δ xs.pop(): item {x} │ empty → □
+│ ║ cut.push(x)
 │ ║ ↑ trim
-│ ■ done
+│ ■ done {cut}
 ╵
 
-control filled() ■ ok {xs: [u32], before: usize}
+control filled() ■ ok {xs: [u32], before: usize, cut: [u32]}
 │ k := cell([1, 2, 3, 4])
 │ Δ count_in(k): counted {before}
-│ Δ trim_to(~open(k), 2): done
+│ Δ trim_to(~open(k), 2): done {cut}
 │ ~v := contents(k)
 │ v.push(10)
-│ ■ ok {v, before}
+│ ■ ok {v, before, cut}
 ╵
 
 //! run run_serve() with [pulse -> ok; pulse -> ok; pulse -> ok; pulse -> ok] => done served {[11, 21], [10, 20], 2}
 //! run serve() with [pulse -> ok; pulse -> ok; pulse -> ok; pulse -> ok] turns [1] => done served {[11, 21], [20, 10], 2}
-//! run stored() => done ok {"two", 2}
-//! run filled() => done ok {[1, 2, 10], 4}
+//! run stored() => done ok {["one", "two"], 2}
+//! run filled() => done ok {[1, 2, 10], 4, [4, 3]}

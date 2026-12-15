@@ -9821,6 +9821,261 @@ The seven that pass change nothing a program can show, and stay:
   type with such a key within it holds a cell itself. The same branch was
   dead in the search for a float in a key.
 
+### 16.221 The checker's rules for a cell, 15 December 2026
+
+The second step for the cell of section 16.220: the checker has the rules
+that the core and the fact logic give one, and no longer refuses a
+program that uses a cell by name. **The cell is still not done.** Compiled
+code refuses, by name, every program that uses one
+(`codegen::cells_not_compiled`, section 16.220), the generator writes no
+cell, and the promise and `await first` are neither specified nor built.
+
+- **The fact logic.** A cell has a sort of its own (`SortTag::Cell`,
+  [S3]). An opening is a logical name of its own for the contents, of
+  which nothing is known (`check::translate_opening`, [I7]), and so are
+  `cell(e)` and `contents(e)`. The name of an opening is read and written
+  as a borrow that arrives as a parameter is: it abbreviates no place
+  (`check_bind`), a write through it renames nothing (`write_place`
+  returns for a place that opens, and `expr_loan_roots` gives an opening
+  no roots). A control whose signature holds a cell is not pure
+  (`Control::is_pure`, [I10]), so `resolve` gives none for a parameter of
+  control type ([W14]).
+- **Ownership.** `cell(e)` and `contents(e)` consume their operand as a
+  box does, and what either gives where it is only read is a temporary
+  value ([O2], [O3a]).
+- **The loan rules.** The contents of a cell are a place of their own in
+  the loan pass: `LoanRoot::Contents`, with the place of the cell and its
+  cell type, which `place_to_loan_place` gives for the place of an
+  opening. Two such places overlap where the two cells are taken for one
+  (`one_cell`, section 7.5 of the core): their types are equal or one
+  mentions a type parameter (`one_cell_type`), and the places of the
+  cells overlap or their roots do not tell them apart (`told_apart`: two
+  names that own, or two places behind one borrow name, are told apart).
+  They overlap no place of a name. [L1]: an opening reads its cell, is an
+  exclusive loan on the contents, and holds the loans of the borrow name
+  through which the cell is reached (`reached_through`). [L3] (a) and
+  (b): `check_command_cells`, after the operands of a decision, a capture
+  and a `spawn`, for a command that waits and for each cell type that an
+  operand gives a shared way to (`Program::cells_shared_by`, in the
+  contents of a cell too). [L3] (c): `check_cells_written`, with every
+  write, for the cells in the place written and for those taken for one
+  of them (`Program::cells_within`). [L4]: a loan on the contents of a
+  cell is on no place behind a parameter, so no borrow from an opening
+  leaves its control.
+
+**Two corrections of the specification, found while the rules were
+written.** Each was a program that the oracle and the checker were asked
+about before the tests were pinned.
+
+- *The supervision of an `async boundary`* (RC55, review section 5).
+  [L3] (a) named the `await` alone. The body of an `async boundary` waits
+  in the task that supervises it ([E-Supervise]), so an opening held
+  across `supervise` is dead where a member that had the turn opened the
+  cell. The oracle found the run
+  stuck (X4, [B1]) and the checker accepted the control. (a) counts the
+  supervision too now (core section 12, the fact logic's entry 40), and
+  the loan pass asks it at `Command::Supervise` of a boundary that is
+  `async`. A boundary is given no way to a cell, since its parameters own
+  what they hold, so (b) has nothing to ask there.
+- *A control of a capability that is lent a cell* (RS26, review section
+  8). [W16] kept cells out of the types that implement a capability and
+  out of its associated types, for the reason that generic code takes a
+  control of a capability for a function of what it is given. A control
+  of a trait with a parameter of the type `&cell<u32>` could open the
+  cell all the same. The crate refused such a trait only where a generic
+  declaration was bound by it, and in the words of the rule for an extern
+  control, since the abstract instance holds the controls of a bound as
+  signatures. [W16] names the signature now, and the reader refuses the
+  trait where it is declared (`surface::elaborate`, after the traits are
+  taken).
+
+Two errors of the checkpoint before were found the same way. The Rails
+file `cells.rails` had two generic controls that the checker refuses in
+their abstract instances, which section 16.220 could not see while the
+checker refused every cell by name: `store<t>` assigned through `&~t`,
+which drops a value of the parameter type ([O4]), and `trim_to<t>` dropped
+what it popped ([O5]). `store` pushes to a vector in the cell now, and
+`trim_to` gives back what it cut; two runs of the file have other results
+for it. Two sums of the file on the contents of a cell add with `+%` now,
+since nothing is known of the contents at an opening, and its
+`connection` has a precondition on the number it multiplies, which [P5]
+asks of any product. And seven controls of the clause file added one to
+the contents of a cell with `+`, which [P5] refuses since nothing is
+known of them at an opening: they add with `+%`, `member` and
+`connection` have a precondition on the number they add to, and
+`in_a_map` exits by a second alternative where it had `⊥` after the
+decisions on its map. No result of a run of the clause file changed.
+
+**The clause file, held against the oracle.** `v2/tests/cells/e_cell.core`
+has 70 controls and 63 runs, 36 controls and 25 runs more than in section
+16.220: 31 runs end and are compared with the erased semantics, and 32
+are stuck, one in each of 32 controls. `v2/tests/cell_rules.rs` asks the
+checker of each control (`check::check_each`) and holds the verdict
+against the oracle's:
+
+- 31 controls with a stuck run are refused, each by a clause that
+  excludes its stuck state and in the words written for it in the table
+  `REFUSED`: 27 by [L3] (6 an opening against an opening, 6 by (c), 3 by
+  (a), 8 by (b), 4 by the loans that an opening reads under or inherits),
+  and one each by [O5] and [O3a] and two by [O2].
+- 34 controls with no stuck run are accepted.
+- 3 are refused with no run stuck in them (`ASKS_MORE`):
+  `another_of_the_type`, where (b) goes by the type of the cell and takes
+  the cell that is given for the one that is open; `another_assigned`,
+  where (c) takes a cell behind a borrow name and a cell of a name that
+  owns for one; and `gives_both`, whose run is stuck in the control it
+  calls, which it gives a borrow from an opening together with a way to
+  its cell.
+- One pair: `leaks` gives a borrow from an opening out and is refused by
+  [L4] with no run stuck in it, and its caller `takes_a_leak`, in which
+  the run is stuck, is accepted.
+
+**Programs of their own** (`cell_rules.rs`, 15 tests with that of the
+clause file; each program runs in the oracle, and each that is accepted
+has certificates that the kernel validates):
+
+- *[I7].* A sum on the contents at an opening is refused by [P5] though
+  the one run ends; it is accepted after a test of the contents and after
+  a write through the opening. The next opening knows nothing of either,
+  and two programs show why: a control that was lent the cell wrote
+  `u32.max` in between, and the sum is stuck (X7). `contents(e)` knows
+  nothing of what `cell(e)` was given, with the same stuck run. A write
+  through an opening, an opening lent to an operation and a control that
+  is lent the cell leave what is known beside the cell known.
+- *[I10].* Two decisions on a control that is lent a cell, with a control
+  that opens the cell between them, take two alternatives: the arm that a
+  pure operation would make impossible runs (X6), and [P6] refuses it. The
+  same two decisions on a control that is lent a number are accepted with
+  the arm. A control that is lent a cell is refused for a parameter of
+  control type ([W14]).
+- *[L3] (a) for a boundary.* The program of the first correction above;
+  the same with the opening not used after the supervision, and with a
+  boundary that is not `async`, are accepted.
+- *Where the loan of an opening goes.* A member that is given an opening
+  keeps it while it waits; another member, given a way to the cell
+  before, opens it, and the run is stuck in the first member, which the
+  checker accepts: its owner is refused where it first waits, since the
+  set holds the loan. So is the owner that opens the cell itself. A view
+  that holds an opening, and the payload of a loop that an opening
+  leaves, are stuck and refused where the cell is opened again.
+- *[S3].* No verdict shows the sort of a cell, since a cell is compared
+  with nothing ([C1]): the test asks `SortTag::from_type` for a cell of
+  `u32`, a cell of `bool` and a number.
+- *What `cell(e)` and `contents(e)` are given.* Each consumes its operand
+  with or without the move mark ([E-Cell]). `cell(xs)` while a borrow of
+  `xs` is used after it, and `contents(common)` while an opening of
+  `common` is, are stuck (X4, [B1]) and refused by [L3], the second as a
+  write to the contents of every cell in the place.
+- *[L2a].* The contents of a cell are outside a loop where the cell is:
+  an opening of such a cell that a parameter of the loop receives through
+  `↑` is held from the start of the next iteration, where the body opens
+  the cell again, and the run is stuck. With the parameter passed on, the
+  program is accepted.
+- *[L4].* An opening, and a view that holds one, given out through an
+  exclusive borrow of the cell are refused though no run is stuck: the
+  rule is the specification's and asks more here. A borrow of the cell
+  itself leaves, and its holder opens it.
+- *What is no write to the contents.* An exclusive borrow of another cell
+  that a name owns, and a move of a view that holds a shared borrow of a
+  cell.
+- *A built-in operation.* A second `get` on a map of cells while a cell
+  of it is open is refused by (b), though the run ends and no built-in
+  operation opens a cell: (b) counts an operand of every operation. `len`
+  of the map is a function ([W5a]) and is accepted.
+- *A type parameter in a cell type.* A generic control with a cell of its
+  parameter type and a cell of `u32` is checked once, at an abstract type
+  ([U24]). With both openings live, in either order, or with a way to one
+  given while the other is open, the abstract instance is refused by
+  [L3], where the instance at `string` is accepted and its run ends; at
+  `u32`, given one cell twice, the run is stuck and the instance is
+  refused too. The handoff note of this checkpoint said that the rule
+  shows only in a declaration bound by a trait: that was wrong, the probe
+  had asked the instances alone.
+- *The Rails file* is accepted with the abstract instances of its three
+  generic controls, 291 certificates in `vn2 check`.
+- *A named boundary* that owns a cell, in a parameter, in its body and in
+  its contingency, is accepted and runs; a cell moved into one while it
+  is open is stuck and refused by (c).
+
+`v2/tests/cells.rs` (10 tests) has the oracle's side as before, with what
+ended the borrow of each of the 28 controls stuck by [B1], and the counts
+of the rules by hand: 117 openings and 97 cells made or consumed. The
+test of the checker's refusal by name is gone, and a fortieth program is
+refused where it is read: a function that gives a cell which is no place
+for a parameter that borrows ([C1]). The programs that showed a
+cell in each position are accepted by the checker and run now, and
+compiled code still names the declaration it refuses each for.
+
+**What the rules ask beyond what a run needs.** Each is pinned by a test
+above.
+
+- Nothing is known of the contents at an opening, so arithmetic on them
+  needs a test, a write or an operator that cannot be stuck.
+- (b) and (c) go by the type of the cell, and (c) takes a cell behind a
+  borrow name for a cell of a name that owns. (b) counts the operands of
+  a built-in operation as it does those of a control, so a map of cells
+  is not read by `get` while one of its cells is open. No program was found in
+  which the second clause of (c) alone excludes a stuck run: a write to a
+  place that holds another cell reaches an open one only through a borrow
+  that the ordinary rules or (b) already refuse. It is the overlap rule of
+  section 7.5 applied to a write, and is kept as the specification has
+  it.
+- (a) refuses a set that holds an opening where its owner waits, though
+  the member that holds it may be the only one with a way to the cell.
+- [L4] refuses a borrow from an opening that leaves through an exclusive
+  borrow of the cell.
+- An instance of a generic control at a type that holds a cell is held to
+  the rules by the types of the instance: `beside<t>(x: &t, c: &cell<u32>)`
+  opens `c` and passes `x` on, its abstract instance is accepted, since a
+  type parameter by itself holds no cell, and its instance at
+  `cell<u32>` is refused by (b) though the control that `x` goes to
+  cannot open it. A generic declaration that the check accepts can so be
+  refused at an instance, which the core says of (b) since this step.
+
+**Breaks.** 49 breaks of the code of this step were written, each one
+change at one place of `v2/src`, and run against `cells.rs` and
+`cell_rules.rs` as they stand: 48 fail a test and one passes every test.
+As first run, 43 failed a test, one did not compile and five passed.
+Three of the five showed a test that was missing, and each has one now:
+*a cell has the sort of its contents* (the test of [S3]), *cell and
+contents read their operand* in the loan pass (the test of the move
+without the mark) and *the contents of a cell are never outside a loop*
+(the test of [L2a]). The fourth, *a write through an opening renames the
+root of its cell*, removed a guard of `write_place` that a second guard
+repeated in `functional_update`: the second is `unreachable!` now, and
+four tests fail with the first removed. The break that did not compile,
+*every opening is one name*, fails the first test of [I7] as repaired.
+
+The one that passes changes nothing a program can show, and stays: *a
+function drops a cell of the kind `must`*. The arm refuses a cell that a
+function makes and does not consume, as the arm of a struct does. A
+function can make such a cell, of an empty vector of a resource, and
+every position that takes it consumes it: nothing reads a cell that is
+no place, since an opening is no expression, the argument for a borrow
+parameter is a place and a cell is compared with nothing ([W5a], [C1];
+the refusal of such an argument is among those of `cells.rs`).
+The reason first recorded for it, that no value of the kind `must`
+stands in a function, was wrong: a struct that holds such a cell, read
+for another field, is refused by the arm of the struct.
+
+**The search for programs without a cell.** The first 300 programs of
+each of slices 2 to 5, none of which holds a cell, were checked with the
+checker of section 16.220 and with this one (`vn2 fuzz --slice N --seed 1
+--count 300 --seconds 10`, release builds): the four reports are
+byte-identical, the line of the search included (55,965 queries and
+5,468,771 nodes of diagrams in slice 2, 49,904 and 3,359,295 in slice 3,
+83,407 and 4,908,844 in slice 4, 89,326 and 7,545,568 in slice 5). What
+the checker asks of a program without a cell did not change. The
+campaigns on this code are in the review (section 3, checkpoint 170).
+
+Not done, and where it stands: compiled code for a cell (a cell is its
+value, an opening the same pointer, and a parameter that borrows a cell
+may be neither `readonly` nor `noalias`); the generator, which writes no
+cell, so no campaign reaches these rules; the promise and the future and
+`await first`, which the core does not have; and the questions of the
+names and of a shared opening, which are the author's
+([proposal](sharing-proposal.md), section 8).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

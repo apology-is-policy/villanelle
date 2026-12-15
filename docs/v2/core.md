@@ -392,7 +392,9 @@ Well-formedness:
   in their order, and an opening would change a key where it stands,
   through the shared borrow of it that `entry_at` gives. And no capability
   is implemented for a type that holds a cell, nor with an associated type
-  that does: generic code takes a control of a capability for a function of
+  that does, and no type in the signature of a control of a capability
+  holds one, neither a parameter type nor the type of a payload field:
+  generic code takes a control of a capability for a function of
   the values it is given (fact logic, [I10]) and lends it places while it
   may hold an opening ([L3]), and neither would be right of a control that
   opened a cell.
@@ -1797,7 +1799,9 @@ refer to one cell, and so may a borrow name and a name that owns.
   Three more accesses are writes to the contents of cells ([B6]).
   (a) Every `await`, of a control, of a host operation or of `next`, is a
   write to the contents of every cell: another task may open any of them
-  while this one waits ([E-Turn]).
+  while this one waits ([E-Turn]). So is every `supervise` of an
+  `async boundary`, whose body waits in the task that supervises it
+  ([E-Supervise]).
   (b) An operand of an operation, a `spawn`, a `run` or a capture that
   gives a way to a cell and does not lend it exclusively is a write to the
   contents of every cell of the type `cell⟨τ⟩`, for each `τ` such that the
@@ -1808,14 +1812,21 @@ refer to one cell, and so may a borrow name and a name that owns.
   says nothing of who else holds one. Two cell types are taken for one
   here unless they differ and neither mentions a type parameter; a type
   parameter by itself holds no cell, since no capability opens one
-  ([W16]). An argument of a function is no such access, and neither is a
+  ([W16]). An instance of a generic definition is a control of the
+  program as any other, and is held to this rule by its own types: a
+  definition that is accepted with a borrow of a parameter type among
+  such operands can be refused at an instance whose type holds a cell,
+  though its code opens nothing through the parameter. An argument of a
+  function is no such access, and neither is a
   capture of a lambda: neither opens a cell ([W5a]).
   (c) A write to a place is a write to the contents of every cell in it:
   to `open(p′)` for each place `p′` of a cell type within it.
   The writes of (a) and (b) are made by the command, when every operand of
   the statement has been evaluated, so a borrow among those operands is
   used after them ([L2]): no borrow from an opening is an operand of an
-  `await`, and none is given together with a way to its cell.
+  `await`, and none is given together with a way to its cell. A named
+  boundary is given no way to a cell: its parameters own what they hold
+  ([E-Supervise]).
   An access **goes
   through** a loan when it is made through one of the loan's holders. For an
   access at statement `i` to place `p′`, and every loan `⟨p, m, G, H⟩` with `p`
@@ -1851,8 +1862,9 @@ the exit uses both at once. And a borrow stored in an outer name inside a loop
 cannot point at anything the iteration owns, because ending the iteration is a
 write to it.
 
-And three for cells. A borrow from an opening lives between two awaits of
-its task, since each `await` writes the contents of every cell. Two
+And three for cells. A borrow from an opening lives between two waits of
+its task, since each `await` writes the contents of every cell, and so
+does each supervision of an `async boundary`. Two
 openings are live together only where they are of two cells of different
 types, of two cells that the body owns, or of two cells behind one borrow.
 And a control that is lent a cell opens it only where its caller holds no
@@ -2159,7 +2171,8 @@ scope at statement `i` to the checker's state there:
 
 For the contents of a cell the Loans invariant rests on four steps. A
 borrow from an opening lives within one turn of its task, since an `await`
-ends it ([L3] (a)). In that turn no other task of the run executes
+ends it, and so does the supervision of an `async boundary`, in whose body
+the task waits ([L3] (a)). In that turn no other task of the run executes
 ([E-Turn]). A control called within the turn, and the tasks of a run
 started within it, reach the cell only where they are given a way to it,
 which ends the borrow as well ([L3] (b), (c)). And a task is stopped only
@@ -2627,3 +2640,4 @@ and what asked for it:
 | 14 December 2026 | Section 3 has the byte view `&bytes(p)`, a shared borrow of a text read as its UTF-8 bytes, of the type `&[u8]`. Section 6.1 says that a place of a text has bytes as elements and ranges, and that a borrow reads it as text or as bytes; [E-Bytes] says how a view is made and what is read through it; [C1] types it and refuses an exclusive view; [L1] has its loan; sections 10 and 11. | The author's choice of 14 December 2026 for the port of phase 8 (plan, phase 5): two built-in views between text and bytes. This is the first; the form and the name are this document's (section 11). |
 | 15 December 2026 | [E-AsText] defines well-formed UTF-8 by the table of the Unicode Standard and specifies the built-in operation `as_text`, which reads a shared borrow of a vector of `u8` as text: `text {value}` with a shared borrow of the same place that reads it as text, or `invalid {at}` with the length of the longest well-formed prefix. Section 6.1 has the reading as text, section 6.6 lists the operation, the prelude has its contract, and section 11 says which names are this document's. | The second of the two views between text and bytes that the author chose on 14 December 2026 for the port of phase 8 (plan, phase 5). |
 | 15 December 2026 | Section 3 has the cell: the type `cell⟨τ⟩`, the expressions `cell(e)` and `contents(e)`, and the opening `&~open(p)`, an exclusive borrow of the contents of a cell made through any borrow of it. Section 6.1 has the place `open(π)`, which is no part of the place of the cell, and says when one place reaches another; [B6] says what an opening does to the tags and that a write to a place writes the contents of the cells in it; [E-Cell] and [E-Open] evaluate the forms; [E-Build] and [E-Temp] name them. [W16] keeps cells out of the signatures of extern controls, of the keys of maps and of the types that implement a capability, [W5a] `contents` out of functions, [W6] borrows out of cells; [T1] and [T3] give a cell its kind. [C1] types the forms; section 7.5 has the contents as a place of the loan rules and when the contents of two cells are one place; [L1] has the loan of an opening; [L3] counts three more writes, at every `await`, where a way to a cell is given, and with every write to a place that holds one; [L4] keeps a borrow from an opening in its control. Sections 7.8, 8, 9, 10 and 11. | The author's choice of 14 December 2026 for the port of phase 8 (plan, phase 5): the connections are tasks that share the queues through a cell, the first of the three parts of the [proposal](sharing-proposal.md) that the author accepted. The names, the form of the opening, the tag of an opening, [L4] and [W16] are this document's (section 11). |
+| 15 December 2026 | [L3] (a) counts the supervision of an `async boundary` among the writes to the contents of every cell, and says that a named boundary is given no way to a cell. [W16] keeps cells out of the signatures of the controls of a capability, as out of the types that implement one. Sections 7.5 and 8 say "waits" where they said "awaits". [L3] (b) says that an instance of a generic definition is held to it by its own types, and can be refused where the definition is accepted. | Found on the same day, while the checker's rules for a cell were written and held against the oracle (oracle section 16.221). The body of an `async boundary` waits in the task that supervises it ([E-Supervise]), so a member that has the turn in the meantime opens a cell of which the supervising control holds an opening: the run is stuck by [B1], and (a) as first written, which named the `await` alone, did not exclude it. A control of a capability that is lent a cell could open it, which [W16] gives as the reason for the two rules it had; the crate refused such a capability only where generic code was bound by it, in the words of the rule for an extern control. Section 4 says that a generic definition is checked once, and the dynamic semantics and the loan rules are given for closed instances: (b) reads an operand of the type `&α` as no way to a cell and the same operand at `cell⟨u32⟩` as one, so the check of the definition does not answer for such an instance. The rule asks more there than a run needs; it is recorded and not changed. |

@@ -664,8 +664,9 @@ three parts of sharing, the cell is specified since 15 December (core,
 [E-Cell], [E-Open], [B6], [L3]; written `cell⟨τ⟩`, `cell(e)`,
 `&~open(p)` and `contents(e)`, names that are the specification's) and is
 in the readers, the oracle and the erased semantics (oracle section
-16.220); the checker and compiled code refuse a program that uses one,
-by name, until they have its rules. The promise and `await first` are
+16.220), and the checker has its rules since the same day (section
+16.221); compiled code refuses a program that uses one, by name, until
+it has them, and the generator writes none. The promise and `await first` are
 neither specified in the core nor in the crate. The port's parts that
 serve no connection (the wire parser, jobs and tubes, the log on disk)
 wait for nothing more.

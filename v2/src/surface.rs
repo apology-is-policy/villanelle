@@ -12198,6 +12198,75 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         })
         .collect();
     let holds_cell = |ty: &Type| written_type_holds_cell(ty, &fields_of, &mut HashSet::new());
+    // [W16]: and no signature of a control of a trait holds a cell, in a
+    // parameter or in a payload, a payload of an outcome it names
+    // included: generic code takes such a control for a function of the
+    // values it is given, which one that opened a cell would not be.
+    let payloads_of: HashMap<&str, Vec<&Parameter>> = top_decls
+        .iter()
+        .filter_map(|decl| match decl {
+            TopDecl::Outcome(outcome) => Some((
+                outcome.name.as_str(),
+                outcome
+                    .alternatives
+                    .iter()
+                    .flat_map(|alternative| alternative.alt.fields.iter())
+                    .collect(),
+            )),
+            _ => None,
+        })
+        .collect();
+    for (index, decl) in top_decls.iter().enumerate() {
+        let TopDecl::Trait(declaration) = decl else {
+            continue;
+        };
+        for item in &declaration.items {
+            let TraitItem::Control(control) = item else {
+                continue;
+            };
+            let mut signature: Vec<(&str, &Parameter)> = control
+                .parameters
+                .iter()
+                .map(|parameter| ("parameter", parameter))
+                .collect();
+            if let SurfaceContract::Entries(entries) = &control.contract {
+                for entry in entries {
+                    match entry {
+                        SurfaceContractEntry::Alt(alternative, _) => signature.extend(
+                            alternative
+                                .fields
+                                .iter()
+                                .map(|field| ("payload field", field)),
+                        ),
+                        SurfaceContractEntry::Group(group, _) => signature.extend(
+                            payloads_of
+                                .get(group.as_str())
+                                .into_iter()
+                                .flatten()
+                                .map(|field| ("payload field", *field)),
+                        ),
+                    }
+                }
+            }
+            if let Some((what, held)) = signature.iter().find(|(_, held)| holds_cell(&held.ty)) {
+                return Err(within_files(
+                    &files,
+                    index,
+                    Error {
+                        line: control.line,
+                        clause: "W16",
+                        message: format!(
+                            "the {what} `{}` of the control `{}` of the trait `{}` has the type `{}`, which holds a cell: a control of a trait opens no cell",
+                            held.name,
+                            control.name,
+                            declaration.name,
+                            format_surface_type(&held.ty)
+                        ),
+                    },
+                ));
+            }
+        }
+    }
     let mut conformance = Vec::new();
     for index in 0..top_decls.len() {
         if let TopDecl::Implement(implementation) = &top_decls[index] {

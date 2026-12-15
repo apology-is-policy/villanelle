@@ -972,22 +972,24 @@ impl Control {
     }
 
     /// Whether the operation is locally pure ([I10]): not `async`, no effects,
-    /// and no resource type anywhere in its parameters or payloads. This is
-    /// the whole of [I10] for an extern control; for a defined one, which
-    /// may reach a `run`, use `Program::control_is_pure`.
+    /// and no resource type and no type that holds a cell anywhere in its
+    /// parameters or payloads. This is the whole of [I10] for an extern
+    /// control; for a defined one, which may reach a `run`, use
+    /// `Program::control_is_pure`.
     pub fn is_pure(&self, program: &Program) -> bool {
+        // What an operation does with a cell depends on the contents, of
+        // which no term speaks.
+        let impure = |ty: &Type| -> bool { program.resource_occurs(ty) || program.cell_occurs(ty) };
         !self.is_async
             && self.uses.is_empty()
             && !self
                 .parameters
                 .iter()
-                .any(|parameter| program.resource_occurs(&parameter.ty))
-            && !self.contract.iter().any(|alternative| {
-                alternative
-                    .fields
-                    .iter()
-                    .any(|field| program.resource_occurs(&field.ty))
-            })
+                .any(|parameter| impure(&parameter.ty))
+            && !self
+                .contract
+                .iter()
+                .any(|alternative| alternative.fields.iter().any(|field| impure(&field.ty)))
     }
 }
 
@@ -1510,6 +1512,82 @@ impl Program {
             }
         }
         occurs(self, ty, &mut Vec::new())
+    }
+
+    /// The cell types within `ty`: the types of the cells in a value of the
+    /// type, in the contents of a cell too, and not behind a borrow. A
+    /// write to a place of the type writes the contents of each ([L3] (c)).
+    pub fn cells_within(&self, ty: &Type) -> Vec<Type> {
+        let mut found = Vec::new();
+        self.collect_cells(ty, false, true, &mut Vec::new(), &mut found);
+        found
+    }
+
+    /// The cell types that an operand of the type `ty` gives a way to and
+    /// does not lend exclusively: those within what a shared borrow of the
+    /// type refers to, in the contents of a cell too ([L3] (b)).
+    pub fn cells_shared_by(&self, ty: &Type) -> Vec<Type> {
+        let mut found = Vec::new();
+        self.collect_cells(ty, true, false, &mut Vec::new(), &mut found);
+        found
+    }
+
+    /// The cell types in `ty` where `counted`; with `borrows`, behind its
+    /// borrows too, and counted from the first shared one on.
+    fn collect_cells(
+        &self,
+        ty: &Type,
+        borrows: bool,
+        counted: bool,
+        seen: &mut Vec<(Type, bool)>,
+        found: &mut Vec<Type>,
+    ) {
+        match ty {
+            Type::Cell(inner) => {
+                if counted && !found.contains(ty) {
+                    found.push(ty.clone());
+                }
+                self.collect_cells(inner, borrows, counted, seen, found);
+            }
+            Type::Ref(mode, inner) => {
+                if borrows {
+                    let counted = counted || *mode == BorrowMode::Shared;
+                    self.collect_cells(inner, borrows, counted, seen, found);
+                }
+            }
+            Type::Vector(inner) | Type::Box(inner) => {
+                self.collect_cells(inner, borrows, counted, seen, found);
+            }
+            Type::Map(key, value) => {
+                self.collect_cells(key, borrows, counted, seen, found);
+                self.collect_cells(value, borrows, counted, seen, found);
+            }
+            Type::Struct(_, _) | Type::Variant(_, _) | Type::Outcome(_, _) => {
+                let at = (ty.clone(), counted);
+                if seen.contains(&at) {
+                    return;
+                }
+                seen.push(at);
+                let fields: Vec<&Parameter> = match ty {
+                    Type::Struct(id, _) => self.structs[*id].fields.iter().collect(),
+                    Type::Variant(id, _) => self.variants[*id]
+                        .constructors
+                        .iter()
+                        .flat_map(|constructor| constructor.fields.iter())
+                        .collect(),
+                    Type::Outcome(id, _) => self.outcomes[*id]
+                        .alternatives
+                        .iter()
+                        .flat_map(|alternative| alternative.fields.iter())
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                for field in fields {
+                    self.collect_cells(&field.ty, borrows, counted, seen, found);
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Whether the bodies of `unit` use a cell: a name of a type that holds

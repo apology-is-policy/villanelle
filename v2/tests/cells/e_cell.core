@@ -9,6 +9,8 @@
 // in) ends them as well. `contents(e)` consumes a cell for what it holds.
 // Nothing happens at an `await`: a borrow of the contents that another
 // task's opening ended in the meantime is dead where it is used ([B1]).
+// `v2/tests/cells.rs` holds the runs of this file, and
+// `v2/tests/cell_rules.rs` the checker's verdict on each of its controls.
 
 struct queue {ready : [u32], served : u32}
 struct pair {left : cell⟨u32⟩, right : cell⟨u32⟩}
@@ -39,7 +41,7 @@ control untyped()
     ■ { ok {x : u32} }
     ⊤ ▷ common := cell(4)
     ⊤ ▷ q : &~u32 := &~open(common)
-    ⊤ ▷ q ← q + 1
+    ⊤ ▷ q ← q +% 1
     ⊤ ▷ ■ ok {q}
 
 // An operation takes an opening as it takes any exclusive borrow, and
@@ -105,7 +107,7 @@ control through_a_borrow()
     ⊤ ▷ a : &~u32 := &~open(r)
     ⊤ ▷ a ← 2
     ⊤ ▷ b : &~u32 := &~open(common)
-    ⊤ ▷ b ← b + 3
+    ⊤ ▷ b ← b +% 3
     ⊤ ▷ c : &~u32 := &~open(r)
     ⊤ ▷ ■ ok {c}
 
@@ -114,7 +116,7 @@ control through_a_borrow()
 control bump(common : &cell⟨u32⟩)
     ■ { done {} }
     ⊤ ▷ q : &~u32 := &~open(common)
-    ⊤ ▷ q ← q + 1
+    ⊤ ▷ q ← q +% 1
     ⊤ ▷ ■ done {}
 
 control lent()
@@ -140,7 +142,7 @@ control reset(common : &~cell⟨u32⟩)
     ■ { done {} }
     ⊤ ▷ q : &~u32 := &~open(common)
     ⊤ ▷ was : u32 := q
-    ⊤ ▷ common ← cell(was + 100)
+    ⊤ ▷ common ← cell(was +% 100)
     ⊤ ▷ ■ done {}
 
 control lent_exclusively()
@@ -179,22 +181,22 @@ control boxed()
     ⊤ ▷ near : cell⟨box⟨u32⟩⟩ := cell(box(2))
     ⊤ ▷ a : &~u32 := &~open(far)
     ⊤ ▷ b : &~u32 := &~open(near)
-    ⊤ ▷ a ← a + 10
-    ⊤ ▷ b ← b + 10
+    ⊤ ▷ a ← a +% 10
+    ⊤ ▷ b ← b +% 10
     ⊤ ▷ ■ ok {a, b}
 
 // A cell that is the value of a map is opened through the borrow that
 // `get` gives of it. No key of a map holds a cell ([W16]).
 control in_a_map()
-    ■ { ok {x : u32, n : usize} }
+    ■ { ok {x : u32, n : usize} │ other {} }
     ⊤ ▷ ~m : u32 ⇀ cell⟨u32⟩ := ∅
     ⊤ ▷ i : Δ insert(&~m, 1, cell(5)) ▸ inserted {} │ replaced {old}
-    i.replaced ▷ ⊥
+    i.replaced ▷ ■ other {}
     ⊤ ▷ one : u32 := 1
     ⊤ ▷ g : Δ get(&m, &one) ▸ found {v} │ missing {}
-    g.missing ▷ ⊥
+    g.missing ▷ ■ other {}
     g.found ▷ q : &~u32 := &~open(v)
-    g.found ▷ q ← q + 1
+    g.found ▷ q ← q +% 1
     g.found ▷ ■ ok {q, len(m)}
 
 // A cell has the kind of what it holds ([T1]): one that holds an open
@@ -231,7 +233,7 @@ control consumed()
 control taken_twice()
     ■ { ok {x : u32} }
     ⊤ ▷ common : cell⟨u32⟩ := cell(4)
-    ⊤ ▷ ■ ok {contents(common) + contents(common)}
+    ⊤ ▷ ■ ok {contents(common) +% contents(common)}
 
 // X4: a later opening of the cell ends an earlier one.
 control second_ends_first()
@@ -325,7 +327,7 @@ control opened_through_dead()
 // appends, waits, and appends again: through a new opening, or, where
 // `hold` says so, through the one it made before it waited, which is dead
 // if another member opened the cell in the meantime (X4).
-async control member(common : &cell⟨[u32]⟩, id : u32, hold : bool)
+async control member(common : &cell⟨[u32]⟩, id : u32, hold : bool) ⊢ id < 100
     ■ { done {} }
     uses io
     ⊤ ▷ q : &~[u32] := &~open(common)
@@ -350,6 +352,349 @@ async control shared(hold : bool)
     z.done ▷ ⊥
     z.empty ▷ q : &~[u32] := &~open(common)
     z.empty ▷ ■ ok {clone(q)}
+
+view struct watch {slot : &cell⟨u32⟩}
+
+function same(c : &cell⟨u32⟩, x : u32) : u32 := x
+
+// ---- [L3] (a): every `await` writes the contents of every cell.
+
+// A member that opens the cell anew after it waited is checked, and runs
+// in either order of turns.
+async control steady(common : &cell⟨[u32]⟩, id : u32) ⊢ id < 100
+    ■ { done {} }
+    uses io
+    ⊤ ▷ q : &~[u32] := &~open(common)
+    ⊤ ▷ a : Δ push(&~q, id) ▸ done {}
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ r : &~[u32] := &~open(common)
+    ⊤ ▷ c : Δ push(&~r, id + 10) ▸ done {}
+    ⊤ ▷ ■ done {}
+
+async control steadily()
+    ■ { ok {xs : [u32]} }
+    uses io
+    ⊤ ▷ common : cell⟨[u32]⟩ := cell([])
+    ⊤ ▷ ~pool : tasks⟨steady⟩ := tasks⟨steady⟩()
+    ⊤ ▷ spawn steady(&common, 1) into pool
+    ⊤ ▷ spawn steady(&common, 2) into pool
+    ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(pool) ▸ done {} │ empty {}
+    y.done ▷ z : Δ await next(pool) ▸ done {} │ empty {}
+    z.empty ▷ q : &~[u32] := &~open(common)
+    z.empty ▷ ■ ok {clone(q)}
+    z.done ▷ ⊥
+    y.empty ▷ ⊥
+    x.empty ▷ ⊥
+
+// X4: an opening held across `await next` is dead where the member that
+// ran in the meantime opened the cell.
+async control waits_for_a_member()
+    ■ { ok {n : usize} }
+    uses io
+    ⊤ ▷ common : cell⟨[u32]⟩ := cell([])
+    ⊤ ▷ ~pool : tasks⟨steady⟩ := tasks⟨steady⟩()
+    ⊤ ▷ spawn steady(&common, 1) into pool
+    ⊤ ▷ q : &~[u32] := &~open(common)
+    ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ▷ n : usize := len(q)
+    x.done ▷ y : Δ await next(pool) ▸ done {} │ empty {}
+    y.empty ▷ ■ ok {n}
+    y.done ▷ ⊥
+    x.empty ▷ ⊥
+
+// X4: and across the await of a control, while a member runs.
+async control idle()
+    ■ { ok {} }
+    uses io
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ ■ ok {}
+
+async control waits_in_a_control()
+    ■ { ok {n : usize} }
+    uses io
+    ⊤ ▷ common : cell⟨[u32]⟩ := cell([])
+    ⊤ ▷ ~pool : tasks⟨steady⟩ := tasks⟨steady⟩()
+    ⊤ ▷ spawn steady(&common, 1) into pool
+    ⊤ ▷ q : &~[u32] := &~open(common)
+    ⊤ ▷ i : Δ await idle() ▸ ok {}
+    ⊤ ▷ n : usize := len(q)
+    ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(pool) ▸ done {} │ empty {}
+    y.empty ▷ ■ ok {n}
+    y.done ▷ ⊥
+    x.empty ▷ ⊥
+
+// ---- [L3] (b): an operand that gives a way to a cell and does not lend
+// it exclusively writes the contents of every cell of its type. X4: a name
+// of shared borrow type,
+control passed_on_under()
+    ■ { ok {x : u32} }
+    ⊤ ▷ common : cell⟨u32⟩ := cell(5)
+    ⊤ ▷ r : &cell⟨u32⟩ := &common
+    ⊤ ▷ q : &~u32 := &~open(common)
+    ⊤ ▷ a : Δ bump(r) ▸ done {}
+    ⊤ ▷ ■ ok {q}
+
+// a slice of cells,
+control first_of(cells : &[cell⟨u32⟩]) ⊢ len(cells) > 0
+    ■ { done {} }
+    ⊤ ▷ q : &~u32 := &~open(cells[0])
+    ⊤ ▷ q ← 9
+    ⊤ ▷ ■ done {}
+
+control sliced_under()
+    ■ { ok {x : u32} }
+    ⊤ ▷ cells : [cell⟨u32⟩] := [cell(1), cell(2)]
+    ⊤ ▷ q : &~u32 := &~open(cells[0])
+    ⊤ ▷ a : Δ first_of(&cells[0..1]) ▸ done {}
+    ⊤ ▷ ■ ok {q}
+
+// a view with a shared borrow of a cell,
+control bump_seen(w : watch)
+    ■ { done {} }
+    ⊤ ▷ q : &~u32 := &~open(w.slot)
+    ⊤ ▷ q ← q +% 1
+    ⊤ ▷ ■ done {}
+
+control seen_under()
+    ■ { ok {x : u32} }
+    ⊤ ▷ common : cell⟨u32⟩ := cell(5)
+    ⊤ ▷ q : &~u32 := &~open(common)
+    ⊤ ▷ a : Δ bump_seen(watch {&common}) ▸ done {}
+    ⊤ ▷ ■ ok {q}
+
+// a spawn,
+async control spawned_under()
+    ■ { ok {n : usize} }
+    uses io
+    ⊤ ▷ common : cell⟨[u32]⟩ := cell([])
+    ⊤ ▷ ~pool : tasks⟨steady⟩ := tasks⟨steady⟩()
+    ⊤ ▷ q : &~[u32] := &~open(common)
+    ⊤ ▷ spawn steady(&common, 1) into pool
+    ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ▷ n : usize := len(q)
+    x.done ▷ y : Δ await next(pool) ▸ done {} │ empty {}
+    y.empty ▷ ■ ok {n}
+    y.done ▷ ⊥
+    x.empty ▷ ⊥
+
+// a run,
+control run_under()
+    ■ { ok {n : usize} }
+    uses io
+    ⊤ ▷ common : cell⟨[u32]⟩ := cell([])
+    ⊤ ▷ q : &~[u32] := &~open(common)
+    ⊤ ▷ d : Δ run steady(&common, 1) ▸ done {}
+    ⊤ ▷ ■ ok {len(q)}
+
+// and a capture.
+control captured_under()
+    ■ { ok {x : u32} }
+    ⊤ ▷ common : cell⟨u32⟩ := cell(5)
+    ⊤ ▷ q : &~u32 := &~open(common)
+    ⊤ ▷ r := capture bump(&common)
+    ⊤ ▷ d : Δ outcome(▾r) ▸ done {}
+    ⊤ ▷ ■ ok {q}
+
+// The rule goes by the type of the cell and asks more than this run
+// needs: another cell of the type is taken for the one that is open.
+control another_of_the_type()
+    ■ { ok {x : u32} }
+    ⊤ ▷ common : cell⟨u32⟩ := cell(5)
+    ⊤ ▷ other : cell⟨u32⟩ := cell(6)
+    ⊤ ▷ q : &~u32 := &~open(common)
+    ⊤ ▷ a : Δ bump(&other) ▸ done {}
+    ⊤ ▷ ■ ok {q}
+
+// A cell of another type is another cell,
+control flip(flag : &cell⟨bool⟩)
+    ■ { done {} }
+    ⊤ ▷ f : &~bool := &~open(flag)
+    ⊤ ▷ f ← ¬f
+    ⊤ ▷ ■ done {}
+
+control another_type()
+    ■ { ok {x : u32, f : bool} }
+    ⊤ ▷ common : cell⟨u32⟩ := cell(5)
+    ⊤ ▷ flag : cell⟨bool⟩ := cell(false)
+    ⊤ ▷ q : &~u32 := &~open(common)
+    ⊤ ▷ a : Δ flip(&flag) ▸ done {}
+    ⊤ ▷ ■ ok {q, contents(▾flag)}
+
+// and a function opens no cell ([W5a]).
+control by_a_function()
+    ■ { ok {x : u32, y : u32} }
+    ⊤ ▷ common : cell⟨u32⟩ := cell(5)
+    ⊤ ▷ q : &~u32 := &~open(common)
+    ⊤ ▷ y : u32 := same(common, 8)
+    ⊤ ▷ ■ ok {q, y}
+
+// ---- [L3] (c): X4: the end of an iteration writes the cells of its scope.
+control goes_round_with_a_cell()
+    ■ { ok {v : u32} }
+    ⊤ ▷ seed : cell⟨u32⟩ := cell(7)
+    ⊤ ▷ l : ↻ l(r : &~u32 := &~open(seed), i : u32 := 0) {
+        ⊢ i ≤ 1
+        ⊤ ▷ v : u32 := r
+        ⊤ ▷ t : ? i = 1
+        t.true ▷ □ out {v}
+        ⊤ ▷ local : cell⟨u32⟩ := cell(i)
+        ⊤ ▷ ↑ l(&~open(local), i + 1)
+    } ▸ out {n}
+    ⊤ ▷ ■ ok {n}
+
+// ---- When the contents of two cells are one place (section 7.5).
+// Two borrow names may be one cell: X4 where they are.
+control two_ways(a : &cell⟨u32⟩, b : &cell⟨u32⟩)
+    ■ { ok {x : u32} }
+    ⊤ ▷ p : &~u32 := &~open(a)
+    ⊤ ▷ q : &~u32 := &~open(b)
+    ⊤ ▷ q ← 1
+    ⊤ ▷ ■ ok {p}
+
+control one_cell_twice()
+    ■ { ok {x : u32} }
+    ⊤ ▷ common : cell⟨u32⟩ := cell(5)
+    ⊤ ▷ d : Δ two_ways(&common, &common) ▸ ok {x}
+    ⊤ ▷ ■ ok {x}
+
+// Two fields behind one borrow are two cells,
+control both_behind(both : &pair)
+    ■ { ok {x : u32} }
+    ⊤ ▷ p : &~u32 := &~open(both.left)
+    ⊤ ▷ q : &~u32 := &~open(both.right)
+    ⊤ ▷ q ← 1
+    ⊤ ▷ p ← 2
+    ⊤ ▷ ■ ok {p +% q}
+
+// and so are cells of two types.
+control two_types(a : &cell⟨u32⟩, f : &cell⟨bool⟩)
+    ■ { ok {x : u32} }
+    ⊤ ▷ p : &~u32 := &~open(a)
+    ⊤ ▷ g : &~bool := &~open(f)
+    ⊤ ▷ g ← true
+    ⊤ ▷ p ← 2
+    ⊤ ▷ ■ ok {p}
+
+control two_and_two()
+    ■ { ok {x : u32, y : u32} }
+    ⊤ ▷ both : pair := pair {cell(1), cell(2)}
+    ⊤ ▷ flag : cell⟨bool⟩ := cell(false)
+    ⊤ ▷ d : Δ both_behind(&both) ▸ ok {x}
+    ⊤ ▷ e : Δ two_types(&both.left, &flag) ▸ ok {y}
+    ⊤ ▷ ■ ok {x, y}
+
+// X4: a borrow name and a name that owns may be one cell.
+control borrowed_and_owned()
+    ■ { ok {x : u32} }
+    ⊤ ▷ common : cell⟨u32⟩ := cell(5)
+    ⊤ ▷ r : &cell⟨u32⟩ := &common
+    ⊤ ▷ a : &~u32 := &~open(r)
+    ⊤ ▷ b : &~u32 := &~open(common)
+    ⊤ ▷ b ← 6
+    ⊤ ▷ ■ ok {a}
+
+// ---- [L4]: no borrow from an opening leaves the control that made it.
+// The caller holds what `leaks` gives it by a loan on the cell, which its
+// own opening does not meet: X4 in the caller.
+control leaks(common : &cell⟨queue⟩)
+    ■ { got {x : &u32 ∈ common} }
+    ⊤ ▷ q : &~queue := &~open(common)
+    ⊤ ▷ ■ got {&q.served}
+
+control takes_a_leak()
+    ■ { ok {x : u32} }
+    ⊤ ▷ common : cell⟨queue⟩ := cell(queue {[], 4})
+    ⊤ ▷ d : Δ leaks(&common) ▸ got {x}
+    ⊤ ▷ q : &~queue := &~open(common)
+    ⊤ ▷ q.served ← 5
+    ⊤ ▷ ■ ok {x}
+
+// ---- [L1]: an opening reads the cell. X4: one that is lent exclusively.
+control opened_under_exclusive()
+    ■ { ok {x : u32} }
+    ⊤ ▷ ~common : cell⟨u32⟩ := cell(4)
+    ⊤ ▷ r : &~cell⟨u32⟩ := &~common
+    ⊤ ▷ q : &~u32 := &~open(common)
+    ⊤ ▷ r ← cell(5)
+    ⊤ ▷ ■ ok {4}
+
+// X4: an opening holds the loans of the borrow through which its cell is
+// reached: a write beside the cell ends that borrow, and the opening.
+control written_beside()
+    ■ { ok {x : u32} }
+    ⊤ ▷ ~both : outer := outer {cell(1), 0}
+    ⊤ ▷ r : &outer := &both
+    ⊤ ▷ q : &~u32 := &~open(r.inner)
+    ⊤ ▷ both.count ← 5
+    ⊤ ▷ ■ ok {q}
+
+// An opening of a cell of a name that owns it holds no loan on the name.
+control written_beside_directly()
+    ■ { ok {x : u32, n : u32} }
+    ⊤ ▷ ~both : outer := outer {cell(1), 0}
+    ⊤ ▷ q : &~u32 := &~open(both.inner)
+    ⊤ ▷ both.count ← 5
+    ⊤ ▷ ■ ok {q, both.count}
+
+// ---- [L3] (b), in the contents of a cell too: a way to a cell is a way
+// to the cells in its contents. X4 in the control that is given both, and
+// its caller gives a borrow from an opening together with a way to its
+// cell.
+control touch(a : &cell⟨outer⟩)
+    ■ { done {} }
+    ⊤ ▷ q : &~outer := &~open(a)
+    ⊤ ▷ p : &~u32 := &~open(q.inner)
+    ⊤ ▷ p ← 0
+    ⊤ ▷ ■ done {}
+
+control inner_and_outer(a : &cell⟨outer⟩, r : &cell⟨u32⟩)
+    ■ { ok {x : u32} }
+    ⊤ ▷ q : &~u32 := &~open(r)
+    ⊤ ▷ d : Δ touch(a) ▸ done {}
+    ⊤ ▷ ■ ok {q}
+
+control gives_both()
+    ■ { ok {x : u32} }
+    ⊤ ▷ common : cell⟨outer⟩ := cell(outer {cell(1), 0})
+    ⊤ ▷ x : &~outer := &~open(common)
+    ⊤ ▷ d : Δ inner_and_outer(&common, &x.inner) ▸ ok {y}
+    ⊤ ▷ ■ ok {y}
+
+// ---- [L3] (c) asks more than this run needs: a cell behind a borrow name
+// and a cell of a name that owns are taken for one (section 7.5).
+control another_assigned()
+    ■ { ok {x : u32} }
+    ⊤ ▷ common : cell⟨u32⟩ := cell(5)
+    ⊤ ▷ ~other : cell⟨u32⟩ := cell(6)
+    ⊤ ▷ r : &cell⟨u32⟩ := &common
+    ⊤ ▷ q : &~u32 := &~open(r)
+    ⊤ ▷ other ← cell(7)
+    ⊤ ▷ ■ ok {q}
+
+// ---- [L4]: a borrow of the cell, which is behind the parameter, leaves
+// the control, and its caller opens the cell through it.
+control left_of(both : &pair)
+    ■ { got {c : &cell⟨u32⟩ ∈ both} }
+    ⊤ ▷ ■ got {&both.left}
+
+control opens_what_it_is_given()
+    ■ { ok {x : u32} }
+    ⊤ ▷ both : pair := pair {cell(1), cell(2)}
+    ⊤ ▷ d : Δ left_of(&both) ▸ got {c}
+    ⊤ ▷ q : &~u32 := &~open(c)
+    ⊤ ▷ q ← 8
+    ⊤ ▷ ■ ok {q}
+
+// A cell that holds an open resource is consumed for it on every path.
+control released()
+    ■ { ok {} }
+    uses io
+    ⊤ ▷ a : Δ acquire() ▸ got {h}
+    ⊤ ▷ common : cell⟨handle⟩ := cell(▾h)
+    ⊤ ▷ r : Δ release(contents(▾common)) ▸ done {}
+    ⊤ ▷ ■ ok {}
 
 //! run made() => done ok {1, 3}
 //! run untyped() => done ok {5}
@@ -391,3 +736,28 @@ async control shared(hold : bool)
 // across its wait is then the last one made, and is alive where it is used.
 //! run shared(true) with [pulse -> ok; pulse -> ok] turns [1] => done ok {[2, 1, 11, 12]}
 //! run shared(false) with [pulse -> ok; pulse -> ok] turns [1] => done ok {[2, 1, 11, 12]}
+//! run steadily() with [pulse -> ok; pulse -> ok] => done ok {[1, 2, 11, 12]}
+//! run steadily() with [pulse -> ok; pulse -> ok] turns [1] => done ok {[2, 1, 11, 12]}
+//! run waits_for_a_member() with [pulse -> ok] => stuck X4 B1
+//! run waits_in_a_control() with [pulse -> ok; pulse -> ok] => stuck X4 B1
+//! run passed_on_under() => stuck X4 B1
+//! run sliced_under() => stuck X4 B1
+//! run seen_under() => stuck X4 B1
+//! run spawned_under() with [pulse -> ok] => stuck X4 B1
+//! run run_under() with [pulse -> ok] => stuck X4 B1
+//! run captured_under() => stuck X4 B1
+//! run another_of_the_type() => done ok {5}
+//! run another_type() => done ok {5, true}
+//! run by_a_function() => done ok {5, 8}
+//! run goes_round_with_a_cell() => stuck X4 B1
+//! run one_cell_twice() => stuck X4 B1
+//! run two_and_two() => done ok {3, 2}
+//! run borrowed_and_owned() => stuck X4 B1
+//! run takes_a_leak() => stuck X4 B1
+//! run opened_under_exclusive() => stuck X4 B1
+//! run written_beside() => stuck X4 B1
+//! run written_beside_directly() => done ok {1, 5}
+//! run gives_both() => stuck X4 B1
+//! run another_assigned() => done ok {5}
+//! run opens_what_it_is_given() => done ok {8}
+//! run released() with [acquire -> got {handle#1}; release -> done] => done ok

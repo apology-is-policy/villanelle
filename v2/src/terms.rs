@@ -248,6 +248,9 @@ pub enum SortTag {
     /// A float: uninterpreted ([S3] of the fact logic); the logic knows only
     /// that the symbols of [I6] are functions.
     Float(FloatType),
+    /// A cell of the type written: uninterpreted ([S3]). No term of a cell
+    /// says what it holds, which an opening names anew ([I7]).
+    Cell(String),
 }
 
 impl SortTag {
@@ -266,9 +269,7 @@ impl SortTag {
             Type::Map(k, v) => Some(SortTag::Map(k.to_string(), v.to_string())),
             Type::Tasks(id, _) => Some(SortTag::Tasks(*id)),
             Type::Box(_) => unreachable!("the type inside every box"),
-            // A cell is no term: what it holds is known only through an
-            // opening, and there as a fresh value ([B6]).
-            Type::Cell(_) => None,
+            Type::Cell(inner) => Some(SortTag::Cell(inner.to_string())),
             Type::Named(_)
             | Type::Applied(..)
             | Type::OutcomeNamed(_)
