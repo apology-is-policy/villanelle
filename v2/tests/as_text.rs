@@ -119,7 +119,8 @@ const WELL_FORMED: &[(&[u8], u32)] = &[
 ];
 
 /// Bytes that begin no sequence of the table: each is just outside a bound
-/// of a row, or a row cut short.
+/// of a row, or a row cut short, or has a byte with neither of the two
+/// bits where one follows.
 const ILL_FORMED: &[&[u8]] = &[
     // A byte that only follows, and the bytes that begin nothing.
     &[0x80],
@@ -171,12 +172,44 @@ const ILL_FORMED: &[&[u8]] = &[
     &[0xF4, 0x90, 0x80, 0x80],
     &[0xF4, 0x8F, 0xC0, 0x80],
     &[0xF4, 0x8F, 0xBF, 0x7F],
+    // A byte that follows begins with the bits 10. Compiled code tests
+    // them by a mask in the second, third and fourth bytes: here each in
+    // turn has neither bit, which a byte at a bound above does not show
+    // (7F has the second).
+    &[0xE1, 0x3F, 0x80],
+    &[0xE1, 0x80, 0x3F],
+    &[0xF1, 0x3F, 0x80, 0x80],
+    &[0xF1, 0x80, 0x3F, 0x80],
+    &[0xF1, 0x80, 0x80, 0x3F],
 ];
 
 /// How many letters stand before and after a sequence: none, and enough
 /// that compiled code tests the letters sixteen at a time before it, after
-/// it, or both.
-const AROUND: &[(usize, usize)] = &[(0, 0), (1, 0), (15, 1), (16, 0), (17, 20), (33, 0), (0, 20)];
+/// it, or both; and, from the row of twenty before on, enough that it
+/// tests thirty-two together after the first sixteen: the sequence stands
+/// in each of the four words of those thirty-two, at the head of the
+/// thirty-two after them, in the second word of the sixteen that are
+/// tested once more where fewer than thirty-two are left, and just past
+/// what was tested.
+const AROUND: &[(usize, usize)] = &[
+    (0, 0),
+    (1, 0),
+    (15, 1),
+    (16, 0),
+    (17, 20),
+    (33, 0),
+    (0, 20),
+    (20, 28),
+    (24, 8),
+    (24, 24),
+    (32, 0),
+    (32, 16),
+    (40, 8),
+    (48, 0),
+    (48, 40),
+    (56, 8),
+    (64, 0),
+];
 
 /// The controls of the clause file with a run of `scalar_at` for each
 /// sequence of the table between letters: a well-formed one is found where
@@ -243,7 +276,7 @@ fn each_row_of_the_table_is_accepted_and_each_edge_is_refused_where_it_begins() 
         runs,
         AROUND.len() * (WELL_FORMED.len() + ILL_FORMED.len()) + 3
     );
-    assert_eq!((WELL_FORMED.len(), ILL_FORMED.len()), (18, 46));
+    assert_eq!((WELL_FORMED.len(), ILL_FORMED.len()), (18, 51));
     let report = script::check(&source);
     assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
     assert_eq!((report.runs, report.compared), (runs, runs));

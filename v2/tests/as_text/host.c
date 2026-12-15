@@ -2,6 +2,10 @@
    given the text they are, which is those bytes where they lie, or the
    number of the bytes before the first that is no text; and a host control
    that is given the text. */
+/* `MAP_ANON` is no name of ISO C, which the suite compiles this file as:
+   glibc 2.35 declares it only where this is defined before the first
+   header. */
+#define _DEFAULT_SOURCE
 #include "module.h"
 #include <assert.h>
 #include <stddef.h>
@@ -42,16 +46,16 @@ static void expect(const uint8_t *data, size_t len, size_t at) {
 
 /* Lends bytes that end where a page that may not be read begins, so that
    a byte read past them ends the process: letters alone, of every number
-   that compiled code tests sixteen at a time and one at a time, and after
-   them a sequence of two, three and four bytes cut short, which is
-   `invalid` where it begins. */
+   to a hundred, which compiled code tests sixteen at a time, thirty-two
+   at a time and one at a time, and after them a sequence of two, three
+   and four bytes cut short, which is `invalid` where it begins. */
 static void at_the_end_of_a_page(void) {
     static const uint8_t cut[][3] = {{0xC3}, {0xE2, 0x82}, {0xF0, 0x9F, 0xA6}};
     const size_t page = (size_t)sysconf(_SC_PAGESIZE);
     uint8_t *pages = mmap(NULL, 2 * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     assert(pages != MAP_FAILED);
     assert(mprotect(pages + page, page, PROT_NONE) == 0);
-    for (size_t letters = 0; letters <= 50; ++letters) {
+    for (size_t letters = 0; letters <= 100; ++letters) {
         memset(pages + page - letters, 'x', letters);
         expect(pages + page - letters, letters, letters);
         for (size_t k = 0; k < 3; ++k) {

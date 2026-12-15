@@ -9285,7 +9285,8 @@ same day, two rounds each: 0.534 to 0.957 on an AMD EPYC 9V74 with Clang
 on an Arm Neoverse-N2 with Clang 18. **On the Neoverse-N2, text of scalars
 of four bytes takes 1.24 to 1.29 times the time of Rust's at 256 bytes and
 more**, in both rounds; every other case there is at most 1.026. The cause
-was not read; the study's README has the next experiment.
+was not read; the study's README has the next experiment, and section
+16.218 the validator that followed it.
 
 Not done here: the generator writes neither view and no mutation aims at
 [E-Bytes] or [E-AsText], so the campaigns reach neither. The fact logic
@@ -9440,6 +9441,123 @@ drawn. The two mutation kinds were run on the six changed programs of the
 first forty and on no later seed. The generator writes neither view in a
 program of slices 1 to 4, and gives neither to a host or to a spawned
 member on purpose.
+
+### 16.218 The validator of `as_text` reads thirty-two letters at a time and a sequence by its first two bytes, 15 December 2026
+
+Section 16.216 left a gap: on an Arm Neoverse-N2, bytes read as text
+took 1.24 to 1.29 times the time of Rust's `from_utf8` where every scalar
+has four bytes. `@vn2_utf8_prefix` (`codegen/utf8_prefix.ll`) is written
+again; what it gives is unchanged, the length of the longest well-formed
+prefix, and so is every other part of the operation.
+
+- Letters: sixteen bytes are tested for a high bit, as before; where they
+  have none and sixteen more are left, thirty-two are tested at a time
+  while none has one, then sixteen once more, then bytes one at a time.
+  The branch after the first sixteen has weights that place the bytes
+  read one at a time next in the code, so that a text of fewer than
+  thirty-two letters takes no branch more than it took.
+- A scalar of three bytes: the first two bytes as one number are `E0 A0`
+  at least and none of `ED A0` to `ED BF`, and the second and third each
+  begin with the bits 10, which one mask tests in both. A scalar of four:
+  the first two as one number are `F0 90` to `F4 8F`, and one mask tests
+  the other three. Before, the first byte chose two bounds for the second
+  and each later byte was tested alone. A scalar of two bytes is read as
+  before.
+
+The cause of the gap was not found by reading: for a scalar of four
+bytes the code of the first validator runs 29 instructions and takes 4
+branches on the Arm machine, and that of `from_utf8` 31, 5 and a load
+from a table. Six variants were timed instead, on an Apple M2 and in
+four hosted runs that drew four processors (`experiments/bytes_as_text`,
+whose README has each variant with its figures and its verdict, the
+tables and what is still open). The first validator had more gaps than
+the one that began this: 1.35 to 1.39 on a Neoverse-V3 for letters at
+4,096 bytes and more, and 1.08 to 1.43 for scalars of four bytes on an
+AMD EPYC 9V45 and an EPYC 7763.
+
+With the validator of this section, against the first in the same
+session, as times of Rust's:
+
+- scalars of four bytes at 256 bytes and more take 0.94 to 0.95 on the
+  Neoverse-N2 (1.23 to 1.29), 0.89 to 0.91 on the EPYC 9V45 with Clang 18
+  (1.28 to 1.41), 0.98 to 1.00 on the EPYC 7763 with Clang 15 and with
+  Clang 18 (1.13 to 1.33) and 0.83 to 0.86 on the Apple M2 (0.99 to
+  1.04);
+- letters at 256 bytes and more take 0.39 to 0.73 on all of them (0.54 to
+  1.03), and sixteen letters what they took or less;
+- the worst of the 26 cases is 1.00 on the Neoverse-N2 (1.29), 0.93 and
+  1.20 on the EPYC 9V45 with Clang 18 and Clang 15 (1.41 and 1.19), 1.04
+  and 1.05 on the EPYC 7763 (1.33 and 1.17) and 1.06 on the Apple M2
+  (1.08).
+
+**Open.** On the EPYC 9V45 with Clang 15, scalars of four bytes take 1.08
+to 1.20 times Rust's time, as they did (1.08 to 1.19); the same machine
+code takes 0.98 to 1.00 on the EPYC 7763. No hosted run with this
+validator drew a Neoverse-V3: a variant with the same loops took 0.82 to
+0.84 there for letters, and 1.21 to 1.24 for scalars of mixed widths at
+65,536 bytes, where the first validator takes 0.94 to 0.96. Two cases are
+slower than with the first validator by more than 3% in both rounds of a
+session, both of mixed widths at 65,536 bytes, where a processor has
+learned part of the widths from the calls before: one scalar in eight of
+two bytes on the Apple M2 (0.99 to 1.06, from 0.91 to 0.99) and equal
+shares of one to four bytes on the EPYC 9V45 with Clang 15 (0.80 to 0.82,
+from 0.57 to 0.58). The study measures both patterns at 1,048,576 bytes
+since this checkpoint: there the two validators differ by 0.05 at most.
+A loop whose IR is unchanged took 9% and 15% longer on the two Arm
+processors when another variant moved it by 8 bytes, and nothing in the
+module fixes where a loop begins; the README lists the next experiments.
+
+`experiments/bytes_as_text/variants/check.c` compares a validator with
+the table of [E-AsText] read byte by byte: every first and second byte
+with sixteen chosen third and fourth bytes after 0 to 97 letters, cut
+after one to six bytes, and letters of every number to 150 at eight
+alignments with a byte that is no letter, or a scalar and such a byte,
+at every position. The validator of the tree and each of the seven kept
+files agree with it on all 1,518,868,016 cases; with one bound of the
+tree's moved by one (`E0 9F` begins three bytes), 40,320 differ.
+
+The table test of section 16.216 holds more (`v2/tests/as_text.rs`): a
+sequence stands between letters in seventeen ways where it stood in
+seven, so that it lies in each of the four words of the thirty-two that
+are tested after the first sixteen, at the head of the thirty-two after
+them, in the second word of the sixteen tested once more, and just past
+what was tested; and five more ill-formed sequences have a byte
+of neither bit where a byte follows (`3F` as the second or third of
+three and as the second, third or fourth of four). It is 1,176 runs (451
+before), which compiled code ends as the oracle and the erased semantics
+do at both widths, unoptimized and optimized. The C caller lends letters
+of every number to a hundred (fifty before) that end where a page that
+may not be read begins.
+
+Sixty-six breaks of the validator, one for each constant, test and step
+of it (the list is kept with the batch's records): 61 failed a test at
+first. The five that did not each let a byte of `00` to `3F` follow in
+one of the five places that a mask tests; the table had `7F` and `C0`
+there, the bounds of the first validator's comparisons, and `7F` has the
+second of the two bits. With the five rows all 66 fail. Seven of them
+read past the bytes lent and give every answer right; only the C caller's
+bytes at the end of a page see them.
+
+Found with it: `v2/tests/as_text/host.c`, the C caller of section 16.216,
+did not compile on Ubuntu 22.04, where glibc 2.35 declares `MAP_ANON`
+only under a feature macro and the suite compiles hosts as ISO C. The
+strict workflow runs on Ubuntu 24.04 and had not seen it; a hosted job of
+this checkpoint on 22.04 did. The host defines `_DEFAULT_SOURCE` first,
+and the three later hosted jobs on 22.04 built it and passed the ten
+tests.
+
+Compiled code agrees with the oracle on the generated programs that
+reach the validator: `vn2 fuzz --slice 5 --seed N --count 1 --native
+--seconds 10` for each of the 121 programs among the first 900 that the
+generator of section 16.217 changed accepts every program and compares
+41,376 compiled runs, at both widths, with 20,688 runs of the oracle,
+with no finding, the counts of that section. These runs are of an Apple
+M2 alone, since no hosted campaign compiles programs of slice 5.
+
+Not done here: the measurements of the adopted validator are of the
+study's variant file, which is the file of the tree without its comments,
+built on a branch; no run measured the committed tree itself. The
+generator and the mutations are as section 16.217 left them.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

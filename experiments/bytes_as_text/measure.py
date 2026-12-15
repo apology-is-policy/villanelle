@@ -24,6 +24,10 @@ LARGEST = 65536
 CASES = {f"{pattern} {size}": (pattern, size)
          for pattern in ("ascii", "latin", "cjk", "emoji", "mixed", "late")
          for size in (16, 256, 4096, LARGEST)}
+# The two patterns whose scalars differ in width, at a size at which no
+# processor measured has learned the widths from the calls before.
+FRESH = 1048576
+CASES.update({f"{pattern} {FRESH}": (pattern, FRESH) for pattern in ("latin", "mixed")})
 
 
 def fill(pattern, size):
@@ -64,7 +68,7 @@ def expected(pattern, size):
 
 
 def calls(case, repetitions):
-    return repetitions * (LARGEST // CASES[case][1])
+    return max(1, repetitions * LARGEST // CASES[case][1])
 
 
 def arguments(case, repetitions):
