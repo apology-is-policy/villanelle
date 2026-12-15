@@ -44,6 +44,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod borrows;
 mod boxes;
 mod breadth;
+mod bytes;
 mod changes;
 mod closures;
 mod conditionals;
@@ -1214,6 +1215,11 @@ struct Generator<'r> {
     /// which none is written is the program it was.
     float_slices: bool,
     float_cuts: Rng,
+    /// Whether the program has the two views between text and bytes
+    /// (`bytes.rs`), and a source of its own for every choice of them, so
+    /// that the programs of slice 5 without them are those they were.
+    byte_views: bool,
+    octets: Rng,
     /// A separate draw selects interpolation and its operands. Other programs
     /// retain the same choices of expressions and statements.
     text_draws: Option<Rng>,
@@ -3976,6 +3982,8 @@ pub fn valid(rng: &mut Rng) -> Program {
         cuts: Rng::new(0),
         float_slices: false,
         float_cuts: Rng::new(0),
+        byte_views: false,
+        octets: Rng::new(0),
         text_draws: None,
         view: None,
         view_draws: Rng::new(0),
@@ -4075,6 +4083,9 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     // One in two of those with floats too slices fresh float vectors.
     let mut float_cuts = Rng::new(mix(&[rng.clone().word(), 0x66736c63]));
     let float_slices = slices && floats && float_cuts.chance(1, 2);
+    // One in four has the views between text and bytes.
+    let mut octets = Rng::new(mix(&[rng.clone().word(), 0x62797465]));
+    let byte_views = breadth && octets.chance(1, 4);
     let mut text_draws = Rng::new(mix(&[rng.clone().word(), 0x74657874]));
     let text_enabled = breadth && text_draws.chance(1, 4);
     let mut view_draws = Rng::new(mix(&[rng.clone().word(), 0x76696577]));
@@ -4156,6 +4167,8 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         cuts,
         float_slices,
         float_cuts,
+        byte_views,
+        octets,
         text_draws: text_enabled.then_some(text_draws),
         view,
         view_draws,

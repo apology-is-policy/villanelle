@@ -168,21 +168,40 @@ observations and no stuck execution. The class totals remain 93 and seven.
 Twenty-six entries have a separate storage annotation. Seed 29, mutant 203
 changes a returned result on 80 of 1,936 executions. In seed 14, mutant 285
 the original can exhaust its frame allowance before reaching its host call.
+The 15 December draw, after the generator began writing byte views and
+bytes read as text (oracle section 16.217), kept 78 explanations. Six of
+the first forty programs changed (seeds 1, 6, 12, 16, 27 and 38), and the
+other 22 explanations are of their mutants: twenty ordinarily equivalent
+and two valid. At the same limits 150 draws gave the 100 pairs; resolution
+refused 31 and the checker rejected 19. Of 179,072 compared observations
+1,762 differed and no execution was stuck. The class totals are 92
+ordinarily equivalent and eight valid. Seven of the 22 change a statement
+that no run reaches: five follow the `invalid` of bytes that are
+well-formed, and two an exit that a callee declares and never takes. The
+fact logic has no term for well-formed bytes, so the checker cannot exclude
+`invalid` there and checks the changed statement; in one of them (seed 1,
+mutant 288, a removed fault) the two texts would end differently if a run
+could reach it.
 
 On 4 December the author chose to record ordinary equivalence and
 distinguishing storage refusals separately. The ordinary class compares
 admitted entries and outcomes, traces and final results with storage
 available at the changed steps. A separate [E-Exhaust] sentence describes
-a host refusal that can distinguish the executions. In seed 27, mutant
-336, both versions return `high {}`. The original constructs a vector
+a host refusal that can distinguish the executions. In mutant 336 of the
+program that seed 27 gave until 15 December 2026, both versions return
+`high {}`. (The seed gives another program since the generator writes byte
+views, and the mutant left the sample; the suite keeps the old program as
+`v2/tests/audit/unused_vector.core`.) The original constructs a vector
 of length one and the mutant a vector of length two. A host with room for
 only one element can distinguish them. The suite checks the returned
 outcome and both lengths. In the length probes it states the invariant
 that the one-pass loop keeps its initial counter. The opposite length
 assertion fails in each program
 (`the_audit_separates_an_unused_vector_from_its_storage_request`).
-The sample marks 23 storage differences inferred from the core. The
-four earlier samples retain the classifications recorded for those draws.
+The sample of 15 December marks eighteen storage differences inferred from
+the core, fifteen of them on ordinarily equivalent mutants, which the same
+test counts. The four earlier samples retain the classifications recorded
+for those draws.
 
 On 4 December 2026 the standing campaign of the phase 5 forms
 (`vn2 fuzz --slice 5 --seed 1 --count 40 --seconds 10 --mutants`) tried

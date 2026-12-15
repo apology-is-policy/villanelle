@@ -474,7 +474,9 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// a call of the first and a decision on the second, a lambda with and
 /// without captures, a function and a control given by name and a
 /// parameter passed on. Seed 128 holds the first function given by name,
-/// since seed 63 gained float fields. Seeds 114 and 129 insert f32 and f64
+/// since seed 63 gained float fields, and seed 250 the first parameter
+/// passed on, since seed 49 gained the views between text and bytes (15
+/// December 2026). Seeds 114 and 129 insert f32 and f64
 /// map values,
 /// four additional witnesses lend floats, seed
 /// 171 passes an f32 to a named function, seed 745 gives a control a float
@@ -487,7 +489,11 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// control with a float argument; seeds 4 and 59, within the first 63,
 /// await a float and supervise a named boundary with one, and seed 26
 /// leaves a loop with a float. Seed 375 forwards a float in a recursive call,
-/// and seed 130 captures a host control that gives an `f64` and binds it.
+/// and seed 158 captures the outcome of a control that gives an `f64`, as
+/// seed 130 did until its program gained the views between text and bytes.
+/// Of those views the first 63 programs hold a byte view, bytes read as
+/// text and a step over the first scalar of such a text, and their runs
+/// evaluate each ([E-Bytes], [E-AsText], [E-TextStep]).
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -522,7 +528,11 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         (72, "boxed-float-leaf-f32"),
         (337, "spawn-float"),
         (375, "recursive-float"),
-        (130, "capture-float"),
+        (158, "capture-float"),
+        (250, "pass-on-operand"),
+        // A string read by an interpolation: a program of the first 63 held
+        // one until the views between text and bytes were written.
+        (83, "text-read-string"),
     ];
     let missing = report.coverage.missing_breadth();
     assert!(
@@ -565,6 +575,19 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         report.rules.contains("E-Text"),
         "no generated run evaluated interpolation"
     );
+    for (rule, form) in [
+        ("E-Bytes", "a byte view"),
+        ("E-AsText", "bytes read as text"),
+        ("E-TextStep", "a step over a scalar"),
+    ] {
+        assert!(
+            report.rules.contains(rule),
+            "no generated run evaluated {form}"
+        );
+    }
+    for name in ["byte-view", "as-text", "first-scalar"] {
+        assert!(report.coverage.counts.contains_key(name), "no {name}");
+    }
     for name in [
         "text-join-empty",
         "text-join-one",
@@ -573,7 +596,6 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         "text-part-usize",
         "text-part-signed",
         "text-part-unsigned",
-        "text-read-string",
         "text-read-integer",
     ] {
         assert!(report.coverage.counts.contains_key(name), "no {name}");
@@ -775,16 +797,19 @@ fn the_mutator_conflicts_with_a_generated_view_field_before_its_use() {
 }
 
 /// The closures that the generator of slice 5 writes resolve in each of the
-/// first 900 programs ([W14], [W15]), which hold every shape of them often
+/// first 1,200 programs ([W14], [W15]), which hold every shape of them often
 /// enough: a function given by name has no precondition and the type of
 /// the parameter, a chooser given by name and a parameter passed on have
 /// the type of the parameter they are given for, and a lambda reads only
 /// names that no operand before it lends exclusively. Seeds 1 to 63 hold
-/// one function given by name and one parameter passed on; these hold more.
+/// one function given by name and no parameter passed on; these hold more.
+/// The first 900 were enough until 15 December 2026: since the generator
+/// writes the views between text and bytes they pass a parameter on four
+/// times (seeds 250, 339, 409 and 552), and the first 1,200 six times.
 #[test]
-fn the_closures_of_the_first_900_programs_of_slice_five_resolve_w14_w15() {
+fn the_closures_of_the_first_1200_programs_of_slice_five_resolve_w14_w15() {
     let mut coverage = Coverage::new();
-    for seed in 1..=900 {
+    for seed in 1..=1200 {
         let program = fuzz::program_in(seed, 5);
         if let Err(error) = resolve::resolve(&program) {
             panic!("seed {seed}: {error}");
@@ -962,10 +987,12 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 
 /// The checker accepts the programs with the forms of phase 5 that the
 /// generator calls valid: those of the first 20 seeds and of seeds 28, 43, 49,
-/// 59, 63, 69, 72, 114, 126, 128, 129, 130, 156, 171, 337, 375, 527, 745, 821,
-/// 1879, 1951 and 6251. They hold every construct of
-/// [`BREADTH_CONSTRUCTS`] (seed 49
-/// a parameter of a callable type passed on, seed 63 a function given for
+/// 59, 63, 69, 72, 114, 126, 128, 129, 130, 156, 158, 171, 250, 337, 375, 527,
+/// 745, 821, 1879, 1951 and 6251. They hold every construct of
+/// [`BREADTH_CONSTRUCTS`] (seed 250
+/// a parameter of a callable type passed on, as seed 49 did until its
+/// program gained the views between text and bytes on 15 December 2026;
+/// seed 128 a function given for
 /// one by name, seed 2 the decision on a control parameter; seed 69 the
 /// decisions on floats, `Δ total_order(a, b)` and `Δ τ(x)`, which seed 23
 /// held until conditionals were written in its program, and seed 28 the
@@ -980,8 +1007,10 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 /// 63 declare boxed trees with `f32` and `f64` leaves, seed 4 awaits a
 /// float, seed 337 spawns with one and seed 59 supervises a named boundary
 /// with one; seeds 59 and 69 loop with a float and seed 375 forwards one
-/// in a recursive call, and seed 130 captures an outcome with an `f64` field
-/// and decides it). Seed 63 uses the value that `truncated` gives: a
+/// in a recursive call, and seed 158 captures an outcome with an `f64` field,
+/// as seed 130 did; seeds 1 and 6 bind byte views, seeds 1, 12 and 16 read
+/// bytes as text, seed 49 through a view given by its name, and seed 63
+/// steps over the first scalar of such a text). Seed 63 uses the value that `truncated` gives: a
 /// generator that took it to be 0 writes a conversion of it to `i8` there,
 /// which the checker refuses by [P5]. Among the obligations are those of the
 /// operands of checked
@@ -1003,8 +1032,8 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
     for seed in (1..=20).chain([
-        28, 43, 49, 59, 63, 69, 72, 114, 126, 128, 129, 130, 156, 171, 337, 375, 527, 745, 821,
-        1879, 1951, 6251,
+        28, 43, 49, 59, 63, 69, 72, 114, 126, 128, 129, 130, 156, 158, 171, 250, 337, 375, 527,
+        745, 821, 1879, 1951, 6251,
     ]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
@@ -1017,8 +1046,11 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     }
     assert!(findings.is_empty(), "{}", findings.join("\n"));
     // Seed 130 joined for `capture-float` on 13 December 2026; the checker
-    // accepts its program, so 41 became 42.
-    assert_eq!(accepted, 42);
+    // accepts its program, so 41 became 42. Seeds 158 and 250 joined on 15
+    // December 2026 for `capture-float` and `pass-on-operand`, which the
+    // programs of seeds 130 and 49 held until they gained the views between
+    // text and bytes; the checker accepts both, so 42 became 44.
+    assert_eq!(accepted, 44);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }
@@ -1846,7 +1878,10 @@ fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
 /// parameter that 18 of its compiled runs are given as a tree, changes the
 /// copy and writes it back behind the parameter, whose referent an exit
 /// shows; the program of seed 869 gives its changed copy to the host `e0`,
-/// whose event shows it. Every compiled run, at both widths and at `-O0`
+/// whose event shows it (its control `c0` is the one it was; since 15
+/// December 2026 a boundary after it reads bytes as text, and the program
+/// has 312 compiled runs where it had 252, 66 of them given a long map
+/// where 40 were, and 22 a tree where 18 were). Every compiled run, at both widths and at `-O0`
 /// and `-O2`, ends as the oracle's, and the harness checks the shape of
 /// each tree that it prints or releases. With the count of entries not
 /// kept by an insert, the campaign of seed 426 gives 4 findings, and with a
@@ -1860,7 +1895,7 @@ fn generated_runs_change_copies_of_maps_that_are_trees_rg17() {
         seconds: 60,
         ..fuzz::Options::default()
     };
-    for (seed, runs, long, trees) in [(426, 432, 36, 18), (869, 252, 40, 18)] {
+    for (seed, runs, long, trees) in [(426, 432, 36, 18), (869, 312, 66, 22)] {
         let report = fuzz::campaign(seed, 1, &options);
         assert!(
             report.findings.is_empty(),

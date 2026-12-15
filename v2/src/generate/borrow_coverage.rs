@@ -43,7 +43,8 @@ pub const BORROW_CONSTRUCTS: [&str; 23] = [
     "control-payload-borrow-name",
 ];
 
-const BUILT_IN: [&str; 15] = [
+const BUILT_IN: [&str; 16] = [
+    "as_text",
     "push",
     "pop",
     "take",

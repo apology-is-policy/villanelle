@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 75] = [
+pub const BREADTH_CONSTRUCTS: [&str; 78] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -82,6 +82,9 @@ pub const BREADTH_CONSTRUCTS: [&str; 75] = [
     "view-field-f32",
     "view-field-f64",
     "text-join",
+    "byte-view",
+    "as-text",
+    "first-scalar",
     "await-float",
     "spawn-float",
     "supervise-float",
@@ -356,7 +359,15 @@ impl Coverage {
                         });
                     }
                 }
-                BuiltinOp::TextStep => self.hit("text-step"),
+                BuiltinOp::TextStep => {
+                    self.hit("text-step");
+                    // The step that the core generator writes on a text
+                    // that `as_text` gave (`valid/bytes.rs`).
+                    if matches!(arguments[1], typed::Expr::Integer(..)) {
+                        self.hit("first-scalar");
+                    }
+                }
+                BuiltinOp::AsText => self.hit("as-text"),
                 BuiltinOp::TotalOrder => self.hit("total-order"),
                 BuiltinOp::Truncate(_) => self.hit("truncate"),
                 _ => {}
@@ -430,9 +441,8 @@ impl Coverage {
                     self.expressions(from);
                     self.expressions(to);
                 }
-                typed::PlaceStep::Field(..)
-                | typed::PlaceStep::Unbox(_)
-                | typed::PlaceStep::Bytes => {}
+                typed::PlaceStep::Bytes => self.hit("byte-view"),
+                typed::PlaceStep::Field(..) | typed::PlaceStep::Unbox(_) => {}
             }
         }
     }

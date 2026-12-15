@@ -99,7 +99,7 @@ pub(super) fn lends(sig: &Sig) -> bool {
 #[derive(Clone)]
 pub(super) struct Spot {
     pub(super) expr: Expr,
-    root: String,
+    pub(super) root: String,
     pub(super) path: Vec<Step>,
     steps: Vec<PlaceStep>,
     pub(super) ty: Type,
@@ -361,6 +361,22 @@ impl Generator<'_> {
         true
     }
 
+    /// The loans that a borrow of `spot` in `mode` holds: the projection's
+    /// own, and every loan reaching its root through a borrow name ([L1]).
+    pub(super) fn spot_loans(&self, running: &[usize], mode: BorrowMode, spot: &Spot) -> Vec<Loan> {
+        let env = self.merged_env(running);
+        let mut loans = match env.get(&spot.root) {
+            Some(slot) if matches!(slot.ty, Type::Ref(_, _)) => slot.loans.clone(),
+            _ => Vec::new(),
+        };
+        loans.push(Loan {
+            root: spot.root.clone(),
+            path: spot.path.clone(),
+            mode,
+        });
+        loans
+    }
+
     /// Keep a projection's loan as well as every loan reaching its root
     /// through a borrow name ([L1]). A slice projects every index of its
     /// base. The name bound.
@@ -371,16 +387,7 @@ impl Generator<'_> {
         mode: BorrowMode,
         spot: Spot,
     ) -> String {
-        let env = self.merged_env(running);
-        let mut loans = match env.get(&spot.root) {
-            Some(slot) if matches!(slot.ty, Type::Ref(_, _)) => slot.loans.clone(),
-            _ => Vec::new(),
-        };
-        loans.push(Loan {
-            root: spot.root,
-            path: spot.path,
-            mode,
-        });
+        let loans = self.spot_loans(running, mode, &spot);
         let bound = self.fresh("r");
         let ty = Type::Ref(mode, Box::new(spot.ty));
         self.push(

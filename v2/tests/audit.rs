@@ -195,12 +195,22 @@ fn each_explained_mutant_is_among_those_its_draw_tried() {
     }
 }
 
-/// Seed 27 still returns high, but its private loop payload needs room for
-/// two elements in the mutant. Observe its length just before it is discarded.
+/// The program that seed 27 of slice 5 gave until 15 December 2026, when the
+/// generator began writing byte views and gave the seed another (oracle
+/// section 16.217). Its mutant 336 was in the sample until then, explained
+/// as equivalent with an [E-Exhaust] sentence.
+const UNUSED_VECTOR: &str = include_str!("audit/unused_vector.core");
+
+/// The program still returns high, but its private loop payload needs room
+/// for two elements in the mutant. Observe its length just before it is
+/// discarded.
 #[test]
 fn the_audit_separates_an_unused_vector_from_its_storage_request() {
-    let tree = fuzz::program_in(27, 5);
+    let tree = villanelle_v2::text::parse(UNUSED_VECTOR).unwrap();
     let changed = mutate::mutate(&tree).swap_remove(336);
+    assert_eq!(format!("{:?}", changed.kind), "ShiftLiteral");
+    assert_eq!(changed.control, "c2");
+    assert_eq!(changed.detail, "literal `1` to `0` (expression 19)");
     let binding = "s2.done ▷ v12 : u8 := 4";
     for (source, length) in [(tree.print(), 1), (changed.program.print(), 2)] {
         assert_eq!(source.matches(binding).count(), 1);
@@ -233,12 +243,13 @@ fn the_audit_separates_an_unused_vector_from_its_storage_request() {
         }
     }
 
-    let entry = audited(5)
+    // The sample holds mutants of the kind: equivalent on ordinary runs, with
+    // the storage that only one execution asks for said apart.
+    let apart = audited(5)
         .into_iter()
-        .find(|e| (e.seed, e.index) == (27, 336))
-        .unwrap();
-    assert_eq!(entry.class, "equivalent");
-    assert!(entry.reason.contains("[E-Exhaust]"));
+        .filter(|e| e.class == "equivalent" && e.reason.contains("[E-Exhaust]"))
+        .count();
+    assert_eq!(apart, 15);
 }
 
 /// Seed 14 calls the supplied pure function once more before the same exit.

@@ -50,6 +50,17 @@
 //! after all others, so that the mutants of a program are those it had
 //! before them, at the same places, and then its mutants of closures.
 //!
+//! For the two views between text and bytes of phase 5, each aimed at the
+//! loan of a name that reads a place the other way, the name bound to a
+//! byte view `&bytes(p)` and the text that `as_text(&p)` gave: before a
+//! statement that mentions the name, an exclusive borrow of `p`
+//! ([`Kind::ConflictingReading`]) or an access of its root
+//! ([`Kind::AccessRead`]), which end the borrow that the name holds
+//! ([E-Bytes], [E-AsText], [L1], [B2], [B4]). They are the mutants that a
+//! borrow `&p` has in [`Kind::ConflictingBorrow`] and [`Kind::AccessLent`],
+//! made of the place read and not of the view of it, which only a shared
+//! borrow takes ([C1]). Only a program with one of the two forms has them.
+//!
 //! [`classify`] runs a mutant through `resolve` and the oracle across a set of
 //! inputs. The mutants that are stuck in the oracle are those that the checker
 //! of phase 3 must reject.
@@ -144,6 +155,16 @@ pub enum Kind {
     /// stuck ([P5], X7). Where the two ends are written alike the mutant
     /// would be the program itself, and is not made.
     SwapSliceBounds,
+    /// Before a statement that mentions a name that reads a place `p` the
+    /// other way (a name bound to the byte view `&bytes(p)`, or the text
+    /// that `as_text(&p)` gave), `&~p` is bound to a fresh name: it ends
+    /// the borrow that the name holds, as it ends a borrow `&p` ([E-Bytes],
+    /// [E-AsText], [L1], [B2], X4).
+    ConflictingReading,
+    /// Before such a statement the root of `p` is bound to a fresh name: a
+    /// text or a vector of bytes is moved, which ends every borrow of it
+    /// ([B4], X4; [O2], X2 where a later statement reads the root).
+    AccessRead,
 }
 
 #[derive(Clone, Debug)]
@@ -712,6 +733,23 @@ struct Holder {
     name: String,
     selector: Selector,
     borrow: Option<(BorrowMode, Expr)>,
+    /// Whether the name reads the place of `borrow` the other way: it is
+    /// bound to the byte view `&bytes(p)`, or it is the text that
+    /// `as_text(&p)` gave ([E-Bytes], [E-AsText]). The place is `p` then.
+    reading: bool,
+}
+
+/// The text `p` where the place of a borrow is `bytes(p)`, a byte view
+/// ([E-Bytes]). No borrow takes the call of a function ([C1]), so in a
+/// program that resolves a borrow of `bytes(p)` is the view.
+fn viewed(place: &Expr) -> Option<&Expr> {
+    match place {
+        Expr::Call(name, arguments) if name == "bytes" => match arguments.as_slice() {
+            [text] => Some(text),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// The place that the payload name at `position` of `alternative` borrows
@@ -772,20 +810,28 @@ fn holders_of(
                     borrow: call.and_then(|(operation, arguments)| {
                         payload_borrow(program, operation, arguments, &arm.alternative, position)
                     }),
+                    reading: false,
                 });
             }
         }
         holders
     };
     match &statement.command {
-        Command::Bind { name, value, .. } if borrowed(name) => vec![Holder {
-            name: name.clone(),
-            selector: statement.selector.clone(),
-            borrow: match value {
-                Expr::Borrow(mode, place) => Some((*mode, (**place).clone())),
-                _ => None,
-            },
-        }],
+        Command::Bind { name, value, .. } if borrowed(name) => {
+            let (borrow, reading) = match value {
+                Expr::Borrow(mode, place) => match viewed(place) {
+                    Some(text) => (Some((*mode, text.clone())), true),
+                    None => (Some((*mode, (**place).clone())), false),
+                },
+                _ => (None, false),
+            };
+            vec![Holder {
+                name: name.clone(),
+                selector: statement.selector.clone(),
+                borrow,
+                reading,
+            }]
+        }
         Command::Bind {
             name,
             value: Expr::Struct(constructor, fields),
@@ -799,6 +845,7 @@ fn holders_of(
                     name: name.clone(),
                     selector: statement.selector.clone(),
                     borrow: Some((*mode, (**place).clone())),
+                    reading: false,
                 }),
                 _ => None,
             }).collect()
@@ -810,6 +857,7 @@ fn holders_of(
                 name: name.clone(),
                 selector: statement.selector.clone(),
                 borrow: None,
+                reading: false,
             })
             .collect(),
         Command::Decide {
@@ -818,7 +866,25 @@ fn holders_of(
             arguments,
             arms,
             ..
-        } => of_arms(site, arms, Some((operation, arguments))),
+        } => {
+            let mut holders = of_arms(site, arms, Some((operation, arguments)));
+            // The text that the built-in `as_text(&p)` gives reads `p`, or
+            // the text that `p` is a byte view of ([E-AsText]). It is the
+            // one payload of the operation that holds a borrow.
+            let declared = program.declarations.iter().any(
+                |declaration| matches!(declaration, Declaration::Control(control) if control.name == "as_text"),
+            );
+            if let ("as_text", false, [Expr::Borrow(_, place)]) =
+                (operation.as_str(), declared, arguments.as_slice())
+            {
+                for holder in &mut holders {
+                    let read = viewed(place).unwrap_or(place);
+                    holder.borrow = Some((BorrowMode::Shared, read.clone()));
+                    holder.reading = true;
+                }
+            }
+            holders
+        }
         Command::Loop { site, arms, .. } => of_arms(site, arms, None),
         Command::Spawn { arguments, set, .. } => arguments
             .iter()
@@ -827,6 +893,7 @@ fn holders_of(
                     name: set.clone(),
                     selector: statement.selector.clone(),
                     borrow: Some((*mode, (**place).clone())),
+                    reading: false,
                 }),
                 _ => None,
             })
@@ -986,7 +1053,26 @@ fn collect_borrows(
 
     for (from, holder) in &holders {
         let name = &holder.name;
-        if let Some((mode, place)) = &holder.borrow {
+        if let (Some((_, place)), true) = (&holder.borrow, holder.reading) {
+            for index in *from..statements.len() {
+                if !mentions(&statements[index..=index], name) {
+                    continue;
+                }
+                let made = Expr::Borrow(BorrowMode::Exclusive, Box::new(place.clone()));
+                push(
+                    Kind::ConflictingReading,
+                    format!("`&~{place}` before statement {index}, which mentions `{name}`"),
+                    insert(index, &holder.selector, made),
+                );
+                if let Some(lent) = root_name(place) {
+                    push(
+                        Kind::AccessRead,
+                        format!("`{lent}` before statement {index}, which mentions `{name}`"),
+                        insert(index, &holder.selector, Expr::Name(lent.to_string())),
+                    );
+                }
+            }
+        } else if let Some((mode, place)) = &holder.borrow {
             for index in *from..statements.len() {
                 if !mentions(&statements[index..=index], name) {
                     continue;
@@ -1100,6 +1186,7 @@ fn collect_borrows(
                             Expr::Borrow(mode, place) => Some((*mode, (**place).clone())),
                             _ => None,
                         },
+                        reading: false,
                     })
                     .collect();
                 path.push(Step::Loop(index));

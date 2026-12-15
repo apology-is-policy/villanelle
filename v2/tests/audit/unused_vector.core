@@ -1,0 +1,107 @@
+// The program that `vn2 fuzz --slice 5 --seed 27` gave until 15 December
+// 2026, kept as it was printed. Its mutant 336 (the literal `1` to `0` in
+// `t6 : ? i4 < 1` of `c2`) was in the audit of slice 5 until the generator
+// began writing byte views and gave the seed another program (oracle
+// section 16.217). `tests/audit.rs` shows on it that a mutant equivalent on
+// ordinary runs can ask the host for other storage.
+
+extern resource rs0
+
+contingent extern control k0(p0 : rs0) ■ { done {} }
+
+struct st0 {m0 : u32, m1 : string, m2 : rs0}
+
+struct st1 {m0 : usize, m1 : [u32], m2 : rs0}
+
+variant branching { leaf {value : u32} │ fork {child0 : box⟨branching⟩, child1 : box⟨branching⟩, child2 : box⟨branching⟩} }
+
+contingent control read_leaf(tree : box⟨branching⟩) ■ { found {value : u32} }
+⊤ ▷ shape : Δ branching(tree) ▸ leaf {value} │ fork {child0, child1, child2}
+shape.leaf ▷ ■ found {value}
+shape.fork ▷ child : Δ read_leaf(▾child1) ▸ found {result}
+child.found ▷ ■ found {result}
+
+function f0(a0 : u32, a1 : u64) ⊢ a0 ≤ 23 ∧ a1 ≤ 3 : u8 := 8
+
+extern control e0(p0 : string) ■ { ok {r0 : string} } uses io
+
+extern control e1(p0 : i32, p1 : u8, p2 : st0) ⊢ 28 ≥ p0 ■ { left {} │ hit {} }
+
+extern async control q0(p0 : u8) ⊢ p0 < 10 ■ { left {} │ low {r0 : u32} │ done {r0 : u32} │ cancelled {} } faults
+
+extern async control q1() ■ { done {r0 : u32, r1 : usize} │ high {r0 : u32, r1 : u32} }
+
+pub async control g0(p0 : string) ■ { right {r0 : string} │ hit {} │ stop {r0 : u32, r1 : u8} } faults uses io, net
+⊤ ▷ d1 : Δ e0("b") ▸ ok {v2}
+d1.ok ▷ v3 := u16.min mod 4 * (4 mod 2)
+d1.ok ▷ v4 : u8 := 7
+d1.ok ▷ ~v5 := 5
+⊤ ▷ v6 : bool := v2 ≠ p0
+⊤ ▷ ■ right {""}
+
+pub control c0(p0 : &~string, p1 : rs0, p2 : &rs0) ■ { right {r0 : string, r1 : u32} ⇐ r1 ≤ 1431655765 }
+⊤ ▷ ~v1 : u64 := 6
+⊤ ▷ ~v2 : [string] := ["b", "a", "b"]
+⊤ ▷ r3 : &[string] := &v2
+⊤ ▷ d4 : Δ e1(-6, 0, st0 {6, "key", p1}) ▸ left {} │ hit {}
+⊤ ▷ v5 : usize := 9 mod 3
+⊤ ▷ t6 : ? usize.max mod 5 * 5 ≤ len(v2)
+⊤ ▷ r7 : &string := &v2[0]
+t6.false ▷ ⊢ p0 = r7 ∨ v5 > 4 ∨ v5 ≥ -1
+t6.false ▷ v8 : u8 := 9 * 1
+t6.false ▷ ~v9 := v1
+t6.false ▷ ~v10 : string := ""
+¬d4.left ∧ t6.true ▷ v11 := 6 - v1 ÷ 9
+t6.false ▷ ■ right {v10, 7 - 0 - 6}
+d4.left ▷ ■ right {"", 1}
+⊤ ▷ ■ right {"", u32.max ÷ 3}
+
+control c1(p0 : &rs0, p1 : outcome⟨k0⟩, p2 : &~[u64], p3 : u32) ⊢ p3 ≥ 4294967294 ■ { stop {r0 : bool} │ miss {} } uses io
+⊤ ▷ t1 : ? 4294967294 > p3 ∨ p3 ≥ u32.max
+t1.false ▷ v2 : u64 := 3
+t1.false ▷ b6 : boundary {
+    ⊤ ▷ r3 : &rs0 := p0
+    ⊤ ▷ r4 : &[u64] := &p2
+    ⊤ ▷ v5 := 1 ≠ 0
+} contingency (m7 : string) {
+    ⊤ ▷ ⊥
+}
+t1.false ▷ t8 : ? p3 mod 2 mod 7 * ((p3 - p3) mod 5) = 0
+t1.false ∧ t8.false ▷ ⊥
+⊤ ▷ v9 : [u8] := [4 mod 3 * (8 mod 7), 5 * 3, 6 mod 1]
+t1.true ▷ v10 : outcome⟨e0⟩ := capture e0("")
+t1.true ▷ v11 : u8 := 1 * 7
+t1.true ▷ p2 ← [8]
+⊤ ▷ v12 : bool := true
+⊤ ▷ d13 : Δ outcome(▾p1) ▸ done {}
+t1.true ▷ d15 : Δ outcome(▾v10) ▸ ok {v14}
+⊤ ▷ ■ stop {p3 < u32.min mod 3 * (p3 mod 6)}
+
+boundary w0(p0 : st0, p1 : outcome⟨k0⟩) retains p0 {
+    ⊤ ▷ tree2 : Δ read_leaf(box(branching.fork {box(branching.fork {box(branching.fork {box(branching.leaf {p0.m0}), box(branching.leaf {p0.m0 mod 5 + 5}), box(branching.leaf {u32.min})}), box(branching.leaf {u32.max mod 5}), box(branching.fork {box(branching.leaf {7 * 0}), box(branching.leaf {7}), box(branching.leaf {0})})}), box(branching.leaf {4}), box(branching.fork {box(branching.fork {box(branching.leaf {p0.m0}), box(branching.leaf {3 * 4}), box(branching.leaf {2})}), box(branching.leaf {p0.m0}), box(branching.leaf {p0.m0})})})) ▸ found {leaf1}
+    tree2.found ▷ v3 : u8 := 4 ÷ 6
+    ⊤ ▷ st0 {v4, v5, v6} := p0
+    ⊤ ▷ d7 : Δ outcome(p1) ▸ done {}
+    ⊤ ▷ d8 : Δ k0(v6) ▸ done {}
+    ⊤ ▷ terminate
+} contingency(m9 : string) {
+    ⊤ ▷ st0 {v10, v11, v12} := p0
+    ⊤ ▷ d13 : Δ k0(v12) ▸ done {}
+    ⊤ ▷ terminate
+}
+
+pub control c2(p0 : u64, p1 : u64) ⊢ p1 < 3 ■ { high {} }
+⊤ ▷ ⊢ 9 < 2 + 8
+⊤ ▷ v1 : bool := p1 + p0 mod 4 ≠ p1
+⊤ ▷ s2 : ↻ l3(~i4 : usize := 0, x5 : u8 := 6) {
+    ⊤ ▷ t6 : ? i4 < 1
+    t6.false ▷ v7 : string ⇀ string := ∅
+    t6.false ▷ t8 : ? 4294967293 ≠ i4
+    t6.false ▷ v9 : [u32] := [9, 3 ÷ 9]
+    t6.false ▷ □ done {v9}
+    ⊤ ▷ v10 : [u32] := [8]
+    ⊤ ▷ □ done {v10}
+} ▸ done {v11}
+s2.done ▷ v12 : u8 := 4
+⊤ ▷ ■ high {}
+
