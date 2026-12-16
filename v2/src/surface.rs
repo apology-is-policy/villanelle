@@ -1921,6 +1921,18 @@ enum SurfaceCall {
         method: String,
         arguments: Vec<Expr>,
     },
+    /// `await p.m(ā)`: the method form of an awaited operation ([U12]),
+    /// which `take` of a future is. It is kept apart, so that a call is
+    /// no larger for it.
+    AwaitMethod(Box<AwaitedMethod>),
+}
+
+/// The parts of `await p.m(ā)`.
+#[derive(Clone, Debug)]
+struct AwaitedMethod {
+    receiver: Expr,
+    method: String,
+    arguments: Vec<Expr>,
 }
 
 #[derive(Clone, Debug)]
@@ -2400,6 +2412,20 @@ impl Parser {
                 let inner = self.map_ty(clause)?;
                 self.expect(Tok::Greater, clause, "`>`")?;
                 return Ok(Type::Cell(Box::new(inner)));
+            }
+            // The two ends of a link (core, [E-Promise]): types only
+            // before `<`, as `cell` and `box` are.
+            if (name == "promise" || name == "future") && self.peek_next() == &Tok::Less {
+                let promise = name == "promise";
+                self.advance();
+                self.advance();
+                let inner = Box::new(self.map_ty(clause)?);
+                self.expect(Tok::Greater, clause, "`>`")?;
+                return Ok(if promise {
+                    Type::Promise(inner)
+                } else {
+                    Type::Future(inner)
+                });
             }
         }
         let name = self.name(clause, "a type")?;
@@ -3463,6 +3489,26 @@ impl Parser {
         Ok(None)
     }
 
+    /// `p.m(ā)` after `await`: the method form of an awaited operation
+    /// ([U12]), as in `await f.take()`. Where `p` names an imported file
+    /// the call is of its control `m`, which the files of the program
+    /// tell apart where they are joined ([U22]).
+    fn try_parse_awaited_method(&mut self) -> Result<Option<SurfaceCall>, Error> {
+        let Some(SurfaceCall::Method {
+            receiver,
+            method,
+            arguments,
+        }) = self.try_parse_method_call()?
+        else {
+            return Ok(None);
+        };
+        Ok(Some(SurfaceCall::AwaitMethod(Box::new(AwaitedMethod {
+            receiver,
+            method,
+            arguments,
+        }))))
+    }
+
     fn parse_call(&mut self, clause: &'static str) -> Result<SurfaceCall, Error> {
         let mode = if self.eat(&Tok::Await) {
             if matches!(self.peek(), Tok::Name(w) if w == "next")
@@ -3484,6 +3530,11 @@ impl Parser {
             && let Some(method_call) = self.try_parse_method_call()?
         {
             return Ok(method_call);
+        }
+        if mode == CallMode::Await
+            && let Some(awaited) = self.try_parse_awaited_method()?
+        {
+            return Ok(awaited);
         }
         let operation = self.qname(clause, "an operation name")?;
         let arguments = self.arguments()?;
@@ -3512,6 +3563,9 @@ impl Parser {
                     return Ok(SurfaceOperand::AwaitNext(set));
                 }
                 self.pos = saved;
+            }
+            if let Some(awaited) = self.try_parse_awaited_method()? {
+                return Ok(SurfaceOperand::Call(awaited));
             }
             let operation = self.qname("U19", "an async control name")?;
             let arguments = self.arguments()?;
@@ -4930,43 +4984,58 @@ struct ImplementDecl {
     line: u32,
 }
 
-/// Whether the written type `ty` holds a cell (core, [W16]): it is a cell
-/// type, or a borrow, a vector, a map or a box of a type that does, or a
-/// struct or a variant with a field that does, or an instance of a generic
-/// one with such a field or such a type argument. `fields_of` has the field
-/// types of each declared struct and variant.
-fn written_type_holds_cell(
+/// What a written type is asked for where a trait takes none that holds
+/// it: a cell (core, [W16]), or a promise or a future ([W17]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    Cell,
+    Link,
+}
+
+/// What the written type `ty` holds of the two, the first that is found.
+/// It holds a cell (core, [W16]) when it is a cell type, or a borrow, a
+/// vector, a map or a box of a type that does, or a struct or a variant
+/// with a field that does, or an instance of a generic one with such a
+/// field or such a type argument; and a promise or a future ([W17]) in
+/// the same way. What a cell holds is not asked: a cell is refused as
+/// one. `fields_of` has the field types of each declared struct and
+/// variant.
+fn written_type_holds(
     ty: &Type,
     fields_of: &HashMap<String, Vec<Type>>,
     seen: &mut HashSet<String>,
-) -> bool {
+) -> Option<Held> {
     let declared = |name: &String, seen: &mut HashSet<String>| {
-        seen.insert(name.clone())
-            && fields_of.get(name).is_some_and(|fields| {
-                fields
-                    .iter()
-                    .any(|field| written_type_holds_cell(field, fields_of, seen))
-            })
+        if !seen.insert(name.clone()) {
+            return None;
+        }
+        fields_of.get(name).and_then(|fields| {
+            fields
+                .iter()
+                .find_map(|field| written_type_holds(field, fields_of, seen))
+        })
     };
     match ty {
-        Type::Cell(_) => true,
+        Type::Cell(_) => Some(Held::Cell),
+        Type::Promise(_) | Type::Future(_) => Some(Held::Link),
         Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
-            written_type_holds_cell(inner, fields_of, seen)
+            written_type_holds(inner, fields_of, seen)
         }
-        Type::Map(key, value) => {
-            written_type_holds_cell(key, fields_of, seen)
-                || written_type_holds_cell(value, fields_of, seen)
-        }
+        Type::Map(key, value) => written_type_holds(key, fields_of, seen)
+            .or_else(|| written_type_holds(value, fields_of, seen)),
         Type::Named(name) => declared(name, seen),
-        Type::Applied(name, arguments) => {
-            arguments
-                .iter()
-                .any(|argument| written_type_holds_cell(argument, fields_of, seen))
-                || declared(name, seen)
-        }
-        _ => false,
+        Type::Applied(name, arguments) => arguments
+            .iter()
+            .find_map(|argument| written_type_holds(argument, fields_of, seen))
+            .or_else(|| declared(name, seen)),
+        _ => None,
     }
 }
+
+/// Why no trait takes a type that holds a cell, and why none takes one
+/// that holds a promise or a future (core, [W16], [W17]).
+const OPENS_NO_CELL: &str = "which holds a cell: a control of a trait opens no cell";
+const GIVES_NO_PROMISE: &str = "which holds a promise or a future: what `give` selects is no function of what a control of a trait is given";
 
 /// What a list of lines holds: the declarations of a file, or the items of
 /// a trait or of an implementation, read without their rail ([Y11]).
@@ -6484,9 +6553,12 @@ impl Elaborator {
                     || self.outcomes.contains_key(name))
             }
             Type::Applied(..) => true,
-            Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) | Type::Cell(inner) => {
-                self.names_type_parameter(inner)
-            }
+            Type::Ref(_, inner)
+            | Type::Vector(inner)
+            | Type::Box(inner)
+            | Type::Cell(inner)
+            | Type::Promise(inner)
+            | Type::Future(inner) => self.names_type_parameter(inner),
             Type::Map(key, value) => {
                 self.names_type_parameter(key) || self.names_type_parameter(value)
             }
@@ -7330,6 +7402,7 @@ impl Elaborator {
         let mode = match call {
             SurfaceCall::Direct { mode, .. } => *mode,
             SurfaceCall::Method { .. } => CallMode::Sync,
+            SurfaceCall::AwaitMethod(_) => CallMode::Await,
         };
         let signature = match call {
             SurfaceCall::Direct {
@@ -7337,7 +7410,7 @@ impl Elaborator {
                 arguments,
                 ..
             } => self.defined_signature(operation, arguments, &ctx.scopes, line)?,
-            SurfaceCall::Method { .. } => None,
+            SurfaceCall::Method { .. } | SurfaceCall::AwaitMethod(_) => None,
         };
         let (op_name, core_args, contract) = match (call, signature) {
             (
@@ -7359,6 +7432,12 @@ impl Elaborator {
                 (operation.clone(), checked, callee)
             }
             (other, _) => {
+                // `capture` and `forward` on `await take(~f)` and on
+                // `await f.take()`.
+                if let Some(future) = self.awaited_take(other, line)? {
+                    let (core_args, contract) = self.take_of(&future, selection, ctx, out, line)?;
+                    return Ok((CallMode::Await, "take".to_string(), core_args, contract));
+                }
                 let Some(res) = self.resolve_builtin_call(other, selection, ctx, out, line)? else {
                     let SurfaceCall::Direct { operation, .. } = other else {
                         unreachable!();
@@ -7369,6 +7448,212 @@ impl Elaborator {
             }
         };
         Ok((mode, op_name, core_args, contract))
+    }
+
+    /// The operand of `take` where `call` is `await take(~f)` (core,
+    /// [E-Take]) or its method form `await f.take()` ([U12]). A control
+    /// `take` that the program declares is what the call form names, and
+    /// its signature is found before this is asked. The method form
+    /// lends its receiver exclusively, as the operation declares, and of
+    /// the operations that are awaited `take` of a future is the one
+    /// that has it: another method is refused.
+    fn awaited_take(&self, call: &SurfaceCall, line: u32) -> Result<Option<Expr>, Error> {
+        match call {
+            SurfaceCall::Direct {
+                mode: CallMode::Await,
+                operation,
+                arguments,
+            } if operation == "take" => {
+                if arguments.len() != 1 {
+                    return fail(line, "C1", "`await take` takes 1 argument");
+                }
+                Ok(Some(arguments[0].clone()))
+            }
+            SurfaceCall::AwaitMethod(awaited) => {
+                let AwaitedMethod {
+                    receiver,
+                    method,
+                    arguments,
+                } = &**awaited;
+                if method != "take" {
+                    return fail(
+                        line,
+                        "U12",
+                        format!(
+                            "`{method}` is not awaited in the method form: `await p.take()` waits on a future, and an `async` control is awaited as `await {method}(…)`"
+                        ),
+                    );
+                }
+                if !arguments.is_empty() {
+                    return fail(line, "C1", "`take` takes 0 arguments");
+                }
+                Ok(Some(Expr::Borrow(
+                    BorrowMode::Exclusive,
+                    Box::new(receiver.clone()),
+                )))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// `await take` of `operand` (core, [E-Take]): the core arguments and
+    /// the contract, whose `given` has what was promised. The operand is
+    /// an exclusive borrow of a future, written `~f` for a mutable place
+    /// of the type `future<t>` or for a name of the type `&~future<t>`
+    /// ([U11]).
+    fn take_of(
+        &self,
+        operand: &Expr,
+        selection: &Selector,
+        ctx: &mut ControlElab,
+        out: &mut Vec<Statement>,
+        line: u32,
+    ) -> Result<(Vec<Expr>, ResolvedContract), Error> {
+        let place = match operand {
+            Expr::Borrow(_, place) => place,
+            other => other,
+        };
+        let Some(Type::Future(promised)) = self
+            .expr_type(place, &ctx.scopes)
+            .map(|ty| ty.deref_type().clone())
+        else {
+            return fail(
+                line,
+                "C1",
+                "`await take` requires a future, which it is lent exclusively: `await take(~f)`",
+            );
+        };
+        let lent = self.check_arg_into(
+            operand,
+            &Type::Ref(
+                BorrowMode::Exclusive,
+                Box::new(Type::Future(promised.clone())),
+            ),
+            selection,
+            ctx,
+            out,
+            line,
+        )?;
+        let alternative = |name: &str, fields: Vec<Parameter>| Alternative {
+            name: name.to_string(),
+            fields,
+            condition: None,
+        };
+        let names = ["given", "abandoned", "cancelled"];
+        Ok((
+            vec![lent],
+            ResolvedContract {
+                alternatives: vec![
+                    alternative(
+                        "given",
+                        vec![Parameter {
+                            name: "value".to_string(),
+                            ty: *promised,
+                            origins: Vec::new(),
+                        }],
+                    ),
+                    alternative("abandoned", Vec::new()),
+                    alternative("cancelled", Vec::new()),
+                ],
+                groups: Vec::new(),
+                own_alternatives: names.iter().map(|name| name.to_string()).collect(),
+            },
+        ))
+    }
+
+    /// `Δ promise()` (core, [E-Promise]), where the program declares no
+    /// function and no callable parameter of the name, whose call is
+    /// decided as a `bool`: the core operation `promise⟨τ⟩`, which keeps
+    /// its type in its name, and its contract `made {giver: promise<τ>,
+    /// taker: future<τ>}`. A control of the name, declared or given for a
+    /// parameter, is what the call names, and its signature is found
+    /// before this is asked. A call has no type arguments in Rails
+    /// ([U20]), so `τ` comes from the type written for one of the two
+    /// names of an arm, which [U7] holds to be `made`.
+    fn resolve_promise(
+        &self,
+        call: &SurfaceCall,
+        arms: &[SurfaceArm],
+        scopes: &[BodyScope],
+        line: u32,
+    ) -> Result<Option<(String, ResolvedContract)>, Error> {
+        let SurfaceCall::Direct {
+            mode: CallMode::Sync,
+            operation,
+            arguments,
+        } = call
+        else {
+            return Ok(None);
+        };
+        if operation != "promise"
+            || self.functions.contains_key("promise")
+            || Self::callable_parameter("promise", scopes).is_some()
+        {
+            return Ok(None);
+        }
+        if !arguments.is_empty() {
+            return fail(line, "C1", "`promise` takes 0 arguments");
+        }
+        let written = arms
+            .iter()
+            .filter_map(|arm| arm.patterns.as_deref())
+            .find_map(|patterns| match patterns {
+                [
+                    Pattern {
+                        ty: Some(Type::Promise(promised)),
+                        ..
+                    },
+                    _,
+                ]
+                | [
+                    _,
+                    Pattern {
+                        ty: Some(Type::Future(promised)),
+                        ..
+                    },
+                ] => Some((**promised).clone()),
+                _ => None,
+            });
+        let Some(promised) = written else {
+            return fail(
+                line,
+                "U20",
+                "`promise()` has the type of what is promised from a written type: `made {giver: promise<t>, taker}` or `made {giver, taker: future<t>}`",
+            );
+        };
+        // [W17]: a type parameter has neither the kind `copy` nor `drop`
+        // until a bound says so ([T1a]). A generic control is checked once,
+        // with a resource for each type parameter ([U24]), and its
+        // `promise()` names none of them in what it promises.
+        if generics::names_abstract_parameter(&promised) {
+            return fail(
+                line,
+                "W17",
+                format!(
+                    "`promise⟨{promised}⟩` promises a type that names a type parameter, which has neither the kind `copy` nor the kind `drop` until a bound says so: generic code makes no promise of one"
+                ),
+            );
+        }
+        let end = |name: &str, ty: Type| Parameter {
+            name: name.to_string(),
+            ty,
+            origins: Vec::new(),
+        };
+        Ok(Some((
+            format!("promise⟨{promised}⟩"),
+            ResolvedContract {
+                alternatives: vec![Alternative {
+                    name: "made".to_string(),
+                    fields: vec![
+                        end("giver", Type::Promise(Box::new(promised.clone()))),
+                        end("taker", Type::Future(Box::new(promised))),
+                    ],
+                    condition: None,
+                }],
+                groups: Vec::new(),
+                own_alternatives: vec!["made".to_string()],
+            },
+        )))
     }
 
     #[allow(clippy::type_complexity)]
@@ -7417,6 +7702,9 @@ impl Elaborator {
         };
 
         match call {
+            // The one built-in operation that is awaited in the method
+            // form is `take` of a future, which `awaited_take` reads.
+            SurfaceCall::AwaitMethod(_) => Ok(None),
             SurfaceCall::Method {
                 receiver,
                 method,
@@ -7775,6 +8063,59 @@ impl Elaborator {
                             "pop".to_string(),
                             vec![rec],
                             two_alts(("item", vec![p("value", *elem)]), ("empty", Vec::new())),
+                        )))
+                    }
+                    // `give(▾g, e)` and `abandon(▾g)` consume a promise
+                    // (core, [E-Give], [E-Abandon]), which carries its
+                    // mark since it holds an obligation ([U11]).
+                    "give" | "abandon" => {
+                        let arity = if operation == "give" { 2 } else { 1 };
+                        if arguments.len() != arity {
+                            return fail(
+                                line,
+                                "C1",
+                                format!(
+                                    "`{operation}` takes {arity} argument{}",
+                                    if arity == 1 { "" } else { "s" }
+                                ),
+                            );
+                        }
+                        let Some(Type::Promise(promised)) =
+                            self.expr_type(&arguments[0], &ctx.scopes)
+                        else {
+                            return fail(
+                                line,
+                                "C1",
+                                format!("`{operation}` requires a promise, which it consumes"),
+                            );
+                        };
+                        let giver = self.check_arg_into(
+                            &arguments[0],
+                            &Type::Promise(promised.clone()),
+                            selection,
+                            ctx,
+                            out,
+                            line,
+                        )?;
+                        if operation == "abandon" {
+                            return Ok(Some((
+                                "abandon".to_string(),
+                                vec![giver],
+                                single_alt("done", Vec::new()),
+                            )));
+                        }
+                        let value = self.check_arg_into(
+                            &arguments[1],
+                            &promised,
+                            selection,
+                            ctx,
+                            out,
+                            line,
+                        )?;
+                        Ok(Some((
+                            "give".to_string(),
+                            vec![giver, value],
+                            two_alts(("given", Vec::new()), ("gone", vec![p("value", *promised)])),
                         )))
                     }
                     "take" => {
@@ -9885,7 +10226,7 @@ impl Elaborator {
                             arguments,
                             ..
                         } => self.defined_signature(operation, arguments, &ctx.scopes, *line)?,
-                        SurfaceCall::Method { .. } => None,
+                        SurfaceCall::Method { .. } | SurfaceCall::AwaitMethod(_) => None,
                     };
                     if let SurfaceCall::Direct {
                         mode,
@@ -9911,6 +10252,40 @@ impl Elaborator {
                             operation,
                             &checked_args,
                             &callee,
+                            arms,
+                            selection,
+                            ctx,
+                            out,
+                        )?;
+                    } else if let Some(future) = self.awaited_take(call, *line)? {
+                        let (core_args, contract) =
+                            self.take_of(&future, selection, ctx, out, *line)?;
+                        self.elaborate_resolved_decision(
+                            *line,
+                            site.as_deref(),
+                            *adapter,
+                            CallMode::Await,
+                            "take",
+                            "take",
+                            &core_args,
+                            &contract,
+                            arms,
+                            selection,
+                            ctx,
+                            out,
+                        )?;
+                    } else if let Some((core_operation, contract)) =
+                        self.resolve_promise(call, arms, &ctx.scopes, *line)?
+                    {
+                        self.elaborate_resolved_decision(
+                            *line,
+                            site.as_deref(),
+                            *adapter,
+                            CallMode::Sync,
+                            "promise",
+                            &core_operation,
+                            &[],
+                            &contract,
                             arms,
                             selection,
                             ctx,
@@ -9961,6 +10336,7 @@ impl Elaborator {
                         let op_name = match call {
                             SurfaceCall::Direct { operation, .. } => operation.as_str(),
                             SurfaceCall::Method { method, .. } => method.as_str(),
+                            SurfaceCall::AwaitMethod(awaited) => awaited.method.as_str(),
                         };
                         return fail(*line, "C1", format!("`{op_name}` is not a control"));
                     }
@@ -11753,6 +12129,9 @@ fn collect_stmt_paths(
                     SurfaceOperand::Call(SurfaceCall::Method { method, .. }) => {
                         sites.insert(method.clone());
                     }
+                    SurfaceOperand::Call(SurfaceCall::AwaitMethod(awaited)) => {
+                        sites.insert(awaited.method.clone());
+                    }
                     SurfaceOperand::AwaitNext(_) => {
                         sites.insert("next".to_string());
                     }
@@ -12203,7 +12582,13 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
             _ => None,
         })
         .collect();
-    let holds_cell = |ty: &Type| written_type_holds_cell(ty, &fields_of, &mut HashSet::new());
+    // [W17]: nor for one that holds a promise or a future.
+    let refused_for_a_trait = |ty: &Type| -> Option<(&'static str, &'static str)> {
+        written_type_holds(ty, &fields_of, &mut HashSet::new()).map(|held| match held {
+            Held::Cell => ("W16", OPENS_NO_CELL),
+            Held::Link => ("W17", GIVES_NO_PROMISE),
+        })
+    };
     // [W16]: and no signature of a control of a trait holds a cell, in a
     // parameter or in a payload, a payload of an outcome it names
     // included: generic code takes such a control for a function of the
@@ -12254,15 +12639,17 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
                     }
                 }
             }
-            if let Some((what, held)) = signature.iter().find(|(_, held)| holds_cell(&held.ty)) {
+            if let Some((what, held, (clause, why))) = signature.iter().find_map(|(what, held)| {
+                refused_for_a_trait(&held.ty).map(|refused| (what, held, refused))
+            }) {
                 return Err(within_files(
                     &files,
                     index,
                     Error {
                         line: control.line,
-                        clause: "W16",
+                        clause,
                         message: format!(
-                            "the {what} `{}` of the control `{}` of the trait `{}` has the type `{}`, which holds a cell: a control of a trait opens no cell",
+                            "the {what} `{}` of the control `{}` of the trait `{}` has the type `{}`, {why}",
                             held.name,
                             control.name,
                             declaration.name,
@@ -12277,7 +12664,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     for index in 0..top_decls.len() {
         if let TopDecl::Implement(implementation) = &top_decls[index] {
             let made = instances
-                .add_implementation(implementation, &is_view, &holds_cell)
+                .add_implementation(implementation, &is_view, &refused_for_a_trait)
                 .map_err(|error| within_files(&files, index, error))?;
             for (signature, control) in made {
                 let written = signature.name.clone();
@@ -14250,6 +14637,8 @@ fn format_surface_type(ty: &Type) -> String {
         Type::Vector(elem) => format!("[{}]", format_surface_type(elem)),
         Type::Box(inner) => format!("box<{}>", format_surface_type(inner)),
         Type::Cell(inner) => format!("cell<{}>", format_surface_type(inner)),
+        Type::Promise(inner) => format!("promise<{}>", format_surface_type(inner)),
+        Type::Future(inner) => format!("future<{}>", format_surface_type(inner)),
         Type::Map(k, v) => format!("{} ⇀ {}", format_surface_type(k), format_surface_type(v)),
         Type::OutcomeNamed(name) | Type::Outcome(_, name) => format!("outcome<{name}>"),
         Type::Applied(name, arguments) => {
@@ -15250,6 +15639,12 @@ fn format_surface_call(call: &SurfaceCall) -> String {
             "{}.{method}({})",
             format_surface_expr(receiver),
             format_expr_list(arguments)
+        ),
+        SurfaceCall::AwaitMethod(awaited) => format!(
+            "await {}.{}({})",
+            format_surface_expr(&awaited.receiver),
+            awaited.method,
+            format_expr_list(&awaited.arguments)
         ),
     }
 }

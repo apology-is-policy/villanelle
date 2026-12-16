@@ -548,13 +548,28 @@ or for a name of the type `&~future<t>`, as for every `&~` parameter
 ([U11]). The method form reaches `take`, as `await f.take()`, with the
 receiver lent exclusively as the operation declares ([U12]); `give` and
 `abandon` consume their first operand, which carries its mark, and are
-written as calls. `promise`, `future`, `give`, `abandon` and `take` are
+written as calls. Of the built-in operations `take` of a future is the
+one that is awaited, so it is the one with an awaited method form:
+`await p.m(ā)` with another `m` is refused ([U12]), and where `p` is a
+name, with or without fields after it, that begins at no import, it
+names no control ([U22]). `capture`, `forward` and `■ Δ` take `await
+take(~f)` and `await f.take()` as they take the awaited call of a
+control. `promise`, `future`, `give`, `abandon` and `take` are
 no reserved words: a control that a program declares with one of the
 names is what a plain call of the name calls, as with every built-in
 operation ([U12]), and a local may have the name. No trait is implemented
 for a type that holds a promise or a future, no associated type of an
 implementation is one, and no type in the signature of a control of a
-trait is, as for a cell (core, [W17]).
+trait is, as for a cell (core, [W17]). Generic code makes no promise of
+a type that names one of its type parameters: what is promised has the
+kind `copy` or `drop` ([W17]), and a type parameter has neither until a
+bound says so ([T1a], [U24]). `Δ promise()` is refused there by its
+written type, so the instance of a generic struct or variant at a type
+parameter is refused whether or not a field has the parameter's type:
+the core operation keeps its type in its name, and the resource that
+stands for a type parameter is not written in one. A generic declaration
+still holds and passes an end of a link of such a type, in a parameter,
+a payload or a field, where the instance has the kind `copy` or `drop`.
 
 A callable type is written only for a parameter of a control ([U27]):
 `&item → bool` takes one parameter, `(&a, &b) → bool` several, `() → u32`
@@ -905,7 +920,12 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   qualified call. The receiver is lent as `m` declares, a control of a
   trait as well; an exclusive loan
   needs a receiver that is a mutable place ([C1]): its root is bound with
-  `~`, or it passes through an exclusive borrow.
+  `~`, or it passes through an exclusive borrow. `await p.m(ā)` is the
+  awaited call `await m(p, ā)` in the same way, and of the built-in
+  operations it finds `take` of a future alone: `await f.take()` is
+  `await take(~f)`. Where `p` is the name of an import it is the awaited
+  qualified call, and where `p` is another name, with or without fields
+  after it, and `m` is not `take`, it names no control ([U22]).
 - **[U13] Adapters.** `■ Δ ω(ā) arms` decides `ω` and exits on every
   alternative. Each arm is `a` alone, which exits with the alternative `a` and
   its payload; or `a {pattern} → b {ē}`, which exits with `b`. A group arm
@@ -940,11 +960,11 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   | `Δ await f(ā) arms` | `d : Δ await f(ā′) ▸ …`; the site is named after `f` |
   | `Δ await next x arms` | `d : Δ await next(x) ▸ …`, with the alternatives of the producer and `empty`; the site is named `next` |
   | `Δ run f(ā) arms` | `d : Δ run f(ā′) ▸ …` |
-  | `capture`, `forward` and `■ Δ` on `await f(ā)` or `run f(ā)` | The same forms on that operation |
+  | `capture`, `forward` and `■ Δ` on `await f(ā)`, `run f(ā)`, `await take(~f)` or `await f.take()` | The same forms on that operation |
   | `spawn f(ā) into x`, `cancel x` | The same commands |
   | `~x: tasks<f> := tasks()` | `~x : tasks⟨f⟩ := tasks⟨f⟩()`; the producer comes from the written type |
   | `Δ promise() arms`, with `giver: promise<t>` or `taker: future<t>` among the names of `made` | `d : Δ promise⟨τ⟩() ▸ made {x, y}`; `τ` comes from the written type, and the site is named `promise` |
-  | `Δ await take(~f) arms` | `d : Δ await take(&~f) ▸ given {x} │ abandoned {} │ cancelled {}`; the site is named `take` |
+  | `Δ await take(~f) arms`, `Δ await f.take() arms` | `d : Δ await take(&~f) ▸ given {x} │ abandoned {} │ cancelled {}`; the site is named `take` |
   | `x.count()` | `count(x)` |
 
   [U7] applies to `await next`: `empty` is named like any other alternative,
@@ -1538,3 +1558,4 @@ and what asked for it:
 | 15 December 2026 | Section 4.3 has the cell: the type `cell<t>`, `cell(e)`, `contents(e)` and the opening `~open(p)`, written where an exclusive borrow is expected and bound with its type; it says where a declared function, callable parameter or control of one of the three names is called, and that no trait is implemented for a type that holds a cell. [U11] counts a box and a cell among the types that hold an obligation where a component does, as the reader does. Section 11 lists the form. | The author's choice of 14 December 2026 for the port of phase 8 (core, [E-Cell], [E-Open], [B6]). The spelling `~open(p)` is this document's: the [proposal](sharing-proposal.md) wrote `open(c)`, and every exclusive loan of Rails carries the mark. |
 | 15 December 2026 | Section 4.3 says that no type in the signature of a control of a trait holds a cell, and that the trait is refused where it is declared. | The core's [W16] as corrected on this day (core, section 12). The reader refused such a trait only where a generic declaration was bound by it, with the message of the rule for an extern control, since the abstract instance holds the controls of a bound as signatures ([U24]). |
 | 15 December 2026 | Section 4.3 has the promise: the types `promise<t>` and `future<t>`, `Δ promise()` with the type of what is promised taken from the written type of a payload name, `give`, `abandon` and `await take` on an exclusive borrow of a future; it says that the method form reaches `take` and that `give` and `abandon` are written as calls, where a declared control of one of the names is called, and that no trait is implemented for a type that holds a promise or a future. [U11] counts a promise among the types that hold an obligation, and [U19] has the two core forms. Section 11 lists the forms. | The second of the three parts of the sharing between tasks that the author chose on 14 December 2026 for the port of phase 8 (core, section 12). Rails writes no type argument at a call ([U20]), and `promise` has no operand to infer one from, so the written type of a name gives it, as it gives the producer of `tasks()`. |
+| 16 December 2026 | Section 4.3 says that of the built-in operations `take` of a future is the one with an awaited method form, what `await p.m(ā)` is with another `m`, that `capture`, `forward` and `■ Δ` take `take` in both forms, and that generic code makes no promise of a type that names one of its type parameters while it holds and passes an end of such a link. [U12] has the awaited method form, and the table of [U19] has `await f.take()` beside `await take(~f)`. | The Rails reader of the promise (oracle, section 16.228) asked each. The grammar gave an operand and a `capture` an awaited call in the method form, and nothing said which operation it finds: `await a.m(ā)` was read as a qualified call alone, which it stays for an import. The core operation `promise⟨τ⟩` keeps its type in its name, where the resource that stands for a type parameter is not written, so the reader refuses by the written type what [W17] refuses by the kind, and with it the instance of a generic struct that does not use its parameter, which the core would take: said here so that the difference is the document's and not the reader's alone. |

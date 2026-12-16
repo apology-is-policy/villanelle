@@ -3125,7 +3125,8 @@ each fail the first test.
 
 **The promise in the two semantics, and two stand-ins** (15 December 2026,
 oracle section 16.227). The core text, the oracle and the erased
-semantics read and run the promise and its future; Rails, the checker and
+semantics read and run the promise and its future, and Rails reads and
+writes its forms since 16 December (the next paragraph); the checker and
 compiled code do not have them. `check::PROMISES_NOT_CHECKED` and
 `codegen::promises_not_compiled` are stand-ins: each refuses, by name,
 every program in which a declaration uses a promise or a future, and the
@@ -3143,9 +3144,41 @@ that a run leaves showed that the erased semantics ended no frame at
 clause file broke [O6]: erased code has no behavior for such a program,
 and until the checker has the rules of a promise only the writer keeps a
 clause program within them. The step was planned with
-Rails in it; Rails for the promise is the next checkpoint, the checker's
-rules with the entries of the prelude the one after, and compiled code
-for the promise and `await first` are left to the batch after this one.
+Rails in it; Rails for the promise followed as the next checkpoint
+(below), the checker's rules with the entries of the prelude are the one
+after it, and compiled code for the promise and `await first` are left to
+the batch after this one.
+
+**Rails for the promise** (16 December 2026, oracle section 16.228). The
+reader of Rails has the two types, `Δ promise()` with the type of what is
+promised from a written type, `give(▾g, e)`, `abandon(▾g)` and `await
+take(~f)` with its method form `await f.take()`, in a decision, in `■ Δ`,
+in `capture` and in `forward`, and it refuses a trait for a type that
+holds an end of a link ([W17]). The two stand-ins stand, for a Rails
+program as for one in the core text: nothing with a promise is checked
+or compiled, the generator writes none, and no test holds [TK8], Theorem
+1 for a link or what [L3] says of an `await take`. What is held is the
+reader against the two semantics (`v2/tests/promises_rails.rs`, eight
+tests): a Rails file of 18 runs, all compared, with the rules of each run
+counted by hand; 49 programs refused where they are read and 17 read
+beside them; every `take` of the file in the method form giving the core
+of the call form; and the forms across two files. The surface gained
+three statements that the code asked for: which operation an awaited
+method form finds, that `capture`, `forward` and `■ Δ` take `take`, and
+that generic code makes no promise of a type that names one of its type
+parameters. The last **is stricter than the core**: the instance of a
+generic struct that does not use its parameter has the kind `copy`, and
+the reader refuses a promise of it in generic code, because the core
+operation keeps its type in its name and the resource that stands for a
+type parameter is not written in one. Generic code still holds and
+passes an end of such a link. Breaks in four rounds (86, 84, 9 and 2):
+of the first 86, three showed a condition that no program reaches, each
+removed, and nineteen a test that was missing, each written, two of them
+for the cell ([W16] in a trait for the key of a map and for a field of a
+generic struct, which the cell's tests lacked); four pass every test and
+stay, each explained in the section. The first draft failed `cargo
+clippy` (`large_enum_variant`): the awaited method form is a boxed
+variant of the call now, and no lint is silenced.
 
 ## 7. Backend and expansion (`codegen.rs`, `expand.rs`)
 

@@ -1,0 +1,270 @@
+┄ Promises in Rails (core [E-Promise], [E-Give], [E-Abandon], [E-Take];
+┄ surface section 4.3, [U11], [U12], [U20]): `Δ promise()` makes the two
+┄ ends of a link, and has the type of what is promised from the type
+┄ written for one of the two names of `made`; `give(▾g, e)` and
+┄ `abandon(▾g)` consume the promise, which carries the move mark; a task
+┄ awaits `take` on an exclusive borrow of the future, written as a call or
+┄ in the method form.
+
+struct holder {f: future<u32>, n: u32}
+struct both {g: promise<u32>, f: future<u32>}
+struct boxed<t> {v: t, n: u32}
+struct waiting<t> {f: future<u32>, tag: t}
+struct tagged<t> {n: u32}
+struct owes<t> {g: promise<tagged<t>>}
+struct waits<t> {f: future<tagged<t>>}
+
+extern async control pulse() ■ ok uses io
+
+┄ The type is written for the giver, and the task takes what it gave.
+async control kept() ■ got {n: u32} │ none
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ Δ give(▾giver, 7): given │ gone {value} → ■ none
+│ Δ await take(~taker): given {value} → ■ got {value} │ abandoned → ■ none │ cancelled → ■ none
+╵
+
+┄ The type is written for the taker. A promise that is abandoned gives
+┄ nothing, and the method form lends its receiver exclusively.
+async control left() ■ got {n: u32} │ none
+│ Δ promise(): made {giver, ~taker: future<u32>}
+│ abandon(▾giver)
+│ Δ await taker.take(): given {value} → ■ got {value} │ abandoned → ■ none │ cancelled → ■ none
+╵
+
+┄ Both types may be written. A future is a value of the kind `drop`: it
+┄ moves into a callee with no mark, and where it is gone `give` has the
+┄ value again.
+control drops(f: future<u32>) ■ done
+│ ■ done
+╵
+
+async control gone() ■ back {n: u32} │ taken
+│ Δ promise(): made {giver: promise<u32>, taker: future<u32>}
+│ Δ drops(taker): done
+│ Δ give(▾giver, 9): given → ■ taken │ gone {value} → ■ back {value}
+╵
+
+┄ `abandon` is a control with one outcome: it is called, and may be
+┄ decided.
+async control abandons() ■ none
+│ Δ promise(): made {first: promise<u32>, ~one}
+│ Δ promise(): made {second: promise<u32>, ~other}
+│ abandon(▾first)
+│ Δ abandon(▾second): done
+│ Δ await one.take(): given {value} → ⊥ │ abandoned │ cancelled → ⊥
+│ Δ await other.take(): given {value} → ⊥ │ abandoned │ cancelled → ⊥
+│ ■ none
+╵
+
+┄ The operand of `take` is a mutable place of the type `future<t>` or a
+┄ name of the type `&~future<t>`: a field, an element, and a borrow that
+┄ a callee was given, each as a call and in the method form.
+async control through(r: &~future<u32>) ■ got {n: u32} │ none
+│ Δ await r.take(): given {value} → ■ got {value} │ abandoned → ■ none │ cancelled → ■ none
+╵
+
+async control through_a_call(r: &~future<u32>) ■ got {n: u32} │ none
+│ Δ await take(~r): given {value} → ■ got {value} │ abandoned → ■ none │ cancelled → ■ none
+╵
+
+async control places() ■ out {field: u32, element: u32, lent: u32, lent_too: u32, called: u32}
+│ Δ promise(): made {g1: promise<u32>, f1}
+│ Δ promise(): made {g2: promise<u32>, f2}
+│ Δ promise(): made {g3: promise<u32>, ~f3}
+│ Δ promise(): made {g4: promise<u32>, ~f4}
+│ Δ promise(): made {g5: promise<u32>, f5}
+│ Δ give(▾g1, 1): given │ gone {value} → ⊥
+│ Δ give(▾g2, 2): given │ gone {value} → ⊥
+│ Δ give(▾g3, 3): given │ gone {value} → ⊥
+│ Δ give(▾g4, 4): given │ gone {value} → ⊥
+│ Δ give(▾g5, 5): given │ gone {value} → ⊥
+│ ~h := holder {f1, 0}
+│ ~fs: [future<u32>] := [f2, f5]
+│ Δ await h.f.take(): given {field} │ abandoned → ⊥ │ cancelled → ⊥
+│ Δ await fs[0].take(): given {element} │ abandoned → ⊥ │ cancelled → ⊥
+│ Δ await through(~f3): got {lent} │ none → ⊥
+│ Δ await through_a_call(~f4): got {lent_too} │ none → ⊥
+│ Δ await take(~fs[1]): given {called} │ abandoned → ⊥ │ cancelled → ⊥
+│ ■ out {field, element, lent, lent_too, called}
+╵
+
+┄ One task gives and another takes: the promise moves into the member
+┄ with its mark, and the owner waits for the link.
+async control gives(g: promise<u32>, n: u32) ■ done
+│ Δ await pulse(): ok
+│ Δ give(▾g, n): given │ gone {value}
+│ ■ done
+╵
+
+async control two_tasks() ■ out {n: u32} │ none
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ ~pool: tasks<gives> := tasks()
+│ spawn gives(▾giver, 5) into pool
+│ Δ await take(~taker): given {value} │ abandoned → ■ none │ cancelled → ■ none
+│ Δ await next pool: done │ empty
+│ ■ out {value}
+╵
+
+┄ A task that holds both ends and takes before it gives is at rest, and
+┄ the execution ends `deadlocked` where the host cancels no root. Where
+┄ it does, `take` selects `cancelled`, since nothing was given.
+async control alone() ■ woken
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ Δ await take(~taker): given {value} → ⊥ │ abandoned → ⊥ │ cancelled
+│ abandon(▾giver)
+│ ■ woken
+╵
+
+┄ A decision that gives a value ([U26]) takes `take` for its operand.
+async control valued() ■ out {n: u32}
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ Δ give(▾giver, 7): given │ gone {value} → ■ out {0}
+│ n := Δ await take(~taker)
+│ ├ given {value} → value
+│ ├ abandoned     → 1
+│ └ cancelled     → 2
+│ ■ out {n}
+╵
+
+┄ `capture`, `forward` and `■ Δ` take the operations as they take a
+┄ control.
+async control captured() ■ out {n: u32}
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ r := capture give(▾giver, 7)
+│ Δ ▾r: given │ gone {value} → ⊥
+│ t := capture await take(~taker)
+│ Δ ▾t: given {value} │ abandoned → ⊥ │ cancelled → ⊥
+│ ■ out {value}
+╵
+
+async control forwarded() ■ given {value: u32} │ abandoned │ cancelled
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ Δ give(▾giver, 8): given │ gone {value} → ⊥
+│ forward await take(~taker)
+╵
+
+async control adapted() ■ got {n: u32} │ abandoned │ none
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ abandon(▾giver)
+│ ■ Δ await take(~taker): given {value} → got {value} │ abandoned │ cancelled → none
+╵
+
+┄ `■ Δ promise()` exits with the two ends, which a control that starts no
+┄ execution may give ([W17]).
+control link() ■ made {giver: promise<u32>, taker: future<u32>}
+│ ■ Δ promise(): made {giver: promise<u32>, taker}
+╵
+
+async control through_an_adapter() ■ out {n: u32}
+│ Δ link(): made {giver, ~taker}
+│ Δ give(▾giver, 3): given │ gone {value} → ⊥
+│ Δ await taker.take(): given {value} │ abandoned → ⊥ │ cancelled → ⊥
+│ ■ out {value}
+╵
+
+┄ Both ends in a struct, which holds the obligation of its promise and is
+┄ taken apart; and what is promised may be a struct, a vector, a map or
+┄ an instance of a generic struct.
+async control in_a_struct() ■ out {n: u32}
+│ Δ promise(): made {g: promise<u32>, f}
+│ pair := both {▾g, f}
+│ both {giver, taker} := ▾pair
+│ ~mine := taker
+│ Δ give(▾giver, 6): given │ gone {value} → ⊥
+│ Δ await mine.take(): given {value} │ abandoned → ⊥ │ cancelled → ⊥
+│ ■ out {value}
+╵
+
+async control of_an_instance() ■ out {n: u32, count: usize}
+│ Δ promise(): made {giver, ~taker: future<boxed<[string]>>}
+│ Δ give(▾giver, boxed {["a", "b"], 3}): given │ gone {value} → ⊥
+│ Δ await take(~taker): given {value} │ abandoned → ⊥ │ cancelled → ⊥
+│ boxed {v, n} := value
+│ ■ out {n, len(v)}
+╵
+
+┄ A generic control makes a promise of a type that names none of its
+┄ type parameters, and a generic struct holds a future of such a type.
+async control relay<t>(tag: t) ■ out {tag: t, n: u32}
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ Δ give(▾giver, 7): given │ gone {value} → ■ out {tag, 0}
+│ Δ await take(~taker)
+│ ├ given {value} → ■ out {tag, value}
+│ ├ abandoned     → ■ out {tag, 1}
+│ └ cancelled     → ■ out {tag, 2}
+╵
+
+async control wait<t>(w: waiting<t>) ■ out {n: u32, tag: t}
+│ waiting {f, tag} := w
+│ ~mine := f
+│ Δ await take(~mine)
+│ ├ given {value} → ■ out {value, tag}
+│ ├ abandoned     → ■ out {0, tag}
+│ └ cancelled     → ■ out {1, tag}
+╵
+
+async control generic() ■ out {s: string, n: u32, m: u32, flag: bool}
+│ Δ await relay("a"): out {tag, n}
+│ Δ promise(): made {giver: promise<u32>, taker}
+│ Δ give(▾giver, 9): given │ gone {value} → ⊥
+│ Δ await wait(waiting {taker, true}): out {m, flag}
+│ ■ out {tag, n, m, flag}
+╵
+
+┄ A generic declaration holds and passes an end of a link whose type
+┄ names its type parameter where that type has the kind `copy` or `drop`:
+┄ no field of `tagged` has the type of its parameter. It makes no such
+┄ link itself.
+control owe<t>(g: promise<tagged<t>>) ■ out {g: promise<tagged<t>>}
+│ ■ out {▾g}
+╵
+
+control pass<t>(f: future<tagged<t>>) ■ out {f: future<tagged<t>>}
+│ ■ out {f}
+╵
+
+control settle<t>(g: promise<tagged<t>>, v: tagged<t>) ■ done
+│ Δ give(▾g, v): given │ gone {value}
+│ ■ done
+╵
+
+async control hold<t>(f: &~future<tagged<t>>) ■ out {n: u32}
+│ Δ await take(~f)
+│ ├ given {value} → ■ out {value.n}
+│ ├ abandoned     → ■ out {0}
+│ └ cancelled     → ■ out {1}
+╵
+
+async control phantom() ■ out {n: u32}
+│ Δ promise(): made {giver: promise<tagged<string>>, taker}
+│ Δ owe(▾giver): out {passed}
+│ owed := owes {▾passed}
+│ owes {g} := ▾owed
+│ v: tagged<string> := tagged {4}
+│ Δ settle(▾g, v): done
+│ Δ pass(taker): out {back}
+│ waiting := waits {back}
+│ waits {f} := waiting
+│ ~mine := f
+│ Δ await hold(~mine): out {n}
+│ ■ out {n}
+╵
+
+//! run kept() => done got {7}
+//! run left() => done none
+//! run gone() => done back {9}
+//! run abandons() => done none
+//! run places() => done out {1, 2, 3, 4, 5}
+//! run two_tasks() with [pulse -> ok] => done out {5}
+//! run two_tasks() with [pulse -> ok] turns [1] => done out {5}
+//! run alone() => deadlocked
+//! run alone() cancel_at 1 => done woken
+//! run valued() => done out {7}
+//! run captured() => done out {7}
+//! run forwarded() => done given {8}
+//! run adapted() => done abandoned
+//! run through_an_adapter() => done out {3}
+//! run in_a_struct() => done out {6}
+//! run of_an_instance() => done out {3, 2}
+//! run generic() => done out {"a", 7, 9, true}
+//! run phantom() => done out {4}

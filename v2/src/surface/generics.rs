@@ -118,6 +118,13 @@ pub(super) fn stands_for_parameter(name: &str) -> bool {
     resolve::stands_for_parameter(name)
 }
 
+/// Whether `ty` names a resource that stands for a type parameter or an
+/// associated type, by itself or in the name of an instance of a generic
+/// struct or variant: only those names have a `‹`.
+pub(super) fn names_abstract_parameter(ty: &Type) -> bool {
+    ty.to_string().contains('‹')
+}
+
 /// Whether the instance of `template` at `arguments` is its abstract
 /// instance, at the resources that stand for its own type parameters
 /// (`‹f.p›`, [U24]).
@@ -272,15 +279,17 @@ impl Instances {
     /// Only a view struct, or an instance of a generic one, implements the
     /// trait `iterator` of the prelude: `is_view` says whether the struct of
     /// a name is one. No trait is implemented for a type that holds a cell,
-    /// which `holds_cell` says, and no associated type of an implementation
-    /// holds one (core, [W16]): generic code holds a control of a trait to
-    /// be a function of what it is given, and gives it borrows while it
-    /// may hold an opening.
+    /// and no associated type of an implementation holds one (core,
+    /// [W16]): generic code holds a control of a trait to be a function of
+    /// what it is given, and gives it borrows while it may hold an
+    /// opening. Nor for a type that holds a promise or a future ([W17]).
+    /// `refused` says of a type which of the two clauses refuses it, and
+    /// why.
     pub(super) fn add_implementation(
         &mut self,
         implementation: &ImplementDecl,
         is_view: &dyn Fn(&str) -> bool,
-        holds_cell: &dyn Fn(&Type) -> bool,
+        refused: &dyn Fn(&Type) -> Option<(&'static str, &'static str)>,
     ) -> Result<Vec<(SurfaceControl, SurfaceControl)>, Error> {
         let line = implementation.line;
         let trait_name = &implementation.trait_name;
@@ -288,14 +297,11 @@ impl Instances {
             return fail(line, "U25", format!("`{trait_name}` is no trait"));
         };
         let no_cell = |what: &str, ty: &Type, line: u32| {
-            if holds_cell(ty) {
+            if let Some((clause, why)) = refused(ty) {
                 return fail(
                     line,
-                    "W16",
-                    format!(
-                        "{what} `{}`, which holds a cell: a control of a trait opens no cell",
-                        super::format_surface_type(ty)
-                    ),
+                    clause,
+                    format!("{what} `{}`, {why}", super::format_surface_type(ty)),
                 );
             }
             Ok(())
@@ -682,9 +688,12 @@ impl Instances {
                     format!("`{name}` is generic, and a type names it with its types: `{name}<…>`"),
                 )
             }
-            Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) | Type::Cell(inner) => {
-                self.close_type(inner, line)
-            }
+            Type::Vector(inner)
+            | Type::Ref(_, inner)
+            | Type::Box(inner)
+            | Type::Cell(inner)
+            | Type::Promise(inner)
+            | Type::Future(inner) => self.close_type(inner, line),
             Type::Map(key, value) => {
                 self.close_type(key, line)?;
                 self.close_type(value, line)
@@ -850,9 +859,12 @@ fn substitute(ty: &mut Type, map: &HashMap<String, Type>, line: u32) -> Result<(
             }
             Ok(())
         }
-        Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) | Type::Cell(inner) => {
-            substitute(inner, map, line)
-        }
+        Type::Vector(inner)
+        | Type::Ref(_, inner)
+        | Type::Box(inner)
+        | Type::Cell(inner)
+        | Type::Promise(inner)
+        | Type::Future(inner) => substitute(inner, map, line),
         Type::Map(key, value) => {
             substitute(key, map, line)?;
             substitute(value, map, line)
@@ -878,9 +890,12 @@ fn names_parameter(ty: &Type, parameters: &[&str], members: bool) -> bool {
         Type::Applied(_, arguments) => arguments
             .iter()
             .any(|argument| names_parameter(argument, parameters, members)),
-        Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) | Type::Cell(inner) => {
-            names_parameter(inner, parameters, members)
-        }
+        Type::Vector(inner)
+        | Type::Ref(_, inner)
+        | Type::Box(inner)
+        | Type::Cell(inner)
+        | Type::Promise(inner)
+        | Type::Future(inner) => names_parameter(inner, parameters, members),
         Type::Map(key, value) => {
             names_parameter(key, parameters, members) || names_parameter(value, parameters, members)
         }
@@ -909,6 +924,8 @@ fn unresolve(ty: &Type) -> Type {
         Type::Ref(mode, inner) => Type::Ref(*mode, Box::new(unresolve(inner))),
         Type::Box(inner) => Type::Box(Box::new(unresolve(inner))),
         Type::Cell(inner) => Type::Cell(Box::new(unresolve(inner))),
+        Type::Promise(inner) => Type::Promise(Box::new(unresolve(inner))),
+        Type::Future(inner) => Type::Future(Box::new(unresolve(inner))),
         Type::Callable(callable) => Type::Callable(Box::new(callable.map_types(unresolve))),
         other => other.clone(),
     }
@@ -942,7 +959,10 @@ fn unify(
             unify(pattern_key, key, parameters, bound, of);
             unify(pattern_value, value, parameters, bound, of);
         }
-        (Type::Box(pattern), Type::Box(actual)) | (Type::Cell(pattern), Type::Cell(actual)) => {
+        (Type::Box(pattern), Type::Box(actual))
+        | (Type::Cell(pattern), Type::Cell(actual))
+        | (Type::Promise(pattern), Type::Promise(actual))
+        | (Type::Future(pattern), Type::Future(actual)) => {
             unify(pattern, actual, parameters, bound, of)
         }
         // A callable type is matched part by part: its parameter types in

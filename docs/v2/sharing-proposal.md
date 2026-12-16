@@ -15,8 +15,9 @@ compiles it (section 16.222) and writes it in generated programs, in one
 body at a time (section 16.223). The promise is in the core since the
 same day ([E-Promise], [E-Give], [E-Abandon], [E-Take], [E-Rest], [W17]),
 and the core text, the oracle and the erased semantics of the crate read
-and run it (section 16.227), while Rails does not read its forms and the
-checker and compiled code refuse a program that uses one. It differs
+and run it (section 16.227), and Rails reads and writes its forms since
+16 December (section 16.228), while the checker and compiled code refuse
+a program that uses one. It differs
 from section 3.2 in the points
 that section 11 of the core lists, three of which the author decided that
 day: a run in which every task waits and none for the host ends the

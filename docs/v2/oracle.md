@@ -11155,6 +11155,213 @@ that it awaits. And where the first clause file broke [O6], nothing but
 the care of the writer keeps the clause programs within the rules until
 the checker has them.
 
+### 16.228 Promises in Rails, 16 December 2026
+
+The step that section 16.227 left for the reader of Rails: it reads and
+writes the forms that section 4.3 of the surface gives the promise, and
+gives the core the forms of that section. **The promise is still not
+done.** The checker and compiled code refuse, by name, every program
+that uses a promise or a future, in Rails as in the core text: the two
+stand-ins of section 16.227 stand, so no program with a promise is
+checked or compiled, the generator writes none, and the prelude lists
+none of the operations.
+
+- **The types.** `promise<t>` and `future<t>` (`Parser::atom_ty`,
+  `format_surface_type`). The two names are types only before `<`, as
+  `cell` and `box` are: a struct, a control, a function and a local of
+  either name are what they were.
+- **`Δ promise()`** (`Elaborator::resolve_promise`). A call has no type
+  arguments in Rails ([U20]), so the type of what is promised is the one
+  written for a name of the arm: `made {giver: promise<t>, taker}` or
+  `made {giver, taker: future<t>}`. The core gets `d : Δ promise⟨τ⟩() ▸
+  made {x, y}`, with the site named `promise`. Where neither name has such
+  a type the decision is refused by [U20], and an arm of another name by
+  [U7]. A control named `promise`, declared or given for a parameter, is
+  what the call names, since its signature is found first; a function and
+  a parameter of function type of the name are decided as a `bool`.
+- **`give(▾g, e)` and `abandon(▾g)`** (`resolve_builtin_call`). Calls with
+  two alternatives, `given` and `gone {value}`, and with one. The promise
+  carries the move mark, since it holds an obligation ([U11]), and the
+  value is checked at the type that the promise has.
+- **`await take(~f)` and `await f.take()`** (`awaited_take`, `take_of`).
+  The operand is an exclusive borrow of a future: `~f` for a mutable place
+  of the type `future<t>` or for a name of the type `&~future<t>`. The
+  method form lends its receiver so ([U12]). Both give the core `d : Δ
+  await take(&~f) ▸ given {x} │ abandoned {} │ cancelled {}`, with the site
+  named `take`. A decision, one that gives a value ([U26]), `■ Δ`,
+  `capture` and `forward` take both forms.
+- **The awaited method form** (`SurfaceCall::AwaitMethod`,
+  `Parser::try_parse_awaited_method`). `await p.m(ā)` is read where an
+  awaited call is, in the operand of a decision and after `capture` and
+  `forward`, as the grammar of section 4.2 has it. Of the built-in
+  operations it finds `take` of a future alone, and another `m` is refused
+  by [U12]. Where `p` is the name of an import the call is the awaited
+  call of the control `m` of that file, which the files of a program tell
+  apart where they are joined (`modules::Renamer::call`); where `p` is
+  another name, with or without fields after it, and `m` is not `take`,
+  the call names no control ([U22]), as it did when `a.m` was read as a
+  qualified name alone.
+- **Names.** `promise`, `give` and `abandon` are among the names of
+  built-in operations (`modules::BUILTIN_OPERATIONS`, 21), so a control
+  that a file declares with one of them has another name in the core
+  program ([U21]) and a file that it imports still reaches the operation.
+- **Traits and generic code.** No trait is implemented for a type that
+  holds a promise or a future, no associated type of an implementation is
+  one, and no type in the signature of a control of a trait is ([W17]),
+  by the traversal that asks the same of a cell (`written_type_holds`,
+  which gives the first of the two that it finds; a cell is refused as a
+  cell, whatever it holds). The types pass through the instances of
+  generic declarations (`generics::{close_type, substitute,
+  names_parameter, unresolve, unify}`). A generic control or struct holds
+  and passes an end of a link whose type names its type parameter where
+  the instance has the kind `copy` or `drop`. `Δ promise()` of a type that
+  names a type parameter is refused by [W17]
+  (`generics::names_abstract_parameter`).
+
+**Three things the code asked of the specification**, each answered in
+section 4.3 of the surface with an entry in its list of changes:
+
+- The grammar gave an awaited call the method form, and nothing said
+  which operation it finds. It finds `take` of a future, in a decision,
+  in `capture` and in `forward`.
+- `capture`, `forward` and `■ Δ` take `take` as they take a control.
+- Generic code makes no promise of a type that names one of its type
+  parameters. The core's [W17] refuses such a promise by the kind, and
+  would take the instance of a generic struct that does not use its
+  parameter (`struct tagged<t> {n: u32}`); Rails refuses that one too,
+  because the core operation keeps its type in its name and the resource
+  that stands for a type parameter is not written in one. **This is
+  stricter than the core**, and is the author's to overrule.
+
+**How the awaited method form came to be a call.** The first draft held
+it as a third variant of `SurfaceCall` with the three fields of the
+method form, and `cargo clippy` refused the crate: a statement grew by
+eight bytes, past the limit of `large_enum_variant` on `SurfaceItem`. A
+second draft made it an operand of a decision, which `capture` and
+`forward` could not hold, against the grammar. It is a variant of the
+call that holds its three parts in a box, so that a call is no larger
+for it, and no lint is silenced.
+
+**Tests** (`v2/tests/promises_rails.rs`, eight, six of them over
+`v2/tests/promises/promises.rails` or programs beside it, two over two
+files):
+
+- `promises_in_rails_read_and_run_as_the_core` runs the file: 18 runs of
+  16 entries, all compared with the erased semantics, none stuck. A table
+  in the test has, for each run, the rules it applies, counted by hand
+  before the oracle's were read: [E-Promise] 24 times, [E-Give] 18,
+  [E-Abandon] 5, [E-Take] 23 and [E-Rest] once, and the test holds the
+  oracle to the sums. The file formats to itself; each form is in it as
+  it is written; and the core that Rails gives has each line that the
+  test names (the type in the name of the operation, the promise moved
+  with its mark, the future lent exclusively, the sites `promise`, `give`,
+  `abandon` and `take`). The file has the type written for the giver, for
+  the taker and for both; a promise given, abandoned and gone; the future
+  in a name, a field, an element of a vector and a name of the type
+  `&~future<u32>`; a member task that gives while the root waits, in both
+  orders of the turns; a task at rest, `deadlocked`, and the same task
+  cancelled; a decision that gives a value; `capture`, `forward` and
+  `■ Δ` on `take`, and `■ Δ promise()`; both ends in a struct; what is
+  promised an instance of a generic struct; and generic declarations that
+  promise a closed type and that hold and pass an end of a link of an
+  instance at their type parameter.
+- `each_misuse_of_a_promise_in_rails_is_refused_where_it_is_read`: 49
+  programs, each refused by its clause with its words (15 by [C1], 13 by
+  [W17], three each by [U11], [U22] and [W16], two each by [U4], [U7],
+  [U12] and [U20], one each by [U6], [U8], [U14] and [W10]), and 17
+  programs beside them that are read, each a refused one without what it
+  has too much or with what it lacks.
+- `a_declared_control_of_the_name_of_a_form_is_called_in_rails`: controls
+  named `give`, `abandon`, `promise` and `take`; `take` of a future in
+  the method form beside a declared `take`; a function named `promise`,
+  and in a program with no such function a parameter of function type
+  and one of control type; structs named `promise` and `future`; and
+  locals of the five names.
+- `the_method_form_of_take_gives_the_core_of_the_call_form`: the file with
+  each of its 13 calls `await take(~p)` written `await p.take()` gives the
+  same core program, formats to itself and runs as the file does.
+- `an_awaited_call_of_an_imported_control_is_no_method_call`: `await
+  lib.serve(…)` and `await lib.take(…)` of an imported file in a
+  decision, in `forward` and in `capture`, beside `take` of a future in
+  the method form; the files formatted as written; and a control that the
+  file lacks refused by its name ([U22]).
+- `the_forms_of_an_imported_file_are_the_built_in_ones`: a file that
+  declares controls `give`, `abandon` and `promise` imports one that uses
+  the three operations, with a future taken from a vector at an index
+  that a function of that file gives; and the ends of a link of a struct
+  of the imported file, in the signatures of its controls and written
+  `promise<lib.item>` and `future<lib.item>` in a file that imports it.
+- `an_end_of_a_link_at_an_associated_type_passes_through_generic_code`:
+  controls bound by a trait hold and pass a promise and a future of an
+  instance at an associated type, one of them through a generic control
+  that passes its own witness on, so that the receiver is still open
+  where the payload types of the callee are read.
+- `the_checker_and_compiled_code_refuse_a_rails_program_with_a_promise_by_name`:
+  the two stand-ins on the Rails file.
+
+**Breaks** (`m_cp8.txt`, `m_cp8b.txt`, `m_cp8c.txt`, `m_cp8d.txt` and
+their logs, of the batch). Each is one change at one place of `v2/src`,
+run against `promises_rails.rs` and the tests of the cell and of the
+files of a program (`cells.rs`, `cell_rules.rs`, `modules.rs`). 86 were
+written for the second draft: 60 failed a test and 26 passed every test.
+
+- Three of the 26 showed a condition that no program reaches, and each
+  is removed: a declared control `take` and a declared control `promise`
+  asked for again where the signature of a declared control is found
+  first, and the name of the arm from which the type of a promise is
+  taken, which [U7] holds.
+- Nineteen showed a test that was missing, and each has one now: a
+  struct named as one of the two types; the key of a map and a field of
+  a generic struct in a trait, each for an end of a link and for a cell,
+  whose own tests lacked the two; `cancelled` as an own entry where
+  `forward` asks for one; an adapter with the arms of [U13], on `take`
+  and on `promise()`; a label before the site of `take`; `promise()`
+  awaited and run; a function and a parameter of function type named
+  `promise`; controls named `give` and `abandon` beside a file that uses
+  the operations; a receiver that calls a function of an imported file;
+  a future of an instance of a generic struct, written; and instances at
+  a type parameter in the parameters, payloads and fields of generic
+  declarations.
+- Four stay (below).
+
+A second round of 84 ran on the code as it is: the 86 less six that the
+removed conditions and the restructuring took away, eleven of them
+written again, and four new. 79 failed a test and five passed: the four
+that stay, and one whose test had a function and a parameter of the same
+name in one program, which is two programs now. A third round of nine,
+those five and four new (a type of an imported file inside each of the
+two types, and the mark of each): three failed a test, two did not build
+and the four passed. The two, written again, fail a test.
+
+Four pass every test and stay, since they change nothing a program can
+show:
+
+- *a type parameter is not looked for in a promise*, and *in a future*
+  (`Elaborator::names_type_parameter`). The question is asked where a
+  slot takes the mark `▾` and where a value that is no place is lent to a
+  generic callee. A promise holds an obligation and a future none,
+  whatever is promised, so the type of the slot and the type of the value
+  answer alike; and no expression that is no place has the type of an end
+  of a link, since a conditional of such a type is refused.
+- *a type parameter is not looked for in a promise*, and *in a future*,
+  *of a payload* (`generics::names_parameter`). `instance_types` leaves a
+  payload type that still names a type parameter as it is written. A call
+  whose arguments do not give a type parameter is refused by [U20] either
+  way (three programs, run with each break), and where the receiver of a
+  bound is still open the instance is the same (the program of the last
+  test, run with each break).
+
+Not done. The checker has no rule of a promise and compiled code has no
+link: both refuse by the stand-ins of section 16.227, so nothing here is
+checked or compiled, and no test holds [TK8], Theorem 1 for a link or
+what [L3] says of an `await take`. The generator writes no promise, in
+Rails or in the core text. The prelude lists none of the operations.
+`await first` is neither specified nor built. Generic code makes no
+promise of an instance at a type parameter that the core would take.
+Rails holds a program with a promise to the rules of the reader alone:
+the runs of the file are within the rules of the core by the care of the
+writer, as those of the clause file of section 16.227 are.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

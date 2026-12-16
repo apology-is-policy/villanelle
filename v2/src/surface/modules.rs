@@ -24,10 +24,13 @@ use std::path::{Component, Path, PathBuf};
 /// core program, as a control of an imported file does, so that it is called
 /// by its name while the method form reaches the built-in ([U12]). A host
 /// declaration with one takes the built-in's place, as in a core program.
-pub(super) const BUILTIN_OPERATIONS: [&str; 18] = [
+pub(super) const BUILTIN_OPERATIONS: [&str; 21] = [
     "push",
     "pop",
     "take",
+    "promise",
+    "give",
+    "abandon",
     "swap",
     "slide",
     "split_off",
@@ -305,6 +308,17 @@ pub(super) fn line_of(decl: &TopDecl) -> u32 {
         TopDecl::Outcome(outcome) => outcome.line,
         TopDecl::Function(function, ..) => function.line,
         TopDecl::Control(control) => control.line,
+    }
+}
+
+/// `a.b.c` for a receiver that is a name and the fields after it: the
+/// name that `await a.b.c(…)` gave its operation before the method form
+/// could be awaited.
+fn name_chain(receiver: &Expr) -> Option<String> {
+    match receiver {
+        Expr::Name(name) => Some(name.clone()),
+        Expr::Field(base, field) => Some(format!("{}.{field}", name_chain(base)?)),
+        _ => None,
     }
 }
 
@@ -1191,8 +1205,34 @@ impl Renamer<'_> {
     }
 
     /// A call: `a.f(ā)` for an import `a` is the call of the control `f` of
-    /// that file ([U12], [U22]).
+    /// that file ([U12], [U22]), and `await a.f(ā)` its awaited call. For a
+    /// receiver that is a chain of names which starts at no import, only
+    /// `take` of a future is awaited in the method form: any other `f`
+    /// calls nothing.
     fn call(&mut self, call: &mut SurfaceCall, line: u32) -> Done {
+        if let SurfaceCall::AwaitMethod(awaited) = call {
+            if let Expr::Name(head) = &awaited.receiver
+                && self.aliases.contains_key(head.as_str())
+            {
+                let qualified = format!("{head}.{}", awaited.method);
+                let operation = self
+                    .qualified(&qualified, &[Kind::Control], line)?
+                    .expect("an import");
+                *call = SurfaceCall::Direct {
+                    mode: CallMode::Await,
+                    operation,
+                    arguments: std::mem::take(&mut awaited.arguments),
+                };
+            } else if awaited.method != "take"
+                && let Some(chain) = name_chain(&awaited.receiver)
+            {
+                return fail(
+                    line,
+                    "U22",
+                    format!("`{chain}.{}` names no control", awaited.method),
+                );
+            }
+        }
         if let SurfaceCall::Method {
             receiver: Expr::Name(head),
             method,
@@ -1231,6 +1271,10 @@ impl Renamer<'_> {
             } => {
                 self.expr(receiver, line)?;
                 self.operands(arguments, line)
+            }
+            SurfaceCall::AwaitMethod(awaited) => {
+                self.expr(&mut awaited.receiver, line)?;
+                self.operands(&mut awaited.arguments, line)
             }
         }
     }
