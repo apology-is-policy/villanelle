@@ -471,9 +471,12 @@ Well-formedness:
   with the operand of an awaited `take`; or `next`, with the name of a
   task set ([W11]). A defined `async control` is none of them: to end one
   in the middle is a stop ([E-Stop]), which the language keeps for the
-  members of a set. `āⱼ` lists the alternatives of `ωⱼ` but `cancelled`:
-  `given {x}` and `abandoned {}` for `take`, and for `next` those of the
-  producer and `empty`. The sites `d`, `d₁`, …, `dₙ` are distinct ([W1]),
+  members of a set. `āⱼ` lists the alternatives of `ωⱼ` but the
+  `cancelled` of an operation of the host and of `take`, which is the
+  form's: `given {x}` and `abandoned {}` for `take`. `next` is not
+  cancellable, and lists those of the producer and `empty`; a `cancelled`
+  in the contract of the producer is an alternative like any other
+  ([W12]), with which a member exited, and is listed. The sites `d`, `d₁`, …, `dₙ` are distinct ([W1]),
   and no set is the operand of two `next`. The form is a decision and
   nothing else, as `await next(x)` is ([W11]), and it occurs only where
   an `await` does ([W10]).
@@ -1601,8 +1604,9 @@ does.
   `ready` from the first step at which an operand is complete, the host
   completes one of its operations, or the task is cancelled; at that step
   the host withdraws every other operation of the form that it started
-  ([E-AwaitHost]): it has no completion and no event, and the arguments
-  it was given by value are released as [E-Unwind] releases them. When
+  ([E-AwaitHost]), in written order and after the completion where it
+  completed one: it has no completion and no event, and the arguments it
+  was given by value are released as [E-Unwind] releases them. When
   the task has the turn again it reads the futures of its `take` operands
   through their borrows once more ([B1]): a borrow that was ended while
   the task waited is stuck there. Then exactly one site completes:
@@ -3023,3 +3027,4 @@ and what asked for it:
 | 15 December 2026 | [C1] says that the float that the key type of a map does not hold is one at any depth of it, in a field or in a payload of an outcome type. | Review finding RO25. The text said "a float in the key type of a map" and spoke of fields in the sentence before; the reader looked in the fields of structs and variants alone, so the outcome of a control with a float in a payload was a key, and the oracle ordered such keys by their floats. [W16] and [W17] name `outcome⟨K⟩` where they say what a type holds. |
 | 16 December 2026 | Section 3 says that the corpus prelude lists the four operations of a promise beside the built-in operations of section 6.6. | The checker has the rules of a promise since this day (oracle section 16.229). The test of the prelude proves each entry in the checker, so the prelude listed none of the four while the checker refused every program with a promise; it lists them now, with the contracts of section 3 and no condition. |
 | 16 December 2026 | Section 3 has `await first`: the form, its operands `F` and [W18]; [W11] admits `next` among them and [W12] leaves out their `cancelled`. Section 6.12 has [E-First], and [E-Turn], [E-Rest], [E-Cancel] and [E-MemberFault] name it; section 7.1 gives it its coverage, section 7.8 has [TK9], and section 8 says what is claimed of it. Section 11 has the author's answers RF1 and RF2 and what is this document's, and records the names of the cell and its one opening. | The third of the three parts of the sharing between tasks that the author chose on 14 December 2026 ([proposal](sharing-proposal.md), section 3.3), and the author's answers of 16 December 2026 (section 11). No part of the crate has `await first` yet. |
+| 16 December 2026 | [W18] says that `next` among the operands of `await first` lists a `cancelled` of its producer, and that only the `cancelled` of an operation of the host and of `take` is the form's. [E-First] says that the host withdraws the operations that lose in written order, and after the completion of the one that won. | The crate (oracle section 16.233). The text left out every `cancelled` of an operand, and the `cancelled` of a producer is an alternative with which a member exited ([W12]), not a cancellation of `next`, which has none: a set of such members could not be an operand. The order of the events of a completion and of the releases of what the operations that lose were given was not said. |

@@ -12370,6 +12370,21 @@ fn rename_statements(statements: &mut [Statement], renames: &HashMap<String, Str
                     }
                 }
             }
+            Command::First { operands, .. } => {
+                for operand in operands {
+                    if operand.mode == CallMode::AwaitNext {
+                        rename_var(&mut operand.operation, renames);
+                    }
+                    for arg in &mut operand.arguments {
+                        rename_expr(arg, renames);
+                    }
+                    for arm in &mut operand.arms {
+                        for name in &mut arm.names {
+                            rename_var(name, renames);
+                        }
+                    }
+                }
+            }
             Command::Loop {
                 parameters,
                 invariant,

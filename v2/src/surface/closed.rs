@@ -12,7 +12,7 @@
 
 use super::generics::Instances;
 use crate::resolve;
-use crate::syntax::{Command, Declaration, Expr, PlaceStep, Program, Statement};
+use crate::syntax::{CallMode, Command, Declaration, Expr, PlaceStep, Program, Statement};
 use crate::typed::Type;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -239,6 +239,16 @@ impl Renamer<'_> {
             } => {
                 self.name(operation)?;
                 self.exprs(arguments)
+            }
+            Command::First { operands, .. } => {
+                for operand in operands {
+                    // The set of `next` is a name of the body.
+                    if operand.mode != CallMode::AwaitNext {
+                        self.name(&mut operand.operation)?;
+                    }
+                    self.exprs(&mut operand.arguments)?;
+                }
+                Ok(())
             }
             Command::Spawn {
                 control, arguments, ..

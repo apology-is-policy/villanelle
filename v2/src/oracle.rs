@@ -10,8 +10,9 @@ use crate::int::Int;
 use crate::syntax::escape_string;
 use crate::typed::{
     self, Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Choice, Command, Comparison,
-    Control, ControlBody, ControlId, Expr, Float, FloatType, Kind, Operation, OutcomeId, Place,
-    PlaceStep, Program, ResourceId, Selector, SiteId, StructId, Type, VarId, VarRef, VariantId,
+    Control, ControlBody, ControlId, Expr, FIRST_ALTERNATIVES, FirstOperand, Float, FloatType,
+    Kind, Operation, OutcomeId, Place, PlaceStep, Program, ResourceId, Selector, SiteId, StructId,
+    Type, VarId, VarRef, VariantId,
 };
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;
@@ -1197,11 +1198,62 @@ enum TaskState {
         place: RuntimePlace,
         tag: TagId,
     },
+    /// At `await first`: the task waits for the first of its operands, the
+    /// operations of the host among them started ([E-First]).
+    WaitingFirst {
+        parts: Vec<FirstPart>,
+    },
+    /// The `await first` of the task is ready, its operations of the host
+    /// withdrawn but one that completed. When the task has the turn it
+    /// reads the futures of its `take` operands through their borrows once
+    /// more ([B1]), and then `then` says what completes.
+    FirstReady {
+        parts: Vec<FirstPart>,
+        then: FirstThen,
+    },
     Done {
         alternative: usize,
         payload: Vec<Value>,
     },
     Stopped,
+}
+
+/// What an operand of `await first` waits for ([E-First]).
+#[derive(Clone, Debug)]
+enum FirstPart {
+    /// An operation of the host, started where the task waits.
+    Host {
+        callee: ControlId,
+        arguments: Vec<Value>,
+        concrete_args: Vec<Value>,
+        consumed_resources: Vec<(ResourceId, u64)>,
+    },
+    /// An operation of the host that completed or was withdrawn, or that
+    /// the host was not asked for.
+    Withdrawn,
+    /// `take` of the future behind the borrow.
+    Take {
+        link: LinkId,
+        place: RuntimePlace,
+        tag: TagId,
+    },
+    /// `next` of a task set.
+    Next {
+        set_id: TaskSetId,
+        set_var: VarId,
+        prod_id: ControlId,
+    },
+}
+
+/// What completes when a ready `await first` has the turn ([E-First]).
+#[derive(Clone, Debug)]
+enum FirstThen {
+    /// The host completed an operation, whose site has its alternative.
+    Completed,
+    /// The host completed an operation with a fault, pending at the await.
+    Fault(String),
+    /// The first complete operand in written order, or else `cancelled`.
+    Select,
 }
 
 /// The state of a link (core, section 6.12). A link whose second end has
@@ -2313,6 +2365,10 @@ enum Answered {
     Completed(usize, Vec<Value>),
     Ended(End),
 }
+
+/// What the host is given for an awaited operation: the arguments with
+/// their borrows read, and the open resources that it consumes.
+type HostRequest = (Vec<Value>, Vec<(ResourceId, u64)>);
 
 fn collect_resources(value: &Value, out: &mut Vec<(ResourceId, u64)>) {
     match value {
@@ -3721,6 +3777,7 @@ impl<'a> Machine<'a> {
                     self.unwind_value_with_clause(val, "E-Stop")?;
                 }
             }
+            TaskState::WaitingFirst { mut parts } => self.withdraw_first(&mut parts, "E-Stop")?,
             TaskState::Stopped => return Ok(()),
             // A task stopped while it waits for a link: the link is as
             // it was ([E-Take]).
@@ -3728,6 +3785,7 @@ impl<'a> Machine<'a> {
             | TaskState::Ready
             | TaskState::WaitingNext { .. }
             | TaskState::WaitingTake { .. }
+            | TaskState::FirstReady { .. }
             | TaskState::WaitingRun => {}
         }
         let mut stack = std::mem::take(&mut self.tasks[tid].stack);
@@ -3882,6 +3940,23 @@ impl<'a> Machine<'a> {
     fn withdraw_cancelled_host_waits(&mut self) -> Result<(), Fail> {
         let run_tasks = self.runs.last().expect("a run").tasks.clone();
         for tid in run_tasks {
+            // [E-First]: the task is ready, and the host withdraws every
+            // operation of the form that it started.
+            if matches!(self.tasks[tid].state, TaskState::WaitingFirst { .. })
+                && self.is_task_cancelled(tid)
+            {
+                let TaskState::WaitingFirst { mut parts } =
+                    std::mem::replace(&mut self.tasks[tid].state, TaskState::Ready)
+                else {
+                    unreachable!();
+                };
+                self.withdraw_first(&mut parts, "E-First")?;
+                self.tasks[tid].state = TaskState::FirstReady {
+                    parts,
+                    then: FirstThen::Select,
+                };
+                continue;
+            }
             let is_waiting_cancellable = matches!(
                 self.tasks[tid].state,
                 TaskState::WaitingHost { callee, .. } if self.program.controls[callee].is_cancellable()
@@ -4050,23 +4125,29 @@ impl<'a> Machine<'a> {
                     let owner_scope = self.task_sets[set_id as usize].owner_scope;
                     self.count("E-MemberFault");
 
-                    // If the owner task was waiting on a host operation, withdraw it ([E-Stop]).
-                    if let TaskState::WaitingHost {
-                        callee,
-                        concrete_args,
-                        ..
-                    } = std::mem::replace(&mut self.tasks[owner_task].state, TaskState::Ready)
-                    {
-                        let param_is_ref: Vec<bool> = self.program.controls[callee]
-                            .parameters
-                            .iter()
-                            .map(|p| matches!(p.ty, Type::Ref(_, _)))
-                            .collect();
-                        for (arg, is_ref) in concrete_args.iter().zip(param_is_ref) {
-                            if !is_ref {
-                                self.unwind_value_with_clause(arg, "E-Stop")?;
+                    // If the owner task was waiting on a host operation, withdraw it ([E-Stop]),
+                    // and at `await first` every operation of the form ([E-First]).
+                    match std::mem::replace(&mut self.tasks[owner_task].state, TaskState::Ready) {
+                        TaskState::WaitingHost {
+                            callee,
+                            concrete_args,
+                            ..
+                        } => {
+                            let param_is_ref: Vec<bool> = self.program.controls[callee]
+                                .parameters
+                                .iter()
+                                .map(|p| matches!(p.ty, Type::Ref(_, _)))
+                                .collect();
+                            for (arg, is_ref) in concrete_args.iter().zip(param_is_ref) {
+                                if !is_ref {
+                                    self.unwind_value_with_clause(arg, "E-Stop")?;
+                                }
                             }
                         }
+                        TaskState::WaitingFirst { mut parts } => {
+                            self.withdraw_first(&mut parts, "E-Stop")?;
+                        }
+                        _ => {}
                     }
 
                     self.activate_task(owner_task);
@@ -4317,6 +4398,70 @@ impl<'a> Machine<'a> {
                 "an operation completes where no decision or capture waits",
             ),
         }
+    }
+
+    /// Exactly one site of the waiting `await first` completes ([E-First]):
+    /// that of the operand `operand` with `alternative` of its operation and
+    /// `payload`, or with `None` the form's own site, with `cancelled`.
+    fn complete_first(
+        &mut self,
+        operand: Option<usize>,
+        alternative: usize,
+        payload: Vec<Value>,
+    ) -> Result<(), Fail> {
+        let body = self.body();
+        let scope = self.scope();
+        let statement = &body.bodies[scope.body].statements[scope.pc];
+        let Command::First {
+            site,
+            operands,
+            arms,
+        } = &statement.command
+        else {
+            return fail(
+                10,
+                "E-First",
+                "an operand completes where no `await first` waits",
+            );
+        };
+        let (site, arms, name) = match operand {
+            Some(index) => {
+                let operand = &operands[index];
+                let contract = operand.op_kind.contract(self.program);
+                (
+                    operand.site,
+                    operand.arms.clone(),
+                    format!(
+                        "`{}` completed with `{}`",
+                        operand.op_kind.name(self.program),
+                        contract[alternative].name
+                    ),
+                )
+            }
+            None => (
+                *site,
+                arms.clone(),
+                format!(
+                    "`await first` completed with `{}`",
+                    FIRST_ALTERNATIVES[alternative]
+                ),
+            ),
+        };
+        let Some(position) = arms.iter().position(|arm| arm.alternative == alternative) else {
+            return fail(
+                10,
+                "E-Decide",
+                format!("{name}, which the form does not list"),
+            );
+        };
+        let scope = self.scope();
+        scope.history.push((site, position));
+        scope.pc += 1;
+        for (var, value) in arms[position].vars.iter().zip(payload) {
+            self.bind(*var, value)?;
+        }
+        self.count("E-Decide");
+        Ok(())
     }
 
     fn check_effects(&self, uses: &[String], callee_name: &str) -> Result<(), Fail> {
@@ -5108,6 +5253,170 @@ impl<'a> Machine<'a> {
         }
     }
 
+    /// The arguments of an awaited operation of the host as the host is
+    /// given them, with their borrows read, once its precondition, its
+    /// effects and its resources are checked ([E-AwaitHost], [E-Extern],
+    /// [E-Effect], [E-Resource]); and the open resources it consumes.
+    fn host_request(
+        &mut self,
+        callee_id: ControlId,
+        arg_values: &[Value],
+    ) -> Result<HostRequest, Fail> {
+        let mut concrete_args = Vec::with_capacity(arg_values.len());
+        for arg in arg_values {
+            concrete_args.push(self.deref_checked(arg)?);
+        }
+        let callee = &self.program.controls[callee_id];
+        if let Some(precondition) = &callee.precondition {
+            let env = SignatureEnv {
+                parameters: &concrete_args,
+                old_parameters: &concrete_args,
+                fields: &[],
+            };
+            if !self.evaluator().holds(precondition, &env)? {
+                return fail(
+                    7,
+                    "E-Extern",
+                    format!(
+                        "the precondition of `{}` is false for ({})",
+                        callee.name,
+                        list(&concrete_args)
+                    ),
+                );
+            }
+        }
+        self.check_effects(&callee.uses, &callee.name)?;
+        let consumed_resources = self.consumed_resources(callee_id, &concrete_args)?;
+        Ok((concrete_args, consumed_resources))
+    }
+
+    /// [E-First]: the operands are evaluated in written order, and the task
+    /// gives up its turn. Where an operand is complete or the task is
+    /// cancelled the host is not asked, and the task is ready; otherwise
+    /// the host starts the operations among the operands, and the task
+    /// waits.
+    fn await_first(&mut self, operands: &[FirstOperand]) -> Result<Option<End>, Fail> {
+        let mut parts = Vec::with_capacity(operands.len());
+        for operand in operands {
+            parts.push(match &operand.op_kind {
+                Operation::AwaitControl(callee) => {
+                    let arguments = self.eval_operands(&operand.arguments)?;
+                    let (concrete_args, consumed_resources) =
+                        self.host_request(*callee, &arguments)?;
+                    FirstPart::Host {
+                        callee: *callee,
+                        arguments,
+                        concrete_args,
+                        consumed_resources,
+                    }
+                }
+                // The future is read through the borrow ([E-Take], [B1]).
+                Operation::AwaitTake { .. } => {
+                    let mut values = self.eval_operands(&operand.arguments)?;
+                    let Value::Ref { place, tag, .. } = values.remove(0) else {
+                        return fail(10, "E-First", "`take` requires an exclusive borrow");
+                    };
+                    self.access_tag(tag, &place, Access::Read)?;
+                    let Value::Future(link) = self.read_place(&place)? else {
+                        return fail(10, "E-First", "`take` on a place that holds no future");
+                    };
+                    FirstPart::Take { link, place, tag }
+                }
+                Operation::AwaitNext(set_var, prod_id) => {
+                    let (scope_id, slot, owner_tag) = self.find_local_slot(*set_var)?;
+                    let Slot::Available(Value::TaskSet(set_id)) = slot else {
+                        let var_name = &self.body().vars[*set_var].name;
+                        return fail(
+                            2,
+                            "E-Var",
+                            format!("`{var_name}` has been moved on this history"),
+                        );
+                    };
+                    self.access_tag(
+                        owner_tag,
+                        &RuntimePlace::root(scope_id, *set_var),
+                        Access::Shape,
+                    )?;
+                    FirstPart::Next {
+                        set_id,
+                        set_var: *set_var,
+                        prod_id: *prod_id,
+                    }
+                }
+                _ => {
+                    return fail(
+                        10,
+                        "E-First",
+                        "an operand of `await first` is an operation of the host, `take` or `next`",
+                    );
+                }
+            });
+        }
+        self.count("E-First");
+        if self.first_complete(&parts) || self.is_task_cancelled(self.current_task) {
+            // The host is not asked: what it would have been given by
+            // value is released.
+            self.withdraw_first(&mut parts, "E-First")?;
+            self.park_current(TaskState::FirstReady {
+                parts,
+                then: FirstThen::Select,
+            });
+        } else {
+            self.park_current(TaskState::WaitingFirst { parts });
+        }
+        Ok(None)
+    }
+
+    /// Whether an operand of `await first` is complete ([E-First]): its
+    /// `take` finds its link not open, or the set of its `next` has no
+    /// members or one that is done.
+    fn first_complete(&self, parts: &[FirstPart]) -> bool {
+        parts.iter().any(|part| match part {
+            FirstPart::Take { link, .. } => {
+                !matches!(self.links.get(*link as usize), Some(Some(Link::Open)))
+            }
+            FirstPart::Next { set_id, .. } => {
+                let set = &self.task_sets[*set_id as usize];
+                set.members.is_empty() || !set.done_queue.is_empty()
+            }
+            FirstPart::Host { .. } | FirstPart::Withdrawn => false,
+        })
+    }
+
+    /// The host withdraws every operation of an `await first` that it
+    /// started, in written order: it has no completion and no event, and
+    /// what it was given by value is released ([E-First], [E-AwaitHost]).
+    fn withdraw_first(
+        &mut self,
+        parts: &mut [FirstPart],
+        clause: &'static str,
+    ) -> Result<(), Fail> {
+        for part in parts {
+            if !matches!(part, FirstPart::Host { .. }) {
+                continue;
+            }
+            let FirstPart::Host {
+                callee,
+                concrete_args,
+                ..
+            } = std::mem::replace(part, FirstPart::Withdrawn)
+            else {
+                unreachable!();
+            };
+            let param_is_ref: Vec<bool> = self.program.controls[callee]
+                .parameters
+                .iter()
+                .map(|p| matches!(p.ty, Type::Ref(_, _)))
+                .collect();
+            for (arg, is_ref) in concrete_args.iter().zip(param_is_ref) {
+                if !is_ref {
+                    self.unwind_value_with_clause(arg, clause)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn execute_operation(
         &mut self,
         op_kind: &Operation,
@@ -5150,31 +5459,8 @@ impl<'a> Machine<'a> {
                 let callee = &self.program.controls[*callee_id];
                 if callee.body.is_none() {
                     // [E-AwaitHost]: check precondition, effects, and resources before waiting or cancelling.
-                    let mut concrete_args = Vec::with_capacity(arg_values.len());
-                    for arg in &arg_values {
-                        concrete_args.push(self.deref_checked(arg)?);
-                    }
-                    let callee = &self.program.controls[*callee_id];
-                    if let Some(precondition) = &callee.precondition {
-                        let env = SignatureEnv {
-                            parameters: &concrete_args,
-                            old_parameters: &concrete_args,
-                            fields: &[],
-                        };
-                        if !self.evaluator().holds(precondition, &env)? {
-                            return fail(
-                                7,
-                                "E-Extern",
-                                format!(
-                                    "the precondition of `{}` is false for ({})",
-                                    callee.name,
-                                    list(&concrete_args)
-                                ),
-                            );
-                        }
-                    }
-                    self.check_effects(&callee.uses, &callee.name)?;
-                    let consumed_resources = self.consumed_resources(*callee_id, &concrete_args)?;
+                    let (concrete_args, consumed_resources) =
+                        self.host_request(*callee_id, &arg_values)?;
                     let callee = &self.program.controls[*callee_id];
                     let is_cancellable = callee.is_cancellable();
                     if self.is_task_cancelled(self.current_task) && is_cancellable {
@@ -5588,6 +5874,7 @@ impl<'a> Machine<'a> {
                 scope.pc += 1;
                 self.count("E-Test");
             }
+            Command::First { operands, .. } => return self.await_first(operands),
             Command::Decide {
                 op_kind, arguments, ..
             } => {
@@ -6185,8 +6472,27 @@ impl<'a> Machine<'a> {
         let run_tasks = self.runs.last().expect("a run").tasks.clone();
         let mut ready = Vec::new();
         for &tid in &run_tasks {
+            // [E-First]: the task is ready from the first step at which an
+            // operand is complete or it is cancelled, and at that step the
+            // host withdraws every operation of the form that it started.
+            if let TaskState::WaitingFirst { parts } = &self.tasks[tid].state
+                && (self.first_complete(parts) || self.is_task_cancelled(tid))
+            {
+                let TaskState::WaitingFirst { mut parts } =
+                    std::mem::replace(&mut self.tasks[tid].state, TaskState::Ready)
+                else {
+                    unreachable!();
+                };
+                self.withdraw_first(&mut parts, "E-First")?;
+                self.tasks[tid].state = TaskState::FirstReady {
+                    parts,
+                    then: FirstThen::Select,
+                };
+            }
             match self.tasks[tid].state {
-                TaskState::Ready | TaskState::HostFault(_) => ready.push(tid),
+                TaskState::Ready | TaskState::HostFault(_) | TaskState::FirstReady { .. } => {
+                    ready.push(tid);
+                }
                 TaskState::WaitingNext { set_id, .. } => {
                     let set = &self.task_sets[set_id as usize];
                     if set.members.is_empty() || !set.done_queue.is_empty() {
@@ -6213,6 +6519,9 @@ impl<'a> Machine<'a> {
                 self.activate_task(tid);
                 self.locate();
                 return self.receive_host_fault(message);
+            }
+            if matches!(self.tasks[tid].state, TaskState::FirstReady { .. }) {
+                return self.first_turn(tid);
             }
             if let TaskState::WaitingTake { place, tag, .. } = &self.tasks[tid].state {
                 // [E-Take]: the task has the turn again and reads the
@@ -6292,22 +6601,34 @@ impl<'a> Machine<'a> {
             return Ok(None);
         }
 
-        // No task is ready: let the host complete a waiting extern async operation ([E-Turn]).
-        let mut waiting_tids = Vec::new();
+        // No task is ready: let the host complete a waiting extern async
+        // operation ([E-Turn]): that of a task at an await, or one that a
+        // task at `await first` waits for, by task and in written order.
+        let mut waiting: Vec<(usize, Option<usize>)> = Vec::new();
         for &tid in &run_tasks {
-            if matches!(self.tasks[tid].state, TaskState::WaitingHost { .. }) {
-                waiting_tids.push(tid);
+            match &self.tasks[tid].state {
+                TaskState::WaitingHost { .. } => waiting.push((tid, None)),
+                TaskState::WaitingFirst { parts } => {
+                    for (index, part) in parts.iter().enumerate() {
+                        if matches!(part, FirstPart::Host { .. }) {
+                            waiting.push((tid, Some(index)));
+                        }
+                    }
+                }
+                _ => {}
             }
         }
-        if waiting_tids.is_empty() {
+        if waiting.is_empty() {
             // [E-Rest]: no task of the run is ready and none waits for the
             // host, and the host, asked above, cancelled no root. Only a
             // promise brings a run to rest: one of its tasks waits for a
-            // link.
-            if run_tasks
-                .iter()
-                .any(|&tid| matches!(self.tasks[tid].state, TaskState::WaitingTake { .. }))
-            {
+            // link, at `take` or at `await first`.
+            if run_tasks.iter().any(|&tid| {
+                matches!(
+                    self.tasks[tid].state,
+                    TaskState::WaitingTake { .. } | TaskState::WaitingFirst { .. }
+                )
+            }) {
                 self.count("E-Rest");
                 return Ok(Some(End::Deadlocked));
             }
@@ -6315,21 +6636,179 @@ impl<'a> Machine<'a> {
                 "no ready or waiting task in run".to_string(),
             )));
         }
-        let descriptors: Vec<(&Control, &[Value])> = waiting_tids
+        let descriptors: Vec<(&Control, &[Value])> = waiting
             .iter()
-            .map(|&tid| match &self.tasks[tid].state {
-                TaskState::WaitingHost {
-                    callee,
-                    concrete_args,
-                    ..
-                } => (&self.program.controls[*callee], concrete_args.as_slice()),
+            .map(|&(tid, operand)| match (&self.tasks[tid].state, operand) {
+                (
+                    TaskState::WaitingHost {
+                        callee,
+                        concrete_args,
+                        ..
+                    },
+                    None,
+                ) => (&self.program.controls[*callee], concrete_args.as_slice()),
+                (TaskState::WaitingFirst { parts }, Some(index)) => match &parts[index] {
+                    FirstPart::Host {
+                        callee,
+                        concrete_args,
+                        ..
+                    } => (&self.program.controls[*callee], concrete_args.as_slice()),
+                    _ => unreachable!(),
+                },
                 _ => unreachable!(),
             })
             .collect();
-        let widx = self.host.pick_waiting(&descriptors) % waiting_tids.len();
-        let chosen = waiting_tids[widx];
+        let widx = self.host.pick_waiting(&descriptors) % waiting.len();
+        let (chosen, operand) = waiting[widx];
         self.count("E-Turn");
-        self.complete_waiting_host(chosen)
+        match operand {
+            None => self.complete_waiting_host(chosen),
+            Some(index) => self.complete_first_host(chosen, index),
+        }
+    }
+
+    /// [E-First]: the host completes the operation of the operand `index`
+    /// of the `await first` at which `tid` waits, and withdraws every
+    /// other operation of the form that it started. The task is ready.
+    fn complete_first_host(&mut self, tid: usize, index: usize) -> Result<Option<End>, Fail> {
+        let TaskState::WaitingFirst { mut parts } =
+            std::mem::replace(&mut self.tasks[tid].state, TaskState::Ready)
+        else {
+            unreachable!();
+        };
+        let FirstPart::Host {
+            callee,
+            arguments,
+            concrete_args,
+            consumed_resources,
+        } = std::mem::replace(&mut parts[index], FirstPart::Withdrawn)
+        else {
+            unreachable!();
+        };
+        self.stack = std::mem::take(&mut self.tasks[tid].stack);
+        self.current_task = tid;
+        self.locate();
+        let answered =
+            self.host_completion(callee, &arguments, concrete_args, consumed_resources)?;
+        self.withdraw_first(&mut parts, "E-First")?;
+        let then = match answered {
+            Answered::Ended(end) => return Ok(Some(end)),
+            Answered::Fault(message) => FirstThen::Fault(message),
+            Answered::Completed(alternative, payload) => {
+                self.complete_first(Some(index), alternative, payload)?;
+                FirstThen::Completed
+            }
+        };
+        self.tasks[tid].stack = std::mem::take(&mut self.stack);
+        self.tasks[tid].state = TaskState::FirstReady { parts, then };
+        Ok(None)
+    }
+
+    /// [E-First]: a task whose `await first` is ready has the turn. It reads
+    /// the futures of its `take` operands through their borrows once more
+    /// ([B1]); then exactly one site completes: that of an operation the
+    /// host completed, or else the first complete operand in written
+    /// order, or else the form's own, with `cancelled`.
+    fn first_turn(&mut self, tid: usize) -> Result<Option<End>, Fail> {
+        let TaskState::FirstReady { parts, then } =
+            std::mem::replace(&mut self.tasks[tid].state, TaskState::Ready)
+        else {
+            unreachable!();
+        };
+        self.activate_task(tid);
+        self.locate();
+        let mut links = Vec::with_capacity(parts.len());
+        for part in &parts {
+            links.push(match part {
+                FirstPart::Take { place, tag, .. } => {
+                    self.access_tag(*tag, place, Access::Read)?;
+                    let Value::Future(link) = self.read_place(place)? else {
+                        return fail(10, "E-First", "`take` on a place that holds no future");
+                    };
+                    Some(link)
+                }
+                _ => None,
+            });
+        }
+        match then {
+            FirstThen::Completed => return Ok(None),
+            FirstThen::Fault(message) => return self.receive_host_fault(message),
+            FirstThen::Select => {}
+        }
+        for (index, (part, link)) in parts.iter().zip(links).enumerate() {
+            match part {
+                FirstPart::Take { .. } => {
+                    let link = link.expect("a `take` reads its link");
+                    let state = self.link(link, "E-First")?;
+                    let taken = match state.take() {
+                        Some(Link::Full(value)) => {
+                            *state = Some(Link::Spent);
+                            Some((0, vec![value]))
+                        }
+                        Some(Link::Spent) => {
+                            *state = Some(Link::Spent);
+                            Some((1, Vec::new()))
+                        }
+                        Some(Link::Open) => {
+                            *state = Some(Link::Open);
+                            None
+                        }
+                        _ => {
+                            return fail(
+                                10,
+                                "E-First",
+                                format!("the link {link} has no future, and one is taken from"),
+                            );
+                        }
+                    };
+                    if let Some((alternative, payload)) = taken {
+                        self.complete_first(Some(index), alternative, payload)?;
+                        return Ok(None);
+                    }
+                }
+                FirstPart::Next {
+                    set_id,
+                    set_var,
+                    prod_id,
+                } => {
+                    let set = *set_id as usize;
+                    if self.task_sets[set].members.is_empty() {
+                        // The slot of the set becomes `◌` ([E-Next]).
+                        let (scope_id, _, _) = self.find_local_slot(*set_var)?;
+                        if let Some(slot_ref) = self.slot_mut(scope_id, *set_var) {
+                            *slot_ref = Slot::Moved;
+                        }
+                        let empty_idx = self.program.controls[*prod_id].contract.len();
+                        self.complete_first(Some(index), empty_idx, Vec::new())?;
+                        return Ok(None);
+                    }
+                    if let Some(done_tid) = self.task_sets[set].done_queue.pop_front() {
+                        self.task_sets[set].members.retain(|&m| m != done_tid);
+                        let prev =
+                            std::mem::replace(&mut self.tasks[done_tid].state, TaskState::Stopped);
+                        let TaskState::Done {
+                            alternative,
+                            payload,
+                        } = prev
+                        else {
+                            unreachable!();
+                        };
+                        self.complete_first(Some(index), alternative, payload)?;
+                        return Ok(None);
+                    }
+                }
+                FirstPart::Host { .. } | FirstPart::Withdrawn => {}
+            }
+        }
+        if !self.is_task_cancelled(tid) {
+            return fail(
+                10,
+                "E-First",
+                "`await first` has the turn, no operand is complete and the task is not cancelled",
+            );
+        }
+        self.complete_first(None, 0, Vec::new())?;
+        Ok(None)
     }
 
     /// Wraps top-level entry arguments that have borrow or view types in

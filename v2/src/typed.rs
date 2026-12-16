@@ -1310,6 +1310,32 @@ impl Operation {
     }
 }
 
+/// An operand `dⱼ : ωⱼ(ōⱼ) ▸ āⱼ` of `await first` ([W18]): `op_kind` is
+/// `Operation::AwaitControl` of a cancellable `extern async control`,
+/// `Operation::AwaitTake` or `Operation::AwaitNext`, and the arms list
+/// alternatives of its contract other than `cancelled`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FirstOperand {
+    pub site: SiteId,
+    pub op_kind: Operation,
+    pub arguments: Vec<Expr>,
+    pub arms: Vec<Arm>,
+}
+
+impl FirstOperand {
+    /// Whether the operand is an operation of the host.
+    pub fn host(&self) -> Option<ControlId> {
+        match self.op_kind {
+            Operation::AwaitControl(callee) => Some(callee),
+            _ => None,
+        }
+    }
+}
+
+/// The alternatives of the site of an `await first` form itself: one,
+/// `cancelled`, with no payload ([W18], [E-First]).
+pub const FIRST_ALTERNATIVES: [&str; 1] = ["cancelled"];
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     Bind {
@@ -1349,6 +1375,14 @@ pub enum Command {
         operation: ControlId,
         op_kind: Operation,
         arguments: Vec<Expr>,
+        arms: Vec<Arm>,
+    },
+    /// `d : Δ await first {F₁ … Fₙ} ▸ cancelled {}` ([E-First], [W18]).
+    /// `arms` are those of the site `d`, whose one alternative is
+    /// `cancelled` ([`FIRST_ALTERNATIVES`]).
+    First {
+        site: SiteId,
+        operands: Vec<FirstOperand>,
         arms: Vec<Arm>,
     },
     /// `arms[i]` holds the payload names of the site's alternative `i`.
@@ -1450,6 +1484,10 @@ impl Command {
             | Command::Exit {
                 payload: arguments, ..
             } => arguments.iter().collect(),
+            Command::First { operands, .. } => operands
+                .iter()
+                .flat_map(|operand| &operand.arguments)
+                .collect(),
             Command::Boundary { .. }
             | Command::Cancel { .. }
             | Command::Impossible
@@ -1914,6 +1952,31 @@ impl Program {
         }
     }
 
+    /// The first `await first` of the program, with the name of its
+    /// control or named boundary and its line. The checker and compiled
+    /// code do not have the form yet, and refuse such a program by name
+    /// (two stand-ins, review section 6).
+    pub fn first_await_first(&self) -> Option<(&str, u32)> {
+        let find = |body: &ControlBody| {
+            body.bodies
+                .iter()
+                .flat_map(|body| &body.statements)
+                .find(|statement| matches!(statement.command, Command::First { .. }))
+                .map(|statement| statement.line)
+        };
+        for control in &self.controls {
+            if let Some(line) = control.body.as_ref().and_then(find) {
+                return Some((&control.name, line));
+            }
+        }
+        for boundary in &self.boundaries {
+            if let Some(line) = find(&boundary.body).or_else(|| find(&boundary.contingency)) {
+                return Some((&boundary.name, line));
+            }
+        }
+        None
+    }
+
     /// Full purity check ([I10]): not `async`, no effects, no resource types, and
     /// no `run` occurring in its body, in any control it calls, or in any named
     /// boundary it supervises.
@@ -1956,7 +2019,9 @@ impl Program {
                                 }
                             }
                         }
-                        Command::Spawn { .. } | Command::Cancel { .. } => return true,
+                        Command::Spawn { .. } | Command::Cancel { .. } | Command::First { .. } => {
+                            return true;
+                        }
                         _ => {}
                     }
                 }

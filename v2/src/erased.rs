@@ -30,8 +30,8 @@ use crate::oracle::{
 use crate::syntax::escape_string;
 use crate::typed::{
     Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Choice, Command, Comparison, Control,
-    ControlBody, ControlId, Expr, Float, FloatType, IntType, Kind, Operation, Overflow, Place,
-    PlaceStep, Program, Selector, SiteId, Type, VarId, VarRef,
+    ControlBody, ControlId, Expr, FirstOperand, Float, FloatType, IntType, Kind, Operation,
+    Overflow, Place, PlaceStep, Program, Selector, SiteId, Type, VarId, VarRef,
 };
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -767,6 +767,14 @@ fn may_fault(program: &Program, command: &Command, tasks: bool) -> bool {
             | Operation::Variant { .. }
             | Operation::AwaitTake { .. } => false,
         },
+        // A fault of the host, or of a member that `next` waits for, is
+        // pending at the form ([E-First], [E-MemberFault]).
+        Command::First { operands, .. } => operands.iter().any(|operand| match operand.op_kind {
+            Operation::AwaitControl(control) | Operation::AwaitNext(_, control) => {
+                program.controls[control].faults
+            }
+            _ => false,
+        }),
         _ => false,
     }
 }
@@ -1060,6 +1068,27 @@ fn compute_body_availability(
             Command::Fault { message, .. } => {
                 collect_consumed_vars(program, body, message, true, &mut consumed);
             }
+            // The operations of the host take what they are given by value,
+            // whichever operand completes ([E-First]); `take` is given a
+            // borrow, and `next` the name of its set.
+            Command::First { operands, .. } => {
+                for operand in operands {
+                    match operand.op_kind {
+                        Operation::AwaitControl(cid) => {
+                            let callee = &program.controls[cid];
+                            for (arg, param) in operand.arguments.iter().zip(&callee.parameters) {
+                                let is_val = !matches!(param.ty, Type::Ref(_, _)) && !arg.lends();
+                                collect_consumed_vars(program, body, arg, is_val, &mut consumed);
+                            }
+                        }
+                        _ => {
+                            for arg in &operand.arguments {
+                                collect_consumed_vars(program, body, arg, false, &mut consumed);
+                            }
+                        }
+                    }
+                }
+            }
             Command::Cancel { .. }
             | Command::Oblige(_)
             | Command::Test { .. }
@@ -1118,6 +1147,22 @@ fn compute_body_availability(
                         && arm.alternative == program.controls[*prod_id].contract.len()
                     {
                         moved[*set_var] = sel_or(moved[*set_var].take(), atom);
+                    }
+                }
+            }
+            // Each operand is a site of its own ([E-First]).
+            Command::First { operands, .. } => {
+                for operand in operands {
+                    for (pos, arm) in operand.arms.iter().enumerate() {
+                        let atom = Selector::Atom(operand.site, pos);
+                        for &var in &arm.vars {
+                            defined[var] = sel_or(defined[var].take(), atom.clone());
+                        }
+                        if let Operation::AwaitNext(set_var, prod_id) = operand.op_kind
+                            && arm.alternative == program.controls[prod_id].contract.len()
+                        {
+                            moved[set_var] = sel_or(moved[set_var].take(), atom);
+                        }
                     }
                 }
             }
@@ -1515,11 +1560,53 @@ enum TaskState {
         link: LinkId,
         place: RuntimePlace,
     },
+    /// At `await first`: the task waits for the first of its operands, the
+    /// operations of the host among them started ([E-First]).
+    WaitingFirst {
+        parts: Vec<FirstPart>,
+    },
+    /// The `await first` of the task is ready; when the task has the turn
+    /// it reads the futures of its `take` operands again, and then `then`
+    /// says what completes.
+    FirstReady {
+        parts: Vec<FirstPart>,
+        then: FirstThen,
+    },
     Done {
         alternative: usize,
         payload: Vec<Value>,
     },
     Stopped,
+}
+
+/// What an operand of `await first` waits for ([E-First]).
+enum FirstPart {
+    /// An operation of the host, started where the task waits.
+    Host {
+        callee: ControlId,
+        arguments: Vec<Value>,
+        concrete_args: Vec<Value>,
+    },
+    /// An operation of the host that completed or was withdrawn, or that
+    /// the host was not asked for.
+    Withdrawn,
+    /// `take` of the future at `place`, whose link is `link`.
+    Take { link: LinkId, place: RuntimePlace },
+    /// `next` of a task set.
+    Next {
+        set_id: TaskSetId,
+        prod_id: ControlId,
+    },
+}
+
+/// What completes when a ready `await first` has the turn ([E-First]).
+enum FirstThen {
+    /// The host completed an operation, whose site has its alternative.
+    Completed,
+    /// The host completed an operation with a fault, pending at the await.
+    Fault(String),
+    /// The first complete operand in written order, or else `cancelled`.
+    Select,
 }
 
 /// The state of a link (core, section 6.12); one whose second end has gone
@@ -2512,6 +2599,147 @@ impl<'a> Machine<'a> {
         }
     }
 
+    /// Exactly one site of the waiting `await first` completes ([E-First]):
+    /// that of the operand `operand`, or with `None` the form's own.
+    fn complete_first(
+        &mut self,
+        operand: Option<usize>,
+        alternative: usize,
+        payload: &[Value],
+    ) -> Result<(), String> {
+        let (body, plan) = self.laid_out();
+        let current = self.current_body();
+        let top = self.top();
+        let statement = &body.bodies[current].statements[top.positions[current]];
+        let Command::First {
+            site,
+            operands,
+            arms,
+        } = &statement.command
+        else {
+            return Err("an operand completes where no `await first` waits".to_string());
+        };
+        let (site, arms) = match operand {
+            Some(index) => (operands[index].site, &operands[index].arms),
+            None => (*site, arms),
+        };
+        let Some(position) = arms.iter().position(|arm| arm.alternative == alternative) else {
+            return Err("an alternative that the form does not list".to_string());
+        };
+        if let Some(bit) = plan.bit[site][position] {
+            top.bits[bit] = true;
+        }
+        for (var, val) in arms[position].vars.iter().zip(payload) {
+            top.slots[*var] = val.clone();
+        }
+        top.positions[current] += 1;
+        Ok(())
+    }
+
+    /// [E-First]: the operands are evaluated in written order and the task
+    /// gives up its turn; it is ready at once where an operand is complete
+    /// or it is cancelled, and the host is not asked.
+    fn await_first(&mut self, operands: &[FirstOperand]) -> Result<Option<End>, String> {
+        let mut parts = Vec::with_capacity(operands.len());
+        for operand in operands {
+            parts.push(match &operand.op_kind {
+                Operation::AwaitControl(callee) => {
+                    let arguments = self.eval_operands(&operand.arguments)?;
+                    let mut concrete_args = Vec::with_capacity(arguments.len());
+                    for v in &arguments {
+                        concrete_args.push(self.deref_value(v)?);
+                    }
+                    FirstPart::Host {
+                        callee: *callee,
+                        arguments,
+                        concrete_args,
+                    }
+                }
+                Operation::AwaitTake { .. } => {
+                    let mut values = self.eval_operands(&operand.arguments)?;
+                    let Value::Ref { place, .. } = values.remove(0) else {
+                        return Err("`take` requires an exclusive borrow".to_string());
+                    };
+                    let Value::Future(link) = self.read_place(&place)? else {
+                        return Err("`take` on a place that holds no future".to_string());
+                    };
+                    FirstPart::Take { link, place }
+                }
+                Operation::AwaitNext(set_var, prod_id) => {
+                    let Value::TaskSet(set_id) =
+                        self.stack.last().expect("an activation").slots[*set_var]
+                    else {
+                        return Err("`next` of `await first` on non-task-set".to_string());
+                    };
+                    FirstPart::Next {
+                        set_id,
+                        prod_id: *prod_id,
+                    }
+                }
+                _ => {
+                    return Err(
+                        "an operand of `await first` is an operation of the host, `take` or `next`"
+                            .to_string(),
+                    );
+                }
+            });
+        }
+        if self.first_complete(&parts) || self.is_task_cancelled(self.current_task) {
+            self.withdraw_first(&mut parts);
+            self.park_current(TaskState::FirstReady {
+                parts,
+                then: FirstThen::Select,
+            });
+        } else {
+            self.park_current(TaskState::WaitingFirst { parts });
+        }
+        Ok(None)
+    }
+
+    /// Whether an operand of `await first` is complete ([E-First]).
+    fn first_complete(&self, parts: &[FirstPart]) -> bool {
+        parts.iter().any(|part| match part {
+            FirstPart::Take { link, .. } => !matches!(
+                self.links.borrow().get(*link as usize),
+                Some(Some(Link::Open))
+            ),
+            FirstPart::Next { set_id, .. } => {
+                let set = &self.task_sets[*set_id as usize];
+                set.members.is_empty() || !set.done_queue.is_empty()
+            }
+            FirstPart::Host { .. } | FirstPart::Withdrawn => false,
+        })
+    }
+
+    /// The host withdraws every operation of an `await first` that it
+    /// started, in written order, and what it was given by value is
+    /// released ([E-First], [E-AwaitHost]).
+    fn withdraw_first(&mut self, parts: &mut [FirstPart]) {
+        for part in parts {
+            if !matches!(part, FirstPart::Host { .. }) {
+                continue;
+            }
+            let FirstPart::Host {
+                callee,
+                concrete_args,
+                ..
+            } = std::mem::replace(part, FirstPart::Withdrawn)
+            else {
+                unreachable!();
+            };
+            let param_is_ref: Vec<bool> = self.program.controls[callee]
+                .parameters
+                .iter()
+                .map(|p| matches!(p.ty, Type::Ref(_, _)))
+                .collect();
+            for (arg, is_ref) in concrete_args.iter().zip(param_is_ref) {
+                if !is_ref {
+                    self.release_value_resources(arg);
+                }
+            }
+        }
+    }
+
     /// [R4], [R5]: releases fault-releasable resources in `value`.
     fn release_value_resources(&mut self, value: &Value) {
         match value {
@@ -2591,8 +2819,18 @@ impl<'a> Machine<'a> {
             return;
         }
         let prev = std::mem::replace(&mut self.tasks[tid].state, TaskState::Stopped);
-        let started = !matches!(prev, TaskState::Ready);
+        // An `await first` that completed at a site of the host stands, as
+        // a task that is ready, before the statement after it.
+        let started = !matches!(
+            prev,
+            TaskState::Ready
+                | TaskState::FirstReady {
+                    then: FirstThen::Completed,
+                    ..
+                }
+        );
         match prev {
+            TaskState::WaitingFirst { mut parts } => self.withdraw_first(&mut parts),
             TaskState::WaitingHost {
                 callee,
                 concrete_args,
@@ -2620,6 +2858,7 @@ impl<'a> Machine<'a> {
             | TaskState::Ready
             | TaskState::WaitingNext { .. }
             | TaskState::WaitingTake { .. }
+            | TaskState::FirstReady { .. }
             | TaskState::WaitingRun
             | TaskState::Stopped => {}
         }
@@ -2671,6 +2910,23 @@ impl<'a> Machine<'a> {
     fn withdraw_cancelled_host_waits(&mut self) -> Result<(), String> {
         let run_tasks = self.runs.last().expect("a run").tasks.clone();
         for tid in run_tasks {
+            // [E-First]: the task is ready, and the host withdraws every
+            // operation of the form that it started.
+            if matches!(self.tasks[tid].state, TaskState::WaitingFirst { .. })
+                && self.is_task_cancelled(tid)
+            {
+                let TaskState::WaitingFirst { mut parts } =
+                    std::mem::replace(&mut self.tasks[tid].state, TaskState::Ready)
+                else {
+                    unreachable!();
+                };
+                self.withdraw_first(&mut parts);
+                self.tasks[tid].state = TaskState::FirstReady {
+                    parts,
+                    then: FirstThen::Select,
+                };
+                continue;
+            }
             let should_withdraw = match &self.tasks[tid].state {
                 TaskState::WaitingHost { callee, .. } => {
                     self.program.controls[*callee].is_cancellable() && self.is_task_cancelled(tid)
@@ -2733,13 +2989,9 @@ impl<'a> Machine<'a> {
     /// availability formulas, without any runtime moved flags. The formulas
     /// are those of the statement at `point`, where the fault occurred:
     /// they say of every name in scope there, of this body and of those
-    /// around it, whether it is available on the current history.
-    fn unwind_frame(&mut self, frame_body: BodyId, point: (BodyId, usize), exclude: &[VarId]) {
-        self.unwind_frame_at(frame_body, point, exclude, false);
-    }
-
-    /// [`Self::unwind_frame`] by the formulas before the arguments of the
-    /// statement at `point` have moved where `before` is set ([E-Stop]).
+    /// around it, whether it is available on the current history; where
+    /// `before` is set, before the arguments of that statement have moved
+    /// ([E-Stop], [E-MemberFault]).
     fn unwind_frame_at(
         &mut self,
         frame_body: BodyId,
@@ -2776,11 +3028,16 @@ impl<'a> Machine<'a> {
         }
     }
 
+    /// The contingency of the named boundary `id` takes the fault
+    /// `message`, which arrived at `point`; `before` says that the work
+    /// stands before the statement there, as an owner that is ready does
+    /// when the fault of a member arrives (RO26).
     fn enter_named_contingency(
         &mut self,
         id: BoundaryId,
         message: String,
         point: Option<(BodyId, usize)>,
+        before: bool,
     ) {
         let retains = self.program.boundaries[id].retains.clone();
         let root_frame = self
@@ -2795,7 +3052,7 @@ impl<'a> Machine<'a> {
             .map(|&v| self.stack.last().unwrap().slots[v].clone())
             .collect();
         if let Some(point) = point {
-            self.unwind_frame(root_frame.body, point, &retains);
+            self.unwind_frame_at(root_frame.body, point, &retains, before);
         }
 
         let b2_body = &self.program.boundaries[id].contingency;
@@ -2844,7 +3101,7 @@ impl<'a> Machine<'a> {
                 && act.frames.len() == 1
             {
                 let id = *id;
-                self.enter_named_contingency(id, message, point);
+                self.enter_named_contingency(id, message, point, before);
                 return Ok(None);
             }
 
@@ -2947,24 +3204,36 @@ impl<'a> Machine<'a> {
                     let owner_state =
                         std::mem::replace(&mut self.tasks[owner_task].state, TaskState::Ready);
                     // Where the owner task is ready, its top activation
-                    // stands before a statement it has not begun.
-                    let mut started = !matches!(owner_state, TaskState::Ready);
-                    if let TaskState::WaitingHost {
-                        callee,
-                        concrete_args,
-                        ..
-                    } = owner_state
-                    {
-                        let param_is_ref: Vec<bool> = self.program.controls[callee]
-                            .parameters
-                            .iter()
-                            .map(|p| matches!(p.ty, Type::Ref(_, _)))
-                            .collect();
-                        for (arg, is_ref) in concrete_args.iter().zip(param_is_ref) {
-                            if !is_ref {
-                                self.release_value_resources(arg);
+                    // stands before a statement it has not begun; so it
+                    // does where its `await first` completed at a site of
+                    // the host.
+                    let mut started = !matches!(
+                        owner_state,
+                        TaskState::Ready
+                            | TaskState::FirstReady {
+                                then: FirstThen::Completed,
+                                ..
+                            }
+                    );
+                    match owner_state {
+                        TaskState::WaitingHost {
+                            callee,
+                            concrete_args,
+                            ..
+                        } => {
+                            let param_is_ref: Vec<bool> = self.program.controls[callee]
+                                .parameters
+                                .iter()
+                                .map(|p| matches!(p.ty, Type::Ref(_, _)))
+                                .collect();
+                            for (arg, is_ref) in concrete_args.iter().zip(param_is_ref) {
+                                if !is_ref {
+                                    self.release_value_resources(arg);
+                                }
                             }
                         }
+                        TaskState::WaitingFirst { mut parts } => self.withdraw_first(&mut parts),
+                        _ => {}
                     }
 
                     self.activate_task(owner_task);
@@ -3718,6 +3987,7 @@ impl<'a> Machine<'a> {
                 }
                 top.positions[current] += 1;
             }
+            Command::First { operands, .. } => return self.await_first(operands),
             Command::Decide {
                 op_kind, arguments, ..
             } => {
@@ -4133,8 +4403,27 @@ impl<'a> Machine<'a> {
         let run_tasks = self.runs.last().expect("a run").tasks.clone();
         let mut ready = Vec::new();
         for &tid in &run_tasks {
+            // [E-First]: ready from the first step at which an operand is
+            // complete or the task is cancelled; the host withdraws the
+            // operations of the form at that step.
+            if let TaskState::WaitingFirst { parts } = &self.tasks[tid].state
+                && (self.first_complete(parts) || self.is_task_cancelled(tid))
+            {
+                let TaskState::WaitingFirst { mut parts } =
+                    std::mem::replace(&mut self.tasks[tid].state, TaskState::Ready)
+                else {
+                    unreachable!();
+                };
+                self.withdraw_first(&mut parts);
+                self.tasks[tid].state = TaskState::FirstReady {
+                    parts,
+                    then: FirstThen::Select,
+                };
+            }
             match self.tasks[tid].state {
-                TaskState::Ready | TaskState::HostFault(_) => ready.push(tid),
+                TaskState::Ready | TaskState::HostFault(_) | TaskState::FirstReady { .. } => {
+                    ready.push(tid);
+                }
                 TaskState::WaitingNext { set_id, .. } => {
                     let set = &self.task_sets[set_id as usize];
                     if set.members.is_empty() || !set.done_queue.is_empty() {
@@ -4162,6 +4451,9 @@ impl<'a> Machine<'a> {
                 let message = message.clone();
                 self.activate_task(tid);
                 return self.trigger_unwind(message);
+            }
+            if matches!(self.tasks[tid].state, TaskState::FirstReady { .. }) {
+                return self.first_turn(tid);
             }
             if let TaskState::WaitingTake { place, .. } = &self.tasks[tid].state {
                 // [E-Take]: the task has the turn again and reads the
@@ -4220,38 +4512,184 @@ impl<'a> Machine<'a> {
             return Ok(None);
         }
 
-        let mut waiting_tids = Vec::new();
+        // The operations of the host that tasks wait for, by task and, at
+        // `await first`, in written order ([E-Turn]).
+        let mut waiting: Vec<(usize, Option<usize>)> = Vec::new();
         for &tid in &run_tasks {
-            if matches!(self.tasks[tid].state, TaskState::WaitingHost { .. }) {
-                waiting_tids.push(tid);
+            match &self.tasks[tid].state {
+                TaskState::WaitingHost { .. } => waiting.push((tid, None)),
+                TaskState::WaitingFirst { parts } => {
+                    for (index, part) in parts.iter().enumerate() {
+                        if matches!(part, FirstPart::Host { .. }) {
+                            waiting.push((tid, Some(index)));
+                        }
+                    }
+                }
+                _ => {}
             }
         }
-        if waiting_tids.is_empty() {
+        if waiting.is_empty() {
             // [E-Rest]: the run is at rest, and the host cancelled no root.
-            if run_tasks
-                .iter()
-                .any(|&tid| matches!(self.tasks[tid].state, TaskState::WaitingTake { .. }))
-            {
+            if run_tasks.iter().any(|&tid| {
+                matches!(
+                    self.tasks[tid].state,
+                    TaskState::WaitingTake { .. } | TaskState::WaitingFirst { .. }
+                )
+            }) {
                 return Ok(Some(End::Deadlocked));
             }
             return Ok(Some(End::HostFailed(
                 "no ready or waiting task in run".to_string(),
             )));
         }
-        let descriptors: Vec<(&Control, &[Value])> = waiting_tids
+        let descriptors: Vec<(&Control, &[Value])> = waiting
             .iter()
-            .map(|&tid| match &self.tasks[tid].state {
-                TaskState::WaitingHost {
-                    callee,
-                    concrete_args,
-                    ..
-                } => (&self.program.controls[*callee], concrete_args.as_slice()),
+            .map(|&(tid, operand)| match (&self.tasks[tid].state, operand) {
+                (
+                    TaskState::WaitingHost {
+                        callee,
+                        concrete_args,
+                        ..
+                    },
+                    None,
+                ) => (&self.program.controls[*callee], concrete_args.as_slice()),
+                (TaskState::WaitingFirst { parts }, Some(index)) => match &parts[index] {
+                    FirstPart::Host {
+                        callee,
+                        concrete_args,
+                        ..
+                    } => (&self.program.controls[*callee], concrete_args.as_slice()),
+                    _ => unreachable!(),
+                },
                 _ => unreachable!(),
             })
             .collect();
-        let widx = self.host.pick_waiting(&descriptors) % waiting_tids.len();
-        let chosen = waiting_tids[widx];
-        self.complete_waiting_host(chosen)
+        let widx = self.host.pick_waiting(&descriptors) % waiting.len();
+        let (chosen, operand) = waiting[widx];
+        match operand {
+            None => self.complete_waiting_host(chosen),
+            Some(index) => self.complete_first_host(chosen, index),
+        }
+    }
+
+    /// [E-First]: the host completes the operation of the operand `index`
+    /// and withdraws every other operation of the form that it started.
+    fn complete_first_host(&mut self, tid: usize, index: usize) -> Result<Option<End>, String> {
+        let TaskState::WaitingFirst { mut parts } =
+            std::mem::replace(&mut self.tasks[tid].state, TaskState::Ready)
+        else {
+            unreachable!();
+        };
+        let FirstPart::Host {
+            callee,
+            arguments,
+            concrete_args,
+        } = std::mem::replace(&mut parts[index], FirstPart::Withdrawn)
+        else {
+            unreachable!();
+        };
+        let step = self.host_completion(callee, &arguments, concrete_args)?;
+        self.withdraw_first(&mut parts);
+        let then = match step {
+            HostStep::Failed(detail) => return Ok(Some(End::HostFailed(detail))),
+            HostStep::Fault(message) => FirstThen::Fault(message),
+            HostStep::Returned(alternative, payload) => {
+                self.stack = std::mem::take(&mut self.tasks[tid].stack);
+                self.current_task = tid;
+                self.complete_first(Some(index), alternative, &payload)?;
+                self.tasks[tid].stack = std::mem::take(&mut self.stack);
+                FirstThen::Completed
+            }
+        };
+        self.tasks[tid].state = TaskState::FirstReady { parts, then };
+        Ok(None)
+    }
+
+    /// [E-First]: a task whose `await first` is ready has the turn: it reads
+    /// the futures of its `take` operands again, and exactly one site
+    /// completes.
+    fn first_turn(&mut self, tid: usize) -> Result<Option<End>, String> {
+        let TaskState::FirstReady { parts, then } =
+            std::mem::replace(&mut self.tasks[tid].state, TaskState::Ready)
+        else {
+            unreachable!();
+        };
+        self.activate_task(tid);
+        let mut links = Vec::with_capacity(parts.len());
+        for part in &parts {
+            links.push(match part {
+                FirstPart::Take { place, .. } => {
+                    let Value::Future(link) = self.read_place(place)? else {
+                        return Err("`take` on a place that holds no future".to_string());
+                    };
+                    Some(link)
+                }
+                _ => None,
+            });
+        }
+        match then {
+            FirstThen::Completed => return Ok(None),
+            FirstThen::Fault(message) => return self.trigger_unwind(message),
+            FirstThen::Select => {}
+        }
+        for (index, (part, link)) in parts.iter().zip(links).enumerate() {
+            match part {
+                FirstPart::Take { .. } => {
+                    let link = link.expect("a `take` reads its link");
+                    let taken = {
+                        let mut links = self.links.borrow_mut();
+                        match links.get_mut(link as usize) {
+                            Some(state @ Some(Link::Full(_))) => match state.replace(Link::Spent) {
+                                Some(Link::Full(value)) => Some((0, vec![value])),
+                                _ => None,
+                            },
+                            Some(Some(Link::Spent)) => Some((1, Vec::new())),
+                            Some(Some(Link::Open)) => None,
+                            _ => {
+                                return Err(format!(
+                                    "`take` on the link {link}, which has no future"
+                                ));
+                            }
+                        }
+                    };
+                    if let Some((alternative, payload)) = taken {
+                        self.complete_first(Some(index), alternative, &payload)?;
+                        return Ok(None);
+                    }
+                }
+                FirstPart::Next { set_id, prod_id } => {
+                    let set = *set_id as usize;
+                    if self.task_sets[set].members.is_empty() {
+                        let empty_idx = self.program.controls[*prod_id].contract.len();
+                        self.complete_first(Some(index), empty_idx, &[])?;
+                        return Ok(None);
+                    }
+                    if let Some(done_tid) = self.task_sets[set].done_queue.pop_front() {
+                        self.task_sets[set].members.retain(|&m| m != done_tid);
+                        let prev =
+                            std::mem::replace(&mut self.tasks[done_tid].state, TaskState::Stopped);
+                        let TaskState::Done {
+                            alternative,
+                            payload,
+                        } = prev
+                        else {
+                            unreachable!();
+                        };
+                        self.complete_first(Some(index), alternative, &payload)?;
+                        return Ok(None);
+                    }
+                }
+                FirstPart::Host { .. } | FirstPart::Withdrawn => {}
+            }
+        }
+        if !self.is_task_cancelled(tid) {
+            return Err(
+                "`await first` has the turn, no operand is complete and the task is not cancelled"
+                    .to_string(),
+            );
+        }
+        self.complete_first(None, 0, &[])?;
+        Ok(None)
     }
 }
 

@@ -155,6 +155,12 @@ fn command(program: &Program, command: &Command, out: &mut BTreeSet<Unit>) {
             }
             exprs(arguments, out);
         }
+        Command::First { operands, .. } => {
+            for operand in operands {
+                operation(&operand.op_kind, out);
+                exprs(&operand.arguments, out);
+            }
+        }
         Command::Supervise {
             boundary,
             arguments,

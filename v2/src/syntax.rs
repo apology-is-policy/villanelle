@@ -150,6 +150,19 @@ pub struct Arm {
     pub names: Vec<String>,
 }
 
+/// An operand `dⱼ : ωⱼ(ōⱼ) ▸ āⱼ` of `await first` ([W18]), whose
+/// operation is awaited and written without `await`: `mode` is
+/// `CallMode::Await` for an `extern async control` and for `take`, and
+/// `CallMode::AwaitNext` for `next(x)`, whose set `x` is `operation`.
+#[derive(Clone, Debug)]
+pub struct FirstOperand {
+    pub site: String,
+    pub mode: CallMode,
+    pub operation: String,
+    pub arguments: Vec<Expr>,
+    pub arms: Vec<Arm>,
+}
+
 #[derive(Clone, Debug)]
 pub struct LoopParameter {
     pub mutable: bool,
@@ -213,6 +226,13 @@ pub enum Command {
         mode: CallMode,
         operation: String,
         arguments: Vec<Expr>,
+        arms: Vec<Arm>,
+    },
+    /// `d : Δ await first {F₁ … Fₙ} ▸ cancelled {}` ([E-First], [W18]):
+    /// `arms` are those of the form's own site.
+    First {
+        site: String,
+        operands: Vec<FirstOperand>,
         arms: Vec<Arm>,
     },
     Loop {
@@ -780,6 +800,27 @@ fn print_statements(out: &mut String, statements: &[Statement], indent: usize) {
                         out.push(')');
                     }
                 }
+                print_arms(out, arms);
+            }
+            Command::First {
+                site,
+                operands,
+                arms,
+            } => {
+                let _ = writeln!(out, "{site} : Δ await first {{");
+                for operand in operands {
+                    let _ = write!(out, "{pad}    {} : ", operand.site);
+                    if operand.mode == CallMode::AwaitNext {
+                        let _ = write!(out, "next({})", operand.operation);
+                    } else {
+                        let _ = write!(out, "{}(", operand.operation);
+                        print_list(out, &operand.arguments);
+                        out.push(')');
+                    }
+                    print_arms(out, &operand.arms);
+                    out.push('\n');
+                }
+                let _ = write!(out, "{pad}}}");
                 print_arms(out, arms);
             }
             Command::Loop {

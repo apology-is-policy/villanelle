@@ -30,8 +30,8 @@
 use crate::int::Int;
 use crate::resolve;
 use crate::syntax::{
-    Alternative, Arm, CallMode, Command, Control, Declaration, Expr, LoopParameter, Place,
-    PlaceStep, Program, Selector, Statement,
+    Alternative, Arm, CallMode, Command, Control, Declaration, Expr, FirstOperand, LoopParameter,
+    Place, PlaceStep, Program, Selector, Statement,
 };
 use crate::typed::{BorrowMode, IntType, Type};
 use std::borrow::Cow;
@@ -742,6 +742,10 @@ fn collect_sites_in_command(command: &Command, out: &mut HashSet<String>) {
         Command::Test { site, .. } | Command::Decide { site, .. } => {
             out.insert(site.clone());
         }
+        Command::First { site, operands, .. } => {
+            out.insert(site.clone());
+            out.extend(operands.iter().map(|operand| operand.site.clone()));
+        }
         Command::Loop { site, body, .. } => {
             out.insert(site.clone());
             for s in body {
@@ -1412,6 +1416,13 @@ fn is_var_used_in_stmts(stmts: &[Statement], name: &str) -> bool {
             set == name || arguments.iter().any(|a| is_var_used_in_expr(a, name))
         }
         Command::Cancel { set } => set == name,
+        Command::First { operands, .. } => operands.iter().any(|operand| {
+            (operand.mode == CallMode::AwaitNext && operand.operation == name)
+                || operand
+                    .arguments
+                    .iter()
+                    .any(|a| is_var_used_in_expr(a, name))
+        }),
         Command::Leave { payload, .. } | Command::Exit { payload, .. } => {
             payload.iter().any(|a| is_var_used_in_expr(a, name))
         }
@@ -1650,6 +1661,12 @@ fn collect_callee_names(
                         vars.insert(strip_tilde(v));
                     }
                 }
+            }
+            // A callee put in place is not `async`, and the program was
+            // resolved before it was expanded: [W10] keeps the form out of
+            // the body of a callee.
+            Command::First { .. } => {
+                unreachable!("an `await first` in the body of a callee put in place")
             }
             Command::Loop {
                 site,
@@ -1941,6 +1958,54 @@ fn rename_command(
                 arms: new_arms,
             }
         }
+        Command::First {
+            site,
+            operands,
+            arms,
+        } => Command::First {
+            site: site_map.get(site).cloned().unwrap_or_else(|| site.clone()),
+            operands: operands
+                .iter()
+                .map(|operand| FirstOperand {
+                    site: site_map
+                        .get(&operand.site)
+                        .cloned()
+                        .unwrap_or_else(|| operand.site.clone()),
+                    mode: operand.mode,
+                    // The set of `next` is a name.
+                    operation: if operand.mode == CallMode::AwaitNext {
+                        var_map
+                            .get(&operand.operation)
+                            .cloned()
+                            .unwrap_or_else(|| operand.operation.clone())
+                    } else {
+                        operand.operation.clone()
+                    },
+                    arguments: operand
+                        .arguments
+                        .iter()
+                        .map(|a| {
+                            let mut c = a.clone();
+                            subst_and_rename_expr(&mut c, var_map, None);
+                            c
+                        })
+                        .collect(),
+                    arms: operand
+                        .arms
+                        .iter()
+                        .map(|arm| Arm {
+                            alternative: arm.alternative.clone(),
+                            names: arm
+                                .names
+                                .iter()
+                                .map(|n| rename_arm_name(n, var_map))
+                                .collect(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+            arms: arms.clone(),
+        },
         Command::Spawn {
             control,
             arguments,

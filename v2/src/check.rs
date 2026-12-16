@@ -205,8 +205,29 @@ fn translate_opening(solver: &mut Solver, contents: &Type) -> LinearTerm {
     LinearTerm::var(id)
 }
 
+/// The clause of the error that refuses a program for an `await first`. It
+/// names no rule of the core: the rules of the form ([TK9], and what [K3],
+/// [K4] and [L3] say of it) are not in the checker yet, so that it accepts
+/// no program with one. A stand-in, named as one in the review.
+pub const FIRST_NOT_CHECKED: &str = "await first is not checked yet";
+
+/// No `await first` reaches the search: a program with one is refused
+/// before any declaration is read ([`FIRST_NOT_CHECKED`]).
+fn first_refused() -> ! {
+    unreachable!("a program with an `await first` is refused before it is checked")
+}
+
 /// Checks every function, named boundary, and defined control of `program`.
 pub fn check(program: &Program) -> Result<CheckedProgram, Error> {
+    if let Some((name, line)) = program.first_await_first() {
+        return Err(Error {
+            control: name.to_string(),
+            line,
+            clause: FIRST_NOT_CHECKED,
+            message: "`await first` is here, and the checker does not have its rules yet (core [TK9]): it accepts no program with one".to_string(),
+            counterexample: None,
+        });
+    }
     let mut certificates = Proofs::default();
     let mut warnings = Vec::new();
     for (id, function) in program.functions.iter().enumerate() {
@@ -5153,6 +5174,7 @@ impl<'a> BodyChecker<'a> {
         live: Formula,
     ) -> Result<Flow, Error> {
         match command {
+            Command::First { .. } => first_refused(),
             Command::Spawn {
                 control,
                 arguments,
@@ -8215,6 +8237,7 @@ fn stmt_direct_mentions(
 ) -> BTreeSet<VarId> {
     let mut out = BTreeSet::new();
     match &stmt.command {
+        Command::First { .. } => first_refused(),
         Command::Bind { value, .. } | Command::Unpack { value, .. } => {
             collect_expr_mentions(value, &mut out);
         }
@@ -10187,6 +10210,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             };
 
             match &stmt.command {
+                Command::First { .. } => first_refused(),
                 Command::Spawn {
                     control,
                     arguments,

@@ -264,6 +264,14 @@ impl<'p> Closer<'p> {
                     *operation = control;
                 }
             }
+            // The operations of `await first` are of the host, `take` and
+            // `next` ([W18]), none of which is closed; their operands are
+            // written as those of any other operation.
+            Command::First { operands, .. } => {
+                for operand in operands {
+                    self.operation(&mut operand.op_kind, &mut operand.arguments, own);
+                }
+            }
             Command::Loop {
                 initial: values, ..
             }

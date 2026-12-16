@@ -3394,6 +3394,32 @@ payloads in `holds_float` and of the question of a float and of a cell in
 the pass over the outcomes and of a float in the pass over the structs,
 each fail the first test.
 
+**RO26.** Found on 16 December 2026 by a run written to make a break of
+`await first` fail (oracle section 16.233), and closed the same day.
+Where the fault of a member reached its owner while the owner was ready,
+its await completed and the turn not yet had, and the owner's activation
+was the work of a named boundary, the erased semantics ended the work by
+the formulas of availability after the statement at which the owner
+stood, as if that statement had begun: a resource that the statement
+would take was not released. The oracle released it, and so does
+compiled code, at both widths and at `-O0` and `-O2`. The frames of a
+lexical boundary were ended by the formulas before the statement, as
+RO5 made them on 24 November; `Machine::enter_named_contingency` of the
+erased semantics, which ends the last frame of the work of a named
+boundary, took the point of the fault and not whether the work stood
+before it, and takes both now. The flaw is older than `await first`: an
+await of an operation of the host shows it. No campaign found it: a run
+needs the host to complete the owner's await while a member waits, the
+member to have the turn before its owner, and the statement after the
+await to take a resource. Tests:
+`a_member_fault_at_a_ready_owner_in_a_named_boundary_releases_before_the_statement_ro26`
+(`v2/tests/backend_slice4.rs`, with the rule file
+`v2/tests/slice4/checked_owner_ready_fault.core`, which the checker
+accepts): two runs compared in the three semantics, the first of which
+fails without the repair; and `member_fails_after_first` of the clause
+file of `await first`, where the owner's form completed at a site of the
+host.
+
 **The promise in the two semantics, and two stand-ins** (15 December 2026,
 oracle section 16.227). The core text, the oracle and the erased
 semantics read and run the promise and its future, Rails reads and
@@ -3509,6 +3535,37 @@ The first 300 programs of each of slices 2 to 5, none with a promise,
 are checked as before, the line of the search included. Rails refuses
 `capture promise()` and `forward promise()`, which nothing said: the
 surface says so now, and two programs hold the refusals.
+
+**`await first` in the two semantics, and two stand-ins** (16 December
+2026, oracle section 16.233). The core text, the oracle and the erased
+semantics read and run `await first`; Rails does not read the form of
+[U28], and the checker and compiled code do not have it.
+`check::FIRST_NOT_CHECKED` and `codegen::first_not_compiled` are
+stand-ins: each refuses, by name and line, every program with the form,
+the first in `check::check` before any declaration is read, the second
+in `emit_llvm`, the native harness and `vn2 emit-c`; the tests
+`the_checker_refuses_every_program_with_await_first_by_name` and
+`compiled_code_refuses_every_program_with_await_first_by_name`
+(`v2/tests/first.rs`) hold that they let none through. Nothing that
+would rest on them is verified: no program with the form is checked or
+compiled, the generator writes none, and no claim of the core about it
+([TK9], and what [C2], [K3], [K4] and [L3] say of its sites) is held by a
+test. A run is offered the operations of the host of a form in written
+order, and no native host picks among them. What this step held is the
+two semantics against each other and against the rule counted by hand:
+46 runs of a clause file, 39 compared, the seven others stuck where the
+file says; 25 programs refused where they are read; and 64 breaks, of
+which 15 passed every test at first. Eight of those showed a run that
+was missing, each written, and one of the new runs found RO26 in the
+erased semantics (above), older than the form; two were of a collector
+of the expansion that no program reaches, which says so now
+(`unreachable!`); five pass every test and stay, each explained in the
+oracle's section (a question that only the checker asks, a method that
+nothing calls, two guards that hold by construction, and a move that
+nothing observes). The code asked two questions of the specification,
+which core [W18] and [E-First] answer, with an entry in core section 12:
+a producer's `cancelled` stays on `next`, and the operations that lose
+are withdrawn in written order after the completion of the one that won.
 
 ## 7. Backend and expansion (`codegen.rs`, `expand.rs`)
 
@@ -6098,6 +6155,7 @@ A finding is closed here with the date and the test that holds it.
 | RO23 | Closed 15 December 2026. `resolve` asks the generic declarations too before it reads `bytes(p)` as the byte view: a call of a generic function named `bytes` was refused as a view that stands outside a borrow. Test `a_generic_function_named_bytes_is_called` in `v2/tests/byte_views.rs`, which fails with the old test of the name (the break `the byte view hides a generic function`, oracle section 16.220). |
 | RO24 | Closed 15 December 2026. A run is given a value of a type that holds a cell, and a directive writes a float, a vector, a map and a captured outcome behind boxes and cells: `Config::fits`, `fits_in_program` and the reader of directives look through both (`Type::held`), where they looked through a box alone or through neither. Test `a_run_is_given_a_cell_and_a_box_as_the_values_they_hold_ro24` in `v2/tests/cells_native.rs` (oracle section 16.222). |
 | RO25 | Found and closed 15 December 2026. The reader accepted a map whose key type holds a float ([C1]) or a cell ([W16]) through an outcome type: `Globals::holds_float` never looked in the payloads of an outcome, and the keys in the payloads of the outcomes were asked once, where each was read, so a cell behind an outcome read after the map passed. `holds_float` looks in the payloads and the pass over the outcomes asks the keys again; [C1] of the core says where the float may stand. Tests `no_key_of_a_map_holds_a_float_a_cell_or_a_link_through_an_outcome_ro25` and `a_map_keyed_by_an_outcome_orders_its_payloads_and_none_is_a_float` in `v2/tests/map_keys.rs` (oracle section 16.227). |
+| RO26 | Found and closed 16 December 2026. Where the fault of a member reached its owner while the owner was ready in the work of a named boundary, the erased semantics ended the work by the formulas after the statement at which the owner stood, and released nothing that the statement would take; the oracle and compiled code released it. `Machine::enter_named_contingency` of the erased semantics ends the work by the formulas before the statement where the owner stands before it. Older than `await first`. Test `a_member_fault_at_a_ready_owner_in_a_named_boundary_releases_before_the_statement_ro26` in `v2/tests/backend_slice4.rs` (oracle section 16.233). |
 | RC1 | Closed 24 November 2026. A loop renames at its entry every place its body lends exclusively ([I9]), a borrow bound in the body among them. `a_loop_renames_what_its_body_lends_exclusively_i9` (`v2/tests/checker_slice3.rs`): the six programs of the review (an assertion on a later turn, an overflow, an index past the end, a write through a field of a view, the precondition of a call through the borrow, an assertion after the loop), each stuck in the oracle and refused ([P1], [P3], [P5]) where it was accepted with validated certificates, and three of them with an invariant that says what the borrow writes, which run to their end and are accepted |
 | RC2 | Closed 23 November 2026. A captured operation writes its `&~` operand at the capture: the place gets a fresh name there, and the conditions of the alternative relate the collection before and after when the outcome is decided ([I12] of the [fact logic](facts.md), which says so since that day). `a_captured_operation_writes_where_it_is_captured_i12_b5` (`v2/tests/checker_slice2.rs`) holds it with the program of the finding and three more that are stuck in the oracle and refused, and four that end and are accepted with what the alternative says of the length |
 | RC3 | Closed 23 November 2026. The record of a capture goes with the value: an assignment to the name drops it, a bind or an assignment of a captured outcome carries it to the new name, and a loop that assigns the name drops it at its entry. `the_facts_of_a_capture_go_with_the_captured_value_i12` holds it, with a program that is stuck and refused for the assignment and one for the loop |

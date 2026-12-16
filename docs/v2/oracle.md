@@ -12316,6 +12316,241 @@ among the first forty, which the campaign of slice 5 with mutants
 covers, and on no later seed. The mutants of the three members have a run
 only where an episode spawns them.
 
+### 16.233 `await first`: read and run in the core text, and not yet in Rails, checked or compiled; RO26, 16 December 2026
+
+The third part of the sharing that the author chose for the port of
+phase 8 (14 December 2026; [proposal](sharing-proposal.md), section 3.3),
+with the author's answers of 16 December (core section 11, RF1 and RF2):
+a task awaits several operations at once, cancellable operations of the
+host, `take` of a future and `next` of a task set, each at a site of its
+own; the first to complete selects its alternative there, and the host
+withdraws the others ([E-First], [W18] of the core, which the checkpoint
+before this one specified).
+
+**This is the first of several steps, and `await first` is not done.**
+The core text, the oracle and the erased semantics have it. Rails does
+not read the form of [U28]. The checker and compiled code do not have
+it: each refuses, by name, every program with one, and both refusals are
+stand-ins. So no program with `await first` is checked or compiled, the
+generator writes none, and no claim of the core about it ([TK9], what
+[K3], [K4] and [L3] say of its sites) is held by a test.
+
+- **Reading.** `syntax::Command::First` holds the form's site, its
+  operands (`syntax::FirstOperand`: a site, the operation, its operands
+  and its arms) and the arms of its own site. The core text reads
+  `d : Δ await first {F₁ … Fₙ} ▸ ā` where `first` follows `await` and
+  `{` follows `first` (`text::first_form`), so that a control named
+  `first` is awaited as before; an operand is `dⱼ : ω(ō) ▸ āⱼ` with its
+  operation written without `await`, and `next(x)` names a set. The
+  printer writes one operand to a line. `resolve` (`Resolver::first`)
+  resolves every operation before it declares a payload name, so that no
+  operand reads a name that another binds, and refuses by [W10] the form
+  outside an `async` body (a named contingency among them); by [W18] a
+  form with no operand, an operand that is a defined control, an
+  `extern control` that is not `async` or an `extern async control` that
+  does not list `cancelled`, a `cancelled` written for an operation of
+  the host or for `take`, and a set that is the operand of two `next`;
+  by [W1] two sites of one name, among the form's and those around it;
+  by [C2] an alternative that an operation does not have, one listed
+  twice, a payload of the wrong size, and at the form's own site anything
+  but `cancelled {}` once; and by [W4] a name bound by two operands at
+  two types. A form that lists no `cancelled` is read, as a decision
+  that lists too few alternatives is: [C2] asks it of the checker. The
+  operations are resolved as those of a decision (`resolve_operation`),
+  with what [C1] and [TK1] say of their operands. `typed::Command::First`
+  has the site, the operands (`typed::FirstOperand`, whose operation is
+  `Operation::AwaitControl`, `AwaitTake` or `AwaitNext`) and the arms;
+  the site has one alternative, `cancelled` (`typed::FIRST_ALTERNATIVES`).
+  The effects of a named boundary count those of the operations of the
+  host among the operands of its forms.
+- **The oracle.** `Machine::await_first` evaluates the operands in
+  written order: for an operation of the host it reads the borrows among
+  the arguments and asks the precondition, the effects and the resources
+  (`Machine::host_request`, which the await of an operation of the host
+  uses now too); for `take` it reads the future through the borrow
+  ([B1]); for `next` it reads the slot of the set. The task gives up its
+  turn. Where an operand is complete or the task is cancelled, the host
+  is not asked: what the operations of the host were given by value is
+  released (`Machine::withdraw_first`) and the task is ready
+  (`TaskState::FirstReady`); otherwise it waits (`TaskState::WaitingFirst`).
+  It is ready from the first step at which an operand is complete, and
+  where the root of the run is cancelled or `cancel` sets the flag of
+  its set the host withdraws the operations of the form at once, in the
+  order of the tasks, as it withdraws an await of the host
+  (`withdraw_cancelled_host_waits`). Where no task is ready, the host is
+  offered every operation that a task waits for, those of a form in
+  written order after those of the tasks before it (`pick_waiting`), and
+  completes the one it picks (`complete_first_host`): its event, then the
+  withdrawal of the others in written order, then the completion of the
+  operand's site, as at an await of the host, or the fault pending at the
+  form. When the task has the turn (`Machine::first_turn`) it reads the
+  futures of its `take` operands through their borrows once more, and
+  then exactly one site completes: the one that the host completed, or
+  else the first complete operand in written order (`take` with `given`
+  and its link spent, or with `abandoned`; `next` with `empty` and the
+  slot of its set `◌`, or with the member that was done first), or else
+  the form's own, with `cancelled` (stuck where the task is not
+  cancelled, which the rules of readiness leave to no run). A stop and a
+  fault of a member that the owner takes at the form withdraw its
+  operations ([E-Stop], [E-MemberFault]). A task at the form with no
+  operation of the host waits for links and members, and a run whose
+  tasks all wait so is at rest ([E-Rest]). The rule is counted as
+  `E-First`, where a task enters the form.
+- **The erased semantics.** It does the same with no moved marks. The
+  layout of [R3] and [R4] takes what the operations of the host are given
+  by value at the form, whichever operand completes; defines the payload
+  names of each operand at its own atoms; and moves the set of a `next`
+  at `empty`. The form is a place where a fault may arrive where an
+  operation of the host or the producer of a set may fault (`may_fault`).
+  A task whose form completed at a site of the host stands, at a stop
+  and at a fault of a member, before the statement after it, as a task
+  that is ready does.
+- **RO26**, found with a run of this step and older than it. Where the
+  fault of a member reached an owner that was ready in the work of a
+  named boundary, the erased semantics ended the work by the formulas
+  after the statement at which the owner stood, and released nothing that
+  the statement would take; the oracle and compiled code released it.
+  `Machine::enter_named_contingency` takes whether the work stands before
+  the statement now, as the frames of a lexical boundary did (review,
+  section 6).
+- **The comparison** is as it was: the two runs agree on their ends,
+  their events and their steps.
+- **Expansion.** A callee put in place beside the form takes names of
+  its own (Theorem 4), and the form is renamed with the body around it
+  (`rename_command`). Where a callee that is put in place never selects
+  an alternative, the statements on it are dropped, and a form among them
+  takes the statements on the sites of its operands with it
+  (`collect_sites_in_command`). No callee put in place holds the form: it
+  is not `async`, the program is resolved before it is expanded, and
+  [W10] keeps the form out of its body, so `collect_callee_names` has no
+  arm for it but `unreachable!`. `closing` and the call graph of compiled
+  code walk the operands.
+- **The two refusals.** `check::FIRST_NOT_CHECKED` and
+  `codegen::first_not_compiled` (`emit_llvm`, the native harness and
+  `vn2 emit-c`) refuse the whole program and name the control or the
+  named boundary of its first form and the form's line
+  (`Program::first_await_first`).
+
+**What the code asked of the specification.** [W18] said that an
+operand lists the alternatives of its operation but `cancelled`. The
+contract of a producer may list `cancelled` as an alternative like any
+other ([W12]): it is what a member exited with, and `next`, which is not
+cancellable, has no `cancelled` of its own; left out, a set of such
+members could be no operand, since [C2] asks every alternative. [W18]
+says now that only the `cancelled` of an operation of the host and of
+`take` is the form's. And [E-First] did not say in what order the event
+of a completion and the releases of what the operations that lose were
+given come: the completion first, then the withdrawals in written
+order. Core section 12 has both.
+
+**Tests** (`v2/tests/first.rs`, eight, and one in
+`v2/tests/backend_slice4.rs`):
+
+- `the_first_of_several_awaits_completes_e_first` runs the clause file
+  `v2/tests/first/e_first.core`: 46 runs, 39 compared with the erased
+  semantics, the seven others stuck where the file says (a precondition
+  and the effects asked at the form, an alternative that a site does not
+  list, a borrow of `take` dead where the form is and where the task has
+  the turn again, and a `next` of a set after the form's `empty`). The runs: two operations of the host, either of
+  which the host completes, the other withdrawn with no event; a lease
+  given to an operation that loses, released after the completion of
+  the other, at a cancellation while the task waits, and where the task
+  is cancelled before the form and the host is not asked; a fault of the
+  host pending at the form; a value given, and a promise abandoned,
+  before the form, which complete `take` at once; a task cancelled before
+  the form, which takes what was given; two futures given, the first
+  written selected and the second's value left for a later `take`; a run
+  at rest, and its root cancelled; an operation of the host completed
+  while a member gives before the waiting task has its turn, the host's
+  selected and the value left at the link; a root that waits for a
+  connection and for its members in one form, either first, and
+  cancelled; `next` of a set with no members; a member that faults while
+  its owner waits at the form, and a member stopped there, each releasing
+  the lease of a withdrawn operation; and a member cancelled by `cancel`,
+  whose operations are withdrawn before its owner's next event. And
+  where a task stands: an operand complete, or the task cancelled, where
+  the form is entered, which releases what the host would have been given
+  there, before the cancellation of the root at the next step withdraws
+  the root's own await; a member whose form the host completed, stopped
+  before its turn, and an owner whose form the host completed, given the
+  fault of a member before its turn, each standing before the statement
+  after the form, whose lease is released; the payload of an operand,
+  released by a fault after the form; and a fault of the host at the
+  form, which releases what the task holds across it, in the body of a
+  control and in the work of a lexical boundary, whose contingency takes
+  it. The rule is counted by hand: 43 entries, and one run at rest.
+- `the_core_text_of_await_first_reads_back_as_it_prints`: the printed
+  program reads back to the same text and runs as the file does.
+- `each_misuse_of_await_first_is_refused_where_the_program_is_read_w18`:
+  25 programs, each refused with its clause and its words, and
+  `the_forms_that_w18_lets_be_written_are_read`: the forms that [W18]
+  lets be written, among them a `next` that lists the `cancelled` of its
+  producer, a form with no `cancelled` and the form in the work of a
+  named boundary; and no `capture` of the form.
+- `the_checker_refuses_every_program_with_await_first_by_name` and
+  `compiled_code_refuses_every_program_with_await_first_by_name` hold
+  the two stand-ins, in a control and in a named boundary, through
+  `emit_llvm`, the native harness and the binary's `emit-c`, and that
+  the same program without the form is checked and compiled.
+- `a_callee_put_in_place_beside_await_first_takes_other_names`: a callee
+  with a site and a local named as an operand's site and payload is put
+  in place under other names, and the expanded program runs as the
+  program does (five runs, all compared); and
+  `a_form_that_a_callee_put_in_place_leaves_dead_goes_with_its_sites`:
+  the form on an alternative that the callee never selects goes, with
+  the statements on the sites of its operands, and the expansion runs.
+- `a_member_fault_at_a_ready_owner_in_a_named_boundary_releases_before_the_statement_ro26`
+  (`v2/tests/backend_slice4.rs`) holds RO26 with an await of the host, in
+  the oracle, the erased semantics and compiled code
+  (`v2/tests/slice4/checked_owner_ready_fault.core`, two runs).
+
+**Breaks.** 64 breaks of the code of this step, 29 of the reader,
+`resolve`, `typed` and the walkers and 35 of the two semantics
+(`mutants3.py` against `v2/tests/first.rs`): 49 failed a test and 15
+passed every test. Eight of the 15 showed a run that was missing, each
+written: a `next` of the set after the form's `empty`; an operand
+complete, and a task cancelled, where the form is entered; a member and
+an owner that stand before the statement after a completed form, one
+stopped, one given the fault of a member; the payload of an operand
+released by a fault; a fault of the host at a form in the work of a
+lexical boundary; and a form left dead by a callee put in place. The run
+of the owner given a member's fault found RO26. Two were of the arm of
+`expand::collect_callee_names` for the form, which no program reaches (a
+callee put in place is not `async`, the program is resolved first, and
+[W10] keeps the form out of its body): the arm is `unreachable!` now.
+Five pass every test and stay:
+
+- the effects of a named boundary without those of the operations among
+  the operands of its forms (`resolve`): `BoundaryDef::uses` is read by
+  the checker alone, for [F6] at `supervise`, and the checker refuses
+  every program with the form; the oracle asks the effects of each
+  operation where the form is ([E-Effect]). The checker of the form will
+  be held to it;
+- `typed::Command::exprs` of the form empty: the method has no caller,
+  in the crate or in the bridge crate of the workbench;
+- the oracle's guard that the form's `cancelled` is selected only for a
+  cancelled task: a task is ready at the form only where an operand is
+  complete or it is cancelled, and a complete operand stays complete
+  until the turn (a link given or abandoned is not open again, and only
+  the task itself spawns into the set of its `next` or takes from it), or
+  the task is stuck by [B1] where it reads the borrow of a `take` again;
+- the readiness of a waiting form by the cancellation of its task: the
+  two places that cancel a task, the host's cancellation of the root and
+  `cancel`, withdraw at once (`withdraw_cancelled_host_waits`), so that
+  the scheduler finds no waiting form whose task is cancelled;
+- the erased semantics' move of the set of a `next` at `empty`: a set at
+  `empty` has no members, and its release stops none and has no event.
+
+Run again on the code as it is, 63 breaks (the 64 but the two of the
+collector, and one of the repair of RO26): 58 fail a test, and the five
+above pass.
+
+What is not done. Rails ([U28]), the checker ([TK9], and [C2], [K3],
+[K4] and [L3] of the form), compiled code, the generator and the
+mutation kinds of the form. A run is offered the operations of the host
+of a form in written order, and the native harness, which does not run
+the form, says nothing of how a host picks among them.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1,0 +1,42 @@
+// RO26: the fault of a member arrives at an owner that is ready, in the
+// work of a named boundary ([E-MemberFault]). The await of the owner has
+// completed and the owner has not had the turn: it stands before the
+// statement after the await, which has not taken the lease, and the
+// unwinding of the work releases it before the contingency runs. The
+// erased semantics unwound the work by the formulas after that statement,
+// as if it had begun, and released nothing.
+
+extern resource lease on fault release
+extern control acquire(id : u32) ■ { ok {l : lease} } uses io
+extern control keep(l : lease) ■ { ok {} } uses io
+extern async control recv() ■ { got {n : u32} │ closed {} │ cancelled {} } uses io
+extern async control pause() ■ { ok {} │ cancelled {} } uses io
+
+// The member waits until the root is cancelled, and fails at its turn.
+async control cancelled_then_fails() ■ { done {} } faults uses io
+    ⊤ ▷ z : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ fault "the member fails"
+
+async boundary keeps_after_recv(l : lease) {
+    ⊤ ▷ ~pool : tasks⟨cancelled_then_fails⟩ := tasks⟨cancelled_then_fails⟩()
+    ⊤ ▷ spawn cancelled_then_fails() into pool
+    ⊤ ▷ r : Δ await recv() ▸ got {n} │ closed {} │ cancelled {}
+    ⊤ ▷ k : Δ keep(▾l) ▸ ok {}
+    ⊤ ▷ a : Δ await next(pool) ▸ done {} │ empty {}
+    ⊤ ▷ e : Δ await next(pool) ▸ done {} │ empty {}
+    ⊤ ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control owner_ready_at_a_fault() ■ { done {} } uses io
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {l}
+    ⊤ ▷ supervise keeps_after_recv(▾l)
+    ⊤ ▷ ■ done {}
+
+// The host completes `recv` while the member waits, then cancels the root
+// at the third turn, which withdraws the member's `pause`; the member has
+// the turn before its owner and fails. Where the owner has the turn first
+// it keeps the lease, and the member's fault arrives at the first `next`.
+//! run owner_ready_at_a_fault() with [acquire -> ok {lease#1}; recv -> got {3}] cancel_at 3 turns [0, 1] => done done trace [acquire(1) -> ok {lease#1}; recv() -> got {3}; lease.release(lease#1) -> released]
+//! run owner_ready_at_a_fault() with [acquire -> ok {lease#1}; recv -> got {3}; keep -> ok] cancel_at 3 => done done trace [acquire(1) -> ok {lease#1}; recv() -> got {3}; keep(lease#1) -> ok]

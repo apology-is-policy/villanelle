@@ -11,10 +11,10 @@ use crate::syntax;
 use crate::typed::{
     Alternative, Arithmetic, Arm, Body, BodyId, BorrowMode, BoundaryDef, BoundaryId, BuiltinOp,
     Callable, CallableResult, Callee, Choice, Command, Comparison, Control, ControlBody, ControlId,
-    Expr, FloatType, Function, FunctionId, IntType, Kind, LoopHead, Operation, OutcomeDef,
-    OutcomeId, Overflow, Parameter, Place, PlaceStep, Program, ResourceDef, ResourceId, Selector,
-    Site, SiteId, Statement, StructDef, StructId, Type, Var, VarId, VarRef, VariantConstructor,
-    VariantDef, VariantId,
+    Expr, FIRST_ALTERNATIVES, FirstOperand, FloatType, Function, FunctionId, IntType, Kind,
+    LoopHead, Operation, OutcomeDef, OutcomeId, Overflow, Parameter, Place, PlaceStep, Program,
+    ResourceDef, ResourceId, Selector, Site, SiteId, Statement, StructDef, StructId, Type, Var,
+    VarId, VarRef, VariantConstructor, VariantDef, VariantId,
 };
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -5092,6 +5092,11 @@ impl<'g, 'a> Builder<'g, 'a> {
                 arguments,
                 arms,
             } => self.decide(site, *mode, operation, arguments, arms, line),
+            syntax::Command::First {
+                site,
+                operands,
+                arms,
+            } => self.first(site, operands, arms, line),
             syntax::Command::Loop {
                 site,
                 name,
@@ -5538,6 +5543,188 @@ impl<'g, 'a> Builder<'g, 'a> {
             op_kind,
             arguments: built_args,
             arms: built,
+        })
+    }
+
+    /// `d : Δ await first {F₁ … Fₙ} ▸ cancelled {}` ([W18], [E-First]).
+    /// The operations are resolved before any payload name is declared:
+    /// every operand is evaluated where the form is, and none of them sees
+    /// what another selects.
+    fn first(
+        &mut self,
+        site: &str,
+        operands: &[syntax::FirstOperand],
+        arms: &[syntax::Arm],
+        line: u32,
+    ) -> Result<Command, Error> {
+        if !self.in_async_body() {
+            return fail(
+                line,
+                "W10",
+                "`await first` occurs only in the body of an `async control` or the protected work of an `async boundary`",
+            );
+        }
+        if operands.is_empty() {
+            return fail(line, "W18", "`await first` has at least one operand");
+        }
+        let mut resolved = Vec::with_capacity(operands.len());
+        let mut sets: Vec<VarId> = Vec::new();
+        for operand in operands {
+            let operation = operand.operation.as_str();
+            if operand.mode == syntax::CallMode::Await
+                && let Some(&callee) = self.globals.control_ids.get(operation)
+            {
+                let control = &self.controls[callee];
+                let refused = if !self.control_is_external[callee] {
+                    Some(
+                        "a defined control is no operand of `await first`: to end one in the middle is a stop, which the language keeps for the members of a set",
+                    )
+                } else if !control.is_async {
+                    Some("an `extern control` that is not `async` is no operand of `await first`")
+                } else if !control.is_cancellable() {
+                    Some(
+                        "an `extern async control` that does not list `cancelled` is no operand of `await first`, since the form withdraws the operations that lose",
+                    )
+                } else {
+                    None
+                };
+                if let Some(why) = refused {
+                    return fail(line, "W18", format!("`{operation}`: {why}"));
+                }
+            }
+            let (_, op_kind, arguments, contract) =
+                self.resolve_operation(operand.mode, false, operation, &operand.arguments, line)?;
+            if let Operation::AwaitNext(set, _) = op_kind {
+                if sets.contains(&set) {
+                    return fail(
+                        line,
+                        "W18",
+                        format!(
+                            "the set `{operation}` is the operand of two `next` of one `await first`"
+                        ),
+                    );
+                }
+                sets.push(set);
+            }
+            let name = match op_kind {
+                Operation::AwaitNext(..) => "next",
+                _ => operation,
+            };
+            let mut listed = Vec::new();
+            for arm in &operand.arms {
+                // The cancellation of an operation of the host and of
+                // `take` is the form's. `next` is not cancellable: a
+                // `cancelled` of its producer is what a member exited with.
+                if arm.alternative == "cancelled" && !matches!(op_kind, Operation::AwaitNext(..)) {
+                    return fail(
+                        line,
+                        "W18",
+                        format!(
+                            "`cancelled` of `{name}` is not written in `await first`: the form has a `cancelled` of its own"
+                        ),
+                    );
+                }
+                let Some(index) = contract
+                    .iter()
+                    .position(|entry| entry.name == arm.alternative)
+                else {
+                    return fail(
+                        line,
+                        "C2",
+                        format!("`{}` is not an alternative of `{name}`", arm.alternative),
+                    );
+                };
+                if listed.contains(&index) {
+                    return fail(
+                        line,
+                        "C2",
+                        format!("the alternative `{}` is listed twice", arm.alternative),
+                    );
+                }
+                if arm.names.len() != contract[index].fields.len() {
+                    return fail(
+                        line,
+                        "C2",
+                        format!(
+                            "`{}` has {} payload fields, and {} names are given",
+                            arm.alternative,
+                            contract[index].fields.len(),
+                            arm.names.len()
+                        ),
+                    );
+                }
+                listed.push(index);
+            }
+            resolved.push((operand, op_kind, arguments, contract, listed));
+        }
+        let mut form_arms = Vec::new();
+        for arm in arms {
+            if arm.alternative != FIRST_ALTERNATIVES[0] {
+                return fail(
+                    line,
+                    "C2",
+                    format!(
+                        "`{}` is not an alternative of `await first`, whose one alternative is `cancelled`",
+                        arm.alternative
+                    ),
+                );
+            }
+            if !form_arms.is_empty() {
+                return fail(line, "C2", "the alternative `cancelled` is listed twice");
+            }
+            if !arm.names.is_empty() {
+                return fail(
+                    line,
+                    "C2",
+                    format!(
+                        "`cancelled` has no payload, and {} names are given",
+                        arm.names.len()
+                    ),
+                );
+            }
+            form_arms.push(Arm {
+                alternative: 0,
+                vars: Vec::new(),
+            });
+        }
+        let mut built = Vec::with_capacity(resolved.len());
+        let mut sites = Vec::with_capacity(resolved.len() + 1);
+        for (operand, op_kind, arguments, contract, listed) in resolved {
+            let names = operand
+                .arms
+                .iter()
+                .map(|arm| arm.alternative.clone())
+                .collect();
+            let id = self.new_site(&operand.site, names, line)?;
+            let mut operand_arms = Vec::with_capacity(listed.len());
+            for (arm, index) in operand.arms.iter().zip(&listed) {
+                let mut vars = Vec::new();
+                for (name, field) in arm.names.iter().zip(&contract[*index].fields) {
+                    vars.push(self.declare(name, field.ty.clone(), false, line)?);
+                }
+                operand_arms.push(Arm {
+                    alternative: *index,
+                    vars,
+                });
+            }
+            sites.push((operand.site.clone(), id));
+            built.push(FirstOperand {
+                site: id,
+                op_kind,
+                arguments,
+                arms: operand_arms,
+            });
+        }
+        let names = arms.iter().map(|arm| arm.alternative.clone()).collect();
+        let id = self.new_site(site, names, line)?;
+        sites.push((site.to_string(), id));
+        for (name, id) in sites {
+            self.frame().sites.insert(name, id);
+        }
+        Ok(Command::First {
+            site: id,
+            operands: built,
+            arms: form_arms,
         })
     }
 
@@ -7286,7 +7473,15 @@ pub fn resolve_with(
                         },
                         _ => None,
                     };
-                    if let Some(cid) = callee {
+                    // The operations of the host among the operands of an
+                    // `await first` ([W18]).
+                    let operands: Vec<ControlId> = match &s.command {
+                        Command::First { operands, .. } => {
+                            operands.iter().filter_map(FirstOperand::host).collect()
+                        }
+                        _ => Vec::new(),
+                    };
+                    for cid in callee.into_iter().chain(operands) {
                         for effect in &controls[cid].uses {
                             if !uses.contains(effect) {
                                 uses.push(effect.clone());

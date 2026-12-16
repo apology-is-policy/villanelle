@@ -8,8 +8,8 @@
 use crate::int::Int;
 use crate::syntax::{
     Alternative, Arm, Binary, BoundaryDecl, CallMode, Command, Control, Declaration, Expr,
-    Function, LoopParameter, OutcomeDecl, Parameter, Place, PlaceStep, Program, ResourceDecl,
-    Selector, Statement, StructDecl, Unary, VariantConstructor, VariantDecl,
+    FirstOperand, Function, LoopParameter, OutcomeDecl, Parameter, Place, PlaceStep, Program,
+    ResourceDecl, Selector, Statement, StructDecl, Unary, VariantConstructor, VariantDecl,
 };
 use crate::typed::{BorrowMode, Callable, CallableResult, Choice, Type};
 use std::fmt;
@@ -1407,6 +1407,13 @@ impl Parser {
                         }
                         Tok::Delta => {
                             self.position += 2;
+                            if self.peek() == &Tok::Await
+                                && matches!(self.peek_at(1), Tok::Name(w) if w == "first")
+                                && self.peek_at(2) == &Tok::LeftBrace
+                            {
+                                self.position += 3;
+                                return self.first_form(name);
+                            }
                             let (mode, operation, arguments) = self.operation_call()?;
                             Ok(Command::Decide {
                                 site: name,
@@ -1463,6 +1470,41 @@ impl Parser {
         let operation = self.operation_name("an operation")?;
         let arguments = self.arguments()?;
         Ok((CallMode::Sync, operation, arguments))
+    }
+
+    /// `d : Δ await first {F₁ … Fₙ} ▸ ā`, after the `{`. Each operand is
+    /// `dⱼ : ωⱼ(ōⱼ) ▸ āⱼ`, with its operation written without `await`
+    /// ([W18]); `resolve` asks what the operations and the arms may be.
+    fn first_form(&mut self, site: String) -> Parsed<Command> {
+        let mut operands = Vec::new();
+        while !self.eat(&Tok::RightBrace) {
+            let operand_site = self.name("the site of an operand of `await first`")?;
+            self.expect(Tok::Colon, "`:` after the site of an operand")?;
+            let (mode, operation, arguments) = if matches!(self.peek(), Tok::Name(w) if w == "next")
+                && self.peek_at(1) == &Tok::LeftParen
+            {
+                self.position += 2;
+                let set = self.name("a task set name")?;
+                self.expect(Tok::RightParen, "`)`")?;
+                (CallMode::AwaitNext, set, Vec::new())
+            } else {
+                let operation = self.operation_name("an operation")?;
+                let arguments = self.arguments()?;
+                (CallMode::Await, operation, arguments)
+            };
+            operands.push(FirstOperand {
+                site: operand_site,
+                mode,
+                operation,
+                arguments,
+                arms: self.arms()?,
+            });
+        }
+        Ok(Command::First {
+            site,
+            operands,
+            arms: self.arms()?,
+        })
     }
 
     fn bind_or_capture(&mut self, mutable: bool, name: String) -> Parsed<Command> {

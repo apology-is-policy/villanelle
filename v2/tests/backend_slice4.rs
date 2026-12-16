@@ -2631,6 +2631,24 @@ fn a_host_fault_after_delivery_releases_only_the_remaining_set_state() {
     compare_native_runs(source, &["E-Spawn"], &[2; 3], 12);
 }
 
+/// RO26: a member fails while its owner, in the work of a named boundary,
+/// is ready after its await of the host and has not had the turn. The
+/// owner stands before the statement after the await, and the lease that
+/// statement would take is released as the work unwinds, in the three
+/// semantics; the erased semantics released nothing before RO26 was
+/// closed. In the second run the owner has the turn first and takes the
+/// fault at its `next`. Each run allocates the frame of its one member,
+/// and frees it.
+#[test]
+fn a_member_fault_at_a_ready_owner_in_a_named_boundary_releases_before_the_statement_ro26() {
+    compare_native_runs(
+        include_str!("slice4/checked_owner_ready_fault.core"),
+        &["E-MemberFault"],
+        &[1, 1],
+        2,
+    );
+}
+
 #[test]
 fn a_linked_host_observes_the_ready_owner_before_unwind() {
     compare_host_fault_abi(
@@ -3120,7 +3138,7 @@ fn checked_core_programs_of_slice_four_run_natively_as_the_oracle_does() {
         ]
     );
     let runs: usize = compiled.iter().map(|(_, runs)| runs).sum();
-    assert_eq!((compiled.len(), runs), (62, 386), "{compiled:?}");
+    assert_eq!((compiled.len(), runs), (63, 388), "{compiled:?}");
 }
 
 /// Runs `source` at `bits` and `optimization` as its script gives it, and

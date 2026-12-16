@@ -6625,6 +6625,7 @@ fn emit_body_unit<'a>(
             }
 
             match &stmt.command {
+                Command::First { .. } => first_refused(),
                 Command::Spawn {
                     control,
                     arguments,
@@ -9349,6 +9350,25 @@ fn emit_pop_first(
 // Module-level LLVM IR emission (`emit_llvm`)
 // ---------------------------------------------------------------------------
 
+/// Refuses a program with an `await first`: compiled code does not have the
+/// form yet (core [E-First]; the oracle and the erased semantics run it). A
+/// stand-in, named as one in the review. The answer names the control or
+/// the named boundary of the first such form, and its line.
+pub fn first_not_compiled(program: &Program) -> Result<(), String> {
+    match program.first_await_first() {
+        Some((name, line)) => Err(format!(
+            "`await first` is not compiled yet: `{name}` has one at line {line}"
+        )),
+        None => Ok(()),
+    }
+}
+
+/// No `await first` reaches the emitter: [`first_not_compiled`] refuses a
+/// program with one before any code is emitted.
+fn first_refused() -> ! {
+    unreachable!("a program with an `await first` is refused before code is emitted")
+}
+
 /// Emits the textual LLVM IR module for all functions, boundaries, and controls
 /// of `program`.
 pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
@@ -9356,6 +9376,7 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     let closed = crate::closing::closed(program);
     let program = &*closed;
     check_symbol_names(program)?;
+    first_not_compiled(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     // A map past one leaf is a counted B+tree (oracle section 16.47).
     reg.map_tree = Some(PRODUCTION_MAP_ORDER);
@@ -11028,6 +11049,7 @@ pub fn emit_native_harness_with_frame_refusal(
         ));
     }
     check_symbol_names(program)?;
+    first_not_compiled(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;
     reg.map_tree = Some(HARNESS_MAP_ORDER);

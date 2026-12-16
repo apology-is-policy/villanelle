@@ -585,6 +585,14 @@ fn walk_statements(statements: &mut [Statement], visit: &mut dyn FnMut(&mut Expr
                     walk(argument, visit);
                 }
             }
+            Command::First { operands, .. } => {
+                for argument in operands
+                    .iter_mut()
+                    .flat_map(|operand| &mut operand.arguments)
+                {
+                    walk(argument, visit);
+                }
+            }
             Command::Loop {
                 parameters,
                 invariant,

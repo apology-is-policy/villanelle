@@ -432,6 +432,12 @@ impl Coverage {
                     self.expressions(item);
                 }
             }
+            // The generator writes no `await first` yet.
+            C::First { operands, .. } => {
+                for item in operands.iter().flat_map(|operand| &operand.arguments) {
+                    self.expressions(item);
+                }
+            }
             C::Boundary { .. }
             | C::Cancel { .. }
             | C::Recover { .. }
