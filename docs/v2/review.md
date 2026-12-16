@@ -1052,6 +1052,174 @@ Known gaps, found while writing the batch and not closed by it:
 - the gaps of checkpoint 160 stand as its paragraph has them. None was
   worked on in this batch.
 
+Checkpoint 180 (Claude, 15 and 16 December) continues the sharing between
+tasks that the author chose for the port of `beanstalkd`. The port is not
+begun. The first checkpoint gives compiled code the cell (oracle section
+16.222: a cell is the value it holds and an opening is its address) and
+closes RO24, found with it. The second has the generator of slice 5 write
+cells in one program in four, in one body at a time, with two mutation
+kinds aimed at an opening (oracle section 16.223); it closes RG20, found
+with it, and found RG21: no run showed what a control leaves behind a
+borrowed argument, so the harness and the audits were blind to a write
+that nothing gives back. The third, fourth and fifth close RG21 in three
+steps: the two interpreters record what a run leaves and are compared on
+it, and a directive states it (oracle section 16.224, with core sections
+6.11 and 8); the native harness says it for a compiled run, which is held
+to it (section 16.225; RB33 found and closed with it); and the audits
+count a run of a mutant as differing where it leaves another value there
+than the program's run (section 16.226). The sixth specifies the promise
+and its future in the core, the fact logic and the surface, with the
+author's three answers of 15 December (core, section 11, RP1 to RP3): a
+run at rest ends the execution `deadlocked`, `take` lists `cancelled`,
+and the promise has the kind `must`. The seventh reads and runs the
+promise in the core text, the oracle and the erased semantics (oracle
+section 16.227) and closes RO25, found with it. The eighth reads and
+writes it in Rails (section 16.228). The ninth gives the checker its
+rules for a promise and lists the four operations in the prelude (section
+16.229). This paragraph follows it in a commit of documents.
+
+**The promise is not done, and `await first` is not begun.** The batch
+was planned with compiled code for the promise and with `await first` in
+it. Rails for the promise took a checkpoint of its own, and both are left
+to the next batch: compiled code refuses, by name, every program that
+uses a promise (`codegen::promises_not_compiled`, a stand-in), and
+`await first` is neither specified nor built.
+
+Breaks of the code were written at each checkpoint that changed the
+crate, each one change at one place, and run against the tests of their
+checkpoint: 32 of cells in compiled code, 51 of the generator and its two
+mutation kinds, 28 of what the interpreters record, 31 of the native
+harness, 15 of the audits, and those of the promise in rounds, as tests
+were added and breaks written again: 118, 13, 9 and 2 of the reading and
+the two semantics, 86, 84, 9 and 2 of Rails, and 38 of the checker's
+rules with nine of the text of the prelude. Nine pass every test and
+stay, each with the reason why no program can show it: two of the two
+semantics, four of Rails and three of the rules (oracle sections 16.227
+to 16.229). One more passed, of the backend's types for a cell, and
+showed an arm that no program reaches: it is removed, as are two lines
+of the native harness and three conditions of the Rails reader that
+breaks showed to be without effect. Every other break fails a test in
+the last round of its checkpoint. Breaks that passed every test as first
+written showed tests that were missing, and each has its test now: two
+tests of the generator of
+cells, a run of the conformance file of what a run leaves, the module
+test of the audits, four tests of the reading of the promise (a callee
+that is lent a future, a program whose only use of a promise is the
+operation, a payload that promises a type of the kind `must`, a control
+with a promise given for a parameter of control type), and nineteen of
+Rails, two of them for the cell's [W16]. No break of the checker's
+rules showed a missing test.
+
+Five findings were made in the batch and closed in it: RO24 and RO25
+(section 6), RG20 and RG21 (section 4) and RB33 (section 7). RG21 was a
+blindness of the harness, not an error in a program: no run showed what
+a control leaves behind a borrowed argument, so the two interpreters, the
+compiled runs and the audits were compared on less than an execution
+shows. Section 6.11 of the core counts it in the observation since this
+batch, and section 8 says what an argument of a borrow type is. The
+draws of the audits of slices 3 to 5, run again with it, are the same
+mutant by mutant. The core was corrected in two more places for the
+crate: [E-Take] (the task reads the future where it awaits too) and [C1]
+(a float at any depth of the key type of a map, RO25). Section 4.3 of
+the surface gained four statements that the reader of Rails asked for
+(oracle sections 16.228 and 16.229).
+
+**Errors of the seventh and eighth checkpoints were found by the
+ninth**, when the checker first read their files (oracle section
+16.229). The clause file of the promise had a stuck run that it did not
+state, of a boundary that ended its work with a member in its set where
+the host cancels the root and gives the owner the turn first; seven of
+its controls bound a name twice, two left a promise on arms that no run
+takes, and three sums could overflow. The Rails file had `⊥` on 33 arms
+of `give` and `take` that nothing proves impossible, and two generic
+controls that held a value of their parameter type across an `await`.
+The two checkpoints had said that only the care of the writer kept those
+files within the rules, and claimed no check of them; the runs that they
+stated end as stated.
+
+Each checkpoint that changed the crate ran the strict workflow on a
+branch of its own, and its runs were read before the next was committed
+on it: all but the sixth, which is documents, and this one. The strict
+run of the ninth has 943 tests, where checkpoint 170 had 878, with 381
+files, 2,482 runs and 3,678 certificates of the workflow's lists: one
+file and 17 runs more, the conformance file of what a run leaves; the
+files of the cell and of the promise are run by their tests. The first,
+second, third, fourth, seventh, eighth and ninth ran the twenty campaigns
+as well. The fifth did not, since it changed no code of a campaign. In
+every run all twenty commands exited zero with no finding. Against
+checkpoint 170 the last run stands so:
+
+- the ten reports of slices 1 and 2 are byte-identical, in each of the
+  seven runs;
+- the eight of slices 3 and 4 gained lines at the fourth checkpoint and
+  changed in nothing else: each says how many runs end with a borrow
+  among the arguments of their entry and how many of them leave another
+  value behind one (168,587 and 10,553 of the 10,000 programs of slice
+  3, 401,354 and 28,282 of slice 4), and the two campaigns that compile
+  say how many compiled runs were held to it (9,984 and 23,756);
+- the two of slice 5 differ since the second checkpoint, as the change
+  to its generator says. The 10,000 programs are accepted, with
+  1,953,966 runs where they had 1,598,118, and no listed construct is
+  left unreached; 623,005 runs are lent a place and 259,398 leave
+  another value behind it; the search asks 3,242,650 queries where it
+  asked 3,117,262 and builds 292,185,774 nodes of diagrams where it
+  built 298,117,928. The mutant campaign has 19,122 mutants where it had
+  18,479: 3,246 are rejected where 2,978 were, 2,245 of them with a
+  stuck run where 2,012 were, and none with a stuck run is accepted. The
+  two kinds aimed at an opening made 113 of them, all rejected, 111 with
+  a stuck run. One line of the first changed at the third checkpoint,
+  where the comparison of two orders of the turns began to count what a
+  run leaves: 14,377 runs end otherwise with the first waiting
+  operation, where 14,370 did;
+- no report differs between the fourth checkpoint and the ninth. No
+  generated program holds a promise, and what the checker asks of a
+  program without one did not change.
+
+[Campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/49701324763),
+[those of the second checkpoint](https://github.com/apology-is-policy/villanelle/actions/runs/49589636641),
+[those of the fourth](https://github.com/apology-is-policy/villanelle/actions/runs/49620852018).
+
+Known gaps, found while writing the batch and not closed by it:
+
+- the port is not begun. Of the sharing that the author chose for it,
+  the promise is not compiled and `await first` is neither specified
+  nor built; both were planned for this batch;
+- no generated program holds a promise, and no generated task shares a
+  cell: no campaign reaches the rules of a promise, or a cell that two
+  tasks open. They rest on the clause files and the tests of oracle
+  sections 16.221 and 16.227 to 16.229 alone;
+- the checker proves nothing of [E-Rest]: a program whose run ends
+  `deadlocked` is accepted;
+- the rules for a promise refuse programs whose runs end (oracle section
+  16.229, "what the rules ask beyond what a run needs"): every arm of
+  `give` and of `take` is written out, since nothing is known of what
+  either selects; arithmetic on what `take` gives or `gone` gives back
+  needs a test or an operator that cannot be stuck; a shared borrow of a
+  future is ended by a `take` on its place; and generic code holds no
+  value of a parameter type where it awaits (RS1). The contract of
+  `give` has no condition, so the checker does not know that `gone`
+  gives back what was given, which every run holds;
+- Rails is stricter than the core in one point and narrower in another:
+  generic code makes no promise of an instance of a generic struct that
+  does not use its parameter (oracle section 16.228), and `capture
+  promise()` and `forward promise()` are refused, since nothing in them
+  writes the type of what is promised (section 16.229). A promise that
+  stands directly in a box is taken out by no form;
+- the names of the forms of the promise (`promise`, `future`, `give`,
+  `abandon`, `take`) and of `deadlocked` are the specification's and are
+  not confirmed by the author, nor are those that the paragraph of
+  checkpoint 170 lists for the cell, the Rails spelling `~open(c)` and
+  whether a cell is opened shared too;
+- no hosted campaign compiles the programs of slice 5. Its first 300
+  programs, those with cells among them, were compiled and run against
+  the oracle on an Apple M2 alone: 114,816 compiled runs end as the
+  oracle's, and 35,684 of them were held to what the oracle's run leaves
+  behind its borrowed arguments (oracle sections 16.223 and 16.225);
+- the gaps of checkpoints 160 and 170 stand as their paragraphs have
+  them, but for the cell, which is compiled and generated since the
+  first two checkpoints of this batch, and the interface of the heap,
+  which the author confirmed on 15 December.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
