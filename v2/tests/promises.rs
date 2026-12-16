@@ -4,8 +4,9 @@
 //! `future⟨τ⟩` that waits ([E-Promise], [E-Give], [E-Abandon], [E-Take],
 //! [E-Rest], [W17], [T2], [C1] of the core), in the core text, the oracle
 //! and the erased semantics. The checker's rules for them are held in
-//! `promise_rules.rs`. Compiled code does not have them yet: it refuses a
-//! program that uses one, by name, and the refusal is a stand-in that the
+//! `promise_rules.rs`, and compiled code in `promises_native.rs`. The C
+//! header of a program that uses one is not written yet: `vn2 emit-c`
+//! refuses such a program, by name, and the refusal is a stand-in that the
 //! last test of this file holds.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -1280,16 +1281,22 @@ fn a_callee_that_binds_a_future_is_not_expanded_theorem_4() {
     assert_eq!(kept, [("looks", Reason::Future)]);
 }
 
-/// Compiled code does not have the promise yet. It refuses a program that
-/// uses one, and names the first declaration that does and where: a type
-/// by a field or a payload, whether or not anything is of the type, a
-/// named boundary or a control by its signature or its body, and a
-/// function by its signature. This is a stand-in
-/// (`codegen::promises_not_compiled`), named as one in the review: no
-/// program with a promise is compiled. The checker has the rules of a
-/// promise and refuses none by name (`promise_rules.rs`).
+/// Compiled code has the promise (`promises_native.rs`, oracle section
+/// 16.230). The C interface of a program that uses one is not written yet:
+/// `vn2 emit-c` refuses such a program, and names the first declaration
+/// that uses one and where: a type by a field or a payload, whether or not
+/// anything is of the type, a named boundary or a control by its signature
+/// or its body, and a function by its signature. This is a stand-in
+/// (`codegen::promises_have_no_header`), named as one in the review: no
+/// header is written for a program with a promise. The code of each of
+/// these programs is emitted, for a program and for the harness.
+///
+/// Until 16 December 2026 the stand-in was `codegen::promises_not_compiled`
+/// and this test asked `emit_llvm`, the harness and `vn2 emit-llvm` for the
+/// refusal. That was right for a backend without links, and is wrong since
+/// compiled code has them (review section 6).
 #[test]
-fn compiled_code_refuses_a_program_with_a_promise_by_name() {
+fn the_c_header_of_a_program_with_a_promise_is_refused_by_name() {
     let plain = "control plain(n : u32) ■ { out {m : u32} }\n⊤ ▷ ■ out {n}\n";
     let in_a_body = "control makes_one() ■ { out }\n\
         ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}\n\
@@ -1324,52 +1331,60 @@ fn compiled_code_refuses_a_program_with_a_promise_by_name() {
             assert_eq!((found.what, found.name, found.at), (what, name, at));
             let said = format!("the {what} `{name}` has a promise or a future {at}");
             assert_eq!(found.to_string(), said);
-            let wanted = format!("promises are not compiled yet: {said}");
             assert_eq!(
-                codegen::promises_not_compiled(&program),
-                Err(wanted.clone())
+                codegen::promises_have_no_header(&program),
+                Err(format!(
+                    "the C header of a program with a promise is not written yet: {said}"
+                ))
             );
-            assert_eq!(codegen::emit_llvm(&program, 64), Err(wanted.clone()));
-            assert_eq!(
-                codegen::emit_native_harness_llvm(&program, &[], 64),
-                Err(wanted)
-            );
+            for bits in [32, 64] {
+                let code = codegen::emit_llvm(&program, bits)
+                    .unwrap_or_else(|error| panic!("{name}, {bits} bits: {error}"));
+                assert!(code.contains("define "), "{name}, {bits} bits");
+                codegen::emit_native_harness_llvm(&program, &[], bits)
+                    .unwrap_or_else(|error| panic!("{name}, {bits} bits: {error}"));
+            }
         }
     }
-    // The commands say the same of the clause file, and write nothing.
+    // The commands on the clause file: its code is written, and its header
+    // is refused with nothing written.
     let directory = std::env::temp_dir().join(format!("vn2-promises-{}", std::process::id()));
     std::fs::create_dir_all(&directory).expect("a directory");
     std::fs::write(directory.join("promises.core"), CLAUSES).expect("written");
-    let said = "the struct `both` has a promise or a future in a field";
-    for (command, wanted) in [
-        ("emit-llvm", "promises are not compiled yet: "),
-        ("emit-c", "promises are not compiled yet: "),
-    ] {
+    let vn2 = |command: &str| {
         let ran = std::process::Command::new(env!("CARGO_BIN_EXE_vn2"))
             .args([command, "promises.core"])
             .current_dir(&directory)
             .output()
             .expect("vn2 runs");
-        let (out, error) = (
-            String::from_utf8_lossy(&ran.stdout),
-            String::from_utf8_lossy(&ran.stderr),
-        );
-        assert!(!ran.status.success(), "{command}: {out}");
-        let all = format!("{out}{error}");
-        assert!(
-            all.contains(wanted) && all.contains(said),
-            "{command}: {all}"
-        );
-        assert!(
-            !out.contains("define ") && !out.contains("typedef "),
-            "{command}: {out}"
-        );
-    }
+        (
+            ran.status.success(),
+            String::from_utf8_lossy(&ran.stdout).into_owned(),
+            String::from_utf8_lossy(&ran.stderr).into_owned(),
+        )
+    };
+    let (written, out, error) = vn2("emit-llvm");
+    assert!(written, "emit-llvm: {error}");
+    assert_eq!(out, codegen::emit_llvm(&clauses(), 64).expect("emitted"));
+    assert!(out.contains("%vn2.link = type { i32, ptr, ptr }"));
+    let (written, out, error) = vn2("emit-c");
+    assert!(!written, "emit-c: {out}");
+    let all = format!("{out}{error}");
+    assert!(
+        all.contains(
+            "the C header of a program with a promise is not written yet: \
+             the struct `both` has a promise or a future in a field"
+        ),
+        "emit-c: {all}"
+    );
+    assert!(
+        !out.contains("define ") && !out.contains("typedef "),
+        "emit-c: {out}"
+    );
     std::fs::remove_dir_all(&directory).expect("removed");
-    // The program without any of them is checked and compiled.
+    // The program without any of them has a header.
     let program = villanelle_v2::load(plain).expect("resolves");
     assert_eq!(program.first_use_of_a_promise(), None);
-    assert_eq!(codegen::promises_not_compiled(&program), Ok(()));
-    codegen::emit_llvm(&program, 64).unwrap_or_else(|error| panic!("{error}"));
-    codegen::emit_native_harness_llvm(&program, &[], 64).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(codegen::promises_have_no_header(&program), Ok(()));
+    assert!(codegen::emit_c_header(&program, 64).contains("plain"));
 }

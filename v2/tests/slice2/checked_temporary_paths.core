@@ -1,0 +1,70 @@
+// [E-Temp], [E-Field], [E-Index] A component of a value that no name holds
+// is read where that value is, and the value is destroyed once, when the
+// reader of the component is done. The paths here pass through two
+// components or more, or end in a component that is no `copy` and is read
+// by `len`, `clone` or `=` (RB34: compiled code destroyed the temporary
+// when its first component had been read, read the next one in storage it
+// had released, and destroyed that again). The texts are made by `trim`,
+// so that each owns storage.
+
+struct named {name : string, at : u32}
+
+struct pair {first : named, second : named}
+
+struct shelf {items : [named], count : u32}
+
+struct rows {cells : [[u32]], width : u32}
+
+struct crate {inner : box⟨named⟩, lid : u32}
+
+// A field of an element, an element of a field, and a field of a field.
+control two_steps(s : string, k : u32) ■ { read {a : u32, b : u32, c : u32, s : string} }
+    ⊤ ▷ a : u32 := [named {trim(s), k}, named {trim(s), 9}][0].at
+    ⊤ ▷ b : u32 := shelf {[named {trim(s), 1}, named {trim(s), k}], 2}.items[1].at
+    ⊤ ▷ c : u32 := pair {named {trim(s), 3}, named {trim(s), k}}.second.at
+    ⊤ ▷ ■ read {a, b, c, s}
+
+// An element of an element, alone and behind a field. The vectors are
+// clones, whose lengths the checker has from the precondition.
+control nested_elements(v : [[u32]]) ⊢ 1 < len(v) ∧ 2 < len(v[1])
+    ■ { read {a : u32, b : u32, v : [[u32]]} }
+    ⊤ ▷ a : u32 := clone(v)[1][2]
+    ⊤ ▷ b : u32 := rows {clone(v), 2}.cells[1][2]
+    ⊤ ▷ ■ read {a, b, v}
+
+// Through a box: an element that is a box, a box of a vector, and a field
+// that is a box.
+control through_boxes(s : string, k : u32) ■ { read {a : u32, b : u32, c : u32, s : string} }
+    ⊤ ▷ a : u32 := [box(named {trim(s), k})][0].at
+    ⊤ ▷ b : u32 := box([named {trim(s), 4}, named {trim(s), k}])[1].at
+    ⊤ ▷ c : u32 := crate {box(named {trim(s), k}), 1}.inner.at
+    ⊤ ▷ ■ read {a, b, c, s}
+
+// A component that is no `copy` is measured where it is.
+control measured(s : string, k : u32) ■ { read {a : usize, b : usize, c : usize, d : usize, s : string} }
+    ⊤ ▷ a : usize := len(named {trim(s), k}.name)
+    ⊤ ▷ b : usize := len(shelf {[named {trim(s), k}, named {trim(s), k}], 2}.items)
+    ⊤ ▷ c : usize := len([clone(s), trim(s)][1])
+    ⊤ ▷ d : usize := len([named {trim(s), k}][0].name)
+    ⊤ ▷ ■ read {a, b, c, d, s}
+
+// It is cloned where it is: the clone is the reader's, and the value that
+// held the component is destroyed with the component.
+control cloned(s : string, k : u32) ■ { read {a : string, b : string, c : named, s : string} }
+    ⊤ ▷ a : string := clone(named {trim(s), k}.name)
+    ⊤ ▷ b : string := clone([named {trim(s), k}][0].name)
+    ⊤ ▷ c : named := clone(pair {named {trim(s), k}, named {trim(s), 2}}.first)
+    ⊤ ▷ ■ read {▾a, ▾b, ▾c, s}
+
+// It is compared where it is, on either side.
+control compared(s : string, k : u32) ■ { read {a : bool, b : bool, s : string} }
+    ⊤ ▷ a : bool := named {trim(s), k}.name = trim(s)
+    ⊤ ▷ b : bool := s = [named {trim(s), k}][0].name
+    ⊤ ▷ ■ read {a, b, s}
+
+//! run two_steps("  ab ", 7) => done read {7, 7, 7, "  ab "}
+//! run nested_elements([[1], [2, 3, 7]]) => done read {7, 7, [[1], [2, 3, 7]]}
+//! run through_boxes("  ab ", 7) => done read {7, 7, 7, "  ab "}
+//! run measured("  ab ", 7) => done read {2, 2, 2, 2, "  ab "}
+//! run cloned("  ab ", 7) => done read {"ab", "ab", named {"ab", 7}, "  ab "}
+//! run compared("  ab ", 7) => done read {true, false, "  ab "}

@@ -653,6 +653,7 @@ pub(crate) fn parse_native_end(
             Ok(erased::End::Terminated(status))
         }
         "exhausted" if reader.at == reader.pieces.len() => Ok(erased::End::Exhausted),
+        "deadlocked" if reader.at == reader.pieces.len() => Ok(erased::End::Deadlocked),
         other => Err(format!("unexpected native end kind `{other}`")),
     }
 }
@@ -1329,12 +1330,13 @@ fn native_specs(
         };
         // A run that ends is one for compiled code, `exhausted` among them:
         // the harness has the capacity that a script gives ([E-Exhaust]).
+        // So is a run at rest, which ends the execution ([E-Rest]).
         let ends = matches!(
             raw_spec.expect,
             RawExpect::Done { .. }
                 | RawExpect::Faulted(_)
                 | RawExpect::Terminated(_)
-                | RawExpect::Other("exhausted")
+                | RawExpect::Other("exhausted" | "deadlocked")
         );
         if !ends || raw_spec.config.usize_max != Config::default().usize_max {
             continue;

@@ -554,7 +554,7 @@ fn command() -> ExitCode {
                 };
                 codegen::check_symbol_names(&program)?;
                 codegen::check_c_names(&program)?;
-                codegen::promises_not_compiled(&program)?;
+                codegen::promises_have_no_header(&program)?;
                 print!("{}", codegen::emit_c_header(&program, usize_bits));
                 Ok(true)
             })

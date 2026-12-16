@@ -14,8 +14,10 @@ fn requests(program: &Program) -> impl Iterator<Item = (ControlId, bool)> + '_ {
     })
 }
 
+/// A cancellable operation of the host and `take` list `cancelled`
+/// ([W12]): a program with either asks its host whether a root is cancelled.
 pub(super) fn needed(program: &Program) -> bool {
-    requests(program).next().is_some()
+    requests(program).next().is_some() || links::awaits_take(program)
 }
 
 pub(super) fn emit_support(out: &mut String, reg: &mut RuntimeRegistry<'_>, scripted: bool) {

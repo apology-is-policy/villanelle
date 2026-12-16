@@ -1,0 +1,545 @@
+// Promises where a task waits for a link inside a callee (oracle section
+// 16.230; [E-Take], [E-Rest], [E-Stop] and [E-MemberFault] of the core).
+// A member of a set awaits a control that awaits `take`, one activation
+// deep or two; it is woken there by what is given, by an abandoned
+// promise, by the cancellation of its set and by the host's request to
+// cancel the root, and it is stopped there when its owner faults. What is
+// promised is a text of `trim`, which owns storage ([R4]).
+
+extern async control pulse() ■ { ok {} } uses io
+extern async control pause() ■ { ok {} │ cancelled {} } uses io
+extern async control fetch() ■ { ok {} } faults uses io
+extern control note(n : u32) ■ { ok {} } uses io
+
+async control takes_through(r : &~future⟨string⟩) ■ { got {v : string} │ none {} │ stopped {} }
+    ⊤ ▷ t : Δ await take(r) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+async control passes_on(r : &~future⟨string⟩) ■ { got {v : string} │ none {} │ stopped {} }
+    ⊤ ▷ c : Δ await takes_through(r) ▸ got {v} │ none {} │ stopped {}
+    c.got ▷ ■ got {v}
+    c.none ▷ ■ none {}
+    c.stopped ▷ ■ stopped {}
+
+// The member: it holds the future and waits in a callee, `deep` two
+// activations down.
+async control waiter(f : future⟨string⟩, deep : bool) ■ { got {v : string} │ none {} │ stopped {} }
+    ⊤ ▷ ~mine : future⟨string⟩ := f
+    ⊤ ▷ k : ? deep
+    k.false ▷ c : Δ await takes_through(&~mine) ▸ got {v} │ none {} │ stopped {}
+    k.true ▷ e : Δ await passes_on(&~mine) ▸ got {w} │ none {} │ stopped {}
+    c.got ▷ ■ got {v}
+    e.got ▷ ■ got {w}
+    c.none ∨ e.none ▷ ■ none {}
+    c.stopped ∨ e.stopped ▷ ■ stopped {}
+
+// The owner gives up its turn, so that the member waits first. `how`: 0
+// gives, 1 abandons, 2 cancels the set and then abandons, 3 waits for
+// its member with the promise in its hand, so that the run is at rest
+// unless the host asks the root to cancel.
+async control settled(s : string, deep : bool, how : u32) ■ { got {v : string} │ none {} │ stopped {} } uses io
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, f}
+    ⊤ ▷ ~pool : tasks⟨waiter⟩ := tasks⟨waiter⟩()
+    ⊤ ▷ spawn waiter(f, deep) into pool
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ c : ? how = 0
+    ⊤ ▷ l : ? how = 3
+    c.true ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {value}
+    ⊤ ▷ k : ? how = 2
+    k.true ▷ cancel pool
+    k.true ▷ y : Δ await pulse() ▸ ok {}
+    c.false ∧ l.false ▷ b : Δ abandon(g) ▸ done {}
+    ⊤ ▷ a : Δ await next(pool) ▸ got {v} │ none {} │ stopped {} │ empty {}
+    c.false ∧ l.true ▷ h : Δ abandon(g) ▸ done {}
+    a.empty ▷ ⊥
+    ¬a.empty ▷ e : Δ await next(pool) ▸ got {u} │ none {} │ stopped {} │ empty {}
+    ¬a.empty ∧ ¬e.empty ▷ ⊥
+    a.got ▷ ■ got {v}
+    a.none ▷ ■ none {}
+    a.stopped ▷ ■ stopped {}
+
+// The set is cancelled before its member has had a turn: the member
+// finds itself cancelled where it comes to await `take`, in the callee,
+// and does not wait.
+async control cancelled_first(deep : bool) ■ { got {v : string} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, f}
+    ⊤ ▷ ~pool : tasks⟨waiter⟩ := tasks⟨waiter⟩()
+    ⊤ ▷ spawn waiter(f, deep) into pool
+    ⊤ ▷ cancel pool
+    ⊤ ▷ a : Δ await next(pool) ▸ got {v} │ none {} │ stopped {} │ empty {}
+    ⊤ ▷ b : Δ abandon(g) ▸ done {}
+    a.empty ▷ ⊥
+    ¬a.empty ▷ e : Δ await next(pool) ▸ got {u} │ none {} │ stopped {} │ empty {}
+    ¬a.empty ∧ ¬e.empty ▷ ⊥
+    a.got ▷ ■ got {v}
+    a.none ▷ ■ none {}
+    a.stopped ▷ ■ stopped {}
+
+// A member that is stopped while it waits in a callee: the work that
+// holds its set faults, the activations of the member are stopped,
+// innermost first, and its future leaves the link, which the giver finds
+// gone.
+async boundary owns_a_waiter(f : future⟨string⟩, deep : bool) {
+    ⊤ ▷ ~pool : tasks⟨waiter⟩ := tasks⟨waiter⟩()
+    ⊤ ▷ spawn waiter(f, deep) into pool
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ fault "the owner fails"
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control stopped_while_waiting(s : string, deep : bool) ■ { came_back {v : string} │ left {} } uses io
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, f}
+    ⊤ ▷ supervise owns_a_waiter(f, deep)
+    ⊤ ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {value}
+    d.gone ▷ ■ came_back {value}
+    d.given ▷ ■ left {}
+
+// A member that holds the promise in a callee and is stopped: before its
+// first turn, or, where its owner waits first (`late`), at the host
+// operation of the callee. Its promise is abandoned ([T3]), and the other
+// member, which waits for the link in a callee of its own, is woken with
+// `abandoned`.
+async control holds(g : promise⟨string⟩, s : string) ■ { done {} } uses io
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {value}
+    ⊤ ▷ ■ done {}
+
+async control giver(g : promise⟨string⟩, s : string) ■ { done {} } uses io
+    ⊤ ▷ c : Δ await holds(g, clone(s)) ▸ done {}
+    ⊤ ▷ ■ done {}
+
+async boundary owns_a_giver(g : promise⟨string⟩, s : string, late : bool) {
+    ⊤ ▷ ~pool : tasks⟨giver⟩ := tasks⟨giver⟩()
+    ⊤ ▷ spawn giver(g, s) into pool
+    ⊤ ▷ k : ? late
+    k.true ▷ w : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ fault "the owner fails"
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control abandoned_by_a_stop(s : string, deep : bool, late : bool) ■ { got {v : string} │ none {} │ stopped {} } uses io
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, f}
+    ⊤ ▷ ~pool : tasks⟨waiter⟩ := tasks⟨waiter⟩()
+    ⊤ ▷ spawn waiter(f, deep) into pool
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ supervise owns_a_giver(g, clone(s), late)
+    ⊤ ▷ a : Δ await next(pool) ▸ got {v} │ none {} │ stopped {} │ empty {}
+    a.empty ▷ ⊥
+    ¬a.empty ▷ e : Δ await next(pool) ▸ got {u} │ none {} │ stopped {} │ empty {}
+    ¬a.empty ∧ ¬e.empty ▷ ⊥
+    a.got ▷ ■ got {v}
+    a.none ▷ ■ none {}
+    a.stopped ▷ ■ stopped {}
+
+// A member that waits through a borrow of its owner's future is stopped,
+// when the work of the boundary that holds its set faults: the future
+// stays where it is, and its link forgets the task that waited, so that
+// what is given afterwards wakes no one and is taken by the owner. The
+// contingency restarts the loop, whose second round spawns nothing.
+async control forgotten_by_its_link(s : string, deep : bool) ■ { got {v : string} │ none {} │ stopped {} │ other {} } uses io
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, ~f}
+    ⊤ ▷ lp : ↻ round(~entered : bool := false) {
+          ⊤ ▷ second : ? entered
+          ⊤ ▷ entered ← true
+          ⊤ ▷ b : boundary {
+                ⊤ ▷ ~far : tasks⟨passes_on⟩ := tasks⟨passes_on⟩()
+                ⊤ ▷ ~near : tasks⟨takes_through⟩ := tasks⟨takes_through⟩()
+                ⊤ ▷ k : ? deep
+                second.false ∧ k.true ▷ spawn passes_on(&~f) into far
+                second.false ∧ k.false ▷ spawn takes_through(&~f) into near
+                second.false ▷ w : Δ await pulse() ▸ ok {}
+                second.false ▷ fault "the owner fails"
+                ⊤ ▷ x : Δ await next(far) ▸ got {a} │ none {} │ stopped {} │ empty {}
+                ⊤ ▷ y : Δ await next(near) ▸ got {c} │ none {} │ stopped {} │ empty {}
+                ¬x.empty ∨ ¬y.empty ▷ ⊥
+            } contingency (m : string) {
+                ⊤ ▷ recover ↑ round
+            }
+          ⊤ ▷ □ done {}
+      } ▸ done {}
+    ⊤ ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {back}
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    d.gone ▷ ■ other {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// A task that owns a set waits for a link, in its own body or in a
+// callee, when a member of that set faults: it takes the fault at its
+// `await` ([E-MemberFault]), the callee's activation is stopped first,
+// and the link is as it was until the fault unwinds the future. The
+// owner is the root, or a member of a set of the root.
+async control fails() ■ { done {} } faults
+    ⊤ ▷ fault "the member fails"
+    ⊤ ▷ ■ done {}
+
+async boundary waits_with_a_member(f : future⟨string⟩, deep : bool) {
+    ⊤ ▷ ~mine : future⟨string⟩ := f
+    ⊤ ▷ ~pool : tasks⟨fails⟩ := tasks⟨fails⟩()
+    ⊤ ▷ spawn fails() into pool
+    ⊤ ▷ k : ? deep
+    k.false ▷ t : Δ await take(&~mine) ▸ given {early} │ abandoned {} │ cancelled {}
+    k.true ▷ c : Δ await takes_through(&~mine) ▸ got {v} │ none {} │ stopped {}
+    ⊤ ▷ n : Δ await next(pool) ▸ done {} │ empty {}
+    n.empty ▷ ⊥
+    n.done ▷ e : Δ await next(pool) ▸ done {} │ empty {}
+    n.done ∧ e.done ▷ ⊥
+    ⊤ ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control owner_in_the_root(s : string, deep : bool) ■ { caught {back : string} │ other {} }
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, f}
+    ⊤ ▷ supervise waits_with_a_member(f, deep)
+    ⊤ ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {value}
+    d.gone ▷ ■ caught {value}
+    d.given ▷ ■ other {}
+
+async control inner_owner(f : future⟨string⟩, deep : bool) ■ { caught {} }
+    ⊤ ▷ supervise waits_with_a_member(f, deep)
+    ⊤ ▷ ■ caught {}
+
+async control owner_in_a_member(s : string, deep : bool) ■ { caught {back : string} │ other {} }
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, f}
+    ⊤ ▷ ~pool : tasks⟨inner_owner⟩ := tasks⟨inner_owner⟩()
+    ⊤ ▷ spawn inner_owner(f, deep) into pool
+    ⊤ ▷ a : Δ await next(pool) ▸ caught {} │ empty {}
+    ⊤ ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {value}
+    a.empty ▷ ⊥
+    ⊤ ▷ e : Δ await next(pool) ▸ caught {} │ empty {}
+    ¬e.empty ▷ ⊥
+    d.gone ▷ ■ caught {value}
+    d.given ▷ ■ other {}
+
+// One member gives in a callee what the other takes in a callee.
+async control handed_over(s : string, deep : bool) ■ { got {v : string} │ none {} │ stopped {} } uses io
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, f}
+    ⊤ ▷ ~takers : tasks⟨waiter⟩ := tasks⟨waiter⟩()
+    ⊤ ▷ ~givers : tasks⟨giver⟩ := tasks⟨giver⟩()
+    ⊤ ▷ spawn waiter(f, deep) into takers
+    ⊤ ▷ spawn giver(g, clone(s)) into givers
+    ⊤ ▷ n : Δ await next(givers) ▸ done {} │ empty {}
+    ⊤ ▷ a : Δ await next(takers) ▸ got {v} │ none {} │ stopped {} │ empty {}
+    n.empty ∨ a.empty ▷ ⊥
+    ⊤ ▷ m : Δ await next(givers) ▸ done {} │ empty {}
+    ⊤ ▷ e : Δ await next(takers) ▸ got {u} │ none {} │ stopped {} │ empty {}
+    ¬m.empty ∨ ¬e.empty ▷ ⊥
+    a.got ▷ ■ got {v}
+    a.none ▷ ■ none {}
+    a.stopped ▷ ■ stopped {}
+
+// The root itself waits in a callee while a member holds the promise:
+// the member's `give` makes the root ready.
+async control root_waits(s : string, deep : bool) ■ { got {v : string} │ none {} │ stopped {} } uses io
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, ~f}
+    ⊤ ▷ ~givers : tasks⟨giver⟩ := tasks⟨giver⟩()
+    ⊤ ▷ spawn giver(g, clone(s)) into givers
+    ⊤ ▷ k : ? deep
+    k.false ▷ c : Δ await takes_through(&~f) ▸ got {v} │ none {} │ stopped {}
+    k.true ▷ e : Δ await passes_on(&~f) ▸ got {w} │ none {} │ stopped {}
+    ⊤ ▷ n : Δ await next(givers) ▸ done {} │ empty {}
+    n.empty ▷ ⊥
+    ⊤ ▷ m : Δ await next(givers) ▸ done {} │ empty {}
+    ¬m.empty ▷ ⊥
+    c.got ▷ ■ got {v}
+    e.got ▷ ■ got {w}
+    c.none ∨ e.none ▷ ■ none {}
+    c.stopped ∨ e.stopped ▷ ■ stopped {}
+
+// A task that tells the host once it has taken: where it is stopped at
+// its `take`, or takes a member's fault there, nothing after the `take`
+// runs, and the host hears nothing.
+async control tells_after(r : &~future⟨string⟩) ■ { got {v : string} │ none {} │ stopped {} } uses io
+    ⊤ ▷ t : Δ await take(r) ▸ given {value} │ abandoned {} │ cancelled {}
+    ⊤ ▷ n : Δ note(1) ▸ ok {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+async control teller(f : future⟨string⟩, deep : bool) ■ { got {v : string} │ none {} │ stopped {} } uses io
+    ⊤ ▷ ~mine : future⟨string⟩ := f
+    ⊤ ▷ k : ? deep
+    k.false ▷ t : Δ await take(&~mine) ▸ given {v} │ abandoned {} │ cancelled {}
+    k.false ▷ n : Δ note(2) ▸ ok {}
+    k.true ▷ c : Δ await tells_after(&~mine) ▸ got {w} │ none {} │ stopped {}
+    t.given ▷ ■ got {v}
+    c.got ▷ ■ got {w}
+    t.abandoned ∨ c.none ▷ ■ none {}
+    t.cancelled ∨ c.stopped ▷ ■ stopped {}
+
+// The same, as a member that only an owner which does not unwind in its
+// own turn spawns (`host_owner`: no fault, termination or supervision of
+// its own and no defined callee that has one): such an owner stops its
+// members only where the host gives it a fault, and this member awaits
+// no host operation, so it is made able to stop only because it awaits
+// `take`.
+async control host_teller(f : future⟨string⟩, deep : bool) ■ { got {v : string} │ none {} │ stopped {} } uses io
+    ⊤ ▷ ~mine : future⟨string⟩ := f
+    ⊤ ▷ k : ? deep
+    k.false ▷ t : Δ await take(&~mine) ▸ given {v} │ abandoned {} │ cancelled {}
+    k.false ▷ n : Δ note(2) ▸ ok {}
+    k.true ▷ c : Δ await tells_after(&~mine) ▸ got {w} │ none {} │ stopped {}
+    t.given ▷ ■ got {v}
+    c.got ▷ ■ got {w}
+    t.abandoned ∨ c.none ▷ ■ none {}
+    t.cancelled ∨ c.stopped ▷ ■ stopped {}
+
+// The teller is stopped where it waits: its owner faults in its own turn,
+// or the host gives a fault where the owner awaits it.
+async boundary owns_a_teller(f : future⟨string⟩, deep : bool) {
+    ⊤ ▷ ~pool : tasks⟨teller⟩ := tasks⟨teller⟩()
+    ⊤ ▷ spawn teller(f, deep) into pool
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ fault "the owner fails"
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control host_owner(f : future⟨string⟩, deep : bool) ■ { done {} } faults uses io
+    ⊤ ▷ ~pool : tasks⟨host_teller⟩ := tasks⟨host_teller⟩()
+    ⊤ ▷ spawn host_teller(f, deep) into pool
+    ⊤ ▷ w : Δ await fetch() ▸ ok {}
+    ⊤ ▷ a : Δ await next(pool) ▸ got {v} │ none {} │ stopped {} │ empty {}
+    a.empty ▷ ⊥
+    ¬a.empty ▷ e : Δ await next(pool) ▸ got {u} │ none {} │ stopped {} │ empty {}
+    ¬a.empty ∧ ¬e.empty ▷ ⊥
+    ⊤ ▷ ■ done {}
+
+async boundary owns_a_teller_at_the_host(f : future⟨string⟩, deep : bool) {
+    ⊤ ▷ r : Δ await host_owner(f, deep) ▸ done {}
+    ⊤ ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control teller_stopped(s : string, deep : bool, at_the_host : bool) ■ { came_back {v : string} │ left {} } uses io
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, f}
+    ⊤ ▷ h : ? at_the_host
+    h.false ▷ supervise owns_a_teller(f, deep)
+    h.true ▷ supervise owns_a_teller_at_the_host(f, deep)
+    ⊤ ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {value}
+    d.gone ▷ ■ came_back {value}
+    d.given ▷ ■ left {}
+
+// A member's fault arrives where its owner waits for a link, in its own
+// body or in a callee, and nothing after that `take` runs. Then the root
+// awaits the host, which a request to cancel it withdraws.
+async boundary tells_with_a_member(f : future⟨string⟩, deep : bool) {
+    ⊤ ▷ ~mine : future⟨string⟩ := f
+    ⊤ ▷ ~pool : tasks⟨fails⟩ := tasks⟨fails⟩()
+    ⊤ ▷ spawn fails() into pool
+    ⊤ ▷ k : ? deep
+    k.false ▷ t : Δ await take(&~mine) ▸ given {early} │ abandoned {} │ cancelled {}
+    k.false ▷ x : Δ note(3) ▸ ok {}
+    k.true ▷ c : Δ await tells_after(&~mine) ▸ got {v} │ none {} │ stopped {}
+    ⊤ ▷ n : Δ await next(pool) ▸ done {} │ empty {}
+    n.empty ▷ ⊥
+    n.done ▷ e : Δ await next(pool) ▸ done {} │ empty {}
+    n.done ∧ e.done ▷ ⊥
+    ⊤ ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control told_in_the_root(s : string, deep : bool) ■ { caught {back : string} │ caught_late {back : string} │ other {} } uses io
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, f}
+    ⊤ ▷ supervise tells_with_a_member(f, deep)
+    ⊤ ▷ w : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {value}
+    d.gone ∧ w.ok ▷ ■ caught {value}
+    d.gone ∧ w.cancelled ▷ ■ caught_late {value}
+    d.given ▷ ■ other {}
+
+// A member that owns a set and waits for its owner's future through a
+// borrow takes the fault of its own member at that `take`, and then
+// waits for the host. The link forgets it, so the give of the root, while
+// it waits for the host, wakes no one.
+async control owner_through(r : &~future⟨string⟩) ■ { done {} } uses io
+    ⊤ ▷ lp : ↻ round(~entered : bool := false) {
+          ⊤ ▷ second : ? entered
+          ⊤ ▷ entered ← true
+          ⊤ ▷ b : boundary {
+                ⊤ ▷ ~pool : tasks⟨fails⟩ := tasks⟨fails⟩()
+                second.false ▷ spawn fails() into pool
+                second.false ▷ t : Δ await take(&~r) ▸ given {early} │ abandoned {} │ cancelled {}
+                ⊤ ▷ n : Δ await next(pool) ▸ done {} │ empty {}
+                ¬n.empty ▷ e : Δ await next(pool) ▸ done {} │ empty {}
+                ¬n.empty ∧ ¬e.empty ▷ ⊥
+            } contingency (m : string) {
+                ⊤ ▷ recover ↑ round
+            }
+          ⊤ ▷ □ done {}
+      } ▸ done {}
+    ⊤ ▷ w : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ ■ done {}
+
+async control owner_through_a_borrow(s : string) ■ { got {v : string} │ none {} │ stopped {} } uses io
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, ~f}
+    ⊤ ▷ b : boundary {
+          ⊤ ▷ ~pool : tasks⟨owner_through⟩ := tasks⟨owner_through⟩()
+          ⊤ ▷ spawn owner_through(&~f) into pool
+          ⊤ ▷ w : Δ await pulse() ▸ ok {}
+          ⊤ ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {back}
+          ⊤ ▷ a : Δ await next(pool) ▸ done {} │ empty {}
+          ¬a.empty ▷ e : Δ await next(pool) ▸ done {} │ empty {}
+          ¬a.empty ∧ ¬e.empty ▷ ⊥
+      } contingency (m : string) {
+          ⊤ ▷ ⊥
+      }
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// A member that took what was given waits for the host when it is
+// stopped: it is a member that waits for the host then, and no longer
+// one that waits for a link. The root, which owns a set of its own and so
+// shares its scheduler with the boundary, then comes to rest at a `take`.
+async control takes_and_waits(f : future⟨string⟩) ■ { done {} } uses io
+    ⊤ ▷ ~mine : future⟨string⟩ := f
+    ⊤ ▷ t : Δ await take(&~mine) ▸ given {v} │ abandoned {} │ cancelled {}
+    ⊤ ▷ w : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ ■ done {}
+
+async boundary owns_one_that_took(f : future⟨string⟩, g : promise⟨string⟩, s : string) {
+    ⊤ ▷ ~pool : tasks⟨takes_and_waits⟩ := tasks⟨takes_and_waits⟩()
+    ⊤ ▷ spawn takes_and_waits(f) into pool
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ d : Δ give(g, s) ▸ given {} │ gone {back}
+    ⊤ ▷ x : Δ await pulse() ▸ ok {}
+    ⊤ ▷ fault "the owner fails"
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control stopped_after_taking(s : string) ■ { got {v : string} │ none {} │ stopped {} } uses io
+    ⊤ ▷ ~idle : tasks⟨takes_and_waits⟩ := tasks⟨takes_and_waits⟩()
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, f}
+    ⊤ ▷ supervise owns_one_that_took(f, g, trim(s))
+    ⊤ ▷ q : Δ promise⟨string⟩() ▸ made {h, ~k}
+    ⊤ ▷ t : Δ await take(&~k) ▸ given {v} │ abandoned {} │ cancelled {}
+    ⊤ ▷ a : Δ abandon(h) ▸ done {}
+    ⊤ ▷ n : Δ await next(idle) ▸ done {} │ empty {}
+    ¬n.empty ▷ ⊥
+    t.given ▷ ■ got {v}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// The root and its member each wait for the link that the other gives:
+// the root at `take`, among its members. The run is at rest, unless the
+// host cancels the root, which wakes both.
+async control gives_after_taking(f : future⟨string⟩, g : promise⟨string⟩, s : string, deep : bool) ■ { got {v : string} │ none {} │ stopped {} }
+    ⊤ ▷ ~mine : future⟨string⟩ := f
+    ⊤ ▷ k : ? deep
+    k.false ▷ t : Δ await take(&~mine) ▸ given {v} │ abandoned {} │ cancelled {}
+    k.true ▷ c : Δ await takes_through(&~mine) ▸ got {w} │ none {} │ stopped {}
+    ⊤ ▷ d : Δ give(g, s) ▸ given {} │ gone {back}
+    t.given ▷ ■ got {v}
+    c.got ▷ ■ got {w}
+    t.abandoned ∨ c.none ▷ ■ none {}
+    t.cancelled ∨ c.stopped ▷ ■ stopped {}
+
+async control both_take(s : string, deep : bool) ■ { root {v : string, w : string} │ member {v : string} │ other {} }
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, f}
+    ⊤ ▷ q : Δ promise⟨string⟩() ▸ made {h, ~k}
+    ⊤ ▷ ~pool : tasks⟨gives_after_taking⟩ := tasks⟨gives_after_taking⟩()
+    ⊤ ▷ spawn gives_after_taking(f, h, clone(s), deep) into pool
+    ⊤ ▷ t : Δ await take(&~k) ▸ given {mine} │ abandoned {} │ cancelled {}
+    ⊤ ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {back}
+    ⊤ ▷ a : Δ await next(pool) ▸ got {theirs} │ none {} │ stopped {} │ empty {}
+    a.empty ▷ ⊥
+    ¬a.empty ▷ e : Δ await next(pool) ▸ got {u} │ none {} │ stopped {} │ empty {}
+    ¬a.empty ∧ ¬e.empty ▷ ⊥
+    t.given ∧ a.got ▷ ■ root {mine, theirs}
+    ¬t.given ∧ a.got ▷ ■ member {theirs}
+    ⊤ ▷ ■ other {}
+
+// The runs. A request to cancel the root is made at a turn of the
+// scheduler: the last turn at which it still finds the task waiting, and
+// the first at which it comes too late, are both stated, since compiled
+// code asks for the request once in each turn of the oracle's scheduler.
+//! run settled("  ab ", false, 0) with [pulse -> ok] => done got {"ab"}
+//! run settled("  ab ", true, 0) with [pulse -> ok] => done got {"ab"}
+//! run settled("  ab ", false, 1) with [pulse -> ok] => done none
+//! run settled("  ab ", true, 1) with [pulse -> ok] => done none
+//! run settled("  ab ", false, 2) with [pulse -> ok; pulse -> ok] => done stopped
+//! run settled("  ab ", true, 2) with [pulse -> ok; pulse -> ok] => done stopped
+//! run settled("  ab ", false, 3) with [pulse -> ok] => deadlocked
+//! run settled("  ab ", true, 3) with [pulse -> ok] => deadlocked
+//! run settled("  ab ", false, 3) with [pulse -> ok] cancel_at 1 => done stopped
+//! run settled("  ab ", false, 3) with [pulse -> ok] cancel_at 3 => done stopped
+//! run settled("  ab ", false, 3) with [pulse -> ok] cancel_at 5 => done stopped
+//! run settled("  ab ", false, 3) with [pulse -> ok] cancel_at 6 => deadlocked
+//! run settled("  ab ", true, 3) with [pulse -> ok] cancel_at 1 => done stopped
+//! run settled("  ab ", true, 3) with [pulse -> ok] cancel_at 4 => done stopped
+//! run settled("  ab ", true, 3) with [pulse -> ok] cancel_at 6 => done stopped
+//! run settled("  ab ", true, 3) with [pulse -> ok] cancel_at 7 => deadlocked
+//! run cancelled_first(false) => done stopped
+//! run cancelled_first(true) => done stopped
+//! run stopped_while_waiting("  ab ", false) with [pulse -> ok] => done came_back {"ab"}
+//! run stopped_while_waiting("  ab ", true) with [pulse -> ok] => done came_back {"ab"}
+//! run stopped_while_waiting("  ab ", false) with [pulse -> ok] cancel_at 2 => done came_back {"ab"}
+//! run stopped_while_waiting("  ab ", true) with [pulse -> ok] cancel_at 3 => done came_back {"ab"}
+//! run abandoned_by_a_stop("  ab ", false, false) with [pulse -> ok] => done none
+//! run abandoned_by_a_stop("  ab ", true, false) with [pulse -> ok] => done none
+//! run abandoned_by_a_stop("  ab ", false, true) with [pulse -> ok; pause -> ok] => done none
+//! run abandoned_by_a_stop("  ab ", true, true) with [pulse -> ok; pause -> ok] => done none
+//! run forgotten_by_its_link("  ab ", false) with [pulse -> ok] => done got {"ab"}
+//! run forgotten_by_its_link("  ab ", true) with [pulse -> ok] => done got {"ab"}
+//! run owner_in_the_root("  ab ", false) => done caught {"ab"}
+//! run owner_in_the_root("  ab ", true) => done caught {"ab"}
+//! run owner_in_the_root("  ab ", false) cancel_at 1 => done caught {"ab"}
+//! run owner_in_the_root("  ab ", true) cancel_at 1 turns [1] => done caught {"ab"}
+//! run owner_in_a_member("  ab ", false) => done caught {"ab"}
+//! run owner_in_a_member("  ab ", true) => done caught {"ab"}
+//! run owner_in_a_member("  ab ", false) turns [0, 1] => done caught {"ab"}
+//! run owner_in_a_member("  ab ", true) turns [0, 1] => done caught {"ab"}
+//! run handed_over("  ab ", false) with [pulse -> ok] => done got {"ab"}
+//! run handed_over("  ab ", true) with [pulse -> ok] => done got {"ab"}
+//! run handed_over("  ab ", false) with [pulse -> ok] turns [1] => done got {"ab"}
+//! run handed_over("  ab ", true) with [pulse -> ok] turns [2] => done got {"ab"}
+//! run handed_over("  ab ", true) with [pulse -> ok] turns [2, 1] => done got {"ab"}
+//! run handed_over("  ab ", false) with [pulse -> ok] cancel_at 6 => done stopped
+//! run handed_over("  ab ", false) with [pulse -> ok] cancel_at 7 => done got {"ab"}
+//! run handed_over("  ab ", true) with [pulse -> ok] cancel_at 7 => done stopped
+//! run handed_over("  ab ", true) with [pulse -> ok] cancel_at 8 => done got {"ab"}
+//! run root_waits("  ab ", false) with [pulse -> ok] => done got {"ab"}
+//! run root_waits("  ab ", true) with [pulse -> ok] => done got {"ab"}
+//! run root_waits("  ab ", false) with [pulse -> ok] turns [1] => done got {"ab"}
+//! run root_waits("  ab ", true) with [pulse -> ok] turns [1] => done got {"ab"}
+//! run root_waits("  ab ", false) with [pulse -> ok] cancel_at 1 => done stopped
+//! run root_waits("  ab ", false) with [pulse -> ok] cancel_at 5 => done stopped
+//! run root_waits("  ab ", false) with [pulse -> ok] cancel_at 6 => done got {"ab"}
+//! run root_waits("  ab ", true) with [pulse -> ok] cancel_at 6 => done stopped
+//! run root_waits("  ab ", true) with [pulse -> ok] cancel_at 7 => done got {"ab"}
+//! run teller_stopped("  ab ", false, false) with [pulse -> ok] => done came_back {"ab"}
+//! run teller_stopped("  ab ", true, false) with [pulse -> ok] => done came_back {"ab"}
+//! run teller_stopped("  ab ", false, true) with [fetch -> fault "lost"] => done came_back {"ab"}
+//! run teller_stopped("  ab ", true, true) with [fetch -> fault "lost"] => done came_back {"ab"}
+//! run teller_stopped("  ab ", false, true) with [fetch -> ok] => deadlocked
+//! run teller_stopped("  ab ", true, true) with [fetch -> ok] => deadlocked
+//! run told_in_the_root("  ab ", false) with [pause -> ok] => done caught {"ab"}
+//! run told_in_the_root("  ab ", true) with [pause -> ok] => done caught {"ab"}
+//! run told_in_the_root("  ab ", false) with [note -> ok; pause -> ok] cancel_at 1 => done caught_late {"ab"}
+//! run told_in_the_root("  ab ", false) with [pause -> ok] cancel_at 2 => done caught_late {"ab"}
+//! run told_in_the_root("  ab ", false) with [pause -> ok] cancel_at 3 => done caught {"ab"}
+//! run told_in_the_root("  ab ", true) with [note -> ok; pause -> ok] cancel_at 2 => done caught_late {"ab"}
+//! run told_in_the_root("  ab ", true) with [pause -> ok] cancel_at 3 => done caught_late {"ab"}
+//! run told_in_the_root("  ab ", true) with [pause -> ok] cancel_at 4 => done caught {"ab"}
+//! run owner_through_a_borrow("  ab ") with [pulse -> ok; pause -> ok] => done got {"ab"}
+//! run stopped_after_taking("  ab ") with [pulse -> ok; pulse -> ok] => deadlocked
+//! run stopped_after_taking("  ab ") with [pulse -> ok; pulse -> ok] cancel_at 7 => done stopped
+//! run stopped_after_taking("  ab ") with [pulse -> ok; pulse -> ok] cancel_at 8 => deadlocked
+//! run both_take("  ab ", false) => deadlocked
+//! run both_take("  ab ", true) => deadlocked
+//! run both_take("  ab ", false) cancel_at 2 => done member {"ab"}
+//! run both_take("  ab ", false) cancel_at 2 turns [1, 1, 1, 1, 1, 1, 1, 1] => done other
+//! run both_take("  ab ", false) cancel_at 3 => deadlocked
+//! run both_take("  ab ", true) cancel_at 3 => done member {"ab"}
+//! run both_take("  ab ", true) cancel_at 3 turns [1, 1, 1, 1, 1, 1, 1, 1] => done other
+//! run both_take("  ab ", true) cancel_at 4 => deadlocked

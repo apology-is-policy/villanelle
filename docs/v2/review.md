@@ -3321,7 +3321,10 @@ does not have them. `codegen::promises_not_compiled` is a stand-in: it
 refuses, by name, every program in which a declaration uses a promise or
 a future, and the test
 `compiled_code_refuses_a_program_with_a_promise_by_name`
-(`v2/tests/promises.rs`) holds that it lets none through. The checker
+(`v2/tests/promises.rs`) holds that it lets none through. Since
+16 December compiled code has the promise, and the stand-in that is left
+is that of the C header (section 7, after RB34); the test is
+`the_c_header_of_a_program_with_a_promise_is_refused_by_name` since. The checker
 had a stand-in of the same kind, `check::PROMISES_NOT_CHECKED`, from
 15 to 16 December. Nothing that would rest on the one that is left is
 verified: no program with a promise is compiled, and the generator
@@ -5279,6 +5282,59 @@ borrow of a view given by value, borrowed, within a view and beside
 another, at both widths and levels; without the freeing each ends
 `undefined`.
 
+**RB34.** Found and closed on 16 December 2026, while compiled code was
+given the promise (oracle section 16.230); older than the promise, and
+reached by no program of the suite or of a campaign before. A component
+read out of a value that no name holds, through two components or more
+(`[named {s, 4}][0].at`, `shelf {…}.items[1].at`, `[[…]][1][2]`), or a
+component that is no `copy` read where it stands by `len`, `clone` or
+`=` (`len([named {s, 4}][0].name)`), destroyed the value twice or read
+it after it was freed. Compiled code took the inner component out as a
+value and destroyed the temporary that held it (`Expr::Index` read its
+vector by `emit_read_operand` and released it), and the outer reader
+then treated that component as a temporary of its own and destroyed it
+again: a text in the element was freed twice, and the link of a future
+was freed and then read, which is how the clause file of the promise
+showed it (`gone_with_a_read_element`). The erased semantics destroys
+the value once, when the reader of the component is done ([E-Temp],
+`erased::eval_read`). A read operand is now a place, or a component of a
+temporary together with the temporary that owns it
+(`ReadOperand::OwnedTemp` has the address of the component and that of
+its owner), and `emit_read_operand` walks fields, elements and boxes out
+of a temporary to it; the temporary is destroyed once and whole. Text
+interpolation had a walk of its own for the same reason and uses this
+one. Held by `v2/tests/slice2/checked_temporary_paths.core` (six
+controls that the checker accepts, run in compiled code at both levels
+by `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does`
+and counted by `a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen`):
+before the change each of its six runs ended the native binary by a
+signal. Six breaks of the walk each fail those tests.
+
+**Promises in compiled code, and the header's stand-in** (16 December
+2026, oracle section 16.230). Compiled code has the link of a promise,
+the four forms, the waits of a root and of a member (in a callee too),
+and the end of a run at rest; `codegen::promises_not_compiled` is gone.
+The runs of the clause file and of the Rails file that end, and those of
+two files written for compiled code (`v2/tests/promises/alone.core`, 26
+runs of a program with no task set; `callees.core`, 80 runs of tasks
+that wait for a link in a callee, are stopped there, take a member's
+fault there, and are woken by the cancellation of a set or of the root,
+with the last turn at which a request to cancel still finds the task
+waiting and the first at which it is too late both stated), end in
+compiled code as in the oracle and the erased semantics, at both widths
+and both levels (`v2/tests/promises_native.rs`). **The C header of a
+program that uses a promise is not written:** `vn2 emit-c` refuses it by
+a stand-in, `codegen::promises_have_no_header`, which names the first
+declaration that uses one, so no C host runs such a program and what a
+program's own code does at rest (it stops the process, [R7]) is
+compiled and not run. The two tests that held the old stand-in hold this
+one now; their old expectation, that the code of such a program is
+refused, was right for a backend without links and is wrong since. The
+generator writes no promise, so no campaign reaches links.
+Breaks: 81 of the links, each made alone; 76 fail a test, and the five
+that pass every test change nothing that a run shows (oracle section
+16.230 explains each).
+
 ## 8. Rails reader and formatter (`surface.rs`)
 
 **RS1. 1 of the 17 corpus files reads** **(reproduced)**, and that one prints
@@ -5999,6 +6055,7 @@ A finding is closed here with the date and the test that holds it.
 | RB31 | Closed 13 December 2026. A select whose condition was the value of a decision lost its `!unpredictable` mark in LLVM's InstCombine; compiled code now reads such a condition through the decision's tag, and the generic ordered search matches Rust's `partition_point` on x86-64 (section 7, oracle sections 16.205 to 16.207). Test: `selects_run_in_compiled_code_as_in_the_oracle_e_select`. |
 | RB32 | Found and closed 14 December 2026. The C header defined a struct before a variant or an outcome that it holds by value, and C refused it; they are defined first now (section 7, oracle section 16.210). Test: `a_struct_that_holds_a_variant_or_an_outcome_has_a_header_that_c_accepts_rb32` (`v2/tests/c_header_order.rs`). |
 | RB33 | Found and closed 15 December 2026. The native harness freed nothing of what stands behind the borrows of a view among the arguments of an entry, so a run given a view of a vector that is not empty, or one that pushes through a borrow of its view, ended with an allocation live, which the driver reads as `undefined` ([R4]); no run of the suite or of a campaign was given such a view. `main` records the slots and frees them. Test `the_places_of_a_view_argument_are_said_and_freed` in `v2/tests/left_behind_native.rs` (oracle section 16.225). |
+| RB34 | Found and closed 16 December 2026. Compiled code destroyed a value that no name holds twice, or read it after it was freed, where a reader took a component out of it through two components or more (`[named {s, 4}][0].n`), or read a component that is no `copy` where it stands by `len`, `clone` or `=`; older than the promise, whose clause file showed it. A read operand is a place or a component of a temporary with the temporary that owns it, which is destroyed once ([E-Temp]). Test `v2/tests/slice2/checked_temporary_paths.core`, run by `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` and counted by `a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen` in `v2/tests/backend_slice2.rs` (oracle section 16.230). |
 | RB22 | Found and closed 9 December 2026. Expansion took a decision on a callable parameter for a call of the control of its name, and could put in place a callee that decides on that control, where the parameter takes the decision. `expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14` (`v2/tests/closures.rs`); three mutants each fail it |
 | RB21 | Found and closed 5 December 2026. `fresh_names_follow_declaration_order_rb21` and the signature-width matrix compare exact expansions. |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |

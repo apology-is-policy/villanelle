@@ -1342,14 +1342,17 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
             "checked_release_order.core",
             "checked_skipped_bodies.core",
             "checked_take.core",
+            "checked_temporary_paths.core",
             "erased_nested_ownership.core",
             "scripted_outcome_types.core",
         ]
     );
     // `checked_cond_data.core` (15 runs) since 9 December 2026: conditionals
     // of strings, structs and vectors, which the checker accepts whole;
-    // `checked_float_tree.core` (5 runs) since 12 December 2026.
-    assert_eq!(runs, 325);
+    // `checked_float_tree.core` (5 runs) since 12 December 2026;
+    // `checked_temporary_paths.core` (6 runs) since 16 December 2026: the
+    // components of values that no name holds (RB34).
+    assert_eq!(runs, 331);
 }
 
 /// `ir` with no string freed by the program: the calls that release a
@@ -1420,8 +1423,10 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     // literals and clones of literals the host gives, and `clone` of a
     // string that owns no storage owns none. `checked_float_tree.core` adds
     // 10 runs and no leak: it holds no string.
-    assert_eq!((runs, seen), (650, 58));
-    // The allocations of the fifteen files, at `-O0` and at `-O2`
+    // `checked_temporary_paths.core` adds 12 runs and 10 leaks: each of
+    // its controls but `nested_elements` builds strings by `trim`.
+    assert_eq!((runs, seen), (662, 68));
+    // The allocations of the sixteen files, at `-O0` and at `-O2`
     // (`checked_arithmetic.core` makes 3, the strings of `trim` in
     // `describe`; `checked_box.core` makes 69: one for each box that a run or its host
     // builds, a clone of one included, its three vector literals, the
@@ -1439,11 +1444,18 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
     // tail that needs room moves to the front of its storage, with no
     // allocation (oracle section 16.20): `checked_pop_first.core` made 25
     // and `checked_take.core` 40 while a tail was copied into a new buffer.
+    // `checked_temporary_paths.core` makes 46: 8 in `two_steps` (two
+    // vectors and six strings of `trim`), 9 in `nested_elements` (the
+    // three vectors of its argument and of each of its two clones), 9 in
+    // `through_boxes` (two vectors, three boxes, four strings), 8 in
+    // `measured` (three vectors and five strings; the clone of a literal
+    // owns none), 8 in `cloned` (a vector, four strings and three clones)
+    // and 4 in `compared` (a vector and three strings).
     assert_eq!(
         made,
         [
             3, 3, 69, 69, 34, 34, 2, 2, 4, 4, 21, 21, 80, 80, 1141, 1141, 50, 50, 19, 19, 2, 2, 7,
-            7, 32, 32, 0, 0, 0, 0
+            7, 32, 32, 46, 46, 0, 0, 0, 0
         ]
     );
 }

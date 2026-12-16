@@ -11648,6 +11648,247 @@ task waits for a link in a callee that it awaits. The names of the forms
 and of `deadlocked` are the author's ([proposal](sharing-proposal.md),
 section 8).
 
+### 16.230 Promises in compiled code, 16 December 2026
+
+The step that section 16.229 left for the backend: compiled code has the
+link of a promise, and the stand-in that refused every program with one
+(`codegen::promises_not_compiled`) is gone. The runs of the clause file
+and of the Rails file that end, and those of two files written for this
+step, end in compiled code as they do in the oracle and in the erased
+semantics, at both widths, unoptimized and optimized. **The promise is
+still not done.** The C interface of a program that uses one is not
+written: `vn2 emit-c` refuses such a program by a stand-in
+(`codegen::promises_have_no_header`), so no C host runs one, and what a
+program does at rest outside the native harness is compiled and not run.
+The generator writes no promise, so no campaign reaches this code. `await
+first` is neither specified nor built.
+
+- **The link** (`v2/src/codegen/links.rs`). A promise and a future are
+  each the address of their link ([R1]), which is storage of its own:
+  three words, the state (`open`, `full`, `spent`, `gone`; core section
+  6.12), the member task that waits for it and that task's scheduler, and
+  after them what was given, at the layout of the promised type. `promise`
+  asks the host for it, a request that the host may refuse as any other
+  ([E-Exhaust]), and which the frame refusal `promise` of the oracle
+  names. The link is freed when the second of its two ends goes: by
+  `give` or `abandon` on a link that is `gone`, or by the future where
+  the link is `full` or `spent`.
+- **The four forms.** `give` leaves the value at an open link, makes it
+  `full` and wakes a task that waits; on a link that is `gone` it frees
+  the link and the value is the giver's again (`gone`). `abandon` makes
+  an open link `spent` and wakes, or frees one that is `gone`. `await
+  take` reads the future through its borrow, gives up the turn, and with
+  the turn again completes by the state of the link: `given` takes the
+  value and makes the link `spent`, `abandoned` finds it `spent`, and
+  `cancelled` finds it still open.
+- **The ends of a scope.** A promise is an obligation, so no scope that
+  ends otherwise than by a fault or a stop holds one, and it needs no
+  drop; a fault or a stop releases it, which abandons it ([T3]). A future
+  needs a drop: it leaves its link ([T2]), an open one is `gone` from
+  then on, and what was given and not taken is destroyed with it, by the
+  drop of the promised type.
+- **Waiting** (`v2/src/codegen/task_set.ll`). The await has three shapes,
+  by where it stands. *In a program with no task set* the task is alone
+  in its run: it asks the host once whether its root is to cancel
+  (`@vn2_take_alone`), and has the turn where its link is not open or it
+  is cancelled. *In a root task of a program with sets* it chooses the
+  turns itself, as at `await next` (`@vn2_choose_taker`): it is task zero
+  while its link is not open or it is cancelled, its members take their
+  turns meanwhile, and a member's fault is delivered to it there
+  ([E-MemberFault]). *In a member task, or in an activation of one*, the
+  member blocks and gives up its turn (`@vn2_wait_link`), with the link
+  kept in its frame. The header of a member has one word more, the link
+  that it waits for, and the link names its waiter: `give` and `abandon`
+  find the task by the link (`@vn2_link_wake`), a cancelled set and a
+  cancelled root find it by the header (`@vn2_wake_takers`), an owner
+  that takes a member's fault is made ready as it is at a host await
+  (`@vn2_ready_owner`), and a stop clears both words, so that a link
+  whose future outlives the stopped task (a task that waited through a
+  borrow) names no one (`@vn2_detach_members`). The scheduler has one
+  word more, the count of the members that wait for a link, which the
+  two cancellations read before they walk the members. A member that
+  awaits `take`, in its body or in a callee, can be stopped there as one
+  that awaits the host can (`StopTargets` in `codegen/tasks.rs`), and a
+  program whose only await is a `take` asks the host in each turn
+  whether its root is to cancel (`root_cancel::needed`).
+- **A run at rest** ([E-Rest], [R7]). Where a task that chooses turns
+  (the root at `await take` or at `await next`) finds no task ready and
+  no member that waits for the host, the run is at rest. The host was
+  asked in that turn whether the root is to cancel, as in every turn of
+  the oracle's scheduler, so the request at the turn `n` wakes the tasks
+  exactly where it does in the oracle. The native harness ends such a
+  run and goes on with the next, and writes `DONE n deadlocked`; the
+  directives of a file that expect `deadlocked` are runs of compiled
+  code now (`script::native_runs`). A program's own code stops the
+  process (`@vn2_deadlock`, a trap), as it does where the execution is
+  `exhausted`: [R7] has release code wait only for a request that its
+  launch policy can still deliver, and the hosts that exist answer in
+  the turn or not at all. A launch policy that delivers a request later
+  is not built.
+
+**The code asked nothing of the specification.** [R1] and [R7] say what
+is built.
+
+**Found: RB34, a temporary destroyed twice** (review section 7). The
+clause file reads a field of an element of a vector that no name holds,
+`[holder {f, 4}][0].n`, and the compiled run died there. Compiled code
+took the element out of the vector as a value, destroyed the vector with
+its elements, and then destroyed the element again as the temporary of
+the field. The defect is older than the promise and needs none: any
+path of two components out of a value that no name holds, and any
+component that is no `copy` read by `len`, `clone` or `=`, freed
+storage twice, or read it after it was freed. A read operand is now
+either a place or a component of a temporary with the temporary that
+owns it (`IrEmitter::emit_read_operand`), and the temporary is destroyed
+once, by the reader of the last component, as the erased semantics
+destroys it ([E-Temp]). Text interpolation had a walk of its own for the
+same reason and uses this one. `v2/tests/slice2/checked_temporary_paths.core`
+(six controls, which the checker accepts: fields of elements, elements
+of fields, fields of fields, elements of elements, paths through boxes,
+and components measured, cloned and compared) runs in the suite of slice
+2 at both levels; before the change each of its six runs died in
+compiled code. The checker could not be given a literal vector of
+vectors there: it does not know the length of an element of a vector
+literal, so the nested vectors are clones of an argument whose lengths a
+precondition states.
+
+**A defect of this step's first draft, found before it was committed.**
+The first tests were the clause file and the Rails file, both programs
+with task sets, and compiled code named the type of a link's three words,
+which only the text for task sets defines. A program with a promise and
+no task set did not compile. `promises/alone.core` showed it; the three
+words are written out where a link is made.
+
+**Tests** (`v2/tests/promises_native.rs`, eight tests; each run is
+compared with the oracle and the erased semantics, and a compiled run
+that leaves an allocation live or frees one twice does not end as they
+do).
+
+- The clause file `promises/e_promise.core`: the 62 of its 71 runs that
+  end (54 `done`, one `faulted`, one `terminated`, six `deadlocked`), at
+  both widths and both levels. The Rails file: its 18 runs.
+- `promises/alone.core`, a program with no task set, which the checker
+  accepts whole: 26 runs, five of them `deadlocked` and one `faulted`.
+  What is promised owns storage (a text of `trim`, a struct that holds
+  one, a vector of boxes, a future of a text), given and taken, left at
+  the link, come back from a link that is gone, a full link within a
+  full link, a `take` in a callee and a link that passes into a `run`.
+  Its code has no scheduler, and its ten `take`s each call
+  `@vn2_take_alone`.
+- `promises/callees.core`, which the checker accepts whole (491
+  certificates): 80 runs, twelve of them `deadlocked`, in which a task
+  waits for a link inside a callee, one activation deep and two. A
+  member is woken there by what is given, by an abandoned promise, by
+  the cancellation of its set after it began to wait and before its
+  first turn, and by the host's request to cancel the root: 35 runs
+  carry such a request, and for each shape the last turn at which it
+  still finds the task waiting and the first at which it comes too late
+  are both stated. A member is stopped there when its owner faults in
+  its own turn, and when the host gives a fault to an owner that does
+  not unwind in its own turn, so that only its `take` makes the member
+  one that can be stopped; nothing after a `take` at which a task is
+  stopped, or takes a fault, runs. One that waited through a borrow
+  leaves the future where it is, and what is given afterwards is taken
+  by the owner; a member that holds the promise in a callee is stopped
+  and the one that waits is woken with `abandoned`; a task that owns a
+  set, the root or a member, takes the fault of a member of it where it
+  waits, and a member that does so through a borrow of its owner's
+  future is forgotten by the link; one member gives in a callee what
+  another takes in a callee; the root waits in a callee while a member
+  holds the promise; a member that took what was given is stopped where
+  it waits for the host, after which the root comes to rest at a `take`;
+  and the root and a member each wait for the link that the other
+  gives, which is a run at rest unless the host cancels the root.
+  Section 16.229 said that no run cancels the root while a task waits
+  for a link in a callee: these do. The callers of the three ways to
+  wait are counted: `@vn2_choose_taker` only from controls and
+  boundaries that a root runs, `@vn2_wait_link` only from members and
+  their nested activations.
+- A program whose only await is a `take` (five runs, two of them at
+  rest): the host is asked in each turn whether its root is to cancel,
+  so a `take` that waits ends `cancelled` where the request comes in
+  time, and the run is at rest where it comes too late.
+- The frame refusal `promise` ends the compiled run as it ends the
+  oracle's, `exhausted` before the link is made and whole where the run
+  is given the links it asks for, in the same process twice.
+- Each request for storage of 53 runs of the three files (17, 25 and
+  11) is refused in turn (the link, the frame of an activation that
+  waits, what is given): 152 refusals (39, 95 and 18) end a run
+  `exhausted` with the beginning of its trace, and the same run after
+  each ends as it does alone, at 64 bits unoptimized and at 32 bits
+  optimized.
+- The code of each of the four files without the harness is a module
+  that `clang` accepts, at both widths and both levels.
+
+The two tests that held the old stand-in (`v2/tests/promises.rs`,
+`promises_rails.rs`) asked `emit_llvm`, the harness and `vn2 emit-llvm`
+for the refusal. That was right for a backend without links and is wrong
+now: they hold the header's stand-in, and ask that the code of each
+program is emitted. The test that section 16.229 names,
+`compiled_code_refuses_a_program_with_a_promise_by_name`, is
+`the_c_header_of_a_program_with_a_promise_is_refused_by_name` since, and
+the same for the Rails file.
+
+**Breaks.** 87 changes of the code, each made alone and run against the
+tests of this step. Six of RB34's walk, each of which fails the tests of
+slice 2. 81 of the links: 34 in `links.rs`, 35 in `task_set.ll`, seven
+in `codegen.rs`, two in `tasks.rs`, two in `script.rs` and one in
+`root_cancel.rs`. 65 failed a test at once. Of the 16 others, one did
+not build and was written again, and 15 passed every test; each led to
+a scenario or a test above (the program whose only await is a `take`
+among them), after which 11 fail. Five pass every test, and none can
+change what a run shows:
+
+- *the count of the members that wait for a link stays where a member
+  is woken*, and *a stopped member that waited is still counted*: the
+  count is read only to decide whether a cancellation walks the members
+  of a set, and the walk asks each header whether its member waits. A
+  count too high costs a walk; one too low would skip a member, and the
+  break that counts no member that waits fails.
+- *a stopped member still names its link*: a stopped member is out of
+  its scheduler's list, so nothing reads its header, and `@vn2_spawn`
+  clears the word where the frame is used again.
+- *a task alone picks no turn at its `take`*: in a program with no task
+  set a run has one task, and a choice among one changes nothing; the
+  pick is kept so that compiled code asks the host what the oracle's
+  scheduler asks at every turn.
+- *the root that waits for a link does not first take a member's fault
+  that is pending*: a member's fault is recorded only where a member has
+  just taken its turn (`@vn2_step_member`), each loop that chooses turns
+  returns right after that step, and the task that owns the set asks for
+  the fault right after its await, takes it, or is stopped and returns
+  to its owner; an owner that runs in a member is made ready at once
+  (`@vn2_ready_owner`). So no loop is entered with a fault pending. The
+  guard is copied from `@vn2_choose_owner_polled`, which has the same
+  entry.
+
+**The code of programs without a promise.** The old `vn2` (`c18fe2a2`)
+and the new one were given each `.core` and `.rails` file under
+`v2/tests` at both widths: 584 files, 1,168 emissions. 544 are the same
+text, 448 are refused by both (the 223 files that the suite holds to be
+refused, and a module that one of them imports), and the eight that only the old one refuses are the four files
+of the promise. 168 differ. In the 164 of the 82 programs with task
+sets, every function of the program is the same once the functions of
+`task_set.ll` are set aside, the names of the values in a function are
+renumbered, and an index of the old code into a member, its header or
+an ordered member past the seventh word is moved by one: they differ by
+the two words, by the type of a link, by `@vn2_deadlock`, and by the
+functions of a link in the text for task sets, which such a program
+defines and never calls. The other four are the two files of RB34's
+paths, `checked_box.core` and `checked_temporary_paths.core`: their
+controls read a component of a temporary in place and destroy it once,
+with one new drop function, and the rest of their code is the same but
+for the numbers of its functions.
+
+Not done, and where it stands. No C host runs a program with a promise:
+the header is refused by its stand-in, so what a program's own code does
+at rest is accepted by `clang` and run by nothing. The generator writes
+no promise, so no campaign reaches links: this step rests on the four
+files and the tests above. A launch policy that delivers a request to
+cancel after the run came to rest is not built. `await first` is neither
+specified nor built. The names of the forms and of `deadlocked` are the
+author's ([proposal](sharing-proposal.md), section 8).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

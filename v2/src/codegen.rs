@@ -28,6 +28,7 @@ mod as_text;
 mod cycles;
 mod guarded_merge;
 mod host_wait;
+mod links;
 mod root_cancel;
 mod tasks;
 mod text_join;
@@ -689,27 +690,33 @@ fn closed_away() -> ! {
     unreachable!("compiled code is emitted for the closed program")
 }
 
-/// Refuses a program that uses a promise or a future: compiled code does
-/// not have them yet (core [E-Promise], [E-Give], [E-Abandon], [E-Take];
-/// the oracle and the erased semantics run them, and the checker has
-/// their rules). A stand-in for the code of a link, named as one in the
-/// review. The answer names the first declaration that uses one.
-pub fn promises_not_compiled(program: &Program) -> Result<(), String> {
+/// Refuses the C header of a program that uses a promise or a future: the
+/// C interface of such a program is not written yet (compiled code has the
+/// link, `codegen/links.rs`). A stand-in, named as one in the review. The
+/// answer names the first declaration that uses one.
+pub fn promises_have_no_header(program: &Program) -> Result<(), String> {
     match program.first_use_of_a_promise() {
-        Some(found) => Err(format!("promises are not compiled yet: {found}")),
+        Some(found) => Err(format!(
+            "the C header of a program with a promise is not written yet: {found}"
+        )),
         None => Ok(()),
     }
 }
 
-/// No promise and no future reaches the emitter: [`promises_not_compiled`]
-/// refuses a program that uses one before any code is emitted.
-fn promise_refused() -> ! {
-    unreachable!("a program that uses a promise or a future is refused before code is emitted")
+/// No promise and no future reaches the header: [`promises_have_no_header`]
+/// refuses a program that uses one before a header is written.
+fn no_header_for_a_promise() -> ! {
+    unreachable!("the header of a program that uses a promise or a future is refused")
 }
 
 fn needs_drop(program: &Program, ty: &Type) -> bool {
     match ty {
-        Type::Promise(_) | Type::Future(_) => promise_refused(),
+        // A promise is an obligation: no scope that ends otherwise than by
+        // a fault or a stop holds one ([O5]), and those release it
+        // (`needs_runtime_cleanup`). A future leaves its link where it is
+        // destroyed ([E-Take], [T2]).
+        Type::Promise(_) => false,
+        Type::Future(_) => true,
         Type::Cell(inner) => needs_drop(program, inner),
         Type::Callable(_) => closed_away(),
         Type::Bool | Type::Int(_) | Type::Float(_) | Type::Ref(_, _) | Type::Resource(_, _) => {
@@ -914,7 +921,8 @@ fn is_text_span(ty: &Type) -> bool {
 
 fn llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
-        Type::Promise(_) | Type::Future(_) => promise_refused(),
+        // Each end is the address of its link ([R1]).
+        Type::Promise(_) | Type::Future(_) => "ptr".to_string(),
         Type::Cell(inner) => llvm_ty(program, inner, usize_bits),
         Type::Callable(_) => closed_away(),
         _ if is_slice(ty) => "%vn2.slice".to_string(),
@@ -1035,7 +1043,7 @@ fn c_header_scalar_ty(ty: &Type, usize_bits: u32) -> &'static str {
 
 fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
-        Type::Promise(_) | Type::Future(_) => promise_refused(),
+        Type::Promise(_) | Type::Future(_) => no_header_for_a_promise(),
         Type::Cell(inner) => c_header_value_ty(program, inner, usize_bits),
         Type::Callable(_) => closed_away(),
         Type::Bool
@@ -1127,7 +1135,7 @@ fn align_up(offset: usize, align: usize) -> usize {
 fn type_size_align(program: &Program, ty: &Type, usize_bits: u32) -> (usize, usize) {
     let u_bytes = if usize_bits <= 32 { 4 } else { 8 };
     match ty {
-        Type::Promise(_) | Type::Future(_) => promise_refused(),
+        Type::Promise(_) | Type::Future(_) => (8, 8),
         Type::Cell(inner) => type_size_align(program, inner, usize_bits),
         Type::Callable(_) => closed_away(),
         Type::Float(FloatType::F32) => (4, 4),
@@ -1256,8 +1264,11 @@ fn has_emit_builtin(program: &Program) -> bool {
     })
 }
 
-fn has_control_await(program: &Program) -> bool {
-    operations(program).any(|op| matches!(op, Operation::AwaitControl(_)))
+/// Whether a task of the program gives up its turn at an await of a
+/// control or of `take`: the host then chooses among the ready tasks.
+fn has_await(program: &Program) -> bool {
+    operations(program)
+        .any(|op| matches!(op, Operation::AwaitControl(_) | Operation::AwaitTake { .. }))
 }
 
 fn defined_await_targets(program: &Program) -> impl Iterator<Item = ControlId> + '_ {
@@ -1387,7 +1398,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
             "uint64_t vn2_pick_waiting(void *const *states, uint64_t count);"
         );
     }
-    if has_control_await(program) || tasks::uses_sets(program) {
+    if has_await(program) || tasks::uses_sets(program) {
         let _ = writeln!(out, "uint64_t vn2_pick_turn(uint64_t ready_count);");
     }
     if uses_slice2_data {
@@ -1833,6 +1844,10 @@ struct RuntimeRegistry<'a> {
     /// (oracle section 16.45), or none where a map stays a sorted array.
     map_tree: Option<MapOrder>,
     needed_libc: bool,
+    /// The helpers of a link (`links::emit_support`), and among them the
+    /// wait of a task that is alone in its run.
+    needed_links: bool,
+    needed_take_alone: bool,
     needed_str: bool,
     needed_text_join: bool,
     /// `@vn2_utf8_prefix`, the validation that `as_text` asks ([E-AsText]).
@@ -1893,6 +1908,8 @@ impl<'a> RuntimeRegistry<'a> {
             refused_frame: None,
             map_tree: None,
             needed_libc: false,
+            needed_links: false,
+            needed_take_alone: false,
             needed_str: false,
             needed_text_join: false,
             needed_utf8_prefix: false,
@@ -2156,6 +2173,16 @@ impl<'a> RuntimeRegistry<'a> {
                 let et = self.intern_type(&e);
                 self.require_drop(et);
             }
+            // A future leaves its link, and what was given and not taken
+            // is destroyed with it ([E-Take]).
+            Type::Future(e) => {
+                self.needed_libc = true;
+                self.needed_links = true;
+                if needs_drop(self.program, &e) {
+                    let et = self.intern_type(&e);
+                    self.require_drop(et);
+                }
+            }
             Type::Map(k, v) => {
                 self.needed_libc = true;
                 if needs_drop(self.program, &k) {
@@ -2242,6 +2269,20 @@ impl<'a> RuntimeRegistry<'a> {
             Type::Cell(e) => {
                 let et = self.intern_type(&e);
                 self.require_release(et);
+            }
+            // A promise that is released is abandoned ([E-Abandon]), and a
+            // future leaves its link as where it is dropped.
+            Type::Promise(_) => {
+                self.needed_libc = true;
+                self.needed_links = true;
+            }
+            Type::Future(e) => {
+                self.needed_libc = true;
+                self.needed_links = true;
+                if needs_runtime_cleanup(self.program, &e) {
+                    let et = self.intern_type(&e);
+                    self.require_release(et);
+                }
             }
             Type::Map(k, v) => {
                 self.needed_libc = true;
@@ -2599,7 +2640,19 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
             out,
             "declare void @llvm.trap()\n\ndefine internal void @vn2_exhaust() cold noreturn nounwind {{\n  call void @llvm.trap()\n  unreachable\n}}\n"
         );
+        // [E-Rest] in a program ([R7]): the scheduler has no task to give
+        // the turn and no operation of the host to wait for, and the host,
+        // asked in that turn, cancelled no root. The execution ends
+        // `deadlocked` as its system ends a process. The native harness
+        // defines its own, which ends the run and goes on with the next.
+        if reg.has_task_sets || reg.needed_take_alone {
+            let _ = writeln!(
+                out,
+                "define internal void @vn2_deadlock() cold noreturn nounwind {{\n  call void @llvm.trap()\n  unreachable\n}}\n"
+            );
+        }
     }
+    links::emit_support(out, reg);
 
     let zext_u_to_64 = |val: &str, tmp: &mut String, out_buf: &mut String| -> String {
         if u == "i64" {
@@ -3777,6 +3830,16 @@ fn emit_type_cleanup(out: &mut String, reg: &RuntimeRegistry<'_>, tid: usize, is
             let _ = writeln!(out, "  call fastcc void @vn2_{fname}_{itid}(ptr %p)");
             let _ = writeln!(out, "  ret void");
         }
+        Type::Promise(_) => links::cleanup_promise(out, is_release),
+        Type::Future(promised) => {
+            let inner = predicate(program, promised)
+                .then(|| format!("vn2_{fname}_{}", reg.type_ids[promised.deref_type()]));
+            links::cleanup_future(
+                out,
+                &links::layout(program, promised, reg.usize_bits),
+                inner.as_deref(),
+            );
+        }
         Type::Vector(elem) => {
             let e_ll = llvm_ty(program, elem, reg.usize_bits);
             let _ = writeln!(out, "  %v = load %vn2.vec, ptr %p");
@@ -4570,9 +4633,17 @@ enum VarAccess<'b> {
     ControlSlots(&'b ControlBody),
 }
 
+/// Where a reader finds an operand that it does not consume.
 enum ReadOperand {
     PlacePtr(String),
-    OwnedTemp { ptr: String, ty: Type },
+    /// A value that no name holds, or a component of one ([E-Temp]): the
+    /// reader finds its operand at `ptr`, and when it is done the value at
+    /// `owner`, of the type `ty`, is destroyed, once and whole.
+    OwnedTemp {
+        ptr: String,
+        owner: String,
+        ty: Type,
+    },
 }
 
 impl<'a, 'r> IrEmitter<'a, 'r> {
@@ -4892,8 +4963,8 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
     }
 
     fn finish_read_operand(&mut self, op: ReadOperand) {
-        if let ReadOperand::OwnedTemp { ptr, ty } = op {
-            self.emit_drop_ptr(&ptr, &ty);
+        if let ReadOperand::OwnedTemp { owner, ty, .. } = op {
+            self.emit_drop_ptr(&owner, &ty);
         }
     }
 
@@ -5065,12 +5136,58 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             let value = self.emit_expr(expr, access);
             return ReadOperand::PlacePtr(self.borrow_target(&value, &expr.ty()));
         }
+        // A component of a value that no name holds is read where that
+        // value is, and the value is destroyed once, when the reader of
+        // the component is done ([E-Field], [E-Index], [E-Temp]). Taken
+        // out as a value first, the component would be read in a value
+        // already destroyed, and destroyed again by its own reader (RB34).
+        let component = match expr {
+            Expr::Field(base, sid, fidx, _) => {
+                let whole = self.emit_read_operand(base, access);
+                let s_ll = self.llvm_ty(&Type::Struct(*sid, String::new()));
+                let from = self.read_operand_ptr(&whole).to_string();
+                let at = self.fresh_reg();
+                let _ = writeln!(
+                    self.code,
+                    "  {at} = getelementptr {s_ll}, ptr {from}, i32 0, i32 {fidx}"
+                );
+                Some((whole, at))
+            }
+            Expr::Index(base, idx_expr, elem_ty) => {
+                let whole = self.emit_read_operand(base, access);
+                let idx_val = self.emit_expr(idx_expr, access);
+                let from = self.read_operand_ptr(&whole).to_string();
+                let at = self.vector_element_ptr(&from, &idx_val, elem_ty);
+                Some((whole, at))
+            }
+            // What a box holds is in the box's storage ([E-Box]).
+            Expr::Unbox(inner, _) => {
+                let whole = self.emit_read_operand(inner, access);
+                let from = self.read_operand_ptr(&whole).to_string();
+                let at = self.fresh_reg();
+                let _ = writeln!(self.code, "  {at} = load ptr, ptr {from}");
+                Some((whole, at))
+            }
+            _ => None,
+        };
+        if let Some((whole, at)) = component {
+            return match whole {
+                ReadOperand::PlacePtr(_) => ReadOperand::PlacePtr(at),
+                ReadOperand::OwnedTemp { owner, ty, .. } => {
+                    ReadOperand::OwnedTemp { ptr: at, owner, ty }
+                }
+            };
+        }
         let val = self.emit_expr(expr, access);
         let ty = expr.ty().deref_type().clone();
         let ll = self.llvm_ty(&ty);
         let tmp = self.alloc_temp(&ll);
         let _ = writeln!(self.code, "  store {ll} {val}, ptr {tmp}");
-        ReadOperand::OwnedTemp { ptr: tmp, ty }
+        ReadOperand::OwnedTemp {
+            ptr: tmp.clone(),
+            owner: tmp,
+            ty,
+        }
     }
 
     fn emit_exprs_ordered(&mut self, exprs: &[Expr], access: &VarAccess<'_>) -> Vec<String> {
@@ -5297,20 +5414,20 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                     let _ = writeln!(self.code, "  {r} = extractvalue {s_ll} {b_val}, {fidx}");
                     r
                 } else {
-                    // A field of a temporary, which is destroyed once the
-                    // field is read ([E-Temp]); the field is a copy ([O3]).
-                    let b_val = self.emit_expr(base, access);
-                    let tmp = self.alloc_temp(&s_ll);
-                    let _ = writeln!(self.code, "  store {s_ll} {b_val}, ptr {tmp}");
+                    // A field of a temporary, or of a component of one,
+                    // which is destroyed once the field is read ([E-Temp]);
+                    // the field is a copy ([O3]).
+                    let whole = self.emit_read_operand(base, access);
+                    let from = self.read_operand_ptr(&whole).to_string();
                     let gep = self.fresh_reg();
                     let _ = writeln!(
                         self.code,
-                        "  {gep} = getelementptr {s_ll}, ptr {tmp}, i32 0, i32 {fidx}"
+                        "  {gep} = getelementptr {s_ll}, ptr {from}, i32 0, i32 {fidx}"
                     );
                     let f_ll = self.llvm_ty(&decl_fty);
                     let r = self.fresh_reg();
                     let _ = writeln!(self.code, "  {r} = load {f_ll}, ptr {gep}");
-                    self.emit_drop_ptr(&tmp, base.ty().deref_type());
+                    self.finish_read_operand(whole);
                     r
                 };
                 if matches!(decl_fty, Type::Ref(_, _)) && !matches!(fty, Type::Ref(_, _)) {
@@ -7233,7 +7350,58 @@ fn emit_operation_call(
 
     match op_kind {
         Operation::Parameter { .. } => closed_away(),
-        Operation::AwaitTake { .. } => promise_refused(),
+        // The promise, by the type that its contract has for what is
+        // promised (`codegen/links.rs`).
+        Operation::Builtin {
+            op: BuiltinOp::Promise,
+            ..
+        } => {
+            let Type::Promise(promised) = &contract[0].fields[0].ty else {
+                unreachable!("`promise` makes a promise ([C1])");
+            };
+            links::promise(em, promised, &out_slots);
+            on_done(em, "0", &out_slots, Vec::new());
+        }
+        Operation::Builtin {
+            op: BuiltinOp::Give,
+            ..
+        } => {
+            let promised = &contract[1].fields[0].ty;
+            let tag = links::give(em, body, arguments, promised, &out_slots);
+            on_done(em, &tag, &out_slots, Vec::new());
+        }
+        Operation::Builtin {
+            op: BuiltinOp::Abandon,
+            ..
+        } => {
+            links::abandon(em, body, arguments);
+            on_done(em, "0", &out_slots, Vec::new());
+        }
+        Operation::AwaitTake { .. } => {
+            let promised = &contract[0].fields[0].ty;
+            let tag = links::take(
+                em,
+                body,
+                arguments,
+                promised,
+                &out_slots,
+                &|em| stop_activation(em, b_id, s_idx),
+                &|em, scheduler| {
+                    if em.member_faults {
+                        tasks::member_fault(
+                            em,
+                            body,
+                            scheduler,
+                            None,
+                            &|_| {},
+                            &|em, message| emit_unwind(em, b_id, s_idx, message),
+                            &|em| stop_activation(em, b_id, s_idx),
+                        );
+                    }
+                },
+            );
+            on_done(em, &tag, &out_slots, Vec::new());
+        }
         Operation::AwaitNext(_, _) => unreachable!("handled before allocating output slots"),
         Operation::Control(cid) | Operation::RunControl(cid) | Operation::AwaitControl(cid) => {
             let callee = &program.controls[*cid];
@@ -7356,8 +7524,8 @@ fn emit_operation_call(
             let stop_call = |em: &mut IrEmitter<'_, '_>| {
                 host_views.finish(em, callee, None, &out_slots);
                 for op in &temp_drops {
-                    if let ReadOperand::OwnedTemp { ptr, ty } = op {
-                        em.emit_drop_ptr(ptr, ty);
+                    if let ReadOperand::OwnedTemp { owner, ty, .. } = op {
+                        em.emit_drop_ptr(owner, ty);
                     }
                 }
                 stop_activation(em, b_id, s_idx);
@@ -7367,8 +7535,8 @@ fn emit_operation_call(
             let deliver = |em: &mut IrEmitter<'_, '_>, message: &str| {
                 host_views.finish(em, callee, None, &out_slots);
                 for op in temp_drops.iter().rev() {
-                    if let ReadOperand::OwnedTemp { ptr, ty } = op {
-                        em.emit_drop_ptr(ptr, ty);
+                    if let ReadOperand::OwnedTemp { owner, ty, .. } = op {
+                        em.emit_drop_ptr(owner, ty);
                     }
                 }
                 emit_unwind(em, b_id, s_idx, message);
@@ -7477,8 +7645,8 @@ fn emit_operation_call(
 
             if fslot.is_some() || tslot.is_some() {
                 for td in temp_drops.iter().rev() {
-                    if let ReadOperand::OwnedTemp { ptr, ty } = td {
-                        em.emit_drop_ptr(ptr, ty);
+                    if let ReadOperand::OwnedTemp { owner, ty, .. } = td {
+                        em.emit_drop_ptr(owner, ty);
                     }
                 }
                 temp_drops.clear();
@@ -7676,7 +7844,9 @@ fn emit_builtin_call(
 ) {
     let u = em.usize_ty();
     match op {
-        BuiltinOp::Promise | BuiltinOp::Give | BuiltinOp::Abandon => promise_refused(),
+        BuiltinOp::Promise | BuiltinOp::Give | BuiltinOp::Abandon => {
+            unreachable!("`emit_operation_call` gives the forms of a promise to `links`")
+        }
         BuiltinOp::TextStep => text_step::emit(em, body, arguments, out_slots, on_done),
         BuiltinOp::AsText => as_text::emit(em, body, arguments, out_slots, on_done),
         BuiltinOp::TotalOrder => emit_total_order(em, body, arguments, out_slots, on_done),
@@ -9156,7 +9326,6 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     let closed = crate::closing::closed(program);
     let program = &*closed;
     check_symbol_names(program)?;
-    promises_not_compiled(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     // A map past one leaf is a counted B+tree (oracle section 16.47).
     reg.map_tree = Some(PRODUCTION_MAP_ORDER);
@@ -9209,7 +9378,7 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
         false,
     );
     root_cancel::emit_support(&mut decls_out, &mut reg, false);
-    if has_control_await(program) || reg.has_task_sets {
+    if has_await(program) || reg.has_task_sets {
         let _ = writeln!(decls_out, "declare i64 @vn2_pick_turn(i64)");
     }
     let mut type_out = String::new();
@@ -10827,7 +10996,6 @@ pub fn emit_native_harness_with_frame_refusal(
         ));
     }
     check_symbol_names(program)?;
-    promises_not_compiled(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;
     reg.map_tree = Some(HARNESS_MAP_ORDER);
@@ -10891,7 +11059,7 @@ pub fn emit_native_harness_with_frame_refusal(
         true,
     );
     root_cancel::emit_support(&mut ext_code, &mut reg, true);
-    let picks_turns = has_control_await(program) || reg.has_task_sets;
+    let picks_turns = has_await(program) || reg.has_task_sets;
     if picks_turns || !host_waits.is_empty() {
         ext_code.push_str(
             "%vn2.choices = type { ptr, i64 }
@@ -11511,12 +11679,14 @@ scripted:
         if control.is_async {
             call_args.push("ptr null".into());
         }
-        // A run that ends `exhausted` comes back here from `@vn2_exhaust`
-        // and goes on with the next run. What it holds is the harness's now:
-        // nothing is released and nothing is counted live ([E-Exhaust]).
+        // A run that ends `exhausted` comes back here from `@vn2_exhaust`,
+        // and one that ends `deadlocked` from `@vn2_deadlock`, and the
+        // harness goes on with the next run. What the run holds is the
+        // harness's now: nothing is released and nothing is counted live
+        // ([E-Exhaust], [E-Rest]).
         let _ = writeln!(
             main_out,
-            "  %r{run_idx}_jumped = call i32 @_setjmp(ptr @vn2_h_jmp) returns_twice\n  %r{run_idx}_back = icmp ne i32 %r{run_idx}_jumped, 0\n  br i1 %r{run_idx}_back, label %r{run_idx}_exh, label %r{run_idx}_call\nr{run_idx}_exh:\n  call i32 (ptr, ...) @printf(ptr @h_fmt_exhausted, i32 {run_idx})\n  store i64 0, ptr @vn2_h_live\n  br label %r{run_idx}_next\nr{run_idx}_call:"
+            "  %r{run_idx}_jumped = call i32 @_setjmp(ptr @vn2_h_jmp) returns_twice\n  %r{run_idx}_back = icmp ne i32 %r{run_idx}_jumped, 0\n  br i1 %r{run_idx}_back, label %r{run_idx}_exh, label %r{run_idx}_call\nr{run_idx}_exh:\n  %r{run_idx}_rest = icmp eq i32 %r{run_idx}_jumped, 2\n  %r{run_idx}_how = select i1 %r{run_idx}_rest, ptr @h_fmt_deadlocked, ptr @h_fmt_exhausted\n  call i32 (ptr, ...) @printf(ptr %r{run_idx}_how, i32 {run_idx})\n  store i64 0, ptr @vn2_h_live\n  br label %r{run_idx}_next\nr{run_idx}_call:"
         );
         if let Some(refusal) = spec.refusal {
             // The host refuses the request for storage of the run that
@@ -11748,11 +11918,17 @@ grant:
         "@vn2_capacity = internal global i64 -1
 @vn2_h_jmp = internal global [64 x i64] zeroinitializer, align 16
 @h_fmt_exhausted = private unnamed_addr constant [19 x i8] c\"DONE %d exhausted\\0A\\00\"
+@h_fmt_deadlocked = private unnamed_addr constant [20 x i8] c\"DONE %d deadlocked\\0A\\00\"
 declare i32 @_setjmp(ptr) returns_twice
 declare void @_longjmp(ptr, i32) noreturn
 
 define internal void @vn2_exhaust() cold noreturn nounwind {
   call void @_longjmp(ptr @vn2_h_jmp, i32 1)
+  unreachable
+}
+
+define internal void @vn2_deadlock() cold noreturn nounwind {
+  call void @_longjmp(ptr @vn2_h_jmp, i32 2)
   unreachable
 }
 ",

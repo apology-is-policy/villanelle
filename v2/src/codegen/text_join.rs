@@ -8,7 +8,9 @@ struct Part {
 }
 
 /// The place that supplies a segment, and any temporary that owns its storage.
-/// In particular, keep the parent of a projected string alive through the copy.
+/// In particular, the parent of a projected string stays alive through the
+/// copy: a component of a temporary is read where the temporary is
+/// (`emit_read_operand`).
 fn held_place(
     em: &mut IrEmitter<'_, '_>,
     expr: &Expr,
@@ -17,40 +19,8 @@ fn held_place(
     if let Some(ptr) = em.emit_expr_ptr_if_place(expr, access) {
         return (ptr, None);
     }
-    match expr {
-        Expr::Field(base, sid, field, _) => {
-            let (base, owner) = held_place(em, base, access);
-            let field_ptr = em.fresh_reg();
-            let _ = writeln!(
-                em.code,
-                "  {field_ptr} = getelementptr %vn2.struct.{sid}, ptr {base}, i32 0, i32 {field}"
-            );
-            (field_ptr, owner)
-        }
-        Expr::Unbox(base, _) => {
-            let (base, owner) = held_place(em, base, access);
-            let value = em.fresh_reg();
-            let _ = writeln!(em.code, "  {value} = load ptr, ptr {base}");
-            (value, owner)
-        }
-        Expr::Index(base, idx, ty) => {
-            let (base, owner) = held_place(em, base, access);
-            let idx = em.emit_expr(idx, access);
-            let ll = em.llvm_ty(ty);
-            let index = em.emit_zext_usize_to_i64(&idx);
-            let data = em.fresh_reg();
-            let element = em.fresh_reg();
-            let _ = writeln!(
-                em.code,
-                "  {data} = load ptr, ptr {base}\n  {element} = getelementptr {ll}, ptr {data}, i64 {index}"
-            );
-            (element, owner)
-        }
-        _ => {
-            let operand = em.emit_read_operand(expr, access);
-            (em.read_operand_ptr(&operand).to_owned(), Some(operand))
-        }
-    }
+    let operand = em.emit_read_operand(expr, access);
+    (em.read_operand_ptr(&operand).to_owned(), Some(operand))
 }
 
 /// A later constructor may consume an earlier segment's owner even though
@@ -91,7 +61,8 @@ fn segment(
                 let temp = em.alloc_temp("%vn2.string");
                 let _ = writeln!(em.code, "  store %vn2.string {descriptor}, ptr {temp}");
                 owner = Some(ReadOperand::OwnedTemp {
-                    ptr: temp,
+                    ptr: temp.clone(),
+                    owner: temp,
                     ty: Type::String,
                 });
             } else {

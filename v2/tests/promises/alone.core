@@ -1,0 +1,236 @@
+// Promises in a program with no task set (oracle section 16.230;
+// [E-Promise], [E-Give], [E-Abandon], [E-Take] and [E-Rest] of the core).
+// The one task of a run of this program holds both ends of every link:
+// where it awaits `take` on an open link, nothing wakes it but the host's
+// request to cancel its root. What is promised here owns storage (a text
+// of `trim`, a struct that holds one, a vector of boxes, a future of
+// one), so that a run of compiled code that leaves it live or destroys it
+// twice does not end as the oracle's ([R4]).
+
+struct named {name : string, at : u32}
+
+extern async control pause() ■ { ok {} │ cancelled {} } uses io
+
+// What was given before the task awaits is taken ([E-Take]).
+async control kept(s : string) ■ { got {v : string} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, ~f}
+    ⊤ ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {back}
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// A promise that was abandoned gives nothing ([E-Abandon]).
+async control let_down() ■ { got {v : string} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, ~f}
+    ⊤ ▷ d : Δ abandon(g) ▸ done {}
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// A second `take` after the value was taken selects `abandoned`.
+async control taken_twice(s : string) ■ { twice {v : string, w : string} │ once {v : string} │ other {} }
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, ~f}
+    ⊤ ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {back}
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {v} │ abandoned {} │ cancelled {}
+    t.given ▷ u : Δ await take(&~f) ▸ given {w} │ abandoned {} │ cancelled {}
+    u.given ▷ ■ twice {v, w}
+    u.abandoned ▷ ■ once {v}
+    ¬t.given ∨ u.cancelled ▷ ■ other {}
+
+// The task awaits `take` on a link that it alone could fill: the run is
+// at rest ([E-Rest]). The host's request to cancel wakes it with
+// `cancelled`, the link stays open, and what is given then is taken.
+async control alone(s : string) ■ { got {v : string} │ none {} │ late {v : string} │ other {} }
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, ~f}
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    ¬t.cancelled ▷ a : Δ abandon(g) ▸ done {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {back}
+    t.cancelled ▷ u : Δ await take(&~f) ▸ given {later} │ abandoned {} │ cancelled {}
+    u.given ▷ ■ late {later}
+    t.cancelled ∧ ¬u.given ▷ ■ other {}
+
+// Cancelled before it awaits `take`, the task takes what was given all
+// the same: `cancelled` is selected only where there is nothing to take.
+async control cancelled_and_given(s : string) ■ { got {v : string} │ none {} │ stopped {} │ unheld {} } uses io
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, ~f}
+    ⊤ ▷ w : Δ await pause() ▸ ok {} │ cancelled {}
+    w.ok ▷ a : Δ abandon(g) ▸ done {}
+    w.ok ▷ ■ unheld {}
+    w.cancelled ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {back}
+    w.cancelled ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// The same task with nothing given: `cancelled` at once where the host
+// asked, and at rest where it did not.
+async control cancelled_and_empty() ■ { stopped {} │ other {} } uses io
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, ~f}
+    ⊤ ▷ w : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    ⊤ ▷ a : Δ abandon(g) ▸ done {}
+    t.cancelled ▷ ■ stopped {}
+    ¬t.cancelled ▷ ■ other {}
+
+// `take` in a callee, through a borrow of the caller's future. `how`: 0
+// gives first, 1 abandons first, 2 leaves the link open, so that the
+// callee waits.
+async control takes_through(r : &~future⟨string⟩) ■ { got {v : string} │ none {} │ stopped {} }
+    ⊤ ▷ t : Δ await take(r) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+async control lends_its_future(s : string, how : u32) ■ { got {v : string} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, ~f}
+    ⊤ ▷ k : ? how = 0
+    ⊤ ▷ l : ? how = 1
+    k.true ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {back}
+    k.false ∧ l.true ▷ a : Δ abandon(g) ▸ done {}
+    ⊤ ▷ c : Δ await takes_through(&~f) ▸ got {v} │ none {} │ stopped {}
+    k.false ∧ l.false ▷ b : Δ abandon(g) ▸ done {}
+    c.got ▷ ■ got {v}
+    c.none ▷ ■ none {}
+    c.stopped ▷ ■ stopped {}
+
+// What was given and is not taken is destroyed with the future, at the
+// end of its scope.
+control left_at_the_link(s : string) ■ { came_back {v : named} │ left {} }
+    ⊤ ▷ p : Δ promise⟨named⟩() ▸ made {g, f}
+    ⊤ ▷ d : Δ give(g, named {trim(s), 4}) ▸ given {} │ gone {value}
+    d.gone ▷ ■ came_back {value}
+    d.given ▷ ■ left {}
+
+// The future is gone first: the giver has its value again ([E-Give]).
+control drops(f : future⟨named⟩) ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+control gone_with_its_scope(s : string) ■ { came_back {v : named} │ left {} }
+    ⊤ ▷ p : Δ promise⟨named⟩() ▸ made {g, f}
+    ⊤ ▷ c : Δ drops(f) ▸ done {}
+    ⊤ ▷ d : Δ give(g, named {trim(s), 4}) ▸ given {} │ gone {value}
+    d.gone ▷ ■ came_back {value}
+    d.given ▷ ■ left {}
+
+// A vector of boxes, left at the link and come back.
+control drops_a_vector(f : future⟨[box⟨string⟩]⟩) ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+control gives_a_vector(s : string, first : bool) ■ { came_back {v : [box⟨string⟩]} │ left {} }
+    ⊤ ▷ p : Δ promise⟨[box⟨string⟩]⟩() ▸ made {g, f}
+    ⊤ ▷ k : ? first
+    k.true ▷ c : Δ drops_a_vector(f) ▸ done {}
+    ⊤ ▷ d : Δ give(g, [box(trim(s)), box(clone(s))]) ▸ given {} │ gone {value}
+    d.gone ▷ ■ came_back {value}
+    d.given ▷ ■ left {}
+
+// A future that was given and is not taken leaves its own link when the
+// outer future goes: the inner giver finds it gone.
+control drops_outer(f : future⟨future⟨string⟩⟩) ■ { done {} }
+    ⊤ ▷ ■ done {}
+
+control given_a_future(s : string) ■ { inner_gone {v : string} │ other {} }
+    ⊤ ▷ p : Δ promise⟨future⟨string⟩⟩() ▸ made {g, f}
+    ⊤ ▷ q : Δ promise⟨string⟩() ▸ made {h, k}
+    ⊤ ▷ d : Δ give(g, k) ▸ given {} │ gone {back}
+    d.gone ▷ a : Δ abandon(h) ▸ done {}
+    d.given ▷ c : Δ drops_outer(f) ▸ done {}
+    d.given ▷ e : Δ give(h, trim(s)) ▸ given {} │ gone {other_back}
+    e.gone ▷ ■ inner_gone {other_back}
+    ¬e.gone ▷ ■ other {}
+
+// The inner link is full when the outer future goes with it: what the
+// inner link holds is destroyed too.
+control full_in_full(s : string) ■ { done {} }
+    ⊤ ▷ p : Δ promise⟨future⟨string⟩⟩() ▸ made {g, f}
+    ⊤ ▷ q : Δ promise⟨string⟩() ▸ made {h, k}
+    ⊤ ▷ e : Δ give(h, trim(s)) ▸ given {} │ gone {other_back}
+    ⊤ ▷ d : Δ give(g, k) ▸ given {} │ gone {back}
+    ⊤ ▷ ■ done {}
+
+// A future that was given is taken, and then taken from.
+async control relayed(s : string) ■ { got {v : string} │ other {} }
+    ⊤ ▷ p : Δ promise⟨future⟨string⟩⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨string⟩() ▸ made {h, k}
+    ⊤ ▷ d : Δ give(g, k) ▸ given {} │ gone {back}
+    ⊤ ▷ e : Δ give(h, trim(s)) ▸ given {} │ gone {other_back}
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {~inside} │ abandoned {} │ cancelled {}
+    t.given ▷ u : Δ await take(&~inside) ▸ given {value} │ abandoned {} │ cancelled {}
+    u.given ▷ ■ got {value}
+    ¬(t.given ∧ u.given) ▷ ■ other {}
+
+// A fault abandons the promise that its scope holds: the supervisor's
+// future finds it abandoned.
+boundary gives_up(g : promise⟨string⟩) {
+    ⊤ ▷ fault "the giver fails"
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control abandoned_by_a_fault() ■ { got {v : string} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, ~f}
+    ⊤ ▷ supervise gives_up(g)
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// A fault that leaves the entry unwinds an open link by both its ends
+// and a full one by its future, with what it holds.
+control faults_with_both(s : string) ■ { done {} } faults
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, f}
+    ⊤ ▷ q : Δ promise⟨string⟩() ▸ made {h, k}
+    ⊤ ▷ d : Δ give(h, trim(s)) ▸ given {} │ gone {back}
+    ⊤ ▷ fault "both ends go"
+    ⊤ ▷ ■ done {}
+
+// A link belongs to no run: the future passes into a run that the holder
+// of the promise starts, after it gave; and where it did not give, the
+// run inside is at rest.
+async control takes(f : future⟨string⟩) ■ { got {v : string} │ none {} │ stopped {} }
+    ⊤ ▷ ~mine : future⟨string⟩ := f
+    ⊤ ▷ t : Δ await take(&~mine) ▸ given {value} │ abandoned {} │ cancelled {}
+    t.given ▷ ■ got {value}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+control starts_a_run(s : string, gives : bool) ■ { got {v : string} │ none {} │ stopped {} }
+    ⊤ ▷ p : Δ promise⟨string⟩() ▸ made {g, f}
+    ⊤ ▷ k : ? gives
+    k.true ▷ d : Δ give(g, trim(s)) ▸ given {} │ gone {back}
+    ⊤ ▷ r : Δ run takes(f) ▸ got {v} │ none {} │ stopped {}
+    k.false ▷ a : Δ abandon(g) ▸ done {}
+    r.got ▷ ■ got {v}
+    r.none ▷ ■ none {}
+    r.stopped ▷ ■ stopped {}
+
+//! run kept("  ab ") => done got {"ab"}
+//! run let_down() => done none
+//! run taken_twice("  ab ") => done once {"ab"}
+//! run alone("  ab ") => deadlocked
+//! run alone("  ab ") cancel_at 1 => done late {"ab"}
+//! run alone("  ab ") cancel_at 2 => deadlocked
+//! run cancelled_and_given("  ab ") with [pause -> ok] => done unheld
+//! run cancelled_and_given("  ab ") cancel_at 1 => done got {"ab"}
+//! run cancelled_and_empty() cancel_at 1 => done stopped
+//! run cancelled_and_empty() with [pause -> ok] => deadlocked
+//! run cancelled_and_empty() with [pause -> ok] cancel_at 2 => done stopped
+//! run lends_its_future("  ab ", 0) => done got {"ab"}
+//! run lends_its_future("  ab ", 1) => done none
+//! run lends_its_future("  ab ", 2) => deadlocked
+//! run lends_its_future("  ab ", 2) cancel_at 1 => done stopped
+//! run left_at_the_link("  ab ") => done left
+//! run gone_with_its_scope("  ab ") => done came_back {named {"ab", 4}}
+//! run gives_a_vector("  ab ", true) => done came_back {["ab", "  ab "]}
+//! run gives_a_vector("  ab ", false) => done left
+//! run given_a_future("  ab ") => done inner_gone {"ab"}
+//! run full_in_full("  ab ") => done done
+//! run relayed("  ab ") => done got {"ab"}
+//! run abandoned_by_a_fault() => done none
+//! run faults_with_both("  ab ") => faulted "both ends go"
+//! run starts_a_run("  ab ", true) => done got {"ab"}
+//! run starts_a_run("  ab ", false) => deadlocked

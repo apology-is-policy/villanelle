@@ -675,8 +675,9 @@ cell. The promise with its future is specified in the core since
 [TK8]), and the core text, the oracle and the erased semantics read and
 run it since the same day (oracle section 16.227), and Rails reads and
 writes its forms since 16 December (section 16.228), and the checker has
-its rules since the same day (section 16.229): compiled code refuses
-every program that uses one, and the generator writes none. Three
+its rules since the same day (section 16.229), and compiled code has it
+since the same day (section 16.230) but for the C header of a program
+that uses one, which a stand-in refuses; the generator writes none. Three
 questions that its rules
 raised the author answered on 15 December, with the recommendation in each: a
 run in which every task waits for a promise or a member, and none for the

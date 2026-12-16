@@ -5,13 +5,18 @@
 ; in the root task) where its producer may fault.
 %vn2.queue = type { ptr, ptr }
 ; Unfinished members, ready count, host-waiting member count, idle callback, pending withdrawal callback,
-; the set of a member whose fault is not yet delivered, and that fault's message.
-%vn2.scheduler = type { %vn2.queue, i64, i64, ptr, ptr, ptr, %vn2.string }
+; the set of a member whose fault is not yet delivered, that fault's message, and the count of the
+; members that wait for a link.
+%vn2.scheduler = type { %vn2.queue, i64, i64, ptr, ptr, ptr, %vn2.string, i64 }
 %vn2.pool = type { %vn2.queue, i64, ptr, ptr, ptr, ptr, %vn2.queue, ptr, ptr }
-; Next link, resume index/result tag, heap flag, blocked flag, cancellation flag, originating set, host wait.
-%vn2.member_header = type { ptr, i32, i1, i1, i1, ptr, ptr }
+; Next link, resume index/result tag, heap flag, blocked flag, cancellation flag, originating set, host wait,
+; and the link of a promise that the member waits for.
+%vn2.member_header = type { ptr, i32, i1, i1, i1, ptr, ptr, ptr }
 ; Membership next and predecessor link follow the common header in ordered sets.
-%vn2.ordered_member = type { ptr, i32, i1, i1, i1, ptr, ptr, ptr, ptr }
+%vn2.ordered_member = type { ptr, i32, i1, i1, i1, ptr, ptr, ptr, ptr, ptr }
+; What a promise and its future share ([E-Promise]): its state (0 open, 1 full, 2 spent, 3 gone), the
+; member that waits for it and that member's scheduler. What was given follows these, at index 3.
+%vn2.link = type { i32, ptr, ptr }
 
 ; The run root observes its cancellation through @vn2_root_cancelled.
 @vn2_uncancelled_owner = private constant i1 false
@@ -50,8 +55,8 @@ define internal fastcc void @vn2_pool_init(ptr %pool, ptr %resume, ptr %owner_fl
 define internal fastcc void @vn2_order_append(ptr %pool, ptr %member) {
   %tail = getelementptr %vn2.pool, ptr %pool, i32 0, i32 6, i32 1
   %link = load ptr, ptr %tail
-  %next = getelementptr %vn2.ordered_member, ptr %member, i32 0, i32 7
-  %prev = getelementptr %vn2.ordered_member, ptr %member, i32 0, i32 8
+  %next = getelementptr %vn2.ordered_member, ptr %member, i32 0, i32 8
+  %prev = getelementptr %vn2.ordered_member, ptr %member, i32 0, i32 9
   store ptr null, ptr %next
   store ptr %link, ptr %prev
   store ptr %member, ptr %link
@@ -60,14 +65,14 @@ define internal fastcc void @vn2_order_append(ptr %pool, ptr %member) {
 }
 
 define internal fastcc void @vn2_order_remove(ptr %pool, ptr %member) {
-  %next_slot = getelementptr %vn2.ordered_member, ptr %member, i32 0, i32 7
-  %prev_slot = getelementptr %vn2.ordered_member, ptr %member, i32 0, i32 8
+  %next_slot = getelementptr %vn2.ordered_member, ptr %member, i32 0, i32 8
+  %prev_slot = getelementptr %vn2.ordered_member, ptr %member, i32 0, i32 9
   %next = load ptr, ptr %next_slot
   %prev = load ptr, ptr %prev_slot
   store ptr %next, ptr %prev
   %last = icmp eq ptr %next, null
   %tail = getelementptr %vn2.pool, ptr %pool, i32 0, i32 6, i32 1
-  %successor_prev = getelementptr %vn2.ordered_member, ptr %next, i32 0, i32 8
+  %successor_prev = getelementptr %vn2.ordered_member, ptr %next, i32 0, i32 9
   %update = select i1 %last, ptr %tail, ptr %successor_prev
   store ptr %prev, ptr %update
   ret void
@@ -166,6 +171,8 @@ append:
   store i1 %inherited, ptr %cancelled
   %wait = getelementptr %vn2.member_header, ptr %member, i32 0, i32 6
   store ptr null, ptr %wait
+  %awaited = getelementptr %vn2.member_header, ptr %member, i32 0, i32 7
+  store ptr null, ptr %awaited
   call fastcc void @vn2_append(ptr %scheduler, ptr %member)
   %ready = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 1
   %r = load i64, ptr %ready
@@ -211,6 +218,102 @@ yield:
   ret void
 }
 
+; [E-Take] in a member task. It waits for its link while the link is open and
+; the task is not cancelled, and is ready otherwise: then it only gives up its
+; turn. A member that waits is blocked, where it is in spawn order, and its
+; link and its header name each other until it is ready again.
+define internal fastcc void @vn2_wait_link(ptr %scheduler, ptr %member, ptr %link, i1 %cancelled) {
+entry:
+  %state = load i32, ptr %link
+  %open = icmp eq i32 %state, 0
+  %free = xor i1 %cancelled, true
+  %waits = and i1 %open, %free
+  br i1 %waits, label %block, label %yield
+block:
+  %waiter = getelementptr %vn2.link, ptr %link, i32 0, i32 1
+  store ptr %member, ptr %waiter
+  %home = getelementptr %vn2.link, ptr %link, i32 0, i32 2
+  store ptr %scheduler, ptr %home
+  %slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 7
+  store ptr %link, ptr %slot
+  call fastcc void @vn2_block_member(ptr %scheduler, ptr %member)
+  %takers = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 7
+  %n = load i64, ptr %takers
+  %more = add i64 %n, 1
+  store i64 %more, ptr %takers
+  br label %yield
+yield:
+  ret void
+}
+
+; A member that waits for a link is ready: its link was given to or its
+; promise abandoned, it was cancelled, or a fault of a member of its own set
+; arrived. Neither names the other from here on, so no second cause finds it.
+define internal fastcc void @vn2_unblock_taker(ptr %scheduler, ptr %member) {
+  %slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 7
+  %link = load ptr, ptr %slot
+  store ptr null, ptr %slot
+  %waiter = getelementptr %vn2.link, ptr %link, i32 0, i32 1
+  store ptr null, ptr %waiter
+  %flag = getelementptr %vn2.member_header, ptr %member, i32 0, i32 3
+  store i1 false, ptr %flag
+  %ready = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 1
+  %r = load i64, ptr %ready
+  %nr = add i64 %r, 1
+  store i64 %nr, ptr %ready
+  %takers = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 7
+  %n = load i64, ptr %takers
+  %fewer = sub i64 %n, 1
+  store i64 %fewer, ptr %takers
+  ret void
+}
+
+; [E-Give], [E-Abandon]: a task that waits for the link is ready from now on.
+; It may be a task of a run around the one that gives ([E-Run]), so the link
+; holds its scheduler.
+define internal fastcc void @vn2_link_wake(ptr %link) {
+entry:
+  %slot = getelementptr %vn2.link, ptr %link, i32 0, i32 1
+  %waiter = load ptr, ptr %slot
+  %none = icmp eq ptr %waiter, null
+  br i1 %none, label %done, label %wake
+wake:
+  %home = getelementptr %vn2.link, ptr %link, i32 0, i32 2
+  %scheduler = load ptr, ptr %home
+  call fastcc void @vn2_unblock_taker(ptr %scheduler, ptr %waiter)
+  br label %done
+done:
+  ret void
+}
+
+; A cancelled task that waits for a link is ready ([E-Take]): every one where
+; the root of the run is cancelled, and otherwise those whose own flag is set.
+define internal fastcc void @vn2_wake_takers(ptr %scheduler, i1 %all) {
+entry:
+  br label %scan
+scan:
+  %link = phi ptr [ %scheduler, %entry ], [ %member, %advance ]
+  %member = load ptr, ptr %link
+  %end = icmp eq ptr %member, null
+  br i1 %end, label %done, label %inspect
+inspect:
+  %slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 7
+  %awaited = load ptr, ptr %slot
+  %takes = icmp ne ptr %awaited, null
+  %flag = getelementptr %vn2.member_header, ptr %member, i32 0, i32 4
+  %local = load i1, ptr %flag
+  %affected = or i1 %all, %local
+  %wake = and i1 %takes, %affected
+  br i1 %wake, label %unblock, label %advance
+unblock:
+  call fastcc void @vn2_unblock_taker(ptr %scheduler, ptr %member)
+  br label %advance
+advance:
+  br label %scan
+done:
+  ret void
+}
+
 ; Run one eligible member through its next yield or completion.
 define internal fastcc void @vn2_step_member(ptr %scheduler, i64 %index) {
 entry:
@@ -225,6 +328,15 @@ entry:
 ; the tag -5. Returns the link of the owner, which stays in spawn order.
 define internal fastcc ptr @vn2_ready_owner(ptr %scheduler, ptr %owner) {
 entry:
+  ; An owner that waits for a link is ready, and the link is as it was.
+  %take_slot = getelementptr %vn2.member_header, ptr %owner, i32 0, i32 7
+  %awaited = load ptr, ptr %take_slot
+  %taking = icmp ne ptr %awaited, null
+  br i1 %taking, label %untake, label %host
+untake:
+  call fastcc void @vn2_unblock_taker(ptr %scheduler, ptr %owner)
+  br label %scan
+host:
   %wait_slot = getelementptr %vn2.member_header, ptr %owner, i32 0, i32 6
   %wait = load ptr, ptr %wait_slot
   %flag = getelementptr %vn2.member_header, ptr %owner, i32 0, i32 3
@@ -250,7 +362,7 @@ unblock:
   store i64 %more, ptr %ready
   br label %scan
 scan:
-  %link = phi ptr [ %scheduler, %blocked ], [ %scheduler, %unblock ], [ %member, %advance ]
+  %link = phi ptr [ %scheduler, %untake ], [ %scheduler, %blocked ], [ %scheduler, %unblock ], [ %member, %advance ]
   %member = load ptr, ptr %link
   %found = icmp eq ptr %member, %owner
   br i1 %found, label %return, label %advance
@@ -371,6 +483,15 @@ visit:
   store i1 %cancelled, ptr %flag
   br label %scan
 pending:
+  ; A cancelled member that waits for a link is ready ([E-Take]).
+  %takers_slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 7
+  %takers = load i64, ptr %takers_slot
+  %taking = icmp ne i64 %takers, 0
+  br i1 %taking, label %wake, label %requests
+wake:
+  call fastcc void @vn2_wake_takers(ptr %scheduler, i1 false)
+  br label %requests
+requests:
   %slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 4
   %sweep = load ptr, ptr %slot
   %armed = icmp ne ptr %sweep, null
@@ -387,7 +508,18 @@ done:
 ; cancelled, further member awaits release before issue, so scan only once.
 define internal fastcc void @vn2_cancel_parked(ptr %scheduler, i1 %cancelled) {
 entry:
-  br i1 %cancelled, label %check, label %done
+  br i1 %cancelled, label %takers, label %done
+takers:
+  ; Every task of a run whose root is cancelled is cancelled, and one that
+  ; waits for a link is ready ([E-Take]). A member that awaits `take` after
+  ; this does not wait, so the count stays at zero.
+  %takers_slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 7
+  %waiting_takers = load i64, ptr %takers_slot
+  %taking = icmp ne i64 %waiting_takers, 0
+  br i1 %taking, label %wake, label %check
+wake:
+  call fastcc void @vn2_wake_takers(ptr %scheduler, i1 true)
+  br label %check
 check:
   %slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 4
   %sweep = load ptr, ptr %slot
@@ -445,7 +577,17 @@ offer:
   %idle = icmp eq i64 %offered, 0
   br i1 %idle, label %host, label %pick
 host:
-  ; With the owner blocked and no ready member, a member is waiting for the host.
+  ; With the owner blocked and no ready member, a member is waiting for the
+  ; host, or every task waits for a link or for a member of its set: the run
+  ; is at rest, and the host, asked in this turn, cancelled no root ([E-Rest]).
+  %hosts_slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 2
+  %hosts = load i64, ptr %hosts_slot
+  %resting = icmp eq i64 %hosts, 0
+  br i1 %resting, label %at_rest, label %ask
+at_rest:
+  call void @vn2_deadlock()
+  unreachable
+ask:
   %callback = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 3
   %poll = load ptr, ptr %callback
   call fastcc i1 %poll(ptr %scheduler, ptr null)
@@ -469,11 +611,78 @@ selected:
   ret void
 }
 
+; [E-Take] in a root task, which has given up its turn: it is ready when its
+; link is not open or it is cancelled, and is task zero then. The members
+; take their turns, as at any await of the owner, until the host gives the
+; owner the turn or a member's fault arrives for it. Where no task is ready
+; and none waits for the host, the run is at rest ([E-Rest]). A root that
+; owns no set and inherits none is alone in its run.
+define internal fastcc void @vn2_choose_taker(ptr %scheduler, ptr %link) {
+entry:
+  %alone = icmp eq ptr %scheduler, null
+  ; An address only: nothing reads it where the root is alone.
+  %fault_slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 5
+  br label %turn
+turn:
+  %flag = call fastcc i1 @vn2_poll_cancel()
+  br i1 %alone, label %own, label %members
+members:
+  ; A member's fault is delivered before any task takes a turn.
+  %pending_fault = load ptr, ptr %fault_slot
+  %undelivered = icmp ne ptr %pending_fault, null
+  br i1 %undelivered, label %selected, label %parked
+parked:
+  call fastcc void @vn2_cancel_parked(ptr %scheduler, i1 %flag)
+  %ready = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 1
+  %r = load i64, ptr %ready
+  br label %own
+own:
+  %others = phi i64 [ 0, %turn ], [ %r, %parked ]
+  %state = load i32, ptr %link
+  %settled = icmp ne i32 %state, 0
+  %owner = or i1 %settled, %flag
+  %offset = zext i1 %owner to i64
+  %offered = add i64 %others, %offset
+  %idle = icmp eq i64 %offered, 0
+  br i1 %idle, label %host, label %pick
+host:
+  br i1 %alone, label %at_rest, label %hosts
+hosts:
+  %hosts_slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 2
+  %waiting = load i64, ptr %hosts_slot
+  %resting = icmp eq i64 %waiting, 0
+  br i1 %resting, label %at_rest, label %ask
+at_rest:
+  call void @vn2_deadlock()
+  unreachable
+ask:
+  %callback = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 3
+  %poll = load ptr, ptr %callback
+  call fastcc i1 %poll(ptr %scheduler, ptr null)
+  br label %turn
+pick:
+  %choice = call i64 @vn2_pick_turn(i64 %offered)
+  %index = urem i64 %choice, %offered
+  %take_owner = icmp ult i64 %index, %offset
+  br i1 %take_owner, label %selected, label %child
+child:
+  %i = sub i64 %index, %offset
+  call fastcc void @vn2_step_member(ptr %scheduler, i64 %i)
+  ; The owner takes a member's fault in the turn in which it faulted.
+  %fault = load ptr, ptr %fault_slot
+  %faulted = icmp ne ptr %fault, null
+  br i1 %faulted, label %selected, label %turn
+selected:
+  ret void
+}
+
 ; Cancellation may wake a member between host completion and the owner's turn.
 ; Clear the originating set on each detached frame to distinguish an unfinished
 ; activation from a completed result. The order list still owns both. A member
 ; parked at a host operation leaves the waiting count, a ready one the ready
-; count, and one blocked at `await next` of its own set neither.
+; count, one that waits for a link the count of those, and its link forgets
+; it ([E-Stop]: the link is as it was), and one blocked at `await next` of its
+; own set none.
 define internal fastcc void @vn2_detach_members(ptr %pool) {
 entry:
   %slot = getelementptr %vn2.pool, ptr %pool, i32 0, i32 7
@@ -482,7 +691,7 @@ entry:
   %waiting = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 2
   br label %scan
 scan:
-  %link = phi ptr [ %scheduler, %entry ], [ %member, %keep ], [ %link, %remove ]
+  %link = phi ptr [ %scheduler, %entry ], [ %member, %keep ], [ %link, %untake ], [ %link, %tally ]
   %member = load ptr, ptr %link
   %end = icmp eq ptr %member, null
   br i1 %end, label %done, label %inspect
@@ -494,6 +703,20 @@ inspect:
 remove:
   call fastcc ptr @vn2_unlink(ptr %scheduler, ptr %link)
   store ptr null, ptr %set_slot
+  %take_slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 7
+  %awaited = load ptr, ptr %take_slot
+  %taking = icmp ne ptr %awaited, null
+  br i1 %taking, label %untake, label %tally
+untake:
+  store ptr null, ptr %take_slot
+  %waiter = getelementptr %vn2.link, ptr %awaited, i32 0, i32 1
+  store ptr null, ptr %waiter
+  %takers = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 7
+  %waiting_takers = load i64, ptr %takers
+  %fewer_takers = sub i64 %waiting_takers, 1
+  store i64 %fewer_takers, ptr %takers
+  br label %scan
+tally:
   %wait_slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 6
   %pending = load ptr, ptr %wait_slot
   %parked = icmp ne ptr %pending, null

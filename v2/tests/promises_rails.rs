@@ -4,9 +4,10 @@
 //! is promised from a written type, `give(▾g, e)`, `abandon(▾g)` and the
 //! awaited `take`, as a call and in the method form. Rails gives the core
 //! the forms of `v2/tests/promises.rs`, and the two semantics run them. The
-//! checker accepts the Rails file (`promise_rules.rs`). Compiled code
-//! refuses such a program by name, as it refuses one in the core text: the
-//! last test holds that stand-in for Rails.
+//! checker accepts the Rails file (`promise_rules.rs`), and compiled code
+//! runs it as the oracle does (`promises_native.rs`). The C header of a
+//! program with a promise is refused by a stand-in, which the last test
+//! holds for Rails.
 
 use villanelle_v2::differential::{Verdict, compare};
 use villanelle_v2::host::Script;
@@ -943,13 +944,24 @@ async control c() ■ out {n: u32}
     assert_eq!(surface::format(source).expect("formats"), source);
 }
 
-/// Compiled code has no promise yet (a stand-in, review section 6): it
-/// refuses the Rails file by name, as it refuses a program in the core
-/// text. The checker accepts the file (`promise_rules.rs`).
+/// Compiled code has the promise, and runs the Rails file as the oracle
+/// does (`promises_native.rs`). The C header of the file is not written
+/// yet (a stand-in, review section 6): it is refused by name, as that of a
+/// program in the core text is. The checker accepts the file
+/// (`promise_rules.rs`). Until 16 December 2026 this test asked `emit_llvm`
+/// for the refusal, which was right while compiled code had no link.
 #[test]
-fn compiled_code_refuses_a_rails_program_with_a_promise_by_name() {
+fn the_c_header_of_a_rails_program_with_a_promise_is_refused_by_name() {
     let program = villanelle_v2::load_surface(RAILS).expect("resolves");
     let found = "the struct `holder` has a promise or a future in a field";
-    let error = codegen::emit_llvm(&program, 64).expect_err("compiled code has no link");
-    assert_eq!(error, format!("promises are not compiled yet: {found}"));
+    assert_eq!(
+        codegen::promises_have_no_header(&program),
+        Err(format!(
+            "the C header of a program with a promise is not written yet: {found}"
+        ))
+    );
+    for bits in [32, 64] {
+        let code = codegen::emit_llvm(&program, bits).unwrap_or_else(|error| panic!("{error}"));
+        assert!(code.contains("%vn2.link = type { i32, ptr, ptr }"));
+    }
 }

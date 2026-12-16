@@ -98,9 +98,14 @@ impl StopTargets {
         let mut members = BTreeSet::from([member]);
         let mut nested = BTreeSet::new();
         let mut hosts = BTreeSet::new();
+        // A member that waits for a link is neither ready nor done when a
+        // fault that the host gave reaches its owner, as one that waits for
+        // the host is not ([E-Take], [E-Stop]).
+        let mut takes = false;
         let mut pending = vec![TaskBody::Control(member)];
         while let Some(unit) = pending.pop() {
             let body = unit.body(program).expect("a defined task body");
+            takes |= links::takes(body);
             for child in producers(body) {
                 if members.insert(child) {
                     pending.push(TaskBody::Control(child));
@@ -116,7 +121,7 @@ impl StopTargets {
                 }
             }
         }
-        if ready || !hosts.is_empty() {
+        if ready || !hosts.is_empty() || takes {
             self.members.extend(members);
             self.nested.extend(nested);
             self.hosts.extend(hosts);
@@ -155,7 +160,7 @@ fn ordered_member(reg: &RuntimeRegistry<'_>, id: ControlId) -> bool {
 }
 
 fn first_input(reg: &RuntimeRegistry<'_>, id: ControlId) -> usize {
-    if ordered_member(reg, id) { 9 } else { 7 }
+    if ordered_member(reg, id) { 10 } else { 8 }
 }
 
 #[derive(Clone, Copy)]
@@ -274,9 +279,12 @@ fn awaits(body: &ControlBody) -> impl Iterator<Item = ControlId> + '_ {
         })
 }
 
-// A member gives up its turn both at a defined await and at await next.
+// A member gives up its turn at a defined await, at await next and where it
+// awaits `take`.
 fn needs_activation(program: &Program, body: &ControlBody) -> bool {
-    callees(program, body).next().is_some() || producers(body).next().is_some()
+    callees(program, body).next().is_some()
+        || producers(body).next().is_some()
+        || links::takes(body)
 }
 
 // These sites can unwind before the scheduler has finished ready children.
@@ -414,6 +422,7 @@ pub(super) fn emit_member_entry(
         "i1".into(),
         "i1".into(),
         "i1".into(),
+        "ptr".into(),
         "ptr".into(),
         "ptr".into(),
     ];
