@@ -1220,6 +1220,27 @@ Known gaps, found while writing the batch and not closed by it:
   first two checkpoints of this batch, and the interface of the heap,
   which the author confirmed on 15 December.
 
+**The batch was pushed with a crate of the repository that did not
+build** (16 December 2026, found by the run that follows a push and
+corrected the same day). The bridge crate of the web workbench
+(`editors/web/wasm`) matches on the ends of an oracle run, and the
+seventh checkpoint gave the oracle the end `deadlocked`. The `v2`
+workflow, which each checkpoint ran on a branch of its own, does not
+build that crate, and the workflow of the workbench runs on `main`
+alone: nothing compiled the bridge crate between the seventh checkpoint
+and the push, and [the run after the
+push](https://github.com/apology-is-policy/villanelle/actions/runs/49706597559)
+failed at its lint with a match that is not exhaustive. No hosted or
+local check of the `v2` crate was wrong; the claim that the batch was
+validated did not cover this crate, and the paragraph above did not say
+so. The correction gives a run at rest its own kind in the answer of the
+stepper and the directive that expects it (`=> deadlocked`), with a test
+that steps a task at rest and the same task cancelled
+(`interactive_stepper_reports_a_run_at_rest_as_deadlocked`), which fails
+with either arm changed. Since then the local gate of a checkpoint lints
+and tests the bridge crate, and the workflow of the workbench is run on
+the branch of a correction or a batch before it is pushed to `main`.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

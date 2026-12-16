@@ -1319,6 +1319,9 @@ fn build_saved_directive(
         }
         End::Terminated(code) => format!("terminated {code}"),
         End::Stuck(s) => format!("stuck X{} {}", s.state, s.clause),
+        // A run at rest ([E-Rest] of the core): a directive expects it by
+        // the one word.
+        End::Deadlocked => "deadlocked".to_string(),
         _ => return None,
     };
 
@@ -1627,6 +1630,7 @@ fn op_step_interactive(req: &Json) -> Json {
         End::HostFailed(_) => ("host-failed", Json::Null),
         End::OutOfFuel => ("fuel", Json::Null),
         End::Exhausted => ("exhausted", Json::Null),
+        End::Deadlocked => ("deadlocked", Json::Null),
         End::NotAnExecution(_) => ("not-an-execution", Json::Null),
     };
 
@@ -1802,6 +1806,55 @@ control show_file(path: &string) ■ shown {contents: string} │ missing │ fa
         let saved = r3.get_str("savedDirective").unwrap();
         assert!(saved.contains("//! run show_file(\"notes.txt\")"));
         assert!(saved.contains("=> done failed"));
+    }
+
+    /// A task that waits for a link that nothing gives is at rest, and the
+    /// execution ends `deadlocked` ([E-Rest] of the core). The stepper
+    /// reports that end by its own kind and saves the directive that
+    /// expects it; with the root cancelled, the same task ends `done`.
+    #[test]
+    fn interactive_stepper_reports_a_run_at_rest_as_deadlocked() {
+        let source = "\
+async control waits() ■ rested {n: u32}
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ n := Δ await take(~taker)
+│ ├ given {value} → value
+│ ├ abandoned     → 1
+│ └ cancelled     → 2
+│ abandon(▾giver)
+│ ■ rested {n}
+╵
+";
+        let step = |steps: Vec<Json>| {
+            let request = obj([
+                ("op", Json::Str("step_interactive".to_string())),
+                ("entryFile", Json::Str("waits.rails".to_string())),
+                ("source", Json::Str(source.to_string())),
+                ("entry", Json::Str("waits".to_string())),
+                ("args", Json::Arr(Vec::new())),
+                ("steps", Json::Arr(steps)),
+            ])
+            .to_json_string();
+            json::parse(&handle_json(&request)).expect("valid response json")
+        };
+        let at_rest = step(Vec::new());
+        assert_eq!(at_rest.get_str("status"), Some("finished"), "{at_rest:?}");
+        assert_eq!(at_rest.get_str("endKind"), Some("deadlocked"));
+        assert_eq!(at_rest.get_str("oracleEnd"), Some("deadlocked"));
+        assert_eq!(at_rest.get_str("erasedEnd"), Some("deadlocked"));
+        assert_eq!(at_rest.get_str("parity"), Some("same"));
+        assert_eq!(
+            at_rest.get_str("savedDirective"),
+            Some("//! run waits() => deadlocked")
+        );
+        let cancelled = step(vec![obj([("kind", Json::Str("cancel_root".to_string()))])]);
+        assert_eq!(
+            cancelled.get_str("status"),
+            Some("finished"),
+            "{cancelled:?}"
+        );
+        assert_eq!(cancelled.get_str("endKind"), Some("done"));
+        assert_eq!(cancelled.get_str("oracleEnd"), Some("done rested {2}"));
     }
 
     #[test]
