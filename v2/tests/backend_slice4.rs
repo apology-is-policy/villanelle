@@ -34,6 +34,33 @@ const NESTED_MEMBER: &str = include_str!("slice4/checked_nested_member_await.cor
 const NESTED_OWNER: &str = include_str!("slice4/checked_nested_owner_await.core");
 const MEMBER_AWAIT: &str = include_str!("slice4/checked_member_await.core");
 
+/// RB35: `outer` is declared before the member it spawns, `inner`, which
+/// spawns nothing, so the frame of `outer` holds that of `inner` inline.
+const OWNER_BEFORE_MEMBER: &str = "async control outer(x : u32) ⊢ x < 1000 ■ { got {value : u32} }
+    ⊤ ▷ ~set : tasks⟨inner⟩ := tasks⟨inner⟩()
+    ⊤ ▷ spawn inner(x + 1) into set
+    ⊤ ▷ a : Δ await next(set) ▸ ok {value} │ empty {}
+    a.empty ▷ ⊥
+    ⊤ ▷ e : Δ await next(set) ▸ ok {extra} │ empty {}
+    e.ok ▷ ⊥
+    e.empty ▷ ■ got {value}
+
+async control inner(y : u32) ⊢ y < 1001 ■ { ok {value : u32} }
+    ⊤ ▷ ■ ok {y + 1}
+
+async control root(x : u32) ⊢ x < 1000 ■ { done {value : u32} }
+    ⊤ ▷ ~set : tasks⟨outer⟩ := tasks⟨outer⟩()
+    ⊤ ▷ spawn outer(x) into set
+    ⊤ ▷ a : Δ await next(set) ▸ got {value} │ empty {}
+    a.empty ▷ ⊥
+    ⊤ ▷ e : Δ await next(set) ▸ got {extra} │ empty {}
+    e.got ▷ ⊥
+    e.empty ▷ ■ done {value}
+
+//! run root(5) => done done {7}
+//! run root(0) => done done {2}
+";
+
 fn scheduled_host(spec: &NativeRunSpec) -> Scheduled<Script> {
     let mut host = Scheduled::new(Script {
         answers: spec.answers.iter().cloned().collect(),
@@ -90,6 +117,21 @@ fn compare_native_runs(source: &str, rules: &[&str], counts: &[u64], allocations
             );
         }
     }
+}
+
+/// A member that owns a set compiles where the member it spawns is declared
+/// after it (RB35): each member is emitted after the members of its own
+/// sets, whose frames its frame holds inline.
+#[test]
+fn a_member_that_spawns_a_member_declared_after_it_compiles_rb35() {
+    let (program, _) = script::native_runs(OWNER_BEFORE_MEMBER).unwrap();
+    let ir = emit_llvm(&program, 64).unwrap();
+    let defined = |member: usize| {
+        ir.find(&format!("%vn2.member.{member} = type"))
+            .unwrap_or_else(|| panic!("member {member} has a type"))
+    };
+    assert!(defined(1) < defined(0), "inner's type comes first");
+    compare_native_runs(OWNER_BEFORE_MEMBER, &["E-Spawn"], &[2, 2], 0);
 }
 
 #[test]

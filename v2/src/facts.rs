@@ -210,6 +210,9 @@ pub struct Solver {
     pub step_limit: u64,
     /// The nodes of the diagram that the counts have ([`counts::Counts`]).
     counted_nodes: usize,
+    /// The name of each conditional term that the checker wrote, by its
+    /// condition and its branches ([`Solver::conditional`]).
+    conditionals: HashMap<(Formula, LinearTerm, LinearTerm), TermId>,
 }
 
 impl Solver {
@@ -252,6 +255,7 @@ impl Solver {
             lemmas: Vec::new(),
             step_limit: STEP_LIMIT_HERE.with(std::cell::Cell::get),
             counted_nodes: 0,
+            conditionals: HashMap::new(),
         };
         solver.usize_max_term = solver.intern_term(AtomTerm::UsizeMax);
         solver
@@ -422,6 +426,35 @@ impl Solver {
         let eq = self.eq(&LinearTerm::var(var_id), &rhs);
         self.add_fact(guard, eq);
         self.definitions.push((guard, var_id, DefRhs::Linear(rhs)));
+    }
+
+    /// The term of a conditional that is not a formula ([I14]): a name,
+    /// equal to `then` where `holds` and to `otherwise` where it does not.
+    /// The definition is a function of the condition and the two branches,
+    /// so the same condition and branches are one name: a conditional
+    /// written twice, in a bind and in an obligation that repeats it, needs
+    /// no arithmetic to be the same value (RC56). The type adds nothing to
+    /// the key: what the name has of it is a sort, which is `Int` for every
+    /// integer type and the sort of the branches for any other.
+    pub fn conditional(
+        &mut self,
+        holds: Formula,
+        then: LinearTerm,
+        otherwise: LinearTerm,
+        ty: &Type,
+    ) -> LinearTerm {
+        let key = (holds, then.clone(), otherwise.clone());
+        if let Some(id) = self.conditionals.get(&key) {
+            return LinearTerm::var(*id);
+        }
+        let id = self.fresh_var("_cond".to_string(), None, false);
+        self.register_sort(id, ty);
+        self.instantiate_all();
+        let fails = self.bdd.not(holds);
+        self.add_def_linear(holds, id, then);
+        self.add_def_linear(fails, id, otherwise);
+        self.conditionals.insert(key, id);
+        LinearTerm::var(id)
     }
 
     pub fn add_def_bool(&mut self, guard: Formula, var_id: TermId, phi: Formula) {

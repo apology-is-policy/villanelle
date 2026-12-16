@@ -71,6 +71,16 @@
 //! [`Kind::ConflictingBorrow`] and [`Kind::AccessLent`]: a shared opening
 //! is no form of the core ([C1]). Only a program with an opening has them.
 //!
+//! For the promise of phase 5, one aimed at the obligation and one at
+//! `take`: after a `give` or an `abandon` of a promise, an `abandon` of the
+//! same name ([`Kind::AbandonGiven`]), which the first consumed ([TK8],
+//! [O2], X2); and before an `await take(&~p)`, the root of `p` bound to a
+//! fresh name where the root is no borrow name ([`Kind::MoveTaken`]): the
+//! future moves, and `take` borrows a place that holds nothing ([E-Take],
+//! [O2], X2). They come after the kinds of closures, so that the mutants of
+//! a program are those it had before them, at the same places. Only a
+//! program with a promise has them.
+//!
 //! [`classify`] runs a mutant through `resolve` and the oracle across a set of
 //! inputs. The mutants that are stuck in the oracle are those that the checker
 //! of phase 3 must reject.
@@ -185,6 +195,14 @@ pub enum Kind {
     /// and a write to a cell ends every opening of it ([B6], [L3] (c), X4;
     /// [O2], X2 where a later statement reads the root).
     AccessOpened,
+    /// After a statement that gives or abandons a promise held by a name,
+    /// an `abandon` of the same name: the first consumed the promise, and
+    /// the second reads a name that holds nothing ([TK8], [O2], X2).
+    AbandonGiven,
+    /// Before an `await take(&~p)`, the root of `p` is bound to a fresh
+    /// name, where the root is no borrow name: the future moves, and the
+    /// `take` borrows a place that holds nothing ([E-Take], [O2], X2).
+    MoveTaken,
 }
 
 #[derive(Clone, Debug)]
@@ -1628,7 +1646,141 @@ pub fn mutate(program: &Program) -> Vec<Mutant> {
             collect_from_lambdas(program, declaration, name, &parameters, names, &mut out);
         }
     }
+    // The kinds of the promise, after every other, so that the mutants
+    // made above keep their places.
+    for (declaration, item) in program.declarations.iter().enumerate() {
+        let (name, contingencies): (&str, &[bool]) = match item {
+            Declaration::Control(control) if !control.external => (&control.name, &[false]),
+            Declaration::Boundary(boundary) => (&boundary.name, &[false, true]),
+            _ => continue,
+        };
+        let Some(names) = types.get(name) else {
+            continue;
+        };
+        for &contingency in contingencies {
+            let root = Root {
+                declaration,
+                contingency,
+            };
+            let promising = Promising {
+                program,
+                root,
+                control: name,
+                types: names,
+                fresh: &fresh,
+            };
+            collect_promises(&promising, &mut Vec::new(), &mut out);
+        }
+    }
     out
+}
+
+/// What [`collect_promises`] reads a body with.
+struct Promising<'a> {
+    program: &'a Program,
+    root: Root,
+    control: &'a str,
+    types: &'a BTreeMap<String, Type>,
+    fresh: &'a str,
+}
+
+/// The mutants of [`Kind::AbandonGiven`] and [`Kind::MoveTaken`] of the
+/// body at `path` and of the bodies that its statements hold.
+fn collect_promises(promising: &Promising<'_>, path: &mut Vec<Step>, out: &mut Vec<Mutant>) {
+    let Promising {
+        program,
+        root,
+        control,
+        types,
+        fresh,
+    } = *promising;
+    let statements = body_ref(program, root, path).to_vec();
+    let insert = |path: &[Step], index: usize, statement: Statement| {
+        let mut mutated = program.clone();
+        body_mut(&mut mutated, root, path).insert(index, statement);
+        mutated
+    };
+    for (index, statement) in statements.iter().enumerate() {
+        match &statement.command {
+            Command::Decide {
+                operation,
+                arguments,
+                ..
+            } if operation == "give" || operation == "abandon" => {
+                let Some(Expr::Name(giver)) = arguments.first() else {
+                    continue;
+                };
+                let again = Statement {
+                    selector: statement.selector.clone(),
+                    command: Command::Decide {
+                        site: fresh.to_string(),
+                        mode: CallMode::Sync,
+                        operation: "abandon".to_string(),
+                        arguments: vec![Expr::Name(giver.clone())],
+                        arms: vec![crate::syntax::Arm {
+                            alternative: "done".to_string(),
+                            names: Vec::new(),
+                        }],
+                    },
+                    line: statement.line,
+                };
+                out.push(Mutant {
+                    kind: Kind::AbandonGiven,
+                    control: control.to_string(),
+                    detail: format!(
+                        "`abandon({giver})` after statement {index}, which consumes it"
+                    ),
+                    program: insert(path, index + 1, again),
+                });
+            }
+            Command::Decide {
+                mode: CallMode::Await,
+                operation,
+                arguments,
+                ..
+            } if operation == "take" => {
+                let Some(Expr::Borrow(BorrowMode::Exclusive, place)) = arguments.first() else {
+                    continue;
+                };
+                // A borrow name is copied or moved, which moves no future.
+                let Some(owner) = root_name(place) else {
+                    continue;
+                };
+                if matches!(types.get(owner), Some(Type::Ref(..))) {
+                    continue;
+                }
+                let moved = Statement {
+                    selector: statement.selector.clone(),
+                    command: Command::Bind {
+                        mutable: false,
+                        name: fresh.to_string(),
+                        ty: None,
+                        value: Expr::Name(owner.to_string()),
+                    },
+                    line: statement.line,
+                };
+                out.push(Mutant {
+                    kind: Kind::MoveTaken,
+                    control: control.to_string(),
+                    detail: format!("`{owner}` before statement {index}, which takes through it"),
+                    program: insert(path, index, moved),
+                });
+            }
+            Command::Loop { .. } => {
+                path.push(Step::Loop(index));
+                collect_promises(promising, path, out);
+                path.pop();
+            }
+            Command::Boundary { .. } => {
+                for step in [Step::Work(index), Step::Contingency(index)] {
+                    path.push(step);
+                    collect_promises(promising, path, out);
+                    path.pop();
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Resolves `mutant` and runs it in the oracle across `runs` (each a control

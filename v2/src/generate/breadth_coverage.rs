@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 81] = [
+pub const BREADTH_CONSTRUCTS: [&str; 85] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -88,6 +88,10 @@ pub const BREADTH_CONSTRUCTS: [&str; 81] = [
     "cell-made",
     "cell-opened",
     "cell-contents",
+    "promise-made",
+    "promise-given",
+    "promise-abandoned",
+    "promise-taken",
     "await-float",
     "spawn-float",
     "supervise-float",
@@ -373,8 +377,18 @@ impl Coverage {
                 BuiltinOp::AsText => self.hit("as-text"),
                 BuiltinOp::TotalOrder => self.hit("total-order"),
                 BuiltinOp::Truncate(_) => self.hit("truncate"),
+                BuiltinOp::Promise => self.hit("promise-made"),
+                BuiltinOp::Give => self.hit("promise-given"),
+                BuiltinOp::Abandon => self.hit("promise-abandoned"),
                 _ => {}
             }
+        }
+        if let C::Decide {
+            op_kind: typed::Operation::AwaitTake { .. },
+            ..
+        } = command
+        {
+            self.hit("promise-taken");
         }
         if let C::Decide {
             op_kind: typed::Operation::Parameter { .. },

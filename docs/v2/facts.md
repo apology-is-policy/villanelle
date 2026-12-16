@@ -394,11 +394,16 @@ piece of program text denotes at a statement.
   is needed (an argument of a symbol or of an operation, a field, a payload)
   is named: a fresh name `b` of sort `Bool`, with the fact `b ↔ φ`.
 - **[I14] Conditionals.** A conditional `? c → e₁ │ e₂` of type `bool` is the
-  formula `(c ∧ φ₁) ∨ (¬c ∧ φ₂)`. Any other is named: a fresh name `t` of the
+  formula `(c ∧ φ₁) ∨ (¬c ∧ φ₂)`. Any other is named: a name `t` of the
   sort of its type, with the facts `c ⇒ t = t₁` and `¬c ⇒ t = t₂`, and no
   interval of its type, since in a formula its branches are terms of the
   integers ([I2]) and `t` may be a sum that no type holds. The facts define
-  `t` in every model, so nothing is assumed that a run could refute. A
+  `t` in every model, so nothing is assumed that a run could refute. They
+  make `t` a function of `c`, `t₁` and `t₂`, whose sort is that of the
+  branches, so a conditional with the same three is the same name `t`
+  wherever it is written: an
+  obligation that repeats a bind, or two calls of one function, which
+  is unfolded where it is called, name its conditionals once (RC56). A
   select `‽ c → e₁ │ e₂` (core, [E-Select]) has the same term: what it
   changes is which branches are evaluated, not its value.
 
@@ -1460,3 +1465,14 @@ it.
     Nothing is known of the payload of `take` or of the `value` that
     `gone` gives back. That loses a fact, that `gone` returns what was
     given, and admits nothing false.
+
+42. **16 December 2026, [I14]: one name for a conditional.** A
+    conditional that is not a formula was a fresh name each time it was
+    written, and the review found the cost (RC56): a bind of nested calls
+    of a function whose body holds a conditional, repeated by an
+    obligation, had two names for each conditional and a quotient of
+    its own above each, the two sides were equal only through their
+    arithmetic, and the question reached the limit of [J6]. The facts of
+    [I14] define the name as a function of the condition and the two
+    branches, so the same three have one name now. That is
+    no new assumption: two such names were equal in every model before.

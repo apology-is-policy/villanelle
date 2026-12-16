@@ -180,6 +180,27 @@ pub(super) fn uses_sets(program: &Program) -> bool {
     TaskBody::all(program).any(|(_, body)| producers(body).next().is_some())
 }
 
+/// Puts `id` in `order` after every member of the sets of its own body, once
+/// each; a member on the way to itself is a recursive spawn, whose frame is
+/// on the heap (`spawn`).
+fn children_first(
+    program: &Program,
+    id: ControlId,
+    members: &BTreeSet<ControlId>,
+    placed: &mut BTreeSet<ControlId>,
+    order: &mut Vec<ControlId>,
+) {
+    if !placed.insert(id) {
+        return;
+    }
+    if let Some(body) = program.controls[id].body.as_ref() {
+        for child in producers(body).filter(|child| members.contains(child)) {
+            children_first(program, child, members, placed, order);
+        }
+    }
+    order.push(id);
+}
+
 pub(super) fn emit_support<'a>(
     out: &mut String,
     program: &'a Program,
@@ -235,7 +256,16 @@ pub(super) fn emit_support<'a>(
             "all members reachable by a member fault can be stopped"
         );
     }
+    // The frame of a member holds inline that of a member it spawns once
+    // that spawns none (`spawn`), and clang asks for the size of a type
+    // where it reads an instruction that needs it: so each member, with
+    // the type of its frame, comes after the members of its own sets (RB35).
+    let mut placed = BTreeSet::new();
+    let mut order = Vec::new();
     for &id in &members {
+        children_first(program, id, &members, &mut placed, &mut order);
+    }
+    for id in order {
         emit_member(out, program, id, reg, term_tys)?;
     }
     for unit in nested {

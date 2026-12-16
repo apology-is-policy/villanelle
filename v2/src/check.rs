@@ -1495,22 +1495,17 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
             solver.instantiate_all();
             LinearTerm::var(id)
         }
-        // [I14]: the term of a conditional that is not a formula is a fresh
-        // name, equal to the term of the first branch where the condition
-        // holds and to that of the second where it does not. It has no
-        // interval of its own: in a formula its branches are terms of the
-        // mathematical integers ([S4]).
+        // [I14]: the term of a conditional that is not a formula is a name,
+        // equal to the term of the first branch where the condition holds
+        // and to that of the second where it does not, one for each
+        // condition and pair of branches (RC56). It has no interval of its
+        // own: in a formula its branches are terms of the mathematical
+        // integers ([S4]).
         Expr::Cond(_, c, l, r, ty) if *ty != Type::Bool => {
             let holds = translate_formula(program, solver, c, env);
             let tl = translate_term(program, solver, l, env);
             let tr = translate_term(program, solver, r, env);
-            let id = solver.fresh_var("_cond".to_string(), None, false);
-            solver.register_sort(id, ty.deref_type());
-            solver.instantiate_all();
-            let fails = solver.bdd.not(holds);
-            solver.add_def_linear(holds, id, tl);
-            solver.add_def_linear(fails, id, tr);
-            LinearTerm::var(id)
+            solver.conditional(holds, tl, tr, ty.deref_type())
         }
         // [I13]: A Boolean formula used where a value term is needed.
         Expr::Apply(_, _, _)

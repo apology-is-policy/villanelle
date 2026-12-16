@@ -333,12 +333,16 @@ fn the_audit_separates_an_unused_vector_from_its_storage_request() {
         .filter(|e| e.class == "equivalent" && e.reason.contains("[E-Exhaust]"))
         .count();
     // Fifteen until the draw of 15 December 2026, after the generator began
-    // writing cells: five such entries left it and four came in.
-    assert_eq!(apart, 14);
+    // writing cells: five such entries left it and four came in. Fourteen
+    // until the draw of 16 December 2026, after it began writing promises:
+    // five left it, among them seed 14, mutant 285 below, and none came in.
+    assert_eq!(apart, 9);
 }
 
 /// Seed 14 calls the supplied pure function once more before the same exit.
 /// A storage refusal at its sixth call distinguishes the two executions.
+/// Its mutant 285 was in the sample until 16 December 2026, when it fell
+/// past the end of the draw (the program is unchanged).
 #[test]
 fn the_audit_separates_an_extra_iteration_from_its_function_frame() {
     use villanelle_v2::differential::{Verdict, compare};

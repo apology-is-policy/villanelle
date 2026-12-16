@@ -150,7 +150,7 @@ impl Generator<'_> {
     /// Whether the histories `running` can wait at an `await` here once the
     /// names that [TK4] forbids there are ended: each such name can be ended
     /// here, and no boundary around has one in its care.
-    fn stoppable(&self, running: &[usize]) -> bool {
+    pub(super) fn stoppable(&self, running: &[usize]) -> bool {
         if matches!(self.unit, Unit::Contingency(_) | Unit::Named) {
             return false;
         }

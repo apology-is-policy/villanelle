@@ -1865,6 +1865,59 @@ fn the_repeated_conditional_of_rc46_has_an_answer() {
     stuck_and_rejected("P1", &stuck);
 }
 
+/// Review finding RC56, found by the campaign of slice 5 on seed 4955. A
+/// conditional that is not a formula was a fresh name each time the
+/// checker translated it ([I14]), and a function is unfolded where it is
+/// called, so the obligation below, which repeats the bind before it, had
+/// a name of its own for each conditional of the two calls of `f0`, and a
+/// quotient and a product of its own above each. The two sides were equal
+/// only through the arithmetic of those terms, and the question reached
+/// the limit of [J6] after two million nodes of diagrams. A conditional is
+/// one name for each condition and pair of branches now.
+#[test]
+fn a_conditional_written_twice_is_one_name_rc56() {
+    let source = include_str!("kernels/rc56_nested_conditionals.core");
+    let report = villanelle_v2::script::check(source);
+    assert!(
+        report.failures.is_empty() && report.runs == 2 && report.stuck.is_empty(),
+        "{:?}",
+        report.failures
+    );
+    let before = counts::now();
+    let checked = accept_core("RC56", source);
+    let done = counts::now().since(&before);
+    assert!(!checked.certificates.is_empty(), "{done}");
+    assert!(done.nodes <= 20_000, "{done}");
+    let stuck = source
+        .replace("⊤ ▷ ⊢ v18 = f0(", "⊤ ▷ ⊢ v18 ≠ f0(")
+        .replace("done low {}", "stuck X7 E-Oblige");
+    let refused = stuck_and_rejected("P1", &stuck);
+    assert!(refused.counterexample.is_some(), "{refused}");
+}
+
+/// Review finding RC56, the other side. Conditionals that differ in their
+/// condition or in a branch are two names, and an obligation that equates
+/// them is refused where a run tells them apart.
+#[test]
+fn conditionals_that_differ_are_two_names_rc56() {
+    let base = "pub control differ(p : i64) ■ { ok {} }\n⊤ ▷ v1 : i64 := ? p > 0 → 1 │ 2\n⊤ ▷ ⊢ v1 = (? p > 0 → 1 │ 2)\n⊤ ▷ ■ ok {}\n\n//! run differ(5) => done ok {}\n//! run differ(-5) => done ok {}\n";
+    done_and_accepted("RC56", base);
+    for (other, stuck_at) in [
+        ("(? p < 0 → 1 │ 2)", &["5", "-5"][..]),
+        ("(? p > 0 → 4 │ 2)", &["5"][..]),
+        ("(? p > 0 → 1 │ 3)", &["-5"][..]),
+    ] {
+        let mut source = base.replace("⊢ v1 = (? p > 0 → 1 │ 2)", &format!("⊢ v1 = {other}"));
+        for input in stuck_at {
+            source = source.replace(
+                &format!("differ({input}) => done ok {{}}"),
+                &format!("differ({input}) => stuck X7 E-Oblige"),
+            );
+        }
+        stuck_and_rejected("P1", &source);
+    }
+}
+
 /// The shifted modulus disagrees at 13. The coarse model of saturating
 /// multiplication may report another input, so replay the concrete witness.
 #[test]
