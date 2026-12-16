@@ -1778,6 +1778,41 @@ runs leave was compared between the semantics, with compiled code and
 between a mutant and its program, and looked at by nobody for whether it
 is what the program should leave.
 
+**RG22. The mutants of a campaign were made of a tree that was not the
+program it read.** Found and closed on 16 December 2026, while the
+generator was taught to write promises (oracle section 16.232). A
+campaign prints the tree that the generator wrote, reads the text back,
+asks that it print the same, and resolves, runs and checks what it read
+(`fuzz::one_of`); but it makes the mutants of the generator's tree
+(`mutate(&tree)`) and resolves each as a tree. Nothing asked that the
+generator's tree be the tree that its text reads back to. The first
+draft of the generator wrote `await next(u)` as an `await` of an
+operation named `next` with the set as its operand, which prints as the
+reader's form does (`CallMode::AwaitNext`, with the set as its
+operation). The text resolved and was checked and run; the tree did not
+resolve (`next` is not a control, [C1]), and neither did any mutant of
+it. So every mutant of such a program was counted as refused by
+`resolve`, with no finding: all 334 of seed 3 of slice 5. A tree that
+resolved to another program than its text would have been worse: its
+mutants, accepted or rejected, would have been mutants of a program
+that no run and no check had seen. The campaign now asks that the
+generated tree have the shape of the tree that its text reads back to,
+which is the same tree but for the line of each declaration and
+statement, which the reader counts and the generator does not
+(`fuzz::shape`), and a tree that has another is a finding of the kind
+`reader`. Held by
+`a_generated_tree_that_is_not_the_tree_its_text_reads_back_to_is_a_finding_rg22`
+(`v2/src/fuzz.rs`): a program written by hand whose first `next` is
+rewritten so prints as it did, does not resolve, has every mutant
+refused, and its campaign has that finding and no run, where the
+program as written has runs and no finding; and a generated program and
+its reading differ in their lines alone. The 50,000 programs of seeds 1
+to 10,000 of the five slices, the seeds of every campaign, each have the
+shape of their reading. The audits make their mutants of the generated
+tree as well, run a program and its mutant as their trees resolve, and
+check the text of the mutant; the programs of their seeds are among those
+50,000.
+
 ## 5. Checker (`check.rs`, `facts.rs`, `kernel.rs`, `bdd.rs`)
 
 Each program below is accepted by `vn2 check` and stuck in the oracle.
@@ -5312,6 +5347,31 @@ and counted by `a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen`):
 before the change each of its six runs ended the native binary by a
 signal. Six breaks of the walk each fail those tests.
 
+**RB35.** Found and closed on 16 December 2026, when compiled code ran
+the generated programs with promises (oracle section 16.232); older than
+the promise, and reached by no program of the suite or of a campaign
+before. A member that owns a set, spawns a member of it once, and waits,
+holds the frame of that member inline where the member spawns none
+(`tasks::spawn`, `alloc_temp`), so the type of its frame names the type
+of the other's. Each member's type was written just before its own code,
+in the order of the controls' declarations; where the owner is declared
+first, clang reads an instruction of its code that asks for the size of
+its frame before the type of the inline frame is defined, and refuses
+the module (`base element of getelementptr must be sized`). Every
+compiled batch of such a program was a finding of the native harness,
+whatever its entries: four in each of nine of the 225 programs with
+promises among the first 900 of slice 5, at both widths and levels. In
+each, a member spawns a control of the generator, which is declared
+after every other declaration. Why no campaign compiled a program of
+that shape before was not looked into. Each member
+is now emitted after the members of its own sets
+(`tasks::children_first`). Held by
+`a_member_that_spawns_a_member_declared_after_it_compiles_rb35`
+(`v2/tests/backend_slice4.rs`): a member declared before the leaf member
+it spawns, whose type comes first now, run in compiled code at both
+widths and levels as in the oracle; it failed in clang before the
+change. The nine programs have no finding now.
+
 **Promises in compiled code, and the header's stand-in** (16 December
 2026, oracle section 16.230). Compiled code has the link of a promise,
 the four forms, the waits of a root and of a member (in a callee too),
@@ -6055,6 +6115,7 @@ A finding is closed here with the date and the test that holds it.
 | RG19 | Closed 11 December 2026. A checker panic, [M1] or [V1] is reported as an internal failure. An injected CLI audit retains its source, its diagnostic and the later accepted sample (section 4). |
 | RG20 | Closed 15 December 2026. `host::ValueDraw::value` had no arm for a cell and gave every type without one the integer 0: a run of a control with a cell of a vector among its parameters was no execution (36 findings in each of the ten programs with cells among seeds 1 to 40 of slice 5), and a cell of a number always held 0. A cell is drawn as a value of what it holds, and the match names the types of its last arm. `a_run_is_given_cells_that_hold_values_of_their_types_rg20` (`v2/tests/generated_cells.rs`), which an arm that gives 0 fails (section 4) |
 | RG21 | Closed 15 December 2026, in three steps: the two interpreters and the directives (`Run.left`, `leaves (v̄)`, core sections 6.11 and 8, oracle section 16.224; `v2/tests/left_behind.rs`), compiled runs (the `LEFT` line of the native harness, `NativeRunSpec::leaves`, oracle section 16.225; `v2/tests/left_behind_native.rs`), and the audits, which count a run of a mutant as differing where it leaves another list than the program's run (oracle section 16.226; the module test of `audit.rs`, and `the_audit_says_what_the_runs_of_its_mutants_leave` and `the_command_prints_what_the_runs_of_its_mutants_leave` in `v2/tests/audit.rs`). As found: a run is compared by its end and its events, so what a control leaves behind a borrowed argument of the entry is seen by no run: two controls that differ only in a write through `&~τ` are the same to `vn2 test`, to the campaigns and to the audit, which drew a mutant without the push of `append_shared` that differed on none of 3,072 runs. The four controls that a program with cells declares give back what they wrote. The draws of the 300 explained mutants of slices 3 to 5, run again, are the same mutant by mutant, and no run of them differs from its program's in what it leaves alone. Not looked at: whether what a generated run leaves is what its program should leave (section 4) |
+| RG22 | Closed 16 December 2026. A campaign made the mutants of the generated tree, and resolved, ran and checked the tree that its text reads back to; a first draft of the generator wrote `await next(u)` in a form that prints as the reader's and does not resolve, and every mutant of such a program was counted as refused with no finding (all 334 of seed 3 of slice 5). The campaign asks that the generated tree have the shape of its reading, lines aside (`fuzz::shape`); a tree that has another is a finding of the kind `reader`. `a_generated_tree_that_is_not_the_tree_its_text_reads_back_to_is_a_finding_rg22` (`v2/src/fuzz.rs`; section 4) |
 | RB1 | Closed 23 November 2026. `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (`v2/tests/backend_slice2.rs`) compiles the files of `v2/tests/slice2/` that the checker accepts whole, `erased_nested_ownership.core` and `checked_faults_and_boundaries.core`, and compares the 36 runs of their directives with the oracle at `-O0` and `-O2`, end and trace; 19 of them differed before. `vn2 fuzz --slice 2 --native` gave no difference on 300 programs |
 | RB2 | Closed 23 November 2026 (with RO4). The controls `retries` and `collects` of `checked_faults_and_boundaries.core`, in the same test |
 | RB3 | Closed 23 November 2026. The controls `passes_on`, `keeps_message`, `faults_again`, `retries_with_text` and `supervises` of the same file, whose messages own memory, in the same test |
@@ -6082,6 +6143,7 @@ A finding is closed here with the date and the test that holds it.
 | RB32 | Found and closed 14 December 2026. The C header defined a struct before a variant or an outcome that it holds by value, and C refused it; they are defined first now (section 7, oracle section 16.210). Test: `a_struct_that_holds_a_variant_or_an_outcome_has_a_header_that_c_accepts_rb32` (`v2/tests/c_header_order.rs`). |
 | RB33 | Found and closed 15 December 2026. The native harness freed nothing of what stands behind the borrows of a view among the arguments of an entry, so a run given a view of a vector that is not empty, or one that pushes through a borrow of its view, ended with an allocation live, which the driver reads as `undefined` ([R4]); no run of the suite or of a campaign was given such a view. `main` records the slots and frees them. Test `the_places_of_a_view_argument_are_said_and_freed` in `v2/tests/left_behind_native.rs` (oracle section 16.225). |
 | RB34 | Found and closed 16 December 2026. Compiled code destroyed a value that no name holds twice, or read it after it was freed, where a reader took a component out of it through two components or more (`[named {s, 4}][0].n`), or read a component that is no `copy` where it stands by `len`, `clone` or `=`; older than the promise, whose clause file showed it. A read operand is a place or a component of a temporary with the temporary that owns it, which is destroyed once ([E-Temp]). Test `v2/tests/slice2/checked_temporary_paths.core`, run by `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` and counted by `a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen` in `v2/tests/backend_slice2.rs` (oracle section 16.230). |
+| RB35 | Found and closed 16 December 2026. Compiled code wrote the type of a member's frame just before the member's code, in the order of declaration, and the frame of a member that spawns a leaf member once holds that member's frame inline: where the owner was declared first, clang refused the module (an unsized type). Found by compiled runs of the programs with promises (nine of the first 900 of slice 5, all of their runs findings); older than the promise. Each member is emitted after the members of its own sets (`tasks::children_first`). `a_member_that_spawns_a_member_declared_after_it_compiles_rb35` (`v2/tests/backend_slice4.rs`; oracle section 16.232) |
 | RB22 | Found and closed 9 December 2026. Expansion took a decision on a callable parameter for a call of the control of its name, and could put in place a callee that decides on that control, where the parameter takes the decision. `expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14` (`v2/tests/closures.rs`); three mutants each fail it |
 | RB21 | Found and closed 5 December 2026. `fresh_names_follow_declaration_order_rb21` and the signature-width matrix compare exact expansions. |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |

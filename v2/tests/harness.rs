@@ -474,9 +474,10 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// a call of the first and a decision on the second, a lambda with and
 /// without captures, a function and a control given by name and a
 /// parameter passed on. Seed 128 holds the first function given by name,
-/// since seed 63 gained float fields, and seed 250 the first parameter
-/// passed on, since seed 49 gained the views between text and bytes (15
-/// December 2026). Seeds 114 and 129 insert f32 and f64
+/// since seed 63 gained float fields, and seed 409 the first parameter
+/// passed on, since seed 250 gained promises (16 December 2026), as seed
+/// 49 had gained the views between text and bytes (15 December). Seeds
+/// 127 and 129 insert f32 and f64
 /// map values,
 /// four additional witnesses lend floats, seed
 /// 171 passes an f32 to a named function, seed 745 gives a control a float
@@ -484,16 +485,22 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// gives a control the type of a chooser that takes and gives floats and
 /// decides on it with float arguments. Seed 6251
 /// slices a fresh vector of each float type and reads through both, and
-/// seeds 527 and 375 read a view field of `&f32` and of `&f64`. Seed 72
+/// seeds 642 and 375 read a view field of `&f32` and of `&f64` (seed 527
+/// read the first until its program gained promises). Seed 72
 /// declares a boxed tree with `f32` leaves. Seed 337 spawns an async
 /// control with a float argument; seeds 4 and 59, within the first 63,
-/// await a float and supervise a named boundary with one, and seed 26
-/// leaves a loop with a float. Seed 375 forwards a float in a recursive call,
+/// await a float and supervise a named boundary with one, and seeds 59
+/// and 63 leave a loop with a float (seed 26 did until its program gained
+/// promises). Seed 285 forwards a float in a recursive call (seed 375 did
+/// until the same day),
 /// and seed 158 captures the outcome of a control that gives an `f64`, as
 /// seed 130 did until its program gained the views between text and bytes.
 /// Of those views the first 63 programs hold a byte view, bytes read as
 /// text and a step over the first scalar of such a text, and their runs
-/// evaluate each ([E-Bytes], [E-AsText], [E-TextStep]).
+/// evaluate each ([E-Bytes], [E-AsText], [E-TextStep]). Their runs make,
+/// give, abandon and take promises, and some come to rest and end
+/// `deadlocked`, which is an end and no finding ([E-Promise], [E-Give],
+/// [E-Abandon], [E-Take], [E-Rest]; oracle section 16.232).
 ///
 /// [`BREADTH_CONSTRUCTS`]: villanelle_v2::generate::BREADTH_CONSTRUCTS
 #[test]
@@ -525,14 +532,18 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         (1879, "chooser-float"),
         (6251, "slice-f32"),
         (6251, "slice-f64"),
-        (527, "view-field-f32"),
+        // Seed 527 held it until its program gained promises on 16
+        // December 2026 (oracle section 16.232).
+        (642, "view-field-f32"),
         (375, "view-field-f64"),
         (72, "boxed-float-leaf-f32"),
         (337, "spawn-float"),
-        (375, "recursive-float"),
+        // Seed 375 held it until the same day.
+        (285, "recursive-float"),
         // Seed 158 held it until its program gained cells the same day.
         (586, "capture-float"),
-        (250, "pass-on-operand"),
+        // Seed 250 held it until the same day.
+        (409, "pass-on-operand"),
         // A string read by an interpolation: a program of the first 63 held
         // one until the views between text and bytes were written.
         (83, "text-read-string"),
@@ -602,6 +613,27 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         );
     }
     for name in ["cell-made", "cell-opened", "cell-contents"] {
+        assert!(report.coverage.counts.contains_key(name), "no {name}");
+    }
+    for (rule, form) in [
+        ("E-Promise", "a promise made"),
+        ("E-Give", "a promise given"),
+        ("E-Abandon", "a promise abandoned"),
+        ("E-Take", "a take"),
+        ("E-Rest", "a run at rest"),
+    ] {
+        assert!(
+            report.rules.contains(rule),
+            "no generated run evaluated {form}"
+        );
+    }
+    assert!(report.deadlocked > 0, "no generated run came to rest");
+    for name in [
+        "promise-made",
+        "promise-given",
+        "promise-abandoned",
+        "promise-taken",
+    ] {
         assert!(report.coverage.counts.contains_key(name), "no {name}");
     }
     for name in [
@@ -1003,11 +1035,12 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 
 /// The checker accepts the programs with the forms of phase 5 that the
 /// generator calls valid: those of the first 20 seeds and of seeds 28, 43, 49,
-/// 59, 63, 69, 72, 114, 126, 128, 129, 130, 156, 158, 171, 250, 337, 375, 527,
-/// 586, 745, 821, 1879, 1951 and 6251. They hold every construct of
-/// [`BREADTH_CONSTRUCTS`] (seed 250
-/// a parameter of a callable type passed on, as seed 49 did until its
-/// program gained the views between text and bytes on 15 December 2026;
+/// 59, 63, 69, 72, 114, 126, 127, 128, 129, 130, 156, 158, 171, 250, 285, 337,
+/// 375, 409, 527, 586, 642, 745, 821, 1879, 1951 and 6251. They hold every
+/// construct of [`BREADTH_CONSTRUCTS`] (seed 409
+/// a parameter of a callable type passed on, as seed 250 did until its
+/// program gained promises on 16 December 2026, and seed 49 until it
+/// gained the views between text and bytes on 15 December;
 /// seed 128 a function given for
 /// one by name, seed 2 the decision on a control parameter; seed 69 the
 /// decisions on floats, `Δ total_order(a, b)` and `Δ τ(x)`, which seed 23
@@ -1018,15 +1051,21 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 /// a lambda of a float function type that captures a float, seed 1879 a
 /// chooser of floats for a control parameter, seed 1951 both kinds, and
 /// seed 59 writes float conditionals of both precisions, seed 6251 reads
-/// an element through a slice of each float type, and seeds 527 and 375
-/// read a view field that borrows an `f32` and an `f64`, and seeds 72 and
+/// an element through a slice of each float type, and seeds 642 and 375
+/// read a view field that borrows an `f32` and an `f64` (seed 527 the
+/// first, until its program gained promises), seed 127 inserts an `f32`
+/// in a map (seeds 375 and 527 did until then), and seeds 72 and
 /// 63 declare boxed trees with `f32` and `f64` leaves, seed 4 awaits a
 /// float, seed 337 spawns with one and seed 59 supervises a named boundary
-/// with one; seeds 59 and 69 loop with a float and seed 375 forwards one
-/// in a recursive call, and seed 586 captures an outcome with an `f64` field,
+/// with one; seeds 59 and 69 loop with a float and seed 285 forwards one
+/// in a recursive call (seed 375 did until its program gained promises),
+/// and seed 586 captures an outcome with an `f64` field,
 /// as seeds 130 and 158 did until their programs gained the views and
 /// cells; seeds 18, 19, 114 and 158 make cells, open them and take their
-/// contents; seeds 1 and 6 bind byte views, seeds 1, 12 and 16 read
+/// contents; seeds 3, 7, 8, 9 and 18 declare the four controls of a
+/// program with promises, which give, abandon and take, and seeds 3, 8
+/// and 9 make promises in their bodies (oracle section 16.232); seeds 1
+/// and 6 bind byte views, seeds 1, 12 and 16 read
 /// bytes as text, seed 49 through a view given by its name, and seed 63
 /// steps over the first scalar of such a text). Seed 63 uses the value that `truncated` gives: a
 /// generator that took it to be 0 writes a conversion of it to `i8` there,
@@ -1050,8 +1089,8 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
     for seed in (1..=20).chain([
-        28, 43, 49, 59, 63, 69, 72, 114, 126, 128, 129, 130, 156, 158, 171, 250, 337, 375, 527,
-        586, 745, 821, 1879, 1951, 6251,
+        28, 43, 49, 59, 63, 69, 72, 114, 126, 127, 128, 129, 130, 156, 158, 171, 250, 285, 337,
+        375, 409, 527, 586, 642, 745, 821, 1879, 1951, 6251,
     ]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
@@ -1070,7 +1109,12 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     // text and bytes; the checker accepts both, so 42 became 44. Seed 586
     // joined the same day for `capture-float`, which the program of seed 158
     // held until it gained cells; the checker accepts it, so 44 became 45.
-    assert_eq!(accepted, 45);
+    // Seeds 127, 285, 409 and 642 joined on 16 December 2026 for
+    // `float-map-insert-f32`, `recursive-float`, `pass-on-operand` and
+    // `view-field-f32`, which the programs of seeds 375, 527 and 250 held
+    // until they gained promises; the checker accepts all four, so 45
+    // became 49.
+    assert_eq!(accepted, 49);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }

@@ -272,7 +272,13 @@ fn the_mutants_of_generated_openings_are_rejected_with_their_stuck_runs() {
 /// control makes: the four have four between them). The five declarations
 /// stand after every other declaration of their program, in one order, so
 /// that the controls before them, and the runs that the harness draws for
-/// those, are what they were. A program without them holds no cell.
+/// those, are what they were; since 16 December 2026 the four controls of
+/// a program with promises stand after them, for the same reason (oracle
+/// section 16.232). A program without them holds no cell. Of the
+/// programs with cells, 142 had an episode until then; five of those
+/// with promises too changed from their first episode of a promise on,
+/// and of them seeds 200 and 426 have no episode of a cell any more, and
+/// seeds 206, 702 and 823 have one now.
 #[test]
 fn one_program_in_four_has_cells_declared_after_every_other_declaration() {
     use villanelle_v2::syntax::Declaration;
@@ -313,6 +319,11 @@ fn one_program_in_four_has_cells_declared_after_every_other_declaration() {
             continue;
         }
         with_cells += 1;
+        // The four controls of a program with promises come last.
+        let names = match names.iter().position(|name| *name == "give_promised") {
+            Some(first) => &names[..first],
+            None => &names[..],
+        };
         assert_eq!(
             names[names.len() - DECLARED.len()..],
             DECLARED,
@@ -325,5 +336,5 @@ fn one_program_in_four_has_cells_declared_after_every_other_declaration() {
             with_an_episode += 1;
         }
     }
-    assert_eq!((with_cells, with_an_episode), (225, 142));
+    assert_eq!((with_cells, with_an_episode), (225, 143));
 }

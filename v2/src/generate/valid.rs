@@ -53,6 +53,7 @@ mod data;
 mod faults;
 mod floats;
 mod numbers;
+mod promises;
 mod recursion;
 mod slices;
 mod tasks;
@@ -1227,6 +1228,12 @@ struct Generator<'r> {
     /// are those they were.
     shared: Option<cells::Shared>,
     shares: Rng,
+    /// Whether the program has promises (`promises.rs`): the type of what
+    /// their links carry, where it has. A source of its own makes that
+    /// choice and every choice of an episode, so that the programs of
+    /// slice 5 without promises are those they were.
+    promised: Option<promises::Promised>,
+    promises: Rng,
     /// A separate draw selects interpolation and its operands. Other programs
     /// retain the same choices of expressions and statements.
     text_draws: Option<Rng>,
@@ -3993,6 +4000,8 @@ pub fn valid(rng: &mut Rng) -> Program {
         octets: Rng::new(0),
         shared: None,
         shares: Rng::new(0),
+        promised: None,
+        promises: Rng::new(0),
         text_draws: None,
         view: None,
         view_draws: Rng::new(0),
@@ -4097,6 +4106,8 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     let byte_views = breadth && octets.chance(1, 4);
     // One in four has cells; `with_data` declares what they hold.
     let shares = Rng::new(mix(&[rng.clone().word(), 0x63656c6c]));
+    // One in four has promises; `with_data` declares their controls.
+    let promises = Rng::new(mix(&[rng.clone().word(), 0x70726f6d]));
     let mut text_draws = Rng::new(mix(&[rng.clone().word(), 0x74657874]));
     let text_enabled = breadth && text_draws.chance(1, 4);
     let mut view_draws = Rng::new(mix(&[rng.clone().word(), 0x76696577]));
@@ -4182,6 +4193,8 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         octets,
         shared: None,
         shares,
+        promised: None,
+        promises,
         text_draws: text_enabled.then_some(text_draws),
         view,
         view_draws,
@@ -4201,6 +4214,12 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
     // cells and no episode.
     let shared = if breadth && generator.shares.chance(1, 4) {
         generator.choose_shared()
+    } else {
+        Vec::new()
+    };
+    // So do those of a program with promises, after those of cells.
+    let promised = if breadth && generator.promises.chance(1, 4) {
+        generator.choose_promised()
     } else {
         Vec::new()
     };
@@ -4245,5 +4264,6 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
         declarations.insert(0, view.declaration());
     }
     declarations.extend(shared);
+    declarations.extend(promised);
     Program { declarations }
 }

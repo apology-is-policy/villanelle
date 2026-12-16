@@ -505,7 +505,16 @@ stuck state above: coverage [K7] is X1, [P1] to [P5] are X7, and [P6] is X6.
   shared opening is no form of the core ([C1]). Only a program with an
   opening has them.
   `a_second_opening_or_a_move_under_an_opening_is_stuck_and_rejected_l3`
-  (`v2/tests/generated_cells.rs`) holds them. `mutate::classify`
+  (`v2/tests/generated_cells.rs`) holds them. Since 16 December there are
+  two more, for the promise (section 16.232), after every other kind:
+  `AbandonGiven` (after a statement that gives or abandons a promise held
+  by a name, the name is abandoned again under the statement's guard,
+  [O2], X2) and `MoveTaken` (before an `await take(&~p)`, the root of `p`
+  is bound to a fresh name where the root is no borrow name, which moves
+  the future before it is read, [O2], X2). Only a program with a promise
+  has them.
+  `a_promise_consumed_twice_or_a_future_moved_before_its_take_is_stuck_and_rejected_o2`
+  (`v2/tests/generated_promises.rs`) holds them. `mutate::classify`
   runs a mutant in the oracle; across 16 sets of numbers of the template,
   the stuck mutants reach all 15 stuck states of slice 1. They are the
   target rejection set for the phase 3 checker.
@@ -11989,6 +11998,302 @@ came to rest is not built, and the host has no way to wait for one. `await
 first` is neither specified nor built. The names of the forms and of
 `deadlocked` are the author's ([proposal](sharing-proposal.md), section
 8).
+
+### 16.232 Generated promises, 16 December 2026
+
+`vn2 fuzz --slice 5` writes promises (`v2/src/generate/valid/promises.rs`),
+so the campaigns reach the promise of sections 16.227 to 16.231 in the
+oracle, the erased semantics, the checker and compiled code, and runs that
+come to rest. One program of slice 5 in four has them
+(`Generator.promised`), and that choice and every choice of a step come
+from a random source of its own (`promises`), so a program without
+promises is the program it was: the first 600 programs of each of slices
+1 to 4 are the same bytes as before (`vn2 fuzz --slice S --seed 1 --count
+600 --show`), and of the first 900 of slice 5, 225 changed, the 225 that
+have promises. **The promise is still not done**: no generated task
+shares a cell, `await first` is neither specified nor built, and a link
+carries an integer and nothing else (below, what is not done).
+
+**What a program with promises declares.** Four controls, of one integer
+type that the program draws, after every other declaration (after those
+of cells, where the program has both):
+
+```
+async control give_promised(g : promise⟨τ⟩, x : τ) ■ { gave {} │ back {v : τ} }
+async control take_promised(f : future⟨τ⟩) ■ { got {v : τ} │ none {} │ stopped {} }
+async control relay_promised(f : future⟨τ⟩, g : promise⟨τ⟩) ■ { passed {v : τ} │ none {} │ stopped {} }
+contingent control forget_promised(f : future⟨τ⟩) ■ { done {} }
+```
+
+`give_promised` gives what it is given and says whether the future was
+there; `take_promised` takes through a mutable name of its own and ends
+with what `take` selected; `relay_promised` takes from one link and gives
+one more (`v +% 1`) to another, or abandons it; `forget_promised` lets the
+future it is given go at its end, so that its link is `gone` ([E-Take]).
+Each holds an end of a link in its signature, so no execution starts at
+one ([W17]), and the harness, which draws no value of a link
+(`host::ValueDraw::value`), starts no run at one: they run as members of
+the sets of episodes, and `forget_promised` as a callee. An async control
+with an episode that awaits is run, spawned or awaited as the generator
+writes any async control, so a `take` waits in a root, in a member and
+in a callee that a task awaits: of the 225 programs, 26 await or run
+such a control from another (`Δ await`, `Δ run`), and of those 6 await
+and 13 run one that takes itself. Of the 225
+programs with promises among the first 900, 94 have no episode, and each
+of those is the program it was with the four declarations after it.
+
+**Episodes.** In a program with promises a statement of phase 5 is, one
+time in two (after the step of cells, where the program has both), an
+episode: statements written together, whose links, ends and sets are
+names that the environment of the generator never holds. Each promise an
+episode makes is given or abandoned in it, or passed to a member that
+gives or abandons it ([TK8], [O5]); each set it binds has one member and
+is drained in it by two `await next`, the first of which finds the
+member and the second `empty`, with `⊥` on the other arm of each ([TK2],
+[TK6]); a future is left to the end of its scope or passed on. What an
+episode gives the statements after it is at most one plain name, bound by
+one guarded bind on each arm of its last decision, of which the
+generator knows what its type says and no more: nothing is known of what
+`give` selects or of what `take` gives ([TK8]). The values given are
+literals from 0 to 100 and integer names of the body that are not lent;
+a member computes by `+%`.
+
+An episode that awaits is written only in the body of an async control,
+outside a contingency and the work of a named boundary, where an `await`
+can be ([TK4]): the names that may not be held where a task waits are
+ended first, as before any `await` the generator writes
+(`Generator::stoppable`, `discharge`). There, three episodes in four
+await; elsewhere none does. The one that does not await makes a promise,
+lets its future go first half of the time (by `forget_promised`), and
+abandons the promise one time in four, or gives, with a name bound to a
+literal on `given` and to what comes back on `gone`. The five that await,
+drawn with the weights 2, 2, 2, 1 and 1:
+
+- **alone**: the task gives (three times in four) or abandons, and
+  takes, one time in three twice, which finds `abandoned` the second time
+  ([E-Take]);
+- **a member gives**: `give_promised` is spawned with the promise, and
+  the task takes;
+- **a member takes**: `take_promised` is spawned with the future, and the
+  task gives or abandons before it drains the set, which gives what the
+  member took;
+- **a relay**: `relay_promised` is spawned with the future of one link and
+  the promise of a second; the task gives or abandons the first and takes
+  from the second;
+- **at rest**: the task takes before anyone can give, and gives after.
+  A run that gets there comes to rest and ends `deadlocked` ([E-Rest]),
+  unless the host cancels the root, whose `take` then selects `cancelled`.
+
+**Counts.** Of the first 900 programs of slice 5, 225 have promises and
+131 of those at least one episode, which make 232 promises between them:
+they give 155 times and abandon 54, take 53 times, let a future go 82
+times, and spawn `give_promised` 15 times, `take_promised` 14 and
+`relay_promised` 8 (counted in the text of the programs before the four
+declarations). 58 of the 225 have cells too. Of the first forty programs
+fourteen have promises (seeds 3, 7, 8, 9, 18, 21, 26, 27, 31, 34, 35, 36,
+38 and 40) and seven an episode (3, 8, 9, 26, 27, 31 and 35). In a
+release build, `vn2 fuzz --slice 5 --seed 1 --count 300 --seconds 10`
+accepts all 300 programs and has no finding, on 57,492 runs where
+checkpoint 2 had 57,408, of which 98 come to rest and end `deadlocked`
+(in seeds 8, 31 and 103); the search asks 95,977 queries (93,222
+before) and builds 7,818,432 nodes of diagrams (7,334,975). Of the
+constructs, `pass-on-operand` is no longer reached in those 300 (seed
+250 had it; the breadth harness reads it at seed 409 now, below). The
+same command for slices 2, 3 and 4 prints the same bytes as at
+checkpoint 2.
+
+**The harness.** A run that ends `deadlocked` was a finding of the
+campaigns, of the kind `deadlocked`, since no generated program had a
+promise; with the first, 98 runs of the 300 programs were findings.
+It is an end of a valid program now ([E-Rest], the author's choice of 15
+December 2026), as `exhausted` is: the campaign compares it with the
+erased run and with the compiled runs, keeps it for those, counts it,
+and prints ``n of the runs come to rest and end `deadlocked` `` and
+``n of the compiled runs end `deadlocked` `` where `n` is not 0, so that the
+reports of programs without promises are what they were.
+
+**Found with it: the mutants were of a tree that was not the program
+read (RG22, review section 4; found and closed here).** The first draft
+wrote `await next(u)` as an `await` of an operation named `next` with
+the set as its operand, which prints as the reader's form does
+(`CallMode::AwaitNext`, with the set as its operation). The campaign
+reads the printed text back, asks that it print the same, which it did,
+and resolves, runs and checks what it read; but it makes the mutants of
+the tree that the generator wrote and resolves each as a tree, and
+`resolve` refused that tree (`next` is not a control, [C1]). So every
+mutant of such a program was counted as refused by `resolve` and none
+as a finding: all 334 of seed 3. The campaign now asks that the
+generated tree have the shape of the tree that its text reads back to,
+which is that tree but for the line of each declaration and statement
+(`fuzz::shape`), and a tree of another shape is a finding of the kind
+`reader`.
+`a_generated_tree_that_is_not_the_tree_its_text_reads_back_to_is_a_finding_rg22`
+(`v2/src/fuzz.rs`) holds it with a program written by hand whose first
+`next` is rewritten so: the two trees print alike, the rewritten one
+does not resolve, every one of its mutants is refused, and its campaign
+has that finding and no run, where the program as written has runs and
+none; and a generated program differs from its reading in its lines
+alone. The 50,000 programs of seeds 1 to 10,000 of the five slices,
+which hold the seeds of every campaign, each have the shape of their
+reading.
+
+**Coverage and the harness tests.** Coverage counts `promise-made`,
+`promise-given`, `promise-abandoned` and `promise-taken`
+(`BREADTH_CONSTRUCTS` has 85 names). The breadth harness asks that the
+runs of its programs (seeds 1 to 63) evaluate [E-Promise], [E-Give],
+[E-Abandon], [E-Take] and [E-Rest], that some come to rest, and that the
+four names be counted. Programs that the tests pin changed, and each pin
+that went is replaced by one that holds what it held:
+
+- in the breadth harness, `view-field-f32` is read at seed 642 (seed 527
+  held it), `recursive-float` at seed 285 (375) and `pass-on-operand` at
+  seed 409 (250);
+- the checker's harness reads seeds 127, 285, 409 and 642 besides, for
+  `float-map-insert-f32` (which seeds 375 and 527 held), `recursive-float`,
+  `pass-on-operand` and `view-field-f32`, and accepts 49 programs where it
+  accepted 45;
+- the test of RG21 that counts what the runs of the first forty programs
+  of slice 5 leave behind their borrowed arguments counts 2,536 runs lent
+  a place and 1,036 that leave another value there (2,525 and 1,050
+  before): of the forty, seeds 3, 8, 26, 27 and 31 changed, each with an
+  episode, and the runs of every other program are those they were;
+- the test of the cells' declarations finds the four controls of a
+  program with promises after them, and 143 programs with an episode of
+  a cell where it found 142: five programs with both changed from their
+  first episode of a promise on, and of them seeds 200 and 426 have no
+  episode of a cell any more, and seeds 206, 702 and 823 have one now.
+
+**Two mutation kinds**, one aimed at the obligation of a promise and one
+at `take` (section 8), after every other kind, so that the mutants of a
+program are those it had before them: after a statement that gives or
+abandons a promise held by a name, `AbandonGiven` abandons the name again,
+under the guard of the statement; before an `await take(&~p)`,
+`MoveTaken` binds the root of `p` to a fresh name where the root is no
+borrow name, under the guard of the `take`. Either reads a name that
+holds nothing (X2 [O2]). On the fourteen programs with promises among the
+first forty (`vn2 fuzz --slice 5 --seed N --count 1 --mutants --seconds
+10`), the two kinds make 85 mutants, 52 `AbandonGiven` and 33
+`MoveTaken`; the checker rejects all 85, 13 of them have a stuck run (7
+and 6, all in the seven programs with an episode), and no campaign has a
+finding. Each of the seven programs without an episode has five, all in
+the four controls, at which no run starts ([W17]). A mutant of either
+kind is stuck wherever a run reaches it, so the 72 with no stuck run
+change a statement that no run of the harness reaches.
+`a_promise_consumed_twice_or_a_future_moved_before_its_take_is_stuck_and_rejected_o2`
+(`v2/tests/generated_promises.rs`) holds the seven mutants of a written
+program to their details, their places and their guards: each of the
+four that a run reaches is stuck X2, and the checker rejects all seven by
+[O2]. `the_mutants_of_generated_promises_are_rejected_with_their_stuck_runs`
+holds the counts of seeds 3 and 8.
+
+**Tests of the episodes.**
+`each_episode_is_accepted_and_gives_what_following_it_gives`
+(`generate/valid/promises.rs`) draws each of the six episodes 64 times for
+links of each of the nine integer types. Each drawn episode is made a
+control `sample(n)`, async where the episode awaits, after the four
+declarations; the test follows its statements by hand, with links in a
+store and members that run, in the order of their spawns, whenever the
+task waits, for four inputs and once more with the root cancelled at its
+first turn; it asks that the checker accept the program, that the oracle
+and the erased semantics give what following gave (`deadlocked` where
+following comes to rest), that the name given to the body be known by its
+type alone, that no name be read that has moved, is lent or is of another
+integer type, and that every form an episode writes be among those drawn.
+`one_program_in_four_has_promises_declared_after_every_other_declaration`
+holds the rates and the place of the declarations over the first 900
+programs; `no_run_of_the_harness_starts_at_a_control_that_holds_an_end_of_a_link_w17`
+the runs of the harness; and
+`a_run_at_rest_ends_deadlocked_in_every_semantics_and_is_no_finding` the
+16 runs of seed 8 that come to rest, and its 32 compiled runs that end so
+too (`v2/tests/generated_promises.rs`).
+
+**Breaks** (`m_cp3_gen.txt`, `m_cp3_fuzz.txt`, `m_cp3_mut.txt`,
+`m_cp3_misc.txt`, `m_cp3_rerun.txt` and their logs, of the batch). Each
+is one change at one place, run against the tests of this step. Of the
+38 of the first round, 30 fail a test, one did not build (a harness that
+draws a link for a parameter that holds one), and seven passed every
+test. Each of the seven showed a test that was missing or a condition
+that was not needed:
+
+- *the value given and taken is dropped* and *a member's payload is
+  dropped*: the test followed the links and asked nothing of what a name
+  bound on an arm holds. For each episode it follows, it asks now that
+  the name bound on the selected arm hold the integer that following
+  put in the link (`carries_the_payload`).
+- *the names that a stop cannot release are not ended before an episode
+  awaits* (`discharge`): of the first 900 programs of slice 5 this
+  changes seed 709 alone, which the checker then refuses by [TK4], and
+  no test read that seed.
+  `an_episode_that_awaits_ends_first_what_a_stop_cannot_release_tk4`
+  (`v2/tests/generated_promises.rs`) holds it: `v10` is ended before the
+  first `await` of the episode, and the checker accepts the program.
+- *an episode that awaits is written in any unit*: the condition that
+  the unit be the body of a control asked again what `stoppable` asks,
+  which is false in a contingency and in the work of a named boundary,
+  the other two units. It is removed; no program changes.
+- *a future lent to a control is moved before its take*, *no mutant in
+  the body of a loop* and *none in the work of a boundary*: no program
+  the tests read has a `take` through a borrow name, or a promise given
+  in a loop or taken in a boundary. The written program of
+  `a_promise_in_a_loop_or_a_boundary_is_mutated_there_and_a_borrowed_future_is_not_o2`
+  has all three, and the test holds its three mutants to their places
+  and their details, each stuck X2 and rejected by [O2].
+
+The other six that passed, and the one that did not build, written
+again so that it builds, were run again against the tests above, and
+each of the seven fails one now.
+
+**Compiled code, and RB35, found and closed here.** Each of the 225
+programs with promises among the first 900 was run with `vn2 fuzz
+--slice 5 --seed N --count 1 --native --seconds 10`. The checker accepts
+all 225; of their 43,890 runs in the oracle, 365 (in twelve programs)
+come to rest, and the 87,780 compiled runs, at both widths and levels,
+end as the oracle's do, 730 of them `deadlocked`, with no finding. The
+first time, nine programs (41, 91, 136, 200, 315, 471, 674, 699 and
+893) had four findings each: clang
+refused their modules. In each, a member spawns a control of the
+generator, which is declared after every other declaration, and the
+frame of a member that spawns a leaf member once holds that member's
+frame inline (`tasks::spawn`); the type of each member's frame was
+written just before its code, in the order of declaration, so clang
+read the owner's code before the type of the inline frame was defined.
+That is older than the promise: a member declared before the leaf
+member it spawns is refused without one (RB35, review section 7). Each
+member is now emitted after the members of its own sets
+(`tasks::children_first`), and
+`a_member_that_spawns_a_member_declared_after_it_compiles_rb35`
+(`v2/tests/backend_slice4.rs`) runs such a program in compiled code at
+both widths and levels as in the oracle; it failed in clang before the
+change.
+
+**The audit of slice 5**, drawn again (`vn2 audit --slice 5 --seeds 40
+--count 100 --draw 1`; `v2/tests/audit/slice5.txt` says the rest). Of
+the first forty programs fourteen changed, so the 28 pairs of eleven of
+them left the draw, and ten of unchanged programs fell past its end. The
+38 that came in are each explained: 35 ordinarily equivalent and three
+valid, and two of them are of controls of the generator, which no run
+reaches. No mutant of the two new kinds is among them, since the
+checker rejects every one. The draw tried 145 mutants (26 refused by
+`resolve`, 19 rejected) and ran the 100 it kept on 221,424 runs; 76,680
+of those were lent a place, and each of the 192 that leave another
+value there than the program's run ends otherwise or has other events
+as well. The test that counts the explanations of slice 5 that set
+apart a storage request counts nine, where it counted fourteen: five
+such entries left the draw and none came in.
+
+What is not done. No generated task shares a cell, and no generated
+`take` is written in an `await first`, which does not exist. A link
+carries one integer type of the program; no promise or future is held in
+a struct, a vector, a box, a cell or a map, none is lent, and none is
+given to the host, which [W17] forbids. The members that are given an
+end of a link are three of the four declared controls, one to a set; no
+other control of the program has one among its parameters, and an
+episode in the body of an async control of the program runs in a member
+only where the generator spawns that control, as it spawns any other.
+The two mutation kinds were run on the fourteen programs with promises
+among the first forty, which the campaign of slice 5 with mutants
+covers, and on no later seed. The mutants of the three members have a run
+only where an episode spawns them.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

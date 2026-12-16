@@ -134,6 +134,9 @@ pub struct Report {
     /// that ended `exhausted` ([E-Exhaust]).
     pub capacity_runs: u64,
     pub exhausted: u64,
+    /// The runs that come to rest and end `deadlocked` ([E-Rest]): every
+    /// task waits for a link or for a member, and none for the host.
+    pub deadlocked: u64,
     /// The runs that end `done` or `faulted` and have a borrow among the
     /// arguments of their entry, and those of them that leave another
     /// value behind one than it was given (core, section 6.11; RG21).
@@ -161,6 +164,9 @@ pub struct Report {
     /// Of the compiled runs that end as the oracle's, those that end
     /// `exhausted` ([E-Exhaust]).
     pub native_exhausted: u64,
+    /// Of the compiled runs that end as the oracle's, those that end
+    /// `deadlocked` ([E-Rest]).
+    pub native_deadlocked: u64,
     /// Of the compiled runs that end as the oracle's, those given a map of
     /// more than one leaf of the native harness by an entry argument or an
     /// answer of the host, and those given one that the harness holds as a
@@ -376,6 +382,21 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
     }
 }
 
+/// A tree as its debugging form shows it, without the line of each
+/// declaration and statement, which the reader counts in the text and the
+/// generator does not: two trees with the same shape are the same program.
+fn shape(tree: &crate::syntax::Program) -> String {
+    let shown = format!("{tree:?}");
+    let mut out = String::with_capacity(shown.len());
+    let mut rest = shown.as_str();
+    while let Some(at) = rest.find("line: ") {
+        out.push_str(&rest[..at + "line: ".len()]);
+        rest = rest[at + "line: ".len()..].trim_start_matches(|c: char| c.is_ascii_digit());
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Tries `tree` as [`one`] tries the program of `seed`, with the entries,
 /// hosts and mutants that `seed` draws: so a program that the generator no
 /// longer writes for its seed, kept as text, is tried as it was.
@@ -406,6 +427,19 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
             report,
             "reader",
             "the program reads back to another text".to_string(),
+            &printed,
+        );
+        return;
+    }
+    // The mutants are made of the tree that the generator wrote, and the
+    // program is run and checked as its text reads: a tree that the reader
+    // never gives, though it prints as one that it does, makes them mutants
+    // of another program than the one checked (RG22).
+    if shape(&tree) != shape(&reparsed) {
+        find(
+            report,
+            "reader",
+            "the generated tree is not the tree that its text reads back to".to_string(),
             &printed,
         );
         return;
@@ -568,11 +602,19 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
                         }
                         continue;
                     }
+                    // A run at rest ends `deadlocked`: it is not stuck,
+                    // and nothing is released ([E-Rest]).
+                    End::Deadlocked => {
+                        report.deadlocked += 1;
+                        if let Verdict::Differ(difference) = &outcome.verdict {
+                            find(report, "erased", format!("{run}: {difference}"), &printed);
+                        } else {
+                            keep(&mut ended, erased::End::Deadlocked);
+                        }
+                        continue;
+                    }
                     End::Stuck(_) => "stuck",
                     End::OutOfFuel => "fuel",
-                    // No generated program has a promise, and only one
-                    // brings a run to rest ([E-Rest]).
-                    End::Deadlocked => "deadlocked",
                     _ => "host",
                 };
                 find(
@@ -685,6 +727,8 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
                         report.native_waiting_dependent += u64::from(order.waiting);
                         report.native_exhausted +=
                             u64::from(matches!(native_end, erased::End::Exhausted));
+                        report.native_deadlocked +=
+                            u64::from(matches!(native_end, erased::End::Deadlocked));
                         // A run that leaves another list than the oracle's
                         // does not end as the oracle's (`NativeRunSpec::leaves`).
                         if matches!(
@@ -1025,6 +1069,12 @@ impl Report {
                 self.capacity_runs, self.exhausted
             ));
         }
+        if self.deadlocked > 0 {
+            out.push_str(&format!(
+                "{} of the runs come to rest and end `deadlocked`\n",
+                self.deadlocked
+            ));
+        }
         if self.turn_dependent + self.waiting_dependent > 0 {
             out.push_str(&format!(
                 "{} runs end otherwise with the first ready task at every turn, {} with the first waiting operation\n",
@@ -1056,6 +1106,12 @@ impl Report {
                 out.push_str(&format!(
                     "{} of the compiled runs end `exhausted`\n",
                     self.native_exhausted
+                ));
+            }
+            if self.native_deadlocked > 0 {
+                out.push_str(&format!(
+                    "{} of the compiled runs end `deadlocked`\n",
+                    self.native_deadlocked
                 ));
             }
             if self.native_lent_runs > 0 {
@@ -1142,6 +1198,84 @@ impl Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// RG22: the mutants are made of the generated tree, so a tree in a
+    /// form that the reader never gives, whose text reads as another tree,
+    /// is a finding. `await next(u)` written as an `await` of an operation
+    /// `next` prints as the reader's form does, and resolves only as text:
+    /// every mutant of the tree is refused by `resolve`. The tree of a text
+    /// is the tree that it reads back to, but for its lines.
+    #[test]
+    fn a_generated_tree_that_is_not_the_tree_its_text_reads_back_to_is_a_finding_rg22() {
+        use crate::syntax::{CallMode, Command, Declaration, Expr};
+        let source = "async control m() ■ { ok {} }
+    ⊤ ▷ ■ ok {}
+
+async control c() ■ { ok {} }
+    ⊤ ▷ ~pool : tasks⟨m⟩ := tasks⟨m⟩()
+    ⊤ ▷ spawn m() into pool
+    ⊤ ▷ a : Δ await next(pool) ▸ ok {} │ empty {}
+    a.empty ▷ ⊥
+    ¬a.empty ▷ e : Δ await next(pool) ▸ ok {} │ empty {}
+    ¬a.empty ∧ ¬e.empty ▷ ⊥
+    ⊤ ▷ ■ ok {}
+";
+        let tree = text::parse(source).unwrap();
+        let mut written = tree.clone();
+        let Declaration::Control(control) = &mut written.declarations[1] else {
+            panic!("the second declaration is `c`");
+        };
+        let Command::Decide {
+            mode,
+            operation,
+            arguments,
+            ..
+        } = &mut control.body[2].command
+        else {
+            panic!("the third statement of `c` is the first `next`");
+        };
+        assert_eq!((*mode, operation.as_str()), (CallMode::AwaitNext, "pool"));
+        *mode = CallMode::Await;
+        *operation = "next".to_string();
+        *arguments = vec![Expr::Name("pool".to_string())];
+        assert_eq!(written.print(), tree.print());
+        assert!(resolve::resolve(&written).is_err());
+        assert!(
+            mutate(&written)
+                .iter()
+                .all(|mutant| resolve::resolve(&mutant.program).is_err())
+        );
+
+        let options = Options {
+            checker: false,
+            slice: 4,
+            ..Options::default()
+        };
+        let findings = |tree: crate::syntax::Program| {
+            let mut report = Report::default();
+            one_of(1, tree, &options, &mut report);
+            (report.runs, report.findings)
+        };
+        // The generator gives a tree no lines, and the reader counts them: a
+        // generated program and its reading differ in them alone.
+        let generated = program_in(3, 5);
+        let read = text::parse(&generated.print()).unwrap();
+        assert_ne!(format!("{generated:?}"), format!("{read:?}"));
+        assert_eq!(shape(&generated), shape(&read));
+        let (runs, found) = findings(tree);
+        assert!(runs > 0 && found.is_empty(), "{runs} runs, {found:?}");
+        let (runs, found) = findings(written);
+        assert_eq!(runs, 0);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].kind, "reader");
+        assert!(
+            found[0]
+                .detail
+                .starts_with("the generated tree is not the tree that its text reads back to"),
+            "{}",
+            found[0].detail
+        );
+    }
 
     #[test]
     fn model_and_certificate_defects_report_the_checker_diagnostic_without_a_refusal_site() {

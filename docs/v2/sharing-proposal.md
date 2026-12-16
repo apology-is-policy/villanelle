@@ -3,7 +3,7 @@
 **State: accepted by the author on 14 December 2026; the cell is
 specified, read, run, checked and compiled; the promise is specified,
 read and run in the core text and in Rails, checked and compiled, and
-a C host runs a program that uses one; the generator writes none;
+a C host runs a program that uses one, and the generator writes promises;
 `await first` is neither specified nor built.** The
 author chose the recommendation of each of the three parts: the cell
 (section 3.1), the promise and the future (3.2) and `await first` (3.3),
@@ -20,7 +20,8 @@ and run it (section 16.227), and Rails reads and writes its forms since
 16 December (section 16.228), and the checker has its rules since the
 same day (section 16.229), and compiled code has it since the same
 day (section 16.230), and a C host runs a program that uses one since
-the same day (section 16.231). It differs
+the same day (section 16.231), and the generator of slice 5 writes
+promises since the same day (section 16.232). It differs
 from section 3.2 in the points
 that section 11 of the core lists, three of which the author decided that
 day: a run in which every task waits and none for the host ends the

@@ -282,10 +282,15 @@ fn what_two_runs_leave_is_compared_place_by_place() {
 /// The campaigns compare what the runs of generated programs leave: of
 /// the runs of the first forty programs of slices 3 and 5 that end `done`
 /// or `faulted` with a borrow among their arguments, these leave a place
-/// changed, and the two semantics agree on each (no finding).
+/// changed, and the two semantics agree on each (no finding). The counts
+/// of slice 5 were 2,525 and 1,050 until 16 December 2026, when one
+/// program in four gained promises (oracle section 16.232): of the first
+/// forty, those of seeds 3, 8, 26, 27 and 31 changed, each a program with
+/// an episode of a promise, whose controls are written otherwise from the
+/// episode on; the runs of every other program are those they were.
 #[test]
 fn generated_runs_leave_borrowed_arguments_changed_and_the_semantics_agree() {
-    for (slice, lent, changed) in [(3, 792, 55), (5, 2525, 1050)] {
+    for (slice, lent, changed) in [(3, 792, 55), (5, 2536, 1036)] {
         let options = fuzz::Options {
             checker: false,
             slice,
