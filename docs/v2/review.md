@@ -3322,9 +3322,11 @@ refuses, by name, every program in which a declaration uses a promise or
 a future, and the test
 `compiled_code_refuses_a_program_with_a_promise_by_name`
 (`v2/tests/promises.rs`) holds that it lets none through. Since
-16 December compiled code has the promise, and the stand-in that is left
-is that of the C header (section 7, after RB34); the test is
-`the_c_header_of_a_program_with_a_promise_is_refused_by_name` since. The checker
+16 December compiled code has the promise, and the stand-in that was
+left, that of the C header, is gone since the same day too (section 7,
+after RB34); the test is
+`the_c_header_of_a_program_with_a_promise_leaves_out_what_holds_a_link`
+since. The checker
 had a stand-in of the same kind, `check::PROMISES_NOT_CHECKED`, from
 15 to 16 December. Nothing that would rest on the one that is left is
 verified: no program with a promise is compiled, and the generator
@@ -5333,7 +5335,31 @@ refused, was right for a backend without links and is wrong since. The
 generator writes no promise, so no campaign reaches links.
 Breaks: 81 of the links, each made alone; 76 fail a test, and the five
 that pass every test change nothing that a run shows (oracle section
-16.230 explains each).
+16.230 explains each). The header's stand-in is gone since the same day
+(the next paragraph).
+
+**The C interface of a program with a promise** (16 December 2026,
+oracle section 16.231). `vn2 emit-c` writes the header of a program that
+uses a promise, and `codegen::promises_have_no_header` is gone: no
+stand-in of the promise is left. No link crosses the C interface, as
+[W17] of the core says: a control whose signature holds an end of a link
+starts no execution, so it has no entry, in the header or in the code,
+and a struct, a variant or an outcome type that holds one is in no
+signature of the header, which leaves it out
+(`codegen::in_the_c_interface`). A C host of such a program is asked
+for the turns and for the cancellation of its root, as for any program
+with tasks, and a run at rest stops its process ([R7]).
+`v2/tests/promises_c_host.rs` runs the nine directives of
+`v2/tests/promises/c_host.core` with a C driver and holds what it prints
+to the oracle, at both widths and both levels; each of the two runs at
+rest ends the process by a signal after the events before the rest. The
+tests that held the header's stand-in held an expectation that was right
+while the header had no rule for a link, and is wrong since; they hold
+what the header leaves out now. The scan that named the first use of a
+promise for the stand-ins served nothing else and is gone. The generator
+writes no promise, so no campaign reaches links, and `await first` is
+neither specified nor built. Ten breaks of
+the code, each made alone, all fail a test.
 
 ## 8. Rails reader and formatter (`surface.rs`)
 

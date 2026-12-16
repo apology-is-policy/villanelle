@@ -945,22 +945,35 @@ async control c() ■ out {n: u32}
 }
 
 /// Compiled code has the promise, and runs the Rails file as the oracle
-/// does (`promises_native.rs`). The C header of the file is not written
-/// yet (a stand-in, review section 6): it is refused by name, as that of a
-/// program in the core text is. The checker accepts the file
-/// (`promise_rules.rs`). Until 16 December 2026 this test asked `emit_llvm`
-/// for the refusal, which was right while compiled code had no link.
+/// does (`promises_native.rs`). The C header of the file is written, and
+/// leaves out what holds a link, as that of a program in the core text does
+/// (`promises.rs`, oracle section 16.231): the struct `holder` and every
+/// control whose signature holds an end of a link. The checker accepts the
+/// file (`promise_rules.rs`). From 16 December 2026 until the header had
+/// this rule this test held its refusal by a stand-in, and before that the
+/// refusal of `emit_llvm`; each was right while the header or the code had
+/// no link (review section 7).
 #[test]
-fn the_c_header_of_a_rails_program_with_a_promise_is_refused_by_name() {
+fn the_c_header_of_a_rails_program_with_a_promise_leaves_out_what_holds_a_link() {
     let program = villanelle_v2::load_surface(RAILS).expect("resolves");
-    let found = "the struct `holder` has a promise or a future in a field";
-    assert_eq!(
-        codegen::promises_have_no_header(&program),
-        Err(format!(
-            "the C header of a program with a promise is not written yet: {found}"
-        ))
-    );
     for bits in [32, 64] {
+        let header = codegen::emit_c_header(&program, bits);
+        assert!(!header.contains("vn2_struct_holder"), "{header}");
+        for control in program.controls.iter().filter(|c| c.body.is_some()) {
+            let entry = format!("int32_t vn2_call_{}(", codegen::symbol_name(&control.name));
+            let linked = control
+                .parameters
+                .iter()
+                .map(|parameter| &parameter.ty)
+                .chain(
+                    control
+                        .contract
+                        .iter()
+                        .flat_map(|a| a.fields.iter().map(|f| &f.ty)),
+                )
+                .any(|ty| program.link_end_occurs(ty));
+            assert_eq!(header.contains(&entry), !linked, "{}", control.name);
+        }
         let code = codegen::emit_llvm(&program, bits).unwrap_or_else(|error| panic!("{error}"));
         assert!(code.contains("%vn2.link = type { i32, ptr, ptr }"));
     }

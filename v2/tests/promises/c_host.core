@@ -1,0 +1,75 @@
+// Promises in a program that a C host runs (oracle section 16.231;
+// `promises_c_host.rs` and its driver `promises_c_host.c`). No link
+// crosses the C interface ([W17]): the entries take and give numbers, and
+// the tasks of a run share the links among themselves. The host answers
+// `note`, chooses the turns and is asked in each turn whether the root is
+// to cancel. A run at rest ends `deadlocked` here and stops the process
+// of a C host ([E-Rest], [R7]).
+
+extern control note(n : u32) ■ { ok {} } uses io
+
+// A member takes what its owner gives, in its own body, and gives back
+// one more through a promise of its own.
+async control doubles(f : future⟨u32⟩, h : promise⟨u32⟩) ■ { passed {v : u32} │ none {} │ stopped {} } uses io
+    ⊤ ▷ ~mine : future⟨u32⟩ := f
+    ⊤ ▷ t : Δ await take(&~mine) ▸ given {v} │ abandoned {} │ cancelled {}
+    ⊤ ▷ n : Δ note(1) ▸ ok {}
+    t.given ▷ d : Δ give(h, v +% 1) ▸ given {} │ gone {back}
+    ¬t.given ▷ a : Δ abandon(h) ▸ done {}
+    t.given ▷ ■ passed {v}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// The root gives to its member and waits, at `take`, for what the member
+// gives back, while the member is among its set.
+async control relay(x : u32) ■ { both {v : u32, w : u32} │ back {w : u32} │ none {} │ stopped {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, ~k}
+    ⊤ ▷ ~pool : tasks⟨doubles⟩ := tasks⟨doubles⟩()
+    ⊤ ▷ spawn doubles(f, h) into pool
+    ⊤ ▷ n : Δ note(2) ▸ ok {}
+    ⊤ ▷ d : Δ give(g, x) ▸ given {} │ gone {back}
+    ⊤ ▷ t : Δ await take(&~k) ▸ given {w} │ abandoned {} │ cancelled {}
+    ⊤ ▷ a : Δ await next(pool) ▸ passed {v} │ none {} │ stopped {} │ empty {}
+    a.empty ▷ ⊥
+    ¬a.empty ▷ e : Δ await next(pool) ▸ passed {u} │ none {} │ stopped {} │ empty {}
+    ¬a.empty ∧ ¬e.empty ▷ ⊥
+    t.given ∧ a.passed ▷ ■ both {v, w}
+    t.given ∧ ¬a.passed ▷ ■ back {w}
+    ¬t.given ∧ t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+// A member waits for a link that its owner holds and does not give
+// before it waits for the member: the run is at rest, unless the host
+// cancels the root, which wakes the member.
+async control waiter(f : future⟨u32⟩) ■ { got {v : u32} │ none {} │ stopped {} } uses io
+    ⊤ ▷ ~mine : future⟨u32⟩ := f
+    ⊤ ▷ t : Δ await take(&~mine) ▸ given {v} │ abandoned {} │ cancelled {}
+    ⊤ ▷ n : Δ note(1) ▸ ok {}
+    t.given ▷ ■ got {v}
+    t.abandoned ▷ ■ none {}
+    t.cancelled ▷ ■ stopped {}
+
+async control rests(x : u32) ■ { got {v : u32} │ none {} │ stopped {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ ~pool : tasks⟨waiter⟩ := tasks⟨waiter⟩()
+    ⊤ ▷ spawn waiter(f) into pool
+    ⊤ ▷ n : Δ note(3) ▸ ok {}
+    ⊤ ▷ a : Δ await next(pool) ▸ got {v} │ none {} │ stopped {} │ empty {}
+    ⊤ ▷ b : Δ give(g, x) ▸ given {} │ gone {back}
+    a.empty ▷ ⊥
+    ¬a.empty ▷ e : Δ await next(pool) ▸ got {u} │ none {} │ stopped {} │ empty {}
+    ¬a.empty ∧ ¬e.empty ▷ ⊥
+    a.got ▷ ■ got {v}
+    a.none ▷ ■ none {}
+    a.stopped ▷ ■ stopped {}
+
+//! run relay(7) with [note -> ok; note -> ok] => done both {7, 8}
+//! run relay(7) with [note -> ok; note -> ok] turns [1] => done both {7, 8}
+//! run relay(7) with [note -> ok; note -> ok] cancel_at 1 => done stopped
+//! run relay(7) with [note -> ok; note -> ok] cancel_at 2 => done stopped
+//! run relay(7) with [note -> ok; note -> ok] cancel_at 3 => done both {7, 8}
+//! run rests(7) with [note -> ok] => deadlocked
+//! run rests(7) with [note -> ok; note -> ok] cancel_at 1 => done stopped
+//! run rests(7) with [note -> ok; note -> ok] cancel_at 2 => done stopped
+//! run rests(7) with [note -> ok] cancel_at 3 => deadlocked

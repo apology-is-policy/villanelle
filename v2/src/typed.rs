@@ -1463,25 +1463,6 @@ impl Command {
 pub(crate) type ProcessStatuses =
     std::collections::HashMap<String, std::collections::HashMap<String, u8>>;
 
-/// A declaration that uses a promise or a future: what it is, its name,
-/// and where it has one ([`Program::first_use_of_a_promise`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PromiseUse<'a> {
-    pub what: &'static str,
-    pub name: &'a str,
-    pub at: &'static str,
-}
-
-impl std::fmt::Display for PromiseUse<'_> {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "the {} `{}` has a promise or a future {}",
-            self.what, self.name, self.at
-        )
-    }
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct Program {
     pub structs: Vec<StructDef>,
@@ -1741,109 +1722,6 @@ impl Program {
             }
         }
         go(self, ty, borrows, wanted, &mut Vec::new())
-    }
-
-    /// Whether the bodies of `unit` use a promise or a future: a name of a
-    /// type that holds one, or one of the four operations ([E-Promise],
-    /// [E-Give], [E-Abandon], [E-Take]).
-    pub fn unit_uses_promise(&self, unit: &ControlBody) -> bool {
-        let of_a_promise = |operation: &Operation| {
-            matches!(
-                operation,
-                Operation::AwaitTake { .. }
-                    | Operation::Builtin {
-                        op: BuiltinOp::Promise | BuiltinOp::Give | BuiltinOp::Abandon,
-                        ..
-                    }
-            )
-        };
-        unit.vars.iter().any(|var| self.link_end_occurs(&var.ty))
-            || unit.bodies.iter().any(|body| {
-                body.statements
-                    .iter()
-                    .any(|statement| match &statement.command {
-                        Command::Decide { op_kind, .. } => of_a_promise(op_kind),
-                        Command::Capture { operation, .. } => of_a_promise(operation),
-                        _ => false,
-                    })
-            })
-    }
-
-    /// Whether `control` uses a promise or a future, in its signature or
-    /// in its body.
-    pub fn control_uses_promise(&self, control: &Control) -> bool {
-        control
-            .parameters
-            .iter()
-            .any(|parameter| self.link_end_occurs(&parameter.ty))
-            || control.contract.iter().any(|alternative| {
-                alternative
-                    .fields
-                    .iter()
-                    .any(|field| self.link_end_occurs(&field.ty))
-            })
-            || control
-                .body
-                .as_ref()
-                .is_some_and(|body| self.unit_uses_promise(body))
-    }
-
-    /// Whether the named boundary `boundary` uses a promise or a future.
-    pub fn boundary_uses_promise(&self, boundary: &BoundaryDef) -> bool {
-        boundary
-            .parameters
-            .iter()
-            .any(|parameter| self.link_end_occurs(&parameter.ty))
-            || self.unit_uses_promise(&boundary.body)
-            || self.unit_uses_promise(&boundary.contingency)
-    }
-
-    /// The first declaration of the program that uses a promise or a
-    /// future: a type with one in a field or a payload, whether or not
-    /// anything is of that type, a named boundary, a control, or a
-    /// function, which may be lent one ([W5a]).
-    pub fn first_use_of_a_promise(&self) -> Option<PromiseUse<'_>> {
-        let among =
-            |fields: &[Parameter]| fields.iter().any(|field| self.link_end_occurs(&field.ty));
-        fn found<'a>(what: &'static str, name: &'a str, at: &'static str) -> PromiseUse<'a> {
-            PromiseUse { what, name, at }
-        }
-        if let Some(def) = self.structs.iter().find(|def| among(&def.fields)) {
-            return Some(found("struct", &def.name, "in a field"));
-        }
-        if let Some(def) = self.variants.iter().find(|def| {
-            def.constructors
-                .iter()
-                .any(|constructor| among(&constructor.fields))
-        }) {
-            return Some(found("variant", &def.name, "in a payload"));
-        }
-        if let Some(def) = self.outcomes.iter().find(|def| {
-            def.alternatives
-                .iter()
-                .any(|alternative| among(&alternative.fields))
-        }) {
-            return Some(found("outcome", &def.name, "in a payload"));
-        }
-        let within = "in its signature or in its body";
-        if let Some(boundary) = self
-            .boundaries
-            .iter()
-            .find(|boundary| self.boundary_uses_promise(boundary))
-        {
-            return Some(found("boundary", &boundary.name, within));
-        }
-        if let Some(control) = self
-            .controls
-            .iter()
-            .find(|control| self.control_uses_promise(control))
-        {
-            return Some(found("control", &control.name, within));
-        }
-        self.functions
-            .iter()
-            .find(|function| among(&function.parameters) || self.link_end_occurs(&function.result))
-            .map(|function| found("function", &function.name, "in its signature"))
     }
 
     /// Whether `ty` is `&~σ` or a view containing an exclusive borrow.

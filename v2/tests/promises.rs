@@ -1138,11 +1138,9 @@ fn a_declared_control_of_the_name_of_a_form_is_called() {
         assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
         assert_eq!((report.runs, report.compared), (1, 1), "{source}");
     }
-    // Only the last of the three uses a promise, and the checker accepts
-    // each.
-    for (source, uses) in [(named, false), (controls, false), (functions, true)] {
+    // The checker accepts each.
+    for source in [named, controls, functions] {
         let program = villanelle_v2::load(source).expect("resolves");
-        assert_eq!(program.first_use_of_a_promise().is_some(), uses, "{source}");
         check::check(&program).unwrap_or_else(|error| panic!("{error}\n{source}"));
     }
 }
@@ -1281,22 +1279,32 @@ fn a_callee_that_binds_a_future_is_not_expanded_theorem_4() {
     assert_eq!(kept, [("looks", Reason::Future)]);
 }
 
-/// Compiled code has the promise (`promises_native.rs`, oracle section
-/// 16.230). The C interface of a program that uses one is not written yet:
-/// `vn2 emit-c` refuses such a program, and names the first declaration
-/// that uses one and where: a type by a field or a payload, whether or not
-/// anything is of the type, a named boundary or a control by its signature
-/// or its body, and a function by its signature. This is a stand-in
-/// (`codegen::promises_have_no_header`), named as one in the review: no
-/// header is written for a program with a promise. The code of each of
-/// these programs is emitted, for a program and for the harness.
+/// The names of the entries that a C header declares (`vn2_call_<name>`).
+fn entries(header: &str) -> BTreeSet<String> {
+    header
+        .lines()
+        .filter_map(|line| line.strip_prefix("int32_t vn2_call_"))
+        .map(|rest| rest[..rest.find('(').expect("a declaration")].to_string())
+        .collect()
+}
+
+/// The C header of a program with a promise is written, and no declaration
+/// of it holds a link: no host holds a promise or a future ([W17] of the
+/// core, oracle section 16.231). A control whose signature holds an end of
+/// a link starts no execution, so it has no entry, in the header or in the
+/// code (`vn2_call_<name>`); a control that only uses one in its body has
+/// one. A struct, a variant or an outcome type with a field or a payload
+/// that holds one is in no signature of the header, which leaves it out.
 ///
-/// Until 16 December 2026 the stand-in was `codegen::promises_not_compiled`
-/// and this test asked `emit_llvm`, the harness and `vn2 emit-llvm` for the
-/// refusal. That was right for a backend without links, and is wrong since
-/// compiled code has them (review section 6).
+/// From 16 December 2026, until the header had this rule, `vn2 emit-c`
+/// refused such a program by a stand-in
+/// (`codegen::promises_have_no_header`), and this test held the refusal;
+/// before that the stand-in was `codegen::promises_not_compiled` and the
+/// test asked `emit_llvm` and the harness for it. Both expectations were
+/// right while the code or the header had no link, and are wrong since
+/// (review section 7).
 #[test]
-fn the_c_header_of_a_program_with_a_promise_is_refused_by_name() {
+fn the_c_header_of_a_program_with_a_promise_leaves_out_what_holds_a_link() {
     let plain = "control plain(n : u32) ■ { out {m : u32} }\n⊤ ▷ ■ out {n}\n";
     let in_a_body = "control makes_one() ■ { out }\n\
         ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}\n\
@@ -1307,47 +1315,122 @@ fn the_c_header_of_a_program_with_a_promise_is_refused_by_name() {
     let in_a_signature = "control lent(f : &future⟨u32⟩) ■ { out }\n⊤ ▷ ■ out\n";
     let in_a_payload = "control never() ■ { out {f : [future⟨u32⟩]} }\n⊤ ▷ ⊥\n";
     let in_a_boundary = "boundary gives_up(g : promise⟨u32⟩) {\n    ⊤ ▷ fault \"gone\"\n} contingency (m : string) {\n    ⊤ ▷ terminate\n}\n";
-    let in_a_struct = "struct held {n : u32, inside : [promise⟨u32⟩]}\n";
-    let in_a_variant = "variant kept {none {} │ one {f : box⟨future⟨u32⟩⟩}}\n";
+    let in_a_struct = "struct held {n : u32, inside : [promise⟨u32⟩]}\n\
+        control holds_one(h : held) ■ { out {h : held} }\n⊤ ▷ ■ out {h}\n";
+    let in_a_variant = "variant kept {none {} │ one {f : box⟨future⟨u32⟩⟩}}\n\
+        control keeps_one() ■ { out {k : kept} }\n⊤ ▷ ■ out {kept.none {}}\n";
+    let in_an_outcome = "outcome sent {done {} │ owed {g : promise⟨u32⟩}}\n";
     let in_a_function = "function seen(f : &future⟨u32⟩) : u32 := 1\n";
-    let within = "in its signature or in its body";
-    for (source, what, name, at) in [
-        (in_a_body, "control", "makes_one", within),
-        (by_an_operation, "control", "makes_none", within),
-        (in_a_signature, "control", "lent", within),
-        // The contract of a control is the outcome of its name.
-        (in_a_payload, "outcome", "never", "in a payload"),
-        (in_a_boundary, "boundary", "gives_up", within),
-        (in_a_struct, "struct", "held", "in a field"),
-        (in_a_variant, "variant", "kept", "in a payload"),
-        (in_a_function, "function", "seen", "in its signature"),
-        // The first that the clause file declares.
-        (CLAUSES, "struct", "both", "in a field"),
-    ] {
+    // A source, the controls with an entry beside `plain`, those without
+    // one, and the declared types that the header leaves out.
+    struct Case {
+        source: &'static str,
+        with: &'static [&'static str],
+        without: &'static [&'static str],
+        types: &'static [&'static str],
+    }
+    let case = |source, with, without, types| Case {
+        source,
+        with,
+        without,
+        types,
+    };
+    let cases = [
+        case(in_a_body, &["makes_one"], &[], &[]),
+        case(by_an_operation, &["makes_none"], &[], &[]),
+        case(in_a_signature, &[], &["lent"], &[]),
+        case(in_a_payload, &[], &["never"], &["vn2_outcome_never"]),
+        case(in_a_boundary, &[], &[], &[]),
+        case(in_a_struct, &[], &["holds_one"], &["vn2_struct_held"]),
+        case(in_a_variant, &[], &["keeps_one"], &["vn2_variant_kept"]),
+        case(in_an_outcome, &[], &[], &["vn2_outcome_sent"]),
+        case(in_a_function, &[], &[], &[]),
+    ];
+    for Case {
+        source,
+        with,
+        without,
+        types,
+    } in cases
+    {
         // Beside a control that uses none, before it and after it.
         for source in [format!("{plain}{source}"), format!("{source}{plain}")] {
             let program = villanelle_v2::load(&source).unwrap_or_else(|error| panic!("{error}"));
-            let found = program.first_use_of_a_promise().expect("a use");
-            assert_eq!((found.what, found.name, found.at), (what, name, at));
-            let said = format!("the {what} `{name}` has a promise or a future {at}");
-            assert_eq!(found.to_string(), said);
-            assert_eq!(
-                codegen::promises_have_no_header(&program),
-                Err(format!(
-                    "the C header of a program with a promise is not written yet: {said}"
-                ))
-            );
+            let mut wanted: BTreeSet<String> = with.iter().map(|name| name.to_string()).collect();
+            wanted.insert("plain".to_string());
             for bits in [32, 64] {
+                let header = codegen::emit_c_header(&program, bits);
+                assert_eq!(entries(&header), wanted, "{source}");
                 let code = codegen::emit_llvm(&program, bits)
-                    .unwrap_or_else(|error| panic!("{name}, {bits} bits: {error}"));
-                assert!(code.contains("define "), "{name}, {bits} bits");
+                    .unwrap_or_else(|error| panic!("{source}, {bits} bits: {error}"));
                 codegen::emit_native_harness_llvm(&program, &[], bits)
-                    .unwrap_or_else(|error| panic!("{name}, {bits} bits: {error}"));
+                    .unwrap_or_else(|error| panic!("{source}, {bits} bits: {error}"));
+                for name in &wanted {
+                    assert!(
+                        code.contains(&format!("define i32 @vn2_call_{name}(")),
+                        "{name}"
+                    );
+                }
+                for name in without {
+                    assert!(!code.contains(&format!("@vn2_call_{name}(")), "{name}");
+                    let upper = name.to_ascii_uppercase();
+                    assert!(!header.contains(&format!("VN2_{upper}_")), "{header}");
+                    assert!(!header.contains(&format!("vn2_call_{name}")), "{header}");
+                }
+                for ty in types {
+                    assert!(!header.contains(ty), "{ty}: {header}");
+                }
             }
         }
     }
-    // The commands on the clause file: its code is written, and its header
-    // is refused with nothing written.
+    // A type that holds no link stays, beside one that does.
+    let both = format!(
+        "{in_a_struct}{in_a_variant}struct bare {{n : u32}}\nvariant open {{none {{}} │ one {{n : u32}}}}\ncontrol uses_both(b : bare, o : open) ■ {{ out }}\n⊤ ▷ ■ out\n"
+    );
+    let program = villanelle_v2::load(&both).unwrap_or_else(|error| panic!("{error}"));
+    let header = codegen::emit_c_header(&program, 64);
+    assert!(header.contains("} vn2_struct_bare;"), "{header}");
+    assert!(header.contains("} vn2_variant_open;"), "{header}");
+    assert!(header.contains("int32_t vn2_call_uses_both("), "{header}");
+    // The clause file: its 74 controls but the 15 whose signatures hold a
+    // link have an entry, and of its types the header has none, since each
+    // holds a link.
+    let program = clauses();
+    let left_out = [
+        "drops",
+        "drops_a_box",
+        "drops_a_cell",
+        "drops_a_map",
+        "drops_a_variant",
+        "drops_a_vector",
+        "drops_all",
+        "drops_outer",
+        "giver",
+        "makes",
+        "slot_overwritten",
+        "takes",
+        "takes_then_gives",
+        "takes_through",
+        "waiter",
+    ];
+    let defined: BTreeSet<String> = program
+        .controls
+        .iter()
+        .filter(|control| control.body.is_some())
+        .map(|control| control.name.clone())
+        .collect();
+    assert_eq!(defined.len(), 74);
+    let wanted: BTreeSet<String> = defined
+        .iter()
+        .filter(|name| !left_out.contains(&name.as_str()))
+        .cloned()
+        .collect();
+    for bits in [32, 64] {
+        let header = codegen::emit_c_header(&program, bits);
+        assert_eq!(entries(&header), wanted, "{bits} bits");
+        assert!(!header.contains("vn2_struct_"), "{header}");
+    }
+    // The commands on the clause file: its code and its header are written.
     let directory = std::env::temp_dir().join(format!("vn2-promises-{}", std::process::id()));
     std::fs::create_dir_all(&directory).expect("a directory");
     std::fs::write(directory.join("promises.core"), CLAUSES).expect("written");
@@ -1368,23 +1451,7 @@ fn the_c_header_of_a_program_with_a_promise_is_refused_by_name() {
     assert_eq!(out, codegen::emit_llvm(&clauses(), 64).expect("emitted"));
     assert!(out.contains("%vn2.link = type { i32, ptr, ptr }"));
     let (written, out, error) = vn2("emit-c");
-    assert!(!written, "emit-c: {out}");
-    let all = format!("{out}{error}");
-    assert!(
-        all.contains(
-            "the C header of a program with a promise is not written yet: \
-             the struct `both` has a promise or a future in a field"
-        ),
-        "emit-c: {all}"
-    );
-    assert!(
-        !out.contains("define ") && !out.contains("typedef "),
-        "emit-c: {out}"
-    );
+    assert!(written, "emit-c: {error}");
+    assert_eq!(out, codegen::emit_c_header(&clauses(), 64));
     std::fs::remove_dir_all(&directory).expect("removed");
-    // The program without any of them has a header.
-    let program = villanelle_v2::load(plain).expect("resolves");
-    assert_eq!(program.first_use_of_a_promise(), None);
-    assert_eq!(codegen::promises_have_no_header(&program), Ok(()));
-    assert!(codegen::emit_c_header(&program, 64).contains("plain"));
 }

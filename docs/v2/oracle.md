@@ -11889,6 +11889,107 @@ cancel after the run came to rest is not built. `await first` is neither
 specified nor built. The names of the forms and of `deadlocked` are the
 author's ([proposal](sharing-proposal.md), section 8).
 
+### 16.231 The C interface of a program with a promise, 16 December 2026
+
+The step that section 16.230 left for the C interface: `vn2 emit-c`
+writes the header of a program that uses a promise, and the stand-in
+that refused it (`codegen::promises_have_no_header`) is gone, so no
+stand-in of the promise is left. **The promise is still not done.** The
+generator writes no promise, so no campaign reaches links, and `await
+first` is neither specified nor built.
+
+- **No link crosses the interface** ([W17]; `codegen::in_the_c_interface`).
+  No type in the signature of an extern control holds an end of a link,
+  nor any in that of the control with which an execution starts (core
+  section 8). So no host holds a promise or a future, and no declaration
+  of the header holds one. A defined control whose signature holds an
+  end of a link starts no execution: it has no entry `vn2_call_<name>`,
+  in the header or in the code, and the header has no constants of its
+  alternatives. A control that uses a promise only in its body has its
+  entry, as any other. A struct, a variant or an outcome type with a
+  field or a payload that holds an end of a link is in no signature of
+  the header, which leaves it out; a type that holds none stays beside
+  it. The map types of the header, with their accessor functions
+  (section 16.46), are those of the controls in the interface.
+- **A host of a program with a promise** is asked for nothing new. The
+  program asks it, in each turn, whether its root is to cancel
+  (`vn2_should_cancel_root`), and for the turn among the ready tasks
+  (`vn2_pick_turn`), as any program with tasks does, and as a program
+  whose only await is a `take` does since section 16.230. The tasks of a
+  run share their links among themselves.
+- **A run at rest** stops the process of a C host, as an execution that
+  ends `exhausted` does ([E-Rest], [R7]): `@vn2_deadlock` is a trap. What
+  the host wrote before the rest is written.
+- The scan `Program::first_use_of_a_promise`, by which the stand-ins of
+  sections 16.227 to 16.230 named the first declaration that uses a
+  promise, served nothing else and is gone with them.
+
+**The code asked nothing of the specification.** [W17] and [R7] say what
+is built.
+
+**Tests.**
+
+- `v2/tests/promises/c_host.core` (new; the checker accepts it whole,
+  76 certificates): a root gives to a member, which takes in its body
+  and gives back one more through a promise of its own, while the root
+  waits for it at `take` (`relay`); and a member waits for a link that
+  its owner gives only after it has waited for the member (`rests`).
+  Nine runs: two at rest, and five with a request to cancel the root at
+  a turn, for each root the last turn at which the request finds a task
+  waiting and the first at which it comes too late.
+  `v2/tests/promises_c_host.rs` builds the driver `promises_c_host.c`
+  with the program's code and header, at both widths, unoptimized and
+  optimized. The driver runs each directive with its choices (the turns
+  that it picks, the turn from which it cancels the root), and what it
+  writes of the seven runs that end, their events and their ends, is
+  what the oracle and the erased semantics give. Each of the two runs at
+  rest, run alone, ends the process by a signal, after the events before
+  the rest. The header declares the entries of the two roots and none of
+  the two members, whose signatures hold a future.
+- `v2/tests/promises.rs`
+  (`the_c_header_of_a_program_with_a_promise_leaves_out_what_holds_a_link`):
+  nine programs with a promise in a control's body, by an operation, in
+  a signature, in a payload, in a boundary, in a struct, a variant and an
+  outcome type, and in a function, each beside a control that uses none,
+  before it and after it, at both widths. The entries of the header and
+  the wrappers of the code are those of the controls whose signatures
+  hold no end of a link, and the types that hold one are left out; a
+  struct and a variant that hold none stay beside them. The clause
+  file's 74 controls have 59 entries; the 15 left out are named, and its
+  header has no struct, since each of its structs holds a link. `vn2
+  emit-c` writes the header that `emit_c_header` gives.
+  `promises_rails.rs` holds the same of the Rails file, control by
+  control.
+- `v2/tests/promises_native.rs`: the header of each of the four files of
+  that suite is accepted by `clang -std=c11 -Wall -Wextra -Werror` at
+  both widths, with the code.
+
+The tests that held the header's stand-in asked for its refusal, which
+was right while the header had no rule for a link and is wrong since;
+they hold what the header leaves out (the test that sections 16.229 and
+16.230 name is
+`the_c_header_of_a_program_with_a_promise_leaves_out_what_holds_a_link`
+now, and the same for the Rails file). One test of `promises.rs` asked
+the scan which of three programs uses a promise; it asks the checker of
+each, as it did.
+
+**Breaks.** Ten changes of the code, each made alone, and each fails a
+test: the two halves of `in_the_c_interface` (a parameter and a result
+that hold a link), the header's leaving out a struct, a variant and an
+outcome type that hold one, an entry for every control in the header,
+a wrapper for every control in the code, the map types of every control,
+a struct that holds a link written with a type that C does not know
+(which the header's test with `clang` fails), and a run at rest that
+ends its process normally (which the C host's test fails).
+
+Not done, and where it stands. The generator writes no promise, so no
+campaign reaches links: this step rests on the five files and the tests
+above. A launch policy that delivers a request to cancel after the run
+came to rest is not built, and the host has no way to wait for one. `await
+first` is neither specified nor built. The names of the forms and of
+`deadlocked` are the author's ([proposal](sharing-proposal.md), section
+8).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

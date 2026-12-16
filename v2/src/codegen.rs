@@ -44,7 +44,7 @@ use crate::script;
 use crate::typed::{
     Arithmetic, BodyId, BorrowMode, BoundaryId, BuiltinOp, Choice, Command, Comparison, Control,
     ControlBody, ControlId, Expr, Float, FloatType, Function, FunctionId, IntType, Kind, Operation,
-    Overflow, Place, PlaceStep, Program, Selector, SiteId, Type, VarId, VarRef,
+    Overflow, Parameter, Place, PlaceStep, Program, Selector, SiteId, Type, VarId, VarRef,
 };
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -690,23 +690,39 @@ fn closed_away() -> ! {
     unreachable!("compiled code is emitted for the closed program")
 }
 
-/// Refuses the C header of a program that uses a promise or a future: the
-/// C interface of such a program is not written yet (compiled code has the
-/// link, `codegen/links.rs`). A stand-in, named as one in the review. The
-/// answer names the first declaration that uses one.
-pub fn promises_have_no_header(program: &Program) -> Result<(), String> {
-    match program.first_use_of_a_promise() {
-        Some(found) => Err(format!(
-            "the C header of a program with a promise is not written yet: {found}"
-        )),
-        None => Ok(()),
-    }
+/// Whether a control is in the C interface, as an entry `vn2_call_<name>`
+/// that a host may call or as an operation of the host. A control that
+/// takes a callable is not: it runs as its instances (section 4.3 of the
+/// core). Nor is one whose signature holds an end of a link: it starts no
+/// execution ([W17], core section 8), and no extern control has one. So no
+/// host holds a promise or a future, and no declaration of the C header
+/// holds one (oracle section 16.231).
+pub fn in_the_c_interface(program: &Program, control: &Control) -> bool {
+    !control.takes_callable()
+        && !control
+            .parameters
+            .iter()
+            .any(|parameter| program.link_end_occurs(&parameter.ty))
+        && !control
+            .contract
+            .iter()
+            .flat_map(|alternative| &alternative.fields)
+            .any(|field| program.link_end_occurs(&field.ty))
 }
 
-/// No promise and no future reaches the header: [`promises_have_no_header`]
-/// refuses a program that uses one before a header is written.
-fn no_header_for_a_promise() -> ! {
-    unreachable!("the header of a program that uses a promise or a future is refused")
+/// Whether a declared type has a field or a payload that holds an end of a
+/// link. No signature of the C interface names such a type
+/// ([`in_the_c_interface`]), and the header leaves it out.
+fn holds_a_link(program: &Program, fields: &[Parameter]) -> bool {
+    fields
+        .iter()
+        .any(|field| program.link_end_occurs(&field.ty))
+}
+
+/// No declaration of the C header holds a promise or a future
+/// ([`in_the_c_interface`], [`holds_a_link`]).
+fn no_link_in_the_header() -> ! {
+    unreachable!("no declaration of the C header holds a promise or a future ([W17])")
 }
 
 fn needs_drop(program: &Program, ty: &Type) -> bool {
@@ -1043,7 +1059,7 @@ fn c_header_scalar_ty(ty: &Type, usize_bits: u32) -> &'static str {
 
 fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     match ty {
-        Type::Promise(_) | Type::Future(_) => no_header_for_a_promise(),
+        Type::Promise(_) | Type::Future(_) => no_link_in_the_header(),
         Type::Cell(inner) => c_header_value_ty(program, inner, usize_bits),
         Type::Callable(_) => closed_away(),
         Type::Bool
@@ -1448,7 +1464,11 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         // and a struct may hold one by value: they are defined first (review
         // RB32).
         for (vid, v) in program.variants.iter().enumerate() {
-            if !is_unit_variant(program, vid) {
+            let linked = v
+                .constructors
+                .iter()
+                .any(|constructor| holds_a_link(program, &constructor.fields));
+            if !is_unit_variant(program, vid) && !linked {
                 let words = variant_payload_words(program, vid, usize_bits);
                 let _ = writeln!(
                     out,
@@ -1458,7 +1478,11 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
             }
         }
         for (oid, o) in program.outcomes.iter().enumerate() {
-            if !is_unit_outcome(program, oid) {
+            let linked = o
+                .alternatives
+                .iter()
+                .any(|alternative| holds_a_link(program, &alternative.fields));
+            if !is_unit_outcome(program, oid) && !linked {
                 let words = outcome_payload_words(program, oid, usize_bits);
                 let _ = writeln!(
                     out,
@@ -1492,6 +1516,9 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         }
         for sid in struct_order {
             let s = &program.structs[sid];
+            if holds_a_link(program, &s.fields) {
+                continue;
+            }
             let _ = write!(
                 out,
                 "typedef struct vn2_struct_{} {{ ",
@@ -1560,8 +1587,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
 
     let term_tys = compute_control_terminate_tys(program);
     for (cid, control) in program.controls.iter().enumerate() {
-        // A control with callable parameters runs as its instances.
-        if control.takes_callable() {
+        if !in_the_c_interface(program, control) {
             continue;
         }
         let upper_ctrl = symbol_name(&control.name).to_ascii_uppercase();
@@ -1714,7 +1740,11 @@ pub fn c_map_types(program: &Program) -> Vec<(Type, Type)> {
     }
     let mut seen = HashSet::new();
     let mut maps = Vec::new();
-    for control in program.controls.iter().filter(|c| !c.takes_callable()) {
+    for control in program
+        .controls
+        .iter()
+        .filter(|control| in_the_c_interface(program, control))
+    {
         for p in &control.parameters {
             visit(program, &p.ty, &mut seen, &mut maps);
         }
@@ -9552,19 +9582,21 @@ fn emit_program_bodies<'a>(
                 )
                 .map_err(|e| format!("control `{}`: {e}", control.name))?;
             }
-            emit_control_c_wrapper(
-                body_out,
-                program,
-                id,
-                control,
-                term_tys[id].as_ref(),
-                usize_bits,
-                WrapperEntry {
-                    tracks_cancel: reg.has_root_cancel,
-                    checks_stack: !reg.cyclic.is_empty(),
-                    passes_limit: reg.takes_limit(id),
-                },
-            );
+            if in_the_c_interface(program, control) {
+                emit_control_c_wrapper(
+                    body_out,
+                    program,
+                    id,
+                    control,
+                    term_tys[id].as_ref(),
+                    usize_bits,
+                    WrapperEntry {
+                        tracks_cancel: reg.has_root_cancel,
+                        checks_stack: !reg.cyclic.is_empty(),
+                        passes_limit: reg.takes_limit(id),
+                    },
+                );
+            }
         }
     }
     Ok(())

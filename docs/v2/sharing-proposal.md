@@ -3,8 +3,8 @@
 **State: accepted by the author on 14 December 2026; the cell is
 specified, read, run, checked and compiled; the promise is specified,
 read and run in the core text and in Rails, checked and compiled, and
-the C header of a program that uses one is not written; `await first`
-is neither specified nor built.** The
+a C host runs a program that uses one; the generator writes none;
+`await first` is neither specified nor built.** The
 author chose the recommendation of each of the three parts: the cell
 (section 3.1), the promise and the future (3.2) and `await first` (3.3),
 over the alternatives of section 5. The cell is in the [core](core.md)
@@ -19,8 +19,8 @@ and the core text, the oracle and the erased semantics of the crate read
 and run it (section 16.227), and Rails reads and writes its forms since
 16 December (section 16.228), and the checker has its rules since the
 same day (section 16.229), and compiled code has it since the same
-day (section 16.230), though the C header of a program that uses one is
-not written. It differs
+day (section 16.230), and a C host runs a program that uses one since
+the same day (section 16.231). It differs
 from section 3.2 in the points
 that section 11 of the core lists, three of which the author decided that
 day: a run in which every task waits and none for the host ends the

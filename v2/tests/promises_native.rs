@@ -412,11 +412,12 @@ fn each_request_for_storage_of_a_run_with_a_link_can_be_refused() {
 /// The code of a program, as `vn2 emit-llvm` writes it and with no
 /// harness, is a module that `clang` accepts, at both widths, unoptimized
 /// and optimized: the four files of this suite, of which `alone.core` has
-/// no task set and so none of the declarations of one. A run of such a
-/// module at rest stops the process ([R7]); nothing here runs one, since
-/// the C interface of a program with a promise is not written.
+/// no task set and so none of the declarations of one. Its C header, which
+/// leaves out what holds a link (oracle section 16.231), is accepted by
+/// `clang -std=c11 -Wall -Wextra -Werror`. A run of such a module at rest
+/// stops the process ([R7]); `promises_c_host.rs` runs one.
 #[test]
-fn the_code_of_a_program_with_a_promise_is_a_module_that_clang_accepts() {
+fn the_code_and_the_header_of_a_program_with_a_promise_are_accepted_by_clang() {
     let rails = villanelle_v2::load_surface(RAILS).unwrap_or_else(|error| panic!("{error}"));
     let core = |source: &str| villanelle_v2::load(source).unwrap_or_else(|error| panic!("{error}"));
     let directory = std::env::temp_dir().join(format!("vn2-promise-code-{}", std::process::id()));
@@ -438,6 +439,25 @@ fn the_code_of_a_program_with_a_promise_is_a_module_that_clang_accepts() {
             );
             let module = directory.join("module.ll");
             std::fs::write(&module, code).expect("written");
+            let header = codegen::emit_c_header(&program, usize_bits);
+            std::fs::write(directory.join("module.h"), header).expect("written");
+            std::fs::write(
+                directory.join("uses.c"),
+                "#include \"module.h\"\nint main(void) { return 0; }\n",
+            )
+            .expect("written");
+            let built = std::process::Command::new("clang")
+                .current_dir(&directory)
+                .args([
+                    "-std=c11", "-Wall", "-Wextra", "-Werror", "-c", "uses.c", "-o", "uses.o",
+                ])
+                .output()
+                .expect("clang runs");
+            assert!(
+                built.status.success(),
+                "{label} (usize {usize_bits}), the header:\n{}",
+                String::from_utf8_lossy(&built.stderr)
+            );
             for level in ["-O0", "-O2"] {
                 let built = std::process::Command::new("clang")
                     .current_dir(&directory)
