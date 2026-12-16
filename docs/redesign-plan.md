@@ -685,7 +685,11 @@ run in which every task waits for a promise or a member, and none for the
 host, ends the execution with a result of its own, `deadlocked`
 ([E-Rest]); `take` lists `cancelled`, so that a cancelled task that waits
 for a promise learns of it there; and the promise has the kind `must`.
-`await first` is neither specified in the core nor in the crate. The
+`await first` is in the core since 16 December 2026 ([E-First], [W18],
+[TK9]) and in the surface ([U28]), with the author's two answers of that
+day: the form has one `cancelled` of its own, and `next` of a task set is
+among its operands; the crate does not have it yet. The author kept the
+names of the cell and its one exclusive opening the same day. The
 port's parts that serve no connection (the wire parser, jobs and tubes,
 the log on disk) wait for nothing more.
 

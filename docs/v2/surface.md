@@ -436,6 +436,7 @@ Stmt     ::= [~] name [: Type] := Arg                       bind
            | ⊢ Formula                                      obligation
            | ? Expr → (Simple | {Stmt*})                    test
            | [name :] Δ Operand Arms                        decision
+           | [name :] Δ await first Firsts                  the first of several awaits ([U28])
            | ■ Δ Operand Arms                               exit by adapting a decision
            | forward [await | run] Call                     exit with the callee's outcome
            | spawn Call into name                           start a member of a task set
@@ -454,6 +455,9 @@ Out      ::= name | name : Arg
 
 Operand  ::= [await | run] Call | await next name | [▾ | ~] Place
            | Expr                                           of type bool ([U6])
+Firsts   ::= a line for each operand, ├ [name :] First : Arm (│ Arm)*,
+             and a last line └ cancelled [→ Target]
+First    ::= Call | next name                               ([U28])
 Call     ::= QName ( Arg,* ) | Place . name ( Arg,* )
 Arg      ::= Expr | ~ Place | ▾ Place
 Arms     ::= : Arm (│ Arm)*   |   one line for each, marked ├ and └
@@ -512,7 +516,8 @@ A cell is written as in the core: `cell<t>` is its type, `cell(e)` makes
 one, and `contents(e)` consumes one for what it holds (core, [E-Cell]). An
 opening is written `~open(p)` where an exclusive borrow is expected, and
 lends the contents of the cell `p` as `&~open(p)` does, which may be
-written too (core, [E-Open]): as an argument for a parameter of the type
+written too (core, [E-Open]; the spelling and the names are the author's
+choice of 16 December 2026): as an argument for a parameter of the type
 `&~τ`, and as the value of a bind whose written type is `&~τ`, as in
 `q: &~queue := ~open(common)`. A bind with no written type expects a
 value, so an opening bound without one is refused; `open(p)` with no mark
@@ -968,10 +973,37 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   | `~x: tasks<f> := tasks()` | `~x : tasks⟨f⟩ := tasks⟨f⟩()`; the producer comes from the written type |
   | `Δ promise() arms`, with `giver: promise<t>` or `taker: future<t>` among the names of `made` | `d : Δ promise⟨τ⟩() ▸ made {x, y}`; `τ` comes from the written type, and the site is named `promise` |
   | `Δ await take(~f) arms`, `Δ await f.take() arms` | `d : Δ await take(&~f) ▸ given {x} │ abandoned {} │ cancelled {}`; the site is named `take` |
+  | `Δ await first` and its lines ([U28]) | `d : Δ await first {d₁ : ω₁(ā₁′) ▸ … ⋯} ▸ cancelled {}`; the site is named `first` |
   | `x.count()` | `count(x)` |
 
   [U7] applies to `await next`: `empty` is named like any other alternative,
   and so is `cancelled` on an operation that lists it.
+
+- **[U28] The first of several awaits.** `Δ await first` is followed by a
+  line for each operand, marked `├`, and a last line `└ cancelled`, at the
+  nesting of the decision ([Y7]). An operand line holds an operation
+  written without `await`: a call of a cancellable `extern async control`,
+  `take(~f)` or `f.take()`, or `next x` (core, [W18]). Its arms follow in
+  the horizontal form, after a colon and separated by `│`, and may continue
+  on the lines below under [Y8], where a line that continues them begins
+  with its first arm; none has a block. Each operand is a site,
+  named after its operation as [U1] says (`take`, `next`, the name of the
+  control) or as written before its operation, `name : take(~f)`, and the
+  form is a site named `first`, or as written before `Δ`. [U7] applies to
+  each operand, which names every alternative of its operation but
+  `cancelled`, and to the last line, which names `cancelled`; an arm
+  without a target continues, with the path `site.alternative` ([U2]).
+  Arguments are passed as [U11] says. The form is a statement: it gives no
+  value ([U26]), and `■ Δ`, `capture` and `forward` do not take it.
+
+  ```text
+  │ Δ await first
+  │ ├ take(~taker):        given {id} → ■ reserved {id}
+  │ │                      abandoned → ■ stopping
+  │ ├ hung_up(link):       closed → ■ hung_up
+  │ ├ until(deadline):     elapsed → ■ timed_out
+  │ └ cancelled → ■ stopping
+  ```
 
 - **[U27] Callable parameters.** A parameter of callable type, a lambda and a
   named function or control given for one are the core's ([W14], [W15] and
@@ -1302,7 +1334,8 @@ their rules come with the core's draft 2 or with phase 5.
 | Lexical fault boundaries | `fault boundary` and its contingency, as in v1. The named form is [G12]. | Draft 2 of this document, with a Rails drawing |
 | Recursion and owned boxes | A control that calls itself; `box<expr>`, `box(e)` | Phase 5. The corpus states what its parser and interpreter assume. |
 | Cells | `common: cell<queue> := cell(queue {[], 0})`, `q: &~queue := ~open(common)`, `contents(common)` | Since 15 December 2026: section 4.3, for the tasks of the port of phase 8 (core, [B6]) |
-| Promises | `Δ promise(): made {giver: promise<u64>, taker}`, `Δ give(▾giver, id) arms`, `abandon(▾giver)`, `Δ await take(~taker) arms` | Since 15 December 2026: section 4.3, the second part of the same choice (core, [E-Promise] to [E-Take]); `await first` later |
+| Promises | `Δ promise(): made {giver: promise<u64>, taker}`, `Δ give(▾giver, id) arms`, `abandon(▾giver)`, `Δ await take(~taker) arms` | Since 15 December 2026: section 4.3, the second part of the same choice (core, [E-Promise] to [E-Take]) |
+| The first of several awaits | `Δ await first` with a line for each operand and `└ cancelled` | Since 16 December 2026: [U28], the third part (core, [E-First]); no part of the crate reads it yet |
 | Callable parameters and function values | `accepts: &item → bool`, `value ↦ value ≥ limit`, `test: (&item) ■ matched │ skipped` | Since 9 December 2026: [U27], for closures that do not escape the call; escaping closures later in phase 5 |
 | Resource protocols | `protocol a? ; (b │ c)` | Phase 6 |
 | Modules and visibility | `import "…" as name`, `pub` | Since 1 December 2026: [U21] to [U23], section 7 |
@@ -1563,3 +1596,4 @@ and what asked for it:
 | 15 December 2026 | Section 4.3 has the promise: the types `promise<t>` and `future<t>`, `Δ promise()` with the type of what is promised taken from the written type of a payload name, `give`, `abandon` and `await take` on an exclusive borrow of a future; it says that the method form reaches `take` and that `give` and `abandon` are written as calls, where a declared control of one of the names is called, and that no trait is implemented for a type that holds a promise or a future. [U11] counts a promise among the types that hold an obligation, and [U19] has the two core forms. Section 11 lists the forms. | The second of the three parts of the sharing between tasks that the author chose on 14 December 2026 for the port of phase 8 (core, section 12). Rails writes no type argument at a call ([U20]), and `promise` has no operand to infer one from, so the written type of a name gives it, as it gives the producer of `tasks()`. |
 | 16 December 2026 | Section 4.3 says that of the built-in operations `take` of a future is the one with an awaited method form, what `await p.m(ā)` is with another `m`, that `capture`, `forward` and `■ Δ` take `take` in both forms, and that generic code makes no promise of a type that names one of its type parameters while it holds and passes an end of such a link. [U12] has the awaited method form, and the table of [U19] has `await f.take()` beside `await take(~f)`. | The Rails reader of the promise (oracle, section 16.228) asked each. The grammar gave an operand and a `capture` an awaited call in the method form, and nothing said which operation it finds: `await a.m(ā)` was read as a qualified call alone, which it stays for an import. The core operation `promise⟨τ⟩` keeps its type in its name, where the resource that stands for a type parameter is not written, so the reader refuses by the written type what [W17] refuses by the kind, and with it the instance of a generic struct that does not use its parameter, which the core would take: said here so that the difference is the document's and not the reader's alone. |
 | 16 December 2026 | Section 4.3 says that `promise()` is decided, by `Δ` or by `■ Δ`, and that `capture promise()` and `forward promise()` are refused. | The test of the prelude (oracle, section 16.229) passes each entry on by `forward`, and for `promise` the reader refused it: the type of what is promised is written for a name of `made`, and neither form has one. The text gave `Δ promise()` and did not say what the two other forms are. The crate refuses them in the words of the core, "`promise` is not a control [C1]", and `v2/tests/promises_rails.rs` holds both refusals. Taking the type from the contract of the control that forwards would read `forward promise()`; that is a change of [U20] and the author's. |
+| 16 December 2026 | [U28] and the grammar have `await first`, and [U19] its core form; section 4.3 says that the spelling `~open(p)` and the names of the cell are the author's. | The core's `await first` (core, [E-First], [W18]) and the author's answers of 16 December 2026 (core, section 11). |

@@ -4,7 +4,7 @@
 specified, read, run, checked and compiled; the promise is specified,
 read and run in the core text and in Rails, checked and compiled, and
 a C host runs a program that uses one, and the generator writes promises;
-`await first` is neither specified nor built.** The
+`await first` is specified and not built.** The
 author chose the recommendation of each of the three parts: the cell
 (section 3.1), the promise and the future (3.2) and `await first` (3.3),
 over the alternatives of section 5. The cell is in the [core](core.md)
@@ -26,10 +26,15 @@ from section 3.2 in the points
 that section 11 of the core lists, three of which the author decided that
 day: a run in which every task waits and none for the host ends the
 execution `deadlocked`, `take` lists `cancelled`, and the promise has the
-kind `must`. `await first` is in neither the core nor the crate; for it
-this document is the design until the core has the rules. Of the points
-of section 8, the names, a shared opening and the mark of a cell after a
-turn that faults are still the author's. The author asked for this
+kind `must`. `await first` is in the core since 16 December 2026
+([E-First], [W18], [TK9]) and in the surface ([U28]), not yet in the
+crate; it differs from section 3.3 in the points that section 11 of the
+core lists, two of which the author decided that day: the form has one
+`cancelled` of its own, and `next` of a task set is among its operands.
+Of the points of section 8, the names of the promise's forms and of
+`await first` and the mark of a cell after a turn that faults are still
+the author's; the names of the cell and its one exclusive opening the
+author kept on 16 December. The author asked for this
 document before the port of `beanstalkd` (plan, phase 5) writes the part
 that serves connections.
 Every name and spelling below is provisional: they are this document's,
@@ -389,7 +394,8 @@ binlog) do not wait for any of it.
 - The names: `cell`, `open`, `promise`, `future`, `give`, `take`,
   `abandon`, `await first`, and any glyph for them.
 - Whether a cell is opened for reading too (`open` giving `&τ`), or only
-  exclusively.
+  exclusively. (Decided on 16 December 2026: only exclusively for now; the
+  names `open` and `contents` kept.)
 - Whether `promise⟨τ⟩` is `must`, as proposed, or `drop` with abandoning
   as what a drop does. (Decided on 15 December 2026: `must`.)
 - Whether a turn that faults marks the cell, so that later openings learn

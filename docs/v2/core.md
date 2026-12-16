@@ -187,6 +187,7 @@ Command       c ::= [~]x [: τ] := o                     bind
                   | ⊢ φ                                  obligation
                   | d : ? e                              test
                   | d : Δ ω(ō) ▸ a₁ {x̄₁} │ … │ aₙ {x̄ₙ}    decision
+                  | d : Δ await first {F₁ … Fₙ} ▸ cancelled {}    the first of several awaits
                   | d : ↻ ℓ(x̄ : τ̄ := ō) [⊢ φ] {B} ▸ a₁ {x̄₁} │ … │ aₙ {x̄ₙ}    loop
                   | spawn f⟨τ̄⟩(ō) into x                  start a member of a task set
                   | cancel x                              ask the members of a set to stop
@@ -202,6 +203,7 @@ Command       c ::= [~]x [: τ] := o                     bind
 Operation     ω ::= f⟨τ̄⟩ | α.m | op | outcome | V | x
                   | await f⟨τ̄⟩ | await next | run f⟨τ̄⟩
                   | promise⟨τ⟩ | await take
+First         F ::= d : ω(ō) ▸ a₁ {x̄₁} │ … │ aₙ {x̄ₙ}   an operand of await first ([W18])
 Operand       o ::= e | &p | &~p | &p[e..e] | &bytes(p) | &~open(p)
                   | x̄ ↦ e | fn⟨τ̄⟩ | f⟨τ̄⟩
 Expression    e ::= n | r | true | false | "…" | x | e.x | S {ē} | V.c {ē} | [ē] | ∅
@@ -290,6 +292,20 @@ The forms with `async`, `await`, `run`, `spawn`, `cancel`, `tasks` and `count`
 belong to tasks (sections 6.12 and 7.8). `await next` takes the name of a task
 set as its one operand.
 
+`await first` is a decision on several awaited operations, the third part
+of the sharing between tasks that the author chose on 14 December 2026
+([proposal](sharing-proposal.md), section 3.3). Each operand `F` is a site
+of its own with an operation, written without `await`: a cancellable
+`extern async control`, `take` of a future, or `next` of a task set, with
+the alternatives of that operation but `cancelled` ([W18]). All are
+awaited at once; the first to complete selects its alternative at its
+site, the order in which they are written deciding between those
+complete at the same turn, and the host withdraws the others
+([E-First]). The site of the form
+has one alternative, `cancelled`, which a cancelled task selects where no
+operand has completed (the author's choice of 16 December 2026, section
+11). Exactly one site of the form has an alternative where it completes.
+
 Faults also arise from `fault boundary` and its contingency, which are carried
 over from v1 and described in section 6.9.
 
@@ -364,8 +380,8 @@ Well-formedness:
   `~x : tasks⟨f⟩ := tasks⟨f⟩()`, and of nothing else: not a parameter, a loop
   parameter, a payload field, a field or an element. A task set is never
   moved, lent or assigned. `spawn … into x`, `await next(x)`, `cancel x` and
-  `count(x)` name it directly. `await next(x)` occurs only in a decision, not
-  in `capture`.
+  `count(x)` name it directly. `await next(x)` occurs only in a decision or
+  as an operand of `await first` ([W18]), not in `capture`.
 - **[W12]** The alternative `cancelled` never has a payload. An
   `extern async control` that lists it is **cancellable**, and there the
   alternative has no condition either: a cancelled task receives it without
@@ -373,7 +389,9 @@ Well-formedness:
   lists it too, with what [E-Take] says of it. In the contract of
   a defined control it is an alternative like any other: the body exits with
   it, in practice to pass on the `cancelled` of an operation it awaited. The
-  contract of a producer has no alternative `empty`.
+  contract of a producer has no alternative `empty`. In `await first` the
+  operations' `cancelled` is not written: the form has one of its own
+  ([W18], [E-First]).
 - **[W13]** A borrow never refers to a box: `&box⟨τ⟩` and `&~box⟨τ⟩` are no
   types, since a box is lent as the `τ` inside it ([C1]).
 - **[W14] Callable types.** A callable type is the type of a parameter of a
@@ -446,6 +464,19 @@ Well-formedness:
   an execution starts (section 8): an end that the execution was handed
   would have its other end outside it, and what was given through it
   would be part of no observation (section 6.11).
+- **[W18] The first of several awaits.** In `d : Δ await first {F₁ … Fₙ}
+  ▸ cancelled {}` there is at least one operand, and each `Fⱼ = dⱼ :
+  ωⱼ(ōⱼ) ▸ āⱼ` has an operation of one of three kinds: a cancellable
+  `extern async control` ([W12]), with the operands of a call of it; `take`,
+  with the operand of an awaited `take`; or `next`, with the name of a
+  task set ([W11]). A defined `async control` is none of them: to end one
+  in the middle is a stop ([E-Stop]), which the language keeps for the
+  members of a set. `āⱼ` lists the alternatives of `ωⱼ` but `cancelled`:
+  `given {x}` and `abandoned {}` for `take`, and for `next` those of the
+  producer and `empty`. The sites `d`, `d₁`, …, `dₙ` are distinct ([W1]),
+  and no set is the operand of two `next`. The form is a decision and
+  nothing else, as `await next(x)` is ([W11]), and it occurs only where
+  an `await` does ([W10]).
 
 A decision with one alternative and no payload is how the core writes a plain
 call such as `emit(e)`.
@@ -1419,11 +1450,14 @@ does.
   it to a task of that run that is `ready`. That task runs until it awaits,
   is done, or faults; nothing interrupts it in between. If no task of the run
   is `ready`, the host completes an operation that one of them waits for
-  ([E-AwaitHost]). A run all of whose tasks wait for the host is not stuck.
+  ([E-AwaitHost], [E-First]). A run all of whose tasks wait for the host
+  is not stuck.
   The tasks of the runs around the innermost one stand still until it ends.
 - **[E-Rest]** The innermost run is **at rest** when none of its tasks is
   `ready` and none waits for an operation of the host: each waits for a
-  link ([E-Take]) or for a member of its set ([E-Next]). No task can end
+  link ([E-Take]) or for a member of its set ([E-Next]), or for links and
+  members at an `await first` with no operation of the host ([E-First]).
+  No task can end
   that: the tasks of the runs around stand still ([E-Turn]), and a task of
   the run would have to have the turn to give, to abandon or to be done.
   The host can, in one way. It may set the flag of a root, as at any other
@@ -1434,8 +1468,9 @@ does.
   section 11). As where an execution ends `exhausted` ([E-Exhaust]), no
   scope ends, nothing is released, no contingency runs and no permission
   is asked. A run whose root is cancelled is never at rest, and only a
-  promise brings a run to rest: a task that waits at `await next` has a
-  member that is not done, and following such members ends at a task that
+  promise brings a run to rest: a task that waits at `await next`, or for a
+  set at `await first`, has a member that is not done, and following such
+  members ends at a task that
   is `ready`, waits for the host, or waits for a link.
 - **[E-Await]** `d : Δ await f(ō) ▸ …`, with `f` a defined `async control`.
   Evaluate `ō` and call `f` by [E-Call], in the same task, so that its
@@ -1471,7 +1506,8 @@ does.
   task is **cancelled** when its flag is set or the owner task of its set is
   cancelled. Nothing else happens at the `cancel`. A cancelled task learns of
   it only as the alternative `cancelled` of an operation it awaits
-  ([E-AwaitHost]) or of a `take` ([E-Take]), and it ends by its own exits.
+  ([E-AwaitHost]), of a `take` ([E-Take]) or of an `await first`
+  ([E-First]), and it ends by its own exits.
   The host may set the flag of
   a root, which is how a launch policy turns a signal into a request. The root
   of a run that a cancelled task starts, or is waiting for, is cancelled too,
@@ -1486,9 +1522,10 @@ does.
   an `await`, in `A` or in an activation that `A` awaits. Every activation of
   that task above `A` is stopped ([E-Stop]). When `A` itself waits at an
   await of an `extern async control` whose operation the host has started,
-  the host withdraws that operation ([E-AwaitHost]): it has no completion and
-  no event, and the arguments it was given by value are released as
-  [E-Unwind] releases them. The await at which `A` waits
+  the host withdraws that operation ([E-AwaitHost]), and at an `await
+  first` every operation of the form that it started ([E-First]): it has
+  no completion and no event, and the arguments it was given by value are
+  released as [E-Unwind] releases them. The await at which `A` waits
   completes with no alternative, and the owner task continues in mode
   `fault(message)`, as when a callee faults ([E-Unwind]).
 - **[E-Stop]** Stopping an activation ends its scopes, innermost first, as
@@ -1549,6 +1586,44 @@ does.
   future and the link is no more. Where `k` is `spent` the link is no
   more. This is the one destruction of a `drop` value that another part of
   the program can see ([T2]): a later `give` selects `gone`.
+- **[E-First]** `d : Δ await first {d₁ : ω₁(ō₁) ▸ ā₁ … dₙ : ωₙ(ōₙ) ▸
+  āₙ} ▸ cancelled {}`. Evaluate the operands of the operations in
+  written order: for an `extern async control` check its precondition
+  and its effect allowance ([E-Extern], [E-Effect]); for `take` read the
+  future through its borrow ([E-Take]). An operand is **complete** where
+  its `take` finds its link `full(v)` or `spent`, or the set of its `next`
+  has no members or a member that is `done`. The task gives up its turn.
+  Where an operand is complete or the task is cancelled ([E-Cancel]), the
+  host is not asked, the arguments given by value to the host operations
+  are released as [E-Unwind] releases them, and the task is `ready`.
+  Otherwise the host starts the operation of each `extern async control`
+  among the operands, in written order, and the task is `waiting`. It is
+  `ready` from the first step at which an operand is complete, the host
+  completes one of its operations, or the task is cancelled; at that step
+  the host withdraws every other operation of the form that it started
+  ([E-AwaitHost]): it has no completion and no event, and the arguments
+  it was given by value are released as [E-Unwind] releases them. When
+  the task has the turn again it reads the futures of its `take` operands
+  through their borrows once more ([B1]): a borrow that was ended while
+  the task waited is stuck there. Then exactly one site completes:
+  1. where the host completed an operation, its site, as at
+     [E-AwaitHost]: on a normal completion with its alternative and
+     payload, and on a fault completion with no alternative, the fault
+     pending at the await;
+  2. otherwise the first complete operand in written order, as its own
+     await completes: `take` with `given` and `v`, its link becoming
+     `spent`, or with `abandoned` ([E-Take]); `next` with `empty`, the
+     slot of its set becoming `◌`, or with the alternative and the
+     payload of the member that was done first, which is removed
+     ([E-Next]);
+  3. otherwise the site `d`, with `cancelled`: the task is cancelled.
+
+  An operation that the host completed is selected first, since its
+  writes are made; a value that was given is taken by a cancelled task,
+  as at [E-Take]; and the order in which the operands are written decides
+  between operands that are complete at the same turn. An operand that
+  loses leaves what it waits for as it is: a later `take` finds the value
+  given or the link spent, and a later `next` the member that is done.
 
 A task is stopped only while it is `ready`, `waiting` at an `await` or `done`.
 It is never stopped while one of its activations waits at a `run`: the run it
@@ -1592,6 +1667,12 @@ The **structure** `Ω` of a body says how atoms relate:
       ¬(d.a ∧ d.b)              for alternatives a ≠ b of one site
 [K5]  Rᵢ → d.true ∨ d.false     for a test d at statement i
 ```
+
+An `await first` at statement `i` is one decision with the sites `d`,
+`d₁`, …, `dₙ`: in [K3] its alternatives are those of all its sites
+together, and [K4] gives each of them `→ Rᵢ` and excludes any two, of one
+site or of two. So one alternative of the form holds on a history that
+goes on after it ([E-First]).
 
 - **[K6]** A loop body is checked for one generic iteration. Its own `L₁` is
   `R_d`, the condition on which the loop statement at site `d` runs. That is a
@@ -2254,6 +2335,23 @@ the set that owns it.
   `abandon` have no effect ([F3]) and are no functions of their operands:
   no operation whose signature holds a promise or a future is pure (fact
   logic, [I10]).
+- **[TK9] The first of several awaits.** `await first` is an `await` for
+  every rule that names one: [W10], [L3] (a), [TK4] and [TK5]. Each
+  operand is typed and checked as its own await would be: an `extern
+  async control` as `await f(ō)` ([TK1], its precondition an obligation
+  by [P3]), `take` as in [TK8], and `next(x)` as `await next(x)` ([TK1],
+  [TK2], [TK3]), which moves `x` at its `empty`; its site has the
+  alternatives that [W18] lists, with the facts of those of the
+  operation: of a call at those of an extern control ([N4]), of [TK6] at
+  those of `next`, and none at those of `take`. The site of the form has
+  `cancelled`, with no payload and no fact. The operands of all the
+  operations are the operands of the statement for [L2] and [L3]: they are
+  evaluated in written order, and their borrows are live together while
+  the task waits, so a future taken by two operands, or taken and read by
+  another, conflicts. The operands that an operation is passed by value
+  have fault-releasable types ([TK4]): the host releases them where the
+  operation loses. [TK7] counts the effects of every `extern async
+  control` among the operands.
 
 Three consequences. A child may borrow from its parent, because the scope
 that owns the lender cannot end while the set holds the loan. A place lent
@@ -2366,6 +2464,14 @@ promise is given or abandoned by a holder, or abandoned by the fault or
 the stop that ends its scope ([O5], [T3]), so a link whose promise is no
 more is not `open`, and a task that waits for it is `ready`. Whether the
 holder of a promise ever gives it is no claim of this document.
+
+At `await first`, the host withdraws every operation of the form but one
+at the step where the task becomes `ready`, and completes none while the
+task is `ready` ([E-Turn]), so one operation at most completes, and it is
+the one selected ([E-First]). An operation that loses has no completion
+and no event, and a `take` or a `next` that loses changes nothing: the
+value given stays for the future, and the member that is done for its
+owner.
 
 Order of evidence, as the plan's decision D6 sets it: each claim is first a
 property of the phase 2 fuzzer, where a stuck oracle run of a checked program is
@@ -2492,8 +2598,8 @@ The cell `cell⟨τ⟩` ([E-Cell], [E-Open], [B6], section 6.1, [W16], [T1],
 of the three parts of the sharing between tasks that the author chose on
 14 December. The promise with its future (`promise⟨τ⟩`, `future⟨τ⟩`,
 [E-Promise], [E-Give], [E-Abandon], [E-Take], [E-Rest], [W17], [T2],
-[TK8]) is in the core since the same day, the second part; `await first`
-is not.
+[TK8]) is in the core since the same day, the second part, and `await
+first` ([E-First], [W18], [TK9]) since 16 December 2026, the third.
 
 ## 11. Choices made in this draft
 
@@ -2726,7 +2832,8 @@ recommendation had been one loop that owns everything. The
 [proposal](sharing-proposal.md) that followed has three parts, a cell
 opened between awaits, a promise with its future, and `await first`, and
 the author accepted each. The cell is in this document since 15 December
-2026, and so is the promise (below); `await first` is not. Of the other
+2026, and so is the promise, and `await first` since 16 December (below).
+Of the other
 choices that the proposal
 weighed, the nearest were mailboxes, where one task owns the state and the
 others send it requests, and no feature, with one loop for all the
@@ -2797,8 +2904,41 @@ borrowed argument was not until this day (section 12). That the awaited
 `take` shares its name with the `take` of a vector. And the name `deadlocked`. A map that holds promises has the kind
 `must` and no operation consumes a map, as `take` consumes a vector: a
 program keeps its promises in vectors until one does. Still the author's,
-with the names: whether a cell is opened shared too, and whether a turn
-that faults marks the cell (proposal, section 8).
+with the names of the promise's forms: whether a turn that faults marks
+the cell (proposal, section 8).
+
+On 16 December 2026 the author kept the names `open` and `contents` of
+the cell and its Rails spelling `~open(c)` (surface, section 4.3), and the
+exclusive opening as the only one for now: a reader opens a cell
+exclusively too, which costs nothing, since a turn is never interrupted.
+
+`await first` is in this document since 16 December 2026 ([E-First],
+[W18], [TK9]). The proposal did not say how a cancelled task leaves it,
+nor whether it waits for a member of a set as well. The author answered
+both the same day and took the recommendation each time.
+
+| | Question | Decision |
+| --- | --- | --- |
+| RF1 | Every operation of `await first` lists `cancelled`, and the cancellation of the task withdraws them all at once. How does the form say so? | **One `cancelled` of the form's own** ([W18], [E-First]); the operations' `cancelled` is not written. As at [E-Take], a value that was given is taken before `cancelled` is selected. Not chosen: each operation keeps its `cancelled` and the first in written order is selected, so that the others are written and never taken. |
+| RF2 | May `next` of a task set be an operand, beside the cancellable operations of the host and `take`? | **Yes** ([W18]). A `next` that loses delivers nothing and withdraws nothing. The root of a server waits for a connection and for its members that are done in one `await first`; without it, a root that waits for the host receives no member that is done, and each keeps its payload until one is received. Not chosen: the two kinds of the proposal alone. |
+
+These are this document's. That each operand is a site of its own, which
+Rails names after its operation, as the proposal named the alternatives
+(`take.given`), and that the site of the form holds `cancelled`. That
+there is at least one operand. That an operation that the host completed
+is selected first, since its writes are made, and that otherwise the
+order in which the operands are written decides between those complete at
+the same turn, where the proposal said that the first to complete is
+selected: the configuration keeps the state of a link and of a set and
+not when it changed, and nothing is lost either way, since an operand that
+loses leaves what it waits for as it was. That an operand complete at the
+start is selected at once, and no operation of the host starts. That
+`next` of a set with no members is complete, as its own await is: a loop
+that waits for the host and for a set that may be empty asks `count`
+first. That a cancelled task takes a value that was given, finds a link
+spent, or receives a member that is done before it selects `cancelled`.
+That no set is the operand of two `next`. And that the form is a
+decision and nothing else.
 
 ## 12. Changes after acceptance
 
@@ -2882,3 +3022,4 @@ and what asked for it:
 | 15 December 2026 | [E-Take] says that the task reads the future through its borrow where `take` is awaited, and once more when it has the turn again. | The crate (oracle section 16.227): the task waits for the link of the future that the place holds, so it reads the place before it gives up its turn, and a borrow that is dead there is stuck at the `await` ([B1]). The text of the same day had the read at the turn after alone. |
 | 15 December 2026 | [C1] says that the float that the key type of a map does not hold is one at any depth of it, in a field or in a payload of an outcome type. | Review finding RO25. The text said "a float in the key type of a map" and spoke of fields in the sentence before; the reader looked in the fields of structs and variants alone, so the outcome of a control with a float in a payload was a key, and the oracle ordered such keys by their floats. [W16] and [W17] name `outcome⟨K⟩` where they say what a type holds. |
 | 16 December 2026 | Section 3 says that the corpus prelude lists the four operations of a promise beside the built-in operations of section 6.6. | The checker has the rules of a promise since this day (oracle section 16.229). The test of the prelude proves each entry in the checker, so the prelude listed none of the four while the checker refused every program with a promise; it lists them now, with the contracts of section 3 and no condition. |
+| 16 December 2026 | Section 3 has `await first`: the form, its operands `F` and [W18]; [W11] admits `next` among them and [W12] leaves out their `cancelled`. Section 6.12 has [E-First], and [E-Turn], [E-Rest], [E-Cancel] and [E-MemberFault] name it; section 7.1 gives it its coverage, section 7.8 has [TK9], and section 8 says what is claimed of it. Section 11 has the author's answers RF1 and RF2 and what is this document's, and records the names of the cell and its one opening. | The third of the three parts of the sharing between tasks that the author chose on 14 December 2026 ([proposal](sharing-proposal.md), section 3.3), and the author's answers of 16 December 2026 (section 11). No part of the crate has `await first` yet. |

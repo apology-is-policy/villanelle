@@ -1476,3 +1476,11 @@ it.
     [I14] define the name as a function of the condition and the two
     branches, so the same three have one name now. That is
     no new assumption: two such names were equal in every model before.
+
+43. **16 December 2026: `await first`.** The core has the first of
+    several awaits (core, [E-First], [W18], [TK9]). It asks nothing new of
+    the fact logic: each site of the form has the facts of its operation
+    at its alternatives, those of a call for a host operation ([N4]),
+    those of [TK6] for `next`, and none for `take` ([I10]), and the
+    `cancelled` of the form has none. An operation that is awaited is not
+    pure ([I10]), in the form as alone.
