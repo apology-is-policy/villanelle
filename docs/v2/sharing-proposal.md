@@ -16,8 +16,9 @@ body at a time (section 16.223). The promise is in the core since the
 same day ([E-Promise], [E-Give], [E-Abandon], [E-Take], [E-Rest], [W17]),
 and the core text, the oracle and the erased semantics of the crate read
 and run it (section 16.227), and Rails reads and writes its forms since
-16 December (section 16.228), while the checker and compiled code refuse
-a program that uses one. It differs
+16 December (section 16.228), and the checker has its rules since the
+same day (section 16.229), while compiled code refuses a program that
+uses one. It differs
 from section 3.2 in the points
 that section 11 of the core lists, three of which the author decided that
 day: a run in which every task waits and none for the host ends the

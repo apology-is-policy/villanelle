@@ -11362,6 +11362,292 @@ Rails holds a program with a promise to the rules of the reader alone:
 the runs of the file are within the rules of the core by the care of the
 writer, as those of the clause file of section 16.227 are.
 
+### 16.229 The checker's rules for a promise, 16 December 2026
+
+The step that sections 16.227 and 16.228 left for the checker: it has the
+rules that [TK8] of the core and [S3] and [I10] of the fact logic give a
+promise and its future, and no longer refuses a program that uses one by
+name. **The promise is still not done.** Compiled code refuses, by name,
+every program that uses one (`codegen::promises_not_compiled`, the one
+stand-in that is left), the generator writes no promise, so no campaign
+reaches these rules, and `await first` is neither specified nor built.
+**The checker proves nothing of [E-Rest]**: a program whose run comes to
+rest and ends `deadlocked` is accepted, since whether the holder of a
+promise ever gives it is no claim of the core (section 8).
+
+- **What the crate had.** The kinds were in it since section 16.227,
+  behind the stand-in: a promise is `must`, holds an obligation and is
+  fault-releasable, a future is `drop` (`Program::kind`,
+  `holds_obligation`, `is_fault_releasable`, and the same three where the
+  reader computes them for a declared struct or variant), and a control
+  whose signature holds either end is not pure (`Control::is_pure`,
+  `Program::link_end_occurs`; [I10]). With the stand-in gone the
+  ownership pass holds a promise to what it holds every `must` value to
+  ([O2] to [O5], [F2], [F6], [TK4]), with no line of its own.
+- **What this step adds** (`check.rs`, `terms.rs`). The stand-in
+  `check::PROMISES_NOT_CHECKED` and its refusal are removed.
+  `promise⟨τ⟩`, `give` and `abandon` are built-in operations of which no
+  fact is known (`apply_builtin_facts`): not which alternative `give`
+  selects, and not what `gone` gives back. `await take`, decided
+  (`check_decided_operands`) or captured (`check_capture`), asks what
+  every `await` asks (`check_await`): the task can be stopped there
+  ([TK4]), and the fault of a member arrives there ([TK5]). Its
+  alternatives say nothing of what they give (`arm_facts`). The loan pass
+  counts it among the commands that wait, at a decision and at a capture,
+  so it is a write to the contents of every cell ([L3] (a),
+  `check_command_cells`); its operand is an exclusive borrow, which the
+  pass takes as it takes any, so the await is a write to the future. A
+  promise and a future have sorts of their own, each with the type
+  written (`SortTag::Promise`, `SortTag::Future`; [S3]).
+
+**The code asked nothing of the specification that it does not answer.**
+One answer loses a fact and is the author's to overrule: the oracle
+gives back, by `gone`, the value that was given ([E-Give]), and the
+checker knows of it a value of its type and no more, as the fact logic
+has it (its entry 41: "that loses a fact, that `gone` returns what was
+given, and admits nothing false"). The contract of section 3 of the core
+has no condition. One on `gone` would state the fact, and the payload
+would then need another name than the parameter `value` ([W7]). The core
+says since this step that the prelude lists the four operations (its
+section 3, with an entry in its list of changes).
+
+**Errors of the two checkpoints before, found by the checker.** While
+the checker refused every promise by name, only the writer kept the
+clause file and the Rails file within the rules (section 16.227 said so).
+The checker was asked of each control before the tests were pinned, and
+each refusal was held against the oracle:
+
+- *A stuck run that the clause file did not state.* The boundary
+  `waits_with_a_member` awaited `take` with a member in its set and ended
+  its work. The checker refused it by [O5]. The file had one run of its
+  owner, in which the member's fault arrives at the `take`. Where the
+  host cancels the root and gives the owner the turn first, `take`
+  selects `cancelled`, the work ends with the member in its set, and the
+  oracle finds the run stuck (X5, [E-Scope]): the run was no run of the
+  file. The boundary waits for its member now, and the file has that run
+  in both orders of the turns (`owner_waits() cancel_at 1`, and with
+  `turns [1]`), each ending `done caught {true}`.
+- *A name bound twice* ([O1]). Seven controls bound `value` in `gone
+  {value}` and in `given {value}` of a later `take`. No run binds both,
+  so the oracle said nothing. `gone` binds `back` in them now.
+- *A promise left on an arm that no run takes* ([O5]). `alone` and
+  `given_a_future` consumed their promise on the arms that their runs
+  take. Each abandons it on the others now.
+- *Three sums* ([P5]) on what `take` gives or `gone` gives back, of which
+  nothing is known: `gone_with_each_holder`, `gone_each_round` and
+  `from_a_vector` add with `+%`.
+- *`ended_while_waiting`*, the owner that assigns to the future while its
+  member waits through a borrow of it, left its set with a member, so
+  [O5] refused it before [L3] was asked. It drains the set, and [L3]
+  refuses it.
+- *The Rails file* (`promises.rails`). 23 decisions had `→ ⊥` on an arm
+  of `give`, of `take` or of a control that passes a `take` on, 33 arms
+  in all. Nothing proves one of them impossible ([P6]), and each is
+  written out. `two_tasks` drains its set; `alone` abandons on every arm; and
+  the generic controls `relay<t>` and `wait<t>` held a value of their
+  parameter type across an `await`, which their abstract instances are
+  refused for ([TK4], [T1a]): they give the future back now, and
+  `generic` takes from it.
+
+The clause file has 71 runs now, two more, and 62 are compared; its runs
+apply [E-Promise] 96 times, [E-Give] 67, [E-Abandon] 14, [E-Take] 44 and
+[E-Rest] 6, counted by hand for the two runs added (`promises.rs`). The
+Rails file has its 18 runs, all compared, with the rule counts of section
+16.228.
+
+**The clause file, held against the oracle.** `promise_rules.rs` asks the
+checker of each of the 74 controls of `v2/tests/promises/e_promise.core`
+(`check::check_each`; the seven named boundaries are checked first, and
+each is accepted) and holds the verdict against the oracle's:
+
+- Seven controls with a stuck run are refused, each by a clause that
+  excludes its stuck state and in the words written for it in the table
+  `REFUSED`: a promise left in a name and in a struct ([O5], X5), one
+  overwritten ([O4], X5), one read and dropped with its temporary ([O3a],
+  X5), a promise given twice and a future taken after it moved ([O2],
+  X2), and a borrow of the future that an assignment ended before the
+  await ([L3], X4).
+- 65 controls with no stuck run are accepted. The six runs that end
+  `deadlocked` are runs of controls among them.
+- One pair: the run of `ended_while_waiting` is stuck in its member
+  `takes_through`, which waits through a borrow of the future that its
+  owner's assignment ended. The member is accepted, and the owner is
+  refused by [L3], since the set holds the loan.
+
+The file whole is refused for the first of the eight. Without them it is
+checked whole, 66 controls and the two bodies of each of the seven
+boundaries, with certificates that the kernel validates; its 63 runs end,
+62 compared; and its expansion (Theorem 4), which keeps each decision on
+a callee that binds a future, is checked too.
+
+**Programs of their own** (`promise_rules.rs`, 13 tests with the two of
+the clause file; each program runs in the oracle, and each that is
+accepted has certificates that the kernel validates):
+
+- *[TK8], [T1]: an obligation in whatever holds it.* A promise in a
+  vector, a map, a box, a cell, a variant, a struct and a captured
+  outcome of `give`, and both ends in the captured outcome of `promise`,
+  each left at the end of its scope: stuck (X5) and refused by [O5] for
+  the name of the holder. Each taken out and abandoned, and the captured
+  operations decided, are accepted. A promise that an iteration of a
+  loop makes and leaves is stuck and refused; given in its round, or
+  passed on as a parameter of the loop, it is accepted.
+- *[F6].* A named boundary that is given a promise and ends its work
+  with it, and one that retains it and ends its contingency with it, are
+  stuck and refused in the boundary and in its contingency; the first
+  abandoning and the second giving are accepted, and the supervisor
+  takes what the contingency gave.
+- *[T3], [F2].* A promise, and a struct of a promise and a number, are
+  held where a call may fault, and the fault abandons the promise. A
+  struct of a promise and a lock that is not `on fault release` is not
+  held there: stuck (X8) and refused by [F2].
+- *[TK4] at `take`*, decided and captured. A member waits for a link with
+  a lock and is stopped when its owner faults: stuck (X8, [E-Stop]) and
+  refused in the member. With a lease, which the stop releases, the run
+  ends by the owner's fault.
+- *[TK5] at `take`*, decided and captured. The fault of a member arrives
+  where its owner awaits `take`: without `faults` the owner is stuck (X8)
+  and refused by [F1], at the line of the await; with it the run ends by
+  the member's fault.
+- *[L3] (a) at `take`*, decided and captured. A member opens the cell
+  while its owner waits for the link, and the owner's opening is dead
+  where it reads through it (X4): refused. With the opening not used
+  after the await and the cell opened again, accepted. A future in a
+  cell is not taken where it stands: the borrow from the opening is an
+  operand of the await that ends it, and the member puts another future
+  there meanwhile (X4, refused).
+- *[L3]: `take` writes the future.* A borrow of the future made before a
+  `take` on the place is dead at a `take` through it (X4, refused), and
+  in the other order the program is accepted. Where a set holds an
+  exclusive loan on the future, its owner does not take from the place:
+  the run is stuck in the member, and the owner is refused. A shared
+  borrow of the future that is passed on after the `take` is refused
+  though the run ends (below).
+- *Nothing known of what `give` and `take` select.* `⊥` on `gone` with
+  the future held, and on `given` with it dropped; `⊥` on `abandoned` and
+  on `cancelled` of a `take` of what was given, and on `given` of one
+  that nothing gives: five programs whose runs end, each refused by
+  [P6]. Four with `⊥` on the alternative that the run takes are stuck
+  (X6) and refused. With the alternatives written out each is accepted,
+  the one whose run ends `deadlocked` among them. A sum with `+` on what
+  `take` gives, and one on what `gone` gives back, is refused by [P5]
+  though the run ends, with the counterexamples `value = 4294967295` and
+  `back = 4294967295`; with `+%` each is accepted.
+- *[I10].* `makes()` has no operand and gives a new link each time. Two
+  decisions on a control that gives what `makes` made take different
+  alternatives where the future of the first is dropped: the arm that a
+  pure operation would make impossible runs (X6), and [P6] refuses it;
+  written out, the program is accepted. The same two decisions on
+  controls with no end of a link in their signatures are accepted with
+  the arm. A control that is given a promise, and one that is lent a
+  future, are refused for a parameter of control type ([W14]).
+- *[S3].* `SortTag::from_type` for a promise of `u32`, a future of `u32`,
+  a borrow of a future of `bool` and a number; and a counterexample of a
+  control with both ends in scope names its number alone.
+- *The Rails file* is accepted with the abstract instances of its six
+  generic controls, and the kernel validates its certificates. A generic
+  control that holds a value of its parameter type where it awaits `take`
+  is refused in its abstract instance by [TK4], while the program with
+  its instance at `bool` runs and is accepted.
+
+`promises.rs` and `promises_rails.rs` keep the oracle's side. The tests
+of the two stand-ins hold the one that is left
+(`compiled_code_refuses_a_program_with_a_promise_by_name`, and the same
+for the Rails file), and the programs with a declared control of the
+name of a form are accepted by the checker now.
+
+**The prelude.** [`prelude.txt`](corpus/prelude.txt) lists `promise`,
+`give`, `abandon` and `async take` with the contracts of section 3 of the
+core, and says that none has a condition. Its test
+(`each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle_rs12`,
+`v2/tests/corpus.rs`) reads 23 entries, four more, two of them named
+`take`: an entry that begins with `async` is passed on by an `async
+control` that awaits it, and `promise`, which has no operand to take its
+type from, by a decision that writes the type. The checker accepts the
+program, and five runs more, 51 in all, take each alternative of the
+four in the oracle (`given` and `gone` of `give`; `given`, `abandoned`
+and `cancelled` of `take`), and one of them ends at rest.
+
+**What the rules ask beyond what a run needs.** Each is pinned by a test
+above.
+
+- An alternative of `give` or `take` that no run of a program takes is a
+  history of it all the same: each arm is written out ([P6]).
+- Arithmetic on what `take` gives or `gone` gives back needs a test or
+  an operator that cannot be stuck ([P5]).
+- A shared borrow of a future is ended by a `take` on its place, though
+  no operation reads a future through one.
+- Generic code holds no value of a parameter type where it awaits, `take`
+  or any other, since such a value is not fault-releasable ([T1a],
+  [TK4]): each instance at a type that is fault-releasable would be
+  accepted. It is the question of a bound on the kind of a type
+  parameter again (review, RS1), and it is open.
+
+**Breaks** (`m_cp9.txt`, `m_cp9b.txt`, `m_cp9p.txt` and their logs, of
+the batch). Each is one change at one place. 38 of `v2/src` were run
+against `promise_rules.rs`, `promises.rs` and `promises_rails.rs`: at
+each site of `check.rs` that this step wrote (an alternative of `give`,
+of `abandon`, of `promise` and of `take` made impossible; what `gone`
+gives back and what `take` gives made known; a decided and a captured
+`take` that is no `await`, that takes no fault of a member, that checks
+no operand, that writes the contents of no cell), the two sorts, and the
+kinds, the release at a fault, the obligation and the purity that
+section 16.227 wrote and that the checker reads only now, in `typed.rs`
+and in `resolve.rs`. 35 fail a test and three pass every test. None
+showed a test that was missing. The three stay, since they change
+nothing a program can show:
+
+- *`give` and `abandon` change a collection*, and *an alternative of
+  `promise`, `give` or `abandon` is impossible where a collection is
+  shaped* (`changes_collection`, `shape_facts`). The two questions are
+  asked of the nine operations that write a collection alone, and the
+  three operations stand in both because the matches are exhaustive.
+- *a body that awaits `take` has no run of its own*
+  (`Program::control_is_pure`). The question is asked of a control that
+  is not `async`, and goes through the controls that it calls and the
+  boundaries that it supervises, none of which is async ([W10]): no body
+  that it reaches awaits. The arm stands beside those of `await f` and
+  `await next`, which no program reaches either.
+
+Nine breaks of the text of the prelude were run against its test, and
+each fails it: `gone` without its payload, `give` with one alternative,
+`take` without `cancelled`, not awaited and given the future by value,
+`abandon` with a second alternative, `promise` making two promises, and
+two conditions. With the condition that `gone` gives back what was given
+the checker refuses the entry ([P4], "on history [give.gone] with value
+= 1") while every run holds it: the test pins that the checker does not
+know it. With the condition that `take` gives 0 the checker refuses and
+the oracle's run is stuck too (X7).
+
+**The search for programs without a promise.** The first 300 programs
+of each of slices 2 to 5, none of which holds a promise, were checked
+with the checker of section 16.228 and with this one (`vn2 fuzz --slice
+N --seed 1 --count 300 --seconds 10`, release builds): the four reports
+are byte-identical, the line of the search included (55,965 queries and
+5,468,771 nodes of diagrams in slice 2, 49,904 and 3,359,295 in slice 3,
+83,407 and 4,908,844 in slice 4, 93,222 and 7,334,975 in slice 5). What
+the checker asks of a program without a promise did not change.
+
+Not done, and where it stands. Compiled code has no link and refuses by
+its stand-in, so no program with a promise is compiled and none runs
+natively. The generator writes no promise, so no campaign reaches these
+rules: they rest on the clause file and the tests above. `await first`
+is neither specified nor built. That a run does not come to rest is
+proved by nothing. A promise that stands directly in a box is taken out
+by no form, since a box is consumed only where a box is expected ([C1]):
+a program that makes one is refused by [O5], and a variant with a promise
+is what a box holds. In Rails `forward promise()` and `capture promise()`
+are refused, since nothing in them writes the type of what is promised;
+`Δ promise()` and `■ Δ promise()` are read. The prelude's test asked,
+the surface says so now (section 4.3, with an entry in its list of
+changes), and two programs of `promises_rails.rs` hold the refusals, in
+the words of the core ("`promise` is not a control [C1]"): its table has
+51 refused programs and 19 read beside them. The runs that cancel their
+root are still those of section 16.227: no run cancels the root while a
+task waits for a link in a callee that it awaits. The names of the forms
+and of `deadlocked` are the author's ([proposal](sharing-proposal.md),
+section 8).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -604,8 +604,13 @@ fn verify_native_specs(label: &str, program: &Program, specs: &[NativeRunSpec], 
 /// `pop_first` and checked arithmetic among them, which the author added on
 /// 2 December 2026, the block move `slide`, on 14 December, and `as_text`,
 /// which reads bytes as text, the second of the two views the author chose
-/// that day.
+/// that day; and the four operations of a promise (section 3), which the
+/// prelude lists since 16 December. `take` is the name of two of them: of
+/// a vector, and awaited, of a future.
 const OPERATIONS: &[&str] = &[
+    "promise",
+    "give",
+    "abandon",
     "push",
     "pop",
     "take",
@@ -682,17 +687,22 @@ fn at_stand_ins(text: &str) -> String {
 }
 
 /// The name of an entry and the operands that pass its parameters on: `~p`
-/// for a parameter that is an exclusive borrow, `p` for any other.
+/// for a parameter that is an exclusive borrow, `▾p` for a promise, which
+/// is an obligation ([U11]), and `p` for any other.
 fn name_and_operands(entry: &str) -> (String, String) {
     let head = entry.strip_prefix("function ").unwrap_or(entry);
+    let head = head.strip_prefix("async ").unwrap_or(head);
     let open = head.find('(').expect("a list of parameters");
     let close = head.find(')').expect("a list of parameters");
     let operands: Vec<String> = head[open + 1..close]
         .split(", ")
+        .filter(|parameter| !parameter.is_empty())
         .map(|parameter| {
             let (name, ty) = parameter.split_once(": ").expect("a parameter");
             if ty.starts_with("&~") {
                 format!("~{name}")
+            } else if ty.starts_with("promise<") {
+                format!("▾{name}")
             } else {
                 name.to_string()
             }
@@ -705,7 +715,10 @@ fn name_and_operands(entry: &str) -> (String, String) {
 /// the entry's signature at the types of `STAND_INS`, which passes `f` on
 /// (`forward`, or the function's result). The checker must prove each
 /// condition of the prelude from what it knows of the operation, and the
-/// oracle holds the condition of the alternative at each exit.
+/// oracle holds the condition of the alternative at each exit. An entry
+/// that begins with `async` is awaited by an `async control`, `the_await_f`;
+/// and `promise`, which has no operand to take its type from, exits with
+/// its two ends by a decision that writes the type ([U20]).
 fn prelude_program(entries: &[String]) -> String {
     let mut program = String::new();
     for entry in entries {
@@ -713,6 +726,19 @@ fn prelude_program(entries: &[String]) -> String {
         let signature = at_stand_ins(entry);
         if let Some(head) = signature.strip_prefix("function ") {
             program.push_str(&format!("function the_{head} := {name}({operands})\n\n"));
+            continue;
+        }
+        if let Some(awaited) = signature.strip_prefix("async ") {
+            program.push_str(&format!(
+                "async control the_await_{awaited}\n│ forward await {name}({operands})\n╵\n\n"
+            ));
+            continue;
+        }
+        if name == "promise" {
+            let written = at_stand_ins("giver: promise<t>");
+            program.push_str(&format!(
+                "control the_{signature}\n│ ■ Δ promise(): made {{{written}, taker}}\n╵\n\n"
+            ));
             continue;
         }
         program.push_str(&format!(
@@ -814,6 +840,38 @@ control text_of(bytes: [u8]) ■ text {value: string} │ invalid {at: usize}
 │ ■ Δ the_as_text(&bytes): text {value} → text {clone(value)} │ invalid {at} → invalid {at}
 ╵
 
+async control given_and_taken(sent: u8) ■ got {value: u8} │ none │ stopped
+│ Δ the_promise(): made {giver, ~taker}
+│ Δ the_give(▾giver, sent): given │ gone {back}
+│ ■ Δ await the_await_take(~taker): given {value} → got {value} │ abandoned → none │ cancelled → stopped
+╵
+
+control drops(taker: future<u8>) ■ done
+│ ■ done
+╵
+
+control given_to_no_one(sent: u8) ■ left │ back {value: u8}
+│ Δ the_promise(): made {giver, taker}
+│ drops(taker)
+│ ■ Δ the_give(▾giver, sent): given → left │ gone {value} → back {value}
+╵
+
+async control abandoned_and_taken() ■ got {value: u8} │ none │ stopped
+│ Δ the_promise(): made {giver, ~taker}
+│ the_abandon(▾giver)
+│ ■ Δ await the_await_take(~taker): given {value} → got {value} │ abandoned → none │ cancelled → stopped
+╵
+
+async control waits() ■ got {value: u8} │ none │ stopped
+│ Δ the_promise(): made {giver, ~taker}
+│ early := Δ await the_await_take(~taker)
+│ ├ given {value} → value
+│ ├ abandoned     → 1
+│ └ cancelled     → 2
+│ the_abandon(▾giver)
+│ ■ stopped
+╵
+
 //! run push_on([1, 2], 3) => done done {[1, 2, 3]}
 //! run push_on([], 3) => done done {[3]}
 //! run pop_from([1, 2]) => done item {2, [1]}
@@ -852,6 +910,11 @@ control text_of(bytes: [u8]) ■ text {value: string} │ invalid {at: usize}
 //! run text_of([104, 195, 169]) => done text {"hé"}
 //! run text_of([]) => done text {""}
 //! run text_of([104, 195, 40]) => done invalid {1}
+//! run given_and_taken(7) => done got {7}
+//! run given_to_no_one(7) => done back {7}
+//! run abandoned_and_taken() => done none
+//! run waits() cancel_at 1 => done stopped
+//! run waits() => deadlocked
 //! run the_checked_add(40, 2) => done sum {42}
 //! run the_checked_add(9223372036854775807, 1) => done overflow
 //! run the_checked_sub(2, 44) => done difference {-42}
@@ -879,7 +942,8 @@ fn each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle
             "{name} is no operation of the core"
         );
     }
-    assert_eq!(names.len(), 19, "{names:?}");
+    assert_eq!(names.len(), 23, "{names:?}");
+    assert_eq!(names.iter().filter(|name| *name == "take").count(), 2);
     let program = format!("{}{PRELUDE_RUNS}", prelude_program(&entries));
     let report = script::check_surface(&program);
     assert!(
@@ -887,5 +951,5 @@ fn each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle
         "{:?}\n{program}",
         report.failures
     );
-    assert_eq!(report.runs, 46);
+    assert_eq!(report.runs, 51);
 }

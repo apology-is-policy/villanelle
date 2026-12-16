@@ -3,9 +3,10 @@
 //! makes a link and its two ends, a `promise⟨τ⟩` that gives and a
 //! `future⟨τ⟩` that waits ([E-Promise], [E-Give], [E-Abandon], [E-Take],
 //! [E-Rest], [W17], [T2], [C1] of the core), in the core text, the oracle
-//! and the erased semantics. The checker and compiled code do not have
-//! them yet: each refuses a program that uses one, by name, and the two
-//! refusals are stand-ins that the last test of this file holds.
+//! and the erased semantics. The checker's rules for them are held in
+//! `promise_rules.rs`. Compiled code does not have them yet: it refuses a
+//! program that uses one, by name, and the refusal is a stand-in that the
+//! last test of this file holds.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -42,10 +43,10 @@ const STUCK: &[(&str, &str)] = &[
 /// which a task gave up its turn, and the runs that came to rest with no
 /// request of the host to stop.
 const RULES: &[(&str, u64)] = &[
-    ("E-Promise", 94),
-    ("E-Give", 65),
+    ("E-Promise", 96),
+    ("E-Give", 67),
     ("E-Abandon", 14),
-    ("E-Take", 42),
+    ("E-Take", 44),
     ("E-Rest", 6),
 ];
 
@@ -53,12 +54,12 @@ const RULES: &[(&str, u64)] = &[
 fn a_link_has_two_ends_e_promise_e_give_e_abandon_e_take_e_rest() {
     let report = script::check(CLAUSES);
     assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
-    assert_eq!(report.runs, 69);
+    assert_eq!(report.runs, 71);
     // Every run that is not stuck, and the one that is no execution apart,
     // ends in the erased semantics as in the oracle, the six that end
     // `deadlocked` among them, with the same events and in as many steps;
     // and where every scope has ended neither run has a link left.
-    assert_eq!(report.compared, 60);
+    assert_eq!(report.compared, 62);
     let stuck: Vec<&str> = report.stuck.iter().map(String::as_str).collect();
     assert_eq!(
         stuck,
@@ -133,7 +134,7 @@ fn the_core_text_of_a_promise_reads_back_as_it_prints() {
     );
     let report = script::check(&again);
     assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
-    assert_eq!((report.runs, report.compared), (69, 60));
+    assert_eq!((report.runs, report.compared), (71, 62));
 }
 
 fn clauses() -> villanelle_v2::typed::Program {
@@ -1136,12 +1137,12 @@ fn a_declared_control_of_the_name_of_a_form_is_called() {
         assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
         assert_eq!((report.runs, report.compared), (1, 1), "{source}");
     }
-    // Only the last of the three uses a promise: the first two are
-    // checked.
+    // Only the last of the three uses a promise, and the checker accepts
+    // each.
     for (source, uses) in [(named, false), (controls, false), (functions, true)] {
         let program = villanelle_v2::load(source).expect("resolves");
         assert_eq!(program.first_use_of_a_promise().is_some(), uses, "{source}");
-        assert_eq!(check::check(&program).is_err(), uses, "{source}");
+        check::check(&program).unwrap_or_else(|error| panic!("{error}\n{source}"));
     }
 }
 
@@ -1238,7 +1239,7 @@ fn a_callee_that_binds_a_future_is_not_expanded_theorem_4() {
         .collect();
     let report = script::check(&format!("{printed}\n{}", runs.join("\n")));
     assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
-    assert_eq!((report.runs, report.compared), (69, 60));
+    assert_eq!((report.runs, report.compared), (71, 62));
     // A callee that binds a promise and no future is put in place: what
     // the end of a scope does to a promise is no different a step later,
     // since a scope that ends with one is stuck.
@@ -1279,16 +1280,16 @@ fn a_callee_that_binds_a_future_is_not_expanded_theorem_4() {
     assert_eq!(kept, [("looks", Reason::Future)]);
 }
 
-/// The checker and compiled code do not have the promise yet. Each
-/// refuses a program that uses one, and names the first declaration that
-/// does and where: a type by a field or a payload, whether or not
-/// anything is of the type, a named boundary or a control by its
-/// signature or its body, and a function by its signature. These are
-/// stand-ins (`check::PROMISES_NOT_CHECKED`,
-/// `codegen::promises_not_compiled`), named as such in the review: no
-/// program with a promise is checked, and none is compiled.
+/// Compiled code does not have the promise yet. It refuses a program that
+/// uses one, and names the first declaration that does and where: a type
+/// by a field or a payload, whether or not anything is of the type, a
+/// named boundary or a control by its signature or its body, and a
+/// function by its signature. This is a stand-in
+/// (`codegen::promises_not_compiled`), named as one in the review: no
+/// program with a promise is compiled. The checker has the rules of a
+/// promise and refuses none by name (`promise_rules.rs`).
 #[test]
-fn the_checker_and_compiled_code_refuse_a_program_with_a_promise_by_name() {
+fn compiled_code_refuses_a_program_with_a_promise_by_name() {
     let plain = "control plain(n : u32) ■ { out {m : u32} }\n⊤ ▷ ■ out {n}\n";
     let in_a_body = "control makes_one() ■ { out }\n\
         ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}\n\
@@ -1323,15 +1324,6 @@ fn the_checker_and_compiled_code_refuse_a_program_with_a_promise_by_name() {
             assert_eq!((found.what, found.name, found.at), (what, name, at));
             let said = format!("the {what} `{name}` has a promise or a future {at}");
             assert_eq!(found.to_string(), said);
-            let error = check::check(&program).expect_err("the checker has no rule of a promise");
-            assert_eq!(error.clause, check::PROMISES_NOT_CHECKED);
-            assert_eq!(error.control, name);
-            assert_eq!(
-                error.message,
-                format!(
-                    "{said}, and the checker does not have the rules of a promise yet (core [TK8]): it accepts no program with one"
-                )
-            );
             let wanted = format!("promises are not compiled yet: {said}");
             assert_eq!(
                 codegen::promises_not_compiled(&program),
@@ -1350,7 +1342,6 @@ fn the_checker_and_compiled_code_refuse_a_program_with_a_promise_by_name() {
     std::fs::write(directory.join("promises.core"), CLAUSES).expect("written");
     let said = "the struct `both` has a promise or a future in a field";
     for (command, wanted) in [
-        ("check", "promises are not checked yet"),
         ("emit-llvm", "promises are not compiled yet: "),
         ("emit-c", "promises are not compiled yet: "),
     ] {
@@ -1378,7 +1369,6 @@ fn the_checker_and_compiled_code_refuse_a_program_with_a_promise_by_name() {
     // The program without any of them is checked and compiled.
     let program = villanelle_v2::load(plain).expect("resolves");
     assert_eq!(program.first_use_of_a_promise(), None);
-    check::check(&program).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(codegen::promises_not_compiled(&program), Ok(()));
     codegen::emit_llvm(&program, 64).unwrap_or_else(|error| panic!("{error}"));
     codegen::emit_native_harness_llvm(&program, &[], 64).unwrap_or_else(|error| panic!("{error}"));

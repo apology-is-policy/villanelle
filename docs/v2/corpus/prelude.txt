@@ -3,10 +3,10 @@
 ┄ them: each entry is the signature of a control, as section 4.1 of the
 ┄ surface writes it, without the word `control`, and `t`, `k` and `v` stand
 ┄ for any type, as type parameters that the entry does not list. Each entry
-┄ but the function `trim` is an `op` of the core calculus (section 6.6): an
-┄ extern control with a fixed contract and no host state. The method form
-┄ reaches them, so `values.push(x)` is `push(~values, x)`. `len`, `clone`
-┄ and indexing are expressions.
+┄ but the function `trim` and the four of a promise is an `op` of the core
+┄ calculus (section 6.6): an extern control with a fixed contract and no
+┄ host state. The method form reaches them, so `values.push(x)` is
+┄ `push(~values, x)`. `len`, `clone` and indexing are expressions.
 ┄
 ┄ A condition reads an `&~` parameter as its value at completion and `old` of
 ┄ it as its value at entry. Memory exhaustion is not an outcome, as in v1:
@@ -92,3 +92,18 @@ checked_sub(a: i64, b: i64)
     ■ overflow
 checked_mul(a: i64, b: i64) ■ product {value: i64} │ overflow
 checked_div(a: i64, b: i64) ⊢ b ≠ 0 ■ quotient {value: i64} │ overflow
+
+┄ Promises (the author's choices of 14 and 15 December 2026; section 3 of
+┄ the core, [E-Promise] to [E-Take]). `promise` makes the two ends of a
+┄ link; in a program the type of what is promised is the one written for
+┄ a name of `made` (section 4.3 of the surface), and it has the kind
+┄ `copy` or `drop` ([W17]). `give` and `abandon` consume the promise,
+┄ which is an obligation and carries the move mark. `take` is awaited, on
+┄ an exclusive borrow of the future, so its entry begins with `async`.
+┄ None of the four has a condition: the fact logic has no term for a
+┄ link, so nothing is known of which alternative `give` selects, of what
+┄ `take` gives or of what `gone` gives back ([TK8]).
+promise() ■ made {giver: promise<t>, taker: future<t>}
+give(giver: promise<t>, value: t) ■ given │ gone {value: t}
+abandon(giver: promise<t>) ■ done
+async take(taker: &~future<t>) ■ given {value: t} │ abandoned │ cancelled

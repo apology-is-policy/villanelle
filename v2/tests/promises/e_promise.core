@@ -11,7 +11,9 @@
 // obligation, which a fault or a stop abandons. A run in which every task
 // waits and none for the host is at rest, and ends the execution
 // `deadlocked` where the host cancels no root. None of the four steps is
-// an event. `v2/tests/promises.rs` holds the runs of this file.
+// an event. `v2/tests/promises.rs` holds the runs of this file, and
+// `v2/tests/promise_rules.rs` the checker's verdict on each control
+// against them ([TK8]).
 
 struct both {g : promise⟨u32⟩, f : future⟨u32⟩}
 struct holder {f : future⟨u32⟩, n : u32}
@@ -26,7 +28,7 @@ extern control tick() ■ { more {} │ enough {} } uses io
 // What was given before the task awaits is kept for it ([E-Take]).
 async control kept() ■ { got {v : u32} │ none {} │ stopped {} }
     ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
-    p.made ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    p.made ▷ d : Δ give(g, 7) ▸ given {} │ gone {back}
     p.made ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
     t.given ▷ ■ got {value}
     t.abandoned ▷ ■ none {}
@@ -59,6 +61,7 @@ async control taken_twice() ■ { twice {v : u32, w : u32} │ once {v : u32} �
 async control alone() ■ { got {v : u32} │ none {} │ late {v : u32} │ other {} }
     ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
     p.made ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
+    ¬t.cancelled ▷ a : Δ abandon(g) ▸ done {}
     t.given ▷ ■ got {value}
     t.abandoned ▷ ■ none {}
     t.cancelled ▷ d : Δ give(g, 9) ▸ given {} │ gone {back}
@@ -74,7 +77,7 @@ async control cancelled_and_given() ■ { got {v : u32} │ none {} │ stopped 
     p.made ▷ w : Δ await pause() ▸ ok {} │ cancelled {}
     w.ok ▷ a : Δ abandon(g) ▸ done {}
     w.ok ▷ ■ unheld {}
-    w.cancelled ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    w.cancelled ▷ d : Δ give(g, 7) ▸ given {} │ gone {back}
     w.cancelled ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
     t.given ▷ ■ got {value}
     t.abandoned ▷ ■ none {}
@@ -211,7 +214,7 @@ control gone_with_each_holder() ■ { all_gone {sum : u32} │ other {} }
     ⊤ ▷ x : Δ give(g2, 2) ▸ given {} │ gone {v2}
     ⊤ ▷ y : Δ give(g3, 4) ▸ given {} │ gone {v3}
     ⊤ ▷ z : Δ give(g4, 8) ▸ given {} │ gone {v4}
-    w.gone ∧ x.gone ∧ y.gone ∧ z.gone ▷ ■ all_gone {v1 + v2 + v3 + v4}
+    w.gone ∧ x.gone ∧ y.gone ∧ z.gone ▷ ■ all_gone {v1 +% v2 +% v3 +% v4}
     ¬(w.gone ∧ x.gone ∧ y.gone ∧ z.gone) ▷ ■ other {}
 
 // With a temporary: the vector is measured and no name holds it
@@ -286,7 +289,7 @@ control gone_each_round() ■ { counted {gone : u32} }
           c.true ▷ x : Δ drops(f) ▸ done {}
           c.true ▷ d : Δ give(g, i) ▸ given {} │ gone {value}
           c.true ▷ e : Δ give(h, i) ▸ given {} │ gone {other_back}
-          d.gone ∧ e.given ▷ ↑ go(i + 1, gone + 1)
+          d.gone ∧ e.given ▷ ↑ go(i + 1, gone +% 1)
           c.true ∧ ¬(d.gone ∧ e.given) ▷ ↑ go(i + 1, gone)
       } ▸ out {total}
     ⊤ ▷ ■ counted {total}
@@ -380,6 +383,7 @@ control given_a_future() ■ { inner_gone {v : u32} │ other {} }
     ⊤ ▷ p : Δ promise⟨future⟨u32⟩⟩() ▸ made {g, f}
     ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
     ⊤ ▷ d : Δ give(g, k) ▸ given {} │ gone {back}
+    d.gone ▷ a : Δ abandon(h) ▸ done {}
     d.given ▷ c : Δ drops_outer(f) ▸ done {}
     d.given ▷ e : Δ give(h, 8) ▸ given {} │ gone {other_back}
     e.gone ▷ ■ inner_gone {other_back}
@@ -588,6 +592,10 @@ async control each_waits_for_the_other() ■ { woken {v : u32} │ other {} }
 
 // A member that faults while its owner waits for a link: the owner takes
 // the fault at its `await` ([E-MemberFault]), and the link is as it was.
+// Where the host cancels the root and gives the owner the turn first,
+// `take` selects `cancelled` and the fault arrives where the owner waits
+// for its member, which it does before its work ends: a set with a
+// member is an obligation ([E-Scope]).
 async control fails() ■ { done {} } faults
     ⊤ ▷ fault "the member fails"
     ⊤ ▷ ■ done {}
@@ -597,6 +605,10 @@ async boundary waits_with_a_member(f : future⟨u32⟩) {
     ⊤ ▷ ~pool : tasks⟨fails⟩ := tasks⟨fails⟩()
     ⊤ ▷ spawn fails() into pool
     ⊤ ▷ t : Δ await take(&~mine) ▸ given {early} │ abandoned {} │ cancelled {}
+    ⊤ ▷ n : Δ await next(pool) ▸ done {} │ empty {}
+    n.empty ▷ ⊥
+    n.done ▷ e : Δ await next(pool) ▸ done {} │ empty {}
+    n.done ∧ e.done ▷ ⊥
     ⊤ ▷ terminate
 } contingency (m : string) {
     ⊤ ▷ terminate
@@ -682,6 +694,9 @@ async control ended_while_waiting() ■ { done {} } uses io
     ⊤ ▷ w : Δ await pulse() ▸ ok {}
     ⊤ ▷ f ← k
     ⊤ ▷ a : Δ await next(pool) ▸ got {v} │ none {} │ stopped {} │ empty {}
+    a.empty ▷ ⊥
+    ¬a.empty ▷ b : Δ await next(pool) ▸ got {w} │ none {} │ stopped {} │ empty {}
+    ¬a.empty ∧ ¬b.empty ▷ ⊥
     ⊤ ▷ d : Δ abandon(g) ▸ done {}
     ⊤ ▷ e : Δ abandon(h) ▸ done {}
     ⊤ ▷ ■ done {}
@@ -696,7 +711,7 @@ control makes() ■ { made {g : promise⟨u32⟩, f : future⟨u32⟩} }
 
 async control handed_out() ■ { got {v : u32} │ none {} │ stopped {} }
     ⊤ ▷ m : Δ makes() ▸ made {g, ~f}
-    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {back}
     ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
     t.given ▷ ■ got {value}
     t.abandoned ▷ ■ none {}
@@ -705,7 +720,7 @@ async control handed_out() ■ { got {v : u32} │ none {} │ stopped {} }
 async control captured() ■ { got {v : u32} │ none {} │ stopped {} }
     ⊤ ▷ r := capture makes()
     ⊤ ▷ m : Δ outcome(▾r) ▸ made {g, ~f}
-    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {back}
     ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
     t.given ▷ ■ got {value}
     t.abandoned ▷ ■ none {}
@@ -716,7 +731,7 @@ async control in_a_struct() ■ { got {v : u32} │ none {} │ stopped {} }
     ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
     ⊤ ▷ pair : both := both {g, f}
     ⊤ ▷ both {mine, ~theirs} := pair
-    ⊤ ▷ d : Δ give(mine, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ d : Δ give(mine, 7) ▸ given {} │ gone {back}
     ⊤ ▷ t : Δ await take(&~theirs) ▸ given {value} │ abandoned {} │ cancelled {}
     t.given ▷ ■ got {value}
     t.abandoned ▷ ■ none {}
@@ -726,7 +741,7 @@ async control in_a_struct() ■ { got {v : u32} │ none {} │ stopped {} }
 async control in_a_field() ■ { got {v : u32, n : u32} │ none {} │ stopped {} }
     ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
     ⊤ ▷ ~s : holder := holder {f, 4}
-    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {back}
     ⊤ ▷ t : Δ await take(&~s.f) ▸ given {value} │ abandoned {} │ cancelled {}
     t.given ▷ ■ got {value, s.n}
     t.abandoned ▷ ■ none {}
@@ -744,7 +759,7 @@ async control from_a_vector() ■ { sum {v : u32} │ other {} }
     c.empty ▷ e : Δ give(second, 4) ▸ given {} │ gone {other_back}
     c.empty ▷ t : Δ await take(&~f) ▸ given {v} │ abandoned {} │ cancelled {}
     c.empty ▷ u : Δ await take(&~k) ▸ given {w} │ abandoned {} │ cancelled {}
-    t.given ∧ u.given ▷ ■ sum {v + w}
+    t.given ∧ u.given ▷ ■ sum {v +% w}
     ¬(t.given ∧ u.given) ▷ ■ other {}
 
 // What is given is any value that is `copy` or `drop`: a vector comes
@@ -778,7 +793,7 @@ async control quiet() ■ { got {v : u32} │ other {} } uses io
     ⊤ ▷ a : Δ note(1) ▸ ok {}
     ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
     ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, k}
-    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {value}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {back}
     ⊤ ▷ e : Δ abandon(h) ▸ done {}
     ⊤ ▷ t : Δ await take(&~f) ▸ given {value} │ abandoned {} │ cancelled {}
     ⊤ ▷ b : Δ note(2) ▸ ok {}
@@ -840,6 +855,8 @@ async control quiet() ■ { got {v : u32} │ other {} } uses io
 //! run each_waits_for_the_other() cancel_at 3 => done woken {1}
 //! run each_waits_for_the_other() cancel_at 4 => deadlocked
 //! run owner_waits() => done caught {true}
+//! run owner_waits() cancel_at 1 => done caught {true}
+//! run owner_waits() cancel_at 1 turns [1] => done caught {true}
 //! run given_before_the_run() => done got {7}
 //! run waits_at_run() => deadlocked
 //! run lends_its_future() => done got {7}

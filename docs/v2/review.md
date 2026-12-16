@@ -3125,16 +3125,18 @@ each fail the first test.
 
 **The promise in the two semantics, and two stand-ins** (15 December 2026,
 oracle section 16.227). The core text, the oracle and the erased
-semantics read and run the promise and its future, and Rails reads and
-writes its forms since 16 December (the next paragraph); the checker and
-compiled code do not have them. `check::PROMISES_NOT_CHECKED` and
-`codegen::promises_not_compiled` are stand-ins: each refuses, by name,
-every program in which a declaration uses a promise or a future, and the
-test `the_checker_and_compiled_code_refuse_a_program_with_a_promise_by_name`
-(`v2/tests/promises.rs`) holds that neither lets one through. Nothing
-that would rest on them is verified: no program with a promise is checked
-or compiled, the generator writes none, and no test holds [TK8], Theorem 1
-for a link or what [L3] says of an `await take`. What is held is the two
+semantics read and run the promise and its future, Rails reads and
+writes its forms since 16 December (the next paragraph), and the checker
+has its rules since the same day (the paragraph after it); compiled code
+does not have them. `codegen::promises_not_compiled` is a stand-in: it
+refuses, by name, every program in which a declaration uses a promise or
+a future, and the test
+`compiled_code_refuses_a_program_with_a_promise_by_name`
+(`v2/tests/promises.rs`) holds that it lets none through. The checker
+had a stand-in of the same kind, `check::PROMISES_NOT_CHECKED`, from
+15 to 16 December. Nothing that would rest on the one that is left is
+verified: no program with a promise is compiled, and the generator
+writes none. What this step held is the two
 semantics against each other and against the rules counted by hand: 69
 runs of a clause file, 60 compared, with the links that each run leaves,
 71 programs refused where they are read, and breaks in four rounds (118,
@@ -3154,10 +3156,10 @@ reader of Rails has the two types, `Δ promise()` with the type of what is
 promised from a written type, `give(▾g, e)`, `abandon(▾g)` and `await
 take(~f)` with its method form `await f.take()`, in a decision, in `■ Δ`,
 in `capture` and in `forward`, and it refuses a trait for a type that
-holds an end of a link ([W17]). The two stand-ins stand, for a Rails
-program as for one in the core text: nothing with a promise is checked
-or compiled, the generator writes none, and no test holds [TK8], Theorem
-1 for a link or what [L3] says of an `await take`. What is held is the
+holds an end of a link ([W17]). At this step the two stand-ins stood,
+for a Rails program as for one in the core text, and nothing with a
+promise was checked; the checker's rules followed (the next paragraph),
+and they found errors in the Rails file of this step. What is held is the
 reader against the two semantics (`v2/tests/promises_rails.rs`, eight
 tests): a Rails file of 18 runs, all compared, with the rules of each run
 counted by hand; 49 programs refused where they are read and 17 read
@@ -3179,6 +3181,58 @@ generic struct, which the cell's tests lacked); four pass every test and
 stay, each explained in the section. The first draft failed `cargo
 clippy` (`large_enum_variant`): the awaited method form is a boxed
 variant of the call now, and no lint is silenced.
+
+**The checker's rules for the promise, and one stand-in left**
+(16 December 2026, oracle section 16.229). The checker no longer refuses
+a program with a promise by name. A promise is an obligation that a
+fault or a stop releases, a future is `drop`, `await take` is an `await`
+for [TK4], [TK5] and [L3] (a) and a write to the future, and the fact
+logic knows nothing of a link: not what `give` selects, not what `take`
+gives, not what `gone` gives back ([TK8], [S3], [I10]). **The checker
+proves nothing of [E-Rest]**: a program whose run ends `deadlocked` is
+accepted, and a test holds that it is. **Compiled code still refuses by
+its stand-in**, so no program with a promise is compiled, and the
+generator writes none: no campaign reaches these rules, which rest on
+the clause file and on `v2/tests/promise_rules.rs` (13 tests). The
+checker is held against the oracle there control by control: of the 74
+controls of the clause file, seven with a stuck run are refused by a
+clause that excludes the stuck state, 65 with none are accepted, and one
+run is stuck in a member that is accepted while its owner, which broke
+the rule, is refused; the file without those eight is checked whole,
+with its expansion.
+
+The rules found errors in the two checkpoints before, which nothing but
+the care of the writer had kept within them. The clause file had **a
+stuck run that it did not state**: a boundary that awaited `take` with a
+member in its set ended its work with the member there where the host
+cancels the root and gives the owner the turn first (X5). The checker
+refused the boundary, the oracle was asked for the run and found it
+stuck; the boundary waits for its member now, and the file has the run.
+Seven controls bound a payload name twice ([O1]), two left a promise on
+arms that no run takes ([O5]), three sums could overflow ([P5]), and one
+control was refused by [O5] where the file meant [L3]. In the Rails file
+23 decisions had `⊥` on arms that nothing proves impossible ([P6]), and
+two generic controls held a value of their parameter type across an
+`await` ([TK4], [T1a]). Each is repaired, and oracle section 16.229 has
+the list. The runs that the two files had before end as they did.
+
+The rules ask more than the runs need in four ways, each pinned by a
+test: every arm of `give` and of `take` is written out; arithmetic on
+what `take` gives or `gone` gives back needs a test or an operator that
+cannot be stuck; a shared borrow of a future is ended by a `take` on its
+place; and generic code holds no value of a parameter type where it
+awaits, which is the open question of a bound on the kind of a type
+parameter (RS1). The prelude lists the four operations, and its test
+proves each entry in the checker (23 entries, 51 runs). Of 38 breaks of
+the code, 35 fail a test and three pass every test, each explained in
+the section (two questions that are never asked of the three operations,
+and an arm that no program reaches); nine breaks of the text of the
+prelude each fail its test, one of them the condition that `gone` gives
+back what was given, which every run holds and the checker cannot prove.
+The first 300 programs of each of slices 2 to 5, none with a promise,
+are checked as before, the line of the search included. Rails refuses
+`capture promise()` and `forward promise()`, which nothing said: the
+surface says so now, and two programs hold the refusals.
 
 ## 7. Backend and expansion (`codegen.rs`, `expand.rs`)
 

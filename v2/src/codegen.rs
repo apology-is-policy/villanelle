@@ -691,9 +691,9 @@ fn closed_away() -> ! {
 
 /// Refuses a program that uses a promise or a future: compiled code does
 /// not have them yet (core [E-Promise], [E-Give], [E-Abandon], [E-Take];
-/// the oracle and the erased semantics run them). A stand-in for the code
-/// of a link, named as one in the review. The answer names the first
-/// declaration that uses one.
+/// the oracle and the erased semantics run them, and the checker has
+/// their rules). A stand-in for the code of a link, named as one in the
+/// review. The answer names the first declaration that uses one.
 pub fn promises_not_compiled(program: &Program) -> Result<(), String> {
     match program.first_use_of_a_promise() {
         Some(found) => Err(format!("promises are not compiled yet: {found}")),

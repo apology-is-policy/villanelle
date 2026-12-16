@@ -4,13 +4,14 @@
 //! is promised from a written type, `give(▾g, e)`, `abandon(▾g)` and the
 //! awaited `take`, as a call and in the method form. Rails gives the core
 //! the forms of `v2/tests/promises.rs`, and the two semantics run them. The
-//! checker and compiled code refuse such a program by name, as they refuse
-//! one in the core text: the last test holds the two stand-ins for Rails.
+//! checker accepts the Rails file (`promise_rules.rs`). Compiled code
+//! refuses such a program by name, as it refuses one in the core text: the
+//! last test holds that stand-in for Rails.
 
 use villanelle_v2::differential::{Verdict, compare};
 use villanelle_v2::host::Script;
 use villanelle_v2::oracle::{Config, End, Value};
-use villanelle_v2::{check, codegen, resolve, script, surface};
+use villanelle_v2::{codegen, resolve, script, surface};
 
 const RAILS: &str = include_str!("promises/promises.rails");
 
@@ -70,9 +71,9 @@ fn promises_in_rails_read_and_run_as_the_core() {
         "abandon(▾first)",
         "Δ abandon(▾second): done",
         "Δ await taker.take(): given {value} → ■ got {value} │ abandoned → ■ none │ cancelled → ■ none",
-        "Δ await h.f.take(): given {field} │ abandoned → ⊥ │ cancelled → ⊥",
-        "Δ await fs[0].take(): given {element} │ abandoned → ⊥ │ cancelled → ⊥",
-        "Δ await take(~fs[1]): given {called} │ abandoned → ⊥ │ cancelled → ⊥",
+        "Δ await h.f.take(): given {field} │ abandoned → ■ other │ cancelled → ■ other",
+        "Δ await fs[0].take(): given {element} │ abandoned → ■ other │ cancelled → ■ other",
+        "Δ await take(~fs[1]): given {called} │ abandoned → ■ other │ cancelled → ■ other",
         "n := Δ await take(~taker)",
         "t := capture await take(~taker)",
         "forward await take(~taker)",
@@ -394,6 +395,19 @@ const REFUSED: &[(&str, &str, &str)] = &[
         "the parameter `m` of the control `hand` of the trait `gives` has the type `cell<u32> ⇀ u32`, which holds a cell",
         "trait gives\n│ control hand(self: &self, m: cell<u32> ⇀ u32) ■ done\n╵\ncontrol c() ■ out\n│ ■ out\n╵\n",
     ),
+    // `promise()` is decided, where a name of `made` writes the type of
+    // what is promised: after `forward` and `capture` nothing writes it,
+    // and the call names no control (surface, section 4.3).
+    (
+        "C1",
+        "`promise` is not a control",
+        "control c() ■ made {giver: promise<u32>, taker: future<u32>}\n│ forward promise()\n╵\n",
+    ),
+    (
+        "C1",
+        "`promise` is not a control",
+        "control c() ■ out\n│ m := capture promise()\n│ Δ ▾m: made {giver: promise<u32>, taker}\n│ abandon(▾giver)\n│ ■ out\n╵\n",
+    ),
 ];
 
 /// The programs beside them that are read: each is a refused one without
@@ -423,12 +437,16 @@ const READ: &[&str] = &[
     "outcome stops\n├ stopped\n└ halted\nasync control c() ■ given {value: u32} │ abandoned │ cancelled │ …stops\n│ Δ promise(): made {giver: promise<u32>, ~taker}\n│ abandon(▾giver)\n│ forward await take(~taker)\n╵\n",
     // `capture` in the method form.
     "async control c() ■ out\n│ Δ promise(): made {giver: promise<u32>, ~taker}\n│ abandon(▾giver)\n│ t := capture await taker.take()\n│ Δ ▾t: given {value} │ abandoned │ cancelled\n│ ■ out\n╵\n",
+    // `promise()` decided where a control exits by it, and where its two
+    // ends are used.
+    "control c() ■ made {giver: promise<u32>, taker: future<u32>}\n│ ■ Δ promise(): made {giver: promise<u32>, taker}\n╵\n",
+    "control c() ■ out\n│ Δ promise(): made {giver: promise<u32>, taker}\n│ abandon(▾giver)\n│ ■ out\n╵\n",
 ];
 
 #[test]
 fn each_misuse_of_a_promise_in_rails_is_refused_where_it_is_read() {
     let mut failures = Vec::new();
-    assert_eq!(REFUSED.len(), 49);
+    assert_eq!(REFUSED.len(), 51);
     for (clause, message, source) in REFUSED {
         match villanelle_v2::load_surface(source) {
             Ok(_) => failures.push(format!(
@@ -592,10 +610,10 @@ control structs() ■ out {n: u32}
 /// program, and the formatter keeps each as it is written.
 #[test]
 fn the_method_form_of_take_gives_the_core_of_the_call_form() {
-    // Thirteen are written as calls in the file, counted by hand, and
-    // eight in the method form.
-    assert_eq!(RAILS.matches("await take(~").count(), 13);
-    assert_eq!(RAILS.matches(".take()").count(), 8);
+    // Twelve are written as calls in the file, counted by hand, and
+    // nine in the method form.
+    assert_eq!(RAILS.matches("await take(~").count(), 12);
+    assert_eq!(RAILS.matches(".take()").count(), 9);
     let mut method = String::new();
     let mut rest = RAILS;
     while let Some(at) = rest.find("await take(~") {
@@ -613,7 +631,7 @@ fn the_method_form_of_take_gives_the_core_of_the_call_form() {
         "t := capture await taker.take()",
         "forward await taker.take()",
         "■ Δ await taker.take(): given {value} → got {value} │ abandoned │ cancelled → none",
-        "Δ await fs[1].take(): given {called} │ abandoned → ⊥ │ cancelled → ⊥",
+        "Δ await fs[1].take(): given {called} │ abandoned → ■ other │ cancelled → ■ other",
         "Δ await f.take()",
     ] {
         assert!(method.contains(written), "{written}");
@@ -925,16 +943,13 @@ async control c() ■ out {n: u32}
     assert_eq!(surface::format(source).expect("formats"), source);
 }
 
-/// The checker and compiled code have no promise yet (stand-ins, review
-/// section 6): each refuses the Rails file by name, as it refuses a
-/// program in the core text.
+/// Compiled code has no promise yet (a stand-in, review section 6): it
+/// refuses the Rails file by name, as it refuses a program in the core
+/// text. The checker accepts the file (`promise_rules.rs`).
 #[test]
-fn the_checker_and_compiled_code_refuse_a_rails_program_with_a_promise_by_name() {
+fn compiled_code_refuses_a_rails_program_with_a_promise_by_name() {
     let program = villanelle_v2::load_surface(RAILS).expect("resolves");
     let found = "the struct `holder` has a promise or a future in a field";
-    let error = check::check(&program).expect_err("the checker has no rule of a promise");
-    assert_eq!(error.clause, check::PROMISES_NOT_CHECKED);
-    assert!(error.message.contains(found), "{}", error.message);
     let error = codegen::emit_llvm(&program, 64).expect_err("compiled code has no link");
     assert_eq!(error, format!("promises are not compiled yet: {found}"));
 }

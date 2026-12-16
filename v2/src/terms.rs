@@ -251,6 +251,12 @@ pub enum SortTag {
     /// A cell of the type written: uninterpreted ([S3]). No term of a cell
     /// says what it holds, which an opening names anew ([I7]).
     Cell(String),
+    /// A promise of the type written: uninterpreted ([S3]). No term says
+    /// anything of its link.
+    Promise(String),
+    /// A future of the type written: uninterpreted ([S3]), as its promise
+    /// is.
+    Future(String),
 }
 
 impl SortTag {
@@ -270,11 +276,8 @@ impl SortTag {
             Type::Tasks(id, _) => Some(SortTag::Tasks(*id)),
             Type::Box(_) => unreachable!("the type inside every box"),
             Type::Cell(inner) => Some(SortTag::Cell(inner.to_string())),
-            // A promise and a future are uninterpreted sorts ([S3] of the
-            // fact logic). The checker has no rule of a promise yet and
-            // refuses a declaration that uses one before it makes a term
-            // (`check::PROMISES_NOT_CHECKED`), so none is given a sort.
-            Type::Promise(_) | Type::Future(_) => None,
+            Type::Promise(inner) => Some(SortTag::Promise(inner.to_string())),
+            Type::Future(inner) => Some(SortTag::Future(inner.to_string())),
             Type::Named(_)
             | Type::Applied(..)
             | Type::OutcomeNamed(_)
