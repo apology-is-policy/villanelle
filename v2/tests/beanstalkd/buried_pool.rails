@@ -1,0 +1,94 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/buried.rails" as buried
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/reserve.rails" as reserve
+
+┄ Set up the links directly to isolate the pool from the bury command.
+control place(s: &~store.pool, t: &~schedule.tube, delay: u32) ■ linked {key: jobs.ticket} │ broken
+│ Δ store.put(~s, ~t, 3, delay, 2, 0, [255])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ store.detach(~s, ~t, key): detached │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ buried.append(~t.buried_jobs, ~s.links, s.directory, key)
+│ ├ added        → ■ linked {key}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+pub control reuse(delay: u32) ■ ok {id: u64, slot: usize, active: u64, end: i64} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(7): made {~t}
+│ Δ schedule.create(8): made {~other}
+│ Δ place(~s, ~t, delay): linked {a} │ broken → ■ broken
+│ Δ place(~s, ~other, 0): linked {b} │ broken → ■ broken
+│ Δ place(~s, ~t, 1): linked {c} │ broken → ■ broken
+│ ? t.buried_jobs.count ≠ 2 ∨ t.urgent ≠ 0 → ■ broken
+│ Δ store.delete(~s, ~other, a.id): deleted → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ store.delete(~s, ~t, a.id): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ buried.first(t.buried_jobs, s.directory)
+│ ├ item {first}
+│ ├ empty        → ■ broken
+│ └ inconsistent → ■ broken
+│ ? first.id ≠ c.id ∨ t.buried_jobs.count ≠ 1 → ■ broken
+│ Δ place(~s, ~other, 2): linked {replacement} │ broken → ■ broken
+│ ? replacement.slot ≠ a.slot ∨ len(s.links) ≠ 3 → ■ broken
+│ Δ store.detach(~s, ~other, a): detached → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ reserve.claim(~s, ~other, b, 5, 10)
+│ ├ reserved {end}
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ buried.first(other.buried_jobs, s.directory)
+│ ├ item {next}
+│ ├ empty        → ■ broken
+│ └ inconsistent → ■ broken
+│ ? next.id ≠ replacement.id ∨ other.buried_jobs.count ≠ 1 → ■ broken
+│ Δ reserve.delete(~s, b, 5): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ ■ ok {next.id, next.slot, first.id, end}
+╵
+
+//! check
+//! run reuse(0) => done ok {4, 0, 3, 2000000010}
+//! run reuse(1) => done ok {4, 0, 3, 2000000010}
+
+pub control refuse(kind: u8, right: bool) ■ safe {next: u64, live: usize} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(0): made {~t}
+│ Δ store.put(~s, ~t, 3, 0, 2, 0, [255])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? kind = 0 →
+│ ┆ Δ store.delete(~s, ~t, key.id): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ ? kind = 1 →
+│ ┆ Δ reserve.claim(~s, ~t, key, 5, 1)
+│ ┆ ├ reserved
+│ ┆ ├ missing      → ■ broken
+│ ┆ ├ overflow     → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? len(s.links) ≠ 1 → ■ broken
+│ ? right → s.links[0].next ← 0
+│ ? ¬right → s.links[0].prev ← 0
+│ ? kind = 1 →
+│ ┆ Δ reserve.delete(~s, key, 5): deleted → ■ broken │ missing → ■ broken │ inconsistent
+│ ┆ ■ safe {s.directory.next_id, len(s.directory.index)}
+│ ? kind = 2 →
+│ ┆ Δ store.delete(~s, ~t, key.id): deleted → ■ broken │ missing → ■ broken │ inconsistent
+│ ┆ ■ safe {s.directory.next_id, len(s.directory.index)}
+│ ? kind = 3 → s.links ← []
+│ Δ store.put(~s, ~t, 2, 0, 3, 2, [])
+│ ├ inserted     → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ safe {s.directory.next_id, len(s.directory.index)}
+╵
+
+//! run refuse(0, false) => done safe {2, 0}
+//! run refuse(1, false) => done safe {2, 1}
+//! run refuse(2, false) => done safe {2, 1}
+//! run refuse(3, false) => done safe {2, 1}
+//! run refuse(0, true) => done safe {2, 0}

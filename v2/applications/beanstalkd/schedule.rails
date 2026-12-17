@@ -1,3 +1,4 @@
+import "buried.rails" as buried
 import "jobs.rails" as jobs
 import "queues.rails" as queues
 
@@ -9,11 +10,13 @@ pub struct tube {
     delayed: [queues.entry],
     urgent: usize,
     service: suspension,
-    pauses: u64
+    pauses: u64,
+    buried_jobs: buried.line
 }
 
 pub control create(number: usize) ■ made {value: tube}
-│ ■ made {tube {number, [], [], 0, suspension.active, 0}}
+│ Δ buried.create(number): made {line}
+│ ■ made {tube {number, [], [], 0, suspension.active, 0, line}}
 ╵
 
 pub control deadline(now: i64, seconds: u32) ■ at {time: i64} │ overflow

@@ -94,3 +94,12 @@ fn a_pause_delays_waiters_but_still_allows_an_explicit_reservation() {
 fn buried_jobs_rejoin_at_the_back_and_a_stale_ticket_cannot_unlink_a_replacement() {
     check_client("buried", include_str!("beanstalkd/buried.rails"), 19);
 }
+
+#[test]
+fn the_pool_unlinks_a_buried_job_before_releasing_its_slot() {
+    check_client(
+        "buried_pool",
+        include_str!("beanstalkd/buried_pool.rails"),
+        7,
+    );
+}

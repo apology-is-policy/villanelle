@@ -1,24 +1,37 @@
+import "buried.rails" as buried
 import "jobs.rails" as jobs
 import "queues.rails" as queues
 import "schedule.rails" as schedule
 
-pub struct pool {directory: jobs.directory, places: [usize]}
+pub struct pool {directory: jobs.directory, places: [usize], links: [buried.link]}
 
 pub control create() ■ made {value: pool}
 │ Δ jobs.create(): made {directory}
-│ ■ made {pool {directory, []}}
+│ ■ made {pool {directory, [], []}}
+╵
+
+pub control unlinked(state: &pool, slot: usize) ■ clear │ inconsistent
+│ ? slot ≥ len(state.links) → ■ inconsistent
+│ ? state.links[slot].prev ≠ usize.max ∨ state.links[slot].next ≠ usize.max → ■ inconsistent
+│ ■ clear
 ╵
 
 pub control put(
     state: &~pool, t: &~schedule.tube, priority: u32, delay: u32, ttr: u32, now: i64, data: [u8]
 ) ■ inserted {key: jobs.ticket} │ overflow │ no_ids │ inconsistent
 │ ? len(state.places) ≠ len(state.directory.rows) → ■ inconsistent
+│ ? len(state.links) ≠ len(state.places) → ■ inconsistent
+│ ? len(state.directory.free) > 0 →
+│ ┆ slot := state.directory.free[len(state.directory.free) - 1]
+│ ┆ Δ unlinked(state, slot): clear │ inconsistent → ■ inconsistent
 │ Δ schedule.deadline(now, delay): at │ overflow → ■ overflow
 │ Δ jobs.put(~state.directory, t.number, priority, delay, ttr, now, data)
 │ ├ stored {key}
 │ ├ no_ids       → ■ no_ids
 │ └ inconsistent → ■ inconsistent
-│ ? key.slot = len(state.places) → state.places.push(usize.max)
+│ ? key.slot = len(state.places) →
+│ ┆ state.places.push(usize.max)
+│ ┆ state.links.push(buried.link {usize.max, usize.max})
 │ Δ schedule.place(~t, ~state.places, state.directory, key, now)
 │ ├ ready        → ■ inserted {key}
 │ ├ delayed      → ■ inserted {key}
@@ -33,6 +46,13 @@ pub control detach(state: &~pool, t: &~schedule.tube, key: jobs.ticket)
 │ Δ jobs.read(state.directory, key): found {j} │ missing → ■ missing
 │ ? j.tube ≠ t.number → ■ missing
 │ ? t.urgent > len(t.ready) → ■ inconsistent
+│ ? key.slot ≥ len(state.places) → ■ inconsistent
+│ ? state.places[key.slot] = usize.max →
+│ ┆ Δ buried.remove(~t.buried_jobs, ~state.links, state.directory, key)
+│ ┆ ├ removed      → ■ detached
+│ ┆ ├ missing      → ■ missing
+│ ┆ └ inconsistent → ■ inconsistent
+│ Δ unlinked(state, key.slot): clear │ inconsistent → ■ inconsistent
 │ Δ queues.position(t.ready, state.places, key)
 │ ├ found {index} →
 │ │ ┆ ? t.ready[index].rank ≠ i64(j.priority) → ■ inconsistent

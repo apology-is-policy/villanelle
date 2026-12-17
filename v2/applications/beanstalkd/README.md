@@ -135,20 +135,21 @@ Treat `inconsistent` as a bookkeeping error and stop using the tube.
 
 Start a pool with `store.create`. Use `store.put` with the selected
 tube, priority, delay, time to run, current time and owned bytes.
-The pool grows the position vector as needed. On `overflow` or
+The pool grows the position and link vectors together. On `overflow` or
 `no_ids` no job has been added. On `inconsistent` stop using the pool.
 
-`store.detach` takes a ticket out of a ready or delayed queue and
-leaves the job in the directory. `store.delete` takes an ID, detaches
-the job and frees the slot. Neither control removes a job in another
-tube or outside both queues.
+`store.detach` takes a ticket out of the ready heap, delayed heap
+or burial list and leaves the job in the directory. `store.delete`
+takes an ID, detaches the job and frees the slot. Neither control
+removes a reservation or a job in another tube. Reusing the slot
+requires both links to be clear.
 
 ## Claiming one job
 
 Use `reserve.next` to take the first ready job from a tube, or
-`reserve.claim` with a ticket to select a ready or delayed job.
+`reserve.claim` with a ticket to select a ready, delayed or buried job.
 Both store the supplied connection ID and a deadline computed from
-the current time and the job's time to run. The job leaves its heap
+the current time and the job's time to run. The job leaves its queue
 and stays in the directory. A second claim gives `missing`.
 
 Only the owner can call `reserve.touch` successfully. It starts the

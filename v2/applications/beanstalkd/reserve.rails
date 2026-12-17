@@ -47,6 +47,7 @@ pub control delete(state: &~store.pool, key: jobs.ticket, owner: u64)
 │ ? who ≠ owner → ■ missing
 │ ? key.slot ≥ len(state.places) → ■ inconsistent
 │ ? state.places[key.slot] ≠ usize.max → ■ inconsistent
+│ Δ store.unlinked(state, key.slot): clear │ inconsistent → ■ inconsistent
 │ Δ jobs.delete(~state.directory, key)
 │ ├ deleted      → ■ deleted
 │ ├ missing      → ■ inconsistent

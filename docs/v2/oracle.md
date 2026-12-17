@@ -13975,6 +13975,21 @@ failed on the reused slot. Advancing the head on every removal
 changed the order. Leaving either neighbour pointing to a removed
 slot broke the next traversal.
 
+### 16.261 Burial links in the shared pool, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_jobs the_pool_unlinks`.
+The two interpreters agree on seven cases. Two tubes share three
+slots. Delete the oldest buried job in one tube and reuse its slot
+in the other. The old ticket fails and claiming the oldest job
+in the second tube leaves its replacement at the front. Check
+the deadline before the owner deletes the reservation.
+
+The first six cases caught ten of eleven changes. They missed
+dropping the test for an uncleared successor because only the
+predecessor was damaged. The last case supplies the other broken
+link. All eleven changes now fail a script. A free slot still
+linked in either direction must be refused before issuing an ID.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
