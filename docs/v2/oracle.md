@@ -13712,6 +13712,31 @@ to these results. It moves the push just before the length is read,
 once per arm. Each changed program must be stuck at [X4] [B1] and
 refused by [L3] for writing the buffer while it is lent.
 
+### 16.249 IDs and reusable job slots, 17 December 2026
+
+`v2/applications/beanstalkd/jobs.rails` keeps a vector of vacant and
+live rows. A live row owns its body. A map gives the slot for a job
+ID and a vector holds the slots freed by deletion. A ticket contains
+the ID as well as the slot. The directory uses the layout chosen
+after the [job storage study](../../experiments/collections_review/job_directory/README.md).
+The study did not include this free list or the vacant alternative.
+
+From `v2`, run `vn2 test tests/beanstalkd/jobs.rails` and
+`cargo test --test beanstalkd_jobs`. The latter runs the ten cases
+in both semantics and in native code at both widths and both
+optimization levels. The four sizes of `churn` are 0, 1, 64 and
+257 jobs. It deletes in descending ID order. Each replacement must
+occupy the vacated slot, have a fresh ID and keep its new binary
+body. The old ticket and ID fail separately. The test also checks
+the last ID, a stale deletion, a zero time to run and four instances
+of inconsistent bookkeeping. The checker gives 274 certificates.
+
+Changing any of twelve parts of the directory separately broke the
+scripts. Removing the ID comparison let a saved ticket read another
+job. Removing the vacancy check let a corrupt free list overwrite a
+live job. Allowing the free index equal to the vector length failed
+[P5] as well as the run.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1,0 +1,75 @@
+┄ A queue entry identifies both a slot and its occupant. After deletion
+┄ the slot can be reused, but the ID is never issued again.
+pub copy struct ticket {id: u64, slot: usize}
+
+pub struct job {
+    id: u64,
+    tube: usize,
+    priority: u32,
+    delay: u32,
+    ttr: u32,
+    created: i64,
+    data: [u8]
+}
+
+pub variant row: live {value: job} │ vacant
+
+pub struct directory {
+    next_id: u64,
+    index: u64 ⇀ usize,
+    rows: [row],
+    free: [usize]
+}
+
+pub control create() ■ made {jobs: directory}
+│ ■ made {directory {1, ∅, [], []}}
+╵
+
+pub control read(jobs: &directory, key: ticket)
+    ■ found {value: &job ∈ jobs} │ missing
+│ ? key.slot ≥ len(jobs.rows) → ■ missing
+│ Δ jobs.rows[key.slot]: live {value} │ vacant → ■ missing
+│ ? value.id ≠ key.id → ■ missing
+│ ■ found {value}
+╵
+
+pub control locate(jobs: &directory, id: u64) ■ found {key: ticket} │ missing
+│ Δ jobs.index.get(id): found {slot} │ missing → ■ missing
+│ key := ticket {id, usize(slot)}
+│ Δ read(jobs, key): found → ■ found {key} │ missing → ■ missing
+╵
+
+pub control put(
+    jobs: &~directory, tube: usize, priority: u32, delay: u32,
+    ttr: u32, now: i64, data: [u8]
+) ■ stored {key: ticket} │ no_ids │ inconsistent
+│ id := jobs.next_id
+│ ? id = 0 → ■ no_ids
+│ Δ jobs.index.get(id): found → ■ inconsistent │ missing
+│ ~seconds := ttr
+│ ? seconds = 0 → seconds ← 1
+│ value := row.live {job {id, tube, priority, delay, seconds, now, data}}
+│ ~slot := len(jobs.rows)
+│ ? len(jobs.free) > 0 →
+│ ┆ place := jobs.free[len(jobs.free) - 1]
+│ ┆ ? place ≥ len(jobs.rows) → ■ inconsistent
+│ ┆ Δ jobs.rows[place]: live → ■ inconsistent │ vacant
+│ ┆ Δ jobs.free.pop(): item │ empty → ⊥
+│ ┆ slot ← place
+│ ┆ jobs.rows[place] ← value
+│ ? slot = len(jobs.rows) → jobs.rows.push(value)
+│ Δ jobs.index.insert(id, slot): inserted │ replaced → ■ inconsistent
+│ jobs.next_id ← id +% 1
+│ ■ stored {ticket {id, slot}}
+╵
+
+pub control delete(jobs: &~directory, key: ticket) ■ deleted │ missing │ inconsistent
+│ ? key.slot ≥ len(jobs.rows) → ■ missing
+│ Δ read(jobs, key): found │ missing → ■ missing
+│ Δ jobs.index.get(key.id): found {slot} │ missing → ■ inconsistent
+│ ? usize(slot) ≠ key.slot → ■ inconsistent
+│ Δ jobs.index.remove(key.id): removed │ missing → ■ inconsistent
+│ jobs.rows[key.slot] ← row.vacant
+│ jobs.free.push(key.slot)
+│ ■ deleted
+╵

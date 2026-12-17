@@ -1419,6 +1419,12 @@ vacated slot. The 12 scripts in `directory.rails` and the checksums
 on every timing run cover this experiment. The study measures no
 free list, scheduling, persistence or server throughput.
 
+The in-memory directory follows the study (oracle section 16.249).
+`jobs_own_their_data_and_reusing_a_slot_invalidates_the_old_ticket`
+in `v2/tests/beanstalkd_jobs.rs` checks the ID and slot together.
+It supplies creation times and tube numbers directly. There is still
+no scheduler, log or serving loop in the port.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -2,7 +2,7 @@
 
 The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
-The port parses command lines and frames binary job bodies.
+The port reads requests and has an in-memory job directory.
 Queues, persistence, sockets and the upstream server tests are still ahead.
 
 ## Reading one request
@@ -87,3 +87,20 @@ up to 1,073,741,824. A larger limit gives `invalid_limit`.
   consumes the entire input. Give `body.skip_body` the next read and
   the remaining count. Reply `JOB_TOO_BIG` only on `job_too_big`.
   The consumed count then leaves the following command untouched.
+
+## Job storage
+
+`jobs.create` starts with ID 1. `put` takes ownership of the body and
+stores the supplied tube, priority, delay, time to run and creation
+time. A zero time to run becomes one second. The last nonzero 64-bit
+ID can be issued once. Zero in the next-ID field records exhaustion.
+
+`locate` turns a live ID into a ticket. `read` borrows the record and
+`delete` releases it and returns its slot to the free list. Both check
+the ID as well as the slot. A ticket saved by a queue therefore fails
+after the job has been deleted, even if its slot holds another job.
+`missing` is an ordinary stale or absent ticket. `inconsistent` reports
+a broken index or free list and the caller must stop using the directory.
+
+This is the in-memory directory alone. Scheduling, persistence and
+connections remain to be built.
