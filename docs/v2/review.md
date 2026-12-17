@@ -3619,7 +3619,9 @@ in `v2/tests/beanstalkd_wire.rs` checks how much of a read it consumes.
 For malformed input the port seeks the first CR LF even after a stray
 CR and preserves a possible CR at a window boundary. Upstream
 `scan_line_end` tests just the first CR and discards a full window
-without keeping the last byte. The port has no command parser, job
+without keeping the last byte. The field readers check decimal limits
+and borrow a tube name from the input (oracle section 16.244).
+The port has no command parser, job
 body reader, queue, log or server yet. No upstream server test has run.
 
 **Generated cell sharing and the coverage counts** (17 December 2026).

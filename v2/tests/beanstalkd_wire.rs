@@ -95,3 +95,82 @@ fn command_window_preserves_a_split_delimiter_and_the_next_frame() {
     assert_eq!(&bytes[515..], b"A\r\n");
     check_frames(&cases, 33);
 }
+
+#[test]
+fn decimal_fields_stop_at_a_space_and_reject_overflow() {
+    let mut cases = String::new();
+    let mut field = |control: &str, input: &str, start: usize, end: &str| {
+        let bytes = input.as_bytes();
+        writeln!(cases, "//! run {control}({bytes:?}, {start}) => done {end}").unwrap();
+    };
+    for width in ["decimal", "decimal32"] {
+        for bad in [
+            "", "  ", "-1", "+1", "1a", "1\t", " 1\0", "/1", "1:", "１２",
+        ] {
+            field(width, bad, 0, "bad_format {}");
+        }
+        field(width, "0", 0, "number {0, 1}");
+        field(width, "9", 1, "bad_format {}");
+        field(width, "0", 2, "bad_format {}");
+        field(width, "put  0042 93", 4, "number {42, 9}");
+        field(width, "put  0042 93", 9, "number {93, 12}");
+        field(width, "4294967295", 0, "number {4294967295, 10}");
+        field(width, "18446744073709551616", 0, "bad_format {}");
+        field(width, "20000000000000000000", 0, "bad_format {}");
+        field(width, &"9".repeat(200), 0, "bad_format {}");
+    }
+    field("decimal", "4294967296", 0, "number {4294967296, 10}");
+    field("decimal32", "4294967296", 0, "bad_format {}");
+    field(
+        "decimal",
+        "18446744073709551615 ",
+        0,
+        "number {18446744073709551615, 20}",
+    );
+    field(
+        "decimal",
+        &format!("{}7", "0".repeat(199)),
+        0,
+        "number {7, 200}",
+    );
+    check_frames(&cases, 42);
+}
+
+#[test]
+fn tube_names_follow_the_protocol_at_every_byte_and_at_both_limits() {
+    let mut cases = String::new();
+    let mut field = |bytes: &[u8], start: usize, expected: Option<(&str, usize)>| {
+        let end = match expected {
+            Some((name, pos)) => format!("name {{\"{name}\", {pos}}}"),
+            None => "bad_format {}".to_string(),
+        };
+        writeln!(cases, "//! run tube_name({bytes:?}, {start}) => done {end}").unwrap();
+    };
+
+    for byte in 0u8..=255 {
+        let allowed = byte.is_ascii_alphanumeric() || b"-+/;.$_()".contains(&byte);
+        let name = char::from(byte).to_string();
+        field(&[byte], 0, (allowed && byte != b'-').then_some((&name, 1)));
+        let pair = format!("A{name}");
+        let expected = if byte == b' ' {
+            Some(("A", 1))
+        } else {
+            allowed.then_some((pair.as_str(), 2))
+        };
+        field(&[b'A', byte], 0, expected);
+    }
+    field(b"", 0, None);
+    field(b"use ", 4, None);
+    field(b"use ", 5, None);
+    field(b"use -a", 4, None);
+    field(b"pause-tube a-b 42", 11, Some(("a-b", 14)));
+    let longest = "0123456789".repeat(20);
+    field(longest.as_bytes(), 0, Some((&longest, 200)));
+    field(format!("use {longest}Z").as_bytes(), 4, None);
+    field(
+        format!("pause-tube {longest} 4294967295").as_bytes(),
+        11,
+        Some((&longest, 211)),
+    );
+    check_frames(&cases, 520);
+}

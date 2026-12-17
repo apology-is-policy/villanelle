@@ -27,3 +27,17 @@ the line. The scanner still finds its delimiter. This follows the
 protocol's framing even where the original `scan_line_end` inspects only
 the first CR in a window. Command recognition and token validation are
 separate. A body is binary and must never be scanned as a command line.
+
+## Reading fields
+
+Pass the line without CR LF and a byte position. A successful read
+leaves `end` on the separating space or at the end of the input.
+After the last field check that `end` equals the line length.
+
+- `decimal` reads an unsigned 64-bit job identifier. `decimal32` reads
+  an unsigned 32-bit field. Both skip ASCII spaces before the digits,
+  allow leading zeroes and reject signs and overflow.
+- `tube_name` starts at the first byte of the name. It borrows the
+  text from the line and checks the protocol alphabet and the 200-byte
+  limit. A caller keeping the name after the read buffer is reused
+  must first make an owned copy.

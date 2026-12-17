@@ -16,3 +16,59 @@ pub control command_line(input: &[u8], discarding: bool)
 │ ║ ┆ ■ line {i + 1}
 │ ║ ↑ scan(i + 1, byte = 13, invalid ∨ cr ∨ byte = 0 ∨ byte = 10)
 ╵
+
+┄ Positions are relative to the command without CR LF. Leave the
+┄ separator for the next field. A final field must end at len(input).
+pub control decimal(input: &[u8], start: usize)
+    ■ number {value: u64, end: usize} ⇐ start < end ∧ end ≤ len(input)
+    ■ bad_format
+│ ? start ≥ len(input) → ■ bad_format
+│ ↻ digits(i: usize := start, value: u64 := 0, seen: bool := false)
+│ ║ ⊢ start ≤ i ∧ i ≤ len(input) ∧ (¬seen ∨ start < i)
+│ ║ ? i = len(input) →
+│ ║ ┆ ? ¬seen → ■ bad_format
+│ ║ ┆ ■ number {value, i}
+│ ║ byte := input[i]
+│ ║ ? byte = 32 →
+│ ║ ┆ ? seen → ■ number {value, i}
+│ ║ ┆ ↑ digits(i + 1, 0, false)
+│ ║ ? byte < 48 ∨ byte > 57 → ■ bad_format
+│ ║ digit := u64(byte - 48)
+│ ║ ? value > u64.max ÷ 10 → ■ bad_format
+│ ║ tens := value * 10
+│ ║ ? digit > u64.max - tens → ■ bad_format
+│ ║ ↑ digits(i + 1, tens + digit, true)
+╵
+
+pub control decimal32(input: &[u8], start: usize)
+    ■ number {value: u32, end: usize} ⇐ start < end ∧ end ≤ len(input)
+    ■ bad_format
+│ Δ decimal(input, start)
+│ ├ number {wide, pos}
+│ └ bad_format → ■ bad_format
+│ ? wide > u64(u32.max) → ■ bad_format
+│ ■ number {u32(wide), pos}
+╵
+
+┄ The first byte is never a hyphen. Other punctuation is exactly the
+┄ set in the protocol, including semicolon and both parentheses.
+pub control tube_name(input: &[u8], start: usize)
+    ■ name {tube: &string ∈ input, end: usize} ⇐ start < end ∧ end ≤ len(input)
+    ■ bad_format
+│ ? start ≥ len(input) → ■ bad_format
+│ ? input[start] = 45 → ■ bad_format
+│ ↻ scan(i: usize := start)
+│ ║ ⊢ start ≤ i ∧ i ≤ len(input)
+│ ║ ? i = len(input) ∨ input[i] = 32 →
+│ ║ ┆ ? i = start → ■ bad_format
+│ ║ ┆ Δ as_text(input[start..i])
+│ ║ ┆ ├ text {text} → ■ name {text, i}
+│ ║ ┆ └ invalid     → ■ bad_format
+│ ║ ? i - start ≥ 200 → ■ bad_format
+│ ║ c := input[i]
+│ ║ letter := 65 ≤ c ∧ c ≤ 90 ∨ 97 ≤ c ∧ c ≤ 122
+│ ║ digit := 48 ≤ c ∧ c ≤ 57
+│ ║ punctuation := c = 36 ∨ c = 40 ∨ c = 41 ∨ c = 43 ∨ c = 45 ∨ c = 46 ∨ c = 47 ∨ c = 59 ∨ c = 95
+│ ║ ? ¬(letter ∨ digit ∨ punctuation) → ■ bad_format
+│ ║ ↑ scan(i + 1)
+╵

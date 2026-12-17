@@ -13610,6 +13610,31 @@ bytes, looked for byte 11 after CR, allowed a bare LF, allowed a NUL,
 allowed a stray CR, forgot the discard mode, took the entire input
 after finding a delimiter, or stopped one byte early.
 
+### 16.244 Command fields for the queue, 17 December 2026
+
+`decimal` in `v2/applications/beanstalkd/wire.rails` tests the
+accumulator against `u64.max ÷ 10` before multiplication. It then tests
+the digit against what remains before addition. `decimal32` checks
+the result before narrowing. The two guards fail independently on
+20000000000000000000 and 18446744073709551616. In each case omitting
+the guard made a run stuck at [E-Arith] instead of giving `bad_format`.
+A long run of leading zeroes can still be a small number.
+
+`tube_name` returns a shared text view of the field. The protocol
+allows letters, digits and nine punctuation characters. A hyphen
+cannot come first. The limit of 200 bytes applies to the name alone.
+
+From `v2`, `cargo test --test beanstalkd_wire` includes 42 calls of the
+decimal readers and 520 of the name reader. The latter try each byte
+in first and second position and exercise the length limit with and
+without a following field. The test requires the exact result and no
+events at both widths in the two semantics and in compiled code at
+-O0 and -O2. Fourteen separate changes failed a script. Besides the
+two missing guards they rejected the largest integers, changed
+spacing or the returned offset, admitted a leading hyphen or extra
+characters, refused a semicolon, moved the length limit in either
+direction or returned text from the beginning of the command.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
