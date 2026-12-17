@@ -3591,6 +3591,26 @@ controls and 24 accepted predates both `quits` and
 `the_clause_file_is_refused_exactly_where_a_run_is_stuck` now requires
 37 and 26, with the same refusals.
 
+**Campaigns of the generated form** (17 December 2026, oracle sections
+16.239 and 16.240). The twenty campaigns on the code of `3798340e`
+gave no finding. The eighteen reports of slices 1 to 4 were identical
+to those of batch 190. In `vn2 fuzz --slice 5 --seed 1 --count 10000
+--seconds 10` all 10,000 programs were accepted. The runs went from
+1,955,442 to 1,981,026, those at rest from 2,930 to 5,077. To account for
+the change, select the seeds whose `fuzz::program_in(seed, 5).print()`
+contains `await first`. Run `fuzz::campaign_without_checker(seed, 1,
+&options)` with slice 5 and the other defaults at both revisions.
+Those 694 seeds gave 130,068 runs at `712e50a6` and 155,652 at
+`3798340e`, with 129 and 2,276 at rest. For the campaign with
+`--count 40 --mutants`, the eight such seeds gave 1,434 and 1,650
+runs. Summing `mutate::mutate` lengths on those eight gives 4,637 and
+5,293 mutants, accounting for the change from 20,065 to 20,721.
+
+Three mutation kinds now target the form [TK9]. The first forty
+programs do not reach a read of a set after its `empty`. Seed 142 in
+`generated_operands_reach_all_three_failures` does. No generated task
+shares a cell yet.
+
 **The promise in the two semantics, and two stand-ins** (15 December 2026,
 oracle section 16.227). The core text, the oracle and the erased
 semantics read and run the promise and its future, Rails reads and

@@ -13411,6 +13411,78 @@ The code asked one question of the specification, RO27 above, which core
 [W12], [E-First] and section 11 answer, with an entry in the core's list
 of changes.
 
+### 16.240 Mutants of `await first`, 17 December 2026
+
+The mutator visits a form in the same walk as a promise. It collects its
+mutants separately and appends them after those of promises, so the
+earlier mutants keep their indices. A form can yield all three kinds.
+Each changes one place in the program.
+
+- **DenyFirstCancellation.** Immediately after a form with at least one
+  host operation, insert `w.cancelled ▷ ⊥`, where `w` is the site's name.
+  The host can complete the operation with `cancelled` (RO27). Then the
+  assertion is stuck (X6 [E-Impossible]) and [P6] refuses it. A declared
+  control named `take` is a host operation here too. An earlier experiment
+  removed the arm. All five such mutants of seeds 1 to 40 failed to
+  resolve [W2] because the generated statements still named it.
+- **TakeTwice.** Repeat an operand `take(&~p)` beside it under a fresh
+  site. Both exclusive borrows have to live together [TK9]. Making the
+  second invalidates the first (X4 [B1], [L3]). The new site may also
+  leave a name unbound [O2] or a path without a disposition [K7]. The
+  mutant does not duplicate an operand that passes a borrow name.
+- **CountEmptied.** On the `empty` of the form's `next(pool)`, bind
+  `count(pool)` to a fresh name. That alternative consumed the set [TK2],
+  so a run reaching the read is stuck (X2 [E-Var], [O2]). Where [TK6]
+  rules out `empty`, the read is unreachable.
+
+In `tests/first_rules.rs`,
+`the_mutants_of_a_form_are_stuck_and_rejected_at_the_operand_or_the_form`
+runs and checks three originals and their printed mutants. Two host
+operations share one cancellation arm, a future already holds a value,
+and a set starts empty. `a_declared_take_in_a_form_has_the_host_mutant`
+holds the case where a declaration takes precedence over the built-in.
+In `tests/generated_firsts.rs`,
+`each_kind_of_operand_has_its_mutant_after_the_earlier_kinds` compares
+the counts of the three kinds with the typed coverage for each seed
+from 1 to 40. The generator writes at most one host operation per form
+and every `take` in a form makes an exclusive borrow.
+
+Six changes made separately each failed a test. They put the assertion
+before its form, treated a declared `take` as the built-in, replaced the
+operand instead of repeating it, counted on cancellation, omitted the
+mutants of `waits_first`, or put the new kinds before the old ones.
+
+**Measurements.** Build with `cargo build --release --locked --bin vn2`
+in `v2`. The campaign `vn2 fuzz --slice 5 --seed 1 --count 40 --mutants
+--seconds 10` gave 7,818 runs, 40 accepted programs and no findings.
+
+| Kind | Mutants | Refused by resolution | Rejected by the checker | Of those, stuck | Accepted |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Earlier kinds (16.239) | 20,721 | 3,306 | 3,687 | 2,334 | 13,728 |
+| DenyFirstCancellation | 5 | 0 | 5 | 4 | 0 |
+| TakeTwice | 15 | 0 | 15 | 7 | 0 |
+| CountEmptied | 3 | 0 | 0 | 0 | 3 |
+| Total | 20,744 | 3,306 | 3,707 | 2,345 | 13,731 |
+
+The three reads of `count` (seeds 17, 32 and 37) all follow a `next`
+on a set with a member. The count excludes `empty` there. The test
+`generated_operands_reach_all_three_failures` adds seed 142, where the
+set is empty and the read is stuck. It holds X4 at seed 5 and X6 at
+seed 105 too. The checker refuses the printed mutants by [O2], [P6]
+and [O2] at seeds 5, 105 and 142 respectively.
+
+`vn2 audit --slice 5` kept the same 100 accepted mutants in the same
+order. It needed 141 draws instead of 140. Draw 8 is now seed 25,
+mutant 489, a second `take` in the member `waits_first`. Its new site
+has no disposition on `abandoned` [K7]. Resolution refused 21 and the
+checker rejected 20. There were no timeouts or gaps. The 222,240
+comparisons gave 3,040 different observations, as before. The
+explanations are in `tests/audit/slice5.txt`.
+
+The 40 programs do not exercise every rejection in a run. In particular
+a program may declare the member that takes a future without spawning
+it. The generator still has no tasks that share a cell.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

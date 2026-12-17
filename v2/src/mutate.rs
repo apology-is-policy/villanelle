@@ -81,6 +81,12 @@
 //! a program are those it had before them, at the same places. Only a
 //! program with a promise has them.
 //!
+//! For `await first` ([TK9]), deny the cancellation arm of a form with
+//! a host operation ([`Kind::DenyFirstCancellation`], RO27), take the same
+//! future twice in one form ([`Kind::TakeTwice`]) or count the set on
+//! the `empty` of its operand ([`Kind::CountEmptied`]). These follow all
+//! earlier kinds, including the promise kinds collected in the same walk.
+//!
 //! [`classify`] runs a mutant through `resolve` and the oracle across a set of
 //! inputs. The mutants that are stuck in the oracle are those that the checker
 //! of phase 3 must reject.
@@ -203,6 +209,14 @@ pub enum Kind {
     /// name, where the root is no borrow name: the future moves, and the
     /// `take` borrows a place that holds nothing ([E-Take], [O2], X2).
     MoveTaken,
+    /// A host operation can complete with `cancelled`, which only the
+    /// form lists. Mark it impossible once per form ([P6], X6).
+    DenyFirstCancellation,
+    /// A second `take(&~p)` in the same form invalidates the exclusive
+    /// borrow of the first ([L3], X4).
+    TakeTwice,
+    /// Read the set immediately after `next` consumes it ([TK2], [O2], X2).
+    CountEmptied,
 }
 
 #[derive(Clone, Debug)]
@@ -1654,8 +1668,8 @@ pub fn mutate(program: &Program) -> Vec<Mutant> {
             collect_from_lambdas(program, declaration, name, &parameters, names, &mut out);
         }
     }
-    // The kinds of the promise, after every other, so that the mutants
-    // made above keep their places.
+    // Keep the old order even when one body has both kinds of await.
+    let mut forms = Vec::new();
     for (declaration, item) in program.declarations.iter().enumerate() {
         let (name, contingencies): (&str, &[bool]) = match item {
             Declaration::Control(control) if !control.external => (&control.name, &[false]),
@@ -1677,9 +1691,10 @@ pub fn mutate(program: &Program) -> Vec<Mutant> {
                 types: names,
                 fresh: &fresh,
             };
-            collect_promises(&promising, &mut Vec::new(), &mut out);
+            collect_promises(&promising, &mut Vec::new(), &mut out, &mut forms);
         }
     }
+    out.extend(forms);
     out
 }
 
@@ -1692,9 +1707,13 @@ struct Promising<'a> {
     fresh: &'a str,
 }
 
-/// The mutants of [`Kind::AbandonGiven`] and [`Kind::MoveTaken`] of the
-/// body at `path` and of the bodies that its statements hold.
-fn collect_promises(promising: &Promising<'_>, path: &mut Vec<Step>, out: &mut Vec<Mutant>) {
+/// Collect promise and form mutants of the body at `path` and nested bodies.
+fn collect_promises(
+    promising: &Promising<'_>,
+    path: &mut Vec<Step>,
+    out: &mut Vec<Mutant>,
+    forms: &mut Vec<Mutant>,
+) {
     let Promising {
         program,
         root,
@@ -1774,15 +1793,88 @@ fn collect_promises(promising: &Promising<'_>, path: &mut Vec<Step>, out: &mut V
                     program: insert(path, index, moved),
                 });
             }
+            Command::First {
+                site,
+                operands,
+                arms,
+            } => {
+                // As in resolve_operation, a control named `take` takes
+                // precedence over the built-in. A set can have that name too.
+                let declared_take = program
+                    .declarations
+                    .iter()
+                    .any(|item| matches!(item, Declaration::Control(c) if c.name == "take"));
+                if arms.iter().any(|arm| arm.alternative == "cancelled")
+                    && operands.iter().any(|op| {
+                        op.mode == CallMode::Await && (op.operation != "take" || declared_take)
+                    })
+                {
+                    let deny = Statement {
+                        selector: Selector::Atom(site.clone(), "cancelled".into()),
+                        command: Command::Impossible,
+                        line: statement.line,
+                    };
+                    forms.push(Mutant {
+                        kind: Kind::DenyFirstCancellation,
+                        control: control.to_string(),
+                        detail: format!("`⊥` on `{site}.cancelled`"),
+                        program: insert(path, index + 1, deny),
+                    });
+                }
+                for (position, op) in operands.iter().enumerate() {
+                    let selected = &op.site;
+                    if op.mode == CallMode::AwaitNext {
+                        let set = &op.operation;
+                        let count = Statement {
+                            selector: Selector::Atom(selected.clone(), "empty".into()),
+                            command: Command::Bind {
+                                mutable: false,
+                                name: fresh.into(),
+                                ty: None,
+                                value: Expr::Count(set.clone()),
+                            },
+                            line: statement.line,
+                        };
+                        forms.push(Mutant {
+                            kind: Kind::CountEmptied,
+                            control: control.to_string(),
+                            detail: format!("count `{set}` on `{selected}.empty`"),
+                            program: insert(path, index + 1, count),
+                        });
+                    } else if !declared_take
+                        && op.operation == "take"
+                        && matches!(
+                            op.arguments.as_slice(),
+                            [Expr::Borrow(BorrowMode::Exclusive, _)]
+                        )
+                    {
+                        let mut mutated = program.clone();
+                        let Command::First { operands, .. } =
+                            &mut body_mut(&mut mutated, root, path)[index].command
+                        else {
+                            unreachable!()
+                        };
+                        let mut again = op.clone();
+                        again.site = fresh.into();
+                        operands.insert(position + 1, again);
+                        forms.push(Mutant {
+                            kind: Kind::TakeTwice,
+                            control: control.to_string(),
+                            detail: format!("repeat `take` at `{selected}` in `{site}`"),
+                            program: mutated,
+                        });
+                    }
+                }
+            }
             Command::Loop { .. } => {
                 path.push(Step::Loop(index));
-                collect_promises(promising, path, out);
+                collect_promises(promising, path, out, forms);
                 path.pop();
             }
             Command::Boundary { .. } => {
                 for step in [Step::Work(index), Step::Contingency(index)] {
                     path.push(step);
-                    collect_promises(promising, path, out);
+                    collect_promises(promising, path, out, forms);
                     path.pop();
                 }
             }

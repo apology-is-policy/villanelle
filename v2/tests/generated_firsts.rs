@@ -173,3 +173,88 @@ fn the_campaigns_of_generated_forms_have_no_finding_in_compiled_code_and_mutants
         assert!(report.native_runs > 0, "seed {seed}");
     }
 }
+
+/// In the generated forms every take is an explicit exclusive borrow
+/// and each form has at most one host operation. Thus the typed coverage
+/// gives an independent count of each new mutation kind. Check the same
+/// seeds as the campaign with mutants, including the forms of members.
+#[test]
+fn each_kind_of_operand_has_its_mutant_after_the_earlier_kinds() {
+    use villanelle_v2::mutate::{Kind, mutate};
+
+    let kinds = [
+        ("first-host", Kind::DenyFirstCancellation),
+        ("first-take", Kind::TakeTwice),
+        ("first-next", Kind::CountEmptied),
+    ];
+    let mut totals = [0; 3];
+    for seed in 1..=40 {
+        let program = fuzz::program_in(seed, 5);
+        let mut coverage = Coverage::new();
+        coverage.observe(&program);
+        let mutants = mutate(&program);
+        let is_form = |kind| kinds.iter().any(|(_, k)| *k == kind);
+        let forms = &mutants[mutants.iter().take_while(|m| !is_form(m.kind)).count()..];
+        assert!(forms.iter().all(|m| is_form(m.kind)), "seed {seed}");
+        for (index, (name, kind)) in kinds.iter().enumerate() {
+            let count = forms.iter().filter(|m| m.kind == *kind).count() as u64;
+            assert_eq!(
+                count,
+                coverage.counts.get(*name).copied().unwrap_or(0),
+                "seed {seed}: {name}"
+            );
+            totals[index] += count;
+        }
+    }
+    assert!(totals.into_iter().all(|n| n > 0), "{totals:?}");
+}
+
+/// The first forty programs have no reachable empty arm in a form.
+/// Include a generated set for which the read really runs. For each
+/// kind require a stuck run in the mutated control and rejection of
+/// the printed program. The duplicated site can also leave a name
+/// unbound, as it does at seed 5.
+#[test]
+fn generated_operands_reach_all_three_failures() {
+    use villanelle_v2::mutate::{Class, Kind, classify, mutate};
+
+    for (seed, kind, state, rule, clause) in [
+        (5, Kind::TakeTwice, 4, "B1", "O2"),
+        (105, Kind::DenyFirstCancellation, 6, "E-Impossible", "P6"),
+        (142, Kind::CountEmptied, 2, "E-Var", "O2"),
+    ] {
+        let options = fuzz::Options {
+            slice: 5,
+            seconds: 60,
+            ..fuzz::Options::default()
+        };
+        let report = fuzz::campaign(seed, 1, &options);
+        assert_eq!(report.accepted, 1, "seed {seed}");
+        assert!(report.findings.is_empty(), "{:?}", report.findings);
+        let program = fuzz::program_in(seed, 5);
+        let typed = villanelle_v2::load(&program.print()).expect("the original resolves");
+        let config = Config::default();
+        let runs = generate::entry_runs(&mut Rng::new(seed), &typed, &config, 6);
+        let found = mutate(&program)
+            .into_iter()
+            .filter(|m| m.kind == kind)
+            .any(|m| {
+                let Class::Stuck(at) = classify(&m, &runs, seed, &config) else {
+                    return false;
+                };
+                if at.control != m.control || at.state != state || at.clause != rule {
+                    return false;
+                }
+                let changed = villanelle_v2::load(&m.program.print()).expect("the mutant resolves");
+                let error =
+                    villanelle_v2::check::check(&changed).expect_err("stuck mutant accepted");
+                assert_eq!(error.control, m.control);
+                assert_eq!(error.clause, clause);
+                true
+            });
+        assert!(
+            found,
+            "seed {seed} needs a {kind:?} stuck at X{state} {rule}"
+        );
+    }
+}

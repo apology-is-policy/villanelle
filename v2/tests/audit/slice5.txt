@@ -1,6 +1,6 @@
 ┄ Phase 5 audit of 100 accepted mutants. `vn2 audit --slice 5`
-┄ (seeds 1 to 40, draw 1): 140 draws. Resolution refused 21 and the checker
-┄ rejected 19. Each accepted mutant was compared with its original on
+┄ (seeds 1 to 40, draw 1): 141 draws. Resolution refused 21 and the checker
+┄ rejected 20. Each accepted mutant was compared with its original on
 ┄ 1,152 to 3,472 runs. Across 222,240 comparisons, 3,040 observations differed
 ┄ and no execution was stuck. Of the 100, 92 are ordinarily equivalent and 8 valid.
 ┄ An [E-Exhaust] sentence records a separate possible storage observation,
@@ -164,6 +164,11 @@
 ┄ `faulted` with a borrow among the arguments of their entry; 192 of them
 ┄ leave another value behind one than the program's run, and each of
 ┄ those ends otherwise or has other events as well.
+┄ Drawn again on 17 December 2026 with the three mutation kinds of
+┄ `await first` (oracle section 16.240). Draw 8 now tries seed 25,
+┄ mutant 489, a second `take` in `waits_first`. Its new site has no
+┄ disposition on `abandoned` [K7]. This one more rejection takes the
+┄ draw from 140 to 141. The same 100 mutants remain, in the same order.
 
 seed 1, mutant 280, DropGuard in `c0`: equivalent. v4 holds the bytes C3 A9 ED 9F BF, the text of é and U+D7FF, and nothing writes it before d7. So as_text gives text on every run, and l50, which d7.invalid guards, never starts. The checker has no fact that excludes invalid and checks the obligation under ⊤ too. It holds there: p2 ≥ 10 and p3 ≥ 120 make both remainders at least 0, so their product is ≥ -7.
 

@@ -1197,3 +1197,103 @@ async control reads(v : &u32) ■ {{ done {{m : u32}} }}
     );
     done_and_accepted("L3", &lent("", "=> faulted \"left\""));
 }
+
+/// A mutant of a host pair denies the form's cancellation. A mutant of a
+/// ready future takes it twice, and one of an empty set counts the set
+/// after the winning operand consumes it. Hold the edits to the oracle's
+/// failing step as well as the checker's clause.
+#[test]
+fn the_mutants_of_a_form_are_stuck_and_rejected_at_the_operand_or_the_form() {
+    use villanelle_v2::mutate::{Kind, mutate};
+
+    let host = format!("{TWO}    ⊤ ▷ ■ other {{}}\n");
+    let take = "    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {back}
+    ⊤ ▷ w : Δ await first {
+            s : take(&~f) ▸ given {v} │ abandoned {}
+        } ▸ cancelled {}
+    s.given ▷ ■ out {v}
+    ⊤ ▷ ■ other {}
+";
+    let next = "    ⊤ ▷ ~pool : tasks⟨worker⟩ := tasks⟨worker⟩()
+    ⊤ ▷ w : Δ await first {
+            x : next(pool) ▸ done {m} │ empty {}
+        } ▸ cancelled {}
+    ¬x.empty ▷ a : Δ await next(pool) ▸ done {late} │ empty {}
+    ¬x.empty ∧ a.done ▷ ⊥
+    ⊤ ▷ ■ other {}
+";
+    for (body, stimulus, answer, kind, clause, words, state) in [
+        (
+            host.as_str(),
+            "with [recv -> cancelled]",
+            "other",
+            Kind::DenyFirstCancellation,
+            "P6",
+            BOTTOM,
+            "X6 E-Impossible",
+        ),
+        (
+            take,
+            "",
+            "out {7}",
+            Kind::TakeTwice,
+            "L3",
+            "cannot write `f`",
+            "X4 B1",
+        ),
+        (
+            next,
+            "",
+            "other",
+            Kind::CountEmptied,
+            "O2",
+            "`pool` may not be available",
+            "X2 E-Var",
+        ),
+    ] {
+        let source = program("", body, &format!("{stimulus} => done {answer}"));
+        done_and_accepted(clause, &source);
+        let tree = text::parse(&source).expect("reads");
+        let mutants = mutate(&tree);
+        let mut last = mutants.iter().rev();
+        let mutant = last.next().expect("a mutant of the form");
+        assert_eq!(mutant.kind, kind);
+        assert!(last.all(|m| !matches!(
+            m.kind,
+            Kind::DenyFirstCancellation | Kind::TakeTwice | Kind::CountEmptied
+        )));
+        let changed = format!(
+            "{}\n//! run c() {stimulus} => stuck {state}\n",
+            mutant.program.print()
+        );
+        let error = stuck_and_rejected(clause, words, state, &changed);
+        assert_eq!(error.control, "c");
+    }
+}
+
+/// Host operations named `take` resolve before the built-in. The only
+/// operand here is a host wait, so its form gets the cancellation mutant.
+#[test]
+fn a_declared_take_in_a_form_has_the_host_mutant() {
+    use villanelle_v2::mutate::{Kind, mutate};
+
+    let source = "extern async control take() ■ { ok {} │ cancelled {} } uses io
+async control c() ■ { done {} } uses io
+    ⊤ ▷ w : Δ await first {
+            h : take() ▸ ok {}
+        } ▸ cancelled {}
+    ⊤ ▷ ■ done {}
+";
+    let run = "//! run c() with [take -> cancelled]";
+    done_and_accepted("P6", &format!("{source}{run} => done done\n"));
+    let mutants = mutate(&text::parse(source).expect("reads"));
+    let last = mutants.last().expect("host mutant");
+    assert_eq!(last.kind, Kind::DenyFirstCancellation);
+    stuck_and_rejected(
+        "P6",
+        BOTTOM,
+        "X6 E-Impossible",
+        &format!("{}\n{run} => stuck X6 E-Impossible\n", last.program.print()),
+    );
+}

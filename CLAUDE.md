@@ -167,7 +167,9 @@ give; since 15 December byte views and bytes read as text in one program
 in four, section 16.217, and cells in one program in four, section
 16.223; since 16 December promises in one program in four, section
 16.232; since 17 December `await first` in the programs in which an
-episode begins, section 16.239). With `--native` each compiled run is held to what the oracle's
+episode begins, section 16.239). With `--mutants` the harness also denies
+the form's cancellation, takes the same future twice and counts a set
+after `empty` (16.240). With `--native` each compiled run is held to what the oracle's
 run leaves behind its borrowed arguments (section 16.225). `vn2 audit
 [--slice N] [--seeds N] [--count N] [--draw N] [--out DIR]` draws accepted
 mutants and runs each beside its program; a run differs in its end, its
