@@ -3621,8 +3621,10 @@ CR and preserves a possible CR at a window boundary. Upstream
 `scan_line_end` tests just the first CR and discards a full window
 without keeping the last byte. The field readers check decimal limits
 and borrow a tube name from the input (oracle section 16.244).
-The port has no command parser, job
-body reader, queue, log or server yet. No upstream server test has run.
+The 25 command alternatives have tests for valid and malformed fields
+(oracle section 16.245). Whole-verb matching can differ from upstream
+prefix tests on malformed input. The port has no job body reader,
+queue, log or server yet. No upstream server test has run.
 
 **Generated cell sharing and the coverage counts** (17 December 2026).
 In the first 900 programs the extra tasks change what the generator

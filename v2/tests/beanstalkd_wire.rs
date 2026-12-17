@@ -5,11 +5,11 @@ use villanelle_v2::{check, codegen, differential, host, script, surface};
 
 const WIRE: &str = "applications/beanstalkd/wire.rails";
 
-fn check_frames(cases: &str, count: usize) {
-    let report = script::check_surface_file(WIRE, cases);
+fn check_cases(path: &str, cases: &str, count: usize) {
+    let report = script::check_surface_file(path, cases);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!((report.runs, report.compared), (count, count));
-    let module = surface::elaborate_file(WIRE).unwrap();
+    let module = surface::elaborate_file(path).unwrap();
     let (program, runs) = script::native_surface_runs(&module, cases).unwrap();
     check::check(&program).unwrap().revalidate().unwrap();
     assert_eq!(runs.len(), count);
@@ -93,7 +93,7 @@ fn command_window_preserves_a_split_delimiter_and_the_next_frame() {
     frame(&bytes[446..], true, "bad_format {56}");
     frame(&bytes[502..], false, "line {13}");
     assert_eq!(&bytes[515..], b"A\r\n");
-    check_frames(&cases, 33);
+    check_cases(WIRE, &cases, 33);
 }
 
 #[test]
@@ -133,7 +133,7 @@ fn decimal_fields_stop_at_a_space_and_reject_overflow() {
         0,
         "number {7, 200}",
     );
-    check_frames(&cases, 42);
+    check_cases(WIRE, &cases, 42);
 }
 
 #[test]
@@ -172,5 +172,103 @@ fn tube_names_follow_the_protocol_at_every_byte_and_at_both_limits() {
         11,
         Some((&longest, 211)),
     );
-    check_frames(&cases, 520);
+    check_cases(WIRE, &cases, 520);
+}
+
+#[test]
+fn all_commands_distinguish_bad_fields_from_an_unknown_verb() {
+    let mut cases = String::new();
+    let mut command = |line: &[u8], end: &str| {
+        writeln!(cases, "//! run parse({line:?}) => done {end}").unwrap();
+    };
+    let bad = "bad_format {}";
+    let unknown = "unknown_command {}";
+    let valid = [
+        ("put 1 2 3 4", "put {1, 2, 3, 4}"),
+        ("use ruby", "use_tube {\"ruby\"}"),
+        ("watch a_b", "watch {\"a_b\"}"),
+        ("ignore default", "ignore {\"default\"}"),
+        ("pause-tube jobs 42", "pause_tube {\"jobs\", 42}"),
+        ("reserve", "reserve {}"),
+        ("reserve-with-timeout 0", "reserve_with_timeout {0}"),
+        ("reserve-job 23", "reserve_job {23}"),
+        ("delete 81", "delete {81}"),
+        ("release 42 3 19", "release {42, 3, 19}"),
+        ("bury 7 12", "bury {7, 12}"),
+        ("touch 0001", "touch {1}"),
+        ("peek 11", "peek {11}"),
+        ("peek-ready", "peek_ready {}"),
+        ("peek-delayed", "peek_delayed {}"),
+        ("peek-buried", "peek_buried {}"),
+        ("kick 3", "kick {3}"),
+        ("kick-job 2", "kick_job {2}"),
+        ("stats", "stats {}"),
+        ("stats-job 14", "stats_job {14}"),
+        ("stats-tube main", "stats_tube {\"main\"}"),
+        ("list-tubes", "list_tubes {}"),
+        ("list-tube-used", "list_tube_used {}"),
+        ("list-tubes-watched", "list_tubes_watched {}"),
+        ("quit", "quit {}"),
+    ];
+    for (line, end) in valid {
+        command(line.as_bytes(), end);
+        command(format!("{line} extra").as_bytes(), bad);
+        if let Some((verb, _)) = line.split_once(' ') {
+            command(verb.as_bytes(), bad);
+        }
+    }
+    for malformed in [
+        "put -1 0 100 1",
+        "put 512 -1 100 0",
+        "put 0 0 x 1",
+        "put 0 0 1 10b",
+        "put 4294967296 0 1 0",
+        "put 0 0 0 4294967296",
+        "put 1 2 3",
+        "delete 18446744073709551616",
+        "reserve-with-timeout 2147483648",
+        "release 111foo",
+        "release 18446744073709551615 abc 1",
+        "release 18446744073709551615 1 abc",
+        "kick-job 111a",
+        "bury 111abc 2",
+        "bury 111 222abc",
+        "peek foo111",
+        "touch 111a",
+        "stats-job 111ABC",
+        "use -jobs",
+        "watch x:",
+        "pause-tube jobs",
+        "pause-tube jobs -1",
+        "kick +1",
+        "ignore  jobs",
+    ] {
+        command(malformed.as_bytes(), bad);
+    }
+    command(
+        b"touch  18446744073709551615",
+        "touch {18446744073709551615}",
+    );
+    command(
+        b"reserve-with-timeout 2147483647",
+        "reserve_with_timeout {2147483647}",
+    );
+    command(b"put 4294967295 0 0 1", "put {4294967295, 0, 0, 1}");
+    let tube = "a".repeat(200);
+    command(
+        format!("pause-tube {tube} 4294967295").as_bytes(),
+        &format!("pause_tube {{\"{tube}\", 4294967295}}"),
+    );
+    command(format!("use {tube}Z").as_bytes(), bad);
+    for line in [
+        b"".as_slice(),
+        b"no-such-command",
+        b"reserveX",
+        b"STATS",
+        b"\xff",
+        b" stats",
+    ] {
+        command(line, unknown);
+    }
+    check_cases("applications/beanstalkd/commands.rails", &cases, 101);
 }

@@ -1,0 +1,111 @@
+import "wire.rails" as wire
+
+┄ Input is the line without CR LF. Only the verb is decoded here.
+┄ Leave the fields as bytes until their command asks for them.
+control verb(line: &[u8])
+    ■ word {text: &string ∈ line, end: usize} ⇐ end ≤ len(line)
+    ■ unknown_command
+│ ↻ scan(i: usize := 0)
+│ ║ ⊢ i ≤ len(line)
+│ ║ ? i = len(line) ∨ line[i] = 32 →
+│ ║ ┆ Δ as_text(line[0..i])
+│ ║ ┆ ├ text {name} → ■ word {name, i}
+│ ║ ┆ └ invalid     → ■ unknown_command
+│ ║ ↑ scan(i + 1)
+╵
+
+pub control parse(line: &[u8])
+    ■ put {priority: u32, delay: u32, ttr: u32, size: u32}
+    ■ use_tube {tube: &string ∈ line}
+    ■ watch {tube: &string ∈ line}
+    ■ ignore {tube: &string ∈ line}
+    ■ pause_tube {tube: &string ∈ line, delay: u32}
+    ■ reserve
+    ■ reserve_with_timeout {timeout: u32}
+    ■ reserve_job {id: u64}
+    ■ delete {id: u64}
+    ■ release {id: u64, priority: u32, delay: u32}
+    ■ bury {id: u64, priority: u32}
+    ■ touch {id: u64}
+    ■ peek {id: u64}
+    ■ peek_ready
+    ■ peek_delayed
+    ■ peek_buried
+    ■ kick {bound: u32}
+    ■ kick_job {id: u64}
+    ■ stats
+    ■ stats_job {id: u64}
+    ■ stats_tube {tube: &string ∈ line}
+    ■ list_tubes
+    ■ list_tube_used
+    ■ list_tubes_watched
+    ■ quit
+    ■ bad_format
+    ■ unknown_command
+│ Δ verb(line)
+│ ├ word {cmd, pos}
+│ └ unknown_command → ■ unknown_command
+│ ? cmd = "put" →
+│ ┆ Δ wire.decimal32(line, pos): number {pri, a} │ bad_format → ■ bad_format
+│ ┆ Δ wire.decimal32(line, a): number {wait, b} │ bad_format → ■ bad_format
+│ ┆ Δ wire.decimal32(line, b): number {runtime, c} │ bad_format → ■ bad_format
+│ ┆ Δ wire.decimal32(line, c): number {bytes, d} │ bad_format → ■ bad_format
+│ ┆ ? d ≠ len(line) → ■ bad_format
+│ ┆ ■ put {pri, wait, runtime, bytes}
+│
+│ ? cmd = "use" ∨ cmd = "watch" ∨ cmd = "ignore" ∨ cmd = "stats-tube" ∨ cmd = "pause-tube" →
+│ ┆ ? pos = len(line) → ■ bad_format
+│ ┆ Δ wire.tube_name(line, pos + 1): name {tube, after} │ bad_format → ■ bad_format
+│ ┆ ? cmd = "pause-tube" →
+│ ┆ ┆ Δ wire.decimal32(line, after): number {delay, stop} │ bad_format → ■ bad_format
+│ ┆ ┆ ? stop ≠ len(line) → ■ bad_format
+│ ┆ ┆ ■ pause_tube {tube, delay}
+│ ┆ ? after ≠ len(line) → ■ bad_format
+│ ┆ ? cmd = "use" → ■ use_tube {tube}
+│ ┆ ? cmd = "watch" → ■ watch {tube}
+│ ┆ ? cmd = "ignore" → ■ ignore {tube}
+│ ┆ ■ stats_tube {tube}
+│
+│ ? cmd = "kick" ∨ cmd = "reserve-with-timeout" →
+│ ┆ Δ wire.decimal32(line, pos): number {n, stop} │ bad_format → ■ bad_format
+│ ┆ ? stop ≠ len(line) → ■ bad_format
+│ ┆ ? cmd = "kick" → ■ kick {n}
+│ ┆ ? n > 2147483647 → ■ bad_format
+│ ┆ ■ reserve_with_timeout {n}
+│
+│ ? cmd = "release" ∨ cmd = "bury" →
+│ ┆ Δ wire.decimal(line, pos): number {id, a} │ bad_format → ■ bad_format
+│ ┆ Δ wire.decimal32(line, a): number {pri, b} │ bad_format → ■ bad_format
+│ ┆ ? cmd = "bury" →
+│ ┆ ┆ ? b ≠ len(line) → ■ bad_format
+│ ┆ ┆ ■ bury {id, pri}
+│ ┆ Δ wire.decimal32(line, b): number {delay, c} │ bad_format → ■ bad_format
+│ ┆ ? c ≠ len(line) → ■ bad_format
+│ ┆ ■ release {id, pri, delay}
+│
+│ ? cmd = "delete" ∨ cmd = "reserve-job" ∨ cmd = "peek" ∨ cmd = "touch" ∨ cmd = "kick-job"
+│   ∨ cmd = "stats-job" →
+│ ┆ Δ wire.decimal(line, pos): number {id, stop} │ bad_format → ■ bad_format
+│ ┆ ? stop ≠ len(line) → ■ bad_format
+│ ┆ ? cmd = "delete" → ■ delete {id}
+│ ┆ ? cmd = "reserve-job" → ■ reserve_job {id}
+│ ┆ ? cmd = "peek" → ■ peek {id}
+│ ┆ ? cmd = "touch" → ■ touch {id}
+│ ┆ ? cmd = "kick-job" → ■ kick_job {id}
+│ ┆ ■ stats_job {id}
+│
+│ ? cmd = "reserve" ∨ cmd = "peek-ready" ∨ cmd = "peek-delayed" ∨ cmd = "peek-buried"
+│   ∨ cmd = "stats" ∨ cmd = "list-tubes" ∨ cmd = "list-tube-used" ∨ cmd = "list-tubes-watched"
+│   ∨ cmd = "quit" →
+│ ┆ ? pos ≠ len(line) → ■ bad_format
+│ ┆ ? cmd = "reserve" → ■ reserve
+│ ┆ ? cmd = "peek-ready" → ■ peek_ready
+│ ┆ ? cmd = "peek-delayed" → ■ peek_delayed
+│ ┆ ? cmd = "peek-buried" → ■ peek_buried
+│ ┆ ? cmd = "stats" → ■ stats
+│ ┆ ? cmd = "list-tubes" → ■ list_tubes
+│ ┆ ? cmd = "list-tube-used" → ■ list_tube_used
+│ ┆ ? cmd = "list-tubes-watched" → ■ list_tubes_watched
+│ ┆ ■ quit
+│ ■ unknown_command
+╵

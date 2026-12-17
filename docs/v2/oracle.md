@@ -13635,6 +13635,25 @@ spacing or the returned offset, admitted a leading hyphen or extra
 characters, refused a semicolon, moved the length limit in either
 direction or returned text from the beginning of the command.
 
+### 16.245 Parsing the queue commands, 17 December 2026
+
+`parse` in `v2/applications/beanstalkd/commands.rails` returns one
+alternative per verb. Tube names are views of the input. A malformed
+field or wrong arity gives `bad_format`, an unrecognized verb
+`unknown_command`. The parser keeps seconds and byte counts in the
+units sent. It has no queue state and performs no I/O.
+
+From `v2`, `cargo test --test beanstalkd_wire` includes
+`all_commands_distinguish_bad_fields_from_an_unknown_verb`. Its 101
+calls cover all 25 verbs, a trailing field for each, missing fields
+and malformed inputs, including examples from upstream `testserv.c`.
+They require the expected end and an empty trace in both semantics
+and compiled code at both widths and optimization levels. Twelve
+changes failed individually. They included swapping the delay and
+time to run, swapping release fields, confusing job and tube verbs,
+accepting a trailing field, refusing the largest timeout and
+reporting an unknown verb as a malformed command.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

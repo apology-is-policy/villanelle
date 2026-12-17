@@ -2,7 +2,7 @@
 
 The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
-The first component frames command lines. Command parsing, job bodies,
+The port frames and parses command lines. Job bodies,
 queues, persistence, sockets and the upstream server tests are still ahead.
 
 ## Reading one command line
@@ -41,3 +41,21 @@ After the last field check that `end` equals the line length.
   text from the line and checks the protocol alphabet and the 200-byte
   limit. A caller keeping the name after the read buffer is reused
   must first make an owned copy.
+
+## Parsing a command
+
+Pass `commands.parse` the bytes that `command_line` classified as a
+line, without its final CR LF. The 25 successful alternatives carry the
+fields in wire order. `use_tube` is the `use` command. A hyphen in a
+verb becomes an underscore in its alternative. Job identifiers are
+64-bit. A reserve timeout is limited to 2,147,483,647 seconds, as in
+upstream `prot.c`. The parser preserves a zero time to run. Job creation
+must raise it to one second. A valid put header still needs a size
+check, a body and its final CR LF.
+
+The port compares whole verbs. An unknown verb gives
+`unknown_command`, a known verb with missing or extra arguments
+`bad_format`. Upstream `which_cmd` uses prefixes, some including a
+trailing space. It can classify malformed input differently. The port
+also insists on the end of the last numeric field, including for
+`reserve-with-timeout`, and on one space before a tube name.
