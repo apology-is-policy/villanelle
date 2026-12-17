@@ -1,0 +1,74 @@
+import "jobs.rails" as jobs
+
+┄ All tubes share two links per directory slot. Both links are
+┄ usize.max while the job is outside the list. A lone job links
+┄ to itself in both directions.
+pub copy struct link {prev: usize, next: usize}
+pub struct line {tube: usize, head: usize, count: usize}
+
+pub control create(tube: usize) ■ made {value: line}
+│ ■ made {line {tube, usize.max, 0}}
+╵
+
+pub control first(q: &line, d: &jobs.directory)
+    ■ item {key: jobs.ticket} │ empty │ inconsistent
+│ ? q.count = 0 →
+│ ┆ ? q.head ≠ usize.max → ■ inconsistent
+│ ┆ ■ empty
+│ ? q.head ≥ len(d.rows) → ■ inconsistent
+│ Δ d.rows[q.head]: live {j} │ vacant → ■ inconsistent
+│ ? j.tube ≠ q.tube → ■ inconsistent
+│ ■ item {jobs.ticket {j.id, q.head}}
+╵
+
+pub control append(
+    q: &~line, links: &~[link], d: &jobs.directory, key: jobs.ticket
+) ■ added │ missing │ inconsistent
+│ Δ jobs.read(d, key): found {j} │ missing → ■ missing
+│ ? j.tube ≠ q.tube → ■ missing
+│ slot := key.slot
+│ ? slot ≥ len(links) ∨ q.count ≥ len(links) → ■ inconsistent
+│ ? links[slot].prev ≠ usize.max ∨ links[slot].next ≠ usize.max → ■ inconsistent
+│ ? q.count = 0 →
+│ ┆ ? q.head ≠ usize.max → ■ inconsistent
+│ ┆ links[slot] ← link {slot, slot}
+│ ┆ q.head ← slot
+│ ┆ q.count ← 1
+│ ┆ ■ added
+│ front := q.head
+│ ? front ≥ len(links) → ■ inconsistent
+│ tail := links[front].prev
+│ ? tail ≥ len(links) → ■ inconsistent
+│ ? links[tail].next ≠ front → ■ inconsistent
+│ links[slot] ← link {tail, front}
+│ links[tail].next ← slot
+│ links[front].prev ← slot
+│ q.count ← q.count + 1
+│ ■ added
+╵
+
+pub control remove(
+    q: &~line, links: &~[link], d: &jobs.directory, key: jobs.ticket
+) ■ removed │ missing │ inconsistent
+│ Δ jobs.read(d, key): found {j} │ missing → ■ missing
+│ ? j.tube ≠ q.tube → ■ missing
+│ slot := key.slot
+│ ? slot ≥ len(links) → ■ inconsistent
+│ before := links[slot].prev
+│ after := links[slot].next
+│ ? before = usize.max ∧ after = usize.max → ■ missing
+│ ? before ≥ len(links) ∨ after ≥ len(links) → ■ inconsistent
+│ ? q.count = 0 ∨ q.head ≥ len(links) ∨ q.count > len(links) → ■ inconsistent
+│ ? links[before].next ≠ slot ∨ links[after].prev ≠ slot → ■ inconsistent
+│ ? q.count = 1 →
+│ ┆ ? q.head ≠ slot ∨ before ≠ slot ∨ after ≠ slot → ■ inconsistent
+│ ┆ q.head ← usize.max
+│ ? q.count > 1 →
+│ ┆ ? before = slot ∨ after = slot → ■ inconsistent
+│ ┆ links[before].next ← after
+│ ┆ links[after].prev ← before
+│ ┆ ? q.head = slot → q.head ← after
+│ links[slot] ← link {usize.max, usize.max}
+│ q.count ← q.count - 1
+│ ■ removed
+╵

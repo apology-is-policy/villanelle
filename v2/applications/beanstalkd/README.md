@@ -192,6 +192,22 @@ move one job to the ready heap and count the kick. Upstream picks
 buried jobs first for a batch of kicks. The delayed operations alone
 cannot implement that command.
 
+## Burial order
+
+`buried.line` holds the tube number, oldest slot and count.
+Share one vector of `buried.link` between all tubes. There must
+be one link pair for each directory slot. Both fields start at
+`usize.max`. An unlinked slot has the same two sentinels. A lone
+buried job points to itself. For longer lists the predecessor of
+the oldest slot is the most recently buried slot.
+
+`buried.append` adds a ticket at the back. `buried.first` reads
+the oldest ticket. `buried.remove` unlinks a given ticket in
+constant time. The caller must pass the line of the right tube
+and keep each linked job in the directory until removal. These
+operations check the ticket and local links they use. They do
+not traverse the list to certify its entire contents.
+
 ## Testing the reader with the pool
 
 From `v2`, run `cargo test --test beanstalkd_jobs two_puts`.

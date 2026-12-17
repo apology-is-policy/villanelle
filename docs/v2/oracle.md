@@ -13956,6 +13956,25 @@ nanosecond. Checking the pause in `claim` refused an explicit
 reservation. Checking it on promotion left a due job delayed.
 Skipping the poll in `next` gave a job to a waiter early.
 
+### 16.260 Keeping jobs in burial order, 17 December 2026
+
+From `v2`, run `vn2 test tests/beanstalkd/buried.rails` and
+`cargo test --test beanstalkd_jobs buried_jobs_rejoin`.
+The interpreters agree on 19 cases. The checker gives 483
+certificates. Bury jobs 2, 1 and 3 in that order. Taking each
+one in turn in a fresh run and putting it at the back gives
+1, 3, 2 or 2, 3, 1 or 2, 1, 3 respectively. A second tube shares
+the link vector in the slot reuse case. A stale ticket cannot
+unlink the replacement. Other cases supply broken links or a
+bad head or count. Constructing the eight damaged states with
+eight conditional assignments reached [J6] in the test client.
+The script now supplies those same fields as arguments.
+
+Twenty deliberate changes each failed a script. Ignoring the ID
+failed on the reused slot. Advancing the head on every removal
+changed the order. Leaving either neighbour pointing to a removed
+slot broke the next traversal.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1479,7 +1479,7 @@ release and deletion (oracle section 16.255).
 `a_delayed_kick_can_choose_a_ticket_or_the_earliest_deadline` covers
 individual kicks from the delayed queue (oracle section 16.256).
 
-The ten tests in `v2/tests/beanstalkd_jobs.rs` exercise 103 cases.
+The eleven tests in `v2/tests/beanstalkd_jobs.rs` exercise 122 cases.
 `two_puts_leave_owned_jobs_when_the_reader_drops_its_input`
 joins the reader to the pool in a test client (oracle section 16.257).
 It handles only two puts and a local reservation.
@@ -1500,6 +1500,9 @@ compares two forms of links with a ring in isolation. Its
 `probe.py` checks 126 scripts and eight deliberate changes.
 The author chose two links per directory slot on 17 December 2026.
 The study covers neither the surrounding job records nor clients.
+`buried_jobs_rejoin_at_the_back_and_a_stale_ticket_cannot_unlink_a_replacement`
+checks the list against a real directory with a supplied link
+vector (oracle section 16.260). No server command uses it yet.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
