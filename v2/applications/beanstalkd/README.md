@@ -2,8 +2,8 @@
 
 The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
-The port frames and parses command lines. Job bodies,
-queues, persistence, sockets and the upstream server tests are still ahead.
+The port parses command lines and frames binary job bodies.
+Queues, persistence, sockets and the upstream server tests are still ahead.
 
 ## Reading one command line
 
@@ -59,3 +59,18 @@ The port compares whole verbs. An unknown verb gives
 trailing space. It can classify malformed input differently. The port
 also insists on the end of the last numeric field, including for
 `reserve-with-timeout`, and on one space before a tube name.
+
+## Reading a put body
+
+Pass `body.job_body` the bytes after the header, the declared size and
+the configured limit. Upstream defaults to 65,535 bytes and permits
+up to 1,073,741,824. A larger limit gives `invalid_limit`.
+
+- `incomplete` gives the number of additional bytes needed. Retain
+  the bytes so far. CR LF inside the body is ordinary data.
+- `body` lends just the job data. The consumed count includes CR LF.
+  `expected_crlf` consumes the same count when the trailer is wrong.
+- Above the limit, drain the declared size plus two. A `discard`
+  consumes the entire input. Give `body.skip_body` the next read and
+  the remaining count. Reply `JOB_TOO_BIG` only on `job_too_big`.
+  The consumed count then leaves the following command untouched.

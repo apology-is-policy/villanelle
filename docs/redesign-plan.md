@@ -670,8 +670,8 @@ in the readers, the oracle and the erased semantics (oracle section
 16.221), and compiled code has the cell too (section 16.222: a cell is
 the value it holds and an opening is its address, at no cost at run
 time), and the generator of slice 5 writes cells in one program in four
-(section 16.223), in one body at a time: no generated task shares a
-cell. The promise with its future is specified in the core since
+(section 16.223), with generated tasks sharing a cell since 17
+December (section 16.242). The promise with its future is specified in the core since
 15 December 2026 ([E-Promise], [E-Give], [E-Abandon], [E-Take], [W17],
 [TK8]), and the core text, the oracle and the erased semantics read and
 run it since the same day (oracle section 16.227), and Rails reads and
@@ -692,9 +692,10 @@ day: the form has one `cancelled` of its own, and `next` of a task set is
 among its operands; the core text, the oracle and the erased semantics of the crate read and run it since the same day (oracle section 16.233), and Rails since the same day (section 16.234), and the checker since 17 December (section 16.235), and compiled code since the same day, in a task that is not a member of a set (section 16.236) and in a member task (section 16.237), and the generator and mutator of slice 5 since the same day (sections 16.239 and 16.240). The author kept the
 names of the cell and its one exclusive opening on 16 December. On
 17 December the author confirmed the remaining spellings and chose to
-keep the last write to a cell after a fault. Generated tasks now share
-cells (section 16.242). Command lines are framed in Rails (section
-16.243). Parsing the commands and reading binary job bodies come next.
+keep the last write to a cell after a fault. The queue port frames
+and parses command lines and reads binary job bodies in Rails (oracle
+sections 16.243 to 16.246). Joining the readers and implementing jobs
+and tubes come next.
 
 ### Phase 6. Algebra at compile time
 

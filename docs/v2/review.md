@@ -3623,8 +3623,8 @@ without keeping the last byte. The field readers check decimal limits
 and borrow a tube name from the input (oracle section 16.244).
 The 25 command alternatives have tests for valid and malformed fields
 (oracle section 16.245). Whole-verb matching can differ from upstream
-prefix tests on malformed input. The port has no job body reader,
-queue, log or server yet. No upstream server test has run.
+prefix tests on malformed input. Binary job bodies are framed by size
+(oracle section 16.246). The port has no queue, log or server yet. No upstream server test has run.
 
 **Generated cell sharing and the coverage counts** (17 December 2026).
 In the first 900 programs the extra tasks change what the generator

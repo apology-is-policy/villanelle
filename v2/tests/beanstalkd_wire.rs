@@ -272,3 +272,55 @@ fn all_commands_distinguish_bad_fields_from_an_unknown_verb() {
     }
     check_cases("applications/beanstalkd/commands.rails", &cases, 101);
 }
+
+#[test]
+fn put_bodies_use_the_declared_size_and_drain_oversize_frames() {
+    let mut cases = String::new();
+    let mut body = |bytes: &[u8], size: u32, limit: u32, end: &str| {
+        writeln!(
+            cases,
+            "//! run job_body({bytes:?}, {size}, {limit}) => done {end}"
+        )
+        .unwrap();
+    };
+    let input = b"\0\xff\r\nB\r\nquit\r\n";
+    for split in 0..7 {
+        body(
+            &input[..split],
+            5,
+            5,
+            &format!("incomplete {{{}}}", 7 - split),
+        );
+    }
+    body(&input[..7], 5, 5, "body {[0, 255, 13, 10, 66], 7}");
+    body(input, 5, 5, "body {[0, 255, 13, 10, 66], 7}");
+    body(b"\r\nquit\r\n", 0, 0, "body {[], 2}");
+    body(b"A\r\n", 1, 65535, "body {[65], 3}");
+    body(b"Ax\nquit\r\n", 1, 5, "expected_crlf {3}");
+    body(b"A\rxquit\r\n", 1, 5, "expected_crlf {3}");
+    body(b"\n\r", 0, 5, "expected_crlf {2}");
+    body(b"A\r", 1, 0, "discard {1}");
+    body(b"Axxquit\r\n", 1, 0, "job_too_big {3}");
+    body(input, 5, 4, "job_too_big {7}");
+    body(&input[..3], 5, 4, "discard {4}");
+    body(&[], 65535, 65535, "incomplete {65537}");
+    body(&[], 65536, 65535, "discard {65538}");
+    body(&[], 1073741824, 1073741824, "incomplete {1073741826}");
+    body(&[], 1073741825, 1073741824, "discard {1073741827}");
+    body(&[], u32::MAX, 65535, "discard {4294967297}");
+    body(&[], 0, 1073741825, "invalid_limit {}");
+
+    // Continue the split oversize frame. The CR LF inside the body
+    // is not a delimiter. No command byte enters the discarded prefix.
+    for (bytes, left, end) in [
+        (&input[3..6], 4u64, "discard {1}"),
+        (&input[6..], 1, "job_too_big {1}"),
+        (&input[3..], 4, "job_too_big {4}"),
+        (&input[3..7], 4, "job_too_big {4}"),
+        (&input[..2], 4294967297, "discard {4294967295}"),
+        (&input[..0], 1, "discard {1}"),
+    ] {
+        writeln!(cases, "//! run skip_body({bytes:?}, {left}) => done {end}").unwrap();
+    }
+    check_cases("applications/beanstalkd/body.rails", &cases, 30);
+}

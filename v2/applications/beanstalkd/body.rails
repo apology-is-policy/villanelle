@@ -1,0 +1,29 @@
+┄ After an oversized put, drain exactly the declared bytes and the
+┄ two trailer bytes. This count may be greater than usize.max.
+pub control skip_body(input: &[u8], remaining: u64)
+    ■ discard {left: u64} ⇐ left > 0
+    ■ job_too_big {used: usize} ⇐ used ≤ len(input)
+│ ? remaining > u64(len(input)) → ■ discard {remaining - u64(len(input))}
+│ ■ job_too_big {usize(remaining)}
+╵
+
+┄ The caller retains an incomplete body. A discard consumes everything
+┄ in this read and switches the caller to skip_body with the new count.
+pub control job_body(input: &[u8], size: u32, limit: u32)
+    ■ body {data: &[u8] ∈ input, used: usize} ⇐ used ≤ len(input) ∧ used = len(data) + 2
+    ■ incomplete {needed: usize} ⇐ needed > 0
+    ■ expected_crlf {used: usize} ⇐ used ≤ len(input)
+    ■ discard {left: u64} ⇐ left > 0
+    ■ job_too_big {used: usize} ⇐ used ≤ len(input)
+    ■ invalid_limit
+│ ? limit > 1073741824 → ■ invalid_limit
+│ ? size > limit →
+│ ┆ Δ skip_body(input, u64(size) + 2)
+│ ┆ ├ discard {left}     → ■ discard {left}
+│ ┆ └ job_too_big {used} → ■ job_too_big {used}
+│ n := usize(size)
+│ total := n + 2
+│ ? len(input) < total → ■ incomplete {total - len(input)}
+│ ? input[n] ≠ 13 ∨ input[n + 1] ≠ 10 → ■ expected_crlf {total}
+│ ■ body {input[0..n], total}
+╵

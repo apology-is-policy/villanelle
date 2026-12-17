@@ -13654,6 +13654,28 @@ time to run, swapping release fields, confusing job and tube verbs,
 accepting a trailing field, refusing the largest timeout and
 reporting an unknown verb as a malformed command.
 
+### 16.246 The body of a put, 17 December 2026
+
+In `v2/applications/beanstalkd/body.rails`, a complete body is a
+shared byte view that ends just before the two trailer bytes.
+`expected_crlf` also consumes the entire frame, including the two
+incorrect bytes. In either case later bytes belong to the next line.
+For an oversized job `skip_body` counts the remaining bytes in a
+`u64`. The largest declaration with its trailer needs 4,294,967,297.
+No buffer of that size is needed.
+
+From `v2`, `cargo test --test beanstalkd_wire` includes 30 calls in
+`put_bodies_use_the_declared_size_and_drain_oversize_frames`.
+The test requires the expected result and no events in both semantics
+and in compiled code at both widths and optimization levels. It covers
+all proper prefixes of a binary job, a pipelined command, errors in
+either trailer byte, a discard over several reads and the limits
+from upstream `dat.h`. Large sizes are declarations only. The test
+does not transfer a gigabyte. Twelve separate changes failed a script.
+They include checking only one trailer byte, returning the trailer in
+the body, draining the next command, narrowing before adding two and
+requiring an extra byte for a complete body.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
