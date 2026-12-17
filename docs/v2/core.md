@@ -867,6 +867,10 @@ term of a formula.
   ([E-Var]), by a write access to its place, which ends every borrow of
   the contents ([B6]); destroyed, it destroys its contents ([T2]). Nothing
   else reads a cell: its contents are borrowed by an opening ([E-Open]).
+  If a fault leaves the cell alive, it retains the value of the last
+  completed write, or its initial value if there was none. The fault
+  puts no mark on the cell. A later opening follows [E-Open] as usual,
+  including after recovery from a member's fault ([E-MemberFault]).
 - **[E-Fn]** `fn⟨τ̄⟩(ē)` evaluates the arguments left to right and then the body
   of `fn` with its parameters bound. A place given for a borrow parameter is
   read where it is ([W5a]). It is stuck when the precondition of `fn` is false
@@ -2926,6 +2930,11 @@ the cell and its Rails spelling `~open(c)` (surface, section 4.3), and the
 exclusive opening as the only one for now: a reader opens a cell
 exclusively too, which costs nothing, since a turn is never interrupted.
 
+On 17 December 2026 the author chose to keep the last value written to
+a cell when a turn faults, with no fault mark ([E-Cell]). A fault between
+two writes can therefore leave a change half made. A program that needs
+the two to stand together can prepare one value before writing it.
+
 `await first` is in this document since 16 December 2026 ([E-First],
 [W18], [TK9]). The proposal did not say how a cancelled task leaves it,
 nor whether it waits for a member of a set as well. The author answered
@@ -3050,3 +3059,4 @@ and what asked for it:
 | 16 December 2026 | [W18] says that `next` among the operands of `await first` lists a `cancelled` of its producer, and that only the `cancelled` of an operation of the host and of `take` is the form's. [E-First] says that the host withdraws the operations that lose in written order, and after the completion of the one that won. | The crate (oracle section 16.233). The text left out every `cancelled` of an operand, and the `cancelled` of a producer is an alternative with which a member exited ([W12]), not a cancellation of `next`, which has none: a set of such members could not be an operand. The order of the events of a completion and of the releases of what the operations that lose were given was not said. |
 | 17 December 2026 | [W12] and [E-First] say that a completion of an operation of the host among the operands of `await first` with `cancelled`, which the site of the operation does not list, selects the form's `cancelled`; section 11 says why (RO27). | The generator of slice 5 (oracle section 16.239): its first campaign of the form had 21 stuck runs in four programs, each a host operation that the host completed with `cancelled`, which [E-Extern] allows and [W18] leaves out of the operand. The text selected a site that does not list the alternative, and the checker accepted the programs. |
 | 17 December 2026 | [TK9] says that which alternative of `await first` holds is no fact beyond those of its operations, so that an operand complete where the form is entered is not known to win, and that [F5] asks nothing of an operand, since no form is in a contingency. | The checker of the crate (oracle section 16.235): a control of the clause file of the form relies on an empty set completing its `next` at once, and leaves the set to the end of its scope on the alternatives of the other operand and of `cancelled`; the checker refuses it by [O5], and the text did not say whether it should know better. The checker's question for an operand in a contingency has no program to ask it of. |
+| 17 December 2026 | [E-Cell] records which value a surviving cell holds after a fault. A later opening needs no recovery of the cell. | The author's answer on a turn that faults ([proposal](sharing-proposal.md), section 8). A member can write through a shared borrow before its owner recovers. |

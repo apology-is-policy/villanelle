@@ -36,9 +36,9 @@ oracle and the erased semantics read and run it since the same day
 core lists, two of which the author decided that day: the form has one
 `cancelled` of its own, and `next` of a task set is among its operands.
 Of the points of section 8, the names of the promise's forms and of
-`await first` and the mark of a cell after a turn that faults are still
-the author's; the names of the cell and its one exclusive opening the
-author kept on 16 December. The author asked for this
+`await first` remain open. The author kept the names of the cell and
+its one exclusive opening on 16 December, and chose no mark on a cell
+after a turn that faults on 17 December. The author asked for this
 document before the port of `beanstalkd` (plan, phase 5) writes the part
 that serves connections.
 Every name and spelling below is provisional: they are this document's,
@@ -151,7 +151,7 @@ What it costs, and what it does not give:
   are a value of their type, but a change in several steps may be half
   made. The other tasks see it if the owner recovers and goes on. A
   program that cares completes its change before anything that may fault,
-  or keeps a boundary around the turn. I propose no poisoning.
+  or keeps a boundary around the turn. The author chose no poisoning on 17 December 2026.
 - **It ties tasks that share a cell to one thread and to turns.** That is
   the rule today. If tasks of one run are ever to run in parallel, a cell
   needs a lock or the run needs to stay on one thread. Mailboxes
@@ -402,5 +402,6 @@ binlog) do not wait for any of it.
   names `open` and `contents` kept.)
 - Whether `promise⟨τ⟩` is `must`, as proposed, or `drop` with abandoning
   as what a drop does. (Decided on 15 December 2026: `must`.)
-- Whether a turn that faults marks the cell, so that later openings learn
-  of it.
+- Whether a turn that faults marks the cell. Decided on 17 December
+  2026. The cell keeps the last value written and carries no fault mark
+  ([E-Cell], core section 11).

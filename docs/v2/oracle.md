@@ -13483,6 +13483,29 @@ The 40 programs do not exercise every rejection in a run. In particular
 a program may declare the member that takes a future without spawning
 it. The generator still has no tasks that share a cell.
 
+### 16.241 A shared cell after a member faults, 17 December 2026
+
+The author chose to keep the last completed write to a cell that
+survives a fault. The cell carries no fault mark ([E-Cell], core
+section 11). The rule clarifies existing behavior. No change to the
+runtime or to the layout of a cell was needed.
+
+In `tests/cells/recovery.core` an owner lends a cell initially holding
+1 to a member that writes 9 and then 17. The member faults before the
+first write, between the writes or after both. The owner receives the
+fault at `await next` [E-MemberFault]. Its boundary recovers into a
+loop. On the following iteration the owner reopens the same cell.
+
+`vn2 test tests/cells/recovery.core` gave three runs and three comparisons
+with the erased semantics, with no failures. The reads returned 1, 9
+and 17 in that order. `vn2 check tests/cells/recovery.core` validated 40
+certificates. In `tests/cells_native.rs`,
+`recovery_reopens_a_cell_with_the_last_value_written_by_the_member`
+checks the certificates again and compares the runs with compiled code
+at both widths of `usize`, at `-O0` and `-O2`. Moving the second write
+before the middle fault made exactly one directive fail. It expected
+`done read {9}` and got `done read {17}`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

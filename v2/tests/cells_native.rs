@@ -415,3 +415,34 @@ fn the_header_of_a_program_with_cells_is_written() {
     }
     std::fs::remove_dir_all(&directory).expect("removed");
 }
+
+/// [E-Cell], [E-MemberFault]. A surviving cell has no fault mark.
+/// Its owner reads the last completed write on the next iteration.
+#[test]
+fn recovery_reopens_a_cell_with_the_last_value_written_by_the_member() {
+    let source = include_str!("cells/recovery.core");
+    let report = script::check(source);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (3, 3));
+    assert!(report.stuck.is_empty(), "{:?}", report.stuck);
+    let program = villanelle_v2::load(source).expect("resolves");
+    check::check(&program)
+        .expect("the opening after recovery is legal")
+        .revalidate()
+        .expect("the kernel accepts the certificates");
+    assert_eq!(agree_on_core("recovery.core", source), 3);
+
+    // Moving the second write before the middle fault changes just
+    // the middle observation. Keep the three expectations unchanged.
+    let fault = "    between.true ▷ fault \"between writes\"\n";
+    let write = "    ⊤ ▷ opened ← 17\n";
+    let early = source.replace(&format!("{fault}{write}"), &format!("{write}{fault}"));
+    let changed = script::check(&early);
+    assert_eq!(changed.runs, 3);
+    assert_eq!(changed.failures.len(), 1, "{:?}", changed.failures);
+    assert!(
+        changed.failures[0].contains("read {17}"),
+        "{:?}",
+        changed.failures
+    );
+}

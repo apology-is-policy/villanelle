@@ -1,0 +1,40 @@
+// A member faults before either write, between the writes or after both.
+// Its owner keeps the cell outside the boundary and reopens it on recovery.
+async control writer(held : &cell⟨u32⟩, at : u32) ■ { done {} } faults
+    ⊤ ▷ before : ? at = 0
+    before.true ▷ fault "before either write"
+    ⊤ ▷ opened : &~u32 := &~open(held)
+    ⊤ ▷ opened ← 9
+    ⊤ ▷ between : ? at = 1
+    between.true ▷ fault "between writes"
+    ⊤ ▷ opened ← 17
+    ⊤ ▷ fault "after both writes"
+    ⊤ ▷ ■ done {}
+
+async control recover_write(at : u32) ■ { read {n : u32} }
+    ⊤ ▷ held : cell⟨u32⟩ := cell(1)
+    ⊤ ▷ lp : ↻ attempt(~retried : bool := false) {
+        ⊤ ▷ t : ? retried
+        t.true ▷ later : &~u32 := &~open(held)
+        t.true ▷ observed : u32 := later
+        t.true ▷ □ finished {observed}
+
+        ⊤ ▷ retried ← true
+        ⊤ ▷ b : boundary {
+            ⊤ ▷ ~pool : tasks⟨writer⟩ := tasks⟨writer⟩()
+            ⊤ ▷ spawn writer(&held, at) into pool
+            ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
+            x.empty ▷ ⊥
+            x.done ▷ e : Δ await next(pool) ▸ done {} │ empty {}
+            e.done ▷ ⊥
+            ⊤ ▷ □ finished {0}
+        } contingency (m : string) {
+            ⊤ ▷ recover ↑ attempt
+        }
+        ⊤ ▷ ⊥
+    } ▸ finished {result}
+    ⊤ ▷ ■ read {result}
+
+//! run recover_write(0) => done read {1}
+//! run recover_write(1) => done read {9}
+//! run recover_write(2) => done read {17}
