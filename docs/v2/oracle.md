@@ -13784,6 +13784,30 @@ deadline. Deferring the urgent count check until after detaching a
 job lost that job on the inconsistent path. Popping without checking
 the recorded position overlooked a missing position.
 
+### 16.252 The directory and the two queues together, 17 December 2026
+
+`v2/applications/beanstalkd/store.rails` keeps the directory with
+its heap positions. Insertion checks the time before allocating a
+job ID. Only a new slot needs a new position. Deletion by ID first
+detaches the ticket from the specified tube. A ready job decrements
+the urgent count only for priority below 1,024. To check the rank
+and count before removal, `queues.position` now returns a checked
+index. Both lookup and removal check both parts of the ticket.
+
+From `v2`, run `cargo test --test beanstalkd_jobs` and
+`vn2 test tests/beanstalkd/{queues,schedule,store}.rails`. Those three
+scripts give 34 runs and respectively 1,890, 1,996 and 2,074
+certificates after factoring out the position check. Ten runs of
+the last script include two tubes sharing the same pool. A delayed
+job takes a slot from an earlier ready job. The old ticket fails,
+the new job reaches the ready queue with its binary body and the
+second tube retains its own job.
+
+Thirteen changes each broke the last script. Appending a position
+on reuse gave four positions for three slots. Dropping the deadline
+check consumed an ID on overflow. Treating an absent heap entry as
+detached allowed deletion of a job outside both queues.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

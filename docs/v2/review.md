@@ -1427,8 +1427,11 @@ checks the port's two heap orders and removal by ticket with a shared
 position vector (oracle section 16.250). The single tube operations
 check the directory on placement and promotion. The test
 `delayed_jobs_become_ready_at_the_deadline_and_only_ready_jobs_are_urgent`
-supplies each clock reading (oracle section 16.251). Choosing among
-tubes, reservations, the log and the serving loop remain open.
+supplies each clock reading (oracle section 16.251).
+`queued_jobs_leave_the_heap_before_their_slots_can_be_reused` covers
+insertion and deletion across two tubes with a common pool (oracle
+section 16.252). Callers supply the tube. Choosing among tubes,
+reservations, the log and the serving loop remain open.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to

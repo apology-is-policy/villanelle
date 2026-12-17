@@ -1,0 +1,57 @@
+import "jobs.rails" as jobs
+import "queues.rails" as queues
+import "schedule.rails" as schedule
+
+pub struct pool {directory: jobs.directory, places: [usize]}
+
+pub control create() ■ made {value: pool}
+│ Δ jobs.create(): made {directory}
+│ ■ made {pool {directory, []}}
+╵
+
+pub control put(
+    state: &~pool, t: &~schedule.tube, priority: u32, delay: u32, ttr: u32, now: i64, data: [u8]
+) ■ inserted {key: jobs.ticket} │ overflow │ no_ids │ inconsistent
+│ ? len(state.places) ≠ len(state.directory.rows) → ■ inconsistent
+│ Δ schedule.deadline(now, delay): at │ overflow → ■ overflow
+│ Δ jobs.put(~state.directory, t.number, priority, delay, ttr, now, data)
+│ ├ stored {key}
+│ ├ no_ids       → ■ no_ids
+│ └ inconsistent → ■ inconsistent
+│ ? key.slot = len(state.places) → state.places.push(usize.max)
+│ Δ schedule.place(~t, ~state.places, state.directory, key, now)
+│ ├ ready        → ■ inserted {key}
+│ ├ delayed      → ■ inserted {key}
+│ ├ overflow     → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ A ready entry and a delayed entry can have the same position.
+┄ Only a match of both ticket fields removes an entry.
+pub control detach(state: &~pool, t: &~schedule.tube, key: jobs.ticket)
+    ■ detached │ missing │ inconsistent
+│ Δ jobs.read(state.directory, key): found {j} │ missing → ■ missing
+│ ? j.tube ≠ t.number → ■ missing
+│ ? t.urgent > len(t.ready) → ■ inconsistent
+│ Δ queues.position(t.ready, state.places, key)
+│ ├ found {index} →
+│ │ ┆ ? t.ready[index].rank ≠ i64(j.priority) → ■ inconsistent
+│ │ ┆ ? j.priority < 1024 →
+│ │ ┆ ┆ ? t.urgent = 0 → ■ inconsistent
+│ │ ┆ ┆ t.urgent ← t.urgent - 1
+│ │ ┆ Δ queues.remove(~t.ready, ~state.places, key): removed → ■ detached │ missing → ■ inconsistent
+│ └ missing
+│ Δ queues.remove(~t.delayed, ~state.places, key)
+│ ├ removed → ■ detached
+│ └ missing → ■ missing
+╵
+
+pub control delete(state: &~pool, t: &~schedule.tube, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ Δ jobs.locate(state.directory, id): found {key} │ missing → ■ missing
+│ Δ detach(~state, ~t, key): detached │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ Δ jobs.delete(~state.directory, key)
+│ ├ deleted      → ■ deleted
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵

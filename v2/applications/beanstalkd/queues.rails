@@ -44,12 +44,19 @@ pub control pop(queue: &~[entry], places: &~[usize]) ■ item {value: entry} │
 
 ┄ Check both parts before mutating the heap. The slot may now belong
 ┄ to a different job, or its position may refer to another heap.
-pub control remove(queue: &~[entry], places: &~[usize], key: jobs.ticket)
-    ■ removed {value: entry} │ missing
+pub control position(queue: &[entry], places: &[usize], key: jobs.ticket)
+    ■ found {index: usize} ⇐ index < len(queue)
+    ■ missing
 │ ? key.slot ≥ len(places) → ■ missing
 │ index := places[key.slot]
 │ ? index ≥ len(queue) → ■ missing
 │ ? queue[index].key.id ≠ key.id ∨ queue[index].key.slot ≠ key.slot → ■ missing
+│ ■ found {index}
+╵
+
+pub control remove(queue: &~[entry], places: &~[usize], key: jobs.ticket)
+    ■ removed {value: entry} │ missing
+│ Δ position(queue, places, key): found {index} │ missing → ■ missing
 │ Δ heap.remove_at(~queue, ~places, by_rank {}, index): removed {value}
 │ ■ removed {value}
 ╵

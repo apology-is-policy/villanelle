@@ -3,8 +3,8 @@
 The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
 The port reads requests and has an in-memory job directory.
-The port can schedule jobs in a single tube. Persistence, sockets and
-the upstream server tests are still ahead.
+Tubes share the job directory and schedule jobs independently.
+Persistence, sockets and the upstream server tests are still ahead.
 
 ## Reading one request
 
@@ -130,3 +130,15 @@ next deadline when the first delayed job is still waiting, or `empty`
 when there are none. After a move the caller may serve a waiter before
 checking again. The urgent count tracks ready priorities below 1,024.
 Treat `inconsistent` as a bookkeeping error and stop using the tube.
+
+## A pool shared by tubes
+
+Start a pool with `store.create`. Use `store.put` with the selected
+tube, priority, delay, time to run, current time and owned bytes.
+The pool grows the position vector as needed. On `overflow` or
+`no_ids` no job has been added. On `inconsistent` stop using the pool.
+
+`store.detach` takes a ticket out of a ready or delayed queue and
+leaves the job in the directory. `store.delete` takes an ID, detaches
+the job and frees the slot. Neither control removes a job in another
+tube or outside both queues.

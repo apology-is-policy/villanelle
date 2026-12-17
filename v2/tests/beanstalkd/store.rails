@@ -1,0 +1,102 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/queues.rails" as queues
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+
+pub control reuse() ■ ok {id: u64, slots: usize, active: usize, bytes: [u8]} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~a}
+│ Δ schedule.create(2): made {~b}
+│ Δ store.put(~s, ~a, 1023, 0, 0, 1, [1])
+│ ├ inserted {first}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ store.put(~s, ~b, 4, 0, 1, 2, [2])
+│ ├ inserted {other}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ store.put(~s, ~a, 5, 1, 1, 3, [3])
+│ ├ inserted {later}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? a.urgent ≠ 1 ∨ b.urgent ≠ 1 → ■ broken
+│ Δ store.delete(~s, ~a, other.id): deleted → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ store.delete(~s, ~a, later.id): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ ? a.urgent ≠ 1 ∨ len(a.delayed) ≠ 0 → ■ broken
+│ Δ store.delete(~s, ~a, first.id): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ ? a.urgent ≠ 0 ∨ len(a.ready) ≠ 0 → ■ broken
+│ Δ store.put(~s, ~a, 1024, 2, 0, 4, [0, 255, 13, 10])
+│ ├ inserted {next}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? next.slot ≠ first.slot → ■ broken
+│ Δ store.detach(~s, ~a, first): detached → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ store.delete(~s, ~a, first.id): deleted → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ schedule.promote(~a, ~s.places, s.directory, 2000000004)
+│ ├ ready {moved}
+│ ├ waiting      → ■ broken
+│ ├ empty        → ■ broken
+│ └ inconsistent → ■ broken
+│ ? moved.id ≠ next.id ∨ a.urgent ≠ 0 → ■ broken
+│ Δ queues.first(b.ready): item {head} │ empty → ■ broken
+│ ? head.key.id ≠ other.id ∨ b.urgent ≠ 1 → ■ broken
+│ Δ jobs.read(s.directory, moved): found {j} │ missing → ■ broken
+│ ? j.ttr ≠ 1 ∨ j.created ≠ 4 ∨ j.tube ≠ 1 → ■ broken
+│ ■ ok {j.id, len(s.places), len(s.directory.index), clone(j.data)}
+╵
+
+//! check
+//! run reuse() => done ok {4, 3, 2, [0, 255, 13, 10]}
+
+pub control refuse(kind: u8) ■ safe {next: u64, rows: usize, positions: usize} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~t}
+│ ? kind = 1 → s.directory.next_id ← 0
+│ ? kind = 2 → s.places.push(usize.max)
+│ ? kind = 3 → s.directory.free.push(0)
+│ time: i64 := ? kind = 0 → i64.max │ 0
+│ Δ store.put(~s, ~t, 1, 1, 1, time, [42])
+│ ├ inserted     → ■ broken
+│ ├ overflow     → ? kind ≠ 0 → ■ broken
+│ ├ no_ids       → ? kind ≠ 1 → ■ broken
+│ └ inconsistent → ? kind < 2 → ■ broken
+│ ■ safe {s.directory.next_id, len(s.directory.rows), len(s.places)}
+╵
+
+//! run refuse(0) => done safe {1, 0, 0}
+//! run refuse(1) => done safe {0, 0, 0}
+//! run refuse(2) => done safe {1, 0, 1}
+//! run refuse(3) => done safe {1, 0, 0}
+
+pub control remove(kind: u8) ■ ok {ready: usize, active: usize, urgent: usize} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~t}
+│ priority: u32 := ? kind = 0 → 1024 │ 1
+│ Δ store.put(~s, ~t, priority, 0, 1, 0, [42])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? kind = 1 → t.urgent ← 0
+│ ? kind = 2 → t.urgent ← 2
+│ ? kind = 3 →
+│ ┆ ? len(t.ready) ≠ 1 → ■ broken
+│ ┆ t.ready[0].rank ← 99
+│ ? kind = 4 →
+│ ┆ Δ store.detach(~s, ~t, key): detached │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ store.delete(~s, ~t, key.id)
+│ ├ deleted      → ? kind ≠ 0 → ■ broken
+│ ├ missing      → ? kind ≠ 4 → ■ broken
+│ └ inconsistent → ? kind = 0 ∨ kind = 4 → ■ broken
+│ ■ ok {len(t.ready), len(s.directory.index), t.urgent}
+╵
+
+//! run remove(0) => done ok {0, 0, 0}
+//! run remove(1) => done ok {1, 1, 0}
+//! run remove(2) => done ok {1, 1, 2}
+//! run remove(3) => done ok {1, 1, 1}
+//! run remove(4) => done ok {0, 1, 0}

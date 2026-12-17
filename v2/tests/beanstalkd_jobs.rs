@@ -31,3 +31,13 @@ fn delayed_jobs_become_ready_at_the_deadline_and_only_ready_jobs_are_urgent() {
         .join("\n");
     beanstalkd::check_cases("tests/beanstalkd/schedule.rails", &cases, 16);
 }
+
+#[test]
+fn queued_jobs_leave_the_heap_before_their_slots_can_be_reused() {
+    let cases = include_str!("beanstalkd/store.rails")
+        .lines()
+        .filter(|line| line.starts_with("//! run "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    beanstalkd::check_cases("tests/beanstalkd/store.rails", &cases, 10);
+}
