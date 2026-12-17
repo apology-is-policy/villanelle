@@ -1,0 +1,80 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/request.rails" as request
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/reserve.rails" as reserve
+
+┄ A test client for two consecutive puts. Only the body must outlive
+┄ the input. Supply a four-byte job size limit.
+control submit(s: &~store.pool, t: &~schedule.tube, input: &[u8])
+    ■ inserted {used: usize} ⇐ used ≤ len(input)
+    ■ other
+    ■ broken
+│ Δ request.read(input, 4)
+│ ├ put {pri, delay, ttr, data, used} →
+│ │ ┆ Δ store.put(~s, ~t, pri, delay, ttr, 7, clone(data))
+│ │ ┆ ├ inserted     → ■ inserted {used}
+│ │ ┆ ├ no_ids       → ■ broken
+│ │ ┆ ├ overflow     → ■ broken
+│ │ ┆ └ inconsistent → ■ broken
+│ ├ use_tube             → ■ other
+│ ├ incomplete           → ■ other
+│ ├ discard_line         → ■ other
+│ ├ discard_body         → ■ other
+│ ├ invalid_limit        → ■ other
+│ ├ expected_crlf        → ■ other
+│ ├ job_too_big          → ■ other
+│ ├ watch                → ■ other
+│ ├ ignore               → ■ other
+│ ├ pause_tube           → ■ other
+│ ├ reserve              → ■ other
+│ ├ reserve_with_timeout → ■ other
+│ ├ reserve_job          → ■ other
+│ ├ delete               → ■ other
+│ ├ release              → ■ other
+│ ├ bury                 → ■ other
+│ ├ touch                → ■ other
+│ ├ peek                 → ■ other
+│ ├ peek_ready           → ■ other
+│ ├ peek_delayed         → ■ other
+│ ├ peek_buried          → ■ other
+│ ├ kick                 → ■ other
+│ ├ kick_job             → ■ other
+│ ├ stats                → ■ other
+│ ├ stats_job            → ■ other
+│ ├ stats_tube           → ■ other
+│ ├ list_tubes           → ■ other
+│ ├ list_tube_used       → ■ other
+│ ├ list_tubes_watched   → ■ other
+│ ├ quit                 → ■ other
+│ ├ bad_format           → ■ other
+│ └ unknown_command      → ■ other
+╵
+
+pub control pair(input: [u8])
+    ■ reserved {id: u64, priority: u32, until: i64, data: [u8], left: usize}
+    ■ stopped {n: usize}
+    ■ empty
+    ■ broken
+│ ~buffer := input
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~t}
+│ Δ submit(~s, ~t, buffer)
+│ ├ inserted {used}
+│ ├ other  → ■ stopped {len(s.directory.index)}
+│ └ broken → ■ broken
+│ Δ submit(~s, ~t, buffer[used..len(buffer)])
+│ ├ inserted {more}
+│ ├ other  → ■ stopped {len(s.directory.index)}
+│ └ broken → ■ broken
+│ ? more > len(buffer) - used → ■ broken
+│ left := len(buffer) - used - more
+│ buffer ← []
+│ Δ reserve.next(~s, ~t, 9, 41)
+│ ├ reserved {key, until}
+│ ├ empty        → ■ empty
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
+│ ■ reserved {j.id, j.priority, until, clone(j.data), left}
+╵

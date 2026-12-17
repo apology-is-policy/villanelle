@@ -1,83 +1,86 @@
-//! A saved slot must stop identifying a job when that job is deleted.
+//! Exercise job storage, scheduling and ownership from Rails clients.
+use std::fmt::Write;
+
 #[path = "support/beanstalkd.rs"]
 mod beanstalkd;
 
-#[test]
-fn jobs_own_their_data_and_reusing_a_slot_invalidates_the_old_ticket() {
-    let cases = include_str!("beanstalkd/jobs.rails")
+fn check_client(name: &str, source: &str, count: usize) {
+    let cases = source
         .lines()
         .filter(|line| line.starts_with("//! run "))
         .collect::<Vec<_>>()
         .join("\n");
-    beanstalkd::check_cases("tests/beanstalkd/jobs.rails", &cases, 10);
+    beanstalkd::check_cases(&format!("tests/beanstalkd/{name}.rails"), &cases, count);
+}
+
+#[test]
+fn jobs_own_their_data_and_reusing_a_slot_invalidates_the_old_ticket() {
+    check_client("jobs", include_str!("beanstalkd/jobs.rails"), 10);
 }
 
 #[test]
 fn heaps_follow_rank_then_id_and_check_the_ticket_before_removing() {
-    let cases = include_str!("beanstalkd/queues.rails")
-        .lines()
-        .filter(|line| line.starts_with("//! run "))
-        .collect::<Vec<_>>()
-        .join("\n");
-    beanstalkd::check_cases("tests/beanstalkd/queues.rails", &cases, 8);
+    check_client("queues", include_str!("beanstalkd/queues.rails"), 8);
 }
 
 #[test]
 fn delayed_jobs_become_ready_at_the_deadline_and_only_ready_jobs_are_urgent() {
-    let cases = include_str!("beanstalkd/schedule.rails")
-        .lines()
-        .filter(|line| line.starts_with("//! run "))
-        .collect::<Vec<_>>()
-        .join("\n");
-    beanstalkd::check_cases("tests/beanstalkd/schedule.rails", &cases, 16);
+    check_client("schedule", include_str!("beanstalkd/schedule.rails"), 16);
 }
 
 #[test]
 fn queued_jobs_leave_the_heap_before_their_slots_can_be_reused() {
-    let cases = include_str!("beanstalkd/store.rails")
-        .lines()
-        .filter(|line| line.starts_with("//! run "))
-        .collect::<Vec<_>>()
-        .join("\n");
-    beanstalkd::check_cases("tests/beanstalkd/store.rails", &cases, 10);
+    check_client("store", include_str!("beanstalkd/store.rails"), 10);
 }
 
 #[test]
 fn reservations_follow_the_ticket_and_only_the_owner_can_touch_them() {
-    let cases = include_str!("beanstalkd/reserve.rails")
-        .lines()
-        .filter(|line| line.starts_with("//! run "))
-        .collect::<Vec<_>>()
-        .join("\n");
-    beanstalkd::check_cases("tests/beanstalkd/reserve.rails", &cases, 8);
+    check_client("reserve", include_str!("beanstalkd/reserve.rails"), 8);
 }
 
 #[test]
 fn a_reservation_expires_after_its_deadline_or_ends_on_disconnect() {
-    let cases = include_str!("beanstalkd/timeouts.rails")
-        .lines()
-        .filter(|line| line.starts_with("//! run "))
-        .collect::<Vec<_>>()
-        .join("\n");
-    beanstalkd::check_cases("tests/beanstalkd/timeouts.rails", &cases, 8);
+    check_client("timeouts", include_str!("beanstalkd/timeouts.rails"), 8);
 }
 
 #[test]
 fn only_the_owner_can_release_or_delete_a_reserved_job() {
-    let cases = include_str!("beanstalkd/release.rails")
-        .lines()
-        .filter(|line| line.starts_with("//! run "))
-        .collect::<Vec<_>>()
-        .join("\n");
-    beanstalkd::check_cases("tests/beanstalkd/release.rails", &cases, 11);
+    check_client("release", include_str!("beanstalkd/release.rails"), 11);
 }
 
 #[test]
 fn a_delayed_kick_can_choose_a_ticket_or_the_earliest_deadline() {
-    let cases = include_str!("beanstalkd/kick.rails")
-        .lines()
-        .filter(|line| line.starts_with("//! run "))
-        .collect::<Vec<_>>()
-        .join("\n");
-    beanstalkd::check_cases("tests/beanstalkd/kick.rails", &cases, 9);
+    check_client("kick", include_str!("beanstalkd/kick.rails"), 9);
+}
+
+#[test]
+fn two_puts_leave_owned_jobs_when_the_reader_drops_its_input() {
+    let mut cases = String::new();
+    let mut pair = |bytes: &[u8], end: &str| {
+        writeln!(cases, "//! run pair({bytes:?}) => done {end}").unwrap();
+    };
+
+    pair(
+        b"put 4 0 0 4\r\n\0\xff\r\n\r\nput 5 0 4 1\r\nx\r\nquit\r\n",
+        "reserved {1, 4, 1000000041, [0, 255, 13, 10], 6}",
+    );
+    pair(
+        b"put 7 0 1 1\r\na\r\nput 2 0 3 2\r\n\xff\0\r\n",
+        "reserved {2, 2, 3000000041, [255, 0], 0}",
+    );
+    pair(
+        b"put 8 0 2 0\r\n\r\nput 8 0 1 1\r\nx\r\n",
+        "reserved {1, 8, 2000000041, [], 0}",
+    );
+    pair(
+        b"put 1 1 1 1\r\na\r\nput 9 0 1 1\r\nb\r\n",
+        "reserved {2, 9, 1000000041, [98], 0}",
+    );
+    pair(b"put 1 1 1 0\r\n\r\nput 2 1 1 0\r\n\r\n", "empty {}");
+    pair(b"put 0 0 1 1\r\nx\r\nput 2 0 1 2\r\nx", "stopped {1}");
+    pair(b"put 0 0 1 1\r\nx\r\nquit\r\n", "stopped {1}");
+    pair(b"put 0 0 1 5\r\nlarge\r\n", "stopped {0}");
+    pair(b"put 0 0 1 1\r\nx!!", "stopped {0}");
+
+    beanstalkd::check_cases("tests/beanstalkd/submit.rails", &cases, 9);
 }

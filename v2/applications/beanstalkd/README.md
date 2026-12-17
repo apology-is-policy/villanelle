@@ -175,3 +175,12 @@ owner ID. After release the usual `store.delete` applies again.
 move one job to the ready heap and count the kick. Upstream picks
 buried jobs first for a batch of kicks. The delayed operations alone
 cannot implement that command.
+
+## Testing the reader with the pool
+
+From `v2`, run `cargo test --test beanstalkd_jobs two_puts`.
+The [test client](../../tests/beanstalkd/submit.rails) takes a buffer
+with two puts. It passes a copy of each borrowed body to `store.put`
+and drops the buffer before reserving a job. The test checks the
+selected job and the length of the unread tail. There is no network
+connection or command dispatcher in this test.

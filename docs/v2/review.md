@@ -1439,9 +1439,14 @@ checks timeout and disconnect for one supplied ticket (oracle section
 release and deletion (oracle section 16.255).
 `a_delayed_kick_can_choose_a_ticket_or_the_earliest_deadline` covers
 individual kicks from the delayed queue (oracle section 16.256).
-Choosing among tubes, tracking a client's reservations, buried jobs
-and their precedence for a batch of kicks, the log and the serving
-loop remain open.
+
+The nine tests in `v2/tests/beanstalkd_jobs.rs` exercise 89 cases.
+The last, `two_puts_leave_owned_jobs_when_the_reader_drops_its_input`,
+joins the reader to the pool in a test client (oracle section 16.257).
+It handles only two puts and a local reservation. Choosing among
+tubes, tracking a client's reservations, buried jobs and their
+precedence for a batch of kicks, waiting clients, the log and the
+serving loop remain open. No server comparison has run.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to

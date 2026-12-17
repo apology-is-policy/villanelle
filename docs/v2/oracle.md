@@ -13897,6 +13897,24 @@ priority 1,024 lost the urgent count. Dropping the reservation check
 allowed a job marked held in the delayed queue to become ready.
 Confusing an invalid position with an empty queue hid a failure.
 
+### 16.257 From the input buffer to an owned job, 17 December 2026
+
+`v2/tests/beanstalkd/submit.rails` is a test client. It reads two
+consecutive puts, copies only the body of each into the job pool,
+counts any bytes left over and drops the input before reserving
+the first ready job. It reports the chosen ID, priority, deadline
+and bytes. On a request other than a complete put it reports the
+number stored so far. The four-byte limit belongs to the test.
+
+From `v2`, run `cargo test --test beanstalkd_jobs two_puts`.
+The nine inputs include NUL, 255, CR LF inside a body, a trailing
+command, ties, a delay, a missing trailer and an oversized job.
+The checker gives 3,348 certificates. The two interpreters agreed on
+the nine results. Ten changes each failed a script. Copying all the
+input kept the header and the next request in the stored bytes.
+Replaying the first request picked the wrong winner. Ignoring delay
+let a higher-priority job be reserved early.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
