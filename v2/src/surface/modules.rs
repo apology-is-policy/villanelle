@@ -10,7 +10,7 @@
 //! control`, `extern resource`) keep their names in every file ([U23]).
 
 use super::{
-    ArmTarget, Error, ImportDecl, LeaveOut, Pattern, SurfaceCall, SurfaceContract,
+    ArmTarget, Error, ImportDecl, LeaveOut, Pattern, SurfaceArm, SurfaceCall, SurfaceContract,
     SurfaceContractEntry, SurfaceControl, SurfaceItem, SurfaceOperand, SurfaceStmt, TopDecl,
     ValueSlot, fail, parse_surface_file, source_identifiers,
 };
@@ -1290,6 +1290,36 @@ impl Renamer<'_> {
         Ok(())
     }
 
+    /// The arms of a decision: the outcome groups they name, their
+    /// patterns and their targets.
+    fn arms(&mut self, arms: &mut [SurfaceArm]) -> Done {
+        for arm in arms {
+            if arm.is_group {
+                // `…g`: an outcome group of the callee's contract
+                // ([U7]).
+                if arm.name.contains('.')
+                    && self
+                        .qualified(&arm.name, &[Kind::Outcome], arm.line)?
+                        .is_none()
+                {
+                    return fail(arm.line, "U7", format!("`{}` names no outcome", arm.name));
+                }
+                self.rename(&mut arm.name, &[Kind::Outcome], arm.line)?;
+            }
+            if let Some(patterns) = &mut arm.patterns {
+                self.patterns(patterns, arm.line)?;
+            }
+            match &mut arm.target {
+                ArmTarget::None | ArmTarget::Name(_) | ArmTarget::SameExit => {}
+                ArmTarget::AdaptExit(_, payload) => self.exprs(payload, arm.line)?,
+                ArmTarget::Value(value) => self.expr(value, arm.line)?,
+                ArmTarget::Stmt(stmt) => self.stmt(stmt)?,
+                ArmTarget::Block(stmts) => self.stmts(stmts)?,
+            }
+        }
+        Ok(())
+    }
+
     fn stmts(&mut self, stmts: &mut [SurfaceStmt]) -> Done {
         for stmt in stmts {
             self.stmt(stmt)?;
@@ -1404,36 +1434,17 @@ impl Renamer<'_> {
                     SurfaceOperand::Call(call) => self.call(call, line)?,
                     SurfaceOperand::AwaitNext(_) => {}
                     SurfaceOperand::Expr(expr) => self.expr(expr, line)?,
-                }
-                for arm in arms {
-                    if arm.is_group {
-                        // `…g`: an outcome group of the callee's contract
-                        // ([U7]).
-                        if arm.name.contains('.')
-                            && self
-                                .qualified(&arm.name, &[Kind::Outcome], arm.line)?
-                                .is_none()
-                        {
-                            return fail(
-                                arm.line,
-                                "U7",
-                                format!("`{}` names no outcome", arm.name),
-                            );
+                    // The operands of `await first` and their arms ([U28]).
+                    SurfaceOperand::First(lines) => {
+                        for first in lines {
+                            if let SurfaceOperand::Call(call) = &mut first.operand {
+                                self.call(call, first.line)?;
+                            }
+                            self.arms(&mut first.arms)?;
                         }
-                        self.rename(&mut arm.name, &[Kind::Outcome], arm.line)?;
-                    }
-                    if let Some(patterns) = &mut arm.patterns {
-                        self.patterns(patterns, arm.line)?;
-                    }
-                    match &mut arm.target {
-                        ArmTarget::None | ArmTarget::Name(_) | ArmTarget::SameExit => {}
-                        ArmTarget::AdaptExit(_, payload) => self.exprs(payload, arm.line)?,
-                        ArmTarget::Value(value) => self.expr(value, arm.line)?,
-                        ArmTarget::Stmt(stmt) => self.stmt(stmt)?,
-                        ArmTarget::Block(stmts) => self.stmts(stmts)?,
                     }
                 }
-                Ok(())
+                self.arms(arms)
             }
             SurfaceStmt::Forward { line, call } => self.call(call, *line),
             SurfaceStmt::Call {

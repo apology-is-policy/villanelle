@@ -295,7 +295,12 @@ arm exceeds the width, its fields and arguments can continue four spaces
 in from the arm head. Where the head and target still do not fit together,
 the arrow and target can start a continuation. Only arrows on the junction
 line set the alignment column for other arms. A trailing arrow opens a
-block as before. A loop's head occupies one line ([Y4]). Where no list can
+block as before. In `await first` the arms of every operand begin at one
+column, one space after the longest operation and its colon; an operand
+whose line passes the width goes on before the `│` of the first arm that
+does not fit, on a line that begins with that `│` in the column of the
+arms ([Y8]), and an arm is not broken further. The last line, `└
+cancelled`, is written as the last arm of a decision. A loop's head occupies one line ([Y4]). Where no list can
 break a long expression, its binary operators provide the breaks. Each
 line takes as many operands as fit and each continuation begins with its
 operator, four spaces in. The contents of a string literal stay together.
@@ -457,7 +462,7 @@ Operand  ::= [await | run] Call | await next name | [▾ | ~] Place
            | Expr                                           of type bool ([U6])
 Firsts   ::= a line for each operand, ├ [name :] First : Arm (│ Arm)*,
              and a last line └ cancelled [→ Target]
-First    ::= Call | next name                               ([U28])
+First    ::= Call | next name | next ( name )                ([U28])
 Call     ::= QName ( Arg,* ) | Place . name ( Arg,* )
 Arg      ::= Expr | ~ Place | ▾ Place
 Arms     ::= : Arm (│ Arm)*   |   one line for each, marked ├ and └
@@ -983,25 +988,37 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   line for each operand, marked `├`, and a last line `└ cancelled`, at the
   nesting of the decision ([Y7]). An operand line holds an operation
   written without `await`: a call of a cancellable `extern async control`,
-  `take(~f)` or `f.take()`, or `next x` (core, [W18]). Its arms follow in
-  the horizontal form, after a colon and separated by `│`, and may continue
-  on the lines below under [Y8], where a line that continues them begins
-  with its first arm; none has a block. Each operand is a site,
-  named after its operation as [U1] says (`take`, `next`, the name of the
-  control) or as written before its operation, `name : take(~f)`, and the
-  form is a site named `first`, or as written before `Δ`. [U7] applies to
-  each operand, which names every alternative of its operation but
-  `cancelled`, and to the last line, which names `cancelled`; an arm
-  without a target continues, with the path `site.alternative` ([U2]).
-  Arguments are passed as [U11] says. The form is a statement: it gives no
-  value ([U26]), and `■ Δ`, `capture` and `forward` do not take it.
+  `take(~f)` or `f.take()`, or `next x`, also written `next(x)` (core,
+  [W18]). Its arms follow in the horizontal form, after a colon and
+  separated by `│`, and may go on to the lines below under [Y8], where a
+  line that continues them begins with the `│` before its next arm; none
+  has a block. The last line is an arm of a vertical decision, and may
+  open one. Each operand is a site, named after its operation as [U1]
+  says (`take`, `next`, the name of the control) or as written before its
+  operation, `name : take(~f)`, and the form is a site named `first`, or
+  as written before `Δ`. [U7] applies to each operand, which names every
+  alternative of its operation but the `cancelled` of an operation of the
+  host and of `take`, which is the form's, by itself or in an outcome
+  group; `next` names a `cancelled` of its producer, with which a member
+  exited, as any other alternative. It applies to the last line too, which
+  names `cancelled`. An arm without a target continues, with the path
+  `site.alternative` ([U2]). Arguments are passed as [U11] says, and are
+  evaluated where the form is, before any operand binds a name. The form
+  is a statement: it gives no value ([U26]), and `■ Δ`, `capture` and
+  `forward` do not take it. `first`, `next` and `cancelled` are no
+  reserved words: `await first(ā)` calls a control named `first`, an
+  operand may call an operation named `cancelled`, and only the words
+  `await first` that end the line, or open the braces of the plain form,
+  begin the form. In the plain form ([G9]) the operands follow `Δ await
+  first` in braces, each with its arms and a comma after them, and then
+  `cancelled` with its target, as the last arm of a decision is written
+  there: `Δ await first {recv(): got {n} │ closed, cancelled → ■ out}`.
 
   ```text
   │ Δ await first
-  │ ├ take(~taker):        given {id} → ■ reserved {id}
-  │ │                      abandoned → ■ stopping
-  │ ├ hung_up(link):       closed → ■ hung_up
-  │ ├ until(deadline):     elapsed → ■ timed_out
+  │ ├ take(~taker):    given {id} → ■ reserved {id} │ abandoned → ■ stopping
+  │ ├ hung_up(link):   closed → ■ hung_up
+  │ ├ until(deadline): elapsed → ■ timed_out
   │ └ cancelled → ■ stopping
   ```
 
@@ -1335,7 +1352,7 @@ their rules come with the core's draft 2 or with phase 5.
 | Recursion and owned boxes | A control that calls itself; `box<expr>`, `box(e)` | Phase 5. The corpus states what its parser and interpreter assume. |
 | Cells | `common: cell<queue> := cell(queue {[], 0})`, `q: &~queue := ~open(common)`, `contents(common)` | Since 15 December 2026: section 4.3, for the tasks of the port of phase 8 (core, [B6]) |
 | Promises | `Δ promise(): made {giver: promise<u64>, taker}`, `Δ give(▾giver, id) arms`, `abandon(▾giver)`, `Δ await take(~taker) arms` | Since 15 December 2026: section 4.3, the second part of the same choice (core, [E-Promise] to [E-Take]) |
-| The first of several awaits | `Δ await first` with a line for each operand and `└ cancelled` | Since 16 December 2026: [U28], the third part (core, [E-First]); no part of the crate reads it yet |
+| The first of several awaits | `Δ await first` with a line for each operand and `└ cancelled` | Since 16 December 2026: [U28], the third part (core, [E-First]); read, written and given to the core by Rails since the same day (oracle, section 16.234), and refused by the checker and by compiled code, each by a stand-in (review, section 6) |
 | Callable parameters and function values | `accepts: &item → bool`, `value ↦ value ≥ limit`, `test: (&item) ■ matched │ skipped` | Since 9 December 2026: [U27], for closures that do not escape the call; escaping closures later in phase 5 |
 | Resource protocols | `protocol a? ; (b │ c)` | Phase 6 |
 | Modules and visibility | `import "…" as name`, `pub` | Since 1 December 2026: [U21] to [U23], section 7 |
@@ -1597,3 +1614,4 @@ and what asked for it:
 | 16 December 2026 | Section 4.3 says that of the built-in operations `take` of a future is the one with an awaited method form, what `await p.m(ā)` is with another `m`, that `capture`, `forward` and `■ Δ` take `take` in both forms, and that generic code makes no promise of a type that names one of its type parameters while it holds and passes an end of such a link. [U12] has the awaited method form, and the table of [U19] has `await f.take()` beside `await take(~f)`. | The Rails reader of the promise (oracle, section 16.228) asked each. The grammar gave an operand and a `capture` an awaited call in the method form, and nothing said which operation it finds: `await a.m(ā)` was read as a qualified call alone, which it stays for an import. The core operation `promise⟨τ⟩` keeps its type in its name, where the resource that stands for a type parameter is not written, so the reader refuses by the written type what [W17] refuses by the kind, and with it the instance of a generic struct that does not use its parameter, which the core would take: said here so that the difference is the document's and not the reader's alone. |
 | 16 December 2026 | Section 4.3 says that `promise()` is decided, by `Δ` or by `■ Δ`, and that `capture promise()` and `forward promise()` are refused. | The test of the prelude (oracle, section 16.229) passes each entry on by `forward`, and for `promise` the reader refused it: the type of what is promised is written for a name of `made`, and neither form has one. The text gave `Δ promise()` and did not say what the two other forms are. The crate refuses them in the words of the core, "`promise` is not a control [C1]", and `v2/tests/promises_rails.rs` holds both refusals. Taking the type from the contract of the control that forwards would read `forward promise()`; that is a change of [U20] and the author's. |
 | 16 December 2026 | [U28] and the grammar have `await first`, and [U19] its core form; section 4.3 says that the spelling `~open(p)` and the names of the cell are the author's. | The core's `await first` (core, [E-First], [W18]) and the author's answers of 16 December 2026 (core, section 11). |
+| 16 December 2026 | [U28] says that a line that continues the arms of an operand begins with the `│` before its next arm, that `next` names a `cancelled` of its producer, that the last line may open a block, that the arguments are evaluated before any operand binds a name, that `first`, `next` and `cancelled` are no reserved words, and how the plain form writes the form; its example is drawn as the formatter writes it. The grammar has `next(x)`, and section 3 the layout of the form. | Rails for `await first` (oracle, section 16.234). The example drew a line that went on under the rail `│` of the arms, which [Y7] does not have (an arm goes on on the rail of the body), and began it with the arm, which the reader cannot tell from the end of the arm before it; [U28] said that an operand names every alternative but `cancelled`, where the core's [W18] lists the `cancelled` of a producer for `next`; and [G9] gave the form no spelling. |

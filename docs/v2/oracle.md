@@ -12551,6 +12551,136 @@ mutation kinds of the form. A run is offered the operations of the host
 of a form in written order, and the native harness, which does not run
 the form, says nothing of how a host picks among them.
 
+### 16.234 `await first` in Rails, 16 December 2026
+
+The step that section 16.233 left for the reader of Rails: it reads and
+writes the form of [U28] of the [surface](surface.md), and gives the core
+the form of section 16.233. **`await first` is still not done.** The
+checker and compiled code refuse, by name, every program with the form,
+in Rails as in the core text: the two stand-ins of section 16.233 stand,
+so no program with the form is checked or compiled, and the generator
+writes none.
+
+- **Reading.** A head `[name :] Δ await first` is a vertical decision
+  ([Y7]), whose arm lines are the lines of the form; the layout of the
+  body is read as before (`build_rails_body`). `parse_raw_stmt` sees the
+  form (`Parser::at_await_first`: the words `await first` followed by the
+  end of the line, `{`, a colon, `;` or `}`, so that `await first(ā)` and
+  `await first.take()` are a call and the method form as before), and
+  `first_from_lines` reads every line but the last as an operand
+  (`Parser::first_line`: a site, the operation, written without `await`,
+  as `next x` or `next(x)` (`next_of_set`), in the method form or as a
+  call, then a colon and the arms in the horizontal form), and the last
+  as the arm `cancelled` (`at_cancelled_arm`), which may open a block.
+  A line that continues the arms of an operand begins with the `│` before
+  its next arm, and [Y8] joins it to the line above as it joins any
+  statement. The plain form ([G9]) has the operands in braces, each with
+  its arms and a comma, and then `cancelled` (`Parser::plain_first`).
+  `SurfaceOperand::First` holds the operand lines (`FirstLine`), and the
+  arms of the decision are the form's own. Refused where the program is
+  read ([U28]): the form after `■ Δ`, after a slot that a decision gives
+  a value to, after `capture` and `forward`, without `Δ` and on one line;
+  an operand line with a block, with `await` or `run`, without its colon,
+  or with tokens after its arms; and a last line that is not `└
+  cancelled`, or a `cancelled` line before it.
+- **What Rails gives the core** (`Elaborator::elaborate_first`). The
+  form's own site (`first`, or as written), then the operation and the
+  arguments of every operand, all before any operand binds a name: `next`
+  with the alternatives of the producer and `empty` (`next_contract`,
+  which the decision on `await next` uses too), `take` as an awaited
+  `take` is read (`awaited_take`, `take_of`), and a call with the
+  signature of the control and its arguments passed as [U11] says. The
+  `cancelled` of an operation of the host and of `take` is the form's: it
+  leaves the contract the operand is read against, and an arm that names
+  it, by itself or in an outcome group, is refused by [W18]. The arms of
+  each operand are read as those of a decision; then `Command::First`, and
+  then what the arms do, those of the operands in their order and then
+  `cancelled`. For that `elaborate_resolved_decision` is two steps now,
+  `decision_arms` (the site, [U7], [U8], the arms of the core) and
+  `arm_targets` (what each arm does under its alternative), which a
+  decision takes in that order as before. A call that is none of the
+  three kinds is refused by [W18]; a defined control, an `extern
+  control` that is not `async`, one that does not list `cancelled` and a
+  set that is the operand of two `next` are refused by `resolve`, in the
+  core's words.
+- **The walks of a body.** `written_arms` gives the arms of the operands
+  before those of the form: the depth of [G13], the sites and paths that
+  [U4] asks of a label before the form, the `□` of a loop, and the names
+  that a file which imports another qualifies ([U22];
+  `surface/modules.rs`, where the walk of the arms of a decision is the
+  method `arms` now).
+- **The formatter** (`format_first`), as section 3 of the surface says:
+  the arms of every operand begin at one column, one space after the
+  longest operation and its colon; an operand whose line passes the width
+  goes on before the `│` of the first arm that does not fit, in the
+  column of the arms; an arm is not broken further; and `└ cancelled` is
+  the last arm of a decision, whose statement goes to its block where it
+  does not fit. A break that its author wrote and that fits is not kept.
+
+**What the code asked of the specification.** The example of [U28]
+continued the arms of an operand under the rail `│` of the arms, which
+[Y7] does not have, and began the line with the arm, which the reader
+cannot tell from the end of the arm before it: a line that goes on begins
+with the `│` before its next arm now, on the rail of the body. [U28] said
+that an operand names every alternative of its operation but `cancelled`,
+where the core's [W18] lists the `cancelled` of a producer for `next`. And
+[G9] gave the form no spelling, the order of the arguments and the
+names that the operands bind was not said, nor that `first`, `next` and
+`cancelled` are no reserved words. The surface says each now, its
+example is drawn as the formatter writes it, and its list of changes has
+the entry.
+
+**Tests** (`v2/tests/first_rails.rs`, ten):
+
+- `await_first_in_rails_reads_and_runs_as_the_core` runs the Rails file
+  `v2/tests/first/first.rails`: 18 runs, all compared with the erased
+  semantics, none stuck: two operations of the host, either completed and
+  the other withdrawn, and cancelled; a lease moved to an operation that
+  loses and released, at named sites with paths that continue to labels;
+  a value given and a promise abandoned before the form, in the call and
+  the method form; two futures given, the first written selected; a run
+  at rest, and its root cancelled with a block on `cancelled`; a server
+  that waits for a connection and for its members in a loop, round after
+  round; arguments evaluated where the form is, in the block of a label,
+  with an operand that goes on to a second line; and `take` through a
+  borrow that a callee was given. The rule `E-First`, 22 entries to the
+  form, and `E-Rest`, one, are counted by hand, run by run. The file is
+  as the formatter writes it, and the core it gives has the forms that
+  the test lists.
+- `the_core_of_rails_reads_back_and_runs_as_the_rails_file`: the core
+  that Rails gives, printed and read back as the core text, is the same
+  and runs the 18 runs.
+- `each_misuse_of_await_first_in_rails_is_refused_where_it_is_read`: 42
+  programs refused, each with its clause and words ([U28], [W18], [W10],
+  [U7], [U8], [U1], [U4], [U19], [U11], [C1], [G9]), and 13 read beside
+  them.
+- `the_formatter_writes_await_first_as_section_3_says`,
+  `a_loop_is_left_from_the_arms_of_await_first`,
+  `g13_counts_the_blocks_of_an_arm_of_an_operand`,
+  `the_plain_form_of_await_first_gives_the_core_of_its_rails`,
+  `first_and_cancelled_are_no_reserved_words_in_rails` and
+  `await_first_reads_the_names_of_an_imported_file` hold the layout, a
+  loop left by named leaves from the arms of the form, the limit of 64
+  blocks through an arm of an operand, the plain form, the
+  names that stay free, and an operand of a file that imports another
+  (its types and outcome groups, and an imported defined control refused
+  as the core refuses it, by the core's name for it, `lib__serve`).
+- `the_checker_and_compiled_code_refuse_the_rails_file_by_name` holds the
+  two stand-ins for the Rails file.
+
+**Breaks** (`mutants3.py` against `first_rails.rs` and `surface.rs`): 52
+breaks of the new code, of which 48 failed a test at once. Of the four
+that passed every test, one was a condition that no caller can make true
+(the plain form read where a decision takes no braced arms, which no
+caller asks), and is gone; three showed a test that was missing, and
+each fails a test now: a head of the form with tokens after it in Rails
+(a refused program), the leaves of a loop in the arms of an operand
+(`a_loop_is_left_from_the_arms_of_await_first`), and a comment after a
+statement of `cancelled` that goes to its block (the formatter test). No
+break was made of the order in which the operations of the operands are
+read before their arms: it decides whether Rails or the core refuses a
+name that a later operand reads, and both refuse it in the same words.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

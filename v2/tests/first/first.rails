@@ -1,0 +1,166 @@
+┄ `await first` in Rails (surface [U28]; core [E-First], [W18]): a task
+┄ awaits several operations at once, each on a line of its own marked `├`,
+┄ written without `await` and followed by its arms, and the last line,
+┄ `└ cancelled`, is the form's own alternative. Each operand is a site,
+┄ named after its operation or as written before it, and the form is the
+┄ site `first`, or as written before `Δ`. Rails gives the core the form of
+┄ `v2/tests/first/e_first.core`, and the two semantics run it.
+
+extern resource lease on fault release
+extern control acquire(id: u32) ■ ok {l: lease} uses io
+extern control note(n: u32) ■ ok uses io
+extern async control recv() ■ got {n: u32} │ closed │ cancelled uses io
+extern async control timer(ms: u32) ⊢ ms > 0 ■ fired │ cancelled uses io
+extern async control hold(l: lease) ■ ok │ cancelled uses io
+extern async control pause() ■ ok │ cancelled uses io
+extern async control pulse() ■ ok uses io
+extern async control receive_a_long_message(channel: u32, limit: u32)
+    ■ message {n: u32} │ closed │ refused {code: u32} │ cancelled uses io
+
+┄ The host completes one of two operations and withdraws the other. The
+┄ arms of the operands begin at one column.
+async control two_of_the_host() ■ got {n: u32} │ closed │ late │ stopped uses io
+│ Δ await first
+│ ├ recv():     got {n} → ■ got {n} │ closed → ■ closed
+│ ├ timer(100): fired → ■ late
+│ └ cancelled → ■ stopped
+╵
+
+┄ What an operation is given by value moves with its mark, and is released
+┄ where the host withdraws it. The sites are named as written, and an arm
+┄ without a target continues with the path `site.alternative`.
+async control holds_a_lease() ■ held │ ticked │ stopped uses io
+│ Δ acquire(1): ok {l}
+│ w: Δ await first
+│ ├ h: hold(▾l): ok
+│ ├ t: timer(5): fired
+│ └ cancelled
+╞═ h.ok:        ■ held
+╞═ t.fired:     ■ ticked
+╞═ w.cancelled: ■ stopped
+╵
+
+┄ A value given before the form completes its `take` at once, written as
+┄ a call or in the method form; the host is not asked.
+async control given_at_entry() ■ got {v: u32} │ none │ other uses io
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ Δ give(▾giver, 7): given │ gone {back} → ■ other
+│ Δ await first
+│ ├ recv():       got {n} → ■ other │ closed → ■ other
+│ ├ take(~taker): given {v} → ■ got {v} │ abandoned → ■ none
+│ └ cancelled → ■ other
+╵
+
+async control abandoned_at_entry() ■ got {v: u32} │ none │ other uses io
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ abandon(▾giver)
+│ Δ await first
+│ ├ recv():          got {n} → ■ other │ closed → ■ other
+│ ├ t: taker.take(): given {v} → ■ got {v} │ abandoned → ■ none
+│ └ cancelled → ■ other
+╵
+
+┄ Two operands complete at the same turn: the first written is selected,
+┄ and the second leaves its value at its link for a later `take`. The two
+┄ name their payload alike, which is one name.
+async control written_order() ■ first {v: u32, w: u32} │ other
+│ Δ promise(): made {g: promise<u32>, ~f}
+│ Δ promise(): made {h: promise<u32>, ~k}
+│ Δ give(▾h, 8): given │ gone {b1} → ■ other
+│ Δ give(▾g, 7): given │ gone {b2} → ■ other
+│ Δ await first
+│ ├ s: take(~f): given {v} │ abandoned → ■ other
+│ ├ t: take(~k): given {v} → ■ other │ abandoned → ■ other
+│ └ cancelled → ■ other
+│ Δ await take(~k): given {later} → ■ first {v, later} │ abandoned → ■ other │ cancelled → ■ other
+╵
+
+┄ With nothing given and no operation of the host the run is at rest; the
+┄ host may cancel the root, which selects `cancelled` and runs its block.
+┄ An arm without a target continues, and labels after the form take the
+┄ paths of the sites, named after `take` and `first`.
+async control rests() ■ got {v: u32} │ none │ stopped uses io
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ Δ await first
+│ ├ take(~taker): given {v} │ abandoned
+│ └ cancelled →
+│   ┆ Δ note(1): ok
+│ abandon(▾giver)
+╞═ take.given:      ■ got {v}
+╞═ take.abandoned:  ■ none
+╞═ first.cancelled: ■ stopped
+╵
+
+async control worker(n: u32) ■ done {m: u32} uses io
+│ Δ await pulse(): ok
+│ ■ done {n}
+╵
+
+┄ A server waits for a connection and for its members that are done in
+┄ one form, round after round; `next` lists the alternatives of the
+┄ producer and `empty`, after which the set is gone.
+async control serves() ■ served {count: u32, total: u32} uses io
+│ ~pool: tasks<worker> := tasks()
+│ spawn worker(1) into pool
+│ spawn worker(2) into pool
+│ ~count: u32 := 0
+│ ~total: u32 := 0
+│ ↻ round
+│ ║ Δ await first
+│ ║ ├ recv():    got {n} → count ← count + 1 │ closed → □
+│ ║ ├ next pool: done {m} → total ← total + m │ empty → ■ served {count, total}
+│ ║ └ cancelled → □
+│ ║ ? count > 2 → □
+│ ║ ↑ round
+│ ↻ drain
+│ ║ Δ await next pool: done {m} → total ← total + m │ empty → □
+│ ║ ↑ drain
+│ ■ served {count, total}
+╵
+
+┄ The arguments of the operands are evaluated where the form is, and an
+┄ operand whose arms do not fit on its line goes on before a `│`, in the
+┄ column of its arms. The form stands in the block of a label here.
+async control waits_for(ms: u32) ■ message {n: u32} │ closed │ refused {code: u32} │ late │ stopped
+    uses io
+│ Δ await pause(): ok │ cancelled → ■ stopped
+╞═ pause.ok
+│ ┆ Δ await first
+│ ┆ ├ receive_a_long_message(ms, ms * 2): message {n} → ■ message {n} │ closed → ■ closed
+│ ┆                                       │ refused {code} → ■ refused {code}
+│ ┆ ├ timer(ms + 1):                      fired → ■ late
+│ ┆ └ cancelled → ■ stopped
+╵
+
+┄ `take` of a future that a callee was given through an exclusive borrow.
+async control first_through(r: &~future<u32>) ■ got {v: u32} │ other uses io
+│ Δ await first
+│ ├ take(~r): given {v} → ■ got {v} │ abandoned → ■ other
+│ ├ timer(1): fired → ■ other
+│ └ cancelled → ■ other
+╵
+
+async control lends() ■ got {v: u32} │ other uses io
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ Δ give(▾giver, 5): given │ gone {back} → ■ other
+│ Δ await first_through(~taker): got {v} → ■ got {v} │ other → ■ other
+╵
+
+//! run two_of_the_host() with [recv -> got {4}] => done got {4} trace [recv() -> got {4}]
+//! run two_of_the_host() with [recv -> closed] => done closed
+//! run two_of_the_host() with [timer -> fired] => done late trace [timer(100) -> fired]
+//! run two_of_the_host() cancel_at 1 => done stopped trace []
+//! run holds_a_lease() with [acquire -> ok {lease#1}; timer -> fired] => done ticked trace [acquire(1) -> ok {lease#1}; timer(5) -> fired; lease.release(lease#1) -> released]
+//! run holds_a_lease() with [acquire -> ok {lease#1}; hold -> ok] => done held trace [acquire(1) -> ok {lease#1}; hold(lease#1) -> ok]
+//! run holds_a_lease() with [acquire -> ok {lease#1}] cancel_at 1 => done stopped trace [acquire(1) -> ok {lease#1}; lease.release(lease#1) -> released]
+//! run given_at_entry() => done got {7} trace []
+//! run abandoned_at_entry() => done none trace []
+//! run written_order() => done first {7, 8}
+//! run rests() => deadlocked
+//! run rests() with [note -> ok] cancel_at 1 => done stopped trace [note(1) -> ok]
+//! run serves() with [recv -> got {1}; pulse -> ok; recv -> got {2}; pulse -> ok; recv -> closed] => done served {2, 3}
+//! run serves() with [recv -> closed; pulse -> ok; pulse -> ok] => done served {0, 3}
+//! run waits_for(5) with [pause -> ok; receive_a_long_message -> refused {9}] => done refused {9}
+//! run waits_for(5) with [pause -> ok; timer -> fired] => done late trace [pause() -> ok; timer(6) -> fired]
+//! run waits_for(5) with [pause -> ok] cancel_at 3 => done stopped
+//! run lends() => done got {5}

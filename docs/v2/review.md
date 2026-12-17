@@ -3567,6 +3567,23 @@ which core [W18] and [E-First] answer, with an entry in core section 12:
 a producer's `cancelled` stays on `next`, and the operations that lose
 are withdrawn in written order after the completion of the one that won.
 
+**`await first` in Rails** (16 December 2026, oracle section 16.234).
+Rails reads and writes the form of [U28], in the plain form too, and
+gives the core the form that the two semantics run; 18 runs of a Rails
+file agree with the erased semantics, and 42 programs are refused where
+they are read. The two stand-ins above stand, and refuse the Rails file
+by name (`the_checker_and_compiled_code_refuse_the_rails_file_by_name`):
+no program with the form is checked or compiled, and the generator
+writes none. The decision of Rails is lowered in two steps now, the arms
+read against the contract and what they do after it, which a decision
+takes in the same order as before and each operand of the form takes
+too; the 981 tests of the crate pass on the change. The core refuses an
+operand that is an imported defined control by the core's name for it
+(`lib__serve`), not by the name that the file wrote. The code found the
+example of [U28] drawn against [Y7] and [U28] silent or wrong on five
+points (oracle section 16.234), which the surface says now, with an entry
+in its list of changes.
+
 ## 7. Backend and expansion (`codegen.rs`, `expand.rs`)
 
 **RB1. A change of ownership inside a nested body is invisible to the

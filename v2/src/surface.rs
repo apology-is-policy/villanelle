@@ -9,8 +9,9 @@ use crate::int::Int;
 use crate::resolve;
 use crate::syntax::{
     Alternative, Arm, Binary, BoundaryDecl, CallMode, Command, Control, Declaration, Expr,
-    Function, LoopParameter, OutcomeDecl as CoreOutcomeDecl, Parameter, Place, PlaceStep, Program,
-    ResourceDecl, Selector, Statement, StructDecl, Unary, VariantConstructor, VariantDecl,
+    FirstOperand, Function, LoopParameter, OutcomeDecl as CoreOutcomeDecl, Parameter, Place,
+    PlaceStep, Program, ResourceDecl, Selector, Statement, StructDecl, Unary, VariantConstructor,
+    VariantDecl,
 };
 use crate::typed::{BorrowMode, Callable, CallableResult, FloatType, IntType, Type};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -280,8 +281,8 @@ fn check_block_depth(decls: &[TopDecl]) -> Result<(), Error> {
                     statement(inner, depth + 1, *line)?;
                 }
             }
-            SurfaceStmt::Decide { arms, .. } => {
-                for arm in arms {
+            SurfaceStmt::Decide { operand, arms, .. } => {
+                for arm in written_arms(operand, arms) {
                     match &arm.target {
                         ArmTarget::Stmt(inner) => statement(inner, depth + 1, arm.line)?,
                         ArmTarget::Block(block) => {
@@ -1940,6 +1941,58 @@ enum SurfaceOperand {
     Call(SurfaceCall),
     AwaitNext(String),
     Expr(Expr),
+    /// `Δ await first` and the lines of its operands ([U28]); the arms of
+    /// the decision are the form's own, `cancelled`.
+    First(Vec<FirstLine>),
+}
+
+/// The line of an operand of `await first` ([U28]): its site as written,
+/// its operation, written without `await` (a `Call` of the mode `Await`
+/// or `AwaitNext`), and its arms, on the line.
+#[derive(Clone, Debug)]
+struct FirstLine {
+    line: u32,
+    site: Option<String>,
+    operand: SurfaceOperand,
+    arms: Vec<SurfaceArm>,
+}
+
+impl SurfaceOperand {
+    /// The lines of the operands of `await first`, and none for any other
+    /// operand.
+    fn first_lines(&self) -> &[FirstLine] {
+        match self {
+            Self::First(lines) => lines,
+            _ => &[],
+        }
+    }
+}
+
+/// The arms of a decision in the order written: those of the operands of
+/// `await first` ([U28]) before the decision's own.
+fn written_arms<'a>(
+    operand: &'a SurfaceOperand,
+    arms: &'a [SurfaceArm],
+) -> impl Iterator<Item = &'a SurfaceArm> {
+    operand
+        .first_lines()
+        .iter()
+        .flat_map(|first| &first.arms)
+        .chain(arms)
+}
+
+/// The name of the site of an operand of `await first` that names none
+/// ([U28], [U1]): that of its operation, `next` or `take`.
+fn first_site(operand: &SurfaceOperand) -> String {
+    match operand {
+        SurfaceOperand::Call(SurfaceCall::Direct { operation, .. }) => operation.clone(),
+        SurfaceOperand::Call(SurfaceCall::Method { method, .. }) => method.clone(),
+        SurfaceOperand::Call(SurfaceCall::AwaitMethod(awaited)) => awaited.method.clone(),
+        SurfaceOperand::AwaitNext(_) => "next".to_string(),
+        SurfaceOperand::Expr(_) | SurfaceOperand::First(_) => {
+            unreachable!("an operand of `await first` is a call or `next`")
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -3510,6 +3563,13 @@ impl Parser {
     }
 
     fn parse_call(&mut self, clause: &'static str) -> Result<SurfaceCall, Error> {
+        if self.at_await_first() {
+            return fail(
+                self.line(),
+                "U28",
+                "`await first` is a decision, written `Δ await first` with a line for each operand",
+            );
+        }
         let mode = if self.eat(&Tok::Await) {
             if matches!(self.peek(), Tok::Name(w) if w == "next")
                 && matches!(self.peek_next(), Tok::Name(_) | Tok::LeftParen)
@@ -3893,6 +3953,9 @@ impl Parser {
         adapter: bool,
         allow_braced_arms: bool,
     ) -> Result<SurfaceStmt, Error> {
+        if self.at_await_first() {
+            return self.plain_first(line, site, adapter);
+        }
         let start = self.pos;
         let operand = self.parse_operand(allow_braced_arms)?;
         let written_operand = self.written_fragment(start, self.pos);
@@ -3921,6 +3984,161 @@ impl Parser {
             arms,
             gives: None,
         })
+    }
+
+    /// Whether `await first` begins here as the form ([U28]), and not as a
+    /// call of a control named `first` or the method form on a future of
+    /// that name: the two words end the statement or open the braces of
+    /// the plain form ([G9]), or a colon follows them, which the form does
+    /// not take.
+    fn at_await_first(&self) -> bool {
+        self.peek() == &Tok::Await
+            && matches!(self.peek_next(), Tok::Name(word) if word == "first")
+            && matches!(
+                self.tokens.get(self.pos + 2).map(|token| &token.tok),
+                Some(Tok::End | Tok::LeftBrace | Tok::Colon | Tok::Semi | Tok::RightBrace)
+            )
+    }
+
+    /// The words `await first` of the form, where the decision is neither
+    /// an adapter nor gives a value ([U28]).
+    fn first_head(&mut self, line: u32, adapter: bool) -> Result<(), Error> {
+        if adapter {
+            return fail(
+                line,
+                "U28",
+                "`■ Δ` does not take `await first`, which gives no value",
+            );
+        }
+        if self.giving {
+            return fail(line, "U28", "`await first` gives no value");
+        }
+        self.advance();
+        self.advance();
+        Ok(())
+    }
+
+    /// `Δ await first {F, …, cancelled → t}` in the plain form ([G9],
+    /// [U28]): in braces, the operands with their arms, each followed by a
+    /// comma, and the arm `cancelled`.
+    fn plain_first(
+        &mut self,
+        line: u32,
+        site: Option<String>,
+        adapter: bool,
+    ) -> Result<SurfaceStmt, Error> {
+        self.first_head(line, adapter)?;
+        if !self.eat(&Tok::LeftBrace) {
+            return fail(
+                line,
+                "U28",
+                "`Δ await first` is followed by a line for each operand",
+            );
+        }
+        let mut lines = Vec::new();
+        while !self.at_cancelled_arm() {
+            lines.push(self.first_line()?);
+            self.expect(Tok::Comma, "G9", "`,` after the arms of an operand")?;
+        }
+        let arms = self.horizontal_arms(false, true)?;
+        if arms.len() != 1 {
+            return fail(
+                line,
+                "U28",
+                "`cancelled` is the last arm of `await first`, and the only one of its own",
+            );
+        }
+        Ok(SurfaceStmt::Decide {
+            line,
+            vertical: true,
+            site,
+            adapter: false,
+            operand: SurfaceOperand::First(lines),
+            written_operand: None,
+            arms,
+            gives: None,
+        })
+    }
+
+    /// Whether the arm `cancelled` begins here, and not an operand: a call
+    /// of a control named `cancelled`, or the site of an operand.
+    fn at_cancelled_arm(&self) -> bool {
+        matches!(self.peek(), Tok::Name(word) if word == "cancelled")
+            && !matches!(self.peek_next(), Tok::LeftParen | Tok::Colon | Tok::Dot)
+    }
+
+    /// An operand of `await first` and its arms ([U28]): `[name :] ω(ā):
+    /// arms`, `[name :] p.take(): arms` or `[name :] next x: arms`, the
+    /// operation written without `await`.
+    fn first_line(&mut self) -> Result<FirstLine, Error> {
+        let line = self.line();
+        if self.at_cancelled_arm() {
+            return fail(
+                line,
+                "U28",
+                "`cancelled` is the last line of `await first`, marked `└`",
+            );
+        }
+        let site = if let Tok::Name(name) = self.peek().clone()
+            && self.peek_next() == &Tok::Colon
+        {
+            self.advance();
+            self.advance();
+            Some(name)
+        } else {
+            None
+        };
+        if matches!(self.peek(), Tok::Await | Tok::Run) {
+            return fail(
+                self.line(),
+                "U28",
+                "an operand of `await first` is written without `await` or `run`",
+            );
+        }
+        let operand = if let Some(set) = self.next_of_set()? {
+            SurfaceOperand::AwaitNext(set)
+        } else if let Some(awaited) = self.try_parse_awaited_method()? {
+            SurfaceOperand::Call(awaited)
+        } else {
+            let operation = self.qname("U28", "an operation of `await first`")?;
+            let arguments = self.arguments()?;
+            SurfaceOperand::Call(SurfaceCall::Direct {
+                mode: CallMode::Await,
+                operation,
+                arguments,
+            })
+        };
+        self.expect(Tok::Colon, "U28", "`:` and the arms of the operand")?;
+        let arms = self.horizontal_arms(false, false)?;
+        Ok(FirstLine {
+            line,
+            site,
+            operand,
+            arms,
+        })
+    }
+
+    /// `next x` or `next(x)` with the name of a set, as after `await`
+    /// ([U19]); the position is left as it was otherwise.
+    fn next_of_set(&mut self) -> Result<Option<String>, Error> {
+        if !matches!(self.peek(), Tok::Name(word) if word == "next") {
+            return Ok(None);
+        }
+        let saved = self.pos;
+        self.advance();
+        if matches!(self.peek(), Tok::Name(_)) {
+            return Ok(Some(self.name("U19", "a task set name")?));
+        }
+        if self.eat(&Tok::LeftParen)
+            && matches!(self.peek(), Tok::Name(_))
+            && self.peek_next() == &Tok::RightParen
+        {
+            let set = self.name("U19", "a task set name")?;
+            self.advance();
+            return Ok(Some(set));
+        }
+        self.pos = saved;
+        Ok(None)
     }
 
     /// Whether a decision begins here: `Δ`, or `name : Δ` for a named site.
@@ -4150,6 +4368,13 @@ impl Parser {
                 })
             }
             Tok::Await => {
+                if self.at_await_first() {
+                    return fail(
+                        line,
+                        "U28",
+                        "`await first` is a decision, written `Δ await first` with a line for each operand",
+                    );
+                }
                 self.advance();
                 let operation = self.qname("U19", "an async control name")?;
                 let arguments = self.arguments()?;
@@ -4763,52 +4988,25 @@ fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
             } else {
                 parser.decision_site()?
             };
+            if parser.at_await_first() {
+                parser.giving = gives.is_some();
+                parser.first_head(line, adapter)?;
+                if parser.peek() != &Tok::End {
+                    return fail(
+                        line,
+                        "U28",
+                        "`Δ await first` is followed by a line for each operand",
+                    );
+                }
+                return first_from_lines(line, site, arms);
+            }
             let operand = parser.parse_operand(false)?;
             if parser.peek() != &Tok::End {
                 return fail(line, "Y7", "unexpected tokens in decision header");
             }
             let mut parsed_arms = Vec::new();
             for raw_arm in arms {
-                let mut arm_parser = Parser::new(lex_fragment(&raw_arm.header, raw_arm.line)?);
-                arm_parser.giving = gives.is_some();
-                let (arm_line, is_group, name, patterns) = arm_parser.arm_head()?;
-                let target = if let Some(block_items) = raw_arm.block {
-                    if arm_parser.peek() != &Tok::End {
-                        return fail(arm_line, "Y7", "unexpected tokens before arm block");
-                    }
-                    if adapter {
-                        return fail(
-                            arm_line,
-                            "U13",
-                            "an adapter arm must exit and cannot open a block",
-                        );
-                    }
-                    let mut stmts = Vec::new();
-                    for child in block_items {
-                        stmts.push(parse_raw_stmt(child)?);
-                    }
-                    ArmTarget::Block(stmts)
-                } else if arm_parser.eat(&Tok::Arrow) {
-                    let target = arm_parser.arm_after_arrow(adapter, false)?;
-                    if arm_parser.peek() != &Tok::End {
-                        return fail(arm_line, "U8", "unexpected tokens after arm target");
-                    }
-                    target
-                } else {
-                    if arm_parser.peek() != &Tok::End {
-                        return fail(arm_line, "U8", "unexpected tokens in arm");
-                    }
-                    ArmTarget::None
-                };
-                parsed_arms.push(SurfaceArm {
-                    line: arm_line,
-                    written_head: None,
-                    written: None,
-                    is_group,
-                    name,
-                    patterns,
-                    target,
-                });
+                parsed_arms.push(parse_raw_arm(raw_arm, adapter, gives.is_some())?);
             }
             if gives.is_some() {
                 check_value_arms(line, &parsed_arms)?;
@@ -4856,6 +5054,104 @@ fn parse_raw_stmt(item: RawItem) -> Result<SurfaceStmt, Error> {
         }
         RawItem::Label { line, .. } => fail(line, "Y5", "a label cannot stand inside a `┆` block"),
     }
+}
+
+/// An arm of a vertical decision, `├` or `└` and what follows on its line,
+/// with the block below it.
+fn parse_raw_arm(raw_arm: RawArm, adapter: bool, giving: bool) -> Result<SurfaceArm, Error> {
+    let mut arm_parser = Parser::new(lex_fragment(&raw_arm.header, raw_arm.line)?);
+    arm_parser.giving = giving;
+    let (arm_line, is_group, name, patterns) = arm_parser.arm_head()?;
+    let target = if let Some(block_items) = raw_arm.block {
+        if arm_parser.peek() != &Tok::End {
+            return fail(arm_line, "Y7", "unexpected tokens before arm block");
+        }
+        if adapter {
+            return fail(
+                arm_line,
+                "U13",
+                "an adapter arm must exit and cannot open a block",
+            );
+        }
+        let mut stmts = Vec::new();
+        for child in block_items {
+            stmts.push(parse_raw_stmt(child)?);
+        }
+        ArmTarget::Block(stmts)
+    } else if arm_parser.eat(&Tok::Arrow) {
+        let target = arm_parser.arm_after_arrow(adapter, false)?;
+        if arm_parser.peek() != &Tok::End {
+            return fail(arm_line, "U8", "unexpected tokens after arm target");
+        }
+        target
+    } else {
+        if arm_parser.peek() != &Tok::End {
+            return fail(arm_line, "U8", "unexpected tokens in arm");
+        }
+        ArmTarget::None
+    };
+    Ok(SurfaceArm {
+        line: arm_line,
+        written_head: None,
+        written: None,
+        is_group,
+        name,
+        patterns,
+        target,
+    })
+}
+
+/// `Δ await first` and its lines in Rails ([U28]): a line for each
+/// operand, marked `├`, and the last, `└ cancelled`, which may open a
+/// block as the last arm of a decision does.
+fn first_from_lines(
+    line: u32,
+    site: Option<String>,
+    mut raw_arms: Vec<RawArm>,
+) -> Result<SurfaceStmt, Error> {
+    let last = raw_arms
+        .pop()
+        .expect("a vertical decision has its arms ([Y7])");
+    let mut lines = Vec::new();
+    for raw in raw_arms {
+        if raw.block.is_some() {
+            return fail(
+                raw.line,
+                "U28",
+                "the arms of an operand of `await first` stand on its line, and none opens a block",
+            );
+        }
+        let mut parser = Parser::new(lex_fragment(&raw.header, raw.line)?);
+        lines.push(parser.first_line()?);
+        if parser.peek() != &Tok::End {
+            return fail(
+                raw.line,
+                "U28",
+                format!(
+                    "unexpected {} after the arms of an operand of `await first`",
+                    describe_tok(parser.peek())
+                ),
+            );
+        }
+    }
+    if !Parser::new(lex_fragment(&last.header, last.line)?).at_cancelled_arm() {
+        return fail(
+            last.line,
+            "U28",
+            "the last line of `await first` is `└ cancelled`",
+        );
+    }
+    let cancelled = parse_raw_arm(last, false, false)?;
+    Ok(SurfaceStmt::Decide {
+        line,
+        vertical: true,
+        site,
+        adapter: false,
+        operand: SurfaceOperand::First(lines),
+        written_operand: None,
+        arms: vec![cancelled],
+        gives: None,
+    })
 }
 
 fn parse_raw_items(raw: Vec<RawItem>) -> Result<Vec<SurfaceItem>, Error> {
@@ -6168,6 +6464,49 @@ struct ResolvedContract {
     groups: Vec<String>,
     /// Alternatives listed directly outside any group.
     own_alternatives: Vec<String>,
+}
+
+/// What a decision is read against: the line it is written on, the site
+/// that it names or the name of its operation, the operation of the core,
+/// the operands and the contract of the operation ([U7]).
+#[derive(Clone, Copy)]
+struct DecisionSite<'a> {
+    line: u32,
+    explicit: Option<&'a str>,
+    default: &'a str,
+    operation: &'a str,
+    arguments: &'a [Expr],
+    callee: &'a ResolvedContract,
+}
+
+/// An arm of a decision for one alternative: the arm of an outcome group
+/// stands for each alternative that it covers ([U7]).
+struct ExpandedArm {
+    line: u32,
+    alternative: String,
+    patterns: Option<Vec<Pattern>>,
+    target: ArmTarget,
+    from_group: Option<String>,
+}
+
+/// An arm read against its contract, with the names that the arm of the
+/// core binds and those bound `~` again under it, each with its type and
+/// the name that the core binds.
+struct PendingArm {
+    arm: ExpandedArm,
+    names: Vec<String>,
+    rebinds: Vec<(String, Type, String)>,
+}
+
+/// The arms of a decision read against the contract of its operation.
+struct DecidedArms {
+    site: String,
+    core: Vec<Arm>,
+    pending: Vec<PendingArm>,
+    callee: ResolvedContract,
+    /// Whether the operation is a generic control, whose payload has the
+    /// types of its instance ([U24]).
+    generic: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -10182,26 +10521,9 @@ impl Elaborator {
                 arms,
                 ..
             } => match operand {
+                SurfaceOperand::First(_) => self.elaborate_first(stmt, selection, ctx, out)?,
                 SurfaceOperand::AwaitNext(set_name) => {
-                    let Some(Type::TasksNamed(prod_name)) = ctx
-                        .scopes
-                        .iter()
-                        .rev()
-                        .find_map(|s| s.vars.get(set_name).cloned())
-                    else {
-                        return fail(
-                            *line,
-                            "U19",
-                            format!("`{set_name}` is not a task set of type `tasks<f>`"),
-                        );
-                    };
-                    let mut next_contract = self.ensure_contract(&prod_name, *line)?;
-                    next_contract.alternatives.push(Alternative {
-                        name: "empty".to_string(),
-                        fields: Vec::new(),
-                        condition: None,
-                    });
-                    next_contract.own_alternatives.push("empty".to_string());
+                    let next_contract = self.next_contract(set_name, ctx, *line)?;
                     self.elaborate_resolved_decision(
                         *line,
                         site.as_deref(),
@@ -10719,6 +11041,273 @@ impl Elaborator {
         ctx: &mut ControlElab,
         out: &mut Vec<Statement>,
     ) -> Result<(), Error> {
+        let mut decided = self.decision_arms(
+            &DecisionSite {
+                line,
+                explicit: explicit_site,
+                default: default_site,
+                operation: core_operation,
+                arguments,
+                callee,
+            },
+            arms,
+            ctx,
+        )?;
+        out.push(Statement {
+            selector: selection.clone(),
+            command: Command::Decide {
+                site: decided.site.clone(),
+                mode,
+                operation: core_operation.to_string(),
+                arguments: arguments.to_vec(),
+                arms: std::mem::take(&mut decided.core),
+            },
+            line,
+        });
+        self.arm_targets(decided, adapter, ctx, out)
+    }
+
+    /// The contract of `next` of the set `set` ([U19]): the alternatives of
+    /// its producer, and `empty`.
+    fn next_contract(
+        &mut self,
+        set: &str,
+        ctx: &ControlElab,
+        line: u32,
+    ) -> Result<ResolvedContract, Error> {
+        let Some(Type::TasksNamed(producer)) = ctx
+            .scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.vars.get(set).cloned())
+        else {
+            return fail(
+                line,
+                "U19",
+                format!("`{set}` is not a task set of type `tasks<f>`"),
+            );
+        };
+        let mut contract = self.ensure_contract(&producer, line)?;
+        contract.alternatives.push(Alternative {
+            name: "empty".to_string(),
+            fields: Vec::new(),
+            condition: None,
+        });
+        contract.own_alternatives.push("empty".to_string());
+        Ok(contract)
+    }
+
+    /// `Δ await first` ([U28]; core [W18], [E-First]). Each operand is read
+    /// as a decision on its operation, which names every alternative of it
+    /// but the `cancelled` of an operation of the host and of `take`, which
+    /// is the form's; the arguments of the operands are evaluated before
+    /// the form, in the order written; and the arms do what they do under
+    /// their alternatives after it, those of the operands in their order
+    /// and then `cancelled`.
+    fn elaborate_first(
+        &mut self,
+        stmt: &SurfaceStmt,
+        selection: &Selector,
+        ctx: &mut ControlElab,
+        out: &mut Vec<Statement>,
+    ) -> Result<(), Error> {
+        let SurfaceStmt::Decide {
+            line,
+            site,
+            operand: SurfaceOperand::First(firsts),
+            arms,
+            ..
+        } = stmt
+        else {
+            unreachable!("`await first` is a decision");
+        };
+        let line = *line;
+        let form = ResolvedContract {
+            alternatives: vec![Alternative {
+                name: "cancelled".to_string(),
+                fields: Vec::new(),
+                condition: None,
+            }],
+            groups: Vec::new(),
+            own_alternatives: vec!["cancelled".to_string()],
+        };
+        let mut own = self.decision_arms(
+            &DecisionSite {
+                line,
+                explicit: site.as_deref(),
+                default: "first",
+                operation: "first",
+                arguments: &[],
+                callee: &form,
+            },
+            arms,
+            ctx,
+        )?;
+        // The operations and their arguments, all before the arms of any
+        // operand bind their names: an operand reads no name that another
+        // binds ([E-First]).
+        let mut operations = Vec::new();
+        for first in firsts {
+            let at = first.line;
+            let (mode, default, operation, arguments, mut contract) = match &first.operand {
+                SurfaceOperand::AwaitNext(set) => (
+                    CallMode::AwaitNext,
+                    "next".to_string(),
+                    set.clone(),
+                    Vec::new(),
+                    self.next_contract(set, ctx, at)?,
+                ),
+                SurfaceOperand::Call(call) => {
+                    let signature = match call {
+                        SurfaceCall::Direct {
+                            operation,
+                            arguments,
+                            ..
+                        } => self.defined_signature(operation, arguments, &ctx.scopes, at)?,
+                        _ => None,
+                    };
+                    if let Some(future) = self.awaited_take(call, at)? {
+                        let (arguments, contract) =
+                            self.take_of(&future, selection, ctx, out, at)?;
+                        (
+                            CallMode::Await,
+                            "take".to_string(),
+                            "take".to_string(),
+                            arguments,
+                            contract,
+                        )
+                    } else if let SurfaceCall::Direct {
+                        operation,
+                        arguments,
+                        ..
+                    } = call
+                        && let Some((parameters, contract)) = signature
+                    {
+                        let arguments = self.check_args_against_into(
+                            arguments,
+                            &parameters,
+                            selection,
+                            ctx,
+                            out,
+                            at,
+                        )?;
+                        (
+                            CallMode::Await,
+                            operation.clone(),
+                            operation.clone(),
+                            arguments,
+                            contract,
+                        )
+                    } else {
+                        let name = match call {
+                            SurfaceCall::Direct { operation, .. } => operation,
+                            SurfaceCall::Method { method, .. } => method,
+                            SurfaceCall::AwaitMethod(awaited) => &awaited.method,
+                        };
+                        return fail(
+                            at,
+                            "W18",
+                            format!(
+                                "`{name}` is no operand of `await first`: an operand is a call of a cancellable `extern async control`, `take` of a future, or `next` of a set"
+                            ),
+                        );
+                    }
+                }
+                SurfaceOperand::Expr(_) | SurfaceOperand::First(_) => {
+                    unreachable!("an operand of `await first` is a call or `next`")
+                }
+            };
+            // The `cancelled` of an operation of the host and of `take` is
+            // the form's ([W18]): no arm names it, by itself or in a group.
+            if mode == CallMode::Await
+                && contract
+                    .alternatives
+                    .iter()
+                    .any(|alternative| alternative.name == "cancelled")
+            {
+                let names_cancelled = first.arms.iter().any(|arm| {
+                    if arm.is_group {
+                        self.outcomes
+                            .get(&arm.name)
+                            .is_some_and(|group| group.iter().any(|a| a.name == "cancelled"))
+                    } else {
+                        arm.name == "cancelled"
+                    }
+                });
+                if names_cancelled {
+                    return fail(
+                        at,
+                        "W18",
+                        format!(
+                            "`cancelled` of `{}` is not written in `await first`: the form has a `cancelled` of its own",
+                            self.site_base(&default)
+                        ),
+                    );
+                }
+                contract
+                    .alternatives
+                    .retain(|alternative| alternative.name != "cancelled");
+            }
+            operations.push((mode, default, operation, arguments, contract));
+        }
+        let mut operands = Vec::new();
+        let mut decided = Vec::new();
+        for (first, (mode, default, operation, arguments, contract)) in
+            firsts.iter().zip(operations)
+        {
+            let mut arms = self.decision_arms(
+                &DecisionSite {
+                    line: first.line,
+                    explicit: first.site.as_deref(),
+                    default: &default,
+                    operation: &operation,
+                    arguments: &arguments,
+                    callee: &contract,
+                },
+                &first.arms,
+                ctx,
+            )?;
+            operands.push(FirstOperand {
+                site: arms.site.clone(),
+                mode,
+                operation,
+                arguments,
+                arms: std::mem::take(&mut arms.core),
+            });
+            decided.push(arms);
+        }
+        out.push(Statement {
+            selector: selection.clone(),
+            command: Command::First {
+                site: own.site.clone(),
+                operands,
+                arms: std::mem::take(&mut own.core),
+            },
+            line,
+        });
+        for arms in decided {
+            self.arm_targets(arms, false, ctx, out)?;
+        }
+        self.arm_targets(own, false, ctx, out)
+    }
+
+    /// The arms of a decision read against the contract of its operation
+    /// ([U7], [U8]): the site of the core, the arms of the core, and what
+    /// each arm does under its alternative, which `arm_targets` lowers.
+    fn decision_arms(
+        &mut self,
+        at: &DecisionSite,
+        arms: &[SurfaceArm],
+        ctx: &mut ControlElab,
+    ) -> Result<DecidedArms, Error> {
+        let DecisionSite {
+            line,
+            explicit: explicit_site,
+            default: default_site,
+            operation: core_operation,
+            arguments,
+            callee,
+        } = *at;
         let default_site = &self.site_base(default_site);
         let operation = default_site.as_str();
         let surface_site = explicit_site.unwrap_or(default_site).to_string();
@@ -10743,14 +11332,6 @@ impl Elaborator {
                     );
                 }
             }
-        }
-
-        struct ExpandedArm {
-            line: u32,
-            alternative: String,
-            patterns: Option<Vec<Pattern>>,
-            target: ArmTarget,
-            from_group: Option<String>,
         }
 
         let mut expanded = Vec::new();
@@ -10834,9 +11415,7 @@ impl Elaborator {
         });
 
         let mut core_arms = Vec::new();
-        #[allow(clippy::type_complexity)]
-        let mut post_actions: Vec<(ExpandedArm, Vec<String>, Vec<(String, Type, String)>)> =
-            Vec::new();
+        let mut post_actions = Vec::new();
 
         for exp in expanded {
             let contract_alt = callee
@@ -10924,20 +11503,12 @@ impl Elaborator {
                 alternative: exp.alternative.clone(),
                 names: arm_vars.clone(),
             });
-            post_actions.push((exp, arm_vars, mutable_rebinds));
+            post_actions.push(PendingArm {
+                arm: exp,
+                names: arm_vars,
+                rebinds: mutable_rebinds,
+            });
         }
-
-        out.push(Statement {
-            selector: selection.clone(),
-            command: Command::Decide {
-                site: core_site.clone(),
-                mode,
-                operation: core_operation.to_string(),
-                arguments: arguments.to_vec(),
-                arms: core_arms,
-            },
-            line,
-        });
 
         // The payload of a generic callee has the types of its instance,
         // which `resolve` names ([U24]): a name bound `~` from it takes the
@@ -10946,7 +11517,39 @@ impl Elaborator {
             .controls
             .get(core_operation)
             .is_some_and(|control| !control.generics.is_empty());
-        for (exp, arm_vars, mutable_rebinds) in post_actions {
+        Ok(DecidedArms {
+            site: core_site,
+            core: core_arms,
+            pending: post_actions,
+            callee: callee.clone(),
+            generic: generic_callee,
+        })
+    }
+
+    /// What the arms of a decision do under their alternatives ([U2],
+    /// [U8], [U13]): a payload bound `~` again, an exit, a route or a path
+    /// that continues, a statement or a block.
+    fn arm_targets(
+        &mut self,
+        decided: DecidedArms,
+        adapter: bool,
+        ctx: &mut ControlElab,
+        out: &mut Vec<Statement>,
+    ) -> Result<(), Error> {
+        let DecidedArms {
+            site: core_site,
+            pending,
+            callee,
+            generic: generic_callee,
+            ..
+        } = decided;
+        let callee = &callee;
+        for PendingArm {
+            arm: exp,
+            names: arm_vars,
+            rebinds: mutable_rebinds,
+        } in pending
+        {
             let arm_sel = Selector::Atom(core_site.clone(), exp.alternative.clone());
             for (user_name, ty, raw_name) in mutable_rebinds {
                 out.push(Statement {
@@ -12140,9 +12743,21 @@ fn collect_stmt_paths(
                             sites.insert(n);
                         }
                     }
+                    SurfaceOperand::First(_) => {
+                        sites.insert("first".to_string());
+                    }
                 }
             }
-            for arm in arms {
+            // The sites of the operands of `await first` ([U28]).
+            for first in operand.first_lines() {
+                sites.insert(
+                    first
+                        .site
+                        .clone()
+                        .unwrap_or_else(|| first_site(&first.operand)),
+                );
+            }
+            for arm in written_arms(operand, arms) {
                 match &arm.target {
                     ArmTarget::None => {
                         paths.insert(arm.name.clone());
@@ -12211,8 +12826,8 @@ fn collect_stmt_leaves(stmt: &SurfaceStmt, out: &mut Vec<(u32, Option<String>, V
                 collect_stmt_leaves(child, out);
             }
         }
-        SurfaceStmt::Decide { arms, .. } => {
-            for arm in arms {
+        SurfaceStmt::Decide { operand, arms, .. } => {
+            for arm in written_arms(operand, arms) {
                 match &arm.target {
                     ArmTarget::Stmt(inner) => collect_stmt_leaves(inner, out),
                     ArmTarget::Block(stmts) => {
@@ -15669,6 +16284,132 @@ fn format_surface_operand(operand: &SurfaceOperand) -> String {
         SurfaceOperand::Call(call) => format_surface_call(call),
         SurfaceOperand::AwaitNext(set) => format!("await next {set}"),
         SurfaceOperand::Expr(expr) => format_surface_expr(expr),
+        SurfaceOperand::First(_) => "await first".to_string(),
+    }
+}
+
+/// The operation of an operand of `await first` as its line writes it,
+/// without `await` ([U28]).
+fn format_first_operation(operand: &SurfaceOperand) -> String {
+    match operand {
+        SurfaceOperand::Call(SurfaceCall::Direct {
+            operation,
+            arguments,
+            ..
+        }) => format!("{operation}({})", format_expr_list(arguments)),
+        SurfaceOperand::Call(SurfaceCall::AwaitMethod(awaited)) => format!(
+            "{}.{}({})",
+            format_surface_expr(&awaited.receiver),
+            awaited.method,
+            format_expr_list(&awaited.arguments)
+        ),
+        SurfaceOperand::AwaitNext(set) => format!("next {set}"),
+        SurfaceOperand::Call(SurfaceCall::Method { .. })
+        | SurfaceOperand::Expr(_)
+        | SurfaceOperand::First(_) => {
+            unreachable!("an operand of `await first` is awaited or `next`")
+        }
+    }
+}
+
+/// An arm on one line: its head, and its target after `→`.
+fn format_arm_inline(arm: &SurfaceArm) -> String {
+    let head = format_arm_head(arm);
+    match format_arm_target_inline(&arm.target) {
+        Some(target) => format!("{head} → {target}"),
+        None => head,
+    }
+}
+
+/// `Δ await first` and its lines ([U28], surface section 3): the arms of
+/// every operand begin at one column, after the longest operation and its
+/// colon; an operand whose line passes the width goes on before the `│` of
+/// the first arm that does not fit, on a line that begins with that `│`
+/// in the column of the arms; and the last line, `└ cancelled`, is the last
+/// arm of a vertical decision, whose statement goes to its block where it
+/// does not fit after the arrow.
+fn format_first(
+    line: u32,
+    site: Option<&String>,
+    firsts: &[FirstLine],
+    arms: &[SurfaceArm],
+    prefix: &str,
+    lines: &mut FormatLines,
+) {
+    let head = decision_head(None, site, false, &SurfaceOperand::First(Vec::new()));
+    lines.push_statement(line, prefix, &head, None);
+    let operations: Vec<String> = firsts
+        .iter()
+        .map(|first| {
+            let site = first
+                .site
+                .as_ref()
+                .map_or_else(String::new, |site| format!("{site}: "));
+            format!("{site}{}:", format_first_operation(&first.operand))
+        })
+        .collect();
+    let column = operations
+        .iter()
+        .map(|operation| operation.chars().count())
+        .max()
+        .unwrap_or(0);
+    let width = lines.width();
+    for (first, operation) in firsts.iter().zip(&operations) {
+        lines.mark(first.line);
+        let lead = format!(
+            "{prefix}├ {operation}{} ",
+            " ".repeat(column - operation.chars().count())
+        );
+        let under = format!(
+            "{prefix}{}",
+            " ".repeat(lead.chars().count() - prefix.chars().count())
+        );
+        let mut wrapped = Vec::new();
+        let mut current = lead;
+        for (index, arm) in first.arms.iter().enumerate() {
+            let arm = format_arm_inline(arm);
+            if index == 0 {
+                current.push_str(&arm);
+            } else if current.chars().count() + 3 + arm.chars().count() <= width {
+                current.push_str(&format!(" │ {arm}"));
+            } else {
+                wrapped.push(std::mem::replace(&mut current, format!("{under}│ {arm}")));
+            }
+        }
+        wrapped.push(current);
+        lines.extend_wrapped(wrapped);
+    }
+    for arm in arms {
+        lines.mark(arm.line);
+        let arm_head = format_arm_head(arm);
+        let block: Option<&[SurfaceStmt]> = match &arm.target {
+            ArmTarget::Block(block) => Some(block),
+            ArmTarget::Stmt(stmt)
+                if format!("{prefix}└ {}", format_arm_inline(arm))
+                    .chars()
+                    .count()
+                    > width =>
+            {
+                Some(std::slice::from_ref(&**stmt))
+            }
+            _ => None,
+        };
+        let Some(block) = block else {
+            let tail = format_arm_target_inline(&arm.target)
+                .map_or_else(String::new, |target| format!(" → {target}"));
+            lines.extend_wrapped(lines.arm_lines(arm, prefix, "└", &arm_head, &tail));
+            continue;
+        };
+        lines.extend_wrapped(lines.arm_lines(arm, prefix, "└", &arm_head, " →"));
+        let first = lines.text.len();
+        for child in block {
+            format_stmt(child, &format!("{prefix}  ┆ "), lines);
+        }
+        // A statement moved below its arm was written on the arm's line:
+        // no comment goes between them.
+        if !matches!(arm.target, ArmTarget::Block(_)) {
+            lines.continued.extend(first..lines.text.len());
+        }
     }
 }
 
@@ -16140,6 +16881,10 @@ fn format_stmt(stmt: &SurfaceStmt, prefix: &str, lines: &mut FormatLines) {
             written_operand,
             gives,
         } => {
+            if let SurfaceOperand::First(firsts) = operand {
+                format_first(*line, site.as_ref(), firsts, arms, prefix, lines);
+                return;
+            }
             let head = decision_head(gives.as_ref(), site.as_ref(), *adapter, operand);
 
             let has_block = arms
