@@ -5603,6 +5603,35 @@ two readers that a checked program gives no temporary, a slot of the
 same size, and a fault that no wait finds pending). The 1,005 tests of
 the crate pass on the change.
 
+**`await first` in compiled code, in a member task** (17 December 2026,
+oracle section 16.237). Compiled code has the form in every task: a
+member at the form parks with a record in its frame that its header
+names, and the scheduler asks at the start of each turn, after the root,
+whether such a member is cancelled or has an operand complete, as the
+oracle's step does; the host is offered its operations in spawn order
+among the members and in written order within each, and withdraws them
+where the member or the root is cancelled, where one completes, where
+the member is stopped and where a member's fault reaches it there. A
+member at the form is never the waiter of a link or a set: the scheduler
+polls, so that the host withdraws at the start of the turn and not in
+the turn of the task that gives or is done. The stand-in
+`codegen::first_not_compiled` is gone, and compiled code refuses no
+program with the form. The generator writes no form, so no campaign
+reaches one: `await first` is not done. The 39 runs of the clause file of
+section 16.233 that end, the 27 of `members.core` and the 8 of
+`member_links.core`, two files written for this step that the checker
+accepts whole, end in compiled code as in the oracle and the erased
+semantics, at both widths and both levels, and clang accepts the code
+and the header of the three in the C interface
+(`v2/tests/first_native.rs`). A C host shows what no native run can: a
+member stopped where it is ready, the operation that won complete,
+writes back what the host wrote behind a view, into a place of the
+entry's caller. Of 58 breaks of the new code, 43 failed a test at once
+and 2, which did not build, fail one written again; 12 showed a test
+that was missing, written; one passes every test and stays, explained in
+the oracle's section (a count that spares the scheduler a scan). The
+1,005 tests of the crate pass on the change.
+
 ## 8. Rails reader and formatter (`surface.rs`)
 
 **RS1. 1 of the 17 corpus files reads** **(reproduced)**, and that one prints

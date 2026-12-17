@@ -1,22 +1,30 @@
-//! `await first` in compiled code ([E-First], [W18]; core section 6.12) in
-//! a task that is not a member of a set: the root of a run and the defined
-//! controls and boundaries that it awaits or supervises. A member's form is
-//! refused before code is emitted (`first_not_compiled`, a stand-in).
+//! `await first` in compiled code ([E-First], [W18]; core section 6.12).
 //!
 //! The task evaluates the operands of the operations in written order. If
-//! an operand is complete or the root is cancelled, the host is not asked
+//! an operand is complete or the task is cancelled, the host is not asked
 //! and what the operations of the host were given by value is released;
-//! otherwise the host starts them, in written order. The task then waits in
-//! `@vn2_first_wait`, which asks at the start of each turn, as the oracle
-//! does, whether it is ready: the root is cancelled, or an operand is
-//! complete (a link of `take` that is not open, a set of `next` with no
-//! member or one that is done). At that turn the host withdraws every
-//! operation that it started, in written order; where no task is ready,
-//! the host is offered the task's operations before those of the members
-//! that wait for it, and where it completes one of them, it withdraws the
-//! others. With the turn again exactly one site completes: the operation
-//! that the host completed, or the first complete operand in written order,
-//! or the form's own, with `cancelled`.
+//! otherwise the host starts them, in written order. The task then waits
+//! until, at the start of a turn, as the oracle asks, it is cancelled or an
+//! operand is complete (a link of `take` that is not open, a set of `next`
+//! with no member or one that is done), and at that turn the host withdraws
+//! every operation that it started, in written order; or until the host,
+//! where no task is ready, completes one of its operations, and withdraws
+//! the others. With the turn again exactly one site completes: the
+//! operation that the host completed, or the first complete operand in
+//! written order, or the form's own, with `cancelled`.
+//!
+//! A task that is not a member of a set (the root of a run and the defined
+//! controls and boundaries that it awaits or supervises) waits in
+//! `@vn2_first_wait`, which asks at each turn, and the host is offered its
+//! operations before those of the members. A member task, or a defined
+//! control or boundary that one awaits or supervises, gives up its turn
+//! with a record of the form in its frame, which its header names where a
+//! single request of the host would be. The scheduler polls such a record
+//! at the start of each turn after the root (`@vn2_poll_firsts`), offers
+//! its operations in spawn order and written order (`@vn2_select_host`),
+//! withdraws them where the task is cancelled (`@vn2_withdraw_members`),
+//! and the task's code withdraws them where it is stopped or a member's
+//! fault arrives for it.
 use super::*;
 use crate::typed::{Arm, FIRST_ALTERNATIVES, FirstOperand};
 
@@ -50,10 +58,14 @@ struct Host {
 enum Waited {
     /// The operation of the host at this index among the operations.
     Host(usize),
-    /// `take`: the link of the future, read through its borrow, and the
-    /// slot of what was given.
-    Take { link: String, given: String },
-    /// `next`: the set and its address.
+    /// `take`: the link of the future, read through its borrow, its index
+    /// among the links of the form, and the slot of what was given.
+    Take {
+        link: String,
+        at: usize,
+        given: String,
+    },
+    /// `next`: the set and its address where the form is entered.
     Next {
         set: VarId,
         producer: ControlId,
@@ -61,9 +73,10 @@ enum Waited {
     },
 }
 
-/// The code of an `await first` statement in a task that is not a member.
-/// `unwind` unwinds the statement with a message, and `stop` stops its
-/// activation ([E-Stop]); both serve where a member's fault arrives.
+/// The code of an `await first` statement. `unwind` unwinds the statement
+/// with a message, and `stop` stops its activation ([E-Stop]); both serve
+/// where a member's fault arrives, and `stop` where a member task is
+/// stopped at the form.
 pub(super) fn emit(
     em: &mut IrEmitter<'_, '_>,
     body: &ControlBody,
@@ -72,17 +85,15 @@ pub(super) fn emit(
     unwind: &dyn Fn(&mut IrEmitter<'_, '_>, &str),
     stop: &tasks::Emit<'_>,
 ) {
-    assert!(
-        em.resume_points.is_none(),
-        "a member's `await first` is refused before code is emitted"
-    );
     em.reg.needed_first = true;
     let program = em.program;
+    let member = em.resume_points.is_some();
 
     // The operands of the operations, in written order.
     let mut hosts: Vec<Host> = Vec::new();
     let mut waited = Vec::new();
     let mut reads = Vec::new();
+    let mut takes = 0;
     for operand in form.operands {
         match &operand.op_kind {
             Operation::AwaitControl(control) => {
@@ -148,7 +159,12 @@ pub(super) fn emit(
                 let ty = em.llvm_ty(&contract[0].fields[0].ty);
                 let given = em.alloc_temp(&ty);
                 reads.push(read);
-                waited.push(Waited::Take { link, given });
+                waited.push(Waited::Take {
+                    link,
+                    at: takes,
+                    given,
+                });
+                takes += 1;
             }
             Operation::AwaitNext(set, producer) => {
                 let pool = em.fresh_reg();
@@ -223,71 +239,43 @@ pub(super) fn emit(
     let link_array = addresses(em, links);
     let pool_array = addresses(em, pools);
 
-    // Complete or cancelled where the form is entered: the host is not
-    // asked, and the inputs of its operations are released in written
-    // order. Otherwise it starts them, in written order.
-    let flag = em.fresh_reg();
-    let skip = em.fresh_reg();
-    let release = em.fresh_label("first_release");
-    let start = em.fresh_label("first_start");
-    let wait = em.fresh_label("first_wait");
-    let _ = writeln!(em.code, "  {flag} = load i1, ptr @vn2_root_cancelled");
-    let complete = if m + n == 0 {
-        "false".to_string()
-    } else {
-        let complete = em.fresh_reg();
-        let _ = writeln!(
-            em.code,
-            "  {complete} = call fastcc i1 @vn2_first_complete(ptr {link_array}, i64 {m}, ptr {pool_array}, i64 {n})"
-        );
-        complete
+    let k = hosts.len();
+    let wait = Wait {
+        entries: &entries,
+        k,
+        links: &link_array,
+        m,
+        pools: &pool_array,
+        n,
     };
-    let _ = writeln!(
-        em.code,
-        "  {skip} = or i1 {flag}, {complete}\n  br i1 {skip}, label %{release}, label %{start}\n{release}:"
-    );
-    for host in &hosts {
-        let released = em.fresh_reg();
-        let _ = writeln!(
-            em.code,
-            "  {released} = call fastcc i32 @vn2_cancel_host_{}(ptr {}, i1 false)",
-            host.control, host.request
-        );
-    }
-    let _ = writeln!(em.code, "  br label %{wait}\n{start}:");
-    for host in &hosts {
-        let name = symbol_name(&program.controls[host.control].name);
-        let _ = writeln!(
-            em.code,
-            "  call void @vn2_start_{name}(ptr {})",
-            host.request
-        );
-    }
-    let started = em.fresh_reg();
-    let won = em.fresh_reg();
-    let scheduler = if em.reg.has_task_sets {
-        tasks::owner_scheduler(body)
+    let (won, scheduler) = if member {
+        let finish_stopped = |em: &mut IrEmitter<'_, '_>| {
+            // What the host may change behind a view is written back, and
+            // the temporaries are done, as where any await is stopped.
+            for host in &hosts {
+                host.views
+                    .finish(em, &program.controls[host.control], None, &host.out_slots);
+                for temp in &host.temps {
+                    if let ReadOperand::OwnedTemp { owner, ty, .. } = temp {
+                        em.emit_drop_ptr(owner, ty);
+                    }
+                }
+            }
+            for read in &reads {
+                if let ReadOperand::OwnedTemp { owner, ty, .. } = read {
+                    em.emit_drop_ptr(owner, ty);
+                }
+            }
+            stop(em);
+        };
+        let won = member_wait(em, &hosts, &wait, &finish_stopped);
+        (won, "%task_scheduler")
     } else {
-        "null"
+        root_wait(em, body, &hosts, &wait)
     };
-    let _ = writeln!(
-        em.code,
-        "  br label %{wait}\n{wait}:\n  {started} = phi i1 [ false, %{release} ], [ true, %{start} ]
-  {won} = call fastcc i64 @vn2_first_wait(ptr {scheduler}, ptr {entries}, i64 {}, ptr {link_array}, i64 {m}, ptr {pool_array}, i64 {n}, i1 {started})",
-        hosts.len()
-    );
     // The tag of each operation of the host, which is its completion where
     // it is the one that won.
-    let mut tags = Vec::new();
-    for index in 0..hosts.len() {
-        let slot = em.fresh_reg();
-        let tag = em.fresh_reg();
-        let _ = writeln!(
-            em.code,
-            "  {slot} = getelementptr %vn2.first_host, ptr {entries}, i64 {index}, i32 3\n  {tag} = load i32, ptr {slot}"
-        );
-        tags.push(tag);
-    }
+    let tags = load_tags(em, &entries, k);
 
     // What the host may change behind a view is written back, with the
     // places that the operation that won gives into it, and the
@@ -323,40 +311,7 @@ pub(super) fn emit(
     // what the operation that won gave, a payload or a fault, is released;
     // the others were withdrawn by the wait.
     if em.member_faults {
-        let release = |em: &mut IrEmitter<'_, '_>| {
-            for (index, host) in hosts.iter().enumerate() {
-                let contract = &program.controls[host.control].contract;
-                let owns = host.fault.is_some()
-                    || contract
-                        .iter()
-                        .flat_map(|alternative| &alternative.fields)
-                        .any(|field| needs_runtime_cleanup(program, &field.ty));
-                if !owns {
-                    continue;
-                }
-                let this = em.fresh_reg();
-                let given = em.fresh_label("first_given");
-                let done = em.fresh_label("first_released");
-                let _ = writeln!(
-                    em.code,
-                    "  {this} = icmp eq i64 {won}, {index}\n  br i1 {this}, label %{given}, label %{done}\n{given}:"
-                );
-                if let Some(fault) = &host.fault {
-                    let faulted = em.fresh_reg();
-                    let message = em.fresh_label("first_host_fault");
-                    let result = em.fresh_label("first_host_result");
-                    let _ = writeln!(
-                        em.code,
-                        "  {faulted} = icmp eq i32 {}, -1\n  br i1 {faulted}, label %{message}, label %{result}\n{message}:",
-                        tags[index]
-                    );
-                    em.emit_drop_ptr(fault, &Type::String);
-                    let _ = writeln!(em.code, "  br label %{result}\n{result}:");
-                }
-                release_alternative_fields(em, &tags[index], contract, &host.out_slots);
-                let _ = writeln!(em.code, "  br label %{done}\n{done}:");
-            }
-        };
+        let release = |em: &mut IrEmitter<'_, '_>| release_given(em, &hosts, &won, &tags);
         tasks::member_fault(em, body, scheduler, None, &release, unwind, stop);
     }
 
@@ -411,10 +366,18 @@ pub(super) fn emit(
     for (operand, part) in form.operands.iter().zip(&waited) {
         match part {
             Waited::Host(_) => {}
-            Waited::Take { link, given } => {
+            Waited::Take { at, given, .. } => {
                 let Operation::AwaitTake { contract } = &operand.op_kind else {
                     unreachable!("the operand of a link is `take`");
                 };
+                // The link as the form was entered, from the frame where the
+                // task gave up its turn.
+                let slot = em.fresh_reg();
+                let link = em.fresh_reg();
+                let _ = writeln!(
+                    em.code,
+                    "  {slot} = getelementptr ptr, ptr {link_array}, i64 {at}\n  {link} = load ptr, ptr {slot}"
+                );
                 let promised = &contract[0].fields[0].ty;
                 let layout = links::layout(program, promised, em.reg.usize_bits);
                 let ll = em.llvm_ty(promised);
@@ -438,11 +401,9 @@ pub(super) fn emit(
                 arms(em, operand, "1", &slots, bits, form.next);
                 let _ = writeln!(em.code, "{open}:");
             }
-            Waited::Next {
-                set,
-                producer,
-                pool,
-            } => {
+            Waited::Next { set, producer, .. } => {
+                let pool = em.fresh_reg();
+                let _ = writeln!(em.code, "  {pool} = load ptr, ptr %slot_{set}");
                 let deliver = em.fresh_reg();
                 let taken = em.fresh_label("first_next");
                 let waits = em.fresh_label("first_next_waits");
@@ -450,7 +411,7 @@ pub(super) fn emit(
                     em.code,
                     "  {deliver} = call fastcc i1 @vn2_can_deliver(ptr {pool})\n  br i1 {deliver}, label %{taken}, label %{waits}\n{taken}:"
                 );
-                let (tag, slots) = tasks::next_result(em, *set, *producer, pool);
+                let (tag, slots) = tasks::next_result(em, *set, *producer, &pool);
                 arms(em, operand, &tag, &slots, bits, form.next);
                 let _ = writeln!(em.code, "{waits}:");
             }
@@ -466,6 +427,264 @@ pub(super) fn emit(
         let _ = writeln!(em.code, "  store i1 true, ptr %bit_{bit}");
     }
     let _ = writeln!(em.code, "  br label %{}", form.next);
+}
+
+/// The operations of the host, the links and the sets of a form, as the
+/// wait reads them: arrays in the task's frame, or `null` where empty.
+struct Wait<'w> {
+    entries: &'w str,
+    k: usize,
+    links: &'w str,
+    m: usize,
+    pools: &'w str,
+    n: usize,
+}
+
+/// Where the form is entered. Complete or cancelled, the host is not asked,
+/// and the inputs of its operations are released in written order: the
+/// block that the first label names does that and goes to `released`.
+/// Otherwise the host starts them, in written order, in the block that the
+/// second label names, which the caller ends.
+fn enter(
+    em: &mut IrEmitter<'_, '_>,
+    hosts: &[Host],
+    wait: &Wait<'_>,
+    released: &str,
+) -> (String, String) {
+    let program = em.program;
+    let flag = em.fresh_reg();
+    let skip = em.fresh_reg();
+    let release = em.fresh_label("first_release");
+    let start = em.fresh_label("first_start");
+    // In a member's turn the flag is that of the task ([E-Cancel]).
+    let _ = writeln!(em.code, "  {flag} = load i1, ptr @vn2_root_cancelled");
+    let complete = if wait.m + wait.n == 0 {
+        "false".to_string()
+    } else {
+        let complete = em.fresh_reg();
+        let _ = writeln!(
+            em.code,
+            "  {complete} = call fastcc i1 @vn2_first_complete(ptr {}, i64 {}, ptr {}, i64 {})",
+            wait.links, wait.m, wait.pools, wait.n
+        );
+        complete
+    };
+    let _ = writeln!(
+        em.code,
+        "  {skip} = or i1 {flag}, {complete}\n  br i1 {skip}, label %{release}, label %{start}\n{release}:"
+    );
+    for host in hosts {
+        let dropped = em.fresh_reg();
+        let _ = writeln!(
+            em.code,
+            "  {dropped} = call fastcc i32 @vn2_cancel_host_{}(ptr {}, i1 false)",
+            host.control, host.request
+        );
+    }
+    let _ = writeln!(em.code, "  br label %{released}\n{start}:");
+    for host in hosts {
+        let name = symbol_name(&program.controls[host.control].name);
+        let _ = writeln!(
+            em.code,
+            "  call void @vn2_start_{name}(ptr {})",
+            host.request
+        );
+    }
+    (release, start)
+}
+
+/// The wait of a task that is not a member, in `@vn2_first_wait`. Gives the
+/// register of the index of the operation that the host completed, or -1,
+/// and the scheduler at which a member's fault arrives.
+fn root_wait(
+    em: &mut IrEmitter<'_, '_>,
+    body: &ControlBody,
+    hosts: &[Host],
+    wait: &Wait<'_>,
+) -> (String, &'static str) {
+    let waits = em.fresh_label("first_wait");
+    let (release, start) = enter(em, hosts, wait, &waits);
+    let started = em.fresh_reg();
+    let won = em.fresh_reg();
+    let scheduler = if em.reg.has_task_sets {
+        tasks::owner_scheduler(body)
+    } else {
+        "null"
+    };
+    let _ = writeln!(
+        em.code,
+        "  br label %{waits}\n{waits}:\n  {started} = phi i1 [ false, %{release} ], [ true, %{start} ]
+  {won} = call fastcc i64 @vn2_first_wait(ptr {scheduler}, ptr {}, i64 {}, ptr {}, i64 {}, ptr {}, i64 {}, i1 {started})",
+        wait.entries, wait.k, wait.links, wait.m, wait.pools, wait.n
+    );
+    (won, scheduler)
+}
+
+/// The wait of a member task, or of a defined control or boundary that one
+/// awaits or supervises. The task gives up its turn with the record of the
+/// form in its frame: ready where the form is entered complete or
+/// cancelled, and otherwise parked at it (`@vn2_member_first`). With the
+/// turn again the record holds the index of the operation that the host
+/// completed, or -1, or -5 where the task still waits and a member's fault
+/// arrived for it ([E-MemberFault]): the host withdraws every operation of
+/// the form then. Stopped at the form ([E-Stop]), the task withdraws the
+/// operations where it waits, or releases what the one that won gave, and
+/// `finish_stopped` ends its activation. Gives the register of the index.
+fn member_wait(
+    em: &mut IrEmitter<'_, '_>,
+    hosts: &[Host],
+    wait: &Wait<'_>,
+    finish_stopped: &tasks::Emit<'_>,
+) -> String {
+    let record = em.alloc_temp("%vn2.member_first");
+    let fields = [
+        ("ptr", "null".to_string()),
+        ("ptr", wait.entries.to_string()),
+        ("i32", "-1".to_string()),
+        ("i64", wait.k.to_string()),
+        ("ptr", wait.links.to_string()),
+        ("i64", wait.m.to_string()),
+        ("ptr", wait.pools.to_string()),
+        ("i64", wait.n.to_string()),
+    ];
+    for (index, (ty, value)) in fields.iter().enumerate() {
+        let field = em.fresh_reg();
+        let _ = writeln!(
+            em.code,
+            "  {field} = getelementptr %vn2.member_first, ptr {record}, i32 0, i32 {index}\n  store {ty} {value}, ptr {field}"
+        );
+    }
+    let given_up = em.fresh_label("first_given_up");
+    enter(em, hosts, wait, &given_up);
+    if wait.k > 0 {
+        // The host is asked for the operations where no task is ready, and
+        // withdraws them where the task is cancelled, as at a single await
+        // of a member (`@vn2_member_host`).
+        let sweep = em.fresh_reg();
+        let idle = em.fresh_reg();
+        let _ = writeln!(
+            em.code,
+            "  {sweep} = getelementptr %vn2.scheduler, ptr %task_scheduler, i32 0, i32 4
+  store ptr @vn2_withdraw_members, ptr {sweep}
+  {idle} = getelementptr %vn2.scheduler, ptr %task_scheduler, i32 0, i32 3
+  store ptr @vn2_select_host, ptr {idle}"
+        );
+    }
+    let points = em.resume_points.as_mut().expect("a member task");
+    let pc = points.len() + 1;
+    let resume = format!("member_first_{pc}");
+    points.push(resume.clone());
+    let _ = writeln!(
+        em.code,
+        "  call fastcc void @vn2_member_first(ptr %task_scheduler, ptr %task_member, ptr {record})
+  br label %{given_up}
+{given_up}:
+  store i32 {pc}, ptr %member_state
+  ret i32 -3
+{resume}:"
+    );
+    em.on_member_stop(|em| {
+        let slot = em.fresh_reg();
+        let state = em.fresh_reg();
+        let waits = em.fresh_reg();
+        let withdraw = em.fresh_label("first_stop_withdraw");
+        let given = em.fresh_label("first_stop_given");
+        let done = em.fresh_label("first_stop_released");
+        let _ = writeln!(
+            em.code,
+            "  {slot} = getelementptr %vn2.member_first, ptr {record}, i32 0, i32 2
+  {state} = load i32, ptr {slot}
+  {waits} = icmp eq i32 {state}, -5
+  br i1 {waits}, label %{withdraw}, label %{given}
+{withdraw}:
+  call fastcc void @vn2_first_withdraw(ptr {}, i64 {}, i64 -1)
+  br label %{done}
+{given}:",
+            wait.entries, wait.k
+        );
+        let won = em.fresh_reg();
+        let _ = writeln!(em.code, "  {won} = sext i32 {state} to i64");
+        let tags = load_tags(em, wait.entries, wait.k);
+        release_given(em, hosts, &won, &tags);
+        let _ = writeln!(em.code, "  br label %{done}\n{done}:");
+        finish_stopped(em);
+    });
+    let slot = em.fresh_reg();
+    let state = em.fresh_reg();
+    let waits = em.fresh_reg();
+    let withdraw = em.fresh_label("first_fault_withdraw");
+    let resumed = em.fresh_label("first_resumed");
+    let index = em.fresh_reg();
+    let won = em.fresh_reg();
+    let _ = writeln!(
+        em.code,
+        "  {slot} = getelementptr %vn2.member_first, ptr {record}, i32 0, i32 2
+  {state} = load i32, ptr {slot}
+  {waits} = icmp eq i32 {state}, -5
+  br i1 {waits}, label %{withdraw}, label %{resumed}
+{withdraw}:
+  call fastcc void @vn2_first_withdraw(ptr {}, i64 {}, i64 -1)
+  br label %{resumed}
+{resumed}:
+  {index} = select i1 {waits}, i32 -1, i32 {state}
+  {won} = sext i32 {index} to i64",
+        wait.entries, wait.k
+    );
+    won
+}
+
+/// The tag of each operation of the host in the entries at `entries`.
+fn load_tags(em: &mut IrEmitter<'_, '_>, entries: &str, k: usize) -> Vec<String> {
+    let mut tags = Vec::new();
+    for index in 0..k {
+        let slot = em.fresh_reg();
+        let tag = em.fresh_reg();
+        let _ = writeln!(
+            em.code,
+            "  {slot} = getelementptr %vn2.first_host, ptr {entries}, i64 {index}, i32 3\n  {tag} = load i32, ptr {slot}"
+        );
+        tags.push(tag);
+    }
+    tags
+}
+
+/// Releases what the operation of the host that won, the one at the index
+/// `won`, gave: its fault's message, or what its alternative holds. The
+/// others were withdrawn and gave nothing.
+fn release_given(em: &mut IrEmitter<'_, '_>, hosts: &[Host], won: &str, tags: &[String]) {
+    let program = em.program;
+    for (index, host) in hosts.iter().enumerate() {
+        let contract = &program.controls[host.control].contract;
+        let owns = host.fault.is_some()
+            || contract
+                .iter()
+                .flat_map(|alternative| &alternative.fields)
+                .any(|field| needs_runtime_cleanup(program, &field.ty));
+        if !owns {
+            continue;
+        }
+        let this = em.fresh_reg();
+        let given = em.fresh_label("first_given");
+        let done = em.fresh_label("first_released");
+        let _ = writeln!(
+            em.code,
+            "  {this} = icmp eq i64 {won}, {index}\n  br i1 {this}, label %{given}, label %{done}\n{given}:"
+        );
+        if let Some(fault) = &host.fault {
+            let faulted = em.fresh_reg();
+            let message = em.fresh_label("first_host_fault");
+            let result = em.fresh_label("first_host_result");
+            let _ = writeln!(
+                em.code,
+                "  {faulted} = icmp eq i32 {}, -1\n  br i1 {faulted}, label %{message}, label %{result}\n{message}:",
+                tags[index]
+            );
+            em.emit_drop_ptr(fault, &Type::String);
+            let _ = writeln!(em.code, "  br label %{result}\n{result}:");
+        }
+        release_alternative_fields(em, &tags[index], contract, &host.out_slots);
+        let _ = writeln!(em.code, "  br label %{done}\n{done}:");
+    }
 }
 
 /// The bit of the alternative at `position` of `site`, where a formula
@@ -519,29 +738,50 @@ fn arms(
     }
 }
 
-/// The type of an operation of the host among the operands, with the
-/// declarations of a module whose program has an `await first`: the code
-/// of a body allocates it, which LLVM reads only after the type.
+/// The type of an operation of the host among the operands, and, where the
+/// program has a task set, that of the record of a member task at the
+/// form, with the declarations of a module whose program has an `await
+/// first`: the code of a body allocates them, which LLVM reads only after
+/// the types.
 pub(super) fn emit_type(out: &mut String, program: &Program) {
-    if in_program(program) {
-        out.push_str(
-            "; An operation of the host among the operands of `await first`: its
+    if !in_program(program) {
+        return;
+    }
+    out.push_str(
+        "; An operation of the host among the operands of `await first`: its
 ; request, its completion, its withdrawal and the tag it completed with.
 %vn2.first_host = type { ptr, ptr, ptr, i32 }
+",
+    );
+    if tasks::uses_sets(program) {
+        out.push_str(
+            "; A member task at `await first`: null where a single request has its own,
+; the operations of the host, the state of the form (-5 while the task
+; waits, then the index of the operation that the host completed, or -1),
+; their count, the links of its `take` operands and their count, and the
+; sets of its `next` operands and their count.
+%vn2.member_first = type { ptr, ptr, i32, i64, ptr, i64, ptr, i64 }
 ",
         );
     }
 }
 
 /// The routines of the wait, for a module whose program has an `await
-/// first` in a task that is not a member. `scheduled`: the program has a
-/// task set, and the task may share its run with members. `hosts`: an
-/// operation of the host may be among the operands.
+/// first`. `scheduled`: the program has a task set, and the task may share
+/// its run with members; the scheduler then has the routines of a member
+/// at the form, or, where the program has no form, routines that find
+/// none. `hosts`: an operation of the host may be among the operands.
 pub(super) fn emit_support(out: &mut String, reg: &RuntimeRegistry<'_>) {
+    if reg.has_task_sets && !reg.needed_first {
+        out.push_str(NO_FORM);
+    }
     if !reg.needed_first {
         return;
     }
     let scheduled = reg.has_task_sets;
+    if scheduled {
+        out.push_str(MEMBERS);
+    }
     let hosts = !host_wait::targets(reg.program).is_empty();
     out.push_str(
         "; [E-First]: the host withdraws every operation of the form that it started
@@ -654,18 +894,19 @@ ask:
     });
 }
 
-/// The wait of a task with a scheduler: the root of a run that owns a set
-/// or inherits one, or with none (`%scheduler` null) in a program with
-/// sets. Returns the index of the operation that the host completed, whose
+/// The wait of a task that is not a member, with a scheduler: the root of a
+/// run that owns a set or inherits one, or with none (`%scheduler` null) in
+/// a program with sets. Returns the index of the operation that the host completed, whose
 /// tag is in its entry, or -1. A member's fault that arrives ends the wait
 /// too ([E-MemberFault]); the caller asks after it.
 const SCHEDULED: &str = "; [E-First] in a task that is not a member: it waits until it is
 ; cancelled, an operand is complete or the host completes one of its
 ; operations; at that turn the host withdraws every other one that it
 ; started. The members take their turns meanwhile, as at any await of
-; their owner, and the host is offered the task's operations first, then
-; those of the members that wait for it. Returns the index of the
-; operation that the host completed, or -1.
+; their owner, and are asked the same after it at the start of each turn;
+; the host is offered the task's operations first, then those of the
+; members that wait for it. Returns the index of the operation that the
+; host completed, or -1.
 define internal fastcc i64 @vn2_first_wait(ptr %scheduler, ptr %hosts, i64 %k, ptr %links, i64 %m, ptr %pools, i64 %n, i1 %started) {
 entry:
   %alone = icmp eq ptr %scheduler, null
@@ -697,19 +938,25 @@ members:
   br i1 %undelivered, label %faulted, label %parked
 parked:
   call fastcc void @vn2_cancel_parked(ptr %scheduler, i1 %flag)
-  %r = load i64, ptr %ready_slot
   br label %own
 own:
-  %ready = phi i64 [ 0, %others ], [ %r, %parked ]
-  br i1 %waits, label %operands, label %offer
+  br i1 %waits, label %operands, label %polled
 operands:
   %complete = call fastcc i1 @vn2_first_complete(ptr %links, i64 %m, ptr %pools, i64 %n)
-  br i1 %complete, label %withdraw, label %offer
+  br i1 %complete, label %withdraw, label %polled
 withdraw:
   call fastcc void @vn2_first_withdraw(ptr %hosts, i64 %k, i64 -1)
+  br label %polled
+polled:
+  %still = phi i1 [ %waits, %own ], [ true, %operands ], [ false, %withdraw ]
+  ; Then the members at `await first`, in spawn order.
+  br i1 %alone, label %offer, label %poll_members
+poll_members:
+  call fastcc void @vn2_poll_firsts(ptr %scheduler)
+  %r = load i64, ptr %ready_slot
   br label %offer
 offer:
-  %still = phi i1 [ %waits, %own ], [ true, %operands ], [ false, %withdraw ]
+  %ready = phi i64 [ 0, %polled ], [ %r, %poll_members ]
   %owner = xor i1 %still, true
   %offset = zext i1 %owner to i64
   %offered = add i64 %ready, %offset
@@ -797,6 +1044,194 @@ next_turn:
   br label %turn
 selected:
   ret i64 %won
+}
+
+";
+
+/// The routines of a member task at `await first`, for a program with a
+/// task set. The record of the form is in the task's frame, and its header
+/// names it where a single request of the host would be (`task_set.ll`).
+const MEMBERS: &str = "; [E-First] in a member task, which gives up its turn: the record of its
+; form is named in its header, which the scheduler and its routines read,
+; the operations of the host that it started are counted with those that
+; members wait for, and the forms with those that the scheduler polls.
+define internal fastcc void @vn2_member_first(ptr %scheduler, ptr %member, ptr %record) {
+entry:
+  %state = getelementptr %vn2.member_first, ptr %record, i32 0, i32 2
+  store i32 -5, ptr %state
+  %slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 6
+  store ptr %record, ptr %slot
+  %k_slot = getelementptr %vn2.member_first, ptr %record, i32 0, i32 3
+  %k = load i64, ptr %k_slot
+  %waiting = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 2
+  %h = load i64, ptr %waiting
+  %more = add i64 %h, %k
+  store i64 %more, ptr %waiting
+  %forms = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 8
+  %f = load i64, ptr %forms
+  %more_forms = add i64 %f, 1
+  store i64 %more_forms, ptr %forms
+  call fastcc void @vn2_block_member(ptr %scheduler, ptr %member)
+  ret void
+}
+
+; The member no longer waits at its form: its operations leave the count
+; of those that members wait for, and its form that of the forms.
+define internal fastcc void @vn2_first_unpark(ptr %scheduler, ptr %record) {
+entry:
+  %k_slot = getelementptr %vn2.member_first, ptr %record, i32 0, i32 3
+  %k = load i64, ptr %k_slot
+  %waiting = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 2
+  %h = load i64, ptr %waiting
+  %fewer = sub i64 %h, %k
+  store i64 %fewer, ptr %waiting
+  %forms = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 8
+  %f = load i64, ptr %forms
+  %fewer_forms = sub i64 %f, 1
+  store i64 %fewer_forms, ptr %forms
+  ret void
+}
+
+; [E-First]: the member is ready, where it is in spawn order. The host
+; withdraws every operation of its form that it started but the one at
+; `%kept`, in written order, and the record holds `%kept`.
+define internal fastcc void @vn2_first_ready(ptr %scheduler, ptr %member, ptr %record, i64 %kept) {
+entry:
+  %hosts_slot = getelementptr %vn2.member_first, ptr %record, i32 0, i32 1
+  %hosts = load ptr, ptr %hosts_slot
+  %k_slot = getelementptr %vn2.member_first, ptr %record, i32 0, i32 3
+  %k = load i64, ptr %k_slot
+  call fastcc void @vn2_first_withdraw(ptr %hosts, i64 %k, i64 %kept)
+  %state = getelementptr %vn2.member_first, ptr %record, i32 0, i32 2
+  %won = trunc i64 %kept to i32
+  store i32 %won, ptr %state
+  %slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 6
+  store ptr null, ptr %slot
+  %flag = getelementptr %vn2.member_header, ptr %member, i32 0, i32 3
+  store i1 false, ptr %flag
+  %ready = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 1
+  %r = load i64, ptr %ready
+  %nr = add i64 %r, 1
+  store i64 %nr, ptr %ready
+  call fastcc void @vn2_first_unpark(ptr %scheduler, ptr %record)
+  ret void
+}
+
+; [E-First]: the host completes the operation at `%index` of the member's
+; form, and withdraws the others.
+define internal fastcc void @vn2_first_complete_member(ptr %scheduler, ptr %member, ptr %record, i64 %index) {
+entry:
+  %hosts_slot = getelementptr %vn2.member_first, ptr %record, i32 0, i32 1
+  %hosts = load ptr, ptr %hosts_slot
+  %host = getelementptr %vn2.first_host, ptr %hosts, i64 %index
+  %request = load ptr, ptr %host
+  %complete_slot = getelementptr %vn2.first_host, ptr %host, i32 0, i32 1
+  %complete = load ptr, ptr %complete_slot
+  %tag = call i32 %complete(ptr %request)
+  %tag_slot = getelementptr %vn2.first_host, ptr %host, i32 0, i32 3
+  store i32 %tag, ptr %tag_slot
+  call fastcc void @vn2_first_ready(ptr %scheduler, ptr %member, ptr %record, i64 %index)
+  ret void
+}
+
+; The operations of the member's form, offered to the host from `%i` on, in
+; written order: the states of their requests, each with the member.
+; Returns the index after them.
+define internal fastcc i64 @vn2_first_offer(ptr %record, ptr %states, ptr %frames, i64 %i, ptr %member) {
+entry:
+  %hosts_slot = getelementptr %vn2.member_first, ptr %record, i32 0, i32 1
+  %hosts = load ptr, ptr %hosts_slot
+  %k_slot = getelementptr %vn2.member_first, ptr %record, i32 0, i32 3
+  %k = load i64, ptr %k_slot
+  %none = icmp eq i64 %k, 0
+  br i1 %none, label %done, label %offer
+offer:
+  %j = phi i64 [ 0, %entry ], [ %j_next, %offer ]
+  %host = getelementptr %vn2.first_host, ptr %hosts, i64 %j
+  %request = load ptr, ptr %host
+  %state = load ptr, ptr %request
+  %at = add i64 %i, %j
+  %state_slot = getelementptr ptr, ptr %states, i64 %at
+  store ptr %state, ptr %state_slot
+  %frame_slot = getelementptr ptr, ptr %frames, i64 %at
+  store ptr %member, ptr %frame_slot
+  %j_next = add i64 %j, 1
+  %end = icmp eq i64 %j_next, %k
+  br i1 %end, label %done, label %offer
+done:
+  %after = add i64 %i, %k
+  ret i64 %after
+}
+
+; [E-First] at the start of a turn, after the root: a member at the form is
+; ready where it is cancelled or an operand of its form is complete, and
+; the host withdraws its operations then; members in spawn order.
+define internal fastcc void @vn2_poll_firsts(ptr %scheduler) {
+entry:
+  %forms_slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 8
+  %forms = load i64, ptr %forms_slot
+  %none = icmp eq i64 %forms, 0
+  br i1 %none, label %done, label %scan
+scan:
+  %link = phi ptr [ %scheduler, %entry ], [ %member, %advance ]
+  %member = load ptr, ptr %link
+  %end = icmp eq ptr %member, null
+  br i1 %end, label %done, label %inspect
+inspect:
+  %wait_slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 6
+  %wait = load ptr, ptr %wait_slot
+  %parked = icmp ne ptr %wait, null
+  br i1 %parked, label %kind, label %advance
+kind:
+  %request = load ptr, ptr %wait
+  %form = icmp eq ptr %request, null
+  br i1 %form, label %check, label %advance
+check:
+  %local_slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 4
+  %local = load i1, ptr %local_slot
+  %root = load i1, ptr @vn2_root_cancelled
+  %cancelled = or i1 %local, %root
+  br i1 %cancelled, label %ready, label %operands
+operands:
+  %links_slot = getelementptr %vn2.member_first, ptr %wait, i32 0, i32 4
+  %links = load ptr, ptr %links_slot
+  %m_slot = getelementptr %vn2.member_first, ptr %wait, i32 0, i32 5
+  %m = load i64, ptr %m_slot
+  %pools_slot = getelementptr %vn2.member_first, ptr %wait, i32 0, i32 6
+  %pools = load ptr, ptr %pools_slot
+  %n_slot = getelementptr %vn2.member_first, ptr %wait, i32 0, i32 7
+  %n = load i64, ptr %n_slot
+  %complete = call fastcc i1 @vn2_first_complete(ptr %links, i64 %m, ptr %pools, i64 %n)
+  br i1 %complete, label %ready, label %advance
+ready:
+  call fastcc void @vn2_first_ready(ptr %scheduler, ptr %member, ptr %wait, i64 -1)
+  br label %advance
+advance:
+  br label %scan
+done:
+  ret void
+}
+
+";
+
+/// The same routines where no task of the program waits at `await first`:
+/// the scheduler polls no form, and no header names one.
+const NO_FORM: &str = "; No task of this program waits at `await first`: the scheduler polls no
+; form, and no header of a member names one.
+define internal fastcc void @vn2_poll_firsts(ptr %scheduler) alwaysinline nounwind {
+  ret void
+}
+define internal fastcc void @vn2_first_unpark(ptr %scheduler, ptr %record) nounwind {
+  unreachable
+}
+define internal fastcc void @vn2_first_ready(ptr %scheduler, ptr %member, ptr %record, i64 %kept) nounwind {
+  unreachable
+}
+define internal fastcc void @vn2_first_complete_member(ptr %scheduler, ptr %member, ptr %record, i64 %index) nounwind {
+  unreachable
+}
+define internal fastcc i64 @vn2_first_offer(ptr %record, ptr %states, ptr %frames, i64 %i, ptr %member) nounwind {
+  unreachable
 }
 
 ";

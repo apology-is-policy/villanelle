@@ -29,32 +29,8 @@ const ROOTS: &str = include_str!("first/roots.core");
 const LINKS: &str = include_str!("first/links.core");
 const ALONE: &str = include_str!("first/alone.core");
 const NEXT: &str = include_str!("first/next.core");
-
-/// A member whose defined callee has the form.
-const IN_A_CALLEE: &str =
-    "extern async control recv() ■ { got {n : u32} │ closed {} │ cancelled {} } uses io
-extern async control timer(ms : u32) ⊢ ms > 0 ■ { fired {} │ cancelled {} } uses io
-
-async control waits() ■ { got {} │ other {} } uses io
-    ⊤ ▷ w : Δ await first {
-            r : recv() ▸ got {n} │ closed {}
-            t : timer(5) ▸ fired {}
-        } ▸ cancelled {}
-    r.got ▷ ■ got {}
-    ⊤ ▷ ■ other {}
-
-async control member() ■ { done {} } uses io
-    ⊤ ▷ c : Δ await waits() ▸ got {} │ other {}
-    ⊤ ▷ ■ done {}
-
-async control root() ■ { done {} } uses io
-    ⊤ ▷ ~pool : tasks⟨member⟩ := tasks⟨member⟩()
-    ⊤ ▷ spawn member() into pool
-    ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
-    x.done ▷ y : Δ await next(pool) ▸ done {} │ empty {}
-    x.done ∧ y.done ▷ ⊥
-    ⊤ ▷ ■ done {}
-";
+const MEMBERS: &str = include_str!("first/members.core");
+const MEMBER_LINKS: &str = include_str!("first/member_links.core");
 
 #[path = "support/c_host.rs"]
 mod c_host;
@@ -222,61 +198,25 @@ fn callers<'a>(ir: &'a str, callee: &str) -> Vec<&'a str> {
     found
 }
 
-/// The stand-in: a form in a member task is refused before code is emitted,
-/// by the name of the first member with one, in `emit_llvm` and in the
-/// native harness, and by the name of a defined control that a member
-/// awaits. Without the members that wait at the form, the clause file is
-/// compiled.
+/// The runs of the whole clause file, at both widths: the root with the
+/// members of its sets, which take their turns while it waits, give to its
+/// links and are done for its `next`, and whose faults reach it at the
+/// form; and members that wait at the form among other members, the host
+/// offered their operations after the root's, that are cancelled there,
+/// stopped there and given a member's fault there.
 #[test]
-fn a_form_in_a_member_task_is_refused_by_name() {
-    let said =
-        "`await first` is not compiled yet in a member task: `holds_first` has one at line 251";
+fn the_runs_of_the_clause_file_agree() {
     let (program, specs) = script::native_runs(CLAUSES).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(codegen::first_not_compiled(&program), Err(said.to_string()));
-    assert_eq!(codegen::emit_llvm(&program, 64), Err(said.to_string()));
-    assert_eq!(
-        codegen::emit_native_harness_llvm(&program, &specs, 64),
-        Err(said.to_string())
-    );
-    // Without it, the next member with a form is named.
-    let source = without(&MEMBERS_AT_THE_FORM[..5]);
-    let (program, _) = script::native_runs(&source).unwrap_or_else(|error| panic!("{error}"));
-    let line = source
-        .lines()
-        .position(|line| line.starts_with("async control first_through("))
-        .expect("the member")
-        + 2;
-    assert_eq!(
-        codegen::first_not_compiled(&program),
-        Err(format!(
-            "`await first` is not compiled yet in a member task: `first_through` has one at line {line}"
-        ))
-    );
-    let (program, _) = script::native_runs(&without(MEMBERS_AT_THE_FORM))
-        .unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(codegen::first_not_compiled(&program), Ok(()));
-    // A form in a defined control that a member awaits.
-    let program = villanelle_v2::load(IN_A_CALLEE).unwrap_or_else(|error| panic!("{error}"));
-    let said = "`await first` is not compiled yet in a member task: `waits` has one at line 5";
-    assert_eq!(codegen::first_not_compiled(&program), Err(said.to_string()));
-    assert_eq!(codegen::emit_llvm(&program, 64), Err(said.to_string()));
-}
-
-/// The runs of the clause file whose forms are in tasks that are not
-/// members, at both widths: the root with the members of its sets, which
-/// take their turns while it waits, give to its links and are done for its
-/// `next`, and whose faults reach it at the form.
-#[test]
-fn the_runs_of_the_clause_file_in_tasks_that_are_not_members_agree() {
-    let source = without(MEMBERS_AT_THE_FORM);
-    let (program, specs) = script::native_runs(&source).unwrap_or_else(|error| panic!("{error}"));
     for usize_bits in [32, 64] {
         let ir = codegen::emit_native_harness_llvm(&program, &specs, usize_bits)
             .unwrap_or_else(|error| panic!("{error}"));
-        assert!(ir.contains("%vn2.scheduler"), "{usize_bits}");
+        assert!(
+            !callers(&ir, "@vn2_member_first").is_empty(),
+            "{usize_bits}"
+        );
         agree("e_first.core", &program, &specs, usize_bits);
     }
-    assert_eq!(specs.len(), 33);
+    assert_eq!(specs.len(), 39);
 }
 
 /// A program with no task set: the task is alone in its run, and its wait
@@ -351,18 +291,55 @@ fn the_runs_of_the_roots_file_agree_in_compiled_code() {
     assert_eq!(specs.len(), 23);
 }
 
+/// Members at the form (`first/members.core`, checked whole): two members
+/// at the form with one that waits for the host between them, whose
+/// operations the host is offered in spawn order and written order, and
+/// the second operation of the later one chosen; the two cancelled with the
+/// root, and by their owner in its turn, before its next operation of the
+/// host; a member at the form for a link that a sibling gives, and for a
+/// set of its own; a member's fault that reaches an owner at the form, or
+/// after the host completed an operation of it; a member stopped at the
+/// form, after which the host is asked for another member's operation, or
+/// where it is ready with the lease that the host gave it; members at the
+/// form for operations of the host and for a link alone, stopped where
+/// their owner takes a fault from the host; a member whose link is given
+/// while the root waits for the host, at a single await or at a form of
+/// its own; the root and a member complete at the same turn, the root's
+/// operations withdrawn first; the work of a boundary that a member
+/// supervises, at the form when a member's fault reaches it, after which
+/// the member goes on, and is cancelled by its owner where it waits for a
+/// set of its own; and a form in a defined control that a member awaits,
+/// its tag kept, and its owner stopped there.
+#[test]
+fn the_runs_of_the_members_file_agree_in_compiled_code() {
+    let (program, specs) = script::native_runs(MEMBERS).unwrap_or_else(|error| panic!("{error}"));
+    check::check(&program).unwrap_or_else(|error| panic!("members.core: {error}"));
+    for usize_bits in [32, 64] {
+        let ir = codegen::emit_native_harness_llvm(&program, &specs, usize_bits)
+            .unwrap_or_else(|error| panic!("{error}"));
+        assert!(
+            !callers(&ir, "@vn2_member_first").is_empty(),
+            "{usize_bits}"
+        );
+        agree("members.core", &program, &specs, usize_bits);
+    }
+    assert_eq!(specs.len(), 27);
+}
+
 /// A program with no operation of the host: its wait offers the host
 /// nothing, and a turn at which no task is ready is at rest. With a
-/// scheduler (`links.core`, and `next.core`, whose forms wait for sets
-/// alone, so that only the form asks the host whether the root is
-/// cancelled) and with the task alone in its run (the take of
-/// `written_order` and `rests` of the clause file).
+/// scheduler (`links.core`, `next.core`, whose forms wait for sets alone,
+/// so that only the form asks the host whether the root is cancelled, and
+/// `member_links.core`, where a member waits at the form for two links)
+/// and with the task alone in its run (the take of `written_order` and
+/// `rests` of the clause file).
 #[test]
 fn a_form_with_no_operation_of_the_host_asks_the_host_for_none() {
     let alone = only(&["written_order", "rests"]);
     for (label, source, scheduled, runs, rests) in [
         ("links.core", LINKS.to_string(), true, 6, true),
         ("next.core", NEXT.to_string(), true, 4, false),
+        ("member_links.core", MEMBER_LINKS.to_string(), true, 8, true),
         ("e_first.core takes", alone, false, 3, true),
     ] {
         let (program, specs) =
@@ -384,7 +361,9 @@ fn a_form_with_no_operation_of_the_host_asks_the_host_for_none() {
 
 /// The code of a program with the form and its C header are accepted by
 /// clang, unoptimized and optimized, at both widths: the module's own code
-/// asks the host through the C interface, which the header declares.
+/// asks the host through the C interface, which the header declares. In
+/// the clause file whole, `members.core` and `member_links.core`, members
+/// park at the form.
 #[test]
 fn the_code_and_the_header_of_a_program_with_the_form_are_accepted_by_clang() {
     let core = |source: &str| villanelle_v2::load(source).unwrap_or_else(|error| panic!("{error}"));
@@ -393,20 +372,32 @@ fn the_code_and_the_header_of_a_program_with_the_form_are_accepted_by_clang() {
     std::fs::create_dir_all(&directory).expect("a directory");
     let mut names = MEMBERS_AT_THE_FORM.to_vec();
     names.extend(OWNERS);
-    for (label, program) in [
-        ("e_first.core", core(&without(MEMBERS_AT_THE_FORM))),
-        ("e_first.core alone", core(&without(&names))),
-        ("first.rails", rails),
-        ("roots.core", core(ROOTS)),
-        ("links.core", core(LINKS)),
-        ("alone.core", core(ALONE)),
-        ("next.core", core(NEXT)),
+    for (label, program, members) in [
+        ("e_first.core", core(CLAUSES), true),
+        (
+            "e_first.core without members at the form",
+            core(&without(MEMBERS_AT_THE_FORM)),
+            false,
+        ),
+        ("e_first.core alone", core(&without(&names)), false),
+        ("first.rails", rails, false),
+        ("roots.core", core(ROOTS), false),
+        ("links.core", core(LINKS), false),
+        ("alone.core", core(ALONE), false),
+        ("next.core", core(NEXT), false),
+        ("members.core", core(MEMBERS), true),
+        ("member_links.core", core(MEMBER_LINKS), true),
     ] {
         for usize_bits in [32, 64] {
             let code = codegen::emit_llvm(&program, usize_bits)
                 .unwrap_or_else(|error| panic!("{label}: {error}"));
             assert!(
                 code.contains("define internal fastcc i64 @vn2_first_wait("),
+                "{label}"
+            );
+            assert_eq!(
+                code.contains("call fastcc void @vn2_member_first("),
+                members,
                 "{label}"
             );
             let module = directory.join("module.ll");
@@ -462,7 +453,10 @@ fn the_code_and_the_header_of_a_program_with_the_form_are_accepted_by_clang() {
 /// view is as the task had it. The host starts the two in written order,
 /// and neither where the root was cancelled before the form or an operand
 /// is complete as it is entered, and it is told of one turn of the task
-/// after each await.
+/// after each await. A member at the form, lent the place of the entry's
+/// caller, is stopped by its owner's fault where it is ready with the
+/// operation that won complete: what the host wrote is written back to the
+/// place, which the run leaves to the host.
 #[test]
 fn a_view_given_to_an_operation_of_the_form_is_written_back_where_it_wins() {
     c_host::run(

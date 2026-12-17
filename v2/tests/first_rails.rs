@@ -770,13 +770,11 @@ pub async control start() ■ got {n: u32} │ closed │ refused {code: u32} �
     );
 }
 
-/// Compiled code has the form of every task of the Rails file, none of
-/// which is a member of a set (`first_native.rs` runs it): the stand-in
-/// of review section 6 refuses only a form in a member task.
+/// Compiled code has the form of every task of the Rails file
+/// (`first_native.rs` runs it).
 #[test]
 fn compiled_code_has_the_rails_file() {
     let program = villanelle_v2::load_surface(RAILS).expect("resolves");
-    assert_eq!(codegen::first_not_compiled(&program), Ok(()));
     let code = codegen::emit_llvm(&program, 64).unwrap_or_else(|error| panic!("{error}"));
     assert!(code.contains("call fastcc i64 @vn2_first_wait("));
 }

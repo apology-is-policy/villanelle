@@ -401,50 +401,35 @@ fn the_forms_that_w18_lets_be_written_are_read() {
     assert!(villanelle_v2::load(&captured).is_err());
 }
 
-/// The stand-in of compiled code: `emit_llvm`, the native harness and the
-/// C header refuse a program with an `await first` in a member task, and
-/// name where it is: the clause file has one in the member `holds_first`.
+/// Compiled code has every form of the clause file, those in member tasks
+/// among them (`first_native.rs` runs it): `emit_llvm`, the native harness
+/// and `vn2 emit-c` accept it, and a member parks at its form in its own
+/// code (`codegen/first.rs`).
 #[test]
-fn compiled_code_refuses_a_form_in_a_member_task_by_name() {
-    let said =
-        "`await first` is not compiled yet in a member task: `holds_first` has one at line 251";
+fn compiled_code_has_every_form_of_the_clause_file() {
     let (program, specs) = script::native_runs(CLAUSES).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(codegen::first_not_compiled(&program), Err(said.to_string()));
-    assert_eq!(codegen::emit_llvm(&program, 64), Err(said.to_string()));
-    assert_eq!(
-        codegen::emit_native_harness_llvm(&program, &specs, 64),
-        Err(said.to_string())
-    );
-    let without = format!(
-        "{DECLS}async control c() ■ {{ out }} uses io\n⊤ ▷ r : Δ await recv() ▸ got {{n}} │ closed {{}} │ cancelled {{}}\n⊤ ▷ ■ out\n"
-    );
-    let program = villanelle_v2::load(&without).expect("reads");
-    assert_eq!(codegen::first_not_compiled(&program), Ok(()));
-    assert!(codegen::emit_llvm(&program, 64).is_ok());
-    // `vn2 emit-c` writes the header of compiled code, and refuses too.
+    let code = codegen::emit_llvm(&program, 64).unwrap_or_else(|error| panic!("{error}"));
+    assert!(code.contains("call fastcc void @vn2_member_first("));
+    assert!(code.contains("call fastcc i64 @vn2_first_wait("));
+    codegen::emit_native_harness_llvm(&program, &specs, 64)
+        .unwrap_or_else(|error| panic!("{error}"));
+    // `vn2 emit-c` writes the header of compiled code.
     let directory = std::env::temp_dir().join(format!("vn2-first-{}", std::process::id()));
     std::fs::create_dir_all(&directory).expect("a directory");
     std::fs::write(directory.join("first.core"), CLAUSES).expect("written");
-    std::fs::write(directory.join("without.core"), &without).expect("written");
-    let emit = |file: &str| {
-        std::process::Command::new(env!("CARGO_BIN_EXE_vn2"))
-            .args(["emit-c", file])
-            .current_dir(&directory)
-            .output()
-            .expect("vn2 runs")
-    };
-    let refused = emit("first.core");
-    assert!(!refused.status.success());
-    assert!(
-        String::from_utf8_lossy(&refused.stderr).contains(said),
-        "{}",
-        String::from_utf8_lossy(&refused.stderr)
-    );
-    let written = emit("without.core");
+    let written = std::process::Command::new(env!("CARGO_BIN_EXE_vn2"))
+        .args(["emit-c", "first.core"])
+        .current_dir(&directory)
+        .output()
+        .expect("vn2 runs");
     assert!(
         written.status.success(),
         "{}",
         String::from_utf8_lossy(&written.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&written.stdout),
+        codegen::emit_c_header(&program, 64)
     );
     std::fs::remove_dir_all(&directory).expect("removed");
 }

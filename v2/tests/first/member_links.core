@@ -1,0 +1,118 @@
+// `await first` in a member task with no operation of the host among the
+// awaits of the program (oracle section 16.237): a member at the form for
+// two links is ready at the start of the turn after a sibling gives to
+// one, or as it enters the form where one is given already, or where it is
+// cancelled with the root; and where nothing is given to either, the run
+// comes to rest ([E-Rest]).
+
+async control gives(g : promise⟨u32⟩, n : u32) ■ { done {} }
+    ⊤ ▷ d : Δ give(g, n) ▸ given {} │ gone {back}
+    ⊤ ▷ ■ done {}
+
+async control first_of_two(r : &~future⟨u32⟩, s : &~future⟨u32⟩) ■ { one {v : u32} │ two {v : u32} │ other {} }
+    ⊤ ▷ w : Δ await first {
+            a : take(r) ▸ given {v} │ abandoned {}
+            b : take(s) ▸ given {u} │ abandoned {}
+        } ▸ cancelled {}
+    a.given ▷ ■ one {v}
+    b.given ▷ ■ two {u}
+    ⊤ ▷ ■ other {}
+
+async control a_member_takes_the_first() ■ { one {v : u32} │ two {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, ~k}
+    ⊤ ▷ ~takers : tasks⟨first_of_two⟩ := tasks⟨first_of_two⟩()
+    ⊤ ▷ ~givers : tasks⟨gives⟩ := tasks⟨gives⟩()
+    ⊤ ▷ spawn first_of_two(&~f, &~k) into takers
+    ⊤ ▷ spawn gives(h, 8) into givers
+    ⊤ ▷ x : Δ await next(takers) ▸ one {v} │ two {u} │ other {} │ empty {}
+    x.empty ▷ ⊥
+    ⊤ ▷ y : Δ await next(takers) ▸ one {s} │ two {t} │ other {} │ empty {}
+    ¬y.empty ▷ ⊥
+    ⊤ ▷ c : Δ await next(givers) ▸ done {} │ empty {}
+    c.done ▷ e : Δ await next(givers) ▸ done {} │ empty {}
+    c.done ∧ e.done ▷ ⊥
+    ⊤ ▷ d : Δ abandon(g) ▸ done {}
+    x.one ▷ ■ one {v}
+    x.two ▷ ■ two {u}
+    ⊤ ▷ ■ other {}
+
+async control rests_at_a_member_form() ■ { one {v : u32} │ two {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, ~k}
+    ⊤ ▷ ~takers : tasks⟨first_of_two⟩ := tasks⟨first_of_two⟩()
+    ⊤ ▷ spawn first_of_two(&~f, &~k) into takers
+    ⊤ ▷ x : Δ await next(takers) ▸ one {v} │ two {u} │ other {} │ empty {}
+    x.empty ▷ ⊥
+    ⊤ ▷ y : Δ await next(takers) ▸ one {s} │ two {t} │ other {} │ empty {}
+    ¬y.empty ▷ ⊥
+    ⊤ ▷ d : Δ abandon(g) ▸ done {}
+    ⊤ ▷ e : Δ abandon(h) ▸ done {}
+    x.one ▷ ■ one {v}
+    x.two ▷ ■ two {u}
+    ⊤ ▷ ■ other {}
+
+// A member at the form relays to the root, which waits for its link
+// meanwhile.
+async control relays_first(r : &~future⟨u32⟩, s : &~future⟨u32⟩, g : promise⟨u32⟩) ■ { done {} }
+    ⊤ ▷ w : Δ await first {
+            a : take(r) ▸ given {v} │ abandoned {}
+            b : take(s) ▸ given {u} │ abandoned {}
+        } ▸ cancelled {}
+    a.given ▷ d : Δ give(g, v) ▸ given {} │ gone {back}
+    ¬a.given ∧ b.given ▷ e : Δ give(g, u) ▸ given {} │ gone {back}
+    ¬a.given ∧ ¬b.given ▷ c : Δ abandon(g) ▸ done {}
+    ⊤ ▷ ■ done {}
+
+async control waits_for_a_relay() ■ { got {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, ~k}
+    ⊤ ▷ o : Δ promise⟨u32⟩() ▸ made {i, ~j}
+    ⊤ ▷ ~relays : tasks⟨relays_first⟩ := tasks⟨relays_first⟩()
+    ⊤ ▷ ~givers : tasks⟨gives⟩ := tasks⟨gives⟩()
+    ⊤ ▷ spawn relays_first(&~j, &~k, g) into relays
+    ⊤ ▷ spawn gives(h, 6) into givers
+    ⊤ ▷ t : Δ await take(&~f) ▸ given {v} │ abandoned {} │ cancelled {}
+    ⊤ ▷ x : Δ await next(relays) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(relays) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    ⊤ ▷ c : Δ await next(givers) ▸ done {} │ empty {}
+    c.done ▷ e : Δ await next(givers) ▸ done {} │ empty {}
+    c.done ∧ e.done ▷ ⊥
+    ⊤ ▷ d : Δ abandon(i) ▸ done {}
+    t.given ▷ ■ got {v}
+    ⊤ ▷ ■ other {}
+
+// The owner cancels the set of a member that waits at the form for links
+// alone: the member is ready at the start of the next turn.
+async control cancels_a_member_at_a_form() ■ { one {v : u32} │ two {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, ~k}
+    ⊤ ▷ o : Δ promise⟨u32⟩() ▸ made {i, ~j}
+    ⊤ ▷ ~takers : tasks⟨first_of_two⟩ := tasks⟨first_of_two⟩()
+    ⊤ ▷ ~givers : tasks⟨gives⟩ := tasks⟨gives⟩()
+    ⊤ ▷ spawn first_of_two(&~f, &~k) into takers
+    ⊤ ▷ spawn gives(i, 3) into givers
+    ⊤ ▷ t : Δ await take(&~j) ▸ given {z} │ abandoned {} │ cancelled {}
+    ⊤ ▷ cancel takers
+    ⊤ ▷ x : Δ await next(takers) ▸ one {v} │ two {u} │ other {} │ empty {}
+    x.empty ▷ ⊥
+    ⊤ ▷ y : Δ await next(takers) ▸ one {s} │ two {w} │ other {} │ empty {}
+    ¬y.empty ▷ ⊥
+    ⊤ ▷ c : Δ await next(givers) ▸ done {} │ empty {}
+    c.done ▷ e : Δ await next(givers) ▸ done {} │ empty {}
+    c.done ∧ e.done ▷ ⊥
+    ⊤ ▷ d : Δ abandon(g) ▸ done {}
+    ⊤ ▷ r : Δ abandon(h) ▸ done {}
+    x.one ▷ ■ one {v}
+    x.two ▷ ■ two {u}
+    ⊤ ▷ ■ other {}
+
+//! run a_member_takes_the_first() => done two {8}
+//! run a_member_takes_the_first() turns [1] => done two {8}
+//! run a_member_takes_the_first() cancel_at 2 => done other
+//! run rests_at_a_member_form() => deadlocked
+//! run rests_at_a_member_form() cancel_at 2 => done other
+//! run waits_for_a_relay() => done got {6}
+//! run waits_for_a_relay() cancel_at 2 => done other
+//! run cancels_a_member_at_a_form() => done other

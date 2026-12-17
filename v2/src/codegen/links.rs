@@ -34,12 +34,14 @@ pub(super) fn awaits_take(program: &Program) -> bool {
     operations(program).any(|op| matches!(op, Operation::AwaitTake { .. }))
 }
 
-/// Whether a statement of `body` awaits `take`.
+/// Whether a statement of `body` awaits `take`, alone or among the operands
+/// of an `await first`.
 pub(super) fn takes(body: &ControlBody) -> bool {
     body.bodies
         .iter()
         .flat_map(|b| &b.statements)
-        .any(|s| matches!(operation(&s.command), Some(Operation::AwaitTake { .. })))
+        .flat_map(|s| command_operations(&s.command))
+        .any(|op| matches!(op, Operation::AwaitTake { .. }))
 }
 
 /// The helpers that do not depend on what is promised, for a module that

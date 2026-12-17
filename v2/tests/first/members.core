@@ -1,0 +1,466 @@
+// `await first` in compiled code in member tasks (oracle section 16.237):
+// what `e_first.core` does not reach there. Two members at the form with a
+// member that waits for the host between them, offered to the host in
+// spawn order and written order, cancelled with the root and by their
+// owner; a member's form for a link that a sibling gives and for a set of
+// its own; a member's fault that reaches an owner at the form; a member
+// stopped at the form or where it is ready with what won, and the host
+// asked after it; a member that goes on after the work of a boundary it
+// supervises took a member's fault at the form, cancelled where it waits
+// for a set of its own; and a form in a defined control that a member
+// awaits.
+
+extern resource lease on fault release
+extern control acquire(id : u32) ■ { ok {l : lease} } uses io
+extern async control recv() ■ { got {n : u32} │ closed {} │ cancelled {} } uses io
+extern async control timer(ms : u32) ⊢ ms > 0 ■ { fired {} │ cancelled {} } uses io
+extern async control hold(l : lease) ■ { ok {} │ cancelled {} } uses io
+extern async control pause() ■ { ok {} │ cancelled {} } uses io
+extern async control pulse() ■ { ok {} } uses io
+extern control note(n : u32) ■ { ok {} } uses io
+extern async control lend() ■ { lent {l : lease} │ cancelled {} } uses io
+extern async control risky() ■ { ok {} │ cancelled {} } faults uses io
+extern control keep(l : lease) ■ { ok {} } uses io
+
+// A member at the form for two operations, each given a lease by value.
+async control holds_two(a : lease, b : lease) ■ { first {} │ second {} │ stopped {} } uses io
+    ⊤ ▷ w : Δ await first {
+            h : hold(▾a) ▸ ok {}
+            i : hold(▾b) ▸ ok {}
+        } ▸ cancelled {}
+    h.ok ▷ ■ first {}
+    i.ok ▷ ■ second {}
+    ⊤ ▷ ■ stopped {}
+
+// A member that waits for the host once.
+async control pauses() ■ { done {} } uses io
+    ⊤ ▷ z : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ ■ done {}
+
+// Two members at the form, and one that waits for the host between them.
+async control two_members_at_forms() ■ { done {} } uses io
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {k}
+    ⊤ ▷ b : Δ acquire(2) ▸ ok {l}
+    ⊤ ▷ c : Δ acquire(3) ▸ ok {m}
+    ⊤ ▷ d : Δ acquire(4) ▸ ok {o}
+    ⊤ ▷ ~two : tasks⟨holds_two⟩ := tasks⟨holds_two⟩()
+    ⊤ ▷ ~one : tasks⟨pauses⟩ := tasks⟨pauses⟩()
+    ⊤ ▷ spawn holds_two(▾k, ▾l) into two
+    ⊤ ▷ spawn pauses() into one
+    ⊤ ▷ spawn holds_two(▾m, ▾o) into two
+    ⊤ ▷ x : Δ await next(one) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(one) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    ⊤ ▷ e : Δ await next(two) ▸ first {} │ second {} │ stopped {} │ empty {}
+    ¬e.empty ▷ f : Δ await next(two) ▸ first {} │ second {} │ stopped {} │ empty {}
+    ¬e.empty ∧ ¬f.empty ▷ g : Δ await next(two) ▸ first {} │ second {} │ stopped {} │ empty {}
+    ¬e.empty ∧ ¬f.empty ∧ ¬g.empty ▷ ⊥
+    ⊤ ▷ ■ done {}
+
+// The owner cancels the set of the two at the form while it has the turn:
+// the host withdraws their operations then, in spawn order and written
+// order, and not the operation of the member of the other set.
+async control cancels_two_at_forms() ■ { done {} } uses io
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {k}
+    ⊤ ▷ b : Δ acquire(2) ▸ ok {l}
+    ⊤ ▷ c : Δ acquire(3) ▸ ok {m}
+    ⊤ ▷ d : Δ acquire(4) ▸ ok {o}
+    ⊤ ▷ ~two : tasks⟨holds_two⟩ := tasks⟨holds_two⟩()
+    ⊤ ▷ ~one : tasks⟨pauses⟩ := tasks⟨pauses⟩()
+    ⊤ ▷ spawn holds_two(▾k, ▾l) into two
+    ⊤ ▷ spawn pauses() into one
+    ⊤ ▷ spawn holds_two(▾m, ▾o) into two
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ cancel two
+    ⊤ ▷ n : Δ note(1) ▸ ok {}
+    ⊤ ▷ x : Δ await next(one) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(one) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    ⊤ ▷ e : Δ await next(two) ▸ first {} │ second {} │ stopped {} │ empty {}
+    ¬e.empty ▷ f : Δ await next(two) ▸ first {} │ second {} │ stopped {} │ empty {}
+    ¬e.empty ∧ ¬f.empty ▷ g : Δ await next(two) ▸ first {} │ second {} │ stopped {} │ empty {}
+    ¬e.empty ∧ ¬f.empty ∧ ¬g.empty ▷ ⊥
+    ⊤ ▷ ■ done {}
+
+// A member at the form for a link and the host.
+async control first_through(r : &~future⟨u32⟩) ■ { got {v : u32} │ other {} } uses io
+    ⊤ ▷ w : Δ await first {
+            t : take(r) ▸ given {v} │ abandoned {}
+            c : timer(1) ▸ fired {}
+        } ▸ cancelled {}
+    t.given ▷ ■ got {v}
+    ¬t.given ▷ ■ other {}
+
+// A member that waits for the host and then gives.
+async control gives_after(g : promise⟨u32⟩) ■ { done {} } uses io
+    ⊤ ▷ z : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {back}
+    ⊤ ▷ ■ done {}
+
+// The link of the member at the form is given by a sibling: it is ready at
+// the start of the next turn, and the host withdraws its timer then.
+async control given_by_a_sibling() ■ { got {v : u32} │ other {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ ~takers : tasks⟨first_through⟩ := tasks⟨first_through⟩()
+    ⊤ ▷ ~givers : tasks⟨gives_after⟩ := tasks⟨gives_after⟩()
+    ⊤ ▷ spawn first_through(&~f) into takers
+    ⊤ ▷ spawn gives_after(g) into givers
+    ⊤ ▷ x : Δ await next(givers) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(givers) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    ⊤ ▷ a : Δ await next(takers) ▸ got {v} │ other {} │ empty {}
+    a.empty ▷ ⊥
+    ⊤ ▷ b : Δ await next(takers) ▸ got {u} │ other {} │ empty {}
+    b.got ∨ b.other ▷ ⊥
+    a.got ▷ ■ got {v}
+    ⊤ ▷ ■ other {}
+
+// A member at the form for a set of its own and the host.
+async control waits_for_its_own() ■ { finished {} │ timed {} } uses io
+    ⊤ ▷ ~mine : tasks⟨pauses⟩ := tasks⟨pauses⟩()
+    ⊤ ▷ spawn pauses() into mine
+    ⊤ ▷ w : Δ await first {
+            x : next(mine) ▸ done {} │ empty {}
+            t : timer(5) ▸ fired {}
+        } ▸ cancelled {}
+    ¬x.done ∧ ¬x.empty ▷ a : Δ await next(mine) ▸ done {} │ empty {}
+    a.done ∨ x.done ▷ e : Δ await next(mine) ▸ done {} │ empty {}
+    e.done ▷ ⊥
+    x.done ▷ ■ finished {}
+    ⊤ ▷ ■ timed {}
+
+async control owns_one_that_waits_for_its_own() ■ { finished {} │ timed {} } uses io
+    ⊤ ▷ ~pool : tasks⟨waits_for_its_own⟩ := tasks⟨waits_for_its_own⟩()
+    ⊤ ▷ spawn waits_for_its_own() into pool
+    ⊤ ▷ x : Δ await next(pool) ▸ finished {} │ timed {} │ empty {}
+    x.empty ▷ ⊥
+    ⊤ ▷ y : Δ await next(pool) ▸ finished {} │ timed {} │ empty {}
+    y.finished ∨ y.timed ▷ ⊥
+    x.finished ▷ ■ finished {}
+    ⊤ ▷ ■ timed {}
+
+// A member that fails after the host.
+async control fails_later() ■ { done {} } faults uses io
+    ⊤ ▷ z : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ fault "the member fails"
+
+// A member at the form that owns a set whose member fails: the fault
+// reaches it there, and the host withdraws its operations.
+async control owner_at_a_form(l : lease) ■ { held {} │ other {} } faults uses io
+    ⊤ ▷ ~mine : tasks⟨fails_later⟩ := tasks⟨fails_later⟩()
+    ⊤ ▷ spawn fails_later() into mine
+    ⊤ ▷ w : Δ await first {
+            h : hold(▾l) ▸ ok {}
+            t : timer(5) ▸ fired {}
+        } ▸ cancelled {}
+    ⊤ ▷ a : Δ await next(mine) ▸ done {} │ empty {}
+    a.done ▷ e : Δ await next(mine) ▸ done {} │ empty {}
+    a.done ∧ e.done ▷ ⊥
+    h.ok ▷ ■ held {}
+    ⊤ ▷ ■ other {}
+
+async control owns_an_owner_at_a_form() ■ { held {} │ other {} } faults uses io
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {l}
+    ⊤ ▷ ~pool : tasks⟨owner_at_a_form⟩ := tasks⟨owner_at_a_form⟩()
+    ⊤ ▷ spawn owner_at_a_form(▾l) into pool
+    ⊤ ▷ x : Δ await next(pool) ▸ held {} │ other {} │ empty {}
+    x.empty ▷ ⊥
+    ⊤ ▷ y : Δ await next(pool) ▸ held {} │ other {} │ empty {}
+    y.held ∨ y.other ▷ ⊥
+    x.held ▷ ■ held {}
+    ⊤ ▷ ■ other {}
+
+// A member at the form whose operation that wins gives a lease or a fault.
+async control lends_first() ■ { lent {} │ ok {} │ other {} } faults uses io
+    ⊤ ▷ w : Δ await first {
+            g : lend() ▸ lent {l}
+            r : risky() ▸ ok {}
+        } ▸ cancelled {}
+    g.lent ▷ v : Δ await hold(▾l) ▸ ok {} │ cancelled {}
+    g.lent ▷ ■ lent {}
+    r.ok ▷ ■ ok {}
+    ⊤ ▷ ■ other {}
+
+// The owner of the set fails, and stops the member at the form or after
+// the host gave what won.
+async boundary owns_a_lender() {
+    ⊤ ▷ ~pool : tasks⟨lends_first⟩ := tasks⟨lends_first⟩()
+    ⊤ ▷ spawn lends_first() into pool
+    ⊤ ▷ z : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ fault "the owner fails"
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+// After the stop, the host is asked for the operation of another member.
+async control stops_a_lender() ■ { done {} } uses io
+    ⊤ ▷ ~one : tasks⟨pauses⟩ := tasks⟨pauses⟩()
+    ⊤ ▷ spawn pauses() into one
+    ⊤ ▷ supervise owns_a_lender()
+    ⊤ ▷ x : Δ await next(one) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(one) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    ⊤ ▷ ■ done {}
+
+// A member at the form for a link alone, which holds a lease.
+async control takes_holding(r : &~future⟨u32⟩, l : lease) ■ { got {v : u32} │ other {} } uses io
+    ⊤ ▷ w : Δ await first {
+            t : take(r) ▸ given {v} │ abandoned {}
+        } ▸ cancelled {}
+    ⊤ ▷ k : Δ keep(▾l) ▸ ok {}
+    t.given ▷ ■ got {v}
+    ⊤ ▷ ■ other {}
+
+// The owner awaits an operation that may fault while its members wait at
+// the form, one for operations of the host and one for a link alone: the
+// fault that the host gives stops them there.
+async control owner_at_a_risky_await() ■ { done {} } faults uses io
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {k}
+    ⊤ ▷ b : Δ acquire(2) ▸ ok {l}
+    ⊤ ▷ c : Δ acquire(3) ▸ ok {m}
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ ~two : tasks⟨holds_two⟩ := tasks⟨holds_two⟩()
+    ⊤ ▷ ~takers : tasks⟨takes_holding⟩ := tasks⟨takes_holding⟩()
+    ⊤ ▷ spawn holds_two(▾k, ▾l) into two
+    ⊤ ▷ spawn takes_holding(&~f, ▾m) into takers
+    ⊤ ▷ r : Δ await risky() ▸ ok {} │ cancelled {}
+    ⊤ ▷ d : Δ give(g, 4) ▸ given {} │ gone {back}
+    ⊤ ▷ e : Δ await next(two) ▸ first {} │ second {} │ stopped {} │ empty {}
+    ¬e.empty ▷ h : Δ await next(two) ▸ first {} │ second {} │ stopped {} │ empty {}
+    ¬e.empty ∧ ¬h.empty ▷ ⊥
+    ⊤ ▷ x : Δ await next(takers) ▸ got {v} │ other {} │ empty {}
+    ¬x.empty ▷ y : Δ await next(takers) ▸ got {u} │ other {} │ empty {}
+    ¬x.empty ∧ ¬y.empty ▷ ⊥
+    ⊤ ▷ ■ done {}
+
+// A member at the form for a link and the host, which calls the host after
+// it.
+async control takes_then_notes(r : &~future⟨u32⟩) ■ { got {v : u32} │ other {} } uses io
+    ⊤ ▷ w : Δ await first {
+            t : take(r) ▸ given {v} │ abandoned {}
+            c : timer(1) ▸ fired {}
+        } ▸ cancelled {}
+    ⊤ ▷ n : Δ note(2) ▸ ok {}
+    t.given ▷ ■ got {v}
+    ⊤ ▷ ■ other {}
+
+// A member that gives at its first turn.
+async control gives_now(g : promise⟨u32⟩) ■ { done {} } uses io
+    ⊤ ▷ d : Δ give(g, 5) ▸ given {} │ gone {back}
+    ⊤ ▷ ■ done {}
+
+// The root waits for the host at a single await while the member's link is
+// given: the member is ready at the start of the next turn, before the host
+// is asked.
+async control waits_for_the_host_meanwhile() ■ { got {v : u32} │ other {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ ~takers : tasks⟨takes_then_notes⟩ := tasks⟨takes_then_notes⟩()
+    ⊤ ▷ ~givers : tasks⟨gives_now⟩ := tasks⟨gives_now⟩()
+    ⊤ ▷ spawn takes_then_notes(&~f) into takers
+    ⊤ ▷ spawn gives_now(g) into givers
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ n : Δ note(1) ▸ ok {}
+    ⊤ ▷ x : Δ await next(givers) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(givers) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    ⊤ ▷ a : Δ await next(takers) ▸ got {v} │ other {} │ empty {}
+    a.empty ▷ ⊥
+    ⊤ ▷ b : Δ await next(takers) ▸ got {u} │ other {} │ empty {}
+    b.got ∨ b.other ▷ ⊥
+    a.got ▷ ■ got {v}
+    ⊤ ▷ ■ other {}
+
+// The same where the root waits at a form of its own.
+async control waits_at_a_form_meanwhile() ■ { got {v : u32} │ other {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ ~takers : tasks⟨takes_then_notes⟩ := tasks⟨takes_then_notes⟩()
+    ⊤ ▷ ~givers : tasks⟨gives_now⟩ := tasks⟨gives_now⟩()
+    ⊤ ▷ spawn takes_then_notes(&~f) into takers
+    ⊤ ▷ spawn gives_now(g) into givers
+    ⊤ ▷ w : Δ await first {
+            z : pause() ▸ ok {}
+        } ▸ cancelled {}
+    ⊤ ▷ n : Δ note(1) ▸ ok {}
+    ⊤ ▷ x : Δ await next(givers) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(givers) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    ⊤ ▷ a : Δ await next(takers) ▸ got {v} │ other {} │ empty {}
+    a.empty ▷ ⊥
+    ⊤ ▷ b : Δ await next(takers) ▸ got {u} │ other {} │ empty {}
+    b.got ∨ b.other ▷ ⊥
+    a.got ▷ ■ got {v}
+    ⊤ ▷ ■ other {}
+
+// A member that gives to two links in its first turn.
+async control gives_two(g : promise⟨u32⟩, h : promise⟨u32⟩) ■ { done {} } uses io
+    ⊤ ▷ d : Δ give(g, 1) ▸ given {} │ gone {back}
+    ⊤ ▷ e : Δ give(h, 2) ▸ given {} │ gone {kept}
+    ⊤ ▷ ■ done {}
+
+async control holds_or_takes(r : &~future⟨u32⟩, l : lease) ■ { got {v : u32} │ held {} │ other {} } uses io
+    ⊤ ▷ w : Δ await first {
+            t : take(r) ▸ given {v} │ abandoned {}
+            h : hold(▾l) ▸ ok {}
+        } ▸ cancelled {}
+    t.given ▷ ■ got {v}
+    h.ok ▷ ■ held {}
+    ⊤ ▷ ■ other {}
+
+// The root and a member at the form are complete at the same turn: the host
+// withdraws the root's operations first, then the member's.
+async control both_complete_at_once() ■ { got {v : u32} │ held {} │ other {} } uses io
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {k}
+    ⊤ ▷ b : Δ acquire(2) ▸ ok {l}
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, ~j}
+    ⊤ ▷ ~takers : tasks⟨holds_or_takes⟩ := tasks⟨holds_or_takes⟩()
+    ⊤ ▷ ~givers : tasks⟨gives_two⟩ := tasks⟨gives_two⟩()
+    ⊤ ▷ spawn holds_or_takes(&~j, ▾l) into takers
+    ⊤ ▷ spawn gives_two(g, h) into givers
+    ⊤ ▷ w : Δ await first {
+            t : take(&~f) ▸ given {v} │ abandoned {}
+            o : hold(▾k) ▸ ok {}
+        } ▸ cancelled {}
+    ⊤ ▷ x : Δ await next(givers) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(givers) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    ⊤ ▷ c : Δ await next(takers) ▸ got {u} │ held {} │ other {} │ empty {}
+    c.empty ▷ ⊥
+    ⊤ ▷ d : Δ await next(takers) ▸ got {s} │ held {} │ other {} │ empty {}
+    ¬d.empty ▷ ⊥
+    t.given ▷ ■ got {v}
+    o.ok ▷ ■ held {}
+    ⊤ ▷ ■ other {}
+
+// The work of a boundary that a member supervises waits at the form, and
+// owns a set whose member fails: the fault reaches the work there, the
+// boundary ends, and the member goes on, to wait for a set of its own while
+// a member of it waits for the host.
+async boundary lends_beside_a_failing_member() {
+    ⊤ ▷ ~mine : tasks⟨fails_later⟩ := tasks⟨fails_later⟩()
+    ⊤ ▷ spawn fails_later() into mine
+    ⊤ ▷ w : Δ await first {
+            g : lend() ▸ lent {k}
+            t : timer(5) ▸ fired {}
+        } ▸ cancelled {}
+    g.lent ▷ v : Δ keep(▾k) ▸ ok {}
+    ⊤ ▷ a : Δ await next(mine) ▸ done {} │ empty {}
+    a.done ▷ e : Δ await next(mine) ▸ done {} │ empty {}
+    a.done ∧ e.done ▷ ⊥
+    ⊤ ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control goes_on_after_a_fault_at_a_form() ■ { done {} } uses io
+    ⊤ ▷ supervise lends_beside_a_failing_member()
+    ⊤ ▷ ~others : tasks⟨pauses⟩ := tasks⟨pauses⟩()
+    ⊤ ▷ spawn pauses() into others
+    ⊤ ▷ x : Δ await next(others) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(others) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    ⊤ ▷ ■ done {}
+
+async control owns_one_that_goes_on() ■ { done {} } uses io
+    ⊤ ▷ ~pool : tasks⟨goes_on_after_a_fault_at_a_form⟩ := tasks⟨goes_on_after_a_fault_at_a_form⟩()
+    ⊤ ▷ spawn goes_on_after_a_fault_at_a_form() into pool
+    ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    ⊤ ▷ ■ done {}
+
+// The same member, whose own set has a member when its owner cancels its
+// set: the member is cancelled where it waits for its set, and not at the
+// form that it left.
+async control goes_on_then_waits() ■ { ran {} │ none {} } uses io
+    ⊤ ▷ supervise lends_beside_a_failing_member()
+    ⊤ ▷ ~others : tasks⟨pauses⟩ := tasks⟨pauses⟩()
+    ⊤ ▷ spawn pauses() into others
+    ⊤ ▷ x : Δ await next(others) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(others) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    x.done ▷ ■ ran {}
+    ⊤ ▷ ■ none {}
+
+async control cancels_one_that_goes_on() ■ { ran {} │ none {} } uses io
+    ⊤ ▷ ~pool : tasks⟨goes_on_then_waits⟩ := tasks⟨goes_on_then_waits⟩()
+    ⊤ ▷ spawn goes_on_then_waits() into pool
+    ⊤ ▷ w : Δ await pulse() ▸ ok {}
+    ⊤ ▷ cancel pool
+    ⊤ ▷ x : Δ await next(pool) ▸ ran {} │ none {} │ empty {}
+    x.empty ▷ ⊥
+    ⊤ ▷ y : Δ await next(pool) ▸ ran {} │ none {} │ empty {}
+    ¬y.empty ▷ ⊥
+    x.ran ▷ ■ ran {}
+    ⊤ ▷ ■ none {}
+
+// The form in a defined control that a member awaits.
+async control waits_inside(l : lease) ■ { got {} │ held {} │ other {} } uses io
+    ⊤ ▷ w : Δ await first {
+            r : recv() ▸ got {n} │ closed {}
+            h : hold(▾l) ▸ ok {}
+        } ▸ cancelled {}
+    r.got ▷ ■ got {}
+    h.ok ▷ ■ held {}
+    ⊤ ▷ ■ other {}
+
+async control calls_a_form(l : lease) ■ { got {} │ held {} │ other {} } uses io
+    ⊤ ▷ c : Δ await waits_inside(▾l) ▸ got {} │ held {} │ other {}
+    c.got ▷ ■ got {}
+    c.held ▷ ■ held {}
+    ⊤ ▷ ■ other {}
+
+async control a_form_in_a_callee() ■ { got {} │ held {} │ other {} } uses io
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {l}
+    ⊤ ▷ ~pool : tasks⟨calls_a_form⟩ := tasks⟨calls_a_form⟩()
+    ⊤ ▷ spawn calls_a_form(▾l) into pool
+    ⊤ ▷ x : Δ await next(pool) ▸ got {} │ held {} │ other {} │ empty {}
+    x.empty ▷ ⊥
+    ⊤ ▷ y : Δ await next(pool) ▸ got {} │ held {} │ other {} │ empty {}
+    ¬y.empty ▷ ⊥
+    x.got ▷ ■ got {}
+    x.held ▷ ■ held {}
+    ⊤ ▷ ■ other {}
+
+// The owner of a member whose callee waits at the form fails.
+async boundary owns_a_caller(l : lease) {
+    ⊤ ▷ ~pool : tasks⟨calls_a_form⟩ := tasks⟨calls_a_form⟩()
+    ⊤ ▷ spawn calls_a_form(▾l) into pool
+    ⊤ ▷ z : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ fault "the owner fails"
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+async control stops_a_caller() ■ { done {} } uses io
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {l}
+    ⊤ ▷ supervise owns_a_caller(▾l)
+    ⊤ ▷ ■ done {}
+
+//! run two_members_at_forms() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; acquire -> ok {lease#4}; hold -> ok; pause -> ok; hold -> ok] => done done trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; acquire(4) -> ok {lease#4}; hold(lease#1) -> ok; lease.release(lease#2) -> released; pause() -> ok; hold(lease#3) -> ok; lease.release(lease#4) -> released]
+//! run two_members_at_forms() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; acquire -> ok {lease#4}; hold -> ok; hold -> ok; pause -> ok] waiting [4, 1, 0] => done done trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; acquire(4) -> ok {lease#4}; hold(lease#4) -> ok; lease.release(lease#3) -> released; hold(lease#2) -> ok; lease.release(lease#1) -> released; pause() -> ok]
+//! run two_members_at_forms() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; acquire -> ok {lease#4}] cancel_at 4 => done done trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; acquire(4) -> ok {lease#4}; lease.release(lease#1) -> released; lease.release(lease#2) -> released; lease.release(lease#3) -> released; lease.release(lease#4) -> released]
+//! run cancels_two_at_forms() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; acquire -> ok {lease#4}; pulse -> ok; note -> ok; pause -> ok] => done done trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; acquire(4) -> ok {lease#4}; pulse() -> ok; lease.release(lease#1) -> released; lease.release(lease#2) -> released; lease.release(lease#3) -> released; lease.release(lease#4) -> released; note(1) -> ok; pause() -> ok]
+//! run given_by_a_sibling() with [pause -> ok] => done got {7} trace [pause() -> ok]
+//! run given_by_a_sibling() with [timer -> fired; pause -> ok] waiting [0] => done other trace [timer(1) -> fired; pause() -> ok]
+//! run given_by_a_sibling() cancel_at 3 => done other trace []
+//! run owns_one_that_waits_for_its_own() with [pause -> ok] => done finished trace [pause() -> ok]
+//! run owns_one_that_waits_for_its_own() with [timer -> fired; pause -> ok] => done timed trace [timer(5) -> fired; pause() -> ok]
+//! run owns_one_that_waits_for_its_own() cancel_at 3 => done timed trace []
+//! run owns_an_owner_at_a_form() with [acquire -> ok {lease#1}; pause -> ok] => faulted "the member fails" trace [acquire(1) -> ok {lease#1}; pause() -> ok; lease.release(lease#1) -> released]
+//! run owns_an_owner_at_a_form() with [acquire -> ok {lease#1}; hold -> ok; pause -> ok] => faulted "the member fails" trace [acquire(1) -> ok {lease#1}; hold(lease#1) -> ok; pause() -> ok]
+//! run stops_a_lender() with [pause -> ok; pause -> ok] => done done trace [pause() -> ok; pause() -> ok]
+//! run stops_a_lender() with [lend -> lent {lease#1}; pause -> ok] cancel_at 4 => done done trace [lend() -> lent {lease#1}; lease.release(lease#1) -> released]
+//! run a_form_in_a_callee() with [acquire -> ok {lease#1}; recv -> got {3}] => done got trace [acquire(1) -> ok {lease#1}; recv() -> got {3}; lease.release(lease#1) -> released]
+//! run a_form_in_a_callee() with [acquire -> ok {lease#1}; hold -> ok] => done held trace [acquire(1) -> ok {lease#1}; hold(lease#1) -> ok]
+//! run a_form_in_a_callee() with [acquire -> ok {lease#1}] cancel_at 3 => done other trace [acquire(1) -> ok {lease#1}; lease.release(lease#1) -> released]
+//! run stops_a_caller() with [acquire -> ok {lease#1}; pause -> ok] => done done trace [acquire(1) -> ok {lease#1}; pause() -> ok; lease.release(lease#1) -> released]
+//! run owner_at_a_risky_await() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; risky -> fault "boom"] => faulted "boom" trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; risky() -> fault "boom"; lease.release(lease#3) -> released; lease.release(lease#1) -> released; lease.release(lease#2) -> released]
+//! run owner_at_a_risky_await() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; acquire -> ok {lease#3}; risky -> ok; keep -> ok; hold -> ok] => done done trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; acquire(3) -> ok {lease#3}; risky() -> ok; keep(lease#3) -> ok; hold(lease#1) -> ok; lease.release(lease#2) -> released]
+//! run a_form_in_a_callee() with [acquire -> ok {lease#1}; recv -> closed] => done other trace [acquire(1) -> ok {lease#1}; recv() -> closed; lease.release(lease#1) -> released]
+//! run waits_for_the_host_meanwhile() with [note -> ok; pulse -> ok; note -> ok] => done got {5} trace [note(2) -> ok; pulse() -> ok; note(1) -> ok]
+//! run waits_at_a_form_meanwhile() with [note -> ok; pause -> ok; note -> ok] => done got {5} trace [note(2) -> ok; pause() -> ok; note(1) -> ok]
+//! run both_complete_at_once() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}] => done got {1} trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; lease.release(lease#1) -> released; lease.release(lease#2) -> released]
+//! run owns_one_that_goes_on() with [pause -> ok; pause -> ok] => done done trace [pause() -> ok; pause() -> ok]
+//! run owns_one_that_goes_on() with [lend -> lent {lease#1}; keep -> ok; pause -> ok; pause -> ok] => done done trace [lend() -> lent {lease#1}; keep(lease#1) -> ok; pause() -> ok; pause() -> ok]
+//! run cancels_one_that_goes_on() with [pause -> ok; pulse -> ok] => done ran trace [pause() -> ok; pulse() -> ok]

@@ -36,21 +36,29 @@ impl TaskBody {
 }
 
 /// A run starts another scheduler. Only await and explicit async supervision
-/// extend this task. Extern awaits are leaves in this graph.
+/// extend this task. Extern awaits are leaves in this graph, those among the
+/// operands of an `await first` with them.
 fn callees<'a>(program: &'a Program, body: &'a ControlBody) -> impl Iterator<Item = TaskBody> + 'a {
     body.bodies
         .iter()
         .flat_map(|b| &b.statements)
-        .filter_map(|s| {
-            if let Command::Supervise { boundary, .. } = s.command {
-                return program.boundaries[boundary]
+        .flat_map(move |s| {
+            let supervised = match s.command {
+                Command::Supervise { boundary, .. } => program.boundaries[boundary]
                     .is_async
-                    .then_some(TaskBody::Boundary(boundary));
-            }
-            match operation(&s.command) {
-                Some(Operation::AwaitControl(id)) => Some(TaskBody::Control(*id)),
+                    .then_some(TaskBody::Boundary(boundary)),
                 _ => None,
-            }
+            };
+            supervised
+                .into_iter()
+                .chain(
+                    command_operations(&s.command)
+                        .into_iter()
+                        .filter_map(|op| match op {
+                            Operation::AwaitControl(id) => Some(TaskBody::Control(*id)),
+                            _ => None,
+                        }),
+                )
         })
 }
 
@@ -299,40 +307,6 @@ pub(super) fn emit_support<'a>(
     Ok(())
 }
 
-/// The first `await first` in a body that runs in a member task: a member
-/// of a set, or a defined control or async boundary that one awaits or
-/// supervises, at any depth, by the order of the units; with the name of
-/// its control or boundary and its line. Compiled code refuses it
-/// (`first_not_compiled`, a stand-in).
-pub(super) fn first_in_member(program: &Program) -> Option<(&str, u32)> {
-    let mut pending: Vec<TaskBody> = TaskBody::all(program)
-        .flat_map(|(_, body)| producers(body))
-        .map(TaskBody::Control)
-        .collect();
-    let mut units = BTreeSet::new();
-    while let Some(unit) = pending.pop() {
-        if let Some(body) = unit.body(program)
-            && units.insert(unit)
-        {
-            pending.extend(callees(program, body));
-        }
-    }
-    units.into_iter().find_map(|unit| {
-        let body = unit.body(program)?;
-        let line = body
-            .bodies
-            .iter()
-            .flat_map(|inner| &inner.statements)
-            .find(|statement| matches!(statement.command, Command::First { .. }))?
-            .line;
-        let name = match unit {
-            TaskBody::Control(id) => program.controls[id].name.as_str(),
-            TaskBody::Boundary(id) => program.boundaries[id].name.as_str(),
-        };
-        Some((name, line))
-    })
-}
-
 /// The controls that a body awaits, the operations of the host among the
 /// operands of an `await first` with them: an owner whose await of one may
 /// fault can stop its members ([E-Stop]).
@@ -348,7 +322,8 @@ fn awaits(body: &ControlBody) -> impl Iterator<Item = ControlId> + '_ {
 }
 
 // A member gives up its turn at a defined await, at await next and where it
-// awaits `take`.
+// awaits `take`: at `await first` too, which awaits an operation of the host,
+// `take` or `next` of a set of its own.
 fn needs_activation(program: &Program, body: &ControlBody) -> bool {
     callees(program, body).next().is_some()
         || producers(body).next().is_some()

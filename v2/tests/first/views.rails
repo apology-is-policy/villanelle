@@ -4,7 +4,9 @@
 ┄ is the task's; where the operation loses, the host withdraws it, and the
 ┄ view is as the task had it. The host starts the operations in written
 ┄ order, and none where the root is cancelled or an operand is complete
-┄ as the form is entered. `views.c` is the host.
+┄ as the form is entered. A member at the form that is stopped where it
+┄ is ready, the operation that won complete, writes the view back too
+┄ (oracle section 16.237). `views.c` is the host.
 
 pub view struct fields {heading: &string, index: usize}
 pub view struct nested {row: fields, other: bool}
@@ -78,4 +80,28 @@ async control given_before(n: u32) ■ got {v: u32} │ late │ other uses io
 
 pub control run_given_before(n: u32) ■ got {v: u32} │ late │ other uses io
 │ forward run given_before(n)
+╵
+
+extern async control wait_owner(n: u32) ■ fired │ cancelled uses io
+
+┄ A member at the form, lent a place of the caller of its owner.
+async control marks_for(value: &~nested, n: u32) ■ marked │ late │ stopped uses io
+│ Δ await first
+│ ├ mark_soon(~value): result {mark} → ■ marked
+│ ├ tick(n):           fired → ■ late
+│ └ cancelled → ■ stopped
+╵
+
+┄ The owner fails while its member is ready, the operation that won
+┄ complete: the member is stopped, and what the host wrote behind the
+┄ view is written back to the place, which outlives both.
+async control stops_a_marker(value: &~nested, n: u32) ■ done faults uses io
+│ ~pool: tasks<marks_for> := tasks()
+│ spawn marks_for(~value, n) into pool
+│ Δ await wait_owner(n): fired │ cancelled
+│ fault "the owner fails"
+╵
+
+pub control run_stops_a_marker(value: &~nested, n: u32) ■ done faults uses io
+│ forward run stops_a_marker(~value, n)
 ╵

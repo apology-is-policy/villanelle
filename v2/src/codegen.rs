@@ -9402,22 +9402,6 @@ fn emit_pop_first(
 // Module-level LLVM IR emission (`emit_llvm`)
 // ---------------------------------------------------------------------------
 
-/// Refuses a program with an `await first` in a member task: compiled code
-/// has the form in the tasks that are not members of a set (core
-/// [E-First], `codegen/first.rs`), and not yet in a member, which would
-/// wait for several operations at once among the other members. A
-/// stand-in, named as one in the review. The answer names the member, or
-/// the defined control or async boundary that a member awaits or
-/// supervises, of the first such form, and its line.
-pub fn first_not_compiled(program: &Program) -> Result<(), String> {
-    match tasks::first_in_member(program) {
-        Some((name, line)) => Err(format!(
-            "`await first` is not compiled yet in a member task: `{name}` has one at line {line}"
-        )),
-        None => Ok(()),
-    }
-}
-
 /// Emits the textual LLVM IR module for all functions, boundaries, and controls
 /// of `program`.
 pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
@@ -9425,7 +9409,6 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     let closed = crate::closing::closed(program);
     let program = &*closed;
     check_symbol_names(program)?;
-    first_not_compiled(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     // A map past one leaf is a counted B+tree (oracle section 16.47).
     reg.map_tree = Some(PRODUCTION_MAP_ORDER);
@@ -11099,7 +11082,6 @@ pub fn emit_native_harness_with_frame_refusal(
         ));
     }
     check_symbol_names(program)?;
-    first_not_compiled(program)?;
     let mut reg = RuntimeRegistry::new(program, usize_bits);
     reg.instrumented = true;
     reg.map_tree = Some(HARNESS_MAP_ORDER);

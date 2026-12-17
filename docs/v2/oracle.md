@@ -12986,6 +12986,164 @@ scheduler's own loop does (`vn2_choose_owner_polled`), is never pending
 there: every loop that gives a member the turn takes its fault in that
 turn.
 
+### 16.237 `await first` in compiled code, in a member task, 17 December 2026
+
+The second step of section 16.236: compiled code has the form in a member
+task too, a member of a set or a defined control or async boundary that
+one awaits or supervises at any depth. The stand-in of section 16.233,
+`codegen::first_not_compiled`, is gone with `tasks::first_in_member`, and
+compiled code refuses no program with the form. The generator still writes
+no form, so no campaign reaches it. **`await first` is not done**: the
+generator is its next step.
+
+- **The record of a form** (`%vn2.member_first`, in the frame of the
+  task). A member gives up its turn at the form, and the scheduler must
+  find what it waits for: the operations of the host that it started,
+  the links of its `take` operands and the sets of its `next` operands,
+  each with its count, and the state of the form: -5 while the task waits,
+  then the index of the operation that the host completed, or -1. The
+  header of a member names the record where it names the request of a
+  single await (field 6), and the record has null where a request has its
+  own address, so that the routines of the scheduler tell the two apart.
+  The header and the frames of members keep their size; the scheduler has
+  one more count, of the members that wait at a form (`%vn2.scheduler`,
+  field 8), and its count of the operations of the host that members wait
+  for counts each of a form's.
+- **The statement in a member** (`first::member_wait`). The operands are
+  evaluated as in a task that is not a member (section 16.236). Where the
+  task is cancelled (in a member's turn `@vn2_root_cancelled` is the
+  task's flag, [E-Cancel]) or an operand is complete as the form is
+  entered, the host is not asked, the inputs of the operations are
+  released in written order, and the task gives up its turn ready;
+  otherwise the host starts them, in written order, and the task parks at
+  the form (`@vn2_member_first`) and gives up its turn. Where it has
+  operations of the host, it installs the scheduler's withdrawal and the
+  host's choice, as a single await does (`@vn2_member_host`). With the
+  turn again it finds in the record what happened; where it still waits,
+  a member's fault arrived for it ([E-MemberFault]: the owner is made
+  ready to take the fault), and the host withdraws every operation of the
+  form then. What follows is the code of section 16.236: the views and
+  temporaries, the member's fault, and exactly one site.
+- **The scheduler** (`task_set.ll`, `task_host.ll`, the routines of
+  `first::MEMBERS`). At the start of each turn, after the root, as the
+  oracle's step does (section 16.233), a member at the form that is
+  cancelled or has an operand complete is ready, and the host withdraws
+  its operations then, members in spawn order (`@vn2_poll_firsts`, in
+  every loop of the scheduler: `vn2_choose_owner_polled`,
+  `vn2_choose_taker`, `vn2_wait_for_root`, and `@vn2_first_wait` after the
+  root's own operands). Where the root or the member's set is cancelled
+  (`vn2_cancel_parked`, `vn2_cancel_set`), the withdrawal of parked
+  operations (`@vn2_withdraw_members`) withdraws those of a member at the
+  form too, in spawn order with the single awaits, as the oracle's
+  [E-Cancel] does. Where no task is ready, the host is offered the
+  operations of a member at the form in written order, in spawn order
+  among the members (`@vn2_select_host`, `@vn2_first_offer`); where it
+  completes one, it withdraws the others, and the member is ready
+  (`@vn2_first_complete_member`, `@vn2_first_ready`). A member's fault
+  delivered to an owner at the form (`vn2_ready_owner`) and the stop of a
+  member at the form (`vn2_detach_members`) take its operations out of
+  the counts (`@vn2_first_unpark`); its code withdraws them. A member
+  stopped at the form withdraws the operations where it still waits, or
+  releases what the operation that won gave (a payload, or the message of
+  a fault), and its activation stops ([E-Stop]). A member is never the
+  waiter of a link or a set at the form: the scheduler polls instead, so
+  that the host withdraws at the start of the turn, as the oracle's step
+  does, and not in the turn of the task that gives or is done. Where the
+  program has no form, the routines are stand-ins that find none, and the
+  poll is empty (`first::NO_FORM`).
+- **The walks of compiled code** that see the bodies of members see the
+  operands of a form now (`command_operations`): what a member awaits
+  (`tasks::callees`, whose operations of the host are leaves), whether a
+  member gives up its turn (`tasks::needs_activation`), and whether it
+  awaits `take` (`links::takes`), so that a member at the form can be
+  stopped where its owner can take a fault from the host.
+
+The code asked no question of the specification.
+
+**Tests** (`v2/tests/first_native.rs`, 8). Each run is compared
+with the oracle and the erased semantics, and run in compiled code at
+both widths and both levels:
+
+- `the_runs_of_the_clause_file_agree`: the 39 runs of the clause file of
+  section 16.233 that end (the other 7 are stuck), its members at the
+  form among them, whose code parks there (`@vn2_member_first` has
+  callers at both widths). It replaces the test of the stand-in and that
+  of the clause file without its members at the form;
+- `the_runs_of_the_members_file_agree_in_compiled_code`: the 27 runs of
+  `v2/tests/first/members.core`, which the checker accepts whole: two
+  members at the form with a member that waits for the host between them,
+  offered to the host in spawn order and written order, by the host's
+  choice of each, and cancelled with the root, or by their owner in its
+  turn before its next operation of the host; a member at the form for a
+  link that a sibling gives, ready at the start of the next turn, and for
+  a set of its own; a member's fault that reaches an owner at the form,
+  before or after the host completed an operation of it; a member stopped
+  at the form by its owner's fault, after which the host is asked for
+  another member's operation, or where it is ready with the lease that
+  the host gave it; members at the form for operations of the host and
+  for a link alone, stopped where their owner takes a fault from the
+  host; a member whose link is given while the root waits for the host at
+  a single await or at a form of its own; the root and a member complete
+  at the same turn, the root's operations withdrawn first; the work of a
+  boundary that a member supervises, at the form when a member's fault
+  reaches it, after which the member goes on, and is cancelled by its
+  owner where it waits for a set of its own; and a form in a defined
+  control that a member awaits, the tag of what won kept, and its owner
+  stopped there;
+- `a_form_with_no_operation_of_the_host_asks_the_host_for_none`: now with
+  the 8 runs of `v2/tests/first/member_links.core`, which the checker
+  accepts whole: a member at the form for two links, ready at the start
+  of the turn after a sibling gives to one, as it enters the form where
+  one is given already, where the root is cancelled, and where its owner
+  cancels its set; a member at the form that relays to the root, which
+  waits for its link meanwhile; and a run at rest;
+- `the_code_and_the_header_of_a_program_with_the_form_are_accepted_by_clang`:
+  ten programs now, the clause file whole, `members.core` and
+  `member_links.core` among them, whose members park at the form;
+- `a_view_given_to_an_operation_of_the_form_is_written_back_where_it_wins`:
+  the C host `views.c` runs a member at the form too, lent the place of
+  the entry's caller, which its owner's fault stops where it is ready
+  with the operation that won complete: what the host wrote behind the
+  view is in the place that the run leaves to the host, faulted;
+- `a_task_alone_waits_at_the_form_with_no_scheduler`,
+  `the_runs_of_the_rails_file_agree_in_compiled_code` and
+  `the_runs_of_the_roots_file_agree_in_compiled_code` as in section
+  16.236.
+
+`v2/tests/first.rs` (`compiled_code_has_every_form_of_the_clause_file`)
+holds that compiled code takes the whole clause file: `emit_llvm` and the
+native harness accept it, its members park at the form, and `vn2 emit-c`
+writes the header of compiled code. `v2/tests/first_rails.rs` no longer
+asserts the stand-in.
+
+**Breaks** (`mutants3.py`, each made alone, against `first_native.rs`,
+`first.rs` and `first_rails.rs`): 58 breaks of the new code, of which 43
+failed a test at once, and 2 did not build (they left arguments of a
+format unused); written again, those 2 fail a test. Of the 13 that passed
+every test, 12 showed a test that was missing, each written, and each
+fails a test now: a member's fault that reaches the work of a boundary
+that a member supervises, at the form, after which the member goes on
+(three breaks of `vn2_ready_owner`: the record taken for a request, the
+counts kept, and the header left naming the record, which a withdrawal
+reads where the member's set is cancelled while it waits for a set of
+its own); what won given where a member's fault arrives at the form; the
+poll at the start of a turn in `vn2_choose_taker`, `vn2_wait_for_root`
+and `@vn2_first_wait` (a member whose link is given while the root waits
+for a link, for the host at a single await, or at a form of its own; three
+breaks) and its order in `@vn2_first_wait` (the root and a member
+complete at the same turn); the tag of an operation that a member's form
+in a callee completes; a member's own flag at the poll (its owner
+cancels its set while it waits for links alone); the release of what won
+where a member is stopped while it is ready (the root cancelled at the
+turn after the host gave it a lease); and the write-back of a view there,
+which only a C host shows, since the host of the native harness writes
+nothing behind a view. One passes every test and stays: without its
+decrement in `@vn2_first_unpark`, the count of the members at a form
+(`%vn2.scheduler`, field 8) only grows; `@vn2_poll_firsts` alone reads
+it, to skip its scan where it is zero, and the scan finds each form by
+the header of its member, so that the count spares a scan and changes no
+turn.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

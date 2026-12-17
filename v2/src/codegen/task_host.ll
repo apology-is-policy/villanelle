@@ -79,6 +79,15 @@ inspect:
   %withdraw_wait = and i1 %parked, %affected
   br i1 %withdraw_wait, label %pending, label %advance
 pending:
+  %single = load ptr, ptr %wait
+  %form = icmp eq ptr %single, null
+  br i1 %form, label %form_ready, label %one
+form_ready:
+  ; [E-First]: the task is ready, and the host withdraws every operation of
+  ; its form, in written order.
+  call fastcc void @vn2_first_ready(ptr %scheduler, ptr %member, ptr %wait, i64 -1)
+  br label %advance
+one:
   %fn = getelementptr %vn2.pending, ptr %wait, i32 0, i32 3
   %cancel = load ptr, ptr %fn
   %cancellable = icmp ne ptr %cancel, null
@@ -96,9 +105,10 @@ done:
 
 ; No ready tasks remain. Offer the operations of a waiting root first, in
 ; written order (`%roots` states of the host at `%root`: one request, or
-; those of an `await first`), then waiting members in spawn order. Returns
-; the index of the root's operation that the host chose, for the root to
-; complete, or -1 where the host completed a member's.
+; those of an `await first`), then waiting members in spawn order, those of
+; a member at `await first` in written order. Returns the index of the
+; root's operation that the host chose, for the root to complete, or -1
+; where the host completed a member's.
 define internal fastcc i64 @vn2_select_host(ptr %scheduler, ptr %root, i64 %roots) {
 entry:
   %waiting = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 2
@@ -155,6 +165,12 @@ scan:
   br i1 %pending, label %add_member, label %advance
 add_member:
   %request = load ptr, ptr %wait
+  %form = icmp eq ptr %request, null
+  br i1 %form, label %add_form, label %add_one
+add_form:
+  %added_form = call fastcc i64 @vn2_first_offer(ptr %wait, ptr %states, ptr %frames, i64 %i, ptr %member)
+  br label %advance
+add_one:
   %state = load ptr, ptr %request
   %state_slot = getelementptr ptr, ptr %states, i64 %i
   store ptr %state, ptr %state_slot
@@ -163,7 +179,7 @@ add_member:
   %added = add i64 %i, 1
   br label %advance
 advance:
-  %next = phi i64 [ %i, %scan ], [ %added, %add_member ]
+  %next = phi i64 [ %i, %scan ], [ %added, %add_one ], [ %added_form, %add_form ]
   %full = icmp eq i64 %next, %count
   br i1 %full, label %pick, label %scan
 pick:
@@ -171,6 +187,25 @@ pick:
   %index = urem i64 %choice, %count
   %chosen_slot = getelementptr ptr, ptr %frames, i64 %index
   %chosen = load ptr, ptr %chosen_slot
+  ; The operations of a member at `await first` are offered together: the
+  ; position of the chosen one among them is its index in written order.
+  %member_chosen = icmp ne ptr %chosen, null
+  br i1 %member_chosen, label %first_of, label %located
+first_of:
+  %at = phi i64 [ %index, %pick ], [ %before, %earlier ]
+  %at_root = icmp eq i64 %at, %roots
+  br i1 %at_root, label %located, label %look_back
+look_back:
+  %before = sub i64 %at, 1
+  %before_slot = getelementptr ptr, ptr %frames, i64 %before
+  %before_frame = load ptr, ptr %before_slot
+  %same = icmp eq ptr %before_frame, %chosen
+  br i1 %same, label %earlier, label %located
+earlier:
+  br label %first_of
+located:
+  %first = phi i64 [ %index, %pick ], [ %at, %first_of ], [ %at, %look_back ]
+  %operation = sub i64 %index, %first
   br i1 %single, label %dispatch, label %release
 release:
   call void @free(ptr %states)
@@ -182,13 +217,20 @@ deliver:
   %active_slot = getelementptr %vn2.member_header, ptr %chosen, i32 0, i32 6
   %active = load ptr, ptr %active_slot
   %bound = load ptr, ptr %active
+  %of_form = icmp eq ptr %bound, null
+  br i1 %of_form, label %deliver_form, label %deliver_one
+deliver_form:
+  ; [E-First]: the host completes the operation and withdraws the others.
+  call fastcc void @vn2_first_complete_member(ptr %scheduler, ptr %chosen, ptr %active, i64 %operation)
+  br label %done
+deliver_one:
   %fn = getelementptr %vn2.pending, ptr %active, i32 0, i32 1
   %complete = load ptr, ptr %fn
   %tag = call i32 %complete(ptr %bound)
   call fastcc void @vn2_wake_host(ptr %scheduler, ptr %chosen, ptr %active, i32 %tag)
   br label %done
 done:
-  %result = phi i64 [ %index, %dispatch ], [ -1, %deliver ]
+  %result = phi i64 [ %index, %dispatch ], [ -1, %deliver_one ], [ -1, %deliver_form ]
   ret i64 %result
 }
 
@@ -213,6 +255,7 @@ root_only:
   ret i1 false
 members:
   call fastcc void @vn2_cancel_parked(ptr %scheduler, i1 %flag)
+  call fastcc void @vn2_poll_firsts(ptr %scheduler)
   %ready = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 1
   %count = load i64, ptr %ready
   %idle = icmp eq i64 %count, 0
