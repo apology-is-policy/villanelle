@@ -1,0 +1,134 @@
+┄ A live job owns its binary body. Keep the same slot number in both
+┄ layouts so the queues can find heap positions by slot.
+struct job {
+    id: u64,
+    slot: usize,
+    tube: usize,
+    priority: u32,
+    delay: u32,
+    ttr: u32,
+    reserves: u32,
+    created: u64,
+    deadline: u64,
+    timeouts: u32,
+    releases: u32,
+    buries: u32,
+    kicks: u32,
+    data: [u8]
+}
+
+control make(id: u64, slot: usize, pri: u32) ■ made {item: job}
+│ byte := u8(pri mod 256)
+│ ■ made {job {id, slot, 1, pri, 2, 60, 0, id, id +% 2, 0, 0, 0, 0, [byte, 0, 1, 2]}}
+╵
+
+control observe(item: &job, wanted: u64) ■ seen {part: u64} │ broken
+│ ? item.id ≠ wanted ∨ len(item.data) ≠ 4 → ■ broken
+│ ■ seen {item.id +% u64(item.priority) +% u64(item.data[0]) +% u64(item.slot)}
+╵
+
+pub control inline_rows(pris: &[u32], steady: usize, probes: usize)
+    ⊢ steady > 0
+    ■ done {sum: u64} │ broken
+│ ~live: u64 ⇀ job := ∅
+│ ↻ each(i: usize := 0, sum: u64 := 0)
+│ ║ ⊢ i ≤ len(pris)
+│ ║ ? i = len(pris) → ■ done {sum}
+│ ║ id := u64(i)
+│ ║ ? i < steady →
+│ ║ ┆ Δ make(id, i, pris[i]): made {first}
+│ ║ ┆ Δ live.insert(id, first): inserted │ replaced → ■ broken
+│ ║ ┆ ↑ each(i + 1, sum)
+│ ║ old_id := u64(i - steady)
+│ ║ Δ live.remove(old_id): removed {old_job} │ missing → ■ broken
+│ ║ Δ observe(old_job, old_id): seen {value} │ broken → ■ broken
+│ ║ Δ make(id, old_job.slot, pris[i]): made {fresh}
+│ ║ Δ live.insert(id, fresh): inserted │ replaced → ■ broken
+│ ║ ↻ probe(j: usize := 0, total: u64 := sum +% value)
+│ ║ ║ ⊢ j ≤ probes
+│ ║ ║ ? j = probes → ↑ each(i + 1, total)
+│ ║ ║ target := id - u64((usize(pris[i]) +% j *% 7919) mod steady)
+│ ║ ║ Δ live.get(target): found {entry} │ missing → ■ broken
+│ ║ ║ Δ observe(entry, target): seen {amount} │ broken → ■ broken
+│ ║ ║ ↑ probe(j + 1, total +% amount)
+╵
+
+pub control indexed_rows(pris: &[u32], steady: usize, probes: usize)
+    ⊢ steady > 0
+    ■ done {sum: u64} │ broken
+│ ~live: u64 ⇀ usize := ∅
+│ ~rows: [job] := []
+│ ↻ each(i: usize := 0, sum: u64 := 0)
+│ ║ ⊢ i ≤ len(pris)
+│ ║ ? i = len(pris) → ■ done {sum}
+│ ║ id := u64(i)
+│ ║ ? i < steady →
+│ ║ ┆ Δ make(id, i, pris[i]): made {first}
+│ ║ ┆ rows.push(first)
+│ ║ ┆ Δ live.insert(id, i): inserted │ replaced → ■ broken
+│ ║ ┆ ↑ each(i + 1, sum)
+│ ║ old_id := u64(i - steady)
+│ ║ Δ live.remove(old_id): removed {slot} │ missing → ■ broken
+│ ║ ? slot ≥ len(rows) → ■ broken
+│ ║ Δ observe(rows[slot], old_id): seen {value} │ broken → ■ broken
+│ ║ Δ make(id, slot, pris[i]): made {fresh}
+│ ║ rows[slot] ← fresh
+│ ║ Δ live.insert(id, slot): inserted │ replaced → ■ broken
+│ ║ ↻ probe(j: usize := 0, total: u64 := sum +% value)
+│ ║ ║ ⊢ j ≤ probes
+│ ║ ║ ? j = probes → ↑ each(i + 1, total)
+│ ║ ║ target := id - u64((usize(pris[i]) +% j *% 7919) mod steady)
+│ ║ ║ Δ live.get(target): found {place} │ missing → ■ broken
+│ ║ ║ index := usize(place)
+│ ║ ║ ? index ≥ len(rows) → ■ broken
+│ ║ ║ Δ observe(rows[index], target): seen {amount} │ broken → ■ broken
+│ ║ ║ ↑ probe(j + 1, total +% amount)
+╵
+
+variant held: row {item: box<job>}
+
+control inspect(value: &held, wanted: u64) ■ seen {part: u64, slot: usize} │ broken
+│ Δ value: row {item}
+│ Δ observe(item, wanted): seen {part} │ broken → ■ broken
+│ ■ seen {part, item.slot}
+╵
+
+pub control boxed_rows(pris: &[u32], steady: usize, probes: usize)
+    ⊢ steady > 0
+    ■ done {sum: u64} │ broken
+│ ~live: u64 ⇀ held := ∅
+│ ↻ each(i: usize := 0, sum: u64 := 0)
+│ ║ ⊢ i ≤ len(pris)
+│ ║ ? i = len(pris) → ■ done {sum}
+│ ║ id := u64(i)
+│ ║ ? i < steady →
+│ ║ ┆ Δ make(id, i, pris[i]): made {first}
+│ ║ ┆ Δ live.insert(id, held.row {box(first)}): inserted │ replaced → ■ broken
+│ ║ ┆ ↑ each(i + 1, sum)
+│ ║ old_id := u64(i - steady)
+│ ║ Δ live.remove(old_id): removed {old_job} │ missing → ■ broken
+│ ║ Δ inspect(old_job, old_id): seen {value, slot} │ broken → ■ broken
+│ ║ Δ make(id, slot, pris[i]): made {fresh}
+│ ║ Δ live.insert(id, held.row {box(fresh)}): inserted │ replaced → ■ broken
+│ ║ ↻ probe(j: usize := 0, total: u64 := sum +% value)
+│ ║ ║ ⊢ j ≤ probes
+│ ║ ║ ? j = probes → ↑ each(i + 1, total)
+│ ║ ║ target := id - u64((usize(pris[i]) +% j *% 7919) mod steady)
+│ ║ ║ Δ live.get(target): found {entry} │ missing → ■ broken
+│ ║ ║ Δ inspect(entry, target): seen {amount, found_slot} │ broken → ■ broken
+│ ║ ║ ↑ probe(j + 1, total +% amount)
+╵
+
+//! check
+//! run inline_rows([9, 2, 257, 17, 31, 5, 0, 9], 1, 0) => done done {407}
+//! run inline_rows([9, 2, 257, 17, 31, 5, 0, 9], 2, 1) => done done {786}
+//! run inline_rows([9, 2, 257, 17, 31, 5, 0, 9], 3, 4) => done done {1433}
+//! run inline_rows([9, 2, 257, 17, 31, 5, 0, 9], 9, 2) => done done {0}
+//! run indexed_rows([9, 2, 257, 17, 31, 5, 0, 9], 1, 0) => done done {407}
+//! run indexed_rows([9, 2, 257, 17, 31, 5, 0, 9], 2, 1) => done done {786}
+//! run indexed_rows([9, 2, 257, 17, 31, 5, 0, 9], 3, 4) => done done {1433}
+//! run indexed_rows([9, 2, 257, 17, 31, 5, 0, 9], 9, 2) => done done {0}
+//! run boxed_rows([9, 2, 257, 17, 31, 5, 0, 9], 1, 0) => done done {407}
+//! run boxed_rows([9, 2, 257, 17, 31, 5, 0, 9], 2, 1) => done done {786}
+//! run boxed_rows([9, 2, 257, 17, 31, 5, 0, 9], 3, 4) => done done {1433}
+//! run boxed_rows([9, 2, 257, 17, 31, 5, 0, 9], 9, 2) => done done {0}

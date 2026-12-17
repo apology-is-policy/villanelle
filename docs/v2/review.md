@@ -1412,6 +1412,13 @@ the names in core section 11. There are still gaps.
   [TK9] described under checkpoint 190 remain. The earlier gaps stand
   except where a later entry records the change and its test.
 
+**Live job storage** (17 December 2026). The author chose reusable
+slots with a map from ID to slot. The [comparison of three layouts](../../experiments/collections_review/job_directory/README.md)
+uses records with four owned bytes and immediate replacement in the
+vacated slot. The 12 scripts in `directory.rails` and the checksums
+on every timing run cover this experiment. The study measures no
+free list, scheduling, persistence or server throughput.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

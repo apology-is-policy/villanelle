@@ -696,8 +696,18 @@ keep the last write to a cell after a fault. The queue port frames
 and parses command lines and reads binary job bodies in Rails (oracle
 sections 16.243 to 16.246). The caller can read one request at a
 time from a pipeline and reuse the input buffer after the last use of
-its borrowed fields (sections 16.247 and 16.248). Jobs and tubes
-come next.
+its borrowed fields (sections 16.247 and 16.248).
+
+**Where a job resides, 17 December 2026.** The author chose to map
+each live job ID to a reusable position in a vector of records.
+The heaps still use the positions chosen on 14 December. The
+[study](../experiments/collections_review/job_directory/README.md)
+compares keeping the records in the map, boxing them and indexing
+them by slot. Slots gave the lowest median time in all eight cases.
+They can retain more space just after growth. At 1,025 live jobs
+their peak was 234,560 bytes against 152,832 with boxes. A reference
+saved by a queue must identify the job occupying a slot so that an
+old reference cannot reach a new occupant.
 
 ### Phase 6. Algebra at compile time
 
