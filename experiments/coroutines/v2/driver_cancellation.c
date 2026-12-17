@@ -37,17 +37,22 @@ static void *block_at[BLOCKS];
 static uint64_t block_size[BLOCKS];
 static size_t blocks;
 
-static void forget(void *p) {
+static size_t index_of(void *p) {
     for (size_t i = 0; i < blocks; i++) {
         if (block_at[i] == p) {
-            live -= block_size[i];
-            blocks -= 1;
-            block_at[i] = block_at[blocks];
-            block_size[i] = block_size[blocks];
-            return;
+            return i;
         }
     }
     abort();
+}
+
+static void forget(size_t i) {
+    live -= block_size[i];
+    blocks -= 1;
+    if (i != blocks) {
+        block_at[i] = block_at[blocks];
+        block_size[i] = block_size[blocks];
+    }
 }
 
 static void allocated(void *p, uint64_t n) {
@@ -77,10 +82,12 @@ void *vn2_m_malloc(uint64_t n) {
 }
 
 void *vn2_m_realloc(void *old, uint64_t n) {
+    /* A successful resize ends the lifetime of the old pointer. */
+    size_t i = counting && old != NULL ? index_of(old) : blocks;
     void *p = realloc(old, n);
     if (counting && p != NULL) {
-        if (old != NULL) {
-            forget(old);
+        if (i != blocks) {
+            forget(i);
         }
         allocated(p, n);
     }
@@ -89,7 +96,7 @@ void *vn2_m_realloc(void *old, uint64_t n) {
 
 void vn2_m_free(void *p) {
     if (counting && p != NULL) {
-        forget(p);
+        forget(index_of(p));
     }
     free(p);
 }

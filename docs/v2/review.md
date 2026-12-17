@@ -1419,6 +1419,45 @@ vacated slot. The 12 scripts in `directory.rails` and the checksums
 on every timing run cover this experiment. The study measures no
 free list, scheduling, persistence or server throughput.
 
+**Allocation accounting** (found 17 December 2026). The job
+directory driver copied a counter from the queue study that
+looked up the old pointer after a successful `realloc`. Its
+lifetime has ended even when the new address is the same. The
+ordered map, partition, sequence storage, stable ordering and
+coroutine drivers used that counter too. Only the counted builds redirect
+allocation calls. The timing builds call the allocator directly.
+
+The correction looks up the slot before resizing. On success
+it removes the old size by index without reading the expired
+pointer, then records the new allocation. On failure it leaves
+the live block in place. From the repository root run
+`python3 -B experiments/check_realloc.py`. The probe erases
+the old key on success and checks growth, shrinkage, failed
+growth, live and peak bytes and release. The original job
+directory driver aborted on the first successful growth.
+All eleven corrected counters passed the probe.
+
+To compare allocation counts, run the study's `measure.py` with
+the release `vn2` from `ea46414f`, an empty output directory and
+`--trials 2`. Compare the three Villanelle allocation columns
+of `summary.csv` by case. Only the counted calls were repeated
+for this check. Calls, peak bytes and requested bytes were unchanged
+in all 24 job directory cases and all 18 job queue cases (the
+`apple-m2-library` set). The partition, sequence storage and
+stable ordering studies reproduced all 21, 16 and 18 rows. The
+five coroutine specimens reproduced their 20 rows. All 32 cases
+of the integer map driver gave their expected results. No historical
+comparison was made for that driver.
+
+The string map study now has 40 cases. Its original 16 rows
+at `246be266` predate the change of representation. Four differ
+today, for both Rust baselines at 4,096 keys. Insertion gives
+4,290 requests, 338,734 peak bytes and 342,750 requested bytes
+instead of 4,107, 270,336 and 401,280. Draining gives 27, 0
+and 918 instead of three zeros. With the same current compiler
+the original and corrected drivers gave identical counts in
+all 40 cases. The old table remains a historical measurement.
+
 The in-memory directory follows the study (oracle section 16.249).
 `jobs_own_their_data_and_reusing_a_slot_invalidates_the_old_ticket`
 in `v2/tests/beanstalkd_jobs.rs` checks the ID and slot together.
