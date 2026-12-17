@@ -1,0 +1,24 @@
+// `await first` in compiled code in a task alone in its run (oracle
+// section 16.236): the turns at which the root can be cancelled, after the
+// host completed an operation of the form and at the await after it, as
+// the oracle counts them.
+extern async control recv() ■ { got {n : u32} │ closed {} │ cancelled {} } uses io
+extern async control timer(ms : u32) ⊢ ms > 0 ■ { fired {} │ cancelled {} } uses io
+
+async control then_a_timer() ■ { got {n : u32} │ late {} │ other {} │ stopped {} │ timed {n : u32} } uses io
+    ⊤ ▷ w : Δ await first {
+            r : recv() ▸ got {n} │ closed {}
+            t : timer(5) ▸ fired {}
+        } ▸ cancelled {}
+    t.fired ▷ ■ late {}
+    r.closed ▷ ■ other {}
+    w.cancelled ▷ ■ stopped {}
+    ⊤ ▷ v : Δ await timer(7) ▸ fired {} │ cancelled {}
+    v.fired ▷ ■ timed {n}
+    ⊤ ▷ ■ got {n}
+
+//! run then_a_timer() with [recv -> got {3}; timer -> fired] => done timed {3} trace [recv() -> got {3}; timer(7) -> fired]
+//! run then_a_timer() with [recv -> got {3}] cancel_at 1 => done stopped trace []
+//! run then_a_timer() with [recv -> got {3}] cancel_at 2 => done got {3} trace [recv() -> got {3}]
+//! run then_a_timer() with [recv -> got {3}] cancel_at 3 => done got {3} trace [recv() -> got {3}]
+//! run then_a_timer() with [recv -> got {3}; timer -> fired] cancel_at 4 => done timed {3} trace [recv() -> got {3}; timer(7) -> fired]

@@ -5,7 +5,8 @@ specified, read, run, checked and compiled; the promise is specified,
 read and run in the core text and in Rails, checked and compiled, and
 a C host runs a program that uses one, and the generator writes promises;
 `await first` is specified, read and run in the core text, read and
-written in Rails, and checked, and not yet compiled.** The
+written in Rails, checked, and compiled in a task that is not a member
+of a set, and not yet in a member task.** The
 author chose the recommendation of each of the three parts: the cell
 (section 3.1), the promise and the future (3.2) and `await first` (3.3),
 over the alternatives of section 5. The cell is in the [core](core.md)
@@ -31,7 +32,7 @@ kind `must`. `await first` is in the core since 16 December 2026
 ([E-First], [W18], [TK9]) and in the surface ([U28]); the core text, the
 oracle and the erased semantics read and run it since the same day
 (section 16.233), and Rails reads and writes it since the same day
-(section 16.234), and the checker since 17 December (section 16.235), and compiled code does not have it yet; it differs from section 3.3 in the points that section 11 of the
+(section 16.234), and the checker since 17 December (section 16.235), and compiled code since the same day in a task that is not a member of a set (section 16.236), and not yet in a member task; it differs from section 3.3 in the points that section 11 of the
 core lists, two of which the author decided that day: the form has one
 `cancelled` of its own, and `next` of a task set is among its operands.
 Of the points of section 8, the names of the promise's forms and of

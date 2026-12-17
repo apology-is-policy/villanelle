@@ -12800,6 +12800,192 @@ with the break too. One check was removed before the breaks: [F5] for an
 operand, which no program can reach, since no form is in a contingency
 ([W10]).
 
+### 16.236 `await first` in compiled code, in a task that is not a member, 17 December 2026
+
+The step that section 16.235 left for compiled code, split in two. Compiled
+code has the form in a task that is not a member of a set: the root of a
+run, and the defined controls and async boundaries that it awaits or
+supervises, which run as direct code. A form in a member task, a member
+of a set or a defined control or boundary that one awaits or supervises
+at any depth, is the next step: `codegen::first_not_compiled`, the
+stand-in of section 16.233, refuses such a program now, and no other, by
+the name of the first such control or boundary in the order of the units
+and the line of its form (`tasks::first_in_member`). A member waits at
+the form among the other members of its run, parked at several
+operations at once, which the scheduler of compiled code does not do yet.
+The generator writes no form, so no campaign reaches it. **`await first`
+is not done.**
+
+- **The statement** (`v2/src/codegen/first.rs`, `first::emit`). The task
+  evaluates the operands of the operations in written order: an
+  operation of the host is given a request of its own, `%vn2.wait.{id}`,
+  with its arguments (`emit_call_arguments`, which the call of an
+  operation shares now), the slots of the payloads that it may give (a
+  `bool` of the host a byte, [E-Extern]) and of its fault; `take` reads
+  its future through the borrow once ([B1]: a checked program's borrow is
+  live while the task waits, and its place holds the same future then,
+  by [L3]); `next` reads its set. Where the root is cancelled or an
+  operand is complete as the form is entered, the host is not asked, and
+  what its operations were given by value is released in written order;
+  otherwise the host starts them, in written order.
+- **The wait** (`@vn2_first_wait`). It returns the index of the operation
+  that the host completed, whose alternative is in its entry, or -1. At
+  the start of each turn it asks what the oracle's step asks there
+  (section 16.233): the turn is counted and the host asked whether the
+  root is cancelled; a cancelled task withdraws the operations that it
+  started, in written order, before any member's are withdrawn; a member's
+  fault that is undelivered ends the wait; the members parked at a
+  cancellable operation are woken where the root is cancelled
+  (`vn2_cancel_parked`); and where an operand is complete (the link of a
+  `take` that is not open, the set of a `next` that can deliver, with no
+  member or one that is done) the host withdraws every operation of the
+  form that it started. The ready tasks are then offered to the host,
+  the task first where it no longer waits; where none is ready the host
+  is asked for an operation, and offered the task's own in written order
+  before those of the members that wait for it, in spawn order
+  (`@vn2_select_host`, which takes several operations of a root now and
+  returns the index of the one chosen, or -1 where it completed a
+  member's; the scheduler's idle callbacks offer no root, and the wait of
+  a single await offers one). Where the host completes one of the
+  task's, it withdraws the others, in written order, and the task is
+  ready at the next turn; with nothing to offer the run is at rest
+  ([E-Rest]). In a program with no set the task is alone in its run, and
+  the wait has no scheduler; no other task gives to its links there, so an
+  operand is complete only where the form is entered, and the task does
+  not wait then. In a program where no operation of the host is awaited,
+  the host is never asked for one.
+- **After the wait.** What the host may change behind a view is written
+  back, with the places that the operation that won gives into it, and
+  the temporaries that the operations read are done, on every path: the
+  host committed its writes where it completed ([E-Extern]). Then a
+  member's fault that ended the wait is taken at the form
+  ([E-MemberFault]), after what the operation that won gave, a payload or
+  a fault, is released; the host may have completed the operation at the
+  turn before, where the member had the turn first.
+  Then exactly one site completes: the operation that the host completed
+  (a fault completion unwinds the statement, as a faulting await does),
+  or the first complete operand in written order (`take` gives what was
+  given and leaves the link spent, or `abandoned`; `next` takes out the
+  member that was done first, or gives `empty`: `tasks::next_result`,
+  which `await next` shares now), or the form's own, with `cancelled`. A
+  form that does not list its `cancelled`, which the checker refuses,
+  has no code for it.
+- **The walks of compiled code** see the operands of a form
+  (`command_operations`): the operations of the host that a program
+  awaits, whether a task gives up its turn, the defined controls awaited,
+  and the controls that a body awaits (`tasks::awaits`), so that the owner
+  of a set whose form may take a fault from the host can stop its
+  members. The walks that see only the bodies of members (`tasks::callees`
+  for what a member awaits, `links::takes`) do not see the operands yet,
+  since a member has no form in compiled code. A program with the form
+  asks its host whether the root is cancelled (`root_cancel::needed`),
+  even where nothing else does. The type of an entry of
+  the wait, `%vn2.first_host`, is written with the declarations
+  (`first::emit_type`), since clang reads the allocation of one in a body
+  only after its type.
+
+The code asked no question of the specification.
+
+**Tests** (`v2/tests/first_native.rs`, 8). Each run is compared
+with the oracle and the erased semantics, and run in compiled code at
+both widths and both levels:
+
+- `the_runs_of_the_clause_file_in_tasks_that_are_not_members_agree`: the
+  33 runs of the clause file of section 16.233 without its members that
+  wait at the form and the controls that own them;
+- `a_task_alone_waits_at_the_form_with_no_scheduler`: the 24 runs of the
+  same file without any set, whose wait has no scheduler, and the 5 of
+  `v2/tests/first/alone.core`, which the checker accepts whole: the
+  turns after the host completed an operation of the form, at which the
+  root can still be cancelled, and at the await after it;
+- `the_runs_of_the_rails_file_agree_in_compiled_code`: the 18 runs of the
+  Rails file of section 16.234;
+- `the_runs_of_the_roots_file_agree_in_compiled_code`: the 23 runs of
+  `v2/tests/first/roots.core`, which the checker accepts whole: two
+  operations of a root offered before a member's, by the host's choice of
+  each; a value given while the root waits; the root cancelled while the
+  member waits for the host, at the turn before the member gives and at
+  the turn after; two leases given by value, the one that loses released,
+  or both in written order, and one that a link outruns; a form in a
+  defined control above the owner of a set whose member faults, whether
+  the host completed one of its operations first or not, and where the
+  host gave the operation that won a lease or a fault at the turn before
+  the member's fault, which the member takes first (the root cancelled at
+  that turn wakes the member that waits for the host); the owner of a set
+  unwound at the form by a fault that the host gave one of its
+  operations, which stops its member that waits for the host; a value
+  taken once, which a later `take` finds spent; and a form with no
+  operation of the host, at which the host is offered the member's
+  alone;
+- `a_form_with_no_operation_of_the_host_asks_the_host_for_none`: the 6
+  runs of `v2/tests/first/links.core`, the 4 of `v2/tests/first/next.core`
+  (a form whose operands are all `next`, in a program with no operation
+  of the host and no `take`) and 3 of the clause file, whose code calls
+  neither of the host's choices of an operation; the two files are
+  checked whole;
+- `a_form_in_a_member_task_is_refused_by_name`: the stand-in, by the first
+  member with a form and, without it, by the next, and by a defined
+  control that a member awaits;
+- `the_code_and_the_header_of_a_program_with_the_form_are_accepted_by_clang`:
+  seven programs, at both widths and both levels;
+- `a_view_given_to_an_operation_of_the_form_is_written_back_where_it_wins`:
+  a C host (`v2/tests/first/views.c`) of `v2/tests/first/views.rails`,
+  at both widths and both levels. The view is written back where its
+  operation wins, and the place that the operation gives into it is the
+  task's, read after an await at which the host writes into its own copy;
+  where the other operation wins, or the root is cancelled, the host
+  withdraws it. The host starts the operations in written order, and none
+  where the root was cancelled at an await before the form, which the
+  host cannot withdraw, or where a value given before the form completes
+  its `take`; and it is told of one turn of the task after each await.
+
+`v2/tests/first.rs` and `v2/tests/first_rails.rs` hold the narrowed
+stand-in: the clause file is refused by the name of its first member with
+a form, and the Rails file, whose forms are all in tasks that are not
+members, is compiled.
+
+**Breaks** (`mutants3.py`, each made alone, against `first_native.rs`,
+`first.rs` and `first_rails.rs`, and those of `task_host.ll`, `tasks.rs`,
+`links.rs`, `root_cancel.rs` and the walks also against
+`promises_native.rs` and `backend_slice4.rs`): 75 breaks of the new
+code, of which 48 failed a test at once. Of the 27 that passed every
+test, 16 showed a test that was missing, each written, and each fails a
+test now: the order in which the host starts the operations, and that it
+starts none where the root was cancelled or an operand is complete as
+the form is entered (three breaks; the C host); the places that an
+operation that won gives into a view (two); what the operation that won
+gave, released where a member's fault arrives before the task's turn
+(two); a value taken at the form left at its link; the operations not
+withdrawn where a link completes in a run with a set; the operations of
+the members not counted where the form has none of the host; the turn
+and the count of the turns of a task alone after the form (two); a form
+in a member's callee let through the stand-in; the members of an owner
+whose form may take a fault from the host not made stoppable; and a
+program whose forms alone ask the host whether the root is cancelled.
+Five were of code that is gone: the fault path wrote the views back and
+destroyed the temporaries by a copy of its own, which it shares with the
+other paths now (two); a task alone asked at each turn whether an
+operand was complete, which none can be after the form is entered, since
+no other task gives to its links (one); and two walks that see only the
+bodies of members saw the operands, which no member has in compiled code
+yet (two, the walks restored). Six pass every test and stay. The release
+of a fault that the host gave the operation that won, where a member's
+fault arrives before the task's turn, is run (`risky -> fault "boom"` in
+`roots.core`), and the native harness gives the host's text as text that
+owns no storage, so releasing it or not shows nothing. The write-back of
+a view of an operation that lost with its tag would translate addresses
+in slots of its payload that the host never wrote, which nothing reads.
+No operation of the host reads a temporary that is destroyed after it,
+and no `take` reads one: [C1] lets a parameter of a borrow type take only
+`&p` or a name of that type, which the reader finds where it is (two
+breaks). A slot of a `bool` of the host typed `i1` has the size of the
+byte that the host writes, and the task reads it as that byte
+(`load_result`). And a member's fault pending as a turn of the wait
+begins, which the wait delivers before any task has the turn as the
+scheduler's own loop does (`vn2_choose_owner_polled`), is never pending
+there: every loop that gives a member the turn takes its fault in that
+turn.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

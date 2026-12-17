@@ -94,21 +94,23 @@ done:
   ret void
 }
 
-; No ready tasks remain. Offer a waiting root first, then waiting members
-; in spawn order. A true return lets the root complete its own request.
-define internal fastcc i1 @vn2_select_host(ptr %scheduler, ptr %root) {
+; No ready tasks remain. Offer the operations of a waiting root first, in
+; written order (`%roots` states of the host at `%root`: one request, or
+; those of an `await first`), then waiting members in spawn order. Returns
+; the index of the root's operation that the host chose, for the root to
+; complete, or -1 where the host completed a member's.
+define internal fastcc i64 @vn2_select_host(ptr %scheduler, ptr %root, i64 %roots) {
 entry:
   %waiting = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 2
   %n = load i64, ptr %waiting
   %alone = icmp eq i64 %n, 0
   br i1 %alone, label %root_only, label %members
 root_only:
-  call i64 @vn2_pick_waiting(ptr %root, i64 1)
-  ret i1 true
+  %own = call i64 @vn2_pick_waiting(ptr %root, i64 %roots)
+  %which = urem i64 %own, %roots
+  ret i64 %which
 members:
-  %has_root = icmp ne ptr %root, null
-  %offset = zext i1 %has_root to i64
-  %count = add i64 %n, %offset
+  %count = add i64 %n, %roots
   ; Parallel arrays of host handles and member frames. The common single
   ; operation fits on the stack. Each live member frame is larger than two pointers.
   %local = alloca [2 x ptr]
@@ -127,15 +129,25 @@ exhausted:
 prepare:
   %states = phi ptr [ %local, %members ], [ %heap, %allocate ]
   %frames = getelementptr ptr, ptr %states, i64 %count
-  br i1 %has_root, label %add_root, label %scan
+  br label %roots_head
+roots_head:
+  %r = phi i64 [ 0, %prepare ], [ %r_next, %add_root ]
+  %roots_done = icmp eq i64 %r, %roots
+  br i1 %roots_done, label %scan_start, label %add_root
 add_root:
-  %root_state = load ptr, ptr %root
-  store ptr %root_state, ptr %states
-  store ptr null, ptr %frames
+  %root_slot = getelementptr ptr, ptr %root, i64 %r
+  %root_state = load ptr, ptr %root_slot
+  %root_state_at = getelementptr ptr, ptr %states, i64 %r
+  store ptr %root_state, ptr %root_state_at
+  %root_frame_at = getelementptr ptr, ptr %frames, i64 %r
+  store ptr null, ptr %root_frame_at
+  %r_next = add i64 %r, 1
+  br label %roots_head
+scan_start:
   br label %scan
 scan:
-  %link = phi ptr [ %scheduler, %prepare ], [ %scheduler, %add_root ], [ %member, %advance ]
-  %i = phi i64 [ %offset, %prepare ], [ %offset, %add_root ], [ %next, %advance ]
+  %link = phi ptr [ %scheduler, %scan_start ], [ %member, %advance ]
+  %i = phi i64 [ %roots, %scan_start ], [ %next, %advance ]
   %member = load ptr, ptr %link
   %slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 6
   %wait = load ptr, ptr %slot
@@ -176,7 +188,8 @@ deliver:
   call fastcc void @vn2_wake_host(ptr %scheduler, ptr %chosen, ptr %active, i32 %tag)
   br label %done
 done:
-  ret i1 %root_chosen
+  %result = phi i64 [ %index, %dispatch ], [ -1, %deliver ]
+  ret i64 %result
 }
 
 ; The caller has started the root request. At the start of each turn decide
@@ -215,7 +228,8 @@ offer:
   %faulted = icmp ne ptr %fault, null
   br i1 %faulted, label %withdraw, label %turn
 host:
-  %selected = call fastcc i1 @vn2_select_host(ptr %scheduler, ptr %request)
+  %chosen = call fastcc i64 @vn2_select_host(ptr %scheduler, ptr %request, i64 1)
+  %selected = icmp eq i64 %chosen, 0
   br i1 %selected, label %complete, label %turn
 complete:
   ret i1 false

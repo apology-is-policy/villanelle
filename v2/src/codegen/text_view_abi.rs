@@ -272,6 +272,11 @@ pub(super) struct HostInputs {
 }
 
 impl HostInputs {
+    /// Whether the host is given no view that it may change.
+    pub(super) fn is_empty(&self) -> bool {
+        self.exclusive.is_empty()
+    }
+
     pub(super) fn argument(
         &mut self,
         em: &mut IrEmitter<'_, '_>,

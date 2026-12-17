@@ -688,7 +688,7 @@ for a promise learns of it there; and the promise has the kind `must`.
 `await first` is in the core since 16 December 2026 ([E-First], [W18],
 [TK9]) and in the surface ([U28]), with the author's two answers of that
 day: the form has one `cancelled` of its own, and `next` of a task set is
-among its operands; the core text, the oracle and the erased semantics of the crate read and run it since the same day (oracle section 16.233), and Rails since the same day (section 16.234), and the checker since 17 December (section 16.235), and compiled code does not have it yet. The author kept the
+among its operands; the core text, the oracle and the erased semantics of the crate read and run it since the same day (oracle section 16.233), and Rails since the same day (section 16.234), and the checker since 17 December (section 16.235), and compiled code since the same day in a task that is not a member of a set (section 16.236), and not yet in a member task. The author kept the
 names of the cell and its one exclusive opening the same day. The
 port's parts that serve no connection (the wire parser, jobs and tubes,
 the log on disk) wait for nothing more.

@@ -1,0 +1,81 @@
+┄ `await first` in compiled code with an operation of the host that is
+┄ given a view it may change (oracle section 16.236): the view is written
+┄ back where the operation wins, and the place that the host gives into it
+┄ is the task's; where the operation loses, the host withdraws it, and the
+┄ view is as the task had it. The host starts the operations in written
+┄ order, and none where the root is cancelled or an operand is complete
+┄ as the form is entered. `views.c` is the host.
+
+pub view struct fields {heading: &string, index: usize}
+pub view struct nested {row: fields, other: bool}
+
+extern async control mark_soon(value: &~nested) ■ result {index: &usize ∈ value} │ cancelled
+    uses io
+extern async control tick(n: u32) ■ fired │ cancelled uses io
+extern async control fetch() ■ fetched uses io
+
+async control marks(source: &string, n: u32) ■ marked {index: usize} │ late {index: usize} │ stopped
+    uses io
+│ ~record := nested {fields {source, 7}, true}
+│ w: Δ await first
+│ ├ m: mark_soon(~record): result {mark}
+│ ├ t: tick(n):            fired
+│ └ cancelled
+╞═ m.result:    ■ marked {mark}
+╞═ t.fired:     ■ late {record.row.index}
+╞═ w.cancelled: ■ stopped
+╵
+
+pub control run_marks(source: &string, n: u32) ■ marked {index: usize} │ late {index: usize} │ stopped
+    uses io
+│ forward run marks(source, n)
+╵
+
+┄ The place that the operation that won gives is read after an await, at
+┄ which the host writes into its own copy of the view.
+async control marks_later(source: &string, n: u32) ■ marked {index: usize} │ late │ stopped
+    uses io
+│ ~record := nested {fields {source, 7}, true}
+│ Δ await first
+│ ├ m: mark_soon(~record): result {mark}
+│ ├ t: tick(n):            fired → ■ late
+│ └ cancelled → ■ stopped
+│ Δ await tick(n): fired → ■ marked {mark} │ cancelled → ■ stopped
+╵
+
+pub control run_marks_later(source: &string, n: u32) ■ marked {index: usize} │ late │ stopped
+    uses io
+│ forward run marks_later(source, n)
+╵
+
+┄ The root cancelled at an await that the host cannot withdraw, before the
+┄ form: the host is not asked for the form's operations.
+async control cancelled_before(source: &string, n: u32) ■ marked │ late │ stopped
+    uses io
+│ ~record := nested {fields {source, 7}, true}
+│ Δ await fetch(): fetched
+│ Δ await first
+│ ├ mark_soon(~record): result {mark} → ■ marked
+│ ├ tick(n):            fired → ■ late
+│ └ cancelled → ■ stopped
+╵
+
+pub control run_cancelled_before(source: &string, n: u32) ■ marked │ late │ stopped
+    uses io
+│ forward run cancelled_before(source, n)
+╵
+
+┄ A value given before the form completes its `take` at once: the host is
+┄ not asked for the form's operations.
+async control given_before(n: u32) ■ got {v: u32} │ late │ other uses io
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ Δ give(▾giver, 9): given │ gone {back} → ■ other
+│ Δ await first
+│ ├ take(~taker): given {v} → ■ got {v} │ abandoned → ■ other
+│ ├ tick(n):      fired → ■ late
+│ └ cancelled → ■ other
+╵
+
+pub control run_given_before(n: u32) ■ got {v: u32} │ late │ other uses io
+│ forward run given_before(n)
+╵

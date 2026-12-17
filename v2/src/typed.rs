@@ -1953,9 +1953,7 @@ impl Program {
     }
 
     /// The first `await first` of the program, with the name of its
-    /// control or named boundary and its line. Compiled code does not have
-    /// the form yet, and refuses such a program by name (a stand-in,
-    /// review section 6).
+    /// control or named boundary and its line.
     pub fn first_await_first(&self) -> Option<(&str, u32)> {
         let find = |body: &ControlBody| {
             body.bodies

@@ -1,10 +1,11 @@
 //! `await first` (the author's choices of 14 and 16 December 2026 for the
 //! port of phase 8, `docs/v2/sharing-proposal.md` section 3.3; core
 //! [E-First] and [W18], section 11, RF1 and RF2) in the core text, the
-//! oracle and the erased semantics. Compiled code does not have the form
-//! yet: it refuses a program with one, by name, a stand-in (review,
-//! section 6) that the last test of this file holds. The checker's rules
-//! for the form are held in `first_rules.rs`.
+//! oracle and the erased semantics. Compiled code has the form in tasks
+//! that are not members of a set (`first_native.rs`), and refuses a
+//! program with one in a member task, by name, a stand-in (review,
+//! section 6) that a test of this file holds. The checker's rules for the
+//! form are held in `first_rules.rs`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -401,10 +402,12 @@ fn the_forms_that_w18_lets_be_written_are_read() {
 }
 
 /// The stand-in of compiled code: `emit_llvm`, the native harness and the
-/// C header refuse a program with an `await first`, and name where it is.
+/// C header refuse a program with an `await first` in a member task, and
+/// name where it is: the clause file has one in the member `holds_first`.
 #[test]
-fn compiled_code_refuses_every_program_with_await_first_by_name() {
-    let said = "`await first` is not compiled yet: `two_of_the_host` has one at line 31";
+fn compiled_code_refuses_a_form_in_a_member_task_by_name() {
+    let said =
+        "`await first` is not compiled yet in a member task: `holds_first` has one at line 251";
     let (program, specs) = script::native_runs(CLAUSES).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(codegen::first_not_compiled(&program), Err(said.to_string()));
     assert_eq!(codegen::emit_llvm(&program, 64), Err(said.to_string()));

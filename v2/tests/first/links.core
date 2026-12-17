@@ -1,0 +1,55 @@
+// `await first` with no operation of the host among the awaits of the
+// program (oracle section 16.236): compiled code asks the host for none,
+// and a turn at which no task is ready is at rest ([E-Rest]). A root that
+// takes from a member or has it done, and a root and a member that each
+// wait for the other's link.
+
+async control gives(g : promise⟨u32⟩) ■ { done {} }
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {back}
+    ⊤ ▷ ■ done {}
+
+async control takes_from_a_member() ■ { got {v : u32} │ finished {} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ ~pool : tasks⟨gives⟩ := tasks⟨gives⟩()
+    ⊤ ▷ spawn gives(g) into pool
+    ⊤ ▷ w : Δ await first {
+            t : take(&~f) ▸ given {v} │ abandoned {}
+            x : next(pool) ▸ done {} │ empty {}
+        } ▸ cancelled {}
+    x.empty ▷ ⊥
+    ¬x.done ▷ a : Δ await next(pool) ▸ done {} │ empty {}
+    ¬x.done ∧ a.empty ▷ ⊥
+    ⊤ ▷ e : Δ await next(pool) ▸ done {} │ empty {}
+    e.done ▷ ⊥
+    t.given ▷ ■ got {v}
+    x.done ▷ ■ finished {}
+    ⊤ ▷ ■ other {}
+
+async control relays(f : future⟨u32⟩, g : promise⟨u32⟩) ■ { done {} }
+    ⊤ ▷ ~mine : future⟨u32⟩ := f
+    ⊤ ▷ t : Δ await take(&~mine) ▸ given {v} │ abandoned {} │ cancelled {}
+    t.given ▷ d : Δ give(g, v) ▸ given {} │ gone {back}
+    ¬t.given ▷ e : Δ abandon(g) ▸ done {}
+    ⊤ ▷ ■ done {}
+
+async control rests_with_a_member() ■ { got {v : u32} │ other {} }
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ q : Δ promise⟨u32⟩() ▸ made {h, ~k}
+    ⊤ ▷ ~pool : tasks⟨relays⟩ := tasks⟨relays⟩()
+    ⊤ ▷ spawn relays(f, h) into pool
+    ⊤ ▷ w : Δ await first {
+            t : take(&~k) ▸ given {v} │ abandoned {}
+        } ▸ cancelled {}
+    ⊤ ▷ a : Δ abandon(g) ▸ done {}
+    ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    t.given ▷ ■ got {v}
+    ⊤ ▷ ■ other {}
+
+//! run takes_from_a_member() => done got {7}
+//! run takes_from_a_member() cancel_at 1 => done other
+//! run takes_from_a_member() cancel_at 2 => done got {7}
+//! run rests_with_a_member() => deadlocked
+//! run rests_with_a_member() cancel_at 1 => done other
+//! run rests_with_a_member() cancel_at 2 => done other

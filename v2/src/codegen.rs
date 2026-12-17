@@ -26,6 +26,7 @@
 
 mod as_text;
 mod cycles;
+mod first;
 mod guarded_merge;
 mod host_wait;
 mod links;
@@ -1255,7 +1256,7 @@ fn operations(program: &Program) -> impl Iterator<Item = &Operation> {
         )
         .flat_map(|body| &body.bodies)
         .flat_map(|body| &body.statements)
-        .filter_map(|statement| operation(&statement.command))
+        .flat_map(|statement| command_operations(&statement.command))
 }
 
 fn operation(command: &Command) -> Option<&Operation> {
@@ -1265,6 +1266,17 @@ fn operation(command: &Command) -> Option<&Operation> {
             operation: op_kind, ..
         } => Some(op_kind),
         _ => None,
+    }
+}
+
+/// The operations of a statement: that of a decision or a capture, or those
+/// of the operands of an `await first` ([W18]), in written order.
+fn command_operations(command: &Command) -> Vec<&Operation> {
+    match command {
+        Command::First { operands, .. } => {
+            operands.iter().map(|operand| &operand.op_kind).collect()
+        }
+        _ => operation(command).into_iter().collect(),
     }
 }
 
@@ -1878,6 +1890,9 @@ struct RuntimeRegistry<'a> {
     /// wait of a task that is alone in its run.
     needed_links: bool,
     needed_take_alone: bool,
+    /// The wait of `await first` in a task that is not a member
+    /// (`first::emit_support`).
+    needed_first: bool,
     needed_str: bool,
     needed_text_join: bool,
     /// `@vn2_utf8_prefix`, the validation that `as_text` asks ([E-AsText]).
@@ -1940,6 +1955,7 @@ impl<'a> RuntimeRegistry<'a> {
             needed_libc: false,
             needed_links: false,
             needed_take_alone: false,
+            needed_first: false,
             needed_str: false,
             needed_text_join: false,
             needed_utf8_prefix: false,
@@ -2675,7 +2691,7 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         // asked in that turn, cancelled no root. The execution ends
         // `deadlocked` as its system ends a process. The native harness
         // defines its own, which ends the run and goes on with the next.
-        if reg.has_task_sets || reg.needed_take_alone {
+        if reg.has_task_sets || reg.needed_take_alone || reg.needed_first {
             let _ = writeln!(
                 out,
                 "define internal void @vn2_deadlock() cold noreturn nounwind {{\n  call void @llvm.trap()\n  unreachable\n}}\n"
@@ -2683,6 +2699,7 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         }
     }
     links::emit_support(out, reg);
+    first::emit_support(out, reg);
 
     let zext_u_to_64 = |val: &str, tmp: &mut String, out_buf: &mut String| -> String {
         if u == "i64" {
@@ -6625,7 +6642,23 @@ fn emit_body_unit<'a>(
             }
 
             match &stmt.command {
-                Command::First { .. } => first_refused(),
+                Command::First {
+                    site,
+                    operands,
+                    arms,
+                } => first::emit(
+                    &mut emitter,
+                    body,
+                    &first::Form {
+                        site: *site,
+                        operands,
+                        arms,
+                        next: &next_lbl,
+                    },
+                    &plan.bit,
+                    &|em, message| emit_fault(em, b_id, s_idx, message),
+                    &|em| stop_activation(em, b_id, s_idx),
+                ),
                 Command::Spawn {
                     control,
                     arguments,
@@ -7323,6 +7356,98 @@ fn load_result(em: &mut IrEmitter<'_, '_>, op: &Operation, ty: &Type, ptr: &str)
     value
 }
 
+/// The operands of a call of `cid` with `arguments`, as the call is given
+/// them: evaluated in the order of [E-Operands], and passed as its
+/// parameters' types and, for a control of the host, the C interface ask.
+/// With them, the temporaries that the call reads (destroyed after it) and
+/// the views that a host may change, which are written back after it.
+fn emit_call_arguments(
+    em: &mut IrEmitter<'_, '_>,
+    body: &ControlBody,
+    cid: ControlId,
+    arguments: &[Expr],
+) -> (Vec<String>, Vec<ReadOperand>, text_view_abi::HostInputs) {
+    let program = em.program;
+    let callee = &program.controls[cid];
+    let is_extern = callee.body.is_none();
+    let mut results: Vec<Option<String>> = vec![None; arguments.len()];
+    let mut temp_drops = Vec::new();
+    let is_lending = |i: usize, e: &Expr| -> bool {
+        e.lends()
+            || callee
+                .parameters
+                .get(i)
+                .is_some_and(|p| matches!(p.ty, Type::Ref(_, _)))
+    };
+    // [E-Operands]: non-lending operands first, then lending operands.
+    for (i, arg) in arguments.iter().enumerate() {
+        if !is_lending(i, arg) {
+            results[i] = Some(em.emit_expr(arg, &VarAccess::ControlSlots(body)));
+        }
+    }
+    for (i, arg) in arguments.iter().enumerate() {
+        if is_lending(i, arg) {
+            if callee
+                .parameters
+                .get(i)
+                .is_some_and(|p| matches!(p.ty, Type::Ref(_, _)))
+            {
+                let op = em.emit_read_operand(arg, &VarAccess::ControlSlots(body));
+                let ptr = em.read_operand_ptr(&op).to_string();
+                results[i] = Some(ptr);
+                temp_drops.push(op);
+            } else {
+                results[i] = Some(em.emit_expr(arg, &VarAccess::ControlSlots(body)));
+            }
+        }
+    }
+
+    let mut call_args = Vec::new();
+    let mut host_views = text_view_abi::HostInputs::default();
+    for (i, param) in callee.parameters.iter().enumerate() {
+        let raw = results[i].take().unwrap();
+        if is_slice(&param.ty) {
+            // A slice is its data and its length, which a host is
+            // given at an address, as any aggregate (review RB23).
+            let slice = em.borrow_at(&raw, &param.ty);
+            if is_extern && is_text_span(&param.ty) {
+                let header = em.host_text_header(&slice);
+                call_args.push(format!("ptr {header}"));
+            } else if is_extern {
+                let tmp = em.alloc_temp("%vn2.slice");
+                let _ = writeln!(em.code, "  store %vn2.slice {slice}, ptr {tmp}");
+                call_args.push(format!("ptr {tmp}"));
+            } else {
+                call_args.push(format!("%vn2.slice {slice}"));
+            }
+        } else if is_extern
+            && let Some(sid) = text_view_abi::changed_view(program, param.ty.deref_type())
+        {
+            let exclusive = matches!(param.ty, Type::Ref(BorrowMode::Exclusive, _));
+            call_args.push(host_views.argument(em, sid, &raw, exclusive));
+        } else if matches!(param.ty, Type::Ref(_, _)) {
+            // A borrow is the place itself, a `bool` among the
+            // rest: a byte that holds 0 or 1. A host writes behind
+            // it, and what it lends from it is that place ([E-Extern]).
+            call_args.push(format!("ptr {raw}"));
+        } else if is_extern && param.ty == Type::Bool {
+            let ext = em.fresh_reg();
+            let _ = writeln!(em.code, "  {ext} = zext i1 {raw} to i8");
+            call_args.push(format!("i8 {ext}"));
+        } else {
+            let ll = em.llvm_ty(&param.ty);
+            if is_extern && !is_c_scalar_by_val(program, &param.ty) {
+                let tmp = em.alloc_temp(&ll);
+                let _ = writeln!(em.code, "  store {ll} {raw}, ptr {tmp}");
+                call_args.push(format!("ptr {tmp}"));
+            } else {
+                call_args.push(format!("{ll} {raw}"));
+            }
+        }
+    }
+    (call_args, temp_drops, host_views)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn emit_operation_call(
     em: &mut IrEmitter<'_, '_>,
@@ -7437,81 +7562,8 @@ fn emit_operation_call(
         Operation::Control(cid) | Operation::RunControl(cid) | Operation::AwaitControl(cid) => {
             let callee = &program.controls[*cid];
             let is_extern = callee.body.is_none();
-            let mut results: Vec<Option<String>> = vec![None; arguments.len()];
-            let mut temp_drops = Vec::new();
-            let is_lending = |i: usize, e: &Expr| -> bool {
-                e.lends()
-                    || callee
-                        .parameters
-                        .get(i)
-                        .is_some_and(|p| matches!(p.ty, Type::Ref(_, _)))
-            };
-            // [E-Operands]: non-lending operands first, then lending operands.
-            for (i, arg) in arguments.iter().enumerate() {
-                if !is_lending(i, arg) {
-                    results[i] = Some(em.emit_expr(arg, &VarAccess::ControlSlots(body)));
-                }
-            }
-            for (i, arg) in arguments.iter().enumerate() {
-                if is_lending(i, arg) {
-                    if callee
-                        .parameters
-                        .get(i)
-                        .is_some_and(|p| matches!(p.ty, Type::Ref(_, _)))
-                    {
-                        let op = em.emit_read_operand(arg, &VarAccess::ControlSlots(body));
-                        let ptr = em.read_operand_ptr(&op).to_string();
-                        results[i] = Some(ptr);
-                        temp_drops.push(op);
-                    } else {
-                        results[i] = Some(em.emit_expr(arg, &VarAccess::ControlSlots(body)));
-                    }
-                }
-            }
-
-            let mut call_args = Vec::new();
-            let mut host_views = text_view_abi::HostInputs::default();
-            for (i, param) in callee.parameters.iter().enumerate() {
-                let raw = results[i].take().unwrap();
-                if is_slice(&param.ty) {
-                    // A slice is its data and its length, which a host is
-                    // given at an address, as any aggregate (review RB23).
-                    let slice = em.borrow_at(&raw, &param.ty);
-                    if is_extern && is_text_span(&param.ty) {
-                        let header = em.host_text_header(&slice);
-                        call_args.push(format!("ptr {header}"));
-                    } else if is_extern {
-                        let tmp = em.alloc_temp("%vn2.slice");
-                        let _ = writeln!(em.code, "  store %vn2.slice {slice}, ptr {tmp}");
-                        call_args.push(format!("ptr {tmp}"));
-                    } else {
-                        call_args.push(format!("%vn2.slice {slice}"));
-                    }
-                } else if is_extern
-                    && let Some(sid) = text_view_abi::changed_view(program, param.ty.deref_type())
-                {
-                    let exclusive = matches!(param.ty, Type::Ref(BorrowMode::Exclusive, _));
-                    call_args.push(host_views.argument(em, sid, &raw, exclusive));
-                } else if matches!(param.ty, Type::Ref(_, _)) {
-                    // A borrow is the place itself, a `bool` among the
-                    // rest: a byte that holds 0 or 1. A host writes behind
-                    // it, and what it lends from it is that place ([E-Extern]).
-                    call_args.push(format!("ptr {raw}"));
-                } else if is_extern && param.ty == Type::Bool {
-                    let ext = em.fresh_reg();
-                    let _ = writeln!(em.code, "  {ext} = zext i1 {raw} to i8");
-                    call_args.push(format!("i8 {ext}"));
-                } else {
-                    let ll = em.llvm_ty(&param.ty);
-                    if is_extern && !is_c_scalar_by_val(program, &param.ty) {
-                        let tmp = em.alloc_temp(&ll);
-                        let _ = writeln!(em.code, "  store {ll} {raw}, ptr {tmp}");
-                        call_args.push(format!("ptr {tmp}"));
-                    } else {
-                        call_args.push(format!("{ll} {raw}"));
-                    }
-                }
-            }
+            let (mut call_args, mut temp_drops, host_views) =
+                emit_call_arguments(em, body, *cid, arguments);
             for alt_slots in &out_slots {
                 for slot in alt_slots {
                     call_args.push(format!("ptr {slot}"));
@@ -9350,23 +9402,20 @@ fn emit_pop_first(
 // Module-level LLVM IR emission (`emit_llvm`)
 // ---------------------------------------------------------------------------
 
-/// Refuses a program with an `await first`: compiled code does not have the
-/// form yet (core [E-First]; the oracle and the erased semantics run it). A
-/// stand-in, named as one in the review. The answer names the control or
-/// the named boundary of the first such form, and its line.
+/// Refuses a program with an `await first` in a member task: compiled code
+/// has the form in the tasks that are not members of a set (core
+/// [E-First], `codegen/first.rs`), and not yet in a member, which would
+/// wait for several operations at once among the other members. A
+/// stand-in, named as one in the review. The answer names the member, or
+/// the defined control or async boundary that a member awaits or
+/// supervises, of the first such form, and its line.
 pub fn first_not_compiled(program: &Program) -> Result<(), String> {
-    match program.first_await_first() {
+    match tasks::first_in_member(program) {
         Some((name, line)) => Err(format!(
-            "`await first` is not compiled yet: `{name}` has one at line {line}"
+            "`await first` is not compiled yet in a member task: `{name}` has one at line {line}"
         )),
         None => Ok(()),
     }
-}
-
-/// No `await first` reaches the emitter: [`first_not_compiled`] refuses a
-/// program with one before any code is emitted.
-fn first_refused() -> ! {
-    unreachable!("a program with an `await first` is refused before code is emitted")
 }
 
 /// Emits the textual LLVM IR module for all functions, boundaries, and controls
@@ -9429,6 +9478,7 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
         false,
     );
     root_cancel::emit_support(&mut decls_out, &mut reg, false);
+    first::emit_type(&mut decls_out, program);
     if has_await(program) || reg.has_task_sets {
         let _ = writeln!(decls_out, "declare i64 @vn2_pick_turn(i64)");
     }
@@ -11113,6 +11163,7 @@ pub fn emit_native_harness_with_frame_refusal(
         true,
     );
     root_cancel::emit_support(&mut ext_code, &mut reg, true);
+    first::emit_type(&mut ext_code, program);
     let picks_turns = has_await(program) || reg.has_task_sets;
     if picks_turns || !host_waits.is_empty() {
         ext_code.push_str(

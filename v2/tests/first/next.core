@@ -1,0 +1,30 @@
+// `await first` whose operands are all `next` of sets (oracle section
+// 16.236): a program with no operation of the host and no `take`, which
+// asks its host whether the root is cancelled for the form alone. Each
+// member is done at its first turn.
+async control counts(n : u32) ■ { done {v : u32} }
+    ⊤ ▷ ■ done {n}
+
+async control two_sets() ■ { first {v : u32} │ second {v : u32} │ other {} }
+    ⊤ ▷ ~a : tasks⟨counts⟩ := tasks⟨counts⟩()
+    ⊤ ▷ ~b : tasks⟨counts⟩ := tasks⟨counts⟩()
+    ⊤ ▷ spawn counts(1) into a
+    ⊤ ▷ spawn counts(2) into b
+    ⊤ ▷ w : Δ await first {
+            x : next(a) ▸ done {v} │ empty {}
+            y : next(b) ▸ done {u} │ empty {}
+        } ▸ cancelled {}
+    ⊤ ▷ c : Δ await next(a) ▸ done {p} │ empty {}
+    c.done ▷ d : Δ await next(a) ▸ done {q} │ empty {}
+    c.done ∧ d.done ▷ ⊥
+    ⊤ ▷ e : Δ await next(b) ▸ done {r} │ empty {}
+    e.done ▷ f : Δ await next(b) ▸ done {s} │ empty {}
+    e.done ∧ f.done ▷ ⊥
+    x.done ▷ ■ first {v}
+    y.done ▷ ■ second {u}
+    ⊤ ▷ ■ other {}
+
+//! run two_sets() => done first {1} trace []
+//! run two_sets() turns [1] => done second {2} trace []
+//! run two_sets() cancel_at 1 => done other trace []
+//! run two_sets() cancel_at 2 => done first {1} trace []

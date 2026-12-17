@@ -590,7 +590,7 @@ at_rest:
 ask:
   %callback = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 3
   %poll = load ptr, ptr %callback
-  call fastcc i1 %poll(ptr %scheduler, ptr null)
+  call fastcc i64 %poll(ptr %scheduler, ptr null, i64 0)
   br label %next_turn
 pick:
   %choice = call i64 @vn2_pick_turn(i64 %offered)
@@ -658,7 +658,7 @@ at_rest:
 ask:
   %callback = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 3
   %poll = load ptr, ptr %callback
-  call fastcc i1 %poll(ptr %scheduler, ptr null)
+  call fastcc i64 %poll(ptr %scheduler, ptr null, i64 0)
   br label %turn
 pick:
   %choice = call i64 @vn2_pick_turn(i64 %offered)

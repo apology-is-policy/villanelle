@@ -299,12 +299,50 @@ pub(super) fn emit_support<'a>(
     Ok(())
 }
 
+/// The first `await first` in a body that runs in a member task: a member
+/// of a set, or a defined control or async boundary that one awaits or
+/// supervises, at any depth, by the order of the units; with the name of
+/// its control or boundary and its line. Compiled code refuses it
+/// (`first_not_compiled`, a stand-in).
+pub(super) fn first_in_member(program: &Program) -> Option<(&str, u32)> {
+    let mut pending: Vec<TaskBody> = TaskBody::all(program)
+        .flat_map(|(_, body)| producers(body))
+        .map(TaskBody::Control)
+        .collect();
+    let mut units = BTreeSet::new();
+    while let Some(unit) = pending.pop() {
+        if let Some(body) = unit.body(program)
+            && units.insert(unit)
+        {
+            pending.extend(callees(program, body));
+        }
+    }
+    units.into_iter().find_map(|unit| {
+        let body = unit.body(program)?;
+        let line = body
+            .bodies
+            .iter()
+            .flat_map(|inner| &inner.statements)
+            .find(|statement| matches!(statement.command, Command::First { .. }))?
+            .line;
+        let name = match unit {
+            TaskBody::Control(id) => program.controls[id].name.as_str(),
+            TaskBody::Boundary(id) => program.boundaries[id].name.as_str(),
+        };
+        Some((name, line))
+    })
+}
+
+/// The controls that a body awaits, the operations of the host among the
+/// operands of an `await first` with them: an owner whose await of one may
+/// fault can stop its members ([E-Stop]).
 fn awaits(body: &ControlBody) -> impl Iterator<Item = ControlId> + '_ {
     body.bodies
         .iter()
         .flat_map(|b| &b.statements)
-        .filter_map(|s| match operation(&s.command) {
-            Some(Operation::AwaitControl(callee)) => Some(*callee),
+        .flat_map(|s| command_operations(&s.command))
+        .filter_map(|op| match op {
+            Operation::AwaitControl(callee) => Some(*callee),
             _ => None,
         })
 }
@@ -875,6 +913,20 @@ pub(super) fn next(
         after_wait(em);
         awaited
     };
+    next_result(em, set, id, &ptr)
+}
+
+/// [E-Next] where the task that owns the set at `ptr`, the place `set`,
+/// has the turn and the set can deliver: the member that was done first is
+/// taken out of it, with its alternative and the addresses of its payload,
+/// or, with no member, the alternative `empty` (the last), and the slot of
+/// the set holds none.
+pub(super) fn next_result(
+    em: &mut IrEmitter<'_, '_>,
+    set: VarId,
+    id: ControlId,
+    ptr: &str,
+) -> (String, Vec<Vec<String>>) {
     let ty = format!("%vn2.member.{id}");
     let frame = em.fresh_reg();
     let empty = em.fresh_reg();

@@ -1,0 +1,196 @@
+// `await first` in compiled code in tasks that are not members (oracle
+// section 16.236): what `e_first.core` does not reach there. A root that
+// waits at the form for two operations of the host and a link while a
+// member of its set waits for the host; two leases given by value to the
+// operations of one form; and a form in a defined control that a root
+// awaits, which a member's fault stops ([E-MemberFault], [E-Stop]).
+
+extern resource lease on fault release
+extern control acquire(id : u32) ■ { ok {l : lease} } uses io
+extern async control recv() ■ { got {n : u32} │ closed {} │ cancelled {} } uses io
+extern async control timer(ms : u32) ⊢ ms > 0 ■ { fired {} │ cancelled {} } uses io
+extern async control hold(l : lease) ■ { ok {} │ cancelled {} } uses io
+extern async control pause() ■ { ok {} │ cancelled {} } uses io
+
+// A member that waits for the host and then gives.
+async control gives_after(g : promise⟨u32⟩) ■ { done {} } uses io
+    ⊤ ▷ z : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {back}
+    ⊤ ▷ ■ done {}
+
+// The host is offered the root's two operations, in written order, and
+// then the member's.
+async control three_and_a_member() ■ { got {n : u32} │ late {} │ taken {v : u32} │ other {} │ stopped {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ ~pool : tasks⟨gives_after⟩ := tasks⟨gives_after⟩()
+    ⊤ ▷ spawn gives_after(g) into pool
+    ⊤ ▷ w : Δ await first {
+            r : recv() ▸ got {n} │ closed {}
+            t : timer(5) ▸ fired {}
+            s : take(&~f) ▸ given {v} │ abandoned {}
+        } ▸ cancelled {}
+    ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    r.got ▷ ■ got {n}
+    t.fired ▷ ■ late {}
+    s.given ▷ ■ taken {v}
+    w.cancelled ▷ ■ stopped {}
+    ⊤ ▷ ■ other {}
+
+// Two leases given by value: the operation that loses releases its own.
+async control two_leases() ■ { first {} │ second {} │ stopped {} } uses io
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {k}
+    ⊤ ▷ b : Δ acquire(2) ▸ ok {l}
+    ⊤ ▷ ~pool : tasks⟨gives_after⟩ := tasks⟨gives_after⟩()
+    ⊤ ▷ w : Δ await first {
+            h : hold(▾k) ▸ ok {}
+            i : hold(▾l) ▸ ok {}
+        } ▸ cancelled {}
+    ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ▷ ⊥
+    h.ok ▷ ■ first {}
+    i.ok ▷ ■ second {}
+    ⊤ ▷ ■ stopped {}
+
+async control fails_later() ■ { done {} } faults uses io
+    ⊤ ▷ z : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ fault "the member fails"
+
+// The form in a defined control above the owner of the set.
+async control waits_inside(l : lease) ■ { held {} │ other {} } uses io
+    ⊤ ▷ w : Δ await first {
+            h : hold(▾l) ▸ ok {}
+            t : timer(9) ▸ fired {}
+        } ▸ cancelled {}
+    h.ok ▷ ■ held {}
+    ⊤ ▷ ■ other {}
+
+async control owner_of_a_failing_member() ■ { done {} } faults uses io
+    ⊤ ▷ a : Δ acquire(1) ▸ ok {l}
+    ⊤ ▷ ~pool : tasks⟨fails_later⟩ := tasks⟨fails_later⟩()
+    ⊤ ▷ spawn fails_later() into pool
+    ⊤ ▷ c : Δ await waits_inside(▾l) ▸ held {} │ other {}
+    ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    ⊤ ▷ ■ done {}
+
+extern async control lend() ■ { lent {l : lease} │ cancelled {} } uses io
+extern async control risky() ■ { ok {} │ cancelled {} } faults uses io
+
+// What the host gave the operation that won, a lease or a fault, is
+// released where the fault of a member arrives before the task has the
+// turn: the root is cancelled at the turn after the host completed the
+// operation, which wakes the member that waits for the host, and the
+// member has the turn first.
+async control given_then_stopped() ■ { lent {} │ ok {} │ other {} } faults uses io
+    ⊤ ▷ w : Δ await first {
+            g : lend() ▸ lent {l}
+            r : risky() ▸ ok {}
+        } ▸ cancelled {}
+    g.lent ▷ v : Δ await hold(▾l) ▸ ok {} │ cancelled {}
+    g.lent ▷ ■ lent {}
+    r.ok ▷ ■ ok {}
+    ⊤ ▷ ■ other {}
+
+async control owner_of_a_member_that_fails_first() ■ { done {} } faults uses io
+    ⊤ ▷ ~pool : tasks⟨fails_later⟩ := tasks⟨fails_later⟩()
+    ⊤ ▷ spawn fails_later() into pool
+    ⊤ ▷ c : Δ await given_then_stopped() ▸ lent {} │ ok {} │ other {}
+    ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    ⊤ ▷ ■ done {}
+
+// A value taken at the form is taken once: a later `take` finds the link
+// spent.
+async control taken_once() ■ { twice {v : u32} │ once {v : u32} │ other {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ d : Δ give(g, 7) ▸ given {} │ gone {back}
+    ⊤ ▷ w : Δ await first {
+            s : take(&~f) ▸ given {v} │ abandoned {}
+            t : timer(5) ▸ fired {}
+        } ▸ cancelled {}
+    s.given ▷ a : Δ await take(&~f) ▸ given {u} │ abandoned {} │ cancelled {}
+    s.given ∧ a.given ▷ ■ twice {u}
+    s.given ▷ ■ once {v}
+    ⊤ ▷ ■ other {}
+
+// A lease given by value to an operation that a link outruns: the host
+// withdraws the operation where the member gives, and releases the lease.
+async control lease_and_a_link() ■ { held {} │ taken {v : u32} │ other {} } uses io
+    ⊤ ▷ a : Δ acquire(3) ▸ ok {k}
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ ~pool : tasks⟨gives_after⟩ := tasks⟨gives_after⟩()
+    ⊤ ▷ spawn gives_after(g) into pool
+    ⊤ ▷ w : Δ await first {
+            h : hold(▾k) ▸ ok {}
+            s : take(&~f) ▸ given {v} │ abandoned {}
+        } ▸ cancelled {}
+    ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    h.ok ▷ ■ held {}
+    s.given ▷ ■ taken {v}
+    ⊤ ▷ ■ other {}
+
+// A form with no operation of the host, in a program with some: where no
+// task is ready the host is offered the operation of the member alone.
+async control takes_while_a_member_waits() ■ { taken {v : u32} │ other {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, ~f}
+    ⊤ ▷ ~pool : tasks⟨gives_after⟩ := tasks⟨gives_after⟩()
+    ⊤ ▷ spawn gives_after(g) into pool
+    ⊤ ▷ w : Δ await first {
+            s : take(&~f) ▸ given {v} │ abandoned {}
+        } ▸ cancelled {}
+    ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    s.given ▷ ■ taken {v}
+    ⊤ ▷ ■ other {}
+
+// A member that waits for the host and is done.
+async control pauses() ■ { done {} } uses io
+    ⊤ ▷ z : Δ await pause() ▸ ok {} │ cancelled {}
+    ⊤ ▷ ■ done {}
+
+// A fault that the host gives an operation of the form unwinds the owner of
+// a set at the form, which stops its member that waits for the host.
+async control owner_at_a_risky_form() ■ { ok {} │ fired {} │ other {} } faults uses io
+    ⊤ ▷ ~pool : tasks⟨pauses⟩ := tasks⟨pauses⟩()
+    ⊤ ▷ spawn pauses() into pool
+    ⊤ ▷ w : Δ await first {
+            r : risky() ▸ ok {}
+            t : timer(5) ▸ fired {}
+        } ▸ cancelled {}
+    ⊤ ▷ x : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ▷ y : Δ await next(pool) ▸ done {} │ empty {}
+    x.done ∧ y.done ▷ ⊥
+    r.ok ▷ ■ ok {}
+    t.fired ▷ ■ fired {}
+    ⊤ ▷ ■ other {}
+
+//! run three_and_a_member() with [recv -> got {3}; pause -> ok] => done got {3} trace [recv() -> got {3}; pause() -> ok]
+//! run three_and_a_member() with [timer -> fired; pause -> ok] => done late trace [timer(5) -> fired; pause() -> ok]
+//! run three_and_a_member() with [pause -> ok] => done taken {7} trace [pause() -> ok]
+//! run three_and_a_member() with [pause -> ok; recv -> got {4}] waiting [2] => done taken {7} trace [pause() -> ok]
+//! run three_and_a_member() with [recv -> closed; pause -> ok] waiting [0, 0] => done other trace [recv() -> closed; pause() -> ok]
+//! run three_and_a_member() cancel_at 1 => done stopped trace []
+//! run three_and_a_member() with [pause -> ok] cancel_at 2 => done stopped trace []
+//! run three_and_a_member() with [pause -> ok] cancel_at 4 => done taken {7} trace [pause() -> ok]
+//! run two_leases() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; hold -> ok] => done first trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; hold(lease#1) -> ok; lease.release(lease#2) -> released]
+//! run two_leases() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}; hold -> ok] waiting [1] => done second trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; hold(lease#2) -> ok; lease.release(lease#1) -> released]
+//! run two_leases() with [acquire -> ok {lease#1}; acquire -> ok {lease#2}] cancel_at 1 => done stopped trace [acquire(1) -> ok {lease#1}; acquire(2) -> ok {lease#2}; lease.release(lease#1) -> released; lease.release(lease#2) -> released]
+//! run owner_of_a_failing_member() with [acquire -> ok {lease#1}; pause -> ok] => faulted "the member fails" trace [acquire(1) -> ok {lease#1}; pause() -> ok; lease.release(lease#1) -> released]
+//! run owner_of_a_failing_member() with [acquire -> ok {lease#1}; hold -> ok; pause -> ok] => faulted "the member fails" trace [acquire(1) -> ok {lease#1}; hold(lease#1) -> ok; pause() -> ok]
+//! run owner_of_a_failing_member() with [acquire -> ok {lease#1}; timer -> fired; pause -> ok] => faulted "the member fails" trace [acquire(1) -> ok {lease#1}; timer(9) -> fired; lease.release(lease#1) -> released; pause() -> ok]
+//! run owner_of_a_member_that_fails_first() with [lend -> lent {lease#1}] cancel_at 4 turns [0, 0, 1] => faulted "the member fails" trace [lend() -> lent {lease#1}; lease.release(lease#1) -> released]
+//! run owner_of_a_member_that_fails_first() with [risky -> fault "boom"] waiting [1] cancel_at 4 turns [0, 0, 1] => faulted "the member fails" trace [risky() -> fault "boom"]
+//! run owner_of_a_member_that_fails_first() with [lend -> lent {lease#1}; hold -> ok; pause -> ok] => faulted "the member fails" trace [lend() -> lent {lease#1}; hold(lease#1) -> ok; pause() -> ok]
+//! run taken_once() => done once {7} trace []
+//! run lease_and_a_link() with [acquire -> ok {lease#1}; pause -> ok] waiting [1] => done taken {7} trace [acquire(3) -> ok {lease#1}; pause() -> ok; lease.release(lease#1) -> released]
+//! run lease_and_a_link() with [acquire -> ok {lease#1}; hold -> ok; pause -> ok] => done held trace [acquire(3) -> ok {lease#1}; hold(lease#1) -> ok; pause() -> ok]
+//! run takes_while_a_member_waits() with [pause -> ok] => done taken {7} trace [pause() -> ok]
+//! run owner_at_a_risky_form() with [risky -> fault "boom"] => faulted "boom" trace [risky() -> fault "boom"]
+//! run owner_at_a_risky_form() with [timer -> fired; pause -> ok] waiting [1] => done fired trace [timer(5) -> fired; pause() -> ok]

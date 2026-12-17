@@ -5570,6 +5570,39 @@ writes no promise, so no campaign reaches links, and `await first` is
 neither specified nor built. Ten breaks of
 the code, each made alone, all fail a test.
 
+**`await first` in compiled code, in a task that is not a member** (17
+December 2026, oracle section 16.236). Compiled code has the form in the
+root of a run and in the defined controls and async boundaries that it
+awaits or supervises: the task asks at the start of each turn whether it
+is cancelled or an operand is complete, as the oracle's step does, and
+the host is offered its operations in written order before those of the
+members that wait for it (`@vn2_select_host` takes several operations of
+a root now). The stand-in `codegen::first_not_compiled` is narrowed: it
+refuses a program with a form in a member task (a member, or a defined
+control or boundary that one awaits or supervises at any depth), and no
+other. Nothing that rests on it is verified: no form in a member task is
+compiled, and the generator writes no form, so no campaign reaches one.
+The runs of the clause file of section 16.233 without its members that
+wait at the form (33, and 24 of it without any set), of the Rails file
+of section 16.234 (18) and of four files written for this step, which
+the checker accepts whole (`roots.core` 23, `links.core` 6, `next.core`
+4, `alone.core` 5), and 3 more of the clause file, end in compiled code
+as in the oracle and the erased semantics, at both widths and both
+levels (`v2/tests/first_native.rs`). A C host holds what no native run
+shows: the order in which the host starts the operations, that it starts
+none where the root was cancelled or an operand is complete as the form
+is entered, that the place an operation that won gives into a view is
+the task's, and the turns that it is told of. Of 75 breaks of the new
+code, 48 failed a test at once; 16 showed a test that was missing,
+written; five were of code that is gone (a copy of the end of the
+statement on the fault path, a question that a task alone cannot need,
+and two walks of members' bodies, restored until members have the form);
+six pass every test and stay, each explained in the oracle's section (a
+release that the native harness cannot show, slots that nothing reads,
+two readers that a checked program gives no temporary, a slot of the
+same size, and a fault that no wait finds pending). The 1,005 tests of
+the crate pass on the change.
+
 ## 8. Rails reader and formatter (`surface.rs`)
 
 **RS1. 1 of the 17 corpus files reads** **(reproduced)**, and that one prints

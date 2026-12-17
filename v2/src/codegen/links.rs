@@ -6,13 +6,13 @@
 use super::*;
 
 /// The states of a link (core, section 6.12), as the word at its address.
-const OPEN: u32 = 0;
-const FULL: u32 = 1;
-const SPENT: u32 = 2;
-const GONE: u32 = 3;
+pub(super) const OPEN: u32 = 0;
+pub(super) const FULL: u32 = 1;
+pub(super) const SPENT: u32 = 2;
+pub(super) const GONE: u32 = 3;
 
 /// The index of what was given, after the three words of `%vn2.link`.
-const GIVEN: u32 = 3;
+pub(super) const GIVEN: u32 = 3;
 
 /// The three words that every link begins with, which `task_set.ll` names
 /// `%vn2.link` where the program has a task set: the state, the member

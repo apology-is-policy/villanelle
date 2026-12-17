@@ -4,9 +4,9 @@
 //! last line `└ cancelled`; the plain form in braces ([G9]); the sites of
 //! the operands and of the form. Rails gives the core the form of
 //! `v2/tests/first.rs`, and the two semantics run it. The checker checks
-//! the file (`first_rules.rs`); compiled code refuses a program with the
-//! form by a stand-in (review, section 6), which the last test holds for
-//! Rails.
+//! the file (`first_rules.rs`), and compiled code runs it
+//! (`first_native.rs`), none of its forms being in a member task, which a
+//! stand-in refuses (review, section 6).
 
 use villanelle_v2::{codegen, script, surface, text};
 
@@ -770,16 +770,13 @@ pub async control start() ■ got {n: u32} │ closed │ refused {code: u32} �
     );
 }
 
-/// The stand-in of compiled code (review, section 6): it refuses the
-/// Rails file by the name of its first control with the form. The checker
-/// checks the file whole (`first_rules.rs`).
+/// Compiled code has the form of every task of the Rails file, none of
+/// which is a member of a set (`first_native.rs` runs it): the stand-in
+/// of review section 6 refuses only a form in a member task.
 #[test]
-fn compiled_code_refuses_the_rails_file_by_name() {
+fn compiled_code_has_the_rails_file() {
     let program = villanelle_v2::load_surface(RAILS).expect("resolves");
-    let said = codegen::first_not_compiled(&program).expect_err("refused");
-    assert!(
-        said.starts_with("`await first` is not compiled yet: `two_of_the_host` has one at line"),
-        "{said}"
-    );
-    assert_eq!(codegen::emit_llvm(&program, 64), Err(said));
+    assert_eq!(codegen::first_not_compiled(&program), Ok(()));
+    let code = codegen::emit_llvm(&program, 64).unwrap_or_else(|error| panic!("{error}"));
+    assert!(code.contains("call fastcc i64 @vn2_first_wait("));
 }
