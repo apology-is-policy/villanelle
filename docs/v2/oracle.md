@@ -13758,6 +13758,32 @@ with the right ID but the other heap's slot remove a job. Using index
 zero instead of the recorded position removed the wrong job. Allowing
 either index to equal its vector length also failed [P5].
 
+### 16.251 When a delayed job becomes ready, 17 December 2026
+
+`v2/applications/beanstalkd/schedule.rails` places a job in one
+tube. The zero delay path uses its priority. A positive delay gives
+an absolute deadline using the time of enqueue, which can differ
+from the time of creation. The port reports overflow before changing
+either heap. The tick moves one due job and gives its ticket so the
+caller can serve a waiter before promoting the next. As in upstream
+`prottick`, equality is due. Only ready jobs of priority under 1,024
+count as urgent.
+
+From `v2`, run `vn2 test tests/beanstalkd/schedule.rails` and
+`cargo test --test beanstalkd_jobs delayed_jobs`. Sixteen cases give
+1,982 certificates. Two jobs with different delays share a deadline.
+They arrive in reverse ID order. A third job is immediately ready.
+The script checks the wait one nanosecond early, the first move at
+the deadline, the second a nanosecond later and the new priority
+order. It also checks the largest delay, the last representable
+deadline, overflow, stale tickets and inconsistent tube state.
+
+Twelve changes each broke the scripts. A strict comparison at the
+deadline left both jobs delayed. Using creation time changed the
+deadline. Deferring the urgent count check until after detaching a
+job lost that job on the inconsistent path. Popping without checking
+the recorded position overlooked a missing position.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

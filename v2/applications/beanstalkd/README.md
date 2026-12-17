@@ -3,7 +3,8 @@
 The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
 The port reads requests and has an in-memory job directory.
-Scheduling, persistence, sockets and the upstream server tests are still ahead.
+The port can schedule jobs in a single tube. Persistence, sockets and
+the upstream server tests are still ahead.
 
 ## Reading one request
 
@@ -116,3 +117,16 @@ already in any heap. It has no access to the directory itself.
 `remove` checks the slot and ID at the recorded position, since two
 heaps may have entries at the same position. Remove a queued job
 before freeing its slot.
+
+## One tube
+
+`schedule.place` reads a live job in the specified tube. A delay of
+zero makes it ready immediately. Otherwise the delay in seconds is
+added to the supplied time in nanoseconds. If the result would exceed
+the signed 64-bit limit, the heaps stay unchanged.
+
+`schedule.promote` moves one due job to the ready queue. It gives the
+next deadline when the first delayed job is still waiting, or `empty`
+when there are none. After a move the caller may serve a waiter before
+checking again. The urgent count tracks ready priorities below 1,024.
+Treat `inconsistent` as a bookkeeping error and stop using the tube.

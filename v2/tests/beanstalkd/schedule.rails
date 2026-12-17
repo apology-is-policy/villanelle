@@ -1,0 +1,126 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/queues.rails" as queues
+import "../../applications/beanstalkd/schedule.rails" as schedule
+
+pub control clock(now: i64, seconds: u32) ■ at {time: i64} │ overflow
+│ forward schedule.deadline(now, seconds)
+╵
+
+//! check
+//! run clock(9223372036854775807, 0) => done at {9223372036854775807}
+//! run clock(9223372035854775807, 1) => done at {9223372036854775807}
+//! run clock(9223372035854775808, 1) => done overflow {}
+//! run clock(0, 4294967295) => done at {4294967295000000000}
+//! run clock(-9223372036854775808, 1) => done at {-9223372035854775808}
+
+pub control due() ■ ok {ids: [u64], urgent: usize, time: i64} │ broken
+│ Δ schedule.create(7): made {~t}
+│ Δ jobs.create(): made {~d}
+│ ~p: [usize] := [usize.max, usize.max, usize.max]
+│ Δ jobs.put(~d, 7, 1024, 2, 1, 23, [1]): stored {a} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ Δ jobs.put(~d, 7, 1023, 0, 1, 24, [2]): stored {b} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ Δ jobs.put(~d, 7, 3, 1, 1, 25, [3]): stored {c} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ Δ schedule.place(~t, ~p, d, c, 1000000100)
+│ ├ delayed {end}
+│ ├ ready        → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ schedule.place(~t, ~p, d, b, 90)
+│ ├ ready
+│ ├ delayed      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ schedule.place(~t, ~p, d, a, 100)
+│ ├ delayed {also}
+│ ├ ready        → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ ? also ≠ end ∨ t.urgent ≠ 1 → ■ broken
+│ Δ schedule.promote(~t, ~p, d, 2000000099)
+│ ├ waiting {time}
+│ ├ ready        → ■ broken
+│ ├ empty        → ■ broken
+│ └ inconsistent → ■ broken
+│ ? time ≠ end ∨ len(t.ready) ≠ 1 ∨ len(t.delayed) ≠ 2 → ■ broken
+│ Δ queues.first(t.ready): item {first} │ empty → ■ broken
+│ ? first.key.id ≠ b.id → ■ broken
+│ Δ schedule.promote(~t, ~p, d, 2000000100)
+│ ├ ready {one}
+│ ├ waiting      → ■ broken
+│ ├ empty        → ■ broken
+│ └ inconsistent → ■ broken
+│ ? one.id ≠ a.id ∨ t.urgent ≠ 1 → ■ broken
+│ Δ schedule.promote(~t, ~p, d, 2000000101)
+│ ├ ready {two}
+│ ├ waiting      → ■ broken
+│ ├ empty        → ■ broken
+│ └ inconsistent → ■ broken
+│ ? two.id ≠ c.id → ■ broken
+│ Δ schedule.promote(~t, ~p, d, 2000000101)
+│ ├ empty
+│ ├ ready        → ■ broken
+│ ├ waiting      → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ queues.pop(~t.ready, ~p): item {x} │ empty → ■ broken
+│ Δ queues.pop(~t.ready, ~p): item {y} │ empty → ■ broken
+│ Δ queues.pop(~t.ready, ~p): item {z} │ empty → ■ broken
+│ ■ ok {[x.key.id, y.key.id, z.key.id], t.urgent, time}
+╵
+
+//! run due() => done ok {[3, 2, 1], 2, 2000000100}
+
+pub control invalid(kind: u8) ■ safe {n: usize, m: usize, urgent: usize} │ broken
+│ Δ schedule.create(7): made {~t}
+│ Δ jobs.create(): made {~d}
+│ ~p: [usize] := [usize.max]
+│ ~delay: u32 := 1
+│ ? kind ≥ 5 ∧ kind ≤ 7 → delay ← 0
+│ Δ jobs.put(~d, 7, 3, delay, 1, 0, [])
+│ ├ stored {key}
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? kind = 0 →
+│ ┆ Δ schedule.place(~t, ~p, d, key, i64.max)
+│ ┆ ├ overflow     → ■ safe {len(t.ready), len(t.delayed), t.urgent}
+│ ┆ ├ ready        → ■ broken
+│ ┆ ├ delayed      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? kind = 1 → t.number ← 8
+│ ? kind = 2 →
+│ ┆ Δ jobs.delete(~d, key): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ ? kind = 6 → t.urgent ← 1
+│ ? kind = 7 → p ← []
+│ ? kind ≥ 3 ∧ kind ≤ 5 ∨ kind ≥ 8 →
+│ ┆ Δ schedule.place(~t, ~p, d, key, 0)
+│ ┆ ├ ready        → ? kind ≠ 5 → ■ broken
+│ ┆ ├ delayed      → ? kind = 5 → ■ broken
+│ ┆ ├ overflow     → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? kind = 3 ∨ kind = 4 ∨ kind ≥ 8 →
+│ ┆ ? kind = 3 →
+│ ┆ ┆ Δ jobs.delete(~d, key): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ ┆ ? kind = 4 → t.number ← 8
+│ ┆ ? kind = 8 → t.urgent ← 1
+│ ┆ ? kind = 9 → p ← [usize.max]
+│ ┆ Δ schedule.promote(~t, ~p, d, 1000000000)
+│ ┆ ├ inconsistent → ■ safe {len(t.ready), len(t.delayed), t.urgent}
+│ ┆ ├ ready        → ■ broken
+│ ┆ ├ waiting      → ■ broken
+│ ┆ └ empty        → ■ broken
+│ Δ schedule.place(~t, ~p, d, key, 0)
+│ ├ inconsistent → ■ safe {len(t.ready), len(t.delayed), t.urgent}
+│ ├ ready        → ■ broken
+│ ├ delayed      → ■ broken
+│ └ overflow     → ■ broken
+╵
+
+//! run invalid(0) => done safe {0, 0, 0}
+//! run invalid(1) => done safe {0, 0, 0}
+//! run invalid(2) => done safe {0, 0, 0}
+//! run invalid(3) => done safe {0, 1, 0}
+//! run invalid(4) => done safe {0, 1, 0}
+//! run invalid(5) => done safe {1, 0, 1}
+//! run invalid(6) => done safe {0, 0, 1}
+//! run invalid(7) => done safe {0, 0, 0}
+//! run invalid(8) => done safe {0, 1, 1}
+//! run invalid(9) => done safe {0, 1, 0}

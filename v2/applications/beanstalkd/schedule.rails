@@ -1,0 +1,59 @@
+import "jobs.rails" as jobs
+import "queues.rails" as queues
+
+pub struct tube {
+    number: usize,
+    ready: [queues.entry],
+    delayed: [queues.entry],
+    urgent: usize
+}
+
+pub control create(number: usize) ■ made {value: tube}
+│ ■ made {tube {number, [], [], 0}}
+╵
+
+pub control deadline(now: i64, seconds: u32) ■ at {time: i64} │ overflow
+│ duration := i64(seconds) * 1000000000
+│ ? now > i64.max - duration → ■ overflow
+│ ■ at {now + duration}
+╵
+
+control make_ready(t: &~tube, places: &~[usize], key: jobs.ticket, priority: u32)
+    ■ ready │ inconsistent
+│ ? t.urgent > len(t.ready) ∨ t.urgent = usize.max → ■ inconsistent
+│ Δ queues.enqueue(~t.ready, ~places, key, i64(priority))
+│ ├ queued
+│ ├ occupied     → ■ inconsistent
+│ └ unknown_slot → ■ inconsistent
+│ ? priority < 1024 → t.urgent ← t.urgent + 1
+│ ■ ready
+╵
+
+pub control place(
+    t: &~tube, places: &~[usize], d: &jobs.directory, key: jobs.ticket, now: i64
+) ■ ready │ delayed {until: i64} │ overflow │ inconsistent
+│ Δ jobs.read(d, key): found {j} │ missing → ■ inconsistent
+│ ? j.tube ≠ t.number → ■ inconsistent
+│ ? j.delay = 0 →
+│ ┆ Δ make_ready(~t, ~places, key, j.priority): ready → ■ ready │ inconsistent → ■ inconsistent
+│ Δ deadline(now, j.delay): at {time} │ overflow → ■ overflow
+│ Δ queues.enqueue(~t.delayed, ~places, key, time)
+│ ├ queued       → ■ delayed {time}
+│ ├ occupied     → ■ inconsistent
+│ └ unknown_slot → ■ inconsistent
+╵
+
+┄ Move one job at a time so a waiting client can be served after
+┄ each promotion. The deadline itself is already due.
+pub control promote(t: &~tube, places: &~[usize], d: &jobs.directory, now: i64)
+    ■ ready {key: jobs.ticket} │ waiting {until: i64} │ empty │ inconsistent
+│ Δ queues.first(t.delayed): item {head} │ empty → ■ empty
+│ ? head.rank > now → ■ waiting {head.rank}
+│ Δ jobs.read(d, head.key): found {j} │ missing → ■ inconsistent
+│ ? j.tube ≠ t.number → ■ inconsistent
+│ ? t.urgent > len(t.ready) ∨ t.urgent = usize.max → ■ inconsistent
+│ Δ queues.remove(~t.delayed, ~places, head.key): removed │ missing → ■ inconsistent
+│ Δ make_ready(~t, ~places, head.key, j.priority)
+│ ├ ready        → ■ ready {head.key}
+│ └ inconsistent → ■ inconsistent
+╵

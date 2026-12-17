@@ -21,3 +21,13 @@ fn heaps_follow_rank_then_id_and_check_the_ticket_before_removing() {
         .join("\n");
     beanstalkd::check_cases("tests/beanstalkd/queues.rails", &cases, 8);
 }
+
+#[test]
+fn delayed_jobs_become_ready_at_the_deadline_and_only_ready_jobs_are_urgent() {
+    let cases = include_str!("beanstalkd/schedule.rails")
+        .lines()
+        .filter(|line| line.starts_with("//! run "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    beanstalkd::check_cases("tests/beanstalkd/schedule.rails", &cases, 16);
+}

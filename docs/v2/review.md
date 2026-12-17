@@ -1424,9 +1424,11 @@ The in-memory directory follows the study (oracle section 16.249).
 in `v2/tests/beanstalkd_jobs.rs` checks the ID and slot together.
 It supplies creation times and tube numbers directly. The same suite
 checks the port's two heap orders and removal by ticket with a shared
-position vector (oracle section 16.250). The caller must still check
-that an incoming ticket names a live job. The scheduler, log and
-serving loop remain open.
+position vector (oracle section 16.250). The single tube operations
+check the directory on placement and promotion. The test
+`delayed_jobs_become_ready_at_the_deadline_and_only_ready_jobs_are_urgent`
+supplies each clock reading (oracle section 16.251). Choosing among
+tubes, reservations, the log and the serving loop remain open.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
