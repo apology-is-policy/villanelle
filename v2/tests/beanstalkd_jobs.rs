@@ -84,3 +84,8 @@ fn two_puts_leave_owned_jobs_when_the_reader_drops_its_input() {
 
     beanstalkd::check_cases("tests/beanstalkd/submit.rails", &cases, 9);
 }
+
+#[test]
+fn a_pause_delays_waiters_but_still_allows_an_explicit_reservation() {
+    check_client("pause", include_str!("beanstalkd/pause.rails"), 14);
+}

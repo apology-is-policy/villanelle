@@ -1479,11 +1479,19 @@ release and deletion (oracle section 16.255).
 `a_delayed_kick_can_choose_a_ticket_or_the_earliest_deadline` covers
 individual kicks from the delayed queue (oracle section 16.256).
 
-The nine tests in `v2/tests/beanstalkd_jobs.rs` exercise 89 cases.
-The last, `two_puts_leave_owned_jobs_when_the_reader_drops_its_input`,
+The ten tests in `v2/tests/beanstalkd_jobs.rs` exercise 103 cases.
+`two_puts_leave_owned_jobs_when_the_reader_drops_its_input`
 joins the reader to the pool in a test client (oracle section 16.257).
-It handles only two puts and a local reservation. Choosing among
-tubes, tracking a client's reservations, buried jobs and their
+It handles only two puts and a local reservation.
+`a_pause_delays_waiters_but_still_allows_an_explicit_reservation`
+checks one tube with a supplied clock (oracle section 16.259).
+The first gate stopped at the two overflow cases in that fixture.
+The script parser accepts `done overflow` as an end with no values.
+The client harness compares the entire printed end, which includes
+the empty payload. The cases now spell `done overflow {}` as in
+the existing deadline fixture. Both still require overflow and the
+harness still checks every character.
+Choosing among tubes, tracking a client's reservations, buried jobs and their
 precedence for a batch of kicks, waiting clients, the log and the
 serving loop remain open. No server comparison has run.
 

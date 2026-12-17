@@ -13940,6 +13940,22 @@ includes the tests for a contingency that restarts a loop (RC36)
 and for borrows that end on a restart (RC37). The new test catches
 the old checker with the root feasibility query restored.
 
+### 16.259 Pausing a tube, 17 December 2026
+
+From `v2`, run `vn2 test tests/beanstalkd/pause.rails` and
+`cargo test --test beanstalkd_jobs a_pause_delays`. The two
+interpreters agree on 14 cases. An idle tube resumes even with no
+job to give out. Replacing a pause resets its deadline. Overflow
+leaves the old pause and count alone. The tests include the last
+nanosecond before expiry, equality, a late tick, the longest
+delay, a deadline at the limit of `i64` and a count that wraps.
+
+Seventeen deliberate changes each failed a script. Treating a
+zero delay as immediate service lost the wake at the next
+nanosecond. Checking the pause in `claim` refused an explicit
+reservation. Checking it on promotion left a due job delayed.
+Skipping the poll in `next` gave a job to a waiter early.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

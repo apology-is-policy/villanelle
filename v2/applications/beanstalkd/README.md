@@ -168,6 +168,22 @@ delay starts now. A failed release keeps the reservation in place.
 To delete a reserved job use `reserve.delete` with its ticket and
 owner ID. After release the usual `store.delete` applies again.
 
+## Pausing delivery
+
+`schedule.pause` takes the current time in nanoseconds and a delay
+in seconds. It replaces the existing pause. Overflow leaves both
+the timer and the count of pauses unchanged. As in the
+[upstream handler](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L1834-L1844),
+a delay of zero sets a timer for one nanosecond.
+
+While the tube is paused, `reserve.next` gives `empty` even with
+ready jobs. The jobs stay in the heap. Delayed jobs can still become
+ready and `reserve.claim` can still reserve a job by ticket.
+`schedule.poll_pause` reports the deadline while waiting, gives
+`resumed` once at or after expiry and then gives `active`.
+`reserve.next` polls before looking at the ready heap. The caller
+must arrange to wake waiting clients.
+
 ## Moving a delayed job early
 
 `schedule.kick_delayed` selects a job by ticket. The control

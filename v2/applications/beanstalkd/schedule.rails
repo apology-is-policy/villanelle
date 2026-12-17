@@ -1,21 +1,44 @@
 import "jobs.rails" as jobs
 import "queues.rails" as queues
 
+pub variant suspension: active │ paused {duration: i64, until: i64}
+
 pub struct tube {
     number: usize,
     ready: [queues.entry],
     delayed: [queues.entry],
-    urgent: usize
+    urgent: usize,
+    service: suspension,
+    pauses: u64
 }
 
 pub control create(number: usize) ■ made {value: tube}
-│ ■ made {tube {number, [], [], 0}}
+│ ■ made {tube {number, [], [], 0, suspension.active, 0}}
 ╵
 
 pub control deadline(now: i64, seconds: u32) ■ at {time: i64} │ overflow
 │ duration := i64(seconds) * 1000000000
 │ ? now > i64.max - duration → ■ overflow
 │ ■ at {now + duration}
+╵
+
+┄ Upstream wakes waiting clients on expiry. Even a zero delay
+┄ arms the timer for one nanosecond.
+pub control pause(t: &~tube, now: i64, seconds: u32) ■ paused {until: i64} │ overflow
+│ ~duration := i64(seconds) * 1000000000
+│ ? seconds = 0 → duration ← 1
+│ ? now > i64.max - duration → ■ overflow
+│ until := now + duration
+│ t.service ← suspension.paused {duration, until}
+│ t.pauses ← t.pauses +% 1
+│ ■ paused {until}
+╵
+
+pub control poll_pause(t: &~tube, now: i64) ■ active │ waiting {until: i64} │ resumed
+│ Δ t.service: active → ■ active │ paused {duration, until}
+│ ? now < until → ■ waiting {until}
+│ t.service ← suspension.active
+│ ■ resumed
 ╵
 
 control make_ready(t: &~tube, places: &~[usize], key: jobs.ticket, priority: u32)
