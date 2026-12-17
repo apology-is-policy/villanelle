@@ -13854,6 +13854,27 @@ made the second tick succeed early. Counting both paths gave one
 timeout after a disconnect. Returning the job with priority 1,024
 lost the urgent count.
 
+### 16.255 Release and deletion of a reserved job, 17 December 2026
+
+Only the current owner can release or delete a reservation. The
+release delay starts at the time supplied to `schedule.release`.
+Zero sends the job to the ready queue with the new priority. The
+job's priority, delay, reservation and release count are updated
+after insertion. The body, creation time and time to run survive.
+`reserve.delete` checks that the slot has no heap position before
+freeing it.
+
+From `v2`, run `vn2 test tests/beanstalkd/release.rails` and
+`cargo test --test beanstalkd_jobs only_the_owner`. Eleven cases give
+2,382 certificates. They cover immediate and delayed releases through
+the maximum delay, a replacement at the same slot and seven refusals.
+The latter check that the reservation stays intact.
+
+Fourteen changes each broke a script. Using the original priority
+left the urgent count at zero. Using the creation time made the
+deadline 48 nanoseconds early. Omitting the check for an occupied
+position let a deletion free a slot still marked in use.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -161,3 +161,9 @@ from the owner. At the exact reservation deadline the tick still gives
 `waiting`. A later tick returns the job to the ready queue and counts
 one timeout. Disconnect returns it immediately without counting a
 timeout. Both keep the priority and bypass the original delay.
+
+Use `schedule.release` with the owner ID, a new priority and delay
+and the current time. Zero delay makes the job ready. A positive
+delay starts now. A failed release keeps the reservation in place.
+To delete a reserved job use `reserve.delete` with its ticket and
+owner ID. After release the usual `store.delete` applies again.

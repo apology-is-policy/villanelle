@@ -14,6 +14,7 @@ pub struct job {
     lease: reservation,
     reserves: u32,
     timeouts: u32,
+    releases: u32,
     data: [u8]
 }
 
@@ -61,7 +62,7 @@ pub control put(
 │ Δ jobs.index.get(id): found → ■ inconsistent │ missing
 │ ~seconds := ttr
 │ ? seconds = 0 → seconds ← 1
-│ value := row.live {job {id, tube, priority, delay, seconds, now, reservation.free, 0, 0, data}}
+│ value := row.live {job {id, tube, priority, delay, seconds, now, reservation.free, 0, 0, 0, data}}
 │ ~slot := len(jobs.rows)
 │ ? len(jobs.free) > 0 →
 │ ┆ place := jobs.free[len(jobs.free) - 1]

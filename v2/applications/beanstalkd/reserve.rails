@@ -37,3 +37,16 @@ pub control touch(state: &~store.pool, key: jobs.ticket, owner: u64, now: i64)
 │ j.lease ← jobs.reservation.held {owner, time}
 │ ■ touched {time}
 ╵
+
+pub control delete(state: &~store.pool, key: jobs.ticket, owner: u64)
+    ■ deleted │ missing │ inconsistent
+│ Δ jobs.read(state.directory, key): found {j} │ missing → ■ missing
+│ Δ j.lease: held {who, previous} │ free → ■ missing
+│ ? who ≠ owner → ■ missing
+│ ? key.slot ≥ len(state.places) → ■ inconsistent
+│ ? state.places[key.slot] ≠ usize.max → ■ inconsistent
+│ Δ jobs.delete(~state.directory, key)
+│ ├ deleted      → ■ deleted
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵

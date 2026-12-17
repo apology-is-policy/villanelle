@@ -61,3 +61,13 @@ fn a_reservation_expires_after_its_deadline_or_ends_on_disconnect() {
         .join("\n");
     beanstalkd::check_cases("tests/beanstalkd/timeouts.rails", &cases, 8);
 }
+
+#[test]
+fn only_the_owner_can_release_or_delete_a_reserved_job() {
+    let cases = include_str!("beanstalkd/release.rails")
+        .lines()
+        .filter(|line| line.starts_with("//! run "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    beanstalkd::check_cases("tests/beanstalkd/release.rails", &cases, 11);
+}

@@ -84,3 +84,26 @@ pub control requeue(
 │ └ disconnected
 │ ■ ready
 ╵
+
+pub control release(
+    t: &~tube, places: &~[usize], d: &~jobs.directory, key: jobs.ticket, owner: u64,
+    priority: u32, delay: u32, now: i64
+) ■ released │ missing │ overflow │ inconsistent
+│ Δ jobs.edit(~d, key): found {j} │ missing → ■ missing
+│ ? j.tube ≠ t.number → ■ missing
+│ Δ j.lease: held {who, previous} │ free → ■ missing
+│ ? who ≠ owner → ■ missing
+│ ? delay = 0 →
+│ ┆ Δ make_ready(~t, ~places, key, priority): ready │ inconsistent → ■ inconsistent
+│ ? delay ≠ 0 →
+│ ┆ Δ deadline(now, delay): at {time} │ overflow → ■ overflow
+│ ┆ Δ queues.enqueue(~t.delayed, ~places, key, time)
+│ ┆ ├ queued
+│ ┆ ├ occupied     → ■ inconsistent
+│ ┆ └ unknown_slot → ■ inconsistent
+│ j.lease ← jobs.reservation.free
+│ j.priority ← priority
+│ j.delay ← delay
+│ j.releases ← j.releases +% 1
+│ ■ released
+╵

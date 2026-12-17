@@ -1435,8 +1435,10 @@ section 16.252). Callers supply the tube.
 checks reservation and touch on individual jobs (oracle section
 16.253). `a_reservation_expires_after_its_deadline_or_ends_on_disconnect`
 checks timeout and disconnect for one supplied ticket (oracle section
-16.254). Release, choosing among tubes, tracking a client's reservations,
-the log and the serving loop remain open.
+16.254). `only_the_owner_can_release_or_delete_a_reserved_job` covers
+release and deletion (oracle section 16.255). Choosing among tubes,
+tracking a client's reservations, buried jobs, the log and the serving
+loop remain open.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
