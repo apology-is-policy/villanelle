@@ -1366,6 +1366,52 @@ Known gaps, found while writing the batch and not closed by it:
   the first three checkpoints of this batch, and `await first`, which is
   specified and built in every part but the generator.
 
+Checkpoint 200 (17 December) extends the slice 5 campaigns and starts
+the [queue port](../../v2/applications/beanstalkd/README.md). The first
+checkpoint takes up the previous agent's draft. It generates `await
+first` and closes RO27. An operation of the host that completes with
+`cancelled` selects the form's own cancellation arm. A member that
+returns `cancelled` still selects its `next` arm. The second checkpoint
+adds three mutation kinds (oracle sections 16.239 and 16.240).
+The third checks a cell surviving a fault. Its last completed write
+stands, as the author chose (section 16.241). The fourth lends one
+cell to generated tasks (section 16.242).
+
+The [fourth checkpoint's campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/50091186790)
+had no finding. The eighteen reports for slices 1 to 4 were identical
+to the [second checkpoint's](https://github.com/apology-is-policy/villanelle/actions/runs/50080888872)
+and to checkpoint 190's. In slice 5 the first forty programs have
+20,744 mutants as before. The only change in the report is the
+addition of `spawn-borrowed-cell` to the list of constructs not reached.
+The four focused seeds of section 16.242 exercise that case.
+
+Of 10,000 programs all were accepted. The 481 changed seeds account
+for the increase from 1,981,026 runs to 1,999,230, including 5,206
+that end at rest where there were 5,077. To repeat the count, for
+seeds 1 through 10,000 compare `fuzz::program_in(seed, 5).print()`
+before and after the fourth checkpoint. For the seeds whose text differs,
+sum `runs` and `deadlocked` from
+`fuzz::campaign_without_checker(seed, 1, &options)` with slice 5 and
+other options at their defaults. The two sums were 152,496 and 270
+before, 170,700 and 399 after. The run counts used the first
+checkpoint for the earlier generator. The next two checkpoints did
+not change the programs or how they run.
+
+The fifth through ninth checkpoints read the wire protocol in Rails
+(oracle sections 16.243 to 16.247). The tenth checks the lifetime of
+the loans a caller receives (section 16.248). The author confirmed
+the names in core section 11. There are still gaps.
+
+- No server runs yet. Jobs, tubes, the log, host operations and
+  connections remain, as do the upstream tests and measurements.
+  The [queue port](../../v2/applications/beanstalkd/README.md) records
+  differences in malformed commands and recovery.
+- No hosted campaign compiles slice 5. Native runs on selected seeds
+  are narrower evidence. The generator's promise payloads are integers.
+- The checker still proves nothing of [E-Rest]. The refusals of
+  [TK9] described under checkpoint 190 remain. The earlier gaps stand
+  except where a later entry records the change and its test.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

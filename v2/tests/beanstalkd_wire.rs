@@ -389,3 +389,52 @@ fn a_request_stops_before_the_next_header_even_on_error() {
     }
     check_cases("applications/beanstalkd/request.rails", &cases, 54);
 }
+
+const LOANS: &str = "tests/beanstalkd/loans.rails";
+
+fn stuck_and_rejected(field: &str, input: &[u8]) {
+    let client = include_str!("beanstalkd/loans.rails");
+    let read = format!("│ │ ┆ bytes := len({field})\n");
+    let push = "│ │ ┆ buffer.push(33)\n";
+    let mut broken = client.replace(&format!("{read}{push}"), &format!("{push}{read}"));
+    assert_ne!(broken, client);
+    writeln!(broken, "//! run consume({input:?}) => stuck X4 B1").unwrap();
+    let report = script::check_surface_entry(LOANS, &broken);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (1, 0));
+    assert!(report.stuck.contains("X4 B1"));
+    let module = surface::elaborate_with_files(LOANS, &mut |path| {
+        if path == LOANS {
+            Ok(broken.clone())
+        } else {
+            std::fs::read_to_string(path).map_err(|e| e.to_string())
+        }
+    })
+    .unwrap();
+    let program = module.resolve().unwrap();
+    match check::check(&program) {
+        Ok(_) => panic!("buffer grew before the last use of {field}"),
+        Err(error) => {
+            assert_eq!(error.clause, "L3");
+            assert!(error.to_string().contains("cannot write `buffer`"));
+        }
+    }
+}
+
+#[test]
+fn a_buffer_can_grow_only_after_the_last_use_of_the_borrowed_request_field() {
+    let mut cases = String::new();
+    for (field, input, size) in [
+        ("data", b"put 1 2 3 2\r\n\0\xff\r\n".as_slice(), 2),
+        ("tube", b"use jobs\r\n", 4),
+    ] {
+        stuck_and_rejected(field, input);
+        writeln!(
+            cases,
+            "//! run consume({input:?}) => done measured {{{size}, {}}}",
+            input.len() + 1
+        )
+        .unwrap();
+    }
+    check_cases(LOANS, &cases, 2);
+}

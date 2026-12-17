@@ -1,0 +1,46 @@
+import "../../applications/beanstalkd/request.rails" as request
+
+┄ Read the field while it is lent. Grow the same buffer after its last use.
+pub control consume(input: [u8]) ■ measured {field: usize, total: usize} │ other
+│ ~buffer := input
+│ Δ request.read(buffer, 65535)
+│ ├ put {pri, delay, ttr, data, used} →
+│ │ ┆ bytes := len(data)
+│ │ ┆ buffer.push(33)
+│ │ ┆ ■ measured {bytes, len(buffer)}
+│ ├ use_tube {tube, used} →
+│ │ ┆ bytes := len(tube)
+│ │ ┆ buffer.push(33)
+│ │ ┆ ■ measured {bytes, len(buffer)}
+│ ├ incomplete           → ■ other
+│ ├ discard_line         → ■ other
+│ ├ discard_body         → ■ other
+│ ├ invalid_limit        → ■ other
+│ ├ expected_crlf        → ■ other
+│ ├ job_too_big          → ■ other
+│ ├ watch                → ■ other
+│ ├ ignore               → ■ other
+│ ├ pause_tube           → ■ other
+│ ├ reserve              → ■ other
+│ ├ reserve_with_timeout → ■ other
+│ ├ reserve_job          → ■ other
+│ ├ delete               → ■ other
+│ ├ release              → ■ other
+│ ├ bury                 → ■ other
+│ ├ touch                → ■ other
+│ ├ peek                 → ■ other
+│ ├ peek_ready           → ■ other
+│ ├ peek_delayed         → ■ other
+│ ├ peek_buried          → ■ other
+│ ├ kick                 → ■ other
+│ ├ kick_job             → ■ other
+│ ├ stats                → ■ other
+│ ├ stats_job            → ■ other
+│ ├ stats_tube           → ■ other
+│ ├ list_tubes           → ■ other
+│ ├ list_tube_used       → ■ other
+│ ├ list_tubes_watched   → ■ other
+│ ├ quit                 → ■ other
+│ ├ bad_format           → ■ other
+│ └ unknown_command      → ■ other
+╵

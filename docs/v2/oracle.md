@@ -13696,6 +13696,22 @@ failed a script, among them retaining a CR in the command, reading a
 body from byte zero, exchanging size and limit, losing the header
 count on an error and interchanging the delay and time to run.
 
+### 16.248 When a caller may grow the input buffer, 17 December 2026
+
+The client `v2/tests/beanstalkd/loans.rails` imports the port's
+request reader. It reads the length of the job data from a put or
+the length of the name from a use, then pushes a byte onto the same
+buffer. The field remains a loan of the original vector through the
+calls and the slices. The loan ends with its last use.
+
+Run `cargo test --test beanstalkd_wire` from `v2`. In
+`a_buffer_can_grow_only_after_the_last_use_of_the_borrowed_request_field`
+the two calls must give lengths 2 and 4 and final vector lengths 18
+and 11. The test holds the oracle, erased semantics and native runs
+to these results. It moves the push just before the length is read,
+once per arm. Each changed program must be stuck at [X4] [B1] and
+refused by [L3] for writing the buffer while it is lent.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

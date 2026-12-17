@@ -694,8 +694,10 @@ names of the cell and its one exclusive opening on 16 December. On
 17 December the author confirmed the remaining spellings and chose to
 keep the last write to a cell after a fault. The queue port frames
 and parses command lines and reads binary job bodies in Rails (oracle
-sections 16.243 to 16.246). Joining the readers and implementing jobs
-and tubes come next.
+sections 16.243 to 16.246). The caller can read one request at a
+time from a pipeline and reuse the input buffer after the last use of
+its borrowed fields (sections 16.247 and 16.248). Jobs and tubes
+come next.
 
 ### Phase 6. Algebra at compile time
 
