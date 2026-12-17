@@ -3,11 +3,12 @@
 //! operation is written without `await` and followed by its arms, and the
 //! last line `└ cancelled`; the plain form in braces ([G9]); the sites of
 //! the operands and of the form. Rails gives the core the form of
-//! `v2/tests/first.rs`, and the two semantics run it. The checker and
-//! compiled code refuse a program with the form by a stand-in each (review,
-//! section 6), which the last test holds for Rails.
+//! `v2/tests/first.rs`, and the two semantics run it. The checker checks
+//! the file (`first_rules.rs`); compiled code refuses a program with the
+//! form by a stand-in (review, section 6), which the last test holds for
+//! Rails.
 
-use villanelle_v2::{check, codegen, script, surface, text};
+use villanelle_v2::{codegen, script, surface, text};
 
 const RAILS: &str = include_str!("first/first.rails");
 
@@ -58,7 +59,7 @@ fn await_first_in_rails_reads_and_runs_as_the_core() {
         "│ w: Δ await first\n│ ├ h: hold(▾l): ok\n│ ├ t: timer(5): fired\n│ └ cancelled\n",
         "│ ├ t: taker.take(): given {v} → ■ got {v} │ abandoned → ■ none\n",
         "│ └ cancelled →\n│   ┆ Δ note(1): ok\n",
-        "│ ║ ├ next pool: done {m} → total ← total + m │ empty → ■ served {count, total}\n",
+        "│ ║ ├ next pool: done {m} → total ← total +| m │ empty → ■ served {count, total}\n",
         "│ ┆ ├ receive_a_long_message(ms, ms * 2): message {n} → ■ message {n} │ closed → ■ closed\n│ ┆                                       │ refused {code} → ■ refused {code}\n",
     ] {
         assert!(RAILS.contains(written), "{written}");
@@ -75,7 +76,7 @@ fn await_first_in_rails_reads_and_runs_as_the_core() {
         "    take : take(&~taker) ▸ given {v} │ abandoned {}\n",
         "    s : take(&~f) ▸ given {v} │ abandoned {}\n    t : take(&~k) ▸ given {v} │ abandoned {}\n",
         "    next : next(pool) ▸ done {m} │ empty {}\n",
-        "next.done ▷ total ← total + m\n",
+        "next.done ▷ total ← total +| m\n",
         "pause.ok ▷ first : Δ await first {\n    receive_a_long_message : receive_a_long_message(ms, ms * 2) ▸ message {n} │ closed {} │ refused {code}\n    timer : timer(ms + 1) ▸ fired {}\n} ▸ cancelled {}\n",
         "    take : take(&~r) ▸ given {v} │ abandoned {}\n",
         "first.cancelled ▷ note : Δ note(1) ▸ ok {}\n",
@@ -769,15 +770,12 @@ pub async control start() ■ got {n: u32} │ closed │ refused {code: u32} �
     );
 }
 
-/// The stand-ins (review, section 6): the checker refuses the Rails file
-/// by the name of its first control with the form, and so does compiled
-/// code. The checker reads `waits_for` without it.
+/// The stand-in of compiled code (review, section 6): it refuses the
+/// Rails file by the name of its first control with the form. The checker
+/// checks the file whole (`first_rules.rs`).
 #[test]
-fn the_checker_and_compiled_code_refuse_the_rails_file_by_name() {
+fn compiled_code_refuses_the_rails_file_by_name() {
     let program = villanelle_v2::load_surface(RAILS).expect("resolves");
-    let error = check::check(&program).expect_err("refused");
-    assert_eq!(error.clause, check::FIRST_NOT_CHECKED);
-    assert_eq!(error.control, "two_of_the_host");
     let said = codegen::first_not_compiled(&program).expect_err("refused");
     assert!(
         said.starts_with("`await first` is not compiled yet: `two_of_the_host` has one at line"),

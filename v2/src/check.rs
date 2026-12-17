@@ -39,9 +39,9 @@ use crate::kernel::Kernel;
 use crate::terms::{FloatOp, ParameterSymbol};
 use crate::typed::{
     Alternative, Arithmetic, Arm, BodyId, BorrowMode, BoundaryDef, BoundaryId, BuiltinOp, Callee,
-    Choice, Command, Comparison, Control, ControlBody, ControlId, Expr, Function, FunctionId,
-    IntType, Kind, LoopHead, Operation, OutcomeId, Place, PlaceStep, Program, Selector, SiteId,
-    Statement, StructId, Type, VarId, VarRef,
+    Choice, Command, Comparison, Control, ControlBody, ControlId, Expr, FIRST_ALTERNATIVES,
+    FirstOperand, Function, FunctionId, IntType, Kind, LoopHead, Operation, OutcomeId, Place,
+    PlaceStep, Program, Selector, SiteId, Statement, StructId, Type, VarId, VarRef,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -205,29 +205,8 @@ fn translate_opening(solver: &mut Solver, contents: &Type) -> LinearTerm {
     LinearTerm::var(id)
 }
 
-/// The clause of the error that refuses a program for an `await first`. It
-/// names no rule of the core: the rules of the form ([TK9], and what [K3],
-/// [K4] and [L3] say of it) are not in the checker yet, so that it accepts
-/// no program with one. A stand-in, named as one in the review.
-pub const FIRST_NOT_CHECKED: &str = "await first is not checked yet";
-
-/// No `await first` reaches the search: a program with one is refused
-/// before any declaration is read ([`FIRST_NOT_CHECKED`]).
-fn first_refused() -> ! {
-    unreachable!("a program with an `await first` is refused before it is checked")
-}
-
 /// Checks every function, named boundary, and defined control of `program`.
 pub fn check(program: &Program) -> Result<CheckedProgram, Error> {
-    if let Some((name, line)) = program.first_await_first() {
-        return Err(Error {
-            control: name.to_string(),
-            line,
-            clause: FIRST_NOT_CHECKED,
-            message: "`await first` is here, and the checker does not have its rules yet (core [TK9]): it accepts no program with one".to_string(),
-            counterexample: None,
-        });
-    }
     let mut certificates = Proofs::default();
     let mut warnings = Vec::new();
     for (id, function) in program.functions.iter().enumerate() {
@@ -2964,6 +2943,18 @@ fn collect_modified_vars(
                     collect_operand_modified(program, arg, out);
                 }
             }
+            // [I9]: `next` among the operands of `await first` renames its
+            // set too.
+            Command::First { operands, .. } => {
+                for operand in operands {
+                    if let Operation::AwaitNext(set, _) = operand.op_kind {
+                        out.insert(set);
+                    }
+                    for arg in &operand.arguments {
+                        collect_operand_modified(program, arg, out);
+                    }
+                }
+            }
             Command::Capture {
                 operation,
                 arguments,
@@ -3060,6 +3051,13 @@ fn find_constant_locals(
                 }
                 Command::Decide { arms, .. } => {
                     for arm in arms {
+                        for &v in &arm.vars {
+                            *bind_counts.entry(v).or_insert(0) += 2;
+                        }
+                    }
+                }
+                Command::First { operands, .. } => {
+                    for arm in operands.iter().flat_map(|operand| &operand.arms) {
                         for &v in &arm.vars {
                             *bind_counts.entry(v).or_insert(0) += 2;
                         }
@@ -5174,7 +5172,11 @@ impl<'a> BodyChecker<'a> {
         live: Formula,
     ) -> Result<Flow, Error> {
         match command {
-            Command::First { .. } => first_refused(),
+            Command::First {
+                site,
+                operands,
+                arms,
+            } => self.check_first(at, *site, operands, arms, statements),
             Command::Spawn {
                 control,
                 arguments,
@@ -6183,6 +6185,197 @@ impl<'a> BodyChecker<'a> {
             at.in_loop,
         );
         Ok(Flow::Decided(any_arm))
+    }
+
+    /// `d : Δ await first {F₁ … Fₙ} ▸ cancelled {}` ([TK9]). The operands of
+    /// all the operations are those of the statement, checked in written
+    /// order as each await of its own checks them ([TK1], [TK8], [P3],
+    /// [F3]); then the task waits once ([TK4], [TK5]). The form is one
+    /// decision with the sites `d`, `d₁`, …, `dₙ` (section 7.1): each of
+    /// their alternatives holds only where the statement runs, and no two
+    /// hold together ([K4]). An operand site has the alternatives that
+    /// [W18] lists, with the facts of its operation ([N4], [TK6], and none
+    /// for `take`), and `d` has `cancelled`, with no payload and no fact.
+    fn check_first(
+        &mut self,
+        at: &Point,
+        site: SiteId,
+        operands: &[FirstOperand],
+        arms: &[Arm],
+        statements: &[Statement],
+    ) -> Result<Flow, Error> {
+        // [C2]: each operand lists the alternatives of [W18], every one of
+        // its operation but the `cancelled` of an operation of the host and
+        // of `take`, which is the form's; the form lists its `cancelled`.
+        for operand in operands {
+            let contract = operand.op_kind.contract(self.program);
+            let listed = match operand.op_kind {
+                Operation::AwaitNext(..) => contract.len(),
+                _ => contract.len() - 1,
+            };
+            if operand.arms.len() != listed {
+                return Err(Error {
+                    control: self.owner_name.clone(),
+                    line: at.line,
+                    clause: "C2",
+                    message: format!(
+                        "the operand `{}` of `await first` lists {} of {listed} alternatives",
+                        operand.op_kind.name(self.program),
+                        operand.arms.len(),
+                    ),
+                    counterexample: None,
+                });
+            }
+        }
+        if arms.len() != FIRST_ALTERNATIVES.len() {
+            return Err(Error {
+                control: self.owner_name.clone(),
+                line: at.line,
+                clause: "C2",
+                message: "`await first` does not list its alternative `cancelled`".to_string(),
+                counterexample: None,
+            });
+        }
+
+        let mut terms = Vec::with_capacity(operands.len());
+        let mut faults = false;
+        for operand in operands {
+            let old: Vec<LinearTerm> = operand
+                .arguments
+                .iter()
+                .map(|a| translate_term(self.program, &mut self.solver, a, &at.env))
+                .collect();
+            let mut post = old.clone();
+            match operand.op_kind {
+                // No form stands in a contingency ([W10]), so [F5] has
+                // nothing to ask of an operand.
+                Operation::AwaitControl(cid) => {
+                    let parameter_types: Vec<Type> = self.program.controls[cid]
+                        .parameters
+                        .iter()
+                        .map(|p| p.ty.clone())
+                        .collect();
+                    self.check_operands_o0(
+                        &operand.arguments,
+                        Some(&parameter_types),
+                        at.reach,
+                        &at.env,
+                        at.line,
+                        &at.visible,
+                        at.in_loop,
+                    )?;
+                    // [TK4]: the host holds what it is given by value, and
+                    // releases it where the operation loses.
+                    self.check_held_operands(at, cid, "await")?;
+                    self.check_held_payloads(at, cid)?;
+                    self.check_call(at, cid, &operand.arguments, &old, &mut post)?;
+                    faults |= self.program.controls[cid].faults;
+                }
+                // [TK8]: the operand of `take` is a borrow.
+                Operation::AwaitTake { .. } => self.check_operands_o0(
+                    &operand.arguments,
+                    None,
+                    at.reach,
+                    &at.env,
+                    at.line,
+                    &at.visible,
+                    at.in_loop,
+                )?,
+                // [TK2]: the set is available.
+                Operation::AwaitNext(set, _) => {
+                    self.check_available(set, at.reach, at.line, &at.visible, at.in_loop)?;
+                }
+                _ => unreachable!(
+                    "an operand of `await first` is an operation of the host, `take` or `next` ([W18])"
+                ),
+            }
+            terms.push((old, post));
+        }
+        // The task waits once, after the operands of every operation have
+        // moved; where an operation may fault, [F1] and [F2] were asked of
+        // the statement already.
+        self.check_await(at, faults)?;
+
+        let mut every = Vec::new();
+        let mut atoms_of = Vec::with_capacity(operands.len() + 1);
+        let sites = operands
+            .iter()
+            .map(|operand| (operand.site, operand.arms.len()))
+            .chain([(site, arms.len())]);
+        for (id, count) in sites {
+            let mut atoms = Vec::with_capacity(count);
+            for pos in 0..count {
+                let atom = self.atom(id, pos);
+                // [K4]: d.a → Rᵢ
+                let imp = self.solver.bdd.implies(atom, at.reach);
+                self.solver.add_structure(imp);
+                atoms.push(atom);
+                every.push(atom);
+            }
+            atoms_of.push(atoms);
+        }
+        // [K4]: no two alternatives of the form hold together, of one site
+        // or of two.
+        self.exclude_each_other(&every);
+        let mut any = bdd::FALSE;
+        for &atom in &every {
+            any = self.solver.bdd.or(any, atom);
+        }
+
+        for ((operand, (old, post)), atoms) in operands.iter().zip(terms).zip(&atoms_of) {
+            let callables = match operand.op_kind {
+                Operation::AwaitControl(cid) => given_operands(
+                    self.program,
+                    &mut self.solver,
+                    cid,
+                    &operand.arguments,
+                    &at.env,
+                ),
+                _ => Vec::new(),
+            };
+            let decision = Deciding {
+                operation: &operand.op_kind,
+                arguments: &operand.arguments,
+                contract: operand.op_kind.contract(self.program),
+                old,
+                post,
+                pure: None,
+                captures: None,
+                callables,
+            };
+            // [TK6]: every alternative of the producer takes one member out
+            // of the set, which has one new name on all of them.
+            if let Operation::AwaitNext(set, producer) = operand.op_kind {
+                let produced = self.program.controls[producer].contract.len();
+                let mut taken = bdd::FALSE;
+                for (arm, &atom) in operand.arms.iter().zip(atoms) {
+                    if arm.alternative < produced {
+                        taken = self.solver.bdd.or(taken, atom);
+                    }
+                }
+                let before = at.env.lookup(VarRef::Local(set));
+                self.rename_set(set, &before, taken, -1);
+            }
+            for (arm, &atom) in operand.arms.iter().zip(atoms) {
+                let payload = self.bind_arm_payload(at, &decision, atom, arm)?;
+                self.arm_facts(at, &decision, atom, arm, payload);
+            }
+            let op_name = operand.op_kind.name(self.program).to_string();
+            self.warn_unreachable_arms(
+                &op_name,
+                at.line,
+                statements,
+                &decision.contract,
+                &operand.arms,
+                atoms,
+                false,
+                false,
+                at.reach,
+                &at.visible,
+                at.in_loop,
+            );
+        }
+        Ok(Flow::Decided(any))
     }
 
     /// The atoms of the alternatives of a decision and their disjunction:
@@ -7480,11 +7673,19 @@ fn history_site_order(body: &ControlBody) -> Vec<SiteId> {
             let Selector::Atom(parent, _) = statement.selector else {
                 continue;
             };
-            match statement.command {
+            match &statement.command {
                 Command::Test { site, .. }
                 | Command::Decide { site, .. }
                 | Command::Loop { site, .. }
-                | Command::Boundary { site, .. } => parents[site] = Some(parent),
+                | Command::Boundary { site, .. } => parents[*site] = Some(parent),
+                // The sites of the operands and the form's own, which the
+                // resolver declares in that order.
+                Command::First { site, operands, .. } => {
+                    for operand in operands {
+                        parents[operand.site] = Some(parent);
+                    }
+                    parents[*site] = Some(parent);
+                }
                 _ => {}
             }
         }
@@ -8237,7 +8438,16 @@ fn stmt_direct_mentions(
 ) -> BTreeSet<VarId> {
     let mut out = BTreeSet::new();
     match &stmt.command {
-        Command::First { .. } => first_refused(),
+        Command::First { operands, .. } => {
+            for operand in operands {
+                if let Operation::AwaitNext(set, _) = operand.op_kind {
+                    out.insert(set);
+                }
+                for a in &operand.arguments {
+                    collect_expr_mentions(a, &mut out);
+                }
+            }
+        }
         Command::Bind { value, .. } | Command::Unpack { value, .. } => {
             collect_expr_mentions(value, &mut out);
         }
@@ -9886,6 +10096,64 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         self.bc.is_feasible(guard, &[], true)
     }
 
+    /// The loans that the payload names of the arms of one decision, or of
+    /// one operand of `await first`, take from its operands and from the
+    /// set of `next`, for the walk of a loop body. Whether one changed.
+    fn propagate_arm_loans<F>(
+        &self,
+        op_kind: &Operation,
+        arguments: &[Expr],
+        arms: &[Arm],
+        env_map: &mut BTreeMap<VarId, Vec<(LoanPlace, BorrowMode)>>,
+        eval_struct: &mut F,
+    ) -> bool
+    where
+        F: FnMut(
+            &Expr,
+            &BTreeMap<VarId, Vec<(LoanPlace, BorrowMode)>>,
+        ) -> Vec<(LoanPlace, BorrowMode)>,
+    {
+        let mut changed = false;
+        let contract = op_kind.contract(self.bc.program);
+        let arg_items: Vec<Vec<(LoanPlace, BorrowMode)>> =
+            arguments.iter().map(|a| eval_struct(a, env_map)).collect();
+        for arm in arms {
+            let alt = &contract[arm.alternative];
+            for (fidx, &v) in arm.vars.iter().enumerate() {
+                if let Some(field) = alt.fields.get(fidx)
+                    && self.bc.program.contains_borrow_or_view(&field.ty)
+                {
+                    if let Operation::AwaitNext(set, _) = op_kind {
+                        let items = env_map.get(set).cloned().unwrap_or_default();
+                        changed |= extend_loan_pairs(env_map.entry(v).or_default(), items);
+                    }
+                    for &oidx in &field.origins {
+                        if let Some(items) = arg_items.get(oidx) {
+                            changed |=
+                                extend_loan_pairs(env_map.entry(v).or_default(), items.clone());
+                        }
+                    }
+                    for &hidx in &field.held {
+                        if let (Some(items), Some(argument)) =
+                            (arg_items.get(hidx), arguments.get(hidx))
+                        {
+                            let view = operand_root(argument);
+                            let held: Vec<(LoanPlace, BorrowMode)> = items
+                                .iter()
+                                .filter(|(place, _)| {
+                                    view.is_none_or(|v| !on_the_view(&place.root, v))
+                                })
+                                .cloned()
+                                .collect();
+                            changed |= extend_loan_pairs(env_map.entry(v).or_default(), held);
+                        }
+                    }
+                }
+            }
+        }
+        changed
+    }
+
     fn propagate_loop_body_loans<F>(
         &self,
         cur_body: BodyId,
@@ -9949,46 +10217,18 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     arms,
                     ..
                 } => {
-                    let contract = op_kind.contract(self.bc.program);
-                    let arg_items: Vec<Vec<(LoanPlace, BorrowMode)>> =
-                        arguments.iter().map(|a| eval_struct(a, env_map)).collect();
-                    for arm in arms {
-                        let alt = &contract[arm.alternative];
-                        for (fidx, &v) in arm.vars.iter().enumerate() {
-                            if let Some(field) = alt.fields.get(fidx)
-                                && self.bc.program.contains_borrow_or_view(&field.ty)
-                            {
-                                if let Operation::AwaitNext(set, _) = op_kind {
-                                    let items = env_map.get(set).cloned().unwrap_or_default();
-                                    changed |=
-                                        extend_loan_pairs(env_map.entry(v).or_default(), items);
-                                }
-                                for &oidx in &field.origins {
-                                    if let Some(items) = arg_items.get(oidx) {
-                                        changed |= extend_loan_pairs(
-                                            env_map.entry(v).or_default(),
-                                            items.clone(),
-                                        );
-                                    }
-                                }
-                                for &hidx in &field.held {
-                                    if let (Some(items), Some(argument)) =
-                                        (arg_items.get(hidx), arguments.get(hidx))
-                                    {
-                                        let view = operand_root(argument);
-                                        let held: Vec<(LoanPlace, BorrowMode)> = items
-                                            .iter()
-                                            .filter(|(place, _)| {
-                                                view.is_none_or(|v| !on_the_view(&place.root, v))
-                                            })
-                                            .cloned()
-                                            .collect();
-                                        changed |=
-                                            extend_loan_pairs(env_map.entry(v).or_default(), held);
-                                    }
-                                }
-                            }
-                        }
+                    changed |=
+                        self.propagate_arm_loans(op_kind, arguments, arms, env_map, eval_struct);
+                }
+                Command::First { operands, .. } => {
+                    for operand in operands {
+                        changed |= self.propagate_arm_loans(
+                            &operand.op_kind,
+                            &operand.arguments,
+                            &operand.arms,
+                            env_map,
+                            eval_struct,
+                        );
                     }
                 }
                 Command::Loop {
@@ -10169,6 +10409,51 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         Ok(())
     }
 
+    /// The loans that the payload names of the arms of one decision, or of
+    /// one operand of `await first`, take on the histories of their
+    /// alternatives: from the operands that `arg_loans` has the loans of,
+    /// by the origins and the holds of each field, and from the set of
+    /// `next`.
+    fn attach_arm_loans(
+        &mut self,
+        site: SiteId,
+        op_kind: &Operation,
+        arguments: &[Expr],
+        arg_loans: &[Vec<CarriedLoan>],
+        arms: &[Arm],
+        r_i: Formula,
+    ) {
+        let contract = op_kind.contract(self.bc.program);
+        for (pos, arm) in arms.iter().enumerate() {
+            let atom = self.bc.atom(site, pos);
+            let g = self.bc.solver.bdd.and(r_i, atom);
+            let alt = &contract[arm.alternative];
+            for (fidx, &var_id) in arm.vars.iter().enumerate() {
+                if let Some(field) = alt.fields.get(fidx)
+                    && self.bc.program.contains_borrow_or_view(&field.ty)
+                {
+                    if let Operation::AwaitNext(set, _) = op_kind {
+                        let src = self.loans_for_holder(Holder::Var(*set), g);
+                        self.attach_origin_loans(var_id, &src, g);
+                    }
+                    for &oidx in &field.origins {
+                        if let Some(src) = arg_loans.get(oidx) {
+                            self.attach_origin_loans(var_id, src, g);
+                        }
+                    }
+                    for &hidx in &field.held {
+                        if let (Some(src), Some(argument)) =
+                            (arg_loans.get(hidx), arguments.get(hidx))
+                        {
+                            let src = self.held_through(argument, src);
+                            self.attach_holder_loans(Holder::Var(var_id), &src, g);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn check_body_loans(
         &mut self,
         body_id: BodyId,
@@ -10210,7 +10495,6 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             };
 
             match &stmt.command {
-                Command::First { .. } => first_refused(),
                 Command::Spawn {
                     control,
                     arguments,
@@ -10361,34 +10645,32 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     )
                     .then_some(AWAIT);
                     self.check_command_cells(waits, arguments, &ctx, &temps, line)?;
-                    let contract = op_kind.contract(self.bc.program);
-                    for (pos, arm) in arms.iter().enumerate() {
-                        let atom = self.bc.atom(*site, pos);
-                        let g = self.bc.solver.bdd.and(r_i, atom);
-                        let alt = &contract[arm.alternative];
-                        for (fidx, &var_id) in arm.vars.iter().enumerate() {
-                            if let Some(field) = alt.fields.get(fidx)
-                                && self.bc.program.contains_borrow_or_view(&field.ty)
-                            {
-                                if let Operation::AwaitNext(set, _) = op_kind {
-                                    let src = self.loans_for_holder(Holder::Var(*set), g);
-                                    self.attach_origin_loans(var_id, &src, g);
-                                }
-                                for &oidx in &field.origins {
-                                    if let Some(src) = arg_loans.get(oidx) {
-                                        self.attach_origin_loans(var_id, src, g);
-                                    }
-                                }
-                                for &hidx in &field.held {
-                                    if let (Some(src), Some(argument)) =
-                                        (arg_loans.get(hidx), arguments.get(hidx))
-                                    {
-                                        let src = self.held_through(argument, src);
-                                        self.attach_holder_loans(Holder::Var(var_id), &src, g);
-                                    }
-                                }
-                            }
-                        }
+                    self.attach_arm_loans(*site, op_kind, arguments, &arg_loans, arms, r_i);
+                }
+                // [TK9]: the operands of all the operations are those of the
+                // statement, evaluated in written order and lent together
+                // while the task waits ([L2], [L3]), and the form is an
+                // `await` ([L3] (a)).
+                Command::First { operands, .. } => {
+                    let arguments: Vec<Expr> = operands
+                        .iter()
+                        .flat_map(|operand| operand.arguments.iter().cloned())
+                        .collect();
+                    let mut temps = Vec::new();
+                    let arg_loans = self.eval_loan_operands(&arguments, &ctx, &mut temps, line)?;
+                    self.check_command_cells(Some(AWAIT), &arguments, &ctx, &temps, line)?;
+                    let mut from = 0;
+                    for operand in operands {
+                        let to = from + operand.arguments.len();
+                        self.attach_arm_loans(
+                            operand.site,
+                            &operand.op_kind,
+                            &operand.arguments,
+                            &arg_loans[from..to],
+                            &operand.arms,
+                            r_i,
+                        );
+                        from = to;
                     }
                 }
                 Command::Loop {

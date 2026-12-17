@@ -1,14 +1,14 @@
 //! `await first` (the author's choices of 14 and 16 December 2026 for the
 //! port of phase 8, `docs/v2/sharing-proposal.md` section 3.3; core
 //! [E-First] and [W18], section 11, RF1 and RF2) in the core text, the
-//! oracle and the erased semantics. The checker and compiled code do not
-//! have the form yet: each refuses a program with one, by name, and the two
-//! refusals are stand-ins (review, section 6) that the last tests of this
-//! file hold.
+//! oracle and the erased semantics. Compiled code does not have the form
+//! yet: it refuses a program with one, by name, a stand-in (review,
+//! section 6) that the last test of this file holds. The checker's rules
+//! for the form are held in `first_rules.rs`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use villanelle_v2::{check, codegen, script, text};
+use villanelle_v2::{codegen, script, text};
 
 const CLAUSES: &str = include_str!("first/e_first.core");
 
@@ -398,35 +398,6 @@ fn the_forms_that_w18_lets_be_written_are_read() {
     let captured =
         control("⊤ ▷ x := capture await first {\n    r : recv() ▸ got {n} │ closed {}\n}\n");
     assert!(villanelle_v2::load(&captured).is_err());
-}
-
-/// The stand-in of the checker: a program with an `await first` is refused
-/// before any declaration is read, with the control or the named boundary
-/// of the first form and its line. The same program without the form is
-/// checked.
-#[test]
-fn the_checker_refuses_every_program_with_await_first_by_name() {
-    let program = villanelle_v2::load(CLAUSES).expect("reads");
-    let error = check::check(&program).expect_err("refused");
-    assert_eq!(error.clause, check::FIRST_NOT_CHECKED);
-    assert_eq!(
-        (error.control.as_str(), error.line),
-        ("two_of_the_host", 31)
-    );
-    assert!(error.message.contains("core [TK9]"), "{}", error.message);
-    let in_a_boundary = format!(
-        "{DECLS}async boundary b() {{\n⊤ ▷ k : ? 1 = 1\n{}⊤ ▷ terminate\n}} contingency (m : string) {{\n⊤ ▷ terminate\n}}\nasync control c() ■ {{ out }} uses io\n⊤ ▷ supervise b()\n⊤ ▷ ■ out\n",
-        form(RECV, CANCELLED)
-    );
-    let program = villanelle_v2::load(&in_a_boundary).expect("reads");
-    let error = check::check(&program).expect_err("refused");
-    assert_eq!(error.clause, check::FIRST_NOT_CHECKED);
-    assert_eq!((error.control.as_str(), error.line), ("b", 9));
-    let without = format!(
-        "{DECLS}async control c() ■ {{ out }} uses io\n⊤ ▷ r : Δ await recv() ▸ got {{n}} │ closed {{}} │ cancelled {{}}\n⊤ ▷ ■ out\n"
-    );
-    let program = villanelle_v2::load(&without).expect("reads");
-    check::check(&program).unwrap_or_else(|error| panic!("{error:?}"));
 }
 
 /// The stand-in of compiled code: `emit_llvm`, the native harness and the

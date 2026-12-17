@@ -12681,6 +12681,125 @@ break was made of the order in which the operations of the operands are
 read before their arms: it decides whether Rails or the core refuses a
 name that a later operand reads, and both refuse it in the same words.
 
+### 16.235 The checker's rules for `await first`, 17 December 2026
+
+The step that sections 16.233 and 16.234 left for the checker: [TK9] of
+the [core](core.md), and what [C2], [K3] and [K4] say of the sites of
+the form. `check::FIRST_NOT_CHECKED`, the stand-in that refused every
+program with the form before any declaration was read, is gone, and so is
+the test that held it (`v2/tests/first.rs`); the checker checks the
+clause file of section 16.233 control by control and the Rails file of
+section 16.234 whole. **`await first` is still not done**: compiled code
+refuses every program with the form by the stand-in of section 16.233
+(`codegen::first_not_compiled`), and the generator writes none.
+
+- **`check_first`.** [C2]: each operand lists the alternatives of [W18],
+  every one of its operation but the `cancelled` of an operation of the
+  host and of `take` (`next` all of its producer's and `empty`); the form
+  lists its `cancelled` (the resolver refuses an alternative that is
+  unknown or repeated, and leaves the missing ones to the checker, as for
+  a decision). Then the operands of all the operations, in written order,
+  each as its own await checks them: an operation of the host by [O0],
+  [TK4] (what the host holds and what its payloads give a task that can be
+  stopped), [F1] to [F3] and [P3] (`check_call`, which makes the
+  precondition known and writes through an `&~` operand); `take` by [O0];
+  `next` by [TK2]. The task waits once, after every operand has moved
+  (`check_await`: [TK4] for the names in scope, [TK5] where no operation
+  of the host may fault). The form is one decision with the sites of its
+  operands and its own (section 7.1): each alternative implies `Rᵢ` and
+  excludes every other, of one site or of two, and the histories after it
+  are those on one of them. Each operand site has the facts of its
+  operation (`arm_facts`: [N4] for an operation of the host, [TK6] for
+  `next`, which renames the set on the alternatives of the producer and
+  moves it at `empty`, none for `take`), its payload names are bound on
+  its alternatives alone ([O1]), and an alternative that cannot happen is
+  warned of ([U16]). The form's `cancelled` has no payload and no fact.
+  No form is in a contingency ([W10]), so [F5] asks nothing of an operand.
+- **The loans** (`check_body_loans`). The operands of all the operations
+  are one list of the statement, evaluated in written order and lent
+  together while the task waits ([L2], [L3]): a future taken by two
+  operands is refused. The form is an `await` for [L3] (a), a write to
+  the contents of every cell (`check_command_cells`). The payloads of each
+  operand take their loans from the operands of its operation and from
+  the set of `next`, by `attach_arm_loans`, which a decision shares now,
+  with the slice of the list that is the operand's; the walk of a loop
+  body does the same by `propagate_arm_loans`.
+- **The walks of a body.** The order of the sites for the diagrams
+  (`history_site_order`: the sites of the operands and the form's under
+  the statement's guard), the names that a loop body changes
+  (`collect_modified_vars`: the set of `next` and the places that the
+  operands write), the names that a statement mentions
+  (`stmt_direct_mentions`) and the constants of a body
+  (`find_constant_locals`, which counts the payload names as bound).
+
+**What the checker found in the files of the form.** Three controls of
+the Rails file of section 16.234, refused where no run goes, which the
+stand-in had hidden: `written_order` left a promise to the end of the
+control on the alternative `gone` of a `give` (it makes and gives each
+promise in turn now); the loop of `serves` added to two counters that
+nothing bounded (it states `count ≤ 2` and adds the totals with `+|`);
+and `waits_for` doubled a `u32` (it requires `ms ≤ 1000`). No run of the
+file changes. In the clause file of section 16.233 the checker refuses
+the five controls in which a run is stuck by the clause that excludes the
+state, and the owner whose member is stuck through a borrow that the
+owner ended, and accepts 24; it refuses four more whose runs all end, each
+because it states what only a run knows: by `⊥`, which alternative a
+member exits with (`cancels_its_member`, `complete_at_entry`,
+`cancelled_at_entry`; [TK6] knows the count of a set and nothing of its
+members' alternatives), and by leaving a set to the end of its scope on
+the alternatives that an operand complete at entry keeps from winning
+(`none_to_wait_for`). Core [TK9] says so now, with an entry in its list
+of changes.
+
+**Tests** (`v2/tests/first_rules.rs`, 17):
+
+- `the_clause_file_is_refused_exactly_where_a_run_is_stuck`: the 35
+  controls of the clause file, each with its verdict: 5 refused where a
+  run is stuck, by the clause that excludes the state and in its words
+  ([P3], [F3], [C2], [L3], [O2]); the pair of a member stuck through a
+  borrow that its owner ended and the owner refused by [L3]; the four
+  refused whose runs end; 24 accepted.
+- `the_clause_file_without_what_is_refused_is_checked_and_so_is_its_expansion`
+  and `the_rails_file_is_checked_whole`, with certificates that the
+  kernel validates.
+- One test for each rule, each program run in the oracle beside its
+  verdict: [C2] for an operation of the host, `next`, `take` and the
+  form; the form as one decision ([K3], [K4]: alternatives of two sites,
+  and an alternative and the histories on which the form did not run,
+  are exclusive, and a history left with no disposition is refused by
+  [K7]); [TK4] (a lock held across the form, given to an operation of
+  the host by value, and given by its payload); [TK5] (the fault of a
+  member, and an operation of the host that may fault); [N4] and [U16];
+  [TK6] (one member, two, and none); [O1]; [O0] for `take` and [TK2] for
+  `next` (a future that moved, a set gone at `empty`); [L2] and [L3] (a
+  future taken by two operands, and a borrow that the form's `take`
+  ends); [L3] (a); the loans that a payload takes from its operation's
+  operands and from the set of `next`, at the second operand, and round
+  a loop through a parameter; the set and the place that the form
+  changes in a loop body ([I9]); and the loans of a set that the form's
+  `next` uses last.
+
+**Breaks** (`mutants3.py` against `first_rules.rs`, `first.rs` and
+`first_rails.rs`): 37 breaks of the new code, of which 28 failed a test at
+once. Of the nine that passed every test, five showed a test that was
+missing, each written, and each fails a test now: [O0] for the future of
+`take`, [TK2] for the set of `next`, the set and the place that a loop
+body changes through the form, and the loans of a payload round a loop.
+Four pass every test and stay. Where an operation of the host may fault,
+the form does not ask [TK5] again (`check_await` with `faults`): [F1] and
+[F2] were asked of the same histories by `check_call`, and asked twice
+they are answered alike. The order of the sites of the form among the
+atoms of a body (`history_site_order`) is the order of the variables of
+the diagrams, on which no verdict depends. The payload names of the form
+counted as bound (`find_constant_locals`) are no constants whatever their
+count, since none has a binding expression. And the set of `next` among
+the names that the form mentions (`stmt_direct_mentions`) changes nothing,
+since a set holds its loans wherever it is available, mentioned or not:
+the test of a set that the form uses last holds the rule, and passes
+with the break too. One check was removed before the breaks: [F5] for an
+operand, which no program can reach, since no form is in a contingency
+([W10]).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

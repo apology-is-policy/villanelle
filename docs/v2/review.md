@@ -3584,6 +3584,34 @@ example of [U28] drawn against [Y7] and [U28] silent or wrong on five
 points (oracle section 16.234), which the surface says now, with an entry
 in its list of changes.
 
+**The checker's rules for `await first`** (17 December 2026, oracle
+section 16.235). The checker has [TK9], and what [C2], [K3] and [K4] say
+of the sites of the form; the stand-in `check::FIRST_NOT_CHECKED` is
+gone, and so is the test that held it. One stand-in of the form is left,
+`codegen::first_not_compiled`: no program with the form is compiled, and
+the generator writes none, so no campaign reaches the form and no
+compiled run is compared with the oracle's. The checker is held against
+the oracle on the clause file of the form control by control (5 controls
+refused where a run is stuck, by the clause that excludes the state, a
+member stuck through a borrow that its owner ended with the owner
+refused, 24 accepted) and on a program of its own for each rule, each run
+beside its verdict. It refuses four controls of the clause file whose
+runs all end: each states what only a run knows, which alternative a
+member exits with, or that an operand complete where the form is entered
+wins; core [TK9] says that this is no fact of the checker. It found three
+controls of the Rails file of section 16.234 that a run never reached and
+that the checker rightly refuses (a promise left to the end of a control
+on an alternative of `give`, two sums that nothing bounded, and a `u32`
+doubled), which the stand-in had hidden; they are repaired, and no run
+of the file changes. Of 37 breaks of the new code, 28 failed a test at
+once; five showed a test that was missing, written, and four pass every
+test and stay, each explained in the oracle's section (a question asked
+twice, the order of the variables of the diagrams, and two walks whose
+entries for the form change no verdict). The 997 tests of the crate pass
+on the change. What the checker does not know of the form, which
+operand wins where one is complete at entry, core [TK9] says now, with
+an entry in its list of changes.
+
 ## 7. Backend and expansion (`codegen.rs`, `expand.rs`)
 
 **RB1. A change of ownership inside a nested body is invisible to the

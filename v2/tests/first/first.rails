@@ -65,9 +65,9 @@ async control abandoned_at_entry() ■ got {v: u32} │ none │ other uses io
 ┄ name their payload alike, which is one name.
 async control written_order() ■ first {v: u32, w: u32} │ other
 │ Δ promise(): made {g: promise<u32>, ~f}
+│ Δ give(▾g, 7): given │ gone {b1} → ■ other
 │ Δ promise(): made {h: promise<u32>, ~k}
-│ Δ give(▾h, 8): given │ gone {b1} → ■ other
-│ Δ give(▾g, 7): given │ gone {b2} → ■ other
+│ Δ give(▾h, 8): given │ gone {b2} → ■ other
 │ Δ await first
 │ ├ s: take(~f): given {v} │ abandoned → ■ other
 │ ├ t: take(~k): given {v} → ■ other │ abandoned → ■ other
@@ -106,14 +106,15 @@ async control serves() ■ served {count: u32, total: u32} uses io
 │ ~count: u32 := 0
 │ ~total: u32 := 0
 │ ↻ round
+│ ║ ⊢ count ≤ 2
 │ ║ Δ await first
 │ ║ ├ recv():    got {n} → count ← count + 1 │ closed → □
-│ ║ ├ next pool: done {m} → total ← total + m │ empty → ■ served {count, total}
+│ ║ ├ next pool: done {m} → total ← total +| m │ empty → ■ served {count, total}
 │ ║ └ cancelled → □
 │ ║ ? count > 2 → □
 │ ║ ↑ round
 │ ↻ drain
-│ ║ Δ await next pool: done {m} → total ← total + m │ empty → □
+│ ║ Δ await next pool: done {m} → total ← total +| m │ empty → □
 │ ║ ↑ drain
 │ ■ served {count, total}
 ╵
@@ -121,7 +122,8 @@ async control serves() ■ served {count: u32, total: u32} uses io
 ┄ The arguments of the operands are evaluated where the form is, and an
 ┄ operand whose arms do not fit on its line goes on before a `│`, in the
 ┄ column of its arms. The form stands in the block of a label here.
-async control waits_for(ms: u32) ■ message {n: u32} │ closed │ refused {code: u32} │ late │ stopped
+async control waits_for(ms: u32) ⊢ ms ≤ 1000 ■ message {n: u32} │ closed │ refused {code: u32}
+    │ late │ stopped
     uses io
 │ Δ await pause(): ok │ cancelled → ■ stopped
 ╞═ pause.ok
